@@ -569,10 +569,10 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
   const list = ($: unknown, e: any) => {
     // The sessions folder, the plugins' data folder (issue 507: where the
     // other installs' folders are found, listed when a member's summary is
-    // read) and the decision log's and marks' folders (spec 402),
-    // are listed at each poll or tick; the count is the transcript finder's.
+    // read), the decision log's and marks' folders (spec 402) and a
+    // session's subagents folder (GRIM-578) are listed at each poll or tick; the count is the transcript finder's.
     const at = worldPath(String(e.path))
-    const sessions = at.endsWith('\\sessions') || at.endsWith('\\plugins\\data') || /\\brigade\\(?:decisions|marks)$/i.test(at)
+    const sessions = at.endsWith('\\sessions') || at.endsWith('\\plugins\\data') || at.endsWith('\\subagents') || /\\brigade\\(?:decisions|marks)$/i.test(at)
     if (!sessions) w.listings++
     w.log.push(`list ${e.path}`)
     if (w.listDeny !== '' && !sessions) return { deny: w.listDeny }
@@ -3985,16 +3985,8 @@ test('a subagent\'s steps add to the summary\'s burn and leave its context (GRIM
   await turnEnd($)
   await w.clock.settle()
   expect(JSON.parse(w.text(USAGE) ?? '{}').context).toEqual([151006, 151094])
-  // Past the throttle, a subagent's step and turn end write its new tokens.
-  const sum = () => (JSON.parse(w.text(USAGE) ?? '{}').burn as number[]).reduce((a, b) => a + b, 0)
-  const before = sum()
-  await w.clock.advance(15000)
-  w.stepUsage = STEP_USAGE
-  await raiseStep($, { agentId: 'agent-1' })
-  await turnEnd($, { agentId: 'agent-1' })
-  await w.clock.settle()
-  expect(sum()).toBe(before + 1306)
-  expect(JSON.parse(w.text(USAGE) ?? '{}').context).toEqual([151006, 151094])
+  // The burn holds both main-loop steps and both subagent steps: twice 1,306 and twice 1,394.
+  expect((JSON.parse(w.text(USAGE) ?? '{}').burn as number[]).reduce((a, b) => a + b, 0)).toBe(5400)
 })
 
 test('no step and no turn end waits on an engine call: with the clock, the session id, its usage and the file system never answering, each still returns', async ($, on) => {

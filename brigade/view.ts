@@ -1576,14 +1576,14 @@ const count = (v: unknown): number | undefined =>
 const MESSAGE_ID = /^[A-Za-z0-9_-]{1,100}$/
 
 // One transcript line as a model call, with its message id, its new tokens
-// (input, cache writes and output, not cache reads) and its model as the row
-// gives it, read only to look up the window. Undefined when it is not a real
-// one or fails a check: a `<synthetic>` row, an API error, a sidechain, no
-// well-formed message id, an offset or unreadable time, a time past
+// (input, cache writes and output, not cache reads), its model as the row
+// gives it, read only to look up the window, and whether it is a sidechain's,
+// which counts for the burn alone. Undefined when it is not a real one or
+// fails a check: a `<synthetic>` row, an API error, no well-formed message id, an offset or unreadable time, a time past
 // `latest`, a count out of range, or no context at all. Claude Code writes an
 // assistant-shaped row with zero usage when a turn ends on an error, and
 // taking it would show a cold session warm.
-type CallRow = LastCall & { id: string; fresh: number; model: unknown }
+type CallRow = LastCall & { id: string; fresh: number; model: unknown; isSidechain: boolean }
 function callRow(line: string, latest: number): CallRow | undefined {
   let r: unknown
   try {
@@ -1592,7 +1592,7 @@ function callRow(line: string, latest: number): CallRow | undefined {
     return undefined
   }
   if (!isRecord(r) || r.type !== 'assistant' || typeof r.timestamp !== 'string') return undefined
-  if (r.isApiErrorMessage === true || r.isSidechain === true) return undefined
+  if (r.isApiErrorMessage === true) return undefined
   const m = r.message
   if (!isRecord(m) || !isRecord(m.usage) || m.model === '<synthetic>') return undefined
   if (typeof m.id !== 'string' || !MESSAGE_ID.test(m.id)) return undefined
@@ -1615,7 +1615,7 @@ function callRow(line: string, latest: number): CallRow | undefined {
   }
   const tokens = input + made + cached
   if (tokens === 0) return undefined
-  const call: CallRow = { at, tokens, id: m.id, fresh: input + made + output, model: m.model }
+  const call: CallRow = { at, tokens, id: m.id, fresh: input + made + output, model: m.model, isSidechain: r.isSidechain === true }
   if (long > 0) call.windowMs = HOUR_MS
   else if (short > 0) call.windowMs = SHORT_MS
   return call
@@ -1677,6 +1677,27 @@ export function windowOf(model: unknown): number | undefined {
  *  buckets end: a time on a whole minute is its own end. */
 export const burnEnd = (now: number): number => Math.ceil(now / MIN_MS) * MIN_MS
 
+/** One subagent call, as its burn is counted: no context and no model. */
+export type SubagentCall = { id: string; at: number; fresh: number }
+
+/** The calls of a subagent's own transcript, newest first, each message id
+ *  once, back to 30 minutes and the clock's slack before `mtimeMs`, the file's
+ *  modified time. Numbers and ids alone. Never throws. */
+export function subagentCalls(text: string, mtimeMs: number): SubagentCall[] {
+  const calls = new Map<string, SubagentCall>()
+  if (!Number.isFinite(mtimeMs)) return []
+  const lines = text.split('\n')
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i] ?? ''
+    if (!line.includes('"assistant"')) continue
+    const call = callRow(line, mtimeMs + SLACK_MS)
+    if (call === undefined || calls.has(call.id)) continue
+    if (call.at <= mtimeMs - BURN_SPAN_MS - SLACK_MS) break
+    calls.set(call.id, { id: call.id, at: call.at, fresh: call.fresh })
+  }
+  return [...calls.values()]
+}
+
 /** A transcript's call series, or undefined when it has no counted call.
  *
  *  One pass over the lines from the end. A line that does not parse is
@@ -1694,8 +1715,10 @@ export const burnEnd = (now: number): number => Math.ceil(now / MIN_MS) * MIN_MS
  *  the last cache-writing call and 30 counted calls, and has passed 30
  *  minutes before `now`. `mtimeMs` is the file's modified time, used only to
  *  refuse a row that claims a time more than 2 minutes after it, never as
- *  the call's time. Never throws. */
-export function callSeries(text: string, mtimeMs: number, now: number): CallSeries | undefined {
+ *  the call's time. A sidechain row, and each call of `subagents`, adds to the
+ *  burn alone: a subagent has a context and a cache of its own. A message id
+ *  counts once across them all. Never throws. */
+export function callSeries(text: string, mtimeMs: number, now: number, subagents: readonly (readonly SubagentCall[])[] = []): CallSeries | undefined {
   if (!Number.isFinite(mtimeMs)) return undefined
   const latest = mtimeMs + SLACK_MS
   // The buckets end on the clock minute `now` falls in, as the summary
@@ -1710,12 +1733,24 @@ export function callSeries(text: string, mtimeMs: number, now: number): CallSeri
   let window: number | undefined
   let cacheKnown = false
   let passed = false
+  const burned = (call: { at: number; fresh: number }) => {
+    if (call.at > start && call.at <= now) {
+      const b = Math.min(BURN_BUCKETS - 1, Math.max(0, Math.ceil((call.at - start) / MIN_MS) - 1))
+      burn[b] = Math.min(MAX_SERIES, (burn[b] ?? 0) + call.fresh)
+    } else if (call.at <= start) {
+      passed = true
+    }
+  }
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i] ?? ''
     if (!line.includes('"assistant"')) continue
     const call = callRow(line, latest)
     if (call === undefined || seen.has(call.id)) continue
     seen.add(call.id)
+    if (call.isSidechain) {
+      burned(call)
+      continue
+    }
     if (last === undefined) {
       last = { at: call.at, tokens: call.tokens }
       window = windowOf(call.model)
@@ -1725,15 +1760,15 @@ export function callSeries(text: string, mtimeMs: number, now: number): CallSeri
       cacheKnown = true
     }
     if (context.length < SERIES_CALLS) context.push(call.tokens)
-    if (call.at > start && call.at <= now) {
-      const b = Math.min(BURN_BUCKETS - 1, Math.max(0, Math.ceil((call.at - start) / MIN_MS) - 1))
-      burn[b] = Math.min(MAX_SERIES, (burn[b] ?? 0) + call.fresh)
-    } else if (call.at <= start) {
-      passed = true
-    }
+    burned(call)
     if (cacheKnown && passed && context.length >= SERIES_CALLS) break
   }
   if (last === undefined) return undefined
+  for (const call of subagents.flat()) {
+    if (seen.has(call.id)) continue
+    seen.add(call.id)
+    burned(call)
+  }
   const out: CallSeries = { last, burn, context: context.reverse() }
   if (window !== undefined) out.window = window
   return out
@@ -2372,10 +2407,14 @@ export function chooseTab(stored: unknown, title: string, word: unknown): Pair[]
   return [...kept.filter(p => p.name !== title), { name: title, value: view }].slice(-MAX_TABS)
 }
 
+/** What was read of one subagent transcript: its modified time and calls. */
+export type SubagentRead = { mtimeMs: number; calls: SubagentCall[] }
+
 /** What the live poll remembers of each transcript it read, keyed by path:
- *  its modified time at that read, the engine's clock at that read, and the
- *  call series parsed from it. */
-export type ReadMemory = Map<string, { mtimeMs: number; readAt: number; series: CallSeries | undefined }>
+ *  its modified time at that read, the engine's clock at that read, the call
+ *  series parsed from it, and each subagent transcript read with it, keyed by
+ *  path: its modified time and its calls' numbers. */
+export type ReadMemory = Map<string, { mtimeMs: number; readAt: number; series: CallSeries | undefined; subagents: Map<string, SubagentRead> }>
 
 // --- The transcript finder ---------------------------------------------------
 //
@@ -2457,13 +2496,49 @@ export async function readProjects(config: string, io: FinderIo, finder: Finder)
 // link, whose real path is the real projects folder, then the folder, then
 // the file, compared by `pathKey`. Never rejects.
 async function placed(config: string, folder: string, sessionId: string, io: FinderIo, real: string): Promise<Found | undefined> {
+  return placedAt(config, [folder, `${sessionId}.jsonl`], io, real)
+}
+
+// The same check for the file at <config>/projects/<parts>.
+async function placedAt(config: string, parts: readonly string[], io: FinderIo, real: string): Promise<Found | undefined> {
   const sep = sepOf(config)
-  const path = `${config}${sep}projects${sep}${folder}${sep}${sessionId}.jsonl`
+  const path = [config, 'projects', ...parts].join(sep)
   const s = await io.stat(path).catch(() => undefined)
   if (!isRecord(s) || s.kind !== 'file' || s.isLink !== false || typeof s.realPath !== 'string') return undefined
   const fold = foldsCase(config)
-  if (pathKey(s.realPath, fold) !== pathKey(`${real}/${folder}/${sessionId}.jsonl`, fold)) return undefined
+  if (pathKey(s.realPath, fold) !== pathKey([real, ...parts].join('/'), fold)) return undefined
   return { path, size: s.size, mtimeMs: s.mtimeMs }
+}
+
+// A session's subagent transcripts that can still hold burn: the files of the
+// `subagents` folder beside its transcript at `main`, each placed as the
+// transcript is, at most 4 MiB and modified in the last 30 minutes and the
+// clock's slack; the newest 32. None with no clock, no listing or a listing
+// past its limit. Never rejects.
+const SUBAGENT_FILE = /^agent-[A-Za-z0-9_-]{1,100}\.jsonl$/
+/** The most subagent transcripts read for one session. */
+export const MAX_SUBAGENTS = 32
+async function subagentFiles(config: string, main: string, io: FinderIo, real: string | undefined, now: number): Promise<Found[]> {
+  if (real === undefined || io.list === undefined || !Number.isFinite(now)) return []
+  const sep = sepOf(config)
+  const parts = [...main.slice([config, 'projects', ''].join(sep).length, -'.jsonl'.length).split(sep), 'subagents']
+  let entries: unknown
+  try {
+    entries = await io.list([config, 'projects', ...parts].join(sep))
+  } catch {
+    // A session that started no subagent has no folder.
+    return []
+  }
+  if (!Array.isArray(entries) || entries.length > MAX_LISTING) return []
+  const found: Found[] = []
+  for (const e of entries) {
+    if (!isRecord(e) || e.kind !== 'file' || e.isLink !== false || typeof e.name !== 'string' || !SUBAGENT_FILE.test(e.name)) continue
+    const file = await placedAt(config, [...parts, e.name], io, real)
+    if (!io.live()) return []
+    if (file === undefined || !(file.size <= MAX_TRANSCRIPT_BYTES) || !(file.mtimeMs > now - BURN_SPAN_MS - SLACK_MS)) continue
+    found.push(file)
+  }
+  return found.sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, MAX_SUBAGENTS)
 }
 
 // The projects folder's listing, as the folder names a worktree folder could
@@ -2890,9 +2965,17 @@ export async function readCalls(
   await clock()
   if (!io.live()) return undefined
   const files = slots.flatMap(s => ('warmth' in s ? [] : [s]))
+  const subagents = new Map<string, Found[]>()
+  for (const f of files) {
+    subagents.set(f.path, await subagentFiles(config, f.path, io, finder.real, now))
+    if (!io.live()) return undefined
+  }
+  // A subagent writes while its session's own transcript stands still.
   const changed = files.filter(f => {
     const had = memory.get(f.path)
-    return had === undefined || had.mtimeMs !== f.mtimeMs || !Number.isFinite(had.readAt)
+    if (had === undefined || had.mtimeMs !== f.mtimeMs || !Number.isFinite(had.readAt)) return true
+    const found = subagents.get(f.path) ?? []
+    return found.length !== had.subagents.size || found.some(one => had.subagents.get(one.path)?.mtimeMs !== one.mtimeMs)
   })
   const working = Number.isFinite(now)
     ? changed
@@ -2905,7 +2988,21 @@ export async function readCalls(
     if (!chosen.has(f)) continue
     const text = await io.read(f.path).catch(() => undefined)
     if (!io.live()) return undefined
-    if (text !== undefined) memory.set(f.path, { mtimeMs: f.mtimeMs, readAt: now, series: callSeries(text, f.mtimeMs, now) })
+    if (text === undefined) continue
+    // A subagent file that has not changed is not read again; a failed read is
+    // left out, so the next poll tries it.
+    const read = new Map<string, SubagentRead>()
+    for (const one of subagents.get(f.path) ?? []) {
+      let had = memory.get(f.path)?.subagents.get(one.path)
+      if (had?.mtimeMs !== one.mtimeMs) {
+        const own = await io.read(one.path).catch(() => undefined)
+        if (!io.live()) return undefined
+        had = own === undefined ? undefined : { mtimeMs: one.mtimeMs, calls: subagentCalls(own, one.mtimeMs) }
+      }
+      if (had !== undefined) read.set(one.path, had)
+    }
+    const series = callSeries(text, f.mtimeMs, now, [...read.values()].map(one => one.calls))
+    memory.set(f.path, { mtimeMs: f.mtimeMs, readAt: now, series, subagents: read })
   }
 
   const warmth: Warmth[] = []

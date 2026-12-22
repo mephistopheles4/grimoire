@@ -251,7 +251,9 @@ export function registerWriter(on: On, afterTurn?: (e: { agentId?: string }) => 
         const call = stepCall(e, r)
         if (call !== undefined) {
           memory = recordCall(memory, call, now())
-          ask($, false)
+          // With no main-loop call yet there is no summary to write, and asking
+          // would start the throttle's wait for the first one.
+          if (memory.calls > 0) ask($, false)
         }
       }
     } catch {

@@ -1118,7 +1118,7 @@ test('the stored done list is checked: only text entries of a list count, and no
 
 // --- cache warmth ------------------------------------------------------------
 
-const { MAX_TRANSCRIPT_BYTES, callSeries, liveState, readCalls, warmthFrom, warmthLine } = view;
+const { MAX_TRANSCRIPT_BYTES, callSeries, subagentCalls, liveState, readCalls, warmthFrom, warmthLine } = view;
 const { sessionRow } = roster;
 const HOUR = 60 * MIN;
 
@@ -1897,7 +1897,7 @@ test('the warmth reads ask the projects folder once a poll, find a worktree memb
   const out = await readWarmth(rows, ['A', 'B', 'C'], CONFIG, memory, fs.io, finder);
   assert.deepEqual(out.map(w => [w.name, w.kind, w.at]), [['A', 'call', NOW - MIN], ['B', 'call', NOW - 2 * MIN], ['C', 'not-found', undefined]]);
   assert.equal(fs.stats.filter(p => p === PROJECTS).length, 1);
-  assert.equal(fs.lists.length, 1, 'one listing for both members that missed');
+  assert.equal(fs.lists.filter(p => p === PROJECTS).length, 1, 'one listing for both members that missed');
   // The poll's found paths, by name, for the link reads; none for C.
   assert.deepEqual([...finder.byName].map(([n, f]) => [n, f?.path]), [['A', pathOf(0)], ['B', wtPath('b', 1)], ['C', undefined]]);
   // No record holds a path or a listed name.
@@ -2839,6 +2839,32 @@ test('the context meter: tokens over the window, green under 70%, amber from 70%
   assert.deepEqual(at(150000, 200000), { fraction: 0.75, tone: 'warning', cls: 'warn', text: '150k of 200k', alt: 'Context 150k of 200k' });
   // The newest call's context: the series' last value.
   assert.equal(contextMeter(meterOf({ context: [900000, 5000] })).text, '5.0k of 1M');
+});
+
+test('a sidechain row and a subagent\'s calls add to the burn alone, each message id once (GRIM-578 C8)', () => {
+  const main = row({ ms: -2 * MIN, id: 'msg_main' });
+  const side = row({ ms: -MIN, id: 'msg_side', extra: { isSidechain: true } });
+  const own = file(row({ ms: -MIN, id: 'msg_sub', extra: { isSidechain: true } }), row({ ms: -MIN, id: 'msg_side', extra: { isSidechain: true } }));
+  const alone = callSeries(file(main), MTIME, NOW);
+  const all = callSeries(file(main, side), MTIME, NOW, [subagentCalls(own, MTIME)]);
+  const sum = s => s.burn.reduce((a, b) => a + b, 0);
+  assert.equal(sum(all), 3 * sum(alone));
+  assert.deepEqual({ ...all, burn: alone.burn }, alone);
+});
+
+test('a subagent transcript is read for the burn, and again when only it changes (GRIM-578 C8)', async () => {
+  const dir = `${pathOf(0).slice(0, -'.jsonl'.length)}\\subagents`;
+  const sub = `${dir}\\agent-a1.jsonl`;
+  const files = { [pathOf(0)]: { mtimeMs: NOW - MIN, text: file(row({ ms: -2 * MIN, id: 'msg_main' })) }, [sub]: { mtimeMs: NOW - MIN, text: file(row({ ms: -MIN, id: 'msg_one' })) } };
+  const { io, reads } = fakeFs(files);
+  io.list = async path => (path === dir ? [{ name: 'agent-a1.jsonl', kind: 'file', isLink: false }, { name: 'notes.txt', kind: 'file', isLink: false }] : []);
+  const memory = new Map();
+  const sum = async () => (await readCalls([agent('A', 0)], ['A'], CONFIG, memory, io)).meters[0].burn.reduce((a, b) => a + b, 0);
+  const first = await sum();
+  assert.equal(await sum(), first);
+  assert.equal(reads.filter(p => p === sub).length, 1);
+  files[sub] = { mtimeMs: NOW, text: file(row({ ms: -MIN, id: 'msg_one' }), row({ ms: -30000, id: 'msg_two' })) };
+  assert.equal(await sum(), first + (first / 2));
 });
 
 test('past the window the meter is a full red bar reading over (owner decision q6 B)', () => {
