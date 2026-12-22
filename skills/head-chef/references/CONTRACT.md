@@ -386,7 +386,7 @@ Home: `SKILL.md`, the section "Sending and idle notices". Carries out: "Sending 
 Home: `SKILL.md`, the section "Pull request notes". Carries out: "Pull request notes", "Members that change the same files".
 *Proposed*: new (2.25.0, GRIM-33), reworded (2.28.0, GRIM-137). Cut and reworded on the owner's marks (2.62.0, GRIM-506). Approved and green but held (2.67.0, GRIM-555). No CI run, and when the lead may say that checks run or passed (2.70.0, GRIM-565).
 
-While the Brigade mod's reads run, it reads the pull request on each card once a
+While the Brigade mod's reads run, it reads the pull request on each card, and each in the roster's own `prs`, once a
 minute. It hands you one Brigade note when a pull request has failed checks, a
 conflict, an approval or a new review, is ready to merge, is approved and
 green but still a draft or blocked, or has had no CI run on its head, once while
@@ -424,7 +424,9 @@ idle and from a fresh read, so a minute or more after your turn.
   owner's, start a member to read it, under the ordinary start rules and your
   autonomy level, put the pull request on its card, and tell the owner in your
   report; don't read the review's text yourself. Ready to merge, or approved
-  and held: as for a card; the merge rule stands as it is.
+  and held: as for a card; the merge rule stands as it is. When failed checks or
+  no CI run need no change to the code, bring it to the owner; for no CI run,
+  first read the head's runs as above.
 - **Approved and green, but still a draft or blocked:** find what holds it. A
   draft whose member has reported its work done: tell the member to mark it
   ready. Blocked: read the pull request's merge state once, and bring the owner
@@ -1027,9 +1029,10 @@ pull request has no session. The mod writes the file itself.
   Each call replaces the list, so send it every time. Never add a card for
   such a pull request: move a card that stands in for one to `prs`, and leave
   the card out of the same call. Drop an entry that your `view` shows as
-  merged or closed. An entry with no `counts` in `view` after a few minutes is
-  not watched, since it is a fork's or a wrong number: check the number, or
-  drop it.
+  merged or closed. An entry with no `counts` in
+  `view` after a few minutes, while `view` does not say pull requests are
+  `unavailable`, is not watched, since it is a fork's or a wrong number: check
+  the number, or drop it.
 - `repo` is the pull request's repository, as `owner/name` with no host, when
   that pull request is in another repository than your own working folder's.
   Leave it out for a pull request in your own repository. The pane asks `gh`

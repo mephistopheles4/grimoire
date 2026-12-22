@@ -140,8 +140,6 @@ type LeadWake = {
   /** Its last pass ended with a repository due and no run for it. */
   isRunOwed: boolean
   seenOpenPrs: Map<string, Set<number>>
-  /** The pull requests with no session already looked up by number (GRIM-581). */
-  lookedUp: Set<string>
   nextSeq: number
   issued: Map<string, Issued>
   consumedLate: Set<string>
@@ -288,7 +286,6 @@ export function openWakes({
       lastRun: 0,
       isRunOwed: false,
       seenOpenPrs: new Map(),
-      lookedUp: new Set(),
       nextSeq: 0,
       issued: new Map(),
       consumedLate: new Set(),
@@ -528,12 +525,10 @@ export function openWakes({
           wanted(repo, num, card.title)
         }
       }
-      // Pull requests with no session (GRIM-581). One with no row yet may have ended unseen.
-      const unknown = new Set<string>()
+      // Pull requests with no session (GRIM-581).
       for (const { repo, number } of looked.loose) {
         const row = looked.answers.named?.get(repo)?.get(number)
         if (isPrEnded(row?.state)) continue
-        if (!row) unknown.add(`${repo}#${number}`)
         wanted(repo, number, noSession(repo))
       }
 
@@ -590,13 +585,6 @@ export function openWakes({
               if (row && isPrEnded(row.state)) prevOpen.delete(num)
               else ok = false
             }
-          }
-          // The service looks one up by its number until a read of its repository goes well, once for each.
-          const unseen = stillActiveWanted.filter(num => unknown.has(`${repo}#${num}`) && !openSet.has(num) && !entry.lookedUp.has(`${repo}#${num}`))
-          if (ok && unseen.length > 0) {
-            const refreshed = await pulls.keep(entry.connection, entry.uuid, repo)
-            if (abortSignal.aborted || !entry.isAttached) return
-            if (!refreshed.isDown) for (const num of unseen) entry.lookedUp.add(`${repo}#${num}`)
           }
           if (ok) {
             entry.seenOpenPrs.set(repo, openSet)

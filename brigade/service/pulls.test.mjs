@@ -362,6 +362,18 @@ test("GRIM-443: a Claude Code lead's pull requests are those of its reported car
   assert.deepEqual([drawn(), asked.length], [[['one', 'PR 7', 'Owner/Repo']], 1]);
 });
 
+test("581 C7, C9: a Claude Code lead's reported entries are drawn, and a card that carries one wins", async t => {
+  const { pulls } = opened(t, { 'owner/repo': [pull('owner/repo', 7)], 'owner/other': [pull('owner/other', 9)] });
+  const reports = openReports({ members: { of: () => [], leftovers: () => [], figures: () => undefined }, pullRequests: pulls, repositoryOf: async () => 'owner/repo' });
+  const who = { connection: 'c-claude', isOpen: true, folder: '/srv/harbour' };
+  const state = { session: A, name: 'lead', roster: { cards: [card('one', { pr: '7', repo: 'owner/repo' })], todos: [] }, prs: [{ repo: 'Owner/Repo', pr: '7' }, { repo: 'owner/other', pr: '9' }], ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] } };
+  assert.ok(reports.keep(who, JSON.stringify(state)));
+  const view = () => viewOf({ ...reports.of(who).sources, usage: { plans: () => [] } }, who.connection, A, {}, false);
+  view();
+  await settled();
+  assert.deepEqual(view().pullRequests.open.map(({ cardTitle, number, repo }) => [cardTitle, number, repo]), [['one', '7', 'owner/repo'], ['', '9', 'owner/other']]);
+});
+
 test("GRIM-443, GRIM-509 C5: a Claude Code lead's card takes its member's repository, and one with no member has none until the folder's is known", async t => {
   const own = [{ id: 'a'.repeat(32), name: 'one', harness: 'stand-in', repository: 'owner/other', state: 'working', stateAt: 0, heartbeat: 1_800_000_000_000 }];
   const { pulls, repos } = opened(t, { 'owner/repo': [pull('owner/repo', 7)], 'owner/other': [pull('owner/other', 7)] }, () => own);

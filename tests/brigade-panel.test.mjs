@@ -2509,7 +2509,7 @@ test('GRIM-390: a working sign has a trace that runs along it, an idle or failed
   assert.doesNotMatch(style.replace(moving, ''), /animation:/, 'no other rule moves anything');
 });
 
-test('C137 and C138: a pull request with no session is a row under Pull requests and no session, and an ended one is not drawn', async () => {
+test('C137 and C138: a pull request with no session is a row under Pull requests, and an ended one is not drawn', async () => {
   const entry = (number, state) => ({ number, state, title: `Release ${number}`, cardTitle: '', repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
   const { root, press } = await openPage({ cards: [], pullRequests: { open: [entry('7', 'open')], draft: [], merged: [entry('8', 'merged')], closed: [entry('9', 'closed')] } });
   await press('tab-pulls');

@@ -1073,8 +1073,8 @@ export function cardPrs(c: unknown): CardPr[] {
   return out
 }
 
-/** The roster's pull requests with no session (GRIM-581) that no card carries, a dismissed one included: a card
- *  wins. `own` is the repository a card that names none means, in lower case. */
+/** The roster's pull requests with no session (GRIM-581) that no card carries. A dismissed card still counts
+ *  as carrying its pull request. `own` is the repository a card that names none means, in lower case. */
 export function loosePulls(loose: unknown, cards: readonly unknown[], own: string | undefined): { repo: string; number: number }[] {
   if (!Array.isArray(loose)) return []
   const carried = new Set(cards.flatMap(card => cardPrs(card).map(p => `${p.repo === undefined ? own : cardRepo(p)}#${Number(p.pr)}`)))

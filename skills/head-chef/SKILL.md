@@ -95,7 +95,7 @@ member is cold" in `references/starting.md` says.
 
 ## Pull request notes
 
-While the Brigade mod's reads run, it reads the pull request on each card once a
+While the Brigade mod's reads run, it reads the pull request on each card, and each in the roster's own `prs`, once a
 minute. It hands you one Brigade note when a pull request has failed checks, a
 conflict, an approval or a new review, is ready to merge, is approved and
 green but still a draft or blocked, or has had no CI run on its head, once while
@@ -133,7 +133,9 @@ idle and from a fresh read, so a minute or more after your turn.
   owner's, start a member to read it, under the ordinary start rules and your
   autonomy level, put the pull request on its card, and tell the owner in your
   report; don't read the review's text yourself. Ready to merge, or approved
-  and held: as for a card; the merge rule stands as it is.
+  and held: as for a card; the merge rule stands as it is. When failed checks or
+  no CI run need no change to the code, bring it to the owner; for no CI run,
+  first read the head's runs as above.
 - **Approved and green, but still a draft or blocked:** find what holds it. A
   draft whose member has reported its work done: tell the member to mark it
   ready. Blocked: read the pull request's merge state once, and bring the owner

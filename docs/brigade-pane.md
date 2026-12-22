@@ -101,8 +101,8 @@ the app.
 The lead can put each session's pull request on its row. A pill shows the
 number in the state's colour. The Pull requests view lists those pull requests, and any the lead listed with no session (such as a release one),
 grouped Open, Draft, Merged and Closed (a draft has a grey pill), with title, added and removed lines, repository
-and age. While the pane is open and a row carries a pull request, the Brigade service asks
-`gh` for the details once a minute, and stops once every pull request on the rows is merged or closed. When
+and age. While the pane is open and a row carries a pull request, or one is listed, the Brigade service asks
+`gh` for the details once a minute, and stops once every one is merged or closed. A listed one then leaves the view. When
 a session's pull request is in another repository than the lead's own, the lead
 can name it on the row (`repo`, as `owner/name`): the service then asks `gh` about
 that repository too, the repositories taking

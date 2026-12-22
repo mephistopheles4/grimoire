@@ -15354,6 +15354,8 @@ test('581 C1: set_roster keeps a list of pull requests with no session, and refu
   const w = world(on)
   await start($)
   await brigade($)
+  const full = Array.from({ length: 20 }, (_, i) => ({ repo: 'example-org/api', pr: String(i + 1) }))
+  expect((await call($, { cards: [], todos: [], prs: full })).ok).toBe(true)
   const prs = [{ repo: 'example-org/api', pr: '1179' }]
   const kept = await call($, { cards: [], todos: [], prs })
   expect(kept.text).toBe('Roster kept: 0 card(s), 0 to-do(s), 1 pull request(s) with no session.')
@@ -15441,6 +15443,20 @@ test("581 C7: a pull request a card also carries gives one note under the card's
   expect(listRuns(w).length - before).toBe(1)
 })
 
+test("581 C7: in the lead's own repository, a card that names none wins over the entry that names it", async ($, on) => {
+  const prs = [341, 342].map(n => ({ repo: 'O/R', pr: String(n) }))
+  const { w, seen } = await loosePane(on, $, { cards: [card('alpha', { pr: '341' })], todos: [], prs }, w => {
+    w.watchOut[''] = JSON.stringify([watchedPr(341), watchedPr(342)])
+  })
+  const text = prNotes(seen).map(e => e.text).join('\n')
+  expect(text).toContain('alpha PR 341 is ready to merge')
+  expect(text).toContain('o/r PR 342 (no session) is ready to merge')
+  expect(text).not.toContain('PR 341 (no session)')
+  const before = listRuns(w).length
+  await w.clock.advance(60000)
+  expect(listRuns(w).length - before).toBe(1)
+})
+
 const LOOSE_ONLY = { cards: [], todos: [], prs: loose(7) }
 const merged = (w: World) => { w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7, { state: 'MERGED' })]) }
 
@@ -15463,7 +15479,7 @@ test('581 C6: an entry the snapshot says is merged draws no row, and its reposit
   await w.clock.advance(5000)
   const m = await mountOn($, 'desktop')
   await m.press({ key: 'view-prs' })
-  expect(await textOf(m)).not.toContain('#7')
+  expect(await textOf(m)).toContain('Pull requests 0')
   const before = listRuns(w).length
   await w.clock.advance(180000)
   expect(listRuns(w).length).toBe(before)
@@ -15479,7 +15495,7 @@ test('581 C7: with the card that carries it dismissed, the pane draws no row for
   await m.press({ key: 'view-sessions' })
   await act(m, 'desktop', 'dismiss-0-alpha')
   await m.press({ key: 'view-prs' })
-  expect(await textOf(m)).not.toContain('#7')
+  expect(await textOf(m)).toContain('Pull requests 0')
 })
 
 test('581 C9: the mod reports the entries beside a roster an older service still takes', async ($, on) => {

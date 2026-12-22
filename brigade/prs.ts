@@ -319,7 +319,7 @@ export function readDone(w: PrWatch, repo: string, ok: boolean): void {
 const says = `as head-chef's "Pull request notes" says.`
 /** The standings not said while a move reminder for their pull request waits: GitHub may still give them from before the move. */
 const MOVE_WAITS = new Set<Standing>([CONFLICT, BEHIND, HELD_DRAFT, HELD_BLOCKED])
-/** Before a repository's name, where a card's title stands, for a pull request with no session (GRIM-581). */
+/** Marks a value that holds a repository's name, not a card's title: a pull request with no session (GRIM-581). */
 const NO_SESSION = '\0'
 /** What `prNote`'s maps hold in place of a card's title for such a pull request. */
 export const noSession = (repo: string): string => `${NO_SESSION}${repo}`
@@ -370,7 +370,8 @@ const afterMove = (p: WatchedPr, move: Move): string => {
 }
 
 /** The note after a pass of reads, or undefined. `members` gives the card's
- *  title for each pull request a shown card carries, `found` what was read in
+ *  title for each pull request a shown card carries, or `noSession(repo)` for one
+ *  with no session, `found` what was read in
  *  this pass, and `cardsOf` the titles of each shown repository's cards. What
  *  neither map names any more is forgotten. With the lead not `idle` the pass is
  *  taken in and nothing is told: a later one finds what still stands. */

@@ -79,9 +79,10 @@ pull request has no session. The mod writes the file itself.
   Each call replaces the list, so send it every time. Never add a card for
   such a pull request: move a card that stands in for one to `prs`, and leave
   the card out of the same call. Drop an entry that your `view` shows as
-  merged or closed. An entry with no `counts` in `view` after a few minutes is
-  not watched, since it is a fork's or a wrong number: check the number, or
-  drop it.
+  merged or closed. An entry with no `counts` in
+  `view` after a few minutes, while `view` does not say pull requests are
+  `unavailable`, is not watched, since it is a fork's or a wrong number: check
+  the number, or drop it.
 - `repo` is the pull request's repository, as `owner/name` with no host, when
   that pull request is in another repository than your own working folder's.
   Leave it out for a pull request in your own repository. The pane asks `gh`
