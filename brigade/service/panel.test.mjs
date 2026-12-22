@@ -152,8 +152,8 @@ test('claim 2: the page is one document whose policy names its own script and st
   assert.deepEqual([...new Set(own.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https:', 'https://']);
   assert.doesNotMatch(own, /\{\{|\r|\ssrc=|@import|url\(/);
   assert.doesNotMatch(library, /\{\{\w+\}\}|\r/, 'no mark of the page stands in the build');
-  // 144 KiB since the Autonomy part folds (GRIM-573); GRIM-569's Markdown had left under 1 KiB of its 140.
-  assert.ok(own.length < 144 * 1024, `the page's own part is ${own.length} characters`);
+  // 160 KiB since the panel moves what changes (GRIM-586); it had under 2 KiB left of its 144.
+  assert.ok(own.length < 160 * 1024, `the page's own part is ${own.length} characters`);
   // No translation service of the app reads the page or what the owner types in it (GRIM-540, DESIGN.md M5).
   assert.match(page.text, /<html[^>]*\btranslate="no"/);
   delete process.env.BRIGADE_PANEL_HTML;
@@ -1783,4 +1783,16 @@ test('GRIM-585 C5: held panel_snapshot wakes on now and stage changes, and ignor
   const same = await lead.snapshot();
   assert.equal(same.header.version, second[0].header.version);
   looks.end();
+});
+
+test('581 C1, C2: a service lead\'s set_roster keeps pull requests with no session, and leaves an empty list out', async () => {
+  await serve();
+  const lead = await app();
+  const prs = [{ repo: 'example-org/api', pr: '1179' }];
+  assert.equal(await lead.call('set_roster', { cards: [], todos: [], prs }, ofModel(A)), 'Kept the roster: cards 0, to-dos 0, pull requests with no session 1.');
+  assert.deepEqual(stored(A, 'roster').prs, prs);
+  assert.match(await lead.call('set_roster', { cards: [], todos: [], prs: [...prs, ...prs] }, ofModel(A)), /^Refused: .*repeats an earlier one/);
+  assert.deepEqual(stored(A, 'roster').prs, prs);
+  assert.equal(await lead.call('set_roster', { cards: [], todos: [], prs: [] }, ofModel(A)), 'Kept the roster: cards 0, to-dos 0.');
+  assert.equal(Object.hasOwn(stored(A, 'roster'), 'prs'), false);
 });

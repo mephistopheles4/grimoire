@@ -1,7 +1,7 @@
 // The Brigade panel: what one lead's owner sees and presses. DESIGN.md beside this file says
 // how it looks and what each part does, and the letter and number in a comment here name its
 // rule. How the page reaches the service and the chat is in bridge.js, or in browser.js for a
-// browser, and what it draws with in draw.js.
+// browser, what it draws with in draw.js, and how a change moves in motion.js.
 (() => {
   'use strict';
 
@@ -20,8 +20,9 @@
   const LEAD_GONE = 'Refused: lead: none of the leads the panel shows, or not the conversation this call comes from.';
 
   const host = connectHost({ name: 'brigade-panel', startsOver: true });
-  const { h, fill, showHidden } = drawing();
   const root = document.getElementById('panel');
+  const motion = movement(root, () => render());
+  const { h, fill, showHidden } = drawing(motion);
   const live = document.getElementById('live');
   const medium = matchMedia('(min-width: 900px)');
   const wide = matchMedia('(min-width: 1300px)');
@@ -284,7 +285,10 @@
     mic = data.mic ?? undefined;
 
     const before = snap?.activeLead === data.activeLead ? snap : undefined;
-    snap = { ...data, cards: recognise(data.cards.filter(({ word }) => word !== undefined), layersOf(data.pullRequests)) };
+    // A pull request with no session (an empty card title) is drawn until it has ended; its row stays for the lead's view.
+    const drawn = rows => rows.filter(({ cardTitle }) => cardTitle !== '');
+    const pullRequests = data.pullRequests && { ...data.pullRequests, merged: drawn(data.pullRequests.merged), closed: drawn(data.pullRequests.closed) };
+    snap = { ...data, pullRequests, cards: recognise(data.cards.filter(({ word }) => word !== undefined), layersOf(pullRequests)) };
     snapAt = Date.now();
 
     for (const [place, { after }] of ui.busy) if (after < mine) ui.busy.delete(place);
@@ -617,8 +621,11 @@
 
   // The chat opens at its newest message, and stays there while the owner has not scrolled away (M3).
   let chatEnd = false; // whether it stands at its end, so that a drawing keeps it there
+  /** Whether a part has left the page, also while it is still seen going (X6). */
+  const isGone = node => !node.isConnected || node.closest('[data-ghost]') !== null;
+  const firstIn = (part, look) => [...part.querySelectorAll(look)].find(node => !isGone(node));
   /** What the open chat scrolls in: its own column in the wide page, else the page. */
-  const chatScroller = () => (root.querySelector('.chat') ? root.querySelector('.chat-view') ?? document.scrollingElement : undefined);
+  const chatScroller = () => (firstIn(root, '.chat') ? firstIn(root, '.chat-view') ?? document.scrollingElement : undefined);
   // As scrolled, and not as measured before a drawing: a growing box or message has moved the end by then.
   window.addEventListener('scroll', () => {
     const box = chatScroller();
@@ -655,6 +662,7 @@
     const focused = document.activeElement;
     const group = focused?.closest('section');
     const before = standing();
+    motion?.before();
     draw();
     fitBox();
     for (const [name, part] of [['--head', 'header'], ['--foot', 'footer']]) document.documentElement.style.setProperty(name, `${root.querySelector(part)?.offsetHeight ?? 0}px`);
@@ -668,8 +676,8 @@
       target.focus({ preventScroll: true });
       // The chat's line and its box are always in sight.
       if (!target.closest('.chat-head') && !target.closest('.chat-box')) (target.closest('li') ?? target).scrollIntoView({ block: 'nearest' }); // F8
-    } else if (focused && focused !== document.body && !focused.isConnected) {
-      (group?.isConnected ? group : root).querySelector('h3, h2')?.focus({ preventScroll: true }); // X3
+    } else if (focused && focused !== document.body && isGone(focused)) {
+      firstIn(group && !isGone(group) ? group : root, 'h3, h2')?.focus({ preventScroll: true }); // X3
     }
     const head = isAtNewHead && document.getElementById('head');
     isAtNewHead = false;
@@ -679,6 +687,7 @@
       still.clear(); // The page moved without the owner's scrolling.
       wakeAt = now;
     }
+    motion?.after();
     if (wakeAt < Infinity) alarm = setTimeout(render, Math.max(wakeAt - Date.now(), 16));
   }
 
@@ -960,7 +969,7 @@
     const isCached = graph?.warmUntil !== undefined;
     const isCold = isCached && look.word === 'idle' && warmFor(one) === 0;
     const idleSign = isCold ? 'sign cold' : 'sign soft';
-    return h('svg', { class: 'dial', viewBox: '0 0 36 36', 'aria-hidden': 'true', style: isCached && !isCold && look.word !== 'working' ? `--late-by: ${lateness(one)}%` : undefined },
+    return h('svg', { class: 'dial', viewBox: '0 0 36 36', 'aria-hidden': 'true', '--late-by': isCached && !isCold && look.word !== 'working' ? `${lateness(one)}%` : undefined },
       isCached && arc(5.75, warmFor(one) / 0.6, 'warm'),
       h('path', { class: 'track', d: round(16) }), hasContext(graph) && arc(16, percent, percent >= NEARLY ? 'arc low' : 'arc'),
       look.word === 'working'
@@ -1102,7 +1111,7 @@
     const isBeside = medium.matches && chatCard() !== undefined;
     const isChatted = isBeside && member?.id === ui.chat;
     const isPicked = isChatted || (isOpen && !isBeside) || box?.props?.checked === true;
-    return h('li', { key: uid, class: isPicked ? 'card picked' : 'card' },
+    return h('li', { key: uid, 'data-state': look.word, class: isPicked ? 'card picked' : 'card' },
       box || (quits
         ? h('button', { type: 'button', class: `${dialLook} quit`, 'aria-label': `Dismiss ${title}`, title: 'Dismiss', onclick: () => dismiss([uid], look.group, index) }, dial(one), icon('cross', 'cross'))
         : h('span', { class: dialLook, onclick: open }, dial(one))),
@@ -1475,7 +1484,7 @@
               icon(layer.state, `pr-${layer.state}`),
               h('div', { class: 'grow' },
                 link(at, layer.url, 'any', said(layer.state), layer.title),
-                h('div', { class: 'small pull-facts' }, reviewMark(layer.review, true) ?? h('span', { class: 'soft' }, 'no review'), h('span', { class: 'soft' }, `#${layer.number}`), layer.cardTitle !== cardTitle && h('span', { class: 'soft' }, layer.cardTitle)),
+                h('div', { class: 'small pull-facts' }, reviewMark(layer.review, true) ?? h('span', { class: 'soft' }, 'no review'), h('span', { class: 'soft' }, `#${layer.number}`), layer.cardTitle && layer.cardTitle !== cardTitle && h('span', { class: 'soft' }, layer.cardTitle)),
                 noteAt(at)));
           }))),
         old && h('span', { class: 'small soft' }, old));

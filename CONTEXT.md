@@ -37,7 +37,7 @@ idle or stopped with no report since its last message to them.
 _Avoid_: silent stop, nudge
 
 **Pull request note**:
-The one turn the Brigade mod hands the lead naming members whose pull request
+The one turn the Brigade mod hands the lead naming members, and pull requests with no session, whose pull request
 has failed checks, a conflict, an approval or a new review, has had no CI run on
 its head, is ready to merge, is approved and green but still a draft or blocked,
 had its target branch move, or can't be read.

@@ -121,6 +121,8 @@ F6. Buttons are at least 28 px high and small text buttons 24 px. When `deviceCa
 
 F7. The narrowest width that must work is 300 px. Nothing scrolls sideways. At under 340 px the rings are smaller.
 
+F7a. **The scroll bar always shows**, so nothing that opens or closes moves the panel to the side (GRIM-586). It is the browser's own thin bar, in `edge` on a faint track, `light-dark(#eef1ef, #1f2423)`, on the page and on the wide page's chat. Opened plans and the message box have no track, and keep the bar's space free. In the chat, where the page is as high as what is in it, it has no bar. A system that lays its bars over the page, as a phone does, keeps doing so.
+
 F8. When something opens inside a row (a question, details, a confirmation), the panel scrolls just enough that its buttons stand above the foot.
 
 ### The wide page
@@ -472,7 +474,22 @@ X4. One polite live region speaks a new request (`tide-tables asks for permissio
 
 X5. A refresh changes only what changed. It keeps the typing, the caret, the selection, the focus, the scroll position, and what was open or folded.
 
-X6. There is almost no movement. Nothing slides, pulses or spins, with one exception: the pulse line of a working session, in its dial, is drawn faint and a brighter part runs along it once every 2.8 seconds, then rests. It is CSS alone, with no timer of the page. Where the system asks for less movement, the line stands still at full strength, and the word `working` says the same. An idle moon is drawn in `soft`, so the working pulse is the brighter sign. Idle, waiting and failed signs never move; they differ by shape (moon, the words `waits for a permission`, `!`) as well as by colour.
+X6. **Motion follows a real change, and is quiet** (GRIM-586). It never delays a press or typing, a redraw with no change starts none, and a change on the way goes on from where things are seen. The page is laid out in its new place at once, and then what changed moves there by `transform`, `opacity` and a clip, down the page only. What leaves stays for its time to be seen, out of reach of the pointer, the keyboard and a screen reader. The foot, the tabs and a change of view do not move. DESIGN.md has the easing and the distance.
+
+| Change | What moves | Time |
+| --- | --- | --- |
+| A row or a section arrives | It fades in, uncovered from its top, and rises 8 px | 320 ms |
+| A row or a section leaves | It fades out, covered from its foot | 260 ms |
+| A card's state changes | Its sign and word fade in, its rings move to their new length and colour, and the card glides to its new place | 320 ms |
+| A card, a section, an entry, a question or a note opens or folds | It fades and is uncovered or covered, and the opened card's fill grows or shrinks with it | 280 ms |
+| A chat opens, closes or gives its place to another | It fades. On the way in it slides 24 px from the right, and on a narrow page the list slides back from the left. The old page is gone at 40% of the time | 280 ms |
+| A message comes | It fades in and rises 8 px as the older ones glide up. The chat's line and box stand still | 320 ms |
+| The "now" line or the stage changes its words | The old words fade out 4 px up, the new ones in from 4 px below | 240 ms |
+| A box is ticked or cleared | The box fills, its mark is drawn from left to right, and a to-do's words dim as their line fades in | 200 ms |
+
+What a change pushes aside glides for the time of that change, and for 320 ms when nothing else moved. Where the system asks for less movement, only what enters fades in, for the same times: nothing travels, glides or is cut, what leaves is gone at once, and the rings and the mark do not move.
+
+Nothing moves by itself, with one exception: the pulse line of a working session, in its dial, is drawn faint and a brighter part runs along it once every 2.8 seconds, then rests. It is CSS alone, with no timer of the page. Where the system asks for less movement, the line stands still at full strength, and the word `working` says the same. An idle moon is drawn in `soft`, so the working pulse is the brighter sign. Idle, waiting and failed signs never move; they differ by shape (moon, the words `waits for a permission`, `!`) as well as by colour.
 
 X7. After any press that calls the service or the app, the pressed button and those beside it are off until the answer comes or the call runs out of time. So a double press does one thing. Where the control is on again before a second click can come, it ignores the second click of a double click. When a call to the service ran out of time, the words beside the control are `No answer came. It may have worked, so look before you press again.`
 
@@ -550,5 +567,6 @@ The owner approved these beyond the first spec of the panel, which Git keeps (do
 10. A colour for each app and for each state of a pull request (K9, K10).
 11. No button at the right of a row (C5, Q1). That the button goes into the opened row was the lead's pick, from the owner's words.
 12. A failed row's sign dismisses it, rows are chosen together in `Working and idle`, a dismiss can be undone, the lead's name has a line of its own on a narrow page, and a working pulse line moves (C10a, C10b, C11, L3, X6), from the owner's words of 2026-12-09.
+13. Changes move, and the scroll bar always shows (X6, F7a), from the owner's words of 2026-12-22 on a prototype.
 
 B1 to B7 are not among them yet. The owner looks at the page in a browser before the change that brings it is merged.

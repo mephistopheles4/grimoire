@@ -35,6 +35,7 @@ it across every non-test code file.
 | What grimoire does | Files | Verdict |
 | --- | --- | --- |
 | Starts Antigravity members as `agy acp` (unmodified CLI, headless, ACP) | [`brigade/service/acp.ts`](../../brigade/service/acp.ts) | Allowed — supported headless CLI, third-party UI via ACP, and subagent started from another harness. |
+| Turns Remote Control on for its Antigravity members, by `agy server status` and `agy remote-control start --session` (GRIM-449) | [`brigade/service/antigravity-remote.ts`](../../brigade/service/antigravity-remote.ts) | Allowed — the unmodified CLI's own commands; it handles its own sign-in, and grimoire keeps none of its output. |
 | Sends member prompts over ACP `session/prompt` | [`brigade/service/acp.ts`](../../brigade/service/acp.ts) | Allowed — standard ACP interface. |
 | Delivers lead wakes and panel updates through Brigade's MCP tools | [`mcp_config.json`](../../mcp_config.json), [`brigade/service/wakes.ts`](../../brigade/service/wakes.ts), [`brigade/service/panel.ts`](../../brigade/service/panel.ts) | Allowed — supported MCP server interface. |
 | Runs edit-error checks and the pact's guard through Antigravity hooks | [`hooks.json`](../../hooks.json), [`brigade/service/edited.ts`](../../brigade/service/edited.ts) | Allowed — supported hooks interface. |

@@ -30,7 +30,9 @@
     },
     "shadows": [],
     "motion": [
-      { "name": "working-pulse", "value": "2.8s, CSS only", "purpose": "The one movement: a bright part runs along a working session's pulse line. Still where less motion is asked (X6)." }
+      { "name": "working-pulse", "value": "2.8s, CSS only", "purpose": "The one movement that no change sets off: a bright part runs along a working session's pulse line. Still where less motion is asked (X6)." },
+      { "name": "ease", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "All that glides, is uncovered or slides. A tick's and a ring's colours take the browser's own." },
+      { "name": "change", "value": "320ms arrive, state, message; 280ms fold, chat; 260ms leave; 240ms now line; 200ms tick", "purpose": "What a real change moves, and for how long. Only fades in where less motion is asked (X6)." }
     ],
     "breakpoints": [
       { "name": "narrow", "value": "300px" },

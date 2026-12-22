@@ -1215,3 +1215,71 @@ test('GRIM-556 C127: a member that sits idle past the wait, with no send from th
   await pass(500, lead);
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
 });
+
+const looseNode = (n, over = {}) => ({ number: n, url: `https://github.com/owner/loose/pull/${n}`, isCrossRepository: false, isDraft: false, headRefOid: `${n}${n}${n}`, author: 'alice', base: 'main', tip: '2222222', mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', checks: [{ w: 'ci', n: 'test', s: 'SUCCESS', at: '2026-12-07T00:00:00Z' }], reviews: [], ...over });
+
+test('581 C3: a service lead with no cards gets a note for each event on a pull request with no session', async t => {
+  withGhPath(t);
+  plant(A, 'roster', { cards: [], todos: [], prs: [1, 2, 3, 4, 5].map(n => ({ repo: 'owner/loose', pr: String(n) })) });
+  const pending = { mergeStateStatus: 'UNKNOWN' };
+  const review = (state, as) => ({ reviews: [{ id: `r-${as}`, state, as, by: 'carol' }] });
+  const nodes = [
+    looseNode(1, { ...pending, checks: [{ w: 'ci', n: 'test', s: 'FAILURE', at: '2026-12-07T00:00:00Z' }] }),
+    looseNode(2, { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' }),
+    looseNode(3, { ...pending, ...review('APPROVED', 'OWNER') }),
+    looseNode(4, { ...pending, ...review('COMMENTED', 'MEMBER') }),
+    looseNode(5),
+  ];
+  const listed = n => ({ number: n, title: `T ${n}`, state: 'OPEN', isDraft: false, reviewDecision: null, additions: 1, deletions: 1, updatedAt: '2026-12-07T00:00:00Z', url: `https://github.com/owner/loose/pull/${n}`, statusCheckRollup: [], isCrossRepository: false });
+  const runs = async argv => ({ exitCode: 0, stdout: JSON.stringify(argv.includes('graphql') ? nodes : nodes.map(n => listed(n.number))), isStdoutTruncated: false });
+  await serve({ runs, wake: { idleDebounceMs: 60, memberSettleMs: 20, nextMs: 120, silentMs: 120, pageGoneMs: 500, retryMs: 25, maxTries: 3, prPollMs: 250 } });
+  const lead = await app();
+  const w = await lead.nextWake(A);
+  const text = w.structuredContent.wake?.text ?? '';
+  for (const line of ['1 (no session) has failed checks', '2 (no session) has a conflict', "3 (no session) has an approval by the repository's owner", '4 (no session) has a new review', '5 (no session) is ready to merge']) {
+    assert.ok(text.includes(`owner/loose PR ${line}`), `${line}: ${text}`);
+  }
+  await lead.ackWake(w.structuredContent.wake.id, 'taken', A);
+  await lead.close();
+});
+
+test('581 C6: with no panel open, an entry that ended before the service saw it open is looked up once, and then read no more', async t => {
+  withGhPath(t);
+  plant(A, 'roster', { cards: [], todos: [], prs: [{ repo: 'owner/loose', pr: '9' }] });
+  let watched = 0;
+  let byNumber = 0;
+  const merged = { number: 9, title: 'T 9', state: 'MERGED', isDraft: false, reviewDecision: null, additions: 1, deletions: 1, updatedAt: '2026-12-07T00:00:00Z', url: 'https://github.com/owner/loose/pull/9', statusCheckRollup: [], isCrossRepository: false };
+  const runs = async argv => {
+    const one = argv.includes('view');
+    if (argv.includes('graphql')) watched++;
+    if (one) byNumber++;
+    return { exitCode: 0, stdout: JSON.stringify(one ? [merged] : []), isStdoutTruncated: false };
+  };
+  await serve({ runs, wake: { idleDebounceMs: 20, memberSettleMs: 10, nextMs: 120, silentMs: 120, pageGoneMs: 2000, retryMs: 25, maxTries: 3, prPollMs: 60 } });
+  const lead = await app();
+  const polls = async n => { for (let i = 0; i < n; i++) await lead.nextWake(A); };
+  await polls(3);
+  const after = [watched, byNumber];
+  await polls(3);
+  assert.deepEqual([watched, byNumber], after);
+  // One watch run finds it missing, and one read by number finds it merged.
+  assert.deepEqual(after, [1, 1]);
+  await lead.close();
+});
+
+test("581 C8: the lead's view lists a pull request with no session, a merged one included", async t => {
+  withGhPath(t);
+  const listed = (number, state) => ({ number, title: `T ${number}`, state, isDraft: false, reviewDecision: null, additions: 1, deletions: 1, updatedAt: '2026-12-07T00:00:00Z', url: `https://github.com/owner/loose/pull/${number}`, statusCheckRollup: [], isCrossRepository: false });
+  await serve({ runs: async () => ({ exitCode: 0, stdout: JSON.stringify([listed(1, 'OPEN'), listed(2, 'MERGED')]), isStdoutTruncated: false }) });
+  plant(A, 'roster', { cards: [], todos: [], prs: [1, 2].map(n => ({ repo: 'owner/loose', pr: String(n) })) });
+  const lead = await app();
+  const view = await until(async () => {
+    const { content } = await lead.tool('view', {}, ofModel(A));
+    const seen = JSON.parse(content[0].text.split('\n')[1]);
+    return seen.pullRequests.merged.length === 1 && seen;
+  }, 'the merged row is read');
+  const rows = [view.pullRequests.open[0], view.pullRequests.merged[0]].map(({ repo, number, state, cardTitle, title }) => ({ repo, number, state, cardTitle, title }));
+  assert.deepEqual(rows, [{ repo: 'owner/loose', number: '1', state: 'open', cardTitle: '', title: undefined }, { repo: 'owner/loose', number: '2', state: 'merged', cardTitle: '', title: undefined }]);
+  assert.deepEqual(view.cards, []);
+  await lead.close();
+});

@@ -4,6 +4,7 @@
 // in the settings file. Each runs as a child of the service, in a worktree of its own, and
 // gets and gives one JSON-RPC message a line, through the pinned `@agentclientprotocol/sdk` (GRIM-519).
 
+import { once } from 'node:events'
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
@@ -26,6 +27,8 @@ import type { Adapter, Ask, Events, HarnessStatus, Running, Steered } from './me
 import { CLAUDE_CODE, MEMBER_VARIABLE, SERVER_NAME, VERSION } from './names.ts'
 import type { Settings } from './names.ts'
 import type { npmCi } from './npm.ts'
+import { antigravityRemote } from './antigravity-remote.ts'
+import type { RemoteControl } from './antigravity-remote.ts'
 import { agentPath, codexHome, isFile, PLATFORM, programPath } from './ports.ts'
 import { endGroup, errorsOf, killTree, run, runningAs } from './processes.ts'
 import type { RunOptions } from './processes.ts'
@@ -50,6 +53,10 @@ const SHOWN_MODELS = 20
 const END_MS = 3000
 /** How long a cancelled turn gets to end before a pause or an interrupt answers (brigade-service C22). Each one measured ended in under 50 ms. */
 const CANCEL_MS = 10000
+/** How long an agent gets to answer `session/close` before its input closes all the same (GRIM-449). */
+const CLOSE_MS = 5000
+/** How long a session opened only to be closed gets to open, its program's start included (GRIM-449). */
+const CLEAR_MS = 20000
 /** The ACP steering extension's request, which Claude Code's and Codex's adapters offer and Antigravity does not (ADR 0047). */
 const STEER = '_session/steering'
 /** How long a steer may take to be answered. Each one measured took under 10 ms. */
@@ -120,6 +127,12 @@ const notedIn = (data: string) => (line: Noted) => openFiles(data).noted(line)
 /** The adapter's own file, in the folder its lockfile installs to. */
 const CLAUDE_ENTRY = join('node_modules', ...CLAUDE_ADAPTER.split('/'), 'dist', 'index.js')
 
+/** What a session that is opened only to be closed tells: nothing. */
+const SILENT: Events = {
+  runs() {}, session() {}, settings() {}, context() {}, burned() {}, resetBurnFor() {}, state() {}, text() {}, asks() {},
+  activity() {}, withdrawn() {}, bypass() {}, remote() {}, logged() {}, leftover() {}, failed() {},
+}
+
 /** The harnesses the service can start a member on, by name. `data` is its data folder. */
 export function acpHarnesses({ agents }: Settings, data: string, home = homedir(), { runs = run, remoteMs = REMOTE_MS, adapters = SHIPPED, installMs, ci }: AcpOptions = {}): Map<string, Adapter> {
   const { codex: command = [], [CLAUDE_CODE]: claudeCommand = [], ...others } = agents
@@ -128,7 +141,7 @@ export function acpHarnesses({ agents }: Settings, data: string, home = homedir(
   const closing = new AbortController()
   const claudeInstall = adapterInstall({ from: join(adapters, CLAUDE_CODE), to: join(data, 'adapters', CLAUDE_CODE), entry: CLAUDE_ENTRY, signal: closing.signal, noted: notedIn(data), ms: installMs, ci })
   return new Map([
-    ['antigravity', antigravity(home)],
+    ['antigravity', antigravity(home, undefined, undefined, antigravityRemote({ folder: data, env: sessionless, noted: notedIn(data), runs }))],
     ['codex', codex(home, command, join(data, 'tmp'))],
     [CLAUDE_CODE, { ...claudeCode(home, claudeCommand, runs, remoteMs, claudeInstall), close: () => closing.abort() }],
     ...named,
@@ -137,9 +150,11 @@ export function acpHarnesses({ agents }: Settings, data: string, home = homedir(
 
 // --- Antigravity ---
 
-/** `command` is for a test: a stand-in for Antigravity's own program. So is `pauseMs`. */
-export const antigravity = (home: string, command: readonly string[] = ['agy', 'acp'], pauseMs = PAUSE_MS): Adapter =>
+/** `command` is for a test: a stand-in for Antigravity's own program. So is `pauseMs`. With no `turnOnRemote` it turns none on. */
+export const antigravity = (home: string, command: readonly string[] = ['agy', 'acp'], pauseMs = PAUSE_MS, turnOnRemote?: RemoteControl): Adapter =>
   acpAdapter(command, {
+    turnOnRemote,
+    closesSession: true,
     folderRefusal: folder => trustRefusal(folder, home),
     mode: 'auto',
     pauseMs,
@@ -430,6 +445,12 @@ const OF_GIT = /^GIT_/i
 const OF_AN_APP = /^GH_APP_/i
 const TEMP_VARIABLES = ['TEMP', 'TMP', 'TMPDIR']
 
+/** What a program run for the whole computer gets: the service's environment, secrets in it included, less the variables that name a session or a member and every git and GitHub App setting. */
+const sessionless = (): RunOptions['env'] => ({
+  ...Object.fromEntries(Object.keys(process.env).filter(name => OF_GIT.test(name) || OF_AN_APP.test(name)).map(name => [name, undefined])),
+  ...envFor(),
+})
+
 function programOf(command: readonly string[], folder: string): string | undefined {
   const [name] = command
   if (!isAbsolute(name)) {
@@ -471,6 +492,15 @@ type Own = {
   namesMode?: boolean
   /** It starts Remote Control before its first prompt, and waits this long for that (docs/security/brigade.md, "Claude Code members"). */
   remoteMs?: number
+  /** Turns on the harness's Remote Control for the whole computer, before a start's first prompt and once after a restart (GRIM-449). */
+  turnOnRemote?: RemoteControl
+  /**
+   * A stop ends the turn and closes the session before the program's input, as Antigravity would otherwise count the
+   * conversation as cut off, and resume it when its Remote Control starts (GRIM-449).
+   */
+  closesSession?: boolean
+  /** The session is opened only to be closed: its agent gets no server, so none of Brigade's connects as a member that ended. */
+  closesOnly?: boolean
   /** It starts turns of its own, with no prompt open: each makes it working until its usage comes (brigade-service C93). */
   peerTurns?: boolean
   /** Where each member gets a temp folder of its own, which goes when it ends with nothing in it. With none it has the service's. */
@@ -503,8 +533,21 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
     }
   }
 
-  const { prepare } = own
+  const { prepare, turnOnRemote, closesSession } = own
   return {
+    ...(turnOnRemote && { turnOnRemote }),
+    // Opens a session with no prompt and closes it, so that it no longer counts as cut off (GRIM-449).
+    ...(closesSession && {
+      async clear({ id, cwd, session }) {
+        const program = programOf(command, cwd)
+        if (!program) throw new ResumeFailed('resumeProgram')
+        let isClosed = false
+        const events = { ...SILENT, closed: () => (isClosed = true) }
+        const agent = await openAgent([program, ...command.slice(1)], { id, folder: cwd, worktree: cwd, signal: new AbortController().signal, own: { closesSession, closesOnly: true, openMs: own.openMs ?? CLEAR_MS }, env: environment(cwd, undefined), release: async () => {}, resume: session }, events)
+        await agent.stop()
+        if (!isClosed) throw new Error('session/close was not answered')
+      },
+    }),
     async refusal(input) {
       const { folder, name, repository } = input
       const commandRefusal = async () => (own.commandRefusal ? await own.commandRefusal(folder, input) : programOf(command, folder) ? undefined : REFUSALS.program)
@@ -678,10 +721,12 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
   async function stop(): Promise<void> {
     isStopped = true
     if (child.pid !== undefined && !(await endsWithin(0))) {
+      if (own.closesSession && agent.session) await close(agent.session)
       // The SDK writes in turn: the cancel goes out before the input ends.
-      if (agent.session) await agent.notify('session/cancel', { sessionId: agent.session })
+      else if (agent.session) await agent.notify('session/cancel', { sessionId: agent.session })
       child.stdin.end()
       if (!(await endsWithin(END_MS))) {
+        events.logged('killed', new Error('it did not exit once its input was closed'))
         await killTree(child.pid)
         if (!(await endsWithin(END_MS))) throw new AgentEnded('STILL_RUNS')
       }
@@ -689,6 +734,19 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
     await release()
   }
   const endsWithin = (ms: number) => Promise.race([ended.then(() => true), sleep(ms, false)])
+  /** Ends the turn, waits for its answer, and closes the session, each for a limited time. */
+  async function close(sessionId: string): Promise<void> {
+    /** Whether no turn was under way, or the one that was has answered: one that has not may run a background task. */
+    let isAnswered = !isPrompted && !isOwnTurn
+    if (!isAnswered) {
+      const idle = new Promise<void>(done => idled.push(done))
+      void agent.notify('session/cancel', { sessionId })
+      agent.cancelAsks()
+      isAnswered = await Promise.race([idle.then(() => true), ended.then(() => false), sleep(CANCEL_MS, false, { ref: false })])
+    }
+    const answered = agent.ask('session/close', { sessionId }).then(() => true, () => false)
+    if (await Promise.race([answered, ended.then(() => false), sleep(CLOSE_MS, false, { ref: false })]) && isAnswered) events.closed?.()
+  }
   const send = async (message: string, firstLine: string = FIRST_LINES.lead) => prompt(`${firstLine}\n\n${message}`)
 
   /** Whether `initialize` offered `_session/steering` (ADR 0047), from an agent whose steer cancels no tool call (ADR 0084). */
@@ -752,13 +810,15 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
         isPrompted = false
         isIdle = true
         agent.clearNow()
-        events.state('idle')
+        // One that is being stopped takes nothing more.
+        if (!isStopped) events.state('idle')
         toIdle()
       },
       async problem => {
         agent.capture?.end?.()
         isPrompted = false
         agent.clearNow()
+        toIdle()
         // When the program itself ended, that is the news, below.
         if (isStopped || problem instanceof AgentEnded) return
         await stop().then(() => events.failed('turn', withErrors(problem)), still => events.failed('stop', withErrors(still)))
@@ -791,7 +851,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
       // A resume gets the same `_meta` as a start: it is a new process of the adapter's, with its options (docs/security/brigade.md, "Claude Code members").
       const meta = own.sessionMeta?.(folder, worktree)
       const writes = own.writesGit && object(object(capabilities).sessionCapabilities).additionalDirectories !== undefined ? gitFolders(worktree) : []
-      const place = { cwd: worktree, mcpServers: [brigade], ...(meta ? { _meta: meta } : {}), ...(writes.length > 0 ? { additionalDirectories: writes } : {}) }
+      const place = { cwd: worktree, mcpServers: own.closesOnly ? [] : [brigade], ...(meta ? { _meta: meta } : {}), ...(writes.length > 0 ? { additionalDirectories: writes } : {}) }
       if (resume !== undefined) {
         modes = await reopen(agent, capabilities, resume, place)
       } else {
@@ -821,6 +881,12 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
       const isOn = await remoteControl(agent, input.name, own.remoteMs, signal, events)
       said = `${said} ${isOn ? 'Remote Control started.' : 'Remote Control did not start.'}`
       signal.throwIfAborted()
+    }
+    if (own.turnOnRemote && input !== undefined) {
+      // The check takes up to 25 seconds, and longer for each session it clears first; a stop does not wait it out.
+      const isOn = await Promise.race([own.turnOnRemote(async () => (await events.clearEnded?.()) ?? true), ended.then(() => false), once(signal, 'abort').then(() => false)])
+      signal.throwIfAborted()
+      said = `${said} ${isOn ? 'Remote Control started.' : 'Remote Control did not start.'}`
     }
     if (await endsWithin(0)) throw await agent.drained.then(() => ended)
     isOpen = true

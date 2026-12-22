@@ -319,7 +319,16 @@ export function readDone(w: PrWatch, repo: string, ok: boolean): void {
 const says = `as head-chef's "Pull request notes" says.`
 /** The standings not said while a move reminder for their pull request waits: GitHub may still give them from before the move. */
 const MOVE_WAITS = new Set<Standing>([CONFLICT, BEHIND, HELD_DRAFT, HELD_BLOCKED])
-const named = (title: string) => (TITLE.test(title) ? title : 'a member')
+/** Marks a value that holds a repository's name, not a card's title: a pull request with no session (GRIM-581). */
+const NO_SESSION = '\0'
+/** What `prNote`'s maps hold in place of a card's title for such a pull request. */
+export const noSession = (repo: string): string => `${NO_SESSION}${repo}`
+const repoOfNoSession = (title: string): string | undefined => (title.startsWith(NO_SESSION) && REPO.test(title.slice(1)) ? title.slice(1) : undefined)
+const named = (title: string) => repoOfNoSession(title) ?? (TITLE.test(title) ? title : 'a member')
+const pullName = (title: string, n: number) => {
+  const repo = repoOfNoSession(title)
+  return repo === undefined ? `${named(title)} PR ${n}` : `${repo} PR ${n} (no session)`
+}
 // At most MAX_NAMED of them, and a count of the rest.
 const listed = (who: readonly string[]) => `${who.slice(0, MAX_NAMED).join(', ')}${who.length > MAX_NAMED ? ` and ${who.length - MAX_NAMED} more` : ''}`
 
@@ -361,7 +370,8 @@ const afterMove = (p: WatchedPr, move: Move): string => {
 }
 
 /** The note after a pass of reads, or undefined. `members` gives the card's
- *  title for each pull request a shown card carries, `found` what was read in
+ *  title for each pull request a shown card carries, or `noSession(repo)` for one
+ *  with no session, `found` what was read in
  *  this pass, and `cardsOf` the titles of each shown repository's cards. What
  *  neither map names any more is forgotten. With the lead not `idle` the pass is
  *  taken in and nothing is told: a later one finds what still stands. */
@@ -381,7 +391,7 @@ export function prNote(
     if (title === undefined) return []
     const was: Watched = w.prs.get(key) ?? { head: p.head, base: undefined, move: undefined, noted: new Set(), seen: new Set(), hold: 0, noRuns: 0 }
     w.prs.set(key, was)
-    return [{ key, p, was, who: `${named(title)} PR ${p.number}`, now: take(was, p) }]
+    return [{ key, p, was, who: pullName(title, p.number), now: take(was, p) }]
   })
   if (!idle) return undefined
 
