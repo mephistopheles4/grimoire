@@ -547,7 +547,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
     // Opens the member's own session again, in its own worktree (brigade-service C25).
     async resume({ id, folder, worktree, session, signal }, events) {
       const program = programOf(command, folder)
-      if (!program) throw new ResumeFailed('resumeRefused')
+      if (!program) throw new ResumeFailed('resumeProgram')
       if (!(await lockWorktree(folder, worktree, id))) throw new ResumeFailed('resumeLock')
       const temp = own.temps && join(own.temps, id)
       const release = async () => {
@@ -557,7 +557,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
       try {
         // A Claude Code member runs the owner's own Claude Code again (docs/security/brigade.md, "Claude Code members").
         const given = await own.given?.(folder).catch(problem => {
-          throw new ResumeFailed('resumeRefused', problem)
+          throw new ResumeFailed('resumeProgram', problem)
         })
         if (temp) mkdirSync(temp, { recursive: true })
         const env = { ...environment(folder, temp), ...given?.env }

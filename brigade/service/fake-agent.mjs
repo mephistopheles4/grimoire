@@ -19,7 +19,7 @@
 // from 0.117.0 on and before it (ADR 0084), seen in a turn of `calls`. `cancels` ends a turn under way at `session/cancel`.
 
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, writeSync, watch } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { stayOpen, until } from './wait.mjs';
@@ -329,7 +329,22 @@ function onLine(line) {
       for (const text of plan.replay ?? []) say(text);
       if (plan.replayAsks) write({ id: 'r1', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c9', rawInput: 'replayed' }, options: [{ optionId: 'a', name: 'Allow', kind: 'allow_once' }] } });
     }
-    return write({ id, result: { modes: 'resumeModes' in plan ? plan.resumeModes : plan.modes } });
+    const resumed = () => write({ id, result: { modes: 'resumeModes' in plan ? plan.resumeModes : plan.modes } });
+    if (!plan.holdsResume) return resumed();
+    // Answered once the test writes <folder>/release: with an error when it says `refuse`.
+    const release = join(folder, 'release');
+    let watcher;
+    const answer = () => {
+      const said = existsSync(release) ? readFileSync(release, 'utf8') : '';
+      if (said === '' || !watcher) return;
+      watcher.close();
+      watcher = undefined;
+      if (said === 'refuse') write({ id, error: { code: -32602, message: 'no such session' } });
+      else resumed();
+    };
+    watcher = watch(folder, answer);
+    answer();
+    return;
   }
   if (method === 'session/new') return write({ id, result: { sessionId, modes: plan.modes, configOptions: configOptions() } });
   if (method === 'session/set_config_option') return setOption(id, params);

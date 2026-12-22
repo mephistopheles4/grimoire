@@ -111,8 +111,10 @@ export const REFUSALS = {
   resumeName: "name: a live member has that member's name now",
   resumeNone: 'its harness cannot open a session again',
   resumeRefused: 'its harness would not open that session again',
+  resuming: 'that member is resuming',
   resumeTimedOut: 'its harness did not open that session in time',
   resumeLock: "that member's worktree could not be locked again",
+  resumeProgram: 'its program would not start',
   statusNote: 'note: text of at most 40 characters, used without request',
   view: 'section: cards, todos, requests, ownerList, pullRequests, decisions or usage, and no other input',
   viewNothing: 'you lead nothing here: the Brigade service holds no member, roster or decision log of yours',
@@ -494,12 +496,14 @@ export const RESTART_SAYS = {
     const unread = ending.filter(({ hasUnread, resumes }) => hasUnread && !(handsOver && resumes)).map(({ name }) => name)
     const resumed = ending.filter(({ resumes }) => resumes).map(({ name }) => name)
     return [
-      ending.length > 0 ? `It ends these members, and each loses its lead: ${ending.map(({ name }) => name).join(', ')}.` : 'It ends no member.',
+      ending.length > 0 ? `It ends these members${handsOver ? '' : ', and each loses its lead'}: ${ending.map(({ name }) => name).join(', ')}.` : 'It ends no member.',
       // brigade-service C98.
-      ...(resumed.length > 0 ? [`The new service resumes these from their sessions, each idle until its lead takes it over and sends it a message: ${resumed.join(', ')}.`] : []),
+      ...(resumed.length > 0 ? [`The new service resumes these from their sessions, each idle ${handsOver ? 'and still under its lead until a message comes' : 'until its lead takes it over and sends it a message'}: ${resumed.join(', ')}.`] : []),
       ...(unread.length > 0 ? [`What these wrote that no lead has read is lost: ${unread.join(', ')}.`] : []),
-      ...(starts > 0 ? [`It cuts ${starts === 1 ? 'a start' : `${starts} starts`} under way.`] : []),
-      ...(open > 0 ? [`${open === 1 ? 'A call' : `${open} calls`} not answered yet ${open === 1 ? 'gets an error and is' : 'get an error and are'} not sent again.`] : []),
+      // GRIM-559 D7.
+      ...(starts > 0 ? [`${starts === 1 ? 'A start is' : `${starts} starts are`} under way.`] : []),
+      ...(open > 0 ? [`${open === 1 ? 'A call' : `${open} calls`} not answered yet.`] : []),
+      ...(starts > 0 || open > 0 ? ['Calls under way have 10 seconds to finish; one that does not gets an error and is not sent again.'] : []),
       ...(hasOracle ? [handsOver ? 'The registered oracle stays registered in the new service.' : 'The registered oracle is lost: it gets no more wakes until it registers again with join_as_lead and oracle on.'] : []),
       'A page it serves in a browser, the Incantation page or the Brigade panel, stops working until it is reloaded.',
     ].join(' ')
@@ -540,7 +544,7 @@ export type FailedReason = keyof typeof FAILED
 
 /** Why a resume failed once its member was being opened again (brigade-service C25). The record goes back as it was. */
 export class ResumeFailed extends Error {
-  why: 'resumeNone' | 'resumeRefused' | 'resumeTimedOut' | 'resumeLock'
+  why: 'resumeNone' | 'resumeRefused' | 'resumeTimedOut' | 'resumeLock' | 'resumeProgram'
   constructor(why: ResumeFailed['why'], cause?: unknown) {
     super(why, { cause })
     this.why = why
@@ -548,7 +552,18 @@ export class ResumeFailed extends Error {
 }
 
 /** What a lead is told of a member that a confirmed restart resumed, or could not (brigade-service C98). */
+/** Why a restart did not resume a member, one of a fixed list (GRIM-559 C7). */
+export const NOT_RESUMED = {
+  load: 'its agent offers no session load',
+  program: 'its program would not start',
+  session: 'its session would not load',
+  file: 'the hand-over file was too old, of an unknown shape or failed its shape',
+} as const
+
 export const RESUME_SAYS = {
+  holding: (name: string): string => `${name} is resuming after a restart. The message is held, and goes out once it is idle.`,
+  heldBack: (name: string, count: number): string =>
+    `${name} did not resume, and holds back ${count === 1 ? '1 message' : `${count} messages`} for it. What is held goes out if resume starts it again.`,
   resumed: (name: string): string => `${name} was resumed after the restart and is idle. Send it a message to go on.`,
   notResumed: (name: string, why: string): string => `${name} could not be resumed after the restart: ${why}.`,
   /** To its lead, when the hand-over file carried a member this service cannot resume: what waited for it is gone (GRIM-559 D4). */
@@ -697,9 +712,11 @@ export const REFUSAL_NEXTS = {
   resumeRejoin: 'Answer that request with admit, or end the tie with stop, then resume it.',
   resumeName: 'Stop the live member of that name first, or start a new member.',
   resumeNone: 'Start a new member.',
+  resuming: 'Wait until it is idle, or stop it.',
   resumeRefused: 'If the owner has that session open in its app, ask them to close it there and resume again; else start a new member.',
   resumeTimedOut: 'Resume it again, or start a new member.',
   resumeLock: AGAIN_LATER,
+  resumeProgram: AGAIN_LATER,
   statusNote: 'Pass a short wake note id from [brigade] without request.',
   view: 'Call view again with one of those sections, or with no input for the whole view.',
   viewNothing: 'Start a member with start, or go on without the view.',

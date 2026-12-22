@@ -40,7 +40,7 @@ export type CarriedMember = { id: string; lead: string; held: CarriedHeld[]; unr
 export type HandOver = { shape: typeof HAND_OVER_SHAPE; at: number; oracle?: string; members: CarriedMember[]; leads: CarriedLead[] }
 
 /** Why a file could not be used, in a fixed word, with its shape number when it gave one. Never any of its text. */
-export type Unusable = { unusable: 'stale' | 'unknown' | 'shape' | 'unreadable'; shape?: number }
+export type Unusable = { unusable: 'stale' | 'unknown' | 'shape' | 'unreadable'; shape?: number; ids?: string[] }
 
 type Rule = (value: unknown) => boolean
 const id: Rule = v => typeof v === 'string' && /^[0-9a-f]{32}$/.test(v)
@@ -119,7 +119,10 @@ function read(taken: string, now: number): { handOver: HandOver } | Unusable {
     return { unusable: 'unreadable' }
   }
   const given = typeof kept === 'object' && kept !== null ? (kept as { shape?: unknown }).shape : undefined
-  const number = Number.isSafeInteger(given) ? { shape: given as number } : {}
+  // The member ids an unusable file names, so each can be listed with why it did not resume (GRIM-559 C7). Ids alone.
+  const listed = (kept as { members?: unknown } | null)?.members
+  const ids = Array.isArray(listed) ? listed.slice(0, MAX_ITEMS).flatMap(one => (id(one?.id) ? [one.id as string] : [])) : []
+  const number = { ...(Number.isSafeInteger(given) ? { shape: given as number } : {}), ...(ids.length > 0 ? { ids } : {}) }
   if (given !== HAND_OVER_SHAPE) return { unusable: 'unknown', ...number }
   if (!isHandOver(kept) || !isOnce(kept as HandOver)) return { unusable: 'shape', ...number }
   const { at } = kept as HandOver

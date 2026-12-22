@@ -32,7 +32,7 @@ import { SCRIPT, startApart } from './start-apart.ts';
 import { createHmac } from 'node:crypto';
 import { keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf } from '../pane-key.ts';
 import { checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
-import { nextOf, REFUSALS } from './words.ts';
+import { INBOX_SAYS, nextOf, REFUSALS } from './words.ts';
 
 const HERE = import.meta.dirname;
 // A lead's status with no members names its Brigade id first (brigade-service C47).
@@ -320,7 +320,7 @@ test('S3.3: the shim sends its launch folder and member id once, then each messa
     createInterface({ input: socket }).on('line', line => {
       seen.push(line);
       const { id, brigade, method } = JSON.parse(line);
-      if (method === 'cut') return socket.destroy();
+      if (method === 'cut') return socket.end(`${JSON.stringify({ brigade: 'bye', was: 'c-0123456789abcdef' })}\n`);
       socket.write(`${JSON.stringify(brigade ? { brigade: 'welcome', version: VERSION } : { jsonrpc: '2.0', id, result: {} })}\n`);
     });
   });
@@ -342,6 +342,8 @@ test('S3.3: the shim sends its launch folder and member id once, then each messa
   assert.deepEqual((await member.ask('ping')).result, {});
   // The next service hears that one served this session before, so it gives no pane's key (brigade-service C29).
   assert.deepEqual(seen.filter(line => line.includes('"hello"')).map(line => JSON.parse(line).again), [undefined, true]);
+  // And it names the connection the service before knew it by (brigade-service C139).
+  assert.deepEqual(seen.filter(line => line.includes('"hello"')).map(line => JSON.parse(line).was), [undefined, 'c-0123456789abcdef']);
   await member.close();
   await new Promise(done => server.close(done));
 });
@@ -491,7 +493,7 @@ test('GRIM-273: a service whose own copy changed on disk at the same version say
 
   print = 'rewritten';
   look(2);
-  await waitFor('the restart waits', async () => /^The Brigade service is version 0\.0\.2, and a newer copy is installed\. Nothing restarts until you call restart again with confirm yes\. It ends these members, and each loses its lead: keeper\./.test(await lead.call('restart')));
+  await waitFor('the restart waits', async () => /^The Brigade service is version 0\.0\.2, and a newer copy is installed\. Nothing restarts until you call restart again with confirm yes\. It ends these members: keeper\./.test(await lead.call('restart')));
   assert.ok(await answers(at), 'it serves while a member lives');
   const same = shim(at, { version: '0.0.2' });
   assert.match((await same.open()).result.instructions, /A newer copy of the Brigade service is installed, and this one, 0\.0\.2, goes on serving: its restart waits until no member is live\./);
@@ -594,15 +596,80 @@ test('GRIM-222: a lead learns what a restart now would end, and restarts the wai
   assert.ok(!(await member.tools()).includes('restart'));
 
   const asked = await lead.call('restart');
-  assert.match(asked, /^The Brigade service is version 0\.0\.2, and version .+ is installed\. Nothing restarts until you call restart again with confirm yes\. It ends these members, and each loses its lead: keeper\./);
+  assert.match(asked, /^The Brigade service is version 0\.0\.2, and version .+ is installed\. Nothing restarts until you call restart again with confirm yes\. It ends these members: keeper\./);
   assert.ok(await serves(at), 'nothing restarts without confirm');
   assert.ok(!lead.told.includes('bye'), 'nobody is told that it ends');
 
-  assert.match(await lead.call('restart', { confirm: 'yes' }), /^The Brigade service restarts now as version .+\. It ends these members, and each loses its lead: keeper\./);
+  assert.match(await lead.call('restart', { confirm: 'yes' }), /^The Brigade service restarts now as version .+\. It ends these members: keeper\./);
   assert.equal(await old.done, 'restart');
   await waitFor('the new service answers', () => answers(at));
   assert.equal((await newer.open()).result.serverInfo.version, VERSION);
   await newer.close();
+});
+
+/** A lead with a working member, and a send to it that stays under way until `release` is called. */
+async function underWay(name) {
+  const at = place();
+  const harness = standIn();
+  harness.midWork = true;
+  const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]) });
+  const lead = await connect(at, { folder: work });
+  await lead.call('start', request({ folder: checkout(join(work, name)), name: 'busy' }));
+  const member = harness.members.get('busy');
+  member.events.state('working');
+  let release;
+  member.steerHold = new Promise(done => (release = done));
+  const caller = shim(at, { version: '0.0.2' });
+  await caller.open();
+  const answer = caller.ask('tools/call', { name: 'send', arguments: { member: 'busy', message: 'mid-work' } });
+  await waitFor('the send is under way', () => member.steerCalls === 1);
+  const newer = shim(at);
+  await newer.open();
+  return { old, lead, caller, newer, answer, release, at, harness };
+}
+
+test('brigade-service C142 (GRIM-563 C9): at a confirmed restart a held wait answers at once, and a call under way that ends in time gets its own answer', LIMIT, async () => {
+  const { old, lead, caller, newer, answer, release } = await underWay('drained');
+  // A wait on a member, a wait on the inbox and the mod's queue call: none of them holds the restart up.
+  const held = [lead.call('wait', { member: 'busy' }), lead.call('wait', {}), lead.call('status', { engine: { config: ownConfig(), queue: { wait: true } } })];
+  await lead.call('restart', { confirm: 'yes' });
+  const [waited, inbox, queued] = await Promise.all(held);
+  assert.match(waited, /^No change\./);
+  assert.equal(inbox, INBOX_SAYS.none);
+  assert.equal(queued, '{"entries":[]}');
+  release();
+  assert.match((await answer).result.content[0].text, /^delivered mid-work/);
+  assert.equal(await old.done, 'restart');
+  await Promise.all([caller.close(), newer.close()]);
+});
+
+test('brigade-service C142: a call that does not end within 10 seconds gets the restart sentence with its next step', LIMIT, async () => {
+  const { old, lead, caller, newer, answer } = await underWay('stuck');
+  await lead.call('restart', { confirm: 'yes' });
+  const { error } = await answer;
+  assert.match(error.message, /^The Brigade service ended before it answered\. .*\nNEXT: /);
+  assert.equal(await old.done, 'restart');
+  await Promise.all([caller.close(), newer.close()]);
+});
+
+test('brigade-service C142: during those seconds a wait answers at once, and the hand-over file takes a member started then and leaves one stopped then', LIMIT, async () => {
+  const { old, lead, caller, newer, answer, release, at, harness } = await underWay('meanwhile');
+  await lead.call('start', request({ folder: checkout(join(work, 'meanwhile-gone')), name: 'gone' }));
+  await lead.call('restart', { confirm: 'yes' });
+  assert.match(await lead.call('wait', { member: 'busy' }), /^No change\./);
+  // The mod asks again at once. Its queue call asked now is held, so it cannot spin, and answered as the service ends.
+  const queued = lead.call('status', { engine: { config: ownConfig(), queue: { wait: true } } });
+  assert.equal(await lead.call('wait', {}), INBOX_SAYS.none);
+  await lead.call('start', request({ folder: checkout(join(work, 'meanwhile-late')), name: 'late' }));
+  assert.match(await lead.call('stop', { member: 'gone' }), /gone is stopped/);
+  release();
+  await answer;
+  assert.equal(await queued, '{"entries":[]}');
+  assert.equal(await old.done, 'restart');
+  // Read at once: the next service deletes it.
+  const carried = JSON.parse(readFileSync(join(at.folder, 'hand-over.json'), 'utf8')).members.map(({ id }) => id);
+  assert.deepEqual(carried.sort(), ['busy', 'late'].map(name => harness.members.get(name).id).sort());
+  await Promise.all([caller.close(), newer.close()]);
 });
 
 test('GRIM-224: the service says its tools can change, and tells a session that reached it again to list them anew', LIMIT, async () => {

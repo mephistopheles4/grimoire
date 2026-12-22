@@ -96,6 +96,8 @@ export type ServiceOptions = {
   /** Here for the tests: the network and the certificate of phone access, and whether it holds to one network. */
   phone?: Partial<Pick<PhoneOptions, 'readNetwork' | 'interfaces' | 'certificate' | 'newCode' | 'oneNetwork'>>
   /** Here for the tests: the switch of docs/spec/brigade-service/02-design-patterns.md, which ships off. */
+  /** How long a member a restart carried waits for its lead; a test sets a short one. */
+  leadBackMs?: number
   rejoinSends?: boolean
   /** Here for the tests: the print of the service's own copy, and how often it is looked at. The service's own `brigade` folder, once a minute, when not given. */
   copy?: { print(): string; lookMs?: number }
@@ -146,10 +148,14 @@ const GOODBYE_MS = 1000
 const MOST_PAGES = 8
 
 /** Starts the service, or answers null when another one holds the pipe. */
-export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, installed = !isTestCopy() && { home: homedir() }, wake, runs, deps: givenDeps, extensions = [], skillPages: skillPagesOptions }: ServiceOptions): Promise<Service | null> {
+/** How long a confirmed restart waits for the calls under way (GRIM-559 D7). */
+const DRAIN_MS = 10 * 1000
+
+export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, installed = !isTestCopy() && { home: homedir() }, wake, runs, deps: givenDeps, extensions = [], skillPages: skillPagesOptions, leadBackMs }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   /** Each caller's own socket, for the pane key's control lines to its shim. */
   const callers = new WeakMap<Caller, net.Socket>()
+  const connectionOf = new WeakMap<net.Socket, string>()
   const mcpConnections = new Set<McpConnection>()
   const depsAbort = new AbortController()
   let deps: BrigadeDeps
@@ -241,7 +247,7 @@ export async function startService({ place, version, settings, harnesses = new M
         get waits() { return restartWanted },
         get newer() { return newer },
         get otherBuild() { return !!who?.build && !!ownBuild && who.build !== ownBuild },
-        open: () => Math.max(0, answering - 1 - waiting()) + Math.max(0, web.answering() - panel.held('browser')) + voice.answering(),
+        open: () => Math.max(0, answering - 1 - waiting() - members.heldCalls()) + Math.max(0, web.answering() - panel.held('browser')) + voice.answering(),
         now: () => restartFrom(socket),
       },
       members,
@@ -269,6 +275,7 @@ export async function startService({ place, version, settings, harnesses = new M
         who.takesRenew = message.paneKey === 1 && message.renews === 1
         who.mayRenew = who.takesRenew && message.again === true && message.canRenew === true
         callers.set(who, socket)
+        connectionOf.set(socket, who.connection)
         const transport = new BrigadeTransport(socket, {
           onWritten: (reply, isWritten) => mcp?.notifyWritten(reply, isWritten),
         })
@@ -336,11 +343,30 @@ export async function startService({ place, version, settings, harnesses = new M
 
   // Looks again at whether the service should go on: after each connection that
   // came or went, each member that did, each restart asked for and each call answered.
+  /** Set once a confirmed restart waits for the calls under way, which have `DRAIN_MS` to answer (GRIM-559 D7). */
+  let drain: NodeJS.Timeout | undefined
+  let isDrained = false
+  const isAnswering = () => answering > waiting() + members.heldCalls() || web.answering() > panel.held('browser') || voice.answering() > 0
+
   function endOrWait(): void {
     if (ending) return
     // The web server's close cuts off what it has not answered, so a held page call is answered first, which looks here again.
     if (restartWanted && !restartNow && !isBusy() && panel.held('browser') > 0) return panel.letGo()
-    if (restartWanted && (restartNow || !isBusy())) return end(isCopyChanged && newer === undefined ? 'copy' : 'restart')
+    const why = isCopyChanged && newer === undefined ? 'copy' : 'restart'
+    if (restartWanted && restartNow) {
+      if (!drain) {
+        // Held calls answer at once, so none is cut off and none holds the restart up.
+        drain = setTimeout(() => ((isDrained = true), endOrWait()), DRAIN_MS)
+        seats.letGo()
+        wakes.letGo()
+        panel.letGo()
+        skillPageExt.letGo()
+        members.letGo()
+      }
+      if (!isDrained && isAnswering()) return
+      return end(why)
+    }
+    if (restartWanted && !isBusy()) return end(why)
     if (connections.size > 0 || members.held() > 0) {
       clearTimeout(idle)
       idle = undefined
@@ -354,6 +380,9 @@ export async function startService({ place, version, settings, harnesses = new M
     ending = true
     depsAbort.abort()
     clearTimeout(idle)
+    clearTimeout(drain)
+    // What was asked for since the restart began is answered before the sockets close.
+    members.letGo()
     clearInterval(copyLooks)
     for (const ext of [skillPageExt, ...extensions]) ext.close?.()
     code.close()
@@ -377,7 +406,8 @@ export async function startService({ place, version, settings, harnesses = new M
     void members.close().finally(() => {
       server.close(() => finish(why))
       for (const socket of connections) {
-        if (why === 'restart' || why === 'copy') send(socket, { brigade: 'bye', ...(socket === starter ? { start: true } : {}) })
+        const was = restartNow ? connectionOf.get(socket) : undefined
+        if (why === 'restart' || why === 'copy') send(socket, { brigade: 'bye', ...(socket === starter ? { start: true } : {}), ...(was ? { was } : {}) })
         socket.end()
       }
       setTimeout(() => connections.forEach(socket => socket.destroy()), GOODBYE_MS).unref()
@@ -404,7 +434,7 @@ export async function startService({ place, version, settings, harnesses = new M
   }
   // Codex's settings are read with the pinned TOML parser from here on (./trust.ts).
   useToml(deps.toml.parse)
-  members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait, rejoinSends, home })
+  members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait, rejoinSends, home, leadBackMs })
   leads = openLeads({ folder: place.folder, prune: members.prune })
   pullRequests = openPullRequests({ folder: place.folder, leads, members, runs })
   wakes = openWakes({ folder: place.folder, leads, pulls: pullRequests, options: runs ? { ...wake, runs } : wake })

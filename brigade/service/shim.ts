@@ -75,7 +75,7 @@ const RETRY_MS = 50
 
 class ServiceRefused extends Error {}
 
-const CUT_OFF = 'The Brigade service ended before it answered. The call may or may not have run.'
+const CUT_OFF = 'The Brigade service ended before it answered. The call may or may not have run.\nNEXT: Look with status whether it ran, then call again if it did not.'
 
 /** A pane key's renewal secret, and a proof's HMAC: 32 bytes as lower-case hex. */
 const HEX_64 = /^[0-9a-f]{64}$/
@@ -127,6 +127,8 @@ export function runShim({
   let closed = false
   let connecting = false
   let restartAsked = false
+  /** The connection a service that restarted on the owner's word said this shim had, for the next to give its lead back (GRIM-563). */
+  let was: string | undefined
   /** Whether a service answered this shim before. */
   let hadService = false
   /** Whether the harness can show pages, and its name, as it said once. Each service this shim reaches has to hear them, and the host. */
@@ -234,7 +236,7 @@ export function runShim({
       // shim takes the renewal's lines; `canRenew`: it holds a secret, which the hello never carries (brigade-service C30).
       socket.on('connect', () => {
         build ??= ownBuild() ?? ''
-        send(socket, { brigade: 'hello', version, folder: process.cwd(), paneKey: 1, renews: 1, ...(hadService ? { again: true, ...(secret ? { canRenew: true } : {}) } : {}), ...(member ? { member } : {}), ...(build ? { build } : {}) })
+        send(socket, { brigade: 'hello', version, folder: process.cwd(), paneKey: 1, renews: 1, ...(hadService ? { again: true, ...(secret ? { canRenew: true } : {}) } : {}), ...(member ? { member } : {}), ...(build ? { build } : {}), ...(was ? { was } : {}) })
       })
       socket.on('error', () => {})
       socket.on('close', () => {
@@ -275,6 +277,7 @@ export function runShim({
           send(socket, { brigade: 'checked', ok })
         } else if (message?.brigade === 'bye') {
           ended = true
+          if (typeof message.was === 'string') was = message.was
           // This lead confirmed a restart from its own copy, another build of the same version: it starts the next service (GRIM-300).
           if (message.start === true) restartAsked = true
           if (!settled) settle(false)
