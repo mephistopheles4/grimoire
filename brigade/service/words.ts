@@ -420,7 +420,7 @@ export const refuse = (why: string, more?: string): never => {
 
 /** The refusals of the code tools. */
 export const CODE_REFUSALS = {
-  input: 'input: file; for a symbol also line (a whole number from 1), symbol, and optionally occurrence (a whole number from 1); for a rename also new_name; for code_symbol also kind, one of those it lists; for code_find file and name alone; for code_diagnostics optionally fixes (true or false); for code_fix title, and for the fix of a problem both its line and its column; for code_move new_path',
+  input: 'input: file; for a symbol also symbol, line (a whole number from 1; required for code_rename), and optionally occurrence (a whole number from 1, with line); for a rename also new_name; for code_symbol also kind, one of those it lists; for code_find file and name alone; for code_diagnostics optionally fixes (true or false); for code_fix title, and for the fix of a problem both its line and its column; for code_move new_path',
   off: 'the code tools are off in the settings',
   fullPath: 'file: your session has no worktree of its own, so give the full path',
   outsideRoots: 'file: a short path is taken from a folder your chat works in, and this one leads out of it',
@@ -435,6 +435,8 @@ export const CODE_REFUSALS = {
   language: 'file: neither TypeScript, JavaScript nor Python',
   noMarker: 'the code tools are off for this file: no folder from its own up to the top of its worktree holds a tsconfig.json or a package.json, or for Python a pyproject.toml',
   symbol: 'symbol: not on that line as a whole word, or not that often',
+  symbolMissing: 'symbol: not in that file as a whole word',
+  symbolAmbiguous: 'symbol: matches several places in that file that may be different symbols, so none was guessed',
   newName: 'new_name: not an identifier of the language, or only one of it and the symbol starts with #',
   leftOut: 'file: nothing was changed, because the code tools fix and move no file in a folder that they leave out, such as node_modules, or one whose name starts with a dot. Reading it works',
   newPath: 'new_path: the file can move only to a full path, or one from the top of your own worktree, in the same project, with an ending of the same language. No link may lead out of the checkout there, and no folder of it may be one that the code tools leave out, such as node_modules, one whose name starts with a dot, or a checkout of its own',
@@ -812,6 +814,8 @@ export const CODE_REFUSAL_NEXTS = {
   language: TEXT_SEARCH,
   noMarker: TEXT_SEARCH,
   symbol: 'Give the line the symbol stands on, and its occurrence on that line.',
+  symbolMissing: 'Check the spelling, or use code_find to locate where it is defined.',
+  symbolAmbiguous: 'Call again with the line of the match you mean.',
   newName: 'Give a new_name that is an identifier of the language.',
   leftOut: BY_HAND,
   newPath: 'Give a new_path that keeps those rules.',

@@ -34,9 +34,13 @@ const PATH = 'a full path, or one from your own worktree or chat folder.'
 const FILE = { file: { type: 'string', description: `File: ${PATH}` } }
 const SYMBOL = {
   ...FILE,
-  line: { type: 'integer', minimum: 1, description: 'The line the symbol is on, from 1.' },
+  line: { type: 'integer', minimum: 1, description: 'Line from 1.' },
   symbol: { type: 'string', description: "The symbol's whole text, as it stands on that line." },
-  occurrence: { type: 'integer', minimum: 1, description: 'Which of them on that line, from 1. By default the first.' },
+  occurrence: { type: 'integer', minimum: 1, description: 'Which match on that line, from 1. Default 1.' },
+}
+const READ_SYMBOL = {
+  ...SYMBOL,
+  line: { type: 'integer', minimum: 1, description: 'Line from 1; optional. If omitted or wrong, found in file.' },
 }
 
 const tool = (name: string, description: string, properties: object, optional: string[] = [], annotations?: object) => ({
@@ -59,19 +63,19 @@ const READS_ONLY = { readOnlyHint: true }
 
 export const CODE_TOOLS = [
   tool('code_diagnostics', `Use it before and after you edit a file, to see its errors and warnings as an IDE shows them, from its language server. ${FOR}`, { ...FILE, fixes: { type: 'boolean', description: 'Also list the fixes for code_fix.' } }, ['fixes'], READS_ONLY),
-  tool('code_references', `Use it before you change a symbol, to find every reference to it in its project, from its language server. ${FOR} ${SEARCHED}`, SYMBOL, ['occurrence'], READS_ONLY),
+  tool('code_references', `Use it before you change a symbol, to find every reference to it in its project, from its language server. ${FOR} ${SEARCHED}`, READ_SYMBOL, ['line', 'occurrence'], READS_ONLY),
   tool(
     'code_symbol',
     `Use it to follow a symbol as an IDE does, not by a text search: see who calls a function before you change it, what it calls, where a symbol is defined, its type and documentation, or what implements an interface. ${FOR}`,
     {
-      ...SYMBOL,
+      ...READ_SYMBOL,
       kind: {
         type: 'string',
         enum: Object.keys(KINDS),
         description: 'definition: where it is defined. about: its type and documentation. implementations: what implements it. callers: who calls it, with the line of each call. calls: what it calls.',
       },
     },
-    ['occurrence'],
+    ['line', 'occurrence'],
     READS_ONLY,
   ),
   tool(
@@ -144,6 +148,8 @@ const MAX_LINES = 200
 const MAX_LINE = 200
 const MAX_MESSAGE = 500
 const MAX_ABOUT = 4000
+/** Maximum matches checked with `textDocument/definition` when a read-only symbol line is omitted or wrong. */
+const MAX_RESOLVE = 20
 /** TypeScript 7 gives no more symbols than this, and does not say that there are more. */
 const MAX_NATIVE_FOUND = 256
 
@@ -256,7 +262,9 @@ export function openCode({ folder, settings, reachOf, rpc, home = homedir() }: {
     const isName = !('name' in properties) || (typeof args.name === 'string' && args.name !== '')
     const isFix = !('title' in properties) || (typeof args.title === 'string' && (args.line === undefined ? args.column === undefined : isCount(args.line) && isCount(args.column)))
     const isPlace = !('new_path' in properties) || typeof args.new_path === 'string'
-    const isSymbol = !('symbol' in properties) || (isCount(args.line) && typeof args.symbol === 'string' && args.symbol !== '' && (args.occurrence === undefined || isCount(args.occurrence)))
+    const isReadSymbol = !WRITES.includes(tool) && 'symbol' in properties
+    const isLine = isCount(args.line) || (isReadSymbol && args.line === undefined && args.occurrence === undefined)
+    const isSymbol = !('symbol' in properties) || (isLine && typeof args.symbol === 'string' && args.symbol !== '' && (args.occurrence === undefined || isCount(args.occurrence)))
     if (!isKnown || typeof args.file !== 'string' || !isKind || !isName || !isSymbol || !isFix || !isPlace || !['undefined', 'boolean'].includes(typeof args.fixes)) return refuse(CODE_REFUSALS.input)
 
     const { file, worktree, isOwn } = fileOf(args.file, reach.own)
@@ -363,29 +371,31 @@ export function openCode({ folder, settings, reachOf, rpc, home = homedir() }: {
   const left = (outside: number, shown: number) => (outside > 0 ? [`${outside} ${shown > 0 ? 'more ' : ''}${outside === 1 ? 'is' : 'are'} outside the worktree.`] : [])
 
   async function references(asked: Asked, server: Ready): Promise<string> {
-    const found = ((await server.ask('textDocument/references', { ...symbolAt(asked), context: { includeDeclaration: true } })) ?? []) as Location[]
+    const target = await resolveSymbol(asked, server)
+    const found = ((await server.ask('textDocument/references', { ...target.at, context: { includeDeclaration: true } })) ?? []) as Location[]
     const { places, outside } = placesOf(asked, found)
     const count = places.length
-    return [`${asked.args.symbol} has ${count} ${count === 1 ? 'reference' : 'references'} in ${projectOf(asked)}.`, ...listed(sorted(places)), ...left(outside, count), ...unsearched(asked), ...limits(asked, server)].join('\n')
+    return [...(target.note ? [target.note] : []), `${asked.args.symbol} has ${count} ${count === 1 ? 'reference' : 'references'} in ${projectOf(asked)}.`, ...listed(sorted(places)), ...left(outside, count), ...unsearched(asked), ...limits(asked, server)].join('\n')
   }
 
-  async function about(asked: Asked, server: Ready): Promise<string> {
-    const answer = (await server.ask('textDocument/hover', symbolAt(asked))) as { contents?: { value?: string } } | null
+  async function about(asked: Asked, server: Ready, target: { at: At; note?: string }): Promise<string> {
+    const answer = (await server.ask('textDocument/hover', target.at)) as { contents?: { value?: string } } | null
     const text = (answer?.contents?.value ?? '').trim()
     const rest = text.length - MAX_ABOUT
-    return [text.slice(0, MAX_ABOUT) || `The language server says nothing about ${asked.args.symbol}.`, ...(rest > 0 ? [`${rest} more characters are left out.`] : []), ...limits(asked, server)].join('\n')
+    return [...(target.note ? [target.note] : []), text.slice(0, MAX_ABOUT) || `The language server says nothing about ${asked.args.symbol}.`, ...(rest > 0 ? [`${rest} more characters are left out.`] : []), ...limits(asked, server)].join('\n')
   }
 
   async function symbol(asked: Asked, server: Ready): Promise<string> {
     const { kind, symbol } = asked.args as { kind: keyof typeof KINDS; symbol: string }
     if (!server.can[KINDS[kind]]) return `The language server for ${LANGUAGE_NAMES[asked.language]} has no answer for ${kind}.`
-    if (kind === 'about') return about(asked, server)
+    const target = await resolveSymbol(asked, server)
+    if (kind === 'about') return about(asked, server, target)
 
     let found: Found[]
-    if (kind === 'definition' || kind === 'implementations') found = await locationsOf(kind === 'definition' ? 'definition' : 'implementation', symbolAt(asked), server)
+    if (kind === 'definition' || kind === 'implementations') found = await locationsOf(kind === 'definition' ? 'definition' : 'implementation', target.at, server)
     else {
-      const items = await callItemsOf(symbolAt(asked), server)
-      if (items.length === 0) return [`The language server finds no function, class or method at this ${symbol}. Where it is imported from a package, ask at a call of it.`, ...limits(asked, server)].join('\n')
+      const items = await callItemsOf(target.at, server)
+      if (items.length === 0) return [...(target.note ? [target.note] : []), `The language server finds no function, class or method at this ${symbol}. Where it is imported from a package, ask at a call of it.`, ...limits(asked, server)].join('\n')
       found = await (kind === 'callers' ? callersOf : callsOf)(items, server)
     }
     const { places, outside } = placesOf(asked, found)
@@ -397,7 +407,7 @@ export function openCode({ folder, settings, reachOf, rpc, home = homedir() }: {
       calls: `${symbol} calls ${count === 0 ? 'nothing' : counted(count, 'symbol')} in the worktree.`,
     }
     const isSearch = kind === 'implementations' || kind === 'callers'
-    return [first[kind], ...listed(sorted(places)), ...left(outside, count), ...(isSearch ? unsearched(asked) : []), ...limits(asked, server)].join('\n')
+    return [...(target.note ? [target.note] : []), first[kind], ...listed(sorted(places)), ...left(outside, count), ...(isSearch ? unsearched(asked) : []), ...limits(asked, server)].join('\n')
   }
 
   async function find(asked: Asked, server: Ready): Promise<string> {
@@ -557,6 +567,72 @@ function symbolAt({ file, args }: Asked): { textDocument: { uri: string }; posit
   const starts = wordsIn(linesOf(textOf(file))[line] ?? '', args.symbol as string)
   const character = starts[((args.occurrence as number | undefined) ?? 1) - 1] ?? refuse(CODE_REFUSALS.symbol)
   return { textDocument: { uri: pathToFileURL(file).href }, position: { line, character } }
+}
+
+/** Canonical identity of a symbol's definition locations, or undefined if unresolved. */
+function defKey(locs: Location[]): string | undefined {
+  if (locs.length === 0) return undefined
+  return [...new Set(locs.map(({ uri, range }) => `${uri}:${range.start.line}:${range.start.character}`))].sort().join('|')
+}
+
+/** Where a read-only tool's symbol is: exact when `line` matches, else found in the file if unambiguous. */
+async function resolveSymbol(asked: Asked, server: Ready): Promise<{ at: At; note?: string }> {
+  const { file, args } = asked
+  const sym = args.symbol as string
+  const uri = pathToFileURL(file).href
+  const lines = linesOf(textOf(file))
+  const givenLine = args.line as number | undefined
+
+  if (givenLine !== undefined) {
+    const starts = wordsIn(lines[givenLine - 1] ?? '', sym)
+    if (starts.length > 0) {
+      const character = starts[((args.occurrence as number | undefined) ?? 1) - 1] ?? refuse(CODE_REFUSALS.symbol)
+      return { at: { textDocument: { uri }, position: { line: givenLine - 1, character } } }
+    }
+  }
+
+  const all: Position[] = []
+  for (let line = 0; line < lines.length; line++) {
+    for (const character of wordsIn(lines[line], sym)) all.push({ line, character })
+  }
+  if (all.length === 0) return refuse(CODE_REFUSALS.symbolMissing)
+
+  const noteFor = (pos: Position) =>
+    givenLine === undefined ? `Found ${sym} on line ${pos.line + 1}.` : `${sym} was not on line ${givenLine}; used line ${pos.line + 1}.`
+
+  if (all.length === 1) return { at: { textDocument: { uri }, position: all[0] }, note: noteFor(all[0]) }
+
+  // Multiple matches: pick the nearest (or first with no line) only when every match resolves to the same definition.
+  const canCheck = Boolean(server.can.definitionProvider) && all.length <= MAX_RESOLVE
+  let same = canCheck
+  let firstKey: string | undefined
+  if (canCheck) {
+    for (const position of all) {
+      const key = defKey(await locationsOf('definition', { textDocument: { uri }, position }, server))
+      if (key === undefined) {
+        same = false
+        break
+      }
+      if (firstKey === undefined) firstKey = key
+      else if (key !== firstKey) {
+        same = false
+        break
+      }
+    }
+  }
+
+  if (same) {
+    const chosen =
+      givenLine === undefined
+        ? all[0]
+        : all.reduce((best, pos) => (Math.abs(pos.line - (givenLine - 1)) < Math.abs(best.line - (givenLine - 1)) ? pos : best))
+    return { at: { textDocument: { uri }, position: chosen }, note: noteFor(chosen) }
+  }
+
+  const fileName = relative(asked.worktree, file).split(sep).join('/')
+  const shown = all.slice(0, MAX_LINES).map(pos => `${fileName}:${pos.line + 1}:${pos.character + 1} ${(lines[pos.line] ?? '').trim().slice(0, MAX_LINE)}`)
+  if (all.length > MAX_LINES) shown.push(`${all.length - MAX_LINES} more are left out.`)
+  return refuse(CODE_REFUSALS.symbolAmbiguous, ['Matches in file:', ...shown].join('\n'))
 }
 
 // From a file that imports a symbol, TypeScript renames it in that file alone, with
