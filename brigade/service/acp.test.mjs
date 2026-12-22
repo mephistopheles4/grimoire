@@ -2129,7 +2129,7 @@ test('GRIM-579: gitFolders returns [] for non-linked or unreadable checkouts and
     mkdirSync(join(common, 'objects'), { recursive: true });
     mkdirSync(join(common, 'refs'), { recursive: true });
     writeFileSync(join(common, 'logs'), 'not a directory\n');
-    writeFileSync(join(own, 'commondir'), '../..\n');
+    writeFileSync(join(own, 'commondir'), `${join('..', '..')}\n`);
     writeFileSync(join(linked, '.git'), `gitdir: ${own}\n`);
     assert.deepEqual(gitFolders(linked), [own, join(common, 'objects'), join(common, 'refs')]);
 
