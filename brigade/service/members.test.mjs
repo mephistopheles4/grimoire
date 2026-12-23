@@ -2558,8 +2558,10 @@ test('the panel shows what the mod tells of each lead, with its own members alon
   await run(first.lead, 'of-one');
   await run(second.lead, 'of-two');
   harness.members.get('of-one').events.settings('gpt-test, medium');
-  harness.members.get('of-one').events.context(35432, 100000);
-  harness.members.get('of-two').events.context(99000, 100000);
+  // Longer than any time, port or process id, so that no other number holds one of them by chance (GRIM-591).
+  const [ofOne, ofTwo, full] = [3_543_254_325_432_543, 7_917_917_917_917_917, 9_000_000_000_000_000];
+  harness.members.get('of-one').events.context(ofOne, full);
+  harness.members.get('of-two').events.context(ofTwo, full);
   assert.equal(page.lead, ONE);
   // The first page is still there (GRIM-479). What follows is of the second.
   const now = await web.signIn();
@@ -2571,8 +2573,8 @@ test('the panel shows what the mod tells of each lead, with its own members alon
   assert.deepEqual(drawn.cards.map(({ title, word, member }) => [title, word, member?.name]), [
     ['build-1', 'working', undefined], ['left', 'working', 'left'], ['other', 'working', undefined], ['of-one', 'working', 'of-one'],
   ]);
-  assert.deepEqual(drawn.cards.map(({ settings, graph: { warmUntil, ...graph } = {} }) => [settings, graph]).at(-1), ['gpt-test, medium', { used: 35432, full: 100000 }]);
-  assert.doesNotMatch(JSON.stringify(drawn.cards), /99000/);
+  assert.deepEqual(drawn.cards.map(({ settings, graph: { warmUntil, ...graph } = {} }) => [settings, graph]).at(-1), ['gpt-test, medium', { used: ofOne, full }]);
+  assert.ok(!JSON.stringify(drawn.cards).includes(String(ofTwo)));
   assert.deepEqual(drawn.todos.map(({ text, isDone, tickedAt }) => [text, isDone, tickedAt]), [[SECRET, false, 4000], ['Two', true, undefined]]);
   assert.deepEqual(drawn.autonomy, { level: 3, setAt: 3000, goal: 'GRIM-1' });
   assert.deepEqual([drawn.decisions.toReview.entry.id, drawn.decisions.flagged.map(({ id }) => id), drawn.decisions.counts.history], ['1', ['2'], 2]);
@@ -2596,7 +2598,7 @@ test('the panel shows what the mod tells of each lead, with its own members alon
   const lenient = await now.snapshot({ lead: ONE });
   assert.deepEqual([lenient.errors, lenient.autonomy, lenient.cards[0].word, lenient.pullRequests.open.map(({ title }) => title)], [{}, { level: 2, setAt: 3000 }, 'working', ['A pull request']]);
   const onDisk = readdirSync(at.folder, { recursive: true, withFileTypes: true }).filter(file => file.isFile()).map(file => readFileSync(join(file.parentPath, file.name), 'utf8')).join();
-  assert.ok(!onDisk.includes(SECRET) && !onDisk.includes(ONE) && !onDisk.includes(first.seat) && !onDisk.includes('35432'));
+  assert.ok(!onDisk.includes(SECRET) && !onDisk.includes(ONE) && !onDisk.includes(first.seat) && !onDisk.includes(String(ofOne)));
   assert.deepEqual(readdirSync(join(at.folder, 'leads')), []);
 });
 
