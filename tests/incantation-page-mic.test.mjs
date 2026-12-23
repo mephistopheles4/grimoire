@@ -9,7 +9,7 @@ import { ask, main, pickSource, readChannel, say } from '../skills/incantation/s
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { liftWav } from '../skills/incantation/scripts/dip.mjs';
 import { messageOf, micPath, numberOf, openPhonePipe, phonePath, readMessages } from '../skills/incantation/scripts/phone.mjs';
-import { levelsPath, readSettings } from '../skills/incantation/scripts/lib.mjs';
+import { levelsPath, readSettings, tracePath } from '../skills/incantation/scripts/lib.mjs';
 import { HANG_MS, joinPipe, rig, texts, wait, until, shortTmp, written } from './incantation-listen-fixture.mjs';
 
 const TAG = '[voice from Ana on "Kitchen"]';
@@ -255,6 +255,21 @@ test('claims 3 and 5: a mute the person set holds through the take and the hand-
   assert.equal(await r.status(), 'muted\n', 'the hand-back keeps the mute');
 });
 
+test('GRIM-599 claim 6: silence from the page after an unmute uses up the time that is dropped, so later words come whole', async t => {
+  const { r, s } = await pageRig(t);
+  await takes(r, s);
+  r.page(1000, 50);
+  await s.heard();
+  assert.equal(await ask(readChannel(r.home), 'mute', HANG_MS), 'mic-muted\n');
+  assert.equal(await ask(readChannel(r.home), 'unmute', HANG_MS), 'mic-unmuted\n');
+  r.page(0, 150); // the page's speaker is off, so it sends silence
+  r.page(3163, 23);
+  r.page(1000, 23);
+  assert.match(await wait(r.home), /^Heard: "hello there"$/m);
+  const [line] = readFileSync(tracePath(r.home), 'utf8').split('\n').filter(Boolean).map(one => JSON.parse(one));
+  assert.ok(line.voiceMs >= 450, `all 460 ms of it: ${line.voiceMs}`);
+});
+
 test('claim 5: mute and unmute words from the page do what they do from ffmpeg', async t => {
   const { r, s } = await pageRig(t, { engineOptions: { text: texts('Mute.', 'Unmute.', 'hello there') } });
   await takes(r, s);
@@ -488,6 +503,12 @@ function spyRoom() {
   return { state, source };
 }
 
+/** The rest of the quiet after a turn, past the time a cue plays (GRIM-599). */
+const quietForCue = async r => {
+  r.push(1000, 60);
+  await new Promise(done => setImmediate(done));
+};
+
 test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue echo, and room: group metadata', async t => {
   const { isNameAddressed, settingsPath } = await import('../skills/incantation/scripts/lib.mjs');
   const { openPhoneSound, openSharedSound, PAGE_HOLDER } = await import('../brigade/service/phone-sound.ts');
@@ -597,6 +618,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   const out1 = await wait(r.home);
   assert.match(out1, /^room: group$/m);
   assert.match(out1, /^Heard: "Hey Sam, pass the coffee\."$/m);
+  await quietForCue(r);
   assert.equal(r.player.spinners.length, 0, 'C13: unaddressed turn in group mode suppresses pre- and post-STT cues');
 
   // 2) Addressed turn in group mode: post-STT cue plays once, delivers with `room: group`.
@@ -605,6 +627,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   const out2 = await wait(r.home);
   assert.match(out2, /^room: group$/m);
   assert.match(out2, /^Heard: "Wisp, check the logs\."$/m);
+  await quietForCue(r);
   await until(() => r.player.spinners.length === 1, 'C13: addressed turn plays one post-STT cue');
   await until(() => r.player.spinners[0].ended, 'cue finishes');
 
@@ -626,11 +649,12 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   echoRig.r.t += 5000;
   echoRig.r.turn(); // "Wisp, check it." -> plays "Custom echo."
   assert.match(await wait(echoRig.r.home), /^Heard: "Wisp, check it\."$/m);
+  await quietForCue(echoRig.r);
   await until(() => echoRig.r.player.spinners.length === 1 && echoRig.r.player.spinners[0].ended, 'custom cue played');
-  // Wait for STT to consume "Custom echo." at +2 s before advancing r.t to +7 s, or the async
+  // Wait for STT to consume "Custom echo." before advancing r.t past the window, or the async
   // transcribe callback can read the later clock and miss the 4 s recentCueEcho window (GRIM-412).
   const callsBeforeEcho = echoRig.r.engine.calls;
-  echoRig.r.t += 2000; // past 1.5 s echoHoldMs, still within 4 s clock() window
+  echoRig.r.t += 1600; // past 1.5 s echoHoldMs, still within 4 s clock() window
   echoRig.r.turn(); // "Custom echo." -> must be dropped as recentCueEcho!
   await until(() => echoRig.r.engine.calls > callsBeforeEcho, 'custom echo transcribed within 4 s window');
   echoRig.r.t += 5000;
@@ -639,7 +663,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   assert.doesNotMatch(afterEcho, /Custom echo\./, 'C13: custom cue heard back within 4 s is dropped');
   assert.match(afterEcho, /^Heard: "Real follow up\."$/m);
 
-  // 4) C14 & C15: toggle nameGatedCues OFF and proactiveGroup ON, reload -> immediate cue + `room: group proactive`.
+  // 4) C14 & C15: toggle nameGatedCues OFF and proactiveGroup ON, reload -> a cue for every turn + `room: group proactive`.
   const cur = readSettings(r.home);
   writeFileSync(settingsPath(r.home), JSON.stringify({ ...cur, nameGatedCues: false, proactiveGroup: true }));
   assert.equal(await reloadMic(r.home), true);
@@ -648,7 +672,8 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   const out4 = await wait(r.home);
   assert.match(out4, /^room: group proactive$/m);
   assert.match(out4, /^Heard: "One sec\."$/m);
-  assert.ok(r.player.spinners.length >= 2, 'C14: toggling nameGatedCues OFF restores immediate cues');
+  await quietForCue(r);
+  assert.equal(r.player.spinners.length, 2, 'C14: with nameGatedCues OFF an unaddressed turn gets a cue');
 
   // 5) C10 & C15: reset room(0) -> back to 1-on-1 (omits `room:` line).
   phoneView.room(0);
@@ -684,7 +709,16 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   assert.match(ownerOut, /^from \[voice from the owner on "Pixel"\]$/m);
   assert.doesNotMatch(ownerOut, /^room: /m, 'C10: owner phone marked This is me stays 1-on-1');
 
+  const phoneQuiet = async n => {
+    for (let i = 0; i < 75; i++) {
+      ownerRig.s.send('s', Buffer.concat([numberOf(n), tone(1000)]));
+      ownerRig.r.t += 30;
+    }
+    await ownerRig.s.heard();
+  };
+  await phoneQuiet(7);
   const beforeGuestSpinners = ownerRig.r.player.spinners.length;
+  assert.equal(beforeGuestSpinners, 1, 'the owner\'s own turn gets its cue');
   ownerRig.s.send('u', numberOf(1));
   await until(() => phoneSpy.state.peers === 1, 'ownerRig received room(1)');
   ownerRig.s.send('o', Buffer.concat([numberOf(8), Buffer.from(TAG)]));
@@ -697,6 +731,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   const guestOut = await wait(ownerRig.r.home);
   assert.match(guestOut, /^room: group$/m);
   assert.match(guestOut, /^Heard: "Guest banter line\."$/m);
+  await phoneQuiet(8);
   assert.equal(ownerRig.r.player.spinners.length, beforeGuestSpinners, 'C13: unaddressed guest phone suppresses pre- and post-STT cues');
 
   // 7) C15: notice-only delivery (rename) in a group room omits `room: group`.
@@ -715,6 +750,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   r.t += 5000;
   r.turn();
   assert.match(await wait(r.home), /^Heard: "Back to solo room\."$/m);
+  await quietForCue(r);
   assert.equal(r.player.spinners.length, beforeQuiet, 'C14: quiet preset plays zero cues');
 });
 
@@ -739,10 +775,12 @@ test('group mode handles cut-over before STT settle, 3-chunk chainNamed persiste
   cutRig.r.push(3163, 21); // triggers cut=true
   cutRig.r.push(1000, 20); // triggers cut-over while STT is still pending
   await written(cutRig.r, 1);
+  await quietForCue(cutRig.r);
   assert.equal(cutRig.r.player.spinners.length, 0, 'no pre-STT cue on cut-over');
   resolveStt('Wisp, check the deploy.');
-  await until(() => cutRig.r.player.spinners.length === 1, 'plays 1 post-STT cue after cut-over settles');
   assert.match(await wait(cutRig.r.home), /^Heard: "Wisp, check the deploy\."$/m);
+  await quietForCue(cutRig.r);
+  await until(() => cutRig.r.player.spinners.length === 1, 'plays 1 post-STT cue after cut-over settles');
 
   // (b) 3-chunk cut turn: chunk 1 addresses Wisp, chunks 2 & 3 do not -> chainNamed persists across chunk 2 and plays 1 cue at end.
   const multiSpy = spyRoom();
@@ -768,8 +806,9 @@ test('group mode handles cut-over before STT settle, 3-chunk chainNamed persiste
   assert.equal(multiRig.r.player.spinners.length, 0, 'no cue while chunk 2 is still cut');
   multiRig.r.push(3163, 10);
   multiRig.r.push(1000, 20); // chunk 3 (cut=false): "tell me what fails."
-  await until(() => multiRig.r.player.spinners.length === 1, 'C13: 3-chunk cut turn retains chainNamed and plays 1 cue at end');
   const multiOut = await wait(multiRig.r.home);
+  await quietForCue(multiRig.r);
+  await until(() => multiRig.r.player.spinners.length === 1, 'C13: 3-chunk cut turn retains chainNamed and plays 1 cue at end');
   assert.match(multiOut, /Wisp, start a long task/);
   assert.match(multiOut, /tell me what fails\./);
 
@@ -792,6 +831,7 @@ test('group mode handles cut-over before STT settle, 3-chunk chainNamed persiste
   const bargeOut = await wait(bargeRig.r.home);
   assert.match(bargeOut, /^interrupted heard (?:nothing|".*")$/m);
   assert.match(bargeOut, /^Heard \(after reply\): "Wisp, stop talking\."$/m);
+  await quietForCue(bargeRig.r);
   assert.equal(bargeRig.r.player.spinners.length, 0, 'C13: real barge-in skips post-STT cue');
   await sayP;
 });

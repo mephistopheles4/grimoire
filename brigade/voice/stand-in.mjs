@@ -14,7 +14,7 @@ import { openServer } from './server.ts';
 /** Brigade's pinned packages, which the voice server dispatches with and draws its page from, loaded once for every test. */
 const deps = await loadBrigadeDeps();
 
-const MUTES = { mute: 'mic-muted', unmute: 'mic-unmuted', 'mute-voice': 'voice-muted', 'unmute-voice': 'voice-unmuted' };
+const MUTES = { mute: 'mic-muted', 'mute-end': 'mic-muted', unmute: 'mic-unmuted', 'mute-voice': 'voice-muted', 'unmute-voice': 'voice-unmuted' };
 
 /** Lets everything run that waits for no timer. */
 export const settle = async () => {

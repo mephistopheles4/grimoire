@@ -28,7 +28,7 @@ https://github.com/user-attachments/assets/d0ec0db2-012f-49f1-92f0-f6d3154ab2d8
 ## How a turn works
 
 <p align="center">
-  <img src="../../docs/brand/incantation-timeline.svg" width="100%" alt="One voice turn — timing and model timeline: 0.6 s pre-roll, every 30 ms frame through WebRTC AEC3, Silero VAD and energy gate, 1.5 s silence wait, 2.5 s Smart Turn hold, Parakeet STT, Claude in the cloud, local Phonon TTS, plus barge-in and startup/idle timelines">
+  <img src="../../docs/brand/incantation-timeline.svg" width="100%" alt="One voice turn — timing and model timeline: 0.6 s pre-roll, every 30 ms frame through WebRTC AEC3, Silero VAD and energy gate, 1.2 s silence wait, 2.5 s Smart Turn hold, Parakeet STT, Claude in the cloud, local Phonon TTS, plus barge-in and startup/idle timelines">
 </p>
 
 | When | Duration | Model / stage | Runs on | What it does |
@@ -36,9 +36,9 @@ https://github.com/user-attachments/assets/d0ec0db2-012f-49f1-92f0-f6d3154ab2d8
 | Startup | `1 s` floor, `<= 60 s` warm-up | Room calibration + model warm-up (`ffmpeg` + local models) | Local CPU | Measures room noise floor, loads models, pre-caches 10 spinner words |
 | Before you speak | `0.6 s` (`20 frames`) | Pre-roll buffer | Local CPU | Keeps audio right before speech triggers so your first word is not clipped |
 | While you speak | Every `30 ms` (`120 ms` min, `25–30 s` split) | Echo canceller (`WebRTC AEC3`, `uv`) + Speech detector (`Silero VAD`, `0.6 MB`) + Loudness gate | Local CPU | Strips speaker echo, filters clicks/typing, splits marathon turns cleanly |
-| When you pause | `1.5 s` quiet (`0.3–3.0 s`) | Wait for silence + spinner word | Local CPU | Closes the turn and plays a short cue (`"One sec."`) right away |
-| If you sound unfinished | `+2.5 s` per hold (`3x` max) | Finish check (`Smart Turn v3.2`, `9 MB`, `uv`) | Local CPU | Checks the last `8 s` of audio; waits longer if mid-thought, never cuts sooner |
-| Once turn settles | Once per turn (`+2.0 s` joiner if no `. ? !`) | Speech to text (`Parakeet TDT 0.6b v2`, `660 MB`) | Local CPU | Turns audio into words and drops filler/echo fragments |
+| When you pause | `1.2 s` quiet (`0.3–3.0 s`), cue at `2 s` | Wait for silence + spinner word | Local CPU | Speech that resumes in time joins the same turn; the short cue (`"One sec."`) plays only once you are done |
+| If you sound unfinished | `+2.5 s` per hold (`6x` max) | Finish check (`Smart Turn v3.2`, `9 MB`, `uv`) | Local CPU | Checks the last `8 s` of audio; waits longer if mid-thought, never cuts sooner |
+| While the turn waits | Again when more speech joins (`+2.0 s` joiner if no `. ? !` and no finish check) | Speech to text (`Parakeet TDT 0.6b v2`, `660 MB`) | Local CPU | Turns audio into words and drops filler/echo fragments |
 | Thinking & acting | `12 s` progress beat, `20 s` OK nudge | Claude thinks & acts (via grimoire mod) | Cloud (text only) | Answers questions aloud, or gives a one-sentence say-back and waits for a clear yes (an easily undone act goes on) |
 | Replying aloud | Per line (`3` max queued) | Speak reply (`Phonon`, `113 MB`, `uv`) + `ffplay` | Local CPU | Speaks one short fact and loops speaker audio back to the echo canceller |
 | If you talk over Claude | `360 ms` voice (after `1.5 s` grace) | Barge-in detector | Local CPU | Lowers playback `12 dB` at once on every device; when you pause, your words stop it and drop queued replies, while a cough or a lone "mhm" brings it back up over `200 ms` |
@@ -80,8 +80,8 @@ show as your messages and are not repeated.
   anything, while the voice is muted, or when a rule of yours keeps it for you.
 - **Talk over it any time.** The mic stays open while Claude speaks. Talking over
   a reply stops playback immediately and drops any lines queued behind it.
-- **Instant feedback & nudges.** A heard turn gets a short spinner word right
-  away; long work speaks a progress line every `12 s` on what Claude is doing or
+- **Feedback & nudges.** A heard turn gets a short spinner word once you have been
+  quiet for `2 s`, so none plays while you only pause; long work speaks a progress line every `12 s` on what Claude is doing or
   just did. During one long tool call or a long stretch of thinking the mod speaks
   it from the short description Claude writes for each command or helper
   (`"Still working. Current step: run the whole test suite."`, or `Last step` once
@@ -99,7 +99,7 @@ show as your messages and are not repeated.
 |---|---|
 | `/incantation` | Checks setup, warms the local models, greets you, and listens continuously |
 | `/incantation install` | Checks Node and `uv`, and opens the voice page on the setup: hearing model, download, mic and voice |
-| `/incantation mute` / `unmute` | Mutes or unmutes the mic (or say `"mute"` / `"unmute"` alone aloud) |
+| `/incantation mute` / `unmute` | Mutes or unmutes the mic (or say `"mute"` / `"unmute"` alone aloud); what you said before a mute is still sent, and nothing after it is |
 | `/incantation mute-voice` / `unmute-voice` | Silences spoken audio while keeping transcript turns and chat replies active |
 | `/incantation dip off` / `dip on` | Stops or starts turning other programs' sound down while Claude speaks (or ask aloud: `"stop turning my music down"`); on at first |
 | `/incantation browser` | Opens the Incantation page beside the chat where Claude Desktop has the Browser pane, and else in your browser, also while voice is off ([more](#the-page-in-a-browser)) |
@@ -503,7 +503,7 @@ Windows (TraceLogging); nothing here turns it off.
   heard by the mic and cut itself off); Silero VAD (`0.6 MB`) so typing or coughs
   make no turn;
   Smart Turn (`9 MB`) holding unfinished-sounding turns up to `2.5 s` more at
-  most `3` times (never ending one sooner); and a text guard dropping turns made
+  most `6` times (never ending one sooner); and a text guard dropping turns made
   of words the session just spoke (unless it is a stop word).
 - **Barge-in & held lines.** Talking over a reply kills the player, drops
   queued replies behind it, and marks the next delivery `interrupted` (how fast
@@ -516,11 +516,15 @@ Windows (TraceLogging); nothing here turns it off.
   voice so a clipped `"yes"` still registers. Filler-only turns (`"you"`, `"um"`,
   etc.) are dropped. Raise `voiceDb`, `minVoiceDbfs`, and `minVoiceMs` in
   `skills/incantation/scripts/gate.mjs` if your room needs it.
-- **Long turns.** A turn closes after `0.7 s` of quiet while Smart Turn runs,
-  which holds a turn that sounds unfinished, and after `1.5 s` without it
-  (`endOfSpeechMs` in settings, `300` to `3000` ms; a lower setting wins in both).
-  Talking over a reply for `2 s` stops it. Incomplete-sentence turns wait up to `2.0 s` in
-  the joiner to merge with the next turn; turns past `25 s` (`30 s` hard cap)
+- **Long turns.** While Smart Turn runs, it checks a turn after `0.7 s` of quiet.
+  One that sounds finished goes `1.2 s` after your last word, and one that sounds
+  unfinished waits `2.5 s` more. Speech that resumes in that time joins the same
+  turn. Without Smart Turn a turn closes after `1.5 s`. To choose the wait
+  yourself, set `endOfSpeechMs` (`300` to `3000` ms) in settings; `1500` is the
+  default and counts as no choice, so for a wait of about that long use `1490` or
+  `1510`.
+  Talking over a reply for `2 s` stops it. Without Smart Turn, a turn with no closing
+  punctuation waits up to `2.0 s` in the joiner to merge with the next one; turns past `25 s` (`30 s` hard cap)
   split at a lull and stitch together; heard text over `500` characters splits
   into multiple `Heard:` lines before reaching the session.
 - **Clear yes & pull-back rules.** A spoken clear yes is the first turn after

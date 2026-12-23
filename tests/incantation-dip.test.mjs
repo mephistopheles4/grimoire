@@ -281,8 +281,9 @@ test('a spinner word and a muted voice make no dip', async t => {
   const { r } = await started(t, { dip });
   await until(() => r.engine.spun === FAMILIAR_PRESETS.wisp.cues.length, 'the spinner words are made');
   r.turn();
-  await until(() => r.player.spinners.length === 1, 'a spinner word');
   assert.match(await wait(r.home), /Heard/);
+  r.push(1000, 60); // the quiet a cue waits for
+  await until(() => r.player.spinners.length === 1, 'a spinner word');
   await cli(r.home, 'mute-voice');
   assert.equal(await spoken(r, 'A silent line.'), 'speaking\n');
   assert.deepEqual(dip.log, []);

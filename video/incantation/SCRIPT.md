@@ -6,6 +6,9 @@ computer moving. One voice turn is the spine: you start voice before you step
 away, ask how the tests went, hear the answer, ask for a fix, say yes, talk
 over Claude, and end it. Every name, file and test in it is made up.
 
+This cut shows an earlier timing: 1.5 s of quiet, the cue right after it, and up
+to three holds. The [README](../../skills/incantation/README.md) has today's.
+
 Three voices. **Everly** is Claude: the Phonon voice Incantation speaks
 with, made on this computer, so Claude sounds as it does in a real session.
 **Fenrir** narrates, calm and steady, and **Vindemiatrix** is you, warm and

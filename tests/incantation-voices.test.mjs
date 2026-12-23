@@ -140,6 +140,7 @@ test('claim 17: with an echo canceller, the PC\'s voice goes down as voice 0 aft
   assert.deepEqual(r.words(), [], 'and the band no longer says this mic is heard');
   // Muted mid-speech: the 300 ms after it do not carry over the unmute.
   assert.equal(await ask(readChannel(r.home), 'unmute', HANG_MS), 'mic-unmuted\n');
+  r.push(ROOM, 4); // captureMs
   r.push(SPEECH, 5);
   await until(() => s.of(0).length === before + 5, 'speech goes down again');
   assert.equal(await ask(readChannel(r.home), 'mute', HANG_MS), 'mic-muted\n');
@@ -149,6 +150,23 @@ test('claim 17: with an echo canceller, the PC\'s voice goes down as voice 0 aft
   r.push(ROOM, 15);
   await s.settled();
   assert.equal(s.of(0).length, before + 5, 'an unmuted device sends nothing until it hears speech');
+});
+
+test('claim 17: sound the canceller still holds when the PC is unmuted does not go down as voice 0', async t => {
+  let held = null; // the frames wait while this is set
+  const aec = halving();
+  const { r, s } = await voicesRig(t, { aec: { ...aec, process: async f => (await held, aec.process(f)) } });
+  await r.opens(1);
+  assert.equal(await ask(readChannel(r.home), 'mute', HANG_MS), 'mic-muted\n');
+  let release;
+  held = new Promise(done => (release = done));
+  r.push(SPEECH, 15); // said while muted
+  assert.equal(await ask(readChannel(r.home), 'unmute', HANG_MS), 'mic-unmuted\n');
+  held = null;
+  release();
+  r.push(ROOM, 4);
+  await s.settled();
+  assert.equal(s.of(0).length, 0);
 });
 
 test('claim 17: with no speech detector, a device\'s voice goes down while its gate hears it, and not the room', async t => {
