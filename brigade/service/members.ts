@@ -13,7 +13,7 @@ import { isRoutineWord, QUIET_MAX_MS, ROUTINE } from '../routine.ts'
 import type { Kept, Message, Surface as MessageSurface } from '../messages.ts'
 import { oneLine } from '../roster.ts'
 import { coldRefusal } from '../send.ts'
-import { checkInputs, folderSpelling, goodName, nameKnown, NOTE_REASONS, noteNames, repositoryPlace, worktreeFolder } from '../start.ts'
+import { checkInputs, folderSpelling, goodName, nameKnown, NOTE_REASONS, noteNames, repositoryPlace, turnedSlashes, worktreeFolder } from '../start.ts'
 import type { Inputs } from '../start.ts'
 import { engineFacts } from '../start-run.ts'
 import type { EngineAnswer, Known } from '../start-run.ts'
@@ -1491,6 +1491,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   async function start(who: Acting, args: Args, signal: AbortSignal): Promise<Answer> {
     const { harness, engine, ...fields } = args
+    if (typeof fields.folder === 'string') fields.folder = turnedSlashes(fields.folder, PLATFORM)
     begun++
     const answer = await begin(who, harness, fields, engine, signal).finally(() => begun--)
     changed()

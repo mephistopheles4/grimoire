@@ -107,6 +107,15 @@ test('claim 3: a start on an unknown harness or from a folder that fails its che
   assert.deepEqual(last, { act: 'start', harness: 'stand-in', repository: 'owner/repo', folder: 'repo', outcome: 'started' });
 });
 
+test('GRIM-434: on Windows a start takes its folder with forward slashes, and the member gets it with backslashes', { skip: process.platform !== 'win32' && 'Windows only' }, async () => {
+  await serve();
+  const lead = await asLead();
+  const slashed = folder.replaceAll('\\', '/');
+  assert.match(await run(lead, 'worker', { folder: slashed }), /^Started worker: member [0-9a-f]{32}\./);
+  assert.equal(recordOf('worker').worktree, join(folder, '.claude', 'worktrees', 'worker'));
+  assert.match(await run(lead, 'other', { folder: `${slashed}/../repo` }), /folder: not a plain absolute local path/);
+});
+
 test('claim 8: a connection from inside a live member\'s worktree, or with its id, is that member', async () => {
   await serve();
   const lead = await asLead();
