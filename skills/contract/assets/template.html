@@ -1177,6 +1177,9 @@ function schedulesSheet() {
   return h('div', { class: 'stack' }, h('div', { class: 'fan', aria: { hidden: 'true' } }), sheet);
 }
 
+/** Where focus goes once a schedule is gone. Its dialog closes with it, and
+ *  the letter alone draws neither the sheet nor its Add. */
+const afterGone = s => (!S.all ? 'sign' : canAdd(s.kind) ? `addsched:${s.part}` : 'sheet-head');
 function schedule(s, siblings, inModal) {
   const high = s.kind.stakes === 'high';
   const pending = s.entries.filter(x => x.mark === 'Proposed' || (S.answers.get(x.id) || {}).restored).length;
@@ -1203,7 +1206,7 @@ function schedule(s, siblings, inModal) {
     at > 0 && ['Move up', () => moveAct(() => { edit({ op: 'move', part: s.part, kind: s.kind.id, to: order.indexOf(siblings[at - 1].kind.id) }); S.fresh = `menu:${s.key}`; })],
     at < siblings.length - 1 && ['Move down', () => moveAct(() => { edit({ op: 'move', part: s.part, kind: s.kind.id, to: order.indexOf(siblings[at + 1].kind.id) }); S.fresh = `menu:${s.key}`; })],
     ['It needs none of these', () => act(() => { edit({ op: 'none', part: s.part, kind: s.kind.id }); for (const x of s.entries) S.answers.delete(x.id); S.fresh = `menu:${s.key}`; })],
-    ['Remove', () => fadeOut(det, () => act(() => { edit({ op: 'remove', part: s.part, kind: s.kind.id }); for (const x of s.entries) S.answers.delete(x.id); S.fresh = canAdd(s.kind) ? `addsched:${s.part}` : 'sheet-head'; }))],
+    ['Remove', () => fadeOut(det, () => act(() => { edit({ op: 'remove', part: s.part, kind: s.kind.id }); for (const x of s.entries) S.answers.delete(x.id); S.fresh = afterGone(s); }))],
   ], `menu:${s.key}`);
   sum.append(menu);
   det.append(sum, body);
@@ -1300,7 +1303,7 @@ function entryMenu(x, s) {
     at > 0 && ['Move up', () => moveAct(() => { edit({ op: 'move', id: x.id, to: same[at - 1][1] }); S.fresh = `menu:${x.id}`; })],
     at < same.length - 1 && ['Move down', () => moveAct(() => { edit({ op: 'move', id: x.id, to: same[at + 1][1] }); S.fresh = `menu:${x.id}`; })],
     kinds.kinds.some(k => k.part === s.part && k.id !== x.kind.id && k.id !== 'why' && !(k.types && !k.types.includes(draft.type))) && ['Change its kind', () => act(() => { S.rekinding = x.id; S.fresh = `rekind:${x.id}`; })],
-    ['Remove', e => fadeOut(e && e.closest ? e.closest('.rec') : null, () => act(() => { edit({ op: 'remove', id: x.id }); S.answers.delete(x.id); S.fresh = canAdd(s.kind) ? `add:${s.key}` : `menu:${s.key}`; }))],
+    ['Remove', e => fadeOut(e && e.closest ? e.closest('.rec') : null, () => act(() => { edit({ op: 'remove', id: x.id }); S.answers.delete(x.id); S.fresh = s.entries.length === 1 ? afterGone(s) : canAdd(s.kind) ? `add:${s.key}` : `menu:${s.key}`; }))],
   ], `menu:${x.id}`);
 }
 
