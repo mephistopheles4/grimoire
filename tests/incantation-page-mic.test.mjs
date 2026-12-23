@@ -9,7 +9,7 @@ import { ask, main, pickSource, readChannel, say } from '../skills/incantation/s
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { liftWav } from '../skills/incantation/scripts/dip.mjs';
 import { messageOf, micPath, numberOf, openPhonePipe, phonePath, readMessages } from '../skills/incantation/scripts/phone.mjs';
-import { levelsPath, readSettings } from '../skills/incantation/scripts/lib.mjs';
+import { levelsPath, readSettings, tracePath } from '../skills/incantation/scripts/lib.mjs';
 import { HANG_MS, joinPipe, rig, texts, wait, until, shortTmp, written } from './incantation-listen-fixture.mjs';
 
 const TAG = '[voice from Ana on "Kitchen"]';
@@ -253,6 +253,21 @@ test('claims 3 and 5: a mute the person set holds through the take and the hand-
   s.send('l');
   await until(() => r.recorder.spawned.length === 2, 'ffmpeg opens again');
   assert.equal(await r.status(), 'muted\n', 'the hand-back keeps the mute');
+});
+
+test('GRIM-599 claim 6: silence from the page after an unmute uses up the time that is dropped, so later words come whole', async t => {
+  const { r, s } = await pageRig(t);
+  await takes(r, s);
+  r.page(1000, 50);
+  await s.heard();
+  assert.equal(await ask(readChannel(r.home), 'mute', HANG_MS), 'mic-muted\n');
+  assert.equal(await ask(readChannel(r.home), 'unmute', HANG_MS), 'mic-unmuted\n');
+  r.page(0, 150); // the page's speaker is off, so it sends silence
+  r.page(3163, 23);
+  r.page(1000, 23);
+  assert.match(await wait(r.home), /^Heard: "hello there"$/m);
+  const [line] = readFileSync(tracePath(r.home), 'utf8').split('\n').filter(Boolean).map(one => JSON.parse(one));
+  assert.ok(line.voiceMs >= 450, `all 460 ms of it: ${line.voiceMs}`);
 });
 
 test('claim 5: mute and unmute words from the page do what they do from ffmpeg', async t => {

@@ -699,6 +699,7 @@ export async function startListener(options = {}) {
       if (!waiter || finished) return;
       const now = Date.now();
       // A PC turn a phone may have heard too waits, and the turns after it with it, so their order holds (S8.3).
+      queue.age(now); // so a command word that is too old to go is not counted on below
       // The hold's end asks again. A command word goes past them.
       const waiting = queue.items.filter(item => !item.passes && isOnHeldPhone(item));
       if (waiting.length && !queue.items.some(item => item.passes)) return;
@@ -1822,7 +1823,10 @@ export async function startListener(options = {}) {
       const ref = refFeed.take(frame.length / 2);
       const isPc = tag === null && micFrom === 'pc';
       const cancel = isPc && aec.active;
-      if (!isPc && aecPending === 0 && !gate.hearing && frame.every(b => b === 0)) return void quietFrame();
+      if (!isPc && aecPending === 0 && !gate.hearing && frame.every(b => b === 0)) {
+        if (lateFrames > 0) lateFrames--;
+        return void quietFrame();
+      }
       // Without a canceller the frame goes straight on, in the same turn of the loop, as before.
       // A long talk is cut at its next lull and sent, so a click made before that lull is read first.
       if (gate.turn && gate.turn.frames.length * knobs.frameMs >= knobs.softTurnMs) pollCommand();
