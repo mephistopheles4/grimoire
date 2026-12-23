@@ -157,14 +157,14 @@ or type `/brigade` to open it.
   cleaner's own promise. The lead removes no worktree or branch itself. A
   stopped member leaves no background job to remove. A wrong card is undone by recreating its worktree with
   `git worktree add` from its remote branch or the tip the cleaner printed,
-  then unarchiving the Desktop session or resuming the member. At Turbo your user-level
-  instructions file decides cleanup, as it does merges.
+  then unarchiving the Desktop session or resuming the member. At Turbo, inside
+  the goal, the lead takes cleanup itself, logged and flagged first; outside the
+  goal, Auto's rules apply.
 - **Acts on GitHub** on your own words in its chat: merge, close, edit,
   delete or label an issue or a pull request, file an issue, or post a comment, each named in
-  one line first. At Auto each of these waits for your yes. At Turbo your user-level
-  instructions file says which of these wait
-  for you; at Turbo with a goal it takes the rest toward the goal itself
-  and logs each first.
+  one line first. At Auto each of these waits for your yes. At Turbo, inside the goal, the
+  lead takes each itself, logged and flagged first; outside the goal, Auto's
+  rules apply.
 - **Runs at your level** (since 0.17.0). It reads the Brigade pane's
   autonomy level before each decision it would take alone, and logs each
   decision before it acts. At Manual it asks you on every decision; at Auto it

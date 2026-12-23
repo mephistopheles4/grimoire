@@ -162,7 +162,7 @@ need, without overwhelming me or showing me too much.
 
 **Decisions that stay the owner's:**
 
-**The owner's yes.** A start needs the owner's ask, in any form and anywhere, or a goal that names the work; a Desktop start needs the owner's words naming that route. Cleanup at Auto waits for the owner's confirmation in any form, and at Turbo it is logged and flagged. A merge, close, edit, delete, label, issue or comment on GitHub needs the owner's confirmation naming that act, and the lead first tells the owner the issue, the act and whether the record is public.
+**The owner's yes.** A start needs the owner's ask, in any form and anywhere, or a goal that names the work; a Desktop start needs the owner's words naming that route. Cleanup at Auto waits for the owner's confirmation in any form, and at Turbo it is logged and flagged. A merge, close, edit, delete, label, issue or comment on GitHub or in the project's tracker needs the owner's confirmation naming that act, and the lead first tells the owner the issue, the act and whether the record is public; at Turbo, toward the goal, each is the lead's own pick, logged and flagged first.
 *Proposed*: restates 1.36.1 "Decisions that stay the owner's" and "Actions with consequences", Confirmed, with the Turbo merge Proposed; pending at 1.36.1.
 
 **Its trigger** (**Confirmed**): the skill's description, matched to the owner's request, kept in the description in `SKILL.md`'s frontmatter. When that fails, the owner types `/head-chef`.
@@ -547,7 +547,7 @@ Home: `SKILL.md`, the section "Actions that need the owner's yes". Carries out: 
 | Start a session | nothing: report the start right after, in the short form | the owner's ask, in any form and anywhere, or a goal that names the work |
 | Start a Desktop session in place of a background one | nothing: report the start right after, in the short form | the owner's words naming that route |
 | Archive or stop a session, and have a cleaner the owner's instructions name remove its worktree and branch | at Auto, what you will touch, unless the owner's confirmation already names each session; the list is each session's title and kind, folder and branch, and the cleaner named | at Auto the owner's confirmation, in any form, naming each session or a yes to the list; at Turbo, logged and flagged |
-| Merge, close, edit, delete or label something on GitHub or in the project's tracker, file an issue, or post a comment | the issue and the act, in one line, and whether the record is public | the owner's confirmation, in any form, naming that act; at Turbo, a merge, or a close of a pull request another replaces, toward the goal as Turbo says |
+| Merge, close, edit, delete or label something on GitHub or in the project's tracker, file an issue, or post a comment | the issue and the act, in one line, and whether the record is public | the owner's confirmation, in any form, naming that act; at Turbo, toward the goal, your flagged pick as Turbo says |
 | Accept a risk that touches a secret or personal data | the risk, in one line | the owner's words, in any form; at Turbo, toward the goal, your flagged pick as Turbo says |
 | Edit a threat model's scope or classes | the edit, in one line | the owner's words, in any form; at Turbo, toward the goal, your flagged pick as Turbo says |
 

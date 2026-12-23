@@ -241,7 +241,7 @@ For example, with two decisions open:
 | Start a session | nothing: report the start right after, in the short form | the owner's ask, in any form and anywhere, or a goal that names the work |
 | Start a Desktop session in place of a background one | nothing: report the start right after, in the short form | the owner's words naming that route |
 | Archive or stop a session, and have a cleaner the owner's instructions name remove its worktree and branch | at Auto, what you will touch, unless the owner's confirmation already names each session; the list is each session's title and kind, folder and branch, and the cleaner named | at Auto the owner's confirmation, in any form, naming each session or a yes to the list; at Turbo, logged and flagged |
-| Merge, close, edit, delete or label something on GitHub or in the project's tracker, file an issue, or post a comment | the issue and the act, in one line, and whether the record is public | the owner's confirmation, in any form, naming that act; at Turbo, a merge, or a close of a pull request another replaces, toward the goal as Turbo says |
+| Merge, close, edit, delete or label something on GitHub or in the project's tracker, file an issue, or post a comment | the issue and the act, in one line, and whether the record is public | the owner's confirmation, in any form, naming that act; at Turbo, toward the goal, your flagged pick as Turbo says |
 | Accept a risk that touches a secret or personal data | the risk, in one line | the owner's words, in any form; at Turbo, toward the goal, your flagged pick as Turbo says |
 | Edit a threat model's scope or classes | the edit, in one line | the owner's words, in any form; at Turbo, toward the goal, your flagged pick as Turbo says |
 
