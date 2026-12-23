@@ -211,8 +211,8 @@ lead asks for a goal in its chat when there is none, and acts at Auto until it h
 lead follows your user-level instructions file: at Auto a checkpoint that file makes the lead's pick is
 logged with an "Owner's call:" flag, and what the file says waits for you
 waits, as a to-do; at Turbo, inside the goal, nothing waits, and the lead
-decides it, flagged "Owner's call:", stopped only by Claude's own guardrails and the harness. Cleanup's yes is yours in chat at Manual and Auto, and at Turbo your user-level
-instructions file decides it; a fresh session a context
+decides it, flagged "Owner's call:", stopped only by Claude's own guardrails and the harness. Cleanup's yes is yours in chat at Manual and Auto, and at Turbo, inside
+the goal, the lead takes it, logged and flagged first; a fresh session a context
 figure prompts waits for you at Auto, and is logged and flagged at Turbo.
 Only your press or your own `/brigade manual`, `/brigade auto [goal]`
 or `/brigade turbo <goal>` moves the level, a press [in a browser](#in-a-browser) only down, and

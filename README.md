@@ -594,7 +594,7 @@ of its own ([ADR 0016](docs/adr/0016-cleanup-is-the-owners-yes-in-chat.md)).
   what it touched. Anything vaguer gets a list first, with each session's title and
   kind, folder and branch, and the cleaner your instructions name, and the lead waits
   for your yes.
-- **At Turbo,** your user-level instructions file decides.
+- **At Turbo,** inside the goal, the lead takes it itself, logged and flagged first.
 
 The lead archives a Desktop session, or stops a background one with the mod's
 `stop_background_session`, which has the Brigade service stop the member on the card
