@@ -159,7 +159,7 @@ Every box a person chooses or ticks with is one shape, a round box (GRIM-417): a
 
 C1. Three groups: **Waiting on you**, **Working and idle**, and **Done and stopped**. The second's title says its count holds idle sessions beside working ones, as the pane's group does (GRIM-292). Its working sessions come first, then the idle, failed and not answering ones, each part in the roster's order, on the pane and the panel alike. When it holds both kinds, its count adds how many work: `5 · 3 working` (GRIM-530). The last is folded at first, and the fold shows its count.
 
-C2. **Waiting on you** always shows. Requests come first, the oldest at the top, then to-dos in the lead's order. A new request goes under the requests already there. Empty: `Nothing. Permissions and to-dos show here.`
+C2. **Waiting on you** always shows. Requests come first, the oldest at the top, then to-dos in the lead's order. A new request goes under the requests already there. A session that asks to rejoin stands after the requests and the owner's list, in the request's look: its facts, what is unverified about them, and **Admit** and **Refuse**. Empty: `Nothing. Permissions and to-dos show here.`
 
 C3. A **to-do** is a round box, the text, the session's name and the link's label. It is a link only when the data has a `url`.
 

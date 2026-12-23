@@ -239,7 +239,8 @@ nothing more, and what it could do before does not change.
 - **Who may allow.** The lead that started the member, or the last one to take it
   over, may allow, with one request open and from another connection than its
   own. So a new lead, and any lead after a restart of the service, allows once
-  it has taken the member over; until then it may not. A request open while the
+  it has taken the member over, or taken its lead's id back with `join_as_lead`
+  or after a confirmed restart; until then it may not. A request open while the
   member has no lead shows once a lead takes the member over, and the take-over
   leaves it open. With two or more requests open the lead can only refuse, and
   the owner's own press, under Waiting on you in the pane or the panel, chooses

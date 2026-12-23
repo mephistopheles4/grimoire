@@ -2578,6 +2578,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       // for the new lead or the owner to decide.
       if (!isOwn) {
         untie(member)
+        delete member.rejoinToldAt // The new lead hears of an open request too.
         member.reports = []
       }
       // The helpers below it keep the lead at the top of their chain.

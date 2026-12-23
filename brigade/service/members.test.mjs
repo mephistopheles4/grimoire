@@ -3108,6 +3108,15 @@ test("brigade-service C34: admit is the steering lead's, never the asker's, and 
   assert.match(await next.call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
   assert.match(await admit(await asLead(), late), /^Refused: /, 'another lead');
   assert.match(await admit(next, late), /^Admitted the session that asked as worker/);
+
+  // One that takes the lead's id back has its ended members with no take-over.
+  await next.call('stop', { member: 'worker' });
+  const leadId = idOf(await next.call('status'));
+  await next.close();
+  await waitFor(() => recordOf('worker').leadGone);
+  const back = await asLead();
+  await back.call('join_as_lead', { id: leadId });
+  assert.match(await admit(back, await asked(await asLead())), /^Admitted the session that asked as worker/);
 });
 
 test("brigade-service C152: the owner's press admits where the lead may not, refuses the member's other requests, and keeps `by: owner`", async () => {
@@ -3124,10 +3133,12 @@ test("brigade-service C152: the owner's press admits where the lead may not, ref
   const lead = caller();
   // One asks before the take-over: its request waits through it.
   const [one, chosen] = await ask();
+  assert.equal(members.rejoinNotes(first, undefined).length, 1, 'the first lead was told');
   const shown = () => members.rejoins([{ id: recordOf('worker').id }]).map(({ id }) => id);
   assert.deepEqual(shown(), [], 'no lead has the member yet');
   assert.match((await call(lead, 'take_over', { member: 'worker' })).text, /^You are now the lead of worker/);
   assert.deepEqual(shown(), [chosen]);
+  assert.deepEqual(members.rejoinNotes(lead, undefined), ['A session asks to rejoin as worker. See status.'], 'the new lead hears of it too');
   const [two, other] = await ask();
   assert.equal((await call(lead, 'admit', { request: chosen, decision: 'allow' })).refused, REFUSALS.admitAllow);
   assert.equal((await call(caller(), 'admit', { request: chosen, decision: 'allow' }, 'owner')).refused, REFUSALS.notYours, "another lead's page");

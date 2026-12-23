@@ -155,7 +155,8 @@ idle and from a fresh read, so a minute or more after your turn.
   Turbo, decide how to proceed yourself, then log it.
 - After a restart, take back your members with `take_over`. Tell the owner
   once if a member runs in Bypass or has no Remote Control.
-- When `status` shows a `rejoin` request, read `references/rejoin.md`.
+- When `status` or `view` shows a request to rejoin, read
+  `references/rejoin.md`.
 - Answer a session's question yourself when the owner's direction already
   covers it, and tell the owner in one line.
 - Label each decision you send. The rule: it says whether an answer is the owner's words or its own pick. A finding the member's rules keep for the owner goes to the owner. What a member takes from a lead's message is its own rules' call.

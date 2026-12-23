@@ -708,7 +708,7 @@ export const REFUSAL_NEXTS = {
   admitDecision: 'Answer again with allow or refuse.',
   admitRequest: 'Use the id of a request that status shows under the member, while it waits.',
   admitAsker: 'Leave it to the lead of that member, or to the owner.',
-  admitAllow: 'If its lead has gone, call take_over first. With more than one request open, refuse it, or leave it to the owner, who admits or refuses it under Waiting on you in the Brigade pane or panel.',
+  admitAllow: 'Refuse it, or leave it to the owner, who admits or refuses it under Waiting on you in the Brigade pane or panel.',
   notRejoined: 'Call rejoin first.',
   reportText: 'Send the report in parts of at most 20,000 characters.',
   rejoinSends: 'Leave it: the rejoined session reads nothing from you until the owner turns messages on.',

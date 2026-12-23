@@ -39,8 +39,8 @@ cap (GRIM-437).
 A lead can still be over its 24 KiB then, with a long owner's list, a hundred
 cards or long links. For the `lead` audience alone, the cards' pull requests go,
 and then rows go from whichever list is the longest: cards (finished ones
-first), to-dos and requests (from the end of the list), or the owner's list
-(oldest first). The cap always holds, and the kept and total
+first), to-dos, requests and requests to rejoin (from the end of the list), or
+the owner's list (oldest first). The cap always holds, and the kept and total
 counts still say that something waits (GRIM-440). A page loses none of these,
 as the owner answers from it.
 
