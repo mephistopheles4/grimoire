@@ -161,10 +161,14 @@ or type `/brigade` to open it.
   the goal, the lead takes cleanup itself, logged and flagged first; outside the
   goal, Auto's rules apply.
 - **Acts on GitHub** on your own words in its chat: merge, close, edit,
-  delete or label something on GitHub or in the project's tracker, file an issue, or post a comment, each named in
-  one line first. At Auto each of these waits for your yes. At Turbo, inside the goal, the
+  delete or label something on GitHub or any public record, or file an issue or
+  post a comment there, each named in one line first. At Auto each of these waits for your yes. At Turbo, inside the goal, the
   lead takes each itself, logged and flagged first; outside the goal, Auto's
   rules apply.
+- **Writes on tickets freely in a private tracker** that is not on GitHub, and so
+  do its members: they file, edit, label, move and comment, and close finished or
+  duplicate tickets themselves. Deleting a ticket, or closing one to drop
+  unfinished work, follows the rule above.
 - **Runs at your level** (since 0.17.0). It reads the Brigade pane's
   autonomy level before each decision it would take alone, and logs each
   decision before it acts. At Manual it asks you on every decision; at Auto it

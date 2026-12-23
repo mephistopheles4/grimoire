@@ -69,10 +69,11 @@ unpropagated constraints), or persistent blockers the head chef is not
 resolving.
 
 oracle uses tickets as its message board to others. It files, comments on, edits,
-labels, moves and closes them without asking you each time, and tells you in chat
-what it wrote. It closes a ticket only when it has checked that the work is
-finished or that the ticket is a duplicate. Dropping unfinished work needs your
-word, and so does a move or label that queues, pauses or reprioritizes work.
+labels, moves and closes them. On a private tracker it does so without asking you
+each time, and tells you in chat what it wrote; on a public one it asks first. It
+closes a ticket only when it has checked that the work is finished or that the
+ticket is a duplicate. Dropping unfinished work needs your word, and so does a
+move or label that queues, pauses or reprioritizes work.
 
 ## The regular check
 

@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.73.0
+Version: 2.74.0
 Kind: skill
 Level: Thorough
 
@@ -162,8 +162,8 @@ need, without overwhelming me or showing me too much.
 
 **Decisions that stay the owner's:**
 
-**The owner's yes.** A start needs the owner's ask, in any form and anywhere, or a goal that names the work; a Desktop start needs the owner's words naming that route. Cleanup at Auto waits for the owner's confirmation in any form, and at Turbo it is logged and flagged. A merge, close, edit, delete, label, issue or comment on GitHub or in the project's tracker needs the owner's confirmation naming that act, and the lead first tells the owner the issue, the act and whether the record is public; at Turbo, toward the goal, each is the lead's own pick, logged and flagged first.
-*Proposed*: restates 1.36.1 "Decisions that stay the owner's" and "Actions with consequences", Confirmed, with the Turbo merge Proposed, and every other GitHub and tracker act at Turbo Proposed since 2.73.0 (GRIM-592); pending at 1.36.1.
+**The owner's yes.** A start needs the owner's ask, in any form and anywhere, or a goal that names the work; a Desktop start needs the owner's words naming that route. Cleanup at Auto waits for the owner's confirmation in any form, and at Turbo it is logged and flagged. A merge, close, edit, delete, label, issue or comment on GitHub or any public record needs the owner's confirmation naming that act, and the lead first tells the owner the issue, the act and whether the record is public. So does deleting a ticket in a private tracker, or closing one to drop unfinished work. At Turbo, toward the goal, each is the lead's own pick, logged and flagged first. In a private tracker that is not on GitHub, the lead and its members otherwise write on tickets freely, and close finished or duplicate ones themselves.
+*Proposed*: restates 1.36.1 "Decisions that stay the owner's" and "Actions with consequences", Confirmed, with the Turbo merge Proposed, and every other GitHub and tracker act at Turbo Proposed since 2.73.0 (GRIM-592); writing freely in a private tracker is *Proposed*, new (2.74.0, GRIM-604); pending at 1.36.1.
 
 **Its trigger** (**Confirmed**): the skill's description, matched to the owner's request, kept in the description in `SKILL.md`'s frontmatter. When that fails, the owner types `/head-chef`.
 
@@ -540,14 +540,16 @@ For example, with two decisions open:
 ### SKILL.md: Actions that need the owner's yes
 
 Home: `SKILL.md`, the section "Actions that need the owner's yes". Carries out: "The owner's yes".
-*Proposed*: pending at 1.36.1 in "Actions with consequences", where the Turbo merge was Proposed and cleanup's yes is among the clauses which docs/security/brigade.md and the threat model's R5 list as pending the owner's word. Cut and reworded on the owner's marks (2.62.0, GRIM-506).
+*Proposed*: pending at 1.36.1 in "Actions with consequences", where the Turbo merge was Proposed and cleanup's yes is among the clauses which docs/security/brigade.md and the threat model's R5 list as pending the owner's word. Cut and reworded on the owner's marks (2.62.0, GRIM-506). The two private-tracker rows are *Proposed*, new (2.74.0, GRIM-604).
 
 | Act | Tell the owner first | The owner's yes |
 |---|---|---|
 | Start a session | nothing: report the start right after, in the short form | the owner's ask, in any form and anywhere, or a goal that names the work |
 | Start a Desktop session in place of a background one | nothing: report the start right after, in the short form | the owner's words naming that route |
 | Archive or stop a session, and have a cleaner the owner's instructions name remove its worktree and branch | at Auto, what you will touch, unless the owner's confirmation already names each session; the list is each session's title and kind, folder and branch, and the cleaner named | at Auto the owner's confirmation, in any form, naming each session or a yes to the list; at Turbo, logged and flagged |
-| Merge, close, edit, delete or label something on GitHub or in the project's tracker, file an issue, or post a comment | the issue and the act, in one line, and whether the record is public | the owner's confirmation, in any form, naming that act; at Turbo, toward the goal, your flagged pick as Turbo says |
+| Merge, close, edit, delete or label something on GitHub or any public record, or file an issue or post a comment there | the issue and the act, in one line, and whether the record is public | the owner's confirmation, in any form, naming that act; at Turbo, toward the goal, your flagged pick as Turbo says |
+| File, edit, label, move or comment on a ticket in a private tracker that is not on GitHub, or close one that is finished or a duplicate | nothing: write freely, and so may a member; when you can't tell whether the tracker is private, the row above applies | none needed |
+| Delete a ticket in a private tracker, or close one to drop unfinished work | the ticket and the act, in one line | the owner's confirmation, in any form, naming that act; at Turbo, toward the goal, your flagged pick as Turbo says |
 | Accept a risk that touches a secret or personal data | the risk, in one line | the owner's words, in any form; at Turbo, toward the goal, your flagged pick as Turbo says |
 | Edit a threat model's scope or classes | the edit, in one line | the owner's words, in any form; at Turbo, toward the goal, your flagged pick as Turbo says |
 
