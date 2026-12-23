@@ -22,9 +22,11 @@ right the owner did not give.
   fetch origin, install a member's locked packages, install a pinned adapter or
   language server, and ask `gh`. [Loopback decision](../../adr/0021-the-brigade-service-may-listen-on-127-0-0-1.md) ·
   [What leaves the machine](../../security/brigade.md#what-leaves-the-machine)
-- **Members are bounded.** Nesting depth, live members, held messages and
+- **Members are bounded, but not in number.** Nesting depth, held messages and
   wakes an hour have limits the owner can change in the settings file, which
   no tool writes. [Limits](../../adr/0038-brigade-bounds-members-by-settings-no-tool-writes.md)
+  How many members are live has no limit.
+  [No live-member limit](../../adr/0093-nothing-limits-how-many-members-are-live.md)
 - **A restart is the owner's word.** A newer version waits until no member is
   live. The lead may restart sooner only after the owner sees what a restart
   would end. [Restart decision](../../adr/0039-the-service-restarts-on-the-owners-word.md)

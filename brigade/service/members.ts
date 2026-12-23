@@ -1569,11 +1569,10 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
         ? { titles: [...facts.titles, ...liveNames()], sessionNames: [...facts.sessionNames, ...lead], tried: facts.tried, isComplete: facts.isComplete }
         : { titles: liveNames(), sessionNames: lead, tried: [], isComplete: true }
     const depth = (who.member?.record.depth ?? 0) + 1
-    // The limits, the name and the note.
+    // The depth, the name and the note.
     const placeRefusal = (): string | undefined => {
       const names = liveNames()
       if (depth > settings.maxDepth) return REFUSALS.depth
-      if (names.length >= settings.maxMembers) return REFUSALS.full
       if (names.some(name => name.toLowerCase() === input.name.toLowerCase())) return REFUSALS.name
       const now = known()
       const fresh = facts ? nameKnown(input.name, now) : undefined
@@ -1600,7 +1599,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       if (prepared) return { refused: prepared }
     }
 
-    // From here to the saved record nothing waits, so two starts cannot both take the last place or one name.
+    // From here to the saved record nothing waits, so two starts cannot both take one name.
     const worktree = worktreeFolder(input.folder, input.name, PLATFORM)
     const member = add({
       id: randomBytes(16).toString('hex'),
@@ -2847,7 +2846,6 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (record.isTakenBack || lstatSync(record.worktree, { throwIfNoEntry: false })?.isDirectory() !== true) return REFUSALS.resumeWorktree
     if (isClosing) return REFUSALS.closing
     const names = [...members.values()].filter(m => m !== member && isLive(m.record)).map(m => m.record.name)
-    if (names.length >= settings.maxMembers) return REFUSALS.full
     if (names.some(name => name.toLowerCase() === record.name.toLowerCase())) return REFUSALS.resumeName
     return undefined
   }
