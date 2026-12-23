@@ -354,8 +354,8 @@ function onLine(line) {
     }
     return write({ id, result: { outcome: 'injected' } });
   }
-  // `plan.holdsCancel` answers a cancelled turn only once a test has made `<folder>/cancel-end`.
-  if (method === 'session/cancel' && plan.holdsCancel && isInTurn) return whenMade('cancel-end', endTurn);
+  // `plan.holdsCancel` answers a cancelled turn only once a test has made `<folder>/cancel-end`, and notes when.
+  if (method === 'session/cancel' && plan.holdsCancel && isInTurn) return whenMade('cancel-end', () => (note({ method: 'cancel/answered' }), endTurn()));
   // `plan.holdsClose` answers only once a test has made `<folder>/close-end`, and notes when the answer and the input's end came.
   if (method === 'session/close' && plan.holdsClose) return whenMade('close-end', () => (note({ method: 'close/answered' }), write({ id, result: {} })));
   if (method === 'session/close') return write({ id, result: {} });
