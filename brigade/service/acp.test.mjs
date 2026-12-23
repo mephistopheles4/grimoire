@@ -3590,6 +3590,7 @@ test('GRIM-333: a confirmed restart starts Remote Control again before a message
   await back.call('take_over', { member: 'worker' });
   await waitFor('Remote Control is asked for', () => prompts().length > before);
   assert.equal(await back.call('send', { member: 'worker', message: 'say After.' }), RESUME_SAYS.holding('worker'));
+  assert.equal(recordOf().state, 'starting', 'neither idle nor given the message while Remote Control is unanswered');
   writeFileSync(join(seat, 'remote-late'), '');
   await waitFor('the message goes out', () => prompts().at(-1)?.endsWith('say After.'));
   assert.equal(prompts()[before], '/remote-control worker');
