@@ -338,6 +338,7 @@ test('GRIM-599 claim 6: a mute in the middle of a sentence delivers the part bef
   await r.say(1800);
   await r.still(1500);
   assert.equal(await cli(r.home, 'unmute'), 'mic-unmuted\n');
+  await r.still(120); // captureMs
   await r.say(900);
   await r.still(1500);
   assert.deepEqual(await heardNext(r), ['The first half', 'Said after.']);
@@ -365,6 +366,7 @@ test('GRIM-599 claim 6: the band\'s click counts from the time of its file, so w
   await r.say(300);
   await click(r, 'mute', 5000); // made before the sentence that is open now
   assert.equal(await cli(r.home, 'unmute'), 'mic-unmuted\n');
+  await r.still(120); // captureMs
   await r.say(900);
   await r.still(1500);
   assert.deepEqual(r.trace().map(line => [line.outcome, line.voiceMs]), [['delivered', 900]]);
@@ -374,12 +376,121 @@ test('GRIM-599 claim 6: the first words after an unmute click are kept, though i
   const r = await room(t, { knobs: { commandPollMs: 5, commandFreshMs: HANG_MS } });
   assert.equal(await cli(r.home, 'mute'), 'mic-muted\n');
   await r.still(600);
-  await click(r, 'unmute', 120);
+  await click(r, 'unmute', 300);
   await r.say(900);
   await r.still(1500);
   const [line] = r.trace();
   assert.equal(line.outcome, 'delivered');
-  assert.ok(line.lengthMs >= 900 + 720 + 120, `the sound since the click is in it: ${line.lengthMs}`);
+  assert.ok(line.lengthMs >= 900 + 720 + 180, `the sound since the click is in it: ${line.lengthMs}`);
+});
+
+test('GRIM-599 claim 6: sound that reaches the listener late does not cross an unmute', async t => {
+  const r = await room(t, { knobs: { commandPollMs: 5, commandFreshMs: HANG_MS } });
+  assert.equal(await cli(r.home, 'mute'), 'mic-muted\n');
+  await r.say(900);
+  assert.equal(await cli(r.home, 'unmute'), 'mic-unmuted\n');
+  await r.say(120); // the end of what was said while muted, still on its way at the click
+  await r.still(1500);
+  assert.deepEqual(deliveredTexts(r), []);
+  assert.equal(r.trace().length, 1, 'only the muted turn: the late sound opened none');
+
+  assert.equal(await cli(r.home, 'mute'), 'mic-muted\n');
+  await r.still(1800);
+  await r.say(1800);
+  await click(r, 'unmute', 3000); // read so late that nobody knows what was said when
+  await r.still(120); // captureMs
+  await r.say(900);
+  await r.still(1500);
+  const line = r.trace().at(-1);
+  assert.equal(line.outcome, 'delivered');
+  assert.ok(line.lengthMs <= 900 + 720, `none of the older sound is in it: ${line.lengthMs}`);
+});
+
+test('GRIM-599 claim 6: the last click wins while the echo canceller is behind and then catches up at once', async t => {
+  const frames = [];
+  const aec = { active: true, close() {}, process: f => new Promise(done => frames.push(() => done(f))) };
+  const catchUp = async r => {
+    while (frames.length) {
+      frames.shift()();
+      await r.lands();
+    }
+  };
+  // Each frame waits in the canceller, and `catchUp` hands them all on.
+  const lag = async (r, amp, ms) => {
+    for (let i = 0; i < framesFor(ms); i++) {
+      await r.frames(amp, 1);
+      await catchUp(r);
+    }
+  };
+  const start = async (texts, textMs) => {
+    const r = await room(t, { aec, texts, textMs, knobs: { commandPollMs: 5, commandFreshMs: HANG_MS } });
+    await catchUp(r);
+    assert.equal(await cli(r.home, 'mute'), 'mic-muted\n');
+    await lag(r, ROOM, 300);
+    return r;
+  };
+  const talkOn = async r => {
+    await catchUp(r);
+    await lag(r, ROOM, 900);
+    await lag(r, VOICE, 900);
+    await lag(r, ROOM, 3000);
+    assert.deepEqual(r.trace().filter(line => line.outcome === 'delivered'), []);
+    assert.equal(await cli(r.home, 'status'), 'muted\n');
+  };
+
+  const clicks = await start(['Private words.'], 0);
+  await clicks.still(30);
+  await click(clicks, 'unmute', 20);
+  await clicks.still(240);
+  await click(clicks, 'mute', 200);
+  await clicks.still(30);
+  await talkOn(clicks);
+
+  const word = await start(['Unmute.', 'Private words.'], 600);
+  await lag(word, VOICE, 330);
+  await word.say(150);
+  await word.still(120);
+  await click(word, 'mute', 100); // 20 ms after the word
+  await talkOn(word);
+});
+
+test('GRIM-599 claim 6: words after an unmute click are delivered while a spoken "Mute." is still being read', async t => {
+  const r = await room(t, { texts: ['Mute.', 'Said while muted', 'Said after.'], textMs: 900 });
+  await r.say(300);
+  await r.still(750);
+  await r.say(240);
+  assert.equal(await cli(r.home, 'unmute'), 'mic-unmuted\n');
+  await r.say(1200);
+  await r.still(2500);
+  assert.deepEqual(await heardNext(r), ['Said after.']);
+});
+
+test('GRIM-599 claim 5: a mute click at the computer leaves a phone its cue', async t => {
+  const r = await room(t, { phones: true, texts: ['From Ana.', 'From the PC.'] });
+  await r.opens();
+  await r.both(ROOM, VOICE, 600);
+  await r.both(VOICE, VOICE, 300);
+  await r.both(VOICE, ROOM, 60);
+  await r.both(ROOM, ROOM, 1500);
+  assert.equal(await cli(r.home, 'mute'), 'mic-muted\n');
+  await r.both(ROOM, ROOM, 3000);
+  assert.equal(r.cues(), 1);
+});
+
+test('GRIM-599 claim 6: a click made before a long talk is cut ends the part at the click', async t => {
+  // The timer never looks for the click here: the talk's own frames do.
+  const r = await room(t, { texts: ['The long part.'], knobs: { softTurnMs: 3000, commandPollMs: HANG_MS, commandFreshMs: HANG_MS } });
+  await r.say(3300);
+  const path = commandPath(r.home);
+  writeFileSync(`${path}.new`, 'mute');
+  const made = Date.now() / 1000 - 0.24;
+  utimesSync(`${path}.new`, made, made);
+  renameSync(`${path}.new`, path);
+  await r.still(3000);
+  assert.equal(existsSync(path), false, 'read at the lull');
+  const [line] = r.trace();
+  assert.equal(line.outcome, 'delivered');
+  assert.ok(line.voiceMs <= 3300 - 210, `nothing after the click is in it: ${line.voiceMs}`);
 });
 
 test('GRIM-599 claim 6: a click outranks a spoken mute or unmute said before it, however late its text is', async t => {
@@ -453,6 +564,23 @@ test('GRIM-599: "Stop." at the computer does not wait for the held turn of a gue
   await r.both(VOICE, VOICE, 300);
   await r.both(ROOM, ROOM, 900); // the guest sounds unfinished, so their turn is held for 2.5 s
   assert.deepEqual(await heardNext(r), ['Stop.']);
+});
+
+test('GRIM-599 claim 6: "Stop." at the computer leaves its unlabelled copy of a guest\'s held words behind', async t => {
+  const guest = 'So what I meant to say';
+  const r = await room(t, { phones: true, chances: [0.1, 0.92, 0.92], texts: [guest, guest, 'Stop.'] });
+  await r.opens();
+  await r.both(VOICE, VOICE, 1500); // the computer hears the guest too
+  await r.both(ROOM, ROOM, 1290);
+  await r.both(VOICE, ROOM, 300);
+  await r.both(ROOM, ROOM, 780);
+  const first = await wait(r.home);
+  assert.deepEqual(heardIn(first), ['Stop.']);
+  assert.doesNotMatch(first, /^from /m);
+  await r.both(ROOM, ROOM, 3000);
+  const second = await wait(r.home);
+  assert.match(second, /^from \[voice from Ana on "Kitchen"\]$/m);
+  assert.deepEqual(heardIn(second), [guest]);
 });
 
 test('GRIM-599: the end of voice throws away what is still on its way, so its goodbye plays', async t => {

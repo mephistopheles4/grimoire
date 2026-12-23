@@ -42,6 +42,8 @@ export const KNOBS = {
   heartbeatMs: 2000, // the status file is touched this often
   commandPollMs: 250, // the band's click file is looked for this often (T16)
   commandFreshMs: 5000, // and a click older than this is dropped unread
+  captureMs: 120, // sound can reach the listener this long after it was made, so an unmute lets it in only this long after the click (GRIM-599)
+  lateClickMs: 1000, // an unmute read later than this keeps no sound from before it was read: a stalled listener can't tell how old that is (GRIM-599)
   thinkingMs: 60_000, // "thinking" shows this long after a turn, at most
   idleWaitMs: 60_000, // an idle wait gives up after this long
   maxSayChars: 800, // one spoken reply, at most; a longer text is refused and goes to chat (T18)

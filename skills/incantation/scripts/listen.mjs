@@ -699,7 +699,9 @@ export async function startListener(options = {}) {
       if (!waiter || finished) return;
       const now = Date.now();
       // A PC turn a phone may have heard too waits, and the turns after it with it, so their order holds (S8.3).
-      if (queue.items.some(isOnHeldPhone) && !queue.items.some(item => item.passes)) return; // the hold's end asks again; a command word waits for nobody
+      // The hold's end asks again. A command word goes past them.
+      const waiting = queue.items.filter(item => !item.passes && isOnHeldPhone(item));
+      if (waiting.length && !queue.items.some(item => item.passes)) return;
       const twiceUntil = Math.max(0, ...queue.items.map(item => item.holdUntil ?? 0));
       if (twiceUntil > now) {
         clearTimeout(rateTimer);
@@ -723,11 +725,13 @@ export async function startListener(options = {}) {
       let tag = null;
       if (queue.ready(now)) {
         const taken = queue.take(now);
+        taken.turns = taken.turns.filter(t => !waiting.includes(t));
         // One speaker a delivery (docs/spec/incantation/03-modules.md): a phone's turns come under its tag, and the
         // turns of another speaker wait for the next delivery.
         const speaker = taken.turns[0]?.tag ?? null;
         const other = taken.turns.findIndex(t => (t.tag ?? null) !== speaker);
         if (other > 0) queue.items = [...taken.turns.splice(other), ...queue.items];
+        queue.items = [...waiting, ...queue.items];
         if (speaker) lines.push(`from ${speaker}`);
         tag = speaker;
         for (const t of taken.turns) lines.push(...heardLines(t.text, t.afterReply, knobs.maxText));
@@ -778,14 +782,18 @@ export async function startListener(options = {}) {
     // No phone mutes or unmutes it (docs/spec/incantation/03-modules.md and claim 7).
     const setMuted = (muted, { agoMs = 0 } = {}) => {
       const isNews = muted !== userMuted;
+      // The click's time is worked out now: by the time the canceller has caught up, the clock has moved on.
+      const now = clock();
+      const at = (lastClickAt = Math.max(lastClickAt, Math.min(arrivedAt, now - agoMs)));
       const line = { at: Infinity, muted }; // after all that was heard so far, until the canceller has handed that on
       drawLine(line);
       followLines();
       const end = () => {
         if (finished) return;
         muteLines.splice(muteLines.indexOf(line), 1);
-        drawLine(Object.assign(line, { at: Math.min(frameAt, clock() - agoMs) }));
-        if (muted || isNews) cutHere(agoMs);
+        drawLine(Object.assign(line, { at }));
+        // A spoken "mute" whose text is still to come makes any unmute a change.
+        if (muted || isNews || pcUnheard > 0 || pcHold.turns.length > 0) cutHere(muted, agoMs, now);
         followLines();
       };
       if (aecPending === 0) end();
@@ -798,7 +806,8 @@ export async function startListener(options = {}) {
     };
     // The mute is what the last line says.
     const followLines = () => {
-      const { muted } = muteLines.at(-1);
+      // An unmute waits for the canceller: what it still holds was said while muted.
+      const { muted } = muteLines.findLast(line => line.muted || line.at !== Infinity);
       if (muted === userMuted) return;
       userMuted = muted;
       notices.delete(muted ? 'mic-unmuted' : 'mic-muted');
@@ -964,7 +973,10 @@ export async function startListener(options = {}) {
     // when it was made. A spoken word's is its last voice, and is known only when its text is: so its line goes in where
     // it belongs, and a click made after the word has the last word.
     const muteLines = [{ at: -Infinity, muted: false }];
-    let frameAt = -Infinity; // the time of this computer's last frame
+    let arrivedAt = -Infinity; // when this computer's last frame came in
+    let frameAt = -Infinity; // when the last one that its gate has read came in
+    let lastClickAt = -Infinity;
+    let lateFrames = 0; // the frames still to drop after an unmute
     const drawLine = line => {
       muteLines.push(line);
       muteLines.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
@@ -981,10 +993,16 @@ export async function startListener(options = {}) {
       if (floor !== null) open.floor = floor;
     };
     // A click ends the turn open now, and nothing said after it joins what was said before.
-    const cutHere = agoMs => {
-      const since = gate.takeBack(agoMs, clock());
+    const cutHere = (muted, agoMs, now) => {
+      lateFrames = 0;
+      const since = gate.takeBack(agoMs, now);
       endOpenTurn(gate, () => onFrame(zero, zero));
-      gate.roll = userMuted ? [] : since;
+      gate.roll = muted || agoMs > knobs.lateClickMs ? [] : since;
+      // The first frames after an unmute still hold sound from before it.
+      if (!muted) {
+        lateFrames = Math.ceil(knobs.captureMs / knobs.frameMs);
+        lateFrames -= gate.roll.splice(0, lateFrames).length;
+      }
       const chain = gate.endCut();
       if (chain !== null) endChain(chain, null);
       pcHold.flush();
@@ -1007,9 +1025,10 @@ export async function startListener(options = {}) {
     const armCue = (turn, phone) => (cue = { turn, chain: turn.chain, phone, lastVoiceAt: turn.lastVoiceAt, before: cue });
     const armChainCue = (chain, phone) => (cue = { turn: null, chain, phone, lastVoiceAt: gateOf(phone).lastVoiceAt, before: cue });
     const checkCue = () => {
+      while (cue && !cue.phone && silenced()) cue = cue.before; // a mute here takes no cue from a phone
       if (!cue) return;
       // What this computer hears while it is muted is nobody's turn.
-      if (phonesHearing() || (gate.hearing && !silenced()) || gateOf(cue.phone).lastVoiceAt !== cue.lastVoiceAt || (!cue.phone && silenced())) return void (cue = null);
+      if (phonesHearing() || (gate.hearing && !silenced()) || gateOf(cue.phone).lastVoiceAt !== cue.lastVoiceAt) return void (cue = null);
       if (pcHold.turns.some(turn => !isMutedTurn(turn)) || phonesHolding() || clock() - cue.lastVoiceAt < knobs.cueMs) return;
       cue = null;
       playSpinner();
@@ -1757,11 +1776,15 @@ export async function startListener(options = {}) {
       raiseWhenDecided();
       writeStatus();
     };
-    const onFrame = (clean, raw, tag = null, cancelled = false) => {
+    const onFrame = (clean, raw, tag = null, cancelled = false, at = frameAt) => {
       if (finished) return;
+      if (lateFrames > 0) {
+        lateFrames--;
+        return;
+      }
       const isSpeech = speech ? speech(clean) : null;
       gate.silenceMs = endWait();
-      frameAt = clock();
+      frameAt = at;
       const events = gate.frame(clean, frameAt, cancelled ? raw : null, isSpeech);
       // Voice 0 is what the canceller left: the PC's echo stack, or the page's browser (docs/spec/incantation/03-modules.md).
       // A mute ends the hang too, so an unmute sends nothing until speech is heard again.
@@ -1771,7 +1794,7 @@ export async function startListener(options = {}) {
       for (const e of events) {
         if (e.type === 'turn') {
           e.tag = tag;
-          e.to = clock();
+          e.to = at;
           e.from = e.to - e.pcm.length / 32;
           e.traces = [traceRecord(e, 'pc')];
           pcHold.offer(e, clock());
@@ -1801,11 +1824,14 @@ export async function startListener(options = {}) {
       const cancel = isPc && aec.active;
       if (!isPc && aecPending === 0 && !gate.hearing && frame.every(b => b === 0)) return void quietFrame();
       // Without a canceller the frame goes straight on, in the same turn of the loop, as before.
-      if (!cancel && aecPending === 0) return void onFrame(frame, frame, tag);
+      // A long talk is cut at its next lull and sent, so a click made before that lull is read first.
+      if (gate.turn && gate.turn.frames.length * knobs.frameMs >= knobs.softTurnMs) pollCommand();
+      const at = (arrivedAt = clock());
+      if (!cancel && aecPending === 0) return void onFrame(frame, frame, tag, false, at);
       aecPending++;
       aecChain = aecChain
         .then(() => (cancel ? aec.process(frame, ref) : frame))
-        .then(clean => onFrame(clean, frame, tag, cancel), () => onFrame(frame, frame, tag))
+        .then(clean => onFrame(clean, frame, tag, cancel, at), () => onFrame(frame, frame, tag, false, at))
         .finally(() => aecPending--);
     };
     const feed = (d, tag) => {
