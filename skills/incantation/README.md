@@ -67,17 +67,19 @@ show as your messages and are not repeated.
 
 - **One fact per turn.** Spoken replies stay short and plain, with no markdown,
   file paths, or IDs read aloud; full details go into chat.
-- **Say-back and clear yes.** Any request that edits files, runs side-effecting
-  commands, merges, pushes, or installs is said back in one sentence (naming any
-  cost) and acts only on a clear yes (`"yes"`, `"go ahead"`, `"do it"`, `"yeah"`,
-  `"yep"`, with no pull-back words).
+- **Say-back and clear yes.** Any request that runs side-effecting commands,
+  commits, pushes, merges, deletes, installs, or changes settings is said back
+  in one sentence (naming any cost) and acts only on a clear yes (`"yes"`, `"go
+  ahead"`, `"do it"`, `"yeah"`, `"yep"`, with no pull-back words).
 - **Easily undone acts go on.** Filing an issue in your own private tracker,
-  messaging another of your sessions, or editing a scratch file or a roster card
-  is said back ("I'll file that now") and done in the same turn, with no wait
-  for a yes. Say "no" or "wait" while it is being said back to stop it; a quick
-  act like filing an issue is usually done by then, so ask for it put back. It
-  waits for a yes anyway, for example when the record is public, when it costs
-  anything, while the voice is muted, or when a rule of yours keeps it for you.
+  messaging another of your sessions, or editing or adding a file on your own
+  computer (not committed, and not a settings file) or a roster card is said
+  back ("I'll file that now") and done in the same turn, with no wait for a yes.
+  Say "no" or "wait" while it is being said back to stop it; a quick act like
+  filing an issue is usually done by then, so ask for it put back. It waits for
+  a yes anyway, for example when the record is public, when it costs anything,
+  when Claude could not undo its own edit without touching other work, while the
+  voice is muted, or when a rule of yours keeps it for you.
 - **Talk over it any time.** The mic stays open while Claude speaks. Talking over
   a reply stops playback immediately and drops any lines queued behind it.
 - **Feedback & nudges.** A heard turn gets a short spinner word once you have been
