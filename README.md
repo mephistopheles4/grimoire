@@ -327,28 +327,28 @@ plugin from any other folder never loads it.
 <details>
 <summary><strong>Starting Codex members</strong></summary>
 
-The Brigade service needs an adapter, which you install once, in a folder of its own
-outside any repository:
-
-```text
-npm install --ignore-scripts @agentclientprotocol/codex-acp@2.13.0
-```
-
-1. Install Codex and sign in. The service needs `codex` as a program on its `PATH`;
-   on Windows that is a `codex.exe`, and a `codex.cmd` doesn't count.
-2. Name the adapter in `.grimoire/brigade-service/settings.json` in your home folder,
-   with the full path of its file. On Windows, write each `\` as `\\`.
-
-   ```json
-   { "agents": { "codex": ["node", "<full path>/node_modules/@agentclientprotocol/codex-acp/dist/index.js"] } }
-   ```
-
-3. Trust the repository's main checkout in Codex. A member starts only in a folder
+1. Install Codex, 0.166.0 or newer, and sign in. The service needs `codex` on its
+   `PATH`. On Windows that is a `codex.exe`, or the `codex.cmd` of an npm install
+   that has its `codex.exe` beside it.
+2. Trust the repository's main checkout in Codex. A member starts only in a folder
    that Codex's `config.toml` names as trusted. That file is in `.codex` in your home
    folder, or in `CODEX_HOME` when the session that started the service has that
    variable.
-4. Let the service start again. It reads its settings only when it starts, and it
-   ends ten minutes after the last session with the plugin closes.
+
+The first start installs an adapter from npm, 17 MB on disk, which runs your own
+Codex. The plugin fixes its version, so there is nothing to install or name yourself.
+
+To run another copy of the adapter, name its file in
+`.grimoire/brigade-service/settings.json` in your home folder. On Windows, write each
+`\` as `\\`. The service then installs none. If you named one for an earlier version of
+grimoire, it still runs: remove the entry to get the plugin's own.
+
+```json
+{ "agents": { "codex": ["node", "<full path>/node_modules/@agentclientprotocol/codex-acp/dist/index.js"] } }
+```
+
+The service reads that file only when it starts, and it ends ten minutes after the last
+session with the plugin closes.
 
 On a recent Windows 11, set `sandbox = "mxc"` under `[windows]` in Codex's
 `config.toml`. In our test that sandbox changed no account, firewall rule or folder
@@ -360,8 +360,7 @@ machine without passing the sandbox. The service sets neither.
 
 A member works in Codex's `agent` mode, where Codex's own reviewer approves most of
 what it asks for. Read [what that means](docs/security/brigade.md#codex-members)
-first. To undo the setup, remove the entry and let the service start again. That
-doesn't undo what Codex itself changed on your machine.
+first.
 
 What a member leaves in its temp folder stays in `.grimoire/brigade-service/tmp/` in
 your home folder, and it can hold code or secrets. The service doesn't delete it, so

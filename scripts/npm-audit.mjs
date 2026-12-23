@@ -39,6 +39,7 @@ const root = join(import.meta.dirname, '..');
 export const LOCKFILES = [
   ['brigade/deps', 'deps'],
   ['brigade/adapters/claude-code', 'adapter'],
+  ['brigade/adapters/codex', 'adapter'],
   ['tests/container', 'deps'],
   // The test-hygiene lint (GRIM-554): run in athanor's image and in CI, never on a user's machine.
   ['tests/container/lint', 'deps'],

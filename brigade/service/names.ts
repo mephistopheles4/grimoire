@@ -135,7 +135,7 @@ const MAX_IDLE_EXIT_MINUTES = 1440
 
 export const CLAUDE_CODE = 'claude-code'
 
-/** The harness names the service keeps for its own adapters. Claude Code's and Codex's are the owner's to name, as each runs an adapter the owner installs (brigade-service C16). */
+/** The harness names the service keeps for its own adapters. Claude Code's and Codex's are the owner's to name, in place of the plugin's own install of the adapter (brigade-service C16). */
 const BUILT_IN = ['antigravity']
 
 const isAgent = ([name, command]: [string, unknown]) =>

@@ -62,6 +62,7 @@ const STEER_MS = 5000
  */
 const CLAUDE_ADAPTER = '@agentclientprotocol/claude-agent-acp'
 const STEERS_SAFELY = '0.117.0'
+const CODEX_ADAPTER = '@agentclientprotocol/codex-acp'
 /** The longest line an agent may write, in bytes. */
 const MAX_LINE = 64 * 1024 * 1024
 /** ACP's code for an agent that nobody is signed in to. */
@@ -119,20 +120,22 @@ export type AcpOptions = { runs?: typeof run; remoteMs?: number; adapters?: stri
 /** The service log of the data folder, for a failed install's one line. */
 const notedIn = (data: string) => (line: Noted) => openFiles(data).noted(line)
 
-/** The adapter's own file, in the folder its lockfile installs to. */
-const CLAUDE_ENTRY = join('node_modules', ...CLAUDE_ADAPTER.split('/'), 'dist', 'index.js')
+/** An adapter's own file, in the folder its lockfile installs to. */
+const entryOf = (adapter: string) => join('node_modules', ...adapter.split('/'), 'dist', 'index.js')
 
 /** The harnesses the service can start a member on, by name. `data` is its data folder. */
 export function acpHarnesses({ agents }: Settings, data: string, home = homedir(), { runs = run, remoteMs = REMOTE_MS, adapters = SHIPPED, installMs, ci }: AcpOptions = {}): Map<string, Adapter> {
   const { codex: command = [], [CLAUDE_CODE]: claudeCommand = [], ...others } = agents
   const named = Object.entries(others).map(([name, command]): [string, Adapter] => [name, acpAdapter(command)])
-  // The service's end stops an install under way.
+  // The service's end stops an install under way, whichever adapter's it is.
   const closing = new AbortController()
-  const claudeInstall = adapterInstall({ from: join(adapters, CLAUDE_CODE), to: join(data, 'adapters', CLAUDE_CODE), entry: CLAUDE_ENTRY, signal: closing.signal, noted: notedIn(data), ms: installMs, ci })
+  const installOf = (harness: string, adapter: string) =>
+    adapterInstall({ from: join(adapters, harness), to: join(data, 'adapters', harness), entry: entryOf(adapter), signal: closing.signal, noted: notedIn(data), ms: installMs, ci })
+  const close = () => closing.abort()
   return new Map([
     ['antigravity', antigravity(home)],
-    ['codex', codex(home, command, join(data, 'tmp'))],
-    [CLAUDE_CODE, { ...claudeCode(home, claudeCommand, runs, remoteMs, claudeInstall), close: () => closing.abort() }],
+    ['codex', { ...codex(home, command, join(data, 'tmp'), installOf('codex', CODEX_ADAPTER)), close }],
+    [CLAUDE_CODE, { ...claudeCode(home, claudeCommand, runs, remoteMs, installOf(CLAUDE_CODE, CLAUDE_ADAPTER)), close }],
     ...named,
   ])
 }
@@ -169,16 +172,50 @@ function leadsTo(entry: string, folder: string): boolean {
   }
 }
 
+// --- The adapters the plugin installs (brigade-service C16) ---
+
+const installedCommand = (plugins: AdapterInstall): string[] => [process.execPath, plugins.entry]
+
+/** What a start on the plugin's own install of an adapter does last, and what its answer says first when that ran an install. */
+function installsFirst(plugins: AdapterInstall, failed: string, fileRefused: (folder: string) => string | undefined): Pick<Own, 'prepare' | 'said'> {
+  /** The inputs of each start whose `prepare` ran an install. */
+  const installedFor = new WeakSet<Inputs>()
+  return {
+    prepare: async (folder, input) => {
+      const done = await plugins.ensure()
+      if (done === 'failed') return failed
+      if (done === 'installed') installedFor.add(input)
+      return fileRefused(folder)
+    },
+    said: input => (installedFor.has(input) ? "The plugin's adapter was installed first." : undefined),
+  }
+}
+
+/** The refusals of one adapter's command: of its shape, and of the file it names. */
+type FileRefusals = { shape: string; adapter: string }
+const CODEX_FILE: FileRefusals = { shape: REFUSALS.codexShape, adapter: REFUSALS.codexAdapter }
+const CLAUDE_FILE: FileRefusals = { shape: REFUSALS.claudeShape, adapter: REFUSALS.claudeAdapter }
+
+/** The rule on an adapter's command: a program and one full path, of a file that exists outside the folder. */
+function fileRefusal(command: readonly string[], folder: string, says: FileRefusals): string | undefined {
+  const [, file] = command
+  if (command.length !== 2 || !isAbsolute(file)) return says.shape
+  if (!isFile(file) || isInside(file, folder)) return says.adapter
+  return undefined
+}
+
 // --- Codex ---
 
 /** What Codex tells a program of the chat that runs it: which chat and call, and its sandbox, mode and network. The service can have these from another chat. */
 const OF_A_CHAT = /^CODEX_(THREAD_ID|SESSION_ID|TOOL_CALL_ID|CI|SHELL|INTERNAL_ORIGINATOR_OVERRIDE|PERMISSION_PROFILE|SANDBOX.*|NETWORK_.*)$/i
 
-/** `command` is the owner's, for the adapter, and empty when they named none. */
-const codex = (home: string, command: readonly string[], temps: string): Adapter =>
-  acpAdapter(command, {
+/** `owner` is the owner's command for the adapter, and empty when they named none: then it is the plugin's own install, as Claude Code's is. */
+function codex(home: string, owner: readonly string[], temps: string, plugins: AdapterInstall): Adapter {
+  const command = owner.length > 0 ? owner : installedCommand(plugins)
+  return acpAdapter(command, {
     folderRefusal: folder => codexTrustRefusal(folder, home),
-    commandRefusal: folder => codexCommandRefusal(command, folder),
+    commandRefusal: folder => (owner.length > 0 ? fileRefusal(command, folder, CODEX_FILE) : undefined) ?? codexProgramRefusal(folder),
+    ...(owner.length > 0 ? {} : installsFirst(plugins, REFUSALS.codexInstall, folder => fileRefusal(command, folder, CODEX_FILE))),
     mode: 'agent',
     needsMode: true,
     withheld: OF_A_CHAT,
@@ -191,6 +228,7 @@ const codex = (home: string, command: readonly string[], temps: string): Adapter
     },
     temps,
   })
+}
 
 /**
  * The git folders a commit in a linked worktree writes: the worktree's own folder in the shared one, which
@@ -209,11 +247,7 @@ export function gitFolders(worktree: string): string[] {
   }
 }
 
-function codexCommandRefusal(command: readonly string[], folder: string): string | undefined {
-  if (command.length === 0) return REFUSALS.codexUnset
-  const [, file] = command
-  if (command.length !== 2 || !isAbsolute(file)) return REFUSALS.codexShape
-  if (!isFile(file) || isInside(file, folder)) return REFUSALS.codexAdapter
+function codexProgramRefusal(folder: string): string | undefined {
   if (programOf(['codex'], folder)) return undefined
   return isShimOnly('codex', folder) ? REFUSALS.codexShim : REFUSALS.codexProgram
 }
@@ -248,15 +282,7 @@ const EXECUTABLE = /^CLAUDE_CODE_EXECUTABLE$/i
  * that would be refused fetches nothing.
  */
 function claudeCode(home: string, owner: readonly string[], runs: typeof run, remoteMs: number, plugins: AdapterInstall): Adapter {
-  const command = owner.length > 0 ? owner : [process.execPath, plugins.entry]
-  /** The inputs of each start whose refusal ran an install. */
-  const installedFor = new WeakSet<Inputs>()
-  async function prepare(folder: string, input: Inputs): Promise<string | undefined> {
-    const done = await plugins.ensure()
-    if (done === 'failed') return REFUSALS.claudeInstall
-    if (done === 'installed') installedFor.add(input)
-    return claudeFileRefusal(command, folder)
-  }
+  const command = owner.length > 0 ? owner : installedCommand(plugins)
   // A background session from before the move to ACP ends as `claude stop` ends it, by the job id the service kept.
   async function stopJob(job: string, folder: string): Promise<boolean> {
     const program = claudePath(folder)
@@ -267,10 +293,9 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
   const adapter = acpAdapter(command, {
     commandRefusal: async folder =>
       owner.length > 0
-        ? (claudeFileRefusal(command, folder) ?? (await claudeProgramRefusal(folder, runs)) ?? claudeTrustRefusal(folder, home))
+        ? (fileRefusal(command, folder, CLAUDE_FILE) ?? (await claudeProgramRefusal(folder, runs)) ?? claudeTrustRefusal(folder, home))
         : ((await claudeProgramRefusal(folder, runs)) ?? claudeTrustRefusal(folder, home)),
-    ...(owner.length > 0 ? {} : { prepare }),
-    said: input => (installedFor.has(input) ? "The plugin's adapter was installed first." : undefined),
+    ...(owner.length > 0 ? {} : installsFirst(plugins, REFUSALS.claudeInstall, folder => fileRefusal(command, folder, CLAUDE_FILE))),
     keepsGit: true,
     withheld: EXECUTABLE,
     given: async folder => {
@@ -296,14 +321,6 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
     ...(owner.length > 0 ? {} : { allowsCodeTools: 'claudeCode' as const }),
   })
   return { ...adapter, stopJob }
-}
-
-/** The rule on the adapter's command: a program and one full path, of a file that exists outside the folder. */
-function claudeFileRefusal(command: readonly string[], folder: string): string | undefined {
-  const [, file] = command
-  if (command.length !== 2 || !isAbsolute(file)) return REFUSALS.claudeShape
-  if (!isFile(file) || isInside(file, folder)) return REFUSALS.claudeAdapter
-  return undefined
 }
 
 /** Whether the Claude Code it would run is found, and new enough. */
