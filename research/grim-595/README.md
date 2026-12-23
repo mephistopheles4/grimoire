@@ -18,9 +18,10 @@ node kit.mjs run    --work <dir> --skill refund-reply --model haiku
 node kit.mjs report --work <dir> --model haiku
 ```
 
-Then the same four without `--skill` and `--authorings`. Finished work is kept
-and not paid for twice. For the second model, repeat `run` and `report` with
-`--model sonnet`.
+The owner's cap is $10 for all of GRIM-595, failed and repeated runs included.
+`spend.json` holds every paid call. The kit refuses a call that could pass the
+cap, or any call once $5 is spent. The full run in the first plan (four skills,
+four authorings, two models) does not fit under it.
 
 Before trusting a result, read the replies and verdicts of a few suites in each
 arm, in the `report.html` beside each `aggregate-result.json`.

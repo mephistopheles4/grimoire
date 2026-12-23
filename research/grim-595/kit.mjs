@@ -7,7 +7,7 @@
 // Each step skips what is already done, so a stopped run goes on where it was.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -17,8 +17,13 @@ const RUNS = 2
 // The result file documents only a case's mean score, not each grader's verdict.
 // With this weight for `follows` and 1 for `finishes`, that mean gives both back.
 const FOLLOWS = RUNS + 1
-const AUTHOR_CAP = '4' // US dollars, per author turn
-const SUITE_CAP = { haiku: '1', sonnet: '4' } // US dollars, per six-case suite
+// US dollars. A turn or a suite can end a little over its cap, because the cap
+// is checked between requests, so MARGIN is set aside on top of it.
+const AUTHOR_CAPS = [1.25, 1.75] // per author turn
+const SUITE_CAP = { haiku: 0.5, sonnet: 2 } // per six-case suite
+const MARGIN = 1.15
+const TOTAL = 10 // the owner's cap on all of GRIM-595, failed and repeated runs included
+const PAUSE = 5 // past this, start nothing more and tell the lead
 
 const { positionals: [step], values: opt } = parseArgs({
   allowPositionals: true,
@@ -47,6 +52,32 @@ const authored = join(work, 'authored') // authored/<arm>/<skill>/<n>/SKILL.md
 const plugins = join(work, 'plugins') // plugins/<arm>/<skill>/<n>/
 const results = join(work, 'results', opt.model)
 
+// Every paid call, kept beside the kit so a new work folder does not reset it.
+const ledgerFile = process.env.GRIM595_LEDGER ?? join(here, 'spend.json')
+const ledger = existsSync(ledgerFile) ? JSON.parse(readFileSync(ledgerFile, 'utf8')) : []
+const sum = (lines) => lines.reduce((total, l) => total + l.usd, 0)
+const save = () => writeFileSync(ledgerFile, JSON.stringify(ledger, null, 1) + '\n')
+
+// Books the worst case before the call and the real cost after it. A call that
+// reports no cost, or is cut off, stays booked at its worst case.
+async function pay(what, cap, call, costOf) {
+  const worst = cap * MARGIN
+  const settled = sum(ledger.filter((l) => !l.open))
+  if (settled >= PAUSE) refuse(`$${settled.toFixed(2)} is spent, past the $${PAUSE} pause line`, 'tell the lead before spending more.')
+  if (sum(ledger) + worst > TOTAL) refuse(`${what} could cost $${worst.toFixed(2)}, and $${sum(ledger).toFixed(2)} of $${TOTAL} is spent or booked`, 'stop here and tell the lead; the total is the owner\'s.')
+  const line = { what, at: new Date().toISOString(), usd: worst, open: true }
+  ledger.push(line)
+  save()
+  const result = await call()
+  const cost = costOf(result)
+  delete line.open
+  if (Number.isFinite(cost)) line.usd = cost
+  else line.note = 'no cost reported; booked at its worst case'
+  if (result.code !== 0) line.failed = result.code
+  save()
+  return result
+}
+
 // GRIM595_CLAUDE lets the kit's own test stand in for the paid command.
 function claude(args, cwd) {
   const stand = process.env.GRIM595_CLAUDE
@@ -62,13 +93,6 @@ function claude(args, cwd) {
     child.on('close', (code) => done({ code, out, err }))
     child.stdin.end()
   })
-}
-
-async function pool(jobs, size) {
-  const queue = [...jobs]
-  await Promise.all(Array.from({ length: size }, async () => {
-    while (queue.length) await queue.shift()()
-  }))
 }
 
 const byHand = (name, brief) => [
@@ -98,12 +122,14 @@ async function author() {
       const turns = (arm === 'hand' ? byHand : byContract)(name, skills[name].brief)
       const log = []
       for (const [i, turn] of turns.entries()) {
-        const args = ['-p', turn, '--model', 'opus', '--output-format', 'json', '--max-budget-usd', AUTHOR_CAP,
+        const args = ['-p', turn, '--model', 'opus', '--output-format', 'json', '--max-budget-usd', String(AUTHOR_CAPS[i]),
           '--restricted', '--strict-mcp-config', '--setting-sources', 'project',
           '--tools', 'Read,Write,Edit,Glob,Grep,Skill', '--permission-mode', 'acceptEdits',
           i ? '--resume' : '--session-id', session]
         if (arm === 'contract') args.push('--plugin-dir', contractPlugin, '--add-dir', contractPlugin)
-        const r = await claude(args, cwd)
+        const r = await pay(`author ${arm} ${name} ${n}, turn ${i + 1}`, AUTHOR_CAPS[i], () => claude(args, cwd), (x) => {
+          try { return JSON.parse(x.out).total_cost_usd } catch { return NaN }
+        })
         log.push({ code: r.code, out: r.out, err: r.err })
         if (r.code !== 0) break
       }
@@ -119,7 +145,7 @@ async function author() {
       console.log(`wrote ${arm} ${name} ${n}, $${cost.toFixed(2)}`)
     })
   }
-  await pool(jobs, 4)
+  for (const job of jobs) await job() // one at a time, so a refusal never leaves another paid call running
 }
 
 function writePlugin(dir, name, skillFrom) {
@@ -167,11 +193,15 @@ async function run() {
     if (existsSync(join(out, 'aggregate-result.json'))) continue
     jobs.push(async () => {
       mkdirSync(out, { recursive: true })
-      const r = await claude(['plugin', 'eval', join(plugins, arm, name, n), '--model', opt.model, '--judge-model', opt.judge,
+      const file = join(out, 'aggregate-result.json')
+      const r = await pay(`run ${opt.model} ${arm} ${name} ${n}`, SUITE_CAP[opt.model], () => claude(['plugin', 'eval', join(plugins, arm, name, n), '--model', opt.model, '--judge-model', opt.judge,
         '--runs', String(RUNS), '--ablation', 'none', '--threshold', '0', '--no-publish', '--trust-plugin',
-        '--max-cost-usd', SUITE_CAP[opt.model], '--output-dir', out], work)
+        '--max-cost-usd', String(SUITE_CAP[opt.model]), '--output-dir', out], work), () => {
+        try { return JSON.parse(readFileSync(file, 'utf8')).costUsd } catch { return NaN }
+      })
+      writeFileSync(join(out, 'command-log.json'), JSON.stringify(r, null, 1))
       if (r.code !== 0) {
-        rmSync(join(out, 'aggregate-result.json'), { force: true })
+        if (existsSync(file)) renameSync(file, join(out, 'failed-result.json'))
         console.log(`FAILED ${arm} ${name} ${n}, exit ${r.code}: ${(r.err || r.out).trim().slice(-400)}`)
       } else console.log(`ran ${arm} ${name} ${n}`)
     })
@@ -181,7 +211,7 @@ async function run() {
     const j = Math.floor(Math.random() * (i + 1))
     ;[jobs[i], jobs[j]] = [jobs[j], jobs[i]]
   }
-  await pool(jobs, 3)
+  for (const job of jobs) await job()
 }
 
 function read(arm, name, n) {
@@ -248,3 +278,4 @@ function report() {
 }
 
 await { author, build, run, report }[step]()
+console.log(`GRIM-595 has spent $${sum(ledger).toFixed(2)} of $${TOTAL}`)
