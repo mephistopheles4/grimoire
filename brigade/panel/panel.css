@@ -366,7 +366,9 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .pace { flex: 1; }
 .resets { min-width: 72px; text-align: right; } .limit:not(.warn) .resets { color: var(--soft); }
 .key-week { color: var(--app); } .key-hours { color: color-mix(in srgb, var(--app) 70%, var(--ground)); }
-.autonomy { padding: 12px var(--side); }
+.autonomy { position: relative; padding: 12px var(--side); background: var(--ground); }
+/* As it closes, the foot slides down from where it stood, and this fills the page under it (X6). At rest it is below the window. */
+.autonomy::before { content: ''; position: absolute; inset: 100% 0 auto; height: 100vh; background: inherit; }
 .autonomy h3 { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
 .autonomy.shut { padding-block: 0; }
 .autonomy.shut h3 { margin: 0; }

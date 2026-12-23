@@ -45,12 +45,48 @@ const snapshotOf = (changes = {}) => ({
   autonomy: { level: 2, setAt: Date.parse('2026-12-03T14:20:00Z') }, ...changes,
 });
 
+/** A tab's history, as a browser keeps it: it outlives a page that is loaded again. `go` is a press on back or forward, and `hasLeft` says that it left the page. */
+const trailOf = () => {
+  const trail = { entries: [null], at: 0, hasLeft: false };
+  trail.go = async by => {
+    trail.move(by);
+    await settle();
+  };
+  trail.on = (window, app) => {
+    const listen = window.addEventListener;
+    const heard = [];
+    window.addEventListener = (name, act) => (name === 'popstate' ? heard.push(act) : listen(name, act));
+    trail.move = by => setImmediate(() => {
+      if (trail.at + by < 0) trail.hasLeft = true;
+      if (trail.entries[trail.at + by] === undefined) return;
+      trail.at += by;
+      for (const act of heard) act({ state: structuredClone(trail.entries[trail.at]) });
+    });
+    const write = (at, state, address) => {
+      trail.at = at;
+      trail.entries[at] = structuredClone(state);
+      if (address !== undefined) app.addresses.push(address);
+    };
+    return {
+      get state() { return trail.entries[trail.at]; },
+      replaceState: (state, _, address) => write(trail.at, state, address),
+      pushState: (state, _, address) => {
+        trail.entries.splice(trail.at + 1);
+        write(trail.at + 1, state, address);
+      },
+      go: by => trail.move(by),
+      back: () => trail.move(-1),
+    };
+  };
+  return trail;
+};
+
 /**
  * The panel, drawn and connected. `snapshot` is what the service answers, and a test changes it.
  * With `answers` it is the page for a browser, whose every request `answers(path)` may answer
  * with `{ status, body }` in the server's place. `app.posts` then holds what it sent.
  */
-async function openPage(changes = {}, { host = 'antigravity', isSilent = false, tools = {}, answers, hash = '#the-code', kept = new Map(), ...options } = {}) {
+async function openPage(changes = {}, { host = 'antigravity', isSilent = false, tools = {}, answers, hash = '#the-code', kept = new Map(), trail = trailOf(), ...options } = {}) {
   const snapshot = snapshotOf(changes);
   const around = (window, app) => {
     const call = async ({ tool, inputs }) => {
@@ -61,7 +97,7 @@ async function openPage(changes = {}, { host = 'antigravity', isSilent = false, 
     Object.assign(app, { posts: [], addresses: [] });
     Object.assign(window, {
       sessionStorage: { getItem: name => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value), clear: () => kept.clear() },
-      location: { hash }, history: { replaceState: (...given) => app.addresses.push(given[2]) }, AbortSignal: { timeout: patience => ({ patience }) },
+      location: { hash }, history: trail.on(window, app), AbortSignal: { timeout: patience => ({ patience }) },
       fetch: async (path, { headers, body, ...options }) => {
         assert.equal(app.addresses[0], '/', 'the code is out of the address before anything is sent');
         app.posts.push({ path, token: headers.Authorization, body: JSON.parse(body), keepalive: options.keepalive });
@@ -75,7 +111,7 @@ async function openPage(changes = {}, { host = 'antigravity', isSilent = false, 
     script: answers ? browserScript : script, roots: ['panel', 'live'], data: { 'page-host': host }, holds: isSilent ? ['panel_snapshot'] : [], ...(answers ? { around } : {}),
     tools: { panel_member_messages: () => ({ messages: [], isCut: false }), panel_snapshot: ({ countsOnly, reading }) => (countsOnly ? { counts: ['2 live members', '1 waiting request'] } : asRead(snapshot, reading)), ...tools }, ...options,
   });
-  return { ...opened, snapshot, asked: () => opened.callsOf('panel_snapshot').length };
+  return { ...opened, snapshot, trail, asked: () => opened.callsOf('panel_snapshot').length };
 }
 
 /** A member as the service gives it, with the acts it would take. */
@@ -1972,6 +2008,263 @@ test('S3.2: a page that is loaded again goes on with its token and its lead, unt
   assert.equal(first.app.posts.some(({ path }) => path === '/sign-out'), false);
 });
 
+// --- back and forward in a browser (GRIM-598, B8) ---
+
+/** What of the page tells its place: the lead, the tabs that show, and whose chat is open. */
+const placeOf = ({ root, seen }) => {
+  if (/^Which lead\?/.test(seen())) return 'picker';
+  const chat = root.querySelector('#chat-title') ?? root.all().find(node => node.getAttribute('id') === 'chat-title');
+  const tab = root.querySelectorAll('[aria-selected]').find(node => node.getAttribute('aria-selected') === 'true');
+  return [root.querySelector('.id').textContent, chat ? `chat ${chat.textContent}` : tab.getAttribute('id')].join(' ');
+};
+const pickLead = async (opened, index) => {
+  await opened.press('Change');
+  opened.root.querySelectorAll('.pick')[index].onclick({ detail: 1 });
+  await settle();
+};
+const twoChats = () => ({ cards: ['tide-tables', 'crane-hours'].map(name => writes(name, writer(wrote('Ready.')).kept)) });
+const [HOME, AWAY] = ['1f3c9a2b', '77d0be41'];
+
+test('GRIM-598 C149: in a browser back closes the chat and goes to the chat, the tab and the lead before, and forward does the reverse', async () => {
+  const opened = await openInBrowser(twoChats());
+  const { press, trail } = opened;
+  const steps = [placeOf(opened)];
+  const note = () => steps.push(placeOf(opened));
+  await chatWith(opened, 'tide-tables');
+  note();
+  await opened.resize(1000);
+  await press('crane-hours'); // Beside the list, a press on another row switches the chat.
+  note();
+  await opened.resize(800);
+  await trail.go(-1);
+  assert.equal(placeOf(opened), steps[1]);
+  await trail.go(1);
+  await trail.go(-2);
+  assert.equal(placeOf(opened), steps[0], 'also when it goes two at once');
+  await press('tab-decisions');
+  await press('tab-pulls');
+  await pickLead(opened, 1);
+  assert.deepEqual([placeOf(opened), opened.app.calls.at(-1).lead], [`${AWAY} tab-sessions`, OTHER]);
+  const back = [];
+  for (let i = 0; i < 3; i++) {
+    await trail.go(-1);
+    back.push(placeOf(opened));
+  }
+  assert.deepEqual(back, [`${HOME} tab-pulls`, `${HOME} tab-decisions`, `${HOME} tab-sessions`], 'the list of leads is no place of its own');
+  const forward = [];
+  for (let i = 0; i < 3; i++) {
+    await trail.go(1);
+    forward.push(placeOf(opened));
+  }
+  assert.deepEqual(forward, [`${HOME} tab-decisions`, `${HOME} tab-pulls`, `${AWAY} tab-sessions`]);
+  await trail.go(-3);
+  assert.equal(trail.hasLeft, false);
+  await trail.go(-1);
+  assert.equal(trail.hasLeft, true, 'from the first place back leaves the page');
+  assert.deepEqual([...new Set(opened.app.addresses)], ['/'], 'the address never changes');
+});
+
+test('GRIM-598 C149: a chat closed by its own button does not come back at the next press on back', async () => {
+  const opened = await openInBrowser(twoChats());
+  await opened.press('tab-decisions');
+  await opened.press('tab-sessions');
+  await chatWith(opened, 'tide-tables');
+  await opened.press('chat-back');
+  assert.equal(placeOf(opened), `${HOME} tab-sessions`);
+  await opened.trail.go(-1);
+  assert.equal(placeOf(opened), `${HOME} tab-decisions`);
+  await opened.trail.go(2);
+  assert.equal(placeOf(opened), `${HOME} chat tide-tables`, 'forward opens it again');
+
+  // Beside the list, one chat gives its place to another.
+  await opened.resize(1000);
+  await opened.press('crane-hours');
+  await opened.press('chat-close');
+  await opened.resize(800);
+  assert.equal(placeOf(opened), `${HOME} tab-sessions`);
+  await opened.trail.go(-1);
+  assert.equal(placeOf(opened), `${HOME} chat tide-tables`, 'the chat before it');
+});
+
+test('GRIM-598 C149: back and forward faster than the service answers, also while a page signs in again, go to the same places', async () => {
+  const kept = new Map();
+  const opened = await openInBrowser(twoChats(), undefined, { kept });
+  const { trail, app, press } = opened;
+  await press('tab-decisions');
+  await press('Change');
+  const { panel_snapshot: answer } = app.tools;
+  const held = [];
+  app.tools.panel_snapshot = inputs => new Promise(done => held.push(() => done(answer(inputs))));
+  for (const by of [-1, 1, -1]) await trail.go(by);
+  assert.doesNotMatch(opened.seen(), /No lead is open/);
+  app.tools.panel_snapshot = answer;
+  for (const give of held) give();
+  await settle();
+  assert.deepEqual([placeOf(opened), trail.entries.map(entry => entry.place.view + entry.place.lead?.slice(0, 1))], [`${HOME} tab-decisions`, ['sessions1', 'decisions1', 'sessionsundefined']]);
+
+  const waits = [];
+  const again = await openInBrowser(twoChats(), undefined, { kept, trail, hash: '', tools: { panel_snapshot: inputs => new Promise(done => waits.push(() => done(answer(inputs)))) } });
+  await trail.go(-1);
+  again.app.tools.panel_snapshot = answer;
+  for (const give of waits) give();
+  await settle();
+  assert.equal(placeOf(again), `${HOME} tab-sessions`);
+});
+
+test('GRIM-598 C150: back undoes no act, and a fold, an opened card and a search are no places', async () => {
+  const opened = await openInBrowser({ ...twoChats(), usage: [] });
+  const { trail, app, press } = opened;
+  keepsFold(opened);
+  app.tools.panel_set_autonomy = ({ level }) => {
+    opened.snapshot.autonomy = { level, setAt: 1 };
+    return { level, setAt: 1, previousLevel: 2 };
+  };
+  opened.snapshot.decisions.counts.history = 2;
+  await opened.passed(2500);
+  await press('tab-decisions');
+  await opened.type('search', 'quay');
+  assert.equal(trail.entries.length, 2);
+  await press('tab-sessions');
+  const { length } = trail.entries;
+  await press('level-1');
+  await press('autonomy');
+  await press('tide-tables');
+  await press('Dismiss');
+  assert.equal(trail.entries.length, length, 'none of them is an entry');
+  const calls = () => app.calls.filter(({ tool }) => !['panel_snapshot', 'panel_member_messages'].includes(tool)).length;
+  const before = calls();
+  await trail.go(-1);
+  assert.equal(placeOf(opened), `${HOME} tab-decisions`);
+  await trail.go(-1);
+  assert.equal(placeOf(opened), `${HOME} tab-sessions`);
+  await pickLead(opened, 1);
+  await trail.go(-1);
+  assert.equal(placeOf(opened), `${HOME} tab-sessions`);
+  assert.equal(calls(), before, 'back calls nothing that acts');
+  assert.match(opened.seen(), /Autonomy: Manual/);
+  assert.equal(opened.find('tide-tables') === undefined, true, 'what was dismissed stays so');
+});
+
+test('GRIM-598 C151: a place that is gone is skipped, and skipping never leaves the page', async () => {
+  const opened = await openInBrowser(twoChats());
+  const { snapshot, trail, passed } = opened;
+  await opened.press('tab-decisions');
+  await opened.press('tab-sessions');
+  await chatWith(opened, 'tide-tables');
+  await opened.press('chat-back');
+  await chatWith(opened, 'crane-hours');
+  await opened.resize(1000);
+  await opened.press('tide-tables');
+  await opened.resize(800);
+  snapshot.cards = snapshot.cards.filter(({ title }) => title !== 'crane-hours');
+  await passed(2500);
+  await trail.go(-1);
+  assert.equal(placeOf(opened), `${HOME} tab-sessions`, 'the chat of the session that left is passed over');
+  await trail.go(1);
+  assert.equal(placeOf(opened), `${HOME} chat tide-tables`, 'also on the way forward');
+
+  // The first place is of a lead that has ended.
+  const other = await openInBrowser({ leads: [...LIVE] });
+  await pickLead(other, 1);
+  other.snapshot.leads.shift();
+  await other.passed(2500);
+  await other.trail.go(-1);
+  assert.deepEqual([placeOf(other), other.trail.hasLeft], [`${AWAY} tab-sessions`, false]);
+});
+
+test('GRIM-598 C152: what was typed and not sent is there again after back, for its own lead alone, and what was sent is not', async () => {
+  const opened = await openInBrowser({ ...twoChats() });
+  const { trail, page, type, press, app } = opened;
+  const box = () => page.getElementById('chat-box').value;
+  await chatWith(opened, 'tide-tables');
+  await type('chat-box', 'Keep the 36 px');
+  await trail.go(-1);
+  await trail.go(1);
+  assert.equal(box(), 'Keep the 36 px');
+  await trail.go(-1);
+  await press('level-3');
+  await type('goal', 'HAR-1');
+  await pickLead(opened, 1);
+  assert.equal(page.getElementById('goal') === null, true, 'the other lead has none of it');
+  await chatWith(opened, 'tide-tables');
+  assert.equal(box(), '');
+  await trail.go(-1);
+  await trail.go(-1);
+  assert.equal(page.getElementById('goal').value, 'HAR-1');
+  await opened.press('Cancel');
+  await chatWith(opened, 'tide-tables');
+  assert.equal(box(), 'Keep the 36 px');
+
+  // The answer comes once another lead is on the page.
+  let answer;
+  app.tools.panel_send_member = () => new Promise(done => (answer = done));
+  await press('chat-send');
+  await pickLead(opened, 1);
+  answer({ said: 'delivered' });
+  await settle();
+  await trail.go(-1);
+  assert.deepEqual([placeOf(opened), box()], [`${HOME} chat tide-tables`, '']);
+
+  // The answer comes once the owner is back at the lead.
+  const sent = () => app.calls.filter(({ tool }) => tool === 'panel_send_member').length;
+  await type('chat-box', 'And the foot');
+  await press('chat-send');
+  const calls = sent();
+  await pickLead(opened, 1);
+  await trail.go(-1);
+  assert.equal(page.getElementById('chat-send').getAttribute('aria-disabled'), 'true', 'what is on its way cannot be sent again');
+  answer({ said: 'delivered' });
+  await settle();
+  assert.deepEqual([box(), sent()], ['', calls]);
+
+  await trail.go(-1);
+  for (const isBack of [false, true]) {
+    app.tools.panel_set_autonomy = () => new Promise(done => (answer = done));
+    await press('level-3');
+    await type('goal', 'HAR-2');
+    await press('Set Turbo');
+    await pickLead(opened, 1);
+    if (isBack) await trail.go(-1);
+    answer({ level: 3, setAt: 1, previousLevel: 2, goal: 'HAR-2' });
+    await settle();
+    if (!isBack) await trail.go(-1);
+    assert.equal(page.getElementById('goal') === null, true, 'a goal that was sent is not kept');
+    await opened.passed(2500);
+  }
+});
+
+test('GRIM-598 C153: a page loaded again is connected and at its place, and back goes on from there', async () => {
+  const [kept, trail] = [new Map(), trailOf()];
+  const first = await openInBrowser(twoChats(), undefined, { kept, trail });
+  await pickLead(first, 1);
+  await first.press('tab-decisions');
+  await first.press('tab-sessions');
+  await chatWith(first, 'tide-tables');
+  // Its first question is for the lead of its place.
+  const tools = { panel_snapshot: ({ lead }) => ({ ...snapshotOf({ fallbackMode: true, leads: LIVE, ...twoChats() }), activeLead: lead }) };
+  const again = await openInBrowser(twoChats(), undefined, { kept, trail, hash: '', tools });
+  assert.equal(placeOf(again), `${AWAY} chat tide-tables`);
+  await trail.go(-2);
+  assert.equal(placeOf(again), `${AWAY} tab-decisions`);
+  await trail.go(-2);
+  assert.equal(placeOf(again), `${HOME} tab-sessions`);
+  await trail.go(2);
+  const anew = await openInBrowser(twoChats(), undefined, { trail });
+  assert.equal(placeOf(anew), `${HOME} tab-sessions`, 'a new link starts on the lead that asked');
+});
+
+test('GRIM-598 C154: a panel inside an app has no history of its own, and the page in the Browser pane has', async () => {
+  const inApp = await openPage({ fallbackMode: true, leads: LIVE, ...twoChats() }, { around: window => Object.defineProperty(window, 'history', { get() { throw new Error('The page in an app used the history.'); } }) });
+  await inApp.press('tab-decisions');
+  await inApp.press('tab-sessions');
+  await chatWith(inApp, 'tide-tables');
+  assert.ok(inApp.page.getElementById('chat-box'));
+  const inPane = await openInBrowser({ ...twoChats(), inPane: true });
+  await chatWith(inPane, 'tide-tables');
+  await inPane.trail.go(-1);
+  assert.equal(placeOf(inPane), `${HOME} tab-sessions`);
+});
+
 // --- the page's policy, in a real browser ---
 
 const CHROMES = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'];
@@ -2055,7 +2348,10 @@ async function measure(t, snapshot, widths, ready, probe, flags = []) {
       }
       if (data.given) given[at] = data.given;
       if (data.id === undefined || data.method === undefined) return;
-      const result = data.method === 'ui/initialize' ? { protocolVersion: '2026-01-26', hostInfo: { name: 'stand-in', version: '1' }, hostCapabilities: {}, hostContext: {} } : { content: [], structuredContent: answerOf(given[at], data.params?.arguments) };
+      const { name, arguments: asked } = data.params ?? {};
+      // The service keeps whether the Autonomy part is closed, and says it from then on.
+      if (name === 'panel_open_plan') given[at] = { ...given[at], isAutonomyShut: !asked.isOpen };
+      const result = name === 'panel_open_plan' ? { content: [], structuredContent: { isOpen: asked.isOpen } } : data.method === 'ui/initialize' ? { protocolVersion: '2026-01-26', hostInfo: { name: 'stand-in', version: '1' }, hostCapabilities: {}, hostContext: {} } : { content: [], structuredContent: answerOf(given[at], data.params?.arguments) };
       source.postMessage({ jsonrpc: '2.0', id: data.id, result }, '*');
     });
     document.body.append(...frames);
@@ -2302,6 +2598,71 @@ test('GRIM-586 C143: in Chrome nothing travels and nothing is cut where less mot
     'chat opens': ['fades, 280'], message: ['fades, 320'], now: ['fades, 240'], 'chat closes': ['fades, 280'],
   };
   assert.deepEqual(await measure(t, movable(), widths, '.name', everyChange(), CALM), { 390: { started, left: [0, 0] }, 1440: { started: { ...started, 'now goes': ['fades, 320'] }, left: [0, 0] } });
+});
+
+/** Closes the Autonomy part, opens it, and turns round on the way. Each time it holds the motion at its start, to see that nothing jumped. */
+const FOLDS = async () => {
+  const foot = () => document.querySelector('footer').getBoundingClientRect();
+  const isShut = () => document.querySelector('.autonomy').matches('.shut');
+  const line = document.getElementById('autonomy');
+  const at = 40;
+  await rest();
+  scrollTo(0, at);
+  await frame();
+  const started = new Set();
+  const play = Element.prototype.animate;
+  Element.prototype.animate = function (frames, timing) {
+    started.add(`${this.matches('[data-ghost]') ? 'gone ' : ''}${this.matches('footer') ? 'foot' : this.matches('h3') ? 'line' : this.closest('footer') ? 'levels' : 'other'}, ${Object.keys(frames[0]).filter(one => frames.some(frame => (frame[one] ?? 'none') !== 'none')).join('+')}, ${timing.duration}`);
+    const one = play.call(this, frames, timing);
+    one.pause();
+    return one;
+  };
+  const turn = async () => {
+    await until(() => line.getAttribute('aria-disabled') === null); // The press before it is drawn (X7).
+    const [before, was] = [foot().top, isShut()];
+    started.clear();
+    line.focus();
+    line.click();
+    await until(() => isShut() !== was);
+    const jump = Math.abs(foot().top - before);
+    const under = getComputedStyle(document.querySelector('.autonomy'), '::before');
+    const covered = under.height === `${innerHeight}px` && Math.abs(Number.parseFloat(under.top) - document.querySelector('.autonomy').getBoundingClientRect().height) < 1 && under.backgroundColor === getComputedStyle(document.querySelector('.autonomy')).backgroundColor && under.backgroundColor !== 'rgba(0, 0, 0, 0)';
+    return { jumps: jump > 1, covered, started: [...started].sort() };
+  };
+  const end = async () => {
+    for (const one of moving()) one.finish();
+    await rest();
+    return [document.activeElement === line, scrollY === at, ghosts(), Math.round(foot().bottom) === innerHeight].join();
+  };
+  const open = foot().height;
+  const closes = await turn();
+  const closed = await end();
+  const isLower = foot().height < open;
+  const opens = await turn();
+  for (const one of moving()) one.currentTime = 100;
+  const turnsRound = await turn();
+  return { closes, closed, isLower, opens, turnsRoundJumps: turnsRound.jumps, last: await end() };
+};
+const FOLD_MOVES = ['foot, transform, 280', 'line, transform, 280'];
+
+test('GRIM-598 C148: in Chrome the Autonomy part slides open and shut from where it stood, also when it turns round on the way', NEEDS_CHROME, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const widths = [390, 1440];
+  const long = movable({ more: Array.from({ length: 30 }, (_, n) => `quay-${n}`) });
+  const measured = {};
+  // One at a time, as a focus in one frame ends the focus in the other.
+  for (const width of widths) Object.assign(measured, await measure(t, long, [width], '.name', FOLDS));
+  const settled = 'true,true,0,true';
+  assert.deepEqual(measured, sameAt(widths, {
+    closes: { jumps: false, covered: true, started: [...FOLD_MOVES, 'gone levels, opacity+clipPath, 280'].sort() }, closed: settled, isLower: true,
+    opens: { jumps: false, covered: true, started: [...FOLD_MOVES, 'levels, clipPath, 280', 'levels, opacity+transform, 280'].sort() }, turnsRoundJumps: false, last: settled,
+  }));
+});
+
+test('GRIM-598 C148: in Chrome the Autonomy part moves nothing where less motion is asked for', NEEDS_CHROME, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const { 390: { closes, opens, closed } } = await measure(t, movable({ more: Array.from({ length: 30 }, (_, n) => `quay-${n}`) }), [390], '.name', FOLDS, CALM);
+  assert.deepEqual([closes.started, opens.started, closed], [[], ['levels, opacity, 280'], 'true,true,0,true']);
 });
 
 test('GRIM-586 C142: in Chrome a redraw with no change starts no motion', NEEDS_CHROME, async t => {
