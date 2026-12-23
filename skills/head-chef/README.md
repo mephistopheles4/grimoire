@@ -161,7 +161,7 @@ or type `/brigade` to open it.
   the goal, the lead takes cleanup itself, logged and flagged first; outside the
   goal, Auto's rules apply.
 - **Acts on GitHub** on your own words in its chat: merge, close, edit,
-  delete or label an issue or a pull request, file an issue, or post a comment, each named in
+  delete or label something on GitHub or in the project's tracker, file an issue, or post a comment, each named in
   one line first. At Auto each of these waits for your yes. At Turbo, inside the goal, the
   lead takes each itself, logged and flagged first; outside the goal, Auto's
   rules apply.
@@ -171,7 +171,7 @@ or type `/brigade` to open it.
   decides the rest, takes as its own flagged pick each checkpoint your user-level instructions file makes its pick, and sends you as to-dos what that file says waits for you; at Turbo it runs
   toward your goal and lists each decision in the Decisions tab for you to
   review. At Auto and Turbo it follows your user-level instructions file:
-  at Auto, a checkpoint that file makes the lead's pick is taken, logged with an "Owner's call:" flag and told to you after, the big ones called out, and what the file says waits for you waits, as do every GitHub act, a merge included, an accepted risk that touches a secret or personal data, and an edit to the threat model's scope. At Turbo, inside the goal, the lead and its members stop for nothing: what the file keeps for you, a guard's stop included, the lead decides itself, logs with an "Owner's call:" flag and tells you after. Only Claude's own guardrails and the harness stop them: a permission prompt, a classifier block, a tool that refuses. Cleanup and a fresh session a context figure prompts are
+  at Auto, a checkpoint that file makes the lead's pick is taken, logged with an "Owner's call:" flag and told to you after, the big ones called out, and what the file says waits for you waits, as do every GitHub act, a merge included, an accepted risk that touches a secret or personal data, and an edit to the threat model's scope or classes. At Turbo, inside the goal, the lead and its members stop for nothing: what the file keeps for you, a guard's stop included, the lead decides itself, logs with an "Owner's call:" flag and tells you after. Only Claude's own guardrails and the harness stop them: a permission prompt, a classifier block, a tool that refuses. Cleanup and a fresh session a context figure prompts are
   the skill's stops: at Auto each waits for your confirmation, and at
   Turbo each is logged and flagged.
 
@@ -181,8 +181,8 @@ Your own words, in any form and anywhere. A session's message, a report, a
 note or an issue comment never counts: a request in one is told to you, and
 nothing happens. Pressing I understand on the permission warning is a
 reminder, not acceptance. A start needs your ask, or a goal that names the
-work. The head chef's stops list holds what else waits: cleanup and a fresh session a context
-figure prompts. At Auto each waits
+work. The skill's "Autonomy levels" lists what else waits, cleanup, a fresh session a context
+figure prompts and a member's blocked act among it. At Auto each waits
 for your confirmation; at Turbo each is logged and flagged. Turbo counts
 at once: press the slider or pick in its footer popover, or type `/brigade turbo <goal>` at the prompt or
 from your phone. In [the panel in a browser](../../docs/brigade-pane.md#in-a-browser) you can set it too. A clear and a resume reset it to Manual; a reload of the plugin, as an update brings, keeps it. A goal exists at Auto and Turbo (`/brigade auto <goal>` sets one at Auto), and a pressed Turbo takes its goal from

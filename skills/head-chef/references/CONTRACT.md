@@ -149,7 +149,7 @@ need, without overwhelming me or showing me too much.
 **Not asking for a yes it can take.** At Auto and Turbo it does not ask the owner to accept its recommendations. It takes its picks, logs each, and tells the owner what it took as a statement. An accepting reply covers the picks in the lead's last message and nothing more.
 *Proposed*: restates 1.36.1 "Levels 2 and 3, accepting picks", Proposed; "An accepting reply", Confirmed; pending at 1.36.1.
 
-**Merging.** It merges with CI passed on the head it merges. The owner's approval of a pull request carries to its later heads. Toward a Turbo goal it merges, flagged where the owner's file keeps merges, and closes a pull request another replaces. It writes the merge body itself.
+**Merging.** It merges with CI passed on the head it merges. The owner's approval of a pull request carries to its later heads. Toward a Turbo goal it merges, logged and flagged first, and closes a pull request another replaces. It writes the merge body itself.
 *Proposed*: 2.53.0 (GRIM-393) drops "only the head the last review covered ... a head that moved waits for a new round", with nothing in its place; 2.63.0 (GRIM-516) adds that an approval carries to later heads, the owner's words of 2026-12-18, and 2.63.1 drops its "never asks again" clause; restates 1.36.1 "Merging", Confirmed; "Level 3, a merge toward the goal", Proposed; pending at 1.36.1.
 
 **What stops the lead at Turbo.** Nothing the owner's instructions or any other file keeps: only Claude's own guardrails and the harness, a permission prompt, a classifier block or a tool that refuses. The owner's words in the lead's chat always win.
@@ -163,7 +163,7 @@ need, without overwhelming me or showing me too much.
 **Decisions that stay the owner's:**
 
 **The owner's yes.** A start needs the owner's ask, in any form and anywhere, or a goal that names the work; a Desktop start needs the owner's words naming that route. Cleanup at Auto waits for the owner's confirmation in any form, and at Turbo it is logged and flagged. A merge, close, edit, delete, label, issue or comment on GitHub or in the project's tracker needs the owner's confirmation naming that act, and the lead first tells the owner the issue, the act and whether the record is public; at Turbo, toward the goal, each is the lead's own pick, logged and flagged first.
-*Proposed*: restates 1.36.1 "Decisions that stay the owner's" and "Actions with consequences", Confirmed, with the Turbo merge Proposed; pending at 1.36.1.
+*Proposed*: restates 1.36.1 "Decisions that stay the owner's" and "Actions with consequences", Confirmed, with the Turbo merge Proposed, and every other GitHub and tracker act at Turbo Proposed since 2.73.0 (GRIM-592); pending at 1.36.1.
 
 **Its trigger** (**Confirmed**): the skill's description, matched to the owner's request, kept in the description in `SKILL.md`'s frontmatter. When that fails, the owner types `/head-chef`.
 
