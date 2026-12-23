@@ -11,7 +11,9 @@ function movement(root, redraw) {
   const EASING = 'cubic-bezier(0.16, 1, 0.3, 1)';
   // What a change can push from its place. In a chat that is its messages, and never its line or its box.
   const MOVERS = 'main .view:not(.chat-view) > *, main .view:not(.chat-view) > section > *, main .rows > li, main .card > .grow > *, main .entry > .grow > *, main .conversation > *, main .conversation > ul > li';
-  const PAGES = 'main.views, .chat-view, section.chat';
+  // The foot stands still, but for a press that opens or closes its Autonomy part (A9).
+  const FOOT = 'footer, footer .autonomy > h3';
+  const PAGES = 'main.views, .chat-view, section.chat, .autonomy > div';
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   const ghosts = new Map(); // what has left and is still seen, by element
@@ -19,8 +21,9 @@ function movement(root, redraw) {
   const glides = new WeakMap();
   let isDrawing = false;
   let was = new Map(); // where each part stood before this drawing
-  let pages = new Map(); // and each whole page and chat, which a drawing can move before it is let go
+  let pages = new Map(); // and each whole page and chat, and the Autonomy levels, which a drawing can move before it is let go
   let views = new Set(); // the views that showed before it
+  let wasShut; // whether the Autonomy part was closed before it
   let causes = [];
   let entered = [];
   let left = [];
@@ -28,6 +31,8 @@ function movement(root, redraw) {
   let swapped = [];
 
   const isGone = node => !node.isConnected || node.closest('[data-ghost]') !== null;
+  const isShut = () => root.querySelector('.autonomy')?.matches('.shut');
+  const hasFolded = () => wasShut !== undefined && wasShut !== isShut();
   /** How much of a part is seen now, from 0 to 1. What comes and goes is cut by the same share as it fades. */
   const shownOf = node => Number(getComputedStyle(node).opacity);
   const play = (node, frames, duration, more) => node.animate(frames, { duration, easing: EASING, ...more });
@@ -36,6 +41,7 @@ function movement(root, redraw) {
     if (node.nodeType !== 1) return undefined;
     // On a narrow page the chat and the list take each other's place. The new one is told of first.
     if (node.matches('main.views')) return (isLeaving ? entered.some(one => one.parent === parent && one.kind === 'chat') : [...parent.children].some(one => one !== node && one.matches('main.views') && !isGone(one))) ? 'chat' : undefined;
+    if (parent.matches('.autonomy')) return node.matches('div') && hasFolded() ? 'fold' : undefined;
     if (!parent.closest('main') || isGone(parent)) return undefined;
     if (node.matches('.chat-view, section.chat')) return 'chat';
     const view = parent.closest('.view');
@@ -84,7 +90,8 @@ function movement(root, redraw) {
     views = new Set();
     [causes, entered, left, changed, swapped] = [[], [], [], [], []];
     if (!isDrawing) return;
-    for (const node of root.querySelectorAll(MOVERS)) if (!isGone(node)) was.set(node, { rect: node.getBoundingClientRect(), isPicked: node.matches('.picked') });
+    wasShut = isShut();
+    for (const node of root.querySelectorAll(`${MOVERS}, ${FOOT}`)) if (!isGone(node)) was.set(node, { rect: node.getBoundingClientRect(), isPicked: node.matches('.picked') });
     for (const node of root.querySelectorAll(PAGES)) if (!isGone(node)) pages.set(node, node.getBoundingClientRect());
     for (const view of root.querySelectorAll('.view:not([hidden])')) views.add(view);
   }
@@ -176,11 +183,12 @@ function movement(root, redraw) {
       for (let up = node.parentElement; up && up !== root; up = up.parentElement) if (seen.has(up)) return seen.get(up);
       return 0;
     };
+    const isFootMoving = hasFolded();
     const isInSight = rect => rect.bottom > -60 && rect.top < innerHeight + 60;
     const moves = [];
     const cards = [];
     for (const [node, old] of isCalm ? [] : was) {
-      if (isGone(node)) continue;
+      if (isGone(node) || (!isFootMoving && node.matches(FOOT))) continue;
       const rect = node.getBoundingClientRect();
       const base = around(node);
       const far = old.rect.y - rect.y;

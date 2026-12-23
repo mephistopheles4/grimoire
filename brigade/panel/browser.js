@@ -8,12 +8,14 @@
 //                               too, when nothing beside the lead's chat took the message, and 'waiting'
 //                               when it goes in once the lead's step has ended.
 //   call(tool, inputs, isPoll)  answers { hasEnded: true } too, when the page is signed in no more.
+//   trail                       is the tab's history, where the page keeps its places (B8). In an app there is none.
 //   opened, leave()             a promise of the id of the lead that the page was opened for, and
 //                               what signs the page out.
 function connectHost() {
   'use strict';
   const code = location.hash.slice(1);
-  history.replaceState(null, '', '/');
+  // A page that is loaded again finds its place there. A new link starts anew.
+  history.replaceState(code === '' ? history.state : null, '', '/');
 
   const MAX_CALLS = 4;
   const PATIENCE = 30_000;
@@ -128,6 +130,7 @@ function connectHost() {
     canSend: () => true,
     canDeliver: () => false,
     isLink,
+    trail: history,
     opened,
     leave,
   };
