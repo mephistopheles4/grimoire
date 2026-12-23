@@ -303,12 +303,25 @@ export class Gate {
     return !!this.turn;
   }
 
-  // What was heard in the last `ms` is taken back, and given: a turn that opened since is gone, and the open one
-  // ends before it. For a mute's click, which the listener reads a moment after it was made (GRIM-599).
+  // Removes the frames of the last `ms` and returns them. A turn that opened in that time is dropped, and an older
+  // open one now ends before it. For a mute's click, which the listener reads a moment after it was made (GRIM-599).
   takeBack(ms, t) {
-    const n = Math.min(Math.round(ms / this.k.frameMs), (this.turn?.frames ?? this.roll).length);
-    const since = n > 0 ? (this.turn?.frames ?? this.roll).splice(-n) : [];
-    if (this.turn && this.turn.openedAt > t - ms) this.turn = null;
+    const { turn } = this;
+    const frames = turn?.frames ?? this.roll;
+    const n = Math.min(Math.round(ms / this.k.frameMs), frames.length);
+    const since = n > 0 ? frames.splice(-n) : [];
+    if (!turn || n === 0) return since;
+    const before = turn.voices.at(-1);
+    turn.voices = turn.voices.filter(i => i < frames.length);
+    if (turn.openedAt > t - ms || turn.voices.length === 0) {
+      this.turn = null;
+      // It was the rest of a cut turn, which waits for one again.
+      if (turn.continued) [this.cutAt, this.cutChain] = [t, turn.chain];
+      return since;
+    }
+    turn.voice = turn.voices.length;
+    turn.silent = frames.length - 1 - turn.voices.at(-1);
+    this.lastVoiceAt -= (before - turn.voices.at(-1)) * this.k.frameMs;
     return since;
   }
 
@@ -358,13 +371,14 @@ export class Gate {
       const continued = this.cutAt !== null && t - this.cutAt <= this.silenceMs;
       // A quiet start that becomes a turn is that turn's, not a near-miss.
       this.near = null;
-      this.turn = { frames: [...this.roll, buf], openedAt: t, voice: 1, loud: 0, silent: 0, afterReply, overlap, playId: this.playId, barged: false, stoppedOver: false, cancelled: false, continued, chain: continued ? this.cutChain : undefined, pauseMs: this.lastVoiceAt === null ? null : t - this.lastVoiceAt };
+      this.turn = { frames: [...this.roll, buf], openedAt: t, voice: 1, voices: [this.roll.length], loud: 0, silent: 0, afterReply, overlap, playId: this.playId, barged: false, stoppedOver: false, cancelled: false, continued, chain: continued ? this.cutChain : undefined, pauseMs: this.lastVoiceAt === null ? null : t - this.lastVoiceAt };
       this.cutAt = null;
       this.roll = [];
     } else {
       this.turn.frames.push(buf);
       if (f.voice) {
         this.turn.voice++;
+        this.turn.voices.push(this.turn.frames.length - 1);
         this.turn.silent = 0;
       } else {
         this.turn.silent++;
@@ -508,7 +522,7 @@ export class Joiner {
   offer(item, now) {
     // Words of two speakers are never one turn: a held turn from another mic goes on alone first (docs/spec/incantation/03-modules.md).
     // Nor are words from before a mute and after it.
-    if (this.hold && ((this.hold.tag ?? null) !== (item.tag ?? null) || (this.hold.part ?? 0) !== (item.part ?? 0))) return [this.take(), ...this.offer(item, now)];
+    if (this.hold && ((this.hold.tag ?? null) !== (item.tag ?? null) || this.hold.muteAt !== item.muteAt)) return [this.take(), ...this.offer(item, now)];
     const chained = !!item.continued && !!this.hold?.cut;
     if (!chained && !item.cut && (item.exempt || item.afterReply)) return [...(this.hold ? [this.take()] : []), item];
     // A joined turn keeps the languages of both its parts (incantation C61).
@@ -518,8 +532,8 @@ export class Joiner {
       this.deadline = now + this.k.cutJoinMs;
       return [];
     }
-    // Smart Turn heard the person finish, and the wait after it is over: the text's punctuation has no say (GRIM-599).
-    if (item.judged || isComplete(merged.text) || merged.joins >= this.k.maxJoins || merged.text.length >= this.k.maxText - 100) {
+    // Smart Turn judged it and its hold ran out, finished-sounding or not: the text's punctuation has no say (GRIM-599).
+    if (item.ranOut || isComplete(merged.text) || merged.joins >= this.k.maxJoins || merged.text.length >= this.k.maxText - 100) {
       this.hold = null;
       this.deadline = null;
       return [merged];

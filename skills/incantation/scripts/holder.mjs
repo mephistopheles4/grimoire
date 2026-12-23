@@ -14,7 +14,7 @@ import { EventEmitter } from 'node:events';
 
 const LINE_MAX = 16 * 1024;
 const FLUSH_MS = 500; // a holder that reads nothing keeps the listener no longer than this
-const VERBS = new Set(['wait', 'say', 'idle', 'working', 'mute', 'unmute', 'mute-voice', 'unmute-voice', 'dip-off', 'dip-on', 'reload', 'preview', 'stop']);
+const VERBS = new Set(['wait', 'say', 'idle', 'working', 'mute', 'mute-end', 'unmute', 'mute-voice', 'unmute-voice', 'dip-off', 'dip-on', 'reload', 'preview', 'stop']);
 
 const isId = id => Number.isSafeInteger(id) || (typeof id === 'string' && id.length > 0 && id.length <= 64);
 

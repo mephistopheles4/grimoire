@@ -38,7 +38,7 @@ https://github.com/user-attachments/assets/d0ec0db2-012f-49f1-92f0-f6d3154ab2d8
 | While you speak | Every `30 ms` (`120 ms` min, `25–30 s` split) | Echo canceller (`WebRTC AEC3`, `uv`) + Speech detector (`Silero VAD`, `0.6 MB`) + Loudness gate | Local CPU | Strips speaker echo, filters clicks/typing, splits marathon turns cleanly |
 | When you pause | `1.2 s` quiet (`0.3–3.0 s`), cue at `2 s` | Wait for silence + spinner word | Local CPU | Speech that resumes in time joins the same turn; the short cue (`"One sec."`) plays only once you are done |
 | If you sound unfinished | `+2.5 s` per hold (`6x` max) | Finish check (`Smart Turn v3.2`, `9 MB`, `uv`) | Local CPU | Checks the last `8 s` of audio; waits longer if mid-thought, never cuts sooner |
-| Once turn settles | Once per turn (`+2.0 s` joiner if no `. ? !`) | Speech to text (`Parakeet TDT 0.6b v2`, `660 MB`) | Local CPU | Turns audio into words and drops filler/echo fragments |
+| While the turn waits | Again when more speech joins (`+2.0 s` joiner if no `. ? !` and no finish check) | Speech to text (`Parakeet TDT 0.6b v2`, `660 MB`) | Local CPU | Turns audio into words and drops filler/echo fragments |
 | Thinking & acting | `12 s` progress beat, `20 s` OK nudge | Claude thinks & acts (via grimoire mod) | Cloud (text only) | Answers questions aloud, or gives a one-sentence say-back and waits for a clear yes (an easily undone act goes on) |
 | Replying aloud | Per line (`3` max queued) | Speak reply (`Phonon`, `113 MB`, `uv`) + `ffplay` | Local CPU | Speaks one short fact and loops speaker audio back to the echo canceller |
 | If you talk over Claude | `360 ms` voice (after `1.5 s` grace) | Barge-in detector | Local CPU | Lowers playback `12 dB` at once on every device; when you pause, your words stop it and drop queued replies, while a cough or a lone "mhm" brings it back up over `200 ms` |
@@ -523,8 +523,8 @@ Windows (TraceLogging); nothing here turns it off.
   yourself, set `endOfSpeechMs` (`300` to `3000` ms) in settings; `1500` is the
   default and counts as no choice, so for a wait of about that long use `1490` or
   `1510`.
-  Talking over a reply for `2 s` stops it. Incomplete-sentence turns wait up to `2.0 s` in
-  the joiner to merge with the next turn; turns past `25 s` (`30 s` hard cap)
+  Talking over a reply for `2 s` stops it. Without Smart Turn, a turn with no closing
+  punctuation waits up to `2.0 s` in the joiner to merge with the next one; turns past `25 s` (`30 s` hard cap)
   split at a lull and stitch together; heard text over `500` characters splits
   into multiple `Heard:` lines before reaching the session.
 - **Clear yes & pull-back rules.** A spoken clear yes is the first turn after

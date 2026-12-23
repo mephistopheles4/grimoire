@@ -266,13 +266,13 @@ export function timelineSheet() {
   g.push(L(634, barY + barH, 634, 434, { stroke: INK, sw: 1.2 }));
   g.push(`<circle cx="634" cy="${barY + barH}" r="3" fill="${INK}"/>`);
   g.push(L(634, 434, 618, 434, { stroke: INK, sw: 1.2 }));
-  g.push(T(612, 438, 'SPINNER WORD: "One sec." plays right away (cut if echo or filler)', 11, { anchor: 'end', w: 500, fill: ink(0.85) }));
+  g.push(T(612, 438, `SPINNER WORD: "One sec." plays after ${KNOBS.cueMs / 1000} s of quiet`, 11, { anchor: 'end', w: 500, fill: ink(0.85) }));
 
   g.push(L(748, barY + barH, 748, 454, { stroke: ink(0.55), sw: 1.2, dash: '3 3' }));
   g.push(centerText(748, 468, 'Waits longer only; never cuts sooner', 11, { fill: ink(0.8), w: 500 }));
 
   g.push(L(966, barY + barH, 966, 428, { stroke: INK, sw: 1.2 }));
-  g.push(centerText(966, 442, `Holds +${joinS} if no . ? !`, 11, { fill: ink(0.8) }));
+  g.push(centerText(966, 442, `+${joinS} if no check, no . ? !`, 11, { fill: ink(0.8) }));
 
   // Boundary pill at x=1080, y=452..474 (caution signal)
   g.push(R(1028, 452, 104, 22, { fill: PAPER, stroke: CAUTION, sw: 1.5 }));
@@ -347,7 +347,7 @@ export function timelineSheet() {
     ['Echo canceller', 'WebRTC AEC3', `Every ${frameMs} ms`, 'uv Python (CPU)'],
     ['Speech detector', 'Silero VAD', `Every ${frameMs} ms`, '0.6 MB (CPU)'],
     ['Finish check', 'Smart Turn v3.2', `On ${checkS} s silence`, '9 MB · uv Python (CPU)'],
-    ['Speech to text', 'Parakeet TDT 0.6b', 'Once turn settles', '660 MB int8 (CPU)'],
+    ['Speech to text', 'Parakeet TDT 0.6b', 'While the turn waits', '660 MB int8 (CPU)'],
     ['Thinking & acting', 'Claude', 'On [voice] text', 'Cloud (text only)'],
     ['Speak reply', 'Phonon', 'Per spoken line', '104 MB (uv Python · CPU)'],
   ];

@@ -9,9 +9,10 @@ import { FAMILIAR_PRESETS, commandPath, tracePath } from '../skills/incantation/
 import { Gate, Joiner } from '../skills/incantation/scripts/gate.mjs';
 import { messageOf, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
 import { TurnHold } from '../skills/incantation/scripts/turn.mjs';
-import { HANG_MS, cli, fakePlayer, joinPipe, rig, spoken, until, wait } from './incantation-listen-fixture.mjs';
+import { HANG_MS, cli, fakePlayer, heldRig, joinPipe, rig, spoken, until, wait } from './incantation-listen-fixture.mjs';
 
 const ANA = '[voice from Ana on "Kitchen"]';
+const OMAR = '[voice from Omar on "Galaxy"]';
 const OWNER = '[voice from the owner on "Kitchen"]';
 const ROOM = 1000;
 const VOICE = 3163;
@@ -22,6 +23,16 @@ const tone = amp => {
   for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
   return b;
 };
+/** The band's click: a file whose time, `agoMs` back, is when it was made. */
+const click = async (r, word, agoMs) => {
+  const path = commandPath(r.home);
+  writeFileSync(`${path}.new`, word);
+  const made = (Date.now() - agoMs) / 1000;
+  utimesSync(`${path}.new`, made, made);
+  renameSync(`${path}.new`, path);
+  await until(() => !existsSync(path), 'the click is read');
+};
+const deliveredTexts = r => r.trace().filter(line => line.outcome === 'delivered').map(line => line.text);
 /** The turns of the next delivery, which holds all that the listener has kept from one speaker so far. */
 const heardNext = async r => heardIn(await wait(r.home));
 const heardIn = out => [...out.matchAll(/^Heard(?: \(after reply\))?: "(.*)"$/gm)].map(m => m[1]);
@@ -31,9 +42,9 @@ const framesFor = ms => Math.round(ms / FRAME);
  * A listener whose Smart Turn gives `chances` in turn, then 0.92, and whose texts take `textMs` on the test's clock.
  * `texts` come in the order the listener asks for them. `say(ms)` is speech and `still(ms)` the room, at the PC's mic.
  */
-async function room(t, { chances = [], texts = [], textMs = 0, settings = {}, knobs = {}, judge, phones = false, ...more } = {}) {
+async function room(t, { chances = [], texts = [], textMs = 0, settings = {}, knobs = {}, judge, phones = false, held = false, ...more } = {}) {
   const due = [];
-  const r = rig({
+  const r = (held ? heldRig : rig)({
     settings: { endOfSpeechMs: 1500, nameGatedCues: false, ...settings },
     turnJudge: judge === null ? undefined : { active: true, close() {}, done: async () => chances.shift() ?? 0.92 },
     engineOptions: {
@@ -50,7 +61,7 @@ async function room(t, { chances = [], texts = [], textMs = 0, settings = {}, kn
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
-  assert.match(await wait(r.home), /^ready /m);
+  assert.match(await (held ? r.ask('wait') : wait(r.home)), /^ready /m);
   await until(() => r.engine.spun === FAMILIAR_PRESETS.wisp.cues.length, 'the cues are made');
   // The listener takes each frame, and all that comes of it, before the next.
   const lands = async () => {
@@ -180,6 +191,7 @@ test('GRIM-599 claim 4: "Mute." and "Stop." said 0.9 s after another sentence st
   await r.say(300);
   await r.still(1500);
   assert.equal(await cli(r.home, 'status'), 'muted\n');
+  assert.deepEqual(await heardNext(r), ['Let me think.'], 'the words before a spoken mute still come');
 });
 
 test('GRIM-599 claim 5: no cue plays in a pause, and one plays at 2 s of quiet, or when the turn goes if that is later', async t => {
@@ -237,16 +249,36 @@ test('GRIM-599 claim 5: no cue for a fragment, a failed transcript, a command wo
   assert.equal(await turn(), 1, 'and an ordinary turn still gets one');
 });
 
-test('GRIM-599 claim 5: no cue for a turn heard twice', async t => {
-  // The phone's copy ends last and settles after the PC's, and Omar's phone hears the same words as Ana's.
+test('GRIM-599 claim 5: a sentence that two phones hear gets one cue', async t => {
   const r = await room(t, { phones: true, texts: ['Ship the build now.', 'Ship the build now.'] });
   await r.opens(ANA, 1);
-  await r.both(VOICE, VOICE, 900);
-  await r.both(ROOM, ROOM, 1500);
-  const before = r.trace().map(line => line.outcome);
-  assert.equal(before.length, 2, 'both copies are settled');
+  await r.opens(OMAR, 2);
+  const phones = async (amp, ms) => {
+    for (let i = 0; i < framesFor(ms); i++) {
+      for (const n of [1, 2]) r.pipe.socket.write(messageOf('s', Buffer.concat([numberOf(n), tone(amp)])));
+      await r.pipe.heard();
+      await r.frames(ROOM, 1);
+    }
+  };
+  await phones(VOICE, 900);
+  await phones(ROOM, 4500);
+  assert.deepEqual(r.trace().map(line => line.outcome), ['delivered', 'heard-twice']);
+  assert.equal(r.cues(), 1);
+});
+
+test('GRIM-599 claim 5: a phone\'s cue is not lost to a fragment at the computer, nor to talk near it while it is muted', async t => {
+  const r = await room(t, { phones: true, texts: ['Ship the build now.', 'uh'] });
+  await r.opens();
+  await r.both(ROOM, VOICE, 900);
+  await r.both(VOICE, VOICE, 150);
+  await r.both(VOICE, ROOM, 300);
   await r.both(ROOM, ROOM, 3000);
-  assert.ok(r.cues() <= 1, 'one cue at most for one sentence');
+  assert.deepEqual(r.trace().map(line => line.outcome).sort(), ['delivered', 'fragment']);
+  assert.equal(r.cues(), 1, 'beside a fragment');
+  assert.equal(await cli(r.home, 'mute'), 'mic-muted\n');
+  await r.both(ROOM, VOICE, 900);
+  await r.both(VOICE, ROOM, 3000);
+  assert.equal(r.cues(), 2, 'beside talk that nobody is to hear');
 });
 
 test('GRIM-599 claim 6: two devices\' held turns go apart, each under its own tag, and speech on one does not hold the other', async t => {
@@ -255,6 +287,8 @@ test('GRIM-599 claim 6: two devices\' held turns go apart, each under its own ta
   await r.both(VOICE, ROOM, 900);
   await r.both(ROOM, VOICE, 1500); // Ana talks on through the PC's hold
   assert.deepEqual(r.trace().map(line => [line.from, line.outcome]), [['pc', 'delivered']]);
+  await r.both(ROOM, VOICE, 900);
+  assert.equal(r.cues(), 0, 'and no cue plays over Ana');
   await r.both(ROOM, ROOM, 1500);
   const out = [await wait(r.home), await wait(r.home)];
   assert.deepEqual(out.map(heardIn), [['From the PC.'], ['From Ana.']]);
@@ -329,23 +363,114 @@ test('GRIM-599 claim 6: a click counts from when it was made, not from when the 
 test('GRIM-599 claim 6: the band\'s click counts from the time of its file, so words begun after it are not delivered', async t => {
   const r = await room(t, { knobs: { commandPollMs: 5, commandFreshMs: HANG_MS } });
   await r.say(300);
-  // The click was made 5 s ago, before the sentence that is open now.
-  const path = commandPath(r.home);
-  writeFileSync(`${path}.new`, 'mute');
-  const made = Date.now() / 1000 - 5;
-  utimesSync(`${path}.new`, made, made);
-  renameSync(`${path}.new`, path);
-  await until(() => !existsSync(path), 'the click is read');
+  await click(r, 'mute', 5000); // made before the sentence that is open now
   assert.equal(await cli(r.home, 'unmute'), 'mic-unmuted\n');
   await r.say(900);
   await r.still(1500);
   assert.deepEqual(r.trace().map(line => [line.outcome, line.voiceMs]), [['delivered', 900]]);
 });
 
+test('GRIM-599 claim 6: the first words after an unmute click are kept, though it is read late', async t => {
+  const r = await room(t, { knobs: { commandPollMs: 5, commandFreshMs: HANG_MS } });
+  assert.equal(await cli(r.home, 'mute'), 'mic-muted\n');
+  await r.still(600);
+  await click(r, 'unmute', 120);
+  await r.say(900);
+  await r.still(1500);
+  const [line] = r.trace();
+  assert.equal(line.outcome, 'delivered');
+  assert.ok(line.lengthMs >= 900 + 720 + 120, `the sound since the click is in it: ${line.lengthMs}`);
+});
+
+test('GRIM-599 claim 6: a click outranks a spoken mute or unmute said before it, however late its text is', async t => {
+  for (const textMs of [300, 900]) {
+    const start = texts => room(t, { texts, textMs, settings: { debugTrace: true } });
+    const word = async r => {
+      await r.say(300);
+      await r.still(750);
+    };
+    const talkOn = async r => {
+      await r.say(1800);
+      await r.still(2500);
+    };
+    const again = await start(['Unmute.', 'Private words.']);
+    await cli(again.home, 'mute');
+    await word(again);
+    await cli(again.home, 'mute');
+    await talkOn(again);
+    assert.deepEqual(deliveredTexts(again), [], 'muted, "Unmute.", a mute click');
+    assert.equal(await cli(again.home, 'status'), 'muted\n');
+
+    const both = await start(['Unmute.', 'Private words.']);
+    await cli(both.home, 'mute');
+    await word(both);
+    await cli(both.home, 'unmute');
+    await both.still(120);
+    await cli(both.home, 'mute');
+    await talkOn(both);
+    assert.deepEqual(deliveredTexts(both), [], '"Unmute.", an unmute click, a mute click');
+
+    const said = await start(['Mute.', 'Private words.']);
+    await word(said);
+    await said.say(240);
+    await cli(said.home, 'mute');
+    await talkOn(said);
+    assert.deepEqual(deliveredTexts(said), [], '"Mute.", private words, a mute click');
+
+    const open = await start(['Mute.', 'Said after.']);
+    await word(open);
+    await cli(open.home, 'mute');
+    await open.still(120);
+    await cli(open.home, 'unmute');
+    await talkOn(open);
+    assert.deepEqual(deliveredTexts(open), ['Said after.'], '"Mute.", a mute click, an unmute click');
+    assert.notEqual(await cli(open.home, 'status'), 'muted\n');
+  }
+});
+
+test('GRIM-599 claim 6: the long part of a cut talk goes at once when a mute follows it, spoken or clicked', async t => {
+  // The part would wait cutJoinMs for its rest, which is far past every deadline here.
+  const spokenMute = await room(t, { texts: ['The long part.', 'Mute.'], knobs: { softTurnMs: 3000 } });
+  await spokenMute.say(3300);
+  await spokenMute.still(450);
+  await spokenMute.say(300);
+  await spokenMute.still(1500);
+  assert.deepEqual(await heardNext(spokenMute), ['The long part.']);
+
+  const clicked = await room(t, { texts: ['The long part.'], knobs: { softTurnMs: 3000, commandPollMs: 5, commandFreshMs: HANG_MS } });
+  await clicked.say(3300);
+  await clicked.still(300);
+  await clicked.say(150);
+  await click(clicked, 'mute', 240);
+  await clicked.still(1500);
+  assert.deepEqual(await heardNext(clicked), ['The long part.']);
+});
+
+test('GRIM-599: "Stop." at the computer does not wait for a guest who talks on', async t => {
+  const r = await room(t, { phones: true, texts: ['Stop.'] });
+  await r.opens();
+  await r.both(ROOM, VOICE, 600);
+  await r.both(VOICE, VOICE, 300);
+  await r.both(ROOM, VOICE, 1500);
+  assert.deepEqual(await heardNext(r), ['Stop.']);
+});
+
+test('GRIM-599: the end of voice throws away what is still on its way, so its goodbye plays', async t => {
+  for (const still of [0, 450, 900]) {
+    const r = await room(t, { held: true, texts: ['Said before.'], textMs: 300 });
+    await r.say(1800);
+    await r.still(still);
+    assert.equal(await r.ask('mute-end'), 'mic-muted');
+    void r.ask('say', { text: 'Voice is off.', end: true });
+    await r.still(1500);
+    await until(() => r.player.plays.length === 1, `the goodbye plays, ${still} ms after the last word`);
+  }
+});
+
 test('GRIM-599 claim 6: words that wait in the text joiner are never joined over a mute', () => {
   const joiner = new Joiner();
-  assert.deepEqual(joiner.offer({ text: 'said before', part: 0 }, 0), []);
-  assert.deepEqual(joiner.offer({ text: 'Said after.', part: 1 }, 1).map(item => item.text), ['said before', 'Said after.']);
+  assert.deepEqual(joiner.offer({ text: 'said before', muteAt: 0 }, 0), []);
+  assert.deepEqual(joiner.offer({ text: 'Said after.', muteAt: 1 }, 1).map(item => item.text), ['said before', 'Said after.']);
 });
 
 test('GRIM-599 claim 6: a spoken "mute" holds from the end of the word, and a spoken "unmute" too', async t => {
@@ -416,6 +541,23 @@ test('GRIM-599 claim 6: the same words on the computer, judged finished, and on 
   assert.deepEqual(heardIn(out), ['Ship the build now.']);
 });
 
+test('GRIM-599 claim 6: a phone that joins two sentences replaces both of the computer\'s copies', async t => {
+  const both = 'Ship the build now. Then call the office today.';
+  const r = await room(t, { phones: true, chances: [0.1, 0.92, 0.92, 0.92], texts: ['Ship the build now.', 'Ship the build now.', both, 'Then call the office today.'] });
+  await r.opens();
+  await r.both(VOICE, VOICE, 1800);
+  await r.both(ROOM, ROOM, 1500);
+  await r.both(VOICE, VOICE, 1800);
+  await r.both(ROOM, ROOM, 4500);
+  const out = await wait(r.home);
+  assert.match(out, /^from \[voice from Ana on "Kitchen"\]$/m);
+  assert.deepEqual(heardIn(out), [both]);
+  const next = wait(r.home);
+  await r.both(ROOM, VOICE, 900);
+  await r.both(ROOM, ROOM, 1500);
+  assert.deepEqual(heardIn(await next), ['Run the tests.'], 'nothing came between');
+});
+
 test('GRIM-599 claim 6: a phone that leaves has its held turn delivered when the hold ends', async t => {
   const r = await room(t, { phones: true, texts: ['From Ana.'] });
   await r.opens();
@@ -462,7 +604,7 @@ test('GRIM-599 claim 7: a finished turn joined with a cut one after it goes when
 test('GRIM-599 claim 7: text that Smart Turn heard finished joins the cut part before it and waits for no punctuation', () => {
   const joiner = new Joiner();
   assert.deepEqual(joiner.offer({ text: 'the long part', cut: true, chain: 1 }, 0), []);
-  assert.deepEqual(joiner.offer({ text: 'and its rest', continued: true, chain: 1, judged: true }, 1).map(item => item.text), ['the long part and its rest']);
+  assert.deepEqual(joiner.offer({ text: 'and its rest', continued: true, chain: 1, ranOut: true }, 1).map(item => item.text), ['the long part and its rest']);
   assert.deepEqual(joiner.offer({ text: 'no verdict on this' }, 2), [], 'without a verdict it waits, as before');
 });
 

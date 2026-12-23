@@ -538,7 +538,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
   async function endListener({ why, isAsked, isSilent }: End, wasReady: boolean): Promise<void> {
     // The end throws away what was heard and not delivered, so the listener is asked for that first, in the same moment.
     const hadWords = listener.ask('working').then(answer => answer === 'held')
-    const answer = listener.ask('mute')
+    const answer = listener.ask('mute-end')
     if (isSilent || !wasReady) void listener.ask('stop')
     if (await hadWords) loseUnseen()
     last = 'due'

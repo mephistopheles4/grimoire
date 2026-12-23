@@ -356,7 +356,7 @@ export async function startListener(options = {}) {
     let workingUntil = null; // the session said it is acting now (clock time it lapses); a spoken line or a heard turn ends it
     let progressFrom = 0; // the clock time the progress beat counts from
     let voiceMuted = false; // incantation's own voice, apart from the mic: a say counts as played and makes no audio
-    let saidMute = null; // the last spoken mute or unmute: { muted, from, to }, from its last voice until the mute took hold
+    let ending = false; // the holder ends the voice: nothing heard and not delivered counts any more
     let unheard = 0; // turns the gate handed over whose text is not settled yet
     const endedChains = new Set(); // cut turns whose continuation did not come
     const spinnerClips = [];
@@ -699,7 +699,7 @@ export async function startListener(options = {}) {
       if (!waiter || finished) return;
       const now = Date.now();
       // A PC turn a phone may have heard too waits, and the turns after it with it, so their order holds (S8.3).
-      if (queue.items.some(isOnHeldPhone)) return; // the hold's end asks again
+      if (queue.items.some(isOnHeldPhone) && !queue.items.some(item => item.passes)) return; // the hold's end asks again; a command word waits for nobody
       const twiceUntil = Math.max(0, ...queue.items.map(item => item.holdUntil ?? 0));
       if (twiceUntil > now) {
         clearTimeout(rateTimer);
@@ -773,14 +773,34 @@ export async function startListener(options = {}) {
     // while muted a turn is still transcribed here, on this machine, only to
     // catch "unmute", and nothing else reaches the session.
     // The moment of the click is the line (GRIM-599): words said before it are delivered, words said after a
-    // mute never are, and after an unmute they are again. `agoMs` is how long ago the click was; `word` is
-    // the turn that said it, whose last voice is the line then.
+    // mute never are, and after an unmute they are again. `agoMs` is how long ago the click was. It draws its line
+    // when the mute already says the same too, for a spoken word may be on its way that says otherwise.
     // No phone mutes or unmutes it (docs/spec/incantation/03-modules.md and claim 7).
-    const setMuted = (muted, { agoMs = 0, word = null } = {}) => {
+    const setMuted = (muted, { agoMs = 0 } = {}) => {
+      const isNews = muted !== userMuted;
+      const line = { at: Infinity, muted }; // after all that was heard so far, until the canceller has handed that on
+      drawLine(line);
+      followLines();
+      const end = () => {
+        if (finished) return;
+        muteLines.splice(muteLines.indexOf(line), 1);
+        drawLine(Object.assign(line, { at: Math.min(frameAt, clock() - agoMs) }));
+        if (muted || isNews) cutHere(agoMs);
+        followLines();
+      };
+      if (aecPending === 0) end();
+      else aecChain = aecChain.then(end);
+    };
+    // A turn that was only "mute" or "unmute": its line is at the end of the word.
+    const saidMute = (muted, turn) => {
+      drawLine({ at: turn.lastVoiceAt, muted });
+      followLines();
+    };
+    // The mute is what the last line says.
+    const followLines = () => {
+      const { muted } = muteLines.at(-1);
       if (muted === userMuted) return;
       userMuted = muted;
-      if (word) saidMute = { muted, from: word.lastVoiceAt, to: Infinity };
-      muteFromHere(agoMs, word ? saidMute : null);
       notices.delete(muted ? 'mic-unmuted' : 'mic-muted');
       notices.set(muted ? 'mic-muted' : 'mic-unmuted', true);
       // The PC's page that holds the mic is told whether anyone hears it (incantation C28); a phone is heard either way.
@@ -847,7 +867,7 @@ export async function startListener(options = {}) {
     // Never words said while the mic was muted: nothing said then reaches the session, so it holds no line,
     // no idle wait and no progress beat. The mic mute is not the voice mute (S5.1).
     // A phone's turn is heard through this computer's mute (docs/spec/incantation/03-modules.md).
-    const hearingTurn = () => phonesHearing() || phoneUnheard > 0 || phonesHolding() || pcUnheard > 0 || !!joiner.hold || pcHold.turns.some(turn => !isMutedTurn(turn)) || (!silenced() && (gate.hearing || pcHold.holding));
+    const hearingTurn = () => !ending && (phonesHearing() || phoneUnheard > 0 || phonesHolding() || pcUnheard > 0 || !!joiner.hold || pcHold.turns.some(turn => !isMutedTurn(turn)) || (!silenced() && (gate.hearing || pcHold.holding)));
 
     // Does the listener have words that it has not delivered, in any stage from the mic to the queue?
     const hasWords = () => {
@@ -870,15 +890,23 @@ export async function startListener(options = {}) {
     const MUTES = {
       mute: () => (setMuted(true), 'mic-muted\n'),
       unmute: () => (setMuted(false), 'mic-unmuted\n'),
+      // The holder's last ask before its goodbye: a mute that throws away what was heard and not delivered.
+      'mute-end': () => {
+        ending = true;
+        queue.items = [];
+        joiner.take();
+        cue = null;
+        setMuted(true);
+        return 'mic-muted\n';
+      },
       'mute-voice': () => (setVoiceMuted(true), 'voice-muted\n'),
       'unmute-voice': () => (setVoiceMuted(false), 'voice-unmuted\n'),
     };
 
     // The spinner word (S5.2): one of the ten. None on a muted voice, and it never
-    // counts in `plays`. `early` (the end of speech, `checkCue`) plays it over a line.
-    const playSpinner = (early = false) => {
-      if (voiceMuted || !player.available || spinner || !spinnerClips.length) return;
-      if (!early && (current || playing > 0 || inSay > 0)) return;
+    // counts in `plays`. It may play over a line.
+    const playSpinner = () => {
+      if (voiceMuted || ending || !player.available || spinner || !spinnerClips.length) return;
       lastSpinner = pickSpinner(spinnerClips.length, lastSpinner);
       let handle = null;
       try {
@@ -932,38 +960,34 @@ export async function startListener(options = {}) {
       }
     };
 
-    // Words this computer heard while it was muted never reach the session, whatever the mute says by the
-    // time their text is there. A turn said between a spoken mute or unmute and its text goes by that word.
-    const isMutedTurn = turn => {
-      if (turn.tag) return false;
-      return saidMute && turn.openedAt > saidMute.from && turn.openedAt <= saidMute.to ? saidMute.muted : turn.openedMuted;
+    // The lines that this computer's mutes draw, in the order of their times on the clock of its frames. A click's time is
+    // when it was made. A spoken word's is its last voice, and is known only when its text is: so its line goes in where
+    // it belongs, and a click made after the word has the last word.
+    const muteLines = [{ at: -Infinity, muted: false }];
+    let frameAt = -Infinity; // the time of this computer's last frame
+    const drawLine = line => {
+      muteLines.push(line);
+      muteLines.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+      if (muteLines.length > 64) muteLines.shift();
     };
-    // The mute as the gate's frames meet it, since the canceller hands them on a little late. `part` counts the mutes.
-    let gateMute = { openedMuted: false, part: 0 };
-    // A click ends the turn open now, and nothing said after it joins what was said before. A spoken word
-    // has ended its own turn, and what was said since is all on the same side of it.
-    const muteFromHere = (agoMs, said) => {
-      const next = { openedMuted: userMuted, part: 0 };
-      const end = () => {
-        if (finished) return;
-        next.part = gateMute.part + 1;
-        if (said) {
-          said.to = clock();
-          gateMute = next;
-          return;
-        }
-        const floor = gate.floor; // the silence that ends the turn is not the room
-        const since = gate.takeBack(agoMs, clock());
-        for (let i = 0; gate.hearing && i < Math.ceil(endWait() / knobs.frameMs) + 2; i++) onFrame(zero, zero);
-        if (floor !== null) gate.floor = floor;
-        gate.roll = next.openedMuted ? [] : since;
-        const chain = gate.endCut();
-        if (chain !== null) endChain(chain, null);
-        pcHold.flush();
-        gateMute = next;
-      };
-      if (aecPending === 0) end();
-      else aecChain = aecChain.then(end);
+    // The line that a turn was said behind. Words this computer heard while it was muted never reach the session,
+    // whatever the mute says by the time their text is there.
+    const lineOf = turn => muteLines.findLast(line => line.at < turn.openedAt) ?? muteLines[0];
+    const isMutedTurn = turn => !turn.tag && lineOf(turn).muted;
+    // Ends the turn that a gate has open, with silence. That silence is not the room, so the gate keeps its floor.
+    const endOpenTurn = (open, feedSilence) => {
+      const { floor } = open;
+      for (let i = 0; open.hearing && i < Math.ceil(endWait() / knobs.frameMs) + 2; i++) feedSilence();
+      if (floor !== null) open.floor = floor;
+    };
+    // A click ends the turn open now, and nothing said after it joins what was said before.
+    const cutHere = agoMs => {
+      const since = gate.takeBack(agoMs, clock());
+      endOpenTurn(gate, () => onFrame(zero, zero));
+      gate.roll = userMuted ? [] : since;
+      const chain = gate.endCut();
+      if (chain !== null) endChain(chain, null);
+      pcHold.flush();
     };
 
     // The cut chains whose last cut part was lost or was only noise: nothing to cue.
@@ -978,20 +1002,27 @@ export async function startListener(options = {}) {
     // It plays whatever began the turn (a quick answer inside the echo window, talk over a line).
     // A turn the gate cut for length is no stop (GRIM-51): its cue comes with the end of the rest,
     // or when the gate says no rest came. A muted mic skips it (and a muted voice plays nothing).
-    let cue = null; // { turn or chain, phone, lastVoiceAt }
+    let cue = null; // { turn or chain, phone, lastVoiceAt, before: the cue it replaced }
     const gateOf = phone => (phone ? phone.gate : gate);
-    const armCue = (turn, phone) => (cue = { turn, chain: turn.chain, phone, lastVoiceAt: turn.lastVoiceAt });
-    const armChainCue = (chain, phone) => (cue = { turn: null, chain, phone, lastVoiceAt: gateOf(phone).lastVoiceAt });
+    const armCue = (turn, phone) => (cue = { turn, chain: turn.chain, phone, lastVoiceAt: turn.lastVoiceAt, before: cue });
+    const armChainCue = (chain, phone) => (cue = { turn: null, chain, phone, lastVoiceAt: gateOf(phone).lastVoiceAt, before: cue });
     const checkCue = () => {
       if (!cue) return;
-      if (anyHearing() || gateOf(cue.phone).lastVoiceAt !== cue.lastVoiceAt || (!cue.phone && silenced())) return void (cue = null);
-      if (pcHold.holding || phonesHolding() || clock() - cue.lastVoiceAt < knobs.cueMs) return;
+      // What this computer hears while it is muted is nobody's turn.
+      if (phonesHearing() || (gate.hearing && !silenced()) || gateOf(cue.phone).lastVoiceAt !== cue.lastVoiceAt || (!cue.phone && silenced())) return void (cue = null);
+      if (pcHold.turns.some(turn => !isMutedTurn(turn)) || phonesHolding() || clock() - cue.lastVoiceAt < knobs.cueMs) return;
       cue = null;
-      playSpinner(true);
+      playSpinner();
     };
-    // The turn turned out to be nothing to cue.
+    // The turn turned out to be nothing to cue: a cue that it replaced is due again.
+    const dropCue = turn => {
+      const isIts = c => c.turn === turn || (turn.chain !== undefined && c.chain === turn.chain);
+      const rest = [];
+      for (let c = cue; c; c = c.before) if (!isIts(c)) rest.push(c);
+      cue = rest.reduceRight((before, c) => ({ ...c, before }), null);
+    };
     const noCue = turn => {
-      if (cue && (cue.turn === turn || (turn.chain !== undefined && cue.chain === turn.chain))) cue = null;
+      dropCue(turn);
       spinner?.stop();
     };
 
@@ -1086,12 +1117,12 @@ export async function startListener(options = {}) {
     const sameWords = (a, b) => isEcho(a, [b]) || isEcho(b, [a]);
     const isHeardTwice = (turn, text) => {
       if (turn.from === undefined) return false;
-      const other = kept.find(o => o.tag !== (turn.tag ?? null) && overlaps(o, turn) && sameWords(o.text, text));
-      if (!other) return false;
-      if (!turn.tag || other.tag) return true;
-      // The PC's turn not yet delivered gives way to the phone's.
-      queue.items = queue.items.filter(item => item.src !== other.src);
-      if (joiner.hold?.src === other.src) joiner.take();
+      const others = kept.filter(o => o.tag !== (turn.tag ?? null) && overlaps(o, turn) && sameWords(o.text, text));
+      if (others.some(o => !turn.tag || o.tag)) return true;
+      // The PC's turns not yet delivered give way to the phone's, which may hold several of them in one.
+      const isOther = item => others.some(o => o.src === item?.src);
+      queue.items = queue.items.filter(item => !isOther(item));
+      if (isOther(joiner.hold)) joiner.take();
       return false;
     };
     const keep = (turn, text, src) => {
@@ -1115,6 +1146,11 @@ export async function startListener(options = {}) {
     const isPerson = turn => (turn.personMs ?? 0) >= 3 * knobs.frameMs;
 
     // One turn's text, and what it does (the body of `heard`, after the turns before it).
+    // Nothing of this turn is delivered. Was it the rest of a cut one, that part goes as it is.
+    const endRest = turn => {
+      if (turn.continued) releaseHeld(turn.chain);
+      serve();
+    };
     const settle = async (turn, said) => {
       if (finished) return;
       // A turn the gate cut for length, or the rest of one: the two are joined, and
@@ -1122,13 +1158,13 @@ export async function startListener(options = {}) {
       const chained = !!turn.cut || !!turn.continued;
       const { text, lang } = textOf(await said);
       sttMs = turn.sttMs ?? 0;
-      if (finished) return;
+      if (finished || ending) return;
       if (text === null) {
         traceTurn(turn, 'stt-failed');
         noCue(turn); // nothing was understood
         if (turn.cut) lostChains.add(turn.chain);
         chainNamed.delete(turn.chain);
-        if (isMutedTurn(turn)) return;
+        if (isMutedTurn(turn)) return endRest(turn);
         sttFails++;
         if (sttFails >= knobs.sttFailures) return finish('stt');
         if (notices.get('stt-dropped') !== 'urgent') notices.set('stt-dropped', chained ? 'urgent' : true);
@@ -1141,14 +1177,15 @@ export async function startListener(options = {}) {
         traceTurn(turn, 'muted', text);
         // A holder speaks for a model that may not undo the mute. So near one of its lines the
         // word is not taken, whatever the line said: it can be that line, heard back.
-        if (isUnmuteWord(text) && !(holder && turn.nearLine)) setMuted(false, { word: turn });
-        return;
+        if (isUnmuteWord(text) && !(holder && turn.nearLine)) saidMute(false, turn);
+        return endRest(turn);
       }
       // A phone's words never mute or unmute this computer; its own mute is on its page (docs/spec/incantation/03-modules.md and claim 7).
       if (!turn.tag && isMuteWord(text)) {
         traceTurn(turn, 'muted', text);
         noCue(turn);
-        return setMuted(true, { word: turn });
+        saidMute(true, turn);
+        return endRest(turn);
       }
       const passes = isPass(text);
       // Our own spinner word, or a line we just spoke, picked up again by the mic: not a turn.
@@ -1171,7 +1208,7 @@ export async function startListener(options = {}) {
       }
       if (isHeardTwice(turn, text)) {
         traceTurn(turn, 'heard-twice', text);
-        noCue(turn);
+        dropCue(turn); // the first copy's cue stays
         chainNamed.delete(turn.chain);
         if (turn.continued) releaseHeld(turn.chain);
         return serve();
@@ -1221,8 +1258,9 @@ export async function startListener(options = {}) {
         from: turn.from,
         to: turn.to,
         waitMs: turn.waitedMs ?? turn.waitMs,
-        judged: turn.judged === true,
-        part: turn.part,
+        ranOut: turn.ranOut === true,
+        muteAt: turn.tag ? null : lineOf(turn).at,
+        passes,
         tag: turn.tag ?? null,
         afterReply: turn.afterReply,
         exempt: turn.firstAfterReply || passes,
@@ -1723,8 +1761,8 @@ export async function startListener(options = {}) {
       if (finished) return;
       const isSpeech = speech ? speech(clean) : null;
       gate.silenceMs = endWait();
-      const turnMute = gateMute; // the mute ends the open turn, so what holds now held when it opened
-      const events = gate.frame(clean, clock(), cancelled ? raw : null, isSpeech);
+      frameAt = clock();
+      const events = gate.frame(clean, frameAt, cancelled ? raw : null, isSpeech);
       // Voice 0 is what the canceller left: the PC's echo stack, or the page's browser (docs/spec/incantation/03-modules.md).
       // A mute ends the hang too, so an unmute sends nothing until speech is heard again.
       if (tag === null && sendsVoice0() && (micFrom === 'page' || cancelled)) voiceOut(pcVoice, 0, clean, speech ? isSpeech : gate.hearing);
@@ -1733,7 +1771,6 @@ export async function startListener(options = {}) {
       for (const e of events) {
         if (e.type === 'turn') {
           e.tag = tag;
-          Object.assign(e, turnMute);
           e.to = clock();
           e.from = e.to - e.pcm.length / 32;
           e.traces = [traceRecord(e, 'pc')];
@@ -1932,9 +1969,7 @@ export async function startListener(options = {}) {
       const phone = phones.get(n);
       if (finished || !phone || !TAG.test(tag) || tag === phone.tag) return;
       // The silence that ends the turn is not the room: the gate keeps the level it had.
-      const floor = phone.gate.floor;
-      for (let i = 0; phone.gate.hearing && i < Math.ceil(endWait() / knobs.frameMs) + 2; i++) onPhoneFrame(phone, zero);
-      if (floor !== null) phone.gate.floor = floor;
+      endOpenTurn(phone.gate, () => onPhoneFrame(phone, zero));
       phone.hold.flush();
       phone.tag = tag;
     };

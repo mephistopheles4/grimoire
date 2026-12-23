@@ -760,6 +760,7 @@ test('group mode handles cut-over before STT settle, 3-chunk chainNamed persiste
   cutRig.r.push(3163, 21); // triggers cut=true
   cutRig.r.push(1000, 20); // triggers cut-over while STT is still pending
   await written(cutRig.r, 1);
+  await quietForCue(cutRig.r);
   assert.equal(cutRig.r.player.spinners.length, 0, 'no pre-STT cue on cut-over');
   resolveStt('Wisp, check the deploy.');
   assert.match(await wait(cutRig.r.home), /^Heard: "Wisp, check the deploy\."$/m);

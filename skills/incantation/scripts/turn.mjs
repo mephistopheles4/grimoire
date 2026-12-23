@@ -111,7 +111,7 @@ const joined = (a, b) => ({
 export class TurnHold {
   constructor({ judge, release, read = async () => false, finishedWaitMs = () => 0, holdMs = 2500, threshold = 0.5, maxJoins = 6, maxHeldMs = 60_000 }) {
     Object.assign(this, { judge, release, read, finishedWaitMs, holdMs, threshold, maxJoins, maxHeldMs });
-    this.held = null; // { turn, waitMs, command }
+    this.held = null; // { turn, leftMs, command }
     this.judging = null; // the turn being judged now
     this.quietSince = 0;
     this.now = 0;
@@ -136,7 +136,7 @@ export class TurnHold {
   letGo(ranOut = false) {
     const { turn } = this.held;
     this.held = null;
-    turn.judged = ranOut;
+    turn.ranOut = ranOut;
     turn.waitedMs = (turn.waitMs ?? 0) + Math.max(0, this.now - this.quietSince);
     this.release(turn);
   }
@@ -163,12 +163,12 @@ export class TurnHold {
     // The turn trace keeps the first answer each gate turn got (GRIM-429 S3.1 `hold`).
     for (const r of t.traces ?? []) if (r.hold === undefined) r.hold = p;
     if (p === null || n <= this.flushed) return this.release(t);
-    const waitMs = p >= this.threshold ? this.finishedWaitMs() - (t.waitMs ?? 0) : this.holdMs;
-    const held = { turn: t, waitMs, command: null };
+    const leftMs = p >= this.threshold ? this.finishedWaitMs() - (t.waitMs ?? 0) : this.holdMs;
+    const held = { turn: t, leftMs, command: null };
     this.held = held;
     this.quietSince = now;
     this.now = Math.max(this.now, now);
-    if (waitMs <= 0) return this.letGo(true);
+    if (leftMs <= 0) return this.letGo(true);
     held.command = this.read(t).then(is => {
       if (is && this.held === held) this.letGo();
     });
@@ -184,7 +184,7 @@ export class TurnHold {
     // While the next turn is read or judged, the held one waits for it.
     if (!this.held || this.offered > 0) return;
     if (hearing) this.quietSince = now;
-    else if (now - this.quietSince >= this.held.waitMs) this.letGo(true);
+    else if (now - this.quietSince >= this.held.leftMs) this.letGo(true);
   }
 
   // A turn is held, or offered and not yet decided: either way one is on its way.

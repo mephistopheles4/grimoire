@@ -574,7 +574,7 @@ test('claim 13: with the page gone for ten seconds the mic is muted, and then th
   assert.equal(listener.isOver, false);
   await pass(1500);
   assert.equal(listener.isOver, true);
-  assert.deepEqual(listener.verbs(), ['working', 'mute', 'say', 'stop']);
+  assert.deepEqual(listener.verbs(), ['working', 'mute-end', 'say', 'stop']);
   assert.deepEqual(listener.lines(), ['Voice is off. Its page was closed.']);
   assert.equal(await model.working(last().id), 'off');
   assert.deepEqual(await page.start(), { state: 'starting' });
@@ -603,7 +603,7 @@ for (const phrase of ['stop', "That's all.", 'GOODBYE!', 'We’re done…']) {
   test(`claim 13: "${phrase}" mutes the mic first, and its line arrives with the end mark`, async () => {
     const { listener, relayed, model } = await voiceOn({ take: async (_, n) => (n === 2 || n === 3 ? 'refused' : 'taken') });
     await listener.hears(phrase);
-    assert.deepEqual(listener.verbs().slice(0, 2), ['working', 'mute']);
+    assert.deepEqual(listener.verbs().slice(0, 2), ['working', 'mute-end']);
     assert.deepEqual(listener.lines(), ['Voice is off.']);
     assert.equal(listener.isOver, true);
     await pass(3000);
@@ -698,7 +698,7 @@ test('the page\'s Stop ends it at once with nothing said aloud, also while it st
   const { page, listener, relayed } = await voiceOn();
   await page.stop();
   await settle();
-  assert.deepEqual(listener.verbs(), ['working', 'mute', 'stop']);
+  assert.deepEqual(listener.verbs(), ['working', 'mute-end', 'stop']);
   assert.equal(bodies(relayed).at(-1), 'voice ended: the owner pressed Stop');
 
   const app = await connection();
