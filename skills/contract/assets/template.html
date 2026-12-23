@@ -34,7 +34,6 @@ input,textarea{font:inherit;color:inherit}
 .small{font-size:var(--vl-t-annot)}
 .group{display:flex;gap:var(--vl-s2);flex-wrap:wrap;align-items:center}
 .spacer{flex:1}
-.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .vl-label{margin:0}
 /* A framed chip is an action on the whole page or sheet; an action on one
    entry is a quiet text button, so a sheet of entries does not turn into a
@@ -43,7 +42,7 @@ button.text,.ref{border:0;background:transparent;padding:0;font:inherit;font-siz
 button.text{padding:3px 0}
 button.text:hover,.ref:hover{color:var(--vl-ink);text-decoration-color:var(--vl-ink)}
 /* The top sheet: what this is, the page's own controls, and how far along. */
-.top{display:flex;gap:var(--vl-s1);align-items:flex-start;flex-wrap:wrap;margin-bottom:var(--vl-s4);padding:var(--vl-s3) var(--vl-s4);background-color:var(--vl-paper)}
+.top{display:flex;gap:var(--vl-s1);align-items:flex-start;flex-wrap:wrap;margin-bottom:var(--vl-s4);padding:var(--vl-s3) var(--vl-s4)}
 .top>div:first-child{flex:1;min-width:0;padding-right:var(--vl-s2)}
 .top .vl-tool-blurb{overflow-wrap:anywhere}
 /* Reset, while it offers Undo: caution, because taking a reset back is a
@@ -61,12 +60,18 @@ button.text:hover,.ref:hover{color:var(--vl-ink);text-decoration-color:var(--vl-
 .note ul{margin:var(--vl-s1) 0 0;padding-left:20px}
 .note li{padding:3px 0}
 .status{min-height:1.5em;font-size:var(--vl-t-annot);margin:var(--vl-s2) 0 0}
-/* The two documents, the letter and then its schedules, each on a small
-   stack of sheets, offset down and right. */
-.stack{position:relative;margin:0 12px var(--vl-s4) 0}
-.stack .behind{position:absolute;inset:0;border:var(--vl-rule-hair) solid var(--vl-ink-30);background:var(--vl-paper);box-shadow:var(--vl-shadow-panel)}
-.stack .behind.b1{transform:translate(6px,6px)}
-.stack .behind.b2{transform:translate(12px,12px)}
+/* The two documents, the letter and then its schedules, each on two sheets
+   fanned under it. Vellum draws this fan on .vl-dialog alone, so its two
+   sheets are repeated here, with one difference: a letter grows far taller
+   than a dialog, and at a fixed angle the fan would swing past the page's
+   edge. So the angle shrinks with the height, and holds the swing at the top
+   and bottom to a few pixels. .fan is a size container, so 50cqh is half the
+   letter's height. */
+.stack{position:relative;margin:0 0 var(--vl-s4)}
+.stack>.fan{position:absolute;inset:0;container-type:size;pointer-events:none}
+.fan::before,.fan::after{content:"";position:absolute;border:var(--vl-rule-hair) solid var(--vl-ink-30);box-shadow:var(--vl-shadow-panel)}
+.fan::before{inset:-3px 6px 6px -6px;background-color:var(--vl-paper);transform:rotate(calc(-1 * min(.8deg,atan2(8px,50cqh))))}
+.fan::after{inset:6px -5px -6px 5px;background-color:var(--vl-surface);transform:rotate(min(.55deg,atan2(5.5px,50cqh)))}
 .stack>.vl-sheet{position:relative;z-index:1;background-color:var(--vl-paper)}
 /* A document's head: its title, what it is at the far side, a rule under. */
 .doc-head{display:flex;gap:var(--vl-s1) var(--vl-s3);align-items:baseline;justify-content:space-between;flex-wrap:wrap;margin:0 0 var(--vl-s3);padding-bottom:var(--vl-s2);border-bottom:var(--vl-rule-hair) solid var(--vl-ink-55)}
@@ -179,7 +184,6 @@ textarea.ed::placeholder{color:var(--vl-ink-70);opacity:1}
 .modal-foot>:last-child{margin-left:auto}
 .modal-foot{padding:var(--vl-s2) var(--vl-s4);border-top:var(--vl-rule-hair) solid var(--vl-ink-30)}
 /* Signing. */
-.signing{background-color:var(--vl-paper)}
 .tally{grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 var(--vl-s3)}
 .tally .vl-titleblock-cell{gap:0;padding:var(--vl-s2);border-right:0}
 .tally .vl-titleblock-cell:not(:nth-child(3n+1)){border-left:var(--vl-rule-hair) solid var(--vl-ink-12)}
@@ -389,7 +393,7 @@ const human = name => name.replace(/-/g, ' ');
 const capital = s => s.charAt(0).toUpperCase() + s.slice(1);
 /* A mark's word, for a screen reader only: on screen the mark is the colour
    of the element it marks. */
-const markEl = (mark, restored) => h('span', { class: 'vh' }, `, ${mark || 'not answered'}${restored ? ', restored' : ''}`);
+const markEl = (mark, restored) => h('span', { class: 'vl-live' }, `, ${mark || 'not answered'}${restored ? ', restored' : ''}`);
 const paint = (host, mark, restored) => {
   host.classList.remove('st-Proposed', 'st-Confirmed', 'st-Decided', 'st-restored');
   if (mark) host.classList.add(`st-${mark}`);
@@ -836,7 +840,7 @@ function letter() {
   if (guided && shown < paras.length) sheet.append(nextBar(paras, shown));
   else if (guided) sheet.append(endPrompt(all.length));
   if (!PLAIN && shown === paras.length) sheet.append(h('div', { class: 'sig' }, 'Signed, when every term is agreed'));
-  return h('div', { class: 'stack' }, h('div', { class: 'behind b2' }), h('div', { class: 'behind b1' }), sheet);
+  return h('div', { class: 'stack' }, h('div', { class: 'fan', aria: { hidden: 'true' } }), sheet);
 }
 /** Under the last paragraph shown: how far along, and Next. Next reads
  *  "Skip for now" while a term in that paragraph is still open. */
@@ -892,7 +896,7 @@ function nameHeading() {
     ? h('button', { type: 'button', class: 'vl-tool-chip vl-tool-chip--ghost', key: `keep:${x.id}`, on: { click: () => act(() => { keep(x.id); S.fresh = `field:${x.id}:name`; }) } }, 'Keep')
     : null;
   fit(input);
-  return [h('h2', { class: 'vl-h3' }, h('label', { htmlFor: id, class: 'vh' }, 'The name'), input, h('span', null, 'description'), mark, agreeBtn, keepBtn), shapeWarn(() => input.value)];
+  return [h('h2', { class: 'vl-h3' }, h('label', { htmlFor: id, class: 'vl-live' }, 'The name'), input, h('span', null, 'description'), mark, agreeBtn, keepBtn), shapeWarn(() => input.value)];
 }
 /* A one-line field as wide as its text: by its style where the browser can
    size a field to its content, and else by its length in characters. */
@@ -1104,7 +1108,7 @@ function fieldsEditor(x) {
     const warn = shapeWarn(() => ctl.value);
     // A kind with one field needs no label beside it: the schedule names it.
     const one = x.kind.fields.length === 1;
-    box.append(h('div', { class: `rec-line${one ? ' one' : ''}` }, h('label', { class: one ? 'vh' : 'rec-k', htmlFor: id }, human(f.name)), h('div', null, ctl, warn)));
+    box.append(h('div', { class: `rec-line${one ? ' one' : ''}` }, h('label', { class: one ? 'vl-live' : 'rec-k', htmlFor: id }, human(f.name)), h('div', null, ctl, warn)));
   }
   if (x.kind.hint) box.append(h('p', { class: 'note' }, x.kind.hint));
   const d = DRAFTED.get(x.id);
@@ -1169,7 +1173,7 @@ function schedulesSheet() {
     if (add) box.append(add);
     sheet.append(box);
   }
-  return h('div', { class: 'stack' }, h('div', { class: 'behind b2' }), h('div', { class: 'behind b1' }), sheet);
+  return h('div', { class: 'stack' }, h('div', { class: 'fan', aria: { hidden: 'true' } }), sheet);
 }
 
 function schedule(s, siblings, inModal) {
@@ -1182,7 +1186,7 @@ function schedule(s, siblings, inModal) {
   // How many entries are agreed, as "3/5", read out in words. A schedule
   // with every entry agreed also carries its mark's word.
   const n = s.entries.length;
-  const state = h('span', { class: 'count' }, h('span', { aria: { hidden: 'true' } }, `${n - pending}/${n}`), h('span', { class: 'vh' }, `, ${n - pending} of ${n} agreed`),
+  const state = h('span', { class: 'count' }, h('span', { aria: { hidden: 'true' } }, `${n - pending}/${n}`), h('span', { class: 'vl-live' }, `, ${n - pending} of ${n} agreed`),
     pending ? null : markEl(s.entries.some(x => x.mark === 'Decided') ? 'Decided' : 'Confirmed'));
   // A grid row: the letter, the name, the count and the menu share the first
   // line, however the name wraps; the stakes note sits under the name.
