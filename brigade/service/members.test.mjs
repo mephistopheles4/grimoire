@@ -3171,7 +3171,7 @@ test('brigade-service C153: the restart preview counts open requests and names t
   const says = () => RESTART_SAYS.ends([], 0, 0, false, true, members.rejoining());
   assert.doesNotMatch(says(), /rejoin/);
   const ask = async member => {
-    const who = members.caller({ folder: work, client: 'odd-client' });
+    const who = Object.assign(members.caller({ folder: work }), { client: 'odd-client' });
     return [who, REQUEST.exec((await call(who, 'rejoin', { member })).text)[1]];
   };
   const [asker, id] = await ask('worker');

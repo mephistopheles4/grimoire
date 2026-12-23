@@ -729,7 +729,7 @@ test("brigade-panel C155: the owner's press admits or refuses a request to rejoi
   isRefused(await other.press('panel_answer_rejoin', { request: first, decision: 'allow' }, B), REFUSALS.admitRequest);
   for (const decision of ['allow', 'refuse']) isRefused(await lead.tool('panel_answer_rejoin', { request: first, decision }, ofModel(A)), PANEL_REFUSALS.ownerOnly);
   // The lead's own tool may not choose between two.
-  assert.match(await lead.call('admit', { request: first, decision: 'allow' }, ofModel(A)), /^Refused: only the lead that steered/);
+  assert.match(await lead.call('admit', { request: first, decision: 'allow' }, ofModel(A)), /^Refused: only the lead that started that member/);
   assert.match((await lead.press('panel_answer_rejoin', { request: first, decision: 'allow' })).structuredContent.said, /^Admitted the session/);
   assert.deepEqual((await lead.snapshot()).rejoins, []);
 
