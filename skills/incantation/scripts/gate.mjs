@@ -408,8 +408,12 @@ export class Gate {
         this.cutChain = turn.chain ?? ++this.chains;
       }
       const voiceMs = turn.voice * k.frameMs;
-      if (this.keep.keeps(turn)) {
-        const keep = turn.frames.length - Math.max(0, turn.silent - 10);
+      const kept = this.keep.keeps(turn);
+      // The closing quiet that this turn does not carry starts the next one: speech that the detector had not noticed yet
+      // may be in it (GRIM-231).
+      const left = kept ? Math.max(0, turn.silent - 10) : turn.silent;
+      this.roll = turn.frames.slice(turn.frames.length - Math.min(left, k.preRollFrames));
+      if (kept) {
         let first = false;
         if (turn.afterReply && this.exemptPlay !== turn.playId) {
           first = true;
@@ -417,7 +421,7 @@ export class Gate {
         }
         events.push({
           type: 'turn',
-          pcm: Buffer.concat(turn.frames.slice(0, keep)),
+          pcm: Buffer.concat(turn.frames.slice(0, turn.frames.length - left)),
           openedAt: turn.openedAt,
           voiceMs,
           lengthMs: length,

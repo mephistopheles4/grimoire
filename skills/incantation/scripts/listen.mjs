@@ -1952,7 +1952,13 @@ export async function startListener(options = {}) {
     const endTurn = ({ keepFloor = false } = {}) => {
       const floor = gate.floor;
       for (let i = 0; gate.hearing && i < Math.ceil(endWait() / knobs.frameMs) + 2; i++) takeFrame(zero, null);
-      if (keepFloor && floor !== null) aecChain = aecChain.then(() => void (gate.floor = floor));
+      // Behind the frames still in the canceller, for they end the turn. The quiet it leaves is the old mic's (GRIM-231).
+      const ended = () => {
+        gate.roll = [];
+        if (keepFloor && floor !== null) gate.floor = floor;
+      };
+      if (aecPending === 0) ended();
+      else aecChain = aecChain.then(ended);
     };
     let pageGone = () => {};
     // The page as the PC's mic that sends no frame this long is let go.
@@ -1968,7 +1974,12 @@ export async function startListener(options = {}) {
     const onPhoneFrame = (phone, frame) => {
       if (finished) return;
       // The phone's own mute sends silence: the gate is not fed it, so the room's level it keeps is not dragged down.
-      if (!phone.gate.hearing && frame.every(b => b === 0)) return void ((phone.voiceHang = 0), liftTwice());
+      // Sound from before the mute must not start a turn after it (GRIM-231).
+      if (!phone.gate.hearing && frame.every(b => b === 0)) {
+        phone.gate.roll = [];
+        phone.voiceHang = 0;
+        return void liftTwice();
+      }
       const isSpeech = phone.speech ? phone.speech(frame) : null;
       phone.gate.silenceMs = endWait();
       const events = phone.gate.frame(frame, clock(), null, isSpeech);
@@ -2017,6 +2028,7 @@ export async function startListener(options = {}) {
       if (finished || !phone || !TAG.test(tag) || tag === phone.tag) return;
       // The silence that ends the turn is not the room: the gate keeps the level it had.
       endOpenTurn(phone.gate, () => onPhoneFrame(phone, zero));
+      phone.gate.roll = []; // the quiet it leaves was heard under the old tag (GRIM-231)
       phone.hold.flush();
       phone.tag = tag;
     };
