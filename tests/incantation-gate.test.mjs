@@ -569,11 +569,14 @@ test('GRIM-231 claim 2: no frame between two turns is missing, up to the pre-rol
 });
 
 test('GRIM-231 claim 3: after a turn too short to keep, the next one starts with the quiet that followed it and none of its voice', () => {
-  const r = numbered(700);
-  r.feed(VOICE, 3);
-  r.feed(QUIET, 24);
-  assert.equal(r.shorts, 1);
-  const next = r.feed(VOICE, 14);
-  r.feed(QUIET, 24);
-  assert.deepEqual(r.turns, [run(next - KNOBS.preRollFrames, next + 24)]);
+  // At 300 ms the quiet alone does not fill the pre-roll, so voice that moved with it would show.
+  for (const [silenceMs, quiet, moved] of [[700, 24, KNOBS.preRollFrames], [300, 10, 10]]) {
+    const r = numbered(silenceMs);
+    r.feed(VOICE, 3);
+    r.feed(QUIET, quiet);
+    assert.equal(r.shorts, 1);
+    const next = r.feed(VOICE, 14);
+    r.feed(QUIET, quiet);
+    assert.deepEqual(r.turns, [run(next - moved, next + 24)], `a wait of ${silenceMs} ms`);
+  }
 });

@@ -1974,7 +1974,7 @@ export async function startListener(options = {}) {
     const onPhoneFrame = (phone, frame) => {
       if (finished) return;
       // The phone's own mute sends silence: the gate is not fed it, so the room's level it keeps is not dragged down.
-      // Nothing heard before the mute starts a turn after it (GRIM-231).
+      // Sound from before the mute must not start a turn after it (GRIM-231).
       if (!phone.gate.hearing && frame.every(b => b === 0)) {
         phone.gate.roll = [];
         phone.voiceHang = 0;
@@ -2028,7 +2028,7 @@ export async function startListener(options = {}) {
       if (finished || !phone || !TAG.test(tag) || tag === phone.tag) return;
       // The silence that ends the turn is not the room: the gate keeps the level it had.
       endOpenTurn(phone.gate, () => onPhoneFrame(phone, zero));
-      phone.gate.roll = []; // the quiet it leaves was heard under the old mark (GRIM-231)
+      phone.gate.roll = []; // the quiet it leaves was heard under the old tag (GRIM-231)
       phone.hold.flush();
       phone.tag = tag;
     };

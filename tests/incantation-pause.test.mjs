@@ -782,27 +782,34 @@ test('GRIM-231 claim 4: the quiet carried into the next turn never crosses a mut
       await r.lands();
     }
   };
+  const pageTakes = async r => {
+    r.pipe.socket.write(messageOf('g', Buffer.alloc(0)));
+    await until(() => r.recorder.killed, 'the page has the mic');
+  };
+  // A canceller that keeps the quiet and the silence that ends the turn, until `catchUp` hands them on.
+  const kept = [];
+  const aec = { active: true, close() {}, process: f => ([LEFT, 0].includes(Math.abs(f.readInt16LE(0))) ? new Promise(done => kept.push(() => done(f))) : Promise.resolve(f)) };
+  const catchUp = async r => {
+    while (kept.length) {
+      kept.shift()();
+      await r.lands();
+    }
+  };
   const cases = {
     'a mute click': { before: pc, after: pc, act: r => cli(r.home, 'mute') },
     'an unmute click': { first: r => cli(r.home, 'mute'), before: pc, after: pc, act: r => cli(r.home, 'unmute') },
-    'the page taking the mic': {
-      before: pc,
-      after: page,
-      act: async r => {
-        r.pipe.socket.write(messageOf('g', Buffer.alloc(0)));
-        await until(() => r.recorder.killed, 'the page has the mic');
-      },
-    },
+    'the page taking the mic': { before: pc, after: page, act: pageTakes },
+    'the page taking the mic, with the canceller behind': { aec, before: pc, after: page, act: async r => (await pageTakes(r), await catchUp(r)) },
     'a new label': { first: r => r.opens(), before: phone, after: phone, act: r => r.retag(OWNER) },
     "a phone's own mute": { first: r => r.opens(), before: phone, after: phone, act: r => phone(r, 0, 10) },
   };
-  for (const [name, { first, before, after, act }] of Object.entries(cases)) {
+  for (const [name, { aec, first, before, after, act }] of Object.entries(cases)) {
     const engine = fakeEngine();
     const heard = [];
     engine.transcribe = async pcm => (heard.push(Buffer.from(pcm)), 'Run the tests.');
     // A detector for the phone, as a real one has: without it, its mute's silence would drag the room's level down.
     const phoneSpeech = () => frame => Math.abs(frame.readInt16LE(0)) === VOICE;
-    const r = await room(t, { engine, phoneSpeech, judge: null, phones: true, settings: { endOfSpeechMs: 700 } });
+    const r = await room(t, { aec, engine, phoneSpeech, judge: null, phones: true, settings: { endOfSpeechMs: 700 } });
     await first?.(r);
     await before(r, VOICE, 20);
     await before(r, LEFT, 17);
@@ -813,6 +820,6 @@ test('GRIM-231 claim 4: the quiet carried into the next turn never crosses a mut
     await until(() => heard.length === 2, `${name}: both turns are written out`);
     const levels = heard.map(pcm => new Set(Array.from({ length: pcm.length / 2 }, (_, i) => Math.abs(pcm.readInt16LE(i * 2)))));
     assert.ok(levels[0].has(LEFT) && levels[0].has(VOICE), `${name}: the first turn keeps its own quiet`);
-    assert.ok(levels[1].has(VOICE) && !levels[1].has(LEFT), `${name}: none of it is in the next turn`);
+    assert.ok(levels[1].has(VOICE) && !levels[1].has(LEFT) && !levels[1].has(0), `${name}: none of it, nor of the silence that ended it, is in the next turn`);
   }
 });
