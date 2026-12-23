@@ -574,6 +574,42 @@ describe('permission nudge and progress', () => {
     await finish($, w)
   })
 
+  test('GRIM-602: a say whose script path or hex sits in a shell variable is held like any other, its file is removed, and a command that only speaks of a say runs', async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    await turnStart($)
+    wait(w, 'Heard: "what about the tests?"\nplays 0\n')
+    await w.clock.settle()
+    const script = /"?([^"\s]*listen\.mjs)/.exec(startCommand($))![1]
+    const forms: [string, string][] = [
+      ['Bash', `S="${script}"; node "$S" idle; node "$S" say 0123abcd; node "$S" working`],
+      ['Bash', `S="${script}"; H=0123abcd; node "$S" say "$H"`],
+      ['Bash', `node "${script}" say \\\n  0123abcd`],
+      ['PowerShell', `$s = "${script}"; & node $s say 0123abcd`],
+      ['PowerShell', `$env:S = "${script}"; node $env:S say 0123abcd`],
+      ['Bash', `node "${script}" say 0123abcd; node "${script}" say 89abcdef`],
+    ]
+    const before = w.calls
+    for (const [tool, command] of forms) expect(((await shell($, command, { tool })) as any).deny).toBe(SAY_HELD, command)
+    expect(w.calls).toBe(before)
+    await w.clock.settle()
+    const one = ['drop', '0123abcd']
+    expect(w.runs.map(argv => argv.slice(2))).toEqual([one, one, one, one, one, [...one, '89abcdef']], 'each held line\'s file is removed')
+    for (const argv of w.runs) expect(argv[1]!.replace(/\\/g, '/')).toMatch(/\/skills\/incantation\/scripts\/nudge\.mjs$/)
+    await finish($, w)
+    // Each of these is the first call after a heard turn, so a wrong match would hold it.
+    for (const command of [`node "${script}" idle`, 'node "$OTHER" say 0123abcd', 'git commit -m "listen.mjs: they say 0123abcd is held"', 'grep -rn "say 0123abcd" tests/listen.mjs']) {
+      await bind($, w)
+      await turnStart($)
+      wait(w, 'Heard: "what about the tests?"\nplays 0\n')
+      await w.clock.settle()
+      const ran: any = await shell($, command)
+      expect(ran.deny).toBeUndefined(command)
+      expect(ran.context).toEqual(['[voice] Heard: "what about the tests?" · plays 0 (heard while you worked)'], command)
+      await finish($, w)
+    }
+  })
+
   test('GRIM-510 claim 8: a say in the same model step as the result a heard turn rode is held; one in a later step plays', async ($, on) => {
     const w = world(on)
     await bind($, w)
