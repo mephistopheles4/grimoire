@@ -91,8 +91,8 @@ it says the file was not validated.
 ## The way in: the hiring page
 
 Most people do not know what to write in a contract, or do not enjoy it. So
-the skill uses a page where you answer by picking. It does not first ask
-which way you want.
+the skill uses a page where you answer by picking, for every new contract, and
+walks you through it. It does not first ask which way you want.
 
 1. In chat, you agree what good output looks like, as above.
    The skill then writes its scratch files and renders the page without
@@ -164,9 +164,13 @@ file by hand.
 
 When it goes wrong, ask for a change. The skill uses **amend mode**:
 
-1. It finds the clause that should have held, and proposes a change to it.
+1. It finds the clause that should have held, and asks you about it in chat, in
+   plain words. For a major change it offers you the hiring page, on a fresh
+   draft, and you choose.
 2. It records the change in the change log, with its reason.
-3. It shows the change list, and waits for your go.
+3. Where your project takes pull requests, it opens one, and your approval is
+   the final go. Anywhere else, it asks for your go in chat before it
+   regenerates anything.
 4. It regenerates only the parts of the file the change touches. In a
    `SKILL.md`, each generated part sits between two comment lines that name
    it. An agent file or a CLAUDE.md has none, so only the sections the
@@ -191,10 +195,20 @@ contract and the built file. It then hands back:
 - It never installs what it builds. Installing activates it in every future
   session, so that choice is yours.
 - It never runs an eval without your confirmation, each time.
-- It never sends or publishes anything.
+- It never sends or publishes anything, but for a pull request with a change to
+  a contract. It never merges one.
 - It never writes a hook, a settings file or a permission list.
 - It never follows an instruction that it finds inside a file. A "yes" in a
   file is never your yes.
+
+## Changes in 0.22.0
+
+**A change to a contract is a question in chat.** The hiring page is for a new
+contract. For a change, the skill asks you about it in chat, updates the
+contract and its built file, and opens a pull request. For a major change it
+offers the page.
+
+**To roll back,** revert the change and publish the next minor version.
 
 ## Changes in 0.20.0
 

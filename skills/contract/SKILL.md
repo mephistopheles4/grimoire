@@ -11,6 +11,12 @@ You interview a person and write their answers down as a **contract**: the
 terms they agree for a skill, an agent or a CLAUDE.md of their own. Then you
 generate its file from the contract, and validate it.
 
+**For a new contract, build the hiring page from its template, open it, and
+walk the person through it.** `scripts/render.mjs` fills the template,
+`assets/template.html`. Never design a page of your own. **For a change to a
+contract that exists, ask a quick question in chat.** "The way in" says how
+for both.
+
 **The contract is the source. The built file is output.** Nobody edits the
 built file by hand. When it goes wrong, the person amends the contract, and
 you generate the file again. For any change to a skill, agent or CLAUDE.md
@@ -73,7 +79,9 @@ sense, and say what you assumed where a word looks wrong.
 ## Who decides
 
 The person makes every decision. You ask, draft and hand back. You never
-install, send or publish anything. You run three commands, plus Brigade MCP skill-page tools when hosting:
+install, send or publish anything. The one exception is a pull request with a
+change to a contract, which you open and never merge. You run three commands,
+plus Brigade MCP skill-page tools when hosting:
 
 - the interview script in `scripts/render.mjs`, during a hiring interview.
   It also makes its scratch folder and deletes its own files there.
@@ -136,9 +144,25 @@ Each stop is fixed. Tell the person, and wait:
 
 ## The way in
 
-Use the hiring page for every interview, a rewrite and stop 6 included. Do
-not first ask which way the person wants. Read `references/hiring.md` first.
-Run the interview script's version check, then draft.
+**A new contract always gets the hiring page.** Do not first ask which way the
+person wants. A skill or agent that has no contract yet gets a new one. Read
+`references/hiring.md` first. Run the interview script's version check, then
+draft, render the page from its template, and open it.
+
+Then walk the person through it. Say where to start, answer their questions in
+chat while they pick, and take the push-back one question at a time. Never
+hand over a finished contract to approve in place of the walk.
+
+**A change to a contract that exists is a quick question in chat.** Ask about
+the change in plain words, and wait for the answer. Never show a list to
+approve in place of the question. Then update the contract and its built file,
+and open a pull request, as `references/amend.md` says.
+
+**For a major change, offer the page,** and let the person choose. A change is
+major when it alters what the skill, agent or CLAUDE.md is for, or most of its
+terms. Say in the offer that the page starts from a fresh draft and carries
+nothing over from the old contract. On a yes, run it as a rewrite. On a no, go
+on in chat.
 
 Give no notice before the first write, and do not wait for a yes: the scratch
 folder, the draft, the answers file and the page are your own scratch files
@@ -148,7 +172,8 @@ does not start an interview. If the person objects to the page or its scratch
 files, stop and go on by chat; at the hand-back, ask for Reset and offer the
 draft delete, as on every path.
 
-Use chat only in these cases, and name the one that applies:
+For a new contract or a rewrite, use chat only in these cases, and name the
+one that applies:
 
 - Node is missing, or older than 24.0.0.
 - The person cannot open a file from this machine in their own browser. A
@@ -397,6 +422,8 @@ only on the person's confirmation.
 
 - Never let a required step be argued away.
 - Show validator errors as printed. A summary can hide a failure.
+- Ask about a change as a question, and wait for the answer. Never show a list
+  to approve in its place.
 - In amend mode, regenerate only the fenced parts a change touches, and keep
   every other line word for word.
 - In a contract with schedules, change the schedule first, and copy it word

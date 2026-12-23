@@ -1,7 +1,8 @@
 # The hiring interview
 
-Read this before a hiring interview: the default way in, where the person
-answers by picking on a local page that is linked to you. The rules of the interview are in
+Read this before a hiring interview: the way in for a new contract, and for a
+major change when the person takes the offer. The person answers by picking on
+a local page that is linked to you. The rules of the interview are in
 `SKILL.md`. This file says how to draft, render and read back. It restates
 none of the rules.
 
@@ -332,5 +333,4 @@ the old contract into the draft. After the person's go to build:
    decision, a row. Drop the rest. Put the new major version's row last.
    Delete the old root contract file in the same commit as the new one.
 4. Show the change list for these moves, with row counts before and after.
-   Wait for the person's go, as amend mode's step 6 does. Write nothing
-   before it.
+   Wait for the person's go. Write nothing before it.

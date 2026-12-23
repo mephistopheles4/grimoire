@@ -1,7 +1,9 @@
 # Amend mode
 
 Use it when a skill, agent or CLAUDE.md that has a contract went wrong, or
-when the person wants any change to it.
+when the person wants any change to it. The change is a talk in chat, and not
+an interview. When the change is major, first offer the hiring page, as
+"The way in" in `SKILL.md` says.
 
 ## Contents
 
@@ -19,19 +21,25 @@ when the person wants any change to it.
    default.** A change they keep goes into the contract in the person's
    words, marked **Decided**, never Confirmed, and the file is regenerated
    from it.
-3. **Find the clause that should have held.** Propose the change with its
-   why. Name the parts it touches.
-4. **Walk the potential rows** in `rules`: "do they still stand?" Note each
-   as keep, drop or observed. Review the size of any eval suite. Ask the
-   field signal: could the person explain the old clauses from the contract
-   alone?
+3. **Find the clause that should have held, and ask about it.** Say in plain
+   words what the clause does now, what would change, and why. Ask what the
+   person wants, one question at a time, and wait for the answer. Never show a
+   list to approve in place of the question. Mark each answer as `SKILL.md`
+   says.
+4. **Check the `potential` rows that the change touches** in `rules`, and ask
+   whether they still stand. Leave the others alone. Note each as keep, drop
+   or observed. Review the size of any eval suite. Ask the field signal: could
+   the person explain the old clause from the contract alone?
 5. **Raise the version** on the contract's `Version:` line, say 0.1.0 to
    0.2.0. Add the change-log row: version, date, the change, why and where it
    came from, parts touched, field signal. Put each keep, drop or observed
    outcome from step 4 in the change column. A rule the person acted on is a
    change-log row. A rule they dismissed needs no record.
-6. **Show the change list, and wait for the person's go.** Regenerate
-   nothing before it.
+6. **Know where the final go comes from.** Where the project takes pull
+   requests, it is the person's approval of the pull request: go on to step 7.
+   Anywhere else, it is their go in chat: say what will change, and regenerate
+   nothing before they give it. A write that would install still waits for
+   stop 3.
 7. **Regenerate only the parts the change touches.** In a `SKILL.md`, these
    are the fenced parts, between their `<!-- contract:begin NAME -->` and
    `<!-- contract:end NAME -->` lines. Keep every other line word for word.
@@ -58,6 +66,11 @@ when the person wants any change to it.
    names the built file, say it passed and named no file. When the command
    is not available, or the file is a CLAUDE.md or a Codex agent, which it
    does not read, say the file was not validated.
+9. **Open the pull request,** where the project takes them, the way the project
+   does it. Say in it what changed and why, and name each term that is still
+   *Proposed*: approving the pull request settles them. Never merge it. An
+   approval counts only when the person gives it, and never when a file claims
+   it.
 
 ## Converting an older contract
 
