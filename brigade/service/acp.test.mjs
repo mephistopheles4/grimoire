@@ -2520,10 +2520,10 @@ test('GRIM-579: gitFolders returns [] for non-linked or unreadable checkouts and
   }
 });
 
-test('a member past the limit, on a harness that outlives the service, or whose worktree cannot be locked is not resumed', LIMIT, async () => {
+test('a member on a harness that outlives the service, or whose worktree cannot be locked, is not resumed, and one resumes while another is live', LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const harnesses = harnessesOf({ fake: command() });
-  const service = await serve(harnesses, { ...DEFAULTS, maxMembers: 1 });
+  const service = await serve(harnesses);
   const lead = await connect(at, { folder });
   await run(lead);
   await becomes('idle');
@@ -2533,21 +2533,21 @@ test('a member past the limit, on a harness that outlives the service, or whose 
 
   await run(lead, { name: 'second' });
   await becomes('idle', 'second');
-  assert.equal(await resumeOf(lead), refusedAs(REFUSALS_TEXT.full));
-  await lead.call('stop', { member: 'second' });
 
   git(folder, 'worktree', 'lock', worktree);
   assert.equal(await resumeOf(lead), refusedAs(REFUSALS_TEXT.resumeLock));
   assert.deepEqual([recordOf().state, isLocked()], ['stopped', true], "another's lock stays on");
   git(folder, 'worktree', 'unlock', worktree);
   assert.match(await resumeOf(lead), RESUMED);
+  assert.equal(recordOf('second').state, 'idle');
+  await lead.call('stop', { member: 'second' });
   await lead.call('stop', { member: 'worker' });
 
   // A Claude Code member started before the move to ACP outlives the service as a background session (ADR 0041).
   await service.close();
   const file = join(at.folder, 'records', `${recordOf().id}.json`);
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), harness: 'claude-code', job: 'ab12cd34' }));
-  await serve(harnesses, { ...DEFAULTS, maxMembers: 1 });
+  await serve(harnesses);
   const again = await connect(at, { folder });
   await again.call('take_over', { member: 'worker' });
   assert.equal((await statusOf(again)).resumable, undefined);
@@ -3746,13 +3746,18 @@ test('a new install goes in beside the old one and takes its place once whole; a
   assert.deepEqual([installedVersion(), existsSync(`${installed()}.new`), existsSync(`${installed()}.old`)], ['0.117.3', false, false]);
 });
 
-test('a start refused for its name, a worktree that is there or a full brigade runs no npm, and one that waited on an install still keeps to the limit', LIMIT, async t => {
+test('a start refused for its name, for a worktree that is there or for its depth runs no npm, and one that waited on an install is still refused for its name', LIMIT, async t => {
   const npm = await adapterRegistry(t);
   npm.ship(npm.publish('0.117.1'));
   const setup = claudeSetup(t);
   claudeTrust([folder]);
   plan({ agentInfo: ADAPTER_INFO, modes: claudeModes() });
-  await serve(setup.harnesses(null, { adapters: npm.shipped, ci: npm.ci }), { ...DEFAULTS, maxMembers: 3 });
+  const harnesses = setup.harnesses(null, { adapters: npm.shipped, ci: npm.ci });
+  const claude = harnesses.get('claude-code');
+  const { prepare } = claude;
+  let prepares = 0;
+  claude.prepare = input => (prepares++, prepare(input));
+  await serve(harnesses, { ...DEFAULTS, maxDepth: 1 });
   const lead = await connect(at, { folder });
   assert.match(await runClaude(lead), /^Started worker/);
   // A start that passed every check would install this one.
@@ -3760,24 +3765,24 @@ test('a start refused for its name, a worktree that is there or a full brigade r
   assert.match(await runClaude(lead), /^Refused: name: /);
   mkdirSync(join(folder, '.claude', 'worktrees', 'there'), { recursive: true });
   assert.match(await runClaude(lead, { name: 'there' }), /^Refused: name: /);
+  // The harness's own checks pass this one, and the service refuses it.
+  const member = await connect(at, { folder, member: recordOf().id });
+  assert.equal(await runClaude(member, { name: 'deeper' }), refusedAs(REFUSALS_TEXT.depth));
   assert.equal(npm.runs.length, 1);
   // This one passed every check, and installed the lockfile shipped since.
   assert.match(await runClaude(lead, { name: 'second' }), /^Started second/);
   assert.equal(npm.runs.length, 2);
 
-  // Two starts for the last place wait on one install: the place is checked again once it is done.
+  // Two starts under one name wait on one install: the name is checked again once it is done.
   npm.ship(npm.publish('0.117.3'));
   let release;
   npm.registry.held = new Promise(resolve => (release = resolve));
-  const both = [runClaude(lead, { name: 'third' }), runClaude(lead, { name: 'fourth' })];
+  const both = [runClaude(lead, { name: 'third' }), runClaude(lead, { name: 'THIRD' })];
   await waitFor('npm asks for the package', () => npm.registry.asked.some(path => path.endsWith('0.117.3.tgz')));
+  await waitFor('both wait on the install', () => prepares === 4);
   release();
   const said = await Promise.all(both);
-  assert.deepEqual(said.map(text => (text.startsWith('Started ') ? 'started' : text)).sort(), [`Refused: ${REFUSALS.full}.`, 'started'].sort(), said.join(' | '));
-  assert.equal(npm.runs.length, 3);
-
-  npm.ship(npm.publish('0.117.4'));
-  assert.ok((await runClaude(lead, { name: 'fifth' })).startsWith(`Refused: ${REFUSALS.full}`));
+  assert.deepEqual(said.map(text => (text.startsWith('Started ') ? 'started' : text)).sort(), [`Refused: ${REFUSALS.name}.`, 'started'].sort(), said.join(' | '));
   assert.equal(npm.runs.length, 3);
 });
 
