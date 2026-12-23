@@ -20,7 +20,7 @@ export const LINES = {
   engine: 'guard: the speech engine in the settings is not one Incantation knows. Run /incantation install.',
   state: "guard: the ~/.grimoire/incantation folder cannot be used: part of it is missing or cannot be made or read, or a file and a folder stand in each other's place. Run /incantation install.",
   runtime: 'guard: the speech runtime is not installed, or a file of it is missing or the wrong size. Run /incantation install.',
-  recorder: 'guard: ffmpeg is not where setup found it. Run /incantation install.',
+  recorder: 'guard: ffmpeg was not found on an absolute PATH entry outside this folder. See README step 1.',
   late: 'guard: the check took too long. See README step 1.',
 };
 
@@ -62,8 +62,7 @@ async function check(o) {
   const runtime = (o.checkRuntime ?? checkRuntime)(o.home, platformKey(platform, o.arch ?? process.arch), undefined, hearingOf(settings));
   if (runtime.damaged.length) fail('runtime');
   if (!(await engine.health())) fail('runtime');
-  const recorder = resolveRecorder({ platform, pathValue: o.pathValue, startDir: o.startDir, home: o.home, fs: o.fs });
-  if (!recorder || recorder !== settings.recorder) fail('recorder');
+  if (!resolveRecorder({ platform, pathValue: o.pathValue, startDir: o.startDir, home: o.home, fs: o.fs })) fail('recorder');
   return 'ok';
 }
 

@@ -272,6 +272,7 @@ export const SETTINGS_KEYS = {
     typeof v.stamp === 'string' &&
     /^[0-9a-f]{16}$/.test(v.stamp) &&
     ['id', 'name'].every(k => !(k in v) || (typeof v[k] === 'string' && /^[0-9a-f]{64}$/.test(v[k]))),
+  // Where setup found ffmpeg. Each start finds it again and never reads this; it stays so older copies read the file.
   recorder: v => typeof v === 'string' && v.length <= 1024 && isAbsolute(v) && !v.includes('\0'),
   endOfSpeechMs: v => Number.isInteger(v) && v >= 300 && v <= 3000,
   // Does other sound go down while a line plays? Written only when it is false

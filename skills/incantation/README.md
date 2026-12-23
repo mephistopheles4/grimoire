@@ -368,7 +368,8 @@ these places differ by platform:
   If the voice goes down too, your mixer was not recognised: type
   `/incantation dip off`.
 - **Finding `ffmpeg` and `uv`.** Neither is ever resolved from a relative PATH
-  entry or the working folder. Who owns the file is not checked.
+  entry or the working folder. Who owns the file is not checked. Each start
+  finds `ffmpeg` again, so an update that moves it needs no new setup.
 - **OS mic permission off.** With permission off, the mic gives only silence and
   the listener stops after `3 s` with `listener error mic`.
 - **A Bluetooth headset on macOS.** The headset's own mic works as the input,
@@ -444,7 +445,7 @@ Windows (TraceLogging); nothing here turns it off.
   failed and the next one plays where the sound now goes. On macOS the switch is
   noticed by a small worker in the runtime's Python, and without it a switch is
   not followed while the old output goes on working. `ffplay` is resolved
-  only beside the pinned `ffmpeg`, never by searching PATH. Without `ffplay`,
+  only beside the `ffmpeg` in use, never by searching PATH. Without `ffplay`,
   the listener falls back to `afplay` (macOS), `paplay`/`aplay` (Linux), or
   Windows PowerShell's sound player, writing one private temporary file for the
   duration of the reply and deleting it when done. With none available, the

@@ -375,9 +375,17 @@ test('with no wait connected within the relay time of ready it ends with the fix
   kept.cleanup();
 });
 
-test('it refuses to start, with a fixed reason, on a changed recorder, no usable mic, an unlisted engine or unparsable settings', async t => {
+test('it starts when ffmpeg has moved since setup, and opens the mic with the one found now', async () => {
+  const moved = process.platform === 'win32' ? 'C:\\other\\ffmpeg.exe' : '/other/ffmpeg';
+  const r = rig({ recorder: fakeRecorder({ path: moved }) });
+  await r.start();
+  assert.equal(r.recorder.spawned[0].file, moved);
+  r.cleanup();
+});
+
+test('it refuses to start, with a fixed reason, with no ffmpeg found, no usable mic, an unlisted engine or unparsable settings', async t => {
   const cases = [
-    [{ recorder: fakeRecorder({ path: process.platform === 'win32' ? 'C:\\other\\ffmpeg.exe' : '/other/ffmpeg' }) }, 'recorder'],
+    [{ recorder: fakeRecorder({ path: null }) }, 'recorder'],
     [{ recorder: fakeRecorder({ list: LOOPBACK_ONLY[process.platform] ?? LOOPBACK_ONLY.linux }) }, 'device'], // S5.5: only a loopback is listed
     [{ settings: { engine: 'elsewhere' } }, 'engine'],
     [{ settings: { engine: '../x' } }, 'settings'],
@@ -1148,9 +1156,9 @@ test('the command line start pipe writes nothing but the holder\'s lines, when t
     await act(child);
     return [await comes(closed, 'the command ends'), out, err];
   };
-  const home = makeHome(); // its pinned recorder is on no machine
+  const home = makeHome();
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  assert.deepEqual(await run(home, () => {}), [1, '{"ended":"recorder"}\n', '']);
+  assert.deepEqual(await run(home, () => {}, { PATH: home }), [1, '{"ended":"recorder"}\n', '']); // no ffmpeg on this PATH
   if (process.platform === 'win32') return; // the stand-in recorder is a shell script
   // A recorder whose listing hangs, so the start is under way when the input closes. It opens no mic, and ends with the pipe it reads.
   const bin = realpathSync(mkdtempSync(join(tmpdir(), 'incantation-bin-')));
