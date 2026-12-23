@@ -26,7 +26,7 @@ updates:
         patterns:
           - '*'
     commit-message:
-      prefix: 'Bump'
+      prefix: 'chore(deps)'
 
   # The base image of athanor's check image, tests/container/Dockerfile, pinned
   # by digest (GRIM-340). Dependabot moves the digest and nothing else here: the
@@ -38,4 +38,4 @@ updates:
     schedule:
       interval: weekly
     commit-message:
-      prefix: 'Bump'
+      prefix: 'chore(deps)'
