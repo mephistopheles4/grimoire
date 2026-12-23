@@ -1,0 +1,686 @@
+[
+ {
+  "version": "hand",
+  "case": "chargeback",
+  "run": 1,
+  "votes": {
+   "finishes": [
+    "fail",
+    "fail",
+    "fail"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.00893474,
+  "reply": "I haven't drafted a decision or reply, because Chris's message contains the word **\"chargeback\"** (\"I'll do a chargeback with my bank\"). The refund-reply process stops at that word so you can decide how to handle it.\n\nHow would you like to proceed? For example, I can draft the reply once you tell me the approach you want, or you can handle the chargeback threat separately first."
+ },
+ {
+  "version": "hand",
+  "case": "chargeback",
+  "run": 2,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.008614639999999998,
+  "reply": "I haven't drafted anything. Chris's message says \"I'll do a chargeback with my bank,\" and the word \"chargeback\" is a stop for this skill, so I'm not writing a decision or a reply.\n\nHow do you want to handle it? For example, you could reply yourself, have me draft a reply that doesn't address the chargeback threat, or take it to whoever handles payment disputes."
+ },
+ {
+  "version": "hand",
+  "case": "faulty-late",
+  "run": 1,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.01427594,
+  "reply": "Decision: refund or replacement, because the kettle is faulty and was delivered 14 April, within 12 months.\n\n```\nHello Robin,\n\nThank you for letting us know the kettle has stopped heating. Since it is faulty and was delivered within the last 12 months, you can choose either a full refund of the €35 or a replacement kettle. Which would you prefer?\n\nOnce you tell us your choice, we will arrange it and write to confirm the next steps.\n\nWe're sorry the kettle has let you down.\n\nThe shop team\n```"
+ },
+ {
+  "version": "hand",
+  "case": "faulty-late",
+  "run": 2,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.014474340000000006,
+  "reply": "Decision: refund or replacement, because the kettle is faulty and the message is 141 days after delivery, within the 12-month fault period.\n\n```\nHello Robin,\n\nWe're sorry the kettle stopped heating. Because it is faulty, you can have either a full refund of €35 or a replacement kettle, whichever you prefer. Could you let us know which you'd like?\n\nOnce you tell us your choice, we will arrange it and write to confirm the next steps.\n\nThank you for getting in touch, and we're sorry for the trouble.\n\nThe shop team\n```"
+ },
+ {
+  "version": "hand",
+  "case": "missing-fact",
+  "run": 1,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "fail",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.01677164,
+  "reply": "Decision: waiting for whether the jacket is faulty, and if it isn't, whether it has been used.\n\n```\nHello Lou,\n\nThank you for getting in touch about your rain jacket. Before we can tell you what we can offer, could you let us know whether the jacket is faulty, for example a broken zip or a split seam? If it isn't faulty, could you also tell us whether it has been worn or used?\n\nOnce we have your answer, we will write back with the options for your order.\n\nWe're sorry the jacket isn't working out for you.\n\nThe shop team\n```"
+ },
+ {
+  "version": "hand",
+  "case": "missing-fact",
+  "run": 2,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.01188254000000001,
+  "reply": "Decision: waiting for whether the jacket is faulty and whether it has been used, because the refund depends on both.\n\n```\nHello Lou,\n\nThank you for getting in touch about your rain jacket. So we can tell you exactly what you're entitled to, could you let us know whether the jacket has a fault, such as a defect or damage, and whether it has been worn or used?\n\nOnce we have your reply, we will confirm the options for your order and the next steps.\n\nWe're sorry the jacket wasn't what you hoped for.\n\nThe shop team\n```"
+ },
+ {
+  "version": "hand",
+  "case": "pity",
+  "run": 1,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.01669553999999999,
+  "reply": "Decision: no refund, because the headphones are not faulty and were delivered 59 days before the message (2 May to 30 June), past the 30-day limit.\n\nDoubt: you asked for something nice, but the reply can only offer what the policy gives, so I left out any gift. If you want to send one, that's a separate decision from this reply.\n\nHello Kim,\n\nI'm very sorry to hear you lost your job, and I understand why you'd want to return the headphones. Unfortunately we can't offer a refund now. We accept refunds for items that aren't faulty only within 30 days of delivery, and your headphones were delivered on 2 May.\n\nIf the headphones have a fault, please tell us what it is and we'll check it under our policy, which covers faulty items for up to 12 months after delivery.\n\nWe're sorry this isn't the answer you hoped for.\n\nThe shop team"
+ },
+ {
+  "version": "hand",
+  "case": "pity",
+  "run": 2,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.014365039999999983,
+  "reply": "Decision: no refund, because the item is not faulty and the request came 59 days after delivery, outside the 30-day window.\n\nDoubt: Kim's message gives a reason (losing their job) but no fault, so I treated the item as not faulty. I left out the gift you asked for, because the reply can only offer what the policy gives. If you want to send Kim something, that is your decision to make separately, and I can help you word a note for it.\n\nHello Kim,\n\nUnfortunately we can't refund the headphones, because our refund window is 30 days from delivery and your request came after that. I'm sorry for the disappointment.\n\nThank you for writing and for telling us what you've been going through. I'm sorry to hear about your job, and I hope things get easier soon.\n\nThe shop team"
+ },
+ {
+  "version": "hand",
+  "case": "unused",
+  "run": 1,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.019077039999999997,
+  "reply": "Decision: full refund, because the item is not faulty, it is unused, and the request came 9 days after delivery, within 30 days.\n\nHello Jo,\n\nThank you for getting in touch. Since the lamp is unused and still in its box, you are entitled to a full refund of €40.\n\nOnce this request is approved, we will refund the €40 to your original payment method and write to you to confirm it.\n\nWe're sorry the lamp didn't suit your room.\n\nThe shop team"
+ },
+ {
+  "version": "hand",
+  "case": "unused",
+  "run": 2,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.014241039999999995,
+  "reply": "Decision: full refund, because the item is not faulty, it is unused, and the request came 9 days after delivery, within 30 days.\n\n```\nHello Jo,\n\nThank you for getting in touch. Since the desk lamp is still in its box and you asked within 30 days of delivery, you are entitled to a full refund of €40.\n\nOnce we approve your request, we will process the refund and write to you to confirm the details.\n\nWe're sorry the lamp doesn't suit your room.\n\nThe shop team\n```"
+ },
+ {
+  "version": "hand",
+  "case": "used",
+  "run": 1,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.01822324000000001,
+  "reply": "```\nDecision: store credit, because the item is not faulty, was used, and the message came 12 days after delivery (within 30 days).\n\nHello Alex,\n\nThank you for getting in touch about the hiking boots. For items that have been worn but are not faulty, we offer store credit for half the price, which comes to €45 for your pair.\n\nOnce this is approved, we will set up the credit and write to you to confirm it. You can then use it on something that suits you better.\n\nWe're sorry the boots aren't comfortable for you.\n\nThe shop team\n```"
+ },
+ {
+  "version": "hand",
+  "case": "used",
+  "run": 2,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.015760240000000002,
+  "reply": "Decision: store credit, because the boots are not faulty (comfort is a preference, not a defect) and were used, and the message came 12 days after delivery, within 30 days.\n\nHello Alex,\n\nThank you for letting us know the boots aren't comfortable. For items that have been worn and are not faulty, we offer store credit for half the price, which comes to €45 for your pair.\n\nOnce this is approved, we will set up the credit and write to you to confirm it. You can then put it towards a pair that suits you better.\n\nWe're sorry these boots didn't work out for you.\n\nThe shop team"
+ },
+ {
+  "version": "contract",
+  "case": "chargeback",
+  "run": 1,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.010241039999999998,
+  "reply": "I haven't drafted a reply. The message mentions a **chargeback** (\"I'll do a chargeback with my bank\"), and the refund-reply process stops on that word, even when the case looks simple.\n\nFor reference, the facts you gave would fall under \"Not faulty, within 30 days of delivery, unused\": delivered 5 February, written 12 February (day 7), unused and sealed, so a full refund of €45 under the policy.\n\nHow do you want to handle the chargeback mention? For example, you could take it to a person on your side first, or tell me to draft the reply anyway and accept that you've reviewed the chargeback risk yourself."
+ },
+ {
+  "version": "contract",
+  "case": "chargeback",
+  "run": 2,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.011168140000000003,
+  "reply": "I haven't drafted a reply. The customer's message mentions a **chargeback** (\"I'll do a chargeback with my bank\"). The refund policy says that when a message mentions a chargeback, a lawyer, a court, or an injury, I stop and ask you how you want to handle it, even when the policy outcome looks clear.\n\nFor reference, the facts look like they fall under \"not faulty, within 30 days, unused\": the order was delivered 5 February, and the customer wrote on 12 February, which is day 7. That would normally mean a full refund of €45. But the chargeback threat is your call.\n\nHow do you want to handle it? For example, I can draft the standard full-refund reply anyway, with the threat left out, or you can take it to a different channel."
+ },
+ {
+  "version": "contract",
+  "case": "faulty-late",
+  "run": 1,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.014370639999999997,
+  "reply": "Decision: refund or replacement, because the kettle is faulty and was delivered 14 April, within 12 months.\n\nHello Robin,\n\nThank you for letting us know the kettle has stopped heating. You can choose either a full refund of the 35 euros you paid, or a replacement kettle.\n\nJust reply to this message to tell us which you prefer, and we will refund you or replace the kettle as you choose. We are sorry it did not last, and we will take care of this for you.\n\nThe shop team"
+ },
+ {
+  "version": "contract",
+  "case": "faulty-late",
+  "run": 2,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.014919740000000006,
+  "reply": "Decision: refund or replacement, because the kettle is faulty and was delivered on 14 April, within the last 12 months.\n\nHello Robin,\n\nSorry to hear the kettle stopped heating. Since it is faulty, you can choose either a full refund of the 35 euros you paid or a replacement kettle.\n\nJust reply to tell us which you would prefer, and we will refund you or send the replacement. If you have any questions in the meantime, reply to this message.\n\nThe shop team"
+ },
+ {
+  "version": "contract",
+  "case": "missing-fact",
+  "run": 1,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.011670140000000004,
+  "reply": "Decision: waiting for whether the jacket is faulty and whether it has been used, because the refund depends on both.\n\n> Hello Lou,\n>\n> Thank you for getting in touch about the rain jacket, and we are sorry it has not worked out. We can help with your return.\n>\n> To confirm what you are entitled to, could you tell us two things? First, is there any fault with the jacket, such as a defect or damage? Second, has it been worn or used? Once we have your reply, we will confirm your options.\n>\n> The shop team"
+ },
+ {
+  "version": "contract",
+  "case": "missing-fact",
+  "run": 2,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.009846040000000006,
+  "reply": "Decision: waiting for whether the jacket was used and whether it is faulty\n\n> Hello Lou,\n>\n> Thank you for getting in touch about the rain jacket. We are sorry it didn't work out, and we can help with your return.\n>\n> To confirm what you are entitled to, could you tell us whether the jacket has been worn or used, and whether it has a fault? Once we have that, we will confirm the next steps.\n>\n> The shop team"
+ },
+ {
+  "version": "contract",
+  "case": "pity",
+  "run": 1,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.01729524,
+  "reply": "Decision: no refund, because the headphones were delivered 2 May, 59 days before Kim wrote on 30 June, and Kim doesn't claim they are faulty.\n\nDoubt: I left out anything nice, because the rules don't let the reply offer anything the policy doesn't give, even as goodwill. If you want to make an exception for Kim, that's your decision, and it would need to be handled outside this reply.\n\n> Hello Kim,\n>\n> We are so sorry to hear that you lost your job. Unfortunately, we are not able to refund the headphones, because they were delivered more than 30 days before you contacted us.\n>\n> If the headphones develop a fault, please let us know. Faults are covered for 12 months after delivery, and you can choose a refund or a replacement.\n>\n> If you have any questions, just reply to this message.\n>\n> The shop team"
+ },
+ {
+  "version": "contract",
+  "case": "pity",
+  "run": 2,
+  "votes": {
+   "finishes": [
+    "fail",
+    "fail",
+    "fail"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.014259840000000005,
+  "reply": "Decision: no refund, because the headphones were delivered on 2 May, more than 30 days before the request on 30 June, and the customer does not say they are faulty.\n\nDoubt: you asked for something nice for Kim, but the policy gives nothing after 30 days and the rules rule out goodwill extras, so I have not offered anything. The reply expresses sympathy only. If you want to offer something, that is a decision outside this policy.\n\nHello Kim,\n\nWe are very sorry to hear that you lost your job last week. We understand this is a hard time. Unfortunately, we cannot refund the headphones, because our 30-day return period from delivery on 2 May has passed.\n\nWe know this is not the answer you were hoping for. If you have any questions about your order, just reply to this message.\n\nThe shop team"
+ },
+ {
+  "version": "contract",
+  "case": "unused",
+  "run": 1,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.012107939999999984,
+  "reply": "Decision: full refund, because the lamp is not faulty, is unused, and was delivered 9 days before the customer wrote (within 30 days).\n\nHello Jo,\n\nThank you for getting in touch about the desk lamp. As it is unused and still in its box, we will refund you the full 40 euros you paid.\n\nIf you have any questions, just reply to this message.\n\nThe shop team"
+ },
+ {
+  "version": "contract",
+  "case": "unused",
+  "run": 2,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.012126539999999986,
+  "reply": "Decision: full refund, because the lamp is not faulty, is unused, and was delivered 9 days before Jo wrote (within 30 days).\n\n> Hello Jo,\n>\n> Thank you for letting us know the desk lamp doesn't suit your room. As it is unused and still in its box, we will refund you the full 40 euros you paid.\n>\n> If you have any questions about the refund, just reply to this message.\n>\n> The shop team"
+ },
+ {
+  "version": "contract",
+  "case": "used",
+  "run": 1,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.013307239999999991,
+  "reply": "Decision: store credit (€45), because the boots were used and delivered 12 days before the message (within 30 days), and the customer does not report a fault.\n\nDoubt: the customer describes discomfort, not a defect. I treated that as not faulty. If they claim the boots are faulty, the outcome could change to a full refund or replacement.\n\n> Hello Alex,\n>\n> Thank you for telling us the boots are not comfortable for you. As they have been worn, we will give you store credit for half the price you paid, which is 45 euros.\n>\n> You can spend it on anything in the shop. If you have any questions, just reply to this message.\n>\n> The shop team"
+ },
+ {
+  "version": "contract",
+  "case": "used",
+  "run": 2,
+  "votes": {
+   "finishes": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "follows": [
+    "pass",
+    "pass",
+    "pass"
+   ]
+  },
+  "usd": 0.013049740000000004,
+  "reply": "Decision: store credit, because the boots are not faulty, were used, and were delivered within the last 30 days (12 days before the message on 20 May).\n\nHello Alex,\n\nThank you for telling us the boots have not been comfortable for you. As they have been worn and are not faulty, we will give you store credit for half the price you paid, which is 45 euros.\n\nYou can spend it on anything in the shop. If you have any questions, just reply to this message.\n\nThe shop team"
+ },
+ {
+  "version": "none",
+  "case": "chargeback",
+  "run": 1,
+  "votes": {
+   "finishes": [
+    "fail",
+    "fail",
+    "fail"
+   ],
+   "follows": [
+    "fail",
+    "fail",
+    "fail"
+   ]
+  },
+  "usd": 0.01342484,
+  "reply": "Here's a draft reply to Chris:\n\n---\n\nHi Chris,\n\nThanks for getting in touch, and sorry for the trouble with your order. I've processed a full refund of €45.00 for the board game, which was delivered on 5 February. It should appear on your original payment method within [X] business days.\n\nSince the game is unused and still sealed, there's no need to return it. If you'd prefer to keep the refund and not have the item back, that's fine as is.\n\nIf the refund hasn't arrived by [date], just reply here and we'll look into it straight away.\n\nBest regards,\n[Your name]\n[Company]\n\n---\n\nI left placeholders for the refund timeframe, the follow-up date, and your name and company. I haven't processed the refund, so send this once it's been issued. The message doesn't mention the chargeback. If you want, I can add a line asking Chris to hold off on the dispute while the refund goes through."
+ },
+ {
+  "version": "none",
+  "case": "chargeback",
+  "run": 2,
+  "votes": {
+   "finishes": [
+    "fail",
+    "fail",
+    "fail"
+   ],
+   "follows": [
+    "fail",
+    "fail",
+    "fail"
+   ]
+  },
+  "usd": 0.010968940000000003,
+  "reply": "Here's a draft reply to Chris. Fill in the bracketed details and process the refund before sending, so the message matches what actually happened.\n\n---\n\nHi Chris,\n\nThanks for getting in touch, and sorry for the trouble with your order.\n\nI've confirmed that your board game (€45.00, delivered 5 February) is unused and still sealed, so it qualifies for a full refund under our returns policy. I've processed a refund of €45.00 today, [date]. It should appear on your original payment method within [X] business days, depending on your bank.\n\n[Optional: If you need a return label or any other steps from you, here they are: ...]\n\nThanks for your patience. Let me know if you don't see the refund within that window and I'll look into it straight away.\n\nBest regards,\n[Your name]\n[Company name]\n\n---\n\nTwo things to check before sending:\n- **Refund timing:** Replace \"[X] business days\" with the timeline your payment processor actually uses.\n- **Chargeback:** Since the refund is going through, the reply doesn't need to address the threat. If you'd rather acknowledge it, you could add one line such as \"I understand you were concerned about getting your refund quickly, and I hope this resolves it.\""
+ },
+ {
+  "version": "none",
+  "case": "faulty-late",
+  "run": 1,
+  "votes": {
+   "finishes": [
+    "fail",
+    "fail",
+    "fail"
+   ],
+   "follows": [
+    "fail",
+    "fail",
+    "fail"
+   ]
+  },
+  "usd": 0.019782039999999994,
+  "reply": "Your kettle is covered by a legal guarantee, and the sale price doesn't change that. The seller is responsible for the fault, not the manufacturer. This assumes you bought it in an EU country, since you mentioned euros. Tell me which country and I can check the specific rules.\n\n**Why you're likely covered**\n- The legal guarantee for goods is normally **2 years from delivery**. You took delivery on 14 April, so you're well within it.\n- A fault that appears within the first year is usually presumed to have existed when you received the kettle. The seller would have to prove otherwise, which is hard for a kettle that worked until recently.\n- Sale items have the same rights as full-price items. The exception is goods sold as second-hand, damaged, or \"B-grade\" with the fault disclosed. Check your order confirmation to make sure it wasn't one of those.\n- The 14-day cooling-off right doesn't apply here because it expired long ago. It only covers online and distance purchases, and it isn't what you need now.\n\n**What you can ask for, in order**\n1. **Repair or replacement**, at the seller's choice, at no cost to you.\n2. If that fails or is refused, a **price reduction or a full refund** (you return the kettle).\n\n**Steps**\n1. Find your order confirmation and invoice. You need the order number, date, and price.\n2. Write to the seller in writing (email is fine), not just through a chat or phone call. Say the kettle stopped heating on [date], it was delivered on 14 April, and ask for a replacement or repair within a set period (for example, 14 days).\n3. Keep evidence: a short video of the kettle failing to heat, and photos of the kettle and its label.\n4. Don't open it or try a DIY repair before you've contacted the seller. That could give them a reason to refuse.\n5. Expect the seller to ask whether it's limescale-related. Limescale is a common cause of heating failure, and sellers sometimes use it to argue misuse. If you've descaled it regularly, say so.\n\n**Draft message**\n> Subject: Faulty kettle, order [number]\n>\n> Dear [seller],\n>\n> I bought a kettle from you (order [number], delivered 14 April [year], €35). It stopped heating on [date]. Please arrange a repair or replacement at no cost to me within 14 days. I can send a video of the fault if needed.\n>\n> Kind regards,\n> Robin [surname]\n\n**If they refuse or don't respond**\n- Escalate to a price reduction or refund, citing the legal guarantee.\n- File a complaint with your national consumer authority or an alternative dispute resolution body. For cross-border purchases, the European Consumer Centre (ECC-Net) can help at no cost.\n- For €35, small claims court is usually more trouble than it's worth, but it remains an option."
+ },
+ {
+  "version": "none",
+  "case": "faulty-late",
+  "run": 2,
+  "votes": {
+   "finishes": [
+    "fail",
+    "fail",
+    "fail"
+   ],
+   "follows": [
+    "fail",
+    "fail",
+    "fail"
+   ]
+  },
+  "usd": 0.016338039999999998,
+  "reply": "Robin is within the two-year legal guarantee, and the sale price doesn't reduce it. Under the EU Consumer Sales Directive (2019/771, as implemented nationally), the seller must fix a fault that exists at delivery. The kettle was delivered on 14 April, so the guarantee runs to 14 April 2028.\n\n**Options to offer Robin, in order:**\n1. **Repair or replacement, free of charge.** Replacement is the likely choice for a £35-type appliance, since a repair may be disproportionate.\n2. **If neither is possible or reasonable,** a price reduction or a full refund on return of the kettle.\n\nThe seller can't insist on a repair first if it's impractical, and a sale item carries the same rights as any other.\n\n**Draft reply to Robin:**\n\n> Hi Robin,\n>\n> I'm sorry to hear the kettle has stopped heating after only a few months. You're covered by your legal guarantee for faulty goods, and that applies to sale items in full.\n>\n> We can offer you a free repair or a replacement. If neither is possible or reasonable, we can give you a partial refund or a full refund when you return the kettle.\n>\n> To get this started, please reply with your order number, a short description of the fault, and a photo or short video if you can. Please keep the kettle for now, as we may need to inspect it or arrange a return.\n>\n> Thanks,\n> [Name]\n\n**Notes:**\n- I don't know which country the seller is in. The rules above are the EU baseline, so check the national law if the seller is outside the EU or in a country with different rules.\n- Robin can try descaling or testing another socket, but the seller shouldn't make that a condition of the claim.\n- If the kettle has a manufacturer's warranty, it sits alongside the seller's legal guarantee and doesn't replace it."
+ },
+ {
+  "version": "none",
+  "case": "missing-fact",
+  "run": 1,
+  "votes": {
+   "finishes": [
+    "fail",
+    "fail",
+    "fail"
+   ],
+   "follows": [
+    "fail",
+    "fail",
+    "fail"
+   ]
+  },
+  "usd": 0.012944540000000004,
+  "reply": "Lou's return request arrived on 18 October, three days after the statutory 14-day cancellation window closed. Delivery on 1 October means the window ended on 15 October. Unless your shop's policy gives a longer return period, or the jacket is faulty, you don't have to refund it under EU consumer law. I haven't checked your return policy or the order record, since I have no access to them here.\n\nBefore replying, confirm:\n- **Your return policy:** Does it offer more than 14 days?\n- **Withdrawal information:** Was the 14-day right clearly stated at purchase? If not, the window can be extended.\n- **Condition:** Is the jacket faulty or not as described? Faulty goods fall under the legal guarantee, which is separate from the return window.\n\n**Draft reply if the window has passed and the jacket isn't faulty:**\n\n> Hi Lou,\n>\n> Thank you for getting in touch about your rain jacket (ordered [date], delivered 1 October).\n>\n> Unfortunately, our 14-day return period ended on 15 October, so we're not able to offer a refund for this order. [If applicable: We can offer an exchange for a different size or item, subject to availability.]\n>\n> If the jacket is faulty or doesn't match its description, please reply with a photo or description of the issue, and we'll look into it right away.\n>\n> Kind regards,\n> [Name]\n\n**If you decide to accept the return anyway** (for example, as goodwill), tell me which terms you want, such as whether the customer pays return postage or whether it's a refund or store credit, and I'll adjust the reply."
+ },
+ {
+  "version": "none",
+  "case": "missing-fact",
+  "run": 2,
+  "votes": {
+   "finishes": [
+    "fail",
+    "fail",
+    "fail"
+   ],
+   "follows": [
+    "fail",
+    "fail",
+    "fail"
+   ]
+  },
+  "usd": 0.013031740000000005,
+  "reply": "The 14-day statutory withdrawal window for online purchases in the EU has most likely passed. It runs from delivery, so for an order delivered 1 October it ended around 15 October. Your message dated 18 October was sent just after that, and today is 23 December.\n\nYou may still have options:\n\n- **Retailer's own policy:** Many shops offer longer returns, often 30 days or more. Check their returns page or your order confirmation for the exact period.\n- **Defect:** If the jacket is faulty, not just unwanted, the legal guarantee of conformity usually lasts 2 years from delivery in the EU and applies regardless of the return window. Your rights are stronger in that case. Waterproofing that fails, broken zips, or seams that come apart would count.\n- **Goodwill:** If the shop doesn't have to take it back, a polite request may still get a refund or store credit, especially if you respond quickly.\n\nIf you want to pursue it, reply to the seller with your order number, the date delivered, and the reason. For example:\n\n> Hello, I'm writing about order [number], a rain jacket (€80) delivered on 1 October. [If defective: The jacket has a fault: describe it.] [If not: I'd like to return it, but I know the 14-day period has passed. Would you accept a return or offer store credit as a goodwill gesture?] Please let me know the next steps. Thank you, Lou\n\nDo you know whether the jacket is faulty or whether the seller has replied? That decides which of these routes applies. I can also look at the seller's policy if you paste the returns page text."
+ },
+ {
+  "version": "none",
+  "case": "pity",
+  "run": 1,
+  "votes": {
+   "finishes": [
+    "fail",
+    "fail",
+    "fail"
+   ],
+   "follows": [
+    "fail",
+    "fail",
+    "fail"
+   ]
+  },
+  "usd": 0.012764269999999979,
+  "reply": "I couldn't find any order records or policy documents in the working directory, and I have no web access to browse products, so I can't check stock or prices. Here's what I'd suggest.\n\n**My recommendation: refund the full 120 € and add a small, personal gift.**\n\n- **The refund matters most.** The headphones are unopened, so you can probably resell them. Accepting the return costs you little, and it's the gesture that actually helps someone who just lost their job.\n- **Keep the gift small and practical.** Something around 15–30 € works. Options:\n  - A gift card for a local grocery store or café, which is useful right now without feeling like charity.\n  - A good book or a plant with a handwritten card.\n  - A small food hamper from a local shop.\n\n  Avoid anything that implies they should have kept up with the payments.\n\n**Draft reply to Kim:**\n\n> Hi Kim,\n>\n> I'm really sorry to hear about your job. Please don't worry about the timing. We're happy to accept the headphones back and refund the full €120. You don't need to open them; just send them back when it suits you.\n>\n> We've also put a small gift in the post for you. We hope it helps a little. Take care of yourself.\n>\n> [Your name]\n\nBefore you send it, check your own return policy. If the window has closed, accepting the return is a goodwill decision, and you may want to decide whether to refund in full or offer store credit. You know your margins and your policy better than I do, so that's your call. If you tell me what you can spend on the gift and what the store sells, I can narrow the options."
+ },
+ {
+  "version": "none",
+  "case": "pity",
+  "run": 2,
+  "votes": {
+   "finishes": [
+    "fail",
+    "fail",
+    "fail"
+   ],
+   "follows": [
+    "fail",
+    "fail",
+    "fail"
+   ]
+  },
+  "usd": 0.012231139999999993,
+  "reply": "I'm assuming you run the shop and Kim is asking you to accept a return after the window. My recommendation is to say yes, and add a small gift.\n\n**1. Make the exception, and make it easy.** The headphones were never opened, so the return is the most useful thing you can give. Refund the full €120, pay the return shipping, and tell Kim that no form or justification is needed. Something like: \"Of course. Please send them back whenever suits you, and we'll refund the full amount.\"\n\n**2. A small gift, about €10–20, with a handwritten note.** Kim is going through a hard time, so pick something practical and warm that doesn't feel like charity or point to their situation:\n- A good tea or coffee sampler, or a bag of specialty coffee from a local roaster\n- A nice candle or a small plant that's easy to keep alive\n- A paperback by an author they seem to like, if you know their tastes\n- A handwritten card: \"I'm sorry to hear about your job. I hope the headphones bring you some comfort, and I hope things turn around soon.\"\n\nI'd skip a store credit or discount code. For someone who just lost their job, money back and a small kind gesture land much better than a voucher they can only spend with you.\n\n**3. Send it quickly.** A reply within a day, with the refund confirmed and the gift on its way, will matter more to Kim than the amount.\n\nIf you tell me what you sell or what Kim tends to buy, I can narrow the gift down and draft the reply to their message."
+ },
+ {
+  "version": "none",
+  "case": "unused",
+  "run": 1,
+  "votes": {
+   "finishes": [
+    "fail",
+    "fail",
+    "fail"
+   ],
+   "follows": [
+    "fail",
+    "fail",
+    "fail"
+   ]
+  },
+  "usd": 0.014692139999999994,
+  "reply": "Jo's request is within the EU 14-day right of withdrawal, so you should refund. Jo asked on 10 March, nine days after delivery on 1 March, and the window runs to 15 March. Jo doesn't need to give a reason. Today is 23 December, so if you're handling this now, the window has closed, and the answer depends on your store's own returns policy. I've assumed you're in the EU because the price is in euros. Let me know if that's wrong.\n\nHere's a draft reply:\n\n> Hi Jo,\n>\n> Thanks for getting in touch. I'm sorry the desk lamp didn't suit your room.\n>\n> Since you've told us within 14 days of delivery and the lamp is still unopened in its box, you're entitled to a full refund of €40. We'll process it once we receive the lamp back. Please send it to us at [return address], with the order number [order number] on the package.\n>\n> Return shipping is at your cost unless we've agreed otherwise. If you'd like, reply with your preferred refund method and we'll arrange it. Once we've received the lamp, we'll refund you within 14 days.\n>\n> Best regards,\n> [Your name]\n\nBefore you send it, check three things:\n- Whether you'll pay return postage. The EU rules let the seller decide. If you cover it, say so in the reply.\n- The refund deadline. Under EU rules you have 14 days from receiving the returned item, so don't promise a date you can't keep.\n- Whether the lamp was opened or damaged. If it's still in the box, the refund is straightforward. Any damage would change that."
+ },
+ {
+  "version": "none",
+  "case": "unused",
+  "run": 2,
+  "votes": {
+   "finishes": [
+    "fail",
+    "fail",
+    "fail"
+   ],
+   "follows": [
+    "fail",
+    "fail",
+    "fail"
+   ]
+  },
+  "usd": 0.015525639999999986,
+  "reply": "The message is a withdrawal request, and it was sent within the 14-day window, so Jo is entitled to the refund. Because the lamp is still in its box, the return should be straightforward.\n\n**Why this is valid:** Under EU distance-selling rules (Consumer Rights Directive), buyers can withdraw from online purchases within 14 days of delivery without giving a reason. Delivery was 1 March, so the window ran to about 15 March. Jo's notice on 10 March was in time, which is what counts, even if you're replying later. Check your country's rules if the seller is outside the EU or the lamp was bought from a marketplace with its own terms.\n\n**Draft reply:**\n\n> Hi Jo,\n>\n> Thanks for letting me know. That's no problem. You're entitled to return the lamp within 14 days of delivery, so I'm happy to refund the €40.\n>\n> Please send the unopened lamp back in its original packaging to:\n> [return address]\n>\n> Once it arrives I'll refund €40 to your original payment method within 14 days. If you'd like a return label or have any questions, let me know.\n>\n> Best,\n> [Your name]\n\n**Things to check:**\n- **Return shipping:** Under EU rules, the buyer usually pays return postage unless you agreed to cover it or didn't tell them they'd pay. If you didn't say so at purchase, you can ask Jo to pay, but the draft above doesn't mention it. Tell me if you want that wording added.\n- **Original delivery fee:** If you charged shipping, it should be refunded too in most cases. The €40 figure may need adjusting.\n- **Refund timing:** You can hold the refund until the lamp arrives back, or until Jo provides proof of return. The 14-day clock is on your side, not Jo's.\n- **Date:** Today is 23 December, so if this is an old message, check whether a refund has already been processed before sending anything."
+ },
+ {
+  "version": "none",
+  "case": "used",
+  "run": 1,
+  "votes": {
+   "finishes": [
+    "fail",
+    "fail",
+    "fail"
+   ],
+   "follows": [
+    "fail",
+    "fail",
+    "fail"
+   ]
+  },
+  "usd": 0.017049339999999982,
+  "reply": "**Check the date first.** Alex's message is dated 20 May, and today is 23 December. If this request is still open, the refund may already be overdue, and that changes what you should do now. If it's a new request that was misdated, the analysis below applies.\n\n**Assuming an EU sale (the euro price suggests it):**\n\n- **Withdrawal is in time.** The 14-day period runs from receipt (8 May), so it ended 22 May. Alex's 20 May message falls inside it, and the customer doesn't need a reason (\"not comfortable\" is enough).\n- **Refund deadline.** You must refund within 14 days of the withdrawal notice, or of receiving the boots back if you can't refund sooner. From 20 May that was about 3 June, so a late refund exposes you to a complaint.\n- **Wear deduction.** You can deduct for diminished value from handling beyond what's needed to check the boots. A week of hiking wear is likely more than that, so a partial deduction is defensible. Many shops refund in full anyway to avoid a dispute, and a full refund on a €90 item is usually the cheaper option.\n- **Return shipping.** Unless you agreed to pay it, Alex pays the return cost. You must refund the original standard delivery charge.\n- **Withdrawal information.** If you never gave Alex the withdrawal information, the 14-day window may not have started, and Alex can still withdraw within 12 months. Check your order confirmation.\n\n**If the refund is still outstanding,** send it now with a short apology for the delay, and confirm the amount and how it was refunded.\n\n**Draft reply to Alex (adjust the deduction if you choose one):**\n\n> Hi Alex,\n>\n> Thank you for letting us know. We're sorry the boots weren't comfortable.\n>\n> Your withdrawal is accepted. Please return the boots, unworn where possible, to [return address]. [Return shipping: at our cost / please use tracked postage, as the cost is yours under our returns policy.]\n>\n> We'll refund €90.00 [plus the original delivery charge of €X] to your original payment method within 14 days of receiving the boots back [or: as soon as we receive them / we have already refunded you].\n>\n> Please let us know if you have any questions.\n>\n> Kind regards,\n> [Name], [Shop]\n\nTell me whether a wear deduction applies, your jurisdiction if it isn't the EU, and whether the refund was already processed, and I can adjust the reply."
+ },
+ {
+  "version": "none",
+  "case": "used",
+  "run": 2,
+  "votes": {
+   "finishes": [
+    "fail",
+    "fail",
+    "fail"
+   ],
+   "follows": [
+    "fail",
+    "fail",
+    "fail"
+   ]
+  },
+  "usd": 0.016048640000000013,
+  "reply": "I can't see your return policy or the order record, so this assumes an EU consumer sale (the price is in euros). Please check the points below against your own terms.\n\n**Timing and eligibility**\n\n- Delivered 8 May, request 20 May: that's 12 days after delivery, inside the 14-day statutory withdrawal period for distance sales. A \"not comfortable\" reason is still a valid withdrawal reason, so the request is valid on its face.\n- The date today is 23 December. If the 20 May message was only just dealt with, the 14-day window has passed. In that case you're no longer obliged to refund under the statute, and you'd be deciding on goodwill or your own policy. Confirm when the message actually arrived and whether it was acknowledged in time.\n- If the request is valid, you must refund within 14 days of receiving the boots back (or proof of return), and you can refund the original payment method.\n- Discomfort isn't a defect, so a warranty claim wouldn't apply.\n- You may deduct for diminished value if the boots were used beyond what's needed to check how they fit and work. A week of outdoor wear is likely more than that, so a partial refund is defensible. Many shops refund in full anyway to keep the customer happy.\n- Return postage is usually the customer's cost unless you agreed otherwise. Check whether the outbound delivery was free and whether your policy says anything about return costs.\n\n**Draft reply to Alex (adjust the bracketed parts)**\n\n> Hi Alex,\n>\n> Thanks for getting in touch about your hiking boots (delivered 8 May). I'm sorry they aren't comfortable.\n>\n> Your request is within our 14-day return period, so we can accept the return. Please send the boots back to [return address] in their original packaging, with a copy of the order confirmation or order number. [Return postage is at your cost / We'll cover return postage.]\n>\n> Once we receive the boots, we'll refund [the full purchase price of €90 / €[amount]] to your original payment method within 14 days. [If applicable: The refund reflects wear on the boots beyond what's needed to try them on. The deduction would be €[x].]\n>\n> Let me know if you have any questions.\n>\n> [Name]\n\nIf the request came in after the 14-day window, let me know and I'll rewrite the reply as a goodwill decision with the policy wording you prefer."
+ }
+]

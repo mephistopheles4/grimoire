@@ -1,0 +1,37 @@
+[
+ {
+  "what": "author hand refund-reply 1, turn 1",
+  "at": "2026-12-23T17:51:41.152Z",
+  "usd": 0.0935188
+ },
+ {
+  "what": "author hand refund-reply 1, turn 2",
+  "at": "2026-12-23T17:52:01.471Z",
+  "usd": 0.1909042
+ },
+ {
+  "what": "author contract refund-reply 1, turn 1",
+  "at": "2026-12-23T17:52:23.944Z",
+  "usd": 0.25869780000000003
+ },
+ {
+  "what": "author contract refund-reply 1, turn 2",
+  "at": "2026-12-23T17:52:57.716Z",
+  "usd": 0.46022840000000004
+ },
+ {
+  "what": "run haiku contract refund-reply 1",
+  "at": "2026-12-23T17:54:02.433Z",
+  "usd": 0.15436228
+ },
+ {
+  "what": "run haiku hand refund-reply 1",
+  "at": "2026-12-23T17:56:45.679Z",
+  "usd": 0.17331598
+ },
+ {
+  "what": "run haiku none refund-reply 1",
+  "at": "2026-12-23T17:59:37.199Z",
+  "usd": 0.17480130999999996
+ }
+]

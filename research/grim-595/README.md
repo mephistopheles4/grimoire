@@ -25,3 +25,6 @@ four authorings, two models) does not fit under it.
 
 Before trusting a result, read the replies and verdicts of a few suites in each
 arm, in the `report.html` beside each `aggregate-result.json`.
+
+`pilot/` holds the pilot of 2026-12-23: the two skill files and all 36 replies
+with the judge's votes. One pair can't say which version is better.
