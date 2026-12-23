@@ -14,11 +14,19 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { adapterInstall, SHIPPED } from '../brigade/service/adapters.ts';
+import { npmCi } from '../brigade/service/npm.ts';
 
 const ADAPTER = '@agentclientprotocol/codex-acp';
 const from = join(SHIPPED, 'codex');
 const version = JSON.parse(readFileSync(join(from, 'adapter-package.json'), 'utf8')).dependencies[ADAPTER];
 const made = mkdtempSync(join(tmpdir(), 'grimoire-adapter-'));
+
+/** The service's log keeps npm's own words out; here they are the reason, so they are printed. */
+async function ci(...args) {
+  const ran = await npmCi(...args);
+  if (ran.end !== 'done') console.error('problem' in ran ? ran.problem.message : `npm: ${ran.end}`);
+  return ran;
+}
 
 function problem() {
   const program = join(to, 'node_modules', '@openai', `codex-${process.platform}-${process.arch}`);
@@ -28,7 +36,7 @@ function problem() {
 }
 
 const to = join(made, 'codex');
-const install = adapterInstall({ from, to, entry: join('node_modules', ...ADAPTER.split('/'), 'dist', 'index.js'), signal: new AbortController().signal, noted: line => console.error(JSON.stringify(line)) });
+const install = adapterInstall({ from, to, entry: join('node_modules', ...ADAPTER.split('/'), 'dist', 'index.js'), signal: new AbortController().signal, ci, noted: line => console.error(JSON.stringify(line)) });
 try {
   const failed = (await install.ensure()) === 'installed' ? problem() : 'the install failed';
   if (failed) {
