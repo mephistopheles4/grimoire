@@ -333,4 +333,5 @@ the old contract into the draft. After the person's go to build:
    decision, a row. Drop the rest. Put the new major version's row last.
    Delete the old root contract file in the same commit as the new one.
 4. Show the change list for these moves, with row counts before and after.
-   Wait for the person's go. Write nothing before it.
+   Wait for the person's go. Write nothing before it. This list covers moved
+   and deleted files only; the terms were agreed on the page.

@@ -45,11 +45,11 @@ button.text:hover,.ref:hover{color:var(--vl-ink);text-decoration-color:var(--vl-
 .top{display:flex;gap:var(--vl-s1);align-items:flex-start;flex-wrap:wrap;margin-bottom:var(--vl-s4);padding:var(--vl-s3) var(--vl-s4)}
 .top>div:first-child{flex:1;min-width:0;padding-right:var(--vl-s2)}
 .top .vl-tool-blurb{overflow-wrap:anywhere}
-/* Reset, while it offers Undo: caution, because taking a reset back is a
-   recovery. The icon swaps in place, so the button never resizes under the
+/* Reset, while it offers Undo: filled with ink, as Vellum fills its own reset
+   button then. The icon swaps in place, so the button never resizes under the
    pointer, and takes no press itself, or a swap between press and release would
    lose the click. */
-.reset.armed{background:var(--vl-caution);border-color:var(--vl-caution);color:var(--vl-paper)}
+.reset.armed{background:var(--vl-ink);border-color:var(--vl-ink);color:var(--vl-paper)}
 .reset svg{pointer-events:none}
 .notices{flex-basis:100%;max-width:var(--vl-measure);padding-top:var(--vl-s2)}
 .notices p{margin:0 0 var(--vl-s1);font-size:var(--vl-t-annot);line-height:1.5;color:var(--vl-ink-70)}

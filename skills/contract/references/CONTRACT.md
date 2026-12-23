@@ -150,6 +150,12 @@ not show this skill finds them in a contract it helped write.
   is major when it alters what the skill, agent or CLAUDE.md is for, or most
   of its terms. The offer says that the page starts from a fresh draft and
   carries nothing over from the old contract. A yes makes the change a rewrite.
+- *Proposed* (0.22.0). When a contract with gaps needs a change, it names the
+  gaps first, and asks for them in chat, one at a time. When most parts are
+  empty, that is a major change, so it offers the page.
+- *Proposed* (0.22.0). When a changed file sits where the person's tool loads it,
+  the write goes live at once, before any pull request is approved. It says so,
+  and asks for a yes before the write, as stop 3 holds.
 - **Proposed.** It runs the interview script's version check, then drafts.
   It gives no notice before its first write and waits for no
   yes: the scratch folder, the draft, the answers file and the page are its
@@ -157,8 +163,8 @@ not show this skill finds them in a contract it helped write.
   or a start prompt does not start an interview. If the person objects to the
   page or its scratch files, it stops and goes on by chat; at the hand-back it
   asks for Reset and offers the draft delete, as on every path.
-- **Confirmed.** For a new contract or a rewrite, it uses chat only when Node is
-  missing or older than 24.0.0; when the
+- **Confirmed**, its scope *Proposed* (0.22.0). For a new contract or a
+  rewrite, it uses chat in place of the page only when Node is missing or older than 24.0.0; when the
   person cannot open a file from this machine in their own browser (a remote
   session is one such case); when the draft is too large for the page; when the skill
   base directory's path holds a character the script refuses; when the
@@ -198,7 +204,9 @@ not show this skill finds them in a contract it helped write.
   hiring interview, which also makes its scratch folder and deletes its own
   files there; the validator, after building; and an eval run, after the
   person's confirmation. *Proposed* (0.21.0): it hosts the interactive page via
-  Brigade MCP (`skill_page_*` and `scripts/page.mjs`), and runs no other command.
+  Brigade MCP (`skill_page_*` and `scripts/page.mjs`), and runs no
+  other command, but for the project's own way of opening a pull request, after
+  a change (0.22.0).
 
 **Automatic checks** (**Confirmed**): `claude plugin validate --strict` decides
 whether the built file and its folder pass the tool's own schema, and nothing
@@ -300,10 +308,12 @@ decide not to, from these parts alone.
 | `claude plugin eval`, with `--max-cost-usd` and `--no-publish` | To run eval cases it wrote, only after the person's confirmation, each time. One confirmation never covers the next run |
 | The interview script, `scripts/render.mjs`, with `--version`, `--new-folder`, `--check`, `--out`, `--answers` and `--clean`, every path single-quoted, a quote mark in it written as the shell needs it (*Proposed*, 0.20.0) | The script makes the scratch folder, renders the page, checks the pasted block and prints the change list, so the skill does not retell it. **Decided** |
 | The Brigade MCP skill-page tools (`skill_page_open`, `skill_page_read`, `skill_page_act`, `skill_page_wait`, `skill_page_close`), backed by `scripts/page.mjs` and `brigade/service/` | Opens the hiring page in an MCP App pane (`ui://brigade/pages/skill-page.html`) or on `127.0.0.1` in the person's browser, brings the validated answer block back with no paste, and lets the skill change an answer on the page when the person asks. *Proposed* (0.21.0) |
+| The project's own way of opening a pull request, such as `git` and its host's command line | To put a change to a contract, and its built file, in front of the person for the final go. **Decided** that it opens one; the tool, *Proposed* (0.22.0) |
 | `references/binding-claude.md`, `binding-antigravity.md`, `binding-codex.md` | To map an agent's plain capabilities to the tool it is built for. One file per tool, each with the tool version it was last checked against. The split is **Decided**; the files' text is **Confirmed** |
 
 **Not on the list** (**Confirmed**): network access, and any tool that
-installs, publishes or starts a session. *Proposed* (0.18.0): the page link
+installs, publishes or starts a session. *Proposed* (0.22.0): the one exception
+is opening a pull request with a change to a contract. *Proposed* (0.18.0): the page link
 listens on `127.0.0.1` only, and sends nothing off the machine itself. What the
 skill reads on the page, unsent text too, goes to its model's provider, as chat
 does. The skill never writes a hook, a
@@ -356,7 +366,8 @@ interview script, behind the frontmatter line
 Claude Code shows after a typed `/contract`, from the frontmatter line
 `argument-hint`.
 
-**Before the go to build** (**Confirmed**). Either way in, it shows the whole
+**Before the go to build** (**Confirmed**), for a new contract or a rewrite
+(the scope, *Proposed*, 0.22.0). Either way in, it shows the whole
 contract in one message, after any push-back, each answer with its mark. The
 go to build waits for that.
 
@@ -373,7 +384,7 @@ waits for:
 | Delete the draft (`--clean --draft`) | Your confirmation to the offer to delete it |
 
 **Actions beyond reading, and writing its own files** (**Confirmed**:
-**none** beyond the hiring interview's above). It writes only the contract,
+**none** beyond the hiring interview's above and the pull request below). It writes only the contract,
 its change log, the built file, each home file a contract's schedules name
 (*Proposed*, 0.15.0, behind stop 13), and those scratch files. For the rest:
 
@@ -441,7 +452,7 @@ change-log row.
 | An answer for an action, a stop or the tools (except what it needs to run), drafted from a file or by the skill, needs the person's own words, marked **Decided** | A file or the skill's own draft widening what the built file may do without the person's words | potential | |
 | The interview script refuses a control character in a path it is given; a quote mark, straight or curly, is written inside the path's single quotes as the shell needs it (*Proposed*, 0.20.0) | A path that breaks out of its quotes in a shell | potential | fixed |
 | Ask for Reset before any delete of the hiring page, on every path | Saved answers left in the browser after the page that could clear them is gone | potential | fixed |
-| For a new contract, use the page unless a named fallback applies; show the whole contract before the go | Terms confirmed from a chat summary, the contract never seen whole | potential | |
+| For a new contract or a rewrite, use the page unless a named fallback applies; show the whole contract before the go (the scope, *Proposed*, 0.22.0) | Terms confirmed from a chat summary, the contract never seen whole | potential | |
 | | Crying wolf: firing until the person dismisses it | potential | |
 
 *Proposed* (0.15.0 the first two, 0.22.0 the last two, 0.18.0 the others), more rows, not covered by the mark above:

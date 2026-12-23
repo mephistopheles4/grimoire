@@ -167,21 +167,22 @@ When it goes wrong, ask for a change. The skill uses **amend mode**:
 1. It finds the clause that should have held, and asks you about it in chat, in
    plain words. For a major change it offers you the hiring page, on a fresh
    draft, and you choose.
-2. It records the change in the change log, with its reason.
-3. Where your project takes pull requests, it opens one, and your approval is
-   the final go. Anywhere else, it asks for your go in chat before it
-   regenerates anything.
+2. Where your project takes no pull requests, it asks for your go in chat
+   before it writes anything.
+3. It records the change in the change log, with its reason.
 4. It regenerates only the parts of the file the change touches. In a
    `SKILL.md`, each generated part sits between two comment lines that name
    it. An agent file or a CLAUDE.md has none, so only the sections the
    change touches are regenerated. Every other line stays word for word.
+5. Where your project takes pull requests, it opens one, and your approval is
+   the final go.
 
 A small change then gives a small diff, and a reviewer can read it.
 
 ## What it hands back
 
-Either way in, before the go to build, the skill shows you the whole
-contract in one message. Nothing is called ready until you have seen the
+For a new contract, either way in, before the go to build, the skill shows you
+the whole contract in one message. Nothing is called ready until you have seen the
 contract and the built file. It then hands back:
 
 1. **The contract** and its change log, with a mark on every answer.

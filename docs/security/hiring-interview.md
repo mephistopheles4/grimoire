@@ -4,7 +4,7 @@ This page holds detail behind the controls the [threat model](threat-model.md) n
 
 ## The hiring interview, its data and its limits
 
-The contract skill's second way in renders a local page from a
+The contract skill's way in for a new contract renders a local page from a
 draft, links it to the agent that opened it, keeps the person's answers in the
 browser, and reads back the one block the person sends. Without the link the
 person opens the page as a file, and pastes the block.
