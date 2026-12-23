@@ -34,8 +34,8 @@ on its own in any agent, and connects to a live Brigade lead when one is
 running.
 
 It needs read access to the repository, the GitHub CLI (`gh`) when checking pull
-requests, the project's tracker, and the Brigade service's `status` and `send`
-tools when a brigade is running.
+requests, read and write access to the project's tracker, and the Brigade
+service's `status` and `send` tools when a brigade is running.
 
 ## What it does
 
@@ -68,6 +68,12 @@ stacking finished pull requests, premature done claims, ruled-out paths, or
 unpropagated constraints), or persistent blockers the head chef is not
 resolving.
 
+oracle uses tickets as its message board to others. It files, comments on, edits,
+labels, moves and closes them without asking you each time, and tells you in chat
+what it wrote. It closes a ticket only when it has checked that the work is
+finished or that the ticket is a duplicate. Dropping unfinished work needs your
+word, and so does a move or label that queues, pauses or reprioritizes work.
+
 ## The regular check
 
 Ask oracle to keep a regular check and it registers with the Brigade service,
@@ -80,11 +86,13 @@ version or newer; after any other restart, ask again.
 
 ## What it will not do
 
-- oracle is read-only on the repository, git, GitHub, and the project's tracker.
-  It never edits project files, posts tracker comments, merges or closes pull
-  requests, or changes issue state. Its only write is its own local status and
-  alert-memory file outside the repository (or in-session memory when running
-  standalone) to track its alerts until the work they name closes.
+- oracle does none of the work itself. It never edits code or project files, and
+  never comments on, reviews, merges or closes a pull request. It writes only
+  tickets, and its own local status and alert-memory file outside the repository
+  (or in-session memory when running standalone) to track its alerts until the
+  work they name closes.
+- Its ticket comments inform. They give members no orders, and never present a
+  decision as yours unless you said it in oracle's own chat.
 - It never starts, stops, pauses, interrupts, cold-wakes, or directly messages
   brigade members. Only the head chef steers members.
 - Once you or the head chef acknowledge or dismiss an observation, oracle does
@@ -96,7 +104,7 @@ version or newer; after any other restart, ask again.
 ## The contract
 
 `SKILL.md` is built from [references/CONTRACT.md](references/CONTRACT.md)
-(currently `v0.6.0`) using the `contract` skill. To change what oracle does,
+(currently `v0.9.0`) using the `contract` skill. To change what oracle does,
 amend the contract and regenerate `SKILL.md`. Each version and the field notes
 behind it are in
 [references/contract.changelog.md](references/contract.changelog.md).
