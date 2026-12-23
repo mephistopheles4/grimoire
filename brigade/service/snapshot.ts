@@ -111,14 +111,14 @@ const ROW_CUTS: readonly Cut[] = [
   },
 ]
 
-/** Then whole sections, when the snapshot has every section: the flagged decisions go before the rest of theirs. */
+/** Then whole sections, when the snapshot has every section. The flagged decisions go first: they grow with the log, and cut later they would cost each section before them (GRIM-598). */
 const SECTION_CUTS: readonly Cut[] = [
+  cutFlagged,
   cutLeftovers,
   view => {
     if (view.usage.length > 0) note(view.header.omitted, { at: 'usage', kept: 0, total: view.usage.length, why: 'cap' })
     view.usage = []
   },
-  cutFlagged,
   view => {
     if (!view.decisions) return
     const { counts } = view.decisions

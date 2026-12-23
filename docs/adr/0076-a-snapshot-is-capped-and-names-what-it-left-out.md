@@ -17,10 +17,12 @@ Over its cap, the service cuts in a fixed order: history entries oldest first,
 then closed and then merged pull requests, then done cards' member figures, then the
 inputs of what waits past 200 characters, which the page reads whole before it
 offers an Allow (GRIM-441), then done
-to-dos, then the worktrees left behind, the first to end first (GRIM-441), then
-whole sections, `usage`, `decisions` and `pullRequests` in turn. Just before
-`decisions`, its flagged ones go, the oldest first, so that many of them do not
-take the rest of it along (GRIM-444).
+to-dos, then the flagged decisions, the oldest first (GRIM-444), then the
+worktrees left behind, the first to end first (GRIM-441), then
+whole sections, `usage`, `decisions` and `pullRequests` in turn. Of what is
+left by then only the flagged decisions grow with the lead's log, so they go before
+the small parts: at first they went after `usage`, and a long log took the plan
+usage off the panel (GRIM-598).
 Cards, waiting requests and the level are never cut, because they answer
 whether anything waits for the owner, but for the last step below.
 

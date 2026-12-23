@@ -20,6 +20,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [A member's chat (GRIM-538, the web panel's in GRIM-540)](#a-members-chat-grim-538-the-web-panels-in-grim-540)
 - [A press for the lead (GRIM-566)](#a-press-for-the-lead-grim-566)
 - [Motion and the scroll bar (GRIM-586)](#motion-and-the-scroll-bar-grim-586)
+- [Back and forward in a browser (GRIM-598)](#back-and-forward-in-a-browser-grim-598)
 - [A plugin reload](#a-plugin-reload)
 - [A member's chat (GRIM-538)](#a-members-chat-grim-538)
 - [Pull requests with no session (GRIM-581)](#pull-requests-with-no-session-grim-581)
@@ -271,6 +272,22 @@ Each test link points to its case. Titles leave out older reference labels and u
 **C146.** A request that came with motion is answered by one press once its half second is over, though the page was drawn on the way. That half second starts again when a drawing finds the buttons in another place, so one drawn in mid-motion can make it up to a motion longer, and Allow shows as off until then. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-586 C146: in Chrome one press on Allow…".
 
 **C147.** The words, the focus and the caret in the message box stay as a message comes. A row on its way out takes no focus and no press, and a focus in it goes to its group's heading. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-586 C147: in Chrome the words, the focus and the caret stay…".
+
+**C148.** A press on the top line of the Autonomy part (C132) slides the foot from where it stood to its new height, and the levels under the line fade and are uncovered or covered. The focus stays on the line and the page stays scrolled as it was, also when the next press comes on the way. Where the system asks for less motion, the foot is at its place at once. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-598 C148: in Chrome the Autonomy part slides open and shut…" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-598 C148: in Chrome the Autonomy part moves nothing…".
+
+## Back and forward in a browser (GRIM-598)
+
+**C149.** On the page in a browser, back and forward go through the chats, the tabs and the leads that the owner chose, in their order. A chat closed by its own button does not come back at the next press on back: with another chat open before it, that one does. Presses faster than the service answers go to the same places. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-598 C149: in a browser back closes the chat…" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-598 C149: a chat closed by its own button…" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-598 C149: back and forward faster than the service answers…".
+
+**C150.** Back and forward undo and repeat no act: nothing that was sent, allowed, dismissed, marked or set changes, also when they change the lead. A fold, an opened card and a search are no places, so back does not stop at them. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-598 C150: back undoes no act…".
+
+**C151.** Back and forward skip a lead that is no longer listed, and a chat whose member is no longer listed. Skipping never leaves the page. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-598 C151: a place that is gone is skipped…".
+
+**C152.** A message or a goal that was typed and not sent is there again when the owner comes back to its lead, and shows for no other lead. Once it was sent it is not kept, and while it is being sent it cannot be sent again. Leaving the page drops it. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-598 C152: what was typed and not sent…".
+
+**C153.** From the first place, back leaves the page. A page that is come back to, or loaded again, is connected and at its place. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-598 C153: a page loaded again is connected…".
+
+**C154.** The panel inside the Antigravity and the Codex app writes nothing to a history. The page in Claude Desktop's Browser pane does as in the default browser. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-598 C154: a panel inside an app has no history…".
 
 ## A plugin reload
 

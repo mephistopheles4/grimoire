@@ -240,6 +240,19 @@ test('C65: more flagged decisions than the cap holds lose their oldest, and leav
   }
 });
 
+test('GRIM-598 C65: with more flagged decisions than the cap holds, the plan usage and the worktrees left behind stay whole', () => {
+  const entries = Array.from({ length: 284 }, (_, n) => decision(n + 1, { why: words(500, n), question: words(400, n), flag: 'Unsure.' }));
+  const left = Array.from({ length: 3 }, (_, n) => record(100 + n, { state: 'stopped' }));
+  for (const audience of ['page', 'lead']) {
+    const view = sealed({ entries, left, plans: fullLead().plans }, audience);
+    assert.ok(bytes(view) <= VIEW_CAPS[audience], `${audience}: ${bytes(view)} bytes`);
+    assert.deepEqual([view.usage.length, view.leftovers.length, cutOf(view, 'usage'), cutOf(view, 'leftovers')], [4, 3, undefined, undefined], audience);
+    const { kept, total } = cutOf(view, 'decisions.flagged');
+    assert.deepEqual([kept, total, view.decisions.flagged.at(-1).id], [view.decisions.flagged.length, 284, '284'], audience);
+    assert.ok(kept > 0 && kept < 284, audience);
+  }
+});
+
 test('C66: one section alone has the header, the level and itself, under the cap, and names its own cuts alone', () => {
   for (const section of SECTIONS) {
     const { header, autonomy, ...rest } = partOf(fullLead(), section, { historyPages: 10 });
