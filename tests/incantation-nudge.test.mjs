@@ -40,6 +40,13 @@ test('with a fresh status file a nudge writes its fixed line to a say file and s
   assert.equal(LINES.nudge, 'I need your OK on screen.');
 });
 
+test('GRIM-602: drop deletes the say files it is given, and nothing that is not 8 hex digits', t => {
+  const h = home(t);
+  for (const hex of ['0123abcd', 'deadbeef', '89abcdef']) writeFileSync(sayFile(h, hex), 'A held line.');
+  execFileSync(process.execPath, [SCRIPT, 'drop', '0123abcd', '../say-deadbeef', '89abcdef', 'ffffffff'], { env: { ...process.env, HOME: h, USERPROFILE: h }, stdio: 'ignore', timeout: HANG_MS });
+  assert.deepEqual(['0123abcd', 'deadbeef', '89abcdef'].map(hex => existsSync(sayFile(h, hex))), [false, true, false]);
+});
+
 test('no listener, no nudge: a missing status file and one older than 10 s speak nothing and write nothing', t => {
   const h = home(t);
   const heard = [];

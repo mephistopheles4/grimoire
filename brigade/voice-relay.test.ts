@@ -574,6 +574,28 @@ describe('permission nudge and progress', () => {
     await finish($, w)
   })
 
+  test('GRIM-602: a say whose script path sits in a shell variable, after an idle in the same command, is held like any other', async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    await turnStart($)
+    wait(w, 'Heard: "what about the tests?"\nplays 0\n')
+    await w.clock.settle()
+    const script = /"?([^"\s]*listen\.mjs)/.exec(startCommand($))![1]
+    const forms: [string, string][] = [
+      ['Bash', `S="${script}"; node "$S" idle; node "$S" say 0123abcd; node "$S" working`],
+      ['Bash', `S="${script}"; H=0123abcd; node "$S" say "$H"`],
+      ['PowerShell', `$s = "${script}"; & node $s say 0123abcd`],
+    ]
+    const before = w.calls
+    for (const [tool, command] of forms) expect(((await shell($, command, { tool })) as any).deny).toBe(SAY_HELD, command)
+    expect(w.calls).toBe(before)
+    await w.clock.settle()
+    expect(w.runs.map(argv => argv.slice(2))).toEqual(forms.map(() => ['drop', '0123abcd']), 'each held line\'s file is removed')
+    const other: any = await shell($, `node "${script}" idle`)
+    expect(other.deny).toBeUndefined()
+    await finish($, w)
+  })
+
   test('GRIM-510 claim 8: a say in the same model step as the result a heard turn rode is held; one in a later step plays', async ($, on) => {
     const w = world(on)
     await bind($, w)

@@ -140,11 +140,13 @@ steps for each line:
   still matters of the held line, and leave out what the turn made moot. Write it
   fresh, in a new say file, so it is voiced anew; never replay or reuse the held
   line. A held line is not a play: say in chat that it was not spoken.
-- **One line at a time.** Before every say, run
-  `node <skill base>/scripts/listen.mjs idle` and let it finish. It returns when
-  no line is playing or waiting, so a new line never cuts off the one before it. If it
-  prints `idle-timeout`, speak anyway. Make no say straight after another
-  with no work or heard turn between them.
+- **The latest words first.** Read every turn that has reached you before you write a
+  line, and write the line right before you say it. Newer words can change the answer.
+- **One line at a time.** Run no `idle` before a say. `say` waits by itself until the
+  line before it is over and the person has finished speaking, and answers `say-held`
+  when they said something new. An `idle` first would wait out their turn, and the old
+  line would then play. Make no say straight after another with no work or heard turn
+  between them.
 
 ## Hearing
 
@@ -170,7 +172,7 @@ Answer a request aloud first, then plan, work and report.
 - **A request that changes nothing**: a question, a look at a file, a command that
   only reads. No say-back, no yes. Skip the plan. Run
   `node <skill base>/scripts/listen.mjs working` when you start acting, do the
-  work, then report aloud: the report is a second say, after its own `idle`.
+  work, then report aloud: the report is a second say.
   Never end the turn with the answer in chat only.
 - **An act that waits**: a change that is not easily undone (an edit, a write, a
   command with effects, a push, a merge, a delete, an install, a settings

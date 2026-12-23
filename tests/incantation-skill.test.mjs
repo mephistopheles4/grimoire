@@ -172,11 +172,17 @@ test('GRIM-510 claim 7: tuning.md\'s progress beat is the listener\'s progressMs
 });
 
 test('GRIM-510 claim 9: a held line, and a line cut by a turn, become one new merged line with the turn answered first, voiced anew', () => {
-  const held = section('- **A held line.**', '- **One line at a time.**').replace(/\s+/g, ' ');
+  const held = section('- **A held line.**', '- **The latest words first.**').replace(/\s+/g, ' ');
   assert.match(held, /merge: write one new line that answers the turn first and then keeps what still matters of the held line/);
   assert.match(held, /in a new say file, so it is voiced anew; never replay or reuse the held line/);
   const cut = section('`interrupted heard "<text>"`', '- **Is it for me?**').replace(/\s+/g, ' ');
   assert.match(cut, /answer them in one new line: their turn first, then only what still matters/);
+});
+
+test('GRIM-602: a line is written from the latest words, and no idle goes before a say', () => {
+  const rule = section('- **The latest words first.**', '## Hearing').replace(/\s+/g, ' ');
+  assert.match(rule, /Read every turn that has reached you before you write a line, and write the line right before you say it\./);
+  assert.match(rule, /Run no `idle` before a say\./);
 });
 
 test('GRIM-510 claim 11: speech names work by what it is, and numbers go in chat', () => {

@@ -215,10 +215,25 @@ let heardStep = -1
 export function relayStep(e: { agentId?: string }): void {
   if (e.agentId === undefined) modelSteps++
 }
-const SAY_CALL = /listen\.mjs["']?\s+say\s+[0-9a-f]{8}\b/
+// A shell command that names the script and says a file, however it is written: the script's path or the hex may sit
+// in a shell variable, and other calls may share the command (GRIM-602).
+const isSay = (e: Call): boolean => {
+  if ((e.tool !== 'Bash' && e.tool !== 'PowerShell') || typeof e.command !== 'string') return false
+  const command = flat(e.command)
+  return command.includes('listen.mjs') && /\ssay\s+(?:[0-9a-f]{8}\b|\$)/.test(command)
+}
 // A say to hold: the session's own say, while a heard turn waits to ride a result, or rode one in this same step.
-const sayToHold = ($: EngineInterface, e: Call): boolean =>
-  bound && busy && isOwnCall(e, $.plugin.root) && typeof e.command === 'string' && SAY_CALL.test(flat(e.command)) && (pending.some(p => p.heard.length > 0) || heardStep === modelSteps)
+const sayToHold = (e: Call): boolean => bound && busy && isSay(e) && (pending.some(p => p.heard.length > 0) || heardStep === modelSteps)
+
+// The held line's file goes, since the line is never played: `listen.mjs say` would have deleted it.
+function dropSayFile($: EngineInterface, e: Call): void {
+  const root = $.plugin.root
+  const names = [...new Set(String(e.command).match(/\b[0-9a-f]{8}\b/g) ?? [])]
+  if (typeof root !== 'string' || names.length === 0) return
+  void nameFindable($)
+    .then(ok => (ok ? $.process.run(['node', nudgeScript(root), 'drop', ...names], { timeoutMs: 120_000 }) : undefined))
+    .catch(() => undefined)
+}
 
 // Incantation's own calls: a shell command that holds this plugin's scripts folder, and the write of a
 // say file. They are how the session speaks, not what it works on.
@@ -601,7 +616,10 @@ export function registerRelay(on: On): void {
     // A subagent's tool result never carries heard text, and a subagent never binds.
     if (e.agentId !== undefined) return next(e as never)
     // A line written before a heard turn was read never plays ahead of it; the turn rides the next result.
-    if (sayToHold($, e)) return { deny: SAY_HELD } as never
+    if (sayToHold(e)) {
+      dropSayFile($, e)
+      return { deny: SAY_HELD } as never
+    }
     const bind = await willBind($, e)
     const mine = takeStep($, e)
     let r: Record<string, unknown> | undefined
