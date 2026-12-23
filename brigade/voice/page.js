@@ -473,7 +473,7 @@
   }
   /** What a screen reader reads for the group (S2.7): on a phone its own person is "you", and the PC's mic is not. */
   function heardSentence(speakers) {
-    const isPhone = !!host.door;
+    const isPhone = !!host.hasDoor;
     const said = speakers.map(one => {
       if (one.me) return 'you';
       if (one.from === 'mic') return one.who ? `${one.who}, on the PC mic` : isPhone ? 'the PC mic' : 'you, on the PC mic';
@@ -522,7 +522,7 @@
         // A phone's popover of its own mic and sharing, where the PC's page has its QR button (incantation C37).
         host.button?.(h, () => render()),
         // On a phone, Stop leaves the room, and voice goes on for everyone else (incantation C37).
-        host.door ? signButton('door', 'Leave the room', stop, { off: host.door().off }) : signButton('stop', 'Stop voice', stop, {})),
+        host.hasDoor ? signButton('door', 'Leave the room', stop, {}) : signButton('stop', 'Stop voice', stop, {})),
       versionsLine(),
       pageMicLine(),
       noteAt('popout'),

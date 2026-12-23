@@ -168,8 +168,12 @@ const HEADERS_MS = 10 * 1000
 const CALL_MS = 30 * 1000
 const TICKET_MS = 30 * 1000
 const MAX_CONNECTIONS = 8
-const MAX_PER_ADDRESS = 2
-/** Open sockets from one address: a phone keeps one while it calls, so a socket leaves the 2 above, and counts here (S7.4). */
+/**
+ * Connections from one address that are no open socket. A phone's page makes two calls at once (brigade/voice/phone.js), and its
+ * sound socket is a third until it upgrades: on a slow line all three are under way together, and with 2 the phone lost its line.
+ */
+const MAX_PER_ADDRESS = 3
+/** Open sockets from one address: a phone keeps one while it calls, so a socket leaves the 3 above, and counts here (S7.4). */
 const MAX_SOCKETS_PER_ADDRESS = 2
 /** Bytes a phone may leave unread before the next frame cuts it off: one line of the longest (32 MiB). */
 const MAX_UNREAD = 32 * 1024 * 1024
@@ -734,7 +738,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       if (left > 0) perAddress.set(from, left)
       else perAddress.delete(from)
     }
-    /** Connections, by address and port, that became a phone's one socket: they count toward the 8 and the address's sockets, not its 2. */
+    /** Connections, by address and port, that became a phone's one socket: they count toward the 8 and the address's sockets, not its 3. */
     const asSocket = new Set<string>()
     const socketsAt = new Map<string, number>()
     const begun = sleeps
@@ -906,12 +910,12 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     }
   }
 
-  /** **Use this phone** (S6.7, S8.3): this phone's mic is heard beside the others, and takes nothing from any device; at most 6 phones'. A guest may give a name first (S6.1). */
+  /** **Use this phone** (S6.7, S8.3): this phone's mic is heard beside the others, and takes nothing from any device; at most 6 phones'. The person may give a name first, by Join's own rules (S6.1). */
   async function take(phone: Phone, person: unknown): Promise<object> {
     if (![...(sockets.get(phone.id) ?? [])].some(socket => micSockets.has(socket))) return { refused: PHONE_SAYS.noSocket }
     let named = phone
-    // Only a guest names itself here (S6.1, Who's speaking?); a named phone keeps the name it joined with.
-    if (phone.isGuest && person !== undefined && person !== '') {
+    // A guest at Who's speaking?, or any phone back from the door. The name alone changes: its id, key and mark stay.
+    if (person !== undefined && person !== '') {
       const name = nameOf(person)
       // The owner's display name is refused in its own words, as at Join (S6.8.4); a phone marked This is me is left out.
       if (name !== null && name !== '' && !phone.mine && store.isOwners(name)) return { refused: PHONE_SAYS.ownerName }
