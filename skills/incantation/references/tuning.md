@@ -41,13 +41,15 @@ over the gate.
 ## The progress beat
 
 - **Progress beat:** 12 seconds. While the session works, with no line spoken
-  and no turn heard for this long, one short progress line is due, then again at
-  each beat while that holds. The listener holds the number and signals each
-  beat; this file is where the person reads it.
-- **What it says:** what the session is doing now or just did, never only that it
-  still works. When the session can't speak, the mod speaks the description of
-  the current or last command or helper (`Agent`) call, so write each description
-  in everyday words, with no name of a person, id, path, number or secret.
+  and no turn heard for this long, a progress check is due, then again at each
+  beat while that holds. The time counts from the end of the last line. The
+  listener holds the number; this file is where the person reads it.
+- **Who speaks:** the mod, at each check, so you say no progress line yourself. The
+  same step is said again after a minute, then every two minutes.
+- **What it says:** the description of the current or last command or helper
+  (`Agent`) call ("I'm reading the issue."), or plain words for the tool. So write
+  each description in everyday words, starting with a verb, with no name of a
+  person, id, path, number or secret.
 
 ## The dial
 
@@ -101,7 +103,6 @@ Each comes with a delivery. `interrupted` is in `SKILL.md`.
 - `say-failed`: the player failed after a line had started; say so in chat only.
 - `dip-none`: say once, with your next line, that other sound can't be turned down on this machine.
 - `dropped <n>`: turns were lost; note it in chat.
-- `progress-due`: you have worked a while with nothing said; see Requests, "Working".
 - `spoken <codes> answer <code>`: the turns were spoken in a language the voice does not speak (for example `spoken fr answer en`). Write your spoken reply in the answer language, since the voice reads it as written.
 - `room: group` or `room: group proactive`: 2+ people are in the room (non-host phone joined); see "Group rooms" above.
 - `timing:` is for the practice record, not for speech. `plays <n>` counts the lines the listener said (played, or silent while your voice is muted) since the last delivery.

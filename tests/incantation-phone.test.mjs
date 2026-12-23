@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path';
 import { connect } from 'node:net';
 import { once } from 'node:events';
-import { ask, readChannel, say, startOf, waitLines } from '../skills/incantation/scripts/listen.mjs';
+import { ask, readChannel, say, sendProgress, startOf, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { Joiner, KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { PAGE_START_MS, lineMs, messageOf, micPath, numberOf, openPhonePipe, phonePath, readMessages, voicesPath } from '../skills/incantation/scripts/phone.mjs';
 import { HANG_MS, byNow, cli, heldRig, joinPipe, quiet, rig, shortTmp, texts, wait, until, written } from './incantation-listen-fixture.mjs';
@@ -105,6 +105,40 @@ test('claim 15: with a phone\'s mic open the PC\'s stays open; the phone\'s word
   assert.equal(r.player.plays.length, 1, 'and plays on the PC');
   assert.ok(s.wavs.some(w => w.wav.toString().startsWith('RIFF-spin-')), 'and goes down to the phone');
   assert.equal(await ask(readChannel(r.home), 'ping', HANG_MS), 'alive\n');
+});
+
+test('GRIM-317 claim 8: with only the owner\'s phone the full progress line is said, with a guest\'s the plain one, and a guest who joins while the full one is made never hears it', async t => {
+  const made = [];
+  const { r, s } = await phoneRig(t, { engineOptions: { synth: text => new Promise(done => made.push({ text, done: () => done(Buffer.from('RIFF-made-up-audio')) })) } });
+  const line = { text: "I'm reading the issue.", plain: "I'm still working on it." };
+  const start = async () => {
+    assert.equal(await cli(r.home, 'working'), 'working\n');
+    r.push(1000, 401);
+    assert.equal(await cli(r.home, 'ping'), 'alive\n');
+    const before = made.length;
+    const answer = sendProgress(readChannel(r.home), line, HANG_MS);
+    await until(() => made.length > before, 'the audio is asked for');
+    return { answer, ...made.at(-1) };
+  };
+  s.open(1, '[voice from the owner on "Pixel"]');
+  await s.heard();
+  const alone = await start();
+  assert.equal(alone.text, line.text);
+  alone.done();
+  assert.equal(await alone.answer, 'speaking');
+  r.player.plays[0].end();
+  await quiet(r);
+  const joined = await start();
+  assert.equal(joined.text, line.text);
+  s.open(2, TAG);
+  await s.heard();
+  joined.done();
+  assert.equal(await joined.answer, 'progress-dropped');
+  assert.equal(r.player.plays.length, 1);
+  const together = await start();
+  assert.equal(together.text, line.plain);
+  together.done();
+  assert.equal(await together.answer, 'speaking');
 });
 
 test('claim 15: a line\'s handle ends on the PC\'s player alone, and its stop reaches the phone', async t => {

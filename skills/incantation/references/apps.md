@@ -52,7 +52,7 @@ browser page.
 | An easily undone act: say, `idle`, `working`, act | `say` with `goOn: true`. Act only on the answer `go on`. No `working` is needed before it. On `muted`, `not heard` or a `say-` answer the act waits: say so in chat, and give the say-back that asks |
 | `listen.mjs working` | `voice_control` with `working`, `after` and `step` |
 | A turn heard while you work, on a tool's answer | It is always a message of its own. Text in a tool's answer is never one |
-| `progress-due`, and the description of each command | The server says the progress lines itself, from your last `step`. Write each `step` in a few everyday words, with no name of a person, id, path, number or secret |
+| The progress lines, and the description of each command | The server says them, from your last `step`. Write each `step` in a few everyday words, starting with a verb, with no name of a person, id, path, number or secret |
 | Mute and unmute, and other sound going down | `voice_control` with `mute`, `mute-voice`, `unmute-voice`, `dip-off` or `dip-on`, only while voice is on. You can't unmute the mic: the person presses **Unmute** on the page, or says "unmute" alone |
 | The nudge at a permission prompt | There is none. Voice still never answers one |
 | `/incantation install` | Call `open_voice` with `setup` set to true, and run no script. The page walks the setup, and the person's press of **Install** there is the yes to the download. Pass on the tool's answer in one line as it says, make no further call and end your turn. In a terminal, the README's "Install in a terminal" still sets it up with no page |

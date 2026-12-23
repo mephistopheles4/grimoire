@@ -65,7 +65,7 @@ const STATES = {
   listening: on('listening'),
   hearing: on('hearing'),
   thinking: on('thinking'),
-  working: on('working', { said: [...SAID, 'Still working. Current step: the test for October.'] }),
+  working: on('working', { said: SAID }),
   speaking: on('speaking', { said: [...SAID, 'The test is green. The page shows the right hour now.'] }),
   muted: on('muted'),
   voice: on('listening', { voice: 'muted' }),

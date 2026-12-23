@@ -69,7 +69,7 @@ function fileBase(call: ToolCallInfo): string | undefined {
 
 /**
  * Strict plain-words filter for tool descriptions / summaries, matching the
- * safety posture of `stepWords` in `brigade/voice-relay.ts`: 3–48 characters of
+ * safety posture of `stepWords` in `brigade/progress.ts`: 3–48 characters of
  * plain words with no paths, digits, flags, URLs, quotes, or camelCase/token names.
  */
 function plainWords(value: unknown): string | undefined {

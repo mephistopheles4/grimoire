@@ -775,20 +775,42 @@ const due = async listener => {
   await listener.deliver('progress-due');
 };
 
-test('claim 15: with no call from the model three progress lines come and no fourth', async () => {
+test('GRIM-317 claim 10: with no call from the model three progress lines come, at 12 seconds, a minute later and two minutes after that, and no fourth', async () => {
   const { model, listener, last } = await voiceOn();
-  await model.working(last().id, { step: 'running the tests' });
-  for (let i = 0; i < 5; i++) await due(listener);
-  assert.deepEqual(listener.lines(), [
-    'Still working. Current step: running the tests.',
-    'Still working. Current step: running the tests. There may be a question on your screen.',
-    "I haven't heard from the chat for a while. Please look at the screen.",
+  await model.working(last().id, { step: 'Read the issue' });
+  const at = [];
+  for (let i = 1; i <= 50; i++) {
+    const before = listener.progress().length;
+    await pass(12_000);
+    await listener.deliver('progress-due');
+    if (listener.progress().length > before) at.push(i * 12);
+  }
+  assert.deepEqual(at, [12, 72, 192]);
+  assert.deepEqual(listener.progress(), [
+    ["I'm reading the issue.", "I'm still working on it."],
+    ["It's been about a minute of reading the issue. There may be a question on your screen.", 'Still working on it, about a minute now.'],
+    ["I haven't heard from the chat for a while. Please look at the screen.", "I'm still working on it, about three minutes now."],
   ]);
-  // A line ends that state in the listener, so it is told again after the first two.
-  assert.deepEqual(listener.verbs(), ['working', 'say', 'working', 'say', 'working', 'say']);
+  // A progress line does not end the listener's working state, so nothing tells it again.
+  assert.deepEqual(listener.verbs(), ['working', 'progress', 'progress', 'progress']);
   await model.working(last().id, { step: 'reading C:/secret/plan-9.md' });
   await due(listener);
-  assert.equal(listener.lines().at(-1), 'Still working on it.');
+  assert.match(listener.progress().at(-1)[0], /working on it\.$/);
+  assert.doesNotMatch(JSON.stringify(listener.progress()), /secret|plan/);
+});
+
+test('GRIM-317 claim 11: a dropped line is tried again at the next check, and a listener from before the word says nothing and breaks nothing', async () => {
+  const { model, listener, last } = await voiceOn();
+  await model.working(last().id, { step: 'Read the issue' });
+  listener.answers.progress = 'progress-dropped';
+  await due(listener);
+  await due(listener);
+  assert.deepEqual(listener.progress().map(([text]) => text), Array(2).fill("I'm reading the issue."), 'the same line, as if never said');
+  listener.answers.progress = undefined; // it gives no answer
+  await due(listener);
+  await pass(MINUTE);
+  await model.say('Done.', last().id);
+  assert.deepEqual(listener.lines(), ['Done.']);
 });
 
 test('a progress line comes only while the model works', async () => {
@@ -797,6 +819,7 @@ test('a progress line comes only while the model works', async () => {
   await model.say('Done.', last().id);
   await due(listener);
   assert.deepEqual(listener.lines(), ['Done.']);
+  assert.deepEqual(listener.progress(), []);
 });
 
 test('claim 15: progress lines from before the say-back are not in the plays of a yes, and one after it is', async () => {
@@ -923,6 +946,7 @@ test('voice.ts returns chronological lines while on (capped at 40 and 4,000 char
   await listener.hears('second question');
   await model.working(last().id, { step: 'checking tests' });
   await due(listener);
+  assert.equal(listener.progress().length, 1, 'said, and on no list: a guest reads those');
   listener.answers.say = 'say-refused';
   await model.say('Should not appear.', last().id);
   listener.answers.say = 'say-failed';
@@ -933,7 +957,6 @@ test('voice.ts returns chronological lines while on (capped at 40 and 4,000 char
     { from: 'mic', who: 'You', text: 'first question' },
     { from: 'chat', who: 'Wisp', text: 'First answer.' },
     { from: 'mic', who: 'You', text: 'second question' },
-    { from: 'chat', who: 'Wisp', text: 'Still working. Current step: checking tests.' },
     { from: 'chat', who: 'Wisp', text: 'Could not play this.' },
   ]);
 

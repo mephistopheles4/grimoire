@@ -6,7 +6,8 @@
 //   node listen.mjs wait    prints what was heard, once a turn is waiting
 //   node listen.mjs stop    stops the running listener, through its own channel
 //   node listen.mjs mute    the person's mic mute (T11); unmute undoes it
-//   node listen.mjs working the session is acting now: the status word shows working until the next line is spoken or turn heard
+//   node listen.mjs working the session is acting now: the status word shows working until the session's next line is spoken or a turn is heard
+//   node listen.mjs work-on the same, said by the mod for the session: answers working, or held with words waiting, or waiting after a question
 //   node listen.mjs mute-voice | unmute-voice   incantation's own voice, apart from the mic: while muted a say counts as played and makes no audio
 //   node listen.mjs dip-off | dip-on    does other sound go down while a line plays? Kept in the settings; needs no running listener
 //   node listen.mjs page-mic-off | page-mic-on    may the PC's Incantation page hold the mic (incantation C28)? Kept in the settings; read at the next start
@@ -20,8 +21,8 @@
 // memory, on 127.0.0.1. The mic is never muted by the session: only the person
 // mutes it, by voice or through the channel (T11). It writes no audio and no
 // heard text to any file or log. Its status file holds one fixed word. The lines
-// it speaks itself are kept in run/spoken for the band, the newest 20, until the
-// listener ends. Every line it prints is fixed text, or
+// it speaks itself, but for progress lines, are kept in run/spoken for the band,
+// the newest 20, until the listener ends. Every line it prints is fixed text, or
 // the heard text a waiter asked for.
 
 import { execFile, spawn } from 'node:child_process';
@@ -145,6 +146,11 @@ export const waitLines = out =>
 // answers. The text goes to the listener in memory, over 127.0.0.1, and nowhere else.
 export const SAY_REPLIES = ['speaking', 'say-failed', 'say-held', 'say-refused', 'say-busy', 'say-no-player'];
 
+/** The longest progress line, in characters, and the most bytes of the two versions of one as they are sent. */
+export const PROGRESS_CHARS = 200;
+export const PROGRESS_BYTES = 1000;
+const isQuestion = text => /\?["')\]\u201d\u2019]*\s*$/.test(text);
+
 // The instant acknowledgement (W3, W6, S5.2; incantation C56): Wisp-native cues.
 export const SPINNERS = [...WISP_CUES, ...RETIRED_CUES];
 const cueKey = text => String(text).normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
@@ -185,20 +191,31 @@ async function sendSay(channel, text, timeoutMs = 0, writtenAt = null) {
   return (await sendOnce(channel, text, timeoutMs, null)).out;
 }
 
+// One progress line (GRIM-317), as `{ text, plain }`: `progress <token> <byte count>` and then that many bytes of JSON.
+// Resolves `speaking` or `progress-dropped`; a listener too old to know `progress` closes the connection, and nothing is said.
+export async function sendProgress(channel, given, timeoutMs = 60_000) {
+  const { out } = await sendBody(channel, 'progress', JSON.stringify(given), timeoutMs);
+  return out === 'speaking\n' ? 'speaking' : 'progress-dropped';
+}
+
 function sendOnce(channel, text, timeoutMs, writtenAt) {
+  const body = String(text);
+  if (channel && Buffer.byteLength(body) > 99_999) return Promise.resolve({ out: 'say-refused\n', timedOut: false });
+  return sendBody(channel, 'say', body, timeoutMs, writtenAt === null ? '' : ` ${Math.max(0, Math.floor(writtenAt))}`);
+}
+
+function sendBody(channel, word, text, timeoutMs, more = '') {
   return new Promise(done => {
     let timedOut = false;
     const resolve = out => done({ out, timedOut });
     if (!channel) return resolve(null);
-    const body = Buffer.from(String(text), 'utf8');
-    if (body.length > 99_999) return resolve('say-refused\n');
-    const written = writtenAt === null ? '' : ` ${Math.max(0, Math.floor(writtenAt))}`;
+    const body = Buffer.from(text, 'utf8');
     const socket = connect({ host: '127.0.0.1', port: channel.port });
     let out = '';
     let timer = null;
     if (timeoutMs) timer = setTimeout(() => ((timedOut = true), socket.destroy()), timeoutMs);
     socket.setEncoding('utf8');
-    socket.on('connect', () => socket.write(Buffer.concat([Buffer.from(`say ${channel.token} ${body.length}${written}\n`, 'latin1'), body])));
+    socket.on('connect', () => socket.write(Buffer.concat([Buffer.from(`${word} ${channel.token} ${body.length}${more}\n`, 'latin1'), body])));
     socket.on('data', d => {
       if (out.length < 1000) out += d;
     });
@@ -366,7 +383,11 @@ export async function startListener(options = {}) {
     let userMuted = false; // the person's mute, by voice or through the channel, and nobody else's (T11)
     let thinkingUntil = 0;
     let workingUntil = null; // the session said it is acting now (clock time it lapses); a spoken line or a heard turn ends it
-    let progressFrom = 0; // the clock time the progress beat counts from
+    let progressFrom = 0; // the clock time the progress beat counts from, unless a line ended later
+    let lineEndedAt = -Infinity; // the clock time the last line stopped sounding, whoever's it was
+    let says = 0; // the session's lines taken, played or not yet
+    let isAsking = false; // the session's last line was a question, and nobody has spoken since
+    let isMakingProgress = false; // the audio of a progress line is being made, or it waits to start
     let voiceMuted = false; // incantation's own voice, apart from the mic: a say counts as played and makes no audio
     let ending = false; // the holder ends the voice: nothing heard and not delivered counts any more
     let unheard = 0; // turns the gate handed over whose text is not settled yet
@@ -724,8 +745,8 @@ export async function startListener(options = {}) {
         return;
       }
       // A wait ends only on a real heard turn, the first ready line, a stop or an
-      // error (T14), and on two notices the session must act on: a progress line
-      // that is due, and a turn lost out of a cut one (nothing the person said
+      // error (T14), and on two notices: a progress line that is due, which the
+      // mod or the voice server says, and a turn lost out of a cut one (nothing the person said
       // goes missing unsaid). Every other notice, a quiet stretch and a dropped
       // count included, rides in the next such delivery, so silence costs the
       // session no turn.
@@ -875,14 +896,14 @@ export async function startListener(options = {}) {
       serve();
     };
 
-    // The progress beat (L5): while the session is working, with no line spoken and no
-    // turn heard, `progress-due` is raised once per progressMs. A line spoken or a turn
-    // heard ends the working state, so the beat ends with it. Called on every frame;
+    // The progress beat (L5): while the session is working and no turn is heard, `progress-due` is raised once per
+    // progressMs, counted from the end of the last line, the session's own included (GRIM-317). A line of the session's or
+    // a turn heard ends the working state, so the beat ends with it; a progress line does not. Called on every frame;
     // the fake clock of a test moves with its frames.
     const checkProgress = () => {
-      if (!isWorking() || hearingTurn()) return;
+      if (!isWorking() || hearingTurn() || playing > 0 || inSay > 0) return;
       const now = clock();
-      if (now - progressFrom < knobs.progressMs) return;
+      if (now - Math.max(progressFrom, lineEndedAt) < knobs.progressMs) return;
       progressFrom = now;
       notices.set('progress-due', true);
       serve();
@@ -909,6 +930,13 @@ export async function startListener(options = {}) {
       thinkingUntil = 0;
       workingUntil = now + knobs.workingMs;
       writeStatus();
+    };
+    // The same, said by the mod for the session: never over words that wait, nor while a question waits for its answer.
+    const workOn = () => {
+      if (hasWords()) return 'held\n';
+      if (isAsking) return 'waiting\n';
+      setWorking();
+      return 'working\n';
     };
 
     // The four mute words, from the channel or the holder, and what each answers.
@@ -1279,6 +1307,7 @@ export async function startListener(options = {}) {
       if (current && !backchannel) stopLine();
       if (!backchannel) speechEpoch++;
       turnEpoch++;
+      isAsking = false;
       armIdle();
       thinkingUntil = Date.now() + knobs.thinkingMs;
       workingUntil = null;
@@ -1327,6 +1356,7 @@ export async function startListener(options = {}) {
       const cut = current;
       current = null;
       playing = 0;
+      lineEndedAt = clock();
       allGates.playback(0, clock());
       noteCut(cut);
       lowered = null;
@@ -1415,8 +1445,9 @@ export async function startListener(options = {}) {
     };
 
     // The line itself, until it ended, failed or was cut. `started` is called when it
-    // begins, and the function it returns is called with how the line went.
-    const playLine = async (text, wav, lift, reply, started, dipped = false) => {
+    // begins, and the function it returns is called with how the line went. A progress line (GRIM-317) leaves the session
+    // working, goes on no list of lines said, and raises no notice when it fails.
+    const playLine = async (text, wav, lift, reply, started, dipped = false, isProgress = false) => {
       // The browser that plays the line while the page holds the mic is one of the programs the dip
       // lowers, so the line is lifted by the dip's dB, as on macOS (incantation C28). Read at the
       // moment the line goes out, with the holder it goes to.
@@ -1431,12 +1462,16 @@ export async function startListener(options = {}) {
       playingLine = { handle, text, played: () => handle.played?.() ?? byClock() };
       noteSpoken(text);
       cue = null; // the line is the answer the cue would have filled in for
-      const line = showLine(text);
+      const line = isProgress ? null : showLine(text);
       playing = 1;
       lineLevels = levelsOf(wav, knobs.frameMs);
       plays++;
       thinkingUntil = 0;
-      workingUntil = null;
+      if (!isProgress) {
+        workingUntil = null;
+        isAsking = isQuestion(text);
+      }
+      notices.delete('progress-due'); // one that nobody took yet is about the time before this line
       lastPlayEvent = Date.now();
       allGates.playback(1, clock());
       writeStatus();
@@ -1449,12 +1484,56 @@ export async function startListener(options = {}) {
       if (current !== handle) return over('cut'); // cut off, or the listener stopped: already settled
       current = null;
       playing = 0;
+      lineEndedAt = clock();
       lastPlayEvent = Date.now();
       allGates.playback(0, clock());
-      if (outcome === 'failed') notices.set('say-failed', true);
+      if (outcome === 'failed' && !isProgress) notices.set('say-failed', true);
       if (outcome === 'ended') heardSince.push(text);
       writeStatus();
       over(outcome === 'ended' ? 'played' : outcome === 'failed' ? 'say-failed' : 'cut');
+    };
+
+    // A progress line (GRIM-317), the one line that never waits: it is said only in quiet work, at least progressMs after
+    // the last line, and is dropped otherwise. Its audio is made outside the queue, so a say that comes meanwhile goes
+    // first and this one is dropped; it takes a place in the queue only to play. `mine` is that place.
+    const isQuietWork = (mine = 0) =>
+      isWorking() && !finished && !ending && !voiceMuted && player.available && !hasWords() && !current && playing === 0 && inSay === mine && !spinner && !cue && !previewing && clock() - lineEndedAt >= knobs.progressMs;
+    const takeProgress = async (socket, given) => {
+      const answer = line => {
+        if (!socket.destroyed) socket.end(`${line}\n`);
+      };
+      const dropped = () => answer('progress-dropped');
+      const [text, plain] = [given?.text, given?.plain].map(raw => (typeof raw === 'string' ? cleanText(raw, PROGRESS_CHARS + 1) : ''));
+      if (![text, plain].every(line => line && [...line].length <= PROGRESS_CHARS)) return dropped();
+      if (isMakingProgress || !isQuietWork()) return dropped();
+      isMakingProgress = true;
+      const saysBefore = says;
+      const turnAt = turnEpoch;
+      const isPlain = isGroupRoom();
+      // A guest who came in the meantime never hears the full line.
+      const isStale = mine => !isQuietWork(mine) || says !== saysBefore || turnEpoch !== turnAt || (!isPlain && isGroupRoom());
+      const line = isPlain ? plain : text;
+      try {
+        const wav = await Promise.resolve(engine.synthesize(line)).catch(() => null);
+        if (!wav || isStale(0)) return dropped();
+        inSay++;
+        speechTail = speechTail
+          .then(async () => {
+            const isDipped = dipOn();
+            const lift = isDipped ? await dip.down() : 0;
+            try {
+              if (isStale(1)) return dropped();
+              await playLine(line, wav, lift, dropped, () => (answer('speaking'), () => {}), isDipped, true);
+            } finally {
+              if (isDipped) dip.up();
+            }
+          })
+          .catch(dropped)
+          .finally(() => inSay--);
+        await speechTail;
+      } finally {
+        isMakingProgress = false;
+      }
     };
 
     // `untilOver`: the asker is answered when the line is over, and not when it starts.
@@ -1478,6 +1557,7 @@ export async function startListener(options = {}) {
         plays++;
         thinkingUntil = 0;
         workingUntil = null;
+        isAsking = isQuestion(text);
         allGates.playback(1, clock());
         allGates.playback(0, clock());
         showLine(text);
@@ -1487,6 +1567,7 @@ export async function startListener(options = {}) {
       if (!player.available) return answer('say-no-player');
       if (inSay >= 1 + knobs.sayQueueMax) return answer('say-busy');
       inSay++;
+      says++;
       const epoch = speechEpoch;
       const turnAt = turnEpoch;
       const started = () => {
@@ -1503,9 +1584,8 @@ export async function startListener(options = {}) {
         .finally(() => inSay--);
     };
 
-    // The text of one say: the bytes the header counted, within the handshake time.
-    const takeSay = (socket, have, count, writtenAt) => {
-      if (count > knobs.maxSayChars * 4) return void socket.end(holder ? 'say-failed\n' : 'say-refused\n');
+    // The bytes that a header counted, within the handshake time.
+    const takeBody = (socket, have, count, take) => {
       const parts = [have];
       let size = have.length;
       const timer = setTimeout(() => socket.destroy(), knobs.handshakeMs);
@@ -1517,12 +1597,27 @@ export async function startListener(options = {}) {
       const enough = () => {
         clearTimeout(timer);
         socket.off('data', more);
-        if (holder) return void socket.end('say-failed\n'); // only the holder speaks
-        sayText(socket, Buffer.concat(parts).subarray(0, count).toString('utf8'), false, writtenAt);
+        take(Buffer.concat(parts).subarray(0, count).toString('utf8'));
       };
       socket.once('close', () => clearTimeout(timer));
       if (size >= count) return enough();
       socket.on('data', more);
+    };
+
+    const takeSay = (socket, have, count, writtenAt) => {
+      if (count > knobs.maxSayChars * 4) return void socket.end(holder ? 'say-failed\n' : 'say-refused\n');
+      // With a holder, only the holder speaks.
+      takeBody(socket, have, count, text => (holder ? socket.end('say-failed\n') : sayText(socket, text, false, writtenAt)));
+    };
+    const takeProgressText = (socket, have, count) => {
+      if (holder || count > PROGRESS_BYTES) return void socket.end('progress-dropped\n');
+      takeBody(socket, have, count, body => {
+        let given = null;
+        try {
+          given = JSON.parse(body);
+        } catch {}
+        void takeProgress(socket, given);
+      });
     };
 
     // Replies still playing or waiting, or ended less than the tail ago, hold an
@@ -1581,6 +1676,10 @@ export async function startListener(options = {}) {
         asked.last = 'say-failed\n';
         return void sayText(asked, asked.text, asked.untilOver);
       }
+      if (asked.verb === 'progress') {
+        asked.last = 'progress-dropped\n';
+        return void takeProgress(asked, asked);
+      }
       if (asked.verb === 'working') {
         if (hasWords()) return void asked.end('held\n');
         setWorking();
@@ -1606,7 +1705,7 @@ export async function startListener(options = {}) {
     // A connection says `wait`, `stop`, `ping` and the other one-word commands, or
     // `say` with its byte count and text, with the token, within 2 s, or it is
     // closed. Until then it holds no slot. With a holder nobody hears or speaks here:
-    // `wait`, `say`, `idle` and `working` do nothing, and the rest goes on working.
+    // `wait`, `say`, `progress`, `idle`, `working` and `work-on` do nothing, and the rest goes on working.
     server = createServer(socket => {
       socket.on('error', () => {});
       const idle = setTimeout(() => socket.destroy(), knobs.handshakeMs);
@@ -1625,6 +1724,11 @@ export async function startListener(options = {}) {
           if (!sameToken(head[1], token)) return socket.destroy();
           return void takeSay(socket, Buffer.from(pending.slice(nl + 1), 'latin1'), Number(head[2]), head[3] === undefined ? undefined : Number(head[3]));
         }
+        const progress = /^progress ([0-9a-f]{64}) (\d{1,5})\r?$/.exec(pending.slice(0, nl));
+        if (progress) {
+          if (!sameToken(progress[1], token)) return socket.destroy();
+          return void takeProgressText(socket, Buffer.from(pending.slice(nl + 1), 'latin1'), Number(progress[2]));
+        }
         const firstLine = pending.slice(0, nl);
         if (firstLine.startsWith('{')) {
           if (holder) return socket.destroy();
@@ -1637,7 +1741,7 @@ export async function startListener(options = {}) {
           }
           return void previewCue(msg.preview).then(ans => socket.end(ans));
         }
-        const m = /^(wait|stop|ping|mute|unmute|idle|status|working|mute-voice|unmute-voice|reload) ([0-9a-f]{64})\r?$/.exec(firstLine);
+        const m = /^(wait|stop|ping|mute|unmute|idle|status|working|work-on|mute-voice|unmute-voice|reload) ([0-9a-f]{64})\r?$/.exec(firstLine);
         if (!m || !sameToken(m[2], token)) return socket.destroy();
         if (m[1] === 'ping') return void socket.end('alive\n');
         if (m[1] === 'status') return void socket.end(`${stateWord()}\n`);
@@ -1647,8 +1751,10 @@ export async function startListener(options = {}) {
         }
         if (Object.hasOwn(MUTES, m[1])) return void socket.end(MUTES[m[1]]());
         if (m[1] === 'stop') return void finish('stopped').then(() => socket.end('stopped\n'));
-        if (holder) return void socket.end({ wait: 'listener error waiting\n', idle: 'idle-timeout\n', working: '' }[m[1]]);
+        if (holder) return void socket.end({ wait: 'listener error waiting\n', idle: 'idle-timeout\n', working: '', 'work-on': '' }[m[1]]);
+        if (m[1] === 'work-on') return void socket.end(workOn());
         if (m[1] === 'working') {
+          isAsking = false; // the session itself says that it acts
           setWorking();
           return void socket.end('working\n');
         }
@@ -2226,7 +2332,7 @@ async function main(argv, home = homedir()) {
   // `working` and the voice mute are newer than the first listener build. A listener
   // started before them closes the connection on the command; the client then says a
   // restart is needed, not that nothing is running (S5.1).
-  const NEWER = { working: ['working'], 'mute-voice': ['voice-muted'], 'unmute-voice': ['voice-unmuted'] };
+  const NEWER = { working: ['working'], 'work-on': ['working', 'held', 'waiting'], 'mute-voice': ['voice-muted'], 'unmute-voice': ['voice-unmuted'] };
   if (Object.hasOwn(NEWER, command)) {
     const channel = readChannel(home);
     const out = ((await ask(channel, command, 5000)) ?? '').trim();
@@ -2252,7 +2358,7 @@ async function main(argv, home = homedir()) {
     }
     return say(command), 0;
   }
-  say('usage: listen.mjs start [pipe [phone]] | wait | stop | mute | unmute | mute-voice | unmute-voice | dip-off | dip-on | page-mic-off | page-mic-on | working | idle | status | say <8 hex>');
+  say('usage: listen.mjs start [pipe [phone]] | wait | stop | mute | unmute | mute-voice | unmute-voice | dip-off | dip-on | page-mic-off | page-mic-on | working | work-on | idle | status | say <8 hex>');
   return 2;
 }
 

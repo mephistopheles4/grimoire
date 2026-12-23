@@ -28,6 +28,8 @@ function world(on: On) {
     spawns: [] as string[][],
     runs: [] as string[][],
     stdins: [] as unknown[], // what each run was given to read, beside `runs`
+    spoken: 'speaking\n', // what the listener answers a progress line
+    works: 'working\n', // what it answers `work-on`
     gate: undefined as undefined | Promise<void>, // a tool call beneath the plugin waits for this
     submits: [] as { text: string; asUser?: boolean }[],
     refuse: 0, // refuse this many submits
@@ -65,7 +67,7 @@ function world(on: On) {
   on('process.run', (_$, e: any) => {
     w.runs.push([...e.argv])
     w.stdins.push(e.init?.stdin)
-    return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false } } as any
+    return { value: { exitCode: 0, stdout: e.argv[2] === 'progress' ? w.spoken : e.argv[2] === 'work-on' ? w.works : '', stderr: '', isStdoutTruncated: false } } as any
   })
   on('prompt.submit', (_$, e: any) => {
     w.submits.push({ text: e.text, asUser: e.origin?.asUser })
@@ -127,6 +129,22 @@ async function reload($: any, w: World) {
   await $.session.start({ cwd: HOME, surface: null, isInteractive: false })
   await w.clock.settle()
 }
+// A turn that began with heard words.
+async function heardTurn($: any, w: World, words = 'go on') {
+  wait(w, `Heard: "${words}"\nplays 0\n`)
+  await w.clock.settle()
+  await turnStart($)
+}
+const PLAIN = "I'm still working on it."
+const line = (text: string, plain = PLAIN) => ({ text, plain })
+// One progress check: the lines the mod gave the listener for it.
+async function due(w: World) {
+  w.runs.length = w.stdins.length = 0
+  wait(w, 'progress-due\n')
+  await w.clock.settle()
+  return w.stdins.filter((_, i) => w.runs[i][2] === 'progress').map(given => JSON.parse(String(given)))
+}
+const workOns = (w: World) => w.runs.filter(argv => argv[2] === 'work-on').length
 async function finish($: any, w: World) {
   await $.session.end({ reason: 'other' } as any)
   await turnEnd($)
@@ -395,14 +413,9 @@ describe('GRIM-181: a reload', () => {
     await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: {} } as any)
     await w.clock.settle()
     expect(w.runs.length).toBe(1)
-    await turnStart($)
+    await heardTurn($, w)
     await shell($, 'npm test', { description: 'Run the tests' })
-    wait(w, 'progress-due\n')
-    await w.clock.settle()
-    await w.clock.advance(10_500)
-    await w.clock.settle()
-    expect(w.runs[1].slice(2)).toEqual(['progress', 'last'])
-    expect(w.stdins[1]).toBe('run the tests')
+    expect(await due(w)).toEqual([line('I just finished running the tests.')])
     await turnEnd($)
     await finish($, w)
   })
@@ -431,122 +444,177 @@ describe('permission nudge and progress', () => {
     await finish($, w)
   })
 
-  test('a progress-due held 10 s with no tool call runs nudge.mjs progress once and is dropped', async ($, on) => {
+  const call = ($: any, tool: string, extra: object = {}) => $.tool.call({ tool, ...extra } as any)
+
+  test('GRIM-317 claim 1: with tool calls ending every second a progress-due leads to one spoken line, and nothing in the session\'s context', async ($, on) => {
     const w = world(on)
     await bind($, w)
-    await turnStart($)
-    wait(w, 'progress-due\n')
-    await w.clock.settle()
-    await w.clock.advance(10_500)
-    expect(w.runs.length).toBe(1)
-    expect(w.runs[0][2]).toBe('progress')
-    // It is gone: the next tool call carries nothing.
-    const r: any = await shell($, 'ls')
-    expect(r.context).toBeUndefined()
+    await heardTurn($, w)
+    const contexts: unknown[] = []
+    const edit = async () => contexts.push(((await call($, 'Edit', { file_path: '/x/secret.txt' })) as any).context)
+    for (let i = 0; i < 12; i++) {
+      await edit()
+      await w.clock.advance(1_000)
+    }
+    expect(await due(w)).toEqual([line('I just finished changing a file.', 'I just finished changing a file.')])
+    await edit()
+    expect(contexts.every(given => given === undefined)).toBe(true)
+    expect(w.submits.length).toBe(1)
+    // Nothing new: the next check stays quiet, and still tells the listener that the work goes on.
+    await w.clock.advance(12_000)
+    await edit()
+    expect(await due(w)).toEqual([])
+    expect(workOns(w)).toBe(1)
     await turnEnd($)
     await w.clock.settle()
-    expect(w.submits).toEqual([])
+    expect(w.submits.length).toBe(1)
     await finish($, w)
   })
 
-  // One beat that no tool call carried: what the mod ran for it, after `progress`, and gave it to read.
-  async function beat(w: World) {
-    w.runs.length = w.stdins.length = 0
-    wait(w, 'progress-due\n')
-    await w.clock.settle()
-    await w.clock.advance(10_500)
-    await w.clock.settle()
-    expect(w.runs.length).toBe(1)
-    expect(w.runs[0][2]).toBe('progress')
-    return [...w.runs[0].slice(3), w.stdins[0]]
-  }
-  const call = ($: any, tool: string, extra: object = {}) => $.tool.call({ tool, ...extra } as any)
-
-  test('claims 1 and 2: the step is the running call\'s description, then the last one\'s, given as input and never as an argument', async ($, on) => {
+  test('GRIM-317 claim 3: side-by-side calls, a raised prompt, and a call that was refused, failed or threw', async ($, on) => {
     const w = world(on)
     await bind($, w)
-    await turnStart($)
+    await heardTurn($, w)
     let open = () => {}
     w.gate = new Promise<void>(res => (open = res))
     const running = shell($, 'npm test', { description: 'Run the whole test suite.' })
     await w.clock.settle()
-    expect(await beat(w)).toEqual(['now', 'run the whole test suite'])
-    // A call beside it takes the step, and the first one's end does not touch it while it still runs.
     let openRead = () => {}
     w.gate = new Promise<void>(res => (openRead = res))
     const reading = call($, 'Read', { file_path: '/x/secret.txt' })
     await w.clock.settle()
+    expect(await due(w)).toEqual([line("I'm running the whole test suite.")])
+    await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: {} } as any)
+    expect((await due(w))[0].text).toMatch(/question/)
     open()
     await running
-    expect(await beat(w)).toEqual(['now', 'read some files'])
+    w.gate = undefined
+    await w.clock.advance(21_000)
+    expect((await due(w))[0].text).toMatch(/reading some files/)
     openRead()
     await reading
-    w.gate = undefined
-    await call($, 'Agent', { description: 'Look for the cause', prompt: 'p' })
-    expect(await beat(w)).toEqual(['last', 'look for the cause'])
-    await turnEnd($)
-    await finish($, w)
-  })
-
-  test('claims 3 and 4: the fixed line with no call and after a tool with no words; fixed words for a description the filter stops', async ($, on) => {
-    const w = world(on)
-    await bind($, w)
-    await turnStart($)
-    expect(await beat(w)).toEqual([undefined])
-    await shell($, 'x', { description: 'Read /etc/passwd for Maria' })
-    expect(await beat(w)).toEqual(['last', 'run a command'])
-    await call($, 'TaskList', { description: 'List the tasks' })
-    expect(await beat(w)).toEqual([undefined])
-    await turnEnd($)
-    await finish($, w)
-  })
-
-  test('claim 3: the fixed line after a call that was denied, came back as an error or threw', async ($, on) => {
-    const w = world(on)
-    await bind($, w)
-    await turnStart($)
+    await w.clock.advance(21_000)
+    const said: any[] = []
     for (const result of [{ deny: 'no' }, { result: 'declined', text: 'declined', isError: true }, new Error('broke')]) {
       w.result = result
       await shell($, 'rm x', { description: 'Remove the old build' }).catch(() => undefined)
-      expect(await beat(w)).toEqual([undefined])
+      said.push(...(await due(w)))
     }
+    expect(said.length).toBe(1)
+    expect(said[0].text).toMatch(/working out the next step/)
     await turnEnd($)
     await finish($, w)
   })
 
-  test('claim 5: Incantation\'s own calls and a subagent\'s never become the step, and no step outlives its turn or its binding', async ($, on) => {
+  test('GRIM-317 claim 3: the permission nudge ends the listener\'s working state, so the check is started again after it, but not while a question is open', async ($, on) => {
     const w = world(on)
     await bind($, w)
-    await turnStart($)
-    await call($, 'Write', { file_path: '/x/notes.md' })
-    const script = startCommand($).replace(/ start$/, ' working')
-    for (const tool of ['Bash', 'PowerShell']) await shell($, script, { tool, description: 'Say the status word' })
+    for (const [works, after] of [['working\n', 1], ['waiting\n', 0]] as const) {
+      w.works = works
+      await heardTurn($, w)
+      await shell($, 'npm test', { description: 'Run the tests' })
+      await w.clock.settle()
+      w.runs.length = 0
+      await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: {} } as any)
+      await w.clock.settle()
+      expect(w.runs[0][1].replace(/\\/g, '/')).toMatch(/\/nudge\.mjs$/)
+      expect(w.runs[0].length).toBe(2)
+      expect(w.runs.slice(1).map(argv => argv[2])).toEqual(Array(after).fill('work-on'))
+      await turnEnd($)
+    }
+    await finish($, w)
+  })
+
+  test('GRIM-317 claim 9: the check starts at the first call that is not Incantation\'s own, and again after each line of the session\'s', async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    await heardTurn($, w)
     await call($, 'Write', { file_path: `${HOME}${ON_WINDOWS ? '\\' : '/'}.grimoire/incantation/observe/say-0a1b2c3d.txt` })
     await shell($, 'ls', { agentId: 'a1', description: 'List the folder' })
-    expect(await beat(w)).toEqual(['last', 'change a file'])
-    await turnEnd($)
-    await turnStart($)
-    expect(await beat(w)).toEqual([undefined])
-    await shell($, 'npm test', { description: 'Run the tests' })
-    await $.session.end({ reason: 'other' } as any)
-    w.waits.length = 0
-    await shell($, startCommand($))
     await w.clock.settle()
-    expect(await beat(w)).toEqual([undefined])
+    expect(workOns(w)).toBe(0)
+    expect(await due(w)).toEqual([])
+    for (const _ of [1, 2]) await shell($, 'npm test', { description: 'Run the tests' })
+    await w.clock.settle()
+    expect(workOns(w)).toBe(1)
+    await shell($, sayCommand($))
+    await w.clock.settle()
+    expect(workOns(w)).toBe(1)
+    for (const _ of [1, 2]) await shell($, 'npm test', { description: 'Run the tests' })
+    await w.clock.settle()
+    expect(workOns(w)).toBe(2)
+    // Its own calls and a subagent's are never what a line speaks of, though they are the newest.
+    await shell($, startCommand($).replace(/ start$/, ' working'), { description: 'Mark the work' })
+    await shell($, 'ls', { agentId: 'a1', description: 'List the folder' })
+    expect(await due(w)).toEqual([line('I just finished running the tests.')])
     await turnEnd($)
     await finish($, w)
   })
 
-  test('a progress-due that a tool call carries rides as context, and the mod speaks nothing', async ($, on) => {
+  test('GRIM-317 claim 9: words heard mid-turn start the check once the session has read them, and a progress-due that comes with them says nothing', async ($, on) => {
     const w = world(on)
     await bind($, w)
     await turnStart($)
-    wait(w, 'progress-due\n')
+    await step($)
+    await shell($, 'ls')
+    wait(w, 'Heard: "what about the tests?"\nprogress-due\nplays 0\n')
     await w.clock.settle()
     const r: any = await shell($, 'ls')
-    expect(r.context).toEqual(['[voice] progress-due (heard while you worked)'])
-    await w.clock.advance(11_000)
+    expect(r.context).toEqual(['[voice] Heard: "what about the tests?" · plays 0 (heard while you worked)'])
+    await shell($, 'ls') // beside it, in the step that has not read them
+    await w.clock.settle()
     expect(w.runs).toEqual([])
+    await step($)
+    await shell($, 'npm test', { description: 'Run the tests' })
+    await w.clock.settle()
+    expect(workOns(w)).toBe(1)
+    expect(await due(w)).toEqual([line('I just finished running the tests.')])
+    await turnEnd($)
+    await finish($, w)
+  })
+
+  test('GRIM-317 claim 9: a typed turn gives no line and no work-on, unless the session itself says that it works; no turn gives none', async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    expect(await due(w)).toEqual([])
+    await turnStart($)
+    await shell($, 'npm test', { description: 'Run the tests' })
+    expect(await due(w)).toEqual([])
+    expect(w.runs).toEqual([])
+    await shell($, startCommand($).replace(/ start$/, ' working'))
+    expect(await due(w)).toEqual([line('I just finished running the tests.')])
+    expect(workOns(w)).toBe(1)
+    // The next turn begins with nothing of it.
+    await turnEnd($)
+    await turnStart($)
+    expect(await due(w)).toEqual([])
+    expect(w.submits).toEqual([])
+    await turnEnd($)
+    await finish($, w)
+  })
+
+  test('GRIM-317 claim 6: over fifteen minutes the step is said at each time that is due and not between, past minute ten too; a dropped line is due again', async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    await heardTurn($, w)
+    let open = () => {}
+    w.gate = new Promise<void>(res => (open = res))
+    const running = shell($, 'npm test', { description: 'Run the tests' })
+    await w.clock.settle()
+    w.spoken = 'progress-dropped\n'
+    expect(await due(w)).toEqual([line("I'm running the tests.")])
+    w.spoken = 'speaking\n'
+    const at: number[] = []
+    let beats = 0
+    for (let s = 12; s <= 900; s += 12) {
+      await w.clock.advance(12_000)
+      if ((await due(w)).length > 0) at.push(s)
+      beats += workOns(w)
+    }
+    expect(at).toEqual([12, 72, 192, 312, 432, 552, 672, 792])
+    expect(beats).toBe(75)
+    open()
+    await running
     await turnEnd($)
     await finish($, w)
   })
@@ -637,17 +705,6 @@ describe('permission nudge and progress', () => {
     await w.clock.settle()
     const r: any = await shell($, sayCommand($))
     expect(r.deny).toBeUndefined()
-    await finish($, w)
-  })
-
-  test('a progress-due with no turn running is dropped, not sent', async ($, on) => {
-    const w = world(on)
-    await bind($, w)
-    wait(w, 'progress-due\n')
-    await w.clock.settle()
-    await w.clock.advance(11_000)
-    expect(w.submits).toEqual([])
-    expect(w.runs).toEqual([])
     await finish($, w)
   })
 })
