@@ -518,3 +518,62 @@ test('GRIM-510 S4: the end-of-speech wait can change while the gate runs, and th
   assert.equal(r.turns.length, 1);
   assert.equal(r.turns[0].silenceMs, 690, 'the turn says the wait it was ended on');
 });
+
+// GRIM-231: the quiet between two turns. Each frame carries its number in its first sample, and `numbers` reads them back.
+function numbered(silenceMs) {
+  const gate = new Gate({ silenceMs });
+  const r = { turns: [], shorts: 0, n: 0 };
+  r.feed = (amp, count, speech = true) => {
+    const first = r.n;
+    for (let i = 0; i < count; i++) {
+      const buf = frame(amp);
+      buf.writeInt16LE(r.n, 0);
+      for (const e of gate.frame(buf, r.n * 30, null, speech)) {
+        if (e.type === 'turn') r.turns.push(numbers(e.pcm));
+        else if (e.type === 'short') r.shorts++;
+      }
+      r.n++;
+    }
+    return first;
+  };
+  r.feed(QUIET, 34); // the room's level
+  return r;
+}
+const numbers = pcm => Array.from({ length: pcm.length / 960 }, (_, i) => pcm.readInt16LE(i * 960));
+const run = (from, to) => Array.from({ length: to - from }, (_, i) => from + i);
+
+test('GRIM-231 claim 1: speech that the detector had not noticed when the turn closed is in the next turn', () => {
+  const r = numbered(700);
+  r.feed(VOICE, 14);
+  r.feed(QUIET, 17);
+  const missed = r.feed(VOICE, 7, false); // the last 0.2 s before the close
+  assert.equal(r.turns.length, 1, 'the turn closed on the last of them');
+  r.feed(VOICE, 14);
+  r.feed(QUIET, 24);
+  assert.deepEqual(r.turns[1].filter(n => n >= missed && n < missed + 7), run(missed, missed + 7));
+});
+
+test('GRIM-231 claim 2: no frame between two turns is missing, up to the pre-roll limit, and none is in both', () => {
+  // Each case: the wait, the frames of voice in the first turn, those of quiet after it, and how many of these are in neither turn.
+  for (const [silenceMs, voice, quiet, dropped] of [[700, 14, 24, 0], [300, 14, 10, 0], [1500, 14, 50, 20], [700, 1000, 0, 0]]) {
+    const r = numbered(silenceMs);
+    const start = r.feed(VOICE, voice);
+    if (quiet > 0) r.feed(QUIET, quiet);
+    assert.equal(r.turns.length, 1, 'the first turn is over');
+    const next = r.feed(VOICE, 14);
+    r.feed(QUIET, 50);
+    const kept = Math.min(quiet, 10);
+    assert.deepEqual(r.turns[0], run(start, start + voice + kept));
+    assert.deepEqual(r.turns[1], run(start + voice + kept + dropped, next + 24), `a wait of ${silenceMs} ms after ${voice} frames of voice`);
+  }
+});
+
+test('GRIM-231 claim 3: after a turn too short to keep, the next one starts with the quiet that followed it and none of its voice', () => {
+  const r = numbered(700);
+  r.feed(VOICE, 3);
+  r.feed(QUIET, 24);
+  assert.equal(r.shorts, 1);
+  const next = r.feed(VOICE, 14);
+  r.feed(QUIET, 24);
+  assert.deepEqual(r.turns, [run(next - KNOBS.preRollFrames, next + 24)]);
+});

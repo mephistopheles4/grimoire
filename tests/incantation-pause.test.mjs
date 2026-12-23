@@ -9,7 +9,7 @@ import { FAMILIAR_PRESETS, commandPath, tracePath } from '../skills/incantation/
 import { Gate, Joiner } from '../skills/incantation/scripts/gate.mjs';
 import { messageOf, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
 import { TurnHold } from '../skills/incantation/scripts/turn.mjs';
-import { HANG_MS, cli, fakePlayer, heldRig, joinPipe, rig, spoken, until, wait } from './incantation-listen-fixture.mjs';
+import { HANG_MS, cli, fakeEngine, fakePlayer, heldRig, joinPipe, rig, spoken, until, wait } from './incantation-listen-fixture.mjs';
 
 const ANA = '[voice from Ana on "Kitchen"]';
 const OMAR = '[voice from Omar on "Galaxy"]';
@@ -768,4 +768,51 @@ test('GRIM-599 claim 10: the trace gives each kept turn its wait and the pause b
   await r.still(1500);
   assert.deepEqual(r.trace().map(line => [line.waitMs, line.pauseMs]), [[720, null], [720, 900]]);
   assert.ok(r.trace().every(line => !('text' in line)));
+});
+
+test('GRIM-231 claim 4: the quiet carried into the next turn never crosses a mute, an unmute click, a new label or a change of mic', async t => {
+  const LEFT = 900; // the quiet just before the switch: under the voice bar, not silence, and told from the room by its level
+  const phone = async (r, amp, n) => r.both(ROOM, amp, n * FRAME);
+  const pc = (r, amp, n) => r.frames(amp, n);
+  const page = async (r, amp, n) => {
+    for (let i = 0; i < n; i++) {
+      r.pipe.socket.write(messageOf('s', Buffer.concat([numberOf(0), tone(amp)])));
+      r.t += FRAME;
+      await r.pipe.heard();
+      await r.lands();
+    }
+  };
+  const cases = {
+    'a mute click': { before: pc, after: pc, act: r => cli(r.home, 'mute') },
+    'an unmute click': { first: r => cli(r.home, 'mute'), before: pc, after: pc, act: r => cli(r.home, 'unmute') },
+    'the page taking the mic': {
+      before: pc,
+      after: page,
+      act: async r => {
+        r.pipe.socket.write(messageOf('g', Buffer.alloc(0)));
+        await until(() => r.recorder.killed, 'the page has the mic');
+      },
+    },
+    'a new label': { first: r => r.opens(), before: phone, after: phone, act: r => r.retag(OWNER) },
+    "a phone's own mute": { first: r => r.opens(), before: phone, after: phone, act: r => phone(r, 0, 10) },
+  };
+  for (const [name, { first, before, after, act }] of Object.entries(cases)) {
+    const engine = fakeEngine();
+    const heard = [];
+    engine.transcribe = async pcm => (heard.push(Buffer.from(pcm)), 'Run the tests.');
+    // A detector for the phone, as a real one has: without it, its mute's silence would drag the room's level down.
+    const phoneSpeech = () => frame => Math.abs(frame.readInt16LE(0)) === VOICE;
+    const r = await room(t, { engine, phoneSpeech, judge: null, phones: true, settings: { endOfSpeechMs: 700 } });
+    await first?.(r);
+    await before(r, VOICE, 20);
+    await before(r, LEFT, 17);
+    assert.equal(heard.length, 0, `${name}: the turn is still open`);
+    await act(r);
+    await after(r, VOICE, 20);
+    await after(r, ROOM, 30);
+    await until(() => heard.length === 2, `${name}: both turns are written out`);
+    const levels = heard.map(pcm => new Set(Array.from({ length: pcm.length / 2 }, (_, i) => Math.abs(pcm.readInt16LE(i * 2)))));
+    assert.ok(levels[0].has(LEFT) && levels[0].has(VOICE), `${name}: the first turn keeps its own quiet`);
+    assert.ok(levels[1].has(VOICE) && !levels[1].has(LEFT), `${name}: none of it is in the next turn`);
+  }
 });
