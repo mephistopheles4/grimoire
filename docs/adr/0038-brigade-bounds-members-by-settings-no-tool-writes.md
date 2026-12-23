@@ -2,6 +2,8 @@
 
 Recorded in GRIM-374 from specs 0017 and 0042, still in force.
 
+Amended by [ADR 0093](0093-nothing-limits-how-many-members-are-live.md): the limit on live members is gone; the others stay.
+
 **The need.** Members start helpers and message each other. Without bounds a
 loop of starts or messages could run until the machine or the account gives
 out.

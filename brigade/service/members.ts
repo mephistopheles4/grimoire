@@ -146,7 +146,7 @@ export type Adapter = {
    * Opens a stopped member's own session again, in its own worktree, and leaves it idle (brigade-service C25).
    * Throws a `ResumeFailed` that says why, or a `StartFailed` for a mode it did not take or a program it could not end.
    */
-  resume?(member: { id: string; folder: string; worktree: string; session: string; signal: AbortSignal }, events: Events): Promise<Running>
+  resume?(member: { id: string; name: string; folder: string; worktree: string; session: string; signal: AbortSignal }, events: Events): Promise<Running>
   /**
    * Ends a background session of the harness's own, started before its members moved to ACP, by the job id the service
    * kept for it, as the harness's own stop command does (ADR 0041). True only when
@@ -1569,11 +1569,10 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
         ? { titles: [...facts.titles, ...liveNames()], sessionNames: [...facts.sessionNames, ...lead], tried: facts.tried, isComplete: facts.isComplete }
         : { titles: liveNames(), sessionNames: lead, tried: [], isComplete: true }
     const depth = (who.member?.record.depth ?? 0) + 1
-    // The limits, the name and the note.
+    // The depth, the name and the note.
     const placeRefusal = (): string | undefined => {
       const names = liveNames()
       if (depth > settings.maxDepth) return REFUSALS.depth
-      if (names.length >= settings.maxMembers) return REFUSALS.full
       if (names.some(name => name.toLowerCase() === input.name.toLowerCase())) return REFUSALS.name
       const now = known()
       const fresh = facts ? nameKnown(input.name, now) : undefined
@@ -1600,7 +1599,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       if (prepared) return { refused: prepared }
     }
 
-    // From here to the saved record nothing waits, so two starts cannot both take the last place or one name.
+    // From here to the saved record nothing waits, so two starts cannot both take one name.
     const worktree = worktreeFolder(input.folder, input.name, PLATFORM)
     const member = add({
       id: randomBytes(16).toString('hex'),
@@ -2847,7 +2846,6 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (record.isTakenBack || lstatSync(record.worktree, { throwIfNoEntry: false })?.isDirectory() !== true) return REFUSALS.resumeWorktree
     if (isClosing) return REFUSALS.closing
     const names = [...members.values()].filter(m => m !== member && isLive(m.record)).map(m => m.record.name)
-    if (names.length >= settings.maxMembers) return REFUSALS.full
     if (names.some(name => name.toLowerCase() === record.name.toLowerCase())) return REFUSALS.resumeName
     return undefined
   }
@@ -2909,7 +2907,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     // Made new: past `move`'s rule that a member which has ended stays so, which holds for every other call.
     member.stopping = undefined
     member.running = undefined
-    // A resume starts no Remote Control (docs/security/brigade.md, "Claude Code members"). Bypass stays as the first start found it until the resume's answer names a mode.
+    // Its new program starts Remote Control again, and says whether it did. Bypass stays as the first start found it until the resume's answer names a mode.
     member.isRemote = undefined
     member.givenUp = new AbortController()
     record.state = 'starting'
@@ -2930,7 +2928,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     let reason: string = NOT_RESUMED.program
     member.starting = (async () => {
       try {
-        const running = await adapter.resume({ id: record.id, folder: folderOf(record), worktree: record.worktree, session: record.session as string, signal: member.givenUp.signal }, events(member))
+        const running = await adapter.resume({ id: record.id, name: record.name, folder: folderOf(record), worktree: record.worktree, session: record.session as string, signal: member.givenUp.signal }, events(member))
         if (isLive(record)) events(member).runs(running)
         deliver(member)
         return running
@@ -2968,7 +2966,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     }
     member.resuming = false
     member.notResumed = undefined
-    return { text: `Resumed ${record.name}: member ${record.id}. It is idle: send it a message to go on.` }
+    return { text: [`Resumed ${record.name}: member ${record.id}. It is idle: send it a message to go on.`, running.said].filter(Boolean).join(' ') }
   }
 
   function forRestart(readsHandOver: boolean): void {

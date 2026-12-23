@@ -273,13 +273,13 @@ export async function startListener(options = {}) {
     const debugOn = () => settings.debugTrace === true;
     if (!debugOn() && traceHasWords(home)) trace.clear();
 
-    // The recorder: resolved again by the platform rule, and it must be the one setup pinned.
+    // The recorder: found at each start by the platform rule, so an ffmpeg update needs no new setup.
     const recorder = options.recorder ?? {
       path: resolveRecorder({ platform, pathValue: process.env.PATH ?? process.env.Path, startDir: process.cwd(), home }),
       list: runListing(run),
       spawn: (file, args) => spawn(file, args, { cwd: run, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }),
     };
-    if (!recorder.path || recorder.path !== settings.recorder) stop('recorder');
+    if (!recorder.path) stop('recorder');
 
     // The device: the saved mic, wherever it sits in the list now (found by the
     // digest of its id, then of its name), or another when it is gone, named in
@@ -387,7 +387,7 @@ export async function startListener(options = {}) {
     // The replies this listener plays itself (T18): the one playing, the says
     // accepted and not yet finished, and a count that a barge-in or a stop moves on,
     // so a say that was waiting behind a cut reply is dropped with it.
-    const rawPlayer = options.player ?? makePlayer({ platform, recorder: settings.recorder, tempDir: run });
+    const rawPlayer = options.player ?? makePlayer({ platform, recorder: recorder.path, tempDir: run });
     // The echo stack (S5.8), each layer optional: a missing part or a failed worker
     // leaves frames and turns as they were. A test that gives its own player gets no
     // layer unless it gives one too.
@@ -401,7 +401,7 @@ export async function startListener(options = {}) {
     // put and the canceller converges once (incantation C23). On Windows what the speaker
     // really plays, notification sounds included, is the better reference; while it
     // runs, the player's own samples are not added again.
-    const ffplay = own ? null : findPlayer({ platform, recorder: settings.recorder });
+    const ffplay = own ? null : findPlayer({ platform, recorder: recorder.path });
     // `options.output` is for the tests: a steady player on a made-up ffplay.
     const output = options.output ?? (own ? { stream: null, loopback: options.loopback ?? off, close() {} } : makeOutput({ home, platform, cwd: run, refFeed, ffplay: ffplay && /ffplay(\.exe)?$/i.test(ffplay.file) ? ffplay.file : null }));
     const { stream, loopback } = output;

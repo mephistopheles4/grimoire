@@ -1720,6 +1720,9 @@ test('an agent that offers no steering is never asked, and a message to it while
 // The claims of brigade-service C25: the lead resumes a stopped ACP member.
 const RESUMES = { loadSession: true, sessionCapabilities: { resume: {} } };
 const RESUMED = /^Resumed worker: member [0-9a-f]{32}\. It is idle: send it a message to go on\.$/;
+/** A Claude Code member's, whose answer says how its Remote Control went. */
+const RESUMED_REMOTE = /^Resumed worker: member [0-9a-f]{32}\. It is idle: send it a message to go on\. Remote Control started\.$/;
+const RESUMED_NO_REMOTE = /^Resumed worker: member [0-9a-f]{32}\. It is idle: send it a message to go on\. Remote Control did not start\.$/;
 const resumeOf = (who, member = 'worker') => who.call('resume', { member });
 const refusedAs = why => `Refused: ${why}.`;
 const statusOf = async (who, name = 'worker') =>
@@ -2517,10 +2520,10 @@ test('GRIM-579: gitFolders returns [] for non-linked or unreadable checkouts and
   }
 });
 
-test('a member past the limit, on a harness that outlives the service, or whose worktree cannot be locked is not resumed', LIMIT, async () => {
+test('a member on a harness that outlives the service, or whose worktree cannot be locked, is not resumed, and one resumes while another is live', LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const harnesses = harnessesOf({ fake: command() });
-  const service = await serve(harnesses, { ...DEFAULTS, maxMembers: 1 });
+  const service = await serve(harnesses);
   const lead = await connect(at, { folder });
   await run(lead);
   await becomes('idle');
@@ -2530,21 +2533,21 @@ test('a member past the limit, on a harness that outlives the service, or whose 
 
   await run(lead, { name: 'second' });
   await becomes('idle', 'second');
-  assert.equal(await resumeOf(lead), refusedAs(REFUSALS_TEXT.full));
-  await lead.call('stop', { member: 'second' });
 
   git(folder, 'worktree', 'lock', worktree);
   assert.equal(await resumeOf(lead), refusedAs(REFUSALS_TEXT.resumeLock));
   assert.deepEqual([recordOf().state, isLocked()], ['stopped', true], "another's lock stays on");
   git(folder, 'worktree', 'unlock', worktree);
   assert.match(await resumeOf(lead), RESUMED);
+  assert.equal(recordOf('second').state, 'idle');
+  await lead.call('stop', { member: 'second' });
   await lead.call('stop', { member: 'worker' });
 
   // A Claude Code member started before the move to ACP outlives the service as a background session (ADR 0041).
   await service.close();
   const file = join(at.folder, 'records', `${recordOf().id}.json`);
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), harness: 'claude-code', job: 'ab12cd34' }));
-  await serve(harnesses, { ...DEFAULTS, maxMembers: 1 });
+  await serve(harnesses);
   const again = await connect(at, { folder });
   await again.call('take_over', { member: 'worker' });
   assert.equal((await statusOf(again)).resumable, undefined);
@@ -3499,7 +3502,7 @@ test("a config folder's .claude.json alone approves, a .mcp.json above the workt
   assert.equal(recordOf('large').state, 'failed');
 });
 
-test("a resumed Claude Code member runs the owner's claude again, with the start's settings, and starts no Remote Control", LIMIT, async t => {
+test("a resumed Claude Code member runs the owner's claude again, with the start's settings, and starts Remote Control again", LIMIT, async t => {
   // It starts in Bypass, and its resumed session is in the owner's default mode.
   const planned = { capabilities: RESUMES, modes: claudeModes('bypassPermissions'), resumeModes: claudeModes() };
   const { lead, setup } = await claudeReady(t, planned);
@@ -3511,11 +3514,12 @@ test("a resumed Claude Code member runs the owner's claude again, with the start
   assert.deepEqual(flags(await viewOf()), ['started', true]);
   await lead.call('read', { member: 'worker' });
   assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
-  const remotes = prompts().filter(text => text.startsWith('/remote-control')).length;
+  const before = prompts().length;
 
-  assert.match(await resumeOf(lead), RESUMED);
-  // A resume starts no Remote Control, and its session's own mode is the one status names: the first start's are gone.
-  assert.deepEqual(flags(await viewOf()), [undefined, undefined]);
+  assert.match(await resumeOf(lead), RESUMED_REMOTE);
+  // Its session's own mode is the one status names: the first start's is gone.
+  assert.deepEqual(flags(await viewOf()), ['started', undefined]);
+  assert.equal(recordOf().state, 'idle');
   const [opened] = got('session/resume');
   assert.deepEqual(opened.params._meta, got('session/new')[0].params._meta);
   assert.deepEqual(opened.params._meta.claudeCode.options.settings.disabledMcpjsonServers, ['unapproved']);
@@ -3525,17 +3529,80 @@ test("a resumed Claude Code member runs the owner's claude again, with the start
       .map(({ claude }) => claude),
     [setup.claude, setup.claude],
   );
-  assert.equal(prompts().filter(text => text.startsWith('/remote-control')).length, remotes);
+  assert.deepEqual(prompts().slice(before), ['/remote-control worker'], 'asked once, and no other prompt');
 
   // A resume whose answer names Bypass is in Bypass, one whose answer names no mode keeps what status said before,
   // and one that names another mode is not in Bypass.
   for (const [resumeModes, isBypass] of [[claudeModes('bypassPermissions'), true], [null, true], [claudeModes('plan'), undefined]]) {
     plan({ agentInfo: ADAPTER_INFO, ...planned, resumeModes });
     assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
-    assert.match(await resumeOf(lead), RESUMED);
-    assert.deepEqual(flags(await viewOf()), [undefined, isBypass], JSON.stringify(resumeModes));
+    assert.match(await resumeOf(lead), RESUMED_REMOTE);
+    assert.deepEqual(flags(await viewOf()), ['started', isBypass], JSON.stringify(resumeModes));
   }
 });
+
+for (const [what, remote, known] of [
+  ['answers with an error', { error: 'no remote' }, 'did not start'],
+  ['gets no answer in time', { hangs: true }, undefined],
+]) {
+  test(`GRIM-333: a member whose Remote Control ${what} at a resume is resumed all the same, and the answer says it did not start`, LIMIT, async t => {
+    const { lead } = await claudeReady(t, { capabilities: RESUMES, remote });
+    await runClaude(lead);
+    await becomes('idle');
+    await lead.call('stop', { member: 'worker' });
+    assert.match(await resumeOf(lead), RESUMED_NO_REMOTE);
+    assert.equal((await statusOf(lead)).remoteControl, known, 'the first start\'s is gone');
+    await lead.call('read', { member: 'worker' });
+    assert.equal(await lead.call('send', { member: 'worker', message: 'say On.' }), 'delivered');
+    await readUntil(lead, 'On.');
+  });
+}
+
+test('GRIM-333: a late turn that is not the adapter\'s answer is told as a resumed member\'s, and leaves it idle', LIMIT, async t => {
+  const { lead } = await claudeReady(t, { capabilities: RESUMES, remote: { hangs: true } });
+  await runClaude(lead);
+  await becomes('idle');
+  await lead.call('read', { member: 'worker' });
+  await lead.call('stop', { member: 'worker' });
+  plan({ agentInfo: ADAPTER_INFO, modes: claudeModes(), capabilities: RESUMES, remote: { late: true, tool: true } });
+  assert.match(await resumeOf(lead), RESUMED_NO_REMOTE);
+  writeFileSync(join(seat, 'remote-late'), '');
+  await waitFor('status says it did not start', async () => (await statusOf(lead)).remoteControl === 'did not start');
+  assert.ok((await lead.call('read', { member: 'worker' })).includes(RC_TEXT));
+  assert.equal((await statusOf(lead)).state, 'idle');
+});
+
+test('GRIM-333: a confirmed restart starts Remote Control again before a message sent meanwhile, and a pause leaves it on', LIMIT, async t => {
+  const setup = claudeSetup(t);
+  claudeTrust([folder]);
+  const planned = { agentInfo: ADAPTER_INFO, modes: claudeModes(), capabilities: RESUMES };
+  plan(planned);
+  const service = await serve(setup.harnesses());
+  const lead = await connect(at, { folder });
+  await runClaude(lead);
+  await becomes('idle');
+  await restartedUnder(service, lead);
+  const before = prompts().length;
+  // The adapter holds the Remote Control answer back until the message is sent.
+  plan({ ...planned, remote: { late: true } });
+  await serve(setup.harnesses());
+  const back = await connect(at, { folder });
+  await back.call('take_over', { member: 'worker' });
+  await waitFor('Remote Control is asked for', () => prompts().length > before);
+  assert.equal(await back.call('send', { member: 'worker', message: 'say After.' }), RESUME_SAYS.holding('worker'));
+  assert.equal(recordOf().state, 'starting', 'neither idle nor given the message while Remote Control is unanswered');
+  writeFileSync(join(seat, 'remote-late'), '');
+  await waitFor('the message goes out', () => prompts().at(-1)?.endsWith('say After.'));
+  assert.equal(prompts()[before], '/remote-control worker');
+  assert.equal(prompts().slice(before).filter(text => text.startsWith('/remote-control')).length, 1);
+  await becomes('idle');
+  assert.equal((await statusOf(back)).remoteControl, 'started');
+  await back.call('pause', { member: 'worker' });
+  await back.call('send', { member: 'worker', message: 'say Again.' });
+  await waitFor('it goes on', () => prompts().at(-1)?.endsWith('say Again.'));
+  assert.equal((await statusOf(back)).remoteControl, 'started');
+});
+
 
 // --- The plugin's own install of the adapter (brigade-service C16) ---
 
@@ -3679,13 +3746,18 @@ test('a new install goes in beside the old one and takes its place once whole; a
   assert.deepEqual([installedVersion(), existsSync(`${installed()}.new`), existsSync(`${installed()}.old`)], ['0.117.3', false, false]);
 });
 
-test('a start refused for its name, a worktree that is there or a full brigade runs no npm, and one that waited on an install still keeps to the limit', LIMIT, async t => {
+test('a start refused for its name, for a worktree that is there or for its depth runs no npm, and one that waited on an install is still refused for its name', LIMIT, async t => {
   const npm = await adapterRegistry(t);
   npm.ship(npm.publish('0.117.1'));
   const setup = claudeSetup(t);
   claudeTrust([folder]);
   plan({ agentInfo: ADAPTER_INFO, modes: claudeModes() });
-  await serve(setup.harnesses(null, { adapters: npm.shipped, ci: npm.ci }), { ...DEFAULTS, maxMembers: 3 });
+  const harnesses = setup.harnesses(null, { adapters: npm.shipped, ci: npm.ci });
+  const claude = harnesses.get('claude-code');
+  const { prepare } = claude;
+  let prepares = 0;
+  claude.prepare = input => (prepares++, prepare(input));
+  await serve(harnesses, { ...DEFAULTS, maxDepth: 1 });
   const lead = await connect(at, { folder });
   assert.match(await runClaude(lead), /^Started worker/);
   // A start that passed every check would install this one.
@@ -3693,24 +3765,24 @@ test('a start refused for its name, a worktree that is there or a full brigade r
   assert.match(await runClaude(lead), /^Refused: name: /);
   mkdirSync(join(folder, '.claude', 'worktrees', 'there'), { recursive: true });
   assert.match(await runClaude(lead, { name: 'there' }), /^Refused: name: /);
+  // The harness's own checks pass this one, and the service refuses it.
+  const member = await connect(at, { folder, member: recordOf().id });
+  assert.equal(await runClaude(member, { name: 'deeper' }), refusedAs(REFUSALS_TEXT.depth));
   assert.equal(npm.runs.length, 1);
   // This one passed every check, and installed the lockfile shipped since.
   assert.match(await runClaude(lead, { name: 'second' }), /^Started second/);
   assert.equal(npm.runs.length, 2);
 
-  // Two starts for the last place wait on one install: the place is checked again once it is done.
+  // Two starts under one name wait on one install: the name is checked again once it is done.
   npm.ship(npm.publish('0.117.3'));
   let release;
   npm.registry.held = new Promise(resolve => (release = resolve));
-  const both = [runClaude(lead, { name: 'third' }), runClaude(lead, { name: 'fourth' })];
+  const both = [runClaude(lead, { name: 'third' }), runClaude(lead, { name: 'THIRD' })];
   await waitFor('npm asks for the package', () => npm.registry.asked.some(path => path.endsWith('0.117.3.tgz')));
+  await waitFor('both wait on the install', () => prepares === 4);
   release();
   const said = await Promise.all(both);
-  assert.deepEqual(said.map(text => (text.startsWith('Started ') ? 'started' : text)).sort(), [`Refused: ${REFUSALS.full}.`, 'started'].sort(), said.join(' | '));
-  assert.equal(npm.runs.length, 3);
-
-  npm.ship(npm.publish('0.117.4'));
-  assert.ok((await runClaude(lead, { name: 'fifth' })).startsWith(`Refused: ${REFUSALS.full}`));
+  assert.deepEqual(said.map(text => (text.startsWith('Started ') ? 'started' : text)).sort(), [`Refused: ${REFUSALS.name}.`, 'started'].sort(), said.join(' | '));
   assert.equal(npm.runs.length, 3);
 });
 

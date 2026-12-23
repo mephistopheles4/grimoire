@@ -183,7 +183,7 @@ plugin's name, so you type `/grimoire:head-chef` where the installer route has
 
 <!-- x-release-please-start-version -->
 ```text
-agy plugin install https://github.com/mephistopheles4/grimoire/tree/v0.327.0
+agy plugin install https://github.com/mephistopheles4/grimoire/tree/v0.328.0
 ```
 <!-- x-release-please-end -->
 
@@ -594,7 +594,7 @@ of its own ([ADR 0016](docs/adr/0016-cleanup-is-the-owners-yes-in-chat.md)).
   what it touched. Anything vaguer gets a list first, with each session's title and
   kind, folder and branch, and the cleaner your instructions name, and the lead waits
   for your yes.
-- **At Turbo,** your user-level instructions file decides.
+- **At Turbo,** inside the goal, the lead takes it itself, logged and flagged first.
 
 The lead archives a Desktop session, or stops a background one with the mod's
 `stop_background_session`, which has the Brigade service stop the member on the card

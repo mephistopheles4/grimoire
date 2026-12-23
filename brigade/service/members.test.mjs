@@ -2027,8 +2027,8 @@ test('claim 14: wait returns within 60 seconds with no change', { timeout: 120_0
   assert.match((await waited).text, /^No change\./);
 });
 
-test('claim 15: a start at depth 3, past the live limit or under a live name is refused', async () => {
-  await serve({ maxMembers: 3 });
+test('claim 15: a start at depth 3 or under a live name is refused, and neither a start nor a resume for how many members are live', async () => {
+  await serve();
   const lead = await asLead();
   await run(lead, 'worker');
   await run(await connect(at, { folder, member: harness.members.get('worker').id }), 'helper');
@@ -2036,12 +2036,19 @@ test('claim 15: a start at depth 3, past the live limit or under a live name is 
   assert.match(await run(helper, 'third'), /^Refused: members are nested as deep/);
   assert.match(await run(lead, 'WORKER'), /^Refused: name: a live member/);
 
-  // Two at once for the one place left.
-  const both = await Promise.all([run(lead, 'a'), run(lead, 'b')]);
+  // Two at once for one name.
+  const both = await Promise.all([run(lead, 'a'), run(lead, 'A')]);
   assert.equal(both.filter(text => text.startsWith('Started')).length, 1);
-  assert.equal(both.filter(text => /^Refused: as many members are live/.test(text)).length, 1);
-  harness.members.get('helper').events.state('done');
-  assert.match(await run(lead, 'c'), /^Started c/);
+  assert.equal(both.filter(text => /^Refused: name: a live member/.test(text)).length, 1);
+  for (const name of ['b', 'c', 'd', 'e', 'f', 'g']) assert.match(await run(lead, name), new RegExp(`^Started ${name}`));
+  assert.equal(records().filter(({ state }) => state === 'starting').length, 9);
+
+  // One ends, and is resumed beside the eight others.
+  harness.resume = async () => ({ child: { pid: 2 ** 30, startedAt: 2, program: 'stand-in' }, status: () => 'unknown', send: async () => {}, stop: async () => {} });
+  harness.members.get('g').events.session('session-g');
+  await lead.call('stop', { member: 'g' });
+  assert.equal(records().filter(({ state }) => state === 'starting').length, 8);
+  assert.match(await lead.call('resume', { member: 'g' }), /^Resumed g/);
 });
 
 test('claim 16: a record holds its fields and no note, and old records and log lines are dropped', async t => {
@@ -3462,7 +3469,7 @@ test('GRIM-526: take_over tells working (steered), non-steering, and idle member
 
 /** A lead with `n` members and another lead, on the service's own interface. */
 async function busyLead(n, settings = {}) {
-  const members = openMembers({ folder: at.folder, settings: { ...DEFAULTS, maxMembers: Math.max(n, 1), ...settings }, harnesses, changed: () => {} });
+  const members = openMembers({ folder: at.folder, settings: { ...DEFAULTS, ...settings }, harnesses, changed: () => {} });
   const lead = members.caller({ folder });
   const other = members.caller({ folder });
   const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)[1];

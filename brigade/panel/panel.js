@@ -29,14 +29,14 @@
 
   // --- what the page knows ---
 
-  // What the owner opened, chose and typed. It belongs to one lead, and a change of lead drops it (L4).
+  // What the owner opened, chose and typed. It belongs to one lead, and a change of lead drops it, but for what `kept` holds (L4).
   const fresh = () => ({
     view: 'sessions', scroll: {}, folded: new Set(['finished', 'merged', 'closed', 'flagged', 'history', 'leftovers']),
     openCards: new Set(), openEntries: new Set(), dismissed: new Map(), chosen: {},
     question: undefined, goal: undefined, search: '', pages: 1, skipped: [], reviewed: undefined,
     loaded: new Map(), busy: new Map(), notes: new Map(), left: [], known: [], written: new Map(), bodies: new Map(),
     // The member whose chat is open, what the owner has typed to each, and the highest message drawn of each (DESIGN.md M3, M5).
-    // They live in this page's memory alone: no lead tool reads them.
+    // No lead tool reads them. They live in this page's memory alone, but for the open chat, whose member's id a browser's history has too (B8).
     chat: undefined, drafts: new Map(), drawnUpTo: new Map(),
   });
 
@@ -53,6 +53,7 @@
   let mic;
   let micEndedAt = 0; // the newest question when Stop was answered
   const untold = new Map(); // by lead: the level before a drop that the lead was not told of (A6)
+  const kept = new Map(); // by lead: the words not sent, what was dismissed and the presses on their way, for when it is shown again (L4)
   const unsure = new Map(); // by lead: the level before a press that got no answer or a refusal
   let uids = 0;
 
@@ -75,9 +76,9 @@
   }
 
   /** Puts words beside a control. A refusal `stays` until the next press there (E5). */
-  const note = (place, text, { stays = false, tone = 'soft' } = {}) => {
-    ui.notes.set(place, { text, tone, at: Date.now(), until: stays ? Infinity : Date.now() + SHOWN_FOR });
-    speak(text);
+  const note = (place, text, { stays = false, tone = 'soft', notes = ui.notes } = {}) => {
+    notes.set(place, { text, tone, at: Date.now(), until: stays ? Infinity : Date.now() + SHOWN_FOR });
+    if (notes === ui.notes) speak(text);
   };
   /** Puts words where a row was. They show while the row itself is not in that list. */
   const leaves = (list, id, index, text) => {
@@ -222,6 +223,7 @@
     snap = mic = undefined;
     isOther = false;
     texts.clear();
+    kept.clear();
     still.clear();
   }
 
@@ -321,6 +323,11 @@
       if (snap.autonomy.level < last.level) tell(snap.activeLead, last.level, snap.autonomy.level);
     }
     render();
+    if (host.trail) {
+      isTrailed = true;
+      host.trail.scrollRestoration = 'manual'; // The page itself knows where each view was.
+      mark('over');
+    }
     readWritten();
     if (!canWake()) stopWakes();
     else if (!wakeLoopOn) void runWakes();
@@ -334,24 +341,98 @@
     render();
   }
 
-  /** Forgets the chosen lead and everything that was done with it (L4, L5). */
+  /** Forgets the chosen lead and what was done with it, but for what `keep` keeps (L4, L5). */
   function change() {
+    keep();
     lead = undefined;
     mustPick = true;
     ui = fresh();
-    snap = { ...snap, activeLead: null, cards: [], requests: [] };
+    snap &&= { ...snap, activeLead: null, cards: [], requests: [] };
     render();
     refresh();
   }
 
-  function choose(id) {
+  function choose(id, { view = 'sessions', chat } = {}) {
+    keep();
     lead = id;
-    ui = fresh();
+    ui = { ...fresh(), ...kept.get(id), view, chat: chat ?? undefined };
+    chatEnd = ui.chat !== undefined;
     snap = undefined;
     askedAt = Date.now();
     render();
     refresh();
+    mark('back');
   }
+
+  /** Keeps for the lead on the page what waits for it alone. `known` gives its cards the ids that the rest names. */
+  function keep() {
+    const { drafts, goal, dismissed, known, busy, notes } = ui;
+    if (lead !== undefined) kept.set(lead, { drafts, goal, dismissed, known, busy, notes });
+  }
+
+  // --- the places in a browser's history: a lead, a tab and an open chat (B8) ---
+
+  // An entry holds its `place`, the place `before` it was made, and its number `at`. The open list of leads has one until a
+  // lead is chosen, which takes it over. On back and forward the browser is at the entry already, so the `mark` in `go`,
+  // `choose` and the rest finds the same place there and writes nothing.
+
+  let isTrailed = false; // from the first answer on, and never in an app, whose history is its own
+  let trailAt = host.trail?.state?.at ?? 0;
+  let trailTop = trailAt; // the furthest entry this page knows of
+  let isGoingBack = false; // whether the page itself has asked to go back, and is not there yet
+
+  const placeNow = () => ({ lead: lead ?? null, view: ui.view, chat: (snap ? chatCard()?.member.id : ui.chat) ?? null });
+  const isSame = (one, other) => ['lead', 'view', 'chat'].every(part => one?.[part] === other?.[part]);
+
+  /**
+   * Writes down the place the page shows, once it is another: in a `new` entry, or `over` the one it is at. `back` goes
+   * back when the place before is this one, and else writes over, so what was just closed does not come back at the next press.
+   */
+  function mark(how) {
+    if (!isTrailed || isGoingBack) return;
+    const place = placeNow();
+    const { state } = host.trail;
+    if (isSame(state?.place, place)) return;
+    if (how === 'back' && isSame(state?.before, place)) {
+      isGoingBack = true;
+      host.trail.back();
+    } else if (how === 'new' && state?.place) {
+      trailTop = ++trailAt;
+      host.trail.pushState({ place, before: state.place, at: trailAt }, '');
+    } else host.trail.replaceState({ ...state, place, at: trailAt }, '');
+  }
+
+  /** Whether a place is still there, and is not the one that the page shows. */
+  function canGo(place) {
+    if (!place || hasEnded || isSame(place, placeNow())) return false;
+    if (place.lead === null || !snap) return true;
+    if (place.lead !== lead) return snap.leads.some(one => one.lead === place.lead);
+    return place.chat === null || snap.cards.some(({ member }) => member?.id === place.chat);
+  }
+
+  function goTo({ lead: id, view, chat }) {
+    if (id === null) return change();
+    if (id !== lead) return choose(id, { view, chat });
+    if (chat === null && !(snap && chatCard())) return go(view);
+    ui.view = view;
+    if (chat === null) closeChat();
+    else openChatOf(chat);
+  }
+
+  window.addEventListener('popstate', ({ state }) => {
+    if (!host.trail) return;
+    const at = state?.at ?? 0;
+    const by = at < trailAt ? -1 : 1;
+    trailAt = at;
+    trailTop = Math.max(trailTop, at);
+    if (isDocked === undefined) return; // The page is still signing in, and takes its place from the history after that.
+    if (isGoingBack) {
+      isGoingBack = false;
+      mark('new'); // The owner may have gone on meanwhile.
+    } else if (canGo(state?.place)) goTo(state.place);
+    else if (by < 0 ? at > 0 : at < trailTop) host.trail.go(by); // Gone, or the same as shown, so on to the next one that way.
+    else mark('over'); // Skipping never leaves the page.
+  });
 
   const OF_NO_LEAD = ['panel_mic_command', 'panel_open_plan'];
   /**
@@ -368,11 +449,13 @@
     const { data, refused, hasEnded: isOver } = await host.call(tool, lead === undefined || OF_NO_LEAD.includes(tool) ? inputs : { ...inputs, lead });
     const answeredAt = turn;
     if (isOver) end();
-    if (hasEnded || of !== ui) return { data, answeredAt };
-    if (data) taken?.(data);
-    else note(place, refused ?? NO_ANSWER, { stays: tool !== 'panel_mic_command', tone: 'warn' });
-    if (refused) ui.busy.delete(place);
-    else ui.busy.set(place, { word, after: answeredAt });
+    if (hasEnded) return { data, answeredAt };
+    // Once the owner has left the lead, `taken` has nothing to change on the page. Its marks and notes are kept (L4).
+    if (data) of === ui && taken?.(data);
+    else note(place, refused ?? NO_ANSWER, { stays: tool !== 'panel_mic_command', tone: 'warn', notes: of.notes });
+    if (refused) of.busy.delete(place);
+    else of.busy.set(place, { word, after: answeredAt });
+    if (of.busy !== ui.busy) return { data, answeredAt };
     render();
     refresh();
     return { data, answeredAt };
@@ -553,6 +636,8 @@
       if (set.level > set.previousLevel || (set.level === set.previousLevel && set.goal !== was.goal)) note('raised', 'The lead sees this at its next step. If it is idle, write to it in its chat.');
     });
     if (hasEnded) return;
+    // The owner may have left this lead meanwhile, and be back. A goal typed since then stays.
+    if (data) for (const its of [kept.get(of), lead === of && ui]) if (its && its.goal?.trim() === goal) its.goal = undefined;
     if (!data) {
       unsure.set(of, { level: was.level, after: answeredAt });
       return;
@@ -1192,6 +1277,7 @@
     chatEnd = true;
     if (isFocused) wanted = 'chat-title';
     render();
+    mark('new');
   }
 
   /** Closes the chat, and the focus goes to the Chat button that comes back, or to the name of a card that is shut. */
@@ -1201,22 +1287,29 @@
     ui.chatStop = false;
     if (uid !== undefined) wanted = ui.openCards.has(uid) ? `chat-open-${uid}` : `card-${uid}`;
     render();
+    mark('back');
   }
 
   /** The card whose chat is open, while its member is listed. */
-  const chatCard = () => (ui.chat === undefined ? undefined : snap.cards.find(({ member }) => member?.id === ui.chat));
+  const chatCard = () => (ui.chat === undefined ? undefined : snap?.cards.find(({ member }) => member?.id === ui.chat));
 
   function sendTo(member, title) {
     const place = `chat ${member.id}`;
-    const text = ui.drafts.get(member.id) ?? '';
+    const { drafts } = ui;
+    const text = drafts.get(member.id) ?? '';
     if (!member.isLive || text.trim() === '' || isWaiting(place)) return;
-    void press(place, 'Sending', 'panel_send_member', { member: member.id, text }, () => {
+    press(place, 'Sending', 'panel_send_member', { member: member.id, text }, () => {
       ui.drafts.delete(member.id); // A refusal keeps the text in the box (M5).
       const its = ui.written.get(member.id);
       if (its) its.isDue = true;
       chatEnd = true;
       speak(`Sent to ${title}`);
       wanted = 'chat-box';
+    }).then(({ data }) => {
+      // The callback above does not run once the owner has left this lead, also when they are back. Words typed since then stay.
+      if (!data || drafts.get(member.id) !== text) return;
+      drafts.delete(member.id);
+      render();
     });
   }
 
@@ -1833,12 +1926,14 @@
   const isShown = id => (chatCard() && medium.matches ? id === 'sessions' : wide.matches || ui.view === id || (medium.matches && (id === 'sessions' || (ui.view === 'sessions' && id === 'decisions'))));
 
   function go(view) {
+    const isSeen = isShown(view) && !chatCard();
     ui.chat = undefined;
     ui.scroll[ui.view] = scrollY;
     ui.view = view;
     still.clear(); // The owner comes back to these buttons (P3).
     render();
     scrollTo(0, ui.scroll[view] ?? 0);
+    mark(isSeen ? 'over' : 'new');
   }
 
   function tabs() {
@@ -1860,7 +1955,10 @@
     const id = snap.activeLead;
     const { label, harness } = shownLead();
     return h('div', { key: 'lead', class: 'lead' }, h('span', { class: 'strong grow any' }, nameOf(id, label) || 'No name'), harness && h('span', { class: 'small soft' }, harness), h('span', { class: 'id' }, shortOf(id)),
-      button('Change', change, { look: 'text-button change' }), signOut(), popOut());
+      button('Change', () => {
+        change();
+        mark('new');
+      }, { look: 'text-button change' }), signOut(), popOut());
   }
 
   /**
@@ -1999,6 +2097,13 @@
   render();
   (async () => {
     lead = await host.opened;
+    const place = host.trail?.state?.place;
+    if (place) {
+      lead = place.lead ?? undefined;
+      mustPick = place.lead === null;
+    }
     host.onDocked(dock);
+    // `dock` starts `ui` anew, so this comes after it. Its first question names the lead, so that comes before.
+    if (place) Object.assign(ui, { view: place.view, chat: place.chat ?? undefined });
   })();
 })();
