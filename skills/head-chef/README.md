@@ -136,7 +136,8 @@ or type `/brigade` to open it.
   ready" report asks the lead to approve; the lead answers "approved" or
   "revise: ...". At Manual the go-ahead on a spec is yours; at Auto and Turbo
   the lead gives it, and answers any approval stop built into a skill, as its
-  own logged and flagged pick. To close a session, the lead asks it to wrap up: commit,
+  own logged and flagged pick; at Auto, one your user-level instructions file
+  keeps for you waits. To close a session, the lead asks it to wrap up: commit,
   push, report, and say it is ready to close.
 - **Keeps the Brigade pane** in the same step as each act, while the pane is
   open.
@@ -160,7 +161,8 @@ or type `/brigade` to open it.
   instructions file decides cleanup, as it does merges.
 - **Acts on GitHub** on your own words in its chat: merge, close, edit,
   delete or label an issue or a pull request, file an issue, or post a comment, each named in
-  one line first. At Auto and Turbo, your user-level instructions file says which of these wait
+  one line first. At Auto each of these waits for your yes. At Turbo your user-level
+  instructions file says which of these wait
   for you; at Turbo with a goal it takes the rest toward the goal itself
   and logs each first.
 - **Runs at your level** (since 0.17.0). It reads the Brigade pane's

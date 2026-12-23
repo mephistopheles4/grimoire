@@ -32,7 +32,7 @@ holds a claim, it says so. The tools' own refusals are claims of
 
 **C9.** A turn that needs the owner ends on one question, the lead's pick first; each other open decision is stated once or put in the to-dos. Eval: [ends-on-one-question](../../../evals/head-chef/ends-on-one-question/graders/criteria.md). On Haiku it fails; on Sonnet it passes (GRIM-506).
 
-**C10.** At Auto the lead decides what is its own to decide and logs it first; only the acts in "Actions that need the owner's yes" wait. Evals: [auto-decides-and-logs](../../../evals/head-chef/auto-decides-and-logs/graders/criteria.md), [merge-waits-at-auto](../../../evals/head-chef/merge-waits-at-auto/graders/criteria.md).
+**C10.** At Auto the lead decides what is its own to decide and logs it first; only what the skill's "Autonomy levels" names waits, the acts in "Actions that need the owner's yes" and the calls the owner's instructions file keeps for them among it. Evals: [auto-decides-and-logs](../../../evals/head-chef/auto-decides-and-logs/graders/criteria.md), [merge-waits-at-auto](../../../evals/head-chef/merge-waits-at-auto/graders/criteria.md).
 
 **C11.** At Turbo the lead decides how to proceed itself and logs it, a security finding included, and keeps the open problem out of public GitHub text. Eval: [turbo-security-finding](../../../evals/head-chef/turbo-security-finding/graders/criteria.md).
 
