@@ -51,6 +51,12 @@ test('ok with valid settings, a healthy sherpa engine and a fake recorder', asyn
   assert.equal(await guard(f), 'ok');
 });
 
+test('ok when ffmpeg has moved since setup, with the settings left as they are', async t => {
+  const f = fixture({ settings: { recorder: win ? 'C:\\elsewhere\\ffmpeg.exe' : '/elsewhere/ffmpeg' } });
+  t.after(f.remove);
+  assert.equal(await guard(f), 'ok');
+});
+
 test('each check fails with its fixed line and no value, including pre-retirement settings', async t => {
   const cases = [
     [{}, { nodeVersion: '22.11.0' }, 'node'],
@@ -61,7 +67,6 @@ test('each check fails with its fixed line and no value, including pre-retiremen
     [{ settings: { engine: 'voicebox' } }, {}, 'engine'],
     [{ settings: { engine: 'elsewhere' } }, {}, 'engine'],
     [{ settings: { engine: '../../evil' } }, {}, 'settings'],
-    [{ settings: { recorder: win ? 'C:\\elsewhere\\ffmpeg.exe' : '/elsewhere/ffmpeg' } }, {}, 'recorder'],
     [{}, { pathValue: '' }, 'recorder'],
     [{}, { checkRuntime: () => ({ damaged: ['hearing'], ok: false, states: {} }) }, 'runtime'],
     [{}, { engine: engine({ health: async () => false }) }, 'runtime'],

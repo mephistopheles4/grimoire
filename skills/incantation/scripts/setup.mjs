@@ -200,7 +200,8 @@ async function previewCommand(args, o, platform) {
       engine = await loader(settings.engine, { ...settings, home: o.home, platform, arch: o.arch ?? process.arch, env: o.env ?? process.env, ttsOnly: true });
       const wav = await engine.synthesize(cleaned);
       if (!wav) return { lines: [LINES.preview], code: 1 };
-      const player = o.player ?? makePlayer({ platform, recorder: settings.recorder, tempDir: runDir(o.home), env: o.env ?? process.env });
+      const recorder = resolveRecorder({ platform, pathValue: o.pathValue, startDir: o.startDir, home: o.home, fs: o.fs });
+      const player = o.player ?? makePlayer({ platform, recorder, tempDir: runDir(o.home), env: o.env ?? process.env });
       handle = player.play(wav);
       const played = await handle.done;
       return played ? { lines: ['preview ok'], code: 0 } : { lines: [LINES.preview], code: 1 };
