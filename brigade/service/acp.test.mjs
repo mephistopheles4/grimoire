@@ -1720,6 +1720,9 @@ test('an agent that offers no steering is never asked, and a message to it while
 // The claims of brigade-service C25: the lead resumes a stopped ACP member.
 const RESUMES = { loadSession: true, sessionCapabilities: { resume: {} } };
 const RESUMED = /^Resumed worker: member [0-9a-f]{32}\. It is idle: send it a message to go on\.$/;
+/** A Claude Code member's, whose answer says how its Remote Control went. */
+const RESUMED_REMOTE = /^Resumed worker: member [0-9a-f]{32}\. It is idle: send it a message to go on\. Remote Control started\.$/;
+const RESUMED_NO_REMOTE = /^Resumed worker: member [0-9a-f]{32}\. It is idle: send it a message to go on\. Remote Control did not start\.$/;
 const resumeOf = (who, member = 'worker') => who.call('resume', { member });
 const refusedAs = why => `Refused: ${why}.`;
 const statusOf = async (who, name = 'worker') =>
@@ -3499,7 +3502,7 @@ test("a config folder's .claude.json alone approves, a .mcp.json above the workt
   assert.equal(recordOf('large').state, 'failed');
 });
 
-test("a resumed Claude Code member runs the owner's claude again, with the start's settings, and starts no Remote Control", LIMIT, async t => {
+test("a resumed Claude Code member runs the owner's claude again, with the start's settings, and starts Remote Control again", LIMIT, async t => {
   // It starts in Bypass, and its resumed session is in the owner's default mode.
   const planned = { capabilities: RESUMES, modes: claudeModes('bypassPermissions'), resumeModes: claudeModes() };
   const { lead, setup } = await claudeReady(t, planned);
@@ -3511,11 +3514,12 @@ test("a resumed Claude Code member runs the owner's claude again, with the start
   assert.deepEqual(flags(await viewOf()), ['started', true]);
   await lead.call('read', { member: 'worker' });
   assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
-  const remotes = prompts().filter(text => text.startsWith('/remote-control')).length;
+  const before = prompts().length;
 
-  assert.match(await resumeOf(lead), RESUMED);
-  // A resume starts no Remote Control, and its session's own mode is the one status names: the first start's are gone.
-  assert.deepEqual(flags(await viewOf()), [undefined, undefined]);
+  assert.match(await resumeOf(lead), RESUMED_REMOTE);
+  // Its session's own mode is the one status names: the first start's is gone.
+  assert.deepEqual(flags(await viewOf()), ['started', undefined]);
+  assert.equal(recordOf().state, 'idle');
   const [opened] = got('session/resume');
   assert.deepEqual(opened.params._meta, got('session/new')[0].params._meta);
   assert.deepEqual(opened.params._meta.claudeCode.options.settings.disabledMcpjsonServers, ['unapproved']);
@@ -3525,17 +3529,79 @@ test("a resumed Claude Code member runs the owner's claude again, with the start
       .map(({ claude }) => claude),
     [setup.claude, setup.claude],
   );
-  assert.equal(prompts().filter(text => text.startsWith('/remote-control')).length, remotes);
+  assert.deepEqual(prompts().slice(before), ['/remote-control worker'], 'asked once, and no other prompt');
 
   // A resume whose answer names Bypass is in Bypass, one whose answer names no mode keeps what status said before,
   // and one that names another mode is not in Bypass.
   for (const [resumeModes, isBypass] of [[claudeModes('bypassPermissions'), true], [null, true], [claudeModes('plan'), undefined]]) {
     plan({ agentInfo: ADAPTER_INFO, ...planned, resumeModes });
     assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
-    assert.match(await resumeOf(lead), RESUMED);
-    assert.deepEqual(flags(await viewOf()), [undefined, isBypass], JSON.stringify(resumeModes));
+    assert.match(await resumeOf(lead), RESUMED_REMOTE);
+    assert.deepEqual(flags(await viewOf()), ['started', isBypass], JSON.stringify(resumeModes));
   }
 });
+
+for (const [what, remote, known] of [
+  ['answers with an error', { error: 'no remote' }, 'did not start'],
+  ['gets no answer in time', { hangs: true }, undefined],
+]) {
+  test(`GRIM-333: a member whose Remote Control ${what} at a resume is resumed all the same, and the answer says it did not start`, LIMIT, async t => {
+    const { lead } = await claudeReady(t, { capabilities: RESUMES, remote });
+    await runClaude(lead);
+    await becomes('idle');
+    await lead.call('stop', { member: 'worker' });
+    assert.match(await resumeOf(lead), RESUMED_NO_REMOTE);
+    assert.equal((await statusOf(lead)).remoteControl, known, 'the first start\'s is gone');
+    await lead.call('read', { member: 'worker' });
+    assert.equal(await lead.call('send', { member: 'worker', message: 'say On.' }), 'delivered');
+    await readUntil(lead, 'On.');
+  });
+}
+
+test('GRIM-333: a late turn that is not the adapter\'s answer is told as a resumed member\'s, and leaves it idle', LIMIT, async t => {
+  const { lead } = await claudeReady(t, { capabilities: RESUMES, remote: { hangs: true } });
+  await runClaude(lead);
+  await becomes('idle');
+  await lead.call('read', { member: 'worker' });
+  await lead.call('stop', { member: 'worker' });
+  plan({ agentInfo: ADAPTER_INFO, modes: claudeModes(), capabilities: RESUMES, remote: { late: true, tool: true } });
+  assert.match(await resumeOf(lead), RESUMED_NO_REMOTE);
+  writeFileSync(join(seat, 'remote-late'), '');
+  await waitFor('status says it did not start', async () => (await statusOf(lead)).remoteControl === 'did not start');
+  assert.ok((await lead.call('read', { member: 'worker' })).includes(RC_TEXT));
+  assert.equal((await statusOf(lead)).state, 'idle');
+});
+
+test('GRIM-333: a confirmed restart starts Remote Control again before a message sent meanwhile, and a pause leaves it on', LIMIT, async t => {
+  const setup = claudeSetup(t);
+  claudeTrust([folder]);
+  const planned = { agentInfo: ADAPTER_INFO, modes: claudeModes(), capabilities: RESUMES };
+  plan(planned);
+  const service = await serve(setup.harnesses());
+  const lead = await connect(at, { folder });
+  await runClaude(lead);
+  await becomes('idle');
+  await restartedUnder(service, lead);
+  const before = prompts().length;
+  // The adapter holds the Remote Control answer back until the message is sent.
+  plan({ ...planned, remote: { late: true } });
+  await serve(setup.harnesses());
+  const back = await connect(at, { folder });
+  await back.call('take_over', { member: 'worker' });
+  await waitFor('Remote Control is asked for', () => prompts().length > before);
+  assert.equal(await back.call('send', { member: 'worker', message: 'say After.' }), RESUME_SAYS.holding('worker'));
+  writeFileSync(join(seat, 'remote-late'), '');
+  await waitFor('the message goes out', () => prompts().at(-1)?.endsWith('say After.'));
+  assert.equal(prompts()[before], '/remote-control worker');
+  assert.equal(prompts().slice(before).filter(text => text.startsWith('/remote-control')).length, 1);
+  await becomes('idle');
+  assert.equal((await statusOf(back)).remoteControl, 'started');
+  await back.call('pause', { member: 'worker' });
+  await back.call('send', { member: 'worker', message: 'say Again.' });
+  await waitFor('it goes on', () => prompts().at(-1)?.endsWith('say Again.'));
+  assert.equal((await statusOf(back)).remoteControl, 'started');
+});
+
 
 // --- The plugin's own install of the adapter (brigade-service C16) ---
 
