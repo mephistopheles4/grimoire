@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +38,15 @@ test('with a fresh status file a nudge writes its fixed line to a say file and s
   assert.match(heard[0], /^[0-9a-f]{8}$/);
   assert.equal(readFileSync(sayFile(h, heard[0]), 'utf8'), 'I need your OK on screen.');
   assert.equal(LINES.nudge, 'I need your OK on screen.');
+});
+
+test('GRIM-602: drop deletes the say files it is given, and nothing that is not 8 hex digits', t => {
+  const h = home(t);
+  for (const hex of ['0123abcd', 'deadbeef', '89abcdef']) writeFileSync(sayFile(h, hex), 'A held line.');
+  mkdirSync(sayFile(h, 'aaaaaaaa')); // cannot be deleted as a file: the names after it still go
+  execFileSync(process.execPath, [SCRIPT, 'drop', 'aaaaaaaa', 'ffffffff', '0123abcd', 'x/../say-deadbeef', '89abcdef'], { env: { ...process.env, HOME: h, USERPROFILE: h }, stdio: 'ignore', timeout: HANG_MS });
+  assert.deepEqual(['0123abcd', 'deadbeef', '89abcdef'].map(hex => existsSync(sayFile(h, hex))), [false, true, false]);
+  assert.equal(existsSync(sayFile(h, 'aaaaaaaa')), true, 'a folder is left');
 });
 
 test('no listener, no nudge: a missing status file and one older than 10 s speak nothing and write nothing', t => {

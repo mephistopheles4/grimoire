@@ -176,17 +176,29 @@ export function leadSilence(wav, ms = 150) {
   head.writeUInt32LE(data.length, 40);
   return Buffer.concat([head, data]);
 }
-function sendSay(channel, text, timeoutMs = 0) {
-  return new Promise(resolve => {
+// `writtenAt`, in clock ms, is when the session wrote the line: the listener holds one written before the last turn
+// it delivered (GRIM-602). A listener started before it knew that time closes the connection at once, so it is sent
+// the line once more without it. A say that ran out of time is never sent again: its line may still play.
+async function sendSay(channel, text, timeoutMs = 0, writtenAt = null) {
+  const first = await sendOnce(channel, text, timeoutMs, writtenAt);
+  if (first.out !== null || first.timedOut || writtenAt === null || (await ask(channel, 'ping', 2000)) !== 'alive\n') return first.out;
+  return (await sendOnce(channel, text, timeoutMs, null)).out;
+}
+
+function sendOnce(channel, text, timeoutMs, writtenAt) {
+  return new Promise(done => {
+    let timedOut = false;
+    const resolve = out => done({ out, timedOut });
     if (!channel) return resolve(null);
     const body = Buffer.from(String(text), 'utf8');
     if (body.length > 99_999) return resolve('say-refused\n');
+    const written = writtenAt === null ? '' : ` ${Math.max(0, Math.floor(writtenAt))}`;
     const socket = connect({ host: '127.0.0.1', port: channel.port });
     let out = '';
     let timer = null;
-    if (timeoutMs) timer = setTimeout(() => socket.destroy(), timeoutMs);
+    if (timeoutMs) timer = setTimeout(() => ((timedOut = true), socket.destroy()), timeoutMs);
     socket.setEncoding('utf8');
-    socket.on('connect', () => socket.write(Buffer.concat([Buffer.from(`say ${channel.token} ${body.length}\n`, 'latin1'), body])));
+    socket.on('connect', () => socket.write(Buffer.concat([Buffer.from(`say ${channel.token} ${body.length}${written}\n`, 'latin1'), body])));
     socket.on('data', d => {
       if (out.length < 1000) out += d;
     });
@@ -510,6 +522,8 @@ export async function startListener(options = {}) {
     let speechEpoch = 0;
     // Counts the real turns kept. A line a kept turn overtook is answered say-held; this moving since it was said tells the two apart.
     let turnEpoch = 0;
+    // When a turn that is a request was last delivered. A line written before that was written without it (GRIM-602).
+    let turnGivenAt = -Infinity;
     const idlers = new Set(); // connections waiting for no reply to be playing (T12)
     let idlePoll = null;
 
@@ -735,6 +749,7 @@ export async function startListener(options = {}) {
         queue.items = [...waiting, ...queue.items];
         if (speaker) lines.push(`from ${speaker}`);
         tag = speaker;
+        if (taken.turns.some(t => !t.backchannel)) turnGivenAt = now;
         for (const t of taken.turns) lines.push(...heardLines(t.text, t.afterReply, knobs.maxText));
         const answerIn = spokenLine(taken.turns.flatMap(t => t.langs ?? []), settings.profile);
         if (answerIn) lines.push(answerIn);
@@ -1443,7 +1458,8 @@ export async function startListener(options = {}) {
     };
 
     // `untilOver`: the asker is answered when the line is over, and not when it starts.
-    const sayText = (socket, raw, untilOver = false) => {
+    // `writtenAt` is when the line's file was written; the holder's says have none, since the voice server checks theirs.
+    const sayText = (socket, raw, untilOver = false, writtenAt = Infinity) => {
       const answer = line => {
         if (!socket.destroyed) socket.end(`${line}\n`);
       };
@@ -1453,8 +1469,9 @@ export async function startListener(options = {}) {
       // without it, so the line is held and the session decides again once it has seen the turn.
       // Turns past ageMs go first, so an expired turn holds nothing.
       // A backchannel heard over a line is no request, and holds no line (GRIM-429 S6.3).
+      // A turn already delivered may have come while the session's own `idle` waited, so the queue alone can't tell.
       queue.age(Date.now());
-      if (queue.items.some(item => !item.backchannel) || (joiner.hold && !joiner.hold.backchannel)) return answer('say-held');
+      if (writtenAt <= turnGivenAt || queue.items.some(item => !item.backchannel) || (joiner.hold && !joiner.hold.backchannel)) return answer('say-held');
       if (voiceMuted) {
         // A muted voice: the line counts as said (the play count and the reply mark
         // stay true, so a spoken yes still counts) but nothing is synthesized or played.
@@ -1487,7 +1504,7 @@ export async function startListener(options = {}) {
     };
 
     // The text of one say: the bytes the header counted, within the handshake time.
-    const takeSay = (socket, have, count) => {
+    const takeSay = (socket, have, count, writtenAt) => {
       if (count > knobs.maxSayChars * 4) return void socket.end(holder ? 'say-failed\n' : 'say-refused\n');
       const parts = [have];
       let size = have.length;
@@ -1501,7 +1518,7 @@ export async function startListener(options = {}) {
         clearTimeout(timer);
         socket.off('data', more);
         if (holder) return void socket.end('say-failed\n'); // only the holder speaks
-        sayText(socket, Buffer.concat(parts).subarray(0, count).toString('utf8'));
+        sayText(socket, Buffer.concat(parts).subarray(0, count).toString('utf8'), false, writtenAt);
       };
       socket.once('close', () => clearTimeout(timer));
       if (size >= count) return enough();
@@ -1603,10 +1620,10 @@ export async function startListener(options = {}) {
         }
         socket.off('data', onData);
         clearTimeout(idle);
-        const head = /^say ([0-9a-f]{64}) (\d{1,5})\r?$/.exec(pending.slice(0, nl));
+        const head = /^say ([0-9a-f]{64}) (\d{1,5})(?: (\d{1,15}))?\r?$/.exec(pending.slice(0, nl));
         if (head) {
           if (!sameToken(head[1], token)) return socket.destroy();
-          return void takeSay(socket, Buffer.from(pending.slice(nl + 1), 'latin1'), Number(head[2]));
+          return void takeSay(socket, Buffer.from(pending.slice(nl + 1), 'latin1'), Number(head[2]), head[3] === undefined ? undefined : Number(head[3]));
         }
         const firstLine = pending.slice(0, nl);
         if (firstLine.startsWith('{')) {
@@ -2175,15 +2192,17 @@ async function main(argv, home = homedir()) {
     // then deleted whatever the result. A link, a folder or a file over the cap is refused.
     const path = join(observeDir(home), `say-${hex}.txt`);
     let text = null;
+    let writtenAt = null;
     try {
       const st = lstatSync(path);
       if (st.isFile() && !st.isSymbolicLink() && st.size <= KNOBS.maxSayChars * 4) text = readFileSync(path, 'utf8');
+      writtenAt = st.mtimeMs;
     } catch {
       // not there
     }
     rmSync(path, { force: true });
     if (text === null) return say('say-refused'), 0;
-    const out = ((await sendSay(readChannel(home), text, KNOBS.sayWaitMs)) ?? '').trim();
+    const out = ((await sendSay(readChannel(home), text, KNOBS.sayWaitMs, writtenAt)) ?? '').trim();
     return say(SAY_REPLIES.includes(out) ? out : 'listener: not running'), 0;
   }
   // The person's mute, the idle wait and the status word: each answers one fixed line.
