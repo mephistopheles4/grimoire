@@ -3,12 +3,12 @@
 // knows when a reply starts and ends and can kill it the moment the person
 // talks over it.
 //
-//   findPlayer(...)  which player this machine has: ffplay beside the pinned
+//   findPlayer(...)  which player this machine has: ffplay beside the
 //                    recorder first, then one system player per platform
 //   makePlayer(...)  .play(wav) starts one reply and returns { done, stop }
 //
 // A player is never found by searching PATH: ffplay is looked for in the folder
-// the setup pinned the recorder in, and the others at their one system path.
+// this start found the recorder in, and the others at their one system path.
 // The command is a program and fixed arguments, started with no shell; the WAV
 // goes in on stdin, or in a private file named only in the environment. The
 // reply's text never reaches this module: it never sees anything but audio.
