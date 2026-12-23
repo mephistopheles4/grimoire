@@ -61,14 +61,15 @@ or type `/brigade` to open it.
 
 ## What it does
 
-- **Starts sessions in the background.** Each one is a background session
-  with Remote Control by default, started with the Brigade start tool, with its name, model and effort as
+- **Starts sessions in the background.** Each one is a background session,
+  with Remote Control when it runs on Claude Code and not yet on another harness.
+  It is started with the Brigade start tool, with its name, model and effort as
   fields, so there is no approval card to accept. The Brigade service runs it,
   as it runs a Codex or Antigravity member. The model and effort
   come from your words or your own process. Its start prompt is one sentence
   pair: the issue, which holds the brief, and the lead's Brigade id, to send
   questions and reports to with the Brigade service's `send`. It may add one short note from the head chef, labelled as the
-  head chef's words and not yours. You open it from its card in the Brigade pane, or from the
+  head chef's words and not yours. You open it from its card in the Brigade pane, or, for one on Claude Code, from the
   claude.ai session list on the phone.
 - **Starts a Desktop session only on your words.** Say "as a Desktop
   session", and the head chef uses Desktop's start tool and setters, as it did
@@ -212,8 +213,8 @@ A rename of the lead's session changes nothing its sessions use.
 
 A session also follows comments on its issue made as you, and every session
 you start posts as you, so a comment from one session can steer another.
-Every background session it starts asks for Remote Control, so any device signed
-in to your account can read and drive it. The permission warning says all of this before the
+Every background session it starts on Claude Code asks for Remote Control, so any
+device signed in to your Claude account can read and drive it. The permission warning says all of this before the
 first launch in each lead, until you tick "Don't show again". It shows again
 when its wording changes.
 
