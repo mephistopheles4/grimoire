@@ -2079,8 +2079,9 @@ test('claim 16: a record holds its fields and no note, and old records and log l
   assert.deepEqual(log('start.log').length, 1);
   assert.deepEqual(log('service.log').map(line => line.member), [recordOf('later').id]);
 
-  // The next service reads what is left. No connection of the last one is there any more.
+  // The next service reads what is left, a record with an earlier version's note included (GRIM-449). No connection of the last one is there any more.
   await service.close();
+  writeFileSync(join(at.folder, 'records', `${recordOf('later').id}.json`), JSON.stringify({ ...recordOf('later'), isSessionOpen: true }));
   await serve();
   const next = await seen(await asLead());
   assert.deepEqual([next.worker.leadGone, next.later.state, Object.keys(next).length], [true, 'failed', 2]);

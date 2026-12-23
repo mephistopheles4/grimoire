@@ -94,10 +94,6 @@ export type Events = {
   bypass(isOn: boolean): void
   /** Whether the adapter itself started Remote Control for it, once its answer has come, however late (docs/security/brigade.md, "Claude Code members"). */
   remote(isOn: boolean): void
-  /** Its session's close was answered, so no start of Remote Control resumes it (GRIM-449). */
-  closed?(): void
-  /** Clears each ended member of this harness that did not close its session; false when one stays (GRIM-449). */
-  clearEnded?(): Promise<boolean>
   /** Something of its harness's failed that ends nothing: the service log keeps the text of `problem`, and nothing else does. */
   logged(what: string, problem: unknown): void
   /** Its start has failed: what it left of its worktree and branch, which is nothing, or why something stayed (docs/adr/0078). */
@@ -136,10 +132,6 @@ export type Adapter = {
   prepare?(input: Inputs): Promise<string | undefined>
   /** The service is ending: anything of the harness's own under way stops. */
   close?(): void
-  /** Turns on the harness's Remote Control, and answers whether it is on (GRIM-449). The service calls it after a restart's resumes. */
-  turnOnRemote?(clear?: () => Promise<boolean>): Promise<boolean>
-  /** Opens an ended member's session in `cwd` and closes it, with no prompt; it throws when the close was not answered (GRIM-449). */
-  clear?(member: { id: string; cwd: string; session: string }): Promise<void>
   /** Settles once the harness has taken the member. Throws when it did not, when the signal came, or a `StartFailed` that says why. */
   start(member: { id: string; input: Inputs; worktree: string; signal: AbortSignal; session?: string; alternateModel?: string }, events: Events): Promise<Running>
   /**
@@ -297,8 +289,6 @@ type Member = {
   resumeNote?: string
   /** Stopped or starting, on its way back: it holds what is sent to it (GRIM-559 C8). */
   resuming?: boolean
-  /** Its session is being opened to be closed (GRIM-449): a resume waits for that. */
-  clearing?: Promise<void>
   /** Why a restart did not resume it, in one of the fixed reasons (GRIM-559 C7). */
   notResumed?: string
 }
@@ -1377,15 +1367,9 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       member.record.child = running.child
       save(member)
     },
-    closed: () => {
-      delete member.record.isSessionOpen
-      save(member)
-    },
-    clearEnded: () => clearEnded(member.record.harness),
     session: id => {
       if (!isSession(id)) return
       member.record.session = id
-      markOpen(member)
       save(member)
     },
     settings: settings => {
@@ -2855,8 +2839,6 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
    * resume. On any failure but a stop under way, the record goes back to what it was.
    */
   async function resume(member: Member, who?: Acting): Promise<Answer> {
-    // The clearing step would close the session under the resumed agent.
-    if (member.clearing) await member.clearing.catch(() => {})
     // One this run cannot reach, whose session its harness can open again, is first ended as after a crash, its
     // program too if that still runs, so the resume can take it (GRIM-406).
     // A resume that would be refused for another reason ends nothing, and one whose program could not be ended opens
@@ -2890,20 +2872,16 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       return { refused }
     }
     const adapter = harnesses.get(record.harness) as Required<Pick<Adapter, 'resume'>>
-    const before = { state: record.state, stateAt: record.stateAt, reason: record.reason, child: record.child, starting: member.starting, stopping: member.stopping, isSessionOpen: record.isSessionOpen }
+    const before = { state: record.state, stateAt: record.stateAt, reason: record.reason, child: record.child, starting: member.starting, stopping: member.stopping }
     const back = () => {
       Object.assign(record, { state: before.state, stateAt: before.stateAt, reason: before.reason, child: before.child })
       if (before.reason === undefined) delete record.reason
       if (before.child === undefined) delete record.child
-      // It did not open, so it is noted as it was.
-      if (before.isSessionOpen === undefined) delete record.isSessionOpen
-      else record.isSessionOpen = before.isSessionOpen
       member.running = undefined
       member.starting = before.starting
       member.stopping = before.stopping
       save(member)
     }
-    markOpen(member)
     // Made new: past `move`'s rule that a member which has ended stays so, which holds for every other call.
     member.stopping = undefined
     member.running = undefined
@@ -3169,38 +3147,6 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     ]
   }
 
-  /** Notes that its session is open, for a harness whose open sessions are resumed, until a close is answered (GRIM-449). */
-  const markOpen = (member: Member): void => {
-    if (harnesses.get(member.record.harness)?.clear) member.record.isSessionOpen = true
-  }
-
-  /**
-   * Closes the session of each ended member that did not get through its stop's close, such as after a kill, a crash
-   * or a restart of the computer. Only a member whose record says that its session is open.
-   */
-  async function clearEnded(harness: string): Promise<boolean> {
-    const adapter = harnesses.get(harness)
-    let isAllClear = true
-    for (const member of members.values()) {
-      const { record } = member
-      const isLeft = record.harness === harness && record.isSessionOpen && !isLive(record) && !member.running && !member.isStarting && !member.resuming
-      if (!isLeft || record.session === undefined || !adapter?.clear) continue
-      try {
-        member.clearing = adapter.clear({ id: record.id, cwd: folder, session: record.session })
-        await member.clearing
-        delete record.isSessionOpen
-        save(member)
-        files.noted({ what: 'cleared', member: record.id })
-      } catch (problem) {
-        isAllClear = false
-        files.error('clear failed', problem, record.id)
-      } finally {
-        member.clearing = undefined
-      }
-    }
-    return isAllClear
-  }
-
   /**
    * The members a confirmed restart of the service before this one ended, resumed one at a time: from the hand-over file
    * when there is one, else from a list of today's shape (brigade-service C126).
@@ -3223,7 +3169,6 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     } else {
       resuming = takeOn(taken.handOver)
     }
-    const back = new Map<string, Adapter | undefined>()
     for (const member of resuming) {
       // Stopped by its lead while it waited its turn, or the service is ending.
       if (!member.resuming || isClosing) continue
@@ -3231,10 +3176,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       // Its lead stopped it meanwhile, and knows.
       if ('refused' in answer && answer.refused === REFUSALS.ended) continue
       member.resumeNote = 'refused' in answer ? RESUME_SAYS.notResumed(member.record.name, answer.refused) : RESUME_SAYS.resumed(member.record.name)
-      if (!('refused' in answer)) back.set(member.record.harness, harnesses.get(member.record.harness))
     }
-    // Once, after every resume has finished, and only for a harness that a member came back on (GRIM-449).
-    if (!isClosing) for (const [harness, adapter] of back) await adapter?.turnOnRemote?.(() => clearEnded(harness))
   }
 
   /** Why a member that cannot be resumed at all was not, in one of the fixed reasons (GRIM-559 C7). */

@@ -89,8 +89,6 @@ export type DispatchRecord = {
   routineEnd?: number
   /** The service removed its worktree when its start failed (docs/adr/0078). A folder of that name made later is another's. */
   isTakenBack?: true
-  /** An Antigravity member's session is open: a start of Antigravity's Remote Control would resume it (GRIM-449). */
-  isSessionOpen?: true
 }
 
 export const isLive = (record: DispatchRecord): boolean => !ENDED.includes(record.state)
@@ -142,6 +140,7 @@ const isRecord = shape({
   'inbox?': v => v === true,
   'routineEnd?': count,
   'isTakenBack?': v => v === true,
+  // Nothing reads or writes it now. An earlier version did, and a record that still has it must load (GRIM-449).
   'isSessionOpen?': v => v === true,
   // A record saved before GRIM-209 has none of the last four.
   'request?': shape({ id: text, kind: text, title: text, input: text, inputLength: count, options: each(text), 'harness?': text, 'deadline?': count, 'lines?': count, 'digest?': text }),
@@ -175,7 +174,6 @@ export type StartLine = {
  * failed adapter install's, in fixed words (brigade-service C16). For a hand-over file that could not be used, `end` says
  * why in a fixed word and `shape` is the shape number it gave (GRIM-559 D4).
  */
-/** For Antigravity's Remote Control, `end` says how the check ended, in fixed words. */
 export type Noted = { what: string; member?: string; surface?: string; request?: string; end?: string; integrity?: 'yes' | 'no'; shape?: number }
 
 export type Files = {
