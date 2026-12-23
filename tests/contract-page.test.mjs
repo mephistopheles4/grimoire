@@ -785,6 +785,38 @@ test('a draft with schedules draws the schedules sheet: each name, home and text
   assert.deepEqual(old.D.draft.parts.schedules, [], 'the page holds the older draft\'s schedules part empty');
 });
 
+test('the schedules part has a heading, in the sheet and in the title of its schedule\'s dialog (GRIM-20)', () => {
+  const page = loadPage({ source: scheduled() });
+  while (page.key('next')) page.click(page.key('next'));
+  page.click(page.key('review'));
+  while (page.key('modal-next')) page.click(page.key('modal-next'));
+  // The schedules part is the last, so its schedule is the last in the walk.
+  assert.ok(page.key('field:sched-start:text'), 'the dialog shows the schedules part');
+  assert.match(page.key('modal-head').textContent, /^Procedures, schedule [A-Z]$/);
+  page.click(page.key('modal-done'));
+  page.click(page.key('mode'));
+  const heads = page.doc.documentElement.querySelectorAll('.sched-part').map(b => b.querySelectorAll('h3')[0].textContent);
+  assert.equal(heads.at(-1), 'Procedures');
+  assert.ok(heads.every(Boolean), `a part with no heading: ${JSON.stringify(heads)}`);
+});
+
+test('the page offers no way to add a schedule of procedure, which the read-back refuses (GRIM-20)', () => {
+  const labels = page => page.doc.documentElement.querySelectorAll('.sched-part').at(-1).querySelectorAll('button').map(b => b.textContent);
+  const adds = page => labels(page).filter(t => /^(Add|Replace)/.test(t));
+  const page = loadPage({ source: scheduled() });
+  page.click(page.key('mode'));
+  assert.ok(page.key('addsched:roles') && page.key('add:roles/duty'), 'the other parts still offer both');
+  assert.deepEqual(adds(page), []);
+  // Nor once the person says the job needs none.
+  page.click(page.doc.documentElement.querySelectorAll('.sched-part').at(-1).querySelectorAll('button').find(b => b.textContent === 'It needs none of these'));
+  assert.equal(page.key('field:sched-start:text'), null, 'the schedules are gone');
+  assert.deepEqual(adds(page), []);
+  // Nor on a draft that has none.
+  const empty = loadPage();
+  empty.click(empty.key('mode'));
+  assert.deepEqual(adds(empty), []);
+});
+
 test('the check for the sheet fails when the part is not drawn', () => {
   const file = scheduled();
   const page = loadPage({ source: file, tweak: html => {
