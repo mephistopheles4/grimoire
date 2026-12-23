@@ -101,7 +101,7 @@ container files you have read (see the last bullet): athanor runs
 the check in a fresh Linux container with no network, and caps how many runs go at once on the machine, so several
 sessions can check without breaking each other through files, ports or
 temporary folders. Where `athanor` is not on your PATH, or produces no result, run
-`node scripts/check.mjs` on the host instead.
+`node scripts/check.mjs` on the host instead. That runs neither `validate` nor any of the mod's tests.
 
 athanor's configuration lives in the root `athanor.json`, saved as UTF-8 with
 no byte-order mark. The root `package.json` holds scripts only (`private: true`,
@@ -119,7 +119,9 @@ athanor run scan
 ```
 
 `check` runs the same contract as `node scripts/check.mjs`, and it is the one
-that counts. `fast` runs every test file except `tests/check-*.test.mjs`, in
+that counts. When that passes, it also runs `validate` and one short file of the mod's
+tests, about 8 seconds in all, so a pass means that the mod loads (GRIM-544). It leaves out
+the rest of the mod's tests, which take minutes, and its last line says so. `fast` runs every test file except `tests/check-*.test.mjs`, in
 about a third of the time of `check`, and skips the check's rules, so a pass
 there is not a contract pass. Its saving comes from the subset: the same files
 run on the host with `node --test`. `validate` runs `claude plugin validate
@@ -161,8 +163,7 @@ such a package without asking when no one is at a terminal.
   notice, which compare with it. athanor never fetches, so run `git fetch origin`
   first, or the comparison is against a base as old as your last fetch. A
   shallow or partial clone, or a repo with no `origin/main`, exits 125. `check`
-  does not cover the plugin validator, SkillSpector or zizmor. `validate` runs the
-  first and `scan` the second; zizmor stays in CI.
+  does not cover SkillSpector or zizmor. `scan` runs the first; zizmor stays in CI.
 - Exit 124, 125 and 137 mean athanor produced no result, whether from a time
   limit, Docker or its configuration. A run is stopped, with exit 124, after 10
   minutes in its container (`timeoutMinutes` in `athanor.json`); waiting for a
