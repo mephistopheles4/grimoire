@@ -785,6 +785,70 @@ test('a draft with schedules draws the schedules sheet: each name, home and text
   assert.deepEqual(old.D.draft.parts.schedules, [], 'the page holds the older draft\'s schedules part empty');
 });
 
+/** Press the control under `key` until the page no longer draws it. */
+function pressThrough(page, key) {
+  for (let i = 0; page.key(key); i++) {
+    assert.ok(i < 100, `${key} is still drawn after 100 presses`);
+    page.click(page.key(key));
+  }
+}
+/** Open the dialog on the last schedule: the schedules part is the last. */
+function openLastSchedule(page) {
+  pressThrough(page, 'next');
+  page.click(page.key('review'));
+  pressThrough(page, 'modal-next');
+}
+
+test('the schedules part has a heading, in the sheet and in the title of its schedule\'s dialog (GRIM-20)', () => {
+  const page = loadPage({ source: scheduled() });
+  openLastSchedule(page);
+  assert.ok(page.key('field:sched-start:text'), 'the dialog shows the schedules part');
+  assert.match(page.key('modal-head').textContent, /^Procedures, schedule [A-Z]$/);
+  page.click(page.key('modal-done'));
+  page.click(page.key('mode'));
+  const heads = page.doc.documentElement.querySelectorAll('.sched-part').map(b => b.querySelectorAll('h3')[0].textContent);
+  assert.equal(heads.at(-1), 'Procedures');
+  assert.ok(heads.every(Boolean), `a part with no heading: ${JSON.stringify(heads)}`);
+});
+
+test('the page offers no way to add a schedule of procedure, which the read-back refuses (GRIM-20)', () => {
+  const labels = page => page.doc.documentElement.querySelectorAll('.sched-part').at(-1).querySelectorAll('button').map(b => b.textContent);
+  const adds = page => labels(page).filter(t => /^(Add|Replace)/.test(t));
+  const page = loadPage({ source: scheduled() });
+  page.click(page.key('mode'));
+  const others = page.D.kinds.levels[page.D.draft.level].filter(p => p !== 'why' && p !== 'schedules');
+  assert.deepEqual(others.filter(p => !page.key(`addsched:${p}`)), [], 'every other part still offers a schedule');
+  assert.ok(page.key('add:roles/duty') && page.key('replace:record-none'), 'and an entry, and an entry in place of none');
+  assert.deepEqual(adds(page), []);
+  // Nor once the person says the job needs none.
+  page.click(page.doc.documentElement.querySelectorAll('.sched-part').at(-1).querySelectorAll('button').find(b => b.textContent === 'It needs none of these'));
+  assert.equal(page.key('field:sched-start:text'), null, 'the schedules are gone');
+  assert.deepEqual(adds(page), []);
+  // Nor on a draft that has none.
+  const empty = loadPage();
+  empty.click(empty.key('mode'));
+  assert.deepEqual(adds(empty), []);
+});
+
+test('focus stays on the page when a schedule of procedure is removed, from the sheet or its dialog (GRIM-20)', () => {
+  const one = derive(scheduled(), d => { d.parts.schedules.length = 1; });
+  const removeBy = (page, menu) => page.click(page.key(menu).parentNode.querySelectorAll('button').find(b => b.textContent === 'Remove'));
+  const cases = [
+    ['sheet', 'menu:schedules/schedule', one, 'sheet-head'],
+    ['sheet', 'menu:sched-start', one, 'sheet-head'],
+    ['sheet', 'menu:sched-start', scheduled(), 'menu:schedules/schedule'],
+    ['dialog', 'menu:schedules/schedule', one, 'sign'],
+    ['dialog', 'menu:sched-start', one, 'sign'],
+  ];
+  for (const [from, menu, source, lands] of cases) {
+    const page = loadPage({ source });
+    if (from === 'sheet') page.click(page.key('mode')); else openLastSchedule(page);
+    removeBy(page, menu);
+    assert.equal(page.key('field:sched-start:text'), null, `${from}, ${menu}: removed`);
+    assert.equal(page.doc.activeElement && page.doc.activeElement.pageKey, lands, `${from}, ${menu}`);
+  }
+});
+
 test('the check for the sheet fails when the part is not drawn', () => {
   const file = scheduled();
   const page = loadPage({ source: file, tweak: html => {

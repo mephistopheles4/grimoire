@@ -255,9 +255,12 @@ let ASKED = new Set(kinds.levels[draft.level]);
    we are hiring, and great work. Every clause with a question is a term of the
    letter too; every other clause sits in its kind's schedule. */
 const LETTER_KINDS = new Set(['name', 'job', 'why', 'example']);
-let HEADS = PLAIN
-  ? Object.fromEntries(activeParts.map(p => [p, p]))
-  : { purpose: 'The job', why: 'Why we are hiring', good: 'Great work', roles: 'Duties, sign-offs and stops', tools: 'Keys and access', rules: 'House rules', writing: 'House style', open: 'Probation' };
+/* The page adds no schedule of procedure: an entry added here names no clause
+   it carries out, and the read-back refuses it. */
+const canAdd = kind => kind.id !== 'schedule';
+const HIRING_HEADS = { purpose: 'The job', why: 'Why we are hiring', good: 'Great work', roles: 'Duties, sign-offs and stops', tools: 'Keys and access', rules: 'House rules', writing: 'House style', open: 'Probation', schedules: 'Procedures' };
+const headsOf = () => (PLAIN ? Object.fromEntries(activeParts.map(p => [p, p])) : HIRING_HEADS);
+let HEADS = headsOf();
 function bindDraft(nextD) {
   D = nextD;
   draft = D.draft;
@@ -271,9 +274,7 @@ function bindDraft(nextD) {
   PLAIN = draft.type === 'CLAUDE.md';
   FRAME = PLAIN ? 'plain' : 'hiring';
   ASKED = new Set(kinds.levels[draft.level]);
-  HEADS = PLAIN
-    ? Object.fromEntries(activeParts.map(p => [p, p]))
-    : { purpose: 'The job', why: 'Why we are hiring', good: 'Great work', roles: 'Duties, sign-offs and stops', tools: 'Keys and access', rules: 'House rules', writing: 'House style', open: 'Probation' };
+  HEADS = headsOf();
 }
 
 /* The store: the browser's local storage on a page opened from disk, and
@@ -1176,6 +1177,9 @@ function schedulesSheet() {
   return h('div', { class: 'stack' }, h('div', { class: 'fan', aria: { hidden: 'true' } }), sheet);
 }
 
+/** Where focus goes once a schedule is gone. Its dialog closes with it, and
+ *  the letter alone draws neither the sheet nor its Add. */
+const afterGone = s => (!S.all ? 'sign' : canAdd(s.kind) ? `addsched:${s.part}` : 'sheet-head');
 function schedule(s, siblings, inModal) {
   const high = s.kind.stakes === 'high';
   const pending = s.entries.filter(x => x.mark === 'Proposed' || (S.answers.get(x.id) || {}).restored).length;
@@ -1202,7 +1206,7 @@ function schedule(s, siblings, inModal) {
     at > 0 && ['Move up', () => moveAct(() => { edit({ op: 'move', part: s.part, kind: s.kind.id, to: order.indexOf(siblings[at - 1].kind.id) }); S.fresh = `menu:${s.key}`; })],
     at < siblings.length - 1 && ['Move down', () => moveAct(() => { edit({ op: 'move', part: s.part, kind: s.kind.id, to: order.indexOf(siblings[at + 1].kind.id) }); S.fresh = `menu:${s.key}`; })],
     ['It needs none of these', () => act(() => { edit({ op: 'none', part: s.part, kind: s.kind.id }); for (const x of s.entries) S.answers.delete(x.id); S.fresh = `menu:${s.key}`; })],
-    ['Remove', () => fadeOut(det, () => act(() => { edit({ op: 'remove', part: s.part, kind: s.kind.id }); for (const x of s.entries) S.answers.delete(x.id); S.fresh = `addsched:${s.part}`; }))],
+    ['Remove', () => fadeOut(det, () => act(() => { edit({ op: 'remove', part: s.part, kind: s.kind.id }); for (const x of s.entries) S.answers.delete(x.id); S.fresh = afterGone(s); }))],
   ], `menu:${s.key}`);
   sum.append(menu);
   det.append(sum, body);
@@ -1216,8 +1220,9 @@ function schedule(s, siblings, inModal) {
   }
   if (s.kind.hint) body.append(h('p', { class: 'note' }, s.kind.hint));
   for (const x of s.entries) body.append(record(x, { schedule: s }));
-  const foot = h('div', { class: 'group' },
-    h('button', { type: 'button', class: 'vl-tool-chip', key: `add:${s.key}`, on: { click: () => act(() => addEntry(s.part, s.kind)) } }, 'Add an entry'));
+  const foot = h('div', { class: 'group' }, canAdd(s.kind)
+    ? h('button', { type: 'button', class: 'vl-tool-chip', key: `add:${s.key}`, on: { click: () => act(() => addEntry(s.part, s.kind)) } }, 'Add an entry')
+    : null);
   const toAgree = s.entries.filter(x => DRAFTED.has(x.id) && !DRAFTED.get(x.id).c.none && !S.answers.has(x.id));
   if (!high && !D.shared && toAgree.length) foot.append(h('button', { type: 'button', class: 'vl-tool-chip vl-tool-chip--ghost', key: `agree-all:${s.key}`, on: { click: () => act(() => { for (const x of toAgree) agree(x.id); S.fresh = `add:${s.key}`; }) } }, 'Agree to the rest as drafted'));
   body.append(foot);
@@ -1237,7 +1242,7 @@ function addEntry(part, kind) {
 }
 
 function addSchedule(part) {
-  const free = kinds.kinds.filter(k => k.part === part && k.id !== 'why' && !(k.id === 'name' && PLAIN) && !(k.types && !k.types.includes(draft.type)));
+  const free = kinds.kinds.filter(k => k.part === part && canAdd(k) && k.id !== 'why' && !(k.id === 'name' && PLAIN) && !(k.types && !k.types.includes(draft.type)));
   if (!free.length) return null;
   if (S.adding === part) {
     const id = newDomId();
@@ -1276,7 +1281,7 @@ function record(x, where) {
   if (d && !x.none && !high && (!a || a.restored)) foot.append(h('button', { type: 'button', class: 'text', key: `agree:${x.id}`, on: { click: () => act(() => { agree(x.id); S.fresh = `field:${x.id}:${x.kind.fields[0].name}`; }) } }, 'Agree'));
   if (d && !x.none && a && a.restored) foot.append(h('button', { type: 'button', class: 'text', key: `keep:${x.id}`, on: { click: () => act(() => { keep(x.id); S.fresh = `field:${x.id}:${x.kind.fields[0].name}`; }) } }, 'Keep'));
   if (high && !x.none) foot.append(h('span', { class: 'vl-field-note' }, 'your own words go in chat'));
-  if (x.none) foot.append(h('button', { type: 'button', class: 'text', key: `replace:${x.id}`, on: { click: () => act(() => {
+  if (x.none && canAdd(x.kind)) foot.append(h('button', { type: 'button', class: 'text', key: `replace:${x.id}`, on: { click: () => act(() => {
     if (d) edit({ op: 'remove', id: x.id }); else edit({ op: 'remove', part: partOf(x.id), kind: x.kind.id });
     addEntry(partOf(x.id), x.kind);
   }) } }, 'Replace with an entry'));
@@ -1298,7 +1303,7 @@ function entryMenu(x, s) {
     at > 0 && ['Move up', () => moveAct(() => { edit({ op: 'move', id: x.id, to: same[at - 1][1] }); S.fresh = `menu:${x.id}`; })],
     at < same.length - 1 && ['Move down', () => moveAct(() => { edit({ op: 'move', id: x.id, to: same[at + 1][1] }); S.fresh = `menu:${x.id}`; })],
     kinds.kinds.some(k => k.part === s.part && k.id !== x.kind.id && k.id !== 'why' && !(k.types && !k.types.includes(draft.type))) && ['Change its kind', () => act(() => { S.rekinding = x.id; S.fresh = `rekind:${x.id}`; })],
-    ['Remove', e => fadeOut(e && e.closest ? e.closest('.rec') : null, () => act(() => { edit({ op: 'remove', id: x.id }); S.answers.delete(x.id); S.fresh = `add:${s.key}`; }))],
+    ['Remove', e => fadeOut(e && e.closest ? e.closest('.rec') : null, () => act(() => { edit({ op: 'remove', id: x.id }); S.answers.delete(x.id); S.fresh = s.entries.length === 1 ? afterGone(s) : canAdd(s.kind) ? `add:${s.key}` : `menu:${s.key}`; }))],
   ], `menu:${x.id}`);
 }
 
