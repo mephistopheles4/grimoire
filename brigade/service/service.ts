@@ -20,7 +20,7 @@ import type { Leads } from './leads.ts'
 import { setGitHome } from './member-git.ts'
 import { openMembers } from './members.ts'
 import type { Adapter, Caller, Members } from './members.ts'
-import { isTestCopy } from './names.ts'
+import { isTestCopy, ownPlace } from './names.ts'
 import type { Place, Settings } from './names.ts'
 import { openPanel } from './panel.ts'
 import type { Panel } from './panel.ts'
@@ -61,6 +61,8 @@ import { openMemoryCertificate } from './phone-memory-certificate.ts'
 import { interfacesNow, readNetwork } from './phone-network.ts'
 import type { VoiceBrowser } from '../voice/browser.ts'
 import { makeOpener } from './opener.ts'
+import type { HolderEnd } from './terminal.ts'
+import { NEXT_LINE, nextOf, REFUSALS } from './words.ts'
 import { useToml } from './trust.ts'
 import type { OpenerOptions } from './opener.ts'
 import { BrigadeTransport, onLines, parse, send } from './wire.ts'
@@ -213,6 +215,7 @@ export async function startService({ place, version, settings, harnesses = new M
     socket.on('error', () => {})
     let who: Caller | undefined
     let mcp: McpConnection | undefined
+    let holder: HolderEnd | undefined
     /** The service's own requests to the client, by id, each waiting for its answer. */
     const asked = new Map<string, (result: unknown) => void>()
     let asks = 0
@@ -226,6 +229,7 @@ export async function startService({ place, version, settings, harnesses = new M
     socket.on('close', () => {
       for (const done of asked.values()) done(undefined)
       connections.delete(socket)
+      if (!ending) holder?.left()
       if (mcp) {
         mcpConnections.delete(mcp)
         void mcp.close()
@@ -268,6 +272,20 @@ export async function startService({ place, version, settings, harnesses = new M
       if (ending || socket.destroyed || !connections.has(socket)) return
       const message = parse(line)
       if (!who) {
+        // The program in a member's terminal window (./terminal.ts). It is no caller, and may only report its harness.
+        if (holder) {
+          if (message?.brigade === 'started') holder.started(message.pid)
+          else if (message?.brigade === 'ended') holder.ended()
+          return
+        }
+        if (message?.brigade === 'terminal') {
+          holder = members.claimTerminal(message.ticket, message.pid, { tell: told => send(socket, told), isOpen: () => !socket.destroyed && !socket.readableEnded })
+          if (!holder) {
+            send(socket, { brigade: 'refused', message: `${REFUSALS.terminalTicket}${NEXT_LINE}${nextOf(REFUSALS.terminalTicket)}` })
+            socket.end()
+          }
+          return
+        }
         if (message?.brigade !== 'hello') return void socket.destroy()
         who = members.caller(message)
         who.askClient = askClient
@@ -439,12 +457,14 @@ export async function startService({ place, version, settings, harnesses = new M
   }
   // Codex's settings are read with the pinned TOML parser from here on (./trust.ts).
   useToml(deps.toml.parse)
-  members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait, rejoinSends, home, leadBackMs })
+  const opener = makeOpener({ folder: place.folder, platform, start, windowsFolder, serviceEnv })
+  // A window's holder finds the service of its own copy by itself. A test's is somewhere else.
+  const elsewhere = ownPlace().address === place.address ? [] : [place.folder, place.address]
+  members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait, rejoinSends, home, leadBackMs, terminals: { open: opener.openTerminal, command: ticket => [process.execPath, join(import.meta.dirname, 'main.ts'), 'terminal', ticket, ...elsewhere] } })
   leads = openLeads({ folder: place.folder, prune: members.prune })
   pullRequests = openPullRequests({ folder: place.folder, leads, members, runs })
   wakes = openWakes({ folder: place.folder, leads, pulls: pullRequests, options: runs ? { ...wake, runs } : wake })
   members.setWakes?.(wakes)
-  const opener = makeOpener({ folder: place.folder, platform, start, windowsFolder, serviceEnv })
   // The panel opens on every system with an opener, each with its fixed environment (ADR 0021).
   web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], mostPages: MOST_PAGES, page: browserPanelPage(deps.dir), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
   sessions = openSessions()

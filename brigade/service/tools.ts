@@ -623,7 +623,9 @@ function restart(who: Caller, from: { lead?: string } | { refused: string }, con
   const ending = members.holding()
   // Toward a copy of this version or newer the next service takes the hand-over file (GRIM-559 D4); toward an older one, today's list alone.
   const handsOver = restart.newer === undefined || !isNewer(version, restart.newer)
-  const ends = RESTART_SAYS.ends(ending, members.held() - ending.length, restart.open(), oracle === 'other', handsOver, members.rejoining())
+  // An older copy would let a lead's resume put a second program on a session that the owner has in a terminal (docs/adr/0094).
+  if (!handsOver && members.terminals() > 0) return { refused: REFUSALS.terminalRestart }
+  const ends = RESTART_SAYS.ends(ending, members.held() - members.terminals() - ending.length, restart.open(), oracle === 'other', handsOver, members.rejoining())
   // A restart asked for goes as it would. With none, the caller's own copy starts the next service (GRIM-300).
   if (confirm !== 'yes') return { text: restart.waits ? RESTART_SAYS.ask(version, restart.newer, ends) : RESTART_SAYS.askBuild(version, ends) }
   const wasWaiting = restart.waits

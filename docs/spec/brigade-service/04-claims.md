@@ -18,6 +18,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [The view snapshot](#the-view-snapshot)
 - [Runtime packages and skill pages](#runtime-packages-and-skill-pages)
 - [The stop of an Antigravity member](#the-stop-of-an-antigravity-member)
+- [A member in the owner's terminal](#a-member-in-the-owners-terminal)
 
 <!-- /toc -->
 
@@ -344,3 +345,21 @@ Each test link points to its case. Titles leave out older reference labels and u
 ## The stop of an Antigravity member
 
 **C149.** A stop of an Antigravity member in a turn sends `session/cancel`, waits up to 10 seconds for the prompt's answer, sends `session/close`, waits up to 5, and only then closes the input; it kills the program only when that has not ended it 3 seconds later, and the log says so. An idle member gets `session/close` too, and other harnesses stop as before. Tests: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs), "GRIM-449: a stop of an Antigravity member cancels the turn, waits for its answer, closes the session and only then its input" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs), "GRIM-449: a stop of an Antigravity member whose turn never answers closes the session all the same, and ends" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs), "GRIM-449: a stop of an idle Antigravity member closes its session with no cancel, and ends though the close is never answered".
+
+## A member in the owner's terminal
+
+**C154.** The owner's press opens a terminal window with a member's session. The member's own program ends only once the window's holder has claimed its ticket, and is known to have ended before the harness starts there. The harness in the window is known to have ended before the member is resumed (GRIM-427). Test: [`brigade/service/terminal.test.mjs`](../../../brigade/service/terminal.test.mjs), "claims 1, 7, 8, 9 and 14: the member ends before its session runs in the terminal…".
+
+**C155.** If no holder claims the ticket, the member's program, turn and messages are untouched, and the owner who pressed gets a command to paste. No snapshot, `status`, `view` or file holds the ticket, and one that was replaced or used is refused. Test: [`brigade/service/terminal.test.mjs`](../../../brigade/service/terminal.test.mjs), "claim 2: with no holder the member works on…".
+
+**C156.** While the owner has a member in a terminal, sends to it are held in order, the lead's `stop`, `resume`, `interrupt`, `pause` and `take_over` are refused, and `status` and `view` say `inTerminal`. It keeps its worktree's lock, its temp folder and its pause, and its lead gets no stop note. Test: [`brigade/service/terminal.test.mjs`](../../../brigade/service/terminal.test.mjs), "claims 1, 7, 8, 9 and 14…" and "claim 9: Take back ends the program in the terminal, and a paused member comes back paused".
+
+**C157.** The way back resumes the same session, sends the member one line before what waited for it, and tells its lead once. A member that was stopped before the press is stopped after it. Test: [`brigade/service/terminal.test.mjs`](../../../brigade/service/terminal.test.mjs), "claims 1, 7, 8, 9 and 14…" and "claim 10: a member that was stopped is stopped again after the terminal, with no program started".
+
+**C158.** Only the owner's press opens a terminal or takes a member back. The owner can also take back a member whose lead has gone. Test: [`brigade/service/terminal.test.mjs`](../../../brigade/service/terminal.test.mjs), "claim 6: only the owner opens a terminal or takes a member back" and "the owner takes a member back whose lead has gone…".
+
+**C159.** A restart of the service leaves an open terminal and its program alone, and the next service holds the member with its messages. A harness whose process was never named leads to no resume until the owner presses Take back. A restart toward an older copy is refused while a terminal is open. Test: [`brigade/service/terminal.test.mjs`](../../../brigade/service/terminal.test.mjs), "claims 11 and 12: a service that ends leaves the terminal open…" and the three tests named "claim 11".
+
+**C160.** Each harness runs its own command in the terminal: `claude --resume` with `CLAUDE_CODE_DISABLE_AGENT_VIEW=1`, `codex resume` with the member's `brigade` server, `agy --conversation … --no-server`. A harness the owner named has none. Test: [`brigade/service/terminal.test.mjs`](../../../brigade/service/terminal.test.mjs), "claim 3: each harness's own command and variables" and "claim 3: each harness has a terminal of its own, and one the owner named has none".
+
+**C161.** The opener starts each system's terminal by full path, with its fixed environment, apart from the service and with no time limit. On Windows, macOS and Linux a real window opens, and closing it in the middle of a turn ends all in it and brings the member back. CI's `terminal-window` job opens the real ones. Test: [`brigade/service/terminal.test.mjs`](../../../brigade/service/terminal.test.mjs), "claims 4 and 15: each system opens its terminal by full path…" and "claim 16: a real terminal window opens on this system…".

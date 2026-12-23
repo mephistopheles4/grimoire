@@ -28,7 +28,7 @@ import { metaOfChat } from './hosts.ts'
 import { goalFor, hasPanel, isLevel, isOfModel, metaOf } from './leads.ts'
 import type { Checked, Leads } from './leads.ts'
 import { openLeadView } from './lead-view.ts'
-import { OWNER_ENTRY } from './members.ts'
+import { OPEN_TERMINAL, OWNER_ENTRY, TAKE_BACK } from './members.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import { readMic, stopMic, writeMicCommand } from './mic.ts'
 import type { Opener } from './opener.ts'
@@ -88,7 +88,7 @@ export const panelTools = (who: Caller): Tool[] =>  hasPanel(who) ? TOOLS_FOR[wh
 const MARKS = { read: 'read', flag: 'flagged', unflag: 'unflagged' } as const
 
 /** All that a page in a browser may call. A new tool of the panel is not in it by itself. */
-const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member', 'panel_open_plan']
+const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan']
 /** What the owner calls each app in the list of leads. A Claude Code lead has a seat. */
 const APP_NAMES: Record<Host, string> = { antigravity: 'Antigravity', codex: 'Codex' }
 const SEAT_NAME = 'Claude Code'
@@ -97,7 +97,7 @@ const PRESSED = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo
 
 /** The presses that stay the owner's: a model's call of one is refused. */
 const isOwnersPress = (tool: string, args: Args) =>
-  tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || tool === 'panel_answer_rejoin' || tool === 'panel_send_member' || (tool === 'panel_answer_request' && args.decision === 'allow') ||
+  tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || tool === 'panel_answer_rejoin' || tool === 'panel_send_member' || tool === 'panel_open_terminal' || tool === 'panel_take_back' || (tool === 'panel_answer_request' && args.decision === 'allow') ||
   (tool === 'panel_open_plan' && args.harness === AUTONOMY)
 
 /** One line for the lead's chat: the longest quick action's fits with room to spare. */
@@ -452,6 +452,13 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
         // Only what the panel shows, by its id: a name can be another lead's member's.
         if (!own.some(({ id }) => id === args.member)) return { refused: REFUSALS.member }
         return steer(tool === 'panel_stop_member' ? 'stop' : 'take_over', { member: args.member })
+      case 'panel_open_terminal':
+      case 'panel_take_back': {
+        if (!own.some(({ id }) => id === args.member)) return { refused: REFUSALS.member }
+        const answer = await members.call(tool === 'panel_open_terminal' ? OPEN_TERMINAL : TAKE_BACK, who, { member: args.member }, signal, meta, 'owner')
+        // The command holds the window's one-time ticket: this answer to the press is the one place it goes (docs/adr/0094).
+        return 'refused' in answer ? answer : done({ said: answer.text, ...(answer.command === undefined ? {} : { command: answer.command }) })
+      }
       case 'panel_open_member':
         return openChat(own.find(({ id }) => id === args.member))
       case 'panel_request_detail':

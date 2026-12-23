@@ -59,14 +59,15 @@ const isHeld = either(
   shape({ kind: kind('peer'), from: id, text, 'urgent?': urgent }),
   shape({ kind: kind('owner'), entry: positive, digest, 'urgent?': urgent }),
 )
-const isMember = shape({
+/** Also what terminals.json keeps of a member that the owner has in a terminal (./terminal.ts). */
+export const isCarriedMember = shape({
   id,
   lead: v => typeof v === 'string' && v !== '' && v.length <= MAX_KEY,
   held: few(isHeld),
   'unread?': shape({ entry: positive, offset: count, digest, isCut: v => typeof v === 'boolean' }),
   'paused?': v => v === true,
 })
-const isHandOver = shape({ shape: v => v === HAND_OVER_SHAPE, at: count, 'oracle?': id, members: few(isMember), leads: few(isLead) })
+const isHandOver = shape({ shape: v => v === HAND_OVER_SHAPE, at: count, 'oracle?': id, members: few(isCarriedMember), leads: few(isLead) })
 
 /** Each id once, and each number once in a lead's inbox. */
 const isOnce = (handOver: HandOver): boolean =>

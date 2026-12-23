@@ -15,3 +15,4 @@ import '../brigade/service/local-files.test.mjs';
 import '../brigade/service/burn-reader.test.mjs';
 import '../brigade/service/hook-burn.test.mjs';
 import '../brigade/service/snapshot.test.mjs';
+import '../brigade/service/terminal.test.mjs';

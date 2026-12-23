@@ -111,6 +111,19 @@ export const REFUSALS = {
   resumeNone: 'its harness cannot open a session again',
   resumeRefused: 'its harness would not open that session again',
   resuming: 'that member is resuming',
+  // The owner opens a member in a terminal (docs/adr/0094).
+  terminalOwner: 'only the owner opens a member in a terminal or takes it back',
+  terminalOpening: 'a terminal window is opening for that member',
+  terminalHeld: 'the owner has that member open in a terminal',
+  terminalNone: 'that member is not in a terminal',
+  terminalHarness: 'its harness has no terminal program that the service knows',
+  terminalProgram: "its harness's own program was not found",
+  terminalRejoin: 'a session asks to rejoin as that member, or has rejoined as it',
+  terminalTicket: 'this window came too late, or was opened before',
+  terminalKept: 'the service could not write down that the member is in a terminal',
+  terminalRuns: 'the program in the terminal could not be ended, or the system did not say that it has',
+  terminalBack: 'that member is on its way back from the terminal',
+  terminalRestart: 'the owner has a member open in a terminal, and the older copy that would start next does not know of terminals',
   resumeTimedOut: 'its harness did not open that session in time',
   resumeLock: "that member's worktree could not be locked again",
   resumeProgram: 'its program would not start',
@@ -568,6 +581,32 @@ export const NOT_RESUMED = {
   file: 'the hand-over file was too old, of an unknown shape or failed its shape',
 } as const
 
+/** What the window, the owner, the member and its lead are told of a member in a terminal (docs/adr/0094). */
+export const TERMINAL_SAYS = {
+  waits: (name: string): string => `Waiting for ${name} to end in Brigade, so that only one program has its session. This can take 20 seconds.`,
+  noService: 'The Brigade service is gone, so nothing was opened. Open the member from its card again.',
+  notStarted: 'The program of this member did not start. Brigade takes the member back.',
+  early: (code: number | null): string => `The program ended at once, with exit code ${code}. Brigade takes the member back.`,
+  anyKey: 'Press any key to close this window.',
+  /** To the owner who pressed. */
+  opened: (name: string): string => `${name} opens in a terminal window on the computer that runs Brigade.`,
+  noWindow: (name: string): string => `No terminal window opened. To open ${name}, paste this command into a terminal on the computer that runs Brigade, within 10 minutes. ${name} works on meanwhile.`,
+  takenBack: (name: string): string => `${name} is on its way back to Brigade.`,
+  /** To a sender. */
+  holding: (name: string): string => `held: the owner has ${name} open in a terminal. It gets the message once the owner has closed it.`,
+  /** To its lead: beside its next answer, and then the one note that wakes it. */
+  toLead: (name: string): string => `The owner opened ${name} in a terminal. Leave it: what you send it waits, and a note tells you when it is back.`,
+  backIdle: (name: string, minutes: number, isPaused: boolean): string =>
+    `${name} is back: the owner had it in a terminal for ${minutesOf(minutes)}. Work it had left running in the background has ended, and the owner may have changed its model or effort. ${isPaused ? 'It is still paused, until your next send.' : 'If work of its was cut off, it goes on with it.'}`,
+  backStopped: (name: string, minutes: number): string => `The owner had ${name} in a terminal for ${minutesOf(minutes)}, and has closed it. It is stopped, as it was before.`,
+  notBack: (name: string, minutes: number, why: string): string => `The owner had ${name} in a terminal for ${minutesOf(minutes)}, and has closed it. It is stopped, because it could not be resumed: ${why}. Resume it to try again: what was sent to it waits.`,
+  endedMeanwhile: (name: string): string => `The owner had ${name} in a terminal, which closed while no Brigade service ran. It is stopped. Resume it to go on: what was sent to it waits.`,
+  /** To the member, first of all, once it is back. */
+  goOn: 'The owner had this session open in a terminal and has closed it. If work of yours was cut off, by the opening or by the closing, go on with it, unless the owner said otherwise there. If none was, wait for the next message.',
+} as const
+
+const minutesOf = (minutes: number): string => (minutes < 1 ? 'less than a minute' : minutes === 1 ? '1 minute' : `${minutes} minutes`)
+
 export const RESUME_SAYS = {
   holding: (name: string): string => `${name} is resuming after a restart. The message is held, and goes out once it is idle.`,
   heldBack: (name: string, count: number): string =>
@@ -721,6 +760,18 @@ export const REFUSAL_NEXTS = {
   resumeName: 'Stop the live member of that name first, or start a new member.',
   resumeNone: 'Start a new member.',
   resuming: 'Wait until it is idle, or stop it.',
+  terminalOwner: 'Leave it to the owner, who has both on the card of the member.',
+  terminalOpening: 'Use that window, or press again in 20 seconds.',
+  terminalHeld: 'Leave it until the owner closes the terminal: a note tells you when it is back. A message you send it waits.',
+  terminalNone: 'Go on as with any member.',
+  terminalHarness: 'Leave it in Brigade.',
+  terminalProgram: 'Install the program of its harness where the service finds it on its PATH, then press again.',
+  terminalRejoin: 'Answer that request, or end the tie, then press again.',
+  terminalTicket: "Press Open in terminal on the member's card again.",
+  terminalKept: AGAIN_LATER,
+  terminalRuns: 'Close the terminal window, then press Take back again.',
+  terminalBack: 'Wait until it is idle.',
+  terminalRestart: 'Ask the owner to close the terminal, or to press Take back, then restart.',
   resumeRefused: 'If the owner has that session open in its app, ask them to close it there and resume again; else start a new member.',
   resumeTimedOut: 'Resume it again, or start a new member.',
   resumeLock: AGAIN_LATER,
