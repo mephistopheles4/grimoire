@@ -35,7 +35,7 @@ function connectHost() {
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   // A second link tapped in the same tab changes only this part, which loads nothing by itself.
   addEventListener('hashchange', () => /^#(join|once)=/.test(location.hash) && location.reload());
-  // --- the page's calls: two at a time, the long call and one other, as the computer takes two connections from one phone ---
+  // --- the page's calls: two at a time, the long call and one other: the computer takes three connections from one phone, and a sound socket that opens is the third ---
 
   let running = 0;
   /** The calls that wait for their turn: a press first, then the long call, then a look. */
@@ -112,8 +112,12 @@ function connectHost() {
     return node;
   };
 
-  /** Draws Join over the page, and settles once the person has joined, with the sound made in the press of Join. */
+  /**
+   * Draws Join over the page, and settles once the person has joined, with the sound made in the press of Join. A phone that
+   * left keeps its key, so it is asked for a name alone, and the name given goes with its next take of the mic.
+   */
   function join() {
+    const isBack = key !== undefined;
     return new Promise(done => {
       const person = el('input', { id: 'join-person', class: 'find', autocomplete: 'off', maxlength: '32', enterkeyhint: 'next' });
       const phone = el('input', { id: 'join-phone', class: 'find', autocomplete: 'off', maxlength: '32', enterkeyhint: 'go' });
@@ -125,9 +129,8 @@ function connectHost() {
         el('h2', { id: 'join-title' }, 'Join this voice session'),
         el('p', {}, 'Your words go to the chat on the computer, with your name. Everyone in the session hears what it says.'),
         el('label', { for: 'join-person' }, 'Your name'), person,
-        el('p', { class: 'hint small soft' }, 'Leave it empty to join as a guest.'),
-        el('label', { for: 'join-phone' }, "This phone's name"), phone,
-        codePart, said, button);
+        el('p', { class: 'hint small soft' }, isBack ? 'Leave it empty to keep the name you have.' : 'Leave it empty to join as a guest.'),
+        ...(isBack ? [] : [el('label', { for: 'join-phone' }, "This phone's name"), phone, codePart]), said, button);
       form.addEventListener('submit', async event => {
         event.preventDefault();
         const proof = codePart.getAttribute('hidden') === null ? { code: code.value.trim() } : once === undefined ? { code: linked } : { once };
@@ -139,6 +142,10 @@ function connectHost() {
         button.setAttribute('aria-disabled', 'true');
         // Join also takes the mic (S8.1): the sound is made in this press, so the browser lets it play.
         const ctx = new AudioContext();
+        if (isBack) {
+          form.remove();
+          return done({ ctx, name: names.person });
+        }
         try {
           const { given } = await post('/join', names);
           if (typeof given.key === 'string') {
@@ -147,7 +154,7 @@ function connectHost() {
             // A guest is asked who is speaking at Use this phone (S6.1).
             if (given.isGuest === true) localStorage.setItem('guest', 'yes');
             form.remove();
-            return done(ctx);
+            return done({ ctx });
           }
           said.textContent = typeof given.refused === 'string' ? given.refused : 'The computer did not let this phone join. Try again.';
           // A code from an old QR code is typed instead.
@@ -197,8 +204,10 @@ function connectHost() {
   /**
    * This phone's sound: `isMine` while its mic is open, the audio graph, the socket (`/socket` with the mic, `/listen`
    * without it), its own mute, the lines and voices playing, and its **Sound** switch, kept in localStorage (S8.7.5).
+   * `leaves` counts the times the person left, so that a press still under way then brings nothing back, and `opening` is
+   * the mic such a press has opened, which goes off as the person leaves.
    */
-  const sound = { takes: 0, down: undefined, mark: undefined, mic: undefined, isMine: false, isMuted: false, isMutedAtPc: false, isBusy: false, ctx: undefined, stream: undefined, socket: undefined, plays: new Map(), voices: new Map(), isOn: localStorage.getItem('sound') !== 'off' };
+  const sound = { takes: 0, leaves: 0, down: undefined, mark: undefined, mic: undefined, isMine: false, isMuted: false, isMutedAtPc: false, isBusy: false, ctx: undefined, stream: undefined, socket: undefined, plays: new Map(), voices: new Map(), isOn: localStorage.getItem('sound') !== 'off' };
   const person = el('input', { id: 'phone-person', class: 'find', autocomplete: 'off', maxlength: '32', enterkeyhint: 'go' });
   const asked = el('div', { class: 'asked' }, el('label', { for: 'phone-person' }, "Who's speaking?"), person, el('p', { class: 'hint small soft' }, 'Leave it empty to stay a guest.'));
   const useButton = el('button', { class: 'button main', type: 'button' }, 'Use this phone');
@@ -306,7 +315,10 @@ function connectHost() {
   }
 
   async function openNow(path, same) {
+    const { leaves } = sound;
     const { status, given: { ticket, mark } } = await post('/ticket', {});
+    // A late socket would take the place of the one the person came back with.
+    if (sound.leaves !== leaves) throw new Error('left');
     if (status === 401) {
       forget();
       throw new Error('unjoined');
@@ -395,6 +407,7 @@ function connectHost() {
   }
 
   async function reopen(down) {
+    const { leaves } = sound;
     let socket;
     try {
       socket = await open(sound.isMine ? '/socket' : '/listen', sound.mark);
@@ -414,6 +427,7 @@ function connectHost() {
     drawBar();
     const name = localStorage.getItem('guest') === 'yes' ? person.value.trim() : '';
     const taken = await ask('phone_take', name ? { person: name } : {});
+    if (sound.leaves !== leaves) return;
     sound.isBusy = false;
     sound.takes++;
     // Lost again or let go meanwhile: that has its own way on.
@@ -484,7 +498,7 @@ function connectHost() {
       if (sound.ctx !== ctx) return void (socket.onclose = null, socket.close());
       swap(socket);
     } catch {
-      release(why);
+      if (sound.ctx === ctx) release(why);
     }
     drawBar();
   }
@@ -492,17 +506,20 @@ function connectHost() {
   /** **Listen** (S8.7.4): the page's sound, made in the press, and a `/listen` socket; no mic. */
   async function listen() {
     if (sound.isBusy || sound.socket) return;
+    const { leaves } = sound;
     sound.isBusy = true;
     bad.textContent = '';
     drawBar();
     const ctx = new AudioContext();
     try {
       const socket = await open('/listen');
+      if (sound.leaves !== leaves) return parts.close({ socket, ctx });
       Object.assign(sound, { ctx });
       keep(ctx);
       swap(socket);
     } catch {
       ctx.close().catch(() => {});
+      if (sound.leaves !== leaves) return;
       bad.textContent = SAYS.lost;
     }
     sound.isBusy = false;
@@ -593,10 +610,11 @@ function connectHost() {
 
   /**
    * **Use this phone**, or **Join** (S8.1): the mic opens here, at that press only, with the browser's echo canceller and
-   * noise suppression. `made` is the sound Join made in its own press.
+   * noise suppression. `made` is the sound Join made in its own press, and `given` the name a phone that left came back with.
    */
-  async function use(made) {
+  async function use(made, given) {
     if (sound.isBusy || sound.isMine) return void made?.close().catch(() => {});
+    const { leaves } = sound;
     sound.isBusy = true;
     bad.textContent = '';
     drawBar();
@@ -611,13 +629,18 @@ function connectHost() {
       clearTimeout(sound.down?.timer);
       await sound.down?.trying;
       stream = await parts.askMic();
+      if (sound.leaves !== leaves) throw new Error('left');
+      sound.opening = stream;
       const mic = await parts.hear(ctx, stream);
+      if (sound.leaves !== leaves) throw new Error('left');
       socket = await open('/socket');
-      Object.assign(sound, { ctx, stream, mic });
+      if (sound.leaves !== leaves) throw new Error('left');
+      Object.assign(sound, { ctx, stream, mic, opening: undefined });
       keep(ctx);
       swap(socket);
       sendUp(mic, socket);
     } catch {
+      if (sound.leaves !== leaves) return parts.close({ stream, socket, ctx });
       sound.isBusy = false;
       // A phone that was listening goes on listening; one that was not lets go of what it opened.
       if (isListening && (sound.socket?.readyState === WebSocket.OPEN || sound.down)) {
@@ -630,8 +653,9 @@ function connectHost() {
       parts.close({ stream, socket, ctx });
       return release(stream ? SAYS.lost : SAYS.mic);
     }
-    const name = localStorage.getItem('guest') === 'yes' ? person.value.trim() : '';
+    const name = given || (localStorage.getItem('guest') === 'yes' ? person.value.trim() : '');
     const taken = await ask('phone_take', name ? { person: name } : {});
+    if (sound.leaves !== leaves) return;
     sound.isBusy = false;
     // Six phones talking already: this one goes on hearing, with no new press (S8.3, S8.7.4).
     if (taken?.refused === SAYS.talking) return void hearOn(SAYS.talking);
@@ -641,9 +665,18 @@ function connectHost() {
     drawBar();
   }
 
-  async function stopUsing() {
+  /** The door: out of the room at once, whatever the line does, and back to the choice of a name. The phone stays joined. */
+  async function leave() {
+    sound.leaves++;
+    sound.isBusy = false;
+    sound.opening?.getTracks().forEach(track => track.stop());
+    sound.opening = undefined;
+    // With no line there is nothing to tell: the computer let go of the mic as the line closed, and a late word would end the next take.
+    if (sound.socket) void ask('phone_leave', {});
     release('');
-    await ask('phone_leave', {});
+    if (isOpen()) pop.hidePopover();
+    const { ctx, name } = await join();
+    void use(ctx, name);
   }
 
   useButton.addEventListener('click', () => void use());
@@ -718,10 +751,10 @@ function connectHost() {
   }
 
   // A phone that has just joined takes the mic at once (S8.1); one that joined before presses Use this phone.
-  opened.then(made => {
+  opened.then(joined => {
     document.body.append(pop);
     drawBar();
-    if (made) void use(made);
+    if (joined) void use(joined.ctx);
     // One that joined before opens on its press, Use this phone, in sight.
     else showPop();
   });
@@ -741,7 +774,7 @@ function connectHost() {
     if (tool === 'voice_start') return { refused: SAYS.voiceOff };
     // A phone's Stop is the door: it leaves the room, this phone's mic and sound, and voice goes on for everyone else (revision 16).
     if (tool === 'voice_stop') {
-      await stopUsing();
+      void leave();
       return { data: {} };
     }
     // A phone's mute is its own: it sends silence while it holds the mic, and the computer's mic is not touched (S8.3).
@@ -786,8 +819,8 @@ function connectHost() {
     },
     canSend: () => false,
     canShare: false,
-    /** The page draws its Stop as the door (revision 16), which is off while this phone is not in the room. */
-    door: () => ({ off: sound.socket === undefined && !sound.down }),
+    /** The page draws its Stop as the door (revision 16). It is never off: a person whose line is lost can leave too. */
+    hasDoor: true,
     /**
      * The button beside Stop voice that opens this phone's popover (revision 16), drawn by page.js with its own `h`; `render`
      * redraws the page. It is lit while this phone holds the mic.
