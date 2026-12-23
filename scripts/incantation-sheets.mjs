@@ -133,7 +133,8 @@ export function timelineSheet() {
   const minVoiceMs = KNOBS.minVoiceMs;
   const softTurnS = KNOBS.softTurnMs / 1000;
   const maxTurnS = KNOBS.maxTurnMs / 1000;
-  const silenceDefaultS = 1.5;
+  const checkS = KNOBS.judgedEndMs / 1000;
+  const finishedS = KNOBS.finishedWaitMs / 1000;
   const smartHoldS = turnDefaults.holdMs / 1000;
   const smartJoins = turnDefaults.maxJoins;
   const joinS = sec(KNOBS.joinMs);
@@ -182,7 +183,7 @@ export function timelineSheet() {
   const dims = [
     [80, 176, `${secShort(preRollMs)}`],
     [184, 450, `${minVoiceMs} ms min · ${softTurnS}–${maxTurnS} s split`],
-    [458, 634, `${silenceDefaultS} s quiet`],
+    [458, 634, `${finishedS} s quiet`],
     [642, 854, `+${smartHoldS} s (${smartJoins}x max)`],
     [862, 1070, `on turn · +${joinS}?`],
     [1090, 1306, `prompt · ${progressS} s beat`],
@@ -219,7 +220,7 @@ export function timelineSheet() {
   // Block 3: Wait for silence
   g.push(R(458, barY, 176, barH, { fill: PAPER, stroke: INK, sw: 1 }));
   g.push(centerText(546, barY + 34, 'WAIT FOR SILENCE', 13, { w: 600, ls: 0.5 }));
-  g.push(centerText(546, barY + 68, `${silenceDefaultS} s quiet`, 15, { w: 600 }));
+  g.push(centerText(546, barY + 68, `${finishedS} s quiet`, 15, { w: 600 }));
   g.push(centerText(546, barY + 94, '(0.3–3.0 s)', 11.5, { fill: ink(0.7) }));
   g.push(centerText(546, barY + 128, 'Assumes you stopped', 11, { fill: ink(0.8) }));
 
@@ -265,13 +266,13 @@ export function timelineSheet() {
   g.push(L(634, barY + barH, 634, 434, { stroke: INK, sw: 1.2 }));
   g.push(`<circle cx="634" cy="${barY + barH}" r="3" fill="${INK}"/>`);
   g.push(L(634, 434, 618, 434, { stroke: INK, sw: 1.2 }));
-  g.push(T(612, 438, 'SPINNER WORD: "One sec." plays right away (cut if echo or filler)', 11, { anchor: 'end', w: 500, fill: ink(0.85) }));
+  g.push(T(612, 438, `SPINNER WORD: "One sec." plays after ${KNOBS.cueMs / 1000} s of quiet`, 11, { anchor: 'end', w: 500, fill: ink(0.85) }));
 
   g.push(L(748, barY + barH, 748, 454, { stroke: ink(0.55), sw: 1.2, dash: '3 3' }));
   g.push(centerText(748, 468, 'Waits longer only; never cuts sooner', 11, { fill: ink(0.8), w: 500 }));
 
   g.push(L(966, barY + barH, 966, 428, { stroke: INK, sw: 1.2 }));
-  g.push(centerText(966, 442, `Holds +${joinS} if no . ? !`, 11, { fill: ink(0.8) }));
+  g.push(centerText(966, 442, `+${joinS} if no check, no . ? !`, 11, { fill: ink(0.8) }));
 
   // Boundary pill at x=1080, y=452..474 (caution signal)
   g.push(R(1028, 452, 104, 22, { fill: PAPER, stroke: CAUTION, sw: 1.5 }));
@@ -345,8 +346,8 @@ export function timelineSheet() {
   const rows = [
     ['Echo canceller', 'WebRTC AEC3', `Every ${frameMs} ms`, 'uv Python (CPU)'],
     ['Speech detector', 'Silero VAD', `Every ${frameMs} ms`, '0.6 MB (CPU)'],
-    ['Finish check', 'Smart Turn v3.2', `On ${silenceDefaultS} s silence`, '9 MB · uv Python (CPU)'],
-    ['Speech to text', 'Parakeet TDT 0.6b', 'Once turn settles', '660 MB int8 (CPU)'],
+    ['Finish check', 'Smart Turn v3.2', `On ${checkS} s silence`, '9 MB · uv Python (CPU)'],
+    ['Speech to text', 'Parakeet TDT 0.6b', 'While the turn waits', '660 MB int8 (CPU)'],
     ['Thinking & acting', 'Claude', 'On [voice] text', 'Cloud (text only)'],
     ['Speak reply', 'Phonon', 'Per spoken line', '104 MB (uv Python · CPU)'],
   ];

@@ -30,6 +30,8 @@ export const KNOBS = {
   raiseMs: 200, // a turn that does not stop the line brings it back to its level over this long (GRIM-429 S6.2)
   stopOverMs: 2000, // this much voice over a line, counted as the barge rule counts it, stops the line before any transcript (GRIM-510 S1)
   judgedEndMs: 700, // the end-of-speech wait while Smart Turn judges a pause, unless the person set a lower one (GRIM-510 S4)
+  finishedWaitMs: 1200, // a turn that sounds finished goes this long after its last voice, unless the person chose a wait (GRIM-599)
+  cueMs: 2000, // the end-of-speech cue waits for this much quiet, so a pause between sentences gets none (GRIM-599)
   // The next four apply only while the echo canceller runs (frame gets `raw`); without it the rule above is the whole rule (S5.8).
   bargeExtraDb: 10, // ...counting only frames this much louder than voice, so the reply's own echo does not cut it (646 trial)
   bargeGraceMs: 1500, // no barge-in counts this soon after a reply starts, while the canceller settles (646 trial)
@@ -40,6 +42,8 @@ export const KNOBS = {
   heartbeatMs: 2000, // the status file is touched this often
   commandPollMs: 250, // the band's click file is looked for this often (T16)
   commandFreshMs: 5000, // and a click older than this is dropped unread
+  captureMs: 120, // sound can reach the listener this long after it was made, so an unmute lets it in only this long after the click (GRIM-599)
+  lateClickMs: 1000, // an unmute read later than this keeps no sound from before it was read: a stalled listener can't tell how old that is (GRIM-599)
   thinkingMs: 60_000, // "thinking" shows this long after a turn, at most
   idleWaitMs: 60_000, // an idle wait gives up after this long
   maxSayChars: 800, // one spoken reply, at most; a longer text is refused and goes to chat (T18)
@@ -242,6 +246,7 @@ export class Gate {
     this.deliveredAt = -Infinity;
     this.roll = [];
     this.turn = null;
+    this.lastVoiceAt = null; // the time of the last frame that was voice in a turn
     this.chains = 0; // the last cut turn's chain number
     this.cutAt = null; // when the last turn was cut and its continuation may still come
     this.cutChain = null;
@@ -300,6 +305,35 @@ export class Gate {
     return !!this.turn;
   }
 
+  // Removes the frames of the last `ms` and returns them. A turn that opened in that time is dropped, and an older
+  // open one now ends before it. For a mute's click, which the listener reads a moment after it was made (GRIM-599).
+  takeBack(ms, t) {
+    const { turn } = this;
+    const frames = turn?.frames ?? this.roll;
+    const n = Math.min(Math.round(ms / this.k.frameMs), frames.length);
+    const since = n > 0 ? frames.splice(-n) : [];
+    if (!turn || n === 0) return since;
+    const before = turn.voices.at(-1);
+    turn.voices = turn.voices.filter(i => i < frames.length);
+    if (turn.openedAt > t - ms || turn.voices.length === 0) {
+      this.turn = null;
+      // It was the rest of a cut turn, which waits for one again.
+      if (turn.continued) [this.cutAt, this.cutChain] = [t, turn.chain];
+      return since;
+    }
+    turn.voice = turn.voices.length;
+    turn.silent = frames.length - 1 - turn.voices.at(-1);
+    this.lastVoiceAt -= (before - turn.voices.at(-1)) * this.k.frameMs;
+    return since;
+  }
+
+  // The chain of a cut turn that still waits for its rest, which will not come now; null when none does.
+  endCut() {
+    const chain = this.cutAt === null ? null : this.cutChain;
+    this.cutAt = null;
+    return chain;
+  }
+
   // One frame; returns the events it caused: { type: 'turn', ... }, { type: 'barge' }, { type: 'stop-over' },
   // { type: 'cut-over' }, { type: 'short' } for a turn dropped under minVoiceMs, and,
   // with `nearMiss` on, { type: 'unopened' }.
@@ -339,13 +373,14 @@ export class Gate {
       const continued = this.cutAt !== null && t - this.cutAt <= this.silenceMs;
       // A quiet start that becomes a turn is that turn's, not a near-miss.
       this.near = null;
-      this.turn = { frames: [...this.roll, buf], openedAt: t, voice: 1, loud: 0, silent: 0, afterReply, overlap, playId: this.playId, barged: false, stoppedOver: false, cancelled: false, continued, chain: continued ? this.cutChain : undefined };
+      this.turn = { frames: [...this.roll, buf], openedAt: t, voice: 1, voices: [this.roll.length], loud: 0, silent: 0, afterReply, overlap, playId: this.playId, barged: false, stoppedOver: false, cancelled: false, continued, chain: continued ? this.cutChain : undefined, pauseMs: this.lastVoiceAt === null ? null : t - this.lastVoiceAt };
       this.cutAt = null;
       this.roll = [];
     } else {
       this.turn.frames.push(buf);
       if (f.voice) {
         this.turn.voice++;
+        this.turn.voices.push(this.turn.frames.length - 1);
         this.turn.silent = 0;
       } else {
         this.turn.silent++;
@@ -353,6 +388,7 @@ export class Gate {
       }
     }
     const turn = this.turn;
+    if (f.voice) this.lastVoiceAt = t;
     const play = this.count > 0 ? { ms: t - this.playStart, heardMs: this.playedMs + (t - this.playStart) } : null;
     if (this.barge.frame(turn, f, play, this.floor)) {
       turn.barged = true;
@@ -393,13 +429,16 @@ export class Gate {
           // How much of the turn passed the person test, when the canceller ran; null when none did (GRIM-510 S3).
           personMs: turn.cancelled ? turn.loud * k.frameMs : null,
           silenceMs: this.silenceMs,
+          waitMs: turn.silent * k.frameMs, // the silence counted since the last voice
+          pauseMs: turn.pauseMs, // from this mic's last voice before the turn to the turn's first; null for its first turn
+          lastVoiceAt: this.lastVoiceAt,
           cut,
           continued: turn.continued,
           chain: cut ? this.cutChain : turn.chain,
         });
       } else {
         // Too little voice to be a turn: it is dropped, and said, for the turn trace (GRIM-429 S3.1).
-        events.push({ type: 'short', openedAt: turn.openedAt, voiceMs, lengthMs: length });
+        events.push({ type: 'short', openedAt: turn.openedAt, voiceMs, lengthMs: length, waitMs: turn.silent * k.frameMs, pauseMs: turn.pauseMs });
         // The rest of a cut turn was too short to be one: the chain is over here.
         if (!cut && turn.continued) events.push({ type: 'cut-over', chain: turn.chain });
       }
@@ -484,17 +523,19 @@ export class Joiner {
   // Items to queue now, in order.
   offer(item, now) {
     // Words of two speakers are never one turn: a held turn from another mic goes on alone first (docs/spec/incantation/03-modules.md).
-    if (this.hold && (this.hold.tag ?? null) !== (item.tag ?? null)) return [this.take(), ...this.offer(item, now)];
+    // Nor are words from before a mute and after it.
+    if (this.hold && ((this.hold.tag ?? null) !== (item.tag ?? null) || this.hold.muteAt !== item.muteAt)) return [this.take(), ...this.offer(item, now)];
     const chained = !!item.continued && !!this.hold?.cut;
     if (!chained && !item.cut && (item.exempt || item.afterReply)) return [...(this.hold ? [this.take()] : []), item];
     // A joined turn keeps the languages of both its parts (incantation C61).
-    const merged = this.hold ? { ...this.hold, text: `${this.hold.text} ${item.text}`, joins: this.hold.joins + 1, at: item.at, cut: !!item.cut, chain: item.chain ?? this.hold.chain, langs: [...new Set([...(this.hold.langs ?? []), ...(item.langs ?? [])])], backchannel: !!this.hold.backchannel && !!item.backchannel } : { ...item, joins: 0, cut: !!item.cut };
+    const merged = this.hold ? { ...this.hold, text: `${this.hold.text} ${item.text}`, joins: this.hold.joins + 1, at: item.at, waitMs: item.waitMs, cut: !!item.cut, chain: item.chain ?? this.hold.chain, langs: [...new Set([...(this.hold.langs ?? []), ...(item.langs ?? [])])], backchannel: !!this.hold.backchannel && !!item.backchannel } : { ...item, joins: 0, cut: !!item.cut };
     if (item.cut && merged.joins < MAX_CUT_JOINS) {
       this.hold = merged;
       this.deadline = now + this.k.cutJoinMs;
       return [];
     }
-    if (isComplete(merged.text) || merged.joins >= this.k.maxJoins || merged.text.length >= this.k.maxText - 100) {
+    // Smart Turn judged it and its hold ran out, finished-sounding or not: the text's punctuation has no say (GRIM-599).
+    if (item.ranOut || isComplete(merged.text) || merged.joins >= this.k.maxJoins || merged.text.length >= this.k.maxText - 100) {
       this.hold = null;
       this.deadline = null;
       return [merged];
