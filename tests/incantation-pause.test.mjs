@@ -446,12 +446,12 @@ test('GRIM-599 claim 6: the long part of a cut talk goes at once when a mute fol
   assert.deepEqual(await heardNext(clicked), ['The long part.']);
 });
 
-test('GRIM-599: "Stop." at the computer does not wait for a guest who talks on', async t => {
-  const r = await room(t, { phones: true, texts: ['Stop.'] });
+test('GRIM-599: "Stop." at the computer does not wait for the held turn of a guest', async t => {
+  const r = await room(t, { phones: true, chances: [0.1, 0.92], texts: ['So what I meant', 'Stop.'] });
   await r.opens();
   await r.both(ROOM, VOICE, 600);
   await r.both(VOICE, VOICE, 300);
-  await r.both(ROOM, VOICE, 1500);
+  await r.both(ROOM, ROOM, 900); // the guest sounds unfinished, so their turn is held for 2.5 s
   assert.deepEqual(await heardNext(r), ['Stop.']);
 });
 
