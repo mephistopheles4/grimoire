@@ -1397,24 +1397,26 @@ test('claim 2, the page\'s half: a page voice_sound refuses never asks the brows
   mic.voiceIs(false);
 });
 
-test('in the Browser pane a page that the app denies the mic asks for none, and says so with its way out; any other page is asked as before', async () => {
-  const PANE = /^The Browser pane can't use the mic/;
+test('in the Browser pane a page that the app denies the mic asks for none, says nothing of it and does not ask again; any other page is asked as before', async () => {
   for (const [inPane, permission, refuses, mics, says] of [
-    [true, 'denied', true, 0, PANE],
-    [true, 'prompt', true, 1, PANE],
-    [true, undefined, true, 1, PANE],
+    [true, 'denied', true, 0, undefined],
+    [true, 'prompt', true, 1, undefined],
+    [true, undefined, true, 1, undefined],
     [true, 'granted', false, 1, undefined],
     [false, 'denied', true, 1, /^This browser can't use the mic/],
   ]) {
     const view = { state: 'on', micFrom: 'pc', ...(inPane && { inPane }) };
     const { mic, seen } = pageMicAlone({ answers: { voice_view: { data: view }, voice_sound: { data: { ticket: 't'.repeat(43) } } }, permission, refuses });
     mic.see(view);
-    await waitFor(() => mic.isHolding() || mic.line() !== undefined, 'the take is over');
+    await waitFor(() => seen.calls.includes('voice_sound'), 'the take');
+    for (let i = 0; i < 10; i++) await new Promise(done => setImmediate(done));
+    // Another look takes nothing more.
+    mic.see(view);
+    for (let i = 0; i < 10; i++) await new Promise(done => setImmediate(done));
     const what = JSON.stringify({ inPane, permission, refuses });
     assert.equal(seen.mics, mics, what);
     if (says === undefined) assert.equal(mic.line(), undefined, what);
     else assert.match(mic.line().text, says, what);
-    if (says === PANE) assert.match(mic.line().next, /pop-out sign/, what);
     mic.voiceIs(false);
   }
 });

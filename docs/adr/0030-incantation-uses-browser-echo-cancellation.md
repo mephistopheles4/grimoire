@@ -28,5 +28,6 @@ Claude Desktop gives its Browser pane no mic: seen on Windows on 2026-12-14,
 the pane's permission reads `denied`. So while the page's mic is on, the page
 opens in the default browser, unless the owner typed `/incantation browser`
 to have it in the pane. A page in the pane that is denied the mic asks for
-none, says so and points to its pop-out sign. The pane stays allowed to take
+none and keeps its pop-out sign; the line that said so went at the owner's
+ask on 2026-12-23. The pane stays allowed to take
 the mic, should the app come to give it one.
