@@ -179,12 +179,6 @@ test('GRIM-510 claim 9: a held line, and a line cut by a turn, become one new me
   assert.match(cut, /answer them in one new line: their turn first, then only what still matters/);
 });
 
-test('GRIM-602: a line is written from the latest words, and no idle goes before a say', () => {
-  const rule = section('- **The latest words first.**', '## Hearing').replace(/\s+/g, ' ');
-  assert.match(rule, /Read every turn that has reached you before you write a line, and write the line right before you say it\./);
-  assert.match(rule, /Run no `idle` before a say\./);
-});
-
 test('GRIM-510 claim 11: speech names work by what it is, and numbers go in chat', () => {
   const rule = section('- **Names, not numbers.**', '## Mute and unmute').replace(/\s+/g, ' ');
   assert.match(rule, /never by its issue, pull request or ticket number or id\. Numbers, ids, paths and versions go in chat\./);

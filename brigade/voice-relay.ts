@@ -205,7 +205,7 @@ type Call = { agentId?: string; tool?: string; command?: unknown; description?: 
 
 /** The refusal of a say the session wrote before it read a heard turn (GRIM-510 S6): the line is not played. */
 export const SAY_HELD =
-  'say-held: the person spoke while this line was being written, and it was not played. NEXT: read their turn, which comes with your next tool result or as the next message, then write one new line that answers it first and keeps what still matters of this one, and say it with a new file.'
+  'say-held: the person spoke while this line was being written, and it was not played. Nothing else in this command ran either. NEXT: read their turn, which comes with your next tool result or as the next message, then write one new line that answers it first and keeps what still matters of this one, and say it with a new file.'
 
 // The model's steps in the main thread, and the step in which heard words last rode a tool result. A say in that
 // same step was written before the model read them (GRIM-510 S6).
@@ -215,12 +215,13 @@ let heardStep = -1
 export function relayStep(e: { agentId?: string }): void {
   if (e.agentId === undefined) modelSteps++
 }
-// A shell command that names the script and says a file, however it is written: the script's path or the hex may sit
-// in a shell variable, and other calls may share the command (GRIM-602).
+// A shell command that says a file through the script. The script's path, or the hex, may sit in a shell variable, and
+// other calls may share the command (GRIM-602). `say` must come right after the path or a variable, so a commit
+// message or a search that only speaks of a say is none.
 const isSay = (e: Call): boolean => {
   if ((e.tool !== 'Bash' && e.tool !== 'PowerShell') || typeof e.command !== 'string') return false
-  const command = flat(e.command)
-  return command.includes('listen.mjs') && /\ssay\s+(?:[0-9a-f]{8}\b|\$)/.test(command)
+  const command = flat(e.command.replace(/[\\`]\r?\n/g, ' ')) // a line carried on is one line
+  return command.includes('listen.mjs') && /(?:listen\.mjs\)?|\$\{?\w+\}?)\s+say\s+(?:[0-9a-f]{8}\b|\$)/.test(command)
 }
 // A say to hold: the session's own say, while a heard turn waits to ride a result, or rode one in this same step.
 const sayToHold = (e: Call): boolean => bound && busy && isSay(e) && (pending.some(p => p.heard.length > 0) || heardStep === modelSteps)

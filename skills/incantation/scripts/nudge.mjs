@@ -81,9 +81,15 @@ export function nudge(home, mode, speak, now = Date.now(), line = LINES[mode]) {
   return 'spoke';
 }
 
-/** Deletes the say file of each name that is 8 hex digits, and touches nothing else. */
-export function dropSays(home, names) {
-  for (const hex of names) if (/^[0-9a-f]{8}$/.test(hex)) rmSync(join(observeDir(home), `say-${hex}.txt`), { force: true });
+/** Deletes the say file of each name that is 8 hex digits, and touches nothing else. One that can't be deleted is left. */
+function dropSays(home, names) {
+  for (const hex of names.filter(name => /^[0-9a-f]{8}$/.test(name))) {
+    try {
+      rmSync(join(observeDir(home), `say-${hex}.txt`), { force: true });
+    } catch {
+      // in use, or no file: the rest still go
+    }
+  }
 }
 
 /** The first 200 bytes of stdin. */
@@ -99,11 +105,7 @@ async function readWords() {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [, , mode = 'nudge', when, ...rest] = process.argv;
   if (mode === 'drop') {
-    try {
-      dropSays(homedir(), process.argv.slice(3));
-    } catch {
-      // a file that can't be deleted is left
-    }
+    dropSays(homedir(), process.argv.slice(3));
     process.exit(0);
   }
   const step = mode === 'progress' && when !== undefined && Object.hasOwn(STEP, when);
