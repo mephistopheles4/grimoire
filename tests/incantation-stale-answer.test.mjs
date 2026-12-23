@@ -10,7 +10,7 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { say } from '../skills/incantation/scripts/listen.mjs';
 import { observeDir } from '../skills/incantation/scripts/lib.mjs';
-import { LISTEN, rig, wait, cli, asked, quiet, spoken, HANG_MS } from './incantation-listen-fixture.mjs';
+import { LISTEN, rig, wait, cli, asked, quiet, spoken, until, HANG_MS } from './incantation-listen-fixture.mjs';
 
 const live = async (t, text) => {
   const r = rig({ engineOptions: { text } });
@@ -24,7 +24,7 @@ const HEX = '0123abcd';
 const fileOf = r => join(observeDir(r.home), `say-${HEX}.txt`);
 const write = (r, offset = 0) => {
   writeFileSync(fileOf(r), 'An answer to the older words.');
-  const at = new Date(Date.now() + offset);
+  const at = (Date.now() + offset + 0.5) / 1000; // a real file's time has parts of a millisecond
   utimesSync(fileOf(r), at, at);
 };
 const sayFile = r =>
@@ -49,6 +49,15 @@ test('GRIM-602: idle then say, with a turn spoken and delivered during the idle,
   write(r, 1000);
   assert.equal(await sayFile(r), 'speaking\n');
   assert.equal(r.player.plays.length, 1);
+  // It is the last turn that counts, not the first.
+  r.player.plays[0].end();
+  await quiet(r);
+  write(r, 1);
+  const next = wait(r.home);
+  r.push(1000, 60);
+  r.turn();
+  assert.match(await next, /The skill needs to say so/);
+  assert.equal(await sayFile(r), 'say-held\n');
 });
 
 test('GRIM-602: "mhm" over a line holds no line written before it', async t => {
@@ -92,6 +101,10 @@ test('GRIM-602: a listener still running from before the update is sent the line
 
 test('GRIM-602: a say that ran out of time is not sent again, so no line plays twice', async t => {
   const { channel, says } = await oldListener(t, false);
-  assert.equal(await say(channel, 'Hello.', 50, Date.now()), null); // the listener never answers, so nothing races the 50 ms
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const said = say(channel, 'Hello.', HANG_MS, Date.now());
+  await until(() => says.length === 1, 'the listener has the line');
+  t.mock.timers.tick(HANG_MS);
+  assert.equal(await said, null);
   assert.equal(says.length, 1);
 });

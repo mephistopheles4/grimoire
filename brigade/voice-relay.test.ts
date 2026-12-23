@@ -586,6 +586,7 @@ describe('permission nudge and progress', () => {
       ['Bash', `S="${script}"; H=0123abcd; node "$S" say "$H"`],
       ['Bash', `node "${script}" say \\\n  0123abcd`],
       ['PowerShell', `$s = "${script}"; & node $s say 0123abcd`],
+      ['PowerShell', `$env:S = "${script}"; node $env:S say 0123abcd`],
       ['Bash', `node "${script}" say 0123abcd; node "${script}" say 89abcdef`],
     ]
     const before = w.calls
@@ -593,7 +594,7 @@ describe('permission nudge and progress', () => {
     expect(w.calls).toBe(before)
     await w.clock.settle()
     const one = ['drop', '0123abcd']
-    expect(w.runs.map(argv => argv.slice(2))).toEqual([one, one, one, one, [...one, '89abcdef']], 'each held line\'s file is removed')
+    expect(w.runs.map(argv => argv.slice(2))).toEqual([one, one, one, one, one, [...one, '89abcdef']], 'each held line\'s file is removed')
     for (const argv of w.runs) expect(argv[1]!.replace(/\\/g, '/')).toMatch(/\/skills\/incantation\/scripts\/nudge\.mjs$/)
     await finish($, w)
     // Each of these is the first call after a heard turn, so a wrong match would hold it.
@@ -602,7 +603,9 @@ describe('permission nudge and progress', () => {
       await turnStart($)
       wait(w, 'Heard: "what about the tests?"\nplays 0\n')
       await w.clock.settle()
-      expect(((await shell($, command)) as any).deny).toBeUndefined(command)
+      const ran: any = await shell($, command)
+      expect(ran.deny).toBeUndefined(command)
+      expect(ran.context).toEqual(['[voice] Heard: "what about the tests?" · plays 0 (heard while you worked)'], command)
       await finish($, w)
     }
   })

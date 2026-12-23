@@ -46,6 +46,7 @@ test('GRIM-602: drop deletes the say files it is given, and nothing that is not 
   mkdirSync(sayFile(h, 'aaaaaaaa')); // cannot be deleted as a file: the names after it still go
   execFileSync(process.execPath, [SCRIPT, 'drop', 'aaaaaaaa', 'ffffffff', '0123abcd', 'x/../say-deadbeef', '89abcdef'], { env: { ...process.env, HOME: h, USERPROFILE: h }, stdio: 'ignore', timeout: HANG_MS });
   assert.deepEqual(['0123abcd', 'deadbeef', '89abcdef'].map(hex => existsSync(sayFile(h, hex))), [false, true, false]);
+  assert.equal(existsSync(sayFile(h, 'aaaaaaaa')), true, 'a folder is left');
 });
 
 test('no listener, no nudge: a missing status file and one older than 10 s speak nothing and write nothing', t => {

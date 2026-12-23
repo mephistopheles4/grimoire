@@ -192,7 +192,7 @@ function sendOnce(channel, text, timeoutMs, writtenAt) {
     if (!channel) return resolve(null);
     const body = Buffer.from(String(text), 'utf8');
     if (body.length > 99_999) return resolve('say-refused\n');
-    const written = writtenAt === null ? '' : ` ${Math.floor(writtenAt)}`;
+    const written = writtenAt === null ? '' : ` ${Math.max(0, Math.floor(writtenAt))}`;
     const socket = connect({ host: '127.0.0.1', port: channel.port });
     let out = '';
     let timer = null;
@@ -1620,7 +1620,7 @@ export async function startListener(options = {}) {
         }
         socket.off('data', onData);
         clearTimeout(idle);
-        const head = /^say ([0-9a-f]{64}) (\d{1,5})(?: (\d{13}))?\r?$/.exec(pending.slice(0, nl));
+        const head = /^say ([0-9a-f]{64}) (\d{1,5})(?: (\d{1,15}))?\r?$/.exec(pending.slice(0, nl));
         if (head) {
           if (!sameToken(head[1], token)) return socket.destroy();
           return void takeSay(socket, Buffer.from(pending.slice(nl + 1), 'latin1'), Number(head[2]), head[3] === undefined ? undefined : Number(head[3]));
