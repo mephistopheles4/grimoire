@@ -12,7 +12,11 @@ every package by its sha512 with no install script, and installs it with
 `npm ci` at the first start, unless the owner names an adapter in the settings
 file. The adapter runs the owner's own Claude Code.
 
-**What it costs.** One more pinned dependency to update, and a member that
+Since GRIM-263 the plugin carries and installs Codex's adapter in the same way,
+and the adapter runs the owner's own Codex. The Codex programs that its lockfile
+names are optional packages, which the install leaves out.
+
+**What it costs.** One more pinned dependency to update for each of the two, and a member that
 depends on the service being alive. `claude attach` to a member is lost, which the
 owner accepted.
 

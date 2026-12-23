@@ -16,6 +16,7 @@ import { acpAdapter, acpHarnesses, antigravity, envFor, gitFolders } from './acp
 import { DEFAULTS, readSettings } from './names.ts';
 import { MEMBER_CODE_TOOLS } from '../start.ts';
 import { MARK, openRegistry } from './fake-registry.mjs';
+import { adapterInstall } from './adapters.ts';
 import { npmCi } from './npm.ts';
 import { FAILED as FAILED_TEXT, REFUSALS as REFUSALS_TEXT } from './words.ts';
 import { runningAs } from './processes.ts';
@@ -966,7 +967,7 @@ test('claim 27: an agent the settings file names starts by its name, and its com
   writeFileSync(join(folder, 'agent.exe'), '');
   writeFileSync(join(at.folder, 'settings.json'), JSON.stringify({ agents }));
   const settings = readSettings(at.folder);
-  // Claude Code's adapter is the owner's to name too (brigade-service C16).
+  // Claude Code's adapter is the owner's to name too, as Codex's is (brigade-service C16).
   assert.deepEqual(Object.keys(settings.agents), ['fake', 'claude-code', 'missing', 'inside']);
   await serve(acpHarnesses(settings, at.folder, home));
   const lead = await connect(at, { folder });
@@ -1155,24 +1156,26 @@ test('claims 39 and 40: a Codex start passes only in a folder that Codex\'s sett
   assert.ok(!JSON.stringify([answers, records(), logs]).includes(SECRET));
 });
 
-test('claim 41: a Codex start with no command, one of the wrong shape, no adapter file or no Codex is refused with which', LIMIT, async t => {
+test('claim 41: a Codex start whose install of the adapter fails, or with a command of the wrong shape, no adapter file or no Codex is refused with which', LIMIT, async t => {
   const { command: [node, adapter], codex } = codexSetup(t);
   codexTrust(entry(folder));
   const inside = join(folder, 'adapter.mjs');
   writeFileSync(inside, '');
   const refused = async (agents, says) => {
     writeFileSync(join(at.folder, 'settings.json'), JSON.stringify({ agents }));
-    const service = await serve(acpHarnesses(readSettings(at.folder), at.folder, home));
+    // The plugin's own adapter is one that is not there, so its install fails before npm runs.
+    const service = await serve(acpHarnesses(readSettings(at.folder), at.folder, home, { adapters: join(seat, 'no-adapters') }));
     const lead = await connect(at, { folder });
     assert.match(await run(lead, { harness: 'codex' }), says, JSON.stringify(agents));
     await lead.close();
     await service.close();
   };
-  await refused({}, /^Refused: harness: the service's settings file names no usable command for codex/);
+  await refused({}, /^Refused: harness: the plugin's install of the adapter for codex failed or ran past five minutes/);
   for (const wrong of [[node], [node, 'adapter.mjs'], [node, adapter, 'more']]) await refused({ codex: wrong }, /^Refused: harness: the command for codex is not a program and one full path/);
   for (const file of [`${adapter}x`, inside]) await refused({ codex: [node, file] }, /^Refused: harness: the adapter's file in the command for codex is not there, or is inside the folder/);
   rmSync(codex);
-  await refused({ codex: [node, adapter] }, /^Refused: harness: Codex itself was not found/);
+  // With none named too: the check comes before the install, which would fail here.
+  for (const agents of [{}, { codex: [node, adapter] }]) await refused(agents, /^Refused: harness: Codex itself was not found/);
   // GRIM-285 F6: npm's .cmd launcher alone gets its own refusal, whose next step names an install with codex.exe.
   if (WINDOWS) {
     writeFileSync(join(dirname(codex), 'codex.cmd'), '');
@@ -1224,6 +1227,7 @@ test('claim 42: a Codex member gets agent mode, the installed Codex, no variable
   assert.deepEqual(seen().flatMap(({ method }) => method ?? []), ['initialize', 'session/new', 'session/set_mode', 'session/prompt']);
   assert.equal(got('session/set_mode')[0].params.modeId, 'agent');
   assert.equal(first.codex, codex);
+  assert.ok(!existsSync(join(at.folder, 'adapters')), "the owner's adapter runs, and nothing is installed");
   assert.deepEqual([...ofChat, ...owners].filter(name => first.variables.includes(name)), owners);
   const temp = tempOf('worker');
   assert.deepEqual(first.temps, [temp, temp, temp]);
@@ -3424,7 +3428,8 @@ test('GRIM-333: a confirmed restart starts Remote Control again before a message
 // --- The plugin's own install of the adapter (brigade-service C16) ---
 
 const ADAPTER_PACKAGE = '@agentclientprotocol/claude-agent-acp';
-const installed = () => join(at.folder, 'adapters', 'claude-code');
+const CODEX_PACKAGE = '@agentclientprotocol/codex-acp';
+const installed = (harness = 'claude-code') => join(at.folder, 'adapters', harness);
 const INSTALLED_FIRST = "The plugin's adapter was installed first.";
 
 /**
@@ -3432,7 +3437,7 @@ const INSTALLED_FIRST = "The plugin's adapter was installed first.";
  * agent, and an optional package beside it. `ship` writes the plugin's two files for an entry `publish` answered.
  * The real npm installs from it; these settings keep it off the machine's npm settings and cache.
  */
-async function adapterRegistry(t) {
+async function adapterRegistry(t, harness = 'claude-code', adapterPackage = ADAPTER_PACKAGE) {
   const registry = await openRegistry(work);
   // npm fetches a package whose hash is not the lockfile's three times, then all over again, waiting between: about two
   // minutes before it fails. With no retry it fails at once.
@@ -3450,18 +3455,18 @@ async function adapterRegistry(t) {
   const optional = registry.publishFiles('fake-optional', '1.0.0', { 'index.js': '' });
   const shipped = join(work, `adapters-${count}`);
   const ship = entry => {
-    const name = 'grimoire-claude-code-adapter';
-    const dependencies = { [ADAPTER_PACKAGE]: entry.version };
+    const name = `grimoire-${harness}-adapter`;
+    const dependencies = { [adapterPackage]: entry.version };
     const packages = {
       '': { name, dependencies },
-      [`node_modules/${ADAPTER_PACKAGE}`]: { ...entry, optionalDependencies: { 'fake-optional': '1.0.0' } },
+      [`node_modules/${adapterPackage}`]: { ...entry, optionalDependencies: { 'fake-optional': '1.0.0' } },
       'node_modules/fake-optional': { ...optional, optional: true },
     };
-    mkdirSync(join(shipped, 'claude-code'), { recursive: true });
-    writeFileSync(join(shipped, 'claude-code', 'adapter-package.json'), JSON.stringify({ name, private: true, dependencies }));
-    writeFileSync(join(shipped, 'claude-code', 'adapter-package-lock.json'), JSON.stringify({ name, lockfileVersion: 3, requires: true, packages }, null, 2));
+    mkdirSync(join(shipped, harness), { recursive: true });
+    writeFileSync(join(shipped, harness, 'adapter-package.json'), JSON.stringify({ name, private: true, dependencies }));
+    writeFileSync(join(shipped, harness, 'adapter-package-lock.json'), JSON.stringify({ name, lockfileVersion: 3, requires: true, packages }, null, 2));
   };
-  const publish = version => registry.publishFiles(ADAPTER_PACKAGE, version, { 'dist/index.js': index }, { type: 'module', optionalDependencies: { 'fake-optional': '1.0.0' } });
+  const publish = version => registry.publishFiles(adapterPackage, version, { 'dist/index.js': index }, { type: 'module', optionalDependencies: { 'fake-optional': '1.0.0' } });
   // Each run of npm, by the folder it ran in.
   const runs = [];
   const ci = (...args) => (runs.push(args[0]), npmCi(...args));
@@ -3504,6 +3509,19 @@ test("with no agents[\"claude-code\"], the first start installs the plugin's loc
   const changed = await runClaude(lead, { name: 'third' });
   assert.ok(changed.startsWith('Started third: ') && changed.includes(INSTALLED_FIRST), changed);
   assert.deepEqual([npm.runs.length, installedVersion()], [2, '0.117.2']);
+});
+
+test('an install whose folder is reached through a link goes in whole, as when a Mac reaches its data folder through one', LIMIT, async t => {
+  const npm = await adapterRegistry(t);
+  npm.ship(npm.publish('0.117.1'));
+  mkdirSync(join(at.folder, 'behind'));
+  symlinkSync(join(at.folder, 'behind'), join(at.folder, 'linked'), 'junction');
+  const noted = [];
+  const entry = join('node_modules', ...ADAPTER_PACKAGE.split('/'), 'dist', 'index.js');
+  const install = adapterInstall({ from: join(npm.shipped, 'claude-code'), to: join(at.folder, 'linked', 'claude-code'), entry, signal: new AbortController().signal, noted: line => noted.push(line) });
+  assert.equal(await install.ensure(), 'installed', JSON.stringify(noted));
+  assert.ok(existsSync(join(at.folder, 'behind', 'claude-code', entry)));
+  assert.equal(await install.ensure(), 'present');
 });
 
 test('an install that fails, or runs past its time, refuses with claudeInstall, leaves no half-made folder, and the next start tries again', LIMIT, async t => {
@@ -3668,12 +3686,33 @@ test("brigade-service C31: under the plugin's own install of the adapter, a Clau
   assert.ok(!answers().slice(allowed.length).includes('yes'));
 });
 
-// The attacker is a later change to the lockfile, which crosses the install boundary of "Code that runs".
-test("brigade-service C16: the plugin's lockfile pins every package to the registry by its sha512, with no link, git or file source and no install script", () => {
-  const shipped = join(import.meta.dirname, '..', 'adapters', 'claude-code');
+test("brigade-service C16: with no agents.codex, the first start installs the plugin's lockfile, leaves the optional packages out, runs it on the installed Codex and says so; a later start installs nothing", LIMIT, async t => {
+  const { codex } = codexSetup(t);
+  codexTrust(entry(folder));
+  plan({ modes: CODEX_MODES });
+  const npm = await adapterRegistry(t, 'codex', CODEX_PACKAGE);
+  npm.ship(npm.publish('2.17.0'));
+  await serve(acpHarnesses(DEFAULTS, at.folder, home, { adapters: npm.shipped, ci: npm.ci }));
+  const lead = await connect(at, { folder });
+
+  const said = await run(lead, { harness: 'codex' });
+  assert.ok(said.startsWith('Started worker: ') && said.includes(` ${INSTALLED_FIRST} `), said);
+  assert.deepEqual(npm.runs, [`${installed('codex')}.new`]);
+  assert.deepEqual([seen()[0].member, seen()[0].codex], [recordOf().id, codex], "the installed adapter's file ran, with the owner's Codex");
+  assert.ok(!existsSync(join(installed('codex'), 'node_modules', 'fake-optional')));
+  await becomes('idle');
+
+  const again = await run(lead, { harness: 'codex', name: 'second' });
+  assert.ok(again.startsWith('Started second: ') && !again.includes(INSTALLED_FIRST), again);
+  assert.equal(npm.runs.length, 1);
+});
+
+// The attacker is a later change to a lockfile, which crosses the install boundary of "Code that runs".
+for (const [harness, adapterPackage, version] of [['claude-code', ADAPTER_PACKAGE, '0.117.1'], ['codex', CODEX_PACKAGE, '2.17.0']]) test(`brigade-service C16: the plugin's ${harness} lockfile pins every package to the registry by its sha512, with no link, git or file source and no install script`, () => {
+  const shipped = join(import.meta.dirname, '..', 'adapters', harness);
   const manifest = JSON.parse(readFileSync(join(shipped, 'adapter-package.json'), 'utf8'));
   const lock = JSON.parse(readFileSync(join(shipped, 'adapter-package-lock.json'), 'utf8'));
-  assert.deepEqual(manifest.dependencies, { [ADAPTER_PACKAGE]: '0.117.1' });
+  assert.deepEqual(manifest.dependencies, { [adapterPackage]: version });
   assert.deepEqual(lock.packages[''].dependencies, manifest.dependencies);
   const entries = Object.entries(lock.packages).filter(([path]) => path !== '');
   assert.ok(entries.length > 0 && entries.every(([path]) => path.startsWith('node_modules/')));
@@ -3683,7 +3722,13 @@ test("brigade-service C16: the plugin's lockfile pins every package to the regis
     assert.ok(!entry.link && !entry.hasInstallScript, path);
     assert.ok(!/^(git|file|link)[+:]/.test(entry.version ?? ''), path);
   }
-  assert.equal(lock.packages[`node_modules/${ADAPTER_PACKAGE}`].version, '0.117.1');
+  assert.equal(lock.packages[`node_modules/${adapterPackage}`].version, version);
+  assert.ok(Object.values(lock.packages[`node_modules/${adapterPackage}`].bin).includes('dist/index.js'), 'the file the service runs');
+  if (harness !== 'codex') return;
+  // The install leaves out what is optional: so the programs that Codex's own package brings, one a system, must be.
+  const programs = Object.keys(lock.packages['node_modules/@openai/codex'].optionalDependencies);
+  assert.ok(programs.length > 0);
+  for (const name of programs) assert.equal(lock.packages[`node_modules/${name}`].optional, true, name);
 });
 
 test('two starts at once run one install, and both wait for it', LIMIT, async t => {

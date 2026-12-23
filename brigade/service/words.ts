@@ -53,10 +53,10 @@ export const REFUSALS = {
   trustUnread: "folder: neither Antigravity's list of trusted folders nor its projects could be read, so no folder passes",
   codexTrust: 'folder: the owner has not trusted this exact folder in Codex',
   codexUnread: "folder: Codex's settings file is missing or in a form the service does not read, so no folder passes",
-  codexUnset: "harness: the service's settings file names no usable command for codex",
+  codexInstall: "harness: the plugin's install of the adapter for codex failed or ran past five minutes",
   codexShape: "harness: the command for codex is not a program and one full path, that of the adapter's file",
   codexAdapter: "harness: the adapter's file in the command for codex is not there, or is inside the folder",
-  codexProgram: 'harness: Codex itself was not found as a program on the PATH of the service, outside the folder. On Windows a .cmd launcher does not count',
+  codexProgram: 'harness: Codex itself was not found as a program on the PATH of the service, outside the folder',
   codexShim: "harness: on Windows Codex was found only as npm's .cmd launcher, and its package holds no codex.exe for this processor beside it",
   program: "harness: its command is not a program the service can run, or is one inside the folder",
   // A Claude Code member over ACP (ADR 0041).
@@ -661,7 +661,8 @@ export const REFUSAL_NEXTS = {
   trustUnread: "Tell the owner that Antigravity's list of trusted folders could not be read; once the owner has mended it, or trusted the folder in Antigravity, start it again.",
   codexTrust: 'Ask the owner to open the folder in Codex and trust it, then start it again.',
   codexUnread: "Tell the owner that Codex's settings file could not be read; once the owner has mended it, or trusted the folder in Codex, start it again.",
-  codexUnset: "Ask the owner to install the adapter and name it in the service's settings file, as grimoire's README says.",
+  codexInstall:
+    'Start it again to retry, or wait until the running Codex members end and start it again: on Windows they hold the old copy in place. If it fails again, ask the owner to check that npm reaches its registry, or to name an adapter of their own under agents.codex in the service\'s settings file.',
   codexShape: "Ask the owner to name a program and the full path of the adapter's file there, as grimoire's README says.",
   codexAdapter: "Ask the owner to put the adapter outside the folder and name its file there, as grimoire's README says.",
   codexProgram: 'Ask the owner to install Codex where the service finds it on its PATH, outside the folder, then start it again.',
