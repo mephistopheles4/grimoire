@@ -20,10 +20,14 @@ function micAndSpeaker() {
     return openMic(true);
   }
 
-  /** Runs the mic's stream through the worklet in `ctx`, unheard. Answers the worklet's node; its port posts frames of `samples` 16 kHz samples, 1600 when not given. */
+  /**
+   * Runs the mic's stream through the worklet in `ctx`, unheard. Answers the worklet's node; its port posts frames of `samples` 16 kHz samples, 1600 when not given.
+   * Frames are dropped until the caller takes them: a port with no reader keeps them, and a line that opened slowly got them all at once, past the computer's limit of 64 KiB a second.
+   */
   async function hear(ctx, stream, samples) {
     await ctx.audioWorklet.addModule('/worklet.js');
     const mic = samples === undefined ? new AudioWorkletNode(ctx, 'grimoire-mic') : new AudioWorkletNode(ctx, 'grimoire-mic', { processorOptions: { samples } });
+    mic.port.onmessage = () => {};
     const unheard = ctx.createGain();
     unheard.gain.value = 0;
     ctx.createMediaStreamSource(stream).connect(mic).connect(unheard).connect(ctx.destination);
