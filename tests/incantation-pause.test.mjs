@@ -8,6 +8,7 @@ import { existsSync, readFileSync, renameSync, utimesSync, writeFileSync } from 
 import { FAMILIAR_PRESETS, commandPath, tracePath } from '../skills/incantation/scripts/lib.mjs';
 import { Gate, Joiner } from '../skills/incantation/scripts/gate.mjs';
 import { messageOf, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
+import { readChannel, sendProgress } from '../skills/incantation/scripts/listen.mjs';
 import { TurnHold } from '../skills/incantation/scripts/turn.mjs';
 import { HANG_MS, cli, fakeEngine, fakePlayer, heldRig, joinPipe, rig, spoken, until, wait } from './incantation-listen-fixture.mjs';
 
@@ -279,6 +280,17 @@ test('GRIM-599 claim 5: a phone\'s cue is not lost to a fragment at the computer
   await r.both(ROOM, VOICE, 900);
   await r.both(VOICE, ROOM, 3000);
   assert.equal(r.cues(), 2, 'beside talk that nobody is to hear');
+});
+
+test('GRIM-317 claim 7: a progress line is dropped in a pause that may not end the turn', async t => {
+  const r = await room(t, { chances: [0.1] }); // it sounds unfinished, so the turn is held for 2.5 s
+  assert.equal(await cli(r.home, 'working'), 'working\n');
+  await r.say(1800);
+  await r.still(1800);
+  assert.equal(await sendProgress(readChannel(r.home), { text: "I'm reading the issue.", plain: "I'm still working on it." }, HANG_MS), 'progress-dropped');
+  assert.deepEqual(r.engine.synthesized, []);
+  await r.still(3000);
+  assert.deepEqual(await heardNext(r), ['Run the tests.'], 'the turn was held, and goes later');
 });
 
 test('GRIM-599 claim 6: two devices\' held turns go apart, each under its own tag, and speech on one does not hold the other', async t => {

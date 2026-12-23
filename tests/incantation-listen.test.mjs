@@ -11,7 +11,7 @@ import { connect } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile, spawn } from 'node:child_process';
-import { ask, readChannel, say, waitLines } from '../skills/incantation/scripts/listen.mjs';
+import { ask, readChannel, say, sendProgress, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { observeDir, oldTracePath, patchSettings, runDir, settingsPath, tracePath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
 import { messageOf, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
@@ -869,6 +869,24 @@ const held = async (t, options) => {
   };
   return r;
 };
+
+test('GRIM-317: the holder gives a progress line over the pipe, both versions, and on the socket neither new word does anything', async t => {
+  const r = await held(t);
+  const line = { text: "I'm reading the issue.", plain: "I'm still working on it." };
+  assert.equal(await r.ask('progress', line), 'progress-dropped', 'no work');
+  assert.equal(await r.ask('working'), 'working');
+  r.push(1000, 401);
+  assert.equal(await sendProgress(readChannel(r.home), line, HANG_MS), 'progress-dropped');
+  assert.equal(await ask(readChannel(r.home), 'work-on', HANG_MS), null, 'no answer');
+  const before = r.lines.length;
+  for (const part of [{ text: 'One.' }, { plain: 'One.' }]) r.pipe.input.write(`${JSON.stringify({ id: 900, do: 'progress', ...part })}\n`);
+  assert.equal(await r.ask('progress', line), 'speaking');
+  assert.equal(r.lines.length, before + 1, 'a line without both versions is no ask');
+  assert.deepEqual(r.engine.synthesized, [line.text]);
+  assert.equal(statusOf(r.home), 'speaking');
+  r.player.plays[0].end();
+  await until(() => statusOf(r.home) === 'working', 'the session still works');
+});
 
 test('the holder gets each delivery and gives each line and word over the pipe; a line that is none of these is dropped', async t => {
   const r = await held(t);

@@ -39,7 +39,7 @@ https://github.com/user-attachments/assets/d0ec0db2-012f-49f1-92f0-f6d3154ab2d8
 | When you pause | `1.2 s` quiet (`0.3–3.0 s`), cue at `2 s` | Wait for silence + spinner word | Local CPU | Speech that resumes in time joins the same turn; the short cue (`"One sec."`) plays only once you are done |
 | If you sound unfinished | `+2.5 s` per hold (`6x` max) | Finish check (`Smart Turn v3.2`, `9 MB`, `uv`) | Local CPU | Checks the last `8 s` of audio; waits longer if mid-thought, never cuts sooner |
 | While the turn waits | Again when more speech joins (`+2.0 s` joiner if no `. ? !` and no finish check) | Speech to text (`Parakeet TDT 0.6b v2`, `660 MB`) | Local CPU | Turns audio into words and drops filler/echo fragments |
-| Thinking & acting | `12 s` progress beat, `20 s` OK nudge | Claude thinks & acts (via grimoire mod) | Cloud (text only) | Answers questions aloud, or gives a one-sentence say-back and waits for a clear yes (an easily undone act goes on) |
+| Thinking & acting | `12 s` progress check, `20 s` OK nudge | Claude thinks & acts (via grimoire mod) | Cloud (text only) | Answers questions aloud, or gives a one-sentence say-back and waits for a clear yes (an easily undone act goes on) |
 | Replying aloud | Per line (`3` max queued) | Speak reply (`Phonon`, `113 MB`, `uv`) + `ffplay` | Local CPU | Speaks one short fact and loops speaker audio back to the echo canceller |
 | If you talk over Claude | `360 ms` voice (after `1.5 s` grace) | Barge-in detector | Local CPU | Lowers playback `12 dB` at once on every device; when you pause, your words stop it and drop queued replies, while a cough or a lone "mhm" brings it back up over `200 ms` |
 | Long silence | `30 min` quiet | Idle auto-stop | Local CPU | Closes the mic automatically (paused while the mic is muted) |
@@ -83,15 +83,17 @@ show as your messages and are not repeated.
 - **Talk over it any time.** The mic stays open while Claude speaks. Talking over
   a reply stops playback immediately and drops any lines queued behind it.
 - **Feedback & nudges.** A heard turn gets a short spinner word once you have been
-  quiet for `2 s`, so none plays while you only pause; long work speaks a progress line every `12 s` on what Claude is doing or
-  just did. During one long tool call or a long stretch of thinking the mod speaks
-  it from the short description Claude writes for each command or helper
-  (`"Still working. Current step: run the whole test suite."`, or `Last step` once
-  it has ended). When the description holds a path, a number, code or a name the
-  filter catches, the mod says plain words for the kind of step instead. A name can
-  still be spoken when it is in small letters, comes first or is in up to five
-  capitals, and so can a secret made only of letters. With no step known it says
-  `"Still working on it."` A waiting permission prompt nudges
+  quiet for `2 s`, so none plays while you only pause; after `12 s` of quiet work the mod says in one short line what Claude is doing
+  or just did (`"I'm running the tests."`). A new step is said at the next check; the
+  same one again after a minute, then every two minutes, with how long it has run. The
+  words come from the short description Claude writes for each command or helper. When
+  that holds a path, a number, code or a name the filter catches, or there is none, the
+  mod says plain words for the tool instead (`"I'm changing a file."`). For a connected
+  service's tool they come from the tool's name (`"I'm updating the comment."`). A name
+  can still be spoken when it is in small letters, comes first or is in up to five
+  capitals, and so can a secret made only of letters. With a guest's phone in the room
+  the line never holds a description or a connected service's words. No page lists the
+  progress lines, and muting the voice stops them. A waiting permission prompt nudges
   `"I need your OK on screen."` at most once every `20 s`. Voice never answers
   permission prompts on screen.
 

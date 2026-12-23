@@ -6,7 +6,8 @@
 import { randomInt } from 'node:crypto'
 import { homedir } from 'node:os'
 import type { Mic } from '../service/mic.ts'
-import { joinPending, LABEL, MAX_TRIES, relayText, RETRY_MS, stepWords } from '../voice-relay.ts'
+import { doingWords, forgetStep, nextLine, NOTHING_SAID, SHAPES } from '../progress.ts'
+import { joinPending, LABEL, MAX_TRIES, relayText, RETRY_MS } from '../voice-relay.ts'
 import type { Listener } from './listener.ts'
 import { readWispSettings } from './settings.ts'
 
@@ -28,6 +29,8 @@ const MAX_SAID = 20
 const MAX_LINES = 40
 const MAX_LINE_CHARS = 4000
 const MAX_PROGRESS = 3
+/** The listener makes a progress line's audio before it answers. */
+const PROGRESS_MS = 60_000
 
 const HEARD = /^Heard(?: \(after reply\))?: "(.*)"$/
 const CLOSING = ['stop', 'thats all', 'goodbye', 'were done']
@@ -57,7 +60,6 @@ const endOf = (reason: string): End =>
 /** The listener's answers to a line that it began to play, or that counts as played because the voice is muted. */
 const PLAYED: unknown[] = ['speaking', 'played', 'cut', 'muted']
 
-const PROGRESS = 'Still working on it.'
 const SILENCE = "I haven't heard from the chat for a while. Please look at the screen."
 
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789'
@@ -173,9 +175,12 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
   let asked: number | undefined
   let isWorking = false
   let step: string | undefined
+  /** When the model began this step. */
+  let stepAt = 0
+  /** The progress lines since the model's last call, what the last one said, and whether one is with the listener. */
   let progress = 0
-  /** A progress line ended the listener's own `working`, which has to be said again. */
-  let owesWorking = false
+  let memory = NOTHING_SAID
+  let isSayingProgress = false
   /** This server's own lines that have played since the last heard words, and those to take out of the next `plays`. */
   let own = 0
   let takenOut = 0
@@ -218,6 +223,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
       turns++
       own = takenOut = 0
       isWorking = false
+      memory = forgetStep(memory)
       if (tag === null) heard = spokenText
       // "What was said" names each line's speaker as the Claude Code page does (docs/spec/incantation/03-modules.md): the owner's phone
       // is the owner's, as `You`, and a guest's line goes under the guest's own name, which can never be `You` (docs/spec/incantation/03-modules.md).
@@ -467,8 +473,8 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     const late = unread(after)
     if (late) return late
     if (answer !== 'working') return 'held'
+    if (!isWorking) stepAt = Date.now()
     isWorking = true
-    owesWorking = false
     return undefined
   }
 
@@ -480,7 +486,10 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     if (asked !== undefined) return 'waiting'
     const stops = await goesOn(after)
     if (stops) return stops
-    if (what) step = what
+    if (what && what !== step) {
+      step = what
+      stepAt = Date.now()
+    }
     return 'working'
   }
 
@@ -495,27 +504,29 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     unplayed = hasFailed ? answer : undefined
   }
 
+  /**
+   * One progress line, spoken by the server (GRIM-317): the step, the step again with a note to check the screen, then that
+   * the chat is silent. No fourth comes before the model calls. It goes on no list of the page: a guest reads those.
+   */
   async function sayProgress(): Promise<void> {
-    if (!isWorking || progress >= MAX_PROGRESS) return
-    const count = ++progress
-    const words = stepWords(step)
-    const known = words === undefined ? PROGRESS : `Still working. Current step: ${words}.`
-    const line = [known, `${known} There may be a question on your screen.`, SILENCE][count - 1] as string
-    if ((await listener.ask('say', { text: line }, SAY_MS)) !== 'speaking') {
-      if (progress === count) progress--
-      return
-    }
+    if (!isWorking || isSayingProgress || progress >= MAX_PROGRESS) return
+    const words = doingWords(step)
+    const next = nextLine(memory, { kind: 'running', ...(words !== undefined && { words }), since: stepAt }, Date.now())
+    if (!next) return
+    const [count, turn, before] = [progress + 1, turns, step]
+    const { text, plain } = next.line
+    const line = count === MAX_PROGRESS ? SILENCE : count === 2 ? `${text} ${SHAPES.question[0]}` : text
+    isSayingProgress = true
+    const answer = await listener.ask('progress', { text: line, plain }, PROGRESS_MS)
+    isSayingProgress = false
+    if (answer !== 'speaking') return
     own++
-    if (isOn()) show(line, 'speaking')
-    if (!isWorking) return
+    if (turn !== turns) return
+    memory = next.memory
+    // A call of the model's in the meantime began the count again.
+    if (before !== step || progress !== count - 1) return
+    progress = count
     if (count === MAX_PROGRESS) isWorking = false
-    else owesWorking = true
-    await resumeWorking()
-  }
-
-  async function resumeWorking(): Promise<void> {
-    if (!owesWorking || !isWorking || !isOn()) return
-    if ((await listener.ask('working')) === 'working') owesWorking = false
   }
 
   // --- the mutes ---
@@ -617,7 +628,6 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
   const beat = setInterval(() => {
     if (isOn() && hasSlept()) close(ENDS.sleep)
     lastBeat = Date.now()
-    void resumeWorking()
   }, BEAT_MS)
   awaitPage()
   void hear()

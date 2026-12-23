@@ -192,9 +192,9 @@ Answer a request aloud first, then plan, work and report.
   and report. If the line may not have been heard (the `say` did not answer `speaking`,
   `idle` answered `idle-timeout`, or your voice is muted), ask for a yes instead and end
   the turn. If the person cuts in, stop and answer.
-- **Working.** Run `listen.mjs working` when you start acting. When a delivery carries
-  `progress-due`, say in everyday words what you are doing now, then run
-  `listen.mjs working` again.
+- **Working.** Run `listen.mjs working` when you start acting. The progress lines
+  come without you, from how you describe each command: see `references/tuning.md`,
+  "The progress beat".
 
 ## When you speak unasked
 

@@ -81,6 +81,8 @@ export function standInListener(phone) {
     },
     verbs: () => it.asked.map(ask => ask.do),
     lines: () => it.asked.filter(ask => ask.do === 'say').map(ask => ask.text),
+    /** The progress lines it was given, each version. */
+    progress: () => it.asked.filter(ask => ask.do === 'progress').map(({ text, plain }) => [text, plain]),
   };
   program.kill = () => it.end('gone');
   program.stdin.on('end', () => it.end('stopped'));
@@ -102,7 +104,7 @@ export function standInListener(phone) {
       return void it.end('stopped');
     }
     if (ask.do === 'say' && ask.end && !ask.text.startsWith('Voice is off.')) return void (it.playing = ask.id);
-    answer(ask.id, { ...MUTES, idle: 'idle', working: it.isHolding ? 'held' : 'working', reload: 'reloaded', preview: 'previewed', say: ask.end ? 'played' : 'speaking' }[ask.do] ?? ask.do);
+    answer(ask.id, { ...MUTES, idle: 'idle', working: it.isHolding ? 'held' : 'working', reload: 'reloaded', preview: 'previewed', progress: 'speaking', say: ask.end ? 'played' : 'speaking' }[ask.do] ?? ask.do);
   });
   return it;
 }

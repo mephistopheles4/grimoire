@@ -6,14 +6,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  callWords,
   heardOf,
   homeOf,
   joinPending,
   listenScript,
   MAX_TRIES,
   nudgeScript,
-  onlyProgress,
   registerRelay,
   relayStart,
   relayText,
@@ -22,11 +20,9 @@ import {
   RETRY_MS,
   runsStart,
   statusFile,
-  stepWords,
   worthATurn,
 } from '../brigade/voice-relay.ts';
 import { until } from '../brigade/service/wait.mjs';
-import { stepWords as scriptStepWords } from '../skills/incantation/scripts/nudge.mjs';
 
 test('a heard turn is relayed under the label, timing dropped, plays kept', () => {
   const out = 'Heard (after reply): "go ahead"\ntiming: wait 2500 stt 300\nplays 1\n';
@@ -82,12 +78,10 @@ test('a phone\'s words come under its tag, never under [voice] alone, joined or 
   assert.deepEqual(heardOf('Heard: "a"\n'), ['[voice] a'], 'the PC\'s words keep [voice]');
 });
 
-test('only a delivery that is nothing but progress-due is the mod\'s to speak for', () => {
-  assert.equal(onlyProgress('progress-due\n'), true);
-  assert.equal(onlyProgress('progress-due\ntiming: wait 90000\n'), true);
-  assert.equal(onlyProgress('Heard: "x"\nprogress-due\n'), false);
-  assert.equal(onlyProgress('interrupted\nprogress-due\n'), false);
-  assert.equal(onlyProgress(''), false);
+test('a progress-due is stripped from any delivery, so none reaches the session', () => {
+  assert.equal(relayText('progress-due\n'), '');
+  assert.equal(relayText('progress-due\ntiming: wait 90000\n'), '');
+  assert.equal(relayText('Heard: "x"\nprogress-due\nplays 0\n'), '[voice] Heard: "x" · plays 0');
 });
 
 const ROOT_WIN = 'C:\\Users\\owner\\.claude\\plugins\\grimoire';
@@ -148,72 +142,6 @@ test('the paths are built from the plugin root and the person\'s home, in the ho
   assert.equal(homeOf(undefined, undefined), undefined);
 });
 
-test('claim 4: the step filter passes plain words only, and the mod and the script give the same answers', () => {
-  const w = n => 'a'.repeat(n);
-  for (const [said, words] of [
-    ['Run the whole test suite', 'run the whole test suite'],
-    ['  Run the CI checks.  ', 'run the CI checks'],
-    ['CI, then the docs', 'CI, then the docs'],
-    ["Check the owner's follow-up, again", "check the owner's follow-up, again"],
-    ['Fix', 'fix'],
-    ['E-Mail the weekly report', 'E-Mail the weekly report'],
-    [w(20), w(20)],
-    [`${`${w(19)} `.repeat(3)}${w(20)}`, `${`${w(19)} `.repeat(3)}${w(20)}`], // 80 characters
-    ['Find the mail from Maria', undefined],
-    ['Find the mail,Maria', undefined],
-    ['GitHub search', undefined],
-    ['Check the SECRET', undefined],
-    ['Read src/app', undefined],
-    ['Read src\\app', undefined],
-    ['Open issue 12', undefined],
-    ['Run with --force', undefined],
-    ['Run it --all', undefined],
-    ['Run a | b', undefined],
-    ['Run $HOME', undefined],
-    ['Run `ls`', undefined],
-    ['Run it; stop', undefined],
-    ['Run it\nnow', undefined],
-    ['Run it..', undefined],
-    ['Lire le résumé', undefined],
-    ['a-b-c word', undefined],
-    ['-a word', undefined],
-    ['List it -a', undefined],
-    ['Go', undefined],
-    [w(21), undefined],
-    [`${`${w(19)} `.repeat(4)}a`, undefined], // 81 characters
-    ['', undefined],
-    [undefined, undefined],
-    [{ toString: () => 'Run it' }, undefined],
-  ]) {
-    assert.equal(stepWords(said), words, String(said));
-    assert.equal(scriptStepWords(said), words, `nudge.mjs: ${String(said)}`);
-    // The script filters what the mod already filtered.
-    assert.equal(scriptStepWords(words), words, `twice: ${String(said)}`);
-  }
-});
-
-test('claim 3: a call is named by its description where it has one, else by its tool, and a tool not in the table has no words', () => {
-  for (const [tool, described, stopped] of [
-    ['Bash', 'look around', 'run a command'],
-    ['PowerShell', 'look around', 'run a command'],
-    ['Agent', 'look around', 'hand work to a helper'],
-    ['Edit', 'change a file', 'change a file'],
-    ['Write', 'change a file', 'change a file'],
-    ['NotebookEdit', 'change a file', 'change a file'],
-    ['Read', 'read some files', 'read some files'],
-    ['Grep', 'read some files', 'read some files'],
-    ['Glob', 'read some files', 'read some files'],
-    ['WebFetch', 'look something up', 'look something up'],
-    ['WebSearch', 'look something up', 'look something up'],
-    ['TaskList', undefined, undefined],
-    ['toString', undefined, undefined],
-    [undefined, undefined, undefined],
-  ]) {
-    assert.equal(callWords(tool, 'Look around'), described, String(tool));
-    assert.equal(callWords(tool, 'Read /etc/passwd'), stopped, String(tool));
-  }
-});
-
 // --- what the relay does with heard speech, and how it runs a program ---
 //
 // Run on an engine of the test's own, which records every call the relay makes, whatever its name. It does not see a
@@ -225,13 +153,12 @@ const SID = 'a1b2c3d4-0000-4000-8000-000000000000';
 /** An engine that records each call with what it was given. `say` answers the wait the relay holds, piece by piece. */
 function engine() {
   const calls = [];
-  const timers = [];
   const said = [];
   let wake = () => {};
   const answers = {
     'session.id': () => SID,
     'clock.now': () => 1000,
-    'clock.after': (_ms, run) => (timers.push(run), { cancel() {} }),
+    'clock.after': () => ({ cancel() {} }),
     'clock.sleep': () => new Promise(() => {}),
     'env.get': name => ({ OS: 'Windows_NT' })[name],
     'state.get': ({ key }) => ({ value: key === 'voiceBound' ? { session: SID, at: 1000 } : { sessionId: SID, transcript: `/config/projects/p/${SID}.jsonl` } }),
@@ -251,7 +178,7 @@ function engine() {
     return call === 'process.spawn' || call === 'clock.after' ? answer : Promise.resolve(answer);
   } });
   const $ = new Proxy({}, { get: (_, of) => (of === 'plugin' ? { root: ROOT, name: 'grimoire' } : group(of)) });
-  return { $, answers, calls, timers, say: pieces => (said.push(pieces), wake(), settle()) };
+  return { $, answers, calls, say: pieces => (said.push(pieces), wake(), settle()) };
 }
 const settle = async () => { for (let k = 0; k < 20; k++) await new Promise(done => setImmediate(done)); };
 const out = text => ({ stream: 'stdout', text });
@@ -288,7 +215,7 @@ test('heard speech goes into the conversation and to the voice page alone: no fi
   await settle();
   assert.deepEqual(calls.filter(c => c.call === 'state.set').map(c => c.given[1]), [{ session: '', at: 0 }]);
   // It calls nothing beyond these: look at a new one here before you add it.
-  const known = ['clock.now', 'env.get', 'mcp.call', 'mcp.connect', 'process.spawn', 'prompt.submit', 'session.id', 'state.get', 'state.set'];
+  const known = ['clock.now', 'env.get', 'mcp.call', 'mcp.connect', 'process.run', 'process.spawn', 'prompt.submit', 'session.id', 'state.get', 'state.set'];
   assert.deepEqual(calls.map(c => c.call).filter(call => !known.includes(call)), []);
   assert.deepEqual(printed, []);
 });
@@ -315,14 +242,24 @@ test('heard speech the session refuses until it is dropped is given to nothing e
   assert.doesNotMatch(JSON.stringify(calls), /private/);
 });
 
-test('the wait, the nudge and the progress line are each node by its name, with no shell', async t => {
-  const { $, calls, hooks, timers, say } = await bound(t);
+test('the wait, the nudge, the word that the session works and the progress line are each node by its name, with no shell, and a line\'s words go on stdin', async t => {
+  const { $, answers, calls, hooks, say } = await bound(t);
   hooks.get('classic.PermissionRequest')($, {}, () => ({}));
+  await say([out('Heard: "go on"\nplays 0\n')]); // it goes as the prompt that begins the turn
   relayTurnStart($, {});
+  await hooks.get('tool.call')($, { tool: 'Bash', command: 'npm test', description: 'Run the tests' }, async () => ({ result: 'ok' }));
+  answers['process.run'] = ([, , word]) => ({ exitCode: 0, stdout: word === 'progress' ? 'speaking\n' : 'working\n' });
   await say([out('progress-due\n')]);
-  for (const run of timers) run();
-  await settle();
   const wait = { call: 'process.spawn', given: [{ argv: ['node', listenScript(ROOT), 'wait'] }] };
-  const run = (...args) => ({ call: 'process.run', given: [['node', nudgeScript(ROOT), ...args], { timeoutMs: 120_000 }] });
-  assert.deepEqual(calls.filter(c => c.call.startsWith('process.')), [wait, run(), wait, run('progress')]);
+  const run = (argv, more) => ({ call: 'process.run', given: [['node', ...argv], more] });
+  const workOn = run([listenScript(ROOT), 'work-on'], { timeoutMs: 15_000 });
+  const line = JSON.stringify({ text: 'I just finished running the tests.', plain: "I'm still working on it." });
+  const seen = calls.filter(c => c.call.startsWith('process.'));
+  assert.deepEqual(seen.filter(c => c.call === 'process.spawn'), [wait, wait, wait]);
+  assert.deepEqual(seen.filter(c => c.call === 'process.run'), [
+    run([nudgeScript(ROOT)], { timeoutMs: 120_000 }),
+    workOn,
+    workOn,
+    run([nudgeScript(ROOT), 'progress'], { timeoutMs: 120_000, stdin: line }),
+  ]);
 });

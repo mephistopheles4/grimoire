@@ -62,8 +62,8 @@ temporary list of spoken replies for the band.
 ## Text goes in a body
 
 The Claude Code say command takes a reference to a disposable file. The
-page-app server sends speech through the listener's pipe. The progress
-nudge puts the filtered step on stdin. The player takes audio rather than
+page-app server sends speech through the listener's pipe. The mod gives
+the nudge a progress line on stdin. The player takes audio rather than
 reply text, through stdin or a private temporary file.
 
 ## Failures give a way forward

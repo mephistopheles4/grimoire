@@ -11,10 +11,11 @@ import { EventEmitter } from 'node:events';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
-import { SPINNERS, ask, leadSilence, pickSpinner, readChannel, say, stopRecorder, waitLines } from '../skills/incantation/scripts/listen.mjs';
+import { SPINNERS, ask, leadSilence, pickSpinner, readChannel, say, sendProgress, stopRecorder, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
+import { LINE as NUDGE } from '../skills/incantation/scripts/nudge.mjs';
 import { FAMILIAR_PRESETS, deviceDigest, ensureKey, observeDir, runDir, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
-import { LISTEN, RECORDER, PARSED, fakePlayer, makeHome, rig, HANG_MS, asked, heldBack, passing, quiet, wait, until, written, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mjs';
+import { LISTEN, RECORDER, PARSED, byNow, fakePlayer, makeHome, rig, HANG_MS, asked, heldBack, passing, quiet, wait, until, written, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mjs';
 
 // ---- GRIM-36 ticket 2 (S5.1 to S5.7): the listener the prototype proved ----
 
@@ -576,6 +577,205 @@ test('GRIM-67: with the mic muted the progress beat still runs, through talk at 
   const pending = wait(r.home);
   r.push(3163, 21);
   assert.match(await pending, /^progress-due$/m);
+});
+
+// ---- GRIM-317: the progress line ----
+
+const LINE = { text: "I'm reading the issue.", plain: "I'm still working on it." };
+const progress = (r, given = LINE) => sendProgress(readChannel(r.home), given, HANG_MS);
+/** Quiet work: the room's level is known, the session works, and progressMs have gone by. */
+const quietWork = async r => {
+  r.push(1000, 34);
+  assert.equal(await cli(r.home, 'working'), 'working\n');
+  r.push(1000, 401);
+};
+/** That many frames of quiet with a wait open: whether a progress-due ended it. */
+const dueIn = async (r, frames) => {
+  const pending = wait(r.home);
+  const [{ socket }] = await asked(r.home);
+  r.push(1000, frames);
+  await loopTurn();
+  return { isDue: socket.writableEnded, pending };
+};
+
+test('GRIM-317 claim 2: a progress line leaves the session working, the next check comes 12 seconds after its end, and it goes on no list', async t => {
+  const r = await live(t);
+  await quietWork(r);
+  assert.equal(await wait(r.home), 'progress-due\n');
+  assert.equal(await progress(r), 'speaking');
+  assert.deepEqual(r.engine.synthesized, [LINE.text]);
+  r.push(1000, 100); // it plays for 3 seconds
+  r.player.plays[0].end();
+  await quiet(r);
+  assert.equal(statusOf(r.home), 'working');
+  const { isDue, pending } = await dueIn(r, 399);
+  assert.equal(isDue, false, 'not before 12 seconds from the end');
+  r.push(1000, 2);
+  assert.equal(await pending, 'progress-due\n');
+  const shown = join(runDir(r.home), 'spoken');
+  assert.doesNotMatch(existsSync(shown) ? readFileSync(shown, 'utf8') : '', /reading the issue/);
+});
+
+test('GRIM-317 (decision 1070): after a line of 23 seconds, with work from its first second, no check comes before 12 seconds from its end', async t => {
+  const r = await live(t);
+  r.push(1000, 34);
+  assert.equal(await spoken(r, 'A long answer.'), 'speaking\n');
+  r.push(1000, 34);
+  assert.equal(await cli(r.home, 'work-on'), 'working\n');
+  const first = await dueIn(r, 733);
+  assert.equal(first.isDue, false, 'none while it plays');
+  r.player.plays[0].end();
+  await quiet(r);
+  assert.equal(await progress(r), 'progress-dropped', 'and no progress line right on its heels');
+  r.push(1000, 399);
+  await loopTurn();
+  assert.equal(await byNow(first.pending), 'pending');
+  r.push(1000, 2);
+  assert.equal(await first.pending, 'progress-due\n');
+});
+
+test('GRIM-317 claim 9: work-on starts the check, but not over words that wait, nor while a question waits for its answer', async t => {
+  const r = await live(t);
+  r.push(1000, 34);
+  for (const [line, answer] of [['All done.', 'working\n'], ['Shall I push it?', 'waiting\n'], ['Is it "yes?"', 'waiting\n']]) {
+    assert.equal(await spoken(r, line), 'speaking\n');
+    r.player.plays.at(-1).end();
+    await quiet(r);
+    assert.equal(await cli(r.home, 'work-on'), answer, line);
+  }
+  assert.equal(await cli(r.home, 'status'), 'listening\n');
+  r.turn();
+  await written(r, 1);
+  assert.equal(await cli(r.home, 'work-on'), 'held\n');
+  assert.match(await wait(r.home), /^Heard/m);
+  assert.equal(await cli(r.home, 'work-on'), 'working\n', 'someone has spoken since the question');
+  // The session's own word starts it after a question too.
+  assert.equal(await spoken(r, 'And the tag?'), 'speaking\n');
+  r.player.plays.at(-1).end();
+  await quiet(r);
+  assert.equal(await cli(r.home, 'working'), 'working\n');
+  assert.equal(await cli(r.home, 'work-on'), 'working\n');
+});
+
+test('GRIM-317 claim 3: the permission nudge ends the working state, and work-on after it brings the next check', async t => {
+  const r = await live(t);
+  r.push(1000, 34);
+  assert.equal(await cli(r.home, 'work-on'), 'working\n');
+  assert.equal(await spoken(r, NUDGE), 'speaking\n');
+  r.player.plays[0].end();
+  await quiet(r);
+  assert.equal(await cli(r.home, 'status'), 'listening\n');
+  assert.equal(await cli(r.home, 'work-on'), 'working\n');
+  r.push(1000, 401);
+  assert.equal(await wait(r.home), 'progress-due\n');
+});
+
+test('GRIM-317 claim 7: a progress line plays nothing when the session does not work, someone speaks or has spoken, or the voice is muted', async t => {
+  const r = await live(t);
+  r.push(1000, 434);
+  assert.equal(await progress(r), 'progress-dropped', 'no work');
+  await quietWork(r);
+  assert.equal(await cli(r.home, 'mute-voice'), 'voice-muted\n');
+  assert.equal(await progress(r), 'progress-dropped', 'muted');
+  assert.equal(await cli(r.home, 'unmute-voice'), 'voice-unmuted\n');
+  r.push(3163, 15);
+  assert.equal(await cli(r.home, 'ping'), 'alive\n');
+  assert.equal(await progress(r), 'progress-dropped', 'someone is being heard');
+  r.push(1000, 15);
+  await written(r, 1);
+  assert.equal(await progress(r), 'progress-dropped', 'their words wait');
+  assert.deepEqual(r.engine.synthesized, [], 'dropped before any audio is made');
+  assert.equal(r.player.plays.length, 0);
+});
+
+test('GRIM-317 claims 7 and 11: a line is dropped when someone begins to speak or a say comes while its audio is made, and when that fails; none leaves a notice', async t => {
+  let made;
+  const r = await live(t, { engineOptions: { synth: text => (text === LINE.text ? new Promise(done => (made = done)) : Buffer.from('RIFF-made-up-audio')), text: 'you' } });
+  const start = async () => {
+    made = undefined;
+    const answer = progress(r);
+    await until(() => made, 'the audio is being made');
+    return { answer };
+  };
+  await quietWork(r);
+  const failed = await start();
+  made(null);
+  assert.equal(await failed.answer, 'progress-dropped', 'no audio');
+  const spokenOver = await start();
+  r.push(3163, 5);
+  assert.equal(await cli(r.home, 'ping'), 'alive\n');
+  made(Buffer.from('RIFF-made-up-audio'));
+  assert.equal(await spokenOver.answer, 'progress-dropped', 'someone began to speak');
+  r.push(1000, 15); // a fragment
+  assert.equal(r.player.plays.length, 0);
+  const overtaken = await start();
+  assert.equal(await spoken(r, 'Done.'), 'speaking\n');
+  made(Buffer.from('RIFF-made-up-audio'));
+  assert.equal(await overtaken.answer, 'progress-dropped', 'a say goes first');
+  assert.equal(r.player.plays.length, 1);
+  r.player.plays[0].end();
+  await quiet(r);
+  await quietWork(r);
+  assert.equal(await wait(r.home), 'progress-due\n', 'no say-failed with it');
+});
+
+test('GRIM-317 claim 7: a progress line is dropped while a cue plays, and when someone begins to speak in the last moment before it, as other sound goes down', async t => {
+  let lowered;
+  const dips = [];
+  const dip = { missing: false, down: () => (dips.push('down'), new Promise(done => (lowered = () => done(0)))), up: () => dips.push('up'), close: async () => {} };
+  const r = await live(t, { player: fakePlayer({ spins: 'held' }), dip });
+  await wordsMade(r);
+  r.turn();
+  await quietForCue(r);
+  await until(() => r.player.spinners.length === 1, 'the cue plays');
+  assert.match(await wait(r.home), /^Heard/m);
+  assert.equal(await cli(r.home, 'working'), 'working\n');
+  assert.equal(await progress(r), 'progress-dropped', 'a cue plays');
+  assert.deepEqual(r.engine.synthesized, []);
+  r.player.spinners[0].end();
+  await loopTurn();
+  dips.length = 0;
+  lowered = undefined;
+  const late = progress(r);
+  await until(() => lowered, 'other sound goes down');
+  r.push(3163, 5);
+  assert.equal(await cli(r.home, 'ping'), 'alive\n');
+  lowered();
+  assert.equal(await late, 'progress-dropped', 'someone began to speak');
+  assert.equal(r.player.plays.length, 0);
+  assert.deepEqual(dips, ['down', 'up']);
+});
+
+test('GRIM-317 claim 7: a say that comes while a progress line plays follows it, and a line that fails to play raises no say-failed', async t => {
+  const r = await live(t);
+  await quietWork(r);
+  assert.equal(await wait(r.home), 'progress-due\n');
+  assert.equal(await progress(r), 'speaking');
+  const next = say(readChannel(r.home), 'Done.', HANG_MS);
+  await asked(r.home);
+  assert.equal(r.player.plays.length, 1, 'never two at once');
+  r.player.plays[0].end();
+  assert.equal(await next, 'speaking\n');
+  r.player.plays[1].end();
+  await quiet(r);
+  await quietWork(r);
+  assert.equal(await wait(r.home), 'progress-due\n');
+  assert.equal(await progress(r), 'speaking');
+  r.player.plays[2].end('failed');
+  await quiet(r);
+  r.push(1000, 402);
+  assert.equal(await wait(r.home), 'progress-due\n');
+});
+
+test('GRIM-317: a progress line needs both versions, each of at most 200 characters, and the token', async t => {
+  const r = await live(t);
+  await quietWork(r);
+  const long = 'a'.repeat(201);
+  for (const given of [{ text: 'One.' }, { plain: 'One.' }, { ...LINE, text: long }, { ...LINE, plain: long }, { ...LINE, text: 7 }, null]) assert.equal(await progress(r, given), 'progress-dropped', JSON.stringify(given)?.slice(0, 40));
+  assert.equal(await sendProgress({ ...readChannel(r.home), token: '0'.repeat(64) }, LINE, HANG_MS), 'progress-dropped');
+  assert.equal(await sendProgress(null, LINE, HANG_MS), 'progress-dropped');
+  assert.deepEqual(r.engine.synthesized, []);
+  assert.equal(await progress(r, { ...LINE, text: long.slice(1) }), 'speaking');
 });
 
 const longTurn = r => {
