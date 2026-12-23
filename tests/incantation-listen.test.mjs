@@ -1282,7 +1282,7 @@ test('incantation C81: a player that cannot say how much played is taken at its 
 
 // GRIM-429 S3: the turn trace. One line for each turn a gate opens, with words only in debug mode.
 
-const TRACE_KEYS = ['at', 'from', 'voiceMs', 'lengthMs', 'gate', 'hold', 'sttMs', 'words', 'outcome', 'deliverMs'];
+const TRACE_KEYS = ['at', 'from', 'voiceMs', 'lengthMs', 'waitMs', 'pauseMs', 'gate', 'hold', 'sttMs', 'words', 'outcome', 'deliverMs'];
 const traceOf = home => [tracePath(home), oldTracePath(home)].filter(p => existsSync(p)).flatMap(p => readFileSync(p, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
 const traceFiles = home => readdirSync(runDir(home)).filter(f => f.startsWith('trace')).sort();
 const setDebug = (home, on) => {
@@ -1581,9 +1581,9 @@ test('GRIM-510 claim 5: with the canceller, a lone "Yep." whose frames pass the 
   }
 });
 
-test('GRIM-510 claim 6: while Smart Turn runs a turn ends 700 ms after its last voice, or at a lower end-of-speech wait; without it, at the end-of-speech wait; the delivery says the wait used', async t => {
+test('GRIM-510 claim 6: while Smart Turn runs a finished turn goes 1200 ms after its last voice (GRIM-599), or at an end-of-speech wait the owner set; without it, at the end-of-speech wait; the delivery says the wait used', async t => {
   const judge = { active: true, done: () => Promise.resolve(0.9), close() {} };
-  for (const [settings, turnJudge, wait_] of [[{ endOfSpeechMs: 1500 }, judge, 700], [{ endOfSpeechMs: 450 }, judge, 450], [{ endOfSpeechMs: 1500 }, undefined, 1500]]) {
+  for (const [settings, turnJudge, wait_] of [[{ endOfSpeechMs: 1500 }, judge, 1200], [{ endOfSpeechMs: 450 }, judge, 450], [{ endOfSpeechMs: 1500 }, undefined, 1500]]) {
     const r = rig({ settings, turnJudge });
     t.after(r.cleanup);
     const l = await r.start();
@@ -1591,11 +1591,16 @@ test('GRIM-510 claim 6: while Smart Turn runs a turn ends 700 ms after its last 
     assert.match(await wait(r.home), /^ready /m);
     r.push(1000, 34);
     r.push(3163, 10);
+    const still = async frames => {
+      for (let i = 0; i < frames; i++) {
+        r.push(1000);
+        await new Promise(done => setImmediate(done)); // the hold looks at the clock on each frame
+      }
+    };
     const frames = Math.ceil(wait_ / 30);
-    r.push(1000, frames - 1);
-    assert.equal(r.engine.calls, 0, `not ended before ${wait_} ms`);
-    r.push(1000, 1);
-    await written(r, 1);
+    await still(frames - 1);
+    assert.deepEqual(traceOf(r.home), [], `not gone before ${wait_} ms`);
+    await still(1);
     assert.match(await wait(r.home), new RegExp(`^timing: wait ${wait_} stt \\d+$`, 'm'));
   }
 });

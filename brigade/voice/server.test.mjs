@@ -670,15 +670,15 @@ for (const [which, lose] of [
   });
 }
 
-test('words that a mute throws away in the listener count as a lost line', async () => {
+test('GRIM-599: words that wait in the listener at a mute are not lost: they come after it', async () => {
   for (const mute of [({ page }) => page.mute('mute'), ({ model }) => model.act('mute')]) {
     const on = await voiceOn();
     on.listener.isHolding = true;
     await mute(on);
     on.listener.isHolding = false;
-    assert.deepEqual(on.listener.verbs(), ['working', 'mute']);
-    const read = on.last().id;
-    assert.deepEqual([await on.model.working(read), await on.model.working(read)], ['lost', 'working']);
+    await on.listener.deliver('Heard: "said before the mute"', 'plays 0', 'mic-muted');
+    assert.match(bodies(on.relayed).at(-1), /said before the mute/);
+    assert.equal(await on.model.working(on.last().id), 'working');
   }
   const { page, model, last } = await voiceOn();
   assert.deepEqual(await page.mute('mute'), { said: 'mic-muted' });

@@ -13,8 +13,8 @@ the PC's mic and on every phone, to `~/.grimoire/incantation/run/trace.jsonl`
 (incantation C80).
 
 - **A line holds stages, not words.** When the turn opened, where it came from
-  (`pc` or `phone <n>`, never a name), its voice and length, what the gate made
-  of it, Smart Turn's answer, the time to text, the number of words, and what
+  (`pc` or `phone <n>`, never a name), its voice and length, the quiet that ended
+  it and the pause before it, what the gate made of it, Smart Turn's answer, the time to text, the number of words, and what
   became of it with its delivery time.
 - **Words only in debug mode.** A switch in Wisp settings, **Debug mode**
   (`debugTrace`, off by default), adds the words heard to each line, and lets
