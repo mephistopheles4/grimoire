@@ -16,6 +16,7 @@ import { acpAdapter, acpHarnesses, antigravity, envFor, gitFolders } from './acp
 import { DEFAULTS, readSettings } from './names.ts';
 import { MEMBER_CODE_TOOLS } from '../start.ts';
 import { MARK, openRegistry } from './fake-registry.mjs';
+import { adapterInstall } from './adapters.ts';
 import { npmCi } from './npm.ts';
 import { FAILED as FAILED_TEXT, REFUSALS as REFUSALS_TEXT } from './words.ts';
 import { runningAs } from './processes.ts';
@@ -3508,6 +3509,19 @@ test("with no agents[\"claude-code\"], the first start installs the plugin's loc
   const changed = await runClaude(lead, { name: 'third' });
   assert.ok(changed.startsWith('Started third: ') && changed.includes(INSTALLED_FIRST), changed);
   assert.deepEqual([npm.runs.length, installedVersion()], [2, '0.117.2']);
+});
+
+test('an install whose folder is reached through a link goes in whole, as when a Mac reaches its data folder through one', LIMIT, async t => {
+  const npm = await adapterRegistry(t);
+  npm.ship(npm.publish('0.117.1'));
+  mkdirSync(join(at.folder, 'behind'));
+  symlinkSync(join(at.folder, 'behind'), join(at.folder, 'linked'), 'junction');
+  const noted = [];
+  const entry = join('node_modules', ...ADAPTER_PACKAGE.split('/'), 'dist', 'index.js');
+  const install = adapterInstall({ from: join(npm.shipped, 'claude-code'), to: join(at.folder, 'linked', 'claude-code'), entry, signal: new AbortController().signal, noted: line => noted.push(line) });
+  assert.equal(await install.ensure(), 'installed', JSON.stringify(noted));
+  assert.ok(existsSync(join(at.folder, 'behind', 'claude-code', entry)));
+  assert.equal(await install.ensure(), 'present');
 });
 
 test('an install that fails, or runs past its time, refuses with claudeInstall, leaves no half-made folder, and the next start tries again', LIMIT, async t => {

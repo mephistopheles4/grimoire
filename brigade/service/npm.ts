@@ -2,7 +2,7 @@
 // JavaScript file of the npm that came with its own Node, with no shell.
 
 import { execFile } from 'node:child_process'
-import { statSync } from 'node:fs'
+import { realpathSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { envFor } from './acp.ts'
 
@@ -29,7 +29,7 @@ const CI_FLAGS = [...FLAGS.filter(flag => !flag.startsWith('--save')), '--includ
 
 /** Installs packages into a folder's `node_modules`. The signal ends npm at once. */
 export function npmInstall(folder: string, packages: string[], timeout: number, signal: AbortSignal): Promise<NpmEnd> {
-  return runNpm(folder, ['install', '--prefix', folder, ...FLAGS, ...packages], timeout, signal)
+  return runNpm(folder, 'install', [...FLAGS, ...packages], timeout, signal)
 }
 
 /**
@@ -37,12 +37,16 @@ export function npmInstall(folder: string, packages: string[], timeout: number, 
  * script and no optional package (brigade-service C16). The signal ends npm at once.
  */
 export function npmCi(folder: string, timeout: number, signal: AbortSignal): Promise<NpmEnd> {
-  return runNpm(folder, ['ci', '--prefix', folder, ...CI_FLAGS], timeout, signal)
+  return runNpm(folder, 'ci', CI_FLAGS, timeout, signal)
 }
 
-function runNpm(folder: string, args: string[], timeout: number, signal: AbortSignal): Promise<NpmEnd> {
+function runNpm(named: string, command: 'install' | 'ci', flags: string[], timeout: number, signal: AbortSignal): Promise<NpmEnd> {
   const entry = npmEntry()
   if (!entry) return Promise.resolve({ end: 'noNpm' })
+  // npm takes a folder it is given through a link for a linked package, which no lockfile names, and `npm ci` then
+  // refuses (GRIM-263). A person's data folder can sit behind a link, as a Mac's temporary folder does.
+  const folder = realpathSync(named)
+  const args = [command, '--prefix', folder, ...flags]
   return new Promise(resolve => {
     const options = { cwd: folder, env: { ...process.env, ...envFor() }, timeout, killSignal: 'SIGKILL', windowsHide: true } as const
     const npm = execFile(process.execPath, [entry, ...args], options, (problem, _, errors) => {
