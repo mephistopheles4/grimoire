@@ -4,8 +4,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { FAMILIAR_PRESETS, tracePath } from '../skills/incantation/scripts/lib.mjs';
+import { existsSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs';
+import { FAMILIAR_PRESETS, commandPath, tracePath } from '../skills/incantation/scripts/lib.mjs';
 import { Gate, Joiner } from '../skills/incantation/scripts/gate.mjs';
 import { messageOf, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
 import { TurnHold } from '../skills/incantation/scripts/turn.mjs';
@@ -324,6 +324,28 @@ test('GRIM-599 claim 6: a click counts from when it was made, not from when the 
   hear(VOICE, 5);
   gate.takeBack(240, now);
   assert.equal(gate.hearing, false, 'a turn that opened after the click is gone');
+});
+
+test('GRIM-599 claim 6: the band\'s click counts from the time of its file, so words begun after it are not delivered', async t => {
+  const r = await room(t, { knobs: { commandPollMs: 5, commandFreshMs: HANG_MS } });
+  await r.say(300);
+  // The click was made 5 s ago, before the sentence that is open now.
+  const path = commandPath(r.home);
+  writeFileSync(`${path}.new`, 'mute');
+  const made = Date.now() / 1000 - 5;
+  utimesSync(`${path}.new`, made, made);
+  renameSync(`${path}.new`, path);
+  await until(() => !existsSync(path), 'the click is read');
+  assert.equal(await cli(r.home, 'unmute'), 'mic-unmuted\n');
+  await r.say(900);
+  await r.still(1500);
+  assert.deepEqual(r.trace().map(line => [line.outcome, line.voiceMs]), [['delivered', 900]]);
+});
+
+test('GRIM-599 claim 6: words that wait in the text joiner are never joined over a mute', () => {
+  const joiner = new Joiner();
+  assert.deepEqual(joiner.offer({ text: 'said before', part: 0 }, 0), []);
+  assert.deepEqual(joiner.offer({ text: 'Said after.', part: 1 }, 1).map(item => item.text), ['said before', 'Said after.']);
 });
 
 test('GRIM-599 claim 6: a spoken "mute" holds from the end of the word, and a spoken "unmute" too', async t => {
