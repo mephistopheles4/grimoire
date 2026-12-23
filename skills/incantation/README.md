@@ -508,8 +508,9 @@ Windows (TraceLogging); nothing here turns it off.
 - **Barge-in & held lines.** Talking over a reply kills the player, drops
   queued replies behind it, and marks the next delivery `interrupted` (how fast
   audio stops on your hardware is not measured). If a new turn arrives before a
-  pending `say` plays, the listener answers `say-held` and drops the stale line
-  so the session reads your new words first.
+  pending `say` plays, or the line was written before your latest turn was
+  delivered, the listener answers `say-held` and drops the stale line so the
+  session reads your new words first.
 - **Noise gate.** Left intentionally loose so your OS/headset/NVIDIA Broadcast
   canceller handles background noise: a frame counts as voice at `6 dB` over the
   calibrated room floor and at least `-55 dBFS`, and a turn requires `120 ms` of

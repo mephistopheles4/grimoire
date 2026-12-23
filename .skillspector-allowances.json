@@ -305,6 +305,12 @@
     {
       "skill": "contract",
       "from": "SKILL.md",
+      "target": "assets/template.html",
+      "count": 1
+    },
+    {
+      "skill": "contract",
+      "from": "SKILL.md",
       "target": "scripts/page.mjs",
       "count": 1
     },
@@ -312,7 +318,7 @@
       "skill": "contract",
       "from": "SKILL.md",
       "target": "scripts/render.mjs",
-      "count": 2
+      "count": 3
     },
     {
       "skill": "head-chef",

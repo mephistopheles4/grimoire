@@ -205,7 +205,7 @@ type Call = { agentId?: string; tool?: string; command?: unknown; description?: 
 
 /** The refusal of a say the session wrote before it read a heard turn (GRIM-510 S6): the line is not played. */
 export const SAY_HELD =
-  'say-held: the person spoke while this line was being written, and it was not played. NEXT: read their turn, which comes with your next tool result or as the next message, then write one new line that answers it first and keeps what still matters of this one, and say it with a new file.'
+  'say-held: the person spoke while this line was being written, and it was not played. Nothing else in this command ran either. NEXT: read their turn, which comes with your next tool result or as the next message, then write one new line that answers it first and keeps what still matters of this one, and say it with a new file. If this command only quoted a say, run it again.'
 
 // The model's steps in the main thread, and the step in which heard words last rode a tool result. A say in that
 // same step was written before the model read them (GRIM-510 S6).
@@ -215,10 +215,26 @@ let heardStep = -1
 export function relayStep(e: { agentId?: string }): void {
   if (e.agentId === undefined) modelSteps++
 }
-const SAY_CALL = /listen\.mjs["']?\s+say\s+[0-9a-f]{8}\b/
+// A shell command that says a file through the script. The script's path, or the hex, may sit in a shell variable, and
+// other calls may share the command (GRIM-602). `say` must come right after the path or a variable, so most
+// commands that only speak of a say run. One that quotes a whole say is refused once, and the refusal says to run it again.
+const isSay = (e: Call): boolean => {
+  if ((e.tool !== 'Bash' && e.tool !== 'PowerShell') || typeof e.command !== 'string') return false
+  const command = flat(e.command.replace(/[\\`]\r?\n/g, ' ')) // a line carried on is one line
+  return command.includes('listen.mjs') && /(?:listen\.mjs\)?|\$\{?(?:env:)?\w+\}?)\s+say\s+(?:[0-9a-f]{8}\b|\$)/.test(command)
+}
 // A say to hold: the session's own say, while a heard turn waits to ride a result, or rode one in this same step.
-const sayToHold = ($: EngineInterface, e: Call): boolean =>
-  bound && busy && isOwnCall(e, $.plugin.root) && typeof e.command === 'string' && SAY_CALL.test(flat(e.command)) && (pending.some(p => p.heard.length > 0) || heardStep === modelSteps)
+const sayToHold = (e: Call): boolean => bound && busy && isSay(e) && (pending.some(p => p.heard.length > 0) || heardStep === modelSteps)
+
+// The held line's file goes, since the line is never played: `listen.mjs say` would have deleted it.
+function dropSayFile($: EngineInterface, e: Call): void {
+  const root = $.plugin.root
+  const names = [...new Set(String(e.command).match(/\b[0-9a-f]{8}\b/g) ?? [])]
+  if (typeof root !== 'string' || names.length === 0) return
+  void nameFindable($)
+    .then(ok => (ok ? $.process.run(['node', nudgeScript(root), 'drop', ...names], { timeoutMs: 120_000 }) : undefined))
+    .catch(() => undefined)
+}
 
 // Incantation's own calls: a shell command that holds this plugin's scripts folder, and the write of a
 // say file. They are how the session speaks, not what it works on.
@@ -601,7 +617,10 @@ export function registerRelay(on: On): void {
     // A subagent's tool result never carries heard text, and a subagent never binds.
     if (e.agentId !== undefined) return next(e as never)
     // A line written before a heard turn was read never plays ahead of it; the turn rides the next result.
-    if (sayToHold($, e)) return { deny: SAY_HELD } as never
+    if (sayToHold(e)) {
+      dropSayFile($, e)
+      return { deny: SAY_HELD } as never
+    }
     const bind = await willBind($, e)
     const mine = takeStep($, e)
     let r: Record<string, unknown> | undefined
