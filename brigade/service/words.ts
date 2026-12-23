@@ -120,6 +120,8 @@ export const REFUSALS = {
   terminalProgram: "its harness's own program was not found",
   terminalRejoin: 'a session asks to rejoin as that member, or has rejoined as it',
   terminalTicket: 'this window came too late, or was opened before',
+  terminalServers: 'a .mcp.json of its worktree could not be read, so the servers in it that the owner has not approved could not be kept off',
+  terminalStop: "the member's own program could not be ended, so nothing was opened",
   terminalKept: 'the service could not write down that the member is in a terminal',
   terminalRuns: 'the program in the terminal could not be ended, or the system did not say that it has',
   terminalBack: 'that member is on its way back from the terminal',
@@ -584,11 +586,14 @@ export const NOT_RESUMED = {
 /** What the window, the owner, the member and its lead are told of a member in a terminal (docs/adr/0094). */
 export const TERMINAL_SAYS = {
   waits: (name: string): string => `Waiting for ${name} to end in Brigade, so that only one program has its session. This can take 20 seconds.`,
-  noService: 'The Brigade service is gone, so nothing was opened. Open the member from its card again.',
+  /** The owner is told before they write there (docs/security/brigade.md, "Claude Code members"). */
+  remote: 'After you close this window, Brigade turns Remote Control on again for this session: the whole conversation, with what you write here, then goes to claude.ai and to your signed-in devices.',
+  noService: `The Brigade service is gone, so nothing was opened.${NEXT_LINE}Open the member from its card again, or press Take back there if it shows as in a terminal.`,
   notStarted: 'The program of this member did not start. Brigade takes the member back.',
   early: (code: number | null): string => `The program ended at once, with exit code ${code}. Brigade takes the member back.`,
   anyKey: 'Press any key to close this window.',
   /** To the owner who pressed. */
+  heldNext: 'Go on in that window. To end it, close it, or press Take back on the card of the member.',
   opened: (name: string): string => `${name} opens in a terminal window on the computer that runs Brigade.`,
   noWindow: (name: string): string => `No terminal window opened. To open ${name}, paste this command into a terminal on the computer that runs Brigade, within 10 minutes. ${name} works on meanwhile.`,
   takenBack: (name: string): string => `${name} is on its way back to Brigade.`,
@@ -766,8 +771,10 @@ export const REFUSAL_NEXTS = {
   terminalNone: 'Go on as with any member.',
   terminalHarness: 'Leave it in Brigade.',
   terminalProgram: 'Install the program of its harness where the service finds it on its PATH, then press again.',
-  terminalRejoin: 'Answer that request, or end the tie, then press again.',
+  terminalRejoin: 'Answer that request, or end the session that rejoined, then press again.',
   terminalTicket: "Press Open in terminal on the member's card again.",
+  terminalServers: 'Repair that .mcp.json, then press again.',
+  terminalStop: 'Ask its lead to stop the member. Once it is stopped, press Open in terminal again.',
   terminalKept: AGAIN_LATER,
   terminalRuns: 'Close the terminal window, then press Take back again.',
   terminalBack: 'Wait until it is idle.',

@@ -748,7 +748,9 @@ jobs:
         shell: bash
     env:
       GRIMOIRE_TERMINAL_WINDOW: '1'
-      TEST: node --test --test-name-pattern=^claim.16 brigade/service/terminal.test.mjs
+      TEST: node --test --test-reporter=tap --test-name-pattern=^claim.16 brigade/service/terminal.test.mjs
+      # A pattern that names no test exits 0 too.
+      PASSED: '^# pass 1$'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -767,7 +769,9 @@ jobs:
           echo "GRIMOIRE_DEPS_DIR=$RUNNER_TEMP/grimoire-deps" >> "$GITHUB_ENV"
       - name: A window on macOS or Windows
         if: runner.os != 'Linux'
-        run: $TEST
+        run: |
+          $TEST | tee "$RUNNER_TEMP/window.txt"
+          grep -q "$PASSED" "$RUNNER_TEMP/window.txt"
       # A runner has no desktop. gnome-terminal's window belongs to a server that the account's session bus starts, so
       # that bus is told of the display first, as a desktop's login does.
       - name: A window of gnome-terminal and one of xterm on Linux
@@ -783,7 +787,8 @@ jobs:
           DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus" dbus-update-activation-environment --systemd DISPLAY
           for terminal in gnome-terminal.wrapper xterm; do
             sudo update-alternatives --set x-terminal-emulator "/usr/bin/$terminal"
-            $TEST
+            $TEST | tee "$RUNNER_TEMP/window.txt"
+            grep -q "$PASSED" "$RUNNER_TEMP/window.txt"
           done
 
   # **The gate the ruleset requires.** It runs after every other job, also when

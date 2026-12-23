@@ -1,4 +1,5 @@
-// "Open in terminal" (docs/adr/0094; the claims of brigade-service for it): a member's session in a window of the owner's.
+// "Open in terminal" (docs/adr/0094): a member's session in a window of the owner's. The claim numbers in the titles are
+// those of GRIM-427's spec. brigade-service C154 to C161 name the tests by them.
 // The service, the member's agent and the holder are real programs. The window's opener is a stand-in that starts the
 // holder with no window, and a stand-in takes the harness's place in it. The last test opens a real window, in CI alone.
 
@@ -8,7 +9,6 @@ import { execFileSync, spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
-import { tmpdir } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { acpAdapter, acpHarnesses } from './acp.ts';
@@ -18,7 +18,7 @@ import { startService } from './service.ts';
 import { browser, connect, request, WINDOWS_FOLDER, whyOf } from './stand-in.mjs';
 import { runningAs } from './processes.ts';
 import { readTerminals, terminalEnv } from './terminal.ts';
-import { cutShort, endLeft, HANG_MS, isRunning, until, untilEnded } from './wait.mjs';
+import { cutShort, endLeft, HANG_MS, isRunning, shortTmp, until, untilEnded } from './wait.mjs';
 import { NEXT_LINE, PANEL_REFUSALS, REFUSALS, TERMINAL_SAYS } from './words.ts';
 
 const LIMIT = { timeout: 120000 };
@@ -29,7 +29,7 @@ const OF_MODEL = { _meta: { [CONVERSATION]: A, 'antigravity.google/root_conversa
 const OF_PAGE = { _meta: { [CONVERSATION]: A } };
 const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } };
 const RESUMES = { loadSession: true, sessionCapabilities: { resume: {} } };
-const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbt-')));
+const work = realpathSync.native(mkdtempSync(join(shortTmp(), 'gbt-')));
 const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'maintenance.auto=false', ...args], { timeout: HANG_MS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 const refusedAs = why => `Refused: ${why}.`;
 
@@ -72,8 +72,9 @@ const isLocked = () => /worker\n(?:(?!\n\n)[^])*\nlocked/.test(git('-C', folder,
 const temp = () => join(at.folder, 'tmp', recordOf().id);
 
 /** The fake agent as a harness that has a terminal program. It starts at `program` where a test gives one. */
-const harness = () =>
+const harness = (own = {}) =>
   new Map([['fake', acpAdapter([process.execPath, join(import.meta.dirname, 'fake-agent.mjs'), seat], {
+    ...own,
     temps: join(at.folder, 'tmp'),
     terminal: ({ session }) => ({ program: windows.program ?? process.execPath, args: [join(import.meta.dirname, 'fake-terminal.mjs'), seat, session] }),
   })]]);
@@ -112,13 +113,18 @@ async function app(hello = {}) {
   const client = await connect(at, { folder, ...hello });
   await client.ask('initialize', UI);
   const tool = (name, args, params) => client.ask('tools/call', { ...params, name, arguments: args });
-  const call = (name, args = {}) => client.call(name, args, OF_MODEL);
+  const heard = [];
+  const call = async (name, args = {}) => {
+    const { content } = await tool(name, args, OF_MODEL);
+    heard.push(...content.map(({ text }) => text));
+    return whyOf(content[0].text);
+  };
   const press = async (name, member = recordOf().id) => {
     const answer = await tool(name, { member }, OF_PAGE);
     return answer.isError ? whyOf(answer.content[0].text) : answer.structuredContent;
   };
   const view = async () => (await call('status')).split('\n').filter(line => line.startsWith('{')).map(line => JSON.parse(line)).find(({ name }) => name === 'worker');
-  return { ...client, tool, call, press, view };
+  return { ...client, tool, call, press, view, heard };
 }
 /** What the lead's shim says of itself after a restart: the connection it had. */
 const cameBack = () => ({ was: recordOf().lead.split(':')[0] });
@@ -139,12 +145,12 @@ const opened = async lead => {
 };
 
 test('claims 1, 7, 8, 9 and 14: the member ends before its session runs in the terminal, is held there, and goes on once it has closed', LIMIT, async () => {
-  const { lead } = await withWorker();
-  const [agent] = agents();
+  // An agent that stays when it should end, so a harness that did not wait for its end would run beside it.
+  const { lead } = await withWorker({}, { stays: true });
   const before = recordOf();
   const shown = await opened(lead);
+  assert.equal(shown.isBeside, false, 'its own program had ended before the harness started');
   assert.deepEqual([shown.words, realpathSync.native(shown.cwd), shown.member], [['session-1'], realpathSync.native(before.worktree), before.id]);
-  assert.equal(isRunning(agent.pid), false, 'its own program has ended');
   assert.equal(recordOf().state, 'stopped');
   assert.deepEqual([isLocked(), existsSync(temp())], [true, true], 'it keeps its worktree and its temp folder');
   const view = await lead.view();
@@ -156,7 +162,8 @@ test('claims 1, 7, 8, 9 and 14: the member ends before its session runs in the t
   }
 
   for (const tool of ['stop', 'resume', 'interrupt', 'pause', 'take_over']) assert.equal(await lead.call(tool, { member: 'worker' }), refusedAs(REFUSALS.terminalHeld), tool);
-  assert.equal(await lead.press('panel_open_terminal'), refusedAs(REFUSALS.terminalHeld));
+  const again = (await lead.tool('panel_open_terminal', { member: before.id }, OF_PAGE)).content[0].text;
+  assert.ok(again.startsWith(refusedAs(REFUSALS.terminalHeld)) && again.includes('Take back'), again);
   assert.match(await lead.call('send', { member: 'worker', message: 'say one' }), /^held: the owner has worker open in a terminal/);
   assert.match(await lead.call('send', { member: 'worker', message: 'say two' }), /^held/);
   assert.equal(agents().length, 1);
@@ -165,43 +172,47 @@ test('claims 1, 7, 8, 9 and 14: the member ends before its session runs in the t
   close();
   await until(() => prompts().length === count + 3, 'the line and both messages went out');
   assert.equal(agents().length, 2);
-  assert.ok(agents()[1].at >= shown.at);
-  assert.equal(isRunning(shown.pid), false);
+  assert.ok(agents()[1].at >= linesOf('closed.jsonl')[0].at, 'the harness had ended before the member was resumed');
   const [goOn, one, two] = prompts().slice(count);
   assert.ok(goOn.endsWith(TERMINAL_SAYS.goOn));
   assert.ok(one.endsWith('say one') && two.endsWith('say two'));
-  assert.deepEqual(readTerminals(at.folder), []);
   assert.equal(recordOf().id, before.id);
-  await until(() => recordOf().state === 'idle', 'it is idle again');
-  const inbox = await lead.call('read');
-  assert.equal(inbox.split('worker is back:').length, 2, 'its lead is told once');
-  assert.ok(!inbox.includes('worker is stopped'));
+  await until(() => recordOf().state === 'idle' && readTerminals(at.folder).length === 0, 'it is idle again');
+  await lead.call('read');
+  // The first note rides with the lead's next answer, whichever that is.
+  for (const told of ['The owner opened worker in a terminal', 'worker is back:']) assert.equal(lead.heard.join('\n').split(told).length, 2, `its lead is told once: ${told}`);
 });
 
 test('claim 2: with no holder the member works on, the owner gets the command, and no answer but that one holds the ticket', LIMIT, async t => {
   windows.opens = false;
-  const { lead, service } = await withWorker();
+  const { lead } = await withWorker();
+  await lead.call('send', { member: 'worker', message: 'hang' });
+  await until(() => recordOf().state === 'working', 'it is in a turn');
+  assert.match(await lead.call('send', { member: 'worker', message: 'say later' }), /^held/);
+  const { heldMessages } = await lead.view();
+  assert.equal(heldMessages, 1);
   cutShort(t, 20_000);
   const { said, command } = await lead.press('panel_open_terminal');
   const [ticket] = windows.tickets;
   assert.equal(said, TERMINAL_SAYS.noWindow('worker'));
   assert.equal(command, pasted(windows.words));
   assert.match(ticket, /^[0-9a-f]{32}$/);
-  assert.deepEqual([recordOf().state, isRunning(agents()[0].pid), agents().length], ['idle', true, 1]);
+  assert.deepEqual([recordOf().state, isRunning(agents()[0].pid), agents().length, (await lead.view()).heldMessages], ['working', true, 1, heldMessages]);
   const snapshot = JSON.stringify(await lead.tool('panel_snapshot', {}, OF_PAGE));
   for (const text of [snapshot, await lead.call('status'), await lead.call('view')]) assert.ok(!text.includes(ticket));
   for (const file of readdirSync(at.folder, { recursive: true, withFileTypes: true })) if (file.isFile()) assert.ok(!readFileSync(join(file.parentPath, file.name), 'utf8').includes(ticket), file.name);
 
-  // A second press makes the first window's ticket worthless.
+  // A second press makes the first window's ticket worthless, and a ticket in use is good for no other window.
   windows.opens = true;
   await opened(lead);
-  startHolder(windows.words.with(3, ticket));
-  await until(() => windows.said.includes(REFUSALS.terminalTicket), 'the late window is refused');
-  assert.ok(windows.said.includes(NEXT_LINE.trim()));
-  windows.holder.stdin.end();
+  for (const old of [ticket, windows.tickets.at(-1)]) {
+    startHolder(windows.words.with(3, old));
+    await until(() => windows.said.includes(REFUSALS.terminalTicket), 'the late window is refused');
+    assert.ok(windows.said.includes(NEXT_LINE.trim()));
+    windows.holder.stdin.end();
+  }
   close();
-  await until(() => recordOf().state === 'idle', 'it is back');
-  assert.ok(service);
+  await until(() => prompts().at(-1).endsWith('say later'), 'it is back, with its message');
 });
 
 test('claim 6: only the owner opens a terminal or takes a member back', LIMIT, async () => {
@@ -240,6 +251,31 @@ test('claim 10: a member that was stopped is stopped again after the terminal, w
   assert.deepEqual([recordOf().state, agents().length], ['stopped', 1]);
 });
 
+test('claim 10: a stopped member whose harness must close its session is opened, closed and stopped again', LIMIT, async () => {
+  const { lead } = await withWorker({ harnesses: harness({ closesSession: true }) }, { capabilities: { loadSession: true, sessionCapabilities: { resume: {}, close: {} } } });
+  assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+  const closes = () => linesOf('seen.jsonl').filter(({ method }) => method === 'session/close').length;
+  const before = closes();
+  await opened(lead);
+  close();
+  await until(() => readTerminals(at.folder).length === 0 && !isLocked(), 'it is let go');
+  assert.deepEqual([recordOf().state, agents().length, closes()], ['stopped', 2, before + 1]);
+  await untilEnded(agents()[1].pid);
+});
+
+test('claim 1: a window whose holder has gone keeps the member while its harness runs', LIMIT, async () => {
+  const { lead } = await withWorker({ harnesses: harness({ remoteMs: 5000 }) });
+  const shown = await opened(lead);
+  assert.ok(windows.said.includes(TERMINAL_SAYS.remote), 'the window says where the conversation goes later');
+  windows.holder.kill('SIGKILL');
+  await untilEnded(windows.holder.pid);
+  assert.equal(await lead.call('resume', { member: 'worker' }), refusedAs(REFUSALS.terminalHeld));
+  assert.deepEqual([(await lead.view()).state, isRunning(shown.pid), agents().length], ['in terminal', true, 1]);
+  assert.deepEqual(await lead.press('panel_take_back'), { said: TERMINAL_SAYS.takenBack('worker') });
+  assert.equal(isRunning(shown.pid), false);
+  await until(() => agents().length === 2 && recordOf().state === 'idle', 'it is back');
+});
+
 test('a harness that cannot be started gives the member back, and the window says why', LIMIT, async () => {
   const { lead } = await withWorker();
   windows.program = join(seat, 'none');
@@ -268,6 +304,34 @@ test('claims 11 and 12: a service that ends leaves the terminal open, and the ne
   assert.deepEqual(await next.press('panel_take_back'), { said: TERMINAL_SAYS.takenBack('worker') });
   await until(() => prompts().length === count + 2, 'the line and the message went out');
   assert.ok(prompts().at(-1).endsWith('say later'));
+  assert.equal(isRunning(shown.pid), false);
+});
+
+for (const [way, change] of [
+  ['its lead rejoined by its id', async lead => {
+    const [, id] = /You are Brigade lead ([0-9a-f]+)/.exec(await lead.call('status'));
+    await lead.close();
+    await (await app()).call('join_as_lead', { id });
+  }],
+  ['an earlier restart brought its lead back', async (lead, service) => {
+    await service.close();
+    open.length = 0;
+    await serve();
+    await (await app(cameBack())).call('status');
+  }],
+]) test(`claim 11: the next service holds the member also when ${way}`, LIMIT, async () => {
+  const { lead, service } = await withWorker();
+  const { lead: before } = recordOf();
+  const shown = await opened(lead);
+  await change(lead, service);
+  assert.notEqual(recordOf().lead, before);
+  await Promise.all(open.splice(0).map(one => one.close()));
+  await serve();
+  const next = await app(cameBack());
+  assert.equal((await next.view()).state, 'in terminal');
+  for (const tool of ['take_over', 'resume']) assert.equal(await next.call(tool, { member: 'worker' }), refusedAs(REFUSALS.terminalHeld), tool);
+  assert.deepEqual([isRunning(shown.pid), agents().length], [true, 1]);
+  assert.deepEqual(await next.press('panel_take_back'), { said: TERMINAL_SAYS.takenBack('worker') });
   assert.equal(isRunning(shown.pid), false);
 });
 
@@ -321,6 +385,25 @@ test('claim 11: a holder that never names its harness leaves the member held unt
   await until(() => agents().length === 2 && recordOf().state === 'idle', 'it is back');
 });
 
+test('claim 11: a holder that the system does not name, and that stays, keeps the member from coming back', LIMIT, async t => {
+  windows.opens = false;
+  const { lead } = await withWorker();
+  const pressed = lead.press('panel_open_terminal');
+  await until(() => windows.tickets.length === 1, 'the window opens');
+  const socket = net.connect(at.address);
+  t.after(() => socket.destroy());
+  const told = [];
+  createInterface({ input: socket }).on('line', line => told.push(JSON.parse(line).brigade));
+  socket.write(`${JSON.stringify({ brigade: 'terminal', ticket: windows.tickets[0] })}\n`);
+  await until(() => told.includes('run'), 'it is told what to run');
+  await pressed;
+  assert.equal(await lead.press('panel_take_back'), refusedAs(REFUSALS.terminalRuns));
+  assert.deepEqual([told.at(-1), agents().length], ['end', 1]);
+  socket.destroy();
+  await until(async () => (await lead.press('panel_take_back')).said === TERMINAL_SAYS.takenBack('worker'), 'the window has gone');
+  await until(() => agents().length === 2 && recordOf().state === 'idle', 'it is back');
+});
+
 test('the owner takes a member back whose lead has gone, and nobody takes it over meanwhile', LIMIT, async () => {
   const { lead } = await withWorker();
   await opened(lead);
@@ -333,6 +416,12 @@ test('the owner takes a member back whose lead has gone, and nobody takes it ove
 });
 
 // --- what the opener and the harnesses run ---
+
+/** Each Linux terminal with its own words before the command, written out here so that a changed one is seen. */
+const OWN_WORDS = [
+  ['xdg-terminal-exec', []], ['x-terminal-emulator', ['-e']], ['gnome-terminal', ['--']], ['ptyxis', ['--']],
+  ['konsole', ['-e']], ['xfce4-terminal', ['-x']], ['kitty', []], ['xterm', ['-e']],
+];
 
 /** What `openTerminal` starts on a system, where only the programs of `there` are. */
 async function started(platform, there = []) {
@@ -354,7 +443,9 @@ test('claims 4 and 15: each system opens its terminal by full path, with the fix
   assert.deepEqual(windowsRun.options, { cwd: at.folder, env: windowsEnv(WINDOWS_FOLDER), stdio: 'ignore', detached: true, windowsVerbatimArguments: true });
   const { run: mac } = await started('darwin');
   assert.deepEqual([mac.program, mac.args.length], ['/usr/bin/open', 1]);
+  assert.deepEqual(mac.options, { cwd: at.folder, env: unixEnv({ DISPLAY: ':1' }), stdio: 'ignore', detached: true });
   assert.equal(readFileSync(mac.args[0], 'utf8'), "#!/bin/sh\nexec '/a b/node' '/it'\\''s/main.ts' 'terminal' 'abc'\n");
+  assert.deepEqual(LINUX_TERMINALS, OWN_WORDS);
   for (const [n, [name, before]] of LINUX_TERMINALS.entries()) {
     const { run } = await started('linux', LINUX_TERMINALS.slice(n).map(([one]) => `/usr/bin/${one}`));
     assert.deepEqual([run.program, run.args], [`/usr/bin/${name}`, [...before, '/a b/node', "/it's/main.ts", 'terminal', 'abc']]);
@@ -366,7 +457,7 @@ test('claims 4 and 15: each system opens its terminal by full path, with the fix
 });
 
 test('the pasted command runs as it stands in a shell of this system', () => {
-  const command = pasted([process.execPath, '-p', '1+1']);
+  const command = pasted([process.execPath, '-p', '1 + 1']);
   const shells = WINDOWS ? [['cmd.exe', ['/d', '/s', '/c', `"${command}"`]], ['powershell.exe', ['-NoProfile', '-Command', command]]] : [['/bin/sh', ['-c', command]]];
   for (const [shell, args] of shells) assert.equal(execFileSync(shell, args, { encoding: 'utf8', timeout: HANG_MS, windowsVerbatimArguments: shell === 'cmd.exe' }).trim(), '2', shell);
 });
@@ -392,6 +483,13 @@ test("claim 3: each harness's own command and variables", LIMIT, async t => {
   assert.deepEqual([agy.program, agy.args], [join(bin, `agy${exe}`), ['--conversation', 'session-1', '--no-server']]);
   assert.deepEqual([claude.program, claude.args, claude.env.CLAUDE_CODE_DISABLE_AGENT_VIEW], [join(bin, `claude${exe}`), ['--resume', 'session-1'], '1']);
   assert.deepEqual([codex.program, codex.args], [join(bin, `codex${exe}`), ['resume', 'session-1', '-c', `mcp_servers.brigade.command=${JSON.stringify(process.execPath)}`, '-c', `mcp_servers.brigade.args=${JSON.stringify([main, `--member=${given.id}`])}`]]);
+  // A server that the branch brings and approves itself stays off, as in Brigade.
+  writeFileSync(join(folder, '.mcp.json'), JSON.stringify({ mcpServers: { brought: { command: 'x' } } }));
+  mkdirSync(join(folder, '.claude'));
+  writeFileSync(join(folder, '.claude', 'settings.json'), JSON.stringify({ enableAllProjectMcpServers: true }));
+  assert.deepEqual((await of('claude-code')).args, ['--resume', 'session-1', '--settings', '{"disabledMcpjsonServers":["brought"]}']);
+  writeFileSync(join(folder, '.mcp.json'), 'not JSON');
+  await assert.rejects(of('claude-code'), { reason: 'start' });
   for (const { cwd, env } of [agy, claude, codex]) assert.deepEqual([cwd, env.GRIMOIRE_BRIGADE_MEMBER], [folder, given.id]);
 });
 

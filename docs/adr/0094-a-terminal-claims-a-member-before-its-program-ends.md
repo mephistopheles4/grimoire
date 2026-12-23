@@ -17,9 +17,10 @@ and only once that has ended does it tell the holder what to run. When the
 harness in the window has ended, the service resumes the session, as `resume`
 does.
 
-- **The ticket** is 128 random bits, good once and for 10 minutes, and in memory
-  alone. The answer to the owner's press may hold it, in the command to paste
-  when no window opened. No snapshot, `status`, `view` or log does. It ties a
+- **The ticket** is 128 random bits, good once and for 10 minutes. The service
+  keeps it in memory. It is in the holder's command line, on macOS in the
+  window's own file until it is claimed or dropped, and in the command to paste
+  that answers the owner's press when no window opened. No snapshot, `status`, `view` or log does. It ties a
   window to a press, and is no guard against another program of the account.
 - **The record on disk says `stopped` meanwhile.** An older copy drops a record
   of a shape it does not know, so what is new is in `terminals.json`: the member
@@ -28,6 +29,10 @@ does.
 - **A process the system does not name counts as running.** The member then
   stays held until the owner presses Take back, and nothing resumes it by
   itself. A holder that cannot report its harness ends it.
+- **The owner's own settings decide in the window:** the harness's permission
+  mode, model and effort, and Codex's sandbox. Brigade's modes hold for the
+  members it runs itself. One limit goes along: a `.mcp.json` server that the
+  owner has not approved stays off in Claude Code.
 - **Only the owner presses.** No lead's tool opens a terminal or takes a member
   back, and the lead's `stop`, `resume`, `interrupt`, `pause` and `take_over`
   are refused while the owner has it.

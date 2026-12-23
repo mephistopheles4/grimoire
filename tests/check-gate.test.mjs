@@ -29,5 +29,6 @@ test('GRIM-407: a fast run a newer run cancelled passes its gate on cancelled jo
   assert.equal(gate({ RUN_CANCELLED: 'true', MACOS: 'failure' }), 1, 'a full-tier job that ran and failed in the fast tier');
   const full = { FULL: 'true', MACOS: 'success', WINDOWS_SERVICE: 'success', WINDOWS_MOD: 'success', TERMINAL_WINDOW: 'success' };
   assert.equal(gate(full), 0, 'a full run that passed');
+  assert.equal(gate({ ...full, TERMINAL_WINDOW: 'failure' }), 1, 'no real terminal window passed');
   assert.equal(gate({ ...full, RUN_CANCELLED: 'true', LINUX: 'cancelled' }), 1, 'the full tier fails closed on a cancel');
 });

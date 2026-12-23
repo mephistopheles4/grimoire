@@ -1,7 +1,7 @@
 // "Open in terminal" (GRIM-427; docs/adr/0094): the owner takes a member's session into a terminal window of their own,
 // and the Brigade service takes it back when that program ends. At no moment do two programs run one session.
 //
-// Two halves lie here. `openTerminals` keeps, in terminals.json in the service's folder, which members the owner has in a
+// Two halves lie here. `readTerminals` and `writeTerminals` keep, in terminals.json in the service's folder, which members the owner has in a
 // terminal: the dispatch record on disk says `stopped` meanwhile, since an older copy would drop a record of another shape.
 // `runHolder` is the small program that runs in the window: it claims its one-time ticket over the service's pipe, and
 // only then does the service end the member's own program and tell it what to run.
@@ -30,16 +30,15 @@ export const WINDOW_MS = 20 * 1000
  * A member the owner has in a terminal, as terminals.json keeps it. `member` has its held messages and its pause, as the
  * hand-over file would, the owner's messages as marks and never as text. With no `child` the harness's process is not known.
  */
-export type KeptTerminal = { member: CarriedMember; openedAt: number; was: 'live' | 'stopped'; wasCut: boolean; holder?: Running; child?: Running }
+export type KeptTerminal = { member: CarriedMember; openedAt: number; was: 'live' | 'stopped'; holder?: Running; child?: Running }
 
 const TERMINALS_SHAPE = 1
 const isProcess = shape({ pid: v => count(v) && (v as number) > 1, startedAt: count, program: v => typeof v === 'string' })
-const isBoolean = (v: unknown) => typeof v === 'boolean'
 const isFile = shape({
   shape: v => v === TERMINALS_SHAPE,
   terminals: v =>
     Array.isArray(v) &&
-    v.every(shape({ member: isCarriedMember, openedAt: count, was: v => v === 'live' || v === 'stopped', wasCut: isBoolean, 'holder?': isProcess, 'child?': isProcess })) &&
+    v.every(shape({ member: isCarriedMember, openedAt: count, was: v => v === 'live' || v === 'stopped', 'holder?': isProcess, 'child?': isProcess })) &&
     new Set(v.map(one => one.member.id)).size === v.length,
 })
 
@@ -76,8 +75,8 @@ export function writeTerminals(folder: string, terminals: readonly KeptTerminal[
 
 /** What the service writes to a holder. */
 export type ToHolder =
-  /** The ticket was taken, and the member's program is being ended. */
-  | { brigade: 'waits'; name: string }
+  /** The ticket was taken, and the member's program is being ended. `isRemote`: its way back starts Remote Control. */
+  | { brigade: 'waits'; name: string; isRemote?: boolean }
   | { brigade: 'refused'; message: string }
   | ({ brigade: 'run'; name: string } & TerminalRun)
   /** The harness's process is kept, so the holder may leave it to run. */
@@ -147,7 +146,7 @@ export async function runHolder(ticket: string, place: Place): Promise<void> {
     }
     const onLine = (line: string) => {
       const told = JSON.parse(line) as ToHolder
-      if (told.brigade === 'waits') say(TERMINAL_SAYS.waits(told.name))
+      if (told.brigade === 'waits') say(told.isRemote ? `${TERMINAL_SAYS.waits(told.name)}\n${TERMINAL_SAYS.remote}` : TERMINAL_SAYS.waits(told.name))
       else if (told.brigade === 'refused') over(told.message)
       else if (told.brigade === 'run') run(told)
       else if (told.brigade === 'kept') isKept = true

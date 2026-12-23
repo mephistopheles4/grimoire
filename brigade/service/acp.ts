@@ -229,7 +229,7 @@ function codex(home: string, owner: readonly string[], temps: string, plugins: A
       return { env: { CODEX_PATH: program } }
     },
     // The session was made with a server named `brigade`, and the owner may not have the plugin in Codex. Each value is
-    // TOML, whose strings JSON's are.
+    // read as TOML, and a JSON string is a valid TOML string.
     terminal: ({ session, id, given }) => ({
       program: given.CODEX_PATH as string,
       args: ['resume', session, '-c', `mcp_servers.${BRIGADE}.command=${JSON.stringify(process.execPath)}`, '-c', `mcp_servers.${BRIGADE}.args=${JSON.stringify([MAIN, `--member=${id}`])}`],
@@ -321,7 +321,15 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
       return { claudeCode: { ...(Object.keys(options).length > 0 ? { options } : {}), emitRawSDKMessages: [{ type: 'system', subtype: SESSION_STATE }, { type: 'assistant' }, { type: 'result' }] } }
     },
     // Without the variable, `/background` or an exit prompt can keep the session running after the window closes.
-    terminal: ({ session, given }) => ({ program: given.CLAUDE_CODE_EXECUTABLE as string, args: ['--resume', session], env: { CLAUDE_CODE_DISABLE_AGENT_VIEW: '1' } }),
+    // A server that the owner has not approved stays off there too, also one that the branch's own settings approve.
+    terminal: ({ session, given, folder, worktree }) => {
+      const keptOff = unapprovedServers(folder, worktree, home)
+      return {
+        program: given.CLAUDE_CODE_EXECUTABLE as string,
+        args: ['--resume', session, ...(keptOff.length > 0 ? ['--settings', JSON.stringify({ disabledMcpjsonServers: keptOff })] : [])],
+        env: { CLAUDE_CODE_DISABLE_AGENT_VIEW: '1' },
+      }
+    },
     notices: true,
     namesMode: true,
     remoteMs,
@@ -522,7 +530,7 @@ type Own = {
    */
   allowsCodeTools?: boolean | 'claudeCode'
   /** What the owner's own terminal runs for its session (docs/adr/0094): the program the member runs, its arguments, and variables of its own. */
-  terminal?: (member: { program: string; session: string; id: string; given: NodeJS.ProcessEnv }) => { program: string; args: string[]; env?: NodeJS.ProcessEnv }
+  terminal?: (member: { program: string; session: string; id: string; folder: string; worktree: string; given: NodeJS.ProcessEnv }) => { program: string; args: string[]; env?: NodeJS.ProcessEnv }
   /** Appended to the member's first prompt, on the same line, after a space (GRIM-537). */
   promptSuffix?: string
   /** How long an agent gets to open its session: `OPEN_MS`, but for a test. */
@@ -544,6 +552,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
   return {
     // Antigravity may count a conversation whose window was closed in a turn as cut off (GRIM-449), and only a close of the session says otherwise.
     ...(own.closesSession && { closesAfterTerminal: true as const }),
+    ...(own.remoteMs !== undefined && { startsRemote: true as const }),
     ...(terminal && {
       async terminal({ id, folder, worktree, session }) {
         const program = programOf(command, folder)
@@ -552,7 +561,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
         if (!given) return undefined
         const temp = own.temps && join(own.temps, id)
         if (temp) mkdirSync(temp, { recursive: true })
-        const run = terminal({ program, session, id, given: given.env })
+        const run = terminal({ program, session, id, folder, worktree, given: given.env })
         return { program: run.program, args: run.args, cwd: worktree, env: { ...environment(folder, temp), ...given.env, ...envFor(), [MEMBER_VARIABLE]: id, ...run.env } }
       },
       async leaveTerminal({ id, folder }) {
