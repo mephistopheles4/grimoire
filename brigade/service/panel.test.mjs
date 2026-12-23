@@ -1103,7 +1103,7 @@ test('GRIM-250: of an answer, the codex bucket counts, and a window it cannot pl
   for (const answer of [undefined, null, 'x', {}]) assert.equal(codexFigures(answer, 5), undefined);
 });
 
-test('GRIM-250: the Codex plan stands beside the others, is read once in five minutes, and keeps the last figures until they reset', async t => {
+test('GRIM-250: the Codex plan stands beside the others, is read once for all, and keeps the last figures until they reset', async t => {
   const now = Date.parse('2026-12-06T12:00:00Z');
   t.mock.timers.enable({ apis: ['Date'], now });
   const hours = { percent: 12.5, resetsAt: now + 100 * MINUTE };
@@ -1117,11 +1117,8 @@ test('GRIM-250: the Codex plan stands beside the others, is read once in five mi
   assert.deepEqual(codex(), [{ harness: 'codex', name: 'Codex', isOpen: false, readAt: now, hours, week }]);
   assert.equal(reads, 1, 'one read is shared');
   assert.equal(turn('codex', true), true);
-  t.mock.timers.setTime(now + 5 * MINUTE - 1);
-  codex();
-  assert.equal(reads, 1, 'no second read inside five minutes');
   reading = 'throws';
-  t.mock.timers.setTime(now + 5 * MINUTE);
+  t.mock.timers.setTime(now + 30 * MINUTE);
   codex();
   await new Promise(setImmediate);
   assert.equal(reads, 2);
@@ -1134,6 +1131,39 @@ test('GRIM-250: the Codex plan stands beside the others, is read once in five mi
   assert.deepEqual(codex(), [{ harness: 'codex', name: 'Codex', isOpen: true, readAt: now, week }], 'a failed read keeps an unexpired limit');
   t.mock.timers.setTime(week.resetsAt + 1);
   assert.deepEqual(codex(), []);
+});
+
+test('GRIM-615: Codex and Antigravity are read every 30 minutes, and every 5 past 80%, after a failed read, or at a reset', async t => {
+  const start = Date.parse('2026-12-06T12:00:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now: start });
+  const agyRaw = (percent, resetsAt) => JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups: [
+    { buckets: [{ id: 'gemini-5h', window: '5h', remaining_fraction: 1 - percent / 100, reset_time: new Date(resetsAt).toISOString() }] },
+  ] } } });
+  const apps = {
+    codex: answer => ({ readCodex: async () => answer(({ percent, resetsAt }) => ({ readAt: Date.now(), hours: { percent, resetsAt } })) }),
+    antigravity: answer => ({ readAgy: async () => answer(({ percent, resetsAt }) => agyRaw(percent, resetsAt)) }),
+  };
+  /** The minutes from a read with this result to the next one. */
+  async function waitAfterRead(app, result) {
+    const begun = Date.now();
+    let reads = 0;
+    const { plans } = openUsage({ folder: at.folder, ...apps[app](made => (++reads, result && made({ ...result, resetsAt: begun + result.resetsIn * MINUTE }))) });
+    plans();
+    await new Promise(setImmediate);
+    for (let minutes = 1; minutes <= 60; minutes++) {
+      t.mock.timers.setTime(begun + minutes * MINUTE);
+      plans();
+      await new Promise(setImmediate);
+      if (reads > 1) return minutes;
+    }
+  }
+  for (const app of Object.keys(apps)) {
+    assert.equal(await waitAfterRead(app, { percent: 75, resetsIn: 200 }), 30, `${app}: no limit is near`);
+    assert.equal(await waitAfterRead(app, { percent: 87.5, resetsIn: 200 }), 5, `${app}: past 80%`);
+    assert.equal(await waitAfterRead(app, undefined), 5, `${app}: a failed read`);
+    assert.equal(await waitAfterRead(app, { percent: 50, resetsIn: 12 }), 12, `${app}: a reset inside the 30 minutes`);
+    assert.equal(await waitAfterRead(app, { percent: 50, resetsIn: 2 }), 5, `${app}: never sooner than 5 minutes`);
+  }
 });
 
 test('GRIM-126: the snapshot has the plans of a lead\'s usage, and the service remembers what is open', () => withConfig(async config => {

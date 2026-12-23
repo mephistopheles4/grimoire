@@ -382,7 +382,7 @@ U4. **Opened**, it has large rings and a line for each limit: its sign, its name
 
 U5. **From 90%** the limit's arc, its pace's arc and its line are amber, and the warning sign stands on its line and beside the name on the button.
 
-U6. **Old figures.** Figures read more than 15 minutes ago say so in the opened part: `read 3h ago`. A limit whose reset has passed is not in the data.
+U6. **Old figures.** While the panel is open, Antigravity and Codex are read every 30 minutes, and every 5 once one of the app's limits is past 80% or after a failed read. A limit that resets sooner is read again at its reset, but no sooner than 5 minutes after the last read. Figures read more than 15 minutes ago say so in the opened part: `read 3h ago`. A limit whose reset has passed is not in the data.
 
 ### The lead picker
 
