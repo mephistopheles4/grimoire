@@ -448,21 +448,16 @@ Beyond reading and writing the files you ask for, this is everything the plugin 
 sends or writes:
 
 <details>
-<summary><strong>Antigravity members turn Antigravity's Remote Control on</strong></summary>
+<summary><strong>Antigravity's Remote Control may still be on</strong></summary>
 
-- When the Brigade service starts an Antigravity member, it turns on
-  Antigravity's Remote Control, if it is off, with
-  `agy remote-control start --session`. There is no setting for this.
-- Starting it makes `agy` resume conversations that were cut off in the middle
-  of a turn. Brigade closes its own members' sessions so that they are not.
-- Open <https://antigravity.google.com> in a browser, signed in to the same
-  Google account, to read and answer your Antigravity sessions.
-- It covers the whole computer, your own sessions included, and stays on after
-  the members stop. On Windows `agy` starts it again at each sign-in, without
-  Brigade. `agy remote-control stop` turns it off
-  until the next Antigravity member starts, or comes back after a restart of
-  the service.
-- Use `agy` 1.6.2 or later.
+- Brigade does not turn Antigravity's Remote Control on. Version 0.328.0 did,
+  when an Antigravity member started, and it stays on after an update. On
+  Windows `agy` starts it again at each sign-in.
+- While it is on, a browser signed in to your Google account can open this
+  computer's Antigravity sessions at <https://antigravity.google.com>.
+- To turn it off, run `agy remote-control stop`.
+- A member that Brigade has just started is not in that list. The Brigade page
+  shows every member and sends it messages.
 
 </details>
 

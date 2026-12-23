@@ -153,18 +153,10 @@ folder is still there.
 [Harness trust](../../adr/0037-a-member-starts-only-where-its-harness-trusts.md) ·
 [Failed start decision](../../adr/0078-a-start-that-fails-before-its-first-prompt-takes-its-worktree-back.md)
 
-Antigravity's Remote Control is turned on when an Antigravity member starts,
-not when the service does. Before the member's first prompt the service asks
-`agy` whether it is on and turns it on if not; starts that run together share one check. After a confirmed restart it
-checks once, after every resume, and only if an Antigravity member came back.
-A failure changes one sentence of the start's answer and nothing else. The
-service never turns it off: it serves the whole computer, so the owner's own
-sessions may use it.
-
-Starting it makes `agy` resume what it counts as cut off. So an Antigravity
-member's stop ends the turn and closes the session before the program's input,
-its record notes the session as open until that is answered, and each such
-ended member is closed before a start.
+An Antigravity member's stop ends the turn and closes the session before the
+program's input. Each start of Antigravity's Remote Control, which `agy` makes
+by itself at a sign-in to Windows once it was turned on, resumes what `agy`
+counts as cut off. The service does not turn Remote Control on.
 
 ## A request is held, never allowed by a model
 
