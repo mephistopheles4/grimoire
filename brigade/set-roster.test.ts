@@ -14756,7 +14756,7 @@ const waitItem = (over: Record<string, unknown> = {}) => ({ id: WAIT_ID, is: 're
 // A service for the pane's key: one key on the first ask; the list, with a nonce for Show input while the key is held;
 // the input only for a view signed with the key, with a fresh nonce for a press; and the presses kept.
 // `hasKey` false stands for a service that started again and holds no key for this connection.
-function keyService(w: World, { keyAsks = 0, item = {} as Record<string, unknown> } = {}) {
+function keyService(w: World, { keyAsks = 0, item = {} as Record<string, unknown>, more = [] as Record<string, unknown>[] } = {}) {
   const s = {
     presses: [] as any[], nonces: [] as string[], views: [] as string[], keyAsks, hasKey: false, key: PANE_KEY,
     // brigade-service C30: a restarted service offers a nonce for a renewal; `renewals` are the asks it got, and `unreached` how many to drop first.
@@ -14785,7 +14785,7 @@ function keyService(w: World, { keyAsks = 0, item = {} as Record<string, unknown
     if (given.waiting === true) {
       if (s.lists > 0) return s.lists--, UNREACHED
       const keyTag = s.tag ?? keyTagOf(keyOf(s.key) as Uint8Array)
-      return { hasKey: s.hasKey, items: [waitItem({ ...item, ...(s.hasKey ? { view: viewNonce() } : {}) })], ...(s.renewNonce ? { renewNonce: s.renewNonce } : {}), ...(s.hasKey ? { keyTag } : {}) }
+      return { hasKey: s.hasKey, items: [waitItem({ ...item, ...(s.hasKey ? { view: viewNonce() } : {}) }), ...more.map(waitItem)], ...(s.renewNonce ? { renewNonce: s.renewNonce } : {}), ...(s.hasKey ? { keyTag } : {}) }
     }
     if (given.show !== undefined) {
       const { id, nonce, mac } = given.show as Record<string, string>
@@ -14889,10 +14889,12 @@ test('GRIM-224: an entry the lead passed reads as passed to you, with its title'
 const REJOIN = { is: 'rejoin', kind: '', title: '', lines: 0, app: 'Co\u202Edex', conversation: false, inWorktree: true }
 for (const [act, button] of [['allow', 'Admit'], ['refuse', 'Refuse']] as const) {
   test(`brigade-service C152: a request to rejoin shows its unverified facts, and ${button} signs one press with no Show input first`, async ($, on) => {
-    const { w, s } = await waitPane(on, $, 'desktop', { item: REJOIN })
+    const { w, s } = await waitPane(on, $, 'desktop', { item: REJOIN, more: [{ ...REJOIN, id: '1'.repeat(32) }, { ...REJOIN, id: '2'.repeat(32), member: 'e'.repeat(32) }] })
     const text = await textOf(mounted)
     expect(text).toContain('A session asks to rejoin as worker')
-    expect(text).toContain("App: Co\\u{202E}dex · names no conversation · in the member's worktree")
+    expect(text).toContain(`Request ${WAIT_ID.slice(0, 8)} · App`)
+    expect(text).toContain('One other session asks under this name. If you admit this one, the other is refused.')
+    expect(text).toContain("App: Co\\u{202E}dex · its app gave no chat id · in the member's worktree")
     expect(text).toContain('Unverified: any program on this computer can ask under this name')
     expect(text).toContain(button)
     expect(await mounted.find({ key: `wait-show-${WAIT_ID}` })).toBeUndefined()

@@ -161,7 +161,7 @@ const STEERING: Tool[] = [
   ),
   tool(
     'admit',
-    "Allows or refuses a session's request to rejoin as a member you steer, which status shows under rejoin. The request is unverified: its facts are the asker's own word. You may allow only a member you steered when it ended, while one request is open; otherwise refuse, or leave it to the owner. Refusing the request of a rejoined member ends its tie.",
+    "Allows or refuses a session's request to rejoin as a member you steer, which status shows under rejoin. The request is unverified: its facts are the asker's own word. You may allow only for a member you started or took over, while one request is open; otherwise refuse, or leave it to the owner. Refusing the request of a rejoined member ends its tie.",
     { request: "The request's id.", decision: 'allow or refuse.' },
   ),
   tool('report', "If you rejoined a brigade, sends your report to your lead and answers your lead's messages. Without text it only collects them.", {}, { text: 'Your report, at most 20,000 characters.' }),

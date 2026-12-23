@@ -289,7 +289,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C154.** The panel inside the Antigravity and the Codex app writes nothing to a history. The page in Claude Desktop's Browser pane does as in the default browser. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-598 C154: a panel inside an app has no history…".
 
-**C155.** A session that asks to rejoin as the lead's member is under Waiting on you in an app's panel, in a browser and in the pane, with its facts marked unverified, how many others ask under the name, and **Admit** and **Refuse**, which take a press as an Allow does. The model's press of either is refused, and so is one for another lead's member. Test: [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs), "brigade-panel C155: the owner's press admits or refuses a request to rejoin…" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "C155: a request to rejoin waits on you with its unverified facts…".
+**C155.** A session that asks to rejoin as the lead's member is under Waiting on you in an app's panel, in a browser and in the pane, with the start of its request's number, its facts marked unverified, how many others ask under the name, and **Admit** and **Refuse**, which take a press as an Allow does. The model's press of either is refused, and so is one for another lead's member. Test: [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs), "brigade-panel C155: the owner's press admits or refuses a request to rejoin…" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "C155: a request to rejoin waits on you with its unverified facts…".
 
 ## A plugin reload
 

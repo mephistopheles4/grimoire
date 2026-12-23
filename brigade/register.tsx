@@ -3783,7 +3783,7 @@ async function showWait($: EngineInterface, id: string): Promise<Shown | undefin
   return shown
 }
 
-/** A press on an item's button. Allow, Deny, Leave, Admit and Refuse need the pane placed, as a raise of the level does, and each signs the input the pane drew. */
+/** A press on an item's button. Allow, Deny, Leave, Admit and Refuse need the pane placed, as a raise of the level does, and each signs the item's input as the service gave it; for Admit and Refuse that is the request's facts. */
 async function pressWait($: EngineInterface, act: WaitPress['act'], id: string) {
   const item = ownerWaits.find(w => w.id === id)
   if (item === undefined) return
@@ -6261,8 +6261,6 @@ export const register: Register = on => {
               )}
         </Text>
       ))
-    // A held request or a list entry under Waiting on you: who and what, the lead's note, the
-    // facts, then the input on Show input, and Allow once that input has been shown.
     // A request to rejoin: its facts, what is not known of them, and Admit and Refuse.
     const rejoinRow = (w: Waiting) => {
       const says = rejoinOf(w, ownerWaits.filter(one => one.is === 'rejoin' && one.member === w.member && one.id !== w.id).length)
@@ -6295,6 +6293,8 @@ export const register: Register = on => {
         </Box>
       )
     }
+    // A held request or a list entry under Waiting on you: who and what, the lead's note, the
+    // facts, then the input on Show input, and Allow once that input has been shown.
     const waitRow = (w: Waiting) => {
       if (w.is === 'rejoin') return rejoinRow(w)
       const shown = shownInputs.get(w.id)

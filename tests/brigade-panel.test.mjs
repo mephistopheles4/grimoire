@@ -2836,27 +2836,29 @@ const entry = (input = 'npm publish', more = {}) => ({
 });
 
 // --- brigade-panel C155: a session that asks to rejoin ---
-const rejoin = (more = {}) => ({ id: 'j1', member: 'm9', name: 'tide-tables', openedAt: 0, expiresAt: 600_000, app: 'Codex', conversation: true, inWorktree: false, ...more });
+const rejoin = (more = {}) => ({ id: 'j1abcdef0123', member: 'm9', name: 'tide-tables', openedAt: 0, expiresAt: 600_000, app: 'Codex', conversation: true, inWorktree: false, ...more });
 
 test('C155: a request to rejoin waits on you with its unverified facts, and Admit and Refuse take a press after half a second', async () => {
   const { app, seen, find, press, passed, isOff, callsOf, snapshot } = await openPage({ rejoins: [rejoin()] });
   assert.match(seen(), /A session asks to rejoin as tide-tables/);
-  assert.match(seen(), /App: Codex · names a conversation · not in the member's worktree/);
+  assert.match(seen(), /Request j1abcdef · App: Codex · its app gave a chat id · not in the member's worktree/);
   assert.match(seen(), /Unverified: any program on this computer can ask under this name/);
-  assert.doesNotMatch(seen(), /under this name\. Admitting/);
+  assert.doesNotMatch(seen(), /If you admit/);
   assert.deepEqual([isOff('Admit'), isOff('Refuse')], [true, true], 'off for the first half second');
   await press('Admit');
   assert.equal(callsOf('panel_answer_rejoin').length, 0);
   // A second one under the name.
-  snapshot.rejoins = [rejoin(), rejoin({ id: 'j2' })];
+  snapshot.rejoins = [rejoin(), rejoin({ id: 'j2' }), rejoin({ id: 'j3', member: 'm8', name: 'quay' })];
   await passed(1000);
-  assert.match(seen(), /One other session asks under this name\. Admitting this one refuses it\./);
+  assert.match(seen(), /One other session asks under this name\. If you admit this one, the other is refused\./);
   snapshot.rejoins = [rejoin()];
   await passed(1000);
   await passed(HALF + 20);
   app.tools.panel_answer_rejoin = () => ({ said: 'ok' });
+  await press('Admit');
+  await passed(1000);
   await press('Refuse');
-  assert.deepEqual(callsOf('panel_answer_rejoin').map(({ request: id, decision }) => [id, decision]), [['j1', 'refuse']]);
+  assert.deepEqual(callsOf('panel_answer_rejoin').map(({ request: id, decision }) => [id, decision]), [['j1abcdef0123', 'allow'], ['j1abcdef0123', 'refuse']]);
   snapshot.rejoins = [];
   await passed(1000);
   assert.equal(find('Admit'), undefined);

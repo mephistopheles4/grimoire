@@ -180,7 +180,7 @@ export const signRenew = (secret: string, nonce: string): string => hmacSha256He
 export const UNTITLED = 'its title was not kept when the Brigade service started again'
 
 /** What the owner reads of a request to rejoin, in the words the panel has too. `others` is how many more ask under its name. */
-export const rejoinOf = ({ name, app = '', conversation = false, inWorktree = false }: Waiting, others: number) => rejoinSays({ name, app, conversation, inWorktree }, others)
+export const rejoinOf = ({ id, name, app = '', conversation = false, inWorktree = false }: Waiting, others: number) => rejoinSays({ id, name, app, conversation, inWorktree }, others)
 
 /** The button that says no to each kind of item. */
 export const noOf = { request: 'deny', entry: 'leave', rejoin: 'refuse' } as const

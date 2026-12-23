@@ -240,13 +240,18 @@ test("brigade-service C152: a request to rejoin is listed with its facts, and on
   assert.deepEqual(await listed(), [first, second].map(id => [id, 'rejoin', 'worker', '', false, false]));
   const press = async (id, decision, by = key) => {
     const { nonce, input } = await one.view(id);
+    const { app, conversation, inWorktree } = JSON.parse(input);
+    assert.deepEqual([app, conversation, inWorktree], ['', false, false], 'the press signs the facts');
     return one.pane({ press: { id, decision, nonce, mac: mac(by, nonce, input, decision) } });
   };
   assert.equal(await press(first, 'allow', '00'.repeat(32)), refused(PANE_KEY_REFUSALS.mac));
   assert.equal(await press(first, 'deny'), refused(PANE_KEY_REFUSALS.decision));
   assert.equal((await listed()).length, 2);
-  assert.match((await press(first, 'refuse')).said, /^Refused the request/);
+  // The lead's own admit may not choose between two, so this one is the owner's.
   assert.match((await press(second, 'allow')).said, /^Admitted the session that asked as worker/);
+  assert.deepEqual(await listed(), []);
+  await one.call('stop', { member: 'worker' });
+  assert.match((await press(await ask(), 'refuse')).said, /^Refused the request/);
   assert.deepEqual(await listed(), []);
 });
 

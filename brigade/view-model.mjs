@@ -249,15 +249,15 @@ export function resetsIn(at, now, form = {}) {
 }
 
 /** What the owner reads before admitting or refusing a session that asks to rejoin as a member that ended (brigade-service C152).
- *  `others` is how many more ask under the same name.
- *  @param {{ name: string, app: string, conversation: boolean, inWorktree: boolean }} asked
+ *  `others` is how many more ask under the same name. The start of `id` tells two requests apart: `rejoin` gave each asker its own.
+ *  @param {{ id: string, name: string, app: string, conversation: boolean, inWorktree: boolean }} asked
  *  @param {number} others */
-export function rejoinSays({ name, app, conversation, inWorktree }, others) {
+export function rejoinSays({ id, name, app, conversation, inWorktree }, others) {
   return {
     title: `A session asks to rejoin as ${name}`,
-    facts: `App: ${app === '' ? 'not named' : app} · ${conversation ? 'names a conversation' : 'names no conversation'} · ${inWorktree ? "in the member's worktree" : "not in the member's worktree"}`,
-    warning: 'Unverified: any program on this computer can ask under this name, and these facts are its own word.',
-    more: others > 0 ? `${others === 1 ? 'One other session asks' : `${others} other sessions ask`} under this name. Admitting this one refuses ${others === 1 ? 'it' : 'them'}.` : undefined,
-    effect: `Once admitted, its reports reach the lead under ${name}. The request waits 10 minutes at most.`,
+    facts: `Request ${id.slice(0, 8)} · App: ${app === '' ? 'not named' : app} · ${conversation ? 'its app gave a chat id' : 'its app gave no chat id'} · ${inWorktree ? "in the member's worktree" : "not in the member's worktree"}`,
+    warning: 'Unverified: any program on this computer can ask under this name, and the facts are its own word. Ask the session you reopened for its request number. Admit only if that number starts with the one shown here; otherwise refuse.',
+    more: others > 0 ? `${others === 1 ? 'One other session asks' : `${others} other sessions ask`} under this name. If you admit this one, the ${others === 1 ? 'other is' : 'others are'} refused.` : undefined,
+    effect: `Once admitted, its reports reach the lead under ${name}. To end that later, ask the lead to stop ${name}. The request waits 10 minutes at most.`,
   }
 }

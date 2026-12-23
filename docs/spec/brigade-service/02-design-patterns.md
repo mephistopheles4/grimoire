@@ -236,13 +236,15 @@ nothing more, and what it could do before does not change.
   `wait`. It is kept in memory alone.
 - **What goes back.** The lead's `send` to a rejoined session ships switched off
   (`LEAD_SENDS_TO_REJOINED`) until the owner turns it on.
-- **When no lead can allow.** Only the lead that steered the member when it ended
-  may allow, and only with one request open, from another connection than the
-  lead's own. So a lead that took the member over later, any lead after a restart
-  of the service, and a lead that faces two requests can only refuse. The owner's
-  own press, under Waiting on you in the pane or the panel, admits or refuses in
-  each of these cases, and refuses the other requests as it admits one. Nothing
-  admits by itself.
+- **Who may allow.** The lead that started the member, or the last one to take it
+  over, may allow, with one request open and from another connection than its
+  own. So a new lead, and any lead after a restart of the service, allows once
+  it has taken the member over; until then it may not. A request open while the
+  member has no lead shows once a lead takes the member over, and the take-over
+  leaves it open. With two or more requests open the lead can only refuse, and
+  the owner's own press, under Waiting on you in the pane or the panel, chooses
+  one and refuses the others. The owner may also press where the lead could
+  decide. Nothing admits by itself.
 
 ## A lead's inbox is a queue into its chat
 

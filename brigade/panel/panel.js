@@ -1502,7 +1502,7 @@
 
   const todoMarks = () => snap.todos.map(({ isDone, tickedAt }) => ({ done: isDone, ticked: tickedAt !== undefined }));
   const entries = () => snap.ownerList ?? []; // an older service sends none
-  const rejoins = () => snap.rejoins ?? []; // so does one from before the requests to rejoin
+  const rejoins = () => snap.rejoins ?? []; // a service from before GRIM-252 sends none
   const askedCount = () => snap.requests.length + entries().length + rejoins().length;
   const waitingOnYou = () => sessionsView({ surface: 'panel', rows: [], todos: todoMarks(), requests: askedCount() }).groups[0].count;
 

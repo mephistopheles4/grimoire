@@ -277,8 +277,6 @@ type Member = {
   /** Set while not all of that is in its file. */
   keeping?: NodeJS.Timeout
   watchers: Set<() => void>
-  /** The lead that steered it when it ended, by its key: the one lead that may allow a request to rejoin it (brigade-service C34). */
-  endedLead?: string
   /** The session admitted to rejoin as it, in memory alone (docs/spec/brigade-service/02-design-patterns.md). */
   tie?: Tie
   /** What the sessions admitted as it reported, unread: one block a tie, the newest last. */
@@ -945,8 +943,6 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       member.paused = false
       clearTimeout(member.waking)
       ownerList.ended(record.id)
-      // The lead that steers it now is the one that may let a session rejoin as it (brigade-service C34).
-      member.endedLead = record.takenBy ?? (record.depth === 1 ? record.starter : undefined)
     }
     save(member)
     if (member.keeping) keep(member)
@@ -2578,10 +2574,10 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       const oldLead = leadOfKey(before)
       record.takenBy = who.leadKey
       awaiting.delete(member)
-      // A new lead starts from the member as its record has it (brigade-service C35).
+      // A new lead starts from the member as its record has it (brigade-service C35). An open request stays,
+      // for the new lead or the owner to decide.
       if (!isOwn) {
         untie(member)
-        for (const asked of openRejoins(member)) decide(asked, 'ended')
         member.reports = []
       }
       // The helpers below it keep the lead at the top of their chain.
@@ -2709,7 +2705,11 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     return { text: `Asked to rejoin as ${name}: request ${request.id}. It waits for the lead or the owner, for 10 minutes at most. Call rejoin again to learn the answer.` }
   }
 
-  /** The owner's own press may allow what the lead may not: after a change of lead, or one of several requests (brigade-service C152). */
+  /** The one lead that may allow a request to rejoin as the member: the last to take it over, else the one that started it. None while its lead has gone (brigade-service C34). */
+  const admitsAs = ({ record }: Member): string | undefined =>
+    record.leadGone ? undefined : (record.takenBy ?? (record.depth === 1 ? record.starter : undefined))
+
+  /** The owner's own press may allow what the lead may not, such as one of several requests (brigade-service C152). */
   function admit(who: Acting, { request: id, decision }: Args, whoOverride?: 'owner'): Answer {
     const by = whoOverride ?? 'lead'
     if (decision !== 'allow' && decision !== 'refuse') return { refused: REFUSALS.admitDecision }
@@ -2730,7 +2730,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       return { text: `Refused the request ${request.id} to rejoin as ${name}.` }
     }
     const others = openRejoins(member).filter(other => other !== request)
-    if (by === 'lead' && (member.endedLead !== who.leadKey || others.length > 0)) return { refused: REFUSALS.admitAllow }
+    if (by === 'lead' && (admitsAs(member) !== who.leadKey || others.length > 0)) return { refused: REFUSALS.admitAllow }
     for (const other of others) decide(other, 'refused', who, by)
     decide(request, 'admitted', who, by)
     const at = Date.now()
