@@ -96,12 +96,13 @@ test('claim 15: with a phone\'s mic open the PC\'s stays open; the phone\'s word
   assert.match(out, /^Heard: "hello there"$/m);
   assert.equal(out.indexOf('from ') < out.indexOf('Heard'), true, 'the speaker comes before the words');
 
-  const before = s.wavs.length; // the cue played at the turn's end went down too
+  r.phone(1000, 75); // the quiet a cue waits for
+  await until(() => r.player.spinners.length === 1, 'the cue plays on the PC');
+  const before = s.wavs.length; // the cue went down too
   const spoken = say(readChannel(r.home), 'Hi Ana, on it.', HANG_MS);
   await until(() => s.wavs.slice(before).some(w => w.wav.toString() === 'RIFF-made-up-audio'), 'the line goes down the pipe');
   assert.equal(await spoken, 'speaking\n');
   assert.equal(r.player.plays.length, 1, 'and plays on the PC');
-  assert.ok(r.player.spinners.length >= 1, 'the spinner plays on the PC');
   assert.ok(s.wavs.some(w => w.wav.toString().startsWith('RIFF-spin-')), 'and goes down to the phone');
   assert.equal(await ask(readChannel(r.home), 'ping', HANG_MS), 'alive\n');
 });

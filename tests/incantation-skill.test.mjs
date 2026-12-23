@@ -172,7 +172,7 @@ test('GRIM-510 claim 7: tuning.md\'s progress beat is the listener\'s progressMs
 });
 
 test('GRIM-510 claim 9: a held line, and a line cut by a turn, become one new merged line with the turn answered first, voiced anew', () => {
-  const held = section('- **A held line.**', '- **One line at a time.**').replace(/\s+/g, ' ');
+  const held = section('- **A held line.**', '- **The latest words first.**').replace(/\s+/g, ' ');
   assert.match(held, /merge: write one new line that answers the turn first and then keeps what still matters of the held line/);
   assert.match(held, /in a new say file, so it is voiced anew; never replay or reuse the held line/);
   const cut = section('`interrupted heard "<text>"`', '- **Is it for me?**').replace(/\s+/g, ' ');

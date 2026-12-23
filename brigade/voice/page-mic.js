@@ -16,8 +16,6 @@ function createPageMic(given) {
   const SECOND = 1000;
   const SAYS = {
     cannot: "This browser can't use the mic, so the PC's mic is used.",
-    pane: "The Browser pane can't use the mic, so the PC's mic is used.",
-    popOut: "Press the pop-out sign beside the mic's state to open this page in your browser, which can.",
     lost: "The page lost its line to the computer, so the PC's mic is used.",
     busyPort: 'The browser may ask for the mic again: its usual port was busy.',
   };
@@ -28,7 +26,7 @@ function createPageMic(given) {
   let isOn = false; // voice is on, as the page last heard
   let isBusy = false; // a take is under way
   let isHolding = false; // the socket is open: the listener hears this page
-  let why; // why this page does not hold the mic, for as long as this voice lasts: a refusal and its next step
+  let why; // why this page does not hold the mic, for as long as this voice lasts: a refusal and its next step, or `{}` in the Browser pane, which is told nothing (GRIM-589, the owner)
   let isOffKeptPort = false;
   let isInPane = false; // Claude Desktop's Browser pane shows this page, with its pop-out sign
   let looking = false;
@@ -102,7 +100,7 @@ function createPageMic(given) {
         if (isInPane && (await isMicDenied())) throw new Error('denied');
         stream = await parts.askMic();
       } catch {
-        why = isInPane ? { text: SAYS.pane, next: SAYS.popOut } : { text: SAYS.cannot };
+        why = isInPane ? {} : { text: SAYS.cannot };
         return;
       }
       ctx = new AudioContext();
@@ -187,7 +185,7 @@ function createPageMic(given) {
   function line() {
     if (isHolding) return undefined;
     if (!isOn) return undefined;
-    if (why) return why;
+    if (why) return why.text === undefined ? undefined : why;
     if (isOffKeptPort) return { text: SAYS.busyPort };
     return undefined;
   }

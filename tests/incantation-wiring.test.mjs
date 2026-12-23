@@ -117,7 +117,7 @@ test('claim 9: a canceller that is active cleans the frames the gate hears; one 
   assert.match(await wait(b.home), /Heard.*"hello there"/, 'a failed canceller leaves the frame as the mic gave it');
 });
 
-test('claim 9: a turn that sounds unfinished is held and joined with what follows, transcribed once; and it is never held forever', async t => {
+test('claim 9: a turn that sounds unfinished is held and joined with what follows, and heard again as one; and it is never held forever', async t => {
   const chances = [0.1, 0.9];
   const judge = { active: true, close() {}, done: async () => chances.shift() ?? null };
   const r = await rig(t, { turnJudge: judge });
@@ -127,12 +127,12 @@ test('claim 9: a turn that sounds unfinished is held and joined with what follow
   const held = wait(r.home);
   let [{ socket }] = await asked(r.home);
   assert.ok(await isHeld(r.home, socket), 'held, not delivered');
-  assert.equal(r.engine.calls, 0, 'and not transcribed yet');
+  assert.equal(r.engine.calls, 1, 'its text is made meanwhile');
   r.push(1000, 30); // 0.9 s of quiet: still under the hold
   r.push(3163, 15);
   r.push(1000, 15);
   assert.match(await held, /Heard.*"hello there"/);
-  assert.equal(r.engine.calls, 1, 'the two parts were joined and heard as one');
+  assert.equal(r.engine.calls, 3, 'the short second part alone, which could be a command, then the two parts as one');
 
   const never = { active: true, close() {}, done: async () => 0.1 };
   const s = await rig(t, { turnJudge: never });

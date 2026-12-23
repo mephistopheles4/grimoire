@@ -7,8 +7,9 @@ the parts, levels and marks. Proposed, Confirmed and Decided tell a reader
 whether a term was drafted, accepted as drafted, or supplied or rewritten
 by the person. That origin is separate from whether a harness enforces
 the term. The [amend route](../../../skills/contract/references/amend.md)
-changes the source, records why, gets the person's go and regenerates
-only the affected sections in an ordinary amendment. See [ADR
+asks about the change in chat, changes the source, records why and
+regenerates only the affected sections in an ordinary amendment. The
+person's go is their approval of the pull request, or their word in chat. See [ADR
 0070](../../adr/0070-contract-terms-are-the-source.md).
 
 ## Hold agreed wording where exact text matters

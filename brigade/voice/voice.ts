@@ -520,17 +520,9 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
 
   // --- the mutes ---
 
-  /** A mute throws away what was heard and not delivered, so the listener is asked for that first, in the same moment. */
-  function muteMic(): { hadWords: Promise<boolean>; answer: Promise<string | undefined> } {
-    const hadWords = listener.ask('working').then(answer => answer === 'held')
-    return { hadWords, answer: listener.ask('mute') }
-  }
-
+  /** A mute loses no words: what was said before it still comes (GRIM-599). */
   async function mute(act: string): Promise<string> {
-    if (act !== 'mute') return (await listener.ask(act)) ?? 'failed'
-    const { hadWords, answer } = muteMic()
-    if ((await hadWords) && isOn()) loseUnseen()
-    return (await answer) ?? 'failed'
+    return (await listener.ask(act)) ?? 'failed'
   }
 
   // --- the end (S8) ---
@@ -544,7 +536,9 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
   }
 
   async function endListener({ why, isAsked, isSilent }: End, wasReady: boolean): Promise<void> {
-    const { hadWords, answer } = muteMic()
+    // The end throws away what was heard and not delivered, so the listener is asked for that first, in the same moment.
+    const hadWords = listener.ask('working').then(answer => answer === 'held')
+    const answer = listener.ask('mute-end')
     if (isSilent || !wasReady) void listener.ask('stop')
     if (await hadWords) loseUnseen()
     last = 'due'

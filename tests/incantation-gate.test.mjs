@@ -102,7 +102,7 @@ test('GRIM-429 claim 5 (gate): a turn says when it opened, its voice and its len
   r.feed(VOICE, 3); // 0.09 s
   r.feed(QUIET, 12);
   assert.equal(r.turns.length, 1, 'the click is no turn');
-  assert.deepEqual(r.shorts, [{ type: 'short', openedAt: click, voiceMs: 90, lengthMs: 15 * 30 }]);
+  assert.deepEqual(r.shorts, [{ type: 'short', openedAt: click, voiceMs: 90, lengthMs: 15 * 30, waitMs: 300, pauseMs: 390 }]);
   assert.equal(r.barges, 0, 'a short turn is no barge-in');
 });
 

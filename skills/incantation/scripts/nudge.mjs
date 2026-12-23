@@ -8,6 +8,7 @@
 //                            from stdin, at most 200 bytes, and says "Still working. Current step:
 //                            <words>." or "Still working. Last step: <words>."; with neither, or with
 //                            words that fail the filter below, "Still working on it."
+//   node nudge.mjs drop <8 hex>...  speaks nothing: it deletes the say files of a line that the mod held
 //
 // It speaks through the listener the way the session's own `say` does: a say file in the observe
 // folder, then `listen.mjs say <8 hex>`. It never answers the prompt, takes no argument but the
@@ -16,7 +17,7 @@
 
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { statSync, writeFileSync } from 'node:fs';
+import { rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,6 +81,17 @@ export function nudge(home, mode, speak, now = Date.now(), line = LINES[mode]) {
   return 'spoke';
 }
 
+/** Deletes the say file of each name that is 8 hex digits, and touches nothing else. One that can't be deleted is left. */
+function dropSays(home, names) {
+  for (const hex of names.filter(name => /^[0-9a-f]{8}$/.test(name))) {
+    try {
+      rmSync(join(observeDir(home), `say-${hex}.txt`), { force: true });
+    } catch {
+      // in use, or no file: the rest still go
+    }
+  }
+}
+
 /** The first 200 bytes of stdin. */
 async function readWords() {
   let got = Buffer.alloc(0);
@@ -92,6 +104,10 @@ async function readWords() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [, , mode = 'nudge', when, ...rest] = process.argv;
+  if (mode === 'drop') {
+    dropSays(homedir(), process.argv.slice(3));
+    process.exit(0);
+  }
   const step = mode === 'progress' && when !== undefined && Object.hasOwn(STEP, when);
   if (rest.length > 0 || !Object.hasOwn(LINES, mode) || (when !== undefined && !step)) process.exit(0);
   try {

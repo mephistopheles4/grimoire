@@ -117,7 +117,7 @@ function ask(port, path, { method = 'POST', headers = {}, body = '{}', key, cook
         try {
           json = JSON.parse(text);
         } catch {}
-        // The listener allows two connections from one address, so this one is over there before the next.
+        // The listener allows three connections from one address, so this one is over there before the next.
         sideClosed(port, localPort).then(() => done({ status: response.statusCode, headers: response.headers, text, json }), failed);
       });
     });
@@ -537,7 +537,7 @@ test('claim 5: a connection that stalls in its handshake, or in its headers, is 
   await comes(closed(slow), 'a connection that stalls in its headers is closed');
 });
 
-test('claim 5: a third connection from one address is refused', async () => {
+test('claim 5: a phone\'s two calls and its opening sound socket fit at once, and a fourth connection from one address is refused', async () => {
   const { port } = await serve();
   const open = () =>
     new Promise(done => {
@@ -547,11 +547,13 @@ test('claim 5: a third connection from one address is refused', async () => {
     });
   const first = await open();
   const second = await open();
-  assert.ok(first.ok && second.ok);
   const third = await open();
-  assert.equal(third.ok, false);
+  assert.ok(first.ok && second.ok && third.ok);
+  const fourth = await open();
+  assert.equal(fourth.ok, false);
   first.socket.destroy();
   second.socket.destroy();
+  third.socket.destroy();
 });
 
 test('claim 5: no malformed request stops the listener', async () => {
@@ -1565,7 +1567,7 @@ test('S7.7, S8.1: the worklet is served at its one path, and the page\'s policy 
   assert.equal((await ask(port, '/worklet.js')).status, 405, 'a POST is no way to it');
 });
 
-test('S7.4: an open socket leaves its address\'s two connections, and one address holds at most two sockets', async t => {
+test('S7.4: an open socket leaves its address\'s three connections, and one address holds at most two sockets', async t => {
   const home = join(work, `home-${places}`);
   const { port } = await serve({ home });
   const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
@@ -1590,16 +1592,28 @@ test('S7.4: an open socket leaves its address\'s two connections, and one addres
   t.after(() => ana.socket.destroy());
 });
 
-test('S6.1: a named phone keeps the name it joined with at Use this phone', async t => {
+test('S6.1: a phone that joined with a name may change it with a take, by Join\'s rules; its id, key and mark stay, only one marked This is me may take the owner\'s display name, and a disconnect still ends it', async t => {
   const home = join(work, `home-${places}`);
   const { pipe, heard } = await fakeListener(home);
   t.after(() => pipe.close());
-  const { port } = await serve({ home });
+  const { access, port } = await serve({ home });
   const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
   t.after(() => maya.socket.destroy());
-  assert.deepEqual(await maya.call({ tool: 'phone_take', inputs: { person: 'Omar' } }), { data: { person: 'Maya', isGuest: false } });
-  await waitFor(() => heard.takes.length === 1, 'the take reaches the listener');
-  assert.deepEqual(heard.takes, ['[voice from Maya on "Pixel"]']);
+  const [before] = access.status().phones;
+  const take = person => maya.call({ tool: 'phone_take', inputs: { person } });
+  access.setOwnerName('Ali');
+  assert.deepEqual(await take('A-LI'), { refused: PHONE_SAYS.ownerName });
+  assert.deepEqual(await take('the оwner'), { refused: PHONE_SAYS.name });
+  assert.deepEqual(await take(''), { data: { person: 'Maya', isGuest: false } }, 'with no name given it keeps its own');
+  assert.deepEqual(await take('Omar'), { data: { person: 'Omar', isGuest: false } });
+  await waitFor(() => heard.takes.length === 2, 'the takes reach the listener');
+  assert.deepEqual(heard.takes, ['[voice from Maya on "Pixel"]', '[voice from Omar on "Pixel"]']);
+  const [after] = access.status().phones;
+  assert.deepEqual({ ...after, seenAt: 0 }, { ...before, person: 'Omar', seenAt: 0 }, 'the name alone changed');
+  access.mark(before.id, true);
+  assert.deepEqual(await take('Ali'), { data: { person: 'Ali', isGuest: false } }, 'the owner\'s own phone may');
+  assert.equal(access.disconnect(before.id), true);
+  assert.equal((await ask(port, '/call', { key: maya.key, cookie: maya.cookie, body: '{"tool":"voice_view"}' })).status, 401);
 });
 
 // --- claim 14: the owner's display name (S6.8) ---
