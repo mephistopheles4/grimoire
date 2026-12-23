@@ -589,7 +589,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
     },
 
     // Opens the member's own session again, in its own worktree (brigade-service C25).
-    async resume({ id, folder, worktree, session, signal }, events) {
+    async resume({ id, name, folder, worktree, session, signal }, events) {
       const program = programOf(command, folder)
       if (!program) throw new ResumeFailed('resumeProgram')
       if (!(await lockWorktree(folder, worktree, id))) throw new ResumeFailed('resumeLock')
@@ -605,7 +605,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
         })
         if (temp) mkdirSync(temp, { recursive: true })
         const env = { ...environment(folder, temp), ...given?.env }
-        return await openAgent([program, ...command.slice(1)], { id, folder, worktree, signal, own, env, runs: given?.runs, release, resume: session }, events)
+        return await openAgent([program, ...command.slice(1)], { id, name, folder, worktree, signal, own, env, runs: given?.runs, release, resume: session }, events)
       } catch (problem) {
         if (!(problem instanceof StartFailed && problem.reason === 'stop')) await release()
         throw problem
@@ -638,8 +638,9 @@ type Started = {
   input?: Inputs
   /** Fallback model id for trailing <effort> templates (GRIM-448). */
   alternateModel?: string
-  /** For a resume, the session to open again. */
+  /** For a resume, the session to open again, and the member's name, which a start has in its inputs. */
   resume?: string
+  name?: string
   /** The owner's folder, which the worktree is of. */
   folder: string
   worktree: string
@@ -654,7 +655,7 @@ type Started = {
   onPrompt?(): void
 }
 
-async function openAgent([program, ...args]: string[], { id, input, alternateModel, resume, folder, worktree, signal, own, env: passed, runs, release, onPrompt }: Started, events: Events): Promise<Running> {
+async function openAgent([program, ...args]: string[], { id, input, name = input?.name, alternateModel, resume, folder, worktree, signal, own, env: passed, runs, release, onPrompt }: Started, events: Events): Promise<Running> {
   // Before the program runs, so that packages which can't be loaded leave nothing running.
   const sdk = await acpSdk()
   const env = { ...passed, ...envFor(), [MEMBER_VARIABLE]: id }
@@ -689,7 +690,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
     if (own.namesMode && kind === 'current_mode_update' && typeof fields.currentModeId === 'string') events.bypass(fields.currentModeId === BYPASS)
     if (kind === SESSION_STATE) idleWordAt = fields.state === 'idle' ? Date.now() : undefined
     else if (SIGNS_OF_WORK.has(kind)) idleWordAt = undefined
-    if (!own.peerTurns || !isOpen || isStopped || isPrompted) return
+    if (!own.peerTurns || !isOpen || isStopped || isPrompted || agent.isReplaying) return
     const endOwnTurn = () => {
       isOwnTurn = false
       isIdle = true
@@ -875,11 +876,13 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
     if (own.pauseMs && !resume) await Promise.race([sleep(own.pauseMs, undefined, { signal, ref: false }), ended])
     await told
     signal.throwIfAborted()
-    // A resume starts no Remote Control: it has no start's name, and no start's answer to say it in.
-    if (own.remoteMs !== undefined && input !== undefined) {
+    // A resume runs a new program, so it starts Remote Control again. A session opened only to be closed has no name, and starts none.
+    let remoteSaid: string | undefined
+    if (own.remoteMs !== undefined && name !== undefined) {
       onPrompt?.()
-      const isOn = await remoteControl(agent, input.name, own.remoteMs, signal, events)
-      said = `${said} ${isOn ? 'Remote Control started.' : 'Remote Control did not start.'}`
+      const isOn = await remoteControl(agent, name, own.remoteMs, signal, events)
+      remoteSaid = isOn ? 'Remote Control started.' : 'Remote Control did not start.'
+      said = `${said} ${remoteSaid}`
       signal.throwIfAborted()
     }
     if (own.turnOnRemote && input !== undefined) {
@@ -893,7 +896,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
     if (resume !== undefined) {
       isIdle = true
       events.state('idle')
-      return running
+      return { ...running, said: remoteSaid }
     }
     events.state('working')
     onPrompt?.()
@@ -1007,7 +1010,13 @@ async function remoteControl(agent: Agent, name: string, ms: number, signal: Abo
     if (isOn !== undefined) return isOn
     if (agent.capture === capture) agent.capture = undefined
     isOn = isAnswered && !capture.isOther && capture.text.startsWith(REMOTE_ON) && isRemoteAddress(capture.text)
-    if (!isOn) for (const apply of capture.held) apply()
+    // Its turn has ended, so what it held begins none: a resumed member is idle by then.
+    agent.isReplaying = true
+    try {
+      if (!isOn) for (const apply of capture.held) apply()
+    } finally {
+      agent.isReplaying = false
+    }
     events.remote(isOn)
     return isOn
   }
@@ -1117,6 +1126,8 @@ type Agent = {
   clearNow(): void
   /** Settles once everything the agent wrote has been read. */
   drained: Promise<unknown>
+  /** Set while updates held from a turn that has ended are told. */
+  isReplaying?: boolean
   /** While it is set, the session's own updates are held here, and not told. */
   capture?: Capture
 }
