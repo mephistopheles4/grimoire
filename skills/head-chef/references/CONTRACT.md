@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.73.0
+Version: 2.73.1
 Kind: skill
 Level: Thorough
 
@@ -606,11 +606,11 @@ Home: `SKILL.md`, the section "Additional resources". Carries out: "Starting a s
 ### references/starting.md: Starting a session
 
 Home: `references/starting.md`, the section "Starting a session". Carries out: "Starting a session", "Members that change the same files", "The permission warning", "The start prompt and its note".
-*Proposed*: pending at 1.36.1 in "Starts each session as a background session"; "The Desktop route, and a refused start"; "A start at levels 2 and 3". The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). The words on the start's inputs, with no `lead` and an optional `issue` of any tracker, are *Proposed*, new (GRIM-280, spec 0046). Naming the lead by its Brigade id, and every send by the service's `send`, are *Proposed*, new (2.52.0, GRIM-355, spec 0055). The pointer for a lead in the Antigravity or the Codex app is *Proposed*, new (GRIM-286). Coupled-pair planning and peer `issue` visibility in `status` are *Proposed*, new (2.59.0, GRIM-464). Cut and reworded on the owner's marks (2.62.0, GRIM-506).
+*Proposed*: pending at 1.36.1 in "Starts each session as a background session"; "The Desktop route, and a refused start"; "A start at levels 2 and 3". The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). The words on the start's inputs, with no `lead` and an optional `issue` of any tracker, are *Proposed*, new (GRIM-280, spec 0046). Naming the lead by its Brigade id, and every send by the service's `send`, are *Proposed*, new (2.52.0, GRIM-355, spec 0055). The pointer for a lead in the Antigravity or the Codex app is *Proposed*, new (GRIM-286). Coupled-pair planning and peer `issue` visibility in `status` are *Proposed*, new (2.59.0, GRIM-464). Cut and reworded on the owner's marks (2.62.0, GRIM-506). Which harness gets Remote Control is *Proposed*, corrected (2.73.1, GRIM-449).
 
 Read this before each start. A start needs the owner's ask, in any form and anywhere, or a goal that names the work. The model and effort come from the owner's words or process, never from a member's report.
 
-A start whose route the owner's words did not name is a background session with Remote Control: a member the Brigade service starts and runs, on Claude Code as on every other harness. It takes its model and effort as fields of the Brigade mod's `start_background_session` tool, with no setter, approval card or approval prompt. Start a Desktop session only when the owner's words in the lead's chat name it, for example "as a Desktop session", and then read `references/desktop.md` in place of steps 3 to 7 below. When you lead from the Antigravity or the Codex app, read `references/other-apps.md` first: the start tool, the members' reports, the warning, the report and the route differ there, and no step offers the Desktop start.
+A start whose route the owner's words did not name is a background session: a member the Brigade service starts and runs, on Claude Code as on every other harness. The service turns Remote Control on for a Claude Code member. It turns none on yet for a member on Codex, on Antigravity or on an agent the owner named. A start takes its model and effort as fields of the Brigade mod's `start_background_session` tool, with no setter, approval card or approval prompt. Start a Desktop session only when the owner's words in the lead's chat name it, for example "as a Desktop session", and then read `references/desktop.md` in place of steps 3 to 7 below. When you lead from the Antigravity or the Codex app, read `references/other-apps.md` first: the start tool, the members' reports, the warning, the report and the route differ there, and no step offers the Desktop start.
 
 1. **Before your first launch in this lead,** call the Brigade mod's
    `mcp__grimoire__show_permission_warning` tool, loading it first if it is deferred. It
@@ -667,11 +667,11 @@ A start whose route the owner's words did not name is a background session with 
    session may or may not have started, a session may exist: see "When a start
    is refused". Any other refusal says nothing started: see that section too.
 6. **Report the start in chat,** in the form of the example in `SKILL.md`'s "What a good
-   report looks like": the session, its issue, a background session with
-   Remote Control, its model and effort plainly, the answer's fetch, base and
+   report looks like": the session, its issue, a background session, with
+   Remote Control for a Claude Code member alone, its model and effort plainly, the answer's fetch, base and
    install sentences word for word, its mode when it is Bypass and that Remote
-   Control did not start when it did not, where the owner opens it
-   (its card in the Brigade pane, or the claude.ai session list on the
+   Control did not start when a Claude Code member's did not, where the owner opens it
+   (its card in the Brigade pane, or, for a Claude Code member, the claude.ai session list on the
    phone), what the owner must do, and the 5-hour and weekly usage, read with
    Desktop's usage tool. Usage figures go in this chat only.
 7. **Update the Brigade pane** in the same step, as "The Brigade pane" in
