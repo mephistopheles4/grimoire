@@ -137,6 +137,8 @@ jobs:
           rm -f "$RUNNER_TEMP/grimoire-lint/package.json" "$RUNNER_TEMP/grimoire-lint/package-lock.json"
           echo "GRIMOIRE_LINT_DIR=$RUNNER_TEMP/grimoire-lint" >> "$GITHUB_ENV"
       - run: node scripts/check.mjs
+      # The shipped lockfile, from the real registry (GRIM-263).
+      - run: node scripts/adapter-install.mjs
       # Fails on a missing or stale table of contents in a doc
       # scripts/toc.config.json covers.
       - run: node scripts/toc.mjs --check
@@ -410,6 +412,8 @@ jobs:
       - name: Set GRIMOIRE_DEPS_DIR
         run: echo "GRIMOIRE_DEPS_DIR=$RUNNER_TEMP/grimoire-deps" >> "$GITHUB_ENV"
 
+      # The shipped lockfile, from the real registry (GRIM-263).
+      - run: node scripts/adapter-install.mjs
       # The pipe is a socket file here, as on Linux.
       - name: The tests of the Brigade service and the voice server
         run: node --test brigade/service/service.test.mjs brigade/service/deps.test.mjs brigade/service/members.test.mjs brigade/service/burn-reader.test.mjs brigade/service/hook-burn.test.mjs brigade/service/acp.test.mjs brigade/service/worktree.test.mjs brigade/service/code.test.mjs brigade/service/code-change.test.mjs brigade/service/code-look.test.mjs brigade/service/code-scope.test.mjs brigade/service/code-typescript.test.mjs brigade/service/edits-check.test.mjs brigade/service/local-files.test.mjs brigade/service/codex.test.mjs brigade/service/leadership.test.mjs brigade/service/leads.test.mjs brigade/service/snapshot.test.mjs brigade/service/holds.test.mjs brigade/service/mic.test.mjs brigade/service/pulls.test.mjs brigade/service/panel.test.mjs brigade/service/web.test.mjs brigade/service/phone.test.mjs brigade/service/phone-place.test.mjs brigade/service/x509.test.mjs brigade/service/skill-pages.test.mjs brigade/voice/server.test.mjs brigade/voice/qr.test.mjs
@@ -600,6 +604,8 @@ jobs:
       - name: Set GRIMOIRE_DEPS_DIR
         run: echo "GRIMOIRE_DEPS_DIR=$RUNNER_TEMP/grimoire-deps" >> "$GITHUB_ENV"
 
+      # The shipped lockfile, from the real registry (GRIM-263).
+      - run: node scripts/adapter-install.mjs
       # The service answers on a named pipe here and on a socket file elsewhere.
       - name: The tests of the Brigade service and the voice server
         run: node --test brigade/service/service.test.mjs brigade/service/deps.test.mjs brigade/service/members.test.mjs brigade/service/burn-reader.test.mjs brigade/service/hook-burn.test.mjs brigade/service/acp.test.mjs brigade/service/worktree.test.mjs brigade/service/code.test.mjs brigade/service/code-change.test.mjs brigade/service/code-look.test.mjs brigade/service/code-scope.test.mjs brigade/service/code-typescript.test.mjs brigade/service/edits-check.test.mjs brigade/service/local-files.test.mjs brigade/service/codex.test.mjs brigade/service/leadership.test.mjs brigade/service/leads.test.mjs brigade/service/snapshot.test.mjs brigade/service/holds.test.mjs brigade/service/mic.test.mjs brigade/service/pulls.test.mjs brigade/service/panel.test.mjs brigade/service/web.test.mjs brigade/service/phone.test.mjs brigade/service/phone-place.test.mjs brigade/service/x509.test.mjs brigade/service/skill-pages.test.mjs brigade/voice/server.test.mjs brigade/voice/qr.test.mjs
