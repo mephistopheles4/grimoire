@@ -144,6 +144,13 @@ test('C6 step 1: Windows spelling', () => {
   }
 });
 
+test('GRIM-434: on Windows forward slashes are turned round before the check, and let in no other folder', () => {
+  const read = (folder, platform = 'win32') => S.folderSpelling(S.turnedSlashes(folder, platform), platform);
+  for (const given of ['C:/src/grimoire', 'C:\\src/grimoire', 'C:\\src\\grimoire']) assert.equal(ok(read(given)), 'C:\\src\\grimoire');
+  for (const bad of ['//host/share/r', '//?/C:/r', '//./C:/r', '/src/r', 'src/r', 'C:r', 'C:/src/', 'C:/src//r', 'C:/src/./r', 'C:/src/../r', 'C:/PROGRA~1/r', 'C:/src/a:b']) refused(read(bad));
+  assert.equal(S.turnedSlashes('/home/o/a\\b', 'posix'), '/home/o/a\\b');
+});
+
 test('C6 step 1: a network path is told apart', () => {
   for (const yes of ['\\\\host\\share', '//host/share']) assert.equal(S.isNetworkPath(yes), true);
   for (const no of ['C:\\x', '/x', '']) assert.equal(S.isNetworkPath(no), false);

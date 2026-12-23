@@ -318,6 +318,10 @@ const CONTROL = /[\u{0}-\u{1F}\u{7F}-\u{9F}\u{2028}\u{2029}]/u
 /** Whether a path begins as a network path does. No production code calls it since issue 579; spec S4.1 keeps it, with its test. */
 export const isNetworkPath = (folder: string): boolean => /^(?:\\\\|\/\/)/.test(folder)
 
+/** A start's folder as the checks read it: on Windows, where `/` parts a path as `\` does, each `/` is turned round first (GRIM-434).
+ *  It allows no other folder: every check after it reads what it gives. */
+export const turnedSlashes = (folder: string, platform: Platform): string => (platform === 'win32' ? folder.replaceAll('/', '\\') : folder)
+
 /** Step 1: the folder is spelled as a canonical absolute path, and nothing else. */
 export function folderSpelling(folder: string, platform: Platform): Checked<string> {
   const no = { why: NOT_SPELLED }
