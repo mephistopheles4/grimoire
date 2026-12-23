@@ -3109,6 +3109,70 @@ test("brigade-service C34: admit is the steering lead's, never the asker's, and 
   assert.match(await admit(next, late, 'refuse'), /^Refused the request/);
 });
 
+test("brigade-service C152: the owner's press admits where the lead may not, refuses the member's other requests, and keeps `by: owner`", async () => {
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
+  const signal = new AbortController().signal;
+  const call = (who, tool, args, by) => members.call(tool, who, args, signal, undefined, by);
+  const caller = () => members.caller({ folder: work });
+  const ask = async (who = caller()) => [who, REQUEST.exec((await call(who, 'rejoin', { member: 'worker' })).text)?.[1]];
+  const first = members.caller({ folder });
+  await call(first, 'start', request({ folder, name: 'worker' }));
+  await call(first, 'stop', { member: 'worker' });
+  // The lead that may allow is gone, and the next one took the member over after its end.
+  members.left(first);
+  const lead = caller();
+  assert.match((await call(lead, 'take_over', { member: 'worker' })).text, /^You are now the lead of worker/);
+  const [one, chosen] = await ask();
+  const [two, other] = await ask();
+  assert.equal((await call(lead, 'admit', { request: chosen, decision: 'allow' })).refused, REFUSALS.admitAllow);
+  assert.equal((await call(caller(), 'admit', { request: chosen, decision: 'allow' }, 'owner')).refused, REFUSALS.notYours, "another lead's page");
+  assert.match((await call(lead, 'admit', { request: chosen, decision: 'allow' }, 'owner')).text, /^Admitted the session that asked as worker/);
+  assert.match((await call(one, 'rejoin', { member: 'worker' })).text, /^admitted: /);
+  assert.match((await call(two, 'rejoin', { member: 'worker' })).text, /^refused: /);
+  await call(one, 'report', { text: 'back' });
+  assert.match((await call(lead, 'read', { member: 'worker' })).text, /^From the session admitted at \S+ by owner\./m);
+  assert.deepEqual(rejoinLines().filter(line => line.by).map(line => [line.request, line.outcome, line.by]), [[other, 'refused', 'owner'], [chosen, 'admitted', 'owner']]);
+  assert.equal((await call(lead, 'admit', { request: chosen, decision: 'allow' }, 'owner')).refused, REFUSALS.admitRequest, 'a press counts once');
+
+  await call(lead, 'stop', { member: 'worker' });
+  const [, third] = await ask();
+  assert.match((await call(lead, 'admit', { request: third, decision: 'refuse' }, 'owner')).text, /^Refused the request/);
+  assert.equal(rejoinLines().at(-1).by, 'owner');
+});
+
+test('brigade-service C153: the restart preview counts open requests and names tied members and those with unread report text, with no text or fact of an asker', async () => {
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
+  const call = (who, tool, args) => members.call(tool, who, args, new AbortController().signal);
+  const lead = members.caller({ folder });
+  for (const name of ['worker', 'other']) {
+    await call(lead, 'start', request({ folder, name }));
+    await call(lead, 'stop', { member: name });
+  }
+  const says = () => RESTART_SAYS.ends([], 0, 0, false, true, members.rejoining());
+  assert.doesNotMatch(says(), /rejoin/);
+  const ask = async member => {
+    const who = members.caller({ folder: work });
+    return [who, REQUEST.exec((await call(who, 'rejoin', { member })).text)[1]];
+  };
+  const [asker, id] = await ask('worker');
+  await ask('other');
+  await ask('other');
+  assert.match(says(), /3 requests to rejoin are open; each is lost, and its session has to ask again\./);
+  await call(lead, 'admit', { request: id, decision: 'allow' });
+  assert.match(says(), /2 requests to rejoin are open/);
+  assert.match(says(), /These have a rejoined session, whose tie ends: worker\./);
+  assert.doesNotMatch(says(), /reported/);
+  await call(asker, 'report', { text: SECRET });
+  assert.match(says(), /What a rejoined session reported that no lead has read is lost: worker\./);
+  assert.ok(!says().includes(SECRET));
+  // The text outlives its tie until the lead reads it.
+  await call(lead, 'stop', { member: 'worker' });
+  assert.doesNotMatch(says(), /tie ends/);
+  assert.match(says(), /is lost: worker\./);
+  await call(lead, 'read', { member: 'worker' });
+  assert.doesNotMatch(says(), /worker/);
+});
+
 test("an admitted session reports to its lead under the heading, apart from earlier text, and the lead's send waits on the switch", async () => {
   await serve();
   const lead = await asLead();

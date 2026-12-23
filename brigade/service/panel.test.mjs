@@ -37,7 +37,7 @@ const PAGE = 'ui://brigade/panel.html';
 const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } };
 const TODAY = ['start', 'send', 'interrupt', 'pause', 'read', 'wait', 'status', 'view', 'stop', 'answer', 'take_over', 'join_as_lead', 'rejoin', 'admit', 'report', 'resume', 'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server', 'restart'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
-const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_send_member', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_plan', 'panel_open_browser', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'];
+const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_send_member', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_plan', 'panel_open_browser', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'];
 const OF_SKILL_PAGE = ['skill_page_open', 'skill_page_read', 'skill_page_act', 'skill_page_wait', 'skill_page_close'];
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbu-')));
@@ -152,8 +152,8 @@ test('claim 2: the page is one document whose policy names its own script and st
   assert.deepEqual([...new Set(own.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https:', 'https://']);
   assert.doesNotMatch(own, /\{\{|\r|\ssrc=|@import|url\(/);
   assert.doesNotMatch(library, /\{\{\w+\}\}|\r/, 'no mark of the page stands in the build');
-  // 160 KiB since the panel moves what changes (GRIM-586); it had under 2 KiB left of its 144.
-  assert.ok(own.length < 160 * 1024, `the page's own part is ${own.length} characters`);
+  // 168 KiB since the panel shows requests to rejoin (GRIM-252); it had under 2 KiB left of its 160.
+  assert.ok(own.length < 168 * 1024, `the page's own part is ${own.length} characters`);
   // No translation service of the app reads the page or what the owner types in it (GRIM-540, DESIGN.md M5).
   assert.match(page.text, /<html[^>]*\btranslate="no"/);
   delete process.env.BRIGADE_PANEL_HTML;
@@ -263,8 +263,8 @@ test("claim 4: a tool of the panel is hidden from the model; the model's call is
   for (const tool of listed) assert.deepEqual(tool._meta, { ui: { visibility: ['app'] } }, tool.name);
   assert.deepEqual(listed.at(-1).inputSchema.properties.command.enum, ['mute', 'unmute', 'stop']);
 
-  const args = { panel_set_autonomy: { level: 3 }, panel_toggle_todo: { id: 't1' }, panel_wake_sent: { id: '1-abcd', how: 'taken' }, panel_mic_command: { command: 'mute' }, panel_answer_request: { request: 'r1', decision: 'allow' }, panel_answer_entry: { entry: 'e1', decision: 'leave' }, panel_send_member: { member: 'm1', text: 'hi' } };
-  const OWNERS = ['panel_set_autonomy', 'panel_answer_request', 'panel_answer_entry', 'panel_send_member'];
+  const args = { panel_set_autonomy: { level: 3 }, panel_toggle_todo: { id: 't1' }, panel_wake_sent: { id: '1-abcd', how: 'taken' }, panel_mic_command: { command: 'mute' }, panel_answer_request: { request: 'r1', decision: 'allow' }, panel_answer_entry: { entry: 'e1', decision: 'leave' }, panel_answer_rejoin: { request: 'j1', decision: 'refuse' }, panel_send_member: { member: 'm1', text: 'hi' } };
+  const OWNERS = ['panel_set_autonomy', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_send_member'];
   const REACH_OUT = ['panel_open_browser', 'panel_open_plan', 'panel_mic_command', 'panel_open_member', 'panel_next_wake'];
   for (const name of OF_PAGE) {
     for (const params of [ofModel(B, A), { _meta: { [ROOT]: A } }, { _meta: { [CONVERSATION]: A, [ROOT]: null } }]) isRefused(await lead.tool(name, args[name] ?? {}, params), OWNERS.includes(name) ? PANEL_REFUSALS.ownerOnly : REFUSALS.subagent);
@@ -710,6 +710,33 @@ test("the model's press in the panel is the lead's: its Deny is recorded as the 
   assert.equal((await byModel('panel_answer_request', { request: held.request, decision: 'deny' })).isError, undefined);
   assert.deepEqual(held.given, [false]);
   assert.deepEqual(recordOf('worker').answered.map(({ answer, who }) => [answer, who]), [['deny', 'lead']]);
+});
+
+test("brigade-panel C155: the owner's press admits or refuses a request to rejoin as the lead's own member, in the app and in a browser, and the model's press does neither", async t => {
+  const web = await serveWeb(t);
+  const [lead, other] = [await app(), await app()];
+  await run(lead, 'worker');
+  await lead.call('stop', { member: 'worker' }, ofModel(A));
+  const asks = async () => {
+    const asker = await connect(at, { folder });
+    return /request ([0-9a-f]{32})/.exec(await asker.call('rejoin', { member: 'worker' }))[1];
+  };
+  const [first, second] = [await asks(), await asks()];
+  const { rejoins } = await lead.snapshot();
+  assert.deepEqual(rejoins.map(({ openedAt, expiresAt, ...rest }) => [rest, expiresAt - openedAt]), [first, second].map(id => [{ id, member: recordOf('worker').id, name: 'worker', app: '', conversation: false, inWorktree: false }, 10 * 60 * 1000]));
+  await other.call('read_autonomy', {}, ofModel(B));
+  assert.deepEqual((await other.snapshot({}, B)).rejoins, []);
+  isRefused(await other.press('panel_answer_rejoin', { request: first, decision: 'allow' }, B), REFUSALS.admitRequest);
+  for (const decision of ['allow', 'refuse']) isRefused(await lead.tool('panel_answer_rejoin', { request: first, decision }, ofModel(A)), PANEL_REFUSALS.ownerOnly);
+  // The lead's own tool may not choose between two.
+  assert.match(await lead.call('admit', { request: first, decision: 'allow' }, ofModel(A)), /^Refused: only the lead that steered/);
+  assert.match((await lead.press('panel_answer_rejoin', { request: first, decision: 'allow' })).structuredContent.said, /^Admitted the session/);
+  assert.deepEqual((await lead.snapshot()).rejoins, []);
+
+  await lead.call('stop', { member: 'worker' }, ofModel(A));
+  const third = await asks();
+  const page = await inBrowser(web, lead);
+  assert.match((await page.call('panel_answer_rejoin', { lead: A, request: third, decision: 'refuse' })).data.said, /^Refused the request/);
 });
 
 test('claim 7: the owner sets the level with a goal, and is told the one before', async () => {
@@ -1290,14 +1317,14 @@ test('claim 8: a page in a browser lists the live leads, and a call for any othe
   assert.equal((await page.snapshot({ lead: B })).activeLead, B);
 });
 
-test('claim 8: a page in a browser has the thirteen tools, with their inputs checked, and no other', async t => {
+test('claim 8: a page in a browser has the fourteen tools, with their inputs checked, and no other', async t => {
   const web = await serveWeb(t);
   const lead = await app();
   await run(lead, 'worker');
   const page = await inBrowser(web, lead);
   const allowed = OF_PAGE.filter(name => !['panel_open_browser', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'].includes(name));
   for (const name of [...TODAY, ...OF_LEAD, ...OF_PAGE, 'toString', undefined].filter(one => !allowed.includes(one))) says(await page.call(name, { lead: A }), PANEL_REFUSALS.notInBrowser);
-  assert.equal(allowed.length, 13);
+  assert.equal(allowed.length, 14);
   for (const name of allowed) says(await page.call(name, { lead: A, more: 1 }), PANEL_REFUSALS.input);
   assert.equal(web.links.length, 1);
 });

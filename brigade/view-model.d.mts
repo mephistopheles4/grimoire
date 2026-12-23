@@ -26,3 +26,4 @@ export type SessionsGroup<T> = { key: string; title: string; count: number; hint
 export const SESSION_HINTS: Readonly<Record<'pane' | 'panel', Readonly<Record<string, string>>>>
 export function sessionsView<T>(input: { surface: Surface; rows: SessionRow<T>[]; todos?: { done?: boolean; ticked?: boolean }[]; requests?: number; hidden?: number }): { groups: SessionsGroup<T>[]; hidden: number }
 export function resetsIn(at: number | undefined, now: number, form?: { short?: boolean }): string | undefined
+export function rejoinSays(asked: { name: string; app: string; conversation: boolean; inWorktree: boolean }, others: number): { title: string; facts: string; warning: string; more: string | undefined; effect: string }

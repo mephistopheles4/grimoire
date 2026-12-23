@@ -239,8 +239,10 @@ nothing more, and what it could do before does not change.
 - **When no lead can allow.** Only the lead that steered the member when it ended
   may allow, and only with one request open, from another connection than the
   lead's own. So a lead that took the member over later, any lead after a restart
-  of the service, and a lead that faces two requests can only refuse. A press of
-  the owner's for these cases is planned and not built (GRIM-252).
+  of the service, and a lead that faces two requests can only refuse. The owner's
+  own press, under Waiting on you in the pane or the panel, admits or refuses in
+  each of these cases, and refuses the other requests as it admits one. Nothing
+  admits by itself.
 
 ## A lead's inbox is a queue into its chat
 

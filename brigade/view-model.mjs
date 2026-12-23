@@ -247,3 +247,17 @@ export function resetsIn(at, now, form = {}) {
   const m = mins % 60
   return `Resets in ${d > 0 ? `${d} d ${h} hr` : h > 0 ? `${h} hr ${m} min` : `${m} min`}`
 }
+
+/** What the owner reads before admitting or refusing a session that asks to rejoin as a member that ended (brigade-service C152).
+ *  `others` is how many more ask under the same name.
+ *  @param {{ name: string, app: string, conversation: boolean, inWorktree: boolean }} asked
+ *  @param {number} others */
+export function rejoinSays({ name, app, conversation, inWorktree }, others) {
+  return {
+    title: `A session asks to rejoin as ${name}`,
+    facts: `App: ${app === '' ? 'not named' : app} · ${conversation ? 'names a conversation' : 'names no conversation'} · ${inWorktree ? "in the member's worktree" : "not in the member's worktree"}`,
+    warning: 'Unverified: any program on this computer can ask under this name, and these facts are its own word.',
+    more: others > 0 ? `${others === 1 ? 'One other session asks' : `${others} other sessions ask`} under this name. Admitting this one refuses ${others === 1 ? 'it' : 'them'}.` : undefined,
+    effect: `Once admitted, its reports reach the lead under ${name}. The request waits 10 minutes at most.`,
+  }
+}

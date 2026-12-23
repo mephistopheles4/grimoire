@@ -12,7 +12,7 @@
   const UNDO_FOR = 30_000; // how long a ticked to-do stays
   const MAX_KEPT = 100_000; // the most characters of a request the service keeps
   // The view rules the pane draws by too (view-model.mjs; brigade-panel C40).
-  const { LEVEL_NAMES, LEVEL_LINES, ageText, canDismiss, elapsedText, isBack, resetsIn, sessionsView } = viewModel;
+  const { LEVEL_NAMES, LEVEL_LINES, ageText, canDismiss, elapsedText, isBack, rejoinSays, resetsIn, sessionsView } = viewModel;
   // The snapshot's shape, and the line for one this page cannot read (view-shape.mjs; docs/adr/0077).
   const { checkView, OTHER_VERSION } = viewShape;
   const NO_ANSWER = 'No answer came. It may have worked, so look before you press again.';
@@ -299,12 +299,13 @@
       if (was && isBack(was, { word: card.look.word, since: card.since })) ui.dismissed.delete(card.uid);
     }
     const waits = [...snap.requests, ...entries().filter(({ isKept }) => isKept !== false)];
-    const ids = new Set(waits.map(({ id }) => id));
+    const ids = new Set([...waits, ...rejoins()].map(({ id }) => id));
     for (const kept of [ui.loaded, texts]) for (const id of kept.keys()) if (!ids.has(id)) kept.delete(id);
     // An input that this page had whole stays, also once the view is over its size and brings less of it.
     const had = new Map([...(before?.requests ?? []), ...(before?.ownerList ?? [])].map(({ id, input, fullLength }) => [id, input?.length >= fullLength ? input : undefined]));
     for (const { id, input } of waits) if (!ui.loaded.has(id) && had.get(id)?.length > input.length) ui.loaded.set(id, had.get(id));
     if (before) for (const { id, name } of snap.requests) if (!before.requests.some(one => one.id === id)) speak(`${name} asks for permission`);
+    if (before) for (const { id, name } of rejoins()) if (!(before.rejoins ?? []).some(one => one.id === id)) speak(`A session asks to rejoin as ${name}`);
 
     const head = snap.decisions?.toReview?.entry;
     if (ui.skipped.includes(head?.key)) ui.skipped = []; // All were skipped, so the service began again (D7).
@@ -992,6 +993,32 @@
       noteAt(place));
   }
 
+  /** A session that asks to rejoin as a member that ended (brigade-service C152). Its facts are its own word. */
+  function rejoinRow(one, index) {
+    const { id, name, member } = one;
+    const place = `rejoin ${id}`;
+    const says = rejoinSays(one, rejoins().filter(other => other.member === member && other.id !== id).length);
+    const shown = plainly(id, 'facts', says.facts);
+    const isSet = isStill(id);
+    const doing = ui.busy.get(place)?.word;
+    const answer = (decision, word) => () => {
+      if (standing().get(id)?.page !== still.get(id)?.page) return render(); // They moved after the last drawing.
+      press(place, word, 'panel_answer_rejoin', { request: id, decision }, () => {
+        if (decision === 'refuse') leaves('requests', id, index, `Refused the session that asked to rejoin as ${name}.`);
+        else speak(`Admitted the session that asked to rejoin as ${name}.`);
+      });
+    };
+    const choice = (decision, word, doingWord, look) => button(doing === doingWord ? doing : word, answer(decision, doingWord), { key: decision, off: !isSet || isWaiting(place), firm: true, ...(look ? { look } : {}), 'aria-describedby': `who-${id}` });
+    return h('li', { key: id, id: `request-${id}`, class: 'request', tabindex: '-1' },
+      h('h4', { id: `who-${id}`, class: 'any' }, says.title),
+      h('p', { class: 'small any' }, shown.node),
+      h('p', { class: 'small warn' }, says.warning),
+      says.more && h('p', { key: 'more', class: 'small warn' }, says.more),
+      h('p', { class: 'small soft' }, says.effect),
+      h('div', { key: 'buttons', class: 'row', 'data-request': id }, choice('allow', 'Admit', 'Admitting', 'button main'), choice('refuse', 'Refuse', 'Refusing')),
+      noteAt(place));
+  }
+
   // --- Sessions (C1 to C12) ---
 
   function todo({ id, text, session, label, url, tickedAt }) {
@@ -1475,7 +1502,9 @@
 
   const todoMarks = () => snap.todos.map(({ isDone, tickedAt }) => ({ done: isDone, ticked: tickedAt !== undefined }));
   const entries = () => snap.ownerList ?? []; // an older service sends none
-  const waitingOnYou = () => sessionsView({ surface: 'panel', rows: [], todos: todoMarks(), requests: snap.requests.length + entries().length }).groups[0].count;
+  const rejoins = () => snap.rejoins ?? []; // so does one from before the requests to rejoin
+  const askedCount = () => snap.requests.length + entries().length + rejoins().length;
+  const waitingOnYou = () => sessionsView({ surface: 'panel', rows: [], todos: todoMarks(), requests: askedCount() }).groups[0].count;
 
   const openBrowser = () => press('browser', undefined, 'panel_open_browser', {}, ({ isOpen, said: text }) => note('browser', text, isOpen ? {} : { stays: true, tone: 'warn' })); // B1
 
@@ -1484,7 +1513,7 @@
     const someLeft = omitted.find(({ at }) => at === 'leftovers');
     const isDamaged = errors.sessions !== undefined && errors.pullRequests !== undefined;
     // A section of another form, whether the page's own check found it or the service's, whose words begin with the field.
-    const isUnread = [...snap.failed, errors.sessions ?? ''].some(field => /^(cards|todos|requests|ownerList|leftovers)\b/.test(field));
+    const isUnread = [...snap.failed, errors.sessions ?? ''].some(field => /^(cards|todos|requests|ownerList|leftovers|rejoins)\b/.test(field));
     const todos = snap.todos.filter(({ isDone }) => !isDone);
     const cards = snap.cards.filter(({ uid }) => !ui.dismissed.has(uid));
     // The groups, their counts and hints, decided as the pane decides them (brigade-panel C41).
@@ -1492,7 +1521,7 @@
       surface: 'panel',
       rows: cards.map(card => ({ item: card, word: card.look.word, group: card.look.group })),
       todos: todoMarks(),
-      requests: requests.length + entries().length,
+      requests: askedCount(),
       hidden: snap.cards.length - cards.length,
     });
     const [, working, finished] = view.groups.map(({ rows }) => rows.map(({ item }) => item));
@@ -1508,7 +1537,7 @@
       dismiss(chosen, 'working', working.findIndex(({ uid }) => chosen.includes(uid)));
       close();
     }, { label: `Choose the failed (${failed.length})`, rows: uidsOf(failed) });
-    const asked = listed('requests', [...requests.map((one, index) => request(one, index)), ...entries().map((one, index) => request(one, requests.length + index, true))], [...requests, ...entries()].map(({ id }) => id));
+    const asked = listed('requests', [...requests.map((one, index) => request(one, index)), ...entries().map((one, index) => request(one, requests.length + index, true)), ...rejoins().map((one, index) => rejoinRow(one, requests.length + entries().length + index))], [...requests, ...entries(), ...rejoins()].map(({ id }) => id));
     const workingRows = working.map((one, index) => card(one, index, pickingWorking.box));
     const undo = undoLine('working', 'li');
     if (undo) workingRows.splice(ui.undo.index, 0, undo);

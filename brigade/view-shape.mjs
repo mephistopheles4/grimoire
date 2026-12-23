@@ -22,7 +22,7 @@ export const VIEW_CAPS = { page: 256 * 1024, lead: 24 * 1024 }
 export const OTHER_VERSION = 'The Brigade service is another version, so its view is not shown here. It restarts when no member is live: open this view again after that.'
 
 /** Which tab tells of a section that cannot be shown. */
-export const SECTION_TABS = { cards: 'sessions', todos: 'sessions', requests: 'sessions', ownerList: 'sessions', pullRequests: 'pullRequests', decisions: 'decisions', usage: 'usage', leftovers: 'sessions' }
+export const SECTION_TABS = { cards: 'sessions', todos: 'sessions', requests: 'sessions', ownerList: 'sessions', pullRequests: 'pullRequests', decisions: 'decisions', usage: 'usage', leftovers: 'sessions', rejoins: 'sessions' }
 
 /** A section with nothing in it, as it stands in for one that cannot be shown.
  *  @param {string} section */
@@ -100,6 +100,8 @@ const ENTRY = {
 }
 /** A worktree that a member of this lead left when it ended. `branch` is the one its start made. */
 const LEFTOVER = { member: TEXT, name: TEXT, repository: TEXT, branch: TEXT, state: TEXT, endedAt: NUMBER }
+/** An open request to rejoin as a member that ended (brigade-service C33). `app`, `conversation` and `inWorktree` are the asker's own word. */
+const REJOIN = { id: TEXT, member: TEXT, name: TEXT, openedAt: NUMBER, expiresAt: NUMBER, app: TEXT, conversation: FLAG, inWorktree: FLAG }
 const LIMIT = { percent: NUMBER, resetsAt: maybe(NUMBER) }
 
 const SECTIONS = {
@@ -117,6 +119,8 @@ const SECTIONS = {
   usage: list(shape({ key: maybe(TEXT), harness: TEXT, name: TEXT, isOpen: FLAG, readAt: NUMBER, hours: maybe(shape(LIMIT)), week: maybe(shape(LIMIT)) })),
   // Added within the major, so a snapshot may have none (GRIM-441).
   leftovers: maybe(list(shape(LEFTOVER))),
+  // Added within the major too (GRIM-252).
+  rejoins: maybe(list(shape(REJOIN))),
 }
 
 /** What every snapshot has and no reader can do without. */

@@ -14885,6 +14885,29 @@ test('GRIM-224: an entry the lead passed reads as passed to you, with its title'
   expect(await textOf(mounted)).toContain('Passed to you: worker · Run the build')
 })
 
+// brigade-service C152: the service's own input for a request to rejoin is its facts, which the press signs.
+const REJOIN = { is: 'rejoin', kind: '', title: '', lines: 0, app: 'Co\u202Edex', conversation: false, inWorktree: true }
+for (const [act, button] of [['allow', 'Admit'], ['refuse', 'Refuse']] as const) {
+  test(`brigade-service C152: a request to rejoin shows its unverified facts, and ${button} signs one press with no Show input first`, async ($, on) => {
+    const { w, s } = await waitPane(on, $, 'desktop', { item: REJOIN })
+    const text = await textOf(mounted)
+    expect(text).toContain('A session asks to rejoin as worker')
+    expect(text).toContain("App: Co\\u{202E}dex · names no conversation · in the member's worktree")
+    expect(text).toContain('Unverified: any program on this computer can ask under this name')
+    expect(text).toContain(button)
+    expect(await mounted.find({ key: `wait-show-${WAIT_ID}` })).toBeUndefined()
+    await press($, `wait-${act}-${WAIT_ID}`)
+    await w.clock.settle()
+    expect(s.presses).toEqual([{ id: WAIT_ID, decision: act, nonce: s.nonces[0], mac: hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, `${s.nonces[0]}\n${sha256Hex(WAIT_INPUT)}\n${act}`) }])
+  })
+}
+
+test('brigade-service C152: a pane with no key offers neither Admit nor Refuse, and says why', async ($, on) => {
+  await waitPane(on, $, 'desktop', { keyAsks: 1, item: REJOIN })
+  expect(await textOf(mounted)).toContain('Admit and Refuse are off in this pane: the Brigade service gives one key per session')
+  for (const act of ['allow', 'refuse']) expect(await mounted.find({ key: `wait-${act}-${WAIT_ID}` })).toBeUndefined()
+})
+
 test('once the service started again and holds no key for the pane, Allow and Show input go, and say why', async ($, on) => {
   const { w, s } = await waitPane(on, $, 'desktop')
   await press($, `wait-show-${WAIT_ID}`)

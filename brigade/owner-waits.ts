@@ -1,5 +1,6 @@
 // "Waiting on you" in the Brigade pane (brigade-service C29): the
-// held requests and owner's-list entries of this lead's members, as the service lists them for
+// held requests and owner's-list entries of this lead's members, and the requests to rejoin as
+// one of them (C152), as the service lists them for
 // the pane's key (./service/pane-keys.ts). Plain TypeScript with no engine import, so the view
 // tests read what the pane would draw. register.tsx asks the service and draws.
 //
@@ -10,16 +11,17 @@
 
 // @ts-ignore TS5097: Node needs the extension.
 import { hmacSha256Hex, inputDigest, keyOf, lookMessage, openMessage, pressMessage, renewMessage, reportMessage, sendMessage, viewMessage } from './pane-key.ts'
+import { rejoinSays } from './view-model.mjs'
 import { checkView } from './view-shape.mjs'
 import type { View } from './view-shape.mjs'
 
 /** An entry the member's agent cancelled: answered on another device, or its turn was cancelled (brigade-service C27). The service's own words, as ./service/owner-list.ts has them. */
 const ELSEWHERE = 'answered elsewhere or cancelled'
 
-/** One request or entry as the service lists it, with no input. */
+/** One request, entry or request to rejoin as the service lists it, with no input. */
 export type Waiting = {
   id: string
-  is: 'request' | 'entry'
+  is: 'request' | 'entry' | 'rejoin'
   member: string
   name: string
   kind: string
@@ -30,6 +32,10 @@ export type Waiting = {
   isKept: boolean
   note?: string
   why?: 'passed' | 'timed out' | typeof ELSEWHERE
+  /** The facts of a request to rejoin, each its asker's own word. */
+  app?: string
+  conversation?: boolean
+  inWorktree?: boolean
   /** The nonce the next Show input signs, given only to a connection with the key. */
   view?: string
 }
@@ -54,7 +60,7 @@ export function waitsOf(answer: string): { hasKey: boolean; items: Waiting[]; ow
     if (typeof hasKey !== 'boolean' || !Array.isArray(items)) return undefined
     const kept = items.filter(
       (one: Waiting) =>
-        typeof one === 'object' && one !== null && text(one.id) && ID.test(one.id) && (one.is === 'request' || one.is === 'entry') &&
+        typeof one === 'object' && one !== null && text(one.id) && ID.test(one.id) && (one.is === 'request' || one.is === 'entry' || (one.is === 'rejoin' && text(one.app, 200) && typeof one.conversation === 'boolean' && typeof one.inWorktree === 'boolean')) &&
         text(one.member, 64) && text(one.name, 200) && text(one.kind, 200) && text(one.title) && count(one.lines) && count(one.length) &&
         typeof one.isCut === 'boolean' && typeof one.isKept === 'boolean' && (one.note === undefined || text(one.note, 1000)) &&
         (one.why === undefined || one.why === 'passed' || one.why === 'timed out' || one.why === ELSEWHERE) && (one.view === undefined || (text(one.view, 64) && ID.test(one.view))),
@@ -71,7 +77,7 @@ export function waitsOf(answer: string): { hasKey: boolean; items: Waiting[]; ow
     const tag = typeof keyTag === 'string' && /^[0-9a-f]{16}$/.test(keyTag) ? { keyTag } : {}
     // Which report of the lead's state the service holds (GRIM-439), by its SHA-256.
     const held = typeof reported === 'string' && /^[0-9a-f]{64}$/.test(reported) ? { reported } : {}
-    return { ...ids, ...renew, ...send, ...phone, ...tag, ...held, hasKey, items: kept.map(({ id, is, member, name, kind, title, lines, length, isCut, isKept, note, why, view }: Waiting) => ({ id, is, member, name, kind, title, lines, length, isCut, isKept, ...(note === undefined ? {} : { note }), ...(why === undefined ? {} : { why }), ...(view === undefined ? {} : { view }) })) }
+    return { ...ids, ...renew, ...send, ...phone, ...tag, ...held, hasKey, items: kept.map(({ id, is, member, name, kind, title, lines, length, isCut, isKept, note, why, view, app, conversation, inWorktree }: Waiting) => ({ id, is, member, name, kind, title, lines, length, isCut, isKept, ...(note === undefined ? {} : { note }), ...(why === undefined ? {} : { why }), ...(view === undefined ? {} : { view }), ...(is === 'rejoin' ? { app, conversation, inWorktree } : {}) })) }
   } catch {
     return undefined
   }
@@ -106,6 +112,8 @@ export function lookOf(answer: string): View | 'unchanged' | 'other version' | u
 /** Whether Allow is drawn for one item, and if not, the words in its place. `isCopyOff`: the service said this chat's copy is
  *  not its own (keyStepSays). */
 export function allowOf(item: Waiting, shown: Shown | undefined, lack: KeyLack | undefined, isCopyOff = false): { canAllow: true } | { canAllow: false; why: string } {
+  // Its facts are drawn at once, so there is no input to show first.
+  if (item.is === 'rejoin') return lack === undefined ? { canAllow: true } : { canAllow: false, why: lackSays(lack, isCopyOff).replace(/^Allow( and Show input are| is) off/, 'Admit and Refuse are off') }
   if (item.isCut || shown?.isCut === true) return { canAllow: false, why: 'Too long to show whole: it was cut when held, so it cannot be allowed. Deny or leave it.' }
   if (!item.isKept || shown?.isKept === false) return { canAllow: false, why: 'Its input was not kept when the Brigade service started again, so nobody can be shown it. Leave it.' }
   if (lack !== undefined) return { canAllow: false, why: lackSays(lack, isCopyOff) }
@@ -138,12 +146,12 @@ function lackSays(lack: KeyLack, isCopyOff: boolean): string {
 export const noViewSays = (lack: KeyLack | undefined, isCopyOff = false): string => (lack === undefined ? 'The Brigade service gave no nonce for this one yet. Show input again.' : lackSays(lack, isCopyOff).replace(/^Allow is off/, 'Allow and Show input are off'))
 
 /** What the press of an item's button is, read from its key whole. */
-export type WaitPress = { act: 'show' | 'hide' | 'allow' | 'deny' | 'leave'; id: string }
+export type WaitPress = { act: 'show' | 'hide' | 'allow' | 'deny' | 'leave' | 'refuse'; id: string }
 
 export const waitKey = (act: WaitPress['act'], id: string): string => `wait-${act}-${id}`
 
 export function parseWaitKey(key: string): WaitPress | undefined {
-  const found = /^wait-(show|hide|allow|deny|leave)-([0-9a-f]{1,64})$/.exec(key)
+  const found = /^wait-(show|hide|allow|deny|leave|refuse)-([0-9a-f]{1,64})$/.exec(key)
   return found ? { act: found[1] as WaitPress['act'], id: found[2] as string } : undefined
 }
 
@@ -171,9 +179,16 @@ export const signRenew = (secret: string, nonce: string): string => hmacSha256He
 /** What an entry from before the service's restart says in place of its title. */
 export const UNTITLED = 'its title was not kept when the Brigade service started again'
 
+/** What the owner reads of a request to rejoin, in the words the panel has too. `others` is how many more ask under its name. */
+export const rejoinOf = ({ name, app = '', conversation = false, inWorktree = false }: Waiting, others: number) => rejoinSays({ name, app, conversation, inWorktree }, others)
+
+/** The button that says no to each kind of item. */
+export const noOf = { request: 'deny', entry: 'leave', rejoin: 'refuse' } as const
+
 /** An item's first line: its member and title, led for an entry by what became of it (Timed out or Passed to you), so it
  *  never reads as a prompt still open. The service keeps no title on disk, so an entry from before its restart has none, and says so. */
 export function headOf(item: Waiting): string {
+  if (item.is === 'rejoin') return rejoinOf(item, 0).title
   if (item.is === 'request') return `${item.name} · ${item.title}`
   const title = !item.isKept ? UNTITLED : item.title === '' ? 'no title given' : item.title
   return `${item.why === 'passed' ? 'Passed to you' : item.why === ELSEWHERE ? 'Answered elsewhere or cancelled' : 'Timed out'}: ${item.name} · ${title}`
@@ -181,6 +196,7 @@ export function headOf(item: Waiting): string {
 
 /** The words under an item's title: its member, kind and line count, and for an entry why it is there. */
 export function factsOf(item: Waiting): string {
+  if (item.is === 'rejoin') return rejoinOf(item, 0).facts
   const lines = `${item.lines} ${item.lines === 1 ? 'line' : 'lines'}`
   const why = item.why === 'passed' ? 'the lead passed it to you, denied' : item.why === 'timed out' ? 'nobody answered in time, denied' : item.why === ELSEWHERE ? ELSEWHERE : 'waiting'
   return `${item.kind} · ${lines} · ${why}`

@@ -277,7 +277,7 @@ When `open_brigade` is among your tools, read `references/other-apps.md` first.
 - `references/other-apps.md`: leading from the Antigravity or the Codex app.
   Read first when `open_brigade` is among your tools.
 - `references/rejoin.md`: a session that asks to rejoin as a member. Read when
-  `status` shows a `rejoin` request.
+  `status` shows a `rejoin` request, or `view` one under `rejoins`.
 - `references/roster.md`: the shape of a `set_roster` call, its caps, and
   what each refusal means. Read before your first `set_roster` call in a
   session.
