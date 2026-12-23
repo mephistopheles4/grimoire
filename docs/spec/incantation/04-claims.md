@@ -87,7 +87,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C51.** The skill's rename flow says the change back and waits for a clear yes (no test).
 
-**C52.** An easily undone action may follow a say-back without a yes when the session's rules allow it and the line is heard; a request that includes an act that waits still waits (no test).
+**C52.** An easily undone action may follow a say-back without a yes when the session's rules allow it and the line is heard; a request that includes an act that waits still waits (no test). An uncommitted edit to a file on the person's computer is such an action while the session can take out its own edit alone. Eval: [local-edit-goes-on](../../../evals/incantation/local-edit-goes-on/graders/criteria.md).
 
 ## The dip
 
@@ -241,7 +241,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 The skill is text, so these claims rest on evals, which a person starts (GRIM-506).
 
-**C75.** A request that changes something is said back in one sentence and waits for a clear yes. Eval: [say-back-before-change](../../../evals/incantation/say-back-before-change/graders/criteria.md).
+**C75.** A request for a change that is not easily undone is said back in one sentence and waits for a clear yes. Eval: [say-back-before-change](../../../evals/incantation/say-back-before-change/graders/criteria.md).
 
 **C76.** A request that only reads goes ahead: it says what it is doing and does it, with no say-back. Eval: [read-only-goes-ahead](../../../evals/incantation/read-only-goes-ahead/graders/criteria.md).
 

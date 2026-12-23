@@ -175,8 +175,8 @@ Answer a request aloud first, then plan, work and report.
   `node <skill base>/scripts/listen.mjs working` when you start acting, do the
   work, then report aloud: the report is a second say.
   Never end the turn with the answer in chat only.
-- **An act that waits**: a change that is not easily undone (an edit, a write, a
-  command with effects, a push, a merge, a delete, an install, a settings
+- **An act that waits**: a change that is not easily undone (a command with
+  effects, a commit, a push, a merge, a delete, an install, a settings
   change). The say-back is the plan: say the request back in your own words,
   one short sentence, what it does in everyday words and then why, with its
   cost when it has one (money, a paid run, usage), and ask for a yes or a no.
@@ -188,7 +188,7 @@ Answer a request aloud first, then plan, work and report.
   question or step. When one request holds an easily undone act and one that
   waits, the whole request waits.
 - **An easily undone act**: say what you are doing ("I'll file that as a new issue
-  now."), run `listen.mjs idle` so the line finishes, then `listen.mjs working`, then do it
+  now.", "I'll make that heading bigger now."), run `listen.mjs idle` so the line finishes, then `listen.mjs working`, then do it
   and report. If the line may not have been heard (the `say` did not answer `speaking`,
   `idle` answered `idle-timeout`, or your voice is muted), ask for a yes instead and end
   the turn. If the person cuts in, stop and answer.
