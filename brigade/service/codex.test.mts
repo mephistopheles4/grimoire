@@ -587,9 +587,11 @@ test('a turn of the voice room reaches a Codex chat whole, behind the tag with t
   assert.equal((await comes(next, 'the page has it')).structuredContent.wake.text, `${tag} ${deliveryText(turn, 'Chef', true)}`);
 });
 
-test("GRIM-655 C4: the code of a skill page is not the panel's, so vouching for one vouches for no other", async () => {
+test("GRIM-655 C4: the code of a skill page is not the panel's, so vouching for one vouches for no other", async t => {
   // Its opener starts no browser here.
-  await serve({ skillPages: { opener: () => true } });
+  const service = await serve({ skillPages: { opener: () => true } });
+  // It holds a port, and web.test.mts counts those of the process they share in the check.
+  t.after(() => service.close());
   const lead = await app();
   const page = join(work, 'page.html');
   writeFileSync(page, '<!doctype html><title>Page</title>');
