@@ -173,7 +173,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
   let turns = 0
   /** How many deliveries came from the listener, which each `say` tells it (GRIM-515). */
   let taken = 0
-  /** A say-back waits for a yes from a turn after this one. */
+  /** A say-back waits for a yes from a turn after this one; one that has not played waits for no turn, since nobody heard it. */
   let asked: number | undefined
   let isWorking = false
   let step: string | undefined
@@ -437,7 +437,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     const idle = await listener.ask('idle', {}, IDLE_MS)
     const meanwhile = stops()
     if (meanwhile) return meanwhile
-    if (ask) asked = turns
+    if (ask) asked = Infinity
     if (idle !== 'idle') return 'not heard'
 
     // The lines of this server that played before this one don't count as the model's.
