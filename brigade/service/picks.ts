@@ -1,6 +1,7 @@
 // A model or an effort that the owner picked in a member's terminal (docs/adr/0094; GRIM-628). The window opens on what
-// the member runs on, so an answer in it on anything else is the owner's pick. Of a session file, only the time, the model
-// and the effort of each answer are looked at, and only the last pair is kept, in memory. A file that cannot be read has no pick.
+// the member runs on, so an answer in it on anything else is the owner's pick. Of a session file, only each line's
+// kind and time are looked at, an answer's model and effort, and the marks of a turn that a skill or a keyword put on another. Only
+// the last pair is kept, in memory. A file that cannot be read has no pick.
 
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -16,20 +17,23 @@ export type LeftWindow = { openedAt: number; transcripts: readonly string[] }
 export type LastTurn = Choices
 
 type Row = Record<string, unknown>
-type Kept = { last?: LastTurn }
+/** `prompt` is the id of the prompt being answered, and `raised` that of the last one whose keyword raised its own effort. */
+type Kept = { last?: LastTurn; prompt?: unknown; raised?: unknown }
+/** What one line does to what is kept. An answer whose model cannot be named leaves none, so that no older answer stands for it. */
+type Look = (row: Row, kept: Kept) => void
 
 /** The most of a session file's end that is read. An answer further back is not found. */
 const MAX_TAIL = 32 * 1024 * 1024
 
 /** The last answer that `turnOf` finds in the file since the window opened. */
-async function lastIn(path: string, openedAt: number, time: string, turnOf: (row: Row) => LastTurn | undefined): Promise<LastTurn | undefined> {
+async function lastIn(path: string, openedAt: number, time: string, turnOf: Look): Promise<LastTurn | undefined> {
   const size = (await stat(path).catch(() => undefined))?.size ?? 0
   const state: Kept = {}
   const look = (row: Row, kept: Kept) => {
     const at = typeof row[time] === 'string' ? isoTime(row[time]) : undefined
     // Antigravity gives whole seconds.
     if (at === undefined || !(at >= Math.floor(openedAt / 1000) * 1000)) return undefined
-    kept.last = turnOf(row) ?? kept.last
+    turnOf(row, kept)
     return undefined
   }
   // A line that the start cuts in two does not parse, and is passed over.
@@ -39,10 +43,18 @@ async function lastIn(path: string, openedAt: number, time: string, turnOf: (row
 
 const effortIn = (value: unknown): { effort?: string } => (EFFORTS.includes(value as string) ? { effort: value as string } : {})
 
-/** Claude Code's: `requestedModel` is what was asked for, also where another model stood in for it. */
-function claudeTurn({ type, isSidechain, requestedModel, effort }: Row): LastTurn | undefined {
-  if (type !== 'assistant' || isSidechain === true || typeof requestedModel !== 'string' || !MODEL.test(requestedModel)) return undefined
-  return { model: requestedModel, ...effortIn(effort) }
+/**
+ * Claude Code's. A skill can set a model and an effort for its own turn, and the word `ultrathink` an effort for its own: the
+ * session goes back after it, so neither is a pick. `inPlaceOfModel` is then the session's own model, and the effort stays the one before.
+ */
+function claudeTurn({ type, isSidechain, promptId, attachment, requestedModel, inPlaceOfModel, attributionSkill, effort }: Row, kept: Kept): void {
+  if (isSidechain === true) return
+  if (type === 'user') kept.prompt = promptId
+  if (type === 'attachment' && (attachment as Row | undefined)?.type === 'ultrathink_effort') kept.raised = kept.prompt
+  if (type !== 'assistant') return
+  const model = inPlaceOfModel ?? requestedModel
+  const isOneTurn = attributionSkill !== undefined || (kept.raised !== undefined && kept.raised === kept.prompt)
+  kept.last = typeof model === 'string' && MODEL.test(model) ? { model, ...(isOneTurn ? effortIn(kept.last?.effort) : effortIn(effort)) } : undefined
 }
 
 /** The session's file is in the folder of whichever project it began in. `config` is Claude Code's own folder. */
@@ -56,10 +68,12 @@ export async function lastClaudeTurn(config: string, session: string, { openedAt
 }
 
 /** Antigravity's: one word for both, such as `some-model-low`. Without an effort at its end, it is a model alone. */
-function antigravityTurn({ type, status, model: word }: Row): LastTurn | undefined {
-  if (type !== 'PLANNER_RESPONSE' || status !== 'DONE' || typeof word !== 'string' || !MODEL.test(word)) return undefined
+function antigravityTurn({ type, status, model: word }: Row, kept: Kept): void {
+  if (type !== 'PLANNER_RESPONSE' || status !== 'DONE') return
+  kept.last = undefined
+  if (typeof word !== 'string' || !MODEL.test(word)) return
   const effort = EFFORTS.find(effort => word.endsWith(`-${effort}`))
-  return effort ? { model: word.slice(0, -effort.length - 1), effort } : { model: word }
+  kept.last = effort ? { model: word.slice(0, -effort.length - 1), effort } : { model: word }
 }
 
 /** A subagent's transcript is named for the member too, so only one in the session's own folder counts. */

@@ -41,7 +41,8 @@ does.
   the member comes back on it. Codex's adapter says what the session is on, a
   pick with no message after it included. For Claude Code and Antigravity the
   service reads the time, the model and the effort of the session's answers, so
-  a pick there counts after one message. On the owner's defaults, a pick could
+  a pick there counts after one message. What a skill or the word `ultrathink`
+  sets for one turn is no pick: Claude Code marks both. On the owner's defaults, a pick could
   not be told from a default.
 - **The card offers it** on Windows, macOS and Linux, for Claude Code, Codex and
   Antigravity. A harness that the owner named has no known command, so no button.

@@ -121,7 +121,7 @@ export type Running = {
   child?: DispatchRecord['child']
   /** Fixed words the start's answer ends with. */
   said?: string
-  /** After a resume, the sentence that says it is not on what it started on, when that is so (GRIM-617), the owner's pick included (GRIM-628). */
+  /** After a resume, the sentence that says it is not on what it started on, when that is so (GRIM-617), what the owner's terminal left it on included (GRIM-628). */
   offStart?: string
   /** Hands it one message, under the first line that names its sender: its lead's when none is given. The service calls this only while the member is idle. Missing for one that takes none from here. */
   send?(message: string, firstLine?: string): Promise<void>
@@ -3765,17 +3765,20 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (member.terminal !== terminal || terminal.phase !== 'held' || isClosing) return
     const { record } = member
     terminal.phase = 'back'
-    member.windowAt = terminal.openedAt
+    // The first window that no resume has followed, so that a second one does not hide its pick.
+    member.windowAt ??= terminal.openedAt
     const minutes = Math.round((Date.now() - terminal.openedAt) / 60000)
     const adapter = harnesses.get(record.harness)
     if (terminal.was === 'live') member.goOn = TERMINAL_SAYS.goOn
     const isPaused = member.paused === true
     let why: string | undefined
+    let offStart: string | undefined
     if (terminal.was === 'live' || adapter?.closesAfterTerminal) {
       const answer = await resume(member)
       why = 'refused' in answer ? answer.refused : undefined
       // The next service finds it in the file, with what waited for it.
       if (why !== undefined && isClosing) return
+      offStart = member.running?.offStart
       if (terminal.was === 'stopped' && why === undefined) await end(member)
     }
     if (terminal.was === 'stopped') await adapter?.leaveTerminal?.({ id: record.id, folder: folderOf(record) })
@@ -3788,7 +3791,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     // This note is the one that wakes the lead: the wake tracker's own for the resume would be a second.
     const conversation = parseLeadKey(ownerLeadKey(member) ?? record.lead).conversation
     if (conversation !== undefined && record.state !== 'working') wakes?.onMemberAck('stop', conversation, record.id, record.state, record.stateAt)
-    tellLead(member, terminal.was === 'stopped' ? TERMINAL_SAYS.backStopped(record.name, minutes) : why === undefined ? TERMINAL_SAYS.backIdle(record.name, minutes, isPaused, member.running?.offStart) : TERMINAL_SAYS.notBack(record.name, minutes, why))
+    tellLead(member, terminal.was === 'stopped' ? TERMINAL_SAYS.backStopped(record.name, minutes, offStart) : why === undefined ? TERMINAL_SAYS.backIdle(record.name, minutes, isPaused, offStart) : TERMINAL_SAYS.notBack(record.name, minutes, why))
     wake(member)
     changed()
   }
@@ -3810,7 +3813,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       // As after a crash: nobody was there to take it back, so its lead decides.
       // Nobody resumes it before its worktree is let go: the resume's own lock would be taken away.
       terminal.phase = 'back'
-      member.windowAt = openedAt
+      member.windowAt ??= openedAt
       await harnesses.get(member.record.harness)?.leaveTerminal?.({ id: member.record.id, folder: folderOf(member.record) })
       member.terminal = undefined
       member.notResumed = NOT_RESUMED.session

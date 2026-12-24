@@ -1247,7 +1247,8 @@ const modelFlags = ({ model, effort }: Choices = {}): string[] => [...(model ? [
  */
 async function ownersPick(agent: Agent, configOptions: unknown, start: Choices, lastTurn: Own['lastTurn'], window: LeftWindow, events: Events): Promise<Choices | undefined> {
   const current = { model: currentOf(configOptions, 'model'), effort: currentOf(configOptions, 'thought_level') }
-  const turn = await lastTurn?.(agent.session as string, window, current)
+  // A file on a disk that stalls holds no resume up.
+  const turn = await Promise.race([lastTurn?.(agent.session as string, window, current), sleep(SET_MS, undefined, { ref: false })])
   if (!turn) return undefined
   let options = configOptions
   /** Sets it, and answers the adapter's own word for it. No answer in time is no pick. */
@@ -1271,7 +1272,8 @@ async function ownersPick(agent: Agent, configOptions: unknown, start: Choices, 
     return isOther ? pick : undefined
   } catch (problem) {
     if (!(problem instanceof AgentError)) throw problem
-    events.logged('choices', problem)
+    // Without the adapter's own words, which may repeat what the file named.
+    events.logged('choices', new AgentError(problem.code, 'a pick from the terminal was refused'))
     return undefined
   }
 }

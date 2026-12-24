@@ -86,7 +86,10 @@ const harness = (own = {}) =>
   new Map([['fake', acpAdapter([process.execPath, join(import.meta.dirname, 'fake-agent.mjs'), seat], {
     ...own,
     temps: join(at.folder, 'tmp'),
-    terminal: ({ session }) => ({ program: windows.program ?? process.execPath, args: [join(import.meta.dirname, 'fake-terminal.mjs'), seat, session] }),
+    terminal: ({ session, choices }) => {
+      windows.choices = choices;
+      return { program: windows.program ?? process.execPath, args: [join(import.meta.dirname, 'fake-terminal.mjs'), seat, session] };
+    },
   })]]);
 
 /** Starts the holder of a window's command, as the window would, and keeps its ticket. */
@@ -197,7 +200,7 @@ test('claims 1, 7, 8, 9 and 14: the member ends before its session runs in the t
 
 for (const [what, changed, card, told] of [
   ['takes them', undefined, 'opus, low', undefined],
-  ['has the effort no more', { efforts: { opus: ['medium'] } }, 'opus, medium (started on low)', 'Its harness did not take what it started on: effort low.'],
+  ['has the effort no more', { efforts: { opus: ['medium'] } }, 'opus, medium (started on low)', 'Its harness did not take what was kept for it: effort low.'],
 ])
   test(`GRIM-617: a member back from a terminal is put on the model and effort it started on, and where its harness ${what} its card and its lead's note say how it is`, LIMIT, async () => {
     // A program of the harness starts on its own first model and effort, also when it opens a session again.
@@ -218,9 +221,9 @@ for (const [what, changed, card, told] of [
   });
 
 /** A harness that opens each session on its own first model and effort, and whose sessions end on `turn`, with what it was asked for. */
-const picking = turn => {
+const picking = (turn, own) => {
   const asked = [];
-  return { asked, harnesses: harness({ lastTurn: async (session, window) => (asked.push({ session, ...window }), turn()) }) };
+  return { asked, harnesses: harness({ ...own, lastTurn: async (session, window) => (asked.push({ session, ...window }), turn()) }) };
 };
 const TWO = { efforts: { sonnet: ['medium', 'high'], opus: ['medium', 'low'] } };
 const choicesOf = id => JSON.parse(readFileSync(join(at.folder, 'choices', `${id}.json`), 'utf8'));
@@ -242,6 +245,7 @@ test("GRIM-628: the owner's pick in the terminal wins on the way back, its lead 
   hook.destroy();
 
   await opened(lead);
+  assert.deepEqual(windows.choices, { model: 'opus', effort: 'low' }, 'the window opens on what the member runs on');
   const { openedAt } = readTerminals(at.folder)[0];
   close();
   await until(() => agents().length === 2 && recordOf().state === 'idle' && readTerminals(at.folder).length === 0, 'it is idle again');
@@ -250,26 +254,59 @@ test("GRIM-628: the owner's pick in the terminal wins on the way back, its lead 
   assert.deepEqual(choicesOf(id), { model: 'sonnet', effort: 'high' });
   await lead.call('read');
   const note = lead.heard.join('\n');
-  assert.ok(note.includes('The owner picked another in its terminal, so it now runs on model sonnet and effort high, and a later resume keeps that.'), note);
+  assert.ok(note.includes("The owner's terminal left it on model sonnet and effort high, and each later resume keeps that."), note);
 
   await lead.call('stop', { member: 'worker' });
-  await lead.call('resume', { member: 'worker' });
+  assert.match(await lead.call('resume', { member: 'worker' }), /Model sonnet and effort high are set, as kept for it\./);
   assert.equal(await cardOf(lead), 'sonnet, high');
   assert.equal(asked.length, 1, 'a resume with no terminal before it looks for no pick');
 });
 
 test('GRIM-628: a member that was stopped before its terminal gets the pick at its next resume', LIMIT, async () => {
-  const { harnesses } = picking(() => ({ model: 'sonnet', effort: 'high' }));
+  const { harnesses, asked } = picking(() => ({ model: 'sonnet', effort: 'high' }));
   const { lead } = await withWorker({ harnesses }, { offers: TWO });
   await lead.call('stop', { member: 'worker' });
   await opened(lead);
+  const firstAt = readTerminals(at.folder)[0].openedAt;
   close();
   await until(() => readTerminals(at.folder).length === 0, 'its terminal is over');
-  assert.match(await lead.call('resume', { member: 'worker' }), /now runs on model sonnet and effort high/);
+  // A second window with no answer in it does not hide the pick of the first.
+  await opened(lead);
+  close();
+  await until(() => readTerminals(at.folder).length === 0, 'its second terminal is over');
+  assert.match(await lead.call('resume', { member: 'worker' }), /The owner's terminal left it on model sonnet and effort high/);
+  assert.equal(asked.length, 1);
+  assert.ok(asked[0].openedAt <= firstAt, 'from when the first window opened');
+});
+
+test('GRIM-628: a stopped member whose harness must close its session gets the pick at once, and its lead is told', LIMIT, async () => {
+  const { harnesses } = picking(() => ({ model: 'sonnet', effort: 'high' }), { closesSession: true });
+  const { lead } = await withWorker({ harnesses }, { offers: TWO, capabilities: { loadSession: true, sessionCapabilities: { resume: {}, close: {} } } });
+  await lead.call('stop', { member: 'worker' });
+  await opened(lead);
+  close();
+  await until(() => readTerminals(at.folder).length === 0 && !isLocked(), 'it is let go');
+  assert.deepEqual([recordOf().state, choicesOf(recordOf().id)], ['stopped', { model: 'sonnet', effort: 'high' }]);
+  await lead.call('read');
+  const note = lead.heard.join('\n');
+  assert.ok(note.includes("It is stopped, as it was before. The owner's terminal left it on model sonnet and effort high"), note);
+});
+
+test('GRIM-628: a pick in a terminal that closed while no service ran is found at the next resume', LIMIT, async () => {
+  const { harnesses } = picking(() => ({ model: 'sonnet', effort: 'high' }));
+  const { lead, service } = await withWorker({ harnesses }, { offers: TWO });
+  const shown = await opened(lead);
+  await service.close();
+  open.length = 0;
+  close();
+  await untilEnded(shown.pid);
+  await serve({ harnesses });
+  const next = await app(cameBack());
+  await until(async () => (await next.view()).state === 'stopped', 'it is known to have ended');
+  assert.match(await next.call('resume', { member: 'worker' }), /The owner's terminal left it on model sonnet and effort high/);
 });
 
 for (const [what, turn, offers, card] of [
-  ['no answer was found', undefined, TWO, 'opus, low'],
   ['the last answer ran on what the member started on', { model: 'opus', effort: 'low' }, TWO, 'opus, low'],
   ['the model is not offered', { model: 'other-9', effort: 'high' }, { ...TWO, ids: {} }, 'opus, low'],
   ['the harness refuses it', { model: 'sonnet' }, { ...TWO, fails: { model: 'error' } }, 'sonnet, medium (started on opus and low)'],
@@ -283,6 +320,8 @@ for (const [what, turn, offers, card] of [
     await until(() => agents().length === 2 && recordOf().state === 'idle' && readTerminals(at.folder).length === 0, 'it is idle again');
     assert.equal(await cardOf(lead), card);
     assert.deepEqual(choicesOf(recordOf().id), { model: 'opus', effort: 'low' });
+    await lead.call('read');
+    assert.ok(!lead.heard.join('\n').includes("The owner's terminal left it on"), 'the lead is told of no pick');
   });
 
 test('GRIM-628: a pick of the effort alone keeps the model, and a pick of the model alone keeps the effort where it can', LIMIT, async () => {
