@@ -40,8 +40,6 @@ const rosterError = atom({ plugin: 'grimoire', key: 'rosterError' } as const, ''
 const doneTodos = atom({ plugin: 'grimoire', key: 'doneTodos' } as const, [])
 const ticking = atom({ plugin: 'grimoire', key: 'ticking' } as const, [])
 
-export const TOOL = 'set_roster'
-
 // Resolves the to-do ids of the roster it loaded, or undefined when it loaded
 // none: no file named, no file, or a file that failed its check. The file is
 // read only where the path rule allows it.
@@ -108,6 +106,8 @@ export async function sweepTodos($: EngineInterface, todoIds: string[] | undefin
 // that passes the shared check and cap, writes only the one file the path rule
 // in roster.ts allows, and never names a path from its input.
 
+// `claude plugin validate` names a tool by the text it finds in the file that offers it.
+const TOOL = 'set_roster'
 const TOOL_NAME = 'mcp__grimoire__set_roster'
 
 const DESCRIPTION =

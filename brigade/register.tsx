@@ -280,11 +280,9 @@ import {
 } from './mod/reads.ts'
 import {
   AGAIN_NEXT, ENVELOPE, NO_INPUT_NEXT, OFFER_NEXT, OFFER_RULE, RULES_NEXT, RULES_RULE, SUBAGENT_NEXT,
-  TELL_OWNER_NEXT, field,
+  TELL_OWNER_NEXT, field, landed,
 // @ts-ignore TS5097: Node needs the extension.
 } from './mod/words.ts'
-// @ts-ignore TS5097: Node needs the extension.
-import { landed } from './mod/words.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { FILE_RULE } from './tool-words.ts'
 import {
@@ -297,7 +295,7 @@ import type { Drawn } from './mod/log.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { appendToLog, offerLogTool, registerLogTool } from './mod/log-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { TOOL, offerRosterTool, registerRosterTool } from './mod/roster-tool.ts'
+import { offerRosterTool, registerRosterTool } from './mod/roster-tool.ts'
 
 // The Brigade pane: one compact row per session a lead session started, in
 // three foldable groups (Waiting on you, Working, Done and stopped) behind a
@@ -329,6 +327,8 @@ import { TOOL, offerRosterTool, registerRosterTool } from './mod/roster-tool.ts'
 export const PANE = 'brigade'
 const TITLE = 'Brigade'
 export const COPY_MS = 60000
+// Also in mod/roster-tool.ts. It can't be imported: the notes below are built from it while the mod loads.
+const TOOL = 'set_roster'
 
 // The values are the plugin's, so they sit under its manifest name.
 const armed = atom({ plugin: 'grimoire', key: 'armed' } as const, false)
