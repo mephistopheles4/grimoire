@@ -94,6 +94,9 @@ const plainPart = ({ speaker, to, text }) => ({ speaker, to, text });
  * it began, isClosing, isWait, isUnsure: a guest's phone may have heard these words too, backchannel, continued, chain,
  * more, interrupted, language }.
  */
+// The rules whose turns answer nobody's question: such a turn was for nobody by name, or for a chat that is not here.
+const UNCOUNTED = new Set(['group', 'gone']);
+
 export class Room {
   constructor({ knobs, name }) {
     this.k = knobs;
@@ -158,7 +161,7 @@ export class Room {
 
   // ---- turns ----
 
-  // Words that the joined chat may not get as the owner's: a guest may have said them, or they are from before it joined.
+  // Words that the joined chat may not get: a guest may have said them on the owner's mic, or they are from before it joined.
   #isKeptBack(turn) {
     return turn.isUnsure === true || turn.from < this.joinedAt;
   }
@@ -169,7 +172,7 @@ export class Room {
     if (turn.isWait) return ['both', 'whole'];
     if (this.#isKeptBack(turn)) return ['room', 'unsure'];
     const first = turn.continued ? this.chains.get(turn.chain) : undefined;
-    if (first) return [first.to, first.rule === 'group' ? 'group' : 'rest'];
+    if (first) return [first.to, UNCOUNTED.has(first.rule) ? first.rule : 'rest'];
     const names = [['room', this.roomName()], ...(this.chat ? [['joined', this.chat.name]] : [])];
     const said = names.filter(([, name]) => isAddressed(turn.text, name));
     if (said.length) return [this.#opener(turn.text, said), 'name'];
@@ -194,7 +197,7 @@ export class Room {
     const n = ++this.numbers;
     let [to, rule] = this.#pick(turn, isGroup);
     const isOwner = turn.guest === null;
-    const isKeptBack = isOwner && this.#isKeptBack(turn);
+    const isKeptBack = this.#isKeptBack(turn);
     // Sounds of listening are no request: both chats may read of them, and nothing changes.
     if (turn.backchannel) to = 'none';
     const marks = [];
@@ -210,10 +213,10 @@ export class Room {
     // One that is kept back can answer the room chat alone, and leaves the joined chat's question open.
     const isTheirs = (this.question ?? this.cutAsk)?.by === 'joined';
     const asker = isKeptBack && isTheirs ? null : this.#answers(to, isOwner, turn.from, now);
-    const answered = rule === 'group' ? null : asker; // the chat whose question this turn answers
+    const answered = UNCOUNTED.has(rule) ? null : asker; // the chat whose question this turn answers
     const wasWaiting = this.waiting.joined;
     if (answered === 'room') marks.unshift('answers your question');
-    if (isOwner && rule !== 'group') for (const chat of ['room', 'joined']) if ((to === chat || to === 'both') && !(isKeptBack && chat === 'joined')) this.waiting[chat] = false;
+    if (isOwner && !UNCOUNTED.has(rule)) for (const chat of ['room', 'joined']) if ((to === chat || to === 'both') && !(isKeptBack && chat === 'joined')) this.waiting[chat] = false;
 
     const isAsked = isOwner ? rule !== 'whole' && (rule !== 'group' || isProactive) : isProactive || isAddressed(turn.text, this.roomName());
     if (to !== 'both' && isAsked) {

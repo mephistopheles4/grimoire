@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { SPINNERS, ask, readChannel, say, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { VOICES, joinedVoice, observeDir, runDir, tracePath } from '../skills/incantation/scripts/lib.mjs';
 import { messageOf, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
+import { openRoom as openServiceRoom } from '../brigade/service/room.ts';
 import { HANG_MS, LISTEN, asked, byNow, cli, comes, fakeEngine, heldRig, joinPipe, quiet, rig, until, wait, written } from './incantation-listen-fixture.mjs';
 
 const SHARED = JSON.parse(readFileSync(new URL('./voice-room-messages.json', import.meta.url), 'utf8'));
@@ -615,13 +616,19 @@ async function anaJoins(t, r) {
     for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
     return Buffer.concat([numberOf(1), b]);
   };
-  return async (phone, mic, count) => {
+  const frames = async (phone, mic, count) => {
     for (let i = 0; i < count; i++) {
       socket.write(messageOf('s', frame(phone)));
       await heard();
       r.push(mic);
     }
   };
+  /** Ana's phone closes its mic. */
+  frames.close = async () => {
+    socket.write(messageOf('c', numberOf(1)));
+    await heard();
+  };
+  return frames;
 }
 
 test('S6: a guest\'s words that this computer hears too, and understands first, never reach Chef as the owner\'s', async t => {
@@ -647,6 +654,34 @@ test('S6: a guest\'s words that this computer hears too, and understands first, 
   assert.equal(s.of('turn').length, 2);
 });
 
+for (const [how, text, ends] of [
+  ['closes before it has the whole turn', null, async ({ close }) => close()],
+  ['understands something else', 'Shift, guess, go a head fleece.', async ({ frames }) => frames(1000, 1000, 15)],
+  ['understands nothing', '', async ({ frames }) => frames(1000, 1000, 15)],
+]) {
+  test(`S6: a guest's words that this computer hears too never reach Chef as the owner's when the phone ${how}`, async t => {
+    const r = await roomRig(t, { source: openPhonePipe });
+    const s = await r.join();
+    await r.says('Chef, merge it.');
+    await s.turn(1);
+    assert.equal(await s.say('I merge it into main now', 1, true), 'speaking');
+    await r.ends();
+    r.t += 5000;
+    const frames = await anaJoins(t, r);
+    await frames(1000, 1000, 34);
+    r.words.push('Chef, yes, go ahead please.', ...(text === null ? [] : [text]));
+    await frames(3163, 3163, 15);
+    await frames(3163, 1000, 15); // this computer's copy is whole, and the phone still hears Ana
+    await ends({ frames, close: frames.close });
+    assert.match(await wait(r.home), /^Heard.*"Chef, yes, go ahead please\."$/m, 'Wisp gets it');
+    assert.equal(await s.working(1), 'waiting');
+    assert.equal(s.of('turn').length, 1);
+    r.t += 5000;
+    await r.says('Chef, yes, go ahead please.');
+    assert.equal((await s.turn(2)).answers, true, 'the owner\'s own yes counts');
+  });
+}
+
 test('S6: a bare yes in a group is for Wisp, whoever asked', async t => {
   const r = await roomRig(t, { source: openPhonePipe });
   const s = await r.join();
@@ -661,6 +696,62 @@ test('S6: a bare yes in a group is for Wisp, whoever asked', async t => {
   assert.doesNotMatch(await wait(r.home), /^answers your question$/m);
   assert.equal(await s.working(1), 'waiting');
   assert.equal(s.of('turn').length, 1);
+});
+
+// --- both halves ---
+
+test('the Brigade service\'s own link and this listener run a room together, from the invite to a chat that is removed', async t => {
+  const r = await roomRig(t, { settings: { name: 'Kit O\'Neil' } });
+  const items = [];
+  const outs = [];
+  const service = openServiceRoom({ home: r.home, put: (chat, item) => items.push(item), clear: () => {}, out: chat => outs.push(chat) });
+  t.after(() => service.close());
+  const { chat } = CHEF;
+  const delivered = async count => {
+    await until(() => items.length >= count || outs.length > 0, `delivery ${count} for Chef`);
+    assert.deepEqual(outs, [], 'the link holds');
+    return items[count - 1];
+  };
+  assert.equal(await service.invite(CHEF), 'in');
+  await r.plays('preston: Hi, Chef here.');
+  await r.ends();
+  await r.says('Kit O\'Neil, what is next?');
+  await wait(r.home);
+  assert.equal(await say(readChannel(r.home), 'Two reviews.', HANG_MS), 'speaking\n');
+  await r.ends();
+  await r.says('Chef, delete the branch.');
+  const first = await delivered(1);
+  assert.match(first.text, /Heard: "Chef, delete the branch\." · line 2\n/);
+  assert.match(first.text, /^- the owner, to Kit O'Neil: "Kit O'Neil, what is next\?"\n- Kit O'Neil said: "Two reviews\."$/m);
+  first.taken();
+  assert.equal(await service.say(chat, { line: 'I delete it now', after: 2, ask: true }), 'speaking');
+  assert.equal(await service.working(chat, { after: 2 }), 'waiting');
+  await r.ends();
+
+  await r.says('Chef, no, keep it.');
+  (await delivered(2)).lost();
+  assert.match(await wait(r.home), /^not here: Chef$/m);
+  assert.equal(await service.working(chat, { after: 2 }), 'held', 'the no got lost, and the older turn allows nothing');
+
+  await r.says('Chef, yes, do it.');
+  const yes = await delivered(3);
+  yes.taken();
+  assert.match(yes.text, / · line 4$/m);
+  assert.match(yes.text, /^- the owner, to Chef: "Chef, no, keep it\."$/m);
+  assert.equal(await service.working(chat, { after: 4 }), 'go on', 'the newest turn does');
+
+  assert.equal(await cli(r.home, 'remove'), 'out\n');
+  await until(() => outs.length > 0, 'the service hears of it');
+  assert.equal(service.chat(), undefined);
+  assert.equal(await service.say(chat, { line: 'Still here.', after: 4 }), 'out');
+});
+
+test('the Brigade service hears that the room is closed, and that a listener has ended', async t => {
+  const shut = await roomRig(t, { settings: { voiceRoom: undefined } });
+  const ports = { put: () => {}, clear: () => {}, out: () => {} };
+  assert.equal(await openServiceRoom({ home: shut.home, ...ports }).invite(CHEF), 'closed');
+  await shut.listener.stop('stopped');
+  assert.equal(await openServiceRoom({ home: shut.home, ...ports }).invite(CHEF), 'voice-off');
 });
 
 // --- another app's room ---

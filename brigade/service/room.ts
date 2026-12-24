@@ -57,8 +57,8 @@ const isFlag = (value: unknown) => typeof value === 'boolean'
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
 const isIn = (words: readonly string[]) => (value: unknown) => isText(value) && words.includes(value)
 const orNull = (holds: (value: unknown) => boolean) => (value: unknown) => value === null || holds(value)
-/** A speaker stands outside the quotes, so a name is a plain one: `the owner`, `Wispy`, `Ana, a guest`. */
-const isSpeaker = (value: unknown) => isText(value) && /^[\p{L}\p{N}][\p{L}\p{M}\p{N} ,-]{0,63}$/u.test(value)
+/** A speaker stands outside the quotes, so a name is a plain one: `the owner`, `Kit O'Neil`, `Ana, a guest`. */
+const isSpeaker = (value: unknown) => isText(value) && /^[\p{L}\p{N}-][\p{L}\p{M}\p{N} ',-]{0,63}$/u.test(value)
 const isLanguage = (value: unknown) => isText(value) && /^[a-z]{2,3}$/.test(value)
 const hasShape = (value: unknown, shape: { [field: string]: (value: unknown) => boolean }) => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false

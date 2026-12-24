@@ -1008,7 +1008,7 @@ export async function startListener(options = {}) {
         from: item.from,
         isClosing: isClosing(item.text),
         isWait: isWait(item.text),
-        isUnsure: !item.tag && isGroupRoom() && ((item.holdUntil ?? 0) > 0 || item.passes) && (isPhoneBusy() || isOnHeldPhone(item)),
+        isUnsure: !item.tag && (isOverGuest(item) || (isGroupRoom() && ((item.holdUntil ?? 0) > 0 || item.passes) && (isPhoneBusy() || isOnHeldPhone(item)))),
         backchannel: item.backchannel,
         continued: item.continued,
         chain: item.chain,
@@ -1439,6 +1439,19 @@ export async function startListener(options = {}) {
     const isPhoneBusy = () => phonesHearing() || phoneUnheard > 0 || phonesHolding();
     // A phone holds a turn that overlaps this one of the PC's: they may be the same words, so the PC's waits for the hold's end.
     const isOnHeldPhone = item => !item.tag && item.from !== undefined && phoneHolds().some(hold => hold.turns.some(turn => overlaps(item, turn)));
+    // When guests' phones heard speech. A PC turn over it may be a guest's own words, also when the phone's copy never comes
+    // or reads otherwise, so it is not surely the owner's.
+    let guestSpeech = [];
+    const noteGuest = (phone, events) => {
+      if (guestOf(phone.tag) === null) return;
+      const { turn, lastVoiceAt } = phone.gate;
+      const last = guestSpeech.findLast(span => span.phone === phone);
+      if (turn && last?.from === turn.openedAt) last.to = lastVoiceAt;
+      else if (turn) guestSpeech = [...guestSpeech.filter(span => clock() - span.to < 60_000), { phone, from: turn.openedAt, to: lastVoiceAt }];
+      // What its gate dropped as too short was no speech.
+      for (const e of events) if (e.type === 'short') guestSpeech = guestSpeech.filter(span => span.phone !== phone || span.from !== e.openedAt);
+    };
+    const isOverGuest = item => item.parts.some(part => guestSpeech.some(span => overlaps(part, span)));
     const liftTwice = () => {
       if (isPhoneBusy() || !(incoming.length > 0 || queue.items.some(item => item.holdUntil))) return;
       for (const item of [...incoming, ...queue.items]) item.holdUntil = 0;
@@ -1554,7 +1567,7 @@ export async function startListener(options = {}) {
       const src = ++keptCount;
       keep(turn, text, src);
       const item = {
-        parts: [{ src, text }],
+        parts: [{ src, text, from: turn.openedAt, to: turn.lastVoiceAt }],
         // A PC turn waits while a phone may be hearing the same words (S8.3), up to twiceMs.
         holdUntil: !turn.tag && isPhoneBusy() ? Date.now() + knobs.twiceMs : 0,
         text,
@@ -2407,6 +2420,7 @@ export async function startListener(options = {}) {
       const isSpeech = phone.speech ? phone.speech(frame) : null;
       phone.gate.silenceMs = endWait();
       const events = phone.gate.frame(frame, clock(), null, isSpeech);
+      noteGuest(phone, events);
       voiceOut(phone, phone.n, frame, phone.speech ? isSpeech : phone.gate.hearing);
       for (const e of events) {
         // Each gate counts its own chains: a phone's are kept apart from the PC's and from each other's.

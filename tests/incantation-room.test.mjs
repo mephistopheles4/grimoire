@@ -392,12 +392,14 @@ test('claim 10: a "wait" after Chef\'s question says so to Chef alone', () => {
 });
 
 test('S11: a turn for the chat that left goes to the room chat, marked, and not to the one that came after it', () => {
-  const { room, says } = makeRoom();
+  const { room, says, plays } = makeRoom();
   room.leave();
   room.join({ id: 'c2', name: 'Max', app: 'codex' }, 0);
   room.floor = 'joined';
-  const placed = says('Chef, delete the branch.');
-  assert.deepEqual([placed.to, placed.rule, placed.marks], ['room', 'gone', ['not here: Chef']]);
+  plays('room', { ask: true });
+  const placed = says('Chef, yes, delete the branch.', { more: true, chain: 'a' });
+  assert.deepEqual([placed.to, placed.rule, placed.marks], ['room', 'gone', ['not here: Chef']], 'a yes to Chef is none to Wisp');
+  assert.deepEqual([says('and the tag.', { continued: true, chain: 'a' }).rule, room.waiting.room], ['gone', true]);
   assert.equal(says('Max, hello.').to, 'joined');
 });
 
@@ -448,6 +450,8 @@ test('claim 5: what lost turns give back stays within the limit', () => {
 test('S7: a turn or a line that began before Chef came in is not for Chef', () => {
   const { room, says } = makeRoom();
   room.join({ id: 'c2', name: 'Chef', app: 'codex' }, 1000);
+  says('Did they hire Chef yet?', { guest: 'Ana', from: 900, now: 1100 });
+  says('Mm-hm.', { guest: 'Ana', backchannel: true, from: 900, now: 1100 });
   assert.deepEqual([says('Chef is a good name.', { from: 900, now: 1100 }).to, says('Chef, hello.', { from: 900, now: 1100 }).to], ['room', 'room']);
   room.lineEnds({ by: 'room', ask: false, text: 'Said before.' }, 1200);
   assert.deepEqual(says('Chef, hello.', { from: 1300, now: 1400 }).turn.background, []);

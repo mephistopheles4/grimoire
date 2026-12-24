@@ -19,6 +19,11 @@ test('the link takes every shared message of the listener, and nothing else', ()
   for (const message of [...Object.values(shared.fromListener), ...Object.values(shared.turns).filter(one => typeof one === 'object')]) {
     assert.deepEqual(readFromListener(JSON.stringify(message)), message);
   }
+  // Every name that a chat or a guest may have: one refused here would close the link.
+  for (const speaker of ["Kit O'Neil", '-Ana 2, a guest', `${'a'.repeat(32)}, a guest`]) {
+    const named = { ...turn, handed: speaker, background: [{ speaker, to: speaker, text: 'x' }] };
+    assert.deepEqual(readFromListener(JSON.stringify(named)), named, speaker);
+  }
   const { language: _, ...short } = turn;
   const bad = [
     'not json', '[]', 'null', '{"type":"hello"}',
