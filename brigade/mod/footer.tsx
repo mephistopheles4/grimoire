@@ -15,7 +15,7 @@ import { RAISE_FAILED, levelNow, levelSid, levelTurn, pressLevel } from './level
 // @ts-ignore TS5097: Node needs the extension.
 import { timers } from './reads.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { paneListed } from '../register.tsx'
+import { paneListed } from './seat.ts'
 
 const armed = atom({ plugin: 'grimoire', key: 'armed' } as const, false)
 const decisionsSeen = atom({ plugin: 'grimoire', key: 'decisionsSeen' } as const, 0)

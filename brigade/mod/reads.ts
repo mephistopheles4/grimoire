@@ -40,7 +40,9 @@ import { askCopy } from './service.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { WAITS_MS, pollWaits } from './waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { COPY_MS, PANE, STARTS_FOLDED, readOpened } from '../register.tsx'
+import { readOpened } from './members.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { COPY_MS, PANE, STARTS_FOLDED } from '../register.tsx'
 
 const armed = atom({ plugin: 'grimoire', key: 'armed' } as const, false)
 const usage = atom({ plugin: 'grimoire', key: 'usage' } as const, EMPTY_USAGE)

@@ -1,66 +1,49 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, Timer } from 'claude-code'
+import type { Register } from 'claude-code'
 import type { Card } from './types'
 import {
-  MAX_TEXT, OPEN_NAME, OPEN_SERVER, OPEN_TARGET, OPEN_TOOL, OPEN_WAIT_MS, HOST_PROBES, appLink, ghViewRun, withGhConfig,
-  linearLabel, linearSlug, linearUrl, linkLabel, linkUrl, listsOpenTool, listedAsOurs, skillLoadRan, typedLoadRan,
-  oneLine, openerArgv, parseLinear, parseLink, parsePlainLink, readOpenAnswer, report, rulesAllowTool, toolSession,
-  probeHost, windowsEnv,
+  MAX_TEXT, appLink, linearLabel, linearUrl, linkLabel, linkUrl, typedLoadRan, oneLine, parseLinear, parseLink,
+  parsePlainLink, toolSession,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
-import {
-  pressInto, quickDigest, quickPress, quickSurface,
 // @ts-ignore TS5097: Node needs the extension.
-} from './quick.ts'
+import { quickDigest, quickSurface } from './quick.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { BROWSER_SAYS, isBrowserCommand, paneClosed } from './browser-panel.ts'
-import type { HostOs, LinkParts, ReviewMark } from './roster.ts'
+import type { ReviewMark } from './roster.ts'
 import {
-  LEVEL_NAMES, HISTORY_PAGE, cleanLines, inFixedShape, markKey, missingIds, isLevelCommand, levelOriginAllowed,
-  LEVEL_REPLIES, parseMarkAllKey, parsePairKey, searchWords, sourceLabel, writerName,
+  LEVEL_NAMES, HISTORY_PAGE, cleanLines, inFixedShape, markKey, missingIds, searchWords, sourceLabel, writerName,
 // @ts-ignore TS5097: Node needs the extension.
 } from './decisions.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { awayTitles, harnessName, isFinished, putAwayWith } from './dispatch.ts'
-import {
-  messagesFile, newest, readKept,
+import { awayTitles, harnessName, isFinished } from './dispatch.ts'
 // @ts-ignore TS5097: Node needs the extension.
-} from './messages.ts'
+import { newest } from './messages.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import type { Level, Row } from './decisions.ts'
+import type { Row } from './decisions.ts'
 import {
-  CACHE_CELLS, EMPTY_USAGE, GROUP_HINTS, GROUP_KEYS, GROUP_NAMES, MAX_PICKED, SVG_MAX, VIEW_LABELS, ageText, burnRate,
-  cacheBar, cacheBarSvg, cacheCells, cardViews, chooseTab, chosenView, contextCells, contextMeter, contextMeterSvg,
-  compactSettings, settingsOrModel, settingsPopover, contextOutlook, contextOutlookSvg, drawnTitle, foldedFrom,
-  groupCards, movedLook, hairlineSvg, IDLE_LOOK, idsFrom, isIdle, levelTrackSvg, isReason, liveState, pickedFrom,
-  pillColor, pillSvg, prChipSvg, prChipWords, REVIEW_LOOKS, pillState, linkDigest, slug, visitLinear, visitPlain,
-  visitPress, prRowsOf, pullRepo, looseSaid, loosePulls, sessionsSaidBy, figuresOf, prUrl, prNumber, cardPrs,
-  readSessions, reportCount, reportNote, sizeText, sparkRuns, sparkSvg, statusOf, statusStrip, ticksFrom, todoBar,
-  toggleTick, usageView, viewFrom, viewOf, waitingCount, warmthLine, withoutSize,
+  CACHE_CELLS, EMPTY_USAGE, GROUP_HINTS, GROUP_NAMES, SVG_MAX, VIEW_LABELS, ageText, burnRate, cacheBar, cacheBarSvg,
+  cacheCells, cardViews, chosenView, contextCells, contextMeter, contextMeterSvg, compactSettings, settingsOrModel,
+  settingsPopover, contextOutlook, contextOutlookSvg, drawnTitle, foldedFrom, groupCards, movedLook, hairlineSvg,
+  IDLE_LOOK, idsFrom, levelTrackSvg, isReason, liveState, pickedFrom, pillColor, pillSvg, prChipSvg, prChipWords,
+  REVIEW_LOOKS, pillState, linkDigest, slug, prRowsOf, pullRepo, looseSaid, loosePulls, sessionsSaidBy, figuresOf,
+  prUrl, cardPrs, reportCount, reportNote, sizeText, sparkRuns, sparkSvg, statusOf, statusStrip, ticksFrom, todoBar,
+  usageView, viewFrom, waitingCount, warmthLine, withoutSize,
 // @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
 import { LEVEL_LINES, canDismiss, elapsedText, isOffStart, openingAsks, sessionsView, takingBackAsks } from './view-model.mjs'
-import type { ViewCard, ViewEntry, ViewMember } from './view-shape.mjs'
+import type { ViewEntry, ViewMember } from './view-shape.mjs'
 import type { ContextOutlook, MemberRow, PrRow, Spark } from './view.ts'
-import {
-  allowOf, factsOf, headOf, parseWaitKey, rejoinOf, signOpen, signSend, signTerminal, waitKey, waitsOf,
 // @ts-ignore TS5097: Node needs the extension.
-} from './owner-waits.ts'
+import { allowOf, factsOf, headOf, rejoinOf, waitKey } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { Waiting } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { drawnInput, hmacSha256Hex, keyTagOf, phoneMessage } from './pane-key.ts'
+import { drawnInput } from './pane-key.ts'
 import type { TerminalAct } from './pane-key.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { registerWriter } from './writer.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { endTurn, SEND_TOOL, sendsMessage, tally, stillOnLead } from './reminder.ts'
-// @ts-ignore TS5097: Node needs the extension.
-import { heardFrom, sentTo } from './quiet.ts'
-import {
-  coldRefusal, needsListing, resolveListed,
-// @ts-ignore TS5097: Node needs the extension.
-} from './send.ts'
+import { endTurn, SEND_TOOL } from './reminder.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { brigadeRows } from './command-hint.ts'
 import {
@@ -71,16 +54,8 @@ import {
   registerVoicePage,
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-page.ts'
-import {
-  PHONE_COMMAND_SAYS,
-  mayCommand,
-  refusedSays,
-  needsProof,
-  phoneCommand,
-  replyTo,
 // @ts-ignore TS5097: Node needs the extension.
-} from './phone-commands.ts'
-import type { Signer } from './phone-commands.ts'
+import { PHONE_COMMAND_SAYS, phoneCommand } from './phone-commands.ts'
 import {
   registerPhoneNote,
 // @ts-ignore TS5097: Node needs the extension.
@@ -88,67 +63,57 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 import { registerRelay, relayTurnStart } from './voice-relay.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { leadPost, serial } from './lead-relay.ts'
-// @ts-ignore TS5097: Node needs the extension.
 import { registerWarning } from './warning.tsx'
 // @ts-ignore TS5097: Node needs the extension.
-import { redraw, shared } from './mod/state.ts'
-import {
-  awayRowsOf, closePopover, doing, movesOf, paneRows, popoverOf, quickOf,
-  waitHiddenOf,
+import { shared } from './mod/state.ts'
 // @ts-ignore TS5097: Node needs the extension.
-} from './mod/cards.ts'
-// @ts-ignore TS5097: Node needs the extension.
-import { hostTold, ownGhConfigNow, sessionIo, statPath, where } from './mod/host.ts'
+import { awayRowsOf, doing, paneRows, popoverOf, quickOf, waitHiddenOf } from './mod/cards.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { canOpenSaid, drawAnew, leadView, pullsLack, saidOf, viewDecisions, viewLack, viewLacks, viewSid } from './mod/lead-view.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { placedCards, watchEnded } from './mod/pr-watch.ts'
-import {
-  LOCAL_BREAKDOWN, arm, disarm, measureUsage, members, quietRows, recordsAt, timers, watch,
 // @ts-ignore TS5097: Node needs the extension.
-} from './mod/reads.ts'
+import { measureUsage, recordsAt, timers } from './mod/reads.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { landed } from './mod/words.ts'
-import {
-  MARK_ALL_LABEL, dismissFlagged, heldLogs, pressFlagged, pressMarkAll, pressReview, queryFrom,
-// @ts-ignore TS5097: Node needs the extension.
-} from './mod/log.ts'
+import { MARK_ALL_LABEL, heldLogs, queryFrom } from './mod/log.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { Drawn } from './mod/log.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { offerLogTool, registerLogTool } from './mod/log-tool.ts'
+import { registerLogTool } from './mod/log-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { offerRosterTool, registerRosterTool } from './mod/roster-tool.ts'
+import { registerRosterTool } from './mod/roster-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { hhmm, registerBand } from './mod/band.tsx'
 // @ts-ignore TS5097: Node needs the extension.
-import { offerContextTool, registerContextTool } from './mod/context-tool.ts'
+import { registerContextTool } from './mod/context-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { registerFooter, registerWakeRow, shutFooter } from './mod/footer.tsx'
-import {
-  LEVEL_1, levelNoteTurn, levelState, offerLevelTool, onLeadNoteTurn, registerLevelTool,
+import { registerFooter, registerWakeRow } from './mod/footer.tsx'
 // @ts-ignore TS5097: Node needs the extension.
-} from './mod/level-tool.ts'
-import {
-  LEVEL_NOT_WOKEN, LEVEL_WAKE, RAISE_FAILED, beforeGoal, ensureLevelPoll, levelCommand, levelSid, levelTurn, ownerKey,
-  placedWithin, pressLevel,
+import { LEVEL_1, levelNoteTurn, levelState, onLeadNoteTurn, registerLevelTool } from './mod/level-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
-} from './mod/level.ts'
+import { RAISE_FAILED, ensureLevelPoll, levelSid, levelTurn, ownerKey } from './mod/level.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { sessionCompacted, sessionStarted, sessionStartedAnew } from './mod/start-of-session.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { offerStartTool, registerStartTool } from './mod/start-tool.ts'
+import { registerStartTool } from './mod/start-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { offerStopTool, registerStopTool } from './mod/stop-tool.ts'
-// @ts-ignore TS5097: Node needs the extension.
-import { browserCommand, leaveBrowser, openInBrowser, seatHolds } from './mod/browser.ts'
-// @ts-ignore TS5097: Node needs the extension.
-import { askPane, askPaneKey, keyGone, listTurn, paneKey, takeKept } from './mod/key.ts'
+import { registerStopTool } from './mod/stop-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { copyOld, isCopyOff, withoutCopy } from './mod/service.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { ownerWaits, pressWait } from './mod/waits.ts'
+import { ownerWaits } from './mod/waits.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { SEND_KEY, atTerminal, isSending, phoneTyped, sendOwner, sent } from './mod/members.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { linearSlugNow } from './mod/open.ts'
+import {
+  brigadeFailed, brigadeTyped, headChefCall, headChefPrompt, lateTurn, paneShut, reportHeard, seatedLoad, wrapLoad,
+// @ts-ignore TS5097: Node needs the extension.
+} from './mod/seat.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { messageSent, serviceSent } from './mod/sends.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { pressed } from './mod/press.ts'
 
 // The Brigade pane: one compact row per session a lead session started, in
 // three foldable groups (Waiting on you, Working, Done and stopped) behind a
@@ -178,13 +143,9 @@ import { ownerWaits, pressWait } from './mod/waits.ts'
 // never leads polls nothing. A message from another session never opens it directly.
 
 export const PANE = 'brigade'
-const TITLE = 'Brigade'
 export const COPY_MS = 60000
-// Also in mod/roster-tool.ts. It can't be imported: the notes below are built from it while the mod loads.
-const TOOL = 'set_roster'
 
 // The values are the plugin's, so they sit under its manifest name.
-const armed = atom({ plugin: 'grimoire', key: 'armed' } as const, false)
 const roster = atom({ plugin: 'grimoire', key: 'roster' } as const, { cards: [], todos: [] })
 const rosterError = atom({ plugin: 'grimoire', key: 'rosterError' } as const, '')
 const reports = atom({ plugin: 'grimoire', key: 'reports' } as const, [])
@@ -269,700 +230,8 @@ const UNTICKED_TERMINAL = ' '
 const CHECK_CELLS_TERMINAL = 5
 const CHECK_CELLS_DESKTOP = 3
 
-// The messages of the member the owner opened, from its file, for the pane alone.
-export async function readOpened(id: string, $: EngineInterface) {
-  const kept = recordsAt === undefined ? undefined : await readKept(messagesFile(recordsAt, id), async path => String(await $.fs.read(path)))
-  // The service writes the file in place, so one caught half-written leaves what was read before.
-  return { id, kept: kept ?? (shared.openedMember?.id === id ? shared.openedMember.kept : undefined) }
-}
-// The owner's box (GRIM-541). The mod never draws what the owner types: the engine's field holds it, so a refused send
-// leaves it there and no draft is in the tree that reaches other devices. A taken send moves the member's count on, which
-// gives the box a new key and so an empty field. Module memory only: no tool of the session reads it.
-const sent = new Map<string, number>()
-// One send at a time across the pane: the list's nonce holds until a send spends it, so two at once would share it.
-let isSending = false
-// The presses under way that open a member in a terminal or bring it back, in module memory only.
-const atTerminal = new Map<string, TerminalAct>()
-const TICKET_MS = 10 * 60_000 // as long as the service takes the ticket
-const TERMINAL_KEY = /^terminal-(ask-open|ask-back|open|back|no)-(?:m|[0-9]{1,3})-([0-9a-f]{32})$/
-// The box's key: `place` keeps two cards' boxes apart, as the Messages button's does; the count empties it after a send.
-const SEND_KEY = /^send-(?:m|[0-9]{1,3})-([0-9a-f]{32})-[0-9]{1,6}$/
-
-// The Desktop ids whose press is in its tool route now. A second press for
-// one of them is ignored until the route ends, so a press inside the wait
-// sends no second call and cannot run the link route twice. The card's button
-// and its to-do's share the mark, since both name the same id.
-const opening = new Set<string>()
-
-// Open in app, first through the Desktop app's own tool, which shows a session
-// this lead started in a split beside it. The tool is called only where the
-// Desktop app draws the session, when the engine lists the tool by its exact
-// name and the owner's rules allow it, and its
-// answer is read as untrusted. No permission prompt sees this call, so those
-// checks stand in for one. Any refusal, rejection, throw or a wait past 5 s
-// on the engine's clock, from the tool list to the answer, ends the route, and
-// the press goes on to the link. Resolves true when the app said it opened
-// the session.
-type ToolRoute = { opened: boolean; shown: boolean }
-async function viaTool($: EngineInterface, session: string): Promise<boolean> {
-  return (await viaToolRoute($, session)).opened
-}
-
-// The same route, saying also whether it showed the app's own reason, so the
-// Desktop menu's Split can add its fixed line only when none was shown (S13).
-async function viaToolRoute($: EngineInterface, session: string): Promise<ToolRoute> {
-  let over = false
-  let timer: Timer | undefined
-  const waited = new Promise<ToolRoute>(res => {
-    timer = $.clock.after(OPEN_WAIT_MS, () => {
-      over = true
-      res({ opened: false, shown: false })
-    })
-  })
-  const route = askTool($, session, () => over)
-  // A route that ends or fails after the wait is dropped here, unread.
-  route.catch(() => undefined)
-  try {
-    return await Promise.race([route, waited])
-  } finally {
-    timer?.cancel()
-  }
-}
-
-// The tool route itself. After the wait is over it makes no call and shows
-// nothing; a call already made may still show the split after the link route
-// ran.
-async function askTool($: EngineInterface, session: string, over: () => boolean): Promise<ToolRoute> {
-  const no = { opened: false, shown: false }
-  // Only where the Desktop app draws this session: elsewhere its server is
-  // absent, and a server of the same name would be the only one to answer.
-  const surfaces = await $.session.surfaces()
-  if (!surfaces.includes('desktop')) return no
-  if (!listsOpenTool(await $.tool.list())) return no
-  const args = { session_id: session, target: OPEN_TARGET }
-  if (!rulesAllowTool(await $.tool.check({ tool: OPEN_TOOL, input: args }))) return no
-  if (over()) return no
-  const outcome = readOpenAnswer(await $.mcp.call(OPEN_SERVER, OPEN_NAME, args))
-  if (over()) return no
-  if (outcome.opened) {
-    $.ui.toast(outcome.toast)
-    return { opened: true, shown: true }
-  }
-  if (outcome.reason !== undefined) {
-    $.ui.toast(outcome.reason)
-    return { opened: false, shown: true }
-  }
-  return no
-}
-
-// The links with a link-route press in progress, from host detection through
-// the opener's run. Any press on one of them, a Desktop card's included, does
-// nothing until that press ends, whether its run succeeds or fails, as
-// `opening` does for the tool route.
-const linking = new Set<string>()
-
-// The pane's Link takes https only, so the app link goes to the host's own
-// handler for claude://, through the host's opener: explorer.exe on Windows,
-// /usr/bin/open on macOS, /usr/bin/xdg-open on Linux, and none on a host the
-// pane cannot prove. Only a link of the two known shapes goes, built from a
-// checked id, as one argument with no shell, one press per link at a time,
-// for at most 15 s. A card with a Desktop id tries the app's own tool first,
-// one press at a time.
-async function openInApp($: EngineInterface, c: Card) {
-  const app = appLink(c, undefined)
-  if (app === undefined) return openSaid($, sessionsSaidBy(leadView, shared.loadedCards).of(c))
-  if (linking.has(app)) return
-  const session = toolSession(c)
-  if (session !== undefined) {
-    if (opening.has(session)) return
-    opening.add(session)
-    try {
-      if (await viaTool($, session).catch(() => false)) return
-    } finally {
-      opening.delete(session)
-    }
-  }
-  await viaLink($, c, app)
-}
-
-// The Desktop menu's Open (issue 513, S13): the link route alone, never the
-// tool, for a card that has a link.
-async function openLink($: EngineInterface, c: Card) {
-  const app = appLink(c, undefined)
-  if (app === undefined) return openSaid($, sessionsSaidBy(leadView, shared.loadedCards).of(c))
-  await viaLink($, c, app)
-}
-
-// Has the service open that chat, by the card's title or the member's id, one press at a time. The
-// press is signed with the pane's key, so a model that shares the connection opens nothing.
-async function openSaid($: EngineInterface, said: Pick<ViewCard, 'title' | 'canOpen' | 'member'> | undefined) {
-  const key = paneKey
-  if (said === undefined || !canOpenSaid(said)) return
-  const { title, member } = said
-  const name = oneLine(title, 40)
-  if (key === undefined) return $.ui.toast(`Could not open ${name}: this pane lost its key. Restart Claude to open it from here.`)
-  const asked = JSON.stringify(said.canOpen === true ? { card: title } : { member: member?.id })
-  if (linking.has(asked)) return
-  linking.add(asked)
-  try {
-    const got = await askPane($, { open: { asked, mac: signOpen(key, asked) } })
-    if (typeof got === 'object') return $.ui.toast(got.refused)
-    if (got === undefined) return $.ui.toast(`The Brigade service did not answer, so ${name} may not have opened.`)
-    if (said.canOpen === true) return $.ui.toast(`Opening ${name} in the app`)
-    $.ui.toast(`Opening ${name} in Codex. ${member?.isLive
-      ? 'Branch chat there works in the same folder.'
-      : 'What you write there works in the same folder, and Brigade does not see it.'}`)
-  } finally {
-    linking.delete(asked)
-  }
-}
-
-// The mod's proof for a phone act the owner typed (incantation S3.3): the pane's key over a nonce the service's list
-// gives, the act and, for This is me, the phone's id. With no key there is none, and the service refuses the act.
-async function phoneSigner($: EngineInterface): Promise<Signer> {
-  const listNow = () => listTurn(async () => {
-    const listed = await askPane($, { waiting: true })
-    return typeof listed === 'string' ? waitsOf(listed) : undefined
-  }).catch(() => undefined)
-  try {
-    await askPaneKey($)
-    let list = await listNow()
-    // After a restart of the service the key counts no more until it is renewed (brigade-service C30).
-    if (list !== undefined && paneKey !== undefined && (!list.hasKey || list.keyTag !== keyTagOf(paneKey)) && !(await takeKept($, list.keyTag))) {
-      await keyGone($)
-      list = await listNow()
-    }
-    const [key, nonce] = [paneKey, list?.phoneNonce]
-    if (key === undefined || nonce === undefined) return () => undefined
-    return (act, id = '') => ({ nonce, mac: hmacSha256Hex(key, phoneMessage(nonce, act, id)) })
-  } catch {
-    return () => undefined
-  }
-}
-
-// The owner's words to a member, typed in the pane's box (GRIM-541). The send is signed with the pane's key over a nonce the
-// service's list gives, the member's id and the SHA-256 of the text, so the lead's model on the same connection sends none.
-// One send per member at a time; the text stays in the box until the service takes it.
-async function sendOwner($: EngineInterface, id: string, text: string) {
-  const name = oneLine(members.find(m => m.id === id)?.name ?? 'the member', 40)
-  if (text.trim() === '' || isSending) return
-  const key = paneKey
-  if (key === undefined) return $.ui.toast(`Could not send to ${name}: this pane lost its key. Restart Claude to write from here.`)
-  isSending = true
-  try {
-    // The list and the send in one turn, so no other list lands between them.
-    const got = await listTurn(async () => {
-      const listed = await askPane($, { waiting: true }).catch(() => undefined)
-      const nonce = typeof listed === 'string' ? waitsOf(listed)?.sendNonce : undefined
-      if (nonce === undefined) return typeof listed === 'object' ? listed : { refused: `The Brigade service did not answer, so nothing went to ${name}.` }
-      return askPane($, { send: { member: id, text, nonce, mac: signSend(key, nonce, id, text) } })
-    })
-    if (typeof got === 'object') return $.ui.toast(got.refused)
-    if (got === undefined) return $.ui.toast(`The Brigade service did not answer, so ${name} may not have your message.`)
-    sent.set(id, ((sent.get(id) ?? 0) + 1) % 1000000)
-    let said = ''
-    try {
-      const parsed = JSON.parse(got)
-      said = typeof parsed?.said === 'string' ? oneLine(parsed.said, 120) : ''
-    } catch {}
-    $.ui.toast(`Sent to ${name}${said === '' ? '' : `: ${said}`}`)
-    if (shared.openedMember?.id === id) shared.openedMember = await readOpened(id, $)
-  } finally {
-    isSending = false
-    await redraw($)
-  }
-}
-
-// The owner's press on Open in terminal or Take back, on a member's row (docs/adr/0094): signed with the pane's key over a
-// nonce of the service's list, the act and the member's id, so the lead's model on the same connection presses neither.
-async function pressTerminal($: EngineInterface, id: string, act: TerminalAct) {
-  const name = oneLine(members.find(m => m.id === id)?.name ?? 'the member', 40)
-  if (atTerminal.has(id)) return
-  const key = paneKey
-  if (key === undefined) return $.ui.toast(`Nothing was done with ${name}: this pane lost its key. Restart Claude to do it from here.`)
-  shared.terminalAsked = undefined
-  shared.terminalCommands.delete(id)
-  atTerminal.set(id, act)
-  await redraw($)
-  try {
-    // The nonce holds until a press spends it, so the list alone has its turn: a window can take 20 seconds to open.
-    const listed = await listTurn(() => askPane($, { waiting: true })).catch(() => undefined)
-    const nonce = typeof listed === 'string' ? waitsOf(listed)?.terminalNonce : undefined
-    if (nonce === undefined) return $.ui.toast(typeof listed === 'object' ? listed.refused : `The Brigade service did not answer, so nothing was done with ${name}.`)
-    const got = await askPane($, { terminal: { member: id, act, nonce, mac: signTerminal(key, nonce, act, id) } })
-    if (typeof got === 'object') return $.ui.toast(got.refused)
-    const { said, command } = got === undefined ? {} as Record<string, unknown> : JSON.parse(got)
-    if (typeof said !== 'string') return $.ui.toast(`The Brigade service did not answer. Look at the card of ${name} before you press again.`)
-    if (typeof command === 'string') shared.terminalCommands.set(id, { said, command, until: (await $.clock.now()) + TICKET_MS })
-    else $.ui.toast(said)
-  } finally {
-    atTerminal.delete(id)
-    await redraw($)
-  }
-}
-
-// The Desktop menu's Split: the tool route alone, for a card with a Desktop
-// session id, one press at a time. A route that opened nothing and showed no
-// reason says so in one fixed line; it never goes on to the link.
-const SPLIT_NONE = "Split isn't available here. Use Open."
-async function openSplit($: EngineInterface, c: Card) {
-  const session = toolSession(c)
-  if (session === undefined || opening.has(session)) return
-  opening.add(session)
-  try {
-    const route = await viaToolRoute($, session).catch(() => ({ opened: false, shown: false }))
-    if (!route.opened && !route.shown) $.ui.toast(SPLIT_NONE)
-  } finally {
-    opening.delete(session)
-  }
-}
-
-// The link route: the host's opener, one press per link at a time.
-async function viaLink($: EngineInterface, c: Card, app: string) {
-  await hostOpen($, app, {
-    none: 'Open in app has no opener on this system.',
-    failed: program => `Could not open ${oneLine(c.title, 40)} with ${program}.`,
-    // explorer.exe exits 1 even when it hands the link on, so on every host the
-    // toast reports the exit code rather than judging it.
-    done: code => `Opening ${oneLine(c.title, 40)} in the app (${code})`,
-  })
-}
-
-// The words a host-opener press shows. `done` is left out where a finished run
-// shows nothing.
-type OpenerWords = { none: string; failed: (program: string) => string; done?: (exitCode: number) => string }
-
-// The host's opener (explorer.exe, /usr/bin/open or /usr/bin/xdg-open, as the
-// host is proven below) given one address as one argument, with no shell, for at
-// most 15 s, one press per address at a time. The address is a link the caller
-// built from constants and a checked id: the app link of a card's Desktop chat,
-// (the-pact#580) a Linear item's page, or (GRIM-204) a pill's pull request page.
-async function hostOpen($: EngineInterface, app: string, words: OpenerWords) {
-  if (linking.has(app)) return
-  linking.add(app)
-  try {
-    let os: HostOs | 'next' | undefined = 'next'
-    try {
-      if (windowsEnv('OS', await $.env.get('OS')) || windowsEnv('SystemRoot', await $.env.get('SystemRoot')) || windowsEnv('windir', await $.env.get('windir'))) os = 'windows'
-      else for (const [probe, file] of HOST_PROBES) {
-        os = probeHost(probe, await statPath($, file))
-        if (os !== 'next') break
-      }
-    } catch {
-      os = undefined
-    }
-    if (os === 'next' || os === undefined) {
-      $.ui.toast(words.none)
-      return
-    }
-    const argv = openerArgv(os, app)
-    const ran = await $.process.run(argv, { timeoutMs: 15000 }).catch(() => undefined)
-    // The rejection's own text is never shown: name the program instead.
-    if (ran === undefined) {
-      $.ui.toast(words.failed(argv[0] ?? ''))
-      return
-    }
-    if (words.done !== undefined) $.ui.toast(words.done(ran.exitCode))
-  } finally {
-    linking.delete(app)
-  }
-}
-
-// A pill press (issue 513, S2; GRIM-204): the pull request's github.com page,
-// built by `prUrl` from the card's checked number and the repository `pullRepo`
-// gives, goes to the host opener Open in app uses (`hostOpen`), as one argument
-// with no shell. No `gh` runs, so no `gh` login stands between the press and the
-// page: Claude Code hands its own environment to the mod's runs, and a `gh` set
-// up there for another identity can fail every run. The card is found again by
-// place and title; one that moved, or has no link, does nothing. A failed start
-// or no opener shows the one fixed toast; a finished run shows nothing, as
-// explorer.exe exits 1 even when it hands the page on.
-const PILL_FAILED = 'Could not open the pull request'
-// A card with several pull requests (GRIM-415) names which one by its place among
-// them, `k`; a place the card does not hold does nothing.
-async function openPill($: EngineInterface, c: Card, k = 0) {
-  const p = cardPrs(c)[k]
-  if (p === undefined) return
-  const number = prNumber(p)
-  const repo = pullRepo(p, saidOf(c, p, k))
-  const page = number === undefined || repo === undefined ? undefined : prUrl(repo, number)
-  if (page === undefined) return
-  await hostOpen($, page, { none: PILL_FAILED, failed: () => PILL_FAILED })
-}
-
-// A to-do's pull request link press on Desktop (issues 560 and the-pact#580): the pill's
-// old route, `gh pr view <number> --web`, built by `ghViewRun` from the link's
-// parse, with the repository behind a constant github.com host, after the same
-// host check. No `gh` run opens an issue: an issue link is the engine's Link,
-// with no press. One press per to-do at a time, keyed on the to-do's id. Failure is a refused or failed start, a
-// non-zero exit or a timeout, and shows the one fixed toast.
-const LINK_FAILED = 'Could not open the page'
-const visiting = new Set<string>()
-async function openTodoLink($: EngineInterface, id: string, parts: LinkParts) {
-  if (visiting.has(id)) return
-  visiting.add(id)
-  try {
-    const run = withGhConfig(ghViewRun(parts.number, parts.repo, parts.kind), await ownGhConfigNow($))
-    if (run === undefined || !(await hostTold($))) throw new Error('no run')
-    const ran = await $.process.run([...run.argv], run.init)
-    if (ran.exitCode !== 0) throw new Error('failed')
-  } catch {
-    $.ui.toast(LINK_FAILED)
-  } finally {
-    visiting.delete(id)
-  }
-}
-
-// A to-do's Linear link press on Desktop (the-pact#580): the page address, built
-// by `visitLinear` from constants, the slug the environment holds now and the
-// parsed identifier, goes to the host opener the card's Open in app uses
-// (`hostOpen`), as one argument with no shell. A plain link's checked address
-// (`visitPlain`, brigade-panel C29) takes the same route. One press per to-do at a time,
-// and one per address. Any failure shows the one fixed toast; a finished run
-// shows nothing, as explorer.exe exits 1 even when it hands the page on.
-async function openLinearLink($: EngineInterface, id: string, address: string) {
-  if (visiting.has(id)) return
-  visiting.add(id)
-  try {
-    await hostOpen($, address, { none: LINK_FAILED, failed: () => LINK_FAILED })
-  } finally {
-    visiting.delete(id)
-  }
-}
-
-// The workspace slug a Linear link's page needs: the environment variable
-// GRIMOIRE_LINEAR_SLUG, checked by `linearSlug`. Unset, malformed or an
-// unreadable environment is no slug, never an error.
-async function linearSlugNow($: EngineInterface): Promise<string | undefined> {
-  try {
-    return linearSlug(await $.env.get('GRIMOIRE_LINEAR_SLUG'))
-  } catch {
-    return undefined
-  }
-}
-
-const SAY_MS = 5000
-/** Puts a line the owner pressed for the session `id` into its chat as their own words, also while a turn runs. The engine
- *  answers when the line is in, which is after the tool call that runs, so past SAY_MS it is `waiting`: it still goes in. */
-export async function sayAsOwner($: EngineInterface, id: string, text: string): Promise<boolean | 'waiting'> {
-  // `wait: false` enters the turn that runs. An engine from before it waits for idle.
-  const prompt = { text, asUser: true as const, wait: false }
-  // A clear or a resume can come before its turn does: what was pressed was meant for the session before.
-  const said = serial(async () => ((await $.session.id()) === id ? $.prompt.submit(prompt) : { drop: 'another session' })).then(
-    answer => (answer as { drop?: unknown } | undefined)?.drop === undefined,
-    () => false,
-  )
-  return Promise.race([said, $.clock.sleep(SAY_MS).then(() => 'waiting' as const)])
-}
-
-// A card's quick action on Desktop (issue 223). Ask lead sends its line at once, as
-// it only asks. Merge and Clean up put one checked line in the lead's prompt box and
-// send nothing: the owner reads it and presses Enter. The card is found again
-// and its line worked out again (`quickPress`); the box must read blank; the
-// line goes in after a space, appended, so a keystroke that landed since the
-// read keeps its place. The draft read and the fill's answer are tested for one
-// thing each and dropped: the answer's text is never read, kept or shown.
-async function pressQuick($: EngineInterface, surface: unknown, cards: readonly Card[], place: number, slugged: string | undefined, action: string | undefined, digest: string | undefined) {
-  const id = await $.session.id()
-  await pressInto({
-    surface,
-    ...(action === 'ask' ? { send: async (line: string) => sayAsOwner($, id, line) } : {}),
-    line: async () => quickPress(cards, place, slugged ?? '', action ?? '', digest, quickOf(await movesOf($))),
-    read: async () => $.prompt.read(),
-    fill: async given => $.prompt.fill(given),
-    toast: text => $.ui.toast(text),
-  })
-}
-
-export async function paneOpen($: EngineInterface): Promise<boolean> {
-  return (await paneListed($)) !== undefined
-}
-
-// Whether this session leads: set at the first call of a lead tool past its
-// guards (GRIM-346). The lead's tools need no pane, and the pane and the
-// browser panel are views of what the reads keep. A reload starts it over.
-export let isLead = false
-
-// Starts the reads with no pane, for a lead tool's call or the browser panel.
-// The footer is the pane's, so it stays away while no pane is listed.
-export async function armQuietly($: EngineInterface) {
-  if (timers.length > 0) return
-  const isListed = await paneOpen($)
-  await arm($)
-  if (!isListed) await update($, armed, () => false)
-}
-
-// The first call of a lead tool makes the session a lead, and starts the reads
-// once; the tool's own answer does not wait for them.
-export function leads($: EngineInterface) {
-  isLead = true
-  if (timers.length === 0) armQuietly($).catch(() => undefined)
-}
-
-export async function paneListed($: EngineInterface) {
-  const panes = await $.ui.panes()
-  return panes.find(p => p.id === PANE)
-}
-
-// set_roster, and with it log_decision,
-// read_autonomy (spec 402), stop_background_session, start_background_session
-// (issue 543) and read_context (spec 492), wherever the pane offers a tool. A
-// failed offer of one of those leaves the others offered.
-export async function offerTool($: EngineInterface) {
-  await offerRosterTool($)
-  try {
-    await offerLogTool($)
-  } catch {
-    // No log_decision: a lead that cannot log acts at level 1.
-  }
-  try {
-    await offerLevelTool($)
-  } catch {
-    // No level tool this time: the next offer tries again;
-    // a lead with no read_autonomy acts at level 1.
-  }
-  try {
-    await offerStopTool($)
-  } catch {
-    // As above: the next offer tries again.
-  }
-  try {
-    await offerStartTool($)
-  } catch {
-    // As above.
-  }
-  try {
-    await offerContextTool($)
-  } catch {
-    // As above.
-  }
-  shared.toolsOfferedFor = await levelSid($).catch(() => undefined)
-}
-
-// Opens the pane for /brigade and for a head-chef load. Each open starts on
-// Sessions, with the cards dismissed while working or idle back and nothing selected,
-// and reports count from the open. A finished row that was dismissed stays away (GRIM-170). The open comes first, and the reads start only once
-// the engine lists the pane: a pane another plugin refuses or answers for
-// starts none. The tool is offered once the pane is listed, or, with
-// `needPlaced`, once it is placed; it is offered at session start too, and
-// works with no pane (GRIM-346). `wait` says whether to wait for the first reads: /brigade does, and
-// a head-chef load does not, so the skill's text is never held up by a slow
-// read. `reached.open` is set once the engine has answered the open, for a
-// caller whose later step throws. `needPlaced` is for a head-chef load: a pane
-// the engine answers is not placed starts no reads and offers no tool, so
-// nothing runs while it waits unseen. `listed` says whether the engine listed
-// it. Since 0.88.0 (spec 402 rev 6.2) a showing no longer resets the autonomy level.
-type Offer = 'offered' | 'not listed' | 'not placed' | { why: string }
-async function openPane($: EngineInterface, wait: boolean, reached: { open: boolean } = { open: false }, needPlaced = false) {
-  await update($, viewAtom, () => 'sessions')
-  await update($, dismissed, () => [])
-  await update($, popover, () => '')
-  shared.popoverGroup = undefined
-  shared.popoverTitle = undefined
-  shared.waitDismissed.clear()
-  await update($, picked, () => [])
-  await update($, reports, () => [])
-  // The Decisions tab starts over too: no search, nothing skipped or opened.
-  await update($, query, () => '')
-  shared.skipped.clear()
-  shared.openedRows.clear()
-  shared.openedFlagged.clear()
-  shared.pickedRows.clear()
-  shared.historyPages = 1
-  shared.flaggedPages = 1
-  shared.markFailed = false
-  shared.marksFull = false
-  void drawAnew($).catch(() => undefined)
-  const opened = await $.ui.open({ id: PANE, title: TITLE })
-  reached.open = true
-  shared.raiseFailed = false
-  shared.browserSaid = undefined
-  let offer: Offer = 'not listed'
-  if (needPlaced && !opened.isPlaced) return { opened, offer: 'not placed' as const, listed: false }
-  const listed = await paneOpen($)
-  if (listed || needPlaced) {
-    // Not awaited when the caller does not wait: arm takes its timers before
-    // its first await, so a second arm still starts nothing.
-    if (!listed) shared.lateOffer = 'arm'
-    else if (wait) await arm($)
-    else arm($).catch(() => undefined)
-    try {
-      await offerTool($)
-      offer = 'offered'
-    } catch (err) {
-      offer = { why: oneLine(String(err instanceof Error ? err.message : err), 200) }
-    }
-  }
-  return { opened, offer, listed }
-}
-
-// The fixed lines a head-chef load may append to the skill's text, or store
-// as a note. Fixed text: nothing from the event, the roster or an error
-// reaches the model's prompt through them.
-const READY_LINE = `The Brigade pane is open. \`${TOOL}\` is ready: call it with the full roster on your next turn.`
-const READY_UNLISTED_LINE = `The Brigade pane is opening but not ready yet, so a \`${TOOL}\` call is refused for now. Wait for a Brigade note saying it is ready, then call it with the full roster.`
-// The turn the owner's bare /brigade hands the lead: fixed words, never typed ones (issue 478).
-const WAKE = 'The owner opened the Brigade pane with /brigade. Call set_roster now with the full roster of the sessions you lead.'
-// At most one bare wake and one level wake a minute, two in all, whatever
-// stamps the runs; the time of the last of each is held by the module alone, so
-// a reload starts them over.
-const WAKE_GAP_MS = 60_000
-// The engine refuses a submit from inside the command's own hook, which holds
-// the turn the submit would wait on, so a short timer sends it after the reply.
-const WAKE_DELAY_MS = 500
-async function wakeLead($: EngineInterface) {
-  try {
-    const now = await $.clock.now()
-    if (shared.lastWake !== undefined && now - shared.lastWake < WAKE_GAP_MS) return
-    shared.lastWake = now
-    $.clock.after(WAKE_DELAY_MS, () => leadPost($, WAKE))
-  } catch {
-    // No turn this time: the reply stands as it is.
-  }
-}
-// Shown when the engine opens the pane but does not place it: no reads start
-// and no tool is offered, and /brigade shows the pane and starts them.
-const NOT_SHOWN_TOAST = 'The Brigade pane opened but is not shown, so its reads did not start. Type /brigade to show it.'
-const NOT_OFFERED_LINE = `The Brigade pane is open, but \`${TOOL}\` could not be offered; keep no roster.`
-const ALREADY_OPEN_LINE = `The Brigade pane was already open. \`${TOOL}\` is ready: call it with the full roster on your next turn.`
-const NOT_SHOWN_LINE = `The Brigade pane is open but not shown, so \`${TOOL}\` is not ready yet. It is offered once the pane is shown; if it does not come, ask the owner to type /brigade.`
-const NO_READS_LINE = `The Brigade pane opened without its reads, so \`${TOOL}\` is not ready. Ask the owner to type /brigade.`
-const NO_READS_TOAST = 'The Brigade pane opened without its reads. Type /brigade to start them.'
-
-const LATE_NOTE = `The Brigade pane is now shown. \`${TOOL}\` is ready: call it with the full roster.`
-
-// One fixed row for the model, where no skill text can carry a line. It is
-// stored as a user row, so each starts by saying it is the plugin's.
-const NOTE_FROM = 'Brigade (plugin note): '
-async function note($: EngineInterface, text: string) {
-  await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: `${NOTE_FROM}${text}` }] } })
-}
-
-// The late look, at a turn of the lead's own while the flag is set: one look
-// at the pane. Listed and shown: the reads start, on 'offer' the tool is
-// offered, and one note says it is ready. Gone: the flag clears. Still
-// waiting: the next turn looks again.
-async function lateTurn($: EngineInterface) {
-  const pane = await paneListed($)
-  if (pane === undefined) {
-    shared.lateOffer = false
-    return
-  }
-  if (!pane.isPlaced) return
-  if (timers.length === 0) arm($).catch(() => undefined)
-  else await update($, armed, () => true)
-  // The flag clears only once the tool is offered: a failed offer is tried
-  // again at the next turn.
-  if (shared.lateOffer === 'offer') await offerTool($)
-  shared.lateOffer = false
-  await note($, LATE_NOTE)
-}
-
-// What a head-chef load does, as one fixed line for the model: the pane opened
-// or found open, and whether the tool is ready. Undefined when a throw came
-// before the open, which opened nothing and has nothing to say.
-async function headChefLoad($: EngineInterface): Promise<string | undefined> {
-  const reached = { open: false }
-  try {
-    const pane = await paneListed($)
-    if (pane !== undefined) {
-      if (!pane.isPlaced) {
-        shared.lateOffer = 'offer'
-        return NOT_SHOWN_LINE
-      }
-      // Found open: the reads start only if they are not running, and the
-      // tool is offered again, which replaces it.
-      if (timers.length === 0) arm($).catch(() => undefined)
-      else await update($, armed, () => true)
-      try {
-        await offerTool($)
-      } catch {
-        return NOT_OFFERED_LINE
-      }
-      shared.lateOffer = false
-      return ALREADY_OPEN_LINE
-    }
-    const { offer, listed } = await openPane($, false, reached, true)
-    if (offer === 'not placed') {
-      shared.lateOffer = 'offer'
-      $.ui.toast(NOT_SHOWN_TOAST)
-      return NOT_SHOWN_LINE
-    }
-    if (offer !== 'offered') return NOT_OFFERED_LINE
-    if (listed) shared.lateOffer = false
-    return listed ? READY_LINE : READY_UNLISTED_LINE
-  } catch {
-    if (!reached.open) return undefined
-    shared.lateOffer = 'offer'
-    $.ui.toast(NO_READS_TOAST)
-    return NO_READS_LINE
-  }
-}
-
-// Whether a skill load is the head-chef skill from the plugin's own copy or the
-// owner's own skills folder (any user-level skill of that name), read from the event alone. The engine's documents
-// do not say which spelling a plugin skill's name takes, so both are matched.
-const isOurHeadChef = (e: { skill: string; source: string; pluginName?: string }) =>
-  (e.skill === 'head-chef' || (e.skill === 'grimoire:head-chef' && e.source === 'plugin')) &&
-  ((e.source === 'plugin' && e.pluginName === 'grimoire') || e.source === 'userSettings')
-
-// --- where the security default is seated (#380) ----------------------------
-//
-// The security default is a plugin Claude Code bundles; where it is seated
-// (managed settings, or a Team or Enterprise account) a user plugin's
-// skill.prompt hook never runs, so a head-chef load is seen through the Skill
-// call or the typed command around it. "Core" is Claude Code's own handler,
-// beneath every plugin hook: its answer to a typed command carries a `ref`.
-// Each wrapper sets `loadPending` (the mark) and runs the load; the skill
-// hook, where it runs, clears it for any load of a head-chef name, ours or
-// not, and handles the load itself. A mark still set after a load that ran
-// means the hook was skipped. Then, as the owner settled on #380 (q6), only a
-// typed load core answered opens the pane, and only when the session's local
-// skill listing shows the loaded copy is ours; a model's load stores one note
-// asking for /brigade. The note follows the load's own answer.
-const isHeadChefName = (name: unknown) => name === 'head-chef' || name === 'grimoire:head-chef'
-
-const CONFIRM_FAILED_NOTE = `Brigade did not open its pane for this head-chef load: it could not confirm which copy of the skill loaded, so \`${TOOL}\` is not ready. Ask the owner to type /brigade.`
-const OPEN_FAILED_NOTE = `Brigade could not open its pane for this head-chef load, so \`${TOOL}\` is not ready. Ask the owner to type /brigade.`
-const MODEL_LOAD_NOTE = `The Brigade pane was not opened, so \`${TOOL}\` is not ready: in this session a head-chef load the owner did not type opens no pane. Ask the owner to type /brigade.`
-
-async function seatedLoad($: EngineInterface, name: string) {
-  let ours = false
-  try {
-    const reading = await $.session.usage(LOCAL_BREAKDOWN)
-    ours = listedAsOurs(reading.context?.breakdown?.skills, name)
-  } catch {
-    // An unread listing confirms nothing.
-  }
-  const line = ours ? await headChefLoad($) : CONFIRM_FAILED_NOTE
-  await note($, line ?? OPEN_FAILED_NOTE)
-}
-
-// Runs a head-chef load with `loadPending` set, and returns its own answer. Only a
-// load that ran, with the mark still set, starts `seated`, unawaited.
-async function wrapLoad<T>(load: () => Promise<T>, ran: (answer: T) => boolean, seated: () => Promise<void>): Promise<T> {
-  shared.loadPending = true
-  let answer: T
-  try {
-    answer = await load()
-  } catch (err) {
-    shared.loadPending = false
-    throw err
-  }
-  const skipped = shared.loadPending
-  shared.loadPending = false
-  if (skipped && ran(answer)) void seated().catch(() => undefined)
-  return answer
-}
-
-// A send that reached its member: not refused, no error and no `success: false`.
 /** The Brigade service's `send`, as this plugin's MCP server names it to the lead. */
 const SERVICE_SEND = 'mcp__plugin_grimoire_brigade__send'
-
-const delivered = (r: unknown) => {
-  const a = r as { isError?: unknown; result?: { success?: unknown } } | undefined
-  return landed(r) && a?.isError !== true && a?.result?.success !== false
-}
 
 export const register: Register = on => {
   // Incantation's relay and permission nudge, bound to the session that ran its listener
@@ -994,14 +263,7 @@ export const register: Register = on => {
   // `/incantation browser`, which opens the Incantation page in a browser.
   registerVoicePage(on)
   // `/incantation phone` and `/incantation phones`, which switch phone access at this computer.
-  // It counts as the owner types it, here or over Remote Control. Its proof takes the pane's key.
-  on('command.run', { command: 'grimoire:incantation' }, async ($, e, next) => {
-    const asked = phoneCommand(e.args)
-    if (asked === undefined) return next(e)
-    if (!mayCommand(e.origin, asked.act)) return { text: refusedSays(e.origin) }
-    const sign: Signer = needsProof(asked) ? await phoneSigner($) : () => undefined
-    return { text: await replyTo($, asked, sign, e.origin?.kind === 'bridge') }
-  }).catch(($, e, next) => (phoneCommand(e.args) === undefined ? next(e) : { text: PHONE_COMMAND_SAYS.failed }))
+  on('command.run', { command: 'grimoire:incantation' }, async ($, e, next) => phoneTyped($, e, next)).catch(($, e, next) => (phoneCommand(e.args) === undefined ? next(e) : { text: PHONE_COMMAND_SAYS.failed }))
   // The one note that multiplayer is on, in the chat that holds voice.
   registerPhoneNote(on)
 
@@ -1024,63 +286,7 @@ export const register: Register = on => {
 
   on('session.compact', async ($, e, next) => sessionCompacted($, e, next)).catch(($, e, next) => next(e))
 
-  on('command.run', { command: 'brigade' }, async ($, e, next) => {
-    // `/brigade manual`, `auto` or `turbo` sets the autonomy level (issue 464),
-    // and the retired `level` is refused; any other args open the pane, as before.
-    if (isLevelCommand(e.args)) {
-      // Armed only after a landed reply, and only if no overrun voided the
-      // command meanwhile: a throw or an overrun answers the failed line and
-      // submits nothing, with `lastLevelWake` as it was.
-      const voided = shared.commandsVoided
-      const reply = await levelCommand($, e.origin, e.args)
-      if (!reply.wake) return { text: reply.text }
-      if (shared.commandsVoided !== voided) return { text: beforeGoal(reply.text, ` ${LEVEL_NOT_WOKEN}`) }
-      try {
-        const now = await $.clock.now()
-        // An overrun can land during the clock read: check again before the stamp.
-        if (shared.commandsVoided !== voided) return { text: beforeGoal(reply.text, ` ${LEVEL_NOT_WOKEN}`) }
-        if (shared.lastLevelWake !== undefined && now - shared.lastLevelWake < WAKE_GAP_MS) return { text: beforeGoal(reply.text, ` ${LEVEL_NOT_WOKEN}`) }
-        const earlier = shared.lastLevelWake
-        shared.lastLevelWake = now
-        $.clock.after(WAKE_DELAY_MS, () => {
-          if (shared.commandsVoided === voided) return void leadPost($, LEVEL_WAKE)
-          // A void inside the delay sends nothing, so it also gives the gap back.
-          if (shared.lastLevelWake === now) shared.lastLevelWake = earlier
-        })
-      } catch {
-        // No turn this time: the reply stands as it is.
-      }
-      return { text: reply.text }
-    }
-    if (isBrowserCommand(e.args)) return { text: await browserCommand($, e.origin) }
-    shared.lateOffer = false
-    const { opened, offer } = await openPane($, true, { open: false }, false)
-    let ready = ''
-    if (offer === 'offered') ready = ` \`${TOOL}\` is ready: call it with the full roster.`
-    else if (offer !== 'not listed' && offer !== 'not placed') ready = ` \`${TOOL}\` could not be offered (${offer.why}); keep no roster.`
-    // The reply names no roster path: no skill reads one, and the pane no
-    // longer draws one. When no file can be named, the pane keeps the full
-    // reason.
-    const at = await where($)
-    const named = 'error' in at ? ' The pane cannot find the roster file; the pane says why.' : ''
-    // The reply goes to the owner, not the lead, so the owner's own bare
-    // /brigade also hands the lead a turn of fixed words (issue 478), sent
-    // from a timer once this hook has returned; the turn starts once the
-    // session is idle.
-    if (offer === 'offered' && e.args.trim() === '' && levelOriginAllowed(e.origin)) await wakeLead($)
-    return {
-      text: `${opened.isPlaced ? 'Brigade pane opened.' : `Brigade pane is open but not shown: ${opened.reason}.`}${named}${ready}`,
-    }
-    // A throw, an overrun or a wrong shape on the level path answers its one
-    // fixed line, never reaches the hooks beneath, and voids a command still
-    // being logged, so a 3 never lands after "Not set"; any other args go on
-    // as they did before this handler.
-  }).catch(($, e, next) => {
-    if (isBrowserCommand(e.args)) return { text: BROWSER_SAYS.failed }
-    if (!isLevelCommand(e.args)) return next(e)
-    shared.commandsVoided++
-    return { text: LEVEL_REPLIES.failed }
-  })
+  on('command.run', { command: 'brigade' }, async ($, e, next) => brigadeTyped($, e, next)).catch(($, e, next) => brigadeFailed($, e, next))
 
   // The words `/brigade` takes, offered while the owner types one. Any other
   // text in the box gets no row of ours, and nothing of it is kept.
@@ -1089,17 +295,7 @@ export const register: Register = on => {
     return { suggestions: [...suggestions, ...brigadeRows(e)] }
   }).catch(($, e, next) => next(e))
 
-  // The head-chef skill's load opens the pane, or finds it open, and appends
-  // one fixed line to the skill's text, one per outcome (#380). Every other
-  // load passes on untouched, with no engine call. A throw before the open
-  // returns the text as it came.
-  on('skill.prompt', async ($, e, next) => {
-    if (isHeadChefName(e.skill)) shared.loadPending = false
-    if (!isOurHeadChef(e)) return next(e)
-    const answered = await next(e)
-    const line = await headChefLoad($)
-    return line === undefined ? answered : { text: `${answered.text}\n\n${line}` }
-  })
+  on('skill.prompt', async ($, e, next) => headChefPrompt($, e, next))
   registerRosterTool(on)
   registerLogTool(on)
 
@@ -1115,14 +311,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // The model's head-chef load, and the typed one, wrapped for where the skill
-  // hook is skipped. Any other skill or command, and a subagent's load, pass
-  // on with no engine call; the load's own answer always returns unchanged.
-  on('tool.call', { tool: 'Skill' }, async ($, e, next) => {
-    const name = (e as { skill?: unknown }).skill
-    if (e.agentId !== undefined || !isHeadChefName(name)) return next(e)
-    return wrapLoad(() => next(e), skillLoadRan, () => note($, MODEL_LOAD_NOTE))
-  })
+  on('tool.call', { tool: 'Skill' }, async ($, e, next) => headChefCall($, e, next))
   // A typed load ran only when core answered it with its `ref`: a hook beneath
   // that answers the command in its place expanded no skill.
   for (const command of ['head-chef', 'grimoire:head-chef']) {
@@ -1166,81 +355,12 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // The roster reminder (issue 532). The lead's send with a message is seen;
-  // the turn's end (the writer's turn.complete hook, above) adds one fixed
-  // note if the last send or decision came after the last set_roster. It
-  // reminds only, never writes the roster. First, a lead's send to a name that
-  // lists twice is refused (send.ts, GRIM-41); the hook never rewrites the
-  // send's input, which auto mode judges (GRIM-298). A listing that fails
-  // passes the send on as sent, and
-  // the engine judges the name. After that, a lead's message to a member idle
-  // for over an hour is refused (send.ts, GRIM-86) unless it opens with the wake
-  // line (GRIM-87); no usable time passes it
-  // on. All do nothing while the pane is closed. No
-  // `.catch` on this hook: a retry of a failed send would send the message
-  // twice.
-  on('tool.call', { tool: SEND_TOOL }, async ($, e, next) => {
-    try {
-      const to = (e as { to?: unknown }).to
-      if (e.agentId === undefined && timers.length > 0 && needsListing(to)) {
-        const found = await resolveListed(to, async cursor => (await $.tool.call({ tool: 'ListAgents', ...(cursor === undefined ? {} : { cursor }) })).result)
-        if (found.deny !== undefined) return { deny: found.deny }
-      }
-    } catch {
-      // The send goes on as sent.
-    }
-    try {
-      if (e.agentId === undefined && timers.length > 0) {
-        const at = await where($)
-        if (!('error' in at)) {
-          const cold = coldRefusal(e, (await readSessions(at.config, sessionIo($)))?.rows, await $.clock.now())
-          if (cold !== undefined) return { deny: cold }
-        }
-      }
-    } catch {
-      // The send goes on as sent.
-    }
-    const r = await next(e)
-    try {
-      if (e.agentId === undefined && sendsMessage(e)) {
-        if (timers.length > 0) tally(shared.owedRoster, 'send')
-        if (delivered(r)) shared.onLead = { ...shared.onLead, members: stillOnLead(shared.onLead.members, e) }
-        if (timers.length > 0 && delivered(r)) sentTo(watch, shared.loadedCards, quietRows, (e as { to?: unknown }).to, await $.clock.now())
-      }
-    } catch {
-      // The send goes on unchanged.
-    }
-    return r
-  })
+  // No `.catch` on this hook: a retry of a failed send would send the message twice.
+  on('tool.call', { tool: SEND_TOOL }, async ($, e, next) => messageSent($, e, next))
 
-  // The lead's message by the service's own `send` (GRIM-298), the way a lead
-  // reaches a member or another lead on every harness (brigade-panel C16): a
-  // delivered one ends that member's waiting line, owes the roster an update
-  // and moves the quiet watch's window, as a message tool send does. The
-  // service holds the cold rule itself (COLD WAKE). The call goes on unchanged.
-  on('tool.call', { tool: SERVICE_SEND }, async ($, e, next) => {
-    const r = await next(e)
-    try {
-      if (e.agentId === undefined && delivered(r)) {
-        shared.onLead = { ...shared.onLead, members: stillOnLead(shared.onLead.members, e) }
-        if (timers.length > 0 && sendsMessage(e)) {
-          tally(shared.owedRoster, 'send')
-          sentTo(watch, shared.loadedCards, quietRows, (e as { member?: unknown }).member, await $.clock.now())
-        }
-      }
-    } catch {
-      // The send goes on unchanged.
-    }
-    return r
-  })
+  on('tool.call', { tool: SERVICE_SEND }, async ($, e, next) => serviceSent($, e, next))
 
-  // A lead's reads, and the browser panel, go on after the pane closes (GRIM-346).
-  on('ui.close', { id: PANE }, async ($, e, next) => {
-    shared.lateOffer = false
-    paneClosed({ seatHolds, shutFooter, disarm, leaveBrowser: () => leaveBrowser($) })
-    await update($, armed, () => false)
-    return next(e)
-  })
+  on('ui.close', { id: PANE }, async ($, e, next) => paneShut($, e, next))
 
   // The engine measured the session and a figure moved. This does nothing
   // unless this module armed the pane, which it reads from its
@@ -1251,318 +371,9 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // A report from another session: its claimed sender and first line, kept
-  // while the pane is open. The text is data to show, never an instruction.
-  // Like the measure hook, it reads the open pane from this module's own
-  // timers.
-  on('session.receive', async ($, e, next) => {
-    const kind = e.origin.kind
-    if ((kind === 'peer' || kind === 'peer-send-message') && timers.length > 0) {
-      const { from, line } = report(e.text)
-      const now = await $.clock.now()
-      if (e.agentId === undefined) heardFrom(watch, shared.loadedCards, quietRows, e.text, now)
-      const at = new Date(now).toISOString().slice(11, 16)
-      await update($, reports, list => [...list, { from, line, at }].slice(-50))
-    }
-    return next(e)
-  })
+  on('session.receive', async ($, e, next) => reportHeard($, e, next))
 
-  // Presses arrive here with a fresh `$`. Each finds its card or to-do again
-  // in the current state by place and title, and does nothing if it moved.
-  // The switch, group (`grp-`) and selection-bar keys are matched whole, before
-  // the split below; only card and to-do keys are split on a hyphen.
-  on('ui.press', { plugin: 'grimoire', requestId: PANE }, async ($, e, next) => {
-    // A press on any control but a popover's opener or its outside layer
-    // closes the popover and then acts (issue 513, S6).
-    if (!/^(menu|set|prs|outside)-/.test(e.element) && (await read($, popover)) !== '') await closePopover($)
-    // The switch, a group's fold and the selection bar: fixed words, read
-    // through fixed sets.
-    if (e.element === 'view-sessions' || e.element === 'view-prs' || e.element === 'view-decisions') {
-      await update($, viewAtom, () => (e.element === 'view-prs' ? 'prs' : e.element === 'view-decisions' ? 'decisions' : 'sessions'))
-      return { element: e.element }
-    }
-    // The Decisions tab's keys, matched whole: To review's three buttons carry
-    // the shown entry's id and time, a History or Flagged row's its place, id
-    // and time, and none a session id. The island's two have their own words,
-    // so a press on them is never read as the Sessions tab's.
-    // The slider's three stops.
-    const stop = /^level-([123])$/.exec(e.element)
-    if (stop !== null) {
-      // The owner's own press comes from a pane the engine lists and places; a
-      // press above the level in force pressed on any other is dropped, while
-      // a lowering always acts (#430's C10, from Test round 1's q3e, the
-      // closing read's q4a and the scoped read's q5d).
-      await pressLevel($, Number(stop[1]) as Level, async () => (await paneListed($).catch(() => undefined))?.isPlaced === true)
-      return { element: e.element }
-    }
-    // Open in browser (docs/security/brigade.md, "The Brigade panel in a browser"): the same proof of the owner as a raise
-    // of the level, the pane listed and placed, or the press opens nothing.
-    if (e.element === 'browser') {
-      if (await placedWithin($, async () => (await paneListed($).catch(() => undefined))?.isPlaced === true)) {
-        shared.browserSaid = await openInBrowser($, { via: 'press', placed: true })
-        await redraw($)
-      }
-      return { element: e.element }
-    }
-    // Waiting on you's buttons (brigade-service C29), matched whole: the act and the id the service gave.
-    const wait = parseWaitKey(e.element)
-    if (wait !== undefined) {
-      await pressWait($, wait.act, wait.id)
-      return { element: e.element }
-    }
-    // A pair card's keys name both entries (spec 448 S4), matched whole before a lone card's.
-    const pair = parsePairKey(e.element)
-    if (pair !== undefined) {
-      await pressReview($, pair.verb, pair.id, pair.at, { id: pair.answerId, at: pair.answerAt })
-      return { element: e.element }
-    }
-    const review = /^(dnext|dflag|dskip)-([1-9][0-9]{0,15})-([0-9]{1,16})$/.exec(e.element)
-    if (review !== null) {
-      await pressReview($, review[1] ?? '', review[2] ?? '', Number(review[3]))
-      return { element: e.element }
-    }
-    const markAll = parseMarkAllKey(e.element)
-    if (markAll !== undefined) {
-      await pressMarkAll($, markAll.n, markAll.hash)
-      return { element: e.element }
-    }
-    const row = /^dopen-([0-9]{1,5})-([1-9][0-9]{0,15})-([0-9]{1,16})$/.exec(e.element)
-    if (row !== null) {
-      const r = viewDecisions()?.history[Number(row[1])]
-      if (r !== undefined && r.id === row[2] && r.at === Number(row[3])) {
-        const k = markKey(shared.tabRead.sid, r.id, r.at)
-        if (shared.openedRows.has(k)) shared.openedRows.delete(k)
-        else shared.openedRows.add(k)
-        await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
-      }
-      return { element: e.element }
-    }
-    const flagged = /^(dfopen|dfpick|dunflag)-([0-9]{1,5})-([1-9][0-9]{0,15})-([0-9]{1,16})$/.exec(e.element)
-    if (flagged !== null) {
-      await pressFlagged($, flagged[1] ?? '', flagged[3] ?? '', Number(flagged[4]))
-      return { element: e.element }
-    }
-    if (e.element === 'dbardismiss') {
-      await dismissFlagged($)
-      return { element: e.element }
-    }
-    if (e.element === 'dbarclear') {
-      shared.pickedRows.clear()
-      await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
-      return { element: e.element }
-    }
-    if (e.element === 'dfmore') {
-      shared.flaggedPages = Math.min(shared.flaggedPages + 1, 1000)
-      await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
-      return { element: e.element }
-    }
-    if (e.element === 'dmore') {
-      shared.historyPages = Math.min(shared.historyPages + 1, 1000)
-      await drawAnew($)
-      return { element: e.element }
-    }
-    if (e.element === 'dsearch-clear') {
-      await update($, query, () => '')
-      await drawAnew($)
-      return { element: e.element }
-    }
-    const written = /^messages-(?:m|[0-9]{1,3})-([0-9a-f]{32})$/.exec(e.element)?.[1]
-    if (written !== undefined) {
-      shared.openedMember = shared.openedMember?.id === written ? undefined : await readOpened(written, $)
-      await redraw($)
-      return { element: e.element }
-    }
-    const [, terminalVerb, terminalId] = TERMINAL_KEY.exec(e.element) ?? []
-    if (terminalId !== undefined) {
-      const member = leadView?.cards.find(({ member }) => member?.id === terminalId)?.member
-      const act: TerminalAct = terminalVerb === 'open' || terminalVerb === 'ask-open' ? 'terminal' : 'take_back'
-      const canDo = member?.acts.includes(act) === true && (act === 'take_back' || e.surface !== 'mobile')
-      const isAsked = shared.terminalAsked?.id === terminalId && shared.terminalAsked.act === act
-      if (terminalVerb === 'no' || !canDo) shared.terminalAsked = undefined
-      else if (isAsked && (terminalVerb === 'open' || terminalVerb === 'back')) await pressTerminal($, terminalId, act)
-      else if (terminalVerb === 'ask-open' && openingAsks(member) === undefined) await pressTerminal($, terminalId, act)
-      else shared.terminalAsked = { id: terminalId, act }
-      await redraw($)
-      return { element: e.element }
-    }
-    if (e.element.startsWith('grp-')) {
-      const group = e.element.slice(4)
-      if (GROUP_KEYS.includes(group)) {
-        await update($, folded, list => {
-          const current = foldedFrom(list)
-          return current.includes(group) ? current.filter(g => g !== group) : [...current, group]
-        })
-      }
-      return { element: e.element }
-    }
-    if (e.element === 'barclear') {
-      await update($, picked, () => [])
-      return { element: e.element }
-    }
-    if (e.element === 'showdismissed') {
-      await update($, putAway, () => [])
-      return { element: e.element }
-    }
-    if (e.element === 'dismissall') {
-      const moves = await movesOf($)
-      // A failed member's own row stands under Working, and stays.
-      const rows = awayRowsOf((await read($, roster)).cards).filter(row => isFinished(row) && movedLook(row, moves) === undefined)
-      await update($, putAway, list => putAwayWith(list, rows))
-      // A working or idle card whose member ended is drawn under Done and stopped
-      // too (GRIM-292). Its stored status is not finished, so it joins the
-      // dismissed list, as the bar's Dismiss does with it.
-      const moved = (await read($, roster)).cards.filter(c => !isFinished(c) && movedLook(c, moves)?.group === 'finished').map(c => c.title)
-      if (moved.length > 0) await update($, dismissed, list => [...list, ...moved.filter(t => !list.includes(t))])
-      const gone = new Set([...rows.map(row => row.title), ...moved])
-      await update($, picked, list => pickedFrom(list).filter(t => !gone.has(t)))
-      return { element: e.element }
-    }
-    if (e.element === 'bardismiss') {
-      // Each selected title that is still a card. An idle one is dismissed for this one
-      // wait, as its menu's Dismiss does, a finished row is put away, and a working card
-      // joins the dismissed list (issue 598, GRIM-170).
-      const chosen = new Set(pickedFrom(await read($, picked)))
-      const moves = await movesOf($)
-      const cardsNow = (await read($, roster)).cards.filter(c => chosen.has(c.title))
-      const idleNow = cardsNow.filter(c => isIdle(c, moves))
-      for (const c of idleNow) shared.waitDismissed.set(c.title, c.since)
-      if (idleNow.length > 0) await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
-      const drop = cardsNow.filter(c => !isIdle(c, moves) && !isFinished(c)).map(c => c.title)
-      const ended = awayRowsOf((await read($, roster)).cards).filter(row => chosen.has(row.title) && isFinished(row))
-      if (ended.length > 0) await update($, putAway, list => putAwayWith(list, ended))
-      await update($, dismissed, list => [...list, ...drop.filter(t => !list.includes(t))])
-      await update($, picked, () => [])
-      return { element: e.element }
-    }
-    const [verb, place, slugged, word, digest] = e.element.split('-')
-    const i = Number(place)
-    const current = await read($, roster)
-
-    // A pill with no card (GRIM-581): the entry whose page folds to the digest the pill was drawn with.
-    if (verb === 'loose') {
-      const page = (current.prs ?? []).map(({ repo, pr }) => prUrl(repo.toLowerCase(), pr)).find(url => url !== undefined && linkDigest(url) === slugged)
-      if (page !== undefined) await hostOpen($, page, { none: PILL_FAILED, failed: () => PILL_FAILED })
-      return { element: e.element }
-    }
-
-    // A quick action's key is `quick-<place>-<slug>-<action>-<digest>`.
-    if (verb === 'quick') {
-      await pressQuick($, e.surface, current.cards, i, slugged, word, digest)
-      return { element: e.element }
-    }
-
-    // A popover's opener toggles it, and one is open at a time. An outside
-    // press closes it; so does a press on any other control, which also acts
-    // (issue 513, S5 and S6).
-    const opened = popoverOf(await read($, popover))
-    if ((verb === 'menu' || verb === 'set' || verb === 'prs') && word === undefined) {
-      const c = current.cards[i]
-      if (c === undefined || slug(c.title) !== slugged) return { element: e.element }
-      const value = `${verb}-${i}`
-      // A value left by a card that has gone or changed group is closed.
-      const old = opened === undefined ? undefined : current.cards[opened.place]
-      const live = old !== undefined && old.title === shared.popoverTitle && (movedLook(old, await movesOf($))?.group ?? statusOf(old.status)?.group) === shared.popoverGroup
-      if (opened !== undefined && live && `${opened.kind}-${opened.place}` === value) {
-        await closePopover($)
-      } else {
-        shared.popoverGroup = movedLook(c, await movesOf($))?.group ?? statusOf(c.status)?.group
-        shared.popoverTitle = c.title
-        await update($, popover, () => value)
-      }
-      return { element: e.element }
-    }
-    if (verb === 'outside') {
-      await closePopover($)
-      return { element: e.element }
-    }
-
-    if (verb === 'todo' || verb === 'go' || verb === 'visit') {
-      const item = current.todos[i]
-      if (item === undefined || slug(item.id) !== slugged) return { element: e.element }
-      if (verb === 'visit') {
-        // visitPress (view.ts) is the tested seam: it checks the place and the id's
-        // slug again, parses the link from the roster as it is now, and goes only
-        // if the address matches the one the button was drawn for. The check above
-        // is the one this branch shares with the tick and Open presses.
-        const parts = visitPress(current.todos, i, slugged, word)
-        if (parts !== undefined) {
-          await openTodoLink($, item.id, parts)
-          return { element: e.element }
-        }
-        // A Linear link (the-pact#580): visitLinear builds the address again from the
-        // slug as it is now and the identifier as the roster holds it now.
-        const address = visitLinear(current.todos, i, slugged, await linearSlugNow($), word)
-        if (address !== undefined) {
-          await openLinearLink($, item.id, address)
-          return { element: e.element }
-        }
-        // A plain link (brigade-panel C29): visitPlain parses the link again and goes only
-        // for the checked address the button was drawn for.
-        const plain = visitPlain(current.todos, i, slugged, word)
-        if (plain !== undefined) await openLinearLink($, item.id, plain)
-        return { element: e.element }
-      }
-      if (verb === 'todo') {
-        // A tick, or a second press inside the grace period that undoes it.
-        const now = await $.clock.now()
-        await update($, ticking, list => toggleTick(list, item.id, now))
-        return { element: e.element }
-      }
-      const who = current.cards.find(c => c.title === item.session)
-      if (who !== undefined) await openInApp($, who)
-      return { element: e.element }
-    }
-
-    // A member with no roster card, by its record's id.
-    if (verb === 'chat') {
-      const row = sessionsSaidBy(leadView, current.cards).members.find(({ member }) => slug(member.id) === slugged)
-      await openSaid($, row && { title: row.member.name, member: row.member })
-      return { element: e.element }
-    }
-
-    // A member's row can move between the draw and the press, so it is found by its id, which is its own slug.
-    const c = i < current.cards.length ? current.cards[i] : sessionsSaidBy(leadView, current.cards).members.find(row => row.title === slugged && isFinished(row))
-    if (c === undefined || slug(c.title) !== slugged) return { element: e.element }
-    // A row's checkbox: selects it, at most 50 at once.
-    if (verb === 'pick') {
-      await update($, picked, list => {
-        const current = pickedFrom(list)
-        return current.includes(c.title) ? current.filter(t => t !== c.title) : current.length < MAX_PICKED ? [...current, c.title] : current
-      })
-    }
-    if (verb === 'dismiss' && isFinished(c)) {
-      await update($, putAway, list => putAwayWith(list, awayRowsOf(current.cards).filter(row => row.title === c.title)))
-      await update($, picked, list => pickedFrom(list).filter(t => t !== c.title))
-      return { element: e.element }
-    }
-    if ('member' in c) return { element: e.element }
-    if (verb === 'pill') {
-      if (word === undefined || /^[0-9]$/.test(word)) await openPill($, c, word === undefined ? 0 : Number(word))
-      return { element: e.element }
-    }
-    if (verb === 'open') await openInApp($, c)
-    if (verb === 'openlink') await openLink($, c)
-    if (verb === 'split') await openSplit($, c)
-    if (verb === 'dismiss') {
-      if (isIdle(c, await movesOf($))) {
-        // An idle card is dismissed for this one wait, in module memory
-        // only; the `dismissed` atom never hides one (issue 513, S9; issue 581).
-        shared.waitDismissed.set(c.title, c.since)
-        await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
-      } else {
-        await update($, dismissed, list => (list.includes(c.title) ? list : [...list, c.title]))
-      }
-      // A dismissed card leaves the selection too.
-      await update($, picked, list => pickedFrom(list).filter(t => t !== c.title))
-    }
-    // A tab: the view word is read through the fixed set, never as a key,
-    // and the choice is kept under this card's own title.
-    if (verb === 'tab') {
-      const tab = viewOf(word)
-      if (tab !== undefined) await update($, tabs, list => chooseTab(list, c.title, tab))
-    }
-    return { element: e.element }
-  })
+  on('ui.press', { plugin: 'grimoire', requestId: PANE }, async ($, e, next) => pressed($, e))
 
   // The owner's box under a member's messages (GRIM-541): a change is the engine's alone, and Enter sends.
   on('ui.input', { plugin: 'grimoire', requestId: PANE }, async ($, e, next) => {
