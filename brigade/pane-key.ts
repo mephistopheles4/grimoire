@@ -38,6 +38,12 @@ export const openMessage = (digest: string): string => `open\n${digest}`
  *  text. No press message starts with `send`, as a nonce is hex, nor another one here. */
 export const sendMessage = (nonce: string, member: string, digest: string): string => `send\n${nonce}\n${member}\n${digest}`
 
+/** What a press on Open in terminal or Take back signs (docs/adr/0094): the word, a nonce the list gave, the act and the member's
+ *  id. Each ends a program, so it counts once. No press message starts with `terminal`, as a nonce is hex, nor another one here. */
+export const terminalMessage = (nonce: string, act: TerminalAct, member: string): string => `terminal\n${nonce}\n${act}\n${member}`
+
+export type TerminalAct = 'terminal' | 'take_back'
+
 /** What a phone act of the mod's signs (incantation S3.3): the word, a nonce the list gave, the act and, for This is me,
  *  the phone's id. No press message starts with `phone`, as a nonce is hex, nor another one here. */
 export const phoneMessage = (nonce: string, act: PhoneProvenAct, id = ''): string => `phone\n${nonce}\n${act}\n${id}`

@@ -328,3 +328,13 @@ Each test link points to its case. Titles leave out older reference labels and u
 **C140.** The lead's `view` lists an entry with its repository, number and state, an empty `cardTitle` and no title, a merged or closed one included. Test: [`brigade/service/wakes.test.mjs`](../../../brigade/service/wakes.test.mjs), "581 C8: the lead's view lists…".
 
 **C141.** A Claude Code lead with entries reports them beside its roster, which a service older than this takes as before. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts), "581 C9: the mod reports the entries beside a roster…".
+
+**C156.** On the panel's page, **Open in terminal** on a member at work asks first, and a press opens nothing before the answer. An idle member opens on one press. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-427 C156: Open in terminal asks first…".
+
+**C157.** When no window opened, the row the owner pressed in shows the command to paste, for as long as its ticket is good or until a window has opened. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-427 C157: with no window the row shows the command…".
+
+**C158.** A member in the owner's terminal stands in Working and idle, says so, and has **Take back**, which asks first, in place of its other acts. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-427 C158: a member in a terminal stands with the working ones…".
+
+**C159.** The pane has both buttons under a member's row with the same questions, signs each press with its key over the act and the member, and keeps the command in no state that another tool reads. A question whose act is gone gives way to the button that fits. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts), "GRIM-427 C159, …: Open in terminal and Take back in the pane…".
+
+**C160.** On a phone the pane offers **Take back** alone. It draws neither a question to open a member nor a command to paste that the owner left standing on another surface. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts), "GRIM-427 C160: on a phone the pane offers Take back…".

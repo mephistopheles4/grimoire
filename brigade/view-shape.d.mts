@@ -15,7 +15,7 @@ export type ViewHeader = {
   omitted: Omitted[]
   errors: { [tab in Tab]?: string }
 }
-export type MemberAct = 'stop' | 'take_over' | 'open'
+export type MemberAct = 'stop' | 'take_over' | 'open' | 'terminal' | 'take_back'
 export type ViewActivity = { label: string; since: number }
 export type ViewMember = { id: string; name: string; harness: string; repository?: string; issue?: string; state: string; isLive: boolean; leadGone?: boolean; acts: MemberAct[]; wrote?: string; now?: ViewActivity; stage?: string; inTerminal?: number }
 export type ViewGraph = { used: number; full: number; warmUntil?: number; burn?: number[]; burnByTurn?: boolean; burnExcludesSubagents?: boolean }

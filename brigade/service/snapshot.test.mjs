@@ -24,14 +24,14 @@ const decision = (n, fields) => ({ id: String(n), at: NOW + n, level: 2, source:
 const request = n => ({ id: `r${n}`, member: String(n).padStart(32, '0'), name: `session-${n}`, kind: 'execute', title: `Run the tests ${n}`, options: ['Allow once', 'Reject'], input: words(200, n), fullLength: 200, canAllow: true });
 
 /** What ./panel-view.ts makes of a lead's own state. */
-function gathered({ cards = [], todos = [], done = [], records = [], entries = [], plans = [], requests = [], ownerList = [], figures, rows = new Map(), isDown = false, left = [], rejoins = [] } = {}, wanted = {}) {
+function gathered({ cards = [], todos = [], done = [], records = [], entries = [], plans = [], requests = [], ownerList = [], figures, rows = new Map(), isDown = false, left = [], rejoins = [], terminal = {} } = {}, wanted = {}) {
   const logs = [{ sid: LEAD, writer: '', log: { entries } }];
   const sources = {
     leads: {
       roster: () => ({ value: { cards, todos } }), ticks: () => ({ value: { ticking: [], done } }),
       review: () => ({ value: { logs, states: withLeadFlags(new Map(), logs, LEAD) } }), autonomy: () => ({ level: 2, setAt: NOW }),
     },
-    members: { of: () => records, leftovers: () => left, figures: () => figures, rejoins: () => rejoins },
+    members: { of: () => records, leftovers: () => left, figures: () => figures, rejoins: () => rejoins, terminal: () => terminal },
     pullRequests: { look: () => ({ cards, answers: { base: rows, pinned: 'owner/repository' }, isDown }) },
     usage: { plans: () => plans },
   };
@@ -123,6 +123,9 @@ test('each member has the acts the service would take now', () => {
   const chat = { session: '0a1b2c3d-0000-4000-8000-00000000000c' };
   const records = [record(1), record(2, { leadGone: true }), record(3, { state: 'done' }), record(4, chat), record(5, { ...chat, state: 'done' })];
   assert.deepEqual(Object.fromEntries(sealed({ records }).cards.map(({ member }) => [member.name, member.acts])), { 'session-1': ['stop'], 'session-2': ['take_over'], 'session-3': [], 'session-4': ['stop', 'open'], 'session-5': ['open'] });
+  // One in the owner's terminal is opened nowhere else (docs/adr/0094).
+  const [held] = sealed({ records: [record(4, chat)], terminal: { inTerminal: NOW, act: 'take_back' } }).cards;
+  assert.deepEqual(held.member.acts, ['take_back']);
 });
 
 // --- C65: the caps ---

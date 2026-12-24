@@ -45,7 +45,7 @@ import { AUTONOMY, PLAN_KEYS } from './usage.ts'
 import type { Usage } from './usage.ts'
 import type { Web } from './web.ts'
 import type { Host } from './wire.ts'
-import { APP_WORDS, LEAD_REFUSALS, PANE_KEY_REFUSALS, ownerLineOf, PANEL_REFUSALS, panelSentenceOf, POLICY_SAYS, refusalText, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
+import { APP_WORDS, LEAD_REFUSALS, PANE_KEY_REFUSALS, ownerLineOf, PANEL_REFUSALS, panelSentenceOf, POLICY_SAYS, refusalText, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, TERMINAL_SAYS, WEB_SAYS } from './words.ts'
 import { randomMark } from './wakes.ts'
 import type { View } from '../view-shape.mjs'
 import type { Wake, WakeOutcome, Wakes } from './wakes.ts'
@@ -499,6 +499,8 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   /** Opens a Codex member's chat in the Codex app, as the link there. The page never has the chat's id, only whether there is one. */
   async function openChat(member: DispatchRecord | undefined): Promise<PanelAnswer> {
     if (!member) return { refused: REFUSALS.member }
+    // Its session runs in the owner's terminal, and a second program there would write to it too.
+    if (members.terminal(member.id).inTerminal !== undefined) return { refused: REFUSALS.terminalHeld, next: TERMINAL_SAYS.heldNext }
     const link = chatLink(member)
     return link === undefined || !opener.canOpenApp() ? { refused: PANEL_REFUSALS.noChat } : opened(link, 'codex app', PANEL_REFUSALS.unopened)
   }

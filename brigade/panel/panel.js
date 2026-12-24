@@ -12,7 +12,7 @@
   const UNDO_FOR = 30_000; // how long a ticked to-do stays
   const MAX_KEPT = 100_000; // the most characters of a request the service keeps
   // The view rules the pane draws by too (view-model.mjs; brigade-panel C40).
-  const { LEVEL_NAMES, LEVEL_LINES, ageText, canDismiss, elapsedText, isBack, rejoinSays, resetsIn, sessionsView } = viewModel;
+  const { LEVEL_NAMES, LEVEL_LINES, ageText, canDismiss, elapsedText, IN_TERMINAL, isBack, openingAsks, rejoinSays, resetsIn, sessionsView, takingBackAsks } = viewModel;
   // The snapshot's shape, and the line for one this page cannot read (view-shape.mjs; docs/adr/0077).
   const { checkView, OTHER_VERSION } = viewShape;
   const NO_ANSWER = 'No answer came. It may have worked, so look before you press again.';
@@ -38,6 +38,8 @@
     // The member whose chat is open, what the owner has typed to each, and the highest message drawn of each (DESIGN.md M3, M5).
     // No lead tool reads them. They live in this page's memory alone, but for the open chat, whose member's id a browser's history has too (B8).
     chat: undefined, drafts: new Map(), drawnUpTo: new Map(),
+    // The command that opens a member's terminal by hand, when no window opened, by the member's id. It holds a one-time ticket, so it lives here alone.
+    commands: new Map(),
   });
 
   let ui = fresh();
@@ -489,6 +491,10 @@
       return note('all', 'The list changed, so nothing was marked.', { tone: 'warn' });
     }
     const card = snap.cards.find(({ uid }) => uid === asked.uid);
+    if (asked.kind === 'terminal' || asked.kind === 'take_back') {
+      if (card?.member?.id !== asked.member || !card.member.acts.includes(asked.kind)) ui.question = undefined;
+      return;
+    }
     if (asked.kind === 'stop') {
       if (!card?.member?.isLive) ui.question = undefined; // Another member makes it another card.
       return;
@@ -783,7 +789,7 @@
   const dot = (x, y) => `M${x} ${y - 1.5}a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3`;
   const ICONS = {
     option: ring, picked: `${ring}M5.5 8.2l1.8 1.8l3.4-3.8`,
-    working: 'M1.8 8.5h2.7l2-5l3 9.5l1.9-4.5h2.8', idle: 'M13.2 9.6a5.6 5.6 0 1 1-6.8-6.8a4.6 4.6 0 0 0 6.8 6.8z', done: 'M3 8.6l3.3 3.4l6.7-7.6', stopped: 'M4.2 4.2h7.6v7.6h-7.6z', lost: 'M8 3v6M8 12.4v.1',
+    working: 'M1.8 8.5h2.7l2-5l3 9.5l1.9-4.5h2.8', [IN_TERMINAL]: 'M2.2 3.2h11.6v9.6h-11.6zM4.8 6.2l2 1.8l-2 1.8M8.6 9.8h2.6', idle: 'M13.2 9.6a5.6 5.6 0 1 1-6.8-6.8a4.6 4.6 0 0 0 6.8 6.8z', done: 'M3 8.6l3.3 3.4l6.7-7.6', stopped: 'M4.2 4.2h7.6v7.6h-7.6z', lost: 'M8 3v6M8 12.4v.1',
     context: 'M2.5 5.3l5.5-2.8l5.5 2.8l-5.5 2.8zM2.5 8.2l5.5 2.8l5.5-2.8M2.5 11l5.5 2.8l5.5-2.8',
     cache: 'M6.4 9.3v-5.2a1.6 1.6 0 0 1 3.2 0v5.2a2.9 2.9 0 1 1-3.2 0zM8 7.2v4.3',
     burn: 'M8.2 1.8c.4 2.6 4 4.2 4 7.7a4.2 4.2 0 0 1-8.4 0c0-1.6.8-2.7 1.6-3.4c.2 1.2.7 1.8 1.4 1.9c.6-1.6.1-4.2 1.4-6.2z',
@@ -1128,7 +1134,7 @@
 
   function stateWords({ look, member, waitsOnLead }) {
     const extra = { waiting: 'waits for a permission', starting: 'starting' }[member?.state];
-    return [look.word, extra, waitsOnLead && 'waits on the lead'].filter(Boolean).join(', ');
+    return [look.word === IN_TERMINAL ? 'in your terminal' : look.word, extra, waitsOnLead && 'waits on the lead'].filter(Boolean).join(', ');
   }
   /** The state of a pull request for a screen reader, which sees no icon. */
   const said = state => h('span', { class: 'unseen' }, `${state} pull request `);
@@ -1214,6 +1220,21 @@
       leaves(look.group, uid, index, `Stopped ${title}.`);
     });
     const takeOver = () => press(place, 'Taking over', 'panel_take_over', { member: member.id }, () => note(place, `${title} has its lead again.`));
+    const openTerminal = () => {
+      ui.question = undefined;
+      ui.commands.delete(member.id);
+      press(place, 'Opening a terminal', 'panel_open_terminal', { member: member.id }, ({ said, command }) =>
+        command ? ui.commands.set(member.id, { said, command, until: Date.now() + TICKET_MS }) : note(place, said));
+    };
+    const askTerminal = () => (openingAsks({ ...member, name: title }) ? ask({ kind: 'terminal', uid, opener: `terminal-${uid}`, member: member.id }) : openTerminal());
+    const takeBack = () => {
+      ui.question = undefined;
+      press(place, 'Taking back', 'panel_take_back', { member: member.id }, ({ said }) => note(place, said));
+    };
+    // The command is worth nothing once its ticket ran out or a window has opened.
+    if (member?.inTerminal !== undefined) ui.commands.delete(member.id);
+    const byHand = member && canDo('terminal') ? ui.commands.get(member.id) : undefined;
+    const isByHand = byHand !== undefined && isAhead(byHand.until);
     const openInHarness = () => press(place, 'Opening', 'panel_open_member', { member: member.id }, () => note(place, `Opening ${title} in ${member.harness}.`));
 
     const dialLook = one.graph ? `dial-box ${appOf(one)}` : 'dial-box';
@@ -1253,15 +1274,20 @@
           figures(one),
           h('dl', { class: 'details small' }, [['Settings', settings], ['Repository', member?.repository], ['Issue', member?.issue]].filter(([, text]) => text).map(([name, text]) => [h('dt', { class: 'soft' }, name), h('dd', { class: 'any' }, text)])),
           member?.isLive && member.leadGone && small(`This session lost its lead when the app or the service restarted. What it waits for shows once you take it over.`),
-          asked?.kind !== 'stop' && canDo('open') && small(member.isLive
+          member?.inTerminal !== undefined && small(canDo('take_back')
+            ? 'You have it open in a terminal. Close it there, or press Take back. If you start another conversation in that window, Brigade takes back this one.'
+            : 'It is on its way back from your terminal.'),
+          !(asked && ASKS.includes(asked.kind)) && canDo('open') && small(member.isLive
             ? `In ${member.harness} you can read along. Branch chat there starts a second chat that works in the same folder.`
             : `In ${member.harness} you can write in this chat again. It then works in the same folder, and Brigade does not see it.`),
-          asked?.kind !== 'stop' && h('div', { key: 'acts', class: 'row' },
+          !(asked && ASKS.includes(asked.kind)) && h('div', { key: 'acts', class: 'row' },
             // Chat opens the member's whole conversation (C17, M1). It is a view, so no act of the member's. The card of the open chat has none.
             member && !isChatted && button('Chat', () => openChatOf(member.id), { key: 'chat', id: `chat-open-${uid}`, firm: true, look: 'button main', 'aria-label': `Chat with ${title}` }),
             quick && !asked && !box && button(quick.label, quick.action === 'ask' ? askLead : askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
             // Pressing Ask lead takes it away and the next button slides into its place, where the second half of a double click would press it.
             canDo('open') && button(label(`Open in ${member.harness}`, 'Opening'), openInHarness, { key: 'harness', off: isWaiting(place), firm: true }),
+            canDo('terminal') && button('Open in terminal', askTerminal, { id: `terminal-${uid}`, off: isWaiting(place), firm: true }),
+            canDo('take_back') && button('Take back', () => ask({ kind: 'take_back', uid, opener: `take-back-${uid}`, member: member.id }), { id: `take-back-${uid}`, off: isWaiting(place), firm: true }),
             canDo('take_over') && button(label('Take over', 'Taking over'), takeOver, { key: 'take', off: isWaiting(place), firm: true }),
             canDo('stop') && button('Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), firm: true, look: 'button stop' }),
             canDismiss(look.word, 'panel') && button('Dismiss', () => dismiss([uid], look.group, index), { firm: true }))),
@@ -1270,9 +1296,27 @@
           h('div', { class: 'row' },
             button(label('Stop it', 'Stopping'), stop, { key: 'stop', off: isWaiting(place), firm: true, look: 'button stop' }),
             button('Cancel', closeQuestion, { off: isBusy(place) }))),
+        asked?.kind === 'terminal' && terminalQuestion(uid, openingAsks({ ...member, name: title }), 'Open it', openTerminal, place),
+        asked?.kind === 'take_back' && terminalQuestion(uid, takingBackAsks({ name: title }), 'Take it back', takeBack, place),
         asked?.kind === 'quick' && quickQuestion(asked),
+        (doing === 'Opening a terminal' || doing === 'Taking back') && small(doing === 'Taking back' ? 'Ending the program in the terminal.' : 'Opening a terminal window on the computer that runs Brigade.'),
+        isByHand && h('div', { key: 'by-hand', class: 'question' },
+          h('p', { class: 'small any' }, byHand.said),
+          h('p', { id: `line-terminal-${uid}`, class: 'line any' }, byHand.command),
+          h('div', { class: 'row' }, copyButton(`terminal-${uid}`)),
+          noteAt(`copy terminal-${uid}`)),
         noteAt(place)));
   }
+
+  /** The questions that take the place of the row's buttons. */
+  const ASKS = ['stop', 'terminal', 'take_back'];
+  const TICKET_MS = 10 * MINUTE; // as long as the ticket of a terminal's command is good
+  /** With a member that turned idle meanwhile there is nothing to say of its work, so the question alone stands. */
+  const terminalQuestion = (uid, words, yes, act, place) => h('div', { key: 'terminal', id: `question-${uid}`, class: 'question', tabindex: '-1' },
+    h('p', { class: 'any' }, words ?? 'Open it in a terminal now?'),
+    h('div', { class: 'row' },
+      button(yes, act, { key: 'yes', off: isWaiting(place), firm: true, look: 'button main' }),
+      button('Cancel', closeQuestion, { off: isBusy(place) })));
 
   /** Strips leading and trailing blank lines without touching internal line breaks. */
   function trimBlank(text) {

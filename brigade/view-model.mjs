@@ -79,6 +79,21 @@ export const STATUS = new Map([
  *  @returns {StatusLook | undefined} */
 export const statusOf = status => (typeof status === 'string' ? STATUS.get(status) : undefined)
 
+/** The state of a member that the owner has in a terminal of their own (docs/adr/0094). No record says it: the service's
+ *  snapshot does, in place of the record's `stopped`. */
+export const IN_TERMINAL = 'in terminal'
+
+/** What a card asks before it opens its member in a terminal, or nothing for a member that is not at work.
+ *  @param {{ name: string, state: string, isLive: boolean }} member
+ *  @returns {string | undefined} */
+export function openingAsks({ name, state, isLive }) {
+  if (!isLive || state === 'idle') return undefined
+  return `Open ${name} in a terminal? It is in the middle of work, and this cuts its turn off.${state === 'waiting' ? ' Its permission request is withdrawn.' : ''}`
+}
+
+/** @param {{ name: string }} member */
+export const takingBackAsks = ({ name }) => `Take ${name} back? This ends the program in its terminal, in the middle of a turn too.`
+
 /** A card's final word and group, for every surface (ADR 0074). A
  *  failed member with no roster card is failed, under Working. Behind a working
  *  or idle card, a member that failed or is not answering gives that word, under
@@ -88,6 +103,8 @@ export const statusOf = status => (typeof status === 'string' ? STATUS.get(statu
  *  @param {LookInput} input
  *  @returns {Look} */
 export function cardLook({ status, state, move, isCard }) {
+  // The owner is at work in it, whatever the lead wrote on its card.
+  if (state === IN_TERMINAL) return { word: IN_TERMINAL, group: 'working' }
   if (state === 'failed' && !isCard) return { word: 'failed', group: 'working' }
   const look = statusOf(status)
   if (status === 'working' || status === 'idle') {
@@ -162,11 +179,12 @@ export const canDismiss = (word, surface) => word !== undefined && (DISMISSABLE[
 
 /** Whether a card dismissed while it showed `was` shows again now: an
  *  idle one when it stops being idle or waits again from a new time, a working
- *  one when it turns idle, and any other when it works or waits again.
+ *  one when it turns idle, and any other when it works or waits again. Each does when its member is in the owner's terminal.
  *  @param {Shown} was
  *  @param {Shown} now
  *  @returns {boolean} */
 export function isBack(was, now) {
+  if (now.word === IN_TERMINAL) return was.word !== IN_TERMINAL
   if (was.word === 'idle') return now.word !== 'idle' || now.since !== was.since
   if (was.word === 'working') return now.word === 'idle'
   return now.word === 'working' || now.word === 'idle'

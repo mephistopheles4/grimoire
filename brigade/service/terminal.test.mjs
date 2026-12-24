@@ -14,6 +14,8 @@ import { createInterface } from 'node:readline';
 import { acpAdapter, acpHarnesses } from './acp.ts';
 import { DEFAULTS } from './names.ts';
 import { LINUX_TERMINALS, makeOpener, pasted, unixEnv, windowsEnv } from './opener.ts';
+import { ownConfig } from './ports.ts';
+import { hmacSha256Hex, keyOf, terminalMessage } from '../pane-key.ts';
 import { startService } from './service.ts';
 import { browser, connect, request, WINDOWS_FOLDER, whyOf } from './stand-in.mjs';
 import { endRecorded, runningAs } from './processes.ts';
@@ -164,8 +166,10 @@ test('claims 1, 7, 8, 9 and 14: the member ends before its session runs in the t
   assert.equal(view.state, 'in terminal');
   assert.ok(view.inTerminal);
   for (const held of [(await lead.tool('panel_snapshot', {}, OF_PAGE)).structuredContent, JSON.parse((await lead.call('view')).split('\n').at(-1))]) {
-    const [{ member }] = held.cards;
-    assert.deepEqual([member.inTerminal, member.acts], [Date.parse(view.inTerminal), []]);
+    const [{ member, word, group, since }] = held.cards;
+    const at_ = Date.parse(view.inTerminal);
+    assert.deepEqual([member.inTerminal, member.state, member.isLive, member.acts], [at_, 'in terminal', true, ['take_back']]);
+    assert.deepEqual([word, group, since], ['in terminal', 'working', at_], 'its card stays with the working ones');
   }
 
   for (const tool of ['stop', 'resume', 'interrupt', 'pause', 'take_over']) assert.equal(await lead.call(tool, { member: 'worker' }), refusedAs(REFUSALS.terminalHeld), tool);
@@ -201,6 +205,56 @@ test('a member that comes back on another model or effort than it had says so on
   assert.equal(await settings(), 'opus, medium');
   await lead.call('read');
   assert.match(lead.heard.join('\n'), /worker is back:.* it may be on another model or effort than before/);
+});
+
+test('claims 5 and 16: a card offers the terminal only while the service would open one', LIMIT, async () => {
+  const { lead } = await withWorker();
+  const acts = async () => (await lead.tool('panel_snapshot', {}, OF_PAGE)).structuredContent.cards[0].member?.acts;
+  assert.deepEqual(await acts(), ['stop', 'terminal']);
+  windows.opens = false;
+  const press = lead.press('panel_open_terminal');
+  await until(() => windows.tickets.length === 1, 'its window is opening');
+  assert.deepEqual(await acts(), ['stop'], 'not while a window opens');
+  startHolder(windows.words);
+  assert.deepEqual(await press, { said: TERMINAL_SAYS.opened('worker') });
+  await until(() => inWindow().length === 1 && readTerminals(at.folder)[0]?.child, 'the harness runs in the window');
+  assert.deepEqual(await acts(), ['take_back']);
+  const chat = (await lead.tool('panel_open_member', { member: recordOf().id }, OF_PAGE)).content[0].text;
+  assert.ok(chat.startsWith(refusedAs(REFUSALS.terminalHeld)), chat);
+  close();
+  await until(async () => (await acts()).includes('terminal'), 'it is offered again once the member is back');
+  assert.deepEqual(await acts(), ['stop', 'terminal']);
+
+  // With a card of the lead's, a stopped member is still drawn.
+  await lead.call('set_roster', { cards: [{ title: 'worker', work: 'GRIM-1', settings: 'opus', status: 'working' }], todos: [] });
+  await lead.call('stop', { member: 'worker' });
+  assert.deepEqual(await acts(), ['terminal']);
+  const asker = await connect(at, { folder });
+  assert.match(await asker.call('rejoin', { member: 'worker' }), /request [0-9a-f]{32}/);
+  assert.deepEqual(await acts(), [], 'not while a session asks to rejoin as it');
+  assert.equal(await lead.press('panel_open_terminal'), refusedAs(REFUSALS.terminalRejoin));
+});
+
+test("claim 5: the pane's signed press gets the service's words, and the command where no window opened", LIMIT, async () => {
+  windows.opens = false;
+  writeFileSync(join(seat, 'plan.json'), JSON.stringify({ capabilities: RESUMES }));
+  await serve();
+  const lead = await connect(at, { folder, paneKey: 1 });
+  await lead.ask('initialize', {});
+  const pane = async given => JSON.parse(await lead.call('status', { engine: { config: ownConfig(), pane: given } }));
+  const { key } = await pane({ key: true });
+  await lead.call('start', request({ harness: 'fake', folder }));
+  await until(() => recordOf()?.state === 'idle', 'the member is idle');
+  const member = recordOf().id;
+  const { terminalNonce: nonce } = await pane({ waiting: true });
+  const answer = await pane({ terminal: { member, act: 'terminal', nonce, mac: hmacSha256Hex(keyOf(key), terminalMessage(nonce, 'terminal', member)) } });
+  assert.deepEqual(answer, { said: TERMINAL_SAYS.noWindow('worker'), command: pasted(windows.words) });
+});
+
+test('a system with no known terminal offers none', LIMIT, async () => {
+  const { lead } = await withWorker({ web: { platform: 'freebsd' } });
+  assert.deepEqual((await lead.tool('panel_snapshot', {}, OF_PAGE)).structuredContent.cards[0].member.acts, ['stop']);
+  assert.equal(await lead.press('panel_open_terminal'), refusedAs(REFUSALS.terminalHarness));
 });
 
 test('claim 2: with no holder the member works on, the owner gets the command, and no answer but that one holds the ticket', LIMIT, async t => {

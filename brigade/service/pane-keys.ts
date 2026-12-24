@@ -29,11 +29,11 @@
 // key contests it: the shim forgets its secret, so a key a model asked first for ends at the restart.
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { KEY_BYTES, keyTagOf, lookMessage, openMessage, phoneMessage, pressMessage, renewSecretOf, reportMessage, sendMessage, viewMessage } from '../pane-key.ts'
+import { KEY_BYTES, keyTagOf, lookMessage, openMessage, phoneMessage, pressMessage, renewSecretOf, reportMessage, sendMessage, terminalMessage, viewMessage } from '../pane-key.ts'
 import type { PhoneProvenAct } from '../pane-key.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
-import { digestOf, OWNER_ENTRY } from './members.ts'
+import { digestOf, OPEN_TERMINAL, OWNER_ENTRY, TAKE_BACK } from './members.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import type { Entry } from './owner-list.ts'
 import type { Control } from './wire.ts'
@@ -68,6 +68,8 @@ type Held = {
   /** The one nonce the owner's next send from the pane signs (GRIM-541): a list gives one when there is none, and a send whose
    *  signature holds spends it. */
   sendNonce?: string
+  /** As `sendNonce`, for the owner's next press on Open in terminal or Take back. */
+  terminalNonce?: string
   /** As `sendNonce`, for the next phone act of the mod's that needs its proof. */
   phoneNonce?: string
   /** The SHA-256 of the last report kept. */
@@ -129,6 +131,7 @@ export function openPaneKeys({ folder, members, reports, look, open, tell = () =
     own.renewNonce = canRenew(who, own) ? fresh() : undefined
     // With the key, a nonce for the owner's next send to a member, kept until a send spends it (GRIM-541).
     if (own.key && !own.sendNonce) own.sendNonce = fresh()
+    if (own.key && !own.terminalNonce) own.terminalNonce = fresh()
     if (own.key && !own.phoneNonce) own.phoneNonce = fresh()
     return {
       hasKey: own.key !== undefined,
@@ -136,6 +139,7 @@ export function openPaneKeys({ folder, members, reports, look, open, tell = () =
       own: ids,
       ...(own.renewNonce ? { renewNonce: own.renewNonce } : {}),
       ...(own.sendNonce ? { sendNonce: own.sendNonce } : {}),
+      ...(own.terminalNonce ? { terminalNonce: own.terminalNonce } : {}),
       ...(own.phoneNonce ? { phoneNonce: own.phoneNonce } : {}),
       // So the pane can tell whether the key it holds is this connection's (brigade-service C30).
       ...(own.key ? { keyTag: keyTagOf(own.key) } : {}),
@@ -198,6 +202,21 @@ export function openPaneKeys({ folder, members, reports, look, open, tell = () =
     own.sendNonce = undefined
     if (!members.of(who.connection).some(({ id }) => id === member)) return { refused: REFUSALS.member }
     return members.call('send', who, { member, message: text, surface: 'pane' }, signal, meta, 'owner')
+  }
+
+  /** The owner's press on Open in terminal or Take back, for one of this connection's members (docs/adr/0094). */
+  async function pressedTerminal(who: Caller, { member, act, nonce, mac }: Args, signal: AbortSignal, meta: unknown): Promise<Answer> {
+    const own = of(who)
+    if (!own.key) return { refused: PANE_KEY_REFUSALS.noKey }
+    if (typeof member !== 'string' || (act !== 'terminal' && act !== 'take_back') || typeof nonce !== 'string' || typeof mac !== 'string' || !MAC_HEX.test(mac)) return { refused: PANE_KEY_REFUSALS.input }
+    if (own.terminalNonce === undefined || own.terminalNonce !== nonce) return { refused: PANE_KEY_REFUSALS.nonce }
+    // As a send's nonce: a wrong signature does not spend it.
+    if (!holds(own.key, terminalMessage(nonce, act, member), mac)) return { refused: PANE_KEY_REFUSALS.terminal }
+    own.terminalNonce = undefined
+    if (!members.of(who.connection).some(({ id }) => id === member)) return { refused: REFUSALS.member }
+    const answer = await members.call(act === 'terminal' ? OPEN_TERMINAL : TAKE_BACK, who, { member }, signal, meta, 'owner')
+    // The command holds the window's one-time ticket, so it goes in this answer alone.
+    return 'refused' in answer ? answer : { text: JSON.stringify({ said: answer.text, ...(answer.command === undefined ? {} : { command: answer.command }) }) }
   }
 
   /** Keeps what the mod reports of its lead. A refused one leaves the last one kept as it is. */
@@ -311,6 +330,8 @@ export function openPaneKeys({ folder, members, reports, look, open, tell = () =
       const given = await sent(who, toSend, signal, meta)
       return 'refused' in given ? given : { text: JSON.stringify({ said: given.text }) }
     }
+    const ofTerminal = object(pane.terminal)
+    if (ofTerminal) return pressedTerminal(who, ofTerminal, signal, meta)
     const pressed = object(pane.press)
     if (pressed) {
       const given = await press(who, pressed, signal, meta)

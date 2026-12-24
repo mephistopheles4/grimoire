@@ -652,6 +652,74 @@ test('C9: Stop asks in the row, and stops the member that it named', async () =>
   assert.deepEqual(callsOf('panel_stop_member').map(call => call.member), [member('another').id]);
 });
 
+test('GRIM-427 C156: Open in terminal asks first in the row of a member at work, and at once opens one that is idle', async () => {
+  const at = (state, more) => card('berth-planner', { word: 'working', member: { ...member('berth-planner', { state, ...more }), acts: ['stop', 'terminal'] } });
+  const { app, snapshot, press, seen, passed, find, callsOf } = await openPage({ cards: [at('waiting')] });
+  app.tools.panel_open_terminal = () => ({ said: 'berth-planner opens in a terminal window on the computer that runs Brigade.' });
+  await press('berth-planner');
+  await press('Open in terminal');
+  assert.match(seen(), /Open berth-planner in a terminal\? It is in the middle of work, and this cuts its turn off\. Its permission request is withdrawn\./);
+  assert.equal(callsOf('panel_open_terminal').length, 0);
+  await press('Cancel');
+  assert.equal(find('Open it'), undefined);
+  await press('Open in terminal');
+  // The service would not take it any more, so the question goes.
+  snapshot.cards = [card('berth-planner', { word: 'working', member: member('berth-planner', { state: 'working' }) })];
+  await passed(2500);
+  assert.equal(find('Open it'), undefined);
+  snapshot.cards = [at('working')];
+  await passed(2500);
+  await press('Open in terminal');
+  assert.doesNotMatch(seen(), /permission request is withdrawn/);
+  await press('Open it');
+  assert.deepEqual(callsOf('panel_open_terminal').map(call => call.member), [member('berth-planner').id]);
+  assert.match(seen(), /berth-planner opens in a terminal window on the computer that runs Brigade\./);
+  snapshot.cards = [at('idle')];
+  await passed(2500);
+  await press('Open in terminal');
+  assert.equal(callsOf('panel_open_terminal').length, 2, 'an idle one is asked nothing');
+});
+
+test('GRIM-427 C157: with no window the row shows the command to paste, until its ticket is worthless or the member is in a terminal', async () => {
+  const one = (more, acts) => card('berth-planner', { member: { ...member('berth-planner', more), acts } });
+  const { app, snapshot, press, seen, passed, find } = await openPage({ cards: [one({}, ['stop', 'terminal'])] });
+  const command = "& 'C:/node.exe' 'main.ts' terminal 0123456789abcdef0123456789abcdef";
+  app.tools.panel_open_terminal = () => ({ said: 'No terminal window opened.', command });
+  await press('berth-planner');
+  await press('Open in terminal');
+  assert.ok(seen().includes('No terminal window opened.') && seen().includes(command));
+  assert.ok(find('Copy'));
+  await passed(5 * 60_000);
+  assert.ok(seen().includes(command), 'it stays while the ticket is good');
+  await passed(5 * 60_000 + 2500);
+  assert.ok(!seen().includes(command));
+  await press('Open in terminal');
+  snapshot.cards = [one({ state: 'in terminal', inTerminal: 0 }, ['take_back'])];
+  await passed(2500);
+  assert.ok(!seen().includes(command), 'its window has opened');
+  snapshot.cards = [one({}, ['stop', 'terminal'])];
+  await passed(2500);
+  assert.ok(!seen().includes(command), 'the member is back, and the ticket is used');
+});
+
+test('GRIM-427 C158: a member in a terminal stands with the working ones, says so, and has Take back in place of the other acts', async () => {
+  const held = card('berth-planner', { word: 'stopped', member: { ...member('berth-planner', { state: 'in terminal', inTerminal: 0 }), acts: ['take_back'] } });
+  const { app, press, seen, find, callsOf } = await openPage({ cards: [held] });
+  app.tools.panel_take_back = () => ({ said: 'Took berth-planner back.' });
+  assert.match(seen(), /Working and idle/);
+  assert.match(seen(), /in your terminal/);
+  assert.doesNotMatch(seen(), /Done and stopped/);
+  await press('berth-planner');
+  assert.match(seen(), /Close it there, or press Take back\. If you start another conversation in that window, Brigade takes back this one\./);
+  for (const gone of ['Stop', 'Open in terminal', 'Dismiss']) assert.equal(find(gone), undefined, gone);
+  await press('Take back');
+  assert.match(seen(), /Take berth-planner back\? This ends the program in its terminal, in the middle of a turn too\./);
+  assert.equal(callsOf('panel_take_back').length, 0);
+  await press('Take it back');
+  assert.deepEqual(callsOf('panel_take_back').map(call => call.member), [member('berth-planner').id]);
+  assert.match(seen(), /Took berth-planner back\./);
+});
+
 test('GRIM-159 claim 4: a member with a chat in Codex has Open in Codex on its line of buttons, with what it can do there above it', async () => {
   const buttonsOf = ({ root }) => root.querySelectorAll('.card')[0].querySelectorAll('button').map(({ textContent }) => textContent);
   const live = /In Codex you can read along\. Branch chat there starts a second chat that works in the same folder\./;
