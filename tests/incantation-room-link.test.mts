@@ -685,6 +685,36 @@ test('S6: a bare yes in a group is for Wisp, whoever asked', async t => {
   assert.equal(s.of('turn').length, 1);
 });
 
+test('GRIM-668: a yes at the PC needs the name when a guest spoke first, though the guest\'s turn is still held', async t => {
+  const chances = [];
+  const r = await roomRig(t, { source: openPhonePipe, turnJudge: { active: true, close() {}, done: async () => chances.shift() ?? 0.92 } });
+  await r.join();
+  const frames = await anaJoins(t, r);
+  await frames(1000, 1000, 34);
+  const asks = async () => {
+    assert.equal(await say(readChannel(r.home), 'I send it to Ana', HANG_MS, null, true), 'speaking\n');
+    await r.ends();
+    r.t += 5000;
+  };
+  const yesAtPc = async () => {
+    r.words.push('Yes.');
+    await frames(1000, 3163, 15);
+    await frames(1000, 1000, 120); // past every hold
+  };
+  await asks();
+  await yesAtPc();
+  assert.match(await wait(r.home), /^Heard.*"Yes\."\nanswers your question\nno name needed$/m);
+  await asks();
+  r.words.push('Yes.');
+  chances.push(0.1); // Ana's turn sounds unfinished
+  await frames(3163, 1000, 15);
+  await frames(1000, 1000, 15);
+  await yesAtPc();
+  const out = [await wait(r.home), await wait(r.home)];
+  assert.deepEqual(out.map(one => one.startsWith('from ')).sort(), [false, true], 'one from each');
+  for (const one of out) assert.doesNotMatch(one, /^(?:no name needed|answers your question)$/m);
+});
+
 // --- both halves ---
 
 test('the Brigade service\'s own link and this listener run a room together, from the invite to a chat that is removed', async t => {
