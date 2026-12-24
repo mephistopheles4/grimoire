@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
@@ -89,6 +89,8 @@ function makeMockLoaders(overrides = {}) {
     groundtrack: mk('groundtrack', 'Flightpath Trace'),
   };
 }
+
+const outsideHost = dir => openSkillWeb({ portFile: join(dir, 'outside-pages-port.json'), apartFrom: join(dir, 'skill-pages-port.json'), ws: deps.ws, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
 
 function httpGet(port, path, headers = {}) {
   return new Promise((resolve, reject) => {
@@ -181,6 +183,16 @@ test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified
     title: 'İ Unicode Title',
     kind: 'eagle-eye',
   });
+  // A page's scripts may hold tags as text, and a page may leave out its head and body tags.
+  const script = 'window.__T = "<head><meta http-equiv=\\"Content-Security-Policy\\"></head><body>";';
+  const inText = assembleSkillPageBrowser(`<!doctype html><html><head><script>${script}</script></head><body class="own"><p>x</p></body></html>`, {
+    pageId: 'p-text', wsPort: 45125, skill: 'page', title: 'T', kind: 'page',
+  });
+  assert.ok(inText.html.includes(`<script>${script}</script>`), 'a script of the page was changed');
+  assert.ok(inText.html.indexOf('id="skill-page-config"') > inText.html.indexOf('<body class="own">'));
+  const bare = assembleSkillPageBrowser('<!doctype html>\n<title>B</title><p>x</p>', { pageId: 'p-bare', wsPort: 45126, skill: 'page', title: 'B', kind: 'page' });
+  assert.match(bare.html, /^<!doctype html><meta http-equiv="Content-Security-Policy"/);
+
   const expectedUniHash = `'sha256-${createHash('sha256').update('window.__UNICODE=1;', 'utf8').digest('base64')}'`;
   assert.ok(uni.cspMeta.includes(expectedUniHash), 'İ before <script> must not shift CSP hash offsets');
   assert.ok(uni.html.includes('<p>İ</p><script>window.__UNICODE=1;</script>'));
@@ -354,6 +366,7 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
     dataDir: dir,
     depsDir: deps.dir,
     skillWeb: web,
+    outsideWeb: outsideHost(dir),
     members: membersStub,
     opener: url => {
       openedUrls.push(url);
@@ -623,6 +636,7 @@ test('skill-pages.ts passes scratchFolder to validateContractAnswers so hosted c
   const pages = openSkillPages({
     dataDir: dir,
     skillWeb,
+    outsideWeb: outsideHost(dir),
     members: { enqueueLeadNotice: (leadId, notice) => notices.push({ leadId, ...notice }) },
   });
   cleanupTasks.push(() => pages.close());
@@ -658,6 +672,7 @@ test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap
     dataDir: dir,
     depsDir: deps.dir,
     skillWeb,
+    outsideWeb: outsideHost(dir),
     members: {
       enqueueLeadNotice: (leadId, notice) => notices.push({ leadId, ...notice }),
       leadIdOfCall: (_who, conv) => conv ?? 'lead-plain',
@@ -795,4 +810,237 @@ test('skill-web.ts opens a page in the browser at a press: one at a time, from t
   assert.equal(await gone, 4409);
   answer = async () => false;
   assert.equal((await press(browser)).error, SKILL_PAGE_REFUSALS.notOpened, 'the press before still holds the door');
+});
+
+const NO_SIGNAL = () => new AbortController().signal;
+const PAGE_TEXT = 'Words of the page.\nMore of its words.';
+
+/** The page tools for one Codex chat with a pane, and one chat with none, over real page hosts. */
+function pageTools() {
+  const dir = nextDir();
+  const notices = [];
+  const openedUrls = [];
+  const skillWeb = openSkillWeb({ portFile: join(dir, 'skill-pages-port.json'), apartFrom: join(dir, 'outside-pages-port.json'), ws: deps.ws, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
+  const outsideWeb = outsideHost(dir);
+  const ext = openSkillPageTools({
+    dataDir: dir,
+    depsDir: deps.dir,
+    skillWeb,
+    outsideWeb,
+    members: { enqueueLeadNotice: (leadId, notice) => notices.push({ leadId, ...notice }), leadIdOfCall: (_who, conv) => conv ?? 'lead-plain' },
+    opener: url => { openedUrls.push(url); },
+    skillLoaders: makeMockLoaders(),
+    holdMs: NEVER_MS,
+    ackTimeoutMs: NEVER_MS,
+    waitTimeoutMs: NEVER_MS,
+  });
+  cleanupTasks.push(async () => {
+    ext.close();
+    await skillWeb.close();
+    await outsideWeb.close();
+  });
+  const CHAT = '0a1b2c3d-0000-4000-8000-00000000000c';
+  const codex = { connection: 'c1', host: 'codex', hasPage: true, member: undefined, isStranger: false, isOpen: true };
+  const claude = { connection: 'c2', host: undefined, hasPage: false, member: undefined, isStranger: false, isOpen: true };
+  const chatMeta = { threadId: CHAT, sessionId: CHAT, 'x-codex-turn-metadata': { thread_id: CHAT, session_id: CHAT, thread_source: 'user' } };
+  return {
+    dir, notices, openedUrls,
+    /** A call by the model of the chat with a pane, by that pane, and by the model of the chat with none. */
+    codex: (name, args) => ext.callTool(name, codex, args, NO_SIGNAL(), chatMeta),
+    pane: args => ext.callTool('skill_page_sync', codex, args, NO_SIGNAL(), { threadId: CHAT }),
+    claude: (name, args) => ext.callTool(name, claude, args, NO_SIGNAL(), {}),
+  };
+}
+
+function writePage(dir, name = 'own.html', html = '<!doctype html><html><head><title>TITLE IN THE FILE</title></head><body><button>Go</button></body></html>') {
+  const path = join(dir, name);
+  writeFileSync(path, html);
+  return path;
+}
+
+/** Signs in to a page as its browser copy does. */
+async function signIn(url) {
+  const { origin, host, pathname, hash } = new URL(url);
+  const ws = await openWs(`ws://${host}/ws`, { Origin: origin });
+  const hello = nextMessage(ws);
+  ws.send(JSON.stringify({ type: 'hello', pageId: pathname.split('/').at(-1), secret: hash.slice(1) }));
+  return { ws, hello: await hello };
+}
+
+test('a page of the kind page opens popped out beside a pane, and a send reaches the inbox before the pane is there and the chat through it after', async () => {
+  const { dir, notices, openedUrls, codex, pane } = pageTools();
+  const opened = await codex('skill_page_open', { skill: 'page', path: writePage(dir), surface: 'mcp-app' });
+  const { pageId, url, surface, poppedOut, title } = opened.structuredContent;
+  assert.deepEqual([surface, poppedOut, title, openedUrls], ['browser', true, 'Page', [url]]);
+  assert.ok(!JSON.stringify(opened).includes('TITLE IN THE FILE'), 'the open answers with text of the file');
+
+  const { ws } = await signIn(url);
+  const send = async text => {
+    const ack = nextMessage(ws);
+    ws.send(JSON.stringify({ type: 'submit', id: text, text }));
+    return await ack;
+  };
+  assert.deepEqual(await send('first'), { type: 'submit_ack', id: 'first', ok: true });
+  assert.equal(notices.length, 1);
+  assert.match(notices[0].text, /^<skill_page_data untrusted="true" kind="page"[^>]*title="Page">\nfirst\n<\/skill_page_data>$/);
+
+  assert.equal((await pane({ op: 'init', pageId })).structuredContent.poppedOut, true);
+  assert.deepEqual(await send('second'), { type: 'submit_ack', id: 'second', ok: true });
+  const { commands } = (await pane({ op: 'poll', pageId })).structuredContent;
+  assert.deepEqual(commands.map(({ kind }) => kind), ['wake']);
+  assert.match(commands[0].wakeText, /\nsecond\n<\/skill_page_data>$/);
+  assert.equal(notices.length, 1);
+});
+
+test('skill_page_read, skill_page_act and skill_page_wait answer alike for every kind of page', async () => {
+  const { dir, codex, claude, pane } = pageTools();
+  const envelope = /^(?:Skill page submission: [^\n]*\n)?<skill_page_data untrusted="true"[^>]*>\n[^]*\n<\/skill_page_data>$/;
+  const isKept = (res, what) => {
+    assert.match(res.content[0].text, envelope, what);
+    assert.ok(res.content[0].text.includes('More of its words.'), `${what}: the page's text is not in the envelope`);
+    assert.ok(!JSON.stringify(res.structuredContent).includes('its words'), `${what}: the page's text is outside the envelope`);
+  };
+  const refusals = [
+    [{ error: PAGE_TEXT, next: PAGE_TEXT }, 'pageFailed'],
+    [{ code: PAGE_TEXT }, 'pageFailed'],
+    [{ code: 'constructor' }, 'pageFailed'],
+    [{ code: 'sendProtected', error: PAGE_TEXT, next: PAGE_TEXT }, 'sendProtected'],
+    [{ code: 'optionNotFound' }, 'optionNotFound'],
+  ];
+  const inBrowser = async args => {
+    const { pageId, url } = (await claude('skill_page_open', args)).structuredContent;
+    const { ws } = await signIn(url);
+    return {
+      call: (name, more) => claude(name, { pageId, ...more }),
+      answer: async (call, answer) => {
+        const asked = nextMessage(ws);
+        const res = call();
+        const { type, requestId } = await asked;
+        ws.send(JSON.stringify({ type: `${type}_result`, requestId, ...answer }));
+        return await res;
+      },
+      submit: text => ws.send(JSON.stringify({ type: 'submit', text, payload: { text } })),
+    };
+  };
+  const inPane = async args => {
+    const { pageId } = (await codex('skill_page_open', args)).structuredContent;
+    await pane({ op: 'init', pageId });
+    return {
+      call: (name, more) => codex(name, { pageId, ...more }),
+      answer: async (call, answer) => {
+        const res = call();
+        const { commands } = (await pane({ op: 'poll', pageId })).structuredContent;
+        await pane({ op: 'ack', pageId, requestId: commands[0].id, ...answer });
+        return await res;
+      },
+      submit: text => pane({ op: 'submit', pageId, text, payload: { text } }),
+    };
+  };
+
+  const pages = [
+    ['page', await inBrowser({ skill: 'page', path: writePage(dir) })],
+    ['eagle-eye in a browser', await inBrowser({ skill: 'eagle-eye', data: { title: 'Box' } })],
+    ['contract in a pane', await inPane({ skill: 'contract', data: { title: 'Terms' } })],
+    ['groundtrack in a pane', await inPane({ skill: 'groundtrack', data: { title: 'Trace' } })],
+  ];
+  for (const [what, { call, answer, submit }] of pages) {
+    const read = () => call('skill_page_read');
+    const act = () => call('skill_page_act', { op: 'press', label: 'Go' });
+    isKept(await answer(read, { ok: true, result: { title: PAGE_TEXT, treeText: PAGE_TEXT, state: { said: PAGE_TEXT } } }), `${what}, read`);
+    isKept(await answer(act, { ok: true, control: { label: PAGE_TEXT }, state: PAGE_TEXT }), `${what}, act`);
+    for (const [given, key] of refusals) {
+      for (const ask of [read, act]) {
+        const res = await answer(ask, { ok: false, ...given });
+        assert.equal(res.content[0].text, `Refused: ${SKILL_PAGE_REFUSALS[key]}\nNEXT: ${SKILL_PAGE_REFUSAL_NEXTS[key]}`, what);
+        assert.equal(res.structuredContent, undefined);
+      }
+    }
+    submit(PAGE_TEXT);
+    isKept(await call('skill_page_wait'), `${what}, wait`);
+  }
+});
+
+test('skill-web.ts acknowledges a send', async () => {
+  const web = outsideHost(nextDir());
+  cleanupTasks.push(() => web.close());
+  const { url } = await web.openPage({
+    pageId: 'page-answer-1', skill: 'page', title: 'T', kind: 'page', getHtml: () => '<!doctype html>', getState: () => null,
+    poppedOut: true, paneDetached: false, onState: () => {},
+    onSubmit: text => ({ ok: text === 'yes', ...(text === 'yes' ? {} : { error: 'No.', next: 'Ask.' }), wakeText: 'for the pane' }),
+  });
+  const { ws } = await signIn(url);
+  for (const [text, want] of [['yes', { ok: true }], ['no', { ok: false, error: 'No.', next: 'Ask.' }]]) {
+    const ack = nextMessage(ws);
+    ws.send(JSON.stringify({ type: 'submit', text }));
+    assert.deepEqual(await ack, { type: 'submit_ack', ...want });
+  }
+});
+
+test('a page of the kind page has an origin apart from the other pages, is not reused, and leaves no state on disk', async () => {
+  const { dir, claude } = pageTools();
+  const path = writePage(dir);
+  const own = (await claude('skill_page_open', { skill: 'page', path, title: ' Mine ' })).structuredContent;
+  const contract = (await claude('skill_page_open', { skill: 'contract', data: { title: 'Terms' } })).structuredContent;
+  assert.equal(own.title, 'Mine');
+  assert.notEqual(new URL(own.url).origin, new URL(contract.url).origin);
+  const portIn = name => JSON.parse(readFileSync(join(dir, name), 'utf8')).port;
+  assert.deepEqual([portIn('outside-pages-port.json'), portIn('skill-pages-port.json')], [own, contract].map(({ url }) => Number(new URL(url).port)));
+
+  for (const args of [{ skill: 'page', path, pageId: own.pageId }, { skill: 'page', path, pageId: contract.pageId }, { skill: 'contract', data: {}, pageId: own.pageId }]) {
+    assert.equal((await claude('skill_page_open', args)).content[0].text, `Refused: ${SKILL_PAGE_REFUSALS.noReuse}\nNEXT: ${SKILL_PAGE_REFUSAL_NEXTS.noReuse}`);
+  }
+
+  // The state comes back to the next copy of the page, and the file of the other page's state shows that the folder is written to.
+  for (const { url } of [own, contract]) {
+    const { ws } = await signIn(url);
+    ws.send(JSON.stringify({ type: 'state', state: { typed: 'x' } }));
+    const pong = nextMessage(ws);
+    ws.send(JSON.stringify({ type: 'ping' }));
+    await pong;
+    assert.deepEqual((await signIn(url)).hello.savedState, { typed: 'x' });
+  }
+  assert.deepEqual(readdirSync(join(dir, 'skill-pages')), ['contract-state-Terms.json']);
+});
+
+test('neither page host takes the number in the port file of the other, kept from before or offered by the system', async t => {
+  const dir = nextDir();
+  const files = [join(dir, 'skill-pages-port.json'), join(dir, 'outside-pages-port.json')];
+  const page = { pageId: 'page-apart-1', skill: 'page', title: 'T', kind: 'page', getHtml: () => '', getState: () => null, poppedOut: false, paneDetached: false, onSubmit: () => ({ ok: true }), onState: () => {} };
+  const { listen } = net.Server.prototype;
+  for (const [mine, other] of [files, [...files].reverse()]) {
+    const free = net.createServer();
+    await new Promise(resolve => free.listen(0, '127.0.0.1', resolve));
+    const { port } = free.address();
+    await new Promise(resolve => free.close(resolve));
+    writeFileSync(other, JSON.stringify({ port }));
+    for (const kept of [{ port }, {}]) {
+      writeFileSync(mine, JSON.stringify(kept));
+      // The system offers the other's number first.
+      const asked = [];
+      const offers = t.mock.method(net.Server.prototype, 'listen', function (at, ...rest) {
+        asked.push(at);
+        return listen.call(this, asked.length === 1 && at === 0 ? port : at, ...rest);
+      });
+      const web = openSkillWeb({ portFile: mine, apartFrom: other, ws: deps.ws });
+      const opened = await web.openPage(page);
+      offers.mock.restore();
+      assert.deepEqual(asked, [0, 0], 'the number of the other host was asked for, or taken');
+      assert.notEqual(opened.port, port);
+      assert.deepEqual(JSON.parse(readFileSync(mine, 'utf8')), { port: opened.port });
+      assert.equal((await httpGet(opened.port, '/p/page-apart-1', { Host: `127.0.0.1:${opened.port}` })).status, 200);
+      await web.close();
+    }
+  }
+});
+
+test('a path that is missing, short, unreadable or no .html file is refused with its next step', async () => {
+  const { dir, claude, openedUrls } = pageTools();
+  const text = writePage(dir, 'notes.txt');
+  mkdirSync(join(dir, 'folder.html'));
+  for (const path of [undefined, 'own.html', text, join(dir, 'none.html'), join(dir, 'folder.html')]) {
+    const res = await claude('skill_page_open', { skill: 'page', path });
+    assert.deepEqual([res.isError, res.content[0].text], [true, `Refused: ${SKILL_PAGE_REFUSALS.badFile}\nNEXT: ${SKILL_PAGE_REFUSAL_NEXTS.badFile}`], String(path));
+  }
+  assert.deepEqual(openedUrls, []);
+  assert.equal((await claude('skill_page_open', { skill: 'page', path: writePage(dir, 'OWN.HTM') })).isError, undefined);
 });

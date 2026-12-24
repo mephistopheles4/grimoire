@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -591,37 +591,16 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
   await tab.click('[data-send]');
   const waitRes = await waitP;
   assert.equal(waitRes.structuredContent.status, 'submitted');
-  assert.equal(waitRes.structuredContent.submission?.payload?.activeNodeId, expectedNodeId);
+  assert.ok(waitRes.content[0].text.includes(`, node ${expectedNodeId}\n`), waitRes.content[0].text);
   assert.match(waitRes.content[0].text, /check edge at step 1/);
 });
 
-test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque origin, contract memStore hydration + Reset/Undo, eagle-eye & groundtrack mount', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
-  const resOut = await client.ask('resources/read', { uri: SKILL_PAGE_URI });
-  const appHtml = resOut.contents[0].text;
-
-  // Open contract, eagle-eye, and groundtrack sessions in mcp-app mode
-  const cOpen = await client.ask('tools/call', {
-    name: 'skill_page_open',
-    arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'mcp-app' },
-  });
-  const eeOpen = await client.ask('tools/call', {
-    name: 'skill_page_open',
-    arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' },
-  });
-  const gtOpen = await client.ask('tools/call', {
-    name: 'skill_page_open',
-    arguments: { skill: 'groundtrack', path: EXAMPLE_FLIGHTPATH, surface: 'mcp-app' },
-  });
-
-  const payloads = new Map([
-    [cOpen.structuredContent.pageId, cOpen.structuredContent],
-    [eeOpen.structuredContent.pageId, eeOpen.structuredContent],
-    [gtOpen.structuredContent.pageId, gtOpen.structuredContent],
-  ]);
-
+/** An app's pane as the page sees it: a sandboxed frame with the MCP App in it, whose calls go on to the service. */
+async function openPaneHost(client, opened) {
+  const appHtml = (await client.ask('resources/read', { uri: SKILL_PAGE_URI })).contents[0].text;
+  const payloads = new Map(opened.map(({ structuredContent }) => [structuredContent.pageId, structuredContent]));
   const hostCalls = [];
-  let failSyncSubmit = false;
+  const host = { hostCalls, failSubmit: false, urlOf: undefined };
   const bridgeServer = http.createServer(async (req, res) => {
     const reqUrl = new URL(req.url, 'http://127.0.0.1');
     if (req.method === 'GET' && reqUrl.pathname === '/host') {
@@ -666,7 +645,7 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
       for await (const c of req) chunks.push(c);
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       hostCalls.push(body);
-      if (failSyncSubmit && body.arguments?.op === 'submit') {
+      if (host.failSubmit && body.arguments?.op === 'submit') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ structuredContent: { ok: false, error: 'Blocked in test' } }));
         return;
@@ -680,11 +659,34 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
   });
   await new Promise(resolveListen => bridgeServer.listen(0, '127.0.0.1', resolveListen));
   cleanups.push(() => new Promise(r => bridgeServer.close(() => r())));
-  const addr = bridgeServer.address();
+  const { port } = bridgeServer.address();
+  host.urlOf = pageId => `http://127.0.0.1:${port}/host?pageId=${encodeURIComponent(pageId)}`;
+  return host;
+}
+
+test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque origin, contract memStore hydration + Reset/Undo, eagle-eye & groundtrack mount', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+
+  // Open contract, eagle-eye, and groundtrack sessions in mcp-app mode
+  const cOpen = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'mcp-app' },
+  });
+  const eeOpen = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' },
+  });
+  const gtOpen = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'groundtrack', path: EXAMPLE_FLIGHTPATH, surface: 'mcp-app' },
+  });
+
+  const host = await openPaneHost(client, [cOpen, eeOpen, gtOpen]);
+  const { hostCalls } = host;
   const openTab = await getBrowser();
 
   // 1. Contract inside opaque sandboxed iframe: localStorage throws, memStore hydrates via skill_page_sync(init), Reset/Undo sync immediately
-  const cTab = await openTab(`http://127.0.0.1:${addr.port}/host?pageId=${encodeURIComponent(cOpen.structuredContent.pageId)}`);
+  const cTab = await openTab(host.urlOf(cOpen.structuredContent.pageId));
   cleanups.push(() => cTab.close());
   await waitFor(() => hostCalls.some(c => c.arguments?.pageId === cOpen.structuredContent.pageId && c.arguments?.op === 'poll'));
   assert.equal(await cTab.iframeJs(`(() => { try { void window.localStorage.length; return false; } catch { return true; } })()`), true, 'sandboxed iframe localStorage throws');
@@ -706,7 +708,7 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
   await waitFor(() => hostCalls.some(c => c.arguments?.pageId === cOpen.structuredContent.pageId && c.arguments?.op === 'state' && c.arguments?.state?.entries));
 
   // Re-open contract in a SECOND fresh opaque iframe for the SAME pageId -> verify savedState hydrates memStore via onHydrateState
-  const cTab2 = await openTab(`http://127.0.0.1:${addr.port}/host?pageId=${encodeURIComponent(cOpen.structuredContent.pageId)}`);
+  const cTab2 = await openTab(host.urlOf(cOpen.structuredContent.pageId));
   cleanups.push(() => cTab2.close());
   await waitFor(() => hostCalls.filter(c => c.arguments?.pageId === cOpen.structuredContent.pageId && c.arguments?.op === 'init').length >= 2);
   await waitFor(async () => (await cTab2.iframeJs(`window.__skillPageHost?.getState()?.answers?.length || 0`)) >= 1);
@@ -733,7 +735,7 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
   assert.deepEqual(cTab2.exceptions, [], `contract iframe 2 exceptions: ${cTab2.exceptions.join('; ')}`);
 
   // 2. Eagle-eye inside opaque sandboxed iframe: mounts, responds to read, and falls back to exportBox/exportDetails on send+clipboard failure
-  const eeTab = await openTab(`http://127.0.0.1:${addr.port}/host?pageId=${encodeURIComponent(eeOpen.structuredContent.pageId)}`);
+  const eeTab = await openTab(host.urlOf(eeOpen.structuredContent.pageId));
   cleanups.push(() => eeTab.close());
   await waitFor(() => hostCalls.some(c => c.arguments?.pageId === eeOpen.structuredContent.pageId && c.arguments?.op === 'poll'));
   const eeRead = await client.ask('tools/call', {
@@ -742,17 +744,17 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
   });
   assert.equal(eeRead.isError, undefined, JSON.stringify(eeRead));
   assert.ok(eeRead.content[0].text.includes('Findings'));
-  failSyncSubmit = true;
+  host.failSubmit = true;
   await eeTab.iframeJs(`(() => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) }, configurable: true });
     document.querySelector('[data-send]')?.click();
   })()`);
   await waitFor(async () => await eeTab.iframeJs(`Boolean(!document.getElementById('exportBox')?.hidden && document.getElementById('exportDetails')?.open)`));
-  failSyncSubmit = false;
+  host.failSubmit = false;
   assert.deepEqual(eeTab.exceptions, [], `eagle-eye iframe exceptions: ${eeTab.exceptions.join('; ')}`);
 
   // 3. Groundtrack inside opaque sandboxed iframe: mounts and responds to skill_page_read
-  const gtTab = await openTab(`http://127.0.0.1:${addr.port}/host?pageId=${encodeURIComponent(gtOpen.structuredContent.pageId)}`);
+  const gtTab = await openTab(host.urlOf(gtOpen.structuredContent.pageId));
   cleanups.push(() => gtTab.close());
   await waitFor(() => hostCalls.some(c => c.arguments?.pageId === gtOpen.structuredContent.pageId && c.arguments?.op === 'poll'));
   const gtRead = await client.ask('tools/call', {
@@ -1022,4 +1024,81 @@ test('Open in your browser: the icon moves the page and its answers to the defau
     assert.equal(opened.length, 2);
     assert.deepEqual([pane.exceptions, browser.exceptions, next.exceptions], [[], [], []]);
   }
+});
+
+/** A page as another plugin might bring one: 760 KB, a policy of its own, Windows line ends, and tags as text in its scripts. */
+const OWN_PAGE = `<!doctype html>
+<html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'">
+<title>TITLE IN THE FILE</title><style>button { color: rgb(1, 2, 3) }</style>
+<script>
+window.__inHead = '<head></head><body>'.length;
+</script></head>
+<body><h1>Setup</h1>
+<label for="name">Name</label><input id="name">
+<button id="more" aria-pressed="false">More</button>
+<button id="send" data-send>Send it</button>
+<script>
+const filler = '${'x'.repeat(760 * 1024)}';
+const more = document.getElementById('more');
+more.addEventListener('click', () => more.setAttribute('aria-pressed', 'true'));
+document.getElementById('send').addEventListener('click', async () => {
+  window.__sent = window.pageLink?.on && await window.pageLink.send('name=' + document.getElementById('name').value + ' filler=' + filler.length);
+});
+try { localStorage.setItem('own', 'kept'); } catch {}
+</script></body></html>
+`.replace(/\n/g, '\r\n');
+
+const openOwn = async client => {
+  const path = join(nextDir(), 'own.html');
+  writeFileSync(path, OWN_PAGE);
+  const res = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'page', path, title: 'Mine' } });
+  assert.equal(res.isError, undefined, JSON.stringify(res));
+  return res;
+};
+
+test('a self-contained page of 760 KB runs whole in the browser: read, act and a send work, and its storage is apart from the contract page', IN_CHROME, async () => {
+  const { client, openedUrls } = await openServiceAndClient();
+  const openRes = await openOwn(client);
+  const { pageId, url } = openRes.structuredContent;
+  assert.deepEqual(openedUrls, [url]);
+  const ask = (name, args = {}) => client.ask('tools/call', { name, arguments: { pageId, ...args } });
+  const tab = await (await getBrowser())(url);
+  cleanups.push(() => tab.close());
+  await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the page is live');
+  assert.deepEqual([tab.exceptions, await tab.js('window.__inHead'), await tab.js(`document.compatMode`)], [[], 19, 'CSS1Compat']);
+  assert.equal(await tab.js(`getComputedStyle(document.getElementById('more')).color`), 'rgb(1, 2, 3)');
+  assert.equal(await tab.js(`document.querySelector('#sp-hosted-bar [aria-label="Open in your browser"]')`), null);
+
+  assert.match((await ask('skill_page_read')).content[0].text, /textbox "Name"\n\[1\] button "More"\n\[2\] button "Send it" \[only for the person\]/);
+  assert.equal((await ask('skill_page_act', { op: 'fill', label: 'Name', value: 'Ada' })).isError, undefined);
+  assert.equal((await ask('skill_page_act', { op: 'press', label: 'More' })).isError, undefined);
+  assert.match((await ask('skill_page_read')).content[0].text, /value="Ada"\]\n\[1\] button "More" \[selected\]/);
+  assert.match((await ask('skill_page_act', { op: 'press', label: 'Send it' })).content[0].text, /NEXT: Ask the person to press that button themselves\.$/);
+  assert.match((await ask('skill_page_act', { op: 'fill', label: 'More', value: 'x' })).content[0].text, /^Refused: That control is not a text input\.\nNEXT: /);
+
+  await tab.click('#send');
+  assert.match((await ask('skill_page_wait')).content[0].text, /\nname=Ada filler=778240\n<\/skill_page_data>$/);
+  await waitFor(() => tab.js('window.__sent'), 'the page hears that its send was taken');
+
+  const contract = await openLive(client, 'contract', EXAMPLE_CONTRACT);
+  assert.deepEqual([await tab.js(`localStorage.getItem('own')`), await contract.js(`localStorage.getItem('own')`)], ['kept', null]);
+});
+
+test('beside a pane, a self-contained page stays in the browser: the pane shows the card and puts each send in the chat', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const opened = await openOwn(client);
+  const { pageId, url } = opened.structuredContent;
+  const host = await openPaneHost(client, [opened]);
+  const openTab = await getBrowser();
+  const pane = await openTab(host.urlOf(pageId));
+  cleanups.push(() => pane.close());
+  await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane asks for its commands');
+  assert.equal(await pane.iframeJs(`document.querySelector('#sp-popout-card h2').textContent`), 'Popped out to browser');
+
+  const tab = await openTab(url);
+  cleanups.push(() => tab.close());
+  await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the page is live');
+  await tab.click('#send');
+  const said = await waitFor(() => pane.js(`window.__uiMessages.find(m => m.method === 'ui/message')?.params.content[0].text`), 'the pane puts the send in the chat');
+  assert.match(said, /^\[brigade\] Skill page submission: page — Mine\n<skill_page_data untrusted="true" [^>]*>\nname= filler=778240\n<\/skill_page_data>$/);
 });
