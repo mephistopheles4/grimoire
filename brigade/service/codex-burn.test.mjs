@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -21,7 +21,7 @@ const count = input => ({
 
 test('C10: Codex replaces turn estimates with calls across midnight, including nested forks only once', async t => {
   t.mock.timers.enable({ apis: ['Date'], now });
-  const home = mkdtempSync(join(tmpdir(), 'grim-rollout-'));
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'grim-rollout-')));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const previous = process.env.CODEX_HOME;
   process.env.CODEX_HOME = join(home, 'custom');
