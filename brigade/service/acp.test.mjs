@@ -4237,10 +4237,25 @@ test('GRIM-448 C12: trailing <effort> template picks base model + thought_level 
   assert.match(d, /model: does not match the pact configuration/);
   assert.match(d, /Expected gemini-4-neon \(or gemini-4-neon-medium\)/);
 
-  // (e) Service-level fail-closed on unreadable ~/.pact/config.json
+  // (e) A light stage: the light model at low with no Light column, and a malformed Light cell refused (GRIM-594)
+  plan({
+    offers: { efforts: { 'gemini-4-hydrogen-low': [] } },
+  });
+  const light = name => lead.call('start', { harness: 'antigravity', name, repository: 'owner/repo', folder, stage: 'light', tier: 'standard' });
+  const e = await light('agy-light');
+  assert.match(e, /^Started agy-light:/);
+  assert.match(e, /Resolved from ~\/\.pact \(standard light\): gemini-4-hydrogen-low, low\./);
+  await lead.call('stop', { member: 'agy-light' });
+  writeFileSync(
+    join(home, '.pact', 'builder', 'pact', 'rules.source.md'),
+    '<!-- pact:begin tiers -->\n| Tier | Fits | Plan | Build | Light |\n| --- | --- | --- | --- | --- |\n| **Standard** | Med | planning model, medium | executor model, low | light model, ultra |\n<!-- pact:end tiers -->\n',
+  );
+  assert.match(await light('agy-light-bad'), /pact: the configuration under ~\/\.pact could not be read.*Light cell of tier standard/);
+
+  // (f) Service-level fail-closed on unreadable ~/.pact/config.json
   writeFileSync(join(home, '.pact', 'config.json'), '{broken');
-  const e = await lead.call('start', { harness: 'antigravity', name: 'agy-unreadable', repository: 'owner/repo', folder, stage: 'plan', tier: 'standard' });
-  assert.match(e, /pact: the configuration under ~\/\.pact could not be read/);
+  const f = await lead.call('start', { harness: 'antigravity', name: 'agy-unreadable', repository: 'owner/repo', folder, stage: 'plan', tier: 'standard' });
+  assert.match(f, /pact: the configuration under ~\/\.pact could not be read/);
 });
 
 const lockAsOwn = ({ id, worktree }) => git(folder, 'worktree', 'lock', '--reason', `grimoire-brigade member ${id}`, worktree);

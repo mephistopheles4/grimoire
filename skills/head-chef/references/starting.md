@@ -35,8 +35,8 @@ A start whose route the owner's words did not name is a background session: a me
    loading it first if it is deferred, with `name`, `repository`
    (`owner/name` on GitHub, or `host/path` such as `gitlab.com/group/name`
    on any other git host) and `folder`, plus `model` and `effort` (one of
-   `low`, `medium`, `high`, `xhigh` or `max`), and optionally `stage` (`plan`
-   or `build`), `tier`, an `issue` (the
+   `low`, `medium`, `high`, `xhigh` or `max`), and optionally `stage` (`plan`,
+   `build`, or `light` for a stage that runs on the light model), `tier`, an `issue` (the
    work's issue as its tracker names it: a key such as `PROJ-123`, a number
    such as `543` or `#543`, or a link; same-repo peers see each other's
    `issue` in `status`; leave it out when there is none) and

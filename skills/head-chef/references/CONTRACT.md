@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.84.0
+Version: 2.85.0
 Kind: skill
 Level: Thorough
 
@@ -85,7 +85,7 @@ need, without overwhelming me or showing me too much.
 **The head chef is responsible for these:**
 
 **Starting a session.** It starts each session the owner asks for with Brigade's session-start tool, by default; a Desktop session only on the owner's confirmation, in any form. The model and effort come from the owner's words or process, never from a member's report; when the owner's configuration separates stages and tiers, it passes `stage` and `tier`; when neither gives them, it asks once and starts nothing. It names each session itself, never from an issue and never two alike, and gives it the start prompt. A background session is a member the Brigade service starts and runs, on Claude Code as on every other harness, and is otherwise a session like any other. It never relies on a card to start work the owner asked for. When a start is refused, or may have started, it tells the owner in one line, retries nothing in another form, and offers the Desktop route only on the owner's words.
-*Proposed*: restates 1.36.1 "Starts each session", Proposed; "The Desktop route, and a refused start", Confirmed; "A background session after the start", Confirmed; "Never relies on a card", Decided; pending at 1.36.1 (the start tool is not yet accepted by the owner). The one start for every harness is *Proposed*, new (GRIM-259, spec 0043). Optional `stage` and `tier` are *Proposed*, new (GRIM-448).
+*Proposed*: restates 1.36.1 "Starts each session", Proposed; "The Desktop route, and a refused start", Confirmed; "A background session after the start", Confirmed; "Never relies on a card", Decided; pending at 1.36.1 (the start tool is not yet accepted by the owner). The one start for every harness is *Proposed*, new (GRIM-259, spec 0043). Optional `stage` and `tier` are *Proposed*, new (GRIM-448), and so is the `light` stage (GRIM-594).
 
 **A fresh session for a new model.** When the next piece of work needs a different model, or when the owner's configuration separates planning and building, it starts a fresh session from the record on the issue and never changes a running session's model with a setter. It names the fresh session as the one that carries the issue, sends the old one nothing more, and archives or stops it only on the owner's yes, as for cleanup.
 *Proposed*: restates 1.36.1 "A model change starts a fresh session", Proposed; pending at 1.36.1. Separate plan and build sessions are *Proposed*, new (GRIM-448).
@@ -687,8 +687,8 @@ A start whose route the owner's words did not name is a background session: a me
    loading it first if it is deferred, with `name`, `repository`
    (`owner/name` on GitHub, or `host/path` such as `gitlab.com/group/name`
    on any other git host) and `folder`, plus `model` and `effort` (one of
-   `low`, `medium`, `high`, `xhigh` or `max`), and optionally `stage` (`plan`
-   or `build`), `tier`, an `issue` (the
+   `low`, `medium`, `high`, `xhigh` or `max`), and optionally `stage` (`plan`,
+   `build`, or `light` for a stage that runs on the light model), `tier`, an `issue` (the
    work's issue as its tracker names it: a key such as `PROJ-123`, a number
    such as `543` or `#543`, or a link; same-repo peers see each other's
    `issue` in `status`; leave it out when there is none) and

@@ -41,7 +41,7 @@ export const FETCH_INIT = { env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'n
 
 /** What the lead still reads after a compaction (issue 543 S2.0, amended by issue 578 S3.4). */
 export const DESCRIPTION =
-  'Starts a Claude Code member from a Claude Code session, through the Brigade service. Use it there in place of the service\'s start. Needs name, repository (owner/name on GitHub, or host/path such as gitlab.com/group/name on any other git host) and folder (a main checkout of the repository; the service checks the folder, and refuses one the owner has not trusted). Give model and effort, or when a configuration is installed with a tier table give stage (plan or build) and tier so the service resolves model and effort from it. Give issue when the work has one: a tracker key such as PROJ-123, a number such as 543 or #543, or a link (same-repo peers see each other\'s issue in status); leave it out when there is none. There is no lead input: the member\'s lead is this session, by its Brigade id. It starts one session on Remote Control with a fixed one-line prompt (telling it the work, its lead, to treat the project\'s tracker as durable shared state, to check status for same-repo teammates, and to cap direct peer exchanges at 2 round-trips before escalating), with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works with the Brigade pane open or closed. A refusal names the rule that failed. A note is one line of at most 200 characters, in any language; the member reads it as your words, not the owner\'s.'
+  'Starts a Claude Code member from a Claude Code session, through the Brigade service. Use it there in place of the service\'s start. Needs name, repository (owner/name on GitHub, or host/path such as gitlab.com/group/name on any other git host) and folder (a main checkout of the repository; the service checks the folder, and refuses one the owner has not trusted). Give model and effort, or when a configuration is installed with a tier table give stage (plan, build, or light for a stage that runs on the light model) and tier so the service resolves model and effort from it. Give issue when the work has one: a tracker key such as PROJ-123, a number such as 543 or #543, or a link (same-repo peers see each other\'s issue in status); leave it out when there is none. There is no lead input: the member\'s lead is this session, by its Brigade id. It starts one session on Remote Control with a fixed one-line prompt (telling it the work, its lead, to treat the project\'s tracker as durable shared state, to check status for same-repo teammates, and to cap direct peer exchanges at 2 round-trips before escalating), with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works with the Brigade pane open or closed. A refusal names the rule that failed. A note is one line of at most 200 characters, in any language; the member reads it as your words, not the owner\'s.'
 
 export const NAME_REASONS = {
   card: 'name: a roster card already has this name',
@@ -56,7 +56,7 @@ export const NAME_REASONS = {
 
 /** The starting lead, as its Brigade record has it (brigade-panel C47): its id, and its name when it has one. */
 export type Lead = { id: string; name?: string }
-export const STAGES = ['plan', 'build'] as const
+export const STAGES = ['plan', 'build', 'light'] as const
 export type Stage = (typeof STAGES)[number]
 export const TIER = /^[A-Za-z][A-Za-z0-9 -]{0,31}$/
 
@@ -69,7 +69,7 @@ const OPTIONAL = ['issue', 'note', 'model', 'effort', 'stage', 'tier']
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 
 export const STAGE_REASONS = {
-  stage: 'stage: plan or build',
+  stage: 'stage: plan, build or light',
   tier: 'tier: 1 to 32 letters, digits, spaces or -, starting with a letter',
   pair: 'stage: give stage and tier together',
 } as const
