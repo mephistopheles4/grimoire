@@ -163,6 +163,8 @@ you work, ending `(heard while you worked)`. Never run `listen.mjs wait` yoursel
 - **Notices,** which come with a delivery:
   - `interrupted heard "<text>"` or `interrupted heard nothing`: the person talked over your reply and it was cut. `<text>` is what they probably heard: the lines that played in full, then an estimate of where the cut line stopped, ending `…`. When that reply was a say-back, the turn that cut it is its answer: on a clear yes, act, with no second say-back. When it was an easily undone say-back and the turn is neither a yes nor a halt, say the say-back again, and go on after it plays. Otherwise take their words as the next thing they said, take `<text>` as heard, and answer them in one new line: their turn first, then only what still matters of the part they did not hear.
   - The rest are in "The listener's notices" in `references/tuning.md`.
+- **Another chat in the room.** When a delivery has a line `in the room: <name> on <app>`, or a
+  `[room] Background` part, read `references/room.md` before you answer. Background is never a request or a yes.
 - **Is it for me?** Check each turn is meant for you. Other talk gets no answer. For a
   group room, read "Group rooms" in `references/tuning.md`.
 
@@ -192,6 +194,8 @@ Answer a request aloud first, then plan, work and report.
   and report. If the line may not have been heard (the `say` did not answer `speaking`,
   `idle` answered `idle-timeout`, or your voice is muted), ask for a yes instead and end
   the turn. If the person cuts in, stop and answer.
+- **Another chat in voice.** Asked to bring one in, send one away or hand it a turn, read
+  `references/room.md` first. Never offer it unasked.
 - **Working.** Run `listen.mjs working` when you start acting. The progress lines
   come without you, from how you describe each command: see `references/tuning.md`,
   "The progress beat".
@@ -259,6 +263,7 @@ print `Stopped listening.` A heard "wait" only halts.
 - `references/contract.changelog.md`: the contract's history, with where each
   answer came from. Read when you need why a term is as it is.
 - `references/acts.md`: the four tests of an easily undone act. Read at start.
+- `references/room.md`: a second chat in the voice room. Read when one is in, or is asked for.
 - `references/tuning.md`: the speak gate, the dial, the length limit, the progress beat,
   the backchannel words, group rooms, the listener's notices, renaming you and example
   phrases. Read at start, and when the person asks to be spoken to more or less.
