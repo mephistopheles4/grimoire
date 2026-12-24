@@ -17,7 +17,8 @@ function readBridge(): string {
   return cachedBridge
 }
 
-export const sha256Csp = (text: string): string => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`
+/** A browser hashes a script after it has made each line end an LF, and a Windows checkout ends lines in CRLF. */
+export const sha256Csp = (text: string): string => `'sha256-${createHash('sha256').update(text.replace(/\r\n?/g, '\n'), 'utf8').digest('base64')}'`
 
 /** Escapes `<`, `>`, `&`, and JS line separators so JSON embeds safely inside `<script>` tags. */
 export const escapeScriptJson = (value: unknown): string =>

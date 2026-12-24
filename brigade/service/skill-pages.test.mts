@@ -167,11 +167,15 @@ test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified
     assert.ok(app.html.includes(`id="skill-tpl-${kind}"`), `missing template ${kind}`);
     assert.ok(app.html.includes(`window.__skillMounts['${kind}']`), `missing mount ${kind}`);
   }
-  const scriptBlocks = scanHtmlTagBlocks(app.html, 'script');
-  assert.ok(scriptBlocks.length >= 2);
-  for (const { body } of scriptBlocks) {
-    const hash = `'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`;
-    assert.ok(app.cspMeta.includes(hash), `missing hash ${hash}`);
+  // A Windows checkout ends lines in CRLF, and a browser hashes a script with each line end made an LF.
+  const fromWindows = assembleSkillPageApp(deps.dir, { views: [{ kind: 'contract', styleCss: '', bodyHtml: '', mountScript: 'window.__A = 1;\r\nwindow.__B = 2;\r\n' }] });
+  for (const { html: page, cspMeta: policy } of [app, fromWindows]) {
+    const scriptBlocks = scanHtmlTagBlocks(page, 'script');
+    assert.ok(scriptBlocks.length >= 2);
+    for (const { body } of scriptBlocks) {
+      const hash = `'sha256-${createHash('sha256').update(body.replaceAll('\r\n', '\n'), 'utf8').digest('base64')}'`;
+      assert.ok(policy.includes(hash), `missing hash ${hash}`);
+    }
   }
 
   // ASCII-only lowercasing in scanHtmlTagBlocks preserves offsets when multi-code-unit uppercase Unicode (\u0130) precedes <script>
