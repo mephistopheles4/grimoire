@@ -852,8 +852,8 @@
       const of = ui;
       const isOpened = await openUrl(url, where);
       if (of !== ui || (isOpened && host.open)) return;
-      // Windows keeps the browser behind the app, as the service that opens it is not in front (GRIM-574).
-      if (isOpened) note(place, 'Opened in your browser.');
+      // Windows keeps the browser behind the app, as the service that opens it is not in front. The app is, so its own menu brings the browser forward (GRIM-574).
+      if (isOpened) note(place, 'Opened in your browser. If it stays behind, right-click the link and choose Open Link in Default Browser.');
       else note(place, url, { stays: true }); // E6
       render();
     };

@@ -2015,7 +2015,7 @@ test('GRIM-482: in the Browser pane a press on a link asks the service to open i
   await press('HAR-1', { preventDefault: () => kept++ });
   assert.equal(kept, 1, 'the page itself goes nowhere');
   assert.deepEqual(callsOf('panel_open_link'), [{ tool: 'panel_open_link', lead: LEAD, url }]);
-  assert.deepEqual(notes(), ['Opened in your browser.'], 'as the browser can stay behind the app (GRIM-574)');
+  assert.deepEqual(notes(), ['Opened in your browser. If it stays behind, right-click the link and choose Open Link in Default Browser.'], 'the browser can stay behind the app, whose own menu brings it forward (GRIM-574)');
   assert.deepEqual(root.querySelectorAll('a').map(node => [node.getAttribute('href'), node.getAttribute('target')]), [[url, null]]);
   app.tools.panel_open_link = () => PANEL_REFUSALS.notShown;
   await press('HAR-1');
