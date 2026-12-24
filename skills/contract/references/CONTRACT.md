@@ -116,7 +116,7 @@ not show this skill finds them in a contract it helped write.
 - **Confirmed.** Before building, it agrees with the person what good output
   looks like: their real example, or two or three drafted samples that differ
   on purpose, shown together, with one question: which is closest, and why?
-  *Proposed* (0.23.0): in a hiring interview this is a question on the page,
+  **Confirmed** (0.23.0): in a hiring interview this is a question on the page,
   asked after the page opens; on the chat way it is asked in chat.
 - **Confirmed.** It asks what makes the built skill or agent step in, where that
   trigger lives (the description, an instruction line, or a hook the person
@@ -144,13 +144,13 @@ not show this skill finds them in a contract it helped write.
   start, answers their questions in chat while they pick, and then takes the
   push-back one question at a time. It never designs a page of its own, and
   never hands over a finished contract to approve in place of the walk.
-- *Proposed* (0.23.0). It opens the page before it asks its first question,
+- **Confirmed** (0.23.0). It opens the page before it asks its first question,
   drafted from what the person already said. It asks earlier only when they have
   not said what they want made, when the name they gave is unsafe (stop 7), when
   the scratch folder needs another parent folder, or when a chat case applies.
   Once the page is open, it asks about the type, the level and the name before
   anything else, because a change of type or level needs a new draft.
-- *Proposed* (0.23.0). It leads the walk: it opens one question on the page,
+- **Confirmed** (0.23.0). It leads the walk: it opens one question on the page,
   asks it in chat or by voice, and fills in the answer the person gives. The
   person can also answer on the page themselves. Their answer in chat or by
   voice is enough for it to fill in that one answer. It fills in nothing
@@ -453,7 +453,7 @@ change-log row.
 | Show the validator's errors as printed; never call a failed build done; never change a **Decided** answer to make it pass, and say which decision causes the failure; stop after two failures on the same file | A summary that hides a failure, or a fix loop that no longer knows why it fails | potential | fixed |
 | End every hand-back with the unsettled list | Open items that read as finished | potential | |
 | In amend mode, regenerate only the fenced parts a change touches, and keep the rest word for word | A small change becoming a diff nobody can review | observed: agents applied amendments with their own patch scripts, and nothing could tell | |
-| Agree what good output looks like before building, from the person's example or samples they choose between; the samples are text in the conversation, or on the hiring page (*Proposed*, 0.23.0), and never run, install or send anything | Picking the example for the person: the file aims at the skill's taste | potential | fixed |
+| Agree what good output looks like before building, from the person's example or samples they choose between; the samples are text in the conversation, or on the hiring page, and never run, install or send anything | Picking the example for the person: the file aims at the skill's taste | potential | fixed |
 | For an agent, write capabilities in plain words; build from the contract and its tool's binding, and nothing else | Tying a file to one tool without a record | potential | |
 | Ask about each extra key, and record its value as **Decided** | A listed key whose value nobody approved | potential | |
 | Stop and ask when a binding cannot map a capability; put a limit the tool's file cannot hold in the unsettled list | A limit that reads as held when nothing holds it | potential | |
@@ -474,7 +474,7 @@ change-log row.
 | Ask about a change as a question, and wait for the answer; never as a list to approve | Terms the person rubber-stamps without a talk | observed: 2026-12-23, GRIM-595 | |
 | | Crying wolf: firing until the person dismisses it | potential | |
 
-*Proposed* (0.15.0 the first two, 0.18.0 the next three, 0.23.0 the last two), more rows, not covered by the mark above:
+More rows, not covered by the mark above: *Proposed*, 0.15.0 the first two and 0.18.0 the next three; **Confirmed**, 0.23.0 the last two:
 
 | Rule | Guards against | Status | Gated by, freedom |
 |---|---|---|---|
