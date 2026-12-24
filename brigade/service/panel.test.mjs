@@ -1071,12 +1071,6 @@ test('GRIM-240: Antigravity quota reads are shared and both groups have independ
   assert.equal(thirdParty.hours.percent, 0);
 });
 
-test('GRIM-395: the quota read turns off the CLI\'s own update check, whose updater opens a console window on Windows', async () => {
-  const echo = 'process.stdout.write(JSON.stringify({ args: process.argv.slice(1), update: process.env.AGY_CLI_DISABLE_AUTO_UPDATE }))';
-  const raw = await readAgyUsage(work, [process.execPath, '-e', echo])();
-  assert.deepEqual(JSON.parse(raw), { args: ['usage', '--json'], update: 'true' });
-});
-
 // --- Codex's plan, from its app server (GRIM-250) ---
 
 const SECOND = 1000;

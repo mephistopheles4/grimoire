@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, test } from 'node:test';
+import { after, mock, test } from 'node:test';
 
 const { readMembers, scopedMembers } = await import('../brigade/dispatch.ts');
 const { groupCards, cardPrs, drawnTitle, movedLook, prRows, prRowsOf, pullsSaidBy, sessionsSaidBy, statusOf } = await import('../brigade/view.ts');
@@ -33,6 +33,8 @@ const { openSnapshots } = await import('../brigade/service/snapshot.ts');
 const LEAD = '0a1b2c3d-0000-4000-8000-00000000000a';
 const CONNECTION = 'c-00000000000000aa';
 const NOW = Date.now();
+// Held there: a member's heartbeat is NOW, and one over 2 minutes old reads as not answering (GRIM-621).
+mock.timers.enable({ apis: ['Date'], now: NOW });
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 

@@ -15,9 +15,10 @@ const NOW = Date.now();
 const bytes = view => Buffer.byteLength(JSON.stringify(view));
 const words = (length, n) => `${n} ${'the crane books the berth and waits for the tide '.repeat(30)}`.slice(0, length);
 
+// The heartbeat is of when the record is made, not of when this file loads: over 2 minutes can pass between the two, and an older one reads as not answering (GRIM-621).
 const record = (n, fields) => ({
   id: String(n).padStart(32, '0'), name: `session-${n}`, harness: 'codex', repository: 'owner/repository', issue: `GRIM-${n}`, lead: `c-1:${LEAD}`, leadGone: false,
-  session: `5e55-${n}`, worktree: `/srv/crane/${n}`, state: 'working', stateAt: NOW, heartbeat: NOW, ...fields,
+  session: `5e55-${n}`, worktree: `/srv/crane/${n}`, state: 'working', stateAt: NOW, heartbeat: Date.now(), ...fields,
 });
 const card = (n, fields) => ({ title: `session-${n}`, work: words(110, n), settings: 'claude-opus-5-5 · high', status: 'working', since: NOW, ...fields });
 const decision = (n, fields) => ({ id: String(n), at: NOW + n, level: 2, source: 'lead', waiting: false, work: `GRIM-${n}`, question: words(90, n), options: ['Keep it', 'Drop it'], pick: 'Keep it', why: words(90, n), undo: 'Pick the other.', revisit: '', answers: '', ...fields });

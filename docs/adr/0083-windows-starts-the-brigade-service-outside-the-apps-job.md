@@ -1,6 +1,6 @@
 # Windows starts the Brigade service, outside the app's job
 
-Proposed in GRIM-460; in force when its code merges.
+Built in GRIM-460.
 
 **The need.** The Brigade service is meant to outlive the app that started it.
 On Windows an app can hold what it starts in a job, and ending the job ends all
@@ -39,3 +39,7 @@ covers them.
 - **A scheduled task.** It would work, but it changes the owner's machine.
 - **Resuming the members by itself after such an end.** A crash or a Windows
   restart still ends them, and the lead resumes them by hand.
+
+## How this was decided
+
+- **GRIM-460.** The start through WMI.

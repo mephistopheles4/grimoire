@@ -10,10 +10,9 @@ keeps the history.
 
 ## When a decision changes
 
-Some older pages are not rewritten yet and carry a line such as "Superseded in part" or
-"Amended by". Where two pages disagree, the higher number holds, unless the lower one has
-a later dated line on that point. This section wins over any skill that says to keep old
-ADRs or mark them superseded.
+Where two pages disagree, the higher number holds, unless the lower one has a later dated
+line on that point. This section wins over any skill that says to keep old ADRs or mark
+them superseded.
 
 - **Part of it changes:** edit the ADR so it says only what holds now, in the pull request
   that makes the change. Fold in any older "Superseded in part" or "Amended" line. Add a
@@ -31,11 +30,10 @@ ADRs or mark them superseded.
 - **Numbers are never reused.** A new ADR takes the next number after the highest file and
   the highest row in the Deleted list. Look at the open pull requests too: one may hold
   that number.
-- **The check** is `tests/adr.test.mjs`. It fails on an ADR that carries such a line, a
-  relative link to an ADR that isn't there, a number used twice, and a number with neither
-  a file nor a row. Two pages share 0023, and both stay. Pages that still carry such a
-  line are in its `TO_REWRITE` list, by the item that rewrites them. Take a page off when
-  you rewrite it, and never add one.
+- **The check** is `tests/adr.test.mjs`. It fails on an ADR that carries a line such as
+  "Superseded in part" or "Amended by", a relative link to an ADR that isn't there, a
+  number used twice, and a number with neither a file nor a row. Two pages share 0023, and
+  both stay.
 
 ## Deleted
 

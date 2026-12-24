@@ -1,9 +1,8 @@
 # A confirmed restart hands the brigade's state to the next service
 
-Proposed in GRIM-559 (decision D4) and built in GRIM-562; in force when its code
-merges. It amends [ADR 0052](0052-brigade-lines-reach-the-leads-chat-by-incantations-path.md)'s "a restart
-drops it" and [ADR 0085](0085-the-service-wakes-one-registered-oracle.md)'s
-"the registration is in memory alone". The owner has yet to rule on it (GRIM-559
+Built in GRIM-562, from GRIM-559 (decision D4). It covers the inbox of
+[ADR 0052](0052-brigade-lines-reach-the-leads-chat-by-incantations-path.md) and the
+registration of [ADR 0085](0085-the-service-wakes-one-registered-oracle.md). The owner has yet to rule on it (GRIM-559
 spec, S10 item 2); a correction sends GRIM-562 back to Design.
 
 **The need.** On 2026-12-20 a confirmed restart lost every lead's inbox, the
@@ -62,3 +61,9 @@ before any member resumes.
   them, unsigned, and with no way to tell a planted one from the owner's.
 - **Keeping a file that cannot be read** for a later version. It would hold text
   on disk with no end.
+
+## How this was decided
+
+- **GRIM-559, GRIM-562.** The hand-over file (decision D4).
+- **GRIM-558.** The two counts per lead.
+- **2026-12-23.** GRIM-613 moved what it changes in ADRs 0052 and 0085 into those pages.
