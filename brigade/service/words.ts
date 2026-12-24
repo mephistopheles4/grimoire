@@ -295,6 +295,10 @@ export const refusalText = ({ refused, more, next }: { refused: string; more?: s
   return `Refused: ${why}${why.endsWith('.') ? '' : '.'}${more ? ` ${more}` : ''}${NEXT_LINE}${next ?? own ?? nextOf(why)}`
 }
 
+/** A start on a Codex older than its adapter runs, each version as three numbers. */
+export const codexOld = (found: string, needed: string): string =>
+  `harness: Codex is ${found}, and its adapter needs ${needed} or newer${NEXT_LINE}Ask the owner to update Codex to ${needed} or newer, then start it again.`
+
 /** Why a tool for the panel, or one of the panel itself, was refused. */
 export const PANEL_REFUSALS = {
   input: 'input: it holds something this tool does not take',

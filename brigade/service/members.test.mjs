@@ -26,6 +26,8 @@ const DAY = 24 * HOUR;
 const SECRET = 'sk-ant-planted-0123456789';
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbm-')));
 const folder = checkout(join(work, 'repo'));
+const home = join(work, 'home');
+mkdirSync(home);
 const open = [];
 let at, harness, harnesses, count = 0;
 
@@ -43,7 +45,8 @@ after(async () => {
 });
 
 async function serve(settings = {}, options = {}) {
-  const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses, ...options });
+  // An empty home: a start reads the pact's settings there, and the machine's own could refuse it (GRIM-610).
+  const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses, home, ...options });
   open.push(service);
   return service;
 }

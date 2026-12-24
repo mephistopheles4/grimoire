@@ -6,6 +6,9 @@
 //   node scripts/record-brigade-stats.mjs           compare with the recording
 //   node scripts/record-brigade-stats.mjs --write   write a new recording
 //
+// The comparison is of the answers: another Claude Code version that gives the
+// same ones passes, and the line it prints names both versions (GRIM-611).
+//
 // The mod's set_roster tool decides from `stat` answers alone whether it may
 // write the roster file, and `claude plugin test` gives a plugin no file
 // system: its tests answer `stat` themselves. Those answers are only as good
@@ -38,6 +41,7 @@ import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, wr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compareRecordings } from './lib/recording.mjs';
 
 const root = join(fileURLToPath(import.meta.url), '..', '..');
 const OUT = join(root, 'brigade', 'recorded-stats.ts');
@@ -209,10 +213,11 @@ if (write) {
   try {
     kept = readFileSync(OUT, 'utf8');
   } catch {}
-  if (kept.replace(/\r\n/g, '\n') !== output) {
+  const { isSame, recordedOn, answeredBy } = compareRecordings(kept, output);
+  if (!isSame) {
     console.error(`brigade/recorded-stats.ts differs from what the engine answers now. Recorded now:\n${output}`);
     console.error('Run the script with --write, then rerun `claude plugin test .`.');
     process.exit(1);
   }
-  console.log('ok    brigade/recorded-stats.ts matches what the engine answers');
+  console.log(`ok    brigade/recorded-stats.ts matches what the engine answers${recordedOn === answeredBy ? '' : ` (recorded on ${recordedOn}, and this is ${answeredBy})`}`);
 }
