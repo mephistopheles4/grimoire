@@ -18,7 +18,8 @@ export const MARKS = { grimoire, incantation, 'head-chef': headChef, contract, '
 /**
  * One install per host. `get` is what that install gives: [thing, YES | NO | CHECK].
  * The commands are the ones in the latest release's README; the install page repeats them.
- * Antigravity has no marketplace to ask, so its command names the release.
+ * Antigravity has no marketplace to ask, so its command names the release. The README's moves with each release,
+ * and `readme` links to it in place of a command here, which would go stale.
  */
 export const HOSTS = [
   {
@@ -47,7 +48,9 @@ export const HOSTS = [
   {
     id: 'antigravity',
     name: 'Antigravity',
-    commands: ['agy plugin install https://github.com/mephistopheles4/grimoire/tree/v0.319.0'],
+    commands: [],
+    readme: { text: 'Copy the command from the README', href: `${BLOB}README.md#install-the-whole-grimoire` },
+    after: 'It is under Antigravity, and names the latest release.',
     get: [
       ['The six skills', 'YES'],
       ['The Brigade panel, in the app', 'YES'],
