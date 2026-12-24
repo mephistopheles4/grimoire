@@ -171,34 +171,33 @@ async function heldFolder(folder: string): Promise<'held' | 'aside' | undefined>
 const lockReason = (id: string) => `grimoire-brigade member ${id}`
 
 /**
- * The worktrees locked under this member's id, from the lock files in the main checkout's git folder. `unread` says why
- * another one's lock, or this one's, could not be read. `git worktree list` tells the same, but it fails as a whole when any
- * worktree's lock goes away while it reads, as when two members end at once (GRIM-665).
+ * The worktrees locked under this member's id, from the lock files in the main checkout's git folder. `unread` names the
+ * first record whose lock could not be read, or whose lock is this member's and that names no worktree. `git worktree list`
+ * tells the same, but it fails as a whole when any lock goes away while it reads, as when two members end at once (GRIM-665).
  */
 function locksOf(folder: string, id: string): { worktrees: string[]; unread?: string } {
   const worktrees: string[] = []
   let unread: string | undefined
-  const reading = (read: () => void) => {
+  /** Undefined for what is not there, or has just gone. */
+  const tried = <T>(name: string, read: () => T): T | undefined => {
     try {
-      read()
+      return read()
     } catch (problem) {
       const code = (problem as NodeJS.ErrnoException).code ?? 'unknown'
-      // A lock that is not there, or has just gone, is no lock.
-      if (code !== 'ENOENT') unread ??= code
+      if (code !== 'ENOENT') unread ??= `${name}: ${code}`
+      return undefined
     }
   }
-  reading(() => {
-    // The checkout itself may be reached through a link. A record that is one is not git's.
-    const records = realpathSync.native(join(folder, '.git', 'worktrees'))
-    for (const name of readdirSync(records)) {
-      const record = join(records, name)
-      reading(() => {
-        if (!isOwnFolder(record) || readFileSync(join(record, 'locked'), 'utf8').trim() !== lockReason(id)) return
-        const worktree = recordedWorktree(record)
-        if (worktree) worktrees.push(worktree)
-      })
-    }
-  })
+  // The checkout itself may be reached through a link. A record that is one is not git's.
+  const records = tried('worktrees', () => realpathSync.native(join(folder, '.git', 'worktrees')))
+  for (const name of (records && tried('worktrees', () => readdirSync(records))) || []) {
+    const record = join(records!, name)
+    const lock = tried(name, () => (isOwnFolder(record) ? readFileSync(join(record, 'locked'), 'utf8').trim() : undefined))
+    if (lock !== lockReason(id)) continue
+    const worktree = tried(name, () => recordedWorktree(record))
+    if (worktree) worktrees.push(worktree)
+    else unread ??= `${name}: no worktree named`
+  }
   return { worktrees, unread }
 }
 
