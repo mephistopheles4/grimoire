@@ -40,7 +40,9 @@ import { marksTurn, tabView, writeMarksNow } from './log.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { isCopyOff } from './service.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { armQuietly, isLead, sayAsOwner } from '../register.tsx'
+import { sayAsOwner } from './quick-press.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { armQuietly, isLead } from './seat.ts'
 
 const roster = atom({ plugin: 'grimoire', key: 'roster' } as const, { cards: [], todos: [] })
 const rosterError = atom({ plugin: 'grimoire', key: 'rosterError' } as const, '')

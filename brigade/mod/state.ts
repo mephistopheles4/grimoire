@@ -37,6 +37,8 @@ import type { Seat } from './browser.ts'
 
 const decisionsSeen = atom({ plugin: 'grimoire', key: 'decisionsSeen' } as const, 0)
 
+/** The view the pane opens on. */
+export const FIRST_VIEW = 'sessions'
 export const EMPTY_READ: TabRead = { logs: [], marks: [], sid: '', skipped: 0 }
 
 export function redraw($: EngineInterface) {

@@ -71,6 +71,7 @@ export const READS_SOURCE: Record<string, Record<string, string>> = {
     'brigade/mod/level-tool.ts': TEXT_ALONE,
     'brigade/mod/log-tool.ts': TEXT_ALONE,
     'brigade/mod/roster-tool.ts': TEXT_ALONE,
+    'brigade/mod/sends.ts': TEXT_ALONE,
     'brigade/mod/start-tool.ts': TEXT_ALONE,
     'brigade/mod/stop-tool.ts': TEXT_ALONE,
     'brigade/register.tsx': TEXT_ALONE,

@@ -18,7 +18,7 @@ import { placedWithin } from './level.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { isCopyOff } from './service.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { paneListed } from '../register.tsx'
+import { paneListed } from './seat.ts'
 
 // --- Waiting on you: what the owner's presses act on (brigade-service C29) ---
 //

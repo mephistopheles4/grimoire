@@ -19,7 +19,7 @@ import type { Seat } from './browser.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { where } from './host.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { armQuietly } from '../register.tsx'
+import { armQuietly } from './seat.ts'
 
 // --- the key the owner's presses are signed with (brigade-service C29) ---
 //

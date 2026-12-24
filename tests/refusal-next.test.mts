@@ -160,7 +160,7 @@ test("every deny of the mod's tools that the mod writes itself holds a NEXT line
   // The send's denies come from brigade/send.ts, whose own test holds them to a next step.
   const FROM_SEND = new Set(['found.deny', 'cold']);
   assert.ok(SHAPE_TAIL.includes(NEXT_LINE));
-  for (const file of [...TOOL_FILES, 'brigade/register.tsx', 'brigade/warning.tsx']) {
+  for (const file of [...TOOL_FILES, 'brigade/mod/sends.ts', 'brigade/register.tsx', 'brigade/warning.tsx']) {
     const text = source(file);
     let denies = 0;
     for (const found of text.matchAll(/\bdeny: /g)) {

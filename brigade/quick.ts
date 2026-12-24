@@ -116,7 +116,7 @@ export function boxIsBlank(read: unknown): boolean {
 }
 
 /** What a press is given: the surface its event reports, the card's line worked out again, and the engine's calls,
- *  each made by register.tsx, so this file needs no engine. */
+ *  each made by mod/quick-press.ts, so this file needs no engine. */
 export type QuickPress = {
   surface: unknown
   line: () => Promise<string | undefined>

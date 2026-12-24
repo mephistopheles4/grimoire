@@ -34,7 +34,7 @@ import { reportLead, seatHolds } from './browser.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { askPaneKey, keyReached, startKeyOver, syncHold } from './key.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { offerTool, paneOpen } from '../register.tsx'
+import { offerTool, paneOpen } from './seat.ts'
 
 // The engine's record of a session's start, the last one raised; writer.ts reads the same key.
 const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId: '', transcript: '' })
