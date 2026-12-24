@@ -21,16 +21,15 @@ import { where } from './host.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { armQuietly } from '../register.tsx'
 
-// --- Waiting on you: the owner's presses by the pane's key (brigade-service C29) ---
+// --- the key the owner's presses are signed with (brigade-service C29) ---
 //
 // As it loads, before the session takes a prompt, the mod asks the service for this connection's
 // key, which the service gives once per connection and never again on it. The key is in this
 // module, and in the session state a reload takes back (`paneHold`, GRIM-523), so a reload asks for
 // none. A load that has no key the connection counts is refused a second one, so the pane says
 // Allow is off until the session starts again. A restart of the service does not: the mod renews
-// its key on the new connection with a proof its old key gives (brigade-service C30). While the pane is open the mod lists its members'
-// held requests and owner's-list entries, asks for an input only on a press of Show input, and
-// signs each press with an HMAC under the key (../owner-waits.ts). No model sees any of it.
+// its key on the new connection with a proof its old key gives (brigade-service C30).
+// What it signs is in waits.ts, browser.ts and lead-view.ts. No model sees any of it.
 
 export let paneKey: Uint8Array | undefined
 /** The secret this pane renews its key with after a restart of the service, in hex: the first comes from the first key, and each
@@ -102,7 +101,7 @@ async function askKeyAfresh($: EngineInterface) {
   }
 }
 
-/** A refusal that says the key this pane signs with is not the service's for its connection (words.ts, PANE_KEY_REFUSALS). */
+/** A refusal that says the key this pane signs with is not the service's for its connection (../service/words.ts, PANE_KEY_REFUSALS). */
 export const isKeyRefusal = (said: string) => said.includes("connection's key") || said.includes('holds no key')
 
 /** The key this pane held counts no more: the service holds none for its connection, or another

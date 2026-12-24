@@ -994,7 +994,7 @@ export const register: Register = on => {
   // `/incantation browser`, which opens the Incantation page in a browser.
   registerVoicePage(on)
   // `/incantation phone` and `/incantation phones`, which switch phone access at this computer.
-  // Phone access as the owner types it, here or over Remote Control, here because its proof takes the pane's key.
+  // It counts as the owner types it, here or over Remote Control. Its proof takes the pane's key.
   on('command.run', { command: 'grimoire:incantation' }, async ($, e, next) => {
     const asked = phoneCommand(e.args)
     if (asked === undefined) return next(e)

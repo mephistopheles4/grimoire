@@ -18,7 +18,7 @@ import { redraw } from './state.ts'
 // --- the Brigade service (docs/spec/brigade-service/03-modules.md) --------
 //
 // The start and stop tools are wrappers: each keeps its own guards and has the
-// service run the programs. The service's own tool takes `engine`, which its
+// service run the programs. The service's `start` takes `engine`, which its
 // input list does not name, from this mod alone (here and in start-tool.ts).
 
 /** Asks the service through this plugin's own MCP server. Undefined when nobody can tell whether the call ran. */

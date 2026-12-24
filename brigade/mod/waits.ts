@@ -20,6 +20,12 @@ import { isCopyOff } from './service.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { paneListed } from '../register.tsx'
 
+// --- Waiting on you: what the owner's presses act on (brigade-service C29) ---
+//
+// While the pane is open the mod lists its members' held requests and owner's-list entries,
+// asks for an input only on a press of Show input, and signs each press with an HMAC under the
+// pane's key (key.ts, ../owner-waits.ts). No model sees any of it.
+
 export let ownerWaits: Waiting[] = []
 export const WAITS_MS = 3000
 
