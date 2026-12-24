@@ -589,9 +589,11 @@ test('C2 & C3 edge cases: startup ended records and idle take_over stay unarmed 
 test('C6 & C7: pageGoneMs < nextMs stays attached during polls & detaches after close, refused/PR retries, SILENT_MS, peer send cancel, Codex flood isolation, direct openPanel/openWakes checks', async t => {
   withGhPath(t);
   plant(A, 'roster', {
-    cards: [card({ title: 'feat-pr', repo: 'owner/repo', pr: '12' })],
+    // GRIM-287: the same number on another host is never taken for the lead's own pull request.
+    cards: [card({ title: 'feat-pr', repo: 'owner/repo', pr: '12' }), card({ title: 'far', repo: 'gitlab.com/group/app', pr: '12' })],
     todos: [],
   });
+  plant(A, 'meta', { id: A, createdAt: 1, updatedAt: 1, pinnedRepo: 'owner/repo' });
   let checkStatus = 'IN_PROGRESS';
   const runs = async argv => {
     if (!argv.includes('graphql')) return { exitCode: 0, stdout: '[]', isStdoutTruncated: false };

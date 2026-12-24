@@ -188,6 +188,24 @@ test('GRIM-451: a lead whose roster names other repositories each minute leaves 
   assert.equal(repos().filter(repo => repo === 'owner/mine').length, 4);
 });
 
+test('GRIM-287: a card on another host is named, and never brings that host or the pinned repository to gh', async t => {
+  const far = 'gitlab.com/group/sub/app';
+  plant(A, [
+    card('far', { pr: '1', repo: far }), card('lists', { repo: far, prs: [{ pr: '1' }, { pr: '2', repo: 'ghe.example/o/r' }] }),
+    card('member', { pr: '4', bgId: BG }), card('near', { pr: '3', repo: 'owner/other' }),
+  ], { pinnedRepo: 'owner/repo' });
+  const github = { 'owner/other': [pull('owner/other', 3)], 'owner/repo': [pull('owner/repo', 1), pull('owner/repo', 4)] };
+  const { pulls, asked, repos } = opened(t, github, () => [record({ name: 'member', repository: 'gitlab.com/group/member' })]);
+  await pass(t, 125, () => pulls.look(APP, A));
+  assert.deepEqual([...new Set(repos())], ['owner/other']);
+  for (const { argv, options } of asked) assert.doesNotMatch(JSON.stringify([argv, options.env.GH_REPO]), /gitlab|ghe\.example/);
+  const { cards, answers } = pulls.look(APP, A);
+  const { open: rows } = prRows(cards, new Set(), answers.base, Date.now(), undefined, answers.named, undefined, answers.pinned);
+  assert.deepEqual(rows.map(r => [r.c.title, r.number, r.detail.repo, r.href]), [
+    ['far', '1', far, undefined], ['lists', '1', far, undefined], ['lists', '2', 'ghe.example/o/r', undefined], ['member', '4', 'gitlab.com/group/member', undefined], ['near', '3', 'owner/other', 'https://github.com/owner/other/pull/3'],
+  ]);
+});
+
 test('claim 10: a repository is left alone once each of its pull requests has ended', async t => {
   plant(A, [card('m1', { pr: '1', repo: 'owner/repo' }), card('m2', { pr: '2', repo: 'owner/repo' }), card('m3', { pr: '1', repo: 'owner/other' })]);
   const github = { 'owner/repo': [pull('owner/repo', 1, { state: 'MERGED' }), pull('owner/repo', 2)], 'owner/other': [pull('owner/other', 1, { state: 'CLOSED' })] };

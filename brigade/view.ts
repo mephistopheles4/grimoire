@@ -1,5 +1,5 @@
 import {
-  AHEAD_MS, MAX_CARD_PRS, PR_NUMBER, PR_STATES, REPO, SESSION_ID, foldsCase, linearUrl, linkUrl, oneLine, parseLinear, parseLink, parsePlainLink, pathKey, placeSummary, projectFolder, sepOf, sessionRow, statRejection,
+  AHEAD_MS, MAX_CARD_PRS, PR_NUMBER, PR_STATES, REPO, repositoryPlace, SESSION_ID, foldsCase, linearUrl, linkUrl, oneLine, parseLinear, parseLink, parsePlainLink, pathKey, placeSummary, projectFolder, sepOf, sessionRow, statRejection,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import type { GhPr, LinkParts, Move, ReviewMark, SessionRow, StatAnswer } from './roster.ts'
@@ -1094,13 +1094,17 @@ export function loosePulls(loose: unknown, cards: readonly unknown[], own: strin
   })
 }
 
-/** A stored card's repository, in lower case, the key its answers are kept
- *  under; undefined for a card that names none or a value that fails `REPO`. */
+/** A stored card's repository on github.com, in lower case, the key its answers are
+ *  kept under; undefined for a card that names none or a value that fails `REPO`, as one
+ *  on another host does: `gh` is never asked about it. */
 export const cardRepo = (c: unknown): string | undefined => (isRecord(c) && typeof c.repo === 'string' && REPO.test(c.repo) ? c.repo.toLowerCase() : undefined)
 
+/** The repository a card names, on any host, as it is drawn. */
+const namedRepo = (c: { repo?: unknown }): string | undefined => (typeof c.repo === 'string' && repositoryPlace(c.repo) !== undefined ? c.repo : undefined)
+
 /** `gh`'s answer for a card's PR: from its own repository's answers when the
- *  card names one, else from the base answers. A card whose `repo` fails the
- *  check takes no answer, so `#n` in one repository never takes another's. */
+ *  card names one, else from the base answers. A card whose `repo` is not on
+ *  github.com takes no answer, so `#n` in one repository never takes another's. */
 export function prAnswer(c: unknown, answers: ReadonlyMap<number, GhPr>, named?: ReadonlyMap<string, ReadonlyMap<number, GhPr>>): GhPr | undefined {
   const number = prNumber(c)
   if (number === undefined || !isRecord(c)) return undefined
@@ -1111,12 +1115,12 @@ export function prAnswer(c: unknown, answers: ReadonlyMap<number, GhPr>, named?:
 
 /** The repository of a card's PR: as `gh` spelled it once it answered, else the
  *  one the card names, else, for a card that names none, the pane's own when it
- *  is known. A card whose `repo` fails the check has none. */
+ *  is known. A card whose `repo` is neither `owner/name` nor `host/path` has none. */
 export function prRepo(c: unknown, answer: GhPr | undefined, pinned: string | undefined): string | undefined {
   if (answer !== undefined) return answer.repo
   if (!isRecord(c)) return undefined
   if (c.repo === undefined) return pinned
-  return cardRepo(c) === undefined ? undefined : String(c.repo)
+  return namedRepo(c)
 }
 
 /** The rows as a snapshot holds them. GRIM-415: a stack's entry holds its layers, bottom first. */
@@ -1139,11 +1143,12 @@ export type PullSaid = { number: number; repo?: string; title?: string; state?: 
 /** That, for the card's pull request at place `k`. */
 export type PullsSaid = (c: unknown, p: CardPr, k: number) => PullSaid | undefined
 
-/** The repository that a card naming none means, as the rows of such cards give it. */
+/** The repository that a card naming none means, as the rows of such cards give it. A row on another host is a
+ *  member's own, never the lead's: the pane reads this one through `gh`. */
 export function leadRepoOf({ cards, pullRequests: { open, draft, merged, closed } }: Pick<LeadView, 'cards' | 'pullRequests'>): string | undefined {
   const rows = [...open, ...draft, ...merged, ...closed].flatMap(entry => entry.stack ?? [entry])
   const unnamed = new Set(cards.flatMap(card => (card.pulls ?? []).flatMap(({ number, repo }) => (repo === undefined ? [`${number} ${card.title}`] : []))))
-  return rows.find(row => row.repo !== undefined && unnamed.has(`${row.number} ${row.cardTitle}`))?.repo
+  return rows.find(row => cardRepo(row) !== undefined && unnamed.has(`${row.number} ${row.cardTitle}`))?.repo
 }
 
 /** What the lead's snapshot says of each pull request of its cards (docs/spec/brigade-panel/04-claims.md, C70), for a
@@ -1234,7 +1239,7 @@ export function figuresOf(title: string, { cache, meter, model }: Pick<ViewCard,
 
 /** The repository of a card's pull request as it is known, spelled as `gh` spells it once it answered. */
 export const pullRepo = (p: CardPr, said: PullSaid | undefined): string | undefined =>
-  said?.title !== undefined || p.repo === undefined ? said?.repo : cardRepo(p) === undefined ? undefined : p.repo
+  said?.title !== undefined || p.repo === undefined ? said?.repo : namedRepo(p)
 
 /** The pull requests the shown cards carry, grouped Open, Merged and Closed:
  *  one row per pull request a card carries (`cardPrs`), `gh`'s state when it answered for the number in the

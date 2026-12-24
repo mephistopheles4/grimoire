@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.83.0
+Version: 2.84.0
 Kind: skill
 Level: Thorough
 
@@ -1090,13 +1090,14 @@ pull request has no session. The mod writes the file itself.
   `view` after a few minutes, while `view` does not say pull requests are
   `unavailable`, is not watched, since it is a fork's or a wrong number: check
   the number, or drop it.
-- `repo` is the pull request's repository, as `owner/name` with no host, when
+- `repo` is the pull request's repository, as `owner/name` on GitHub or
+  `host/path` on another host, such as `gitlab.com/group/name`, when
   that pull request is in another repository than your own working folder's.
+  Any other value is refused as a shape.
   Leave it out for a pull request in your own repository. The pane asks `gh`
   about each repository the cards name, in turns, the pill opens the pull
   request there once `gh` answers, and the pane names the repository beside
-  the Pull requests row (on Desktop a card shows its pill and the settings line; the other surfaces also name the repository beside the pill). Any other value is refused as a
-  shape.
+  the Pull requests row (on Desktop a card shows its pill and the settings line; the other surfaces also name the repository beside the pill). A pull request on another host is only named: the pane reads no state for it and links nothing, so keep its `prState` yourself. The roster's own `prs` take `owner/name` alone.
 - `url` is a Remote Control session's claude.ai link, and nothing else:
   never an issue's or a pull request's address, which takes Open in app away.
   A Desktop session's card carries `desktopId`, and a background session's
@@ -1131,7 +1132,7 @@ pull request has no session. The mod writes the file itself.
   no leading zero. Take a comment's address only from a comment you or a member
   posted on that issue or pull request, as read back from GitHub through `gh`.
   The owner and the name
-  follow the `repo` rule below, with no `..` in the name, the number is 1 to 7
+  follow the `owner/name` rule for `repo` below, with no `..` in the name, the number is 1 to 7
   digits with no leading zero, and nothing else is allowed: no other host, no
   query, no other fragment, no second `#`, no trailing slash. A github.com
   address that does not fit is no pull request or issue link: it is taken as a
@@ -1147,9 +1148,9 @@ pull request has no session. The mod writes the file itself.
   `-` and `.`, with no user name or port, and at most 400 characters. The pane
   shows its host in full, then the start of its path, and opens it only when the
   owner presses it.
-- Caps: `repo`: the owner 1 to 39 letters, digits or `-`, not starting with `-`;
+- Caps: `repo` as `owner/name`: the owner 1 to 39 letters, digits or `-`, not starting with `-`;
   the name 1 to 100 letters, digits, `-`, `.` or `_`, not starting with `-`
-  or `.`. At most 50 cards and 50 to-dos. No other field, no title twice, no to-do id twice.
+  or `.`. As `host/path`: a host name, with a port if it has one, then two to ten parts, each by the name's rule, at most 200 characters in all, with no `https://` and no user name. At most 50 cards and 50 to-dos. No other field, no title twice, no to-do id twice.
 - A card and a to-do hold no error text: other plugins can read the pane's
   file. A waiting entry's to-do is
   written as the to-do bullet above says, and holds no more of the question.

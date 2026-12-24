@@ -10618,13 +10618,13 @@ for (const repo of ['o/r/x', '-o/r', 'github.com/o', 'o/..']) {
     await brigade($)
     const r = await call($, { cards: [card('a', { pr: '7', repo })], todos: [] })
     expect(r.ok).toBe(false)
-    expect(r.text).toContain('card 1 repo is not a plain owner/name')
+    expect(r.text).toContain('card 1 repo is not owner/name or host/path')
     expect(r.text.includes(repo)).toBe(false)
     expect(w.text(FILE)).toBe('{"cards":[],"todos":[]}')
   })
   test(`claim 17: the pane refuses a roster file whose card names the repo ${repo}`, async ($, on) => {
     const w = await grouped(on, $, { cards: [card('a', { pr: '7', repo })], todos: [] })
-    expect(w.errors.at(-1)).toBe('Roster not shown: card 1 repo is not a plain owner/name')
+    expect(w.errors.at(-1)).toBe('Roster not shown: card 1 repo is not owner/name or host/path')
     expect(asked(w)).toBe(0)
   })
 }
@@ -14423,6 +14423,35 @@ const watchedPr = (n: number, repo = 'o/r', over: Record<string, unknown> = {}) 
   reviews: [],
   ...over,
 })
+const FAR = 'gitlab.com/group/sub/app'
+test('GRIM-287: a card on another host is drawn with its repository, and the pane runs no gh for it, not even for its number in the lead\'s own repository', async ($, on) => {
+  const w = await namedPane(on, $, [card('far', { status: 'working', pr: '7', repo: FAR })], w => {
+    w.watchOut[''] = JSON.stringify([watchedPr(7)])
+  })
+  await w.clock.advance(120000)
+  expect(JSON.stringify(await nodes(await mountOn($, 'terminal')))).toContain(FAR)
+  expect(w.watchCalls).toEqual([])
+})
+
+test('GRIM-287: on Desktop, in a card\'s list of pull requests, only one on github.com takes a press', async ($, on) => {
+  await namedPane(on, $, [card('alpha', { status: 'working', prs: [{ pr: '341' }, { pr: '7', repo: FAR }] })], w => {
+    w.ghOut = JSON.stringify([ghPr(341)])
+  })
+  const m = await mountOn($, 'desktop')
+  await m.press({ key: 'prs-0-alpha' })
+  expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha-0'])
+})
+
+test('GRIM-287: the registered set_roster schema takes a repository on another host for a card and each of its pull requests', async ($, on) => {
+  const w = world(on)
+  await start($)
+  await brigade($)
+  const { cards, prs } = w.schemas.get('set_roster').properties
+  const { repo, prs: own } = cards.items.properties
+  for (const { pattern } of [repo, own.items.properties.repo]) expect(new RegExp(pattern).test(FAR)).toBe(true)
+  expect(new RegExp(prs.items.properties.repo.pattern).test(FAR)).toBe(false)
+})
+
 async function watchWorld(on: On, $: any, setup: (w: World) => void, answer?: (e: any) => unknown) {
   const seen = submits(on, answer)
   const w = await namedPane(on, $, [ALPHA, BETA], w => {

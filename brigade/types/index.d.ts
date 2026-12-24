@@ -17,8 +17,8 @@ export type Card = {
   pr?: string
   /** The head chef's last-known state of that PR, used when `gh` has no answer. */
   prState?: PrState
-  /** The PR's repository as owner/name, when it is not the lead's own
-   *  working folder's; checked against `REPO` wherever it is read. */
+  /** The PR's repository, when it is not the lead's own working folder's: owner/name on
+   *  github.com, or host/path on another host, which `cardRepo` keeps from `gh`. */
   repo?: string
   /** GRIM-415: the session's pull requests, at most three, in place of `pr` and
    *  `prState`; an item with no `repo` takes the card's. Read through `cardPrs`. */
