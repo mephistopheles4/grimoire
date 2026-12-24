@@ -4,7 +4,8 @@ This is the visual design of the panel. The owner approved it on 2026-12-03, and
 
 Each rule has a letter and a number, so a review or a test can name it.
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [Overview](#overview)
 - [Colors](#colors)
@@ -37,7 +38,7 @@ Each rule has a letter and a number, so a review or a test can name it.
 - [Where the safety rules are](#where-the-safety-rules-are)
 - [What the owner approved](#what-the-owner-approved)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## Overview
 

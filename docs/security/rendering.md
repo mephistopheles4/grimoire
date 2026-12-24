@@ -7,7 +7,8 @@ open. This is the main risk in the repository, so this page states exactly what
 guards it and where that guard stops. [`SECURITY.md`](../../SECURITY.md) is the
 summary.
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [The escape, and why it is narrow on purpose](#the-escape-and-why-it-is-narrow-on-purpose)
 - [Three rules for anyone changing a page](#three-rules-for-anyone-changing-a-page)
@@ -17,7 +18,7 @@ summary.
 - [The page link](#the-page-link)
 - [Row 5, measured](#row-5-measured)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## The escape, and why it is narrow on purpose
 

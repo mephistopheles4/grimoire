@@ -1,6 +1,7 @@
 # Brigade panel design patterns
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [One snapshot, one view, each its own drawing](#one-snapshot-one-view-each-its-own-drawing)
 - [The lead reads what the pane shows](#the-lead-reads-what-the-pane-shows)
@@ -13,7 +14,7 @@
 - [Reads are checked, capped and drawn as text](#reads-are-checked-capped-and-drawn-as-text)
 - [Refusals name their next step](#refusals-name-their-next-step)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## One snapshot, one view, each its own drawing
 

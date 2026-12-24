@@ -2,7 +2,8 @@
 
 Each test link points to its case. Titles leave out older reference labels and use an ellipsis where shortened.
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [The service and its shim](#the-service-and-its-shim)
 - [Callers](#callers)
@@ -22,7 +23,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [A member in the owner's terminal](#a-member-in-the-owners-terminal)
 - [The voice room](#the-voice-room)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## The service and its shim
 

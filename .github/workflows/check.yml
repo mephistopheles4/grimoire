@@ -4,10 +4,9 @@
 #   touches it, Incantation's speech runtime.
 # - `linux-mod`: Claude Code's own validation of the manifests and skills, the
 #   type check, and the Brigade mod's tests.
-# - `macos`: the table-of-contents check, the Brigade service's tests and, when
-#   a change touches it, Incantation's runtime and its macOS plumbing.
-# - `windows-service`: the table-of-contents check and the Brigade service's
-#   tests.
+# - `macos`: the Brigade service's tests and, when a change touches it,
+#   Incantation's runtime and its macOS plumbing.
+# - `windows-service`: the Brigade service's tests.
 # - `windows-mod`: the Brigade mod's tests.
 # - `node24`: the check script on Node 24, the floor.
 # - `terminal-window`: one test that opens a real terminal window, on Linux,
@@ -143,16 +142,16 @@ jobs:
       - run: node scripts/check.mjs
       # The shipped lockfile, from the real registry (GRIM-263).
       - run: node scripts/adapter-install.mts
-      # Fails on a missing or stale table of contents in a doc
-      # scripts/toc.config.json covers. The script reads Markdown with npm packages
-      # that it loads from pact/deps, the pact's own locked pair, copied unchanged.
-      - name: Install the table of contents script's packages
+      # Fails on a table of contents that no longer matches its doc's headings;
+      # `npm run toc` writes it again. Linux alone: the docs are the same on each OS.
+      # Installed outside the checkout, so npm reads no .npmrc a branch adds.
+      - name: Install doctoc
         run: |
           mkdir -p "$RUNNER_TEMP/grimoire-toc"
-          cp pact/deps/package.json pact/deps/package-lock.json "$RUNNER_TEMP/grimoire-toc/"
+          cp scripts/toc/package.json scripts/toc/package-lock.json "$RUNNER_TEMP/grimoire-toc/"
           npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-toc"
-          mv "$RUNNER_TEMP/grimoire-toc/node_modules" pact/deps/node_modules
-      - run: node scripts/toc.mjs --check
+          mv "$RUNNER_TEMP/grimoire-toc/node_modules" scripts/toc/node_modules
+      - run: npm run toc:check
 
       # **Incantation's runtime, only when a change touches it.** The install
       # downloads about 1.2 GB from the hosts the plan names, so it runs by
@@ -448,14 +447,6 @@ jobs:
         with:
           node-version: '26'
           check-latest: true
-      - name: Install the table of contents script's packages
-        run: |
-          mkdir -p "$RUNNER_TEMP/grimoire-toc"
-          cp pact/deps/package.json pact/deps/package-lock.json "$RUNNER_TEMP/grimoire-toc/"
-          npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-toc"
-          mv "$RUNNER_TEMP/grimoire-toc/node_modules" pact/deps/node_modules
-      # macOS reaches folders through links.
-      - run: node scripts/toc.mjs --check
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: brigade-deps-cache
@@ -646,14 +637,6 @@ jobs:
         with:
           node-version: '26'
           check-latest: true
-      - name: Install the table of contents script's packages
-        run: |
-          mkdir -p "$RUNNER_TEMP/grimoire-toc"
-          cp pact/deps/package.json pact/deps/package-lock.json "$RUNNER_TEMP/grimoire-toc/"
-          npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-toc"
-          mv "$RUNNER_TEMP/grimoire-toc/node_modules" pact/deps/node_modules
-      # A Windows checkout ends lines in CRLF.
-      - run: node scripts/toc.mjs --check
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: brigade-deps-cache

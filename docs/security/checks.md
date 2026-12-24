@@ -4,7 +4,8 @@ This page holds detail behind the controls the [threat model](threat-model.md) n
 
 Each section below holds one scenario, told from the attacker's side, with what stops it today, what still gets through and its framework tags. The threat model's controls name the controls (R1 to R12) these rows detail.
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [Row 1](#row-1)
   - [Scenario](#scenario)
@@ -97,7 +98,7 @@ Each section below holds one scenario, told from the attacker's side, with what 
   - [Residual gap](#residual-gap-17)
   - [Tags](#tags-17)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## Row 1
 
@@ -251,7 +252,7 @@ SkillSpector is static pattern matching: an instruction written to read as ordin
 
 ### What stops it today
 
-Every action pinned to a commit SHA; zizmor's `ref-version-mismatch` checks each SHA against its comment; `persist-credentials: false`; permissions scoped per job. The one package, Claude Code, for the plugin validator and the plugin tests (steps of `check` and `windows`), is pinned to an exact npm version and its reported version checked; it is fetched and unpacked, never installed, so no package script runs; no job holds a token or secret, each has `contents: read`, and nothing on `main` publishes. Every `npm pack` runs from the runner's temp folder, outside the checkout, so npm reads no `.npmrc` a branch adds; the table of contents script's packages (`pact/deps`) are installed there too, then moved in. Rule 6 of `scripts/check.mjs` refuses an `.npmrc`, and a `.yarnrc.yml`, anywhere in the tree. The athanor image fetch is hash-pinned; git and Python in that image are not, accepted as the class “The local test image trusts Debian's archive at build time” ([row 20](#row-20)). See [scanners.md](scanners.md).
+Every action pinned to a commit SHA; zizmor's `ref-version-mismatch` checks each SHA against its comment; `persist-credentials: false`; permissions scoped per job. The one package, Claude Code, for the plugin validator and the plugin tests (steps of `check` and `windows`), is pinned to an exact npm version and its reported version checked; it is fetched and unpacked, never installed, so no package script runs; no job holds a token or secret, each has `contents: read`, and nothing on `main` publishes. Every `npm pack` runs from the runner's temp folder, outside the checkout, so npm reads no `.npmrc` a branch adds; doctoc's packages (`scripts/toc`) are installed there too, then moved in. Rule 6 of `scripts/check.mjs` refuses an `.npmrc`, and a `.yarnrc.yml`, anywhere in the tree. The athanor image fetch is hash-pinned; git and Python in that image are not, accepted as the class “The local test image trusts Debian's archive at build time” ([row 20](#row-20)). See [scanners.md](scanners.md).
 
 ### Residual gap
 

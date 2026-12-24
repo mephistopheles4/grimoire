@@ -25,7 +25,6 @@ scripts/agent-check-guard.mjs
 scripts/build-pages.mjs
 scripts/check.mjs
 scripts/release.mjs
-scripts/toc.mjs
 skills/contract/assets/vellum.behaviours.js
 skills/contract/scripts/interview.js
 skills/contract/scripts/page.mjs

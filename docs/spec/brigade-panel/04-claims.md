@@ -2,7 +2,8 @@
 
 Each test link points to its case. Titles leave out older reference labels and use an ellipsis where shortened.
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [The autonomy level](#the-autonomy-level)
 - [The decision log](#the-decision-log)
@@ -25,7 +26,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [A member's chat (GRIM-538)](#a-members-chat-grim-538)
 - [Pull requests with no session (GRIM-581)](#pull-requests-with-no-session-grim-581)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## The autonomy level
 
