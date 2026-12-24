@@ -999,8 +999,9 @@ test('working answers held, and leaves the state, while words are heard, written
   const fifth = r.ask('wait');
   r.voice();
   await until(() => r.engine.calls === 6, 'the fifth turn is written out');
-  await isHeld('the fifth turn within a minute');
   assert.equal(await byNow(fifth, 'kept back'), 'kept back');
+  await isHeld('the fifth turn within a minute');
+  assert.match(await fifth, /^Heard: "One more\."/, 'told to read it first, the session gets it (GRIM-335)');
 });
 
 test('on the channel of a held listener nobody hears or speaks, and ping, status, the mute words and stop work', async t => {

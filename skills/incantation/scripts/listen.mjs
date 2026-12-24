@@ -919,6 +919,13 @@ export async function startListener(options = {}) {
       return hearingTurn() || queue.items.length > 0;
     };
 
+    // The session is told that turns wait for it, and these go to it now: held back by the limit of deliveries, they would
+    // hold every line of its for up to a minute (GRIM-335).
+    const owesTurns = () => {
+      queue.owe();
+      serve();
+    };
+
     // The session is acting now. The word shows until the next line is spoken or
     // turn heard, or workingMs after the last call. A repeat call extends the word;
     // the progress beat counts from when work began, not from the repeat (S5.3).
@@ -931,7 +938,7 @@ export async function startListener(options = {}) {
     };
     // The same, said by the mod for the session: never over words that wait, nor while a question waits for its answer.
     const workOn = () => {
-      if (hasWords()) return 'held\n';
+      if (hasWords()) return owesTurns(), 'held\n';
       if (isAsking) return 'waiting\n';
       setWorking();
       return 'working\n';
@@ -1548,7 +1555,7 @@ export async function startListener(options = {}) {
       // A backchannel heard over a line is no request, and holds no line (GRIM-429 S6.3).
       // A turn already delivered may have come while the session's own `idle` waited, so the queue alone can't tell.
       queue.age(Date.now());
-      if (writtenAt <= turnGivenAt || queue.items.some(item => !item.backchannel) || (joiner.hold && !joiner.hold.backchannel)) return answer('say-held');
+      if (writtenAt <= turnGivenAt || queue.items.some(item => !item.backchannel) || (joiner.hold && !joiner.hold.backchannel)) return owesTurns(), answer('say-held');
       if (voiceMuted) {
         // A muted voice: the line counts as said (the play count and the reply mark
         // stay true, so a spoken yes still counts) but nothing is synthesized or played.
@@ -1679,7 +1686,7 @@ export async function startListener(options = {}) {
         return void takeProgress(asked, asked);
       }
       if (asked.verb === 'working') {
-        if (hasWords()) return void asked.end('held\n');
+        if (hasWords()) return owesTurns(), void asked.end('held\n');
         setWorking();
         return void asked.end('working\n');
       }

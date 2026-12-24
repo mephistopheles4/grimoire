@@ -573,9 +573,16 @@ export class HeardQueue {
     this.items = [];
     this.dropped = 0;
     this.deliveries = [];
+    this.isOwed = false;
+  }
+
+  // The session was told to read these turns first, so the limit no longer keeps them back, until none is left (GRIM-335).
+  owe() {
+    this.isOwed = this.items.length > 0;
   }
 
   push(item) {
+    if (!this.items.length) this.isOwed = false;
     this.items.push(item);
     while (this.items.length > this.k.queueMax) {
       this.items.shift();
@@ -598,7 +605,7 @@ export class HeardQueue {
   ready(now) {
     this.age(now);
     if (!this.items.length) return false;
-    return this.items.some(i => i.exempt) || !this.held(now);
+    return this.isOwed || this.items.some(i => i.exempt) || !this.held(now);
   }
 
   // When the cap lifts, for a waiter that is waiting on it; null when it is not the cap.
