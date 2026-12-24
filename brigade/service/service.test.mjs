@@ -26,7 +26,7 @@ import { DEFAULTS, isTestCopy, ownPlace, pipeAddress, readSettings, VERSION } fr
 import { nodePorts, ownConfig } from './ports.ts';
 import { run, runningAs } from './processes.ts';
 import { HANG_MS, comes, cutShort, isRunning, shortTmp, until as wait, untilEnded } from './wait.mjs';
-import { logEnds, startService, writeAnswer } from './service.ts';
+import { logEnds, startService } from './service.ts';
 import { ownOptions, runShim } from './shim.ts';
 import { SCRIPT, startApart } from './start-apart.ts';
 import { createHmac } from 'node:crypto';
@@ -1081,15 +1081,6 @@ test('GRIM-561 C13: while a newer copy waits on an older service with a live mem
   await lead.call('stop', { member: 'keeper' });
   assert.equal(await old.done, 'restart');
   await Promise.all([newer.close(), older.close()]);
-});
-
-test('brigade-service C55: an answer counts as written only when its write succeeds; none to write and a failed write do not', () => {
-  const said = [];
-  const socket = problem => ({ write: (_text, done) => (done(problem), true) });
-  writeAnswer(socket(undefined), { id: 1 }, isWritten => said.push(isWritten));
-  writeAnswer(socket(new Error('EPIPE')), { id: 2 }, isWritten => said.push(isWritten));
-  writeAnswer(socket(undefined), undefined, isWritten => said.push(isWritten));
-  assert.deepEqual(said, [true, false, false]);
 });
 
 // The same copy with another version in its manifest, as an app installs one release or the next.

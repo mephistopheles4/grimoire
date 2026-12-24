@@ -320,10 +320,11 @@ test('BrigadeTransport preserves write-flush callback, raw _meta, pre-init, erro
   const writes = [];
   const flushes = [];
   const allWritten = Promise.withResolvers();
+  let problem;
   const fakeSocket = {
     write(chunk, cb) {
       writes.push(JSON.parse(chunk.trim()));
-      cb?.(undefined);
+      cb?.(problem);
       if (writes.length >= 7) allWritten.resolve();
       return true;
     },
@@ -407,6 +408,16 @@ test('BrigadeTransport preserves write-flush callback, raw _meta, pre-init, erro
   assert.equal(ends, 6);
   assert.equal(flushes.some(f => f.id === 1 && f.ok), true);
 
+  // brigade-service C55: a good answer whose write fails counts as not written, so what it carried goes again.
+  const failedWrite = Promise.withResolvers();
+  service.members.written = (_sig, ok) => failedWrite.resolve(ok);
+  problem = new Error('EPIPE');
+  await mcp.handleMessage({ jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'ext_echo', arguments: { x: 2 } } });
+  assert.equal(await failedWrite.promise, false);
+  assert.equal(writes.at(-1).result.content[0].text, 'ext:{"x":2}');
+  assert.deepEqual(flushes.at(-1), { id: 10, ok: false });
+  problem = undefined;
+
   // Malformed JSON-RPC frames are rejected/ignored before SDK dispatch and never leak request counts.
   const malformedReady = Promise.withResolvers();
   const prevWrites = writes.length;
@@ -430,8 +441,8 @@ test('BrigadeTransport preserves write-flush callback, raw _meta, pre-init, erro
   assert.equal(writes[prevWrites + 1].id, null);
   assert.equal(writes[prevWrites + 2].error.code, -32600);
   assert.equal(writes[prevWrites + 2].id, 8);
-  assert.equal(starts, 6);
-  assert.equal(ends, 6);
+  assert.equal(starts, 7);
+  assert.equal(ends, 7);
 
   // transport.onerror settles any in-flight tracking so answering never leaks.
   const hold = Promise.withResolvers();
