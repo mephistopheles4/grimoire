@@ -2,8 +2,16 @@
 // writes. A value that one part writes stays in that part, where the type check
 // keeps every other part from assigning to it.
 //
-// It lives in this module's memory, so a reload starts it over. From the mod's
-// other files it imports types alone, so that it loads before any of them.
+// It lives in this module's memory, and starts over when Claude Code loads the
+// mod anew. From the mod's other files it imports types alone, so that it loads
+// before any of them.
+//
+// Three rules of a mod in several files, so that nobody tidies them away:
+// - Claude Code reads an atom only in the file that declares it, so each file
+//   that uses one declares it again, with the same key and default.
+// - It follows `$` into another file only through a `function` declaration.
+// - The files import each other in circles, so none may use a value of another
+//   while it loads, only inside a function..
 
 import { atom, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
@@ -52,7 +60,9 @@ export const shared = {
   // member's terminal by hand when no window did. The command holds a one-time ticket, so all of it is module memory only.
   terminalAsked: undefined as { id: string; act: TerminalAct } | undefined,
   terminalCommands: new Map<string, { said: string; command: string; until: number }>(),
+  // By kind and session id, what the last read of each file of the decision log gave.
   held: new Map<string, Held>(),
+  // What the Decisions tab draws from, as of the last read, and this session's id.
   tabRead: EMPTY_READ as TabRead,
   // Each running session's name and id, from the live poll's session files,
   // for each log's writer.
@@ -112,7 +122,7 @@ export const shared = {
   // The band above the lead's prompt (spec 402 rev 6.2, S3). A Dismiss of the
   // level-3 line, by the session id and the press time it was drawn for.
   bandDismissed: undefined as { sid: string; at: number } | undefined,
-  // The session id this module last offered the tools that read and write the
+  // The session id the mod last offered the tools that read and write the
   // level and the log for, since its last reload: under any other
   // id, or none, each refuses (#430's C9, from the build's q1, and #430's C11, from Test round 1's q3f). A clear or a resume to a new id
   // offers them again, pane or not (GRIM-346).
@@ -157,7 +167,7 @@ export const shared = {
   waitNote: undefined as string | undefined,
   /** Whether the last list said this connection has a key, so the next one that says so after none is a change (brigade-service C30). */
   listHadKey: false,
-  /** A session.start ran in this module. */
+  /** A session.start ran since the mod loaded. */
   isStarted: false,
   /** The last report the service answered, and the key that signed it. The digest is missing for one it refused. */
   reported: undefined as { text: string; key: Uint8Array; digest?: string } | undefined,

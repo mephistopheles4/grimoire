@@ -2710,7 +2710,7 @@ async function levelNow($: EngineInterface, sid: string): Promise<Level> {
 // Stores the level, keeping only this session's; any level but 3 clears the
 // press time, and any level ends a command, which `set` gives again for a
 // landing one, with a 3's new press time. The whole record is written, with
-// what this module now holds for the session, so a reload can put it back
+// what `shared` now holds for the session, so a reload can put it back
 // (brigade-panel C4). Inside the lock.
 async function setLevel($: EngineInterface, sid: string, l: Level, set: { pressAt?: number; command?: { at: number; goal: string } } = {}) {
   levelTurns++
@@ -3037,7 +3037,7 @@ async function compacted($: EngineInterface) {
   await redraw($)
 }
 
-// A start under a new session id: what this module kept for any other id
+// A start under a new session id: what `shared` kept for any other id
 // goes, and so does a stored level of another id, and a raise of another id
 // still being logged never applies. No entry is written. A start that keeps
 // this id forgets nothing.
@@ -3065,7 +3065,7 @@ async function forgetOtherLevels($: EngineInterface, sid: string) {
 // A module reload keeps the level (brigade-panel C4): the session id is read
 // first (`levelSid` sets `lastLevelSid`), so no later read drops the command put
 // back, then the record for this
-// id is checked, and its press time and command go back into this module. A
+// id is checked, and its press time and command go back into `shared`. A
 // restored 3 owes the level-3 note's ended form once it ends. A record that
 // fails its check, a raise still being logged, no session id or a step that
 // throws takes the reset below instead. Nothing is logged when the level is kept.
