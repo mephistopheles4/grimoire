@@ -98,7 +98,8 @@ async function cloud() {
   let total = 0;
   let known = 0;
   for (const g of generations.slice(-todo.length)) {
-    const res = await fetch(`https://openrouter.ai/api/v1/generation?id=${encodeURIComponent(g.generation!)}`, { headers: auth });
+    if (!g.generation) continue;
+    const res = await fetch(`https://openrouter.ai/api/v1/generation?id=${encodeURIComponent(g.generation)}`, { headers: auth });
     const cost = res.ok ? (await res.json())?.data?.total_cost : undefined;
     if (typeof cost === 'number') { total += cost; known++; }
   }
