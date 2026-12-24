@@ -2,6 +2,7 @@
 // (docs/spec/incantation/03-modules.md). What the model may never forget stands in the
 // descriptions, because they outlive a compaction of the chat.
 
+import { entryOf } from '../service/hosts.ts'
 import type { Host } from '../service/wire.ts'
 
 export type SchemaProp = {
@@ -51,12 +52,6 @@ const schema = (properties: Tool['inputSchema']['properties'], required: string[
 // They start nothing that the owner's press has not started, and reach no network.
 const annotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
 
-/** How each app lets the owner open the page by hand. */
-const ENTRY = {
-  antigravity: { 'com.google.antigravity/ui': { entrypoints: [{ type: 'aux_pane', title: 'Incantation' }] } },
-  codex: { 'openai/ui': { entrypoints: [{ type: 'thread' }] } },
-}
-
 const ACTS = ['working', 'pass', 'remove', 'mute', 'mute-voice', 'unmute-voice', 'dip-off', 'dip-on', 'stop']
 
 export const modelTools = (host: Host): Tool[] => [
@@ -69,7 +64,7 @@ export const modelTools = (host: Host): Tool[] => [
       browser: flag('True for the typed Incantation browser command. Leave setup unset.'),
     }, []),
     annotations,
-    _meta: { ui: { resourceUri: PAGE_URI }, ...ENTRY[host] },
+    _meta: entryOf(host, PAGE_URI, 'Incantation'),
   },
   {
     name: 'say',

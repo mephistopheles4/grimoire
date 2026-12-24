@@ -1767,6 +1767,15 @@ test('claim 16: in Codex each quick action and a lowered level show their line t
   assert.deepEqual(opened.app.messages, []);
 });
 
+test('GRIM-655: in an app that the table of apps does not know, the page sends nothing without the code, and stands beside the chat', async () => {
+  const opened = await openPage({ ...full(), canWake: true }, { host: 'another-app', context: { displayMode: 'inline' }, tools: { panel_next_wake: () => ({ wake: { id: 'm1', text: '[brigade] Done.' } }), panel_set_autonomy: ({ level }) => ({ level, previousLevel: 2, setAt: 0 }) } });
+  await opened.passed(5000);
+  assert.match(opened.seen(), /tide-tables asks for permission/, 'it is drawn whole');
+  await opened.press('1 Manual');
+  assert.match(opened.seen(), /the lead was not told/);
+  assert.deepEqual([opened.app.messages, opened.callsOf('panel_next_wake')], [[], []]);
+});
+
 test('claim 14: in the chat the page asks once, for the counts alone, and has no button', async () => {
   const opened = await openPage(full(), { host: 'codex', context: { displayMode: 'inline' } });
   const { app, seen, root, passed, callsOf, turnTo } = opened;

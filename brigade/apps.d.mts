@@ -19,6 +19,7 @@ export const APPS: { readonly 'claude-code': InChat; readonly antigravity: WithP
 export type App = keyof typeof APPS
 /** An app that shows Brigade's page. */
 export type PageApp = { [app in App]: (typeof APPS)[app] extends WithPage ? app : never }[App]
+export function pageOf(app: PageApp): PageAbilities
 /** It says nothing of one connection: whether that one gets a page is `drawsPage` in service/hosts.ts. */
 export function pageOf(app: unknown): PageAbilities | undefined
 export function nameOf(app: unknown): string | undefined

@@ -43,9 +43,12 @@ export const viewShapeScript = () => wrapModule(readPart(join(import.meta.dirnam
 /** What a member's message is made of, as the page's `messageMarkdown`. */
 const messageMarkdownScript = () => wrapModule(readPart(join(import.meta.dirname, '..'), 'message-markdown.mjs'), 'messageMarkdown')
 
+/** What each app can do and is called, as a page's `apps`. */
+export const appsScript = () => wrapModule(readPart(join(import.meta.dirname, '..'), 'apps.mjs'), 'apps')
+
 /** What each page has: the look, the way to the app, and what it draws with. */
 export const sharedStyle = () => read('panel.css')
-export const sharedScript = () => read('bridge.js') + read('draw.js')
+export const sharedScript = () => appsScript() + read('bridge.js') + read('draw.js')
 
 /**
  * The panel's code without its indentation and the comments that stand on lines of their own, and its look without any:
@@ -78,7 +81,7 @@ export function assemblePage(style = panelStyle(), script = panelScript(sharedSc
 export const panelPage = (depsDir: string) => assemblePage(panelStyle(), appLibrary(depsDir) + markdownLibrary(depsDir) + panelScript(sharedScript()))
 
 /** The same of a page in a browser. */
-export const browserScript = () => read('browser.js') + read('draw.js')
+export const browserScript = () => appsScript() + read('browser.js') + read('draw.js')
 
 /** A page for a browser, and the policy that goes with it as a header, which alone can forbid another page to frame it. */
 export function assembleBrowserPage(style: string, script: string, template = read('browser.html')): { html: string; policy: string } {
