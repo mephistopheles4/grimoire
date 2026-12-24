@@ -1321,14 +1321,14 @@ function viewLacks(what: string): string | undefined {
 const pullsLack = () => viewLacks('PR details') ?? (leadView?.pullRequests.unavailable === true ? 'PR details unavailable' : undefined)
 
 // What the pull request watch reads, once a minute while the reads go on: one fixed `gh api graphql` query for the
-// repository of the cards that name none, and the same for the repositories the cards name, taking turns (issue 408),
+// lead's own repository, and the same for the other repositories the cards are in, taking turns (issue 408),
 // with that checked owner/name as GH_REPO in the run's environment, so no roster text, number or title reaches its
 // command line. It asks for other fields than a row has, and for the lead's note alone, so it is the mod's own and
 // goes on with no service. A to-do's pull request link press runs the other fixed list, `gh pr view <number> --web`
 // (issue 560), whose number is the one checked value on its command line; a pill press runs no `gh` (GRIM-204).
 // `gh`'s error text is never read, shown or stored.
 
-// The owner/name that a card naming none means: the first one a snapshot gave, the origin of the lead's folder, for the
+// The lead's own owner/name, which a card means that names none and has no member in another: the first one a snapshot gave, the origin of the lead's folder, for the
 // whole session. Before any snapshot,
 // and after a reload, the one that the first good answer of a run with no GH_REPO named: `gh` then answers for the
 // repository the environment and the working folder's git config choose, which a member session can change; an answer
@@ -1355,13 +1355,13 @@ const prWatch = newPrWatch()
 const leadTurns = { started: 0, running: false }
 
 // The pull requests the shown cards carry, each with its card's title, its repository, which is the
-// empty name for a card that names none, and the state `gh` gave it, when that is known: `closed` also stands for a
+// empty name for the lead's own on a card that names none, and the state `gh` gave it, when that is known: `closed` also stands for a
 // merged one that the watch alone knows has ended. One whose
 // `repo` fails the check is left out. Then the roster's pull requests with no session (GRIM-581): one in the
 // lead's own repository goes under the empty name too, so that repository is read once.
 type ShownPr = { title: string; repo: string; n: number; state: string | undefined }
-// GRIM-646: a card that names none is in its member's repository when the snapshot says so. One that the snapshot does
-// not hold yet is left out until it does, so no note tells the lead of another repository's pull request.
+// GRIM-646: a card that names none is in its member's repository when the snapshot says so. While the snapshot does not
+// tell, its pull request is left out, so no note tells the lead of another repository's.
 const repoShown = (p: CardPr, said: ReturnType<PullsSaid>, own: string | undefined): string | undefined => {
   if (p.repo !== undefined) return cardRepo(p)
   if (said === undefined) return leadView === undefined ? '' : undefined

@@ -922,7 +922,7 @@ function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 'run', 
   const sectionsOf = (now: number, chosen: any) => {
     // As the service does, a card that names no repository takes its member's (GRIM-509).
     const cards: any[] = (state.roster?.cards ?? []).map((c: any) => {
-      const its = c.repo === undefined ? memberOf(c, own, now)?.repository : undefined
+      const its = c.repo === undefined ? memberOf(c, own, -Infinity)?.repository : undefined
       return its === undefined || its.toLowerCase() === w.leadRepo.toLowerCase() ? c : { ...c, repo: its }
     })
     const wanted = new Map<string, number[]>()
@@ -5286,6 +5286,8 @@ test('desktop, C2: a press finds its card again in the current roster, by place 
   expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha'])
   const r = await call($, { cards: [card('alpha', { status: 'working', pr: '350' })], todos: [] })
   expect(r.ok).toBe(true)
+  // The next snapshot holds it.
+  await w.clock.advance(5000)
   await m.press({ key: 'pill-0-alpha' })
   expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/o/r/pull/350']])
 })
@@ -15683,7 +15685,12 @@ test("GRIM-646: a card that names no repository, whose member works in another o
     w.watchOut['other/proj'] = JSON.stringify([watchedPr(342, 'other/proj', { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })])
   })
   putRecord(w, 1, { name: 'far', harness: 'codex', repository: 'other/proj', state: 'working', stateAt: w.clock.now() })
+  w.lookSays = UNREACHED
   expect((await call($, { cards: [card('near', { pr: '341' }), card('far', { pr: '342' })], todos: [], prs: [{ repo: 'o/r', pr: '342' }] })).ok).toBe(true)
+  await w.clock.advance(120000)
+  // While the snapshot does not hold the card, nothing is told of its number.
+  expect(prNotes(seen).filter(e => e.text.includes('far PR'))).toEqual([])
+  w.lookSays = undefined
   await w.clock.advance(120000)
   const text = prNotes(seen).map(e => e.text).join('\n')
   expect(text).toContain('near PR 341 is ready to merge')
@@ -15693,6 +15700,8 @@ test("GRIM-646: a card that names no repository, whose member works in another o
   const m = await mountOn($, 'desktop')
   await m.press({ key: 'pill-1-far' })
   expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/other/proj/pull/342']])
+  await m.press({ key: 'view-prs' })
+  expect((await nodes(m)).some(n => String(n.props.key).startsWith('loose-342-'))).toBe(true)
 })
 
 const LOOSE_ONLY = { cards: [], todos: [], prs: loose(7) }

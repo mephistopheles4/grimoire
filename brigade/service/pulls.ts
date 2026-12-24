@@ -19,9 +19,8 @@ import { run } from './processes.ts'
 
 export type Looked = {
   /**
-   * The roster's cards in their order, for `prRows`, and none when the roster cannot be read.
-   * With nothing pinned, one that names no repository has its member's here. `quickAction`
-   * takes the cards as `leads.roster` gives them.
+   * The roster's cards in their order, for `prRows` and `quickAction`, and none when the roster cannot be read.
+   * One that names no repository has its member's here, when that is not the pinned one.
    */
   cards: Card[]
   /** The roster's pull requests with no session that no card carries (GRIM-581). */
