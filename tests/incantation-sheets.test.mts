@@ -101,5 +101,5 @@ test('the committed incantation-timeline.svg matches the generator output', () =
 test('missing output directory exits 2 with usage', () => {
   const r = run(sheetsScript, []);
   assert.equal(r.code, 2);
-  assert.match(r.stderr, /usage: node scripts\/incantation-sheets\.mjs <dir>/);
+  assert.match(r.stderr, /usage: node scripts\/incantation-sheets\.mts <dir>/);
 });

@@ -96,5 +96,5 @@ test('every other place that runs the Node tests loads the watch and a limit for
     ...Object.values(JSON.parse(readFileSync(join(root, 'athanor.json'), 'utf8')).commands).map(one => (Array.isArray(one) ? one : one.argv).join(' ')),
   ].filter(line => /\bnode\b.* --test /.test(line));
   assert.ok(lines.length >= 6, `found only ${lines.length}`);
-  for (const line of lines) assert.match(line, /node (?:--disable-warning=\S+ )?--import=\.\/scripts\/lib\/hang-watch\.mjs --test --test-timeout=300000 /);
+  for (const line of lines) assert.match(line, /node (?:--disable-warning=\S+ )?--import=\.\/scripts\/lib\/hang-watch\.mts --test --test-timeout=300000 /);
 });

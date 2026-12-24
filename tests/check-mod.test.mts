@@ -119,7 +119,7 @@ test('a relative import from the mod out of its folders fails, naming the file',
   // one it reaches. A climb out of the mod's folders is code no rule reads.
   const dir = withMod(tree());
   modFile(dir, 'brigade/register.tsx', importLine('{ x }', '../scripts/lib/tree.mts'));
-  fails(dir, /brigade\/register\.tsx:1 imports "\.\.\/scripts\/lib\/tree\.mjs", which is scripts\/lib\/tree\.mjs — outside the mod's folders/);
+  fails(dir, /brigade\/register\.tsx:1 imports "\.\.\/scripts\/lib\/tree\.mts", which is scripts\/lib\/tree\.mts — outside the mod's folders/);
 });
 
 test('a relative import between the two mod folders passes', () => {
@@ -170,7 +170,7 @@ for (const [name, text, line] of [
   test(`a relative import out of the mod ${name} fails`, () => {
     const dir = withMod(tree());
     modFile(dir, 'brigade/extra.ts', text);
-    fails(dir, new RegExp(`brigade/extra\\.ts:${line} imports "\\.\\./scripts/lib/tree\\.mjs", which is scripts/lib/tree\\.mjs — outside the mod's folders`));
+    fails(dir, new RegExp(`brigade/extra\\.ts:${line} imports "\\.\\./scripts/lib/tree\\.mts", which is scripts/lib/tree\\.mts — outside the mod's folders`));
   });
 }
 
@@ -191,7 +191,7 @@ test('a mod folder spelled in another case fails, because an install that folds 
 test('a relative import written with backslashes is read the same way', () => {
   const dir = withMod(tree());
   modFile(dir, 'brigade/extra.ts', `import { y } from ${q}..\\\\scripts\\\\lib\\\\tree.mts${q};\n`);
-  fails(dir, /brigade\/extra\.ts:1 imports .*, which is scripts\/lib\/tree\.mjs — outside the mod's folders/);
+  fails(dir, /brigade\/extra\.ts:1 imports .*, which is scripts\/lib\/tree\.mts — outside the mod's folders/);
 });
 
 test('the hooks file spelled in another case fails, because an install that folds case loads it', () => {

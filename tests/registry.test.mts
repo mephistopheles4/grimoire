@@ -170,7 +170,7 @@ test('the check reports a skill that ships examples and has no row', () => {
   newSkill(dir, 'newcomer', true);
   const r = run(checkIn(dir), [], { cwd: dir });
   assert.equal(r.code, 1);
-  assert.match(r.stderr, /skills\/newcomer\/ ships examples\/ and has no row in scripts\/lib\/registry\.mjs/);
+  assert.match(r.stderr, /skills\/newcomer\/ ships examples\/ and has no row in scripts\/lib\/registry\.mts/);
 });
 
 test('a skill that produces nothing needs no row', () => {
