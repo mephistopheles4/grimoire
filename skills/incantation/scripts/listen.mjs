@@ -40,7 +40,7 @@ import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } f
 import { isEngine, loadEngine } from './engines/index.mjs';
 import { normalizeSpeech } from './engines/sherpa.mjs';
 import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, heardNotice, heardPart, isBackchannel, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord, isWait, levelDb, playedPart } from './gate.mjs';
-import { DEFAULT_NAME, FAMILIAR_PRESETS, RETIRED_CUES, SETTINGS_DEFAULTS, WISP_CUES, checkFile, cleanCueText, cleanText, commandPath, deviceDigest, isName, isNameAddressed, joinedVoice, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, readWispSettings, runDir, ensureState, spokenLine, spokenPath, statusPath, typedPath, voiceLanguage, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
+import { DEFAULT_NAME, FAMILIAR_PRESETS, RETIRED_CUES, SETTINGS_DEFAULTS, WISP_CUES, checkFile, cleanCueText, cleanText, commandPath, deviceDigest, isName, isNameAddressed, joinedPath, joinedVoice, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, readWispSettings, runDir, ensureState, spokenLine, spokenPath, statusPath, typedPath, voiceLanguage, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
 import { liftWav, makeDip } from './dip.mjs';
 import { openHolder } from './holder.mjs';
 import { METER, Meter, Speakers, levelsLine } from './meter.mjs';
@@ -616,8 +616,26 @@ export async function startListener(options = {}) {
         // A convenience, like the status word.
       }
     }
+    // Who is in the room beside this chat, for the band and the page. A chat whose link dropped is `gone` there until
+    // another comes in, so the owner sees why it does not answer.
+    let goneChat = null;
+    let lastJoined = null;
+    function writeJoined(force = false) {
+      const { chat } = room;
+      const shown = chat ? { name: chat.name, app: chat.app, is: room.isBusy ? 'busy' : room.owes.joined !== null ? 'answering' : null } : goneChat;
+      const body = shown && JSON.stringify(shown);
+      if (body === lastJoined && !(force && shown)) return;
+      try {
+        if (shown) writeWhole(joinedPath(home), `${JSON.stringify({ stamp: Date.now(), ...shown })}\n`);
+        else rmSync(joinedPath(home), { force: true });
+        lastJoined = body;
+      } catch {
+        // Tried again on the next beat.
+      }
+    }
     function writeLevels(force = false) {
       writeSpeakers(force);
+      writeJoined(force);
       const body = `${stateWord()} ${meter.digits}`;
       if (!force && body === lastLevels) return;
       lastLevels = body;
@@ -639,16 +657,18 @@ export async function startListener(options = {}) {
       try {
         if (shownLines.length) {
           const from = shownLines.findIndex(l => l.group === shownLines.at(-1).group);
-          writeWhole(spokenPath(home), JSON.stringify({ from, lines: shownLines.map(l => l.text) }));
+          writeWhole(spokenPath(home), JSON.stringify({ from, lines: shownLines.map(l => l.text), ...(shownLines.some(l => l.by) && { own: settings.name ?? DEFAULT_NAME, by: shownLines.map(l => l.by) }) }));
         } else rmSync(spokenPath(home), { force: true });
         shownDirty = false;
       } catch {
         shownDirty = true;
       }
     };
-    const showLine = text => {
+    // `by` is the joined chat's name on a line of its own, and null on this chat's.
+    const showLine = (text, by = null) => {
       pollTyped(); // a message typed since the last beat comes before this line
-      const line = { text, group: shownGroup };
+      const line = { text, group: shownGroup, by };
+      if (by) holder?.joined?.({ line: { who: by, text } });
       // A holder has the lines itself. In the file, every open Claude Code session would draw what another app's chat said.
       if (holder) return line;
       shownLines = [...shownLines, line].slice(-SHOWN_MAX);
@@ -694,6 +714,7 @@ export async function startListener(options = {}) {
       if (word === 'mute' || word === 'unmute') setMuted(word === 'mute', { agoMs: Math.max(0, Date.now() - st.mtimeMs) });
       // The band's second button: the listener's own voice, apart from the mic.
       if (word === 'mute-voice' || word === 'unmute-voice') setVoiceMuted(word === 'mute-voice');
+      if (word === 'remove') remove();
     };
 
     let resolveDone;
@@ -721,6 +742,7 @@ export async function startListener(options = {}) {
       clearShown();
       if (wroteLevels) rmSync(levelsPath(home), { force: true });
       if (wroteSpeakers) rmSync(speakersPath(home), { force: true });
+      if (lastJoined) rmSync(joinedPath(home), { force: true });
       link?.end({ type: 'out', why: 'ended' });
       queue.items = [];
       incoming = [];
@@ -1045,28 +1067,31 @@ export async function startListener(options = {}) {
       traceRoom({ kind: 'turn', n, for: to, rule, waitMs: Math.round(item.waitMs) });
       cueFor = to;
       if (to === 'room' || to === 'both') toRoom(item, said, marks);
-      if (turn) toJoined(turn);
+      if (turn) toJoined(turn, item.tag);
     };
     const toRoom = (item, said, marks) => {
       overtake('room', item.backchannel);
       // With no chat in the room, the queue itself waits for a copy from a phone.
       queue.push({ ...item, holdUntil: room.chat ? 0 : item.holdUntil, said, marks });
     };
-    const toJoined = turn => {
+    const toJoined = (turn, tag) => {
       overtake('joined');
       lanes.joined.heard = [];
       lanes.joined.cut = null;
       link.send(turn);
+      holder?.joined?.({ turn: { to: room.chat.name, text: turn.heard, tag: tag ?? null } });
+      writeJoined();
     };
 
     // The room chat hands over the last turn it was given.
     const pass = () => {
       if (room.chat && hasWords()) return releaseTurns(), 'held\n';
+      const given = room.passable;
       const { word, turn } = room.pass(clock());
       if (turn) {
         traceRoom({ kind: 'turn', n: turn.n, for: 'joined', rule: 'handed', waitMs: 0 });
         cueFor = 'joined';
-        toJoined(turn);
+        toJoined(turn, given.item.tag);
       }
       return `${word}\n`;
     };
@@ -1080,8 +1105,10 @@ export async function startListener(options = {}) {
       isAsking ||= room.waiting.room;
       link = null;
       lanes.joined.epoch++;
+      if (isDropped) goneChat = { name: room.chat.name, app: room.chat.app, is: 'gone' };
       if (isDropped) giveBack(room.drop());
       else room.leave();
+      writeJoined();
       serve();
     };
     const remove = () => {
@@ -1120,6 +1147,8 @@ export async function startListener(options = {}) {
       link = from;
       lanes.joined = makeLane();
       room.join({ id: chat, name: name.normalize('NFC'), app }, clock(), { isWaiting: isAsking });
+      goneChat = null;
+      writeJoined();
       from.answer(id, 'in');
       sayOwn(`Hi, ${room.chat.name} here.`, () => link !== from, voice);
       makeCues('joined', voice).catch(() => {});
@@ -1129,9 +1158,9 @@ export async function startListener(options = {}) {
       const word = link === from ? room.sayWord(after) : 'off';
       if (word) return answer(word);
       const text = cleanText(raw, knobs.maxSayChars);
-      const line = { by: 'joined', text, ask: isAsk, after, from, voice: joinedVoice(ownProfile), reply: answer };
+      const line = { by: 'joined', name: room.chat.name, text, ask: isAsk, after, from, voice: joinedVoice(ownProfile), reply: answer };
       if (!text || (!voiceMuted && !player.available) || lanes.joined.inSay >= 1 + knobs.sayQueueMax) return answer('say-failed');
-      const counts = voiceMuted ? () => (lineCounts(line), answer('muted')) : undefined;
+      const counts = voiceMuted ? () => (lineCounts(line), showLine(text, line.name), answer('muted')) : undefined;
       queueLine({ ...line, counts, started: () => (answer('speaking'), () => {}) });
     };
     // May the joined chat act? Words that nobody has placed yet can be for it, a "no, wait" included, so its answer waits for them.
@@ -1173,6 +1202,7 @@ export async function startListener(options = {}) {
     const tickRoom = () => {
       if (!room.chat) return;
       room.tick(clock());
+      writeJoined();
       if (room.takeBusyDue(clock())) sayOwn(`${room.chat.name} is busy, and gets this next.`, () => !room.isBusy);
     };
 
@@ -1767,6 +1797,7 @@ export async function startListener(options = {}) {
       thinkingUntil = 0;
       room.lineStarts(line, clock());
       if (voiceMuted) room.lineEnds(line, clock());
+      writeJoined();
       if (line.by !== 'room') return;
       workingUntil = null;
       isAsking = isQuestion(line.text);
@@ -1778,6 +1809,7 @@ export async function startListener(options = {}) {
     const playLine = async (given, wav, lift, dipped = false) => {
       const { by, text, reply, started, isProgress = false } = given;
       const isRooms = by === 'room' && !isProgress;
+      const isShown = by && !isProgress;
       // The browser that plays the line while the page holds the mic is one of the programs the dip
       // lowers, so the line is lifted by the dip's dB, as on macOS (incantation C28). Read at the
       // moment the line goes out, with the holder it goes to.
@@ -1793,7 +1825,7 @@ export async function startListener(options = {}) {
       given.playedAt = startedAt;
       noteSpoken(text);
       cue = null; // the line is the answer the cue would have filled in for
-      const line = isRooms ? showLine(text) : null;
+      const line = isShown ? showLine(text, given.name) : null;
       playing = 1;
       lineLevels = levelsOf(wav, knobs.frameMs);
       if (by && !isProgress) lineCounts(given);

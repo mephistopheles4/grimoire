@@ -107,16 +107,33 @@ async function roomFor(t, options) {
   const home = mkdtempSync(join(tmpdir(), 'gvr-'));
   const listener = await voiceListener(home, options);
   const log = [];
-  const room = openRoom({ home, put: (chat, item) => log.push({ chat, item }), out: (chat, isTold) => log.push({ out: chat, isTold }), clear: chat => log.push({ clear: chat }) });
+  const shown = [];
+  const room = openRoom({ home, put: (chat, item) => log.push({ chat, item }), out: (chat, isTold) => log.push({ out: chat, isTold }), clear: chat => log.push({ clear: chat }), shown: one => shown.push(one), notShown: n => shown.push(n) });
   t.after(async () => {
     room.close();
     await listener.close();
     rmSync(home, { recursive: true, force: true });
   });
   const invited = () => room.invite({ chat: shared.fromService.invite.chat, name: 'Chef', app: 'codex' });
-  return { home, listener, room, log, invited, chat: shared.fromService.invite.chat };
+  return { home, listener, room, log, shown, invited, chat: shared.fromService.invite.chat };
 }
 const items = log => log.filter(one => one.item).map(one => one.item);
+
+test('the voice page hears of each turn for the chat, and of one that the chat did not get', async t => {
+  const { listener, room, invited, log, shown, chat } = await roomFor(t);
+  assert.equal(await invited(), 'in');
+  listener.tell(turnOf({ n: 1 }));
+  listener.tell(turnOf({ n: 2, handed: 'Wispy' }));
+  listener.tell(turnOf({ n: 3 }));
+  await until(() => items(log).length === 3, 'the turns come');
+  const of = (n, isHanded) => ({ n, to: 'Chef', text: turn.heard, isHanded });
+  assert.deepEqual(shown, [of(1, false), of(2, true), of(3, false)]);
+  items(log)[0].taken();
+  items(log)[1].lost();
+  assert.deepEqual(shown.slice(3), [2]);
+  room.gone(chat);
+  assert.deepEqual(shown.slice(3), [2, 3], 'what waited goes to the room chat');
+});
 
 test('an invite opens the link with the shared first line, and its messages are the shared ones', async t => {
   const { listener, room, invited, log, chat } = await roomFor(t);

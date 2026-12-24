@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FRESH_MS } from '../mic-view.ts';
 import { parseStart } from '../mic-view.ts';
-import { askStart, previewMic, readMic, readSpeakers, readSpoken, reloadMic, stopMic, writeMicCommand } from './mic.ts';
+import { askStart, previewMic, readJoined, readMic, readSpeakers, readSpoken, reloadMic, stopMic, writeMicCommand } from './mic.ts';
 
 const NOW = 1_700_000_000_000;
 const DIGITS = '000012345678765432100000';
@@ -96,11 +96,26 @@ test('the newest lines said are read, and a file that is absent, too long or not
   assert.deepEqual(readSpoken(home), []);
   const lines = Array.from({ length: 20 }, (_, n) => `${n} ${'é'.repeat(798)}`);
   writeFileSync(path, JSON.stringify({ from: 2, lines }));
-  assert.deepEqual(readSpoken(home), lines);
+  assert.deepEqual(readSpoken(home), lines.map(text => ({ text })));
+  writeFileSync(path, JSON.stringify({ from: 0, lines: ['a', 'b'], own: 'Wisp', by: [null, 'Chef'] }));
+  assert.deepEqual(readSpoken(home), [{ text: 'a' }, { text: 'b', by: 'Chef' }]);
+  writeFileSync(path, JSON.stringify({ from: 0, lines: ['a', 'b'], own: 'Wisp', by: ['Chef'] }));
+  assert.deepEqual(readSpoken(home), [{ text: 'a' }, { text: 'b' }], 'names that do not match the lines name nobody');
   for (const text of ['{', '{"lines":[1]}', JSON.stringify({ from: 0, lines: ['x'.repeat(200_000)] })]) {
     writeFileSync(path, text);
     assert.deepEqual(readSpoken(home), [], text.slice(0, 20));
   }
+});
+
+test('the chat that is in the room is read, and a file that is absent, old or not in its one shape names nobody', () => {
+  const path = join(run, 'joined');
+  assert.equal(readJoined(home, NOW), undefined);
+  const chat = { stamp: NOW, name: 'Chef', app: 'codex', is: null };
+  const read = fields => (writeFileSync(path, JSON.stringify({ ...chat, ...fields })), readJoined(home, NOW));
+  assert.deepEqual(read(), { name: 'Chef', app: 'codex' });
+  for (const is of ['answering', 'busy', 'gone']) assert.deepEqual(read({ is }), { name: 'Chef', app: 'codex', is });
+  for (const bad of [{ stamp: NOW - 60_000 }, { stamp: 'now' }, { app: 'vim' }, { app: 'toString' }, { name: 'Chef: "yes"' }, { name: 'x'.repeat(25) }, { name: 'x'.repeat(600) }]) assert.equal(read(bad), undefined, JSON.stringify(bad));
+  rmSync(path);
 });
 
 const CHAT = '0b8f2c1e-0000-4000-8000-000000000001';

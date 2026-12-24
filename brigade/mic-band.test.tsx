@@ -2,7 +2,7 @@ import { describe, expect, mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { test } from './test-kit.ts'
-import { advanceLine, commandFile, fullWidth, levelsFile, spokenFile, voiceFile } from './mic-view.ts'
+import { advanceLine, commandFile, fullWidth, joinedFile, levelsFile, spokenFile, voiceFile } from './mic-view.ts'
 import { orbSvg, phase } from './mic-svg.ts'
 
 // The Incantation mic band, driven the way the person sees it: the listener's
@@ -149,6 +149,36 @@ describe('mic band', () => {
       // The mic button is the mic's alone: it still writes mute.
       await ui.press({ key: 'mic-toggle' })
       expect(w.writes.at(-1)).toEqual([COMMAND, 'mute'])
+      await ui.unmount()
+    })
+  }
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    test(`with a second chat in the room the band names it, puts each line under its speaker's name, and Remove leaves its word (${surface})`, async ($, on) => {
+      const w = world(on)
+      const ui = await mount($, surface, { bodyColumns: 120 })
+      const joined = async (is: string | null) => {
+        w.files.set(joinedFile(HOME), JSON.stringify({ stamp: w.clock.now(), name: 'Chef', app: 'codex', is }))
+        levels(w, 'speaking')
+        await w.clock.advance(500)
+      }
+      levels(w, 'speaking')
+      await w.clock.advance(2250)
+      expect(await ui.find({ key: 'mic-room' })).toBeUndefined()
+      w.files.set(spokenFile(HOME), JSON.stringify({ from: 0, lines: ['Two reviews.', 'It is green.'], own: 'Wispy', by: [null, 'Chef'] }))
+      await joined('answering')
+      expect(await ui.find({ type: 'Text', text: 'In the room: Chef · Codex · answering' })).toBeDefined()
+      expect(await ui.find({ type: 'Text', text: '› Wispy: Two reviews.' })).toBeDefined()
+      expect(await ui.find({ type: 'Text', text: '› Chef: It is green.' })).toBeDefined()
+      await ui.press({ key: 'mic-remove' })
+      expect(w.writes.at(-1)).toEqual([COMMAND, 'remove'])
+      await joined('gone')
+      expect(await ui.find({ type: 'Text', text: /^Chef · Codex can't be reached/ })).toBeDefined()
+      expect(await ui.find({ key: 'mic-remove' })).toBeUndefined()
+      w.files.delete(joinedFile(HOME))
+      levels(w, 'listening')
+      await w.clock.advance(500)
+      expect(await ui.find({ key: 'mic-room' })).toBeUndefined()
       await ui.unmount()
     })
   }

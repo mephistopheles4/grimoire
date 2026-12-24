@@ -243,7 +243,13 @@ export type RoomPorts = {
   clear(chat: string): void
   /** The chat is out. `isTold` when it needs no word of it: it left by its own call, or is gone. */
   out(chat: string, isTold: boolean): void
+  /** Shows a turn that goes to the chat on the voice page, and takes it off again when the chat did not get it. In memory alone. */
+  shown?(turn: ShownTurn): void
+  notShown?(n: number): void
 }
+
+/** A turn for the joined chat as the voice page lists it. `isHanded`: the room chat had it first. */
+export type ShownTurn = { n: number; to: string; text: string; isHanded: boolean }
 
 export type Room = {
   /** The chat that is in, by its Brigade id. */
@@ -270,7 +276,7 @@ type Joined = {
   isLeaving?: boolean
 }
 
-export function openRoom({ home = homedir(), put, clear, out }: RoomPorts): Room {
+export function openRoom({ home = homedir(), put, clear, out, shown = () => {}, notShown = () => {} }: RoomPorts): Room {
   let joined: Joined | undefined
   let isInviting = false
 
@@ -296,8 +302,10 @@ export function openRoom({ home = homedir(), put, clear, out }: RoomPorts): Room
         one.newest = Math.max(one.newest, n)
         one.knowsRules = true
       }
+      if (is === 'lost') notShown(n)
       one.link.tell({ type: 'state', turn: n, is })
     }
+    shown({ n, to: name, text: turn.heard, isHanded: turn.handed !== null })
     one.waiting.set(n, setTimeout(() => one.link.tell({ type: 'state', turn: n, is: 'waits' }), WAITS_MS).unref())
     put(one.chat, { text: deliveryText(turn, name, !one.knowsRules), taken: () => settle('taken'), lost: () => settle('lost') })
   }
@@ -357,6 +365,7 @@ export function openRoom({ home = homedir(), put, clear, out }: RoomPorts): Room
       if (one?.chat !== chat) return
       // The listener finds the link closed, and gives the room chat what this one had not taken.
       one.isLeaving = isTold
+      for (const n of one.waiting.keys()) notShown(n)
       end(one)
     },
     close: () => joined && end(joined),

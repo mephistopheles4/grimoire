@@ -655,6 +655,7 @@ describe('permission nudge and progress', () => {
       ['Bash', `S="${script}"; H=0123abcd; node "$S" say "$H"`],
       ['Bash', `node "${script}" say \\\n  0123abcd`],
       ['PowerShell', `$s = "${script}"; & node $s say 0123abcd`],
+      ['Bash', `node "${script}" ask 0123abcd`],
       ['PowerShell', `$env:S = "${script}"; node $env:S say 0123abcd`],
       ['Bash', `node "${script}" say 0123abcd; node "${script}" say 89abcdef`],
     ]
@@ -663,7 +664,7 @@ describe('permission nudge and progress', () => {
     expect(w.calls).toBe(before)
     await w.clock.settle()
     const one = ['drop', '0123abcd']
-    expect(w.runs.map(argv => argv.slice(2))).toEqual([one, one, one, one, one, [...one, '89abcdef']], 'each held line\'s file is removed')
+    expect(w.runs.map(argv => argv.slice(2))).toEqual([one, one, one, one, one, one, [...one, '89abcdef']], 'each held line\'s file is removed')
     for (const argv of w.runs) expect(argv[1]!.replace(/\\/g, '/')).toMatch(/\/skills\/incantation\/scripts\/nudge\.mjs$/)
     await finish($, w)
     // Each of these is the first call after a heard turn, so a wrong match would hold it.

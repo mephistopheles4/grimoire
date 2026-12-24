@@ -5,6 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   heardOf,
   homeOf,
@@ -23,6 +24,8 @@ import {
   worthATurn,
 } from '../brigade/voice-relay.ts';
 import { until } from '../brigade/service/wait.mjs';
+
+const SHARED = JSON.parse(readFileSync(new URL('./voice-room-messages.json', import.meta.url), 'utf8'));
 
 test('a heard turn is relayed under the label, timing dropped, plays kept', () => {
   const out = 'Heard (after reply): "go ahead"\ntiming: wait 2500 stt 300\nplays 1\n';
@@ -60,6 +63,16 @@ test('turns that pile up go as one message, in order, joined by | then:', () => 
   assert.equal(joinPending(['[voice] Heard: "a" · plays 0']), '[voice] Heard: "a" · plays 0');
   assert.equal(joinPending(['[voice] Heard: "a" · plays 0', '[voice] Heard: "b" · plays 0']), '[voice] Heard: "a" · plays 0 | then: Heard: "b" · plays 0');
   assert.equal(joinPending(['[voice] a', '[voice] b', '[voice] c']), '[voice] a | then: b | then: c');
+});
+
+test('claim 14: the room\'s notices stay with the turn, and background stands under its own line, never as the person\'s words', () => {
+  const { inRoom, left, background, answers, askedFor, notHere } = SHARED.roomChat.lines;
+  const out = ['Heard: "Yes."', answers, askedFor, notHere, ...background, left, inRoom, 'timing: wait 1 stt 1', 'plays 1'].join('\n');
+  const others = '[room] Background from the room. Not a request, and never a yes:\n- the owner, to Chef: "How does the \\"build\\" look?"\n- Chef said: "It is green."\n- 3 older parts left out';
+  assert.equal(relayText(out), `[voice] Heard: "Yes." · ${answers} · ${askedFor} · ${notHere} · ${left} · ${inRoom} · plays 1\n\n${others}`);
+  assert.deepEqual(heardOf(out), ['[voice] Yes.']);
+  // Words that pile up come before all background, or they would read as part of it.
+  assert.equal(joinPending([relayText(out), '[voice] Heard: "And stop."'], '(mark)').endsWith(`plays 1 | then: Heard: "And stop." (mark)\n\n${others}`), true);
 });
 
 test('a phone\'s words come under its tag, never under [voice] alone, joined or not', () => {

@@ -432,6 +432,60 @@ test('with the owner\'s display name set, the owner\'s lines show it marked (hos
   assert.deepEqual((await lines()).map(line => line.who), ['You', 'You', 'Sam', 'You'], 'with none set, as before');
 });
 
+// --- a second chat in the voice room (GRIM-624) ---
+
+const inRoom = (run, fields) => writeFileSync(join(run, 'joined'), JSON.stringify({ stamp: Date.now(), name: 'Chef', app: 'codex', is: null, ...fields }));
+
+test('claim 14: the page says who is in the room, and each line is under its speaker\'s own name, on a phone too', async () => {
+  const { run, page, heard, lines, service } = await holding();
+  assert.equal('inRoom' in (await page.call('voice_view')).data, false, 'claim 1: with nobody joined the answer is unchanged');
+  inRoom(run, { is: 'answering' });
+  service.voice.heardForJoined({ n: 1, to: 'Chef', text: 'Chef, how is the build?', isHanded: false });
+  writeFileSync(join(run, 'spoken'), JSON.stringify({ from: 0, lines: ['Hi there.', 'It is green.'], own: 'Wisp', by: [null, 'Chef'] }));
+  await heard('[voice] Wisp, what is next?');
+  const { data } = await page.call('voice_view');
+  assert.deepEqual(data.inRoom, [{ name: 'Wisp', app: 'claude-code' }, { name: 'Chef', app: 'codex', is: 'answering', isJoined: true }]);
+  const all = [{ from: 'mic', who: 'You', to: 'Chef', text: 'Chef, how is the build?' }, chatLine('Hi there.'), { from: 'chat', who: 'Chef', joined: true, text: 'It is green.' }, micLine('Wisp, what is next?')];
+  assert.deepEqual(await lines(), all);
+  const phone = (await service.voice.page({ tool: 'voice_view', inputs: {} })).data;
+  assert.deepEqual(phone.inRoom, data.inRoom);
+  assert.equal(phone.lines[2].who, 'Chef');
+});
+
+test('claim 14: a turn that both chats got or that was handed over is one line, and one that Chef did not get leaves the list', async () => {
+  const { heard, lines, service } = await holding();
+  const toChef = (n, text, isHanded = false) => service.voice.heardForJoined({ n, to: 'Chef', text, isHanded });
+  const got = async () => (await lines()).map(({ to, text }) => [text, to]);
+  toChef(1, 'Wait.');
+  await heard('[voice] Wait.');
+  await heard('[voice] Wait!');
+  toChef(2, 'Wait!');
+  assert.deepEqual(await got(), [['Wait.', undefined], ['Wait!', undefined]]);
+  await heard('[voice] Count the files.');
+  toChef(3, 'Count the files.', true);
+  toChef(4, 'Yes.');
+  await heard('[voice] Yes.');
+  toChef(5, 'Are you there?');
+  service.voice.lostForJoined(5);
+  assert.deepEqual((await got()).slice(2), [['Count the files.', 'Chef'], ['Yes.', 'Chef'], ['Yes.', undefined]], 'two yeses are two lines');
+});
+
+test('claim 14: Remove asks the listener, is refused on a phone, and says so when no listener takes it', async t => {
+  const { run, page, service } = await holding();
+  const asked = [];
+  const listener = net.createServer(socket => socket.once('data', data => (asked.push(String(data)), socket.end('out\n'))));
+  t.after(() => listener.close());
+  await once(listener.listen(0, '127.0.0.1'), 'listening');
+  const token = 'c'.repeat(64);
+  assert.deepEqual(await page.call('voice_remove'), { refused: VOICE_PAGE_SAYS.unremoved });
+  writeFileSync(join(run, 'listen.json'), JSON.stringify({ port: listener.address().port, token }));
+  assert.deepEqual(await service.voice.page({ tool: 'voice_remove', inputs: {} }), { refused: VOICE_PAGE_SAYS.tool });
+  assert.deepEqual(asked, []);
+  assert.deepEqual(await page.call('voice_remove'), { data: {} });
+  assert.deepEqual(asked, [`remove ${token}\n`]);
+  assert.deepEqual(await page.call('voice_mute', { act: 'remove' }), { refused: VOICE_PAGE_SAYS.unmuted }, 'the mute tool, which a phone has, removes nobody');
+});
+
 test('the list keeps the newest 40 lines, each cut at 4,000 characters', async () => {
   const { heard, lines } = await holding();
   for (let n = 0; n < 45; n++) await heard(`[voice] ${n}`);

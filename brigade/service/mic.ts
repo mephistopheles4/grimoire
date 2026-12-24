@@ -9,14 +9,15 @@ import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { commandFile, levelsFile, micFile, parseLevels, parseRoomWord, parseSpeakers, parseSpoken, speakersFile, spokenFile, startFile, voiceFile } from '../mic-view.ts'
-import type { MicFrame, MicWord } from '../mic-view.ts'
+import { commandFile, joinedFile, levelsFile, micFile, parseJoined, parseLevels, parseRoomWord, parseSpeakers, parseSpoken, speakersFile, spokenFile, startFile, voiceFile } from '../mic-view.ts'
+import type { JoinedChat, MicFrame, MicWord } from '../mic-view.ts'
 import { parse } from './wire.ts'
 import { MIC_REFUSALS } from './words.ts'
 
 const MAX_LEVELS_BYTES = 80
 const MAX_VOICE_BYTES = 16
 const MAX_SPEAKERS_BYTES = 4096
+const MAX_JOINED_BYTES = 512
 /** Twenty lines of 800 characters, each as long as JSON in UTF-8 can make it. */
 const MAX_SPOKEN_BYTES = 128 * 1024
 const MAX_CHANNEL_BYTES = 256
@@ -85,10 +86,23 @@ export function readSpeakers(home = homedir(), now = Date.now()): string[] {
   }
 }
 
-/** The newest lines said aloud, for as long as the listener keeps them. One that an app started keeps none. */
-export function readSpoken(home = homedir()): string[] {
+/** The chat that was brought into the voice room, or undefined with none (GRIM-624). */
+export function readJoined(home = homedir(), now = Date.now()): JoinedChat | undefined {
   try {
-    return parseSpoken(readSmall(spokenFile(home), MAX_SPOKEN_BYTES)).lines
+    return parseJoined(readSmall(joinedFile(home), MAX_JOINED_BYTES), now)
+  } catch {
+    return undefined
+  }
+}
+
+/** One line said aloud. `by` is the joined chat's name on a line of its own. */
+export type SpokenLine = { text: string; by?: string }
+
+/** The newest lines said aloud, for as long as the listener keeps them. One that an app started keeps none. */
+export function readSpoken(home = homedir()): SpokenLine[] {
+  try {
+    const { lines, by } = parseSpoken(readSmall(spokenFile(home), MAX_SPOKEN_BYTES))
+    return lines.map((text, n) => ({ text, ...(by?.[n] && { by: by[n] }) }))
   } catch {
     return []
   }
@@ -168,6 +182,12 @@ function askChannel(channel: { port: number; token: string }, line: string, pati
       done(answer)
     })
   })
+}
+
+/** Takes the joined chat out of the voice room. Answers whether nobody is in it now. */
+export async function removeJoined(home = homedir()): Promise<boolean> {
+  const channel = readChannel(home)
+  return channel !== undefined && ['out\n', 'nobody\n'].includes(await askChannel(channel, `remove ${channel.token}\n`, STOP_MS))
 }
 
 /** Best-effort live settings reload on a running listener (incantation C56). */

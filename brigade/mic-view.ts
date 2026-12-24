@@ -163,14 +163,48 @@ export const typedFile = (home: string): string => runFile(home, 'typed')
 export const isTyped = (e: { origin?: { kind?: string }; isMeta?: boolean }): boolean =>
   e.isMeta !== true && ['composer', 'bridge', 'sdk'].includes(e.origin?.kind ?? '')
 
-/** The lines said, and the index of the first one said after the person's last message. */
-export type Spoken = { from: number; lines: string[] }
+/** Who was brought into the voice room: the listener's word on that chat, with nothing that was said (GRIM-624). */
+export const joinedFile = (home: string): string => runFile(home, 'joined')
+
+export const APP_NAMES = { 'claude-code': 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' } as const
+export type RoomApp = keyof typeof APP_NAMES
+/** `gone` is a chat whose link dropped: it is out, and shown so that the person sees why it does not answer. */
+export type JoinedChat = { name: string; app: RoomApp; is?: 'answering' | 'busy' | 'gone' }
+const JOINED_IS = ['answering', 'busy', 'gone'] as const
+
+/** That file's chat, or undefined for any other shape and for a listener that stopped writing. */
+export function parseJoined(text: unknown, now: number): JoinedChat | undefined {
+  try {
+    const { stamp, name, app, is } = JSON.parse(String(text)) as Record<string, unknown>
+    if (typeof stamp !== 'number' || Math.abs(now - stamp) > FRESH_MS) return undefined
+    if (typeof name !== 'string' || !/^[\p{L}\p{M}]{1,24}$/u.test(name) || typeof app !== 'string' || !Object.hasOwn(APP_NAMES, app)) return undefined
+    const state = JOINED_IS.find(one => one === is)
+    return { name, app: app as RoomApp, ...(state && { is: state }) }
+  } catch {
+    return undefined
+  }
+}
+
+/** The band's line on who is in the room, or undefined with nobody but this chat. */
+export function roomLine(joined: JoinedChat | undefined): string | undefined {
+  if (!joined) return undefined
+  const { name, app, is } = joined
+  if (is === 'gone') return `${name} · ${APP_NAMES[app]} can't be reached, and is out of the room`
+  return `In the room: ${name} · ${APP_NAMES[app]}${is ? ` · ${is}` : ''}`
+}
+
+/** The lines said, and the index of the first one said after the person's last message. Once the joined chat spoke,
+ *  `by` names it on its own lines, and `own` is this chat's name. */
+export type Spoken = { from: number; lines: string[]; own?: string; by?: (string | null)[] }
 
 /** That file's lines, or none for any other shape. */
 export function parseSpoken(text: unknown): Spoken {
   try {
-    const { from, lines } = JSON.parse(String(text)) as { from?: unknown; lines?: unknown }
-    if (Array.isArray(lines) && lines.every(l => typeof l === 'string')) return { from: Math.max(0, Math.trunc(Number(from)) || 0), lines }
+    const { from, lines, own, by } = JSON.parse(String(text)) as { from?: unknown; lines?: unknown; own?: unknown; by?: unknown }
+    if (Array.isArray(lines) && lines.every(l => typeof l === 'string')) {
+      const isNamed = typeof own === 'string' && Array.isArray(by) && by.length === lines.length && by.every(one => one === null || typeof one === 'string')
+      return { from: Math.max(0, Math.trunc(Number(from)) || 0), lines, ...(isNamed && { own, by }) }
+    }
   } catch {
     // Not the listener's file.
   }
@@ -208,10 +242,11 @@ function wrapLine(text: string, cols: number): string[] {
 
 /** The rows to show: at most SPOKEN_ROWS, opening at the newest and at no line
  *  before the current group, then `up` rows above that. With them, how many lines
- *  begin above them, and how far up the window really is. */
-export function spokenWindow({ from, lines }: Spoken, cols: number, up: number): { rows: string[]; earlier: number; up: number } {
+ *  begin above them, and how far up the window really is. Once a second chat has spoken, each line opens with
+ *  its speaker's name. */
+export function spokenWindow({ from, lines, own, by }: Spoken, cols: number, up: number): { rows: string[]; earlier: number; up: number } {
   const width = Math.max(8, Math.trunc(cols) || 80) - 2
-  const all = lines.flatMap((l, line) => wrapLine(l, width).map((text, i) => ({ text: `${i === 0 ? '› ' : '  '}${text}`, first: i === 0, line })))
+  const all = lines.flatMap((l, line) => wrapLine(by ? `${by[line] ?? own}: ${l}` : l, width).map((text, i) => ({ text: `${i === 0 ? '› ' : '  '}${text}`, first: i === 0, line })))
   const newest = Math.max(0, all.length - SPOKEN_ROWS, all.findIndex(r => r.line === from))
   const at = Math.min(newest, Math.max(0, Math.trunc(up) || 0))
   const start = newest - at

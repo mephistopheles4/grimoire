@@ -459,7 +459,7 @@ export async function startService({ place, version, settings, harnesses = new M
   const opener = makeOpener({ folder: place.folder, platform, start, windowsFolder, serviceEnv })
   // A window's holder finds the service of its own copy by itself. A test's is somewhere else.
   const elsewhere = ownPlace().address === place.address ? [] : [place.folder, place.address]
-  members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait, rejoinSends, home, leadBackMs, ...(opener.canOpen() && { terminals: { open: opener.openTerminal, command: (ticket: string) => [process.execPath, join(import.meta.dirname, 'main.ts'), 'terminal', ticket, ...elsewhere] } }) })
+  members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait, rejoinSends, home, leadBackMs, voicePage: { shown: turn => voice.heardForJoined(turn), notShown: n => voice.lostForJoined(n) }, ...(opener.canOpen() && { terminals: { open: opener.openTerminal, command: (ticket: string) => [process.execPath, join(import.meta.dirname, 'main.ts'), 'terminal', ticket, ...elsewhere] } }) })
   leads = openLeads({ folder: place.folder, prune: members.prune })
   pullRequests = openPullRequests({ folder: place.folder, leads, members, runs })
   wakes = openWakes({ folder: place.folder, leads, pulls: pullRequests, options: runs ? { ...wake, runs } : wake })

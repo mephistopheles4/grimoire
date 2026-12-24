@@ -629,7 +629,11 @@ test('claim 16: no heard word is in a file, and the trace says which chat, which
   await r.ends();
   await until(() => existsSync(tracePath(r.home)) && /"kind":"line"/.test(readFileSync(tracePath(r.home), 'utf8')), 'the line is traced');
   const files = readdirSync(runDir(r.home), { recursive: true, withFileTypes: true }).filter(f => f.isFile());
-  for (const f of files) assert.doesNotMatch(readFileSync(join(f.parentPath, f.name), 'utf8'), /zebra|Chef/i, f.name);
+  // The lines said aloud are in run/spoken for the band and the page, as this chat's own are, and run/joined names who is in.
+  const text = f => readFileSync(join(f.parentPath, f.name), 'utf8');
+  for (const f of files) assert.doesNotMatch(text(f), /count the zebras/i, f.name);
+  for (const f of files.filter(({ name }) => name !== 'spoken')) assert.doesNotMatch(text(f), /zebra/i, f.name);
+  for (const f of files.filter(({ name }) => name !== 'spoken' && name !== 'joined')) assert.doesNotMatch(text(f), /Chef/i, f.name);
   const traced = readFileSync(tracePath(r.home), 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(l => l.kind);
   assert.deepEqual(traced.map(({ at, waitMs, madeAt, playedAt, ...fixed }) => fixed), [
     { kind: 'turn', n: 1, for: 'joined', rule: 'name' },
@@ -828,4 +832,72 @@ test('the room run over a holder\'s pipe has the same words, and the channel\'s 
   assert.equal(await ask(readChannel(r.home), 'remove', HANG_MS), 'out\n');
   assert.equal(await r.ask('remove'), 'nobody');
   await comes(s.closes(), 'Chef is out');
+});
+
+// --- what the band and the page read (GRIM-624) ---
+
+const shownIn = (r, name) => {
+  try {
+    return JSON.parse(readFileSync(join(runDir(r.home), name), 'utf8'));
+  } catch {
+    return null;
+  }
+};
+const joinedIn = r => {
+  const { stamp, ...shown } = shownIn(r, 'joined') ?? {};
+  return stamp ? shown : null;
+};
+
+test('run/joined names the chat that is in and what it does, and holds nothing that is said', async t => {
+  const r = await roomRig(t);
+  assert.equal(joinedIn(r), null, 'with nobody in there is no file');
+  const s = await r.join();
+  assert.deepEqual(joinedIn(r), { name: 'Chef', app: 'codex', is: null });
+  await r.says('Chef, count the files.');
+  await s.turn(1);
+  await until(() => joinedIn(r).is === 'answering', 'it owes an answer');
+  assert.equal(await s.say('There are twelve.', 1), 'speaking');
+  await until(() => joinedIn(r).is === null, 'it has answered');
+  await r.ends();
+  assert.equal(await cli(r.home, 'remove'), 'out\n');
+  assert.equal(joinedIn(r), null);
+});
+
+test('the band\'s word sends the joined chat away', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  writeFileSync(join(runDir(r.home), 'command'), 'remove');
+  await s.closes();
+  assert.deepEqual(s.sent.at(-1), { type: 'out', why: 'removed' });
+  await until(() => joinedIn(r) === null, 'nobody is in');
+});
+
+test('run/joined says gone when the link dropped, until another comes in, and goes with the listener', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  s.socket.destroy();
+  await until(() => joinedIn(r)?.is === 'gone', 'it is gone');
+  await r.join({ name: 'Sous' });
+  assert.deepEqual(joinedIn(r), { name: 'Sous', app: 'codex', is: null });
+  await r.listener.stop();
+  assert.equal(shownIn(r, 'joined'), null);
+});
+
+test('run/spoken holds each chat\'s lines and whose they are, and no name with one chat', async t => {
+  const r = await roomRig(t);
+  assert.equal(await say(readChannel(r.home), 'Hello.', HANG_MS), 'speaking\n');
+  await r.ends();
+  assert.deepEqual(shownIn(r, 'spoken'), { from: 0, lines: ['Hello.'] });
+  const s = await r.join();
+  await r.says('Chef, count the files.');
+  await s.turn(1);
+  assert.equal(await s.say('There are twelve.', 1), 'speaking');
+  await r.ends();
+  const { lines: said, by } = shownIn(r, 'spoken');
+  assert.deepEqual([said, by, shownIn(r, 'spoken').own], [['Hello.', 'There are twelve.'], [null, 'Chef'], 'Wisp']);
+  assert.equal(await cli(r.home, 'mute-voice'), 'voice-muted\n');
+  await r.says('Chef, and folders?');
+  await s.turn(2);
+  assert.equal(await s.say('Two folders.', 2), 'muted');
+  assert.deepEqual(shownIn(r, 'spoken').by, [null, 'Chef', 'Chef']);
 });

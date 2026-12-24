@@ -14,7 +14,9 @@ import { SESSION_ID } from '../roster.ts'
 import type { BrowserAnswer, VoiceInput } from '../start-run.ts'
 import type { Answer, Args, Caller } from '../service/members.ts'
 import { TAG_NAME as NAME } from '../mic-view.ts'
-import { askStart, previewMic, readMic, readMicFrom, readPageMic, readSpeakers, readSpoken, reloadMic, stopMic, writeMicCommand } from '../service/mic.ts'
+import type { JoinedChat, RoomApp } from '../mic-view.ts'
+import type { ShownTurn } from '../service/room.ts'
+import { askStart, previewMic, readJoined, readMic, readMicFrom, readPageMic, readSpeakers, readSpoken, reloadMic, removeJoined, stopMic, writeMicCommand } from '../service/mic.ts'
 import type { Mic } from '../service/mic.ts'
 import type { Opener } from '../service/opener.ts'
 import { knowsPage, versionsDiffer } from '../service/phone-sound.ts'
@@ -42,6 +44,9 @@ export type VoiceBrowser = {
    *  (incantation C55). */
   page(body: unknown, tag?: string): Promise<object>
   close(): void
+  /** A turn that went to the joined chat of a voice room, for the page's list, and one that did not get there after all (GRIM-624). */
+  heardForJoined(turn: ShownTurn): void
+  lostForJoined(n: number): void
   /** How many lines the list holds. Here for the tests. */
   heardCount(): number
 }
@@ -107,7 +112,15 @@ const THERE_MS = 10 * 1000
 type PageAnswer = { data: object } | { refused: string }
 
 /** One line of the list, as the page gets it (incantation C48). */
-export type Line = { from: 'mic' | 'phone' | 'chat'; who: string; phone?: string; text: string }
+export type Line = {
+  from: 'mic' | 'phone' | 'chat'; who: string; phone?: string; text: string
+  /** The joined chat that a turn of the owner's was for. */
+  to?: string
+  /** A line of the joined chat's own: `who` is its name. */
+  joined?: true
+}
+/** One chat of the voice room, the one that runs voice first (GRIM-624). */
+export type RoomChat = { name: string; app: RoomApp; isJoined?: true; is?: JoinedChat['is'] }
 /** One source heard now, for the chips beside the creature (incantation C55): a name at most, never a tag or a phone's name. */
 export type Speaker = { from: 'mic' | 'phone'; who?: string; host?: true; me?: true }
 /** Who holds voice, or opened the page: a mod's connection and its chat. */
@@ -162,7 +175,7 @@ export function heardLine(text: string): Line {
 export function namedLines(kept: readonly Line[], owner: string | undefined, chatName: string, isPhone = false): Line[] {
   const isOwners = (line: Line) => line.who === 'You' && line.from !== 'chat' && !(line.from === 'mic' && line.text.startsWith('[voice from '))
   return kept.map(line => {
-    if (line.from === 'chat') return { ...line, who: chatName }
+    if (line.from === 'chat') return line.joined ? line : { ...line, who: chatName }
     if (owner && isOwners(line)) return { ...line, who: `${owner} (host)` }
     // On a phone `You` is not the reader, so with no display name the owner's lines are the host's (revision 18).
     if (isPhone && isOwners(line)) return { ...line, who: '(host)' }
@@ -207,6 +220,8 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   /** What was said in this voice, the newest last, and the spoken lines as last read. */
   let lines: Line[] = []
   let spokenSeen: string[] = []
+  /** The turns for the joined chat that are in the list, by the listener's number. */
+  const toJoined = new Map<number, Line>()
   /** The holder's voice has ended: a heard line that comes after its `ended` is kept nowhere until the next `started`. */
   let isOver = false
   /** Serializes Wisp settings writes and previews. */
@@ -252,16 +267,49 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
 
   function forget(): void {
     lines = []
-    spokenSeen = readSpoken(home)
+    toJoined.clear()
+    spokenSeen = readSpoken(home).map(({ text }) => text)
   }
 
   /** Adds the spoken lines that are new since the last read, then the line given (incantation C48). */
   function add(line?: Line): void {
     const spoken = readSpoken(home)
-    const added = addedTo(spokenSeen, spoken)
-    spokenSeen = spoken
-    const said = spoken.slice(spoken.length - added).map((text): Line => ({ from: 'chat', who: 'Chat', text }))
+    const texts = spoken.map(({ text }) => text)
+    const added = addedTo(spokenSeen, texts)
+    spokenSeen = texts
+    const said = spoken.slice(spoken.length - added).map(({ text, by }): Line => (by ? { from: 'chat', who: by, joined: true, text } : { from: 'chat', who: 'Chat', text }))
     lines = [...lines, ...said, ...(line ? [line] : [])].slice(-MAX_LINES)
+  }
+
+  /** Whether both chats were given these words: a whole turn of "wait" alone goes to both, and is one line. */
+  const isForBoth = (text: string) => /^\W*wait\W*$/i.test(text)
+  const newestHeard = () => lines.findLast(line => line.from !== 'chat')
+
+  /** A turn of the owner's that went to the joined chat, which the mod never hears of. One handed over is in the list already. */
+  function heardForJoined({ n, to, text, isHanded }: ShownTurn): void {
+    if (holder === undefined || isOver || !isOnNow()) return
+    const newest = newestHeard()
+    if (newest?.text === text && (isHanded || (newest.to === undefined && isForBoth(text)))) {
+      if (isHanded) newest.to = to
+      return
+    }
+    const line: Line = { from: 'mic', who: 'You', to, text: text.slice(0, MAX_TEXT) }
+    toJoined.set(n, line)
+    if (toJoined.size > MAX_LINES) toJoined.delete(toJoined.keys().next().value as number)
+    add(line)
+  }
+
+  /** The joined chat did not get that turn, and the room chat gets it: the mod brings it as its own line. */
+  function lostForJoined(n: number): void {
+    const line = toJoined.get(n)
+    toJoined.delete(n)
+    lines = lines.filter(one => one !== line)
+  }
+
+  /** Who is in the room, or nothing with nobody joined. */
+  function inRoom(): { inRoom?: RoomChat[] } {
+    const chat = readJoined(home)
+    return chat ? { inRoom: [{ name: readWispSettings(home ?? homedir()).name, app: 'claude-code' }, { ...chat, isJoined: true }] } : {}
   }
 
   const isSame = (a: Chat | undefined, b: Chat | undefined) => a !== undefined && b !== undefined && a.connection === b.connection && a.chat === b.chat
@@ -314,7 +362,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     const versions = versionsDiffer(home ?? homedir()) ? { versions: true } : {}
     // Who is heard now, while it hears and a phone is joined (incantation C55): on every page, a phone's included (S4).
     const speakers = mic.word === 'hearing' && joined() > 0 ? { speakers: speakersNow(me) } : {}
-    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines, isPhone) }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp, ...pane, ...debug } }
+    return { data: { state: 'on', mic, heard: '', said: readSpoken(home).map(({ text }) => text), ...(isHolders && { lines: named(lines, isPhone), ...inRoom() }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp, ...pane, ...debug } }
   }
 
   /** A refusal of the page's mic, with its next step (incantation C28). */
@@ -349,6 +397,10 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
         return 'refused' in writeMicCommand(act, home) ? { refused: VOICE_PAGE_SAYS.unmuted } : { data: {} }
       case 'voice_stop':
         return 'refused' in (await stopMic(home)) ? { refused: VOICE_PAGE_SAYS.unstopped } : { data: {} }
+      case 'voice_remove':
+        // A guest sends nobody away.
+        if (isPhone) return { refused: VOICE_PAGE_SAYS.tool }
+        return (await removeJoined(home)) ? { data: {} } : { refused: VOICE_PAGE_SAYS.unremoved }
       case 'voice_start':
         return isOnNow() || (chat !== undefined && askStart(chat, home)) ? { data: {} } : { refused: VOICE_PAGE_SAYS.notSetUp }
       case 'voice_sound':
@@ -459,6 +511,11 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     if (isOver || !isOnNow()) return {}
     try {
       const line = heardLine(heard.text)
+      const newest = newestHeard()
+      if (newest?.to !== undefined && newest.text === line.text && isForBoth(line.text)) {
+        delete newest.to
+        return {}
+      }
       add({ ...line, text: line.text.slice(0, MAX_TEXT) })
     } catch {
       // What went wrong is not logged: it could quote the words.
@@ -504,7 +561,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       }
     },
     answering: () => web.answering() - waiting.size,
-    page: (body, tag) => (['voice_multiplayer', 'voice_sound', 'voice_settings', 'voice_popout', 'voice_setup'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true, undefined, tag)),
+    page: (body, tag) => (['voice_multiplayer', 'voice_remove', 'voice_sound', 'voice_settings', 'voice_popout', 'voice_setup'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true, undefined, tag)),
     close: () => {
       wizard.close()
       lines = []
@@ -512,5 +569,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       web.close()
     },
     heardCount: () => lines.length,
+    heardForJoined,
+    lostForJoined,
   }
 }
