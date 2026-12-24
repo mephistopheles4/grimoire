@@ -43,8 +43,10 @@ but not `/brigade` or the warning band: the skill then says the warning once
 in chat instead, and it cannot start a background session, because the start
 tool is part of the plugin. It offers the Desktop start then.
 
-It needs Claude Code, Claude Desktop, git, and the GitHub command line (`gh`)
-installed and signed in. The background start needs Claude Code 2.1.328 or
+It needs Claude Code, Claude Desktop and git. For the pull request features on
+GitHub, such as merging and the pane's pull request states, it also needs the
+GitHub command line (`gh`) installed and signed in. Without it, sessions still
+start, report, hand off and clean up. The background start needs Claude Code 2.1.328 or
 later, which the Brigade service runs through an ACP adapter it installs itself.
 
 In the Codex app or Antigravity, with grimoire installed there as a plugin, a

@@ -101,7 +101,7 @@ const ANTIGRAVITY_HOOKS_TEXT = '{ "grimoire": { "PostToolUse": [{ "matcher": "wr
 const CODEX_MANIFEST = `${CODEX_DIR}/plugin.json`;
 const CODEX_MCP = `${CODEX_DIR}/mcp.json`;
 const CODEX_VALUES = { skills: './skills/', mcpServers: `./${CODEX_MCP}`, hooks: {} };
-const CODEX_KEYS = new Set(['name', 'version', 'description', 'author', 'interface', ...Object.keys(CODEX_VALUES)]);
+const CODEX_KEYS = new Set(['name', 'version', 'description', 'author', 'homepage', 'repository', 'license', 'keywords', 'interface', ...Object.keys(CODEX_VALUES)]);
 const CODEX_INTERFACE = ['displayName', 'shortDescription', 'longDescription', 'developerName', 'category', 'capabilities', 'composerIcon', 'logo'];
 const CODEX_TEXT = '{ "mcpServers": { "brigade-lead": { "command": "node", "args": ["./brigade/service/main.ts", "--host=codex"], "cwd": ".", "env_vars": ["GRIMOIRE_BRIGADE_MEMBER", "GRIMOIRE_LINEAR_SLUG", "CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR"], "startup_timeout_sec": 30, "tool_timeout_sec": 600 }, "incantation": { "command": "node", "args": ["./brigade/voice/main.ts", "--host=codex"], "cwd": ".", "env_vars": ["GRIMOIRE_BRIGADE_MEMBER"], "tool_timeout_sec": 300 } } }';
 
