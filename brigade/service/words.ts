@@ -664,6 +664,8 @@ export const CHOICES_SAY = {
   set: (what: string, isOne: boolean): string => `${what} ${isOne ? 'is' : 'are'} set, as at its start.`,
   notTaken: (what: string): string => `Its harness did not take what it started on: ${what}.`,
   notKept: 'What it started on was not kept, so it runs on what its harness chose.',
+  /** The owner's pick in its terminal (GRIM-628). */
+  picked: (what: string): string => `The owner picked another in its terminal, so it now runs on ${what}, and a later resume keeps that.`,
 } as const
 
 export const RESUME_SAYS = {

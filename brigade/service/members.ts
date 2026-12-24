@@ -47,6 +47,7 @@ import type { Host } from './wire.ts'
 import { commandFile, pasted } from './opener.ts'
 import { readTerminals, TICKET_MS, WINDOW_MS, writeTerminals } from './terminal.ts'
 import type { HolderEnd, HolderLink, KeptTerminal, TerminalRun } from './terminal.ts'
+import type { LeftWindow } from './picks.ts'
 import type { Opener } from './opener.ts'
 import { COLD_PEER_NEXT, FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, NOT_RESUMED, ORACLE_SAYS, PAUSE_SAYS, nextOf, POLICY_SAYS, PRESSED_BY_OWNER, REFUSALS, RESUME_SAYS, ResumeFailed, StartFailed, startNext, TERMINAL_SAYS, VOICE_ROOM_REFUSALS, VOICE_ROOM_SAYS } from './words.ts'
 import type { FailedReason, KeptReason, OracleBrigade, ProblemKind } from './words.ts'
@@ -82,7 +83,7 @@ export type Events = {
   /** The id of its session, which a resume opens again. Told before the first prompt. */
   session(id: string): void
   settings(value: string): void
-  /** The model and the effort its harness confirmed at the start, for a resume to set again (GRIM-617). */
+  /** The model and the effort for a resume to set again: what its harness confirmed at the start (GRIM-617), or the owner's pick in its terminal (GRIM-628). */
   choices(choices: Choices): void
   context(used: number, full: number): void
   burned(tokens: number, at?: number, source?: Exclude<BurnSource, 'none'>): void
@@ -120,7 +121,7 @@ export type Running = {
   child?: DispatchRecord['child']
   /** Fixed words the start's answer ends with. */
   said?: string
-  /** After a resume, the sentence that says it is not on what it started on, when that is so (GRIM-617). */
+  /** After a resume, the sentence that says it is not on what it started on, when that is so (GRIM-617), the owner's pick included (GRIM-628). */
   offStart?: string
   /** Hands it one message, under the first line that names its sender: its lead's when none is given. The service calls this only while the member is idle. Missing for one that takes none from here. */
   send?(message: string, firstLine?: string): Promise<void>
@@ -152,12 +153,12 @@ export type Adapter = {
   start(member: { id: string; input: Inputs; worktree: string; signal: AbortSignal; session?: string; alternateModel?: string }, events: Events): Promise<Running>
   /**
    * Opens a stopped member's own session again, in its own worktree, and leaves it idle (brigade-service C25).
-   * It sets `choices` again, and one its harness does not take fails no resume (GRIM-617).
+   * It sets `choices` again, and one its harness does not take fails no resume (GRIM-617). After the owner's terminal, their pick in that `window` goes first (GRIM-628).
    * Throws a `ResumeFailed` that says why, or a `StartFailed` for a mode it did not take or a program it could not end.
    */
-  resume?(member: { id: string; name: string; folder: string; worktree: string; session: string; choices?: Choices; signal: AbortSignal }, events: Events): Promise<Running>
-  /** What the owner's own terminal runs for a member's session, or undefined when its program is not found. Missing for a harness whose command is not known (docs/adr/0094). */
-  terminal?(member: { id: string; folder: string; worktree: string; session: string }): Promise<TerminalRun | undefined>
+  resume?(member: { id: string; name: string; folder: string; worktree: string; session: string; choices?: Choices; window?: LeftWindow; signal: AbortSignal }, events: Events): Promise<Running>
+  /** What the owner's own terminal runs for a member's session, on the model and effort of `choices`, or undefined when its program is not found. Missing for a harness whose command is not known (docs/adr/0094). */
+  terminal?(member: { id: string; folder: string; worktree: string; session: string; choices?: Choices }): Promise<TerminalRun | undefined>
   /** Gives back the worktree lock and the temp folder of a member that stays stopped after its terminal. */
   leaveTerminal?(member: { id: string; folder: string }): Promise<void>
   /** A session whose window was closed must be opened and closed once more, also for a member that stays stopped. */
@@ -320,6 +321,8 @@ type Member = {
   notResumed?: string
   /** The owner opens it in a terminal, or has it there (docs/adr/0094). */
   terminal?: Terminal
+  /** When the terminal opened that has closed since its session was last opened here: the next resume looks for the owner's pick (GRIM-628). */
+  windowAt?: number
   /** The service's line to a member back from a terminal, which goes before anything else. */
   goOn?: string
 }
@@ -3237,7 +3240,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     let reason: string = NOT_RESUMED.program
     member.starting = (async () => {
       try {
-        const running = await adapter.resume({ id: record.id, name: record.name, folder: folderOf(record), worktree: record.worktree, session: record.session as string, choices: files.choices(record.id), signal: member.givenUp.signal }, events(member))
+        const running = await adapter.resume({ id: record.id, name: record.name, folder: folderOf(record), worktree: record.worktree, session: record.session as string, choices: files.choices(record.id), ...(member.windowAt === undefined ? {} : { window: { openedAt: member.windowAt, transcripts: burnReader.filesOf(record.id) } }), signal: member.givenUp.signal }, events(member))
+        member.windowAt = undefined
         if (isLive(record)) events(member).runs(running)
         deliver(member)
         return running
@@ -3571,7 +3575,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   /** What its harness runs in the terminal, or why it cannot, in fixed words. */
   async function terminalRun({ record }: Member): Promise<TerminalRun | { refused: string }> {
     try {
-      const run = await harnesses.get(record.harness)?.terminal?.({ id: record.id, folder: folderOf(record), worktree: record.worktree, session: record.session as string })
+      const run = await harnesses.get(record.harness)?.terminal?.({ id: record.id, folder: folderOf(record), worktree: record.worktree, session: record.session as string, choices: files.choices(record.id) })
       return run ?? { refused: REFUSALS.terminalProgram }
     } catch (problem) {
       files.error('terminal', problem, record.id)
@@ -3761,6 +3765,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (member.terminal !== terminal || terminal.phase !== 'held' || isClosing) return
     const { record } = member
     terminal.phase = 'back'
+    member.windowAt = terminal.openedAt
     const minutes = Math.round((Date.now() - terminal.openedAt) / 60000)
     const adapter = harnesses.get(record.harness)
     if (terminal.was === 'live') member.goOn = TERMINAL_SAYS.goOn
@@ -3805,6 +3810,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       // As after a crash: nobody was there to take it back, so its lead decides.
       // Nobody resumes it before its worktree is let go: the resume's own lock would be taken away.
       terminal.phase = 'back'
+      member.windowAt = openedAt
       await harnesses.get(member.record.harness)?.leaveTerminal?.({ id: member.record.id, folder: folderOf(member.record) })
       member.terminal = undefined
       member.notResumed = NOT_RESUMED.session

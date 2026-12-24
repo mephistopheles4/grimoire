@@ -1752,6 +1752,47 @@ for (const [what, changed, answered, line] of [
     assert.equal(recordOf().state, 'idle');
   });
 
+/** Lines of a session file: each a day in 2099, after any window opened, or in 2020, before it. Every text in them is made up. */
+const jsonl = lines => lines.map(line => (typeof line === 'string' ? line : JSON.stringify(line))).join('\n') + '\n';
+const claudeLine = (requestedModel, effort, more) => ({ type: 'assistant', timestamp: '2099-01-01T00:00:00.000Z', requestedModel, effort, message: { model: 'stood-in' }, ...more });
+const agyLine = (model, more) => ({ type: 'PLANNER_RESPONSE', status: 'DONE', created_at: '2099-01-01T00:00:00Z', model, ...more });
+const OLD = '2020-01-01T00:00:00Z';
+const PICKED = { model: 'sonnet', effort: 'low' };
+const CLAUDE_IDS = { ...TWO, ids: { 'claude-sonnet-9': 'sonnet', 'claude-opus-9': 'opus' } };
+const CODEX_ON_PICK = { efforts: { sonnet: ['low', 'medium'], opus: ['high', 'low'] } };
+
+for (const [harness, what, file, offers, kept] of [
+  ['claude-code', 'its last answer', [claudeLine('claude-opus-9', 'low'), claudeLine('claude-sonnet-9', 'low'), claudeLine('claude-opus-9', 'high', { isSidechain: true }), { type: 'user', timestamp: '2099-01-01T00:00:01.000Z' }, 'cut sho'], CLAUDE_IDS, PICKED],
+  ['claude-code', 'no answer from before the window', [claudeLine('claude-sonnet-9', 'low', { timestamp: OLD })], CLAUDE_IDS, undefined],
+  ['claude-code', 'no file', undefined, CLAUDE_IDS, undefined],
+  ['antigravity', 'its last answer', [agyLine('opus-low'), agyLine('sonnet-low'), agyLine('opus-high', { status: 'RUNNING' }), 'cut sho'], TWO, PICKED],
+  ['antigravity', 'no answer from before the window', [agyLine('sonnet-low', { created_at: OLD })], TWO, undefined],
+  ['antigravity', "no subagent's transcript", [agyLine('sonnet-low')], TWO, undefined],
+  ['codex', 'what its adapter says the session is on', undefined, CODEX_ON_PICK, PICKED],
+  ['codex', "not the adapter's own setting", undefined, CODEX_ON_PICK, undefined],
+])
+  test(`GRIM-628: a pick in a ${harness} member's terminal is ${what}`, LIMIT, async t => {
+    const setup = harness === 'claude-code' ? claudeSetup(t) : harness === 'codex' ? codexSetup(t) : undefined;
+    const before = process.env.CODEX_CONFIG;
+    t.after(() => (before === undefined ? delete process.env.CODEX_CONFIG : (process.env.CODEX_CONFIG = before)));
+    delete process.env.CODEX_CONFIG;
+    if (what.startsWith('not the adapter')) process.env.CODEX_CONFIG = '{"model":"sonnet"}';
+    plan({ capabilities: RESUMES, modes: { 'claude-code': claudeModes(), codex: CODEX_MODES }[harness] ?? OFFERED, offers });
+    // A subagent's transcript is in another folder than its session's.
+    const place = harness === 'claude-code' ? join(home, '.claude', 'projects', 'any') : join(seat, what.includes('subagent') ? 'session-2' : 'session-1');
+    const path = join(place, harness === 'claude-code' ? 'session-1.jsonl' : 'transcript.jsonl');
+    mkdirSync(place, { recursive: true });
+    if (file) writeFileSync(path, jsonl(file));
+    const adapter = harness === 'claude-code' ? setup.harnesses().get(harness) : harness === 'codex' ? harnessesOf({ codex: setup.command }).get(harness) : antigravity(home, command(), 1);
+    const saved = [];
+    const events = new Proxy({}, { get: (_, name) => (name === 'choices' ? choices => saved.push(choices) : () => {}) });
+    const worktree = join(seat, 'picked');
+    git(folder, 'worktree', 'add', '--quiet', '-b', 'picked', worktree);
+    const running = await adapter.resume({ id: 'f'.repeat(32), name: 'worker', folder, worktree, session: 'session-1', choices: { model: 'opus', effort: 'low' }, window: { openedAt: Date.now(), transcripts: file ? [path] : [] }, signal: new AbortController().signal }, events);
+    await running.stop();
+    assert.deepEqual(saved, kept ? [kept] : []);
+  });
+
 test('GRIM-617: a card goes on saying what its member started on when the harness tells its settings again', LIMIT, async () => {
   const { lead } = await stoppedWorker({ offers: TWO });
   plan({ capabilities: RESUMES, offers: { efforts: { sonnet: ['medium'], opus: ['high'] } } });

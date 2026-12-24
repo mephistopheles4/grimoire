@@ -86,10 +86,13 @@ if (plan.server) {
 // `plan.offers.efforts` has each model's efforts, and the model with no name is an agent that
 // offers no model. It opens on the first of each. `grouped` and `bare` change how the options are
 // written. `fails` has what becomes of setting one: an error, no answer (`hangs`), or an answer
-// that still has the old value (`keeps`).
-const { efforts: effortsOf, grouped, bare, fails = {} } = plan.offers ?? {};
+// that still has the old value (`keeps`). `ids` names models in other words, as Claude Code's adapter takes them, and that adapter
+// also takes a model it does not know, and lists it from then on.
+const { efforts: effortsOf, grouped, bare, ids, fails = {} } = plan.offers ?? {};
 const chosen = {};
-const choose = (id, value) => {
+const choose = (id, given) => {
+  const value = (id === 'model' && ids?.[given]) || given;
+  if (id === 'model' && ids) effortsOf[value] ??= ['medium'];
   chosen[id] = value;
   if (id === 'model') chosen.thought_level = effortsOf[value][0];
 };

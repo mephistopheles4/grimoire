@@ -136,6 +136,7 @@ export type BurnReaderOptions<TState> = {
 export type BurnReader = {
   register(memberId: string, filePath: string): void
   hasFiles(memberId: string): boolean
+  filesOf(memberId: string): string[]
   poke(memberId: string, options?: { force?: boolean }): void
   wait(memberId: string): Promise<void>
   drop(memberId: string): void
@@ -236,6 +237,7 @@ export function createBurnReader<TState>({
   return {
     register,
     hasFiles: memberId => (slots.get(memberId)?.files.size ?? 0) > 0,
+    filesOf: memberId => [...(slots.get(memberId)?.files.keys() ?? [])],
     poke,
     wait,
     drop,

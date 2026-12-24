@@ -1,6 +1,6 @@
 # A terminal claims a member before its program ends
 
-Recorded in GRIM-427, from its spec. It amends
+Recorded in GRIM-427, from its spec; the window's model and effort in GRIM-628. It amends
 [ADR 0073](0073-grimoire-reaches-antigravity-only-through-agy.md): the owner may
 also have `agy` in an ordinary window.
 
@@ -33,9 +33,16 @@ does.
   stays held until the owner presses Take back, and nothing resumes it by
   itself. A holder that cannot report its harness ends it.
 - **The owner's own settings decide in the window:** the harness's permission
-  mode, model and effort, and Codex's sandbox. Brigade's modes hold for the
-  members it runs itself. One limit goes along: a `.mcp.json` server that the
-  owner has not approved stays off in Claude Code.
+  mode and Codex's sandbox. Brigade's modes hold for the members it runs
+  itself. One limit goes along: a `.mcp.json` server that the owner has not
+  approved stays off in Claude Code.
+- **The window opens on the member's own model and effort,** not on the owner's
+  defaults (GRIM-628). So an answer there on any other is the owner's pick, and
+  the member comes back on it. Codex's adapter says what the session is on, a
+  pick with no message after it included. For Claude Code and Antigravity the
+  service reads the time, the model and the effort of the session's answers, so
+  a pick there counts after one message. On the owner's defaults, a pick could
+  not be told from a default.
 - **The card offers it** on Windows, macOS and Linux, for Claude Code, Codex and
   Antigravity. A harness that the owner named has no known command, so no button.
   A phone gets **Take back** alone: the window would open on another computer.

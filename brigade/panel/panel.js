@@ -1281,7 +1281,7 @@
           h('dl', { class: 'details small' }, [['Settings', settings], ['Repository', member?.repository], ['Issue', member?.issue]].filter(([, text]) => text).map(([name, text]) => [h('dt', { class: 'soft' }, name), h('dd', { class: 'any' }, text)])),
           member?.isLive && member.leadGone && small(`This session lost its lead when the app or the service restarted. What it waits for shows once you take it over.`),
           member?.inTerminal !== undefined && small(canDo('take_back')
-            ? 'You have it open in a terminal. Close it there, or press Take back. If you start another conversation in that window, Brigade takes back this one. It comes back on the model and effort it started on, whatever you pick there.'
+            ? 'You have it open in a terminal. Close it there, or press Take back. If you start another conversation in that window, Brigade takes back this one. It keeps a model or effort that you pick there. In Claude Code and Antigravity, the pick counts after one message.'
             : 'It is on its way back from your terminal.'),
           !(asked && ASKS.includes(asked.kind)) && canDo('open') && small(member.isLive
             ? `In ${member.harness} you can read along. Branch chat there starts a second chat that works in the same folder.`
