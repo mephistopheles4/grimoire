@@ -16,14 +16,14 @@ const PRESS = "Use this page's mic";
 const SCRIPT = browserVoicePage((await loadBrigadeDeps()).dir).html.split('<script>')[1].split('</script>')[0];
 
 /** The PC's page in a browser, signed in, with voice on: it asks for the mic by itself. */
-async function openWithSound(resumes: Resume) {
+async function openWithSound(resumes: Resume, platform = 'Win32') {
   const browser = {
     resumes,
     resumed: 0,
     contexts: [] as FakeContext[],
     worklets: [] as FakeWorklet[],
     sockets: [] as FakeSocket[],
-    mics: [] as { isOpen: boolean }[],
+    mics: [] as { isOpen: boolean; asked: unknown }[],
     /** The browser's answer to the next ask for the mic comes with this. */
     answer: undefined as Promise<void> | undefined,
   };
@@ -91,11 +91,13 @@ async function openWithSound(resumes: Resume) {
       this.readyState = 3;
     }
   }
-  const getUserMedia = async () => {
-    const mic = { isOpen: true };
+  const getUserMedia = async ({ audio }: { audio: { echoCancellation: unknown } }) => {
+    // Chrome on CI's macOS gives no mic any more once a page asked it for 'all' (GRIM-664).
+    if (platform === 'MacIntel' && browser.mics.some(mic => mic.asked === 'all')) await new Promise(() => {});
+    const mic = { isOpen: true, asked: audio.echoCancellation };
     browser.mics.push(mic);
     await browser.answer;
-    return { getTracks: () => [{ stop: () => (mic.isOpen = false), getSettings: () => ({ echoCancellation: 'all' }) }] };
+    return { getTracks: () => [{ stop: () => (mic.isOpen = false), getSettings: () => ({ echoCancellation: mic.asked }) }] };
   };
   const waiting: ((given: unknown) => void)[] = [];
   const answers: Record<string, () => unknown> = {
@@ -110,7 +112,7 @@ async function openWithSound(resumes: Resume) {
     location: { hash: '#the-code', host: '127.0.0.1:20000' },
     history: { replaceState() {} },
     AbortSignal: { timeout: () => undefined },
-    navigator: { platform: 'Win32', mediaDevices: { getUserMedia } },
+    navigator: { platform, mediaDevices: { getUserMedia } },
     console: { warn() {} },
     ArrayBuffer,
     AudioContext: FakeContext,
@@ -121,7 +123,7 @@ async function openWithSound(resumes: Resume) {
       return { status: 200, ok: true, json: async () => structuredClone(given) };
     },
   });
-  const page = await openDocument({ script: SCRIPT, roots: ['page', 'live', 'creature'], data: { 'page-key': '' }, tools: {}, around: around as () => void });
+  const page = await openDocument({ script: SCRIPT, roots: ['page', 'live', 'creature'], data: { 'page-key': '' }, tools: {}, around: around as unknown as () => void });
   await rest();
   /** Whether a frame from the newest mic goes up the newest socket. */
   const frameGoesUp = () => {
@@ -143,8 +145,8 @@ async function rest() {
   for (let i = 0; i < 8; i++) await settle();
 }
 
-async function holding() {
-  const page = await openWithSound('runs');
+async function holding(platform?: string) {
+  const page = await openWithSound('runs', platform);
   assert.ok(page.frameGoesUp(), 'the page holds the mic');
   assert.doesNotMatch(page.seen(), LOST);
   return page;
@@ -256,5 +258,27 @@ for (const how of ['rejects', 'hangs'] as const) {
     await rest();
     await assertGivenUp(page);
     assert.equal(page.browser.sockets.length, 0, 'the listener keeps its own mic');
+  });
+}
+
+test('GRIM-663 C3: a page whose sound says it runs but gives no frame is let go by the listener, says so, and does not try again', async () => {
+  const page = await openWithSound('runs');
+  await page.passed(5000);
+  page.browser.sockets[0].onmessage?.({ data: JSON.stringify({ letGo: true }) });
+  await rest();
+  await assertGivenUp(page);
+});
+
+for (const [platform, asked] of [['MacIntel', true], ['Win32', 'all'], ['Linux x86_64', 'all']] as const) {
+  test(`GRIM-664: on ${platform} the page takes the mic back after the listener let it go, and asks for the canceller that works there`, async () => {
+    const { browser, passed, frameGoesUp, seen } = await holding(platform);
+    await passed(5000);
+    browser.sockets[0].onmessage?.({ data: JSON.stringify({ letGo: true }) });
+    await rest();
+    await passed(1000);
+    await rest();
+    assert.deepEqual(browser.mics, [{ isOpen: false, asked }, { isOpen: true, asked }]);
+    assert.ok(frameGoesUp());
+    assert.doesNotMatch(seen(), LOST);
   });
 }

@@ -12,8 +12,11 @@ function micAndSpeaker() {
    * Asks the browser for the mic, one channel, with its canceller on all that the speakers play, other programs' sound too. A browser
    * that knows only true and false reads 'all' as true. One that answers with no canceller, or with one that leaves out what
    * this page plays, is asked again for its usual one.
+   * On a Mac it is asked for its usual one at once: Chrome on CI's macOS answered 'all' once, and then gave that whole browser no
+   * mic and no sound, whatever it was asked for (GRIM-664). So no later request can make up for it. A real Mac is not tried.
    */
   async function askMic() {
+    if (navigator.platform?.startsWith('Mac')) return openMic(true);
     const stream = await openMic('all');
     if (![false, 'remote-only'].includes(stream.getTracks()[0]?.getSettings?.().echoCancellation)) return stream;
     stream.getTracks().forEach(track => track.stop());

@@ -38,8 +38,15 @@ function createPageMic(given) {
   let calmUntil = 0;
   let calmMs = 0;
   let heldAt = 0;
+  let isSilentSince = 0; // when the page was ready to send, while no frame has come from its mic since; or 0
 
-  const sendUp = ({ port }, socket) => (port.onmessage = ({ data }) => socket.readyState === WebSocket.OPEN && socket.send(data));
+  function sendUp({ port }, socket) {
+    isSilentSince = Date.now();
+    port.onmessage = ({ data }) => {
+      isSilentSince = 0;
+      if (socket.readyState === WebSocket.OPEN) socket.send(data);
+    };
+  }
   const SOUND_LOST = { text: SAYS.soundLost, again: SAYS.again };
   const { keep, mend, isMending } = parts.keeper(sound, { samples: SAMPLES, hasMic: () => isHolding, send: mic => sendUp(mic, sound.socket), lost: () => letGo(SOUND_LOST) });
 
@@ -84,8 +91,10 @@ function createPageMic(given) {
       calmUntil = Date.now() + calmMs;
     }
     // Voice ended, the listener refused the take or let go after 5 seconds, or a phone took the mic (S4.4 to S4.6).
-    // A let-go during a repair came too late for it: another take would only fail the same way.
-    if (said?.ended === true || said?.letGo === true) letGo(said.letGo === true && isMending() ? SOUND_LOST : undefined);
+    // Let go during a repair, or after seconds with no frame at all: a browser may say that a sound runs that does not (GRIM-664).
+    // Another take would only fail the same way. A page that sent frames and then fell silent, as in the computer's sleep, takes the mic again.
+    const isSoundLost = isMending() || (isSilentSince > 0 && Date.now() - isSilentSince >= 4 * SECOND);
+    if (said?.ended === true || said?.letGo === true) letGo(said.letGo === true && isSoundLost ? SOUND_LOST : undefined);
   }
 
   /**
