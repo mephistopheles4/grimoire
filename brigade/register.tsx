@@ -354,8 +354,8 @@ import type { Progress } from './mod/words.ts'
 // open, and asks `gh` for the PR details once a minute. The head chef fills
 // the roster through the set_roster tool below, which writes the file for it
 // with no permission prompt; the head chef writes no file itself. The usage
-// section is worked out in view.ts, as plain values; this file reads and
-// stores the reading and turns the view's result into elements.
+// section is worked out in view.ts, as plain values; mod/reads.ts reads and
+// stores the reading, and this file turns the view's result into elements.
 //
 // The pane waits for /brigade or the head-chef skill's load. At session start
 // it registers /brigade, the skill hook and the usage summary writer
@@ -396,7 +396,7 @@ const viewAtom = atom({ plugin: 'grimoire', key: 'view' } as const, 'sessions')
 const picked = atom({ plugin: 'grimoire', key: 'picked' } as const, [])
 const folded = atom({ plugin: 'grimoire', key: 'folded' } as const, [])
 // The open popover (issue 513, S5): `menu-<place>` or `set-<place>`, else
-// closed. Read again through POPOVER before use; a bad value draws nothing.
+// closed. Read again through `popoverOf` (mod/cards.ts) before use; a bad value draws nothing.
 // The group its card was in when it opened is kept in `shared`, so a card
 // that changed group closes it. The lead cannot read either.
 const popover = atom({ plugin: 'grimoire', key: 'popover' } as const, '')

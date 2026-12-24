@@ -50,9 +50,8 @@ export function statPath($: EngineInterface, path: string): Promise<StatAnswer> 
 // The engine gives a mod no platform field. Windows is known first, by its
 // environment; then each probe in turn, as `probeHost` judges it. A read that
 // fails means no host, never unset. Each name is spelled at its call, so
-// `claude plugin validate` lists what the pane reads, and the reads stay in
-// these two callers because the directory's checker refuses `$` passed to a
-// helper that reads the host.
+// `claude plugin validate` lists what the pane reads. The same reads are in
+// `hostOpen` (register.tsx), which needs the host itself.
 export async function hostTold($: EngineInterface): Promise<boolean> {
   try {
     if (windowsEnv('OS', await $.env.get('OS')) || windowsEnv('SystemRoot', await $.env.get('SystemRoot')) || windowsEnv('windir', await $.env.get('windir'))) return true

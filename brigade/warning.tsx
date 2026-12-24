@@ -18,7 +18,7 @@ import type { Ack } from './warning-text.ts'
 // button drawn as a box, which a press ticks and unticks.
 
 // register.tsx's own start hooks read the store and offer the tool, from
-// these: `claude plugin validate` refuses `$` handed to an imported function.
+// these.
 export const TOOL = 'show_permission_warning'
 const TOOL_NAME = 'mcp__grimoire__show_permission_warning'
 export const DESCRIPTION =
