@@ -353,6 +353,12 @@ and `*.test.tsx`, share one limit: they import `test` from `brigade/test-kit.ts`
 from `claude-code/testing`, and no test sets its own (GRIM-459);
 `tests/brigade-test-kit.test.mjs` holds the import.
 
+**A test file that never exits is ended.** `--test-timeout` ends a test, not a file. So the
+check, CI's jobs and athanor's commands also load `scripts/lib/hang-watch.mjs`, which ends a
+file once no test in it has started or ended for 330 seconds. The log's `HUNG:` lines name
+the file, its last test and what is still open (GRIM-651). A new `node --test` in a workflow
+or in `athanor.json` loads it too, or `tests/hang-watch.test.mjs` fails.
+
 **Test what the code does, not how it is written.** A test runs the code and checks what comes of it. It does not
 search our own source, a skill's prompt, or a page built from them, for a name, a statement or a phrase: such a test
 fails on a change that broke nothing, and passes on a break that kept the words. When the engine's test kit cannot reach a
