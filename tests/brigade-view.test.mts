@@ -1666,7 +1666,7 @@ test('a background row that says "working" counts as working: read under the wor
 //
 // Spec revision 3 on #251, S3 and S14; ticket #270. The `list` fakes are built
 // from what the engine answered for each kind of entry (brigade/recorded-stats.ts,
-// written by scripts/record-brigade-stats.mjs), never from a guess. Folder and
+// written by scripts/record-brigade-stats.mts), never from a guess. Folder and
 // project names are made up.
 
 const { LIST_EVERY_MS, MAX_CANDIDATES, MAX_LISTING, findTranscript, newFinder, readProjects } = view;

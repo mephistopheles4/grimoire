@@ -8,10 +8,10 @@ import assert from 'node:assert/strict';
 import { writeFileSync, mkdirSync, appendFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tree, fixtureMd, modFile, importLine, calls } from './check-fixture.mts';
-import { fixedPathProblems } from '../scripts/lib/fixed-paths.mjs';
-import { dependencyProblems } from '../scripts/lib/dependencies.mjs';
-import { modCodeProblems } from '../scripts/lib/mod-code.mjs';
-import { caseTwin } from '../scripts/lib/case.mjs';
+import { fixedPathProblems } from '../scripts/lib/fixed-paths.mts';
+import { dependencyProblems } from '../scripts/lib/dependencies.mts';
+import { modCodeProblems } from '../scripts/lib/mod-code.mts';
+import { caseTwin } from '../scripts/lib/case.mts';
 
 // The rules that the cases here break, called on the copy with no start of the script.
 const { passes, fails } = calls(fixedPathProblems, dependencyProblems, modCodeProblems);

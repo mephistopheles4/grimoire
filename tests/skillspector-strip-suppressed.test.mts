@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { root, run } from './helpers.mts';
 
-const strip = join(root, 'scripts', 'skillspector-strip-suppressed.mjs');
+const strip = join(root, 'scripts', 'skillspector-strip-suppressed.mts');
 const work = mkdtempSync(join(tmpdir(), 'grimoire-strip-'));
 after(() => rmSync(work, { recursive: true, force: true }));
 
@@ -382,7 +382,7 @@ test('with no prefix, no path changes', () => {
 //
 // With `--allowances` and `--label`, an AE1 result is dropped only when the
 // gate's own rules accept its pair in this SARIF. The rules live in
-// scripts/lib/skillspector-allowances.mjs; these tests drive them through the
+// scripts/lib/skillspector-allowances.mts; these tests drive them through the
 // strip step, from the SARIF alone, the way the workflow does.
 
 const TM = 'static_patterns_tool_misuse';

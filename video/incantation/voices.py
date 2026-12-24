@@ -1,8 +1,8 @@
 # Speaks every line of lines.json with Phonon, on this machine, and writes one
 # WAV a line and voice.js: each line's length and its loudness, frame by frame,
-# for the creature and the meters. make.mjs runs it with Incantation's own
+# for the creature and the meters. make.mts runs it with Incantation's own
 # Python runtime, offline: the model and Everly come from that runtime, and
-# the other voices from the files make.mjs fetched and checked.
+# the other voices from the files make.mts fetched and checked.
 #
 #   python voices.py <lines.json> <out folder> <voice folder>
 import onnxruntime
@@ -35,7 +35,7 @@ rate = tts.sample_rate
 
 
 def read_cloud(path):
-    # The WAV make.mjs kept from OpenRouter: 16-bit mono. Brought to Phonon's rate, so every line
+    # The WAV make.mts kept from OpenRouter: 16-bit mono. Brought to Phonon's rate, so every line
     # is mixed and measured the same way.
     with wave.open(path, "rb") as w:
         assert w.getnchannels() == 1 and w.getsampwidth() == 2, path
@@ -76,5 +76,5 @@ for line in script["lines"]:
     print(f'{line["id"]} {voice:8} {len(a) / rate:5.2f}s  {line["text"]}', flush=True)
 
 with open(os.path.join(out_dir, "voice.js"), "w", encoding="utf-8") as f:
-    f.write("// Written by make.mjs voices: each line's length and its loudness at %d frames a second.\n" % FPS)
+    f.write("// Written by make.mts voices: each line's length and its loudness at %d frames a second.\n" % FPS)
     f.write("window.VOICE = " + json.dumps({"fps": FPS, "lines": report}) + ";\n")

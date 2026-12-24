@@ -17,7 +17,7 @@ import { mkdtempSync, rmSync, cpSync, readFileSync, writeFileSync, mkdirSync, ex
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { root, exampleBox, exampleFlightpath, run } from './helpers.mts';
-import { ARTIFACTS, rowFor, pageNameFor } from '../scripts/lib/registry.mjs';
+import { ARTIFACTS, rowFor, pageNameFor } from '../scripts/lib/registry.mts';
 
 const work = mkdtempSync(join(tmpdir(), 'grimoire-registry-'));
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -170,7 +170,7 @@ test('the check reports a skill that ships examples and has no row', () => {
   newSkill(dir, 'newcomer', true);
   const r = run(checkIn(dir), [], { cwd: dir });
   assert.equal(r.code, 1);
-  assert.match(r.stderr, /skills\/newcomer\/ ships examples\/ and has no row in scripts\/lib\/registry\.mjs/);
+  assert.match(r.stderr, /skills\/newcomer\/ ships examples\/ and has no row in scripts\/lib\/registry\.mts/);
 });
 
 test('a skill that produces nothing needs no row', () => {

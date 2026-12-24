@@ -2,8 +2,8 @@
 // fail by how busy the machine is, and a test runs the code rather than reading it. See CONTRIBUTING.md ("Wait for the
 // event, not for a time").
 //
-// The rules are lint/eslint.config.mjs's, which maps each check to the rule that keeps it and names what none sees. This
-// test runs lint/check.mjs with the locked ESLint in the folder GRIMOIRE_LINT_DIR names, so an athanor run and CI both
+// The rules are lint/eslint.config.mts's, which maps each check to the rule that keeps it and names what none sees. This
+// test runs lint/check.mts with the locked ESLint in the folder GRIMOIRE_LINT_DIR names, so an athanor run and CI both
 // hold the tests to it; the canary of every planted case runs first. On a host with neither GRIMOIRE_LINT_DIR nor CI set
 // the lint is skipped, as scripts/check.mjs runs with nothing installed; under CI it never is.
 //
@@ -14,8 +14,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as waits from '../brigade/service/wait.mts';
-import { check, NEXT } from '../lint/check.mjs';
-import { LONG_MS } from '../lint/hygiene.mjs';
+import { check, NEXT } from '../lint/check.mts';
+import { LONG_MS } from '../lint/hygiene.mts';
 
 test('every file of the tests passes the test-hygiene lint, after its canary of planted cases (GRIM-554)', async t => {
   if (!process.env.GRIMOIRE_LINT_DIR?.trim() && !process.env.CI) {

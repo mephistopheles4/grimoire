@@ -1,4 +1,4 @@
-// Tests of scripts/record-brigade-stats.mjs: a fixture that cannot be created
+// Tests of scripts/record-brigade-stats.mts: a fixture that cannot be created
 // fails the run and still removes the run's scratch folder (issue 282), and a
 // new Claude Code version alone is no difference (GRIM-611).
 
@@ -10,9 +10,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RECORDED } from '../brigade/recorded-stats.ts';
-import { compareRecordings, recordingText } from '../scripts/lib/recording.mjs';
+import { compareRecordings, recordingText } from '../scripts/lib/recording.mts';
 
-const script = join(fileURLToPath(import.meta.url), '..', '..', 'scripts', 'record-brigade-stats.mjs');
+const script = join(fileURLToPath(import.meta.url), '..', '..', 'scripts', 'record-brigade-stats.mts');
 
 test('a failed fixture exits non-zero and leaves no scratch folder', { skip: process.platform !== 'win32' && 'the recorder runs on Windows only' }, () => {
   const temp = mkdtempSync(join(tmpdir(), 'record-stats-test-'));

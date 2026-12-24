@@ -8,14 +8,14 @@ import assert from 'node:assert/strict';
 import { appendFileSync, copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tree, readJson, writeJson, assertPasses, assertFails, fixturePlugin, repo, baselineName, calls } from './check-fixture.mts';
-import { manifestProblems } from '../scripts/lib/manifests.mjs';
-import { loadSurfaceProblems } from '../scripts/lib/load-surface.mjs';
-import { modCodeProblems } from '../scripts/lib/mod-code.mjs';
-import { fixedPathProblems } from '../scripts/lib/fixed-paths.mjs';
-import { skillFileProblems } from '../scripts/lib/skill-files.mjs';
-import { textShapeProblems } from '../scripts/lib/text-shapes.mjs';
-import { dependencyProblems } from '../scripts/lib/dependencies.mjs';
-import { baselineProblems } from '../scripts/lib/baselines.mjs';
+import { manifestProblems } from '../scripts/lib/manifests.mts';
+import { loadSurfaceProblems } from '../scripts/lib/load-surface.mts';
+import { modCodeProblems } from '../scripts/lib/mod-code.mts';
+import { fixedPathProblems } from '../scripts/lib/fixed-paths.mts';
+import { skillFileProblems } from '../scripts/lib/skill-files.mts';
+import { textShapeProblems } from '../scripts/lib/text-shapes.mts';
+import { dependencyProblems } from '../scripts/lib/dependencies.mts';
+import { baselineProblems } from '../scripts/lib/baselines.mts';
 
 // The rules that the cases here break, called on the copy with no start of the script.
 const { passes, fails } = calls(manifestProblems, loadSurfaceProblems, modCodeProblems, fixedPathProblems, skillFileProblems, textShapeProblems, dependencyProblems, baselineProblems);

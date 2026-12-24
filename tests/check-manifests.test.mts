@@ -8,8 +8,8 @@ import { readFileSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path';
 import { run } from './helpers.mts';
 import { fixturePlugin, tree, checkIn, readJson, writeJson, skillMd, fixtureMd, manifest, listing, readme, assertFails, calls } from './check-fixture.mts';
-import { manifestProblems } from '../scripts/lib/manifests.mjs';
-import { textShapeProblems } from '../scripts/lib/text-shapes.mjs';
+import { manifestProblems } from '../scripts/lib/manifests.mts';
+import { textShapeProblems } from '../scripts/lib/text-shapes.mts';
 
 // The rules that the cases here break, called on the copy with no start of the script.
 const { passes, fails } = calls(manifestProblems, textShapeProblems);

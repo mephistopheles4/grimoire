@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { walk } from '../scripts/lib/tree.mjs';
+import { walk } from '../scripts/lib/tree.mts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -19,11 +19,11 @@ const CODE_EXTENSIONS = new Set([
 // The only non-test code files permitted to name `.gemini`:
 // - brigade/service/trust.ts reads the owner's local trust lists (folder paths alone)
 // - brigade/service/names.ts checks whether grimoire is installed under `.gemini/config/plugins`
-// - scripts/lib/load-surface.mjs, rule 6c of the check, refuses `.gemini-plugin` at the repository root
+// - scripts/lib/load-surface.mts, rule 6c of the check, refuses `.gemini-plugin` at the repository root
 const ALLOWED_GEMINI_FILES = new Set([
   'brigade/service/trust.ts',
   'brigade/service/names.ts',
-  'scripts/lib/load-surface.mjs',
+  'scripts/lib/load-surface.mts',
 ]);
 
 const BANNED_RULES = [

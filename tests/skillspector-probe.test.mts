@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { root, run as runScript } from './helpers.mts';
 
-const probe = join(root, 'scripts', 'skillspector-probe.mjs');
+const probe = join(root, 'scripts', 'skillspector-probe.mts');
 const work = mkdtempSync(join(tmpdir(), 'grimoire-probe-'));
 after(() => rmSync(work, { recursive: true, force: true }));
 const run = (...args) => runScript(probe, args, { env: { GITHUB_STEP_SUMMARY: null } });

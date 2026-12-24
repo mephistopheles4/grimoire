@@ -111,7 +111,7 @@ on it. The text sits on surface-filled panels, never bare on the crosses.
 They are generated, not drawn by hand:
 
 ```bash
-node docs/brand/cards.mjs
+node docs/brand/cards.mts
 ```
 
 The script reads the marks beside it and writes the eight cards beside it, and
@@ -144,42 +144,42 @@ the name at 22. The README shows them at width 112, which puts the mark at
 56px, the size its amber needs to read. Like the cards, a sigil inlines its
 face and fetches nothing.
 
-`cards.mjs` writes them. Do not edit a sigil by hand; change the script and
+`cards.mts` writes them. Do not edit a sigil by hand; change the script and
 run it again.
 
 ## The groundtrack sheets
 
 `example-greet-sheet-1.svg` and `example-greet-sheet-2.svg` are the two
-drawings the groundtrack README shows. `scripts/groundtrack-sheets.mjs` draws
+drawings the groundtrack README shows. `scripts/groundtrack-sheets.mts` draws
 them from the greet example's tour, so they say what its page says. Nothing
 checks that they are current. Redraw them after a change to the page, the
 renderer or the example:
 
 ```bash
-node scripts/groundtrack-sheets.mjs skills/groundtrack/examples/greet.flightpath.json docs/brand
+node scripts/groundtrack-sheets.mts skills/groundtrack/examples/greet.flightpath.json docs/brand
 ```
 
 ## The eagle-eye sheets
 
 `eagle-eye-skill-sheet-1.svg` and `eagle-eye-skill-sheet-2.svg` are the two drawings
-the eagle-eye README shows. `scripts/eagle-eye-sheets.mjs` draws them from the
+the eagle-eye README shows. `scripts/eagle-eye-sheets.mts` draws them from the
 skill's own design box and its tour, so they say what its page says. Nothing
 checks that they are current. Redraw them after a change to the page, the
 script or the box:
 
 ```bash
-node scripts/eagle-eye-sheets.mjs skills/eagle-eye/examples/eagle-eye-skill.box.json docs/brand
+node scripts/eagle-eye-sheets.mts skills/eagle-eye/examples/eagle-eye-skill.box.json docs/brand
 ```
 
 ## The incantation timeline
 
 `incantation-timeline.svg` is the drawing the incantation README shows.
-`scripts/incantation-sheets.mjs` draws it from the skill's own timing constants
+`scripts/incantation-sheets.mts` draws it from the skill's own timing constants
 in `gate.mjs`, `turn.mjs` and `nudge.mjs`, so its numbers match the code.
 Redraw it after a change to the script or those timings:
 
 ```bash
-node scripts/incantation-sheets.mjs docs/brand
+node scripts/incantation-sheets.mts docs/brand
 ```
 
 ## Tokens

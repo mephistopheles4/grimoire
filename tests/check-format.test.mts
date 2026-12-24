@@ -6,10 +6,10 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tree, modFile, importLine, calls } from './check-fixture.mts';
-import { dependencyProblems } from '../scripts/lib/dependencies.mjs';
-import { textShapeProblems } from '../scripts/lib/text-shapes.mjs';
-import { skillFileProblems } from '../scripts/lib/skill-files.mjs';
-import { fixedPathProblems } from '../scripts/lib/fixed-paths.mjs';
+import { dependencyProblems } from '../scripts/lib/dependencies.mts';
+import { textShapeProblems } from '../scripts/lib/text-shapes.mts';
+import { skillFileProblems } from '../scripts/lib/skill-files.mts';
+import { fixedPathProblems } from '../scripts/lib/fixed-paths.mts';
 
 // The rules that the cases here break, called on the copy with no start of the script.
 const { passes, fails } = calls(dependencyProblems, textShapeProblems, skillFileProblems, fixedPathProblems);
@@ -376,7 +376,7 @@ test('a bare import wrapped across lines is still caught', () => {
 
 test('a node: builtin and a relative path are not dependencies', () => {
   const dir = tree();
-  appendFileSync(join(dir, 'scripts', 'build-pages.mjs'), "\nimport { sep as s2 } from 'node:path';\nimport './lib/tree.mjs';\n");
+  appendFileSync(join(dir, 'scripts', 'build-pages.mjs'), "\nimport { sep as s2 } from 'node:path';\nimport './lib/tree.mts';\n");
   passes(dir);
 });
 

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { root } from './helpers.mts';
-import { testsRunBy } from '../scripts/lib/ci-routes.mjs';
+import { testsRunBy } from '../scripts/lib/ci-routes.mts';
 
 const names = folder => readdirSync(join(root, folder), { recursive: true }).map(name => `${folder}/${name.replaceAll('\\', '/')}`).filter(name => !name.includes('/node_modules/'));
 /** The folder and the ending of each test pattern in athanor's commands, such as tests/*.test.mts. */

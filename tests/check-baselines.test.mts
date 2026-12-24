@@ -1,5 +1,5 @@
 // Tests of rule 7 of scripts/check.mjs: the SkillSpector baselines agree. The
-// first two start the script; the rest call the rule, scripts/lib/baselines.mjs,
+// first two start the script; the rest call the rule, scripts/lib/baselines.mts,
 // on a copy of the baselines. The fixture they share is in check-fixture.mts.
 
 import { test } from 'node:test';

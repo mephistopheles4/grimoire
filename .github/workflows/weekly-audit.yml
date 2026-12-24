@@ -43,8 +43,8 @@ jobs:
         with:
           node-version: '26'
           check-latest: true
-      - run: node scripts/npm-audit.mjs
-      - run: node scripts/python-audit.mjs
+      - run: node scripts/npm-audit.mts
+      - run: node scripts/python-audit.mts
         if: ${{ !cancelled() }}
 
   tell-the-owner:

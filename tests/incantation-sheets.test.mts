@@ -1,5 +1,5 @@
 // The incantation timeline sheet, at the seam a maintainer uses: the script's
-// command line. scripts/incantation-sheets.mjs draws docs/brand/incantation-timeline.svg
+// command line. scripts/incantation-sheets.mts draws docs/brand/incantation-timeline.svg
 // from the skill's own timing constants in gate.mjs, turn.mjs and nudge.mjs.
 
 import { test, after } from 'node:test';
@@ -12,7 +12,7 @@ import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { EVERY_MS } from '../skills/incantation/scripts/nudge.mjs';
 import { TurnHold } from '../skills/incantation/scripts/turn.mjs';
 
-const sheetsScript = join(root, 'scripts', 'incantation-sheets.mjs');
+const sheetsScript = join(root, 'scripts', 'incantation-sheets.mts');
 const committed = join(root, 'docs', 'brand', 'incantation-timeline.svg');
 const work = mkdtempSync(join(tmpdir(), 'grimoire-incantation-sheets-'));
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -101,5 +101,5 @@ test('the committed incantation-timeline.svg matches the generator output', () =
 test('missing output directory exits 2 with usage', () => {
   const r = run(sheetsScript, []);
   assert.equal(r.code, 2);
-  assert.match(r.stderr, /usage: node scripts\/incantation-sheets\.mjs <dir>/);
+  assert.match(r.stderr, /usage: node scripts\/incantation-sheets\.mts <dir>/);
 });

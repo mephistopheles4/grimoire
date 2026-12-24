@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { practice, root, run } from './helpers.mts';
 
-const fake = join(root, 'tests', 'practice-fake.mjs');
+const fake = join(root, 'tests', 'practice-fake.mts');
 const work = mkdtempSync(join(tmpdir(), 'grimoire-practice-'));
 after(() => rmSync(work, { recursive: true, force: true }));
 
@@ -38,7 +38,7 @@ function sandbox(extraEnv = {}) {
   const repo = join(dir, 'repo');
   for (const d of [home, tmp, skill, join(repo, 'scripts'), join(repo, 'skills')]) mkdirSync(d, { recursive: true });
   writeFileSync(join(skill, 'SKILL.md'), '---\nname: probe-skill\ndescription: Use when the user says periwinkle.\n---\n\nReply PROBE.\n');
-  writeFileSync(join(repo, 'scripts', 'practice.mjs'), readFileSync(practice));
+  writeFileSync(join(repo, 'scripts', 'practice.mts'), readFileSync(practice));
   const env = {
     HOME: home, USERPROFILE: home, TEMP: tmp, TMP: tmp, TMPDIR: tmp,
     GRIMOIRE_PRACTICE_PROGRAM: fake, CLAUDE_CONFIG_DIR: null,
@@ -50,7 +50,7 @@ function sandbox(extraEnv = {}) {
 const plan = (sb, turns) => writeFileSync(join(sb.home, 'fake-plan.json'), JSON.stringify({ turns }));
 
 function cli(sb, args, input) {
-  return run(join(sb.repo, 'scripts', 'practice.mjs'), args, { env: sb.env, input, cwd: sb.dir });
+  return run(join(sb.repo, 'scripts', 'practice.mts'), args, { env: sb.env, input, cwd: sb.dir });
 }
 
 function start(sb, args = []) {
@@ -1159,7 +1159,7 @@ test('the report keeps every turn\'s start-up lists, flags a change from turn on
   assert.match(out, /^effort: low \(requested\)$/m);
   assert.match(out, /^permission mode: dontAsk$/m);
   assert.match(out, /^setting sources: project; MCP servers from no file: yes$/m);
-  assert.match(out, new RegExp(`^program: .*practice-fake\\.mjs \\(from GRIMOIRE_PRACTICE_PROGRAM\\), version 9\\.9\\.9 \\(Claude Code\\)$`, 'm'));
+  assert.match(out, new RegExp(`^program: .*practice-fake\\.mts \\(from GRIMOIRE_PRACTICE_PROGRAM\\), version 9\\.9\\.9 \\(Claude Code\\)$`, 'm'));
   assert.match(out, /^skill under test: probe-skill$/m);
   assert.match(out, /^environment names: .*\bTEMP\b.*$/m);
   assert.match(out, /^test values: EAGLE_EYE_LOG$/m);
@@ -1289,9 +1289,9 @@ const jsFile = join(work, 'fake.js');
 writeFileSync(jsFile, 'process.exit(0)');
 
 for (const [what, value] of [
-  ['a relative path', 'tests/practice-fake.mjs'],
+  ['a relative path', 'tests/practice-fake.mts'],
   ['a .js file', jsFile],
-  ['a file that does not exist', join(root, 'nowhere.mjs')],
+  ['a file that does not exist', join(root, 'nowhere.mts')],
   ['a file of another kind', join(root, 'README.md')],
 ]) {
   test(`start refuses a program variable naming ${what}`, () => {
@@ -1306,9 +1306,8 @@ for (const [what, value] of [
 function fakeClaude(sb, name) {
   const bin = join(sb.dir, name);
   mkdirSync(bin);
-  const body = readFileSync(fake, 'utf8');
   if (process.platform === 'win32') {
-    writeFileSync(join(bin, 'cli.mjs'), body);
+    writeFileSync(join(bin, 'cli.mjs'), `import ${JSON.stringify(pathToFileURL(fake).href)};\n`);
     writeFileSync(join(bin, 'claude.cmd'), '@IF EXIST "%~dp0\\node.exe" (\r\n  "%~dp0\\node.exe"  "%~dp0\\cli.mjs" %*\r\n) ELSE (\r\n  node  "%~dp0\\cli.mjs" %*\r\n)\r\n');
     return join(bin, 'cli.mjs');
   }

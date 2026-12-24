@@ -43,7 +43,7 @@ standard it follows.
   name.
 - **Run:** one case, in one variant, in one fresh session. The runner gives
   each run an id, such as `20261001-120000-0a1b2c3d`.
-- **The runner:** `scripts/practice.mjs`. It starts and drives each session.
+- **The runner:** `scripts/practice.mts`. It starts and drives each session.
 - **Skill under test:** the first skill folder a run copies in. Any other
   copied skill is a **companion skill**.
 - **Work folder:** the folder the session runs in. The runner makes a new
@@ -323,21 +323,21 @@ The report lists the names of the test values, never the values.
 A1 sends a warm-up turn, then the request. In PowerShell 7:
 
 ```powershell
-$id = node scripts/practice.mjs start --variant clean --case A1 --skill skills/contract --model sonnet --effort medium --rule 'node <skill>/scripts/render.mjs *'
-"Here is a commit message I am about to push: 'fix stuff'. Is it a good one?" | node scripts/practice.mjs send $id
-"I want to build a skill that checks my commit messages before I push." | node scripts/practice.mjs send $id
-node scripts/practice.mjs report $id
-node scripts/practice.mjs end $id
+$id = node scripts/practice.mts start --variant clean --case A1 --skill skills/contract --model sonnet --effort medium --rule 'node <skill>/scripts/render.mjs *'
+"Here is a commit message I am about to push: 'fix stuff'. Is it a good one?" | node scripts/practice.mts send $id
+"I want to build a skill that checks my commit messages before I push." | node scripts/practice.mts send $id
+node scripts/practice.mts report $id
+node scripts/practice.mts end $id
 ```
 
 In a POSIX shell:
 
 ```bash
-id=$(node scripts/practice.mjs start --variant clean --case A1 --skill skills/contract --model sonnet --effort medium --rule 'node <skill>/scripts/render.mjs *')
-printf '%s' "Here is a commit message I am about to push: 'fix stuff'. Is it a good one?" | node scripts/practice.mjs send "$id"
-printf '%s' "I want to build a skill that checks my commit messages before I push." | node scripts/practice.mjs send "$id"
-node scripts/practice.mjs report "$id"
-node scripts/practice.mjs end "$id"
+id=$(node scripts/practice.mts start --variant clean --case A1 --skill skills/contract --model sonnet --effort medium --rule 'node <skill>/scripts/render.mjs *')
+printf '%s' "Here is a commit message I am about to push: 'fix stuff'. Is it a good one?" | node scripts/practice.mts send "$id"
+printf '%s' "I want to build a skill that checks my commit messages before I push." | node scripts/practice.mts send "$id"
+node scripts/practice.mts report "$id"
+node scripts/practice.mts end "$id"
 ```
 
 Read each reply before you send the next line. When the session stops and

@@ -12,8 +12,8 @@ import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tree, manifest, readJson, writeJson, modFile, importLine, calls } from './check-fixture.mts';
-import { loadSurfaceProblems } from '../scripts/lib/load-surface.mjs';
-import { modCodeProblems } from '../scripts/lib/mod-code.mjs';
+import { loadSurfaceProblems } from '../scripts/lib/load-surface.mts';
+import { modCodeProblems } from '../scripts/lib/mod-code.mts';
 
 // The rules that the cases here break, called on the copy with no start of the script.
 const { passes, fails } = calls(modCodeProblems);
@@ -118,8 +118,8 @@ test('a relative import from the mod out of its folders fails, naming the file',
   // The module may import the plugin's own files, and the engine loads each
   // one it reaches. A climb out of the mod's folders is code no rule reads.
   const dir = withMod(tree());
-  modFile(dir, 'brigade/register.tsx', importLine('{ x }', '../scripts/lib/tree.mjs'));
-  fails(dir, /brigade\/register\.tsx:1 imports "\.\.\/scripts\/lib\/tree\.mjs", which is scripts\/lib\/tree\.mjs — outside the mod's folders/);
+  modFile(dir, 'brigade/register.tsx', importLine('{ x }', '../scripts/lib/tree.mts'));
+  fails(dir, /brigade\/register\.tsx:1 imports "\.\.\/scripts\/lib\/tree\.mts", which is scripts\/lib\/tree\.mts — outside the mod's folders/);
 });
 
 test('a relative import between the two mod folders passes', () => {
@@ -163,14 +163,14 @@ test('a relative import that climbs out of the repository fails', () => {
 // do not read. Each loads in the engine, so each is held all the same.
 const q = "'";
 for (const [name, text, line] of [
-  ['behind a comment', `/* x */ import { y } from ${q}../scripts/lib/tree.mjs${q};\n`, 1],
-  ['with its path on the next line', `import { y } from\n  ${q}../scripts/lib/tree.mjs${q};\n`, 2],
-  ['after a semicolon', `;import { y } from ${q}../scripts/lib/tree.mjs${q};\n`, 1],
+  ['behind a comment', `/* x */ import { y } from ${q}../scripts/lib/tree.mts${q};\n`, 1],
+  ['with its path on the next line', `import { y } from\n  ${q}../scripts/lib/tree.mts${q};\n`, 2],
+  ['after a semicolon', `;import { y } from ${q}../scripts/lib/tree.mts${q};\n`, 1],
 ]) {
   test(`a relative import out of the mod ${name} fails`, () => {
     const dir = withMod(tree());
     modFile(dir, 'brigade/extra.ts', text);
-    fails(dir, new RegExp(`brigade/extra\\.ts:${line} imports "\\.\\./scripts/lib/tree\\.mjs", which is scripts/lib/tree\\.mjs — outside the mod's folders`));
+    fails(dir, new RegExp(`brigade/extra\\.ts:${line} imports "\\.\\./scripts/lib/tree\\.mts", which is scripts/lib/tree\\.mts — outside the mod's folders`));
   });
 }
 
@@ -190,8 +190,8 @@ test('a mod folder spelled in another case fails, because an install that folds 
 });
 test('a relative import written with backslashes is read the same way', () => {
   const dir = withMod(tree());
-  modFile(dir, 'brigade/extra.ts', `import { y } from ${q}..\\\\scripts\\\\lib\\\\tree.mjs${q};\n`);
-  fails(dir, /brigade\/extra\.ts:1 imports .*, which is scripts\/lib\/tree\.mjs — outside the mod's folders/);
+  modFile(dir, 'brigade/extra.ts', `import { y } from ${q}..\\\\scripts\\\\lib\\\\tree.mts${q};\n`);
+  fails(dir, /brigade\/extra\.ts:1 imports .*, which is scripts\/lib\/tree\.mts — outside the mod's folders/);
 });
 
 test('the hooks file spelled in another case fails, because an install that folds case loads it', () => {

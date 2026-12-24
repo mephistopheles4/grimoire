@@ -1,4 +1,4 @@
-// scripts/skillspector-scan.mjs runs the pinned scanner the way CI does, inside
+// scripts/skillspector-scan.mts runs the pinned scanner the way CI does, inside
 // athanor's image. Its seam is main({ args, root, run, log }): a fake `run` with
 // spawnSync's shape stands in for the scanner, the gate and the probe, so nothing
 // here needs the scanner or the network. The pin's files are read as text.
@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { root } from './helpers.mts';
-import { main } from '../scripts/skillspector-scan.mjs';
+import { main } from '../scripts/skillspector-scan.mts';
 
 const work = mkdtempSync(join(tmpdir(), 'grimoire-scan-'));
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -42,7 +42,7 @@ function scan(args, answer = () => ({})) {
   const run = (program, argv, options = {}) => {
     const kind = program === 'skillspector'
       ? (argv.includes('--use-shipped-baseline') ? 'probe-scan' : 'scan')
-      : basename(argv[0]) === 'skillspector-gate.mjs' ? 'gate' : 'probe';
+      : basename(argv[0]) === 'skillspector-gate.mts' ? 'gate' : 'probe';
     const call = { kind, program, argv, options };
     calls.push(call);
     return { status: 0, signal: null, stdout: '', stderr: '', ...answer(call) };

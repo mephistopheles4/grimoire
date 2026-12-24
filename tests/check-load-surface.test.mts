@@ -14,10 +14,10 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tree, manifest, antigravityManifest, codexManifest, readJson, writeJson, modFile, fixturePlugin, calls } from './check-fixture.mts';
-import { loadSurfaceProblems } from '../scripts/lib/load-surface.mjs';
-import { manifestProblems } from '../scripts/lib/manifests.mjs';
-import { dependencyProblems } from '../scripts/lib/dependencies.mjs';
-import { modCodeProblems } from '../scripts/lib/mod-code.mjs';
+import { loadSurfaceProblems } from '../scripts/lib/load-surface.mts';
+import { manifestProblems } from '../scripts/lib/manifests.mts';
+import { dependencyProblems } from '../scripts/lib/dependencies.mts';
+import { modCodeProblems } from '../scripts/lib/mod-code.mts';
 
 // The rules that the cases here break, called on the copy with no start of the script.
 const { passes, fails } = calls(loadSurfaceProblems, manifestProblems, dependencyProblems, modCodeProblems);

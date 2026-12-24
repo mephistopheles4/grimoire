@@ -1,4 +1,4 @@
-// Written by scripts/record-brigade-stats.mjs: what Claude Code's own
+// Written by scripts/record-brigade-stats.mts: what Claude Code's own
 // `$.fs.stat(path, { resolve: true })` answered about each kind of real link,
 // built for real in a temporary folder. `realPath` says where the answer's
 // real path landed: the path itself, the link's target, or nowhere (absent).

@@ -1,5 +1,5 @@
 // The eagle-eye sheets, at the seam a maintainer uses: the script's command
-// line. scripts/eagle-eye-sheets.mjs draws the two SVGs eagle-eye's README
+// line. scripts/eagle-eye-sheets.mts draws the two SVGs eagle-eye's README
 // shows — the page with every pane it hides, and the tour's walk — from a box
 // file and its tour. A README shows an image with no script and no request, so
 // everything a sheet needs is inside it.
@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { root, exampleBox, run } from './helpers.mts';
 
-const sheetsScript = join(root, 'scripts', 'eagle-eye-sheets.mjs');
+const sheetsScript = join(root, 'scripts', 'eagle-eye-sheets.mts');
 const work = mkdtempSync(join(tmpdir(), 'grimoire-eagle-sheets-'));
 after(() => rmSync(work, { recursive: true, force: true }));
 

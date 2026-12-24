@@ -116,7 +116,7 @@ athanor run scan -- skills/<name>
 ```
 
 The first scans every skill; the second scans only the one you name. Both run
-[`scripts/skillspector-scan.mjs`](../../scripts/skillspector-scan.mjs) in athanor's
+[`scripts/skillspector-scan.mts`](../../scripts/skillspector-scan.mts) in athanor's
 container, with no network. Each skill gets the arguments, baseline, gate and
 allowances the workflow gives it, and `eagle-eye` gets the workflow's probe of
 the baseline's `file`. It writes no SARIF. The arguments are written in both
@@ -169,7 +169,7 @@ scanner's exit code or its risk score. Both answer "should I install this whole
 skill", against a fifty-point threshold. In triage, a planted instruction
 override plus a credential read were both found and rated high, and the scanner
 still exited `0`. So
-[`scripts/skillspector-gate.mjs`](../../scripts/skillspector-gate.mjs) reads the
+[`scripts/skillspector-gate.mts`](../../scripts/skillspector-gate.mts) reads the
 report's `issues` array instead.
 [`tests/skillspector-gate.test.mts`](../../tests/skillspector-gate.test.mts)
 drives it with hand-written reports, one per rule.
@@ -327,7 +327,7 @@ that file. `eagle-eye`'s `AR2` and `PE3` also carry an exact `message`, the
 words the scanner matched, so a finding of either rule that matches other words
 in those files is reported too. A new line that uses the same words passes the
 scan, and review holds it. The rule for what a skill
-entry may add is in `scripts/lib/baselines.mjs`, rule 7 of the check: where the root names no `file`
+entry may add is in `scripts/lib/baselines.mts`, rule 7 of the check: where the root names no `file`
 or `message`, the skill may name an exact one; where the root names one, the
 skill names the same.
 
@@ -359,7 +359,7 @@ baseline header.
 `file` would apply every entry to the whole folder again while the gate stayed
 green. On every run the `scan` job copies `eagle-eye` with its edge audit
 copied to `lib/audit.mjs`, scans the copy with `--use-shipped-baseline`, and
-`scripts/skillspector-probe.mjs` requires the copy's `E1` to be reported and
+`scripts/skillspector-probe.mts` requires the copy's `E1` to be reported and
 the original's to stay suppressed. A scanner pin bump that stops honouring
 `file` goes red there. It proves the installer's route, `--use-shipped-baseline`;
 the gate loads the same file with `--baseline`.
@@ -420,7 +420,7 @@ full report would open every baselined finding as an alert, while every
 workflow run is green. A tab full of findings already
 reasoned about is a tab nobody reads.
 
-So [`scripts/skillspector-strip-suppressed.mjs`](../../scripts/skillspector-strip-suppressed.mjs)
+So [`scripts/skillspector-strip-suppressed.mts`](../../scripts/skillspector-strip-suppressed.mts)
 drops suppressed results before upload, tested by
 [`tests/skillspector-strip-suppressed.test.mts`](../../tests/skillspector-strip-suppressed.test.mts).
 
@@ -645,7 +645,7 @@ version can disagree with CI.
 
 ## npm audit: the pinned runtime packages
 
-The `npm-audit` job in `check.yml` runs `node scripts/npm-audit.mjs`, which runs
+The `npm-audit` job in `check.yml` runs `node scripts/npm-audit.mts`, which runs
 `npm audit` over each pinned lockfile: `brigade/deps`, the Claude Code adapter,
 `tests/container` (GRIM-522), the test-hygiene lint's `tests/container/lint` (GRIM-554)
 and `pact/deps`, which `scripts/toc.mjs` loads. A high or critical advisory fails the job,
@@ -659,11 +659,11 @@ advisory to `scripts/npm-audit-ignore.json` with a reason and an `until` date.
 Past that date the entry fails the gate again, so someone looks at it again.
 `pact/deps` is an unchanged copy of the pact's: fix it there and copy it again.
 The script asks the npm registry, so the check script does not run it; run
-`node scripts/npm-audit.mjs` yourself to see what CI will say.
+`node scripts/npm-audit.mts` yourself to see what CI will say.
 
 ## OSV-Scanner: the voice runtime's Python packages
 
-The same job then runs `node scripts/python-audit.mjs`, which runs
+The same job then runs `node scripts/python-audit.mts`, which runs
 [OSV-Scanner](https://github.com/google/osv-scanner) over the five
 `skills/incantation/scripts/runtime/lock-*.txt` files (GRIM-571). It only reads
 the pins, so Linux covers all five systems. The bar is the npm audit's: GitHub's own

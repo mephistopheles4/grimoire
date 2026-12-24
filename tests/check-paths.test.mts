@@ -7,10 +7,10 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync, appendFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tree, skillMd, fixtureMd, assertPasses, assertFails, modFile, importLine, calls } from './check-fixture.mts';
-import { fixedPathProblems } from '../scripts/lib/fixed-paths.mjs';
-import { skillFileProblems } from '../scripts/lib/skill-files.mjs';
-import { dependencyProblems } from '../scripts/lib/dependencies.mjs';
-import { manifestProblems } from '../scripts/lib/manifests.mjs';
+import { fixedPathProblems } from '../scripts/lib/fixed-paths.mts';
+import { skillFileProblems } from '../scripts/lib/skill-files.mts';
+import { dependencyProblems } from '../scripts/lib/dependencies.mts';
+import { manifestProblems } from '../scripts/lib/manifests.mts';
 
 // The rules that the cases here break, called on the copy with no start of the script.
 const { passes, fails } = calls(fixedPathProblems, skillFileProblems, dependencyProblems, manifestProblems);
