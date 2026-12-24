@@ -52,7 +52,7 @@ export type Control = {
   name?: string
   host?: Host
   page?: boolean
-  /** Of a `welcome`. Only shims before 0.309.0 read it, and one takes a service without it for an older one. */
+  /** In a `welcome`. Only shims before 0.309.0 read it. Keep it: without it, such a shim takes this service for an older one. */
   hosts?: Host[]
   build?: string
   start?: boolean

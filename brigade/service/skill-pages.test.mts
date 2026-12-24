@@ -609,6 +609,8 @@ test('service.ts wires skill-page extension end-to-end: resource read, held app 
   const client = await connect({ folder: dir, address: pipe }, { folder: dir });
   await client.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
 
+  const opens = (await client.ask('tools/list')).tools.find(({ name }) => name === 'skill_page_open');
+  assert.deepEqual(opens._meta, { ui: { resourceUri: SKILL_PAGE_URI }, 'com.google.antigravity/ui': { entrypoints: [{ type: 'aux_pane', title: 'Skill Page' }] } });
   const resources = (await client.ask('resources/list')).resources;
   const spResource = resources.find(r => r.uri === SKILL_PAGE_URI);
   assert.ok(spResource);
@@ -622,6 +624,7 @@ test('service.ts wires skill-page extension end-to-end: resource read, held app 
   });
   const pageId = openedRes.structuredContent.pageId;
   assert.ok(pageId);
+  assert.equal(openedRes.structuredContent.vouchSentence, undefined, 'Antigravity needs no code');
   const own = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'page', path: writePage(dir) } });
   assert.notEqual(Number(new URL(own.structuredContent.url).port), port);
 

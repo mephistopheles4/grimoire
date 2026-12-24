@@ -231,6 +231,7 @@ test("claims 2 and 12: the app gets the panel, with the thread entry, the docked
   assert.deepEqual(tools.map(({ name }) => name), [...TODAY, ...OF_LEAD, ...OF_PANEL, ...OF_SKILL_PAGE, 'skill_page_sync']);
   const { title, inputSchema, _meta } = tools.find(({ name }) => name === 'open_brigade');
   assert.deepEqual([title, inputSchema.properties, _meta], ['Brigade', {}, { ui: { resourceUri: PAGE }, 'openai/ui': { entrypoints: [{ type: 'thread' }] } }]);
+  assert.deepEqual(tools.find(({ name }) => name === 'skill_page_open')._meta, { ui: { resourceUri: 'ui://brigade/pages/skill-page.html' }, 'openai/ui': { entrypoints: [{ type: 'thread' }] } });
   for (const name of [...OF_PANEL, 'skill_page_sync']) assert.deepEqual(tools.find(tool => tool.name === name)._meta, { ui: { visibility: ['app'] } });
 
   const reads = { readOnlyHint: true };
@@ -376,6 +377,10 @@ test("a Codex chat is in no other app's list of leads to pick from, and can't be
   await lead.call('log_decision', PICK, ofChat(B));
   // What the first service knew of its connections is gone.
   await service.close();
+  // A file as an older service wrote it.
+  const older = B.replace(/b$/, 'f');
+  mkdirSync(join(at.folder, 'leads', older), { recursive: true });
+  writeFileSync(join(at.folder, 'leads', older, 'meta.json'), JSON.stringify({ id: older, host: 'codex', createdAt: 1, updatedAt: 1 }));
   await serve();
   const other = await connect(at, { folder });
   await other.ask('initialize', { capabilities: ANTIGRAVITY });

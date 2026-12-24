@@ -58,7 +58,7 @@ export type Listed = { lead: string; label: string; updatedAt: number }
 export type Leads = {
   /** The leads there are files of, the last changed first. Codex chats are left out: the panel that picks from these is another app's. */
   all(): Listed[]
-  /** Notes that a lead is a Codex chat, when its caller is one. */
+  /** Notes a lead as a Codex chat when its caller is in Codex. It notes no other app. */
   noteHost(who: Caller, lead: string): void
   /** The live leads: those that an open connection with a panel has called for. In the same order. */
   live(): Listed[]

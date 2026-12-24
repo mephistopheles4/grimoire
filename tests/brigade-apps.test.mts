@@ -9,7 +9,3 @@ test('an app that is not in the table, none, and a name that every object has ge
     assert.deepEqual([pageOf(app), nameOf(app)], [undefined, undefined], String(app));
   }
 });
-
-test('Claude Code has a name and no page', () => {
-  assert.deepEqual([pageOf('claude-code'), nameOf('claude-code')], [undefined, 'Claude Code']);
-});

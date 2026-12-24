@@ -116,13 +116,13 @@ export function drawsPage(host: Host | undefined, saysItDraws: boolean | undefin
   return page !== undefined && (!page.mustSayItDraws || saysItDraws === true)
 }
 
-/** How a page wants to be shown. An app that can dock it draws it in the chat unless it asks to stand beside it. */
+/** How a page wants to be shown. An app that can dock a page draws the page in the chat, unless the page asks to stand beside the chat. */
 export const lookOf = (host: Host | undefined) => ({
   ui: { prefersBorder: false },
   ...(pageOf(host)?.docks ? { 'openai/ui': { availableDisplayModes: ['inline', 'fullscreen'], preferredDisplayMode: 'fullscreen' } } : {}),
 })
 
-/** The `_meta` of the tool that opens a page: its address, and how the owner opens it by hand from the app's own list. */
+/** The `_meta` of the tool that opens a page: its address, and how the owner opens it by hand from the app's own list. Codex shows no title of ours, so `title` is Antigravity's alone. */
 export const entryOf = (host: Host, resourceUri: string, title: string) => ({
   ui: { resourceUri },
   ...(host === 'codex' ? { 'openai/ui': { entrypoints: [{ type: 'thread' }] } } : { 'com.google.antigravity/ui': { entrypoints: [{ type: 'aux_pane', title }] } }),

@@ -653,12 +653,14 @@ properties. The code the mod and the Brigade service load stays `.ts`. A Node te
 
 `tests/old-scripts.txt` lists every tracked `.mjs`, `.cjs` and `.js`, and
 `tests/old-scripts.test.mts` fails on a script that is not on it and on a line whose script is
-gone. So the list only shrinks, but for two kinds of new file, whose pull request gives the
+gone. So the list only shrinks, but for three kinds of new file, whose pull request gives the
 reason for each line it adds:
 
 - a script under `skills/` stays `.mjs`, so that a skill keeps one ending and ships nothing
   untested;
-- a page's script stays `.js`, since a browser runs it as it is.
+- a page's script stays `.js`, since a browser runs it as it is;
+- a module that a page shares with the mod and the service, as `brigade/apps.mjs`, stays `.mjs`,
+  since the page gets its text as it is.
 
 The same test fails on a relative import that leads to no file, which a rename can leave
 behind. It reads each import on one line that names a script's ending, and each

@@ -1082,6 +1082,20 @@ test('GRIM-655 C2: a Codex connection that shows no page has its wakes tracked a
   const press = (name, args = {}) => shown.ask('tools/call', { name, arguments: args, _meta: { thread_id: C, threadId: C } });
   const { wake } = (await answered(press('panel_next_wake'), shown)).structuredContent;
   await press('panel_wake_sent', { id: wake.id, how: 'taken' });
+
+  // Its open call holds the notes back, so none comes in the middle of its turn.
+  await run(bare, 'waited-for', ofChat(C));
+  const wait = bare.call('wait', { member: 'waited-for' }, ofChat(C));
+  await pass(20, bare);
+  await run(bare, 'ender', ofChat(C));
+  harness.members.get('ender').events.state('done');
+  assert.deepEqual((await answered(press('panel_next_wake'), shown)).structuredContent, {});
+  harness.members.get('waited-for').events.state('idle');
+  await wait;
+  const next = (await answered(press('panel_next_wake'), shown)).structuredContent.wake;
+  assert.match(next?.text ?? '', /ender .*finished/);
+  await press('panel_wake_sent', { id: next.id, how: 'taken' });
+
   await shown.close();
   await pass(WAKE_DEFAULTS.pageGoneMs + 10, bare);
 
@@ -1098,7 +1112,7 @@ test("GRIM-655 C8: lowering the level in Codex leaves the idle timer as it runs,
     await run(lead, 'worker', model);
     harness.members.get('worker').events.state('done');
     await pass(100, lead);
-    await press('panel_set_autonomy', { level: 1 });
+    assert.equal((await press('panel_set_autonomy', { level: 1 })).structuredContent.previousLevel, 2);
     return (await answered(press('panel_next_wake'), lead)).structuredContent.wake?.text;
   };
   const codex = await connect(at, { folder });
