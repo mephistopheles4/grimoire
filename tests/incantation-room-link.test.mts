@@ -687,7 +687,7 @@ test('S6: a bare yes in a group is for Wisp, whoever asked', async t => {
 
 test('GRIM-668: a yes at the PC needs the name when a guest spoke first, though the guest\'s turn is still held', async t => {
   const chances = [];
-  const r = await roomRig(t, { source: openPhonePipe, turnJudge: { active: true, close() {}, done: async () => chances.shift() ?? 0.92 } });
+  const r = await roomRig(t, { source: openPhonePipe, knobs: { twiceMs: HANG_MS }, turnJudge: { active: true, close() {}, done: async () => chances.shift() ?? 0.92 } });
   await r.join();
   const frames = await anaJoins(t, r);
   await frames(1000, 1000, 34);
@@ -711,7 +711,7 @@ test('GRIM-668: a yes at the PC needs the name when a guest spoke first, though 
   await frames(1000, 1000, 15);
   await yesAtPc();
   const out = [await wait(r.home), await wait(r.home)];
-  assert.deepEqual(out.map(one => one.startsWith('from ')).sort(), [false, true], 'one from each');
+  assert.deepEqual(out.map(one => one.startsWith('from ')), [false, true], 'the PC\'s comes while the guest\'s is held');
   for (const one of out) assert.doesNotMatch(one, /^(?:no name needed|answers your question)$/m);
 });
 

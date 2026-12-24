@@ -94,7 +94,7 @@ const plainPart = ({ speaker, to, text }) => ({ speaker, to, text });
 /**
  * `name()` is the room chat's own name. A turn comes in as { text, guest: a guest's name or null for the owner, from: when
  * it began, isClosing, isWait, isUnsure: a guest's phone may have heard these words too, isFirst: said at the PC's own mic,
- * as the first turn since the room chat's last line, backchannel, continued, chain,
+ * with no phone hearing speech, as the first turn right after the room chat's last line played to its end, backchannel, continued, chain,
  * more, interrupted, language }.
  */
 export class Room {
@@ -212,7 +212,7 @@ export class Room {
     if (this.chat && !isOwner && isAddressed(turn.text, this.chat.name)) marks.push(`asked for ${this.chat.name}`);
     const gone = isOwner && this.#goneName(turn);
     if (gone) marks.push(`not here: ${gone}`);
-    // The one place that says when a yes in a group needs no name. Words that may be a guest's are not under this rule.
+    // Only here, and at `isAnswer` below, is a yes in a group let off the name. Words that may be a guest's have the rule `unsure`.
     const isNameless = rule === 'group' && turn.isFirst === true && !turn.backchannel;
     if (!this.chat && isNameless) marks.push(NO_NAME_NEEDED);
     if (!this.chat || to === 'none') {

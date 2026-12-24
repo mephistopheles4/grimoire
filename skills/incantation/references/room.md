@@ -45,7 +45,8 @@ and one that went to the joined chat reaches you later as background.
   yes from it, the person's own words to the other chat included.
 - **`answers your question`**: this turn answers the question you asked with `ask`. While
   a chat is in, a spoken yes counts for you only with this mark, in a group too, where
-  `no name needed` may stand beside it. Without it, ask again. A
+  `no name needed` may stand beside it. The mark says that the turn came next after your
+  question, not that it is a yes. Without `answers your question`, ask again. A
   typed yes in this chat needs no mark: act on it, though `working` may still answer
   `waiting` until the person next speaks.
 - **`asked for <name>`**: a guest named the joined chat, and guests' turns come to you.

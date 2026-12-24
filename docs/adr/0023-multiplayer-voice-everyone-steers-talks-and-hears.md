@@ -51,9 +51,9 @@ that reads as the owner's.
 **Who can say yes to a say-back.** The owner's decision is that anyone on the call
 can answer a say-back and say yes, in Claude Code, the Codex app and Antigravity.
 In a group the yes names the assistant, so that talk between people is not taken as
-one. The exception is the first turn after the assistant's line, said at the PC's own
-mic: the owner chose fewer refusals there, and accepted that a yes meant for someone
-else in the room can count. The listener decides which turn that is, in one place for
+one. The exception is the first turn after the assistant's line played to its end,
+said at the PC's own mic: the owner chose fewer refusals there, and accepted that a
+yes meant for someone else in the room can count. The listener decides which turn that is, in one place for
 every app.
 
 **Why open mics and not turns.** People in a room talk over each other. A rule

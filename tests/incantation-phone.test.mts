@@ -859,3 +859,51 @@ test('GRIM-668: in a group, only the first turn after the session\'s line, at th
   await s.heard();
   assert.doesNotMatch(await atPc(), /^no name needed$/m, 'words that may be the guest\'s own');
 });
+
+test('GRIM-668: in a group, a yes needs the name when the line was not heard whole, was long ago, or someone spoke unheard', async t => {
+  const said = [];
+  const { r, s } = await phoneRig(t, { knobs: { perMinute: 1000 }, engineOptions: { text: () => (said.length ? said.shift() : 'Yes.') } });
+  await r.opens(2, TAG);
+  let turns = 0;
+  const speaks = async turn => {
+    turn();
+    await s.heard();
+    await written(r, ++turns);
+  };
+  const line = async () => {
+    r.t += 5000;
+    assert.equal(await say(readChannel(r.home), 'I delete the build folder. Go ahead?', HANG_MS), 'speaking\n');
+    return r.player.plays.at(-1);
+  };
+  const ends = async how => {
+    (await line()).end(how);
+    await quiet(r);
+  };
+  const isMarked = async () => {
+    await speaks(() => r.turn());
+    return /^no name needed$/m.test(await wait(r.home));
+  };
+  await ends();
+  assert.equal(await isMarked(), true, 'a line heard whole');
+  await line();
+  assert.equal(await isMarked(), false, 'over the line');
+  const late = await line();
+  r.push(3163, 3); // a yes begins before the question is out
+  late.end();
+  await quiet(r);
+  assert.equal(late.stopped, false, 'the line played to its end');
+  assert.equal(await isMarked(), false, 'begun over the line');
+  await ends('failed');
+  assert.equal(await isMarked(), false, 'a line that failed');
+  await ends();
+  r.t += KNOBS.roomQuestionMs;
+  assert.equal(await isMarked(), false, 'five minutes later');
+  await ends();
+  said.push(null);
+  await speaks(() => r.phoneTurn(2));
+  assert.equal(await isMarked(), false, 'after a guest whose words were not understood');
+  assert.equal(await cli(r.home, 'mute-voice'), 'voice-muted\n');
+  r.t += 5000;
+  assert.equal(await say(readChannel(r.home), 'I delete the build folder. Go ahead?', HANG_MS), 'speaking\n');
+  assert.equal(await isMarked(), false, 'on a muted voice');
+});

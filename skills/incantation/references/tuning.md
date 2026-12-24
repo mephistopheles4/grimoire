@@ -92,9 +92,10 @@ hold unaddressed. Anyone on the call can answer a say-back and say yes, with you
 first ("Wisp, yes"). Trust is set by who can join: the join link is short-lived and works
 only on the owner's network.
 
-A delivery that says `no name needed` is the first turn since your line, said at the PC's own
-mic: a clear yes in it counts without your name. The notice is no yes by itself. When the
-turn is not a clear yes and does not name you, treat it as any other talk in the room.
+`no name needed` stands under the turn it is about, and covers no other: the first one after
+your line played to its end, said at the PC's own mic. A clear yes there counts without your
+name. The notice is no yes by itself. A turn that plainly answers your say-back but is no clear
+yes goes as `SKILL.md` says; any other turn that does not name you is talk in the room.
 
 ## The listener's notices
 
@@ -109,7 +110,7 @@ Each comes with a delivery. `interrupted` is in `SKILL.md`.
 - `dropped <n>`: turns were lost; note it in chat.
 - `spoken <codes> answer <code>`: the turns were spoken in a language the voice does not speak (for example `spoken fr answer en`). Write your spoken reply in the answer language, since the voice reads it as written.
 - `room: group` or `room: group proactive`: 2+ people are in the room (non-host phone joined); see "Group rooms" above.
-- `no name needed`: in a group room, a clear yes in this turn counts without your name; see "Group rooms" above.
+- `no name needed`: in a group room, a clear yes in the turn it stands under counts without your name; see "Group rooms" above.
 - `timing:` is for the practice record, not for speech. `plays <n>` counts the lines the listener said (played, or silent while your voice is muted) since the last delivery.
 
 ## Renaming you
