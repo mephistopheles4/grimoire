@@ -1070,6 +1070,43 @@ test('brigade-panel C43: the Codex page delivers with the code its sentence name
   await codex.close();
 });
 
+test('GRIM-655 C2: a Codex connection that shows no page has its wakes tracked and gets the lines of status, and no panel', async () => {
+  await serve();
+  const [shown, bare] = [await connect(at, { folder }), await connect(at, { folder })];
+  await shown.ask('initialize', CODEX);
+  await bare.ask('initialize', { ...CODEX, capabilities: {} });
+  assert.equal((await bare.tools()).some(name => name.startsWith('panel_')), false);
+
+  await run(bare, 'worker', ofChat(C));
+  harness.members.get('worker').events.state('done');
+  const press = (name, args = {}) => shown.ask('tools/call', { name, arguments: args, _meta: { thread_id: C, threadId: C } });
+  const { wake } = (await answered(press('panel_next_wake'), shown)).structuredContent;
+  await press('panel_wake_sent', { id: wake.id, how: 'taken' });
+  await shown.close();
+  await pass(WAKE_DEFAULTS.pageGoneMs + 10, bare);
+
+  const [line] = (await bare.call('status', { note: noteMarkOf(wake.text) }, ofChat(C))).split('\n');
+  assert.match(line, /^Wake note \S+: verified \(.*Automatic wake notes are paused while the Brigade panel is closed\.$/);
+});
+
+test("GRIM-655 C8: lowering the level in Codex leaves the idle timer as it runs, where Antigravity's starts again", async () => {
+  await serve({ wake: { idleDebounceMs: 160, memberSettleMs: 20, nextMs: 70, pageGoneMs: 500, prPollMs: 5000 } });
+  const waking = async (lead, model, page) => {
+    const press = (name, args = {}) => lead.ask('tools/call', { name, arguments: args, ...page });
+    await lead.call('read_autonomy', {}, model);
+    await press('panel_set_autonomy', { level: 2 });
+    await run(lead, 'worker', model);
+    harness.members.get('worker').events.state('done');
+    await pass(100, lead);
+    await press('panel_set_autonomy', { level: 1 });
+    return (await answered(press('panel_next_wake'), lead)).structuredContent.wake?.text;
+  };
+  const codex = await connect(at, { folder });
+  await codex.ask('initialize', CODEX);
+  assert.match((await waking(codex, ofChat(C), { _meta: { thread_id: C, threadId: C } })) ?? '', /worker/);
+  assert.equal(await waking(await app(), ofModel(A), ofPanel(A)), undefined);
+});
+
 test("GRIM-425: an app lead's routine pull request note waits for a member's note or a waking inbox line, or its time", async t => {
   withGhPath(t);
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_800_000_000_000 });

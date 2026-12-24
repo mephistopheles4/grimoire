@@ -581,3 +581,17 @@ test('a turn of the voice room reaches a Codex chat whole, behind the tag with t
   listener.tell(turn);
   assert.equal((await comes(next, 'the page has it')).structuredContent.wake.text, `${tag} ${deliveryText(turn, 'Chef', true)}`);
 });
+
+test("GRIM-655 C4: the code of a skill page is not the panel's, so vouching for one vouches for no other", async () => {
+  // Its opener starts no browser here.
+  await serve({ skillPages: { opener: () => true } });
+  const lead = await app();
+  const page = join(work, 'page.html');
+  writeFileSync(page, '<!doctype html><title>Page</title>');
+  const opened = await lead.tool('skill_page_open', { skill: 'page', path: page }, ofChat(A));
+  const { sentence } = (await lead.press('panel_snapshot')).structuredContent;
+  const codeIn = text => /\[brigade ([a-z0-9]{6})\]/.exec(text)?.[1];
+  const [ofSkillPage, ofPanel] = [codeIn(opened.structuredContent.vouchSentence), codeIn(sentence)];
+  assert.ok(ofSkillPage && ofPanel);
+  assert.notEqual(ofSkillPage, ofPanel);
+});
