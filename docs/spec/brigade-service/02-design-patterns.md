@@ -11,6 +11,7 @@
 - [A session asks to come back](#a-session-asks-to-come-back)
 - [The owner takes a member into a terminal](#the-owner-takes-a-member-into-a-terminal)
 - [A lead's inbox is a queue into its chat](#a-leads-inbox-is-a-queue-into-its-chat)
+- [A voice room's turn takes the routes a message takes, and none of its rules](#a-voice-rooms-turn-takes-the-routes-a-message-takes-and-none-of-its-rules)
 - [One oracle is woken with facts](#one-oracle-is-woken-with-facts)
 - [A lead's view is gathered once](#a-leads-view-is-gathered-once)
 - [A change is told by a held call](#a-change-is-told-by-a-held-call)
@@ -311,6 +312,41 @@ to a lead from a session the service runs no member for carries the folder
 that session's connection gave, beside its text and never in it, so the
 Brigade mod can match it to a session it tracks by file.
 [Delivery decision](../../adr/0052-brigade-lines-reach-the-leads-chat-by-incantations-path.md)
+
+## A voice room's turn takes the routes a message takes, and none of its rules
+
+A second chat can be in the voice room with the chat that runs voice
+(GRIM-623). Incantation's listener decides who answers. The service only
+carries: turns to the joined chat, and its lines back. Until the version that
+opens joining, the listener answers each invite with `closed`, and nothing here
+runs.
+
+- **One link, from the service's side.** On `voice_room` with `do: invite` the
+  service connects to the listener's loopback channel, with the token from
+  `run/listen.json`. The listener never connects to the service. The link holds
+  one chat, and any message that is not exactly one of the shared ones ends it.
+  A dropped link takes the chat out, and nothing reconnects.
+- **Lists of its own.** A turn goes by a lead's queue or a member's prompt or
+  steer, but waits in a list beside the inbox. So it counts for no cap, no
+  hourly limit and no cold-wake rule, and is in no messages file, no copy to a
+  lead, no answer beside a tool call and no hand-over file. It goes ahead of
+  the messages that wait. When the chat is out, the list is emptied, and a
+  lead's deliverer is told which numbers to drop.
+- **Taken, waiting or lost.** The service tells the listener what became of each
+  turn. One that a lead's chat refuses is offered three times. One for a member
+  that is paused, ending or in a terminal is lost at once.
+- **The delivery speaks for the owner in one place.** Its heading stands for the
+  `Heard` part alone. Each background part names its speaker, and quoted words
+  can't end their quotes, start a line or hide a character.
+- **The newest number is the key.** `say` and `working` need the number of the
+  newest turn the chat took. An older one, or one it never got, is refused here
+  and reaches no listener.
+- **A member speaks with no permission request.** The service allows that call
+  once, only when it knows the call by the marks that C31 trusts and only while
+  that member is in the room. It denies any other request that names the tool,
+  and holds none, since a held request keeps the line's words. Codex sends no
+  request for the tool, because the tool's marks say that it destroys nothing
+  and stays on this computer.
 
 ## One oracle is woken with facts
 

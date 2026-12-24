@@ -19,6 +19,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [Runtime packages and skill pages](#runtime-packages-and-skill-pages)
 - [The stop of an Antigravity member](#the-stop-of-an-antigravity-member)
 - [A member in the owner's terminal](#a-member-in-the-owners-terminal)
+- [The voice room](#the-voice-room)
 
 <!-- /toc -->
 
@@ -367,3 +368,21 @@ Each test link points to its case. Titles leave out older reference labels and u
 **C161.** The opener starts each system's terminal by full path, with its fixed environment, apart from the service and with no time limit. On Windows, macOS and Linux a real window opens, and closing it in the middle of a turn ends all in it and brings the member back. CI's `terminal-window` job opens the real ones. Test: [`brigade/service/terminal.test.mjs`](../../../brigade/service/terminal.test.mjs), "claims 4 and 15: each system opens its terminal by full path…" and "claim 16: a real terminal window opens on this system…".
 
 **C162.** A member's card offers the terminal only while the service would open one: on a system whose terminals it knows, for a harness with a terminal command, and while no window is opening and nobody asks to rejoin as it. While the owner has it there, the snapshot says `in terminal` in place of `stopped`, and offers Take back alone. Test: [`brigade/service/terminal.test.mjs`](../../../brigade/service/terminal.test.mjs), "claims 5 and 16: a card offers the terminal only while…", "a system with no known terminal offers none" and "claims 1, 7, 8, 9 and 14…".
+
+## The voice room
+
+Joining is closed in this version: Incantation's listener answers each invite with `closed`. The tests open it with a stand-in listener.
+
+**C163.** A turn goes to an idle member at once and by no timer, and past the hourly cap on wakes. A working chat gets it at its next tool call, or when it is idle where its harness takes nothing mid-work. A lead gets it from its queue, or from its page in the Antigravity and Codex apps, ahead of the messages that wait. Test: [`brigade/service/voice-room.test.mjs`](../../../brigade/service/voice-room.test.mjs), "claims 5 and 20: a turn goes to an idle member at once…", "a working member takes a turn at its next tool call…", "a Claude Code lead gets a turn from its queue…" and "an Antigravity lead gets a turn from its page…".
+
+**C164.** A delivery has one shape, is at most 40,000 characters, and never cuts the turn itself: the oldest background goes first and is counted. Heard words that hold the heading, a new part or a notice stay inside their quotes. Test: [`brigade/service/room.test.mjs`](../../../brigade/service/room.test.mjs), "claim 6: a turn of 8,000 quotes and backslashes…" and "claim 7: words that hold the heading…". A line of another sender that starts like the heading is marked. Test: [`brigade/service/voice-room.test.mjs`](../../../brigade/service/voice-room.test.mjs), "a message of another sender cannot pass for a turn…".
+
+**C165.** `say` and `working` with an old number, or one the chat was not given, allow nothing and reach no listener. Test: [`brigade/service/room.test.mjs`](../../../brigade/service/room.test.mjs), "claim 8: an old number…".
+
+**C166.** An invite is refused, with its next step, from a member, for the caller itself, for a chat that is not there or can't be reached, for a harness that can't join, while a chat is in, and with each word the listener refuses with. Test: [`brigade/service/voice-room.test.mjs`](../../../brigade/service/voice-room.test.mjs), the two that begin "claim 12", and [`brigade/service/room.test.mjs`](../../../brigade/service/room.test.mjs), "claim 12: an invite that the listener refuses…".
+
+**C167.** A turn that is not taken is told to the listener as lost, once: at once for a paused member, and after three tries for a lead. Once the chat is out, nothing that waited reaches it, and its next message or `voice_room` call says that it is out. Test: [`brigade/service/voice-room.test.mjs`](../../../brigade/service/voice-room.test.mjs), the three that begin "claim 15", "claims 15 and 16" and "claim 16".
+
+**C168.** Heard words are in no file of the service, no held request, no inbox answer and no hand-over file. Test: [`brigade/service/voice-room.test.mjs`](../../../brigade/service/voice-room.test.mjs), "claims 13 and 16: turns taken, waiting and lost…", and [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs), the three that begin "GRIM-623 claim 17".
+
+**C169.** A member in the room speaks with no permission request, on Antigravity and on Claude Code under the plugin's own adapter. One outside it, and a look-alike call, are denied at once and never held. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs), the three that begin "GRIM-623 claim 17".

@@ -208,12 +208,12 @@ async function drain($: EngineInterface): Promise<void> {
   try {
     if (!(await mayWake($))) return
     for (let tries = 0; pending.length && !busy && tries < MAX_TRIES; ) {
-      // A turn of the voice room is the owner's own message: a prompt of its own, with no Brigade line above it.
+      // A turn of the voice room is the owner's own message: a prompt of its own in that role, with no Brigade line above it.
       const voice = pending.findIndex(item => item.isVoice)
       const batch = voice < 0 ? pending.splice(0) : pending.splice(voice, 1)
       let isRefused = false
       try {
-        const r = (await serial(() => $.prompt.submit({ text: voice < 0 ? `${WAKE_HEAD}\n\n${joined(batch)}` : joined(batch) }))) as { drop?: unknown } | undefined
+        const r = (await serial(() => $.prompt.submit(voice < 0 ? { text: `${WAKE_HEAD}\n\n${joined(batch)}` } : { text: joined(batch), asUser: true }))) as { drop?: unknown } | undefined
         isRefused = r?.drop !== undefined
       } catch {
         isRefused = true

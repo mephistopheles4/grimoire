@@ -2219,7 +2219,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (member) member.voice = []
     const inbox = inboxes.get(chat)
     if (!inbox) return
-    for (const voice of [...inbox.voice]) dropVoice(inbox, voice)
+    for (const voice of [...inbox.voice]) withdrawVoice(inbox, voice)
     for (const wake of [...inbox.waits]) wake()
   }
 
@@ -2251,6 +2251,12 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     inbox.voice = inbox.voice.filter(one => one !== voice)
   }
 
+  /** The same, and a deliverer that holds it out is told to drop it. */
+  function withdrawVoice(inbox: LeadInbox, voice: LeadVoice): void {
+    if (voice.out !== undefined) inbox.dropped.push(voice.n)
+    dropVoice(inbox, voice)
+  }
+
   /** Gives a lead's turn `OUT_MS` to be taken, as an entry of its inbox has. A chat that says it works on holds it for its next tool call. */
   function watchVoice(inbox: LeadInbox, voice: LeadVoice): void {
     clearTimeout(voice.timer)
@@ -2264,8 +2270,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   /** A try that failed: it is offered again, and after the third the room chat gets it. */
   function failVoice(inbox: LeadInbox, voice: LeadVoice, isFree = false): void {
     if (!isFree && ++voice.tries >= MAX_DELIVERY_TRIES) {
-      if (voice.out !== undefined) inbox.dropped.push(voice.n)
-      dropVoice(inbox, voice)
+      withdrawVoice(inbox, voice)
       voice.lost()
     } else {
       voice.out = undefined

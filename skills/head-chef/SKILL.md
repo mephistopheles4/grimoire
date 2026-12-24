@@ -162,6 +162,9 @@ idle and from a fresh read, so a minute or more after your turn.
   no other member on its work. A message you send it waits, and a note tells
   you when it is back. `terminal` and `take_back` in its `acts` are the
   owner's presses, never yours.
+- When `status` or `view` shows `inVoiceRoom` on a member, the owner may be
+  talking with it aloud. You get no words from there: ask the member when you
+  need to know. `status` also names the chats that can join while voice runs.
 - Answer a session's question yourself when the owner's direction already
   covers it, and tell the owner in one line.
 - Label each decision you send. The rule: it says whether an answer is the owner's words or its own pick. A finding the member's rules keep for the owner goes to the owner. What a member takes from a lead's message is its own rules' call.
