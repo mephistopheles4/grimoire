@@ -1415,7 +1415,10 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
 
   // ffmpeg holds it again: the page takes it back by itself (S4.4), and lets go when voice ends.
   rmSync(join(run, 'mic'));
-  await waitOn(() => pipe.takes() > 1, 'the page takes the mic again');
+  await waitOn(() => pipe.takes() > 1, 'the page takes the mic again').catch(async problem => {
+    const state = await tab.run('JSON.stringify({ looks: window.looks, contexts: window.contexts.map(c => c.state), tracks: window.tracks.map(t => t.readyState), text: document.body.innerText.slice(0, 300) })');
+    throw new Error(`${problem.message}; ${state}; takes ${pipe.takes()}; samples ${pipe.heard.samples.length}; types ${pipe.heard.types.join('').slice(-40)}; console ${JSON.stringify(tab.logs.slice(-10))}`);
+  });
   // All of it comes down the one pipe in order: what came between the leave and the second take is all there was.
   const { types } = pipe.heard;
   assert.deepEqual(types.slice(types.indexOf('l') + 1, types.indexOf('g', types.indexOf('l'))).filter(type => type === 's'), [], 'nothing more goes up');
