@@ -429,6 +429,14 @@ test('on a muted voice Chef\'s line counts as said and makes no sound', async t 
   assert.ok(!r.engine.synthesized.includes('Shall I list them?'));
   await r.says('Yes.');
   assert.equal((await s.turn(2)).answers, true);
+  await r.says('Wisp, send the mail.');
+  await wait(r.home);
+  assert.equal(await say(readChannel(r.home), 'I send it to Ana', HANG_MS, null, true), 'speaking\n');
+  const other = s.say('I merge it now', 2, true);
+  await s.read();
+  assert.equal(await byNow(other), 'pending', 'one question is open at a time');
+  await r.says('Yes.');
+  assert.match(await wait(r.home), /^answers your question$/m, 'the yes is for the one who asked first');
 });
 
 // --- handing over ---

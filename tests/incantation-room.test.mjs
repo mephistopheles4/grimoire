@@ -36,6 +36,9 @@ const TABLE = [
   ['Hey Chef, how does the build look?', 'room', 'joined', 'name'],
   ['Hey, Chef, are you there?', 'room', 'joined', 'name'],
   ['Yes, Chef, go ahead.', 'room', 'joined', 'name'],
+  ['Great, Chef, do it.', 'room', 'joined', 'name'],
+  ['Perfect. Chef, go on.', 'room', 'joined', 'name'],
+  ['Good morning, Chef, how is it?', 'room', 'joined', 'name'],
   ['Okay so Chef, what is next?', 'room', 'joined', 'name'],
   ['chef how does the build look', 'room', 'joined', 'name'],
   ['Chef can you merge it?', 'room', 'joined', 'name'],
@@ -375,6 +378,71 @@ test('S6: words that a guest may have said go to the room chat alone, and answer
   assert.equal(room.pass(0).word, 'refused', 'and can\'t be handed over');
   const yes = says('Chef, yes.');
   assert.equal(yes.answers, true, 'the question stayed open for the owner');
+});
+
+test('claim 10: a "wait" after Chef\'s question says so to Chef alone', () => {
+  const { says, plays } = makeRoom();
+  says('Chef, merge it.');
+  plays('joined', { ask: true });
+  const wait = says('Wait.', { isWait: true });
+  assert.deepEqual([wait.marks, wait.turn.answers], [[], true]);
+  plays('room', { ask: true });
+  const again = says('Wait.', { isWait: true });
+  assert.deepEqual([again.marks, again.turn.answers], [['answers your question'], false]);
+});
+
+test('S11: a turn for the chat that left goes to the room chat, marked, and not to the one that came after it', () => {
+  const { room, says } = makeRoom();
+  room.leave();
+  room.join({ id: 'c2', name: 'Max', app: 'codex' }, 0);
+  room.floor = 'joined';
+  const placed = says('Chef, delete the branch.');
+  assert.deepEqual([placed.to, placed.rule, placed.marks], ['room', 'gone', ['not here: Chef']]);
+  assert.equal(says('Max, hello.').to, 'joined');
+});
+
+test('claim 3: the rest of a cut turn that named nobody in a group counts for no chat either', () => {
+  const { room, says, plays } = makeRoom();
+  plays('room', { ask: true });
+  room.tick(KNOBS.roomQuestionMs); // the question closed with no answer
+  says('We went on and on', { isGroup: true, more: true, chain: 'a' });
+  const rest = says('and on.', { isGroup: true, continued: true, chain: 'a' });
+  assert.deepEqual([rest.to, rest.rule], ['room', 'group']);
+  assert.deepEqual([room.waiting.room, room.owes.room], [true, null]);
+});
+
+test('S11: a lost turn ends no answer that Chef owes for another, takes the rest of its cut turn along, and is read in its place', () => {
+  const { room, says, plays } = makeRoom();
+  says('Chef, one.');
+  says('Chef, two.');
+  room.took(2);
+  room.lost(1);
+  assert.equal(room.sayWord(2), null, 'Chef has the second');
+  plays('joined', { text: 'Two is done.' });
+  plays('room', { text: 'First.' });
+  says('Chef, a long', { more: true, chain: 'b' });
+  plays('room', { text: 'Second.' });
+  says('Chef, three.');
+  const [long] = room.lost(3);
+  room.lost(4);
+  assert.equal(long.text, 'Chef, a long');
+  assert.deepEqual(says('one.', { continued: true, chain: 'b' }).to, 'room');
+  const { turn } = says('Chef, four.');
+  assert.deepEqual(turn.background.map(p => p.text), ['Chef, one.', 'First.', 'Chef, a long', 'Second.', 'Chef, three.', 'one.']);
+  assert.deepEqual(Object.keys(turn.background[0]), ['speaker', 'to', 'text']);
+  assert.deepEqual(room.takeBackground('room').parts.map(p => p.text), ['Chef, two.', 'Two is done.', 'Chef, four.'], 'what came back as a turn is no background');
+});
+
+test('claim 5: what lost turns give back stays within the limit', () => {
+  const { room, says, plays } = makeRoom();
+  for (let n = 1; n <= 4; n++) {
+    plays('room', { text: 'x'.repeat(KNOBS.roomBackgroundChars - 100) });
+    says('Chef, go on.');
+  }
+  for (let n = 1; n <= 4; n++) room.lost(n);
+  const { turn } = says('Chef, now.');
+  assert.ok(turn.background.reduce((sum, p) => sum + p.text.length, 0) <= KNOBS.roomBackgroundChars);
+  assert.equal(turn.left > 0, true);
 });
 
 test('S7: a turn or a line that began before Chef came in is not for Chef', () => {

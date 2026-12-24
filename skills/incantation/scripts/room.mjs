@@ -16,7 +16,7 @@ const otherOf = chat => (chat === 'room' ? 'joined' : 'room');
 
 const REGEX_META = /[.*+?^${}()|[\]\\]/g;
 // What may come before a name that opens a turn.
-const LEAD = "(?:hey|hi|hello|ok|okay|yes|yeah|yep|no|nope|so|well|and|but|oh|um|uh|alright|all right|right|sure|thanks|thank you|please|now|actually|wait|stop|listen|look)[\\s,.!?;:-]+";
+const LEAD = "(?:hey|hi|hello|ok|okay|yes|yeah|yep|no|nope|so|well|and|but|oh|um|uh|alright|all right|right|sure|great|good|perfect|nice|cool|fine|good morning|good afternoon|good evening|thanks|thank you|please|now|actually|wait|stop|listen|look)[\\s,.!?;:-]+";
 const PRONOUNS = new Set(['you', 'we', 'i', 'it', 'this', 'that', 'there', 'they']);
 // With no comma after the name, these next words say something about the chat and not to it, unless a pronoun follows ("Chef can you").
 const AUXILIARY = new Set(['is', 'was', 'has', 'had', 'will', 'would', 'can', 'could', 'should', 'might', 'may', 'does', 'did', "isn't", "wasn't", "hasn't", "won't", "can't", "doesn't", "didn't"]);
@@ -87,6 +87,8 @@ export function backgroundLines({ parts, left }, max = 500) {
 
 // ---- the room ------------------------------------------------------------
 
+const plainPart = ({ speaker, to, text }) => ({ speaker, to, text });
+
 /**
  * `name()` is the room chat's own name. A turn comes in as { text, guest: a guest's name or null for the owner, from: when
  * it began, isClosing, isWait, isUnsure: a guest's phone may have heard these words too, backchannel, continued, chain,
@@ -117,7 +119,8 @@ export class Room {
     this.waiting = { room: false, joined: false }; // asked, and no turn of the owner's has come since
     this.background = { room: { parts: [], left: 0 }, joined: { parts: [], left: 0 } };
     this.passable = null; // the last turn delivered to the room chat
-    this.chains = new Map(); // where the first part of a cut turn went
+    this.chains = new Map(); // where the first part of a cut turn went, and by which rule
+    this.heard = 0; // the parts of the background so far: each keeps its place
   }
 
   nameOf(chat) {
@@ -166,11 +169,16 @@ export class Room {
     if (turn.isWait) return ['both', 'whole'];
     if (this.#isKeptBack(turn)) return ['room', 'unsure'];
     const first = turn.continued ? this.chains.get(turn.chain) : undefined;
-    if (first) return [first, 'rest'];
+    if (first) return [first.to, first.rule === 'group' ? 'group' : 'rest'];
     const names = [['room', this.roomName()], ...(this.chat ? [['joined', this.chat.name]] : [])];
     const said = names.filter(([, name]) => isAddressed(turn.text, name));
     if (said.length) return [this.#opener(turn.text, said), 'name'];
+    if (this.#isForGone(turn)) return ['room', 'gone'];
     return isGroup ? ['room', 'group'] : [this.floor, 'floor'];
+  }
+
+  #isForGone(turn) {
+    return this.gone !== null && this.gone !== this.chat?.name && isAddressed(turn.text, this.gone);
   }
 
   // Of two chats named in one turn, the one whose name comes first.
@@ -191,19 +199,20 @@ export class Room {
     if (turn.backchannel) to = 'none';
     const marks = [];
     if (this.chat && !isOwner && isAddressed(turn.text, this.chat.name)) marks.push(`asked for ${this.chat.name}`);
-    if (isOwner && this.gone && this.gone !== this.chat?.name && isAddressed(turn.text, this.gone)) marks.push(`not here: ${this.gone}`);
+    if (isOwner && this.#isForGone(turn)) marks.push(`not here: ${this.gone}`);
     if (!this.chat || to === 'none') {
       if (this.chat) this.#hear({ speaker: isOwner ? OWNER : `${turn.guest}, a guest`, to: null, text: turn.text }, isKeptBack ? 'room' : undefined);
       return { n, to, rule, answers: false, marks };
     }
-    if (turn.more) this.chains.set(turn.chain, to);
+    if (turn.more) this.chains.set(turn.chain, { to, rule });
     if (rule === 'name') this.floor = to;
 
     // One that is kept back can answer the room chat alone, and leaves the joined chat's question open.
     const isTheirs = (this.question ?? this.cutAsk)?.by === 'joined';
-    const isAnswered = !(isKeptBack && isTheirs) && this.#answers(to, isOwner, turn.from, now) && rule !== 'group';
+    const asker = isKeptBack && isTheirs ? null : this.#answers(to, isOwner, turn.from, now);
+    const answered = rule === 'group' ? null : asker; // the chat whose question this turn answers
     const wasWaiting = this.waiting.joined;
-    if (isAnswered && to !== 'joined') marks.unshift('answers your question');
+    if (answered === 'room') marks.unshift('answers your question');
     if (isOwner && rule !== 'group') for (const chat of ['room', 'joined']) if ((to === chat || to === 'both') && !(isKeptBack && chat === 'joined')) this.waiting[chat] = false;
 
     const isAsked = isOwner ? rule !== 'whole' && (rule !== 'group' || isProactive) : isProactive || isAddressed(turn.text, this.roomName());
@@ -212,30 +221,31 @@ export class Room {
       this.last[to] = n;
     }
     if (to !== 'both' && !(isKeptBack && to === 'room')) this.#hear({ speaker: isOwner ? OWNER : `${turn.guest}, a guest`, to: rule === 'group' ? null : this.nameOf(to), text: turn.text }, otherOf(to));
-    const placed = { n, to, rule, answers: isAnswered, marks };
-    return to === 'room' ? placed : { ...placed, turn: this.#give(n, turn, { now, answers: isAnswered && to === 'joined', isBoth: to === 'both', wasWaiting }) };
+    const placed = { n, to, rule, answers: answered !== null, marks };
+    return to === 'room' ? placed : { ...placed, turn: this.#give(n, turn, { now, answers: answered === 'joined', isBoth: to === 'both', wasWaiting }) };
   }
 
-  // Does the owner's turn answer the open question? One turn of theirs closes it, whoever it is for.
+  // The chat whose open question the owner's turn answers, or null. One turn of theirs closes it, whoever it is for.
   // A turn that began after a question was cut did not cut it, and answers nothing.
   #answers(to, isOwner, from, now) {
     const cut = this.cutAsk;
     this.cutAsk = null;
-    if (!isOwner) return false;
+    if (!isOwner) return null;
     if (cut && !(from > cut.at)) this.question = { by: cut.by, at: now };
     const by = this.question?.by;
     this.question = null;
-    return by !== undefined && (to === by || to === 'both');
+    return by !== undefined && (to === by || to === 'both') ? by : null;
   }
 
   // The joined chat's turn, as the link carries it, with the background so far.
   #give(n, turn, { now, answers = false, handed = null, isBoth = false, wasWaiting = this.waiting.joined }) {
-    const background = this.takeBackground('joined');
+    const background = this.background.joined;
+    this.background.joined = { parts: [], left: 0 };
     this.given.add(n);
     this.newest = n;
-    this.pending.set(n, { turn, background, wasWaiting, isBoth, at: now, isWaiting: false });
+    this.pending.set(n, { turn, background, place: ++this.heard, wasWaiting, isBoth, at: now, isWaiting: false });
     return {
-      type: 'turn', n, heard: turn.text, background: background.parts, left: background.left,
+      type: 'turn', n, heard: turn.text, background: background.parts.map(plainPart), left: background.left,
       answers, more: turn.more === true, handed, interrupted: turn.interrupted ?? null, language: turn.language ?? null,
     };
   }
@@ -255,9 +265,7 @@ export class Room {
     this.floor = 'joined';
     this.owes = { room: null, joined: n };
     this.last.joined = n;
-    const { parts } = this.background.joined;
-    const said = parts.findLastIndex(part => part.speaker === OWNER && part.text === turn.text);
-    if (said >= 0) parts.splice(said, 1);
+    this.#unhear('joined', turn.text);
     return { word: 'passed', turn: this.#give(n, { ...turn, more: false, interrupted: null }, { now, handed: this.roomName() }) };
   }
 
@@ -287,32 +295,51 @@ export class Room {
     if (!was) return [];
     this.pending.delete(n);
     this.given.delete(n);
+    // The joined chat reads of it with its next turn, among what it had not read either, each in its place.
     const kept = this.background.joined;
-    this.background.joined = { parts: [...was.background.parts, ...kept.parts], left: was.background.left + kept.left };
+    const itself = { speaker: OWNER, to: was.isBoth ? null : this.chat.name, text: was.turn.text, place: was.place };
+    this.background.joined = { parts: [...was.background.parts, itself, ...kept.parts].sort((a, b) => a.place - b.place), left: was.background.left + kept.left };
+    this.#trim(this.background.joined);
+    if (was.turn.more) this.chains.set(was.turn.chain, { to: 'room', rule: 'rest' });
     this.waiting.joined ||= was.wasWaiting;
-    this.floor = 'room';
-    this.owes.joined = null;
-    return was.isBoth ? [] : [{ ...was.turn, marks: [`not here: ${this.chat.name}`] }];
+    if (this.owes.joined === n) {
+      this.floor = 'room';
+      this.owes.joined = null;
+    }
+    if (was.isBoth) return [];
+    this.#unhear('room', was.turn.text); // it comes as a turn now
+    return [{ ...was.turn, marks: [`not here: ${this.chat.name}`] }];
   }
 
   // ---- the background ----
 
   #hear(part, chat) {
+    const place = ++this.heard;
     for (const to of chat ? [chat] : ['room', 'joined']) {
-      const heard = this.background[to];
-      heard.parts.push(part);
-      let size = heard.parts.reduce((sum, p) => sum + p.text.length, 0);
-      while (size > this.k.roomBackgroundChars) {
-        size -= heard.parts.shift().text.length;
-        heard.left++;
-      }
+      this.background[to].parts.push({ ...part, place });
+      this.#trim(this.background[to]);
     }
+  }
+
+  #trim(heard) {
+    let size = heard.parts.reduce((sum, p) => sum + p.text.length, 0);
+    while (size > this.k.roomBackgroundChars) {
+      size -= heard.parts.shift().text.length;
+      heard.left++;
+    }
+  }
+
+  // Words of the owner's that a chat gets as a turn after all are no background of its.
+  #unhear(chat, text) {
+    const { parts } = this.background[chat];
+    const said = parts.findLastIndex(part => part.speaker === OWNER && part.text === text);
+    if (said >= 0) parts.splice(said, 1);
   }
 
   takeBackground(chat) {
     const taken = this.background[chat];
     this.background[chat] = { parts: [], left: 0 };
-    return taken;
+    return { parts: taken.parts.map(plainPart), left: taken.left };
   }
 
   // ---- lines ----

@@ -1122,12 +1122,9 @@ export async function startListener(options = {}) {
       if (word) return answer(word);
       const text = cleanText(raw, knobs.maxSayChars);
       const line = { by: 'joined', text, ask: isAsk, after, from, voice: joinedVoice(ownProfile), reply: answer };
-      if (text && voiceMuted) {
-        lineCounts(line);
-        return answer('muted');
-      }
-      if (!text || !player.available || lanes.joined.inSay >= 1 + knobs.sayQueueMax) return answer('say-failed');
-      queueLine({ ...line, started: () => (answer('speaking'), () => {}) });
+      if (!text || (!voiceMuted && !player.available) || lanes.joined.inSay >= 1 + knobs.sayQueueMax) return answer('say-failed');
+      const counts = voiceMuted ? () => (lineCounts(line), answer('muted')) : undefined;
+      queueLine({ ...line, counts, started: () => (answer('speaking'), () => {}) });
     };
     // May the joined chat act? Words that nobody has placed yet can be for it, a "no, wait" included, so its answer waits for them.
     const takeJoinedWorking = async (from, { id, after }) => {
@@ -1650,6 +1647,7 @@ export async function startListener(options = {}) {
     // the line, so it decides again with the turn in hand. Any other end of a line is `say-failed`,
     // a line that waits past holdSayMs included: that one is failed, not held.
     // A line of the joined chat that may no longer be said is answered with the room's word for why.
+    // `line.counts` makes a line on a muted voice count, in its place in the order, with no sound made.
     const speakOne = async line => {
       const { by, reply } = line;
       const lane = laneOf(line);
@@ -1659,12 +1657,13 @@ export async function startListener(options = {}) {
       if (gone()) return dropped();
       let wav = null;
       try {
-        wav = await (line.voice ? engine.synthesize(line.text, line.voice) : engine.synthesize(line.text));
+        wav = line.counts ? null : await (line.voice ? engine.synthesize(line.text, line.voice) : engine.synthesize(line.text));
       } catch {
         wav = null;
       }
       line.madeAt = Date.now();
-      if (gone() || !wav) return gone() ? dropped() : reply('say-failed');
+      if (gone()) return dropped();
+      if (!wav && !line.counts) return reply('say-failed');
       // Never over the person (bug fix): while a turn is being heard, or its text
       // is not settled, the line waits. If that turn is kept the line is stale and
       // is dropped (gone); if it is dropped the line goes on. A person who talks
@@ -1680,6 +1679,7 @@ export async function startListener(options = {}) {
           await new Promise(r => setTimeout(r, knobs.holdPollMs));
         }
         if (gone()) return dropped();
+        if (line.counts) return line.counts(); // on a muted voice, with no sound
         if (!dipOn()) break;
         next = line;
         lift = await dip.down();
@@ -1859,12 +1859,16 @@ export async function startListener(options = {}) {
       if (voiceMuted) {
         // A muted voice: the line counts as said (the play count and the reply mark
         // stay true, so a spoken yes still counts) but nothing is synthesized or played.
-        lineCounts(line);
-        allGates.playback(1, clock());
-        allGates.playback(0, clock());
-        showLine(text);
-        writeStatus();
-        return answer(untilOver ? 'muted' : 'speaking');
+        const counts = () => {
+          lineCounts(line);
+          allGates.playback(1, clock());
+          allGates.playback(0, clock());
+          showLine(text);
+          writeStatus();
+          answer(untilOver ? 'muted' : 'speaking');
+        };
+        // With a chat in the room it waits its turn as a line with sound does.
+        return room.chat ? queueLine({ ...line, reply: answer, counts }) : counts();
       }
       if (!player.available) return answer('say-no-player');
       if (lanes.room.inSay >= 1 + knobs.sayQueueMax) return answer('say-busy');
