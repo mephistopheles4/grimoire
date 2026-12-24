@@ -1347,7 +1347,7 @@ async function chromeWithMic(t) {
     await tell('Log.enable', {}, sessionId);
     await tell('Network.enable', {}, sessionId);
     // Keeps each mic track the page is given, to read whether it was stopped. DevTools' own script runs outside the page's policy.
-    await tell('Page.addScriptToEvaluateOnNewDocument', { source: 'window.tracks = []; window.contexts = []; const Made = window.AudioContext; window.AudioContext = class extends Made { constructor(options) { super({ ...options, sinkId: { type: "none" } }); window.contexts.push(this); } }; const asked = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async c => { const s = await asked(c); window.tracks.push(...s.getTracks()); return s; }; window.looks = 0; const sent = window.fetch; window.fetch = async (...a) => { const r = await sent(...a); if (String(a[1]?.body).includes("voice_view")) window.looks++; return r; };' }, sessionId);
+    await tell('Page.addScriptToEvaluateOnNewDocument', { source: 'window.tracks = []; window.contexts = []; const Made = window.AudioContext; window.AudioContext = class extends Made { constructor(options) { super({ ...options, sinkId: { type: "none" } }); window.contexts.push(this); } }; const asked = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async c => { (window.mic ??= []).push('asked'); const at = window.mic.length - 1; let s; try { s = await asked(c); } catch (problem) { window.mic[at] = problem.name; throw problem; } window.mic[at] = 'given'; window.tracks.push(...s.getTracks()); return s; }; window.looks = 0; const sent = window.fetch; window.fetch = async (...a) => { const r = await sent(...a); if (String(a[1]?.body).includes("voice_view")) window.looks++; return r; };' }, sessionId);
     await tell('Page.addScriptToEvaluateOnNewDocument', { source: HELD_LOOKS }, sessionId);
     await tell('Page.navigate', { url }, sessionId);
     const run = async expression => (await tell('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)).result?.value;
@@ -1373,10 +1373,10 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   await mod({ open: { session: CHAT } });
   const tab = await openTab(links.at(-1).href);
   const tracks = () => tab.run('window.tracks.map(track => track.readyState)');
-  await waitOn(() => pipe.takes() === 1, 'the page takes the mic');
+  await waitOn(() => pipe.takes() === 1, 'the page takes the mic').catch(async problem => { throw new Error(`${problem.message}; ${await tab.run('JSON.stringify({ mic: window.mic, looks: window.looks, contexts: window.contexts.map(c => c.state) })')}`); });
   await waitOn(() => pipe.heard.samples.length >= 5, 'frames from the made-up mic').catch(async problem => {
     // What the page's audio was doing, for the run's log: its contexts' states, its tracks, and the page's own line.
-    const state = await tab.run('JSON.stringify({ contexts: window.contexts.map(c => c.state), tracks: window.tracks.map(t => t.readyState), text: document.body.innerText.slice(0, 300) })');
+    const state = await tab.run('JSON.stringify({ mic: window.mic, contexts: window.contexts.map(c => c.state), tracks: window.tracks.map(t => t.readyState), text: document.body.innerText.slice(0, 300) })');
     throw new Error(`${problem.message}; ${state}; types ${pipe.heard.types.join('')}; console ${JSON.stringify(tab.logs.slice(-10))}`);
   });
   assert.ok(pipe.heard.samples.every(frame => frame.length === 640), '20 ms of 16 kHz 16-bit samples each');
@@ -1416,7 +1416,7 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   // ffmpeg holds it again: the page takes it back by itself (S4.4), and lets go when voice ends.
   rmSync(join(run, 'mic'));
   await waitOn(() => pipe.takes() > 1, 'the page takes the mic again').catch(async problem => {
-    const state = await tab.run('JSON.stringify({ looks: window.looks, contexts: window.contexts.map(c => c.state), tracks: window.tracks.map(t => t.readyState), text: document.body.innerText.slice(0, 300) })');
+    const state = await tab.run('JSON.stringify({ mic: window.mic, looks: window.looks, contexts: window.contexts.map(c => c.state), tracks: window.tracks.map(t => t.readyState), text: document.body.innerText.slice(0, 300) })');
     throw new Error(`${problem.message}; ${state}; takes ${pipe.takes()}; samples ${pipe.heard.samples.length}; types ${pipe.heard.types.join('').slice(-40)}; console ${JSON.stringify(tab.logs.slice(-10))}`);
   });
   // All of it comes down the one pipe in order: what came between the leave and the second take is all there was.
