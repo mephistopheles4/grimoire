@@ -1,5 +1,5 @@
-// Tests of scripts/release.mjs (checks-and-release C14 to C18): the pull request title
-// check, the version move, and the shape of the release workflow.
+// Tests of scripts/release.mjs (checks-and-release C14 to C18, and C23): the pull request
+// title and ticket check, the version move, and the shape of the release workflow.
 // The GitHub client is a fake, so nothing here reaches the network.
 
 import { test } from 'node:test';
@@ -19,7 +19,7 @@ const H = 'h'.repeat(40);
 // A fake client: one pull request, its events, commits, files and head files.
 function fakeApi({ pull = {}, events = [], commits = [], files = [], fileAt = {} } = {}) {
   return {
-    pull: async n => ({ number: n, title: 'fix(GRIM-1): a thing', body: '', user: { id: AGENT }, head: { ref: 'fix/1-a-thing', sha: H, repo: { full_name: 'o/r' } }, ...pull }),
+    pull: async n => ({ number: n, title: 'fix(GRIM-1): a thing', body: 'Closes GRIM-1, GRIM-5', user: { id: AGENT }, head: { ref: 'fix/1-a-thing', sha: H, repo: { full_name: 'o/r' } }, ...pull }),
     events: async () => events,
     commits: async () => commits,
     files: async () => files.map(filename => ({ filename })),
@@ -152,6 +152,32 @@ test('the title command fails a bad title and passes a good one', async t => {
   assert.equal(await main('title', { env, api: () => fakeApi({ pull: { title: 'fix(GRIM-5): new form' } }), root: dir }), 0);
 });
 
+test('bad case: a worked-on ticket the body neither closes nor keeps open is refused, with both lines ready to paste', async t => {
+  const { env, dir } = envFor(t, { PR_NUMBER: '5' });
+  const said = t.mock.method(console, 'log', () => {});
+  const commits = ['fix(GRIM-8): one', 'test(GRIM-7): two', 'GRIM-9: take in main', 'docs: a slip\n\nfix(GRIM-10): quoted'].map(message => ({ sha: 'c'.repeat(40), commit: { message } }));
+  const run = async (body, pull = {}) => {
+    said.mock.resetCalls();
+    const code = await main('title', { env, api: () => fakeApi({ pull: { title: 'fix(GRIM-7): two small ones', body, ...pull }, commits }), root: dir });
+    return { code, text: said.mock.calls.map(c => c.arguments[0]).join('\n') };
+  };
+  for (const [body, left] of [
+    ['', 'GRIM-7, GRIM-8'],
+    ['Closes GRIM-7', 'GRIM-8'],
+    ['Closes GRIM-7\nPart of GRIM-8, which stays open: <why>', 'GRIM-8'],
+    ['Closes GRIM-7\nThis never closes GRIM-8', 'GRIM-8'],
+    ['Closes GRIM-7, GRIM-80', 'GRIM-8'],
+  ]) {
+    const r = await run(body);
+    assert.equal(r.code, 1, body);
+    assert.ok(r.text.includes(`nor keeps open ${left} (checks`), r.text);
+    assert.ok(r.text.includes(`NEXT: start a line of the pull request body with "Closes ${left}"`) && r.text.includes(`"Part of ${left}, which stays open: <why>"`), r.text);
+  }
+  for (const body of ['Closes GRIM-7 and grim-8.', '- Closes GRIM-8\r\n- Part of GRIM-7, which stays open: one more to come']) assert.equal((await run(body)).code, 0, body);
+  const head = { ref: RP, sha: H, repo: { full_name: 'o/r' } };
+  for (const pull of [{ draft: true }, { head }, { user: { id: AGENT, login: 'dependabot[bot]' } }]) assert.equal((await run('', pull)).code, 0, JSON.stringify(pull));
+});
+
 test('started by hand, the title command judges each open pull request whose head is the commit, and only those', async t => {
   const sha = 'b'.repeat(40);
   const { env, dir } = envFor(t, { DISPATCH_SHA: sha });
@@ -209,7 +235,7 @@ const workflow = name => readFileSync(join(import.meta.dirname, '..', '.github',
 
 test('the required workflows can be started by hand', () => {
   for (const name of RELEASE_CHECKS) assert.match(workflow(name), /^on:\n(?:.*\n)*?  workflow_dispatch:\n/m, name);
-  assert.match(workflow('pr-title.yml'), /types: \[opened, edited, synchronize, reopened\]/, 'a title edit runs the check again');
+  assert.match(workflow('pr-title.yml'), /types: \[opened, edited, synchronize, reopened, ready_for_review\]/, 'an edit, or a draft marked ready, runs the check again');
 });
 
 test('the release workflow holds no secret, variable, environment or app token, and pins release-please', () => {

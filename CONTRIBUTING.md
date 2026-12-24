@@ -943,7 +943,11 @@ or none.
    `fix(GRIM-<n>): ...` releases a patch, `feat(GRIM-<n>): ...` a minor, and
    `docs`, `test`, `chore`, `ci`, `build`, `refactor`, `perf`, `style` or
    `revert` nothing. Only the owner marks a major with `!`. The `pr-title`
-   check fails any other title. The same holds for a change to the mod.
+   check fails any other title. The same holds for a change to the mod. The body
+   closes every ticket the pull request finishes, on a `Closes GRIM-1, GRIM-2`
+   line, and says which stay open; `pr-title` fails a ready pull request that
+   leaves one out
+   ([the tracker guide](docs/agents/issue-tracker.md#conventions)).
 
    The check compares with the `origin/main` on your disk, so run
    `git fetch origin` first.
