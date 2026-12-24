@@ -38,15 +38,12 @@ audit-log flows sit under one class on the data boundary; a member's Remote Cont
 class of its own.
 
 **Loss of work with no attacker is not a class.** The checks against it stay: the cleaner's
-checks, the deny and ask rules and the head chef's gates. `AGENTS.md` does not make
-loosening them a spec change or the owner's decision. The owner's words, 2026-11-22, on the
-`AGENTS.md` line that did, confirmed with "I agree" after a say-back:
+checks, the deny and ask rules and the head chef's gates. A change that loosens them is not
+a spec change, and no rule here keeps it for the owner. The owner's words, 2026-11-22, on
+the `AGENTS.md` line that did, confirmed with "I agree" after a say-back:
 
 > Yes, we should loosen it. These checks against the rules are done for the
 > agent by the agent and they protect nothing and they only add friction.
-
-That change left the threat model alone, and its Scope still calls such a change a spec
-change.
 
 ## How this was decided
 
@@ -58,3 +55,4 @@ change.
   relayed from the lead session's chat: "just nuke the damn cap now".
 - **2026-12-23.** GRIM-612 rewrote the page to what holds, took in ADR 0020 and renamed the
   file, whose name stated the cap.
+- **2026-12-23.** The same rule went out of the threat model's Scope, where GRIM-42 had left it.
