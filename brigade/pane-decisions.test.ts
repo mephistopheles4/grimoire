@@ -9,12 +9,11 @@ import { hmacSha256Hex, inputDigest, keyOf, keyTagOf, sendMessage, terminalMessa
 import {
   act, added, ALL, ALREADY_OPEN, ARCHIVE, ARCHIVE_1, asked, BG_ID, boxAround, bridge, BRIGADE, brigade, call, callAt,
   card, CONFIG, decide, DECISIONS, decisionsPane, DESKTOP, drawnOf, ENTRY, explorer, FILE, flagMark, flagPane, FULL,
-  ghPr, GOOD, grouped, groupsOf, groupText, has, HOME, idRow, imageBy, kept, lastNext, LAUNCH, liveRows, load, loads,
-  LOG, logText, macos, markAllKeys, MARKS, marksText, MID, MINUTE, mounted, mountOn, NEW_SID, nodes, NOT_SHOWN,
-  OWN_MARKS, ownMarks, pane, PANE_KEY, PANE_PROPS, parsed, PEER, poll, press, PRS, putRecord, readsOf, READY,
+  ghPr, GOOD, grouped, groupsOf, groupText, has, HOME, idRow, imageBy, kept, LAUNCH, liveRows, load, loads, LOG,
+  logText, macos, markAllKeys, MARKS, marksText, MID, MINUTE, mounted, mountOn, NEW_SID, nodes, NOT_SHOWN, OWN_MARKS,
+  ownMarks, pane, PANE_KEY, PANE_PROPS, parsed, PEER, PEER_MARKS, poll, press, PRS, putRecord, readsOf, READY,
   READY_UNLISTED, rosterOffers, S1, seed, SEEDED, SEP, SERVICE_RECORDS, SESSIONS, setMounted, shows, SID, SKILL_TEXT,
-  spoken, start, SURFACES, switchTo, textOf, texts, toolAnswer, TRANSCRIPT, turn, UNIX_HOME, UNREACHED, world,
-  writesTo,
+  spoken, start, SURFACES, switchTo, textOf, texts, TRANSCRIPT, turn, UNIX_HOME, UNREACHED, world, writesTo,
 } from './set-roster-kit.ts'
 import type { Drawn, World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
@@ -1937,8 +1936,6 @@ test('S3: not seated, a wrapped load opens once through the skill hook and store
 // system and reads back what was written. Each test names the acceptance
 // claim of spec 402 (S7) it backs.
 const PEER_LOG = `${DECISIONS}${SEP}${PEER}.json`
-const PEER_MARKS = `${MARKS}${SEP}${PEER}.json`
-const ARCHIVE_2 = `${ARCHIVE}${SEP}${SID}.2.json`
 
 for (const surface of ['terminal', 'desktop', 'mobile'] as const) {
   test(`claim 1: the Decisions tab shows beside Sessions and Pull requests, and the pane still opens on Sessions (${surface})`, async ($, on) => {
@@ -1969,205 +1966,6 @@ for (const tool of ['log_decision', 'stop_background_session', 'read_context']) 
     expect(w.registered.filter(n => n === tool)).toEqual([tool, tool, tool])
   })
 }
-
-test('claim 2: log_decision appends an entry whose id, at and level the mod set, and answers with them', async ($, on) => {
-  const w = world(on)
-  await start($)
-  await brigade($)
-  await w.clock.advance(1234)
-  const now = w.clock.now()
-  const r = await decide($)
-  expect(r.ok).toBe(true)
-  expect(r.text).toBe(`Logged decision 1 at ${new Date(now).toISOString()}, at Manual.`)
-  const log = parsed(w, LOG)
-  expect(log.kind).toBe('decisions')
-  expect(log.v).toBe(1)
-  expect(log.next).toBe(2)
-  // The project digest: a SHA-256 of the transcript folder's name, never the name.
-  expect(log.project).toMatch(/^[0-9a-f]{64}$/)
-  expect(w.text(LOG)).not.toContain('C--work')
-  expect(log.entries).toEqual([{ id: '1', at: now, level: 1, source: 'lead', waiting: false, work: 'issue 411', question: 'Which tier?', options: ['Thorough', 'Standard'], pick: 'Thorough', why: 'It is sensitive.', undo: 'Re-propose the tier.', revisit: '', answers: '' }])
-  expect((await decide($, { ...ENTRY, source: 'relayed' })).text).toMatch(/^Logged decision 2 at /)
-  expect(parsed(w, LOG).entries.map((e: any) => e.id)).toEqual(['1', '2'])
-  expect(parsed(w, LOG).next).toBe(3)
-})
-
-test('claim 2 (630): an input carrying id, at or level, or a source other than lead or relayed, is logged with the mod\'s stamps and source lead', async ($, on) => {
-  const w = world(on)
-  await start($)
-  await brigade($)
-  let n = 0
-  for (const over of [{ id: '9' }, { at: 5 }, { level: 3 }, { source: 'owner' }, { source: 'pane' }, { source: 'alarm' }]) {
-    const r = await decide($, { ...ENTRY, ...over })
-    expect(r.ok).toBe(true)
-    n += 1
-    const e = parsed(w, LOG).entries.at(-1)
-    expect(e.id).toBe(String(n))
-    expect(e.at).not.toBe(5)
-    expect(e.level).not.toBe(3)
-    expect(e.source).toBe('lead')
-  }
-})
-
-test('claim 14 (630): a hidden character is stripped, repeated options merge and a pick outside them joins them; only a field over its limit is refused, in fixed words', async ($, on) => {
-  const w = world(on)
-  await start($)
-  await brigade($)
-  for (const over of [{ why: `a${String.fromCharCode(0x202e)}b` }, { options: ['A', 'a'], pick: 'A' }, { pick: 'Neither' }]) {
-    expect((await decide($, { ...ENTRY, ...over })).ok).toBe(true)
-  }
-  const es = parsed(w, LOG).entries
-  expect(es[0].why).toBe('ab')
-  expect(es[1].options).toEqual(['A'])
-  expect(es[2].options).toEqual(['Thorough', 'Standard', 'Neither'])
-  const before = w.text(LOG)
-  const r = await decide($, { ...ENTRY, work: 'x'.repeat(301) })
-  expect(r.ok).toBe(false)
-  expect(r.text).toMatch(/^log_decision refused: work is over 300 characters.*The decision log is unchanged[.]$/)
-  expect(lastNext).toMatch(/^Shorten it and log it again[.] The step stays held/)
-  expect(r.text).not.toContain('Manual')
-  expect(w.text(LOG)).toBe(before)
-})
-
-// An organisation's ceiling is set by the engine alone (a hook's own is
-// dropped), so it cannot be given here; the refusal shares the check below.
-test("claim 3: log_decision refuses a subagent's call, a deny verdict and an ask naming a rule, naming no reason it was given", async ($, on) => {
-  const w = world(on)
-  await start($)
-  await brigade($)
-  const sub = await decide($, { ...ENTRY, agentId: 'a-subagent' })
-  expect(sub.text).toMatch(/^log_decision refused: subagent: /)
-  expect(sub.ok).toBe(false)
-  for (const verdict of [
-    { decision: 'deny', reason: 'SECRET managed policy at C:\\policy' },
-    { decision: 'ask', rule: 'mcp__grimoire__log_decision' },
-  ] as any[]) {
-    w.verdict = verdict
-    const r = await decide($)
-    expect(r.text).toMatch(/^log_decision refused: the owner's rules: /)
-    expect(r.ok).toBe(false)
-    expect(r.text).not.toContain('SECRET')
-    expect(r.text).not.toContain('mcp__grimoire__log_decision')
-    expect(r.text).not.toContain('\\')
-  }
-  expect(w.text(LOG)).toBeUndefined()
-  w.verdict = { decision: 'ask' }
-  expect((await decide($)).ok).toBe(true)
-})
-
-test('claims 3 and 24: until the mod has offered it, log_decision refuses and writes nothing, and read_autonomy answers 1; a session start offers it with no pane (GRIM-346)', async ($, on) => {
-  const w = world(on)
-  // The session start's offer fails, so nothing is offered.
-  w.failRegister = true
-  await start($)
-  expect((await decide($)).text).toMatch(/^log_decision refused: offer: /)
-  expect((await toolAnswer($, 'mcp__grimoire__read_autonomy', {})).text).toBe('Autonomy level: Manual.')
-  expect(w.text(LOG)).toBeUndefined()
-  // A later session start offers it, with no pane.
-  w.failRegister = false
-  await start($)
-  expect(w.open).toBe(false)
-  expect((await decide($)).ok).toBe(true)
-})
-
-test('claim 24: a pane offered while listed but not placed logs, and so does one closed since', async ($, on) => {
-  const w = world(on)
-  await start($)
-  w.unplaced = true
-  await brigade($)
-  expect((await decide($)).ok).toBe(true)
-  w.open = false
-  expect((await decide($)).ok).toBe(true)
-  expect(parsed(w, LOG).entries.length).toBe(2)
-})
-
-test("claim 4: a full log drops its oldest read entry, its mark read from this session's marks file; a mark only in a file that fails its check counts as unread", async ($, on) => {
-  const full = Array.from({ length: 500 }, (_, i) => kept(i + 1, i + 1))
-  const w = world(on, w => {
-    w.dirs(DECISIONS)
-    w.dirs(MARKS)
-    seed(w, LOG, logText(full))
-    // The only read mark for entry 1 sits in a file that is not a marks file.
-    seed(w, OWN_MARKS, JSON.stringify({ kind: 'marks', v: 1, marks: [{ log: SID, id: '1', entryAt: 1, state: 'read', at: 5 }], extra: 1 }))
-  })
-  await start($)
-  await brigade($)
-  // Unread, entry 1 does not drop: since the archive it moves to the archive.
-  const r = await decide($)
-  expect(r.ok).toBe(true)
-  expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
-  // A good marks file now holds a read mark for entry 2: it drops, is never archived, and the new id is 502.
-  seed(w, OWN_MARKS, marksText([{ log: SID, id: '2', entryAt: 2, state: 'read', at: 5 }]), 2)
-  const again = await decide($)
-  expect(again.ok).toBe(true)
-  const log = parsed(w, LOG)
-  expect(log.entries.length).toBe(500)
-  expect(log.entries[0].id).toBe('3')
-  expect(log.entries.at(-1).id).toBe('502')
-  expect(log.next).toBe(503)
-  expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
-})
-
-test('a log of 500 unread entries takes a 501st call, answers Logged, and draws the moved entry in To review', async ($, on) => {
-  const w = await decisionsPane(on, $, 'desktop', w => {
-    seed(w, LOG, logText(Array.from({ length: 500 }, (_, i) => kept(i + 1, i + 1))))
-    w.dirs(ARCHIVE)
-  })
-  const r = await decide($)
-  expect(r.ok).toBe(true)
-  expect(r.text).toMatch(/^Logged decision 501 /)
-  expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
-  await poll(w)
-  // Every entry is under To review, the archived one included, through a read of the files.
-  expect(await shows(/^1 of 501$/)).toBe(true)
-  expect((await textOf(mounted)).includes('History 501')).toBe(true)
-})
-
-test('a damaged part is never written, the next number takes the moved entries, and a refused folder refuses', async ($, on) => {
-  const w = fullLogWorld(on)
-  w.dirs(ARCHIVE)
-  w.dirs(ARCHIVE_1)
-  seed(w, ARCHIVE_2, '{')
-  await start($)
-  await brigade($)
-  expect((await decide($)).ok).toBe(true)
-  expect(w.text(ARCHIVE_2)).toBe('{')
-  expect(parsed(w, `${ARCHIVE}${SEP}${SID}.3.json`).entries.map((e: any) => e.id)).toEqual(['1'])
-  // A file where the archive folder should be: refused, as S7 says, and the log is not written.
-  w.drop(ARCHIVE)
-  w.put(ARCHIVE, { type: 'file', data: { text: 'x' } })
-  const before = w.text(LOG)
-  const r = await decide($)
-  expect(r.text).toBe('log_decision refused: path: the decision archive path failed its check. The decision log is unchanged.')
-  expect(w.text(LOG)).toBe(before)
-})
-
-test('a failed archive write leaves the log unwritten and answers as a write that failed after it began', async ($, on) => {
-  const w = fullLogWorld(on)
-  w.dirs(ARCHIVE)
-  await start($)
-  await brigade($)
-  const before = w.text(LOG)
-  w.failWriteOnce = ARCHIVE_1
-  const r = await decide($)
-  expect(r.text).toBe('log_decision failed after the write began. The log may or may not hold the entry.')
-  expect(w.text(LOG)).toBe(before)
-})
-
-test('a log of open waits only refuses in fixed words', async ($, on) => {
-  const w = world(on, w => {
-    w.dirs(DECISIONS)
-    w.dirs(MARKS)
-    seed(w, LOG, logText(Array.from({ length: 500 }, (_, i) => kept(i + 1, i + 1, { waiting: true, pick: '' }))))
-  })
-  await start($)
-  await brigade($)
-  const before = w.text(LOG)
-  expect((await decide($)).text).toBe(
-    "log_decision refused: the decision log is full of open waits and the pane's own entries: answer them in the Decisions tab. The decision log is unchanged.",
-  )
-  expect(w.text(LOG)).toBe(before)
-})
 
 test('an archived entry marked read leaves its part; a flagged one stays', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => {
@@ -2386,49 +2184,6 @@ test('a prune whose write fails leaves the mark written and the part as it was',
   await w.clock.settle()
   expect(parsed(w, OWN_MARKS).marks.map((m: any) => [m.id, m.state])).toEqual([['1', 'read']])
   expect(w.text(ARCHIVE_1)).toBe(before)
-})
-
-test('a failed log write after the archive write leaves each entry drawn once', async ($, on) => {
-  const w = await decisionsPane(on, $, 'desktop', w => {
-    seed(w, LOG, logText(Array.from({ length: 500 }, (_, i) => kept(i + 1, i + 1))))
-    w.dirs(ARCHIVE)
-  })
-  w.failWriteOnce = LOG
-  const r = await decide($)
-  expect(r.text).toBe('log_decision failed after the write began. The log may or may not hold the entry.')
-  expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
-  await poll(w)
-  expect(await shows(/^1 of 500$/)).toBe(true)
-})
-
-test('claim 5: an own log that fails its strict check is never overwritten, and the refusal names no path', async ($, on) => {
-  const w = world(on, w => {
-    w.dirs(DECISIONS)
-    seed(w, LOG, '{"cards":[],"todos":[]}')
-  })
-  await start($)
-  await brigade($)
-  const r = await decide($)
-  expect(r.ok).toBe(false)
-  expect(r.text).toMatch(/^log_decision refused: not a decision log: /)
-  expect(r.text).not.toContain('\\')
-  expect(r.text).not.toContain(CONFIG)
-  expect(w.text(LOG)).toBe('{"cards":[],"todos":[]}')
-})
-
-test('claim 5: a file where the decisions folder should be is refused, and nothing is written', async ($, on) => {
-  const w = world(on, w => {
-    w.dirs(BRIGADE)
-    w.put(DECISIONS, { type: 'file', data: { text: 'x' } })
-  })
-  await start($)
-  await brigade($)
-  const r = await decide($)
-  expect(r.ok).toBe(false)
-  expect(r.text).toMatch(/^log_decision refused: path: /)
-  expect(r.text).not.toContain('\\')
-  expect(r.text).not.toContain(CONFIG)
-  expect(w.text(DECISIONS)).toBe('x')
 })
 
 test('claim 6: To review shows the oldest unread entry of this log, with n of N, the level, the id and the writer', async ($, on) => {
@@ -2692,37 +2447,6 @@ test('spec 444 claim 8: a Flag queued just before the press keeps its flag, and 
   expect(ownMarks(w).map((m: any) => [m.id, m.state])).toEqual([['1', 'flagged']])
 })
 
-// A world whose decision log holds 500 entries and no mark.
-const fullLogWorld = (on: On) =>
-  world(on, w => {
-    w.dirs(DECISIONS)
-    w.dirs(MARKS)
-    seed(w, LOG, logText(Array.from({ length: 500 }, (_, i) => kept(i + 1, i + 1))))
-  })
-
-test("issue 509: the drop rule reads only this session's marks file: a read mark there drops entry 1", async ($, on) => {
-  const w = fullLogWorld(on)
-  seed(w, OWN_MARKS, marksText([{ log: SID, id: '1', entryAt: 1, state: 'read', at: 5 }]), 2)
-  await start($)
-  await brigade($)
-  const r = await decide($)
-  expect(r.ok).toBe(true)
-  expect(parsed(w, LOG).entries[0].id).toBe('2')
-})
-
-test("issue 509: a read mark in another session's marks file counts for nothing, and that file is never listed or read", async ($, on) => {
-  const w = fullLogWorld(on)
-  seed(w, PEER_MARKS, marksText([{ log: SID, id: '1', entryAt: 1, state: 'read', at: 5 }]), 2)
-  await start($)
-  await brigade($)
-  // Entry 1 counts as unread: it moves to the archive (brigade-panel C10) and is never dropped.
-  const r = await decide($)
-  expect(r.ok).toBe(true)
-  expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
-  expect(readsOf(w, PEER_MARKS)).toBe(0)
-  expect(w.log.filter(l => l.startsWith('list ') && /brigade.marks/.test(l))).toEqual([])
-})
-
 test('spec 444 claim 9: a Mark all as read whose marks cannot be written changes nothing and says so', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => {
     markAllSeed(w)
@@ -2944,17 +2668,6 @@ test('log_decision, read_autonomy, stop_background_session and read_context are 
   expect(offers()).toBe(4)
 })
 
-test('claim 2: the id comes from next even when next is ahead of the entries', async ($, on) => {
-  const w = world(on, w => {
-    w.dirs(DECISIONS)
-    seed(w, LOG, logText([kept(1, 1), kept(2, 2)], 7))
-  })
-  await start($)
-  await brigade($)
-  expect((await decide($)).text).toMatch(/^Logged decision 7 at /)
-  expect(parsed(w, LOG).next).toBe(8)
-})
-
 test('claim 6: the card draws the entry\'s own level and id', async ($, on) => {
   await decisionsPane(on, $, 'desktop', w => seed(w, LOG, logText([kept(3, 200, { level: 2 })], 4)))
   expect(await shows(/^at Auto$/)).toBe(true)
@@ -2973,17 +2686,6 @@ test('claim 5: a file where the marks folder should be is refused: the press wri
   expect(await shows(/^Not saved: the mark could not be written$/)).toBe(true)
 })
 
-test('claim 4: this session\'s marks file dated ahead marks nothing read for the drop rule either', async ($, on) => {
-  const w = await decisionsPane(on, $, 'desktop', w => {
-    seed(w, LOG, logText(Array.from({ length: 500 }, (_, i) => kept(i + 1, i + 1))))
-    seed(w, OWN_MARKS, marksText([{ log: SID, id: '1', entryAt: 1, state: 'read', at: 5 }]), 10_000_000_000_000)
-  })
-  // Entry 1 counts as unread: it moves to the archive (brigade-panel C10) and is never dropped.
-  const r = await decide($)
-  expect(r.ok).toBe(true)
-  expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
-})
-
 test('claim 19: History draws at most 50 rows until Show more is pressed', async ($, on) => {
   await decisionsPane(on, $, 'desktop', w => seed(w, LOG, logText(Array.from({ length: 120 }, (_, i) => kept(i + 1, i + 1)))))
   const rows = async () => (await mounted.findAll({ type: 'Button' })).filter((b: any) => String(b.key).startsWith('dopen-')).length
@@ -2996,38 +2698,6 @@ test('claim 19: History draws at most 50 rows until Show more is pressed', async
   await press($, 'dmore')
   expect(await rows()).toBe(120)
   expect(await mounted.find({ key: 'dmore' })).toBeUndefined()
-})
-
-test('claim 4: past 5,000 entries in the marks folder the drop rule still reads this session\'s own marks file', async ($, on) => {
-  const w = world(on, w => {
-    w.dirs(DECISIONS)
-    w.dirs(MARKS)
-    seed(w, LOG, logText(Array.from({ length: 500 }, (_, i) => kept(i + 1, i + 1))))
-    seed(w, OWN_MARKS, marksText([{ log: SID, id: '1', entryAt: 1, state: 'read', at: 5 }]))
-    for (let i = 0; i < 5001; i++) seed(w, `${MARKS}${SEP}x${i}.txt`, 'x')
-  })
-  await start($)
-  await brigade($)
-  expect((await decide($)).text).toMatch(/^Logged decision 501 at /)
-  expect(parsed(w, LOG).entries[0].id).toBe('2')
-})
-
-test('claim 24: a call queued while the tool was offered is refused at its turn once a reload that could not offer it has withdrawn it', async ($, on) => {
-  const w = world(on)
-  await start($)
-  await brigade($)
-  w.holdWrite = true
-  const first = decide($)
-  await w.clock.settle()
-  const second = decide($)
-  await w.clock.settle()
-  w.failRegister = true
-  await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
-  w.holdWrite = false
-  w.release()
-  expect((await first).ok).toBe(true)
-  expect((await second).text).toMatch(/^log_decision refused: offer: /)
-  expect(parsed(w, LOG).entries.length).toBe(1)
 })
 
 // --- Flag and Dismiss (spec 402, ticket 2) ----------------------------------------------
