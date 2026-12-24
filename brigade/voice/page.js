@@ -566,7 +566,7 @@
   /** Whether this page holds the mic, or why not, and what to do (incantation C28). */
   function pageMicLine() {
     const said = pageMic?.line();
-    return said && h('p', { key: 'page-mic', class: 'small soft page-mic', role: 'status' }, said.text, said.next ? ` ${said.next}` : '');
+    return said && h('p', { key: 'page-mic', class: 'small soft page-mic', role: 'status' }, said.text, said.next ? ` ${said.next}` : '', said.again && ' ', said.again && button(said.again, pageMic.again, { look: 'text-button' }));
   }
 
   // --- what went wrong (I20) ---

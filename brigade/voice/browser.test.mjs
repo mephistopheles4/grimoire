@@ -1281,13 +1281,13 @@ const IN_CHROME = { timeout: 120_000, skip: chrome === undefined && !process.env
 
 /**
  * The page's own timers of a quarter second and more, each a wait before its next look: `window.pass()` ends all that are
- * set, and nothing else does. The mic, its tracks and its audio stay on Chrome's clock.
+ * set, and nothing else does. A wait of 10 seconds is a limit on the page's sound, and stays. The mic, its tracks and its audio stay on Chrome's clock.
  */
 const HELD_LOOKS = `{
   const { setTimeout: later, clearTimeout: drop } = window;
   const waits = new Map();
   let last = 1e9;
-  window.setTimeout = (then, ms, ...given) => (ms >= 250 ? (waits.set(++last, () => then(...given)), last) : later(then, ms, ...given));
+  window.setTimeout = (then, ms, ...given) => (ms >= 250 && ms < 10_000 ? (waits.set(++last, () => then(...given)), last) : later(then, ms, ...given));
   window.clearTimeout = id => void (waits.delete(id) || drop(id));
   window.pass = () => {
     const ended = [...waits.values()];
@@ -1460,6 +1460,8 @@ function pageMicAlone({ answers, onOpen = () => {}, permission, refuses = false,
       return stream;
     },
     hear: async () => ({ port: {} }),
+    starts: async () => true,
+    keeper: () => ({ keep() {}, mend() {}, isMending: () => false }),
     play: () => seen.played++,
     sound: (...given) => seen.sound(...given),
     stopLine: (_, line) => seen.lines.push(['stop', line]),

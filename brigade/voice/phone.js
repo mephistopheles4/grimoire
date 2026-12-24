@@ -552,61 +552,17 @@ function connectHost() {
     mic.port.onmessage = ({ data }) => socket.readyState === WebSocket.OPEN && socket.send(isMicOff() ? new ArrayBuffer(data.byteLength) : data);
   }
 
-  /** The least time between two mends of this phone's sound: one that fails again sooner is let go. */
-  const MEND_GAP_MS = 10_000;
-  let mendedAt = -Infinity;
-  let isMending = false;
-
-  /**
-   * Watches `ctx`, this phone's sound (GRIM-327). On a Pixel the audio device failed under it: the browser said so, the
-   * sound stopped, the worklet posted no frame, and after 5 seconds the computer stopped hearing a phone that still said
-   * its mic was on. Any error, or a pause the page did not make, mends it.
-   */
-  function keep(ctx) {
-    ctx.onerror = () => void mend(ctx);
-    ctx.onstatechange = () => ctx.state !== 'running' && ctx.state !== 'closed' && void mend(ctx);
-  }
-
-  /**
-   * Mends this phone's sound: `ctx` is resumed, and one that will not run is made again, with the mic opened again in it
-   * while this phone holds the mic. The socket stays, so the computer goes on hearing it under the same take. A sound
-   * that fails again within MEND_GAP_MS is let go, and the page says to press again.
-   */
-  async function mend(ctx) {
-    if (sound.ctx !== ctx || isMending) return;
-    isMending = true;
-    try {
-      await ctx.resume().catch(() => {});
-      if (sound.ctx !== ctx || ctx.state === 'running') return;
-      if (Date.now() - mendedAt < MEND_GAP_MS) return void release(SAYS.soundLost);
-      mendedAt = Date.now();
-      const { isMine, stream } = sound;
-      sound.mic = undefined;
-      stream?.getTracks().forEach(track => track.stop());
-      ctx.onerror = ctx.onstatechange = null;
-      ctx.close().catch(() => {});
-      sound.plays.clear();
-      sound.voices.clear();
-      const made = new AudioContext();
-      Object.assign(sound, { ctx: made, stream: undefined });
-      keep(made);
-      if (isMine) {
-        const again = await parts.askMic();
-        const mic = await parts.hear(made, again);
-        // Dropped, let go or moved to /listen meanwhile: the mic it opened goes, and sends up nothing.
-        // With the line down the mic waits for the next socket.
-        if (sound.ctx !== made || !sound.isMine) return void again.getTracks().forEach(track => track.stop());
-        Object.assign(sound, { stream: again, mic });
-        if (sound.socket?.readyState === WebSocket.OPEN) sendUp(mic, sound.socket);
-      }
+  /** Repairs this phone's sound when it stops under it (mic-sound.js), with its mic while this phone holds one. */
+  const { keep } = parts.keeper(sound, {
+    hasMic: () => sound.isMine,
+    // With the line down the mic waits for the next socket.
+    send: mic => sound.socket?.readyState === WebSocket.OPEN && sendUp(mic, sound.socket),
+    mended() {
       bad.textContent = SAYS.mended;
       drawBar();
-    } catch {
-      release(SAYS.soundLost);
-    } finally {
-      isMending = false;
-    }
-  }
+    },
+    lost: () => release(SAYS.soundLost),
+  });
 
   /**
    * **Use this phone**, or **Join** (S8.1): the mic opens here, at that press only, with the browser's echo canceller and
