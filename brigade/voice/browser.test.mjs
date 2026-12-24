@@ -1296,16 +1296,6 @@ const HELD_LOOKS = `{
   };
 }`;
 
-/**
- * Asked for the mic with the page's `echoCancellation: 'all'`, Chrome on CI's macOS answers once and never again (GRIM-664). So
- * there alone the browser is asked for its usual canceller; what the page itself asks for is checked in tests/incantation-page.test.mjs.
- */
-const USUAL_CANCELLER = `{
-  const media = navigator.mediaDevices;
-  const ask = media.getUserMedia.bind(media);
-  media.getUserMedia = ({ audio }) => ask({ audio: { ...audio, echoCancellation: true } });
-}`;
-
 /** A headless Chrome with a made-up mic that it grants with no question, driven over its own debugging connection. Answers what opens a tab. */
 async function chromeWithMic(t) {
   assert.ok(chrome, 'the runner has a Chrome');
@@ -1343,7 +1333,6 @@ async function chromeWithMic(t) {
     await tell('Runtime.enable', {}, sessionId);
     await tell('Log.enable', {}, sessionId);
     await tell('Network.enable', {}, sessionId);
-    if (process.platform === 'darwin' && process.env.GITHUB_ACTIONS) await tell('Page.addScriptToEvaluateOnNewDocument', { source: USUAL_CANCELLER }, sessionId);
     // Keeps each mic track the page is given, to read whether it was stopped. DevTools' own script runs outside the page's policy.
     await tell('Page.addScriptToEvaluateOnNewDocument', { source: 'window.tracks = []; window.contexts = []; const Made = window.AudioContext; window.AudioContext = class extends Made { constructor(...a) { super(...a); window.contexts.push(this); } }; const asked = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async c => { const s = await asked(c); window.tracks.push(...s.getTracks()); return s; }; window.looks = 0; const sent = window.fetch; window.fetch = async (...a) => { const r = await sent(...a); if (String(a[1]?.body).includes("voice_view")) window.looks++; return r; };' }, sessionId);
     await tell('Page.addScriptToEvaluateOnNewDocument', { source: HELD_LOOKS }, sessionId);
