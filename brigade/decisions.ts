@@ -1087,8 +1087,9 @@ export function sourceLabel(e: DecisionEntry, writer: string, mine = false): str
 // --- the autonomy level (S5.1, S5.2 and S5.4) ------------------------------------
 //
 // The level a lead reads, set by a press on the Decisions tab's slider or the
-// owner's mode command. register.tsx keeps the last level set in plugin state
-// and a 3's press time in its own module memory; these rules read them.
+// owner's mode command. mod/level.ts keeps the last level set in plugin state,
+// and a 3's press time in `shared` (mod/state.ts) with a copy beside the level;
+// these rules read them.
 // The pane's own log entries, Owner, Pane and alarm, each have one fixed
 // shape, built and checked from the same words, so an entry in any other
 // shape is skipped. The pane no longer writes an alarm; an old log's stays

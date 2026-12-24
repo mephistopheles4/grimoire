@@ -67,8 +67,12 @@ export const READS_SOURCE: Record<string, Record<string, string>> = {
   },
   'tests/practice.test.mts': { 'scripts/practice.mts': RUN },
   'tests/refusal-next.test.mts': {
+    'brigade/mod/context-tool.ts': TEXT_ALONE,
+    'brigade/mod/level-tool.ts': TEXT_ALONE,
     'brigade/mod/log-tool.ts': TEXT_ALONE,
     'brigade/mod/roster-tool.ts': TEXT_ALONE,
+    'brigade/mod/start-tool.ts': TEXT_ALONE,
+    'brigade/mod/stop-tool.ts': TEXT_ALONE,
     'brigade/register.tsx': TEXT_ALONE,
     'brigade/warning.tsx': TEXT_ALONE,
   },

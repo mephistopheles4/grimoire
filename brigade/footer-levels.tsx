@@ -1,7 +1,7 @@
 import type { ClientModule } from 'claude-code'
 
 // The footer popover's rows, one per level. A left press on a row posts its
-// level to register.tsx, which decides what the press may do.
+// level to mod/footer.tsx, which decides what the press may do.
 type P = { level: number; names: string[] }
 
 const FooterLevels: ClientModule<P, number | undefined> = (props, surface) => {
