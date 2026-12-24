@@ -12,7 +12,7 @@
   const UNDO_FOR = 30_000; // how long a ticked to-do stays
   const MAX_KEPT = 100_000; // the most characters of a request the service keeps
   // The view rules the pane draws by too (view-model.mjs; brigade-panel C40).
-  const { LEVEL_NAMES, LEVEL_LINES, ageText, canDismiss, elapsedText, IN_TERMINAL, isBack, openingAsks, rejoinSays, resetsIn, sessionsView, takingBackAsks } = viewModel;
+  const { LEVEL_NAMES, LEVEL_LINES, ageText, canDismiss, elapsedText, IN_TERMINAL, isBack, isOffStart, openingAsks, rejoinSays, resetsIn, sessionsView, takingBackAsks } = viewModel;
   // The snapshot's shape, and the line for one this page cannot read (view-shape.mjs; docs/adr/0077).
   const { checkView, OTHER_VERSION } = viewShape;
   const NO_ANSWER = 'No answer came. It may have worked, so look before you press again.';
@@ -1259,6 +1259,7 @@
         facts(
           h('span', { class: isBad(look.word) ? 'bad' : undefined }, stateWords(one)),
           member?.isLive && member.leadGone && h('span', { class: 'warn' }, 'lost its lead'),
+          member?.isLive && isOffStart(settings) && h('span', { class: 'warn' }, 'not on its first model or effort'),
           member?.harness,
           ...usageFacts(one))),
           pulls.length === 1 && h('span', { class: 'pill side' }, link(place, pulls[0].url, 'pull', pullIcon(pulls[0].state), `#${pulls[0].number}`), reviewMark(pulls[0].review)),

@@ -606,8 +606,8 @@ export const TERMINAL_SAYS = {
   holding: (name: string): string => `held: the owner has ${name} open in a terminal. It gets the message once the owner has closed it.`,
   /** To its lead: beside its next answer, and then the one note that wakes it. */
   toLead: (name: string): string => `The owner opened ${name} in a terminal. Leave it: what you send it waits, and a note tells you when it is back.`,
-  backIdle: (name: string, minutes: number, isPaused: boolean): string =>
-    `${name} is back: the owner had it in a terminal for ${minutesOf(minutes)}. Work it had left running in the background has ended, and it may be on another model or effort than before. ${isPaused ? 'It is still paused, until your next send.' : 'If work of its was cut off, it goes on with it.'}`,
+  backIdle: (name: string, minutes: number, isPaused: boolean, offStart?: string): string =>
+    `${name} is back: the owner had it in a terminal for ${minutesOf(minutes)}. Work it had left running in the background has ended.${offStart ? ` ${offStart}` : ''} ${isPaused ? 'It is still paused, until your next send.' : 'If work of its was cut off, it goes on with it.'}`,
   backStopped: (name: string, minutes: number): string => `The owner had ${name} in a terminal for ${minutesOf(minutes)}, and has closed it. It is stopped, as it was before.`,
   notBack: (name: string, minutes: number, why: string): string => `The owner had ${name} in a terminal for ${minutesOf(minutes)}, and has closed it. It is stopped, because it could not be resumed: ${why}. Resume it to try again: what was sent to it waits.`,
   endedMeanwhile: (name: string): string => `The owner had ${name} in a terminal, which closed while no Brigade service ran. It is stopped. Resume it to go on: what was sent to it waits.`,
@@ -617,11 +617,18 @@ export const TERMINAL_SAYS = {
 
 const minutesOf = (minutes: number): string => (minutes < 1 ? 'less than a minute' : minutes === 1 ? '1 minute' : `${minutes} minutes`)
 
+/** What a resume says of the model and the effort its member started on (GRIM-617). */
+export const CHOICES_SAY = {
+  set: (what: string, isOne: boolean): string => `${what} ${isOne ? 'is' : 'are'} set, as at its start.`,
+  notTaken: (what: string): string => `Its harness did not take what it started on: ${what}.`,
+  notKept: 'What it started on was not kept, so it runs on what its harness chose.',
+} as const
+
 export const RESUME_SAYS = {
   holding: (name: string): string => `${name} is resuming after a restart. The message is held, and goes out once it is idle.`,
   heldBack: (name: string, count: number): string =>
     `${name} did not resume, and holds back ${count === 1 ? '1 message' : `${count} messages`} for it. What is held goes out if resume starts it again.`,
-  resumed: (name: string): string => `${name} was resumed after the restart and is idle. Send it a message to go on.`,
+  resumed: (name: string, offStart?: string): string => `${name} was resumed after the restart and is idle.${offStart ? ` ${offStart}` : ''} Send it a message to go on.`,
   notResumed: (name: string, why: string): string => `${name} could not be resumed after the restart: ${why}.`,
   /** To its lead, when the hand-over file carried a member this service cannot resume: what waited for it is gone (GRIM-559 D4). */
   notCarried: (name: string): string =>

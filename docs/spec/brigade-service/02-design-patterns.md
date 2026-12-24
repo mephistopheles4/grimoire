@@ -70,9 +70,11 @@ its shape is deleted unused: the log gets a fixed word and the shape number,
 and the next lead that calls is told in a fixed sentence. With no hand-over file, a
 `resume.json` of today's shape is read as before. The members' own sessions are
 then opened again one at a time. What an agent replays of an opened session is
-dropped, because it is not news. A resume that fails puts the member's record
-back as it was. A service that stops by itself, or crashes, writes neither
-file.
+dropped, because it is not news. A harness opens a session on settings of its
+own choice, so each resume sets the model and effort of the member's start
+again, and says so where the harness does not take them. A resume that fails
+puts the member's record back as it was. A service that stops by itself, or
+crashes, writes neither file.
 [One service decision](../../adr/0042-one-service-per-account-and-one-per-test-copy.md) ·
 [Outside the app's job](../../adr/0083-windows-starts-the-brigade-service-outside-the-apps-job.md) ·
 [Restart decision](../../adr/0039-the-service-restarts-on-the-owners-word.md) ·
