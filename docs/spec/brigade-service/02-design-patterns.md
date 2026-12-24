@@ -166,8 +166,9 @@ A member's permission request is held whole. The lead reads it and denies it
 with a reason or passes it to the owner; either way the member carries on. Only
 the owner's press in the Brigade panel or pane allows, with a key the service
 gave that pane alone, and the pass covers exactly the input the owner saw.
-The service's own allow covers one fixed case: a member code tool, called by
-an Antigravity member or by a Claude Code member under the plugin's adapter.
+The service's own allow covers two fixed cases: a member code tool, called by
+an Antigravity member or by a Claude Code member under the plugin's adapter, and
+`voice_room`, called by a member that is in the voice room ([below](#a-voice-rooms-turn-takes-the-routes-a-message-takes-and-none-of-its-rules)).
 
 **The pane's key after a restart.** The service forgets its keys when it ends,
 and a first key is given to whoever asks first on a connection. After a restart
@@ -315,11 +316,11 @@ Brigade mod can match it to a session it tracks by file.
 
 ## A voice room's turn takes the routes a message takes, and none of its rules
 
-A second chat can be in the voice room with the chat that runs voice
-(GRIM-623). Incantation's listener decides who answers. The service only
-carries: turns to the joined chat, and its lines back. Until the version that
-opens joining, the listener answers each invite with `closed`, and nothing here
-runs.
+A second chat can be in the voice room with the chat that runs voice.
+Incantation's listener decides who answers. The service only carries: turns to
+the joined chat, and its lines back. Until the version that opens joining, no
+invite succeeds: a listener that does not know the room closes the link, and one
+that does answers `closed`.
 
 - **One link, from the service's side.** On `voice_room` with `do: invite` the
   service connects to the listener's loopback channel, with the token from
@@ -345,7 +346,7 @@ runs.
   once, only when it knows the call by the marks that C31 trusts and only while
   that member is in the room. It denies any other request that names the tool,
   and holds none, since a held request keeps the line's words. Codex sends no
-  request for the tool, because the tool's marks say that it destroys nothing
+  request for the tool, because the tool's annotations say that it destroys nothing
   and stays on this computer.
 
 ## One oracle is woken with facts

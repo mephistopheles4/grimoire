@@ -251,6 +251,8 @@ export async function voiceListener(home, { invite = 'in', greets = { type: 'roo
   const listener = {
     token,
     first: undefined,
+    /** The service's end of the newest link is closed. */
+    isClosed: false,
     /** Every message of the service, in order. */
     got: [],
     tell: message => link.write(`${JSON.stringify(message)}\n`),
@@ -260,6 +262,8 @@ export async function voiceListener(home, { invite = 'in', greets = { type: 'roo
   };
   const server = net.createServer(socket => {
     link = socket;
+    listener.isClosed = false;
+    socket.on('close', () => link === socket && (listener.isClosed = true));
     socket.on('error', () => {});
     let isGreeted = false;
     createInterface({ input: socket }).on('line', line => {

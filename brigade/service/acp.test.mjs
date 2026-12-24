@@ -3708,6 +3708,13 @@ async function asksVoice(t, lead, harness, asks, isIn) {
   for (const n of [...sure, ...others].keys()) assert.equal(await ask(n), 'no', `outside the room, ask ${n}`);
   if (!isIn) return;
   await becomes('idle');
+  // Another member's place in the room is its own.
+  assert.match(await run(lead, { harness, name: 'other' }), /^Started other/);
+  await becomes('idle', 'other');
+  assert.equal(await lead.call('voice_room', { do: 'invite', chat: 'other', name: 'Other' }), VOICE_ROOM_SAYS.in('Other'));
+  assert.equal(await ask(0), 'no', 'while another member is in the room');
+  await becomes('idle');
+  await lead.call('stop', { member: 'other' });
   assert.equal(await lead.call('voice_room', { do: 'invite', chat: 'worker', name: 'Chef' }), VOICE_ROOM_SAYS.in('Chef'));
   for (const n of sure.keys()) assert.equal(await ask(n), 'yes', `in the room, ask ${n}`);
   for (const n of others.keys()) assert.equal(await ask(sure.length + n), 'no', `in the room, a look-alike, ask ${n}`);
@@ -3766,6 +3773,11 @@ test("brigade-service C16: with no agents.codex, the first start installs the pl
   const again = await run(lead, { harness: 'codex', name: 'second' });
   assert.ok(again.startsWith('Started second: ') && !again.includes(INSTALLED_FIRST), again);
   assert.equal(npm.runs.length, 1);
+
+  // A Codex member on the plugin's own adapter can be in the voice room (C169).
+  const listener = await voiceListener(home);
+  t.after(() => (rmSync(join(home, '.grimoire', 'incantation'), { recursive: true, force: true }), listener.close()));
+  assert.equal(await lead.call('voice_room', { do: 'invite', chat: 'worker', name: 'Chef' }), VOICE_ROOM_SAYS.in('Chef'));
 });
 
 /** A runner that answers `codex --version` with `state.said`, or fails with none. */

@@ -32,6 +32,11 @@ the lead as text in its own chat, so it would be the lead's own call.
 
 ## Changed since
 
+The voice room's tool is the service's own to answer (brigade-service C169). A
+member that is in the room speaks with no request to anyone: the service allows
+that call once. It denies any other request that names the tool at once and holds
+none, since a held one would show the lead what was to be said aloud.
+
 GRIM-369 (pull request 973) lets a page of the panel in a browser allow, as the
 pane does, with the same one-time pass for at most a day, once that page has
 loaded the whole input. A model can drive a browser page. Whether a lead

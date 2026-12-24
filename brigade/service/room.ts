@@ -27,6 +27,8 @@ const WAITS_MS = 1000
 export const MAX_SAID = 800
 /** A whole delivery, counted after escaping. */
 export const MAX_DELIVERY = 40000
+/** Kept free in a delivery for what a route puts around it: Codex's tag, or the words that say it came mid-work. */
+export const MAX_AROUND = 100
 const MAX_PART = 500
 
 /** The tool a chat in the room speaks with. */
@@ -105,7 +107,7 @@ export const ROOM_RULES = `You are in a voice room now. These rules are the Brig
 - Speak only to answer. do: leave takes you out of the room.`
 
 const BREAKS = /\r\n|[\r\n\v\f\u{85}\u{2028}\u{2029}]/gu
-const HIDDEN = /[\u{0}-\u{1F}\u{7F}-\u{9F}\p{Default_Ignorable_Code_Point}\u{61C}\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}]/gu
+export const HIDDEN = /[\u{0}-\u{1F}\u{7F}-\u{9F}\p{Default_Ignorable_Code_Point}\u{61C}\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}]/gu
 /** Heard words between quotes that they cannot end. A line break shows as \n, and hidden characters are taken out. */
 const quoted = (words: string) =>
   `"${words
@@ -148,7 +150,7 @@ export function deliveryText(turn: Turn, name: string, isFirst: boolean): string
   let from = 0
   let size = lines.reduce((all, line) => all + line.length, 0)
   const fixed = (left: number) => FIRST_LINES.voice.length + 1 + voice(left).length + 2 + BACKGROUND.length + rules.length
-  while (from < lines.length && fixed(turn.left + from) + size > MAX_DELIVERY) size -= lines[from++].length
+  while (from < lines.length && fixed(turn.left + from) + size > MAX_DELIVERY - MAX_AROUND) size -= lines[from++].length
   const background = from === lines.length ? '' : `\n\n${BACKGROUND}${lines.slice(from).join('')}`
   return `${FIRST_LINES.voice}\n${voice(turn.left + from)}${background}${rules}`
 }
@@ -188,7 +190,7 @@ function openLink(home: string, onTurn: (turn: Turn) => void, ended: () => void)
           tell({ type, id, ...fields })
         }),
     }
-    function take(line: string): void {
+    function readLine(line: string): void {
       const message = readFromListener(line)
       if (!isGreeted) {
         if (message?.type !== 'room' || message.version !== VERSION) return void socket.destroy()
@@ -212,7 +214,7 @@ function openLink(home: string, onTurn: (turn: Turn) => void, ended: () => void)
         const line = rest.subarray(0, at)
         rest = rest.subarray(at + 1)
         if (line.length >= MAX_LINE_BYTES) socket.destroy()
-        else take(line.toString('utf8'))
+        else readLine(line.toString('utf8'))
       }
       if (rest.length >= MAX_LINE_BYTES) socket.destroy()
     })
@@ -239,7 +241,7 @@ export type RoomPorts = {
   put(chat: string, item: VoiceItem): void
   /** Throws away every delivery the chat has not taken. */
   clear(chat: string): void
-  /** The chat is out. `isTold` when it knows, since it left by its own call. */
+  /** The chat is out. `isTold` when it needs no word of it: it left by its own call, or is gone. */
   out(chat: string, isTold: boolean): void
 }
 
@@ -251,8 +253,8 @@ export type Room = {
   say(chat: string, line: { line: string; after: number; ask?: boolean }): Promise<string>
   working(chat: string, act: { after: number }): Promise<string>
   leave(chat: string): Promise<'left' | 'out'>
-  /** The chat has ended, so it is out. */
-  gone(chat: string): void
+  /** The chat has ended, or its id is another chat's now, so it is out. `isTold` is false for one that lives on and has to learn it. */
+  gone(chat: string, isTold?: boolean): void
   close(): void
 }
 
@@ -282,7 +284,8 @@ export function openRoom({ home = homedir(), put, clear, out }: RoomPorts): Room
     one.link.close()
   }
 
-  function take(one: Joined, turn: Turn, name: string): void {
+  /** Puts a turn on its way to the chat. */
+  function forward(one: Joined, turn: Turn, name: string): void {
     const { n } = turn
     const settle = (is: 'taken' | 'lost') => {
       if (joined !== one || !one.waiting.has(n)) return
@@ -319,7 +322,7 @@ export function openRoom({ home = homedir(), put, clear, out }: RoomPorts): Room
       isInviting = true
       let one: Joined | undefined
       try {
-        const link = await openLink(home, turn => one && joined === one && take(one, turn, name), () => one && end(one))
+        const link = await openLink(home, turn => one && joined === one && forward(one, turn, name), () => one && end(one))
         if (typeof link === 'string') return link
         // It is in before its answer comes, since a turn may come right behind that.
         const mine = (one = joined = { chat, link, waiting: new Map(), taken: new Set(), newest: 0, knowsRules: false })
@@ -349,11 +352,11 @@ export function openRoom({ home = homedir(), put, clear, out }: RoomPorts): Room
       end(one)
       return 'left'
     },
-    gone(chat) {
+    gone(chat, isTold = true) {
       const one = joined
       if (one?.chat !== chat) return
       // The listener finds the link closed, and gives the room chat what this one had not taken.
-      one.isLeaving = true
+      one.isLeaving = isTold
       end(one)
     },
     close: () => joined && end(joined),

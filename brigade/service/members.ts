@@ -52,7 +52,7 @@ import { COLD_PEER_NEXT, FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, NOT_R
 import type { FailedReason, KeptReason, OracleBrigade, ProblemKind } from './words.ts'
 import { leftoversOf, mayStillRun } from './leftovers.ts'
 import { readChannel } from './mic.ts'
-import { MAX_SAID, openRoom, VOICE_ROOM } from './room.ts'
+import { HIDDEN as UNSEEN, MAX_SAID, openRoom, VOICE_ROOM } from './room.ts'
 import type { VoiceApp, VoiceItem } from './room.ts'
 import { lockWorktree, unlockWorktree } from './worktree.ts'
 import type { Wakes } from './wakes.ts'
@@ -285,8 +285,10 @@ type Member = {
   isSteering?: boolean
   /** The voice room's turns for it, the oldest first, in memory alone. They count for none of the limits on `held`. */
   voice?: VoiceItem[]
+  /** It was given a turn of the voice room once: the log keeps none of its program's words. */
+  hasHeard?: boolean
   /** It is out of the voice room and was not told: its next message says so. */
-  isVoiceOver?: boolean
+  owesOutNotice?: boolean
   /** The steers under way, one after another. */
   steers?: Promise<void>
   /** Denies the request it shows once its deadline comes. */
@@ -551,6 +553,8 @@ export type Members = {
   deliverable(caller: Caller, lead: string | undefined, max: number): Delivery[]
   /** Calls `then` once when a message comes to that lead's inbox, or an entry is free to go again. Answers the way to stop it. */
   onQueue(caller: Caller, lead: string | undefined, then: () => void): () => void
+  /** The turns of the voice room that this deliverer holds and must not put into the chat any more. */
+  takeDropped(caller: Caller, lead: string | undefined): number[]
   /** That answer, named by its call's signal, was written, or could not be: the inbox entries it carried by pull leave, or stay. */
   written(answer: AbortSignal, isWritten: boolean): void
   /** A deliverer's outcome for one entry it took out. Answers false for an entry it does not hold. */
@@ -607,7 +611,9 @@ const OWNER_LINES = [FIRST_LINES.owner, FIRST_LINES.voice, FIRST_LINES.ownerCopy
 /** The tag that stands before a pressed line in Codex, whatever its code. */
 const TAG = /^\s*(?:\[brigade[^\]]*\]\s*)?/
 /** Another sender's text with each line that starts as one of those marked as quoted. */
-const markForged = (message: string) => message.split('\n').map(line => OWNER_LINES.some(start => line.replace(TAG, '').startsWith(start)) ? FIRST_LINES.notOwner + line : line).join('\n')
+const markForged = (message: string) => message.replace(LINE, line => OWNER_LINES.some(start => line.replace(UNSEEN, '').replace(TAG, '').startsWith(start)) ? FIRST_LINES.notOwner + line : line)
+/** One line of a text, whichever character breaks it. */
+const LINE = /[^\r\n\v\f\u{85}\u{2028}\u{2029}]+/gu
 /** This run of the service, on each message the owner writes: one an earlier run still held reads as lost (GRIM-538). Random, so it names no process, path or time. */
 const RUN = randomBytes(8).toString('hex')
 /** How long a turn holds a message before the member's lead is told (GRIM-452). */
@@ -710,7 +716,7 @@ const TERMINAL_LOOK_MS = 250
 
 export function openMembers({ folder, version, settings, harnesses, changed, rejoinSends = LEAD_SENDS_TO_REJOINED, home, leadBackMs = LEAD_BACK_MS, processes = { isGone, isEnded }, terminals }: MembersOptions): Members {
   let wakes: Wakes | undefined
-  const files = openFiles(folder)
+  const files = openFiles(folder, id => members.get(id)?.hasHeard === true)
   const ownerList = openOwnerList(folder, files)
   // Taken before the lead ids load and before any member resumes, read once and deleted (GRIM-559 D4).
   const handedOver = takeHandOver(folder)
@@ -893,6 +899,9 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   function left(gone: Caller): void {
     gone.isOpen = false
     reset(gone, true)
+    // A lead whose chat has closed leaves the voice room, so the room chat gets what waited and another can come in.
+    const spoken = leadIds.byId(room.chat() ?? '')
+    if (spoken && !isLiveLead(spoken)) room.gone(spoken.id)
     for (const member of members.values()) {
       const { lead, leadGone } = member.record
       if (leadGone || !isOnConnection(lead, gone.connection)) continue
@@ -1198,7 +1207,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       if (held.owner) markDelivery(member, held.owner, 'delivered')
     }
     move(member, 'working')
-    const sent = held ? running.send(withVoiceOver(member, held.text), held.firstLine) : running.send(withVoiceOver(member, notice as string), FIRST_LINES.service)
+    const sent = held ? running.send(withOutNotice(member, held.text), held.firstLine) : running.send(withOutNotice(member, notice as string), FIRST_LINES.service)
     sent.catch(problem => {
       files.error('send', problem, record.id)
       return end(member, 'send')
@@ -1785,7 +1794,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
         // An interrupt is the next prompt, never steered into the turn it ends.
         if (!(voice ?? next) || (!voice && next.isUrgent) || !isInTurn(member) || member.paused || member.noSteer || !running?.steer || !isLive(record)) break
         member.isSteering = true
-        const how = await running.steer(voice?.text ?? next.text, voice ? '' : next.firstLine).catch(problem => (files.error('steer', problem, record.id), 'idle' as const))
+        const how = await running.steer(voice?.text ?? `${next.text}${member.owesOutNotice ? `\n\n${VOICE_ROOM_SAYS.out}` : ''}`, voice ? '' : next.firstLine).catch(problem => (files.error('steer', problem, record.id), 'idle' as const))
         member.isSteering = false
         if (how === 'none') member.noSteer = true
         if (how !== 'injected') break
@@ -1794,6 +1803,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
           voice.taken()
           continue
         }
+        member.owesOutNotice = false
         // A message taken mid-work wakes nothing, so the cap on wakes leaves it alone (brigade-service C20).
         member.held = member.held.filter(h => h !== next)
         if (next.owner) markDelivery(member, next.owner, 'mid-work')
@@ -2113,13 +2123,14 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   /** Moves every waiting message of an id merged into another into that one's inbox, oldest first, and ends the merged inbox (GRIM-539). */
   function mergeInbox(fromId: string, toId: string): void {
     const from = inboxes.get(fromId)
-    // The room knows a chat by its id.
-    room.gone(fromId)
+    // The room knows a chat by its id, so a lead whose id changes is out, and is told.
+    room.gone(fromId, false)
     inboxes.delete(fromId)
     if (!from) return
     clearTimeout(from.hourTimer)
     clearTimeout(from.oracleTimer)
     const to = inboxOf(toId)
+    to.dropped.push(...from.dropped)
     // A merge keeps one note, the receiving lead's, rewritten with the sum (GRIM-558, D4).
     for (const [name, n] of from.refused) to.refused.set(name, (to.refused.get(name) ?? 0) + n)
     to.refusedCarried += from.refusedCarried
@@ -2209,6 +2220,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       return
     }
     if (unreachable(member)) return item.lost()
+    member.hasHeard = true
     ;(member.voice ??= []).push(item)
     deliver(member)
     if (member.voice.includes(item)) void steerHeld(member)
@@ -2227,13 +2239,13 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   function outOfVoice(chat: string, isTold: boolean): void {
     if (isTold) return
     const member = members.get(chat)
-    if (member) member.isVoiceOver = true
+    if (member) member.owesOutNotice = true
     else putInInbox(chat, VOICE_ROOM_SAYS.out, true)
   }
 
-  function withVoiceOver(member: Member, text: string): string {
-    if (!member.isVoiceOver) return text
-    member.isVoiceOver = false
+  function withOutNotice(member: Member, text: string): string {
+    if (!member.owesOutNotice) return text
+    member.owesOutNotice = false
     return `${text}\n\n${VOICE_ROOM_SAYS.out}`
   }
 
@@ -2246,15 +2258,16 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     for (const item of going) item.lost()
   }
 
-  function dropVoice(inbox: LeadInbox, voice: LeadVoice): void {
+  /** Takes a turn out of the queue: its chat took it. */
+  function removeVoice(inbox: LeadInbox, voice: LeadVoice): void {
     clearTimeout(voice.timer)
     inbox.voice = inbox.voice.filter(one => one !== voice)
   }
 
-  /** The same, and a deliverer that holds it out is told to drop it. */
+  /** Takes a turn out of the queue, and tells a deliverer that holds it to drop it. */
   function withdrawVoice(inbox: LeadInbox, voice: LeadVoice): void {
     if (voice.out !== undefined) inbox.dropped.push(voice.n)
-    dropVoice(inbox, voice)
+    removeVoice(inbox, voice)
   }
 
   /** Gives a lead's turn `OUT_MS` to be taken, as an entry of its inbox has. A chat that says it works on holds it for its next tool call. */
@@ -2306,7 +2319,9 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   /** The tool of the voice room: a lead brings a chat in, and the chat that is in speaks, asks whether it may act, and leaves. */
   async function voiceRoom(who: Acting, { do: what, chat, name, line, after, ask }: Args): Promise<Answer> {
-    const refuse = (why: string): Answer => ({ refused: VOICE_ROOM_REFUSALS[why as keyof typeof VOICE_ROOM_REFUSALS] })
+    type Why = keyof typeof VOICE_ROOM_REFUSALS
+    /** A refusal by its word. The listener's word may be one this service does not know: `otherwise` stands for it. */
+    const refuse = (why: string, otherwise: Why = 'off'): Answer => ({ refused: VOICE_ROOM_REFUSALS[Object.hasOwn(VOICE_ROOM_REFUSALS, why) ? (why as Why) : otherwise] })
     const own = who.member?.record.id ?? (who.leadId as string)
     if (what === 'invite') {
       if (who.member) return refuse('inviteMember')
@@ -2319,13 +2334,19 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       const found = voiceAppOf(wanted)
       if ('refused' in found) return refuse(found.refused)
       const word = await room.invite({ chat: id, name, app: found.app })
-      if (word === 'in') return { text: VOICE_ROOM_SAYS.in(name) }
-      return refuse(Object.hasOwn(VOICE_ROOM_REFUSALS, word) ? word : 'version')
+      if (word === 'in') {
+        // A word that it is out, which it has not read yet, is no longer true.
+        if ('record' in wanted) wanted.owesOutNotice = false
+        const inbox = inboxes.get(id)
+        if (inbox) inbox.held = inbox.held.filter(held => held.text !== VOICE_ROOM_SAYS.out || held.out !== undefined)
+        return { text: VOICE_ROOM_SAYS.in(name) }
+      }
+      return refuse(word, 'version')
     }
     if (what !== 'say' && what !== 'working' && what !== 'leave') return refuse('do')
     // This answer tells it that it is out, so its next message need not.
     const outside = () => {
-      if (who.member) who.member.isVoiceOver = false
+      if (who.member) who.member.owesOutNotice = false
       return refuse('out')
     }
     if (room.chat() !== own) return outside()
@@ -2333,12 +2354,12 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (!Number.isSafeInteger(after) || (after as number) < 1) return refuse('after')
     if (what === 'working') {
       const word = await room.working(own, { after: after as number })
-      return word === 'go on' ? { text: VOICE_ROOM_SAYS.goOn } : word === 'out' ? outside() : refuse(Object.hasOwn(VOICE_ROOM_REFUSALS, word) ? word : 'off')
+      return word === 'go on' ? { text: VOICE_ROOM_SAYS.goOn } : word === 'out' ? outside() : refuse(word)
     }
     if (typeof line !== 'string' || line.trim() === '' || line.length > MAX_SAID) return refuse('line')
     if (ask !== undefined && typeof ask !== 'boolean') return refuse('ask')
     const word = await room.say(own, { line, after: after as number, ask })
-    return word === 'speaking' ? { text: VOICE_ROOM_SAYS.speaking } : word === 'out' ? outside() : refuse(Object.hasOwn(VOICE_ROOM_REFUSALS, word) ? word : 'say-failed')
+    return word === 'speaking' ? { text: VOICE_ROOM_SAYS.speaking } : word === 'out' ? outside() : refuse(word, 'say-failed')
   }
 
   /** Whether something may wake a lead that waits on its inbox: not an entry that only rides (GRIM-558). */
@@ -2459,6 +2480,9 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     return [...spoken.map(({ n, text }) => ({ n, text, voice: true as const })), ...going.map(held => ({ n: held.n, text: INBOX_SAYS.entry(held.n, held.firstLine, held.text), ...(held.routine ? { routine: true as const } : {}), ...(held.folder === undefined ? {} : { folder: held.folder }) }))]
   }
 
+  /** The numbers of the turns the voice room threw away while a deliverer held them, each told once. */
+  const takeDropped = (caller: Caller, lead: string | undefined): number[] => queueFor(caller, lead)?.dropped.splice(0) ?? []
+
   function onQueue(caller: Caller, lead: string | undefined, then: () => void): () => void {
     const inbox = queueFor(caller, lead)
     if (!inbox) return () => undefined
@@ -2486,7 +2510,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const voice = inbox?.voice.find(one => one.n === n && one.out === caller.connection)
     if (inbox && voice) {
       if (how === 'taken') {
-        dropVoice(inbox, voice)
+        removeVoice(inbox, voice)
         voice.taken()
       } else failVoice(inbox, voice, how === 'deferred')
       return true
@@ -2547,7 +2571,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       })
       going = signal.aborted ? [] : deliverable(caller, lead, settings.maxHeld)
     }
-    const drop = signal.aborted ? [] : (queueFor(caller, lead)?.dropped.splice(0) ?? [])
+    const drop = signal.aborted ? [] : takeDropped(caller, lead)
     return { text: JSON.stringify({ ...(drop.length > 0 ? { drop } : {}), entries: going.map(({ n, text, routine, folder, voice }) => voice ? { n, text, voice } : ({ n, text: `[brigade] ${text}`, ...(routine ? { routine: true } : {}), ...(folder === undefined ? {} : { folder }) })) }) }
   }
 
@@ -3956,9 +3980,12 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       const keys = id === undefined ? leadIds.forCall(who.leadKey, who.leadUuid).keys : (leadIds.byId(id as string)?.keys ?? [])
       if ([...members.values()].some(({ record }) => isLive(record) && (isSameLead(record.lead, who.leadKey) || keys.includes(record.lead)))) return { refused: REFUSALS.joinOracleLeads }
     }
+    const before = id === undefined ? undefined : leadIds.byId(id as string)?.keys.at(-1)
     const taken = id === undefined ? { record: leadIds.forCall(who.leadKey, who.leadUuid) } : leadIds.take(id as string, who.leadKey, who.leadUuid)
     if (!taken) return { refused: REFUSALS.joinUnknown }
     const lead = taken.record
+    // Another chat that takes the id of the one in the voice room is not the chat the owner let in.
+    if (before !== undefined && lead.keys.at(-1) !== before) room.gone(lead.id)
     // The id the caller held is now an alias of this one: what waited for it waits here (GRIM-539).
     if (taken.merged !== undefined) mergeInbox(taken.merged, lead.id)
     if (name !== undefined) {
@@ -4066,6 +4093,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     inbox,
     deliverable,
     onQueue,
+    takeDropped,
     delivered,
     queue,
     written,

@@ -129,7 +129,7 @@ export function openReports({ members, pullRequests, sessions, repositoryOf = re
     const own = () => members.of(who.connection, undefined, 'value' in roster ? roster.value?.cards : undefined)
     return {
       leads: { roster: () => roster, ticks: () => ticks, review: () => review, autonomy: () => level },
-      members: { of: own, leftovers: members.leftovers, figures: members.figures, rejoins: members.rejoins, terminal: members.terminal },
+      members: { of: own, leftovers: members.leftovers, figures: members.figures, rejoins: members.rejoins, terminal: members.terminal, isInVoiceRoom: members.isInVoiceRoom },
       // A card that names no repository takes its member's, else the lead's folder's (GRIM-509).
       pullRequests: { look: (connection, lead) => pullRequests.look(connection, lead, { cards, prs: 'value' in roster ? roster.value?.prs : undefined, own: own(), pinnedRepo: pinnedOf(who) }) },
       ...(sessions ? { sessions: { look: () => sessions.look(who, cards, own()) } } : {}),

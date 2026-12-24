@@ -191,8 +191,20 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   /**
    * The page's wait for the next line of its lead's queue (brigade-panel C44): a line the owner pressed in a browser
    * first (C129), then an entry of the lead's inbox when one may go, else the next wake note, cut short when either comes.
+   * With them come the ids of the voice room's turns that the page holds and must drop.
    */
-  async function nextForChat(who: Caller, lead: string, signal: AbortSignal): Promise<{ wake?: Wake }> {
+  async function nextForChat(who: Caller, lead: string, signal: AbortSignal): Promise<{ wake?: Wake; drop?: string[] }> {
+    const dropped = () => {
+      const drop = signal.aborted ? [] : members.takeDropped(who, lead).map(n => `m${n}`)
+      return drop.length > 0 ? { drop } : {}
+    }
+    const now = dropped()
+    if (now.drop) return now
+    const next = await nextLine(who, lead, signal)
+    return { ...dropped(), ...next }
+  }
+
+  async function nextLine(who: Caller, lead: string, signal: AbortSignal): Promise<{ wake?: Wake }> {
     const entry = (): { wake: Wake } | undefined => {
       const line = ownerLines.next(lead)
       if (line) {

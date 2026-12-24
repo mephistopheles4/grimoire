@@ -94,9 +94,11 @@ export function wakeLine(text: string): string {
 export { QUIET_MAX_MS } from './routine.ts'
 
 /** One line for the chat: a queue entry with its number, or a note of the mod's own with what follows its outcome. */
-type Item = { text: string; n?: number; isVoice?: true; outcome?: (landed: boolean) => void; routine?: number }
+type Item = { text: string; n?: number; isVoice?: true; isDropped?: true; outcome?: (landed: boolean) => void; routine?: number }
 
 let pending: Item[] = []
+/** What waits for the engine to take it, out of `pending`. */
+let submitting: Item[] = []
 let busy = false
 let draining = false
 let generation = 0
@@ -180,6 +182,8 @@ function lost(items: readonly Item[]): void {
   }
 }
 
+const isDropped = (item: Item) => item.isDropped === true
+
 const joined = (items: readonly Item[]) => items.map(item => item.text).join('\n\n')
 
 /**
@@ -211,12 +215,19 @@ async function drain($: EngineInterface): Promise<void> {
       // A turn of the voice room is the owner's own message: a prompt of its own in that role, with no Brigade line above it.
       const voice = pending.findIndex(item => item.isVoice)
       const batch = voice < 0 ? pending.splice(0) : pending.splice(voice, 1)
+      submitting = batch
       let isRefused = false
       try {
-        const r = (await serial(() => $.prompt.submit(voice < 0 ? { text: `${WAKE_HEAD}\n\n${joined(batch)}` } : { text: joined(batch), asUser: true }))) as { drop?: unknown } | undefined
+        const r = (await serial(async () => (batch.some(isDropped) ? undefined : $.prompt.submit(voice < 0 ? { text: `${WAKE_HEAD}\n\n${joined(batch)}` } : { text: joined(batch), asUser: true })))) as { drop?: unknown } | undefined
         isRefused = r?.drop !== undefined
       } catch {
         isRefused = true
+      }
+      submitting = []
+      // The voice room took it back meanwhile.
+      if (batch.some(isDropped)) {
+        lost(batch)
+        continue
       }
       if (!isRefused) {
         landed($, batch)
@@ -258,6 +269,7 @@ export function leadPost($: EngineInterface, text: string, outcome?: (landed: bo
 /** Lets go of the voice room's turns that this chat has not taken: those numbered, or all. */
 function dropVoice(numbers: unknown): void {
   const isGone = (item: Item) => item.isVoice === true && (numbers === 'all' || (Array.isArray(numbers) && numbers.includes(item.n)))
+  for (const item of submitting) if (isGone(item)) item.isDropped = true
   lost(pending.filter(isGone))
   pending = pending.filter(item => !isGone(item))
 }

@@ -811,7 +811,7 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
     const answered = agent.ask('session/close', { sessionId }).catch(() => {})
     await Promise.race([answered, ended, sleep(CLOSE_MS, undefined, { ref: false })])
   }
-  /** One turn of the voice room comes with no first line, since its text names its speakers. */
+  /** A turn of the voice room passes '' here: its text already begins with its own first line. */
   const underLine = (message: string, firstLine: string) => (firstLine === '' ? message : `${firstLine}\n\n${message}`)
   const send = async (message: string, firstLine: string = FIRST_LINES.lead) => prompt(underLine(message, firstLine))
 

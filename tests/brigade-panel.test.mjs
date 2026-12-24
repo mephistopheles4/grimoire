@@ -3117,6 +3117,16 @@ test('manualSending is separate from wakeSending (tell dispatches without 30s wa
       panel_set_autonomy: ({ level }) => ({ level, previousLevel: 2, setAt: 0 }),
     },
   });
+  // A turn of the voice room that waits behind a held one is dropped when the service says so (GRIM-623).
+  opened.app.holds.add('ui/message');
+  wakeQueue.push({ wake: { id: 'm4', text: 'turn four' } }, { wake: { id: 'm5', text: 'turn five' } }, { wake: { id: 'm6', text: 'turn six' } }, { drop: ['m5'] });
+  await opened.passed(1000);
+  assert.deepEqual(opened.app.messages, ['turn four']);
+  opened.app.holds.clear();
+  opened.app.release();
+  await opened.passed(1000);
+  assert.deepEqual(opened.app.messages.splice(0), ['turn four', 'turn six']);
+
   // First wake holds on ui/message: manual level-1 click dispatches immediately without waiting 30s.
   opened.app.holds.add('ui/message');
   opened.app.takes = text => (text.includes('note 1-bbbb') ? { isError: true } : {});

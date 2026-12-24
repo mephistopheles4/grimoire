@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { deliveryText, MAX_DELIVERY, openRoom, readFromListener, ROOM_RULES } from './room.ts';
+import { deliveryText, MAX_AROUND, MAX_DELIVERY, openRoom, readFromListener, ROOM_RULES } from './room.ts';
 import { voiceListener } from './stand-in.mjs';
 import { comes, until } from './wait.mjs';
 import { FIRST_LINES } from './words.ts';
@@ -79,7 +79,7 @@ test('claim 6: a turn of 8,000 quotes and backslashes with a full background arr
   const heard = '"\\'.repeat(4000);
   const background = Array.from({ length: 1200 }, (_, i) => ({ speaker: 'the owner', to: 'Wispy', text: `"${String(i).padStart(8, '0')}\\` }));
   const text = deliveryText(turnOf({ heard, background, left: 3 }), 'Chef', true);
-  assert.ok(text.length <= MAX_DELIVERY, `${text.length}`);
+  assert.ok(text.length <= MAX_DELIVERY - MAX_AROUND, `${text.length}`);
   const [first, voice] = text.split('\n');
   assert.equal(first, FIRST_LINES.voice);
   const { quoted, outside } = parted(voice);
@@ -91,7 +91,7 @@ test('claim 6: a turn of 8,000 quotes and backslashes with a full background arr
   // The newest stay, in order, and one more would not have fitted.
   assert.ok(kept.at(-1).includes('00001199') && kept[0].includes(String(1200 - kept.length).padStart(8, '0')));
   assert.match(outside, new RegExp(` · ${1200 - kept.length + 3} older parts left out · line 4$`));
-  assert.ok(text.length + kept[0].length + 1 > MAX_DELIVERY);
+  assert.ok(text.length + kept[0].length + 1 > MAX_DELIVERY - MAX_AROUND);
   // An emoji at the edge of a part is not cut in two.
   assert.ok(deliveryText(turnOf({ heard: `${'a'.repeat(499)}😀` }), 'Chef', false).includes('😀'));
 });
@@ -117,7 +117,7 @@ test('an invite opens the link with the shared first line, and its messages are 
   const { listener, room, invited, log, chat } = await roomFor(t);
   assert.equal(await invited(), 'in');
   assert.equal(room.chat(), chat);
-  assert.equal(listener.first, `${shared.first.replace(/0{64}/, listener.token)}`);
+  assert.equal(listener.first, shared.first.replace(/0{64}/, listener.token));
   assert.deepEqual(listener.got[0], shared.fromService.invite);
 
   listener.tell(turn);
@@ -159,7 +159,13 @@ test('claim 8: an old number, one never given and one still on its way allow not
   items(log)[1].taken();
   assert.equal(await room.working(chat, { after: 4 }), 'held');
   assert.equal(await room.working(chat, { after: 6 }), 'unknown');
-  assert.deepEqual(listener.got.filter(({ type }) => type === 'say' || type === 'working'), []);
+  // The next good one is the first that the listener gets.
+  const said = room.say(chat, { line: 'Good.', after: 5 });
+  const asked = () => listener.got.filter(({ type }) => type === 'say' || type === 'working');
+  await until(() => asked().length > 0, 'the good line');
+  assert.deepEqual(asked().map(({ text }) => text), ['Good.']);
+  listener.answer(asked()[0].id, 'speaking');
+  assert.equal(await said, 'speaking');
 });
 
 test('claim 16: once the chat is out, its waiting words are cleared, and a late take or loss is told to nobody', async t => {
@@ -176,9 +182,14 @@ test('claim 16: once the chat is out, its waiting words are cleared, and a late 
     item.taken();
     item.lost();
     assert.equal(await room.say(chat, { line: 'Hi.', after: 4 }), 'out');
-    assert.deepEqual(listener.got.filter(({ type }) => type === 'state'), []);
-    // The way back in is a new invite.
+    // The way back in is a new invite, whose link hears nothing of the old turn, which has the number of a new one.
     assert.equal(await invited(), 'in');
+    listener.tell(turn);
+    await until(() => items(log).length === 2, 'the turn again');
+    item.taken();
+    items(log)[1].lost();
+    const told = await until(() => listener.got.find(({ type }) => type === 'state'), 'the first state');
+    assert.deepEqual(told, { type: 'state', turn: 4, is: 'lost' });
   }
 });
 
@@ -202,15 +213,22 @@ test('a turn that the chat does not take is told as lost, once, and the chat sta
 });
 
 test('a turn not taken within a second is told as waiting', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const { listener, invited, log } = await roomFor(t);
   await invited();
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const states = () => listener.got.filter(({ type }) => type === 'state').map(({ turn: n, is }) => [n, is]);
   listener.tell(turn);
   await until(() => items(log).length === 1, 'the turn');
   t.mock.timers.tick(999);
-  assert.deepEqual(listener.got.filter(({ type }) => type === 'state'), []);
+  // A later turn is taken on the same link: nothing was told of the first before it.
+  listener.tell(turnOf({ n: 5 }));
+  await until(() => items(log).length === 2, 'the next turn');
+  items(log)[1].taken();
+  await until(() => states().length === 1, 'the second is told');
+  assert.deepEqual(states(), [[5, 'taken']]);
   t.mock.timers.tick(1);
-  assert.deepEqual(await until(() => listener.got.find(({ type }) => type === 'state'), 'the state'), { type: 'state', turn: 4, is: 'waits' });
+  await until(() => states().length === 2, 'the first is told');
+  assert.deepEqual(states()[1], [4, 'waits']);
 });
 
 test('claim 12: an invite that the listener refuses, a second one, no listener and one of another version each say so', async t => {
