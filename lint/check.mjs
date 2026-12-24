@@ -12,7 +12,6 @@
 // the clock caught in its family, each clean case let by, each read of shipped code found, and a disable comment reported
 // while its rule still holds. Then it lints the tests, and refuses on any message, a warning included, on a read of shipped
 // code that lint/reads-source.mjs does not pair with its test, and on a pair there that no test reads any more.
-import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

@@ -137,9 +137,6 @@ export function tellFolders(entries: readonly { n: number; folder?: unknown }[],
 /** The timer that wakes the lead for a routine note that waited QUIET_MAX_MS. */
 let dueTimer: { cancel(): void } | undefined
 
-/** What is held, for the tests. */
-export const leadRelayState = () => ({ busy, pending: pending.map(p => p.text), running: generation })
-
 async function configOf($: EngineInterface): Promise<string | undefined> {
   const { value } = await $.state.get(startKey)
   const start = (value ?? { sessionId: '', transcript: '' }) as { sessionId: string; transcript: string }

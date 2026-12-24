@@ -16,7 +16,6 @@ const frame = amp => {
 };
 const QUIET = 1000;
 const VOICE = 3163; // 10.0006 dB over QUIET
-const JUST_UNDER = 3162; // 9.9996 dB over QUIET
 const OVER_6 = 1996; // 6.003 dB over QUIET: voice at the 6 dB the gate asks (T17)
 const UNDER_6 = 1995; // 5.999 dB over QUIET
 

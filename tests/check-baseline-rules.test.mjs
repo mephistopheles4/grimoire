@@ -391,7 +391,7 @@ test('a skill baseline repeats a rule only when every copy names a different fil
     ['equal files fail', p => edit(p, ea2, '  - rule_id: "EA2"\n    file: "SKILL.md"\n'), /EA2 appears twice for SKILL\.md/],
     ['files equal once case-folded fail', p => edit(p, ea2, '  - rule_id: "EA2"\n    file: "skill.MD"\n'), /EA2 appears twice for skill\.MD/],
   ];
-  for (const [name, mutate, fails] of rows) {
+  for (const [, mutate, fails] of rows) {
     const dir = baselineTree();
     for (const p of skillSides(dir)) mutate(p);
     if (fails) baselinesFail(dir, fails);

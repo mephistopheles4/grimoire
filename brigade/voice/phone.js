@@ -580,7 +580,7 @@ function connectHost() {
       if (sound.ctx !== ctx || ctx.state === 'running') return;
       if (Date.now() - mendedAt < MEND_GAP_MS) return void release(SAYS.soundLost);
       mendedAt = Date.now();
-      const { isMine, socket, stream } = sound;
+      const { isMine, stream } = sound;
       sound.mic = undefined;
       stream?.getTracks().forEach(track => track.stop());
       ctx.onerror = ctx.onstatechange = null;

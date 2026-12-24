@@ -190,28 +190,6 @@ export function renderStaticHtml({ data, title } = {}) {
   return template.replace(/\/\*(?:TITLE|VELLUM|BEHAVIOURS|FONTS|DATA|MODULE)\*\/|<!--TOUR-->/g, slot => fills[slot]());
 }
 
-export function buildHostedViewSpec() {
-  const { template, moduleSource, vellum, behaviours, faces } = readAssets();
-  const norm = s => s.replace(/\r\n?/g, '\n');
-  const bodyMatch = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(template);
-  const styleBlocks = [...template.matchAll(/<style>([\s\S]*?)<\/style>/gi)].map(m => norm(m[1]));
-  const scriptBlocks = [...template.matchAll(/<script>([\s\S]*?)<\/script>/gi)].map(m => norm(m[1]));
-  const ownStyleCss = styleBlocks.find(s => !s.includes('/*FONTS*/') && !s.includes('/*VELLUM*/')) || '';
-  const shellJs = scriptBlocks.find(s => s.includes('EagleEye.index')) || '';
-  const bodyHtml = bodyMatch ? norm(bodyMatch[1]).replace(/<script>[\s\S]*?<\/script>/gi, '').trim() : '';
-  return {
-    kind: 'eagle-eye',
-    templateHtml: norm(template),
-    vellumCss: norm(vellum),
-    vellumJs: norm(behaviours),
-    fontsCss: norm(faces),
-    moduleJs: norm(moduleSource),
-    styleCss: ownStyleCss,
-    bodyHtml,
-    shellJs,
-  };
-}
-
 export async function loadPageInput({ sourcePath, data, title, sel } = {}) {
   let box;
   if (sourcePath !== undefined && data !== undefined) {

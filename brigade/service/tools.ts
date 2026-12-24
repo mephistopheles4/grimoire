@@ -574,46 +574,6 @@ export function openMcpConnection({ sdk, transport, service, who, onRequestStart
   }
 }
 
-/** The answer to one JSON-RPC message, or undefined for one that asks for none. */
-export async function answer(
-  message: Message | undefined,
-  service: McpService,
-  who: Caller,
-  signal: AbortSignal,
-): Promise<Message | undefined> {
-  if (!message) return { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Not a JSON object.' } }
-  const { id, method } = message
-  if (id === undefined || typeof method !== 'string') return undefined
-  const params = (message.params ?? {}) as Message
-  const result = (value: unknown) => ({ jsonrpc: '2.0', id, result: value })
-  const error = (code: number, text: string) => ({ jsonrpc: '2.0', id, error: { code, message: text } })
-
-  switch (method) {
-    case 'initialize':
-      return result(handleInitialize(params, service, who))
-    case 'ping':
-      return result({})
-    case 'tools/list':
-      return result(listToolsFor(service, who))
-    case 'resources/list': {
-      const listed = listResourcesFor(service, who)
-      if (listed) return result(listed)
-      break
-    }
-    case 'resources/read': {
-      const out = readResourceFor(service, who, params.uri)
-      if (out === 'no-resources') break
-      return out ? result(out) : error(-32002, 'The Brigade service has no such resource.')
-    }
-    case 'tools/call': {
-      if (typeof params.name !== 'string') return error(-32602, 'The Brigade service has no such tool.')
-      const out = await callToolFor(params.name, params.arguments, params._meta, service, who, signal)
-      return 'error' in out ? error(out.error.code, out.error.message) : result(out.result)
-    }
-  }
-  return error(-32601, 'The Brigade service does not know this method.')
-}
-
 function restart(who: Caller, from: { lead?: string } | { refused: string }, confirm: unknown, { version, restart, members }: { version: string; restart: Restart; members: Members }): Answer {
   if (who.member || who.isStranger) return { refused: REFUSALS.leadOnly }
   if ('refused' in from) return from

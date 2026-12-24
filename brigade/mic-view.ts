@@ -17,7 +17,6 @@ export type MicWord = 'listening' | 'hearing' | 'thinking' | 'working' | 'speaki
 export type MicFrame = { stamp: number; word: MicWord; digits: string }
 
 export const WORDS: readonly MicWord[] = ['listening', 'hearing', 'thinking', 'working', 'speaking', 'muted']
-export const BARS = 24
 const LINE = /^(\d{1,16}) (listening|hearing|thinking|working|speaking|muted) ([0-8]{24})\r?\n?$/
 
 /** A reading older than this is no reading: the listener has gone. */
@@ -39,21 +38,6 @@ export function parseLevels(text: unknown, now: number): MicFrame | null {
   const stamp = Number(m[1])
   if (!Number.isFinite(now) || Math.abs(now - stamp) > FRESH_MS) return null
   return { stamp, word: m[2] as MicWord, digits: m[3]! }
-}
-
-const BLOCKS = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█', '█']
-/** One block per digit, lightly smoothed with its neighbours so the row moves
- *  as a wave and not as steps; a muted mic is a flat line of dots. */
-export function bars(digits: string, word: MicWord): string {
-  if (word === 'muted') return '·'.repeat(BARS)
-  const d = [...digits].map(c => Number(c))
-  return d
-    .map((v, i) => {
-      const a = d[i - 1] ?? v
-      const b = d[i + 1] ?? v
-      return BLOCKS[Math.min(8, Math.max(0, Math.round((a + 2 * v + b) / 4)))]
-    })
-    .join('')
 }
 
 export const HUES: Record<MicWord, string> = {

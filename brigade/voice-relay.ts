@@ -215,11 +215,8 @@ type Piece = { stream?: unknown; text?: unknown }
 /** A delivery that waits to go, with the heard lines it holds for the voice page. */
 type Held = { text: string; heard: string[] }
 
-export type RelayStats = { relayed: number; refused: number; dropped: number }
-
-// The relay's state is this module's own, and in memory only: three counts and nothing that was said.
+// The relay's state is this module's own, and in memory only.
 // (The engine's checker holds `$` to top-level functions, so the state lives at the top, not in a closure.)
-let stats: RelayStats = { relayed: 0, refused: 0, dropped: 0 }
 // The binding: true while this session owns the listener. `generation` ends a loop left behind.
 let bound = false
 let resumed = false
@@ -248,6 +245,8 @@ let isHeardNext = false
 let telling: Promise<unknown> = Promise.resolve()
 // What voice-page.ts's `started` atom holds, read the way `read` reads it.
 const startKey = { plugin: 'grimoire', key: 'start' } as const
+// The key of the page this chat opened last, kept over a reload, which gives the chat a new connection.
+const pageKeyAt = { plugin: 'grimoire', key: 'voicePageKey' } as const
 
 /**
  * The service's refusal of a heard line while no chat holds voice, as after it started again
@@ -262,6 +261,18 @@ export type Told = string | true | undefined
 export const toldOf = (answer: { refused: string } | object | undefined): Told =>
   answer === undefined ? undefined : 'refused' in answer ? (answer as { refused: string }).refused : true
 
+/** Keeps the key that the service gave with the page this session opened. Unkept, the page needs opening again after a reload. */
+export async function keepPageKey($: EngineInterface, session: string, pageKey: string): Promise<void> {
+  await $.state.set(pageKeyAt, { session, pageKey }).catch(() => undefined)
+}
+
+/** What tells the service that voice started in this session, with the key of the page it opened (incantation C48). */
+export async function startedInput($: EngineInterface, session: string): Promise<VoiceInput> {
+  const { value } = await $.state.get(pageKeyAt).catch(() => ({ value: undefined }))
+  const own = value as { session?: unknown; pageKey?: unknown } | undefined
+  return { started: { session, ...(own?.session === session && typeof own.pageKey === 'string' && { pageKey: own.pageKey }) } }
+}
+
 // One call for this chat. Answers whether it was taken, or the service's refusal; an error is dropped unread.
 async function tellService($: EngineInterface, ask: { text: string } | { ended: true } | 'started'): Promise<Told> {
   const session = await $.session.id()
@@ -269,7 +280,7 @@ async function tellService($: EngineInterface, ask: { text: string } | { ended: 
   const start = (value ?? { sessionId: '', transcript: '' }) as { sessionId: string; transcript: string }
   const { config } = dataPlace($.plugin.root, $.plugin.name, start)
   if (config === undefined || !SESSION_ID.test(session)) return undefined
-  const voice: VoiceInput = ask === 'started' ? { started: { session } } : { heard: { session, ...ask } }
+  const voice: VoiceInput = ask === 'started' ? await startedInput($, session) : { heard: { session, ...ask } }
   return toldOf(await askPage($, { config, voice }))
 }
 
@@ -290,17 +301,12 @@ function tell($: EngineInterface, taken: readonly Held[]): void {
   for (const text of taken.flatMap(held => held.heard)) telling = telling.then(() => tellLine($, text)).catch(() => undefined)
 }
 
-/** The counts, for the tests. */
-export const relayStats = (): Readonly<RelayStats> => stats
-/** Whether the session is bound and what is held: for the tests. */
-export const relayState = () => ({ bound, busy, pending: pending.map(p => p.text) })
 /** Back to a fresh module: for the tests. */
 export function resetRelay(): void {
   release()
   memory = NOTHING_SAID
   isSayingProgress = false
   heardStep = -1
-  stats = { relayed: 0, refused: 0, dropped: 0 }
   busy = false
   draining = false
   droppedOwed = 0
@@ -380,17 +386,14 @@ async function drain($: EngineInterface): Promise<void> {
       }
       if (!refused) {
         tell($, batch)
-        stats.relayed += batch.length
         tries = 0
         continue
       }
       isHeardNext = false
-      stats.refused++
       pending.unshift(...batch)
       tries++
       if (tries >= MAX_TRIES) {
         // Past the limit the batch is dropped, and the next delivery says how many.
-        stats.dropped += pending.length
         droppedOwed += pending.length
         pending = []
         break
@@ -612,7 +615,6 @@ function finishCall($: EngineInterface, bind: boolean, r: Record<string, unknown
     heardStep = modelSteps
     isVoice = owesWork = true
   }
-  stats.relayed += batch.length
   tell($, batch)
   const ctx = Array.isArray(r.context) ? (r.context as string[]) : []
   return { ...r, context: [...ctx, `${joinPending(batch.map(b => b.text))} ${HEARD_WHILE_WORKING}`] }

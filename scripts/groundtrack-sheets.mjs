@@ -29,7 +29,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
-import { INK, PAPER, CAUTION, NORMAL, ink, x, n, T, R, L, wrap, clip, MONO, sheet, balloon, letterBox, partsTable, titleBlock } from './lib/drafting.mjs';
+import { INK, PAPER, CAUTION, NORMAL, ink, n, T, R, L, wrap, clip, MONO, sheet, balloon, letterBox, partsTable, titleBlock } from './lib/drafting.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const skill = resolve(here, '..', 'skills', 'groundtrack');
@@ -380,7 +380,7 @@ function sheetOne(prog) {
   right.forEach(r => { const [a, b] = m(r.box[0] + r.box[2] - 4, r.box[1] + r.box[3] / 2); g.push(balloon(r.num, pageRight + 34, b, a, b)); });
 
   /* The rail, cut on the page as A–A and drawn larger as view A. */
-  const [rx0, ry0] = m(660, 196), [rx1, ry1] = m(1000, 560);
+  const [, ry0] = m(660, 196), [rx1, ry1] = m(1000, 560);
   g.push(L(rx1 + 12, ry0, rx1 + 12, ry1, { sw: 1.5, dash: '14 4 3 4' }));
   g.push(T(rx1 + 4, ry0 - 8, 'A', 20, { w: 600 }), T(rx1 + 4, ry1 + 22, 'A', 20, { w: 600 }));
 

@@ -1,7 +1,6 @@
 # Grimoire reaches Antigravity only through agy
 
 Recorded in GRIM-411, still in force.
-Amended by [ADR 0094](0094-a-terminal-claims-a-member-before-its-program-ends.md): the owner may have `agy` in a terminal window.
 
 This document is the project's own reading of Google's terms, not legal advice.
 
@@ -59,3 +58,9 @@ it across every non-test code file.
 - Because the terms page carries no date, re-read it when Google updates the terms and update this ADR if any row changes.
 - Reading quota through `agy usage --json` keeps grimoire off tokens and undocumented servers, at the cost of depending on an undocumented CLI output shape that may change.
 - This ADR records the project's reading of the terms and is not legal advice.
+
+## How this was decided
+
+- **2026-12-10.** GRIM-411 recorded the decision.
+- **2026-12-23.** GRIM-427: the owner may have `agy` in a terminal window
+  ([ADR 0094](0094-a-terminal-claims-a-member-before-its-program-ends.md)).

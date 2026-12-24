@@ -776,10 +776,6 @@ export function mergeMarks(files: readonly MarksFile[], now: number): Map<string
   return new Map([...best].map(([k, m]) => [k, m.state]))
 }
 
-/** The file with one mark added. Past 2,000 marks or 256 KiB, marks drop in
- *  `addMarks`'s order. The new mark never drops. */
-export const addMark = (file: MarksFile | undefined, mark: Mark, known: ReadonlySet<string>): MarksFile => addMarks(file, [mark], known)
-
 /** The file with several marks added at once, as Dismiss and Mark all as read
  *  write them. None of the new marks drops. Past the caps, the old marks drop
  *  one at a time in this order (spec 444 S4), until the file fits:

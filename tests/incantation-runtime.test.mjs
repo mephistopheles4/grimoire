@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { ARCHIVES, FILES, HOSTS, LOCKS, SOURCES } from '../skills/incantation/scripts/runtime/pins.mjs';
-import { checkRuntime, download, findUv, installRuntime, makeTransport, namedEnv, partState, partialDir, planRuntime, pythonExe, readTgz, runtimeDir, uvArgs, verifyRuntime } from '../skills/incantation/scripts/runtime/install.mjs';
+import { checkRuntime, download, findUv, installRuntime, namedEnv, partState, partialDir, planRuntime, pythonExe, readTgz, runtimeDir, uvArgs, verifyRuntime } from '../skills/incantation/scripts/runtime/install.mjs';
 import { VOICES, ensureState, phononVoiceId } from '../skills/incantation/scripts/lib.mjs';
 import { fetchOptional, specOf } from '../skills/incantation/scripts/runtime/install.mjs';
 

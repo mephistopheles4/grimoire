@@ -66,7 +66,6 @@ import { NEXT_LINE, nextOf, REFUSALS } from './words.ts'
 import { useToml } from './trust.ts'
 import type { OpenerOptions } from './opener.ts'
 import { BrigadeTransport, onLines, parse, send } from './wire.ts'
-import type { Message } from './wire.ts'
 
 /** `copy`: the service's own copy changed on disk since it started, so it ends for the one that starts from that copy (GRIM-273). */
 export type Ended = 'idle' | 'restart' | 'copy' | 'closed'
@@ -621,12 +620,6 @@ export async function startService({ place, version, settings, harnesses = new M
       return done
     },
   }
-}
-
-/** Writes an answer to its caller, and says whether it was written: none to write, or a write that failed, is not. */
-export function writeAnswer(socket: Pick<net.Socket, 'write'>, reply: unknown, done: (isWritten: boolean) => void): void {
-  if (reply) socket.write(`${JSON.stringify(reply)}\n`, problem => done(!problem))
-  else done(false)
 }
 
 const listen = (server: net.Server, address: string) =>

@@ -18,7 +18,7 @@ import { createHash } from 'node:crypto';
 const d = await import('../brigade/decisions.ts');
 const {
   MAX_ENTRIES, MAX_LOG_BYTES, MAX_MARKS, MAX_MARKS_BYTES, HISTORY_PAGE,
-  appendEntry, checkInput, mapInput, SHAPE_TAIL, checkLog, checkMarks, emptyLog, addMark, addMarks, mergeMarks, markKey,
+  appendEntry, checkInput, mapInput, SHAPE_TAIL, checkLog, checkMarks, emptyLog, addMarks, mergeMarks, markKey,
   reviewQueue, flaggedRows, historyRows, matchesSearch, searchWords, serializeLog, serializeMarks,
   sha256Hex, projectDigest, sourceLabel, writerName, missingIds,
   levelFrom, storedLevel, levelInForce, ownerEntry, paneEntry, alarmEntry, inFixedShape, clockTime,
@@ -361,7 +361,7 @@ test('claim 7: a marks file past its cap drops marks for entries in no log read 
   const mark = i => ({ log: i === 0 ? SID : OTHER, id: String(i + 1), entryAt: NOW, state: 'read', at: NOW + i });
   // The known entry's mark is the oldest; the count cap bites at 2,000 marks.
   let file = { kind: 'marks', v: 1, marks: [] };
-  for (let i = 0; i < MAX_MARKS + 50; i++) file = addMark(file, mark(i), known);
+  for (let i = 0; i < MAX_MARKS + 50; i++) file = addMarks(file, [mark(i)], known);
   const kept = file.marks.length;
   assert.equal(kept, MAX_MARKS);
   assert.ok(file.marks.some(x => x.log === SID && x.id === '1'), "the known entry's mark is kept while unknown ones remain");
@@ -369,7 +369,7 @@ test('claim 7: a marks file past its cap drops marks for entries in no log read 
   assert.ok(new TextEncoder().encode(serializeMarks(file).value).length <= MAX_MARKS_BYTES);
   // With every mark known, the oldest drops.
   const all = new Set(file.marks.map(x => markKey(x.log, x.id, x.entryAt)));
-  const next = addMark(file, mark(MAX_MARKS + 5), all);
+  const next = addMarks(file, [mark(MAX_MARKS + 5)], all);
   assert.equal(next.marks.length, kept);
   assert.ok(!next.marks.some(x => x.log === SID && x.id === '1'));
   assert.equal(next.marks.at(-1).at, NOW + MAX_MARKS + 5);
@@ -531,7 +531,7 @@ test('claim 9: Flagged holds the entries whose latest mark is flagged, oldest fi
 test('claim 9: Dismiss adds every picked mark in one file; past the cap old marks drop, never a new one, and the file given is unchanged', () => {
   const mark = i => ({ log: OTHER, id: String(i + 1), entryAt: NOW, state: 'read', at: NOW + i });
   let file = { kind: 'marks', v: 1, marks: [] };
-  for (let i = 0; i < MAX_MARKS; i++) file = addMark(file, mark(i), new Set());
+  for (let i = 0; i < MAX_MARKS; i++) file = addMarks(file, [mark(i)], new Set());
   const before = JSON.stringify(file);
   const oldest = file.marks[0].at;
   const picked = [0, 1, 2].map(i => ({ log: SID, id: String(i + 1), entryAt: NOW, state: 'unflagged', at: NOW + 9000 }));

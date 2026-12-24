@@ -58,7 +58,6 @@ const TRANSCRIPT = `${CONFIG}${SEP}projects${SEP}C--work${SEP}${SID}.jsonl`
 const DATA = `${CONFIG}${SEP}plugins${SEP}data${SEP}grimoire-inline`
 const BRIGADE = `${DATA}${SEP}brigade`
 const FILE = `${BRIGADE}${SEP}${SID}.json`
-const ELSEWHERE = `${ROOT}${SEP}elsewhere`
 // --- the file system in memory ------------------------------------------------
 
 type Node =
@@ -2159,7 +2158,7 @@ const projectedReading = (now: number) => ({
 for (const surface of ['terminal', 'desktop'] as const) {
   test(`${surface}: the pane mounts with a projection past 100%, a ░ or proj extension and a red "runs out about 2 hr early"`, async ($, on) => {
     const written: unknown[] = []
-    const w = await pane(on, $, surface, w => {
+    await pane(on, $, surface, w => {
       w.put(FILE, { type: 'file', data: { text: JSON.stringify(EVERY_STATUS) } })
       w.surfaces = [surface]
       Object.defineProperty(w, 'usage', { get: () => projectedReading(w.clock.now()) })
@@ -10626,7 +10625,7 @@ for (const surface of [...SURFACES, 'mobile'] as const) {
 }
 
 test("claim 17: an answer with one pull request from another repository counts for none of the named repository's cards, and the line says so", async ($, on) => {
-  const w = await namedPane(on, $, [ALPHA, BETA], w => {
+  await namedPane(on, $, [ALPHA, BETA], w => {
     w.ghOut = JSON.stringify([ghPr(341), ghPr(7, { title: 'Base seven' })])
     w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7, { title: 'Other title' }), ghPr(8, { url: 'https://github.com/evil/x/pull/8' })])
   })

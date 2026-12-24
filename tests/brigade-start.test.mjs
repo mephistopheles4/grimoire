@@ -151,11 +151,6 @@ test('GRIM-434: on Windows forward slashes are turned round before the check, an
   assert.equal(S.turnedSlashes('/home/o/a\\b', 'posix'), '/home/o/a\\b');
 });
 
-test('C6 step 1: a network path is told apart', () => {
-  for (const yes of ['\\\\host\\share', '//host/share']) assert.equal(S.isNetworkPath(yes), true);
-  for (const no of ['C:\\x', '/x', '']) assert.equal(S.isNetworkPath(no), false);
-});
-
 test('C6 step 1: POSIX spelling', () => {
   for (const good of ['/home/o/r', '/r']) ok(S.folderSpelling(good, 'posix'));
   for (const bad of ['//host/r', '/home/o/r/', '/home/./r', '/home/../r', '/home//r', '~/r', 'r', '/a/~b', '/r\0', '/r\n', 'C:\\r']) refused(S.folderSpelling(bad, 'posix'));
@@ -288,7 +283,7 @@ test('579 C2: a badly spelled or network folder refuses with NOT_SPELLED', () =>
 
 test('579 C4: the folder list is gone from the rules: no removed name is exported, and the description names no list', () => {
   for (const gone of ['NOT_LISTED', 'FOLDERS_REPLIES', 'storedList', 'listed', 'isFoldersCommand', 'parseFolders', 'foldersAdd', 'foldersRemove', 'foldersList']) assert.equal(gone in S, false, gone);
-  for (const kept of ['samePath', 'isNetworkPath', 'folderSpelling', 'mainCheckout']) assert.equal(typeof S[kept], 'function', kept);
+  for (const kept of ['samePath', 'folderSpelling', 'mainCheckout']) assert.equal(typeof S[kept], 'function', kept);
 });
 
 // --- C5: names --------------------------------------------------------------------

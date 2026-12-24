@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,7 +17,7 @@ import { assemblePage, HOST_MARK, panelPage, readPart } from '../brigade/panel/a
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { VIEW_SCHEMA } from '../brigade/view-shape.mjs';
 import { browserVoicePage, KEY_MARK, phoneVoicePage, qrLibrary, voicePage } from '../brigade/voice/page.ts';
-import { connection, relay } from '../brigade/voice/stand-in.mjs';
+import { connection } from '../brigade/voice/stand-in.mjs';
 import { comes } from '../brigade/service/wait.mjs';
 import { REFUSED, VOICE_ROOM } from '../brigade/voice/tools.ts';
 import { openDocument, settle } from './page-stand-in.mjs';
@@ -358,7 +358,7 @@ test('I20: a server that answers twice with nothing leaves Stop on and the mutes
 });
 
 test('a server that does not answer the first look is asked again with Check again', async () => {
-  const { app, page, server, seen, press } = await openPage(undefined);
+  const { server, seen, press } = await openPage(undefined);
   assert.equal(seen(), 'The voice server does not answerCheck again');
   server.view = { state: 'ready' };
   await press('Check again');
@@ -538,7 +538,7 @@ test('claim 10: a start that ends before the first look drops the old words and 
 });
 
 test('S6.4: an opening that is answered while a look is under way gets a look of its own', async () => {
-  const { app, server, seen, turnTo } = await openPage({ state: 'elsewhere' });
+  const { app, seen, turnTo } = await openPage({ state: 'elsewhere' });
   const answers = [];
   app.tools.voice_view = () => new Promise(done => answers.push(done));
   await turnTo(true);
@@ -2071,7 +2071,6 @@ test('Wisp settings popover edits name/presets/custom cues (sibling buttons), pr
 
   // Re-open, then verify pre-install notice & disabled radiogroup arrow key does not fire voice_settings.
   await press('Wisp settings');
-  const callsBeforeDisabled = calls.length;
   server.view = listening({ wisp: { ...wispState, installed: false } });
   await settle();
   // Trigger a view refresh by toggling or checking pre-install directly on a fresh pre-install page.

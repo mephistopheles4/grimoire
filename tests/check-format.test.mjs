@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { root } from './helpers.mjs';
 import { tree, modFile, importLine, calls } from './check-fixture.mjs';
 import { dependencyProblems } from '../scripts/lib/dependencies.mjs';
 import { textShapeProblems } from '../scripts/lib/text-shapes.mjs';

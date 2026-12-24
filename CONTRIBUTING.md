@@ -646,6 +646,8 @@ other reason to keep the count down.
 An agent-facing doc says what holds now: the history of a rule (the issue or
 decision that raised it, the version that changed it, the date it was settled)
 belongs in an ADR, a change log or a dated log (`docs/logs/`), never in the doc.
+An ADR too says only what holds: before you change or replace one, read
+[When a decision changes](docs/adr/README.md#when-a-decision-changes).
 
 ## Specs
 

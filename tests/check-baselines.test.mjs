@@ -6,7 +6,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, mkdirSync, rmSync, readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { root } from './helpers.mjs';
 import { baselineName, tree, baselineTree, rootBaselineIn, skillBaselineIn, assertPasses, assertFails, baselinesPass, baselinesFail } from './check-fixture.mjs';
 
 // Rule 7: the two SkillSpector baselines agree.

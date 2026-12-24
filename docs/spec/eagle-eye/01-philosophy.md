@@ -26,7 +26,7 @@ on the open page, including text the person has yet to send. The person can
 fall back to the standalone `.html` file from `render.mjs` when they want to
 decide what to paste into chat. A sent or pasted set gets a read-back in the
 person's words before they confirm any durable change.
-[Skill pages on Brigade MCP](../../adr/0081-skill-pages-on-brigade-mcp-and-mcp-apps.md) (superseding [ADR 0022](../../adr/0022-a-skills-page-may-be-linked-to-its-agent.md))
+[Skill pages on Brigade MCP](../../adr/0081-skill-pages-on-brigade-mcp-and-mcp-apps.md)
 
 The optional audit costs time and can send decision text to a paid provider.
 The skill describes the route and cost before the person confirms. An
