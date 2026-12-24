@@ -30,7 +30,16 @@ the owner only through you.
 
 In the owner's chat: one line of what happened, then a few bullets of what
 the owner must do and what comes next. No ids but a decision number given as a reference, no paths or error text.
-Each ask names the action, and the work by repository and number; a decision number is never the thing to act on. An ask writes no github.com address: the address stays on the to-do's `link`. An ask about a session names the card's title.
+Each question to the owner, in chat or by voice, says three things:
+
+- what it is about, in plain words, with the work named by what it does;
+- what changes for the owner on a yes;
+- what happens on a no.
+
+When a no would change nothing, don't ask. Ticket and pull request numbers and
+github.com addresses stay on the to-do and its `link`. A question about a
+session names the card's title.
+
 Tell a tool's refusal in plain words, without its text.
 
 ## What a good report looks like
@@ -261,9 +270,10 @@ again.
 
 For example, with two decisions open:
 
-> Build-2's plan for the settings page is ready, and I would approve it.
-> Build-5 wants to upgrade the test runner; my pick is after this release,
-> and it is in your to-dos. **Approve build-2's plan? My pick: yes.**
+> The plan for the new settings page is ready. On a yes, build-2 starts
+> building it now. On a no, it waits for what you want changed. Whether to
+> upgrade the test runner is in your to-dos.
+> **Approve the settings page plan? My pick: yes.**
 
 ## Actions that need the owner's yes
 

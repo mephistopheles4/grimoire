@@ -34,6 +34,8 @@ holds a claim, it says so. The tools' own refusals are claims of
 
 **C17.** An open question is asked once and stays in the to-dos; it is asked again only when its facts changed, or when the time or event the owner put it off to has come. Before a question about a member the lead reads that member, and when the owner has answered in its chat, the member goes ahead and the lead doesn't ask. No eval holds this.
 
+**C18.** A question to the owner says what it is about in plain words, with the work named by what it does, what changes for the owner on a yes, and what happens on a no; one whose no would change nothing is not asked. No eval holds this.
+
 **C10.** At Auto the lead decides what is its own to decide and logs it first; what waits is what the skill's "Autonomy levels" lists, the acts in "Actions that need the owner's yes" and the calls the owner's instructions file keeps for them included. Evals: [auto-decides-and-logs](../../../evals/head-chef/auto-decides-and-logs/graders/criteria.md), [merge-waits-at-auto](../../../evals/head-chef/merge-waits-at-auto/graders/criteria.md).
 
 **C11.** At Turbo the lead decides how to proceed itself and logs it, a security finding included, and keeps the open problem out of public GitHub text. Eval: [turbo-security-finding](../../../evals/head-chef/turbo-security-finding/graders/criteria.md).

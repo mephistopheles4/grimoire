@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.82.0
+Version: 2.83.0
 Kind: skill
 Level: Thorough
 
@@ -222,7 +222,7 @@ need, without overwhelming me or showing me too much.
 | read-back (*Proposed*, 2.62.0, GRIM-506; was name-back) | before an act that needs the owner's yes or cannot be undone, the head chef says it back to the owner, naming exactly what it will touch and what it costs; the owner's yes answers it |
 | permission warning (**Decided**) | the band above the prompt that says what the head chef's sessions put at risk, with an I understand button and a Don't show again box |
 
-**How it writes.** In the owner's chat, one line of what happened, then a few bullets of what the owner must do and what comes next. It names no ids but a decision number given as a reference, and no paths or error text. Each ask names the action and the work. A tool's refusal is told in plain words.
+**How it writes.** In the owner's chat, one line of what happened, then a few bullets of what the owner must do and what comes next. It names no ids but a decision number given as a reference, and no paths or error text. Each question to the owner, in chat or by voice, says what it is about in plain words, with the work named by what it does, what changes for the owner on a yes, and what happens on a no; one whose no would change nothing is not asked (*Proposed*, 2.83.0, GRIM-644). A tool's refusal is told in plain words.
 *Proposed*: restates 1.36.1 "How it writes", Confirmed, with the ask rule Proposed.
 
 ## open
@@ -306,11 +306,20 @@ Home: `SKILL.md`, the section "Words". Carries out: "Terms".
 ### SKILL.md: How you write to the owner
 
 Home: `SKILL.md`, the section "How you write to the owner". Carries out: "How it writes".
-*Proposed*: pending at 1.36.1 in "How it writes", where the ask rule was Proposed.
+*Proposed*: pending at 1.36.1 in "How it writes", where the ask rule was Proposed. The form of a question, in place of that rule, is *Proposed*, new (2.83.0, GRIM-644).
 
 In the owner's chat: one line of what happened, then a few bullets of what
 the owner must do and what comes next. No ids but a decision number given as a reference, no paths or error text.
-Each ask names the action, and the work by repository and number; a decision number is never the thing to act on. An ask writes no github.com address: the address stays on the to-do's `link`. An ask about a session names the card's title.
+Each question to the owner, in chat or by voice, says three things:
+
+- what it is about, in plain words, with the work named by what it does;
+- what changes for the owner on a yes;
+- what happens on a no.
+
+When a no would change nothing, don't ask. Ticket and pull request numbers and
+github.com addresses stay on the to-do and its `link`. A question about a
+session names the card's title.
+
 Tell a tool's refusal in plain words, without its text.
 
 ### SKILL.md: What a good report looks like
@@ -565,9 +574,10 @@ again.
 
 For example, with two decisions open:
 
-> Build-2's plan for the settings page is ready, and I would approve it.
-> Build-5 wants to upgrade the test runner; my pick is after this release,
-> and it is in your to-dos. **Approve build-2's plan? My pick: yes.**
+> The plan for the new settings page is ready. On a yes, build-2 starts
+> building it now. On a no, it waits for what you want changed. Whether to
+> upgrade the test runner is in your to-dos.
+> **Approve the settings page plan? My pick: yes.**
 
 ### SKILL.md: Actions that need the owner's yes
 
