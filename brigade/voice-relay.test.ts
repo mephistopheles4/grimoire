@@ -4,7 +4,7 @@ import type { On } from 'claude-code'
 import { test } from './test-kit.ts'
 import { handClock } from './test-kit.ts'
 import { typedFile } from './mic-view.ts'
-import { ENDED_AT_RELOAD, PASS_HELD, SAY_HELD, statusFile } from './voice-relay.ts'
+import { ENDED_AT_RELOAD, PASS_HELD, PASS_LOST, SAY_HELD, statusFile } from './voice-relay.ts'
 
 // Incantation's relay and permission nudge, driven the way the session meets them: the model
 // starts the listener, the listener's waits answer, and turns, tool calls and
@@ -293,6 +293,32 @@ describe('voice relay', () => {
     wait(w, 'Heard: "two"\nplays 0\n')
     await w.clock.settle()
     expect(w.submits.at(-1)?.text).toBe('[voice] dropped 1 | then: Heard: "two" · plays 0')
+    await finish($, w)
+  })
+
+  test('GRIM-624: after a heard turn never reached the session, a hand-over is refused until a newer one does; after a reload too', async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    const pass = `node "${/"?([^"\s]*listen\.mjs)/.exec(startCommand($))![1]}" pass`
+    const denied = async () => ((await shell($, pass)) as any)?.deny
+    w.refuse = 100
+    wait(w, 'Heard: "one"\nplays 0\n')
+    await w.clock.settle()
+    await w.clock.advance(25_000)
+    await turnStart($)
+    expect(await denied()).toBe(PASS_LOST)
+    expect(await denied()).toBe(PASS_LOST, 'a second try too')
+    expect(PASS_LOST).toMatch(/^pass-lost: .+ NEXT: .+/)
+    w.refuse = 0
+    await turnEnd($)
+    wait(w, 'Heard: "two"\nplays 0\n')
+    await w.clock.settle()
+    await turnStart($)
+    expect(await denied()).toBe(undefined)
+    await turnEnd($)
+    await reload($, w)
+    await turnStart($)
+    expect(await denied()).toBe(PASS_LOST)
     await finish($, w)
   })
 

@@ -181,6 +181,10 @@ type Call = { agentId?: string; tool?: string; command?: unknown; description?: 
 export const PASS_HELD =
   'pass-held: the person has said something newer that you have not read, and it would have gone to the other chat. NEXT: read the new turn first, then pass again only if the newest turn is the one the person meant for that chat.'
 
+/** The refusal of a hand-over when the newest heard turn never reached the model (GRIM-624). */
+export const PASS_LOST =
+  'pass-lost: the newest thing the person said did not reach you, and it would have gone to the other chat. NEXT: tell the person that a turn got lost, and ask them to say again what the other chat should get.'
+
 /** The refusal of a say the session wrote before it read a heard turn (GRIM-510 S6): the line is not played. */
 export const SAY_HELD =
   'say-held: the person spoke while this line was being written, and it was not played. Nothing else in this command ran either. NEXT: read their turn, which comes with your next tool result or as the next message, then write one new line that answers it first and keeps what still matters of this one, and say it with a new file. If this command only quoted a say, run it again.'
@@ -250,6 +254,8 @@ let generation = 0
 // A main-thread turn is running: heard turns ride a tool result as context; otherwise they go as a prompt.
 let busy = false
 let pending: Held[] = []
+// The newest heard turn never reached the model, dropped or gone with a reload: a hand-over would take that one.
+let isNewestLost = false
 let draining = false
 let droppedOwed = 0
 // The progress line. This turn's calls, oldest first; whether a permission prompt went up and no call has ended since;
@@ -391,6 +397,7 @@ async function drain($: EngineInterface): Promise<void> {
         refused = true
       }
       if (!refused) {
+        if (batch.some(b => b.heard.length > 0)) isNewestLost = false
         tell($, batch)
         tries = 0
         continue
@@ -401,6 +408,7 @@ async function drain($: EngineInterface): Promise<void> {
       if (tries >= MAX_TRIES) {
         // Past the limit the batch is dropped, and the next delivery says how many.
         droppedOwed += pending.length
+        isNewestLost ||= pending.some(p => p.heard.length > 0)
         pending = []
         break
       }
@@ -522,6 +530,7 @@ export async function relayStart($: EngineInterface): Promise<void> {
   if (value.session !== (await $.session.id()) || mine !== generation) return
   bound = true
   resumed = true
+  isNewestLost = true
   void relayLoop($, mine, value.at)
 }
 
@@ -612,6 +621,7 @@ function finishCall($: EngineInterface, bind: boolean, r: Record<string, unknown
     const mine = ++generation
     bound = true
     resumed = false
+    isNewestLost = false
     void keepBinding($, mine).catch(() => undefined)
     void $.clock.now().then(began => relayLoop($, mine, began))
   }
@@ -619,6 +629,7 @@ function finishCall($: EngineInterface, bind: boolean, r: Record<string, unknown
   const batch = pending.splice(0)
   if (batch.some(b => b.heard.length > 0)) {
     heardStep = modelSteps
+    isNewestLost = false
     isVoice = owesWork = true
   }
   tell($, batch)
@@ -665,6 +676,7 @@ export function registerRelay(on: On): void {
       return { deny: SAY_HELD } as never
     }
     if (hasUnread() && isPass(e)) return { deny: PASS_HELD } as never
+    if (bound && isNewestLost && isPass(e)) return { deny: PASS_LOST } as never
     const bind = await willBind($, e)
     const mine = await takeCall($, e)
     let r: Record<string, unknown> | undefined
