@@ -14894,7 +14894,7 @@ test("the poll hands the check the service's records: a carded Codex member and 
   expect(quietNotes(seen)).toEqual([])
   await w.clock.advance(20000)
   expect(quietNotes(seen).map(e => e.text)).toEqual([
-    'Brigade (plugin note): cx-carded (member 00000000000000000000000000000001), cx-alone (member 00000000000000000000000000000002) stopped with no report since your last message. Find out why, as head-chef\'s "Sending and idle notices" says. For a member the Brigade service runs, start with what it wrote, with the service\'s `read`.',
+    'Brigade (plugin note): cx-carded (member 00000000000000000000000000000001), cx-alone (member 00000000000000000000000000000002) stopped with no report since your last message. Find out why, as head-chef\'s "Sending and idle notices" says. For a member the Brigade service runs, first read what it wrote, with the service\'s `read`.',
   ])
   await w.clock.advance(300000)
   expect(quietNotes(seen).length).toBe(1)

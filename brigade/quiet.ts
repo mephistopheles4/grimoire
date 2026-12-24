@@ -168,7 +168,7 @@ export function whoOf(titles: readonly string[], ids: ReadonlyMap<string, string
 }
 
 /** The note's last sentence when it names a member the Brigade service runs. */
-const READ_FIRST = "For a member the Brigade service runs, start with what it wrote, with the service's `read`."
+const READ_FIRST = "For a member the Brigade service runs, first read what it wrote, with the service's `read`."
 
 /** A service beats each member it holds every 30 seconds; a live record silent for longer than this has no service that reaches it. */
 export const UNREACHED_MS = 75000

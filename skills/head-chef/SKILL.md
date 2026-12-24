@@ -83,7 +83,8 @@ member is cold" in `references/starting.md` says.
   owner's words in this chat, and gives no owner's yes for any act in "Actions that need the owner's yes".
 - Reach a Desktop session the same way, by the lead id its messages name.
 - When a Brigade note says a member stopped with no report, read what it
-  wrote, then resume it or start a fresh session for its work.
+  wrote. If its work is done, take that as its report. If not, resume it or
+  start a fresh session for the work.
 - When a Brigade note says a member has sat idle 20 minutes: give it its next
   item if you have one, stop it if its work is done, and if it waits on the
   owner, end the turn with one short line.

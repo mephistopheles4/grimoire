@@ -100,8 +100,8 @@ export function released(s: Sitting, f: Found): void {
 
 /**
  * The Claude Code mod's seats, from the quiet watch's cards and rows after
- * `recordRows`. A card marked `stopped` is left out, and so is one with no
- * single row or whose record was not read or reached.
+ * `recordRows`. Left out: a card marked `stopped`, one with no row or more than
+ * one, and one whose record was not read or whose service is not reached.
  */
 export function cardSeats(w: Watch, cards: readonly Card[], rows: ReadonlyMap<string, readonly SessionRow[]>): Seat[] {
   return cards.flatMap(c => {

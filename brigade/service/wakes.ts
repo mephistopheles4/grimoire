@@ -459,7 +459,7 @@ export function openWakes({
     const left = isHeld ? routineLeft([entry.pendingPrAt ?? now], now, quietMaxMs) : 0
     entry.isWoken = false
     if (left > 0) {
-      // Look again when the first is due, or sooner when a member still settling may bring a line that wakes.
+      // Look again when it is due, or sooner when a member still settling may bring a line that wakes.
       const settling = [...entry.pendingMembers.values()].reduce((min, m) => (m.settledAt > now ? Math.min(min, m.settledAt - now) : min), Infinity)
       entry.debounceTimer = setTimeout(() => schedule(entry), Math.min(left, settling)).unref()
       return

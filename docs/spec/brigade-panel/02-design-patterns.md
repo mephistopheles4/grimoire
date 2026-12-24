@@ -109,7 +109,8 @@ keep their state in module memory, hand the lead one note when something
 changes, tell nothing while the lead works, and only what still stands after.
 A member that goes idle is noted once, by the sitting watch
 ([`sitting.ts`](../../../brigade/sitting.ts)), after 20 minutes with no send
-from the lead. The quiet watch notes only a member that stopped. A member it
+from the lead. The quiet watch notes only a member whose session vanished or whose run
+finished or failed. A member it
 follows by its session file counts as heard when it messages its lead through
 the service: the relay hands the watch the launch folder its queue entry
 carries, once an entry, and the card whose one session row ran there is heard.
@@ -157,7 +158,7 @@ are paused.
 
 How a wake shows differs by app. In Claude Code a wake is the mod's prompt, and
 its row draws as one dim line naming what woke the lead, such as `Brigade:
-worker wrote` or `Brigade: build-1 went quiet`, in every view: the engine puts a
+worker wrote` or `Brigade: build-1 stopped`, in every view: the engine puts a
 plugin's prompt under a speaker label and calls a short one expanded, so the
 full text shows in no view of the chat, while the stored prompt and what the
 lead reads keep it. A member's own words never reach that line. In Codex and

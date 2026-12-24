@@ -326,11 +326,11 @@ test('C12: no note while starting, working, waiting, idle or stopped, and a Clau
 
 test('C12: a Claude Code member named alongside one the service runs gets one note with the read sentence; alone, none', () => {
   const cards = [card('build-1', { since: 0 }), card('build-2', { since: 0 })];
-  const idle1 = one([['build-1', row('build-1', 'done', { updatedAt: 0 })]]);
-  const note = pollRecords(newWatch(), cards, [member('build-2', 'done', 0)], GRACE_MS, true, idle1);
+  const ended1 = one([['build-1', row('build-1', 'done', { updatedAt: 0 })]]);
+  const note = pollRecords(newWatch(), cards, [member('build-2', 'done', 0)], GRACE_MS, true, ended1);
   assert.match(note, /build-1, build-2 stopped/);
   assert.ok(hasRead(note));
-  assert.equal(hasRead(pollRecords(newWatch(), cards.slice(0, 1), [], GRACE_MS, true, idle1)), false);
+  assert.equal(hasRead(pollRecords(newWatch(), cards.slice(0, 1), [], GRACE_MS, true, ended1)), false);
 });
 
 test('C17: a Codex member with no roster card is noted by its name once a read saw it live; one already ended at the first read is not', () => {

@@ -114,8 +114,9 @@ or type `/brigade` to open it.
 - **Decides small questions** your direction already covers, and tells you in
   one line.
 - **Hears when a session stops** (since 1.0.0). The Brigade pane watches for
-  a member that stops with no report, or sits idle for 20 minutes, and tells
-  the lead, so the lead neither polls nor subscribes (since 2.18.0). A session
+  a member that stops with no report (since 2.18.0) or sits idle for 20
+  minutes (since 2.68.0), and tells the lead, so the lead neither polls nor
+  subscribes. A session
   that waits on something that runs without it is checked on a timer (since
   1.14.0).
   The pane also tells the lead when a member's pull request has failed checks, a
