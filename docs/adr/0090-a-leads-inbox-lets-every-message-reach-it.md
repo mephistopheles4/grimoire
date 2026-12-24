@@ -1,8 +1,6 @@
 # A lead's inbox lets every message reach it
 
-Recorded in GRIM-558, from its spec, revision 3. It supersedes the sentence of
-[ADR 0040](0040-any-session-sends-to-any-live-member.md) that puts a lead's
-inbox under the members' hourly cap, and amends the queue of
+Recorded in GRIM-558, from its spec, revision 3. It amends the queue of
 [ADR 0052](0052-brigade-lines-reach-the-leads-chat-by-incantations-path.md).
 
 **The need.** With a dozen members, a lead's inbox of 20 filled with reports

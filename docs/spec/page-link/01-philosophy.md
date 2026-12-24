@@ -9,8 +9,7 @@ named controls when asked.
 The driver is the owner's: less copying and pasting between a page and a chat,
 one shared host across Claude Code, Antigravity, and Codex, and MCP App panes
 where the host supports them.
-[ADR 0081](../../adr/0081-skill-pages-on-brigade-mcp-and-mcp-apps.md) (superseding
-[ADR 0022](../../adr/0022-a-skills-page-may-be-linked-to-its-agent.md)).
+[ADR 0081](../../adr/0081-skill-pages-on-brigade-mcp-and-mcp-apps.md).
 
 - **The static file still stands alone.** Each skill's `render.mjs --out` writes
   a self-contained `.html` file with zero network or bridge code, so the person
