@@ -53,7 +53,7 @@ import type { FailedReason, KeptReason, OracleBrigade, ProblemKind } from './wor
 import { leftoversOf, mayStillRun } from './leftovers.ts'
 import { readChannel } from './mic.ts'
 import { HIDDEN as UNSEEN, MAX_SAID, openRoom, VOICE_ROOM } from './room.ts'
-import type { VoiceApp, VoiceItem } from './room.ts'
+import type { RoomPorts, VoiceApp, VoiceItem } from './room.ts'
 import { lockWorktree, unlockWorktree } from './worktree.ts'
 import type { Wakes } from './wakes.ts'
 
@@ -595,6 +595,8 @@ export type MembersOptions = {
   processes?: { isGone: typeof isGone; isEnded: typeof isEnded }
   /** Opens a terminal window (./opener.ts), and the command that its holder is. */
   terminals?: { open: Opener['openTerminal']; command: (ticket: string) => string[] }
+  /** Where the voice page hears of the turns for the joined chat. */
+  voicePage?: Pick<RoomPorts, 'shown' | 'notShown'>
 }
 
 /**
@@ -719,7 +721,7 @@ const LEAD_BACK_MS = 10 * 60 * 1000
 const TERMINAL_LOOKS = 20
 const TERMINAL_LOOK_MS = 250
 
-export function openMembers({ folder, version, settings, harnesses, changed, rejoinSends = LEAD_SENDS_TO_REJOINED, home, leadBackMs = LEAD_BACK_MS, processes = { isGone, isEnded }, terminals }: MembersOptions): Members {
+export function openMembers({ folder, version, settings, harnesses, changed, rejoinSends = LEAD_SENDS_TO_REJOINED, home, leadBackMs = LEAD_BACK_MS, processes = { isGone, isEnded }, terminals, voicePage }: MembersOptions): Members {
   let wakes: Wakes | undefined
   const files = openFiles(folder, id => members.get(id)?.hasHeard === true)
   const ownerList = openOwnerList(folder, files)
@@ -743,7 +745,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   const keyCallers = new Map<string, Caller>()
   /** Each lead's inbox, by its Brigade id. */
   const inboxes = new Map<string, LeadInbox>()
-  const room = openRoom({ home, put: putVoice, clear: clearVoice, out: outOfVoice })
+  const room = openRoom({ home, put: putVoice, clear: clearVoice, out: outOfVoice, ...voicePage })
   let oracle: Oracle | undefined
   const members = new Map<string, Member>()
   const addBurn = (member: Member, tokens: number, at?: number, givenSource?: Exclude<BurnSource, 'none'>): void => {

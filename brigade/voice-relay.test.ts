@@ -4,7 +4,7 @@ import type { On } from 'claude-code'
 import { test } from './test-kit.ts'
 import { handClock } from './test-kit.ts'
 import { typedFile } from './mic-view.ts'
-import { ENDED_AT_RELOAD, SAY_HELD, statusFile } from './voice-relay.ts'
+import { ENDED_AT_RELOAD, PASS_HELD, PASS_LOST, SAY_HELD, statusFile } from './voice-relay.ts'
 
 // Incantation's relay and permission nudge, driven the way the session meets them: the model
 // starts the listener, the listener's waits answer, and turns, tool calls and
@@ -293,6 +293,32 @@ describe('voice relay', () => {
     wait(w, 'Heard: "two"\nplays 0\n')
     await w.clock.settle()
     expect(w.submits.at(-1)?.text).toBe('[voice] dropped 1 | then: Heard: "two" · plays 0')
+    await finish($, w)
+  })
+
+  test('GRIM-624: after a heard turn never reached the session, a hand-over is refused until a newer one does; after a reload too', async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    const pass = `node "${/"?([^"\s]*listen\.mjs)/.exec(startCommand($))![1]}" pass`
+    const denied = async () => ((await shell($, pass)) as any)?.deny
+    w.refuse = 100
+    wait(w, 'Heard: "one"\nplays 0\n')
+    await w.clock.settle()
+    await w.clock.advance(25_000)
+    await turnStart($)
+    expect(await denied()).toBe(PASS_LOST)
+    expect(await denied()).toBe(PASS_LOST, 'a second try too')
+    expect(PASS_LOST).toMatch(/^pass-lost: .+ NEXT: .+/)
+    w.refuse = 0
+    await turnEnd($)
+    wait(w, 'Heard: "two"\nplays 0\n')
+    await w.clock.settle()
+    await turnStart($)
+    expect(await denied()).toBe(undefined)
+    await turnEnd($)
+    await reload($, w)
+    await turnStart($)
+    expect(await denied()).toBe(PASS_LOST)
     await finish($, w)
   })
 
@@ -655,19 +681,22 @@ describe('permission nudge and progress', () => {
       ['Bash', `S="${script}"; H=0123abcd; node "$S" say "$H"`],
       ['Bash', `node "${script}" say \\\n  0123abcd`],
       ['PowerShell', `$s = "${script}"; & node $s say 0123abcd`],
+      ['Bash', `node "${script}" ask 0123abcd`],
       ['PowerShell', `$env:S = "${script}"; node $env:S say 0123abcd`],
       ['Bash', `node "${script}" say 0123abcd; node "${script}" say 89abcdef`],
     ]
     const before = w.calls
+    for (const command of [`node "${script}" pass`, `S="${script}"; node "$S" pass`]) expect(((await shell($, command, { tool: 'Bash' })) as any).deny).toBe(PASS_HELD, command)
+    expect(PASS_HELD).toMatch(/^pass-held: .+ NEXT: .+/)
     for (const [tool, command] of forms) expect(((await shell($, command, { tool })) as any).deny).toBe(SAY_HELD, command)
     expect(w.calls).toBe(before)
     await w.clock.settle()
     const one = ['drop', '0123abcd']
-    expect(w.runs.map(argv => argv.slice(2))).toEqual([one, one, one, one, one, [...one, '89abcdef']], 'each held line\'s file is removed')
+    expect(w.runs.map(argv => argv.slice(2))).toEqual([one, one, one, one, one, one, [...one, '89abcdef']], 'each held line\'s file is removed')
     for (const argv of w.runs) expect(argv[1]!.replace(/\\/g, '/')).toMatch(/\/skills\/incantation\/scripts\/nudge\.mjs$/)
     await finish($, w)
     // Each of these is the first call after a heard turn, so a wrong match would hold it.
-    for (const command of [`node "${script}" idle`, 'node "$OTHER" say 0123abcd', 'git commit -m "listen.mjs: they say 0123abcd is held"', 'grep -rn "say 0123abcd" tests/listen.mjs']) {
+    for (const command of [`node "${script}" idle`, `node "${script}" passed`, 'node "$OTHER" say 0123abcd', 'git commit -m "listen.mjs: they say 0123abcd is held"', 'grep -rn "say 0123abcd" tests/listen.mjs']) {
       await bind($, w)
       await turnStart($)
       wait(w, 'Heard: "what about the tests?"\nplays 0\n')

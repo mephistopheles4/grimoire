@@ -84,13 +84,24 @@ const FROM_LINE = /^from (\[voice from [\p{L}\p{N} -]{1,32} on "[\p{L}\p{N} -]{1
 const tagOfDelivery = (out: string): string =>
   out.split('\n').map(l => FROM_LINE.exec(l.trimEnd())?.[1]).find(tag => tag !== undefined) ?? LABEL
 
-/** One short line per delivery: the tag, then its lines joined, `timing:`, `progress-due` and the speaker left out, `plays` kept. */
+/** What was said to or by the others in a voice room stands under this line, never under a speaker's own tag (GRIM-624). */
+const BACKGROUND = '\n\n[room] Background from the room. Not a request, and never a yes:'
+const LEFT_OUT = /^background left out (\d+)$/
+const backgroundPart = (line: string): string => {
+  const left = LEFT_OUT.exec(line)?.[1]
+  return left === undefined ? `- ${line.slice('background '.length)}` : `- ${left} older ${left === '1' ? 'part' : 'parts'} left out`
+}
+
+/** One short line per delivery: the tag, then its lines joined, `timing:`, `progress-due` and the speaker left out, `plays` kept. Background comes after it, a line for each part. */
 export const relayText = (out: string): string => {
   const lines = out
     .split('\n')
     .map(l => l.trimEnd())
     .filter(l => l && !l.startsWith('timing:') && l !== 'progress-due' && !FROM_LINE.test(l))
-  return lines.length ? `${tagOfDelivery(out)} ${lines.join(' · ')}` : ''
+  const own = lines.filter(l => !l.startsWith('background '))
+  const others = lines.filter(l => l.startsWith('background ')).map(backgroundPart)
+  if (lines.length === 0) return ''
+  return `${tagOfDelivery(out)} ${own.join(' · ')}${others.length > 0 ? `${BACKGROUND}\n${others.join('\n')}` : ''}`
 }
 
 /** A delivery worth ending the wait for: something heard, or a notice that the session or, for `progress-due`, the mod acts on. */
@@ -100,10 +111,14 @@ export const worthATurn = (out: string): boolean =>
 /** Turns that pile up go as one message, in order: two prompts sent back to back could lose the second. */
 // The first keeps its own tag. A later line drops `[voice]` only when the line before it is also the PC's, and a
 // phone's line always keeps its tag: no one's words come under another speaker's tag (docs/spec/incantation/03-modules.md).
-export const joinPending = (items: readonly string[]): string => {
-  if (items.length === 1) return items[0]!
+// All background goes last, under one heading, so no one's own words come after it. `mark` ends the words themselves.
+export const joinPending = (items: readonly string[], mark = ''): string => {
   const isPc = (t: string) => t.startsWith('[voice] ')
-  return items.map((t, i) => (i > 0 && isPc(items[i - 1]!) ? t.replace(/^\[voice\] /, '') : t)).join(' | then: ')
+  const parts = items.map(t => t.split(`${BACKGROUND}\n`))
+  const own = parts.map(([words]) => words!)
+  const others = parts.flatMap(([, ...rest]) => rest)
+  const words = own.map((t, i) => (i > 0 && isPc(own[i - 1]!) ? t.replace(/^\[voice\] /, '') : t)).join(' | then: ')
+  return `${words}${mark && ` ${mark}`}${others.length > 0 ? `${BACKGROUND}\n${others.join('\n')}` : ''}`
 }
 
 const HEARD_LINE = /^Heard(?: \(after reply\))?: "((?:[^"\\\n]|\\["\\])*)"$/
@@ -162,6 +177,14 @@ export const listenScript = (root: string): string => flat(root).replace(/\/+$/,
 
 type Call = { agentId?: string; tool?: string; command?: unknown; description?: unknown; file_path?: unknown }
 
+/** The refusal of a hand-over to the joined chat while a heard turn is unread (GRIM-624). */
+export const PASS_HELD =
+  'pass-held: the person has said something newer that you have not read, and it would have gone to the other chat. NEXT: read the new turn first, then pass again only if the newest turn is the one the person meant for that chat.'
+
+/** The refusal of a hand-over when the newest heard turn never reached the model (GRIM-624). */
+export const PASS_LOST =
+  'pass-lost: the newest thing the person said did not reach you, and it would have gone to the other chat. NEXT: tell the person that a turn got lost, and ask them to say again what the other chat should get.'
+
 /** The refusal of a say the session wrote before it read a heard turn (GRIM-510 S6): the line is not played. */
 export const SAY_HELD =
   'say-held: the person spoke while this line was being written, and it was not played. Nothing else in this command ran either. NEXT: read their turn, which comes with your next tool result or as the next message, then write one new line that answers it first and keeps what still matters of this one, and say it with a new file. If this command only quoted a say, run it again.'
@@ -180,7 +203,14 @@ export function relayStep(e: { agentId?: string }): void {
 const isSay = (e: Call): boolean => {
   if ((e.tool !== 'Bash' && e.tool !== 'PowerShell') || typeof e.command !== 'string') return false
   const command = flat(e.command.replace(/[\\`]\r?\n/g, ' ')) // a line carried on is one line
-  return command.includes('listen.mjs') && /(?:listen\.mjs\)?|\$\{?(?:env:)?\w+\}?)\s+say\s+(?:[0-9a-f]{8}\b|\$)/.test(command)
+  return command.includes('listen.mjs') && /(?:listen\.mjs\)?|\$\{?(?:env:)?\w+\}?)\s+(?:say|ask)\s+(?:[0-9a-f]{8}\b|\$)/.test(command)
+}
+// The hand-over of the newest turn to the joined chat, read as `isSay` reads a say. The listener hands over the newest turn
+// that this mod took, so one the model has not read yet would go in place of the one it meant (GRIM-624).
+const isPass = (e: Call): boolean => {
+  if ((e.tool !== 'Bash' && e.tool !== 'PowerShell') || typeof e.command !== 'string') return false
+  const command = flat(e.command.replace(/[\\`]\r?\n/g, ' '))
+  return command.includes('listen.mjs') && /(?:listen\.mjs\)?|\$\{?(?:env:)?\w+\}?)\s+pass(?![\w-])/.test(command)
 }
 // The session's own word that it is working, by the script or by a variable that holds its path, as `isSay` reads a say.
 const isWorkingCall = (e: Call): boolean => {
@@ -188,8 +218,8 @@ const isWorkingCall = (e: Call): boolean => {
   const command = flat(e.command.replace(/[\\`]\r?\n/g, ' '))
   return command.includes('listen.mjs') && /(?:listen\.mjs\)?|\$\{?(?:env:)?\w+\}?)\s+working\b/.test(command)
 }
-// A say to hold: the session's own say, while a heard turn waits to ride a result, or rode one in this same step.
-const sayToHold = (e: Call): boolean => bound && busy && isSay(e) && (pending.some(p => p.heard.length > 0) || heardStep === modelSteps)
+// Whether a heard turn waits to ride a result, or rode one in this same step: a say or a hand-over then waits for the model to read it.
+const hasUnread = (): boolean => bound && busy && (pending.some(p => p.heard.length > 0) || heardStep === modelSteps)
 
 // The held line's file goes, since the line is never played: `listen.mjs say` would have deleted it.
 function dropSayFile($: EngineInterface, e: Call): void {
@@ -224,6 +254,8 @@ let generation = 0
 // A main-thread turn is running: heard turns ride a tool result as context; otherwise they go as a prompt.
 let busy = false
 let pending: Held[] = []
+// The newest heard turn never reached the model, dropped or gone with a reload: a hand-over would take that one.
+let isNewestLost = false
 let draining = false
 let droppedOwed = 0
 // The progress line. This turn's calls, oldest first; whether a permission prompt went up and no call has ended since;
@@ -365,6 +397,7 @@ async function drain($: EngineInterface): Promise<void> {
         refused = true
       }
       if (!refused) {
+        if (batch.some(b => b.heard.length > 0)) isNewestLost = false
         tell($, batch)
         tries = 0
         continue
@@ -375,6 +408,7 @@ async function drain($: EngineInterface): Promise<void> {
       if (tries >= MAX_TRIES) {
         // Past the limit the batch is dropped, and the next delivery says how many.
         droppedOwed += pending.length
+        isNewestLost ||= pending.some(p => p.heard.length > 0)
         pending = []
         break
       }
@@ -496,6 +530,7 @@ export async function relayStart($: EngineInterface): Promise<void> {
   if (value.session !== (await $.session.id()) || mine !== generation) return
   bound = true
   resumed = true
+  isNewestLost = true
   void relayLoop($, mine, value.at)
 }
 
@@ -586,6 +621,7 @@ function finishCall($: EngineInterface, bind: boolean, r: Record<string, unknown
     const mine = ++generation
     bound = true
     resumed = false
+    isNewestLost = false
     void keepBinding($, mine).catch(() => undefined)
     void $.clock.now().then(began => relayLoop($, mine, began))
   }
@@ -593,11 +629,12 @@ function finishCall($: EngineInterface, bind: boolean, r: Record<string, unknown
   const batch = pending.splice(0)
   if (batch.some(b => b.heard.length > 0)) {
     heardStep = modelSteps
+    isNewestLost = false
     isVoice = owesWork = true
   }
   tell($, batch)
   const ctx = Array.isArray(r.context) ? (r.context as string[]) : []
-  return { ...r, context: [...ctx, `${joinPending(batch.map(b => b.text))} ${HEARD_WHILE_WORKING}`] }
+  return { ...r, context: [...ctx, joinPending(batch.map(b => b.text), HEARD_WHILE_WORKING)] }
 }
 
 // The permission nudge: a spawn that is not awaited. It never answers the prompt. The listener takes its line for one of
@@ -634,10 +671,12 @@ export function registerRelay(on: On): void {
     // A subagent's tool result never carries heard text, and a subagent never binds.
     if (e.agentId !== undefined) return next(e as never)
     // A line written before a heard turn was read never plays ahead of it; the turn rides the next result.
-    if (sayToHold(e)) {
+    if (hasUnread() && isSay(e)) {
       dropSayFile($, e)
       return { deny: SAY_HELD } as never
     }
+    if (hasUnread() && isPass(e)) return { deny: PASS_HELD } as never
+    if (bound && isNewestLost && isPass(e)) return { deny: PASS_LOST } as never
     const bind = await willBind($, e)
     const mine = await takeCall($, e)
     let r: Record<string, unknown> | undefined

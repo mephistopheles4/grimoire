@@ -37,6 +37,9 @@ of "wait", and the other reads it with its own next one. It also keeps the floor
 model decides whom a turn or a yes was for. The joined chat goes by the number
 of its newest turn when it speaks or acts, and an old number does nothing.
 Until a chat has joined, the room changes nothing that the chat gets or says.
+The listener writes who is in to a run file, for the page and the band. The Brigade
+service hands the page the owner's turns for the joined chat, since the room chat's
+mod never gets those.
 [Room decision](../../adr/0095-the-listener-decides-who-answers-in-a-voice-room.md)
 
 ## The page sets voice up

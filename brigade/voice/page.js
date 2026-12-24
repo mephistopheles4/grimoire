@@ -196,7 +196,8 @@
       if (given.mic) [mic, micAt] = [given.mic, Date.now()];
       else if (Date.now() - micAt >= SECOND) mic = undefined;
       // I33: every new line of the list counts.
-      const added = given.lines ? addedTo(words.lines, given.lines, MAX_LINES, isSameLine) : addedTo(words.said, given.said);
+      const added = !given.lines ? addedTo(words.said, given.said)
+        : isOnlyShorter(words.lines, given.lines) ? 0 : addedTo(words.lines, given.lines, MAX_LINES, isSameLine);
       count += added;
       if (isEndInSight()) isAtEnd ||= added > 0;
       else newer += added;
@@ -222,10 +223,18 @@
     }
     return after.length;
   }
+  /** Whether lines only left the list, as a turn does that the joined chat did not get: nothing in it is new then. */
+  function isOnlyShorter(before, after) {
+    let at = 0;
+    return after.length > 0 && after.length < before.length && after.every(line => {
+      while (at < before.length && !isSameLine(line, before[at])) at++;
+      return at++ < before.length;
+    });
+  }
   /** One speaker: who, from where, on which phone (I33). */
   const speaker = line => JSON.stringify([line.from, line.who, line.phone ?? '']);
   const isSameLine = (one, other) =>
-    (one.from === 'chat' && other.from === 'chat' ? one.text === other.text : speaker(one) === speaker(other) && one.text === other.text);
+    (one.from === 'chat' && other.from === 'chat' ? one.text === other.text && (one.joined === other.joined && (!one.joined || one.who === other.who)) : speaker(one) === speaker(other) && one.text === other.text);
 
   // --- the presses ---
 
@@ -496,6 +505,23 @@
       shown < speakers.length && h('li', { key: 'more', class: 'speaker more', 'aria-hidden': 'true' }, `+${speakers.length - shown}`));
   }
 
+  // --- who is in the room (GRIM-624): there only while a second chat is, or was until its link dropped ---
+
+  // A copy of APP_NAMES in brigade/mic-view.ts: keep them the same.
+  const APPS = { 'claude-code': 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
+  const CHAT_IS = { answering: 'answering', busy: 'busy', gone: 'can’t be reached' };
+  /** Each chat with its app and what it does. Remove is on this computer's page alone. */
+  function roomNow() {
+    const chats = Array.isArray(view.inRoom) ? view.inRoom : [];
+    return chats.length > 0 && h('section', { key: 'room', class: 'in-room', 'aria-label': 'In the room' },
+      h('ul', { role: 'list' }, chats.map((chat, n) => h('li', { key: `chat ${n}`, class: 'small' },
+        h('span', { class: 'name' }, chat.name),
+        h('span', { class: 'soft' }, ` · ${APPS[chat.app] ?? 'another app'}${Object.hasOwn(CHAT_IS, chat.is ?? '') ? ` · ${CHAT_IS[chat.is]}` : ''}`),
+        chat.isJoined && chat.is !== 'gone' && host.canShare !== false && button('Remove', () => press('room', 'voice_remove', {}, { taken: () => speak(`${chat.name} is out of the room`) }),
+          { key: 'remove', off: isSilent() || busy.has('room'), look: 'text-button', 'aria-label': `Remove ${chat.name} from the room` })))),
+      noteAt('room'));
+  }
+
   function band() {
     const word = wordNow();
     const off = isSilent() || busy.has('mutes');
@@ -523,6 +549,7 @@
         host.button?.(h, () => render()),
         // On a phone, Stop leaves the room, and voice goes on for everyone else (incantation C37).
         host.hasDoor ? signButton('door', 'Leave the room', stop, {}) : signButton('stop', 'Stop voice', stop, {})),
+      roomNow(),
       versionsLine(),
       pageMicLine(),
       noteAt('popout'),
@@ -596,7 +623,7 @@
   const whoLabel = line => [
     sourceSign(line.from),
     h('span', { class: 'name' }, line.who),
-    line.from !== 'chat' && h('span', { class: 'from' }, FROM[line.from] ?? FROM.mic),
+    line.from !== 'chat' && h('span', { class: 'from' }, line.to ? `to ${line.to}` : (FROM[line.from] ?? FROM.mic)),
   ];
   const showEmptyTalk = () => usesTalk && view?.state === 'on';
   const hasList = () => showEmptyTalk() || words.said.length > 0 || words.lines.length > 0;

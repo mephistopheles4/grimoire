@@ -2,10 +2,10 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On, Timer } from 'claude-code'
 
 import {
-  EASE_MS, EASE_STEPS, SLOW_EVERY, SPOKEN_STEP, TICK_MS, WORDS, advanceLine, colorAt, commandFile, fullWidth, homeFrom, isTyped, labelOf, levelsFile, micFile, micNote, parseLevels, parseSpoken, spokenFile, spokenWindow, toggleFor, typedFile, voiceFile, voiceToggleFor, voicesFile, voicesNote,
+  EASE_MS, EASE_STEPS, SLOW_EVERY, SPOKEN_STEP, TICK_MS, WORDS, advanceLine, colorAt, commandFile, fullWidth, homeFrom, isTyped, joinedFile, labelOf, levelsFile, micFile, micNote, parseJoined, parseLevels, parseSpoken, roomLine, spokenFile, spokenWindow, toggleFor, typedFile, voiceFile, voiceToggleFor, voicesFile, voicesNote,
 // @ts-ignore TS5097: Node needs the extension.
 } from './mic-view.ts'
-import type { Line, MicFrame, MicWord } from './mic-view.ts'
+import type { JoinedChat, Line, MicFrame, MicWord } from './mic-view.ts'
 import {
   relayBound, relayResumed,
 // @ts-ignore TS5097: Node needs the extension.
@@ -42,6 +42,10 @@ import {
 // them, as it shows the wave. No lead tool reads them. In the session that
 // started the listener, the person's own typed message writes one fixed word to
 // run/typed; only where the message came from is read, never its text.
+//
+// With a second chat in the voice room, a line of run/joined says who it is, with its app and whether it is
+// answering, and Remove writes the word `remove` to run/command. Each spoken line then opens with its
+// speaker's name (GRIM-624).
 
 //
 // The Incantation page in a browser is voice-page.ts's. The band has the button that opens it, and
@@ -58,6 +62,8 @@ const noteAtom = atom({ plugin: 'grimoire', key: 'micPhoneNote' } as const, '')
 // The lines themselves are in `said` below; state holds only a count that redraws the band, and the scroll.
 const spokenAtom = atom({ plugin: 'grimoire', key: 'micSpoken' } as const, 0)
 const upAtom = atom({ plugin: 'grimoire', key: 'micSpokenUp' } as const, 0)
+// Who was brought into the voice room, or null.
+const joinedAtom = atom({ plugin: 'grimoire', key: 'micJoined' } as const, null)
 const hiddenAtom = atom({ plugin: 'grimoire', key: 'micHidden' } as const, false)
 const easeAtom = atom({ plugin: 'grimoire', key: 'micEase' } as const, { from: 'listening', to: 'listening', step: EASE_STEPS })
 
@@ -162,6 +168,13 @@ async function tick($: EngineInterface, dir: string, live: () => boolean) {
     }
   }
   if (note !== String((await read($, noteAtom)) ?? '')) await update($, noteAtom, () => note)
+  let chat: JoinedChat | null = null
+  try {
+    chat = parseJoined(String(await $.fs.read(joinedFile(dir))), now) ?? null
+  } catch {
+    chat = null
+  }
+  if (JSON.stringify(chat) !== JSON.stringify((await read($, joinedAtom)) ?? null)) await update($, joinedAtom, () => chat)
   const was = (await read($, frameAtom)) as MicFrame | null
   if (next) seen = now
   if (next === undefined) next = was !== null && Math.abs(now - seen) <= 10_000 ? was : null
@@ -292,6 +305,8 @@ export function registerMic(on: On) {
       const toggle = toggleFor(word)
       const voiceToggle = voiceToggleFor(Boolean(await read($, voiceAtom)))
       const note = String((await read($, noteAtom)) ?? '')
+      const chat = ((await read($, joinedAtom)) ?? undefined) as JoinedChat | undefined
+      const inRoom = roomLine(chat)
       const els = $.ui.resolve(e) as unknown as Record<string, (p: unknown) => unknown>
       // The picture is an Svg on every surface that has one (the desktop, the
       // editor, the mobile app); the terminal has none and draws two block rows.
@@ -370,6 +385,21 @@ export function registerMic(on: On) {
             </Box>
           </Box>
           {note ? <Text key="mic-note">{note}</Text> : null}
+          {inRoom ? (
+            <Box key="mic-room" flexDirection="row" alignItems="center" gap="md">
+              <Text key="mic-room-line">{inRoom}</Text>
+              {chat?.is === 'gone' ? null : (
+                <Button
+                  key="mic-remove"
+                  label="Remove"
+                  onPress={async () => {
+                    const dir = await homeOf($)
+                    if (dir !== undefined && (await read($, frameAtom)) !== null) await $.fs.write(commandFile(dir), 'remove')
+                  }}
+                />
+              )}
+            </Box>
+          ) : null}
           {beside ? null : spoken}
           {!picture ? (
             <Box key="mic-wave" flexDirection="column" overflow="hidden">

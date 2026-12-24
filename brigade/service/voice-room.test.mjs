@@ -3,7 +3,7 @@
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULTS } from './names.ts';
@@ -80,6 +80,16 @@ test('claims 5 and 20: a turn goes to an idle member at once, by no timer, as it
   assert.deepEqual([member.sent, member.lines], [[deliveryText(turn, 'Chef', true)], ['']]);
   await until(() => states().length === 1, 'the listener is told');
   assert.deepEqual(states(), [[4, 'taken']]);
+});
+
+test('claim 14: a turn for the joined chat is on the voice page of the chat that runs voice', async () => {
+  const { lead } = await joined();
+  const run = join(home, '.grimoire', 'incantation', 'run');
+  writeFileSync(join(run, 'levels'), `${Date.now()} listening ${'0'.repeat(24)}\n`);
+  writeFileSync(join(run, 'voice'), 'on\n');
+  await lead.call('status', { engine: { config: ownConfig(), voice: { started: { session: A } } } });
+  listener.tell(turn);
+  await until(() => service.voice.heardCount() === 1, 'the page has the turn');
 });
 
 test('a working member takes a turn at its next tool call, and one whose harness takes none mid-work when it is idle', async () => {

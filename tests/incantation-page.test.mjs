@@ -2148,6 +2148,18 @@ test('Wisp settings popover edits name/presets/custom cues (sibling buttons), pr
   renamePage.server.view = listening({ lines: [{ from: 'chat', who: 'Pip', text: 'Hello.' }] });
   await renamePage.passed(500);
   assert.doesNotMatch(renamePage.seen(), /newer line/, 'chat label rename does not count as newer unread line');
+  // The same words from the joined chat are a line of its own (GRIM-624).
+  renamePage.server.view = listening({ lines: [{ from: 'chat', who: 'Chef', joined: true, text: 'Hello.' }] });
+  await renamePage.passed(500);
+  assert.match(renamePage.seen(), /newer line/);
+
+  // A turn that the joined chat did not get leaves the list, and no old line counts as new.
+  const said = ['One.', 'Two.', 'Three.'].map(text => ({ from: 'mic', who: 'You', text }));
+  const shorter = await openInBrowser(listening({ lines: said }));
+  shorter.page.window.innerHeight = -100;
+  shorter.server.view = listening({ lines: [said[0], said[2]] });
+  await shorter.passed(500);
+  assert.doesNotMatch(shorter.seen(), /newer line/);
 
   // Compact Your name (.owner) sits inside .pop-body directly above .code in Multiplayer popover (and stays visible when off).
   await press('Multiplayer voice');
@@ -2652,6 +2664,33 @@ test('GRIM-429 claim 18: while debug mode is on, a phone\'s page shows a Debug m
 test('GRIM-429 claim 18: the PC\'s page in the browser shows the badge too while debug mode is on', async () => {
   const { page } = await openInBrowser(listening({ debug: true }));
   assert.equal(page.getElementById('page').querySelector('.debug-badge').textContent, 'Debug mode');
+});
+
+test('GRIM-624 claim 14: the page shows who is in the room with app and state, each line under its speaker, and Remove; a phone has no Remove', async () => {
+  const inRoom = [{ name: 'Wispy', app: 'claude-code' }, { name: 'Chef', app: 'codex', isJoined: true, is: 'answering' }];
+  const lines = [{ from: 'mic', who: 'You', to: 'Chef', text: 'How is the build?' }, { from: 'chat', who: 'Chef', joined: true, text: 'It is green.' }];
+  const rows = page => page.getElementById('page').querySelector('.in-room');
+  const plain = await openInBrowser(listening());
+  assert.equal(rows(plain.page), null, 'claim 1: nothing with one chat');
+  const { page, app } = await openInBrowser(listening({ inRoom, lines }));
+  assert.match(rows(page).textContent, /^Wispy · Claude CodeChef · Codex · answeringRemove$/);
+  assert.match(page.getElementById('said').textContent, /You.*to Chef.*How is the build\?.*Chef.*It is green\./);
+  const calls = [];
+  app.tools.voice_remove = inputs => (calls.push(inputs), { data: {} });
+  const remove = page.body.all().find(node => node.getAttribute?.('aria-label') === 'Remove Chef from the room');
+  remove.onclick({ detail: 1 });
+  await settle();
+  assert.deepEqual(calls, [{}]);
+  const gone = await openInBrowser(listening({ inRoom: [inRoom[0], { ...inRoom[1], is: 'gone' }] }));
+  assert.match(rows(gone.page).textContent, /Chef · Codex · can’t be reached$/);
+  const busy = await openInBrowser(listening({ inRoom: [inRoom[0], { ...inRoom[1], is: 'busy' }] }));
+  assert.match(rows(busy.page).textContent, /Chef · Codex · busyRemove$/);
+
+  const phone = await openOnPhone('#join=ABCD-EFGH', { ...on({ heard: '', mic: mic('listening') }), host: 'the owner', inRoom, lines });
+  phone.field('join-person').value = 'Maya';
+  await phone.submit();
+  await settle();
+  assert.match(rows(phone.page).textContent, /^Wispy · Claude CodeChef · Codex · answering$/);
 });
 
 // --- the drops (GRIM-587; the claims are those of the GRIM-575 spec) ---
