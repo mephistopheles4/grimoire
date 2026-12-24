@@ -879,8 +879,8 @@ test('GRIM-668: in a group, a yes needs the name when the line was not heard who
     (await line()).end(how);
     await quiet(r);
   };
-  const isMarked = async () => {
-    await speaks(() => r.turn());
+  const isMarked = async (turn = () => r.turn()) => {
+    await speaks(turn);
     return /^no name needed$/m.test(await wait(r.home));
   };
   await ends();
@@ -888,11 +888,12 @@ test('GRIM-668: in a group, a yes needs the name when the line was not heard who
   await line();
   assert.equal(await isMarked(), false, 'over the line');
   const late = await line();
-  r.push(3163, 3); // a yes begins before the question is out
+  r.push(3163, 5); // a yes begins before the question is out
+  assert.equal(await cli(r.home, 'ping'), 'alive\n');
   late.end();
   await quiet(r);
   assert.equal(late.stopped, false, 'the line played to its end');
-  assert.equal(await isMarked(), false, 'begun over the line');
+  assert.equal(await isMarked(() => (r.push(3163, 10), r.push(1000, 15))), false, 'begun over the line');
   await ends('failed');
   assert.equal(await isMarked(), false, 'a line that failed');
   await ends();
