@@ -6623,6 +6623,71 @@ for (const surface of ['terminal', 'desktop'] as const) {
   })
 }
 
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`GRIM-620, ${surface}: a dismissed card is drawn while its member is in the owner's terminal, with Take back`, async ($, on) => {
+    const w = world(on, w => {
+      w.dirs(BRIGADE)
+      w.dirs(SERVICE_RECORDS)
+      w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('worker'), card('ended', { status: 'done', bgId: 'ab12cd34' })], todos: [] }) } })
+      // Its session's own word stays idle, also while the owner has it in a terminal.
+      liveRows(w, [{ name: 'ended', status: 'idle', sessionId: S1, jobId: 'ab12cd34', cwd: 'C:\\work' }])
+    })
+    const put = async (state: string, over: Record<string, unknown> = {}) => {
+      putRecord(w, 2, { name: 'worker', harness: 'codex', state: state === 'in terminal' ? state : 'working', ...over })
+      putRecord(w, 3, { name: 'ended', harness: 'claude-code', job: 'ab12cd34', state: state === 'in terminal' ? state : 'done', ...over })
+      putRecord(w, 4, { name: 'alone', harness: 'codex', state: state === 'in terminal' ? state : 'failed', ...over })
+      await w.clock.advance(10000)
+      await w.clock.settle()
+    }
+    await put('as they were')
+    await start($)
+    await brigade($)
+    await w.clock.settle()
+    const m = await mountOn($, surface)
+    await m.press({ key: 'grp-finished' })
+    const shown = async () => {
+      const text = await textOf(m)
+      return ['worker', 'ended', 'alone'].filter(name => text.includes(name))
+    }
+    for (const at of [`2-${AWAY_ID(4)}`, '1-ended', '0-worker']) await act(m, surface, `dismiss-${at}`)
+    expect(await shown()).toEqual([])
+    await put('in terminal', { acts: ['take_back'], inTerminal: w.clock.now() })
+    expect((await shown()).sort()).toEqual(['alone', 'ended', 'worker'])
+    for (const n of [2, 3, 4]) expect((await m.findAll({})).some((d: Drawn) => String(d.props.key ?? '').startsWith('terminal-ask-back-') && String(d.props.key).endsWith(AWAY_ID(n)))).toBe(true)
+    // It worked again, so the finished card stays when its member ends.
+    await put('as they were')
+    expect((await shown()).includes('ended')).toBe(true)
+  })
+
+  test(`GRIM-620, ${surface}: a Take back question left unanswered is not drawn the next time its member is in a terminal`, async ($, on) => {
+    const w = world(on, w => {
+      w.dirs(BRIGADE)
+      w.dirs(SERVICE_RECORDS)
+      w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('worker')], todos: [] }) } })
+    })
+    const put = async (over: Record<string, unknown>) => {
+      putRecord(w, 2, { name: 'worker', harness: 'codex', ...over })
+      await w.clock.advance(10000)
+      await w.clock.settle()
+    }
+    const held = { state: 'in terminal', acts: ['take_back'], inTerminal: 1 }
+    await put(held)
+    await start($)
+    await brigade($)
+    await w.clock.settle()
+    const m = await mountOn($, surface)
+    await m.press({ key: `terminal-ask-back-0-${AWAY_ID(2)}` })
+    expect(await textOf(m)).toContain('Take worker back?')
+    // While its act stands, so does the question.
+    await put(held)
+    expect(await textOf(m)).toContain('Take worker back?')
+    await put({ state: 'idle', acts: ['stop', 'terminal'] })
+    await put(held)
+    const again = await textOf(m)
+    expect([again.includes('Take worker back?'), again.includes('Take back')]).toEqual([false, true])
+  })
+}
+
 test('GRIM-427 C160: on a phone the pane offers Take back and opens no terminal', async ($, on) => {
   const w = world(on, w => {
     w.dirs(BRIGADE)
