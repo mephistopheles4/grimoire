@@ -71,12 +71,13 @@ test('a claim number defined twice in one part fails and names each line; the sa
 test('a spec link to a line of a file fails, and the same link without the line passes', () => {
   const dir = tree();
   const text = link => `# Claims\r\n\r\n**C7.** A claim. Test: [\`a.test.mjs\`](../../../${link}), "it holds".\r\n`;
-  const definitions = modFile(dir, claims, text('a.test.mjs'));
+  modFile(dir, claims, text('a.test.mjs'));
+  const patterns = modFile(dir, 'docs/spec/voice-fixture/02-design-patterns.md', text('a.test.mjs').replace('**C7.** ', ''));
   modFile(dir, 'a.test.mjs', 'export const ready = true;\n');
   modFile(dir, 'note.md', 'Outside the specs, [a line](a.test.mjs#L1) is no concern of this rule.\n');
   repo(dir);
   assertPasses(dir);
 
-  writeFileSync(definitions, text('a.test.mjs#L12'));
-  assertFails(dir, /voice-fixture\/04-claims\.md:3 links to a line of a file\.\nNEXT: Drop the #L/);
+  writeFileSync(patterns, text('a.test.mjs#L12').replace('**C7.** ', ''));
+  assertFails(dir, /voice-fixture\/02-design-patterns\.md:3 links to a line of a file\.\nNEXT: Drop the #L/);
 });
