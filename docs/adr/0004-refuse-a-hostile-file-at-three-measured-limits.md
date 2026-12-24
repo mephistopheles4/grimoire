@@ -1,13 +1,13 @@
 # groundtrack refuses a hostile file at three measured limits, and accepts the rest
 
 A flightpath file is made to be shared, so groundtrack may render one a
-stranger wrote. Row 5 of the [threat model](../security/threat-model.md) asks
-whether such a file can stall or crash the renderer or the page on the
-reader's machine. It rates that low likelihood and low impact: the worst case
-is a frozen tab or command the reader can close.
+stranger wrote. Such a file can try to stall or crash the renderer or the page
+on the reader's machine ([row 5](../security/checks.md#row-5)). This decision
+takes that as low likelihood and low impact: the worst case is a frozen tab or
+command the reader can close.
 
-`render.mjs` refuses a file at three limits, all checked before it reads a
-run:
+The renderer refuses a file at three limits, set in
+`skills/groundtrack/scripts/page.mjs` and all checked before it reads a run:
 
 - **A graph more than 1,000 calls deep.** A deeper call structure could
   overflow the call stack of the walks that still recurse once per call:
@@ -26,7 +26,7 @@ Each refusal names its limit. The cut budget's also names the file's count;
 the other two stop counting at the limit, so they say "more than". Every
 other cost that was measured is made to grow in step with the file rather
 than capped. The numbers, the files that produced them and the machine are in
-the threat model's "Row 5, measured".
+["Row 5, measured"](../security/rendering.md#row-5-measured).
 
 The limits were sized against `docs/examples/realtime-shadows.flightpath.json`, the
 largest real sheet: it sits 71 times under the depth limit, 66 times under the
@@ -36,17 +36,14 @@ meet it first.
 
 ## When to stop
 
-**Stop by the threat's rating, not when a reviewer runs out of findings.**
+**Stop by how much harm is left, not when a reviewer runs out of findings.**
 Four rounds of adversarial review each found another slow file that passed
 every limit so far. A renderer with this many algorithms always has another
 slow path, so "find a file that stalls it" always succeeds. The work stopped
-when the next fix cost more than a low rating justifies, and what was left is
-recorded in row 5 as accepted: two costs inside `fold`. #147 has since
-removed both, as a change to make `fold` simpler rather than as more
-hardening. The stopping rule still stands.
+when the next fix cost more than so low a risk justifies.
 
-A change that finds a new slow path should record it in row 5 and weigh it
-against the rating before adding a limit.
+A change that finds a new slow path should record it in "Row 5, measured" and
+weigh it against that low risk before adding a limit.
 
 ## Considered Options
 
@@ -64,9 +61,18 @@ converge, and each round added code a future reader has to understand.
 
 ## Consequences
 
-A real file can be refused. The refusal says which limit and by how much, so
-the fix is to split the change or raise the constant in `render.mjs` with a
+A real file can be refused. The refusal says which limit, so the fix is to
+split the change or raise the constant in `page.mjs` with a
 measurement to back it. The page's own drawing is not held to the renderer's
 time: a 20,000-box page takes about 6 s, nearly all of it the browser
-building boxes. Code that runs only in the page has no automated test, so a
-change there needs checking in a browser.
+building boxes. Browser tests open the page and work its view
+(`tests/skill-pages-browser.test.mjs`); none times its drawing, so a change
+there needs checking in a browser.
+
+## How this was decided
+
+- **2026-09-26.** Pull request 149. Two costs inside `fold` were left as accepted,
+  and #147 then removed both, to make `fold` simpler.
+- **2026-12-23.** GRIM-614 rewrote the page to what holds: the limits sit in
+  `page.mjs`, the measurements in `rendering.md`, and the threat model gives no
+  ratings (0018).

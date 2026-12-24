@@ -28,8 +28,7 @@ edit that weakens a control they name is a removed control.
 **Classes and findings.** A class names only what gets past the controls. A finding that no
 class covers is an open issue for the owner. It gets no row, no rating and no candidate
 entry. The guide the file is read with is the pact's `review.md`, The threat model section.
-This replaces the rule in [ADR 0006](0006-skills-are-dangerous-by-default.md) that a finding
-gets a row and a rating. The class that page calls C1 is now "Text steers a session".
+The class that page calls C1 is now "Text steers a session".
 
 **Scope.** The machine is out: the owner's own computer or a sandbox run on it, with
 everything made there. So are other accounts, shared temp folders and files at rest on it,
@@ -56,3 +55,5 @@ the `AGENTS.md` line that did, confirmed with "I agree" after a say-back:
 - **2026-12-23.** GRIM-612 rewrote the page to what holds, took in ADR 0020 and renamed the
   file, whose name stated the cap.
 - **2026-12-23.** The same rule went out of the threat model's Scope, where GRIM-42 had left it.
+- **2026-12-23.** GRIM-614 took out the line on what this changed in ADR 0006, which says it
+  itself now.
