@@ -1360,20 +1360,30 @@ const leadTurns = { started: 0, running: false }
 // `repo` fails the check is left out. Then the roster's pull requests with no session (GRIM-581): one in the
 // lead's own repository goes under the empty name too, so that repository is read once.
 type ShownPr = { title: string; repo: string; n: number; state: string | undefined }
+// GRIM-646: a card that names none is in its member's repository when the snapshot says so. One that the snapshot does
+// not hold yet is left out until it does, so no note tells the lead of another repository's pull request.
+const repoShown = (p: CardPr, said: ReturnType<PullsSaid>, own: string | undefined): string | undefined => {
+  if (p.repo !== undefined) return cardRepo(p)
+  if (said === undefined) return leadView === undefined ? '' : undefined
+  return said.repo === undefined || said.repo.toLowerCase() === own ? '' : cardRepo(said)
+}
+/** The cards, each pull request with the repository it is known to be in, for `loosePulls`. */
+const placedCards = (cards: readonly Card[]) => cards.map(c => ({ prs: cardPrs(c).map((p, k) => ({ ...p, repo: p.repo ?? saidOf(c, p, k)?.repo })) }))
 const shownPrs = (cards: readonly Card[], loose: Roster['prs'], hidden: ReadonlySet<unknown>, moves: Moves): ShownPr[] => {
   const g = groupCards(cards, hidden, moves, waitHiddenOf(cards))
   const shown: ShownPr[] = []
+  const own = watchedRepo?.toLowerCase()
   for (const { c } of [...g.working, ...g.finished]) {
     for (const [k, p] of cardPrs(c).entries()) {
-      const repo = p.repo === undefined ? '' : cardRepo(p)
+      const said = saidOf(c, p, k)
+      const repo = repoShown(p, said, own)
       if (repo === undefined) continue
       const isEnded = (leadView === undefined || viewLack !== undefined) && watchEnded.has(`${repo}#${Number(p.pr)}`)
-      shown.push({ title: c.title, repo, n: Number(p.pr), state: isEnded ? 'closed' : saidOf(c, p, k)?.state })
+      shown.push({ title: c.title, repo, n: Number(p.pr), state: isEnded ? 'closed' : said?.state })
     }
   }
-  const own = watchedRepo?.toLowerCase()
   const isStale = leadView === undefined || viewLack !== undefined
-  for (const { repo: named, number: n } of loosePulls(loose, cards, own)) {
+  for (const { repo: named, number: n } of loosePulls(loose, placedCards(cards), own)) {
     const repo = named === own ? '' : named
     const { state } = looseSaid(leadView, named, n)
     shown.push({ title: noSession(named), repo, n, state: isStale && watchEnded.has(`${repo}#${n}`) ? 'closed' : state })
@@ -5484,7 +5494,7 @@ export const register: Register = on => {
     // A pull request with no session (GRIM-581) is drawn until it is known ended.
     const own = watchedRepo?.toLowerCase()
     const isStale = leadView === undefined || viewLack !== undefined
-    const alone = loosePulls(loose, cards, own).flatMap(({ repo, number }) => {
+    const alone = loosePulls(loose, placedCards(cards), own).flatMap(({ repo, number }) => {
       const said = looseSaid(leadView, repo, number)
       const isOver = said.state === 'merged' || said.state === 'closed' || (isStale && watchEnded.has(`${repo === own ? '' : repo}#${number}`))
       return isOver ? [] : [said]

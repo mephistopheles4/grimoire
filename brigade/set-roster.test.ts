@@ -920,7 +920,11 @@ function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 'run', 
     return shownDecisions({ logs, states: withLeadFlags(mergeMarks([state.marks], now), logs, state.session) }, state.session, wanted)
   }
   const sectionsOf = (now: number, chosen: any) => {
-    const cards: any[] = state.roster?.cards ?? []
+    // As the service does, a card that names no repository takes its member's (GRIM-509).
+    const cards: any[] = (state.roster?.cards ?? []).map((c: any) => {
+      const its = c.repo === undefined ? memberOf(c, own, now)?.repository : undefined
+      return its === undefined || its.toLowerCase() === w.leadRepo.toLowerCase() ? c : { ...c, repo: its }
+    })
     const wanted = new Map<string, number[]>()
     for (const p of cards.flatMap(c => cardPrs(c))) {
       const repo = p.repo === undefined ? w.leadRepo.toLowerCase() : cardRepo(p)
@@ -5887,7 +5891,7 @@ for (const surface of SURFACES) {
 
   test(`${surface}: a card shows its PR pill in the state's colour, and a state outside the Map draws the pill with no colour`, async ($, on) => {
     await grouped(on, $, PRS, (key, value) =>
-      key === 'roster' ? { ...value, cards: [...(value?.cards ?? []), { ...card('odd', { status: 'working' }), pr: '7', prState: 'constructor' }] } : value,
+      key === 'roster' ? { ...value, cards: [...(value?.cards ?? []), { ...card('odd', { status: 'working' }), pr: '7', prState: 'constructor', repo: 'o/r' }] } : value,
     )
     const m = await mountOn($, surface)
     await m.press({ key: 'grp-finished' })
@@ -15668,6 +15672,27 @@ test("581 C7: in the lead's own repository, a card that names none wins over the
   const before = listRuns(w).length
   await w.clock.advance(60000)
   expect(listRuns(w).length - before).toBe(1)
+})
+
+test("GRIM-646: a card that names no repository, whose member works in another one, opens there, gives no note of the lead's pull request of its number, and hides no entry of it", async ($, on) => {
+  const { w, seen } = await loosePane(on, $, { cards: [], todos: [] }, w => {
+    w.dirs(SERVICE_RECORDS)
+    w.ghOut = JSON.stringify([ghPr(341), ghPr(342)])
+    w.ghOutBy['other/proj'] = JSON.stringify([otherPr(342)])
+    w.watchOut[''] = JSON.stringify([watchedPr(341), watchedPr(342)])
+    w.watchOut['other/proj'] = JSON.stringify([watchedPr(342, 'other/proj', { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })])
+  })
+  putRecord(w, 1, { name: 'far', harness: 'codex', repository: 'other/proj', state: 'working', stateAt: w.clock.now() })
+  expect((await call($, { cards: [card('near', { pr: '341' }), card('far', { pr: '342' })], todos: [], prs: [{ repo: 'o/r', pr: '342' }] })).ok).toBe(true)
+  await w.clock.advance(120000)
+  const text = prNotes(seen).map(e => e.text).join('\n')
+  expect(text).toContain('near PR 341 is ready to merge')
+  expect(text).toContain('o/r PR 342 (no session) is ready to merge')
+  expect(text).toContain('far PR 342 has a conflict')
+  expect(text).not.toContain('far PR 342 is ready to merge')
+  const m = await mountOn($, 'desktop')
+  await m.press({ key: 'pill-1-far' })
+  expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/other/proj/pull/342']])
 })
 
 const LOOSE_ONLY = { cards: [], todos: [], prs: loose(7) }

@@ -91,7 +91,8 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
     // GRIM-509: a card that names no repository takes its member's, pinned or not; the pinned one is for a card with neither.
     // A member in the pinned repository leaves the card on it, so Merge is still offered there.
     const cards = given.map(card => {
-      const member = card.repo === undefined ? memberOf(card, own, Date.now()) : undefined
+      // A member that ended long ago still says where its card's pull request is, so its age does not count here.
+      const member = card.repo === undefined ? memberOf(card, own, -Infinity) : undefined
       return member && member.repository?.toLowerCase() !== base ? { ...card, repo: member.repository } : card
     })
     const wanted = new Map<string, Map<number, Card['prState']>>()
