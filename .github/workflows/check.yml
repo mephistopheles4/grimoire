@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [1, 2]
+        v: ['all none', 'true none', 'all device', 'true device', 'all nodevice', 'true nodevice']
     runs-on: macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -24,4 +24,4 @@ jobs:
           npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$RUNNER_TEMP/d" > /dev/null; rm -f "$RUNNER_TEMP/d/package.json" "$RUNNER_TEMP/d/package-lock.json"
           export GRIMOIRE_DEPS_DIR="$RUNNER_TEMP/d"
           system_profiler SPAudioDataType | head -30
-          node brigade/voice/control.mjs
+          node brigade/voice/control.mjs ${{ matrix.v }}
