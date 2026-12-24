@@ -20,7 +20,7 @@ One exception (the owner, decision 424): `node_modules/.bin/cf` alone may run on
 ## What is where
 
 - **Pages** are in `src/pages/`: the home page, install, one page per skill, the example pages, and the page for a wrong address.
-- **What the site says about grimoire** is in `src/site.js`: the install command for each agent and what it gives, the six skills in plate order with their pictures, and the gallery's page names. When grimoire's README changes an install, change it here too; Antigravity's command names the release.
+- **What the site says about grimoire** is in `src/site.js`: the install command for each agent and what it gives, the six skills in plate order with their pictures, and the gallery's page names. When grimoire's README changes an install, change it here too; Antigravity's command names the release, so the site links to the README's, which each release moves.
 - **The look** is composition D from GRIM-189: B's install banner over C's plates. The band is `src/components/InstallBand.astro`, picked with radio buttons and CSS. Its one script copies a command when it is clicked; without the script the same click still selects the command. That script, and Wisp below, are served from the site itself, so the content security policy needed no change for them.
 - **Motion** is in `src/styles/motion.css`, CSS only, with a reduced-motion path for each piece. A plate on the home page carries across into its skill's page through a view transition named per skill there, so a new skill needs its line in that file too.
 - **Wisp** is the pact's creature, ported from the pact's site (`mephistopheles4/the-pact`, `site/`, commit `abc0ccfd`) so it acts the same way here. It works behind each command as the band types it, waits behind the commands and pulses with the caret, and implodes in one ring when a command is copied. Once the reader scrolls on, it crawls after the pointer, hovers, fades, and then passes by now and then, but not while the band is on screen. Under reduced motion it is one still picture behind the commands. `src/scripts/wisp.js` directs it, `src/scripts/wisp/rules.js` holds the rules that `scripts/wisp-rules.test.mjs` checks, and `vendor/wisp/skin.js` is grimoire's own creature shader, copied by `vendor/wisp/copy.mjs`. Astro bundles it into a file of the site's own, so `script-src 'self'` lets it in.
@@ -64,6 +64,10 @@ The build checks itself, since Workers Builds runs only the commands it is given
 A package is added or updated only to a version at least 14 days old, with `npm install --ignore-scripts --before=<date>`, in the container. Nothing updates them on their own: there is no Dependabot on `site`, and `npm audit` in `build:ci` fails a deploy on a known high flaw.
 
 `ws` is held at 8.23.0 in `overrides`, as the pact holds it: the 8.21.0 that `cf` asks for has a known flaw. Drop the override when `cf` asks for 8.23.0 or later.
+
+`domutils` is held at 4.1.2 there too: the 3.2.2 that `astro` brings in, through `svgo` and `css-select`, has known flaws that fail the audit. Drop the override when `css-select` asks for 4.1.0 or later.
+
+`css-what` is held at 8.1.0 there too. Drop the override when `svgo` and `css-select` both ask for 8.1.0 or later.
 
 ## Deploying
 
