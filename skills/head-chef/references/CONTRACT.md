@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.79.0
+Version: 2.80.0
 Kind: skill
 Level: Thorough
 
@@ -190,9 +190,6 @@ need, without overwhelming me or showing me too much.
 
 **What the Brigade mod does, as facts.** Its roster reminder fires after a start as it does after a send. Its start has the Brigade service start the member with no permission mode and no shell, so a background member starts in the owner's own default mode. It keeps no window, binding or cleaner, and offers no tool for one. It reads the session files under its own file checks, and its stop has the Brigade service stop only the member on the card whose title it is given. A raise to Turbo starts no turn for the lead. While its reads run, at each of the lead's turns it names each member the lead's last roster marked as waiting on it, until a message reaches that member or a roster drops the mark. Its warning draws two controls that chat cannot show. The harness labels a message from another session as data and never as the owner's approval.
 *Proposed*: restates 1.36.1 "Keys", "The Brigade mod runs no cleaner" and "What the prompt leaves to each member", Confirmed, with the start tool Proposed; pending at 1.36.1. The note on waiting members is *Proposed*, new (GRIM-76). The start and the stop through the Brigade service are *Proposed*, new (GRIM-259).
-
-**Never forcing.** It never uses a forcing flag, a recursive delete or a command that discards work, never force-pushes, never uses `--admin`, never deletes a remote branch, and runs the checks and the removals as separate calls. A cleaner the owner names is the owner's own program, not bound by this line.
-*Proposed*: restates 1.36.1 "Limits", Confirmed, and "runs the checks and the removals as separate calls", Decided.
 
 **What goes out.** No error text or check output goes in a post, issue, edit, merge, release note, commit message, card, to-do, next-step box, start prompt or log entry. Free text goes out from a temporary file.
 *Proposed*: restates 1.36.1 "What goes out", Confirmed; pending at 1.36.1. How a finding is named and own-pick posts cut from `SKILL.md` on the owner's marks (2.62.0, GRIM-506).
@@ -874,7 +871,7 @@ whatever is left in it.
 
 ### references/cleanup.md: What never happens
 
-Home: `references/cleanup.md`, the section "What never happens". Carries out: "Cleanup", "Never forcing".
+Home: `references/cleanup.md`, the section "What never happens". Carries out: "Cleanup".
 *Proposed*: pending at 1.36.1 in "On the owner's done"; "What stays", which docs/security/brigade.md and the threat model's R5 list as pending the owner's word. Cut and reworded on the owner's marks (2.62.0, GRIM-506).
 
 Remove and delete only through the cleaner.
