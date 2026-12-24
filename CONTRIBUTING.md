@@ -796,6 +796,11 @@ skill, command or tool to do its job, and it hands off to none. The test is
 one question: *does this skill still work for a reader who has only this
 repository and the tools it says it targets?*
 
+**The exception is a skill that leads other sessions.** `head-chef` and `oracle`
+need other tools, and `oracle` names `head-chef` and sends notes to it. Their
+`compatibility` lines name what they need from outside this repository
+([ADR 0005](docs/adr/0005-skills-name-their-targets.md)).
+
 **Naming a tool the skill is built for is normal.** A skill that writes,
 reads or checks files for a named tool names that tool, its file format and
 its keys, because the reader using that feature has the tool. The rest of its

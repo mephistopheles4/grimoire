@@ -29,7 +29,7 @@
 // own value passed through.
 //
 // --rule allows one command, in one of four shapes: a script in the skill
-// under test, written as `node <skill>/scripts/check.mjs *`; `git status *`
+// under test, written as `node <skill>/scripts/render.mjs *`; `git status *`
 // and its diff, log and show siblings; `$NAME`, a shell read of HOME or a test
 // value; and `>> $NAME`, a shell append to the path a test value names. See
 // "tool rules" below.

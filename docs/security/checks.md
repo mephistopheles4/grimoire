@@ -183,7 +183,7 @@ eagle-eye stops the walk at 20,000 steps (`skills/eagle-eye/lib/eagle-eye.js`). 
 
 ### Residual gap
 
-None measured past the target. Accepted class: “Renderer output carries author text”, in the threat model. See gap 4.
+None measured past the target. Accepted class: “Renderer output carries author text”, in the threat model.
 
 ### Tags
 

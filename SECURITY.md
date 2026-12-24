@@ -66,7 +66,7 @@ go to that agent's provider. What a member writes and asks for also goes to its 
 
 **The voice server is a second program that Antigravity and Codex start.** Since 0.246.0
 `mcp_config.json` registers `brigade/voice/main.ts`, and since 0.248.0 `.codex-plugin/mcp.json` does, so Antigravity runs one for the app and Codex one for each chat, with the `node` from the app's `PATH`, wherever the plugin is installed. It ends when the app closes its input. Claude Code does not get it.
-It talks with the app over its input and output. It opens no port and writes no file, but for the phone room: once a later release turns it on (`VOICE_ROOM`), the owner can let phones on the same network join voice from its page while voice is on, and it hosts them as the Brigade service does for Claude Code, on one interface, with the service's phone files: on Windows that of a network marked Private, and on macOS and Linux that of the network it was turned on for, and no other ([ADR 0086](docs/adr/0086-off-windows-the-phone-room-holds-to-one-network.md)). One lock keeps one phone room on a computer. With multiplayer on, guests' words and names, and the name of the owner's phone, reach the chat and so its model's provider. It opens no microphone until the owner presses **Start listening** on its
+It talks with the app over its input and output. It opens no port and writes no file, but for the phone room: the owner can let phones on the same network join voice from its page while voice is on, and it hosts them as the Brigade service does for Claude Code, on one interface, with the service's phone files: on Windows that of a network marked Private, and on macOS and Linux that of the network it was turned on for, and no other ([ADR 0086](docs/adr/0086-off-windows-the-phone-room-holds-to-one-network.md)). One lock keeps one phone room on a computer. With multiplayer on, guests' words and names, and the name of the owner's phone, reach the chat and so its model's provider. It opens no microphone until the owner presses **Start listening** on its
 page. The skill opens that page on `/incantation`, in Codex `$incantation`, and the owner can open it from the app's own list. Then it starts Incantation's listener, and what that hears goes into that chat as text, and so to the provider of the chat's model: in Antigravity Google, or another one picked there, and in Codex OpenAI, or the one Codex's settings name.
 No tool of it lets a model open the mic or undo its mute, but a model that may run commands can start the listener itself.
 In Codex the owner first sends one sentence with a random code, which tells the chat that the page's lines are their words. Whoever gets that code can write as the owner there, and a server that a trusted project names `incantation` takes the place of this one unseen.
@@ -299,9 +299,10 @@ one-line reason for flagging its own pick, which only a `lead` entry that
 does not wait may carry. The mod stamps the entry's id, its time from
 the engine clock and the level in force (since 0.84.0, the level
 `read_autonomy` would answer),
-and refuses an input that carries any of them, a source other than `lead` or
-`relayed`, or a field holding a control, hidden or direction-changing
-character. Like `set_roster`
+and leaves out any of them that an input carries. A source other than
+`relayed` is logged as `lead`, and control, hidden and direction-changing
+characters are taken out; the answer says what it changed. A field over its
+length limit is refused. Like `set_roster`
 it skips the permission prompt in every mode, works only once the mod has
 offered it to this session since its last reload, and since 0.88.0 with the pane shown,
 behind another tab or closed alike, and refuses a subagent's call, a
@@ -309,9 +310,11 @@ deny verdict, an owner's ask rule and an organisation ceiling below allow;
 each refusal is fixed words naming the rule, never a path, a verdict's reason
 or an engine message. A deny rule for `mcp__grimoire__log_decision` removes it.
 Its writes take turns in one queue, a log keeps at most 500 entries and 256
-KiB, and past a cap it drops only entries the owner marked read and did not
-flag, oldest first; with nothing to drop it refuses and the file is
-unchanged. To tell which entries are read it reads this session's own marks
+KiB. Past a cap it first drops entries the owner marked read and did not
+flag, oldest first, then moves its oldest other Lead and Relayed entries to
+`brigade/archive/<session id>.<n>.json`, at most 2,000 entries and 1 MiB a
+part ([ADR 0046](docs/adr/0046-a-full-decision-log-archives-and-never-drops-the-level.md)).
+With nothing to drop or move it refuses and the file is unchanged. To tell which entries are read it reads this session's own marks
 file, by its own path and with no listing (since 0.121.0, issue 509; from 0.89.0 to
 0.120.0 it also listed the `brigade/marks/` folder and read the others newest
 first, up to 8 MiB in total, a file over its cap taking nothing from the bound
@@ -359,9 +362,9 @@ an answer that arrived after the draw. "✓ Mark N relayed read" (0.91.0 to
 0.94.0, spec 448) is gone since 0.98.0: Mark all as read takes its entries. The
 marks one bulk press writes share one press time. Both files go only where the roster's path rule
 allows, and overwrite only a file that passes the strict check of its own
-kind. While the pane is open, and only then,
-it reads this session's own decision log and marks file by their own paths
-and, until 0.168.0, listed the hand-off folder on the roster's 5-second poll,
+kind. While the mod's reads run, from the first call of a lead tool or while the
+pane or a page is open, it reads this session's own decision log, archive and
+marks file by their own paths and, until 0.168.0, listed the hand-off folder on the roster's 5-second poll,
 reading the 20 newest other hand-offs for the Lead hand-off card. Since 0.121.0 (issue
 509) it lists no other session's decision log or marks file for the tab and
 reads none, and the Decisions tab draws only this session's own log: no card,
@@ -399,17 +402,18 @@ own hash; it protects nothing secret. What follows from it:
   classifier sees `log_decision`'s write or a mark's; each call is recorded in
   the transcript as the tool's result, and a mark is not.
 - **What accumulates:** the mod never removes a log or a marks file. There is
-  one of each per session id, and they outlast transcript cleanup and an
+  one of each per session id, and archive parts when a log fills, and they outlast transcript cleanup and an
   uninstall that leaves the plugin's data folder. The owner can delete the
-  `brigade/decisions/` and `brigade/marks/` folders by hand.
+  `brigade/decisions/`, `brigade/marks/` and `brigade/archive/` folders by hand.
 - **Links and planted files:** both writers follow a link, as the roster's does,
   and a hard link between two files of one kind passes the strict check. Anything that can write the data folder can plant a
   well-formed log or marks file, current-dated marks that hide decisions
   included; the owner accepted this on 2026-10-26 (q19 A on #402).
 - **What a hijacked lead can log:** within the field rules and caps, false
   Lead or Relayed entries, an answer that closes one of the owner's waiting
-  entries with words the owner never gave, and enough entries to fill the log
-  to its cap, after which the tool refuses until the owner reads. The pane
+  entries with words the owner never gave, and enough entries to fill the log,
+  which moves older ones to the archive and refuses once only open waits, their
+  answers and the pane's own entries are left. The pane
   draws a Relayed entry and an answer only as the writer's claim. Any session,
   in any working folder, that loads head-chef without the owner typing it can
   log the same, and until 0.121.0 its entries reached every lead's To review as
@@ -668,14 +672,12 @@ and sends to it with the Brigade service's `send`, with no sender check, on the 
 the lead's id, can speak for the lead. The owner accepted the forged-sender
 risk of the 0.5.0 form on 2026-10-09, and the 0.9.0 form, a relayed decision
 bound to the shown name alone, on 2026-10-21; the threat model's class “A forged or misled session can speak for the lead” records both,
-with the other risks of 0.9.0 the owner accepted. The 1.0.0 form, which drops
-the status-file pairing, rests on the owner's word of 2026-10-30 ("Yes, name
-only"), an open issue of the threat model. Before
+with the other risks of 0.9.0 the owner accepted. The 1.0.0 form, which dropped
+the status-file pairing, rested on the owner's word of 2026-10-30 ("Yes, name
+only"). That a member takes a message under the lead's Brigade id as its lead's
+is an open issue of the threat model. Before
 its first launch in a lead, the Brigade mod's permission warning says so above
-the prompt. When it starts or takes a session, and at cleanup, the head chef
-reads the engine's own session files, in the config folder's `sessions` folder
-beside each session's key file, for each session's name, id, status and
-folder (since head-chef 1.0.0 no longer each turn): only digit-named `.json` files that are not links and at most 8 KiB, and never the key files.
+the prompt. The head chef reads none of the engine's own session files.
 The pane's own read of those files, with its stronger checks, is above. head-chef runs no script of its own. What leaves the session:
 sessions post their own milestone content, signed, on records that may be
 public, and the owner's own process, not the skill, sets what they post; on

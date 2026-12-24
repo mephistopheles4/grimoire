@@ -251,7 +251,7 @@ list-field refusals add another: one refusal per entry that is not a
 string, each repeating the node id or layer name, so the volume is that name's
 length times the bad-entry count. The
 renderer exits with the refusal, and nothing reads the file further. Weighed
-against row 5's low rating under ADR 0004, no cap is added.
+against the low risk in ADR 0004, no cap is added.
 
 Accepted class: “Renderer output carries author text”, in the threat model.
 The count is not bounded, but each refusal is:

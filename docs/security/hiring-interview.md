@@ -50,7 +50,7 @@ question on one clause is refused, so questions are bounded by clauses. The
 page rendered from that draft measured 381,464 bytes on 2026-10-18, and a
 test holds it within four times that, 1,525,856 bytes.
 
-The saved answers' copies on disk and in the browser are the machine's; another page from disk reading them is an open issue, and Reset before `close` is what limits it. A folder the person names, once synced or backed up, is the class “Data leaves the machine as the owner accepted”. The interview's
+The saved answers' copies on disk and in the browser are the machine's; another page opened from disk reading them is the class “Another page opened from disk can read the saved interview answers”, and Reset before `close` is what limits it. A folder the person names, once synced or backed up, is the class “Data leaves the machine as the owner accepted”. The interview's
 saved answers sit unencrypted in the browser profile, where the readers in the
 table can read them. The scratch
 folder's draft (the exemplar, the proposals and the answers taken into it),
