@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The seven social cards, 1280 by 640, written as self-contained SVG, and the
+// The eight social cards, 1280 by 640, written as self-contained SVG, and the
 // skill sigils the root README shows (see the end of this file).
 //
 //   node docs/brand/cards.mjs
@@ -84,6 +84,12 @@ const CARDS = [
     title: 'Oracle',
     tagline: ['A calm place to hold', 'the big picture.'],
     footer: 'grimoire · skills/oracle',
+  },
+  {
+    name: 'mirari',
+    title: 'Mirari',
+    tagline: ['Mirror, Mirror', 'on the Wall'],
+    footer: 'grimoire · skills/mirari',
   },
 ];
 
@@ -172,7 +178,7 @@ for (const c of CARDS) {
 // is anchored on the mark's centre line, so it is centred by construction.
 // Each skill gets two: the name in ink for a light page and in paper for a
 // dark one. The README picks between them with a <picture>.
-const SIGILS = ['eagle-eye', 'contract', 'groundtrack', 'head-chef', 'incantation', 'oracle'];
+const SIGILS = ['eagle-eye', 'contract', 'groundtrack', 'head-chef', 'incantation', 'oracle', 'mirari'];
 const THEMES = { light: INK, dark: PAPER };
 
 function sigil(name, fill) {
