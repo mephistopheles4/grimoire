@@ -33,7 +33,7 @@ import type { Held, TabRead } from './log.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { PaneWait, ResetWhy } from './level.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import type { Seat } from '../register.tsx'
+import type { Seat } from './browser.ts'
 
 const decisionsSeen = atom({ plugin: 'grimoire', key: 'decisionsSeen' } as const, 0)
 

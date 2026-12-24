@@ -29,10 +29,12 @@ import { compacted, ensureLevelPoll, forgetOtherLevels, resetPressed, restoreLev
 import { arm, quietRows, watch } from './reads.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { clearOldFolders } from './start-tool.ts'
-import {
-  askPaneKey, keyReached, offerTool, paneOpen, reportLead, seatHolds, startKeyOver, syncHold,
 // @ts-ignore TS5097: Node needs the extension.
-} from '../register.tsx'
+import { reportLead, seatHolds } from './browser.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { askPaneKey, keyReached, startKeyOver, syncHold } from './key.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { offerTool, paneOpen } from '../register.tsx'
 
 // The engine's record of a session's start, the last one raised; writer.ts reads the same key.
 const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId: '', transcript: '' })
