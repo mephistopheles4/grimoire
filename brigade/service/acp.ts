@@ -29,6 +29,8 @@ import type { npmCi } from './npm.ts'
 import { agentPath, codexHome, isFile, PLATFORM, programPath } from './ports.ts'
 import { endGroup, errorsOf, killTree, run, runningAs } from './processes.ts'
 import type { RunOptions } from './processes.ts'
+import { VOICE_ROOM } from './room.ts'
+import type { VoiceApp } from './room.ts'
 import type { AnyMessage, RequestPermissionResponse, Stream } from '@agentclientprotocol/sdk'
 import type { AcpModule } from './mcp-types.ts'
 import { codexProjects, isTrusted, projectFolders, trustedWorkspaces } from './trust.ts'
@@ -151,6 +153,7 @@ export const antigravity = (home: string, command: readonly string[] = ['agy', '
     mode: 'auto',
     pauseMs,
     allowsCodeTools: true,
+    voiceApp: 'antigravity',
     writesGit: true,
     // By default it attaches to a shared local server, which can outlive the window.
     terminal: ({ program, session }) => ({ program, args: ['--conversation', session, '--no-server'] }),
@@ -223,6 +226,7 @@ function codex(home: string, owner: readonly string[], runs: typeof run, temps: 
         : codexProgramRefusal(folder),
     // The plugin's own adapter says which Codex it needs only once it is installed.
     ...(owner.length > 0 ? {} : installsFirst(plugins, REFUSALS.codexInstall, async folder => fileRefusal(command, folder, CODEX_FILE) ?? (await codexOldRefusal(command[1], folder, runs)))),
+    ...(owner.length > 0 ? {} : { voiceApp: 'codex' as const }),
     mode: 'agent',
     needsMode: true,
     withheld: OF_A_CHAT,
@@ -373,7 +377,7 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
     peerTurns: true,
     // No code tool is allowed under an adapter the owner names (brigade-service C31): what
     // its requests carry is its own. Only the plugin's own install of the adapter gets that claim's allow (brigade-service C31).
-    ...(owner.length > 0 ? {} : { allowsCodeTools: 'claudeCode' as const }),
+    ...(owner.length > 0 ? {} : { allowsCodeTools: 'claudeCode' as const, voiceApp: CLAUDE_CODE }),
   })
   return { ...adapter, stopJob }
 }
@@ -566,6 +570,8 @@ type Own = {
    * held (brigade-service C31).
    */
   allowsCodeTools?: boolean | 'claudeCode'
+  /** The app that a member of it is in a voice room (docs/spec/brigade-service/03-modules.md). Missing, and it can't join one: an adapter the owner names. */
+  voiceApp?: VoiceApp
   /** What the owner's own terminal runs for its session (docs/adr/0094): the program the member runs, its arguments, and variables of its own. */
   terminal?: (member: { program: string; session: string; id: string; folder: string; worktree: string; given: NodeJS.ProcessEnv }) => { program: string; args: string[]; env?: NodeJS.ProcessEnv }
   /** Appended to the member's first prompt, on the same line, after a space (GRIM-537). */
@@ -590,6 +596,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
     // Antigravity may count a conversation whose window was closed in a turn as cut off (GRIM-449), and only a close of the session says otherwise.
     ...(own.closesSession && { closesAfterTerminal: true as const }),
     ...(own.remoteMs !== undefined && { startsRemote: true as const }),
+    ...(own.voiceApp && { voiceApp: own.voiceApp }),
     ...(terminal && {
       async terminal({ id, folder, worktree, session }) {
         const program = programOf(command, folder)
@@ -729,7 +736,7 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
       resolve(new AgentEnded(code ?? by))
     })
   })
-  const allows = codeToolRule(own.allowsCodeTools)
+  const toolOf = ownToolRule(own.allowsCodeTools)
 
   /** Set once the service ends it, so that its end is no news. */
   let isStopped = false
@@ -777,7 +784,7 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
       // Claude Code ends such a turn at its result, whose usage alone carries the cost (R2, P3): one of the turn's middle has none.
       endOwnTurn()
     }
-  }, allows)
+  }, toolOf)
 
   async function stop(isKept = false): Promise<void> {
     isStopped = true
@@ -807,7 +814,9 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
     const answered = agent.ask('session/close', { sessionId }).catch(() => {})
     await Promise.race([answered, ended, sleep(CLOSE_MS, undefined, { ref: false })])
   }
-  const send = async (message: string, firstLine: string = FIRST_LINES.lead) => prompt(`${firstLine}\n\n${message}`)
+  /** A turn of the voice room passes '' here: its text already begins with its own first line. */
+  const underLine = (message: string, firstLine: string) => (firstLine === '' ? message : `${firstLine}\n\n${message}`)
+  const send = async (message: string, firstLine: string = FIRST_LINES.lead) => prompt(underLine(message, firstLine))
 
   /** Whether `initialize` offered `_session/steering` (ADR 0047), from an agent whose steer cancels no tool call (ADR 0084). */
   let steers = false
@@ -816,7 +825,7 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
   async function steer(message: string, firstLine: string = FIRST_LINES.lead): Promise<Steered> {
     if (!steers) return 'none'
     if (!isInTurn()) return 'idle'
-    const asked = agent.ask(STEER, { sessionId: agent.session, prompt: [{ type: 'text', text: `${firstLine}\n\n${message}` }], _meta: { steering: { idleBehavior: 'promptRequired' } } })
+    const asked = agent.ask(STEER, { sessionId: agent.session, prompt: [{ type: 'text', text: underLine(message, firstLine) }], _meta: { steering: { idleBehavior: 'promptRequired' } } })
     // An agent that never answers holds no message back: the message waits for the next idle.
     const answer = await Promise.race([asked, sleep(STEER_MS, undefined, { ref: false })])
     return object(answer).outcome === 'injected' ? 'injected' : 'idle'
@@ -1263,23 +1272,26 @@ const numberOf = (value: unknown): number | undefined => (Number.isInteger(value
 const tokenCount = (value: unknown): number | undefined => (Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : undefined)
 const words = (value: unknown): string => (typeof value === 'string' ? value : '')
 
-/** Whether a permission request's own tool call is for a member code tool that the service allows itself (`Own.allowsCodeTools`). */
-type CodeToolRule = (given: Message) => boolean
+/** The service's own tool that a permission request is surely for (`Own.allowsCodeTools`), or undefined. */
+type OwnToolRule = (given: Message) => string | undefined
 
-function codeToolRule(kind: Own['allowsCodeTools']): CodeToolRule {
+function ownToolRule(kind: Own['allowsCodeTools']): OwnToolRule {
+  const after = (name: unknown, start: string) => (typeof name === 'string' && name.startsWith(start) ? name.slice(start.length) : undefined)
   if (kind === 'claudeCode') {
-    const names = new Set(MEMBER_CODE_TOOLS.map(tool => `mcp__${BRIGADE}__${tool}`))
     return given => {
       const { toolName, mcpServer } = object(object(object(given)._meta).claudeCode)
       const server = object(mcpServer)
-      return typeof toolName === 'string' && names.has(toolName) && server.name === BRIGADE && server.source === 'dynamic'
+      return server.name === BRIGADE && server.source === 'dynamic' ? after(toolName, `mcp__${BRIGADE}__`) : undefined
     }
   }
-  if (kind) {
-    const names = new Set(MEMBER_CODE_TOOLS.map(tool => `mcp_${BRIGADE}_${tool}`))
-    return given => typeof given.name === 'string' && names.has(given.name)
-  }
-  return () => false
+  return kind ? given => after(given.name, `mcp_${BRIGADE}_`) : () => undefined
+}
+
+/** Whether a call names the voice room's tool anywhere an adapter puts a tool's name. It may be a look-alike. */
+function namesVoiceRoom({ name, title, rawInput, _meta }: Message): boolean {
+  const { tool, serverName, description } = object(rawInput)
+  const names = [name, title, tool, object(object(_meta).claudeCode).toolName]
+  return names.some(one => typeof one === 'string' && /(?:^|_|: ?|\.)voice_room$/.test(one)) || (serverName === BRIGADE && words(description).includes(VOICE_ROOM))
 }
 
 /**
@@ -1379,7 +1391,7 @@ function messageBurn(events: Events): (told: Message) => void {
   }
 }
 
-function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, events: Events, maxLine: number, heard: Heard, allows: CodeToolRule = () => false): Agent {
+function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, events: Events, maxLine: number, heard: Heard, toolOf: OwnToolRule = () => undefined): Agent {
   const { stdin, stdout, stderr } = child as ChildProcess & { stdin: NodeJS.WritableStream; stdout: Readable; stderr: NodeJS.ReadableStream }
   /** The tool calls under way, by id: a permission request may name only its call and what is new in it. */
   const calls = new Map<unknown, Message>()
@@ -1561,13 +1573,26 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
     }
   }
 
+  /** The answer that denies a request: its option to reject once, else always, else the turn is cancelled. */
+  function denied(options: Message[]): RequestPermissionResponse {
+    const option = ['reject_once', 'reject_always'].map(kind => options.find(option => option.kind === kind)).find(Boolean)
+    if (option) return selected(option.optionId)
+    if (agent.session) void agent.notify('session/cancel', { sessionId: agent.session })
+    return CANCELLED
+  }
+
   function permission(params: Message, signal: AbortSignal): RequestPermissionResponse | Promise<RequestPermissionResponse> {
     const given = object(params.toolCall)
-    const { kind, title, rawInput, locations, content } = { ...calls.get(given.toolCallId), ...given }
+    const call: Message = { ...calls.get(given.toolCallId), ...given }
+    const { kind, title, rawInput, locations, content } = call
     const options = list(params.options).map(object)
     // brigade-service C31: a member code tool, named in the request itself, never in a call told of before, is allowed once.
     const once = options.find(option => option.kind === 'allow_once')
-    if (allows(given) && once) return selected(once.optionId)
+    const tool = toolOf(given)
+    if (once && tool !== undefined && MEMBER_CODE_TOOLS.includes(tool)) return selected(once.optionId)
+    // A member in the voice room speaks with no request. Any other call that names that tool is denied at once: a held
+    // request keeps its input, and that has the words of the room.
+    if (tool === VOICE_ROOM || namesVoiceRoom(call)) return once && tool === VOICE_ROOM && events.isInVoiceRoom?.() ? selected(once.optionId) : denied(options)
     return new Promise(settle => {
       const ask: Ask = {
         kind: words(kind) || 'other',
@@ -1579,16 +1604,10 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
         answer(allow) {
           // The agent cancelled it: nothing waits on an answer.
           if (!held.has(ask)) return false
-          const kinds = allow ? ['allow_once'] : ['reject_once', 'reject_always']
-          const option = kinds.map(kind => options.find(option => option.kind === kind)).find(Boolean)
-          if (option) settle(selected(option.optionId))
-          else if (!allow) {
-            if (agent.session) void agent.notify('session/cancel', { sessionId: agent.session })
-            settle(CANCELLED)
-          }
-          const isAnswered = option !== undefined || !allow
-          if (isAnswered) held.delete(ask)
-          return isAnswered
+          if (allow && !once) return false
+          settle(allow ? selected(once?.optionId) : denied(options))
+          held.delete(ask)
+          return true
         },
       }
       held.set(ask, settle)

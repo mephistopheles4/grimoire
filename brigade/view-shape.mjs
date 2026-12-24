@@ -75,8 +75,9 @@ const CARD = {
   // `acts` names what the service would take now for this member: `stop`, `take_over`, `open`, `terminal`, `take_back`.
   // `wrote` names its newest message as it stands, for a member whose messages the page shows: it differs once there is more to read.
   // `now` is its current step while working, and `stage` its newest stage line while live (GRIM-585).
-  // `inTerminal` is when the owner took it into a terminal of their own, while it is there (docs/adr/0094).
-  member: maybe(shape({ id: TEXT, name: TEXT, harness: TEXT, repository: maybe(TEXT), issue: maybe(TEXT), state: TEXT, isLive: FLAG, leadGone: maybe(FLAG), acts: list(TEXT), wrote: maybe(TEXT), now: maybe(shape({ label: TEXT, since: NUMBER })), stage: maybe(TEXT), inTerminal: maybe(NUMBER) })),
+  // `inTerminal` is when the owner took it into a terminal of their own, while it is there (docs/adr/0094),
+  // and `inVoiceRoom` that it is in the voice room now, for its lead to read: the pane does not draw it.
+  member: maybe(shape({ id: TEXT, name: TEXT, harness: TEXT, repository: maybe(TEXT), issue: maybe(TEXT), state: TEXT, isLive: FLAG, leadGone: maybe(FLAG), acts: list(TEXT), wrote: maybe(TEXT), now: maybe(shape({ label: TEXT, since: NUMBER })), stage: maybe(TEXT), inTerminal: maybe(NUMBER), inVoiceRoom: maybe(FLAG) })),
   graph: maybe(shape({ used: maybe(NUMBER), full: maybe(NUMBER), warmUntil: maybe(NUMBER), burn: maybe(list(NUMBER)), burnByTurn: maybe(FLAG), burnExcludesSubagents: maybe(FLAG) })),
   // Of a Claude Code session, from the engine's own files (GRIM-442): its live word and own name; its model family; its last model call,
   // whose `kind` is `call`, or why none is known; and, at the end of the minute `at`, its context after each of the last

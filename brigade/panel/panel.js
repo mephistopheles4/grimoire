@@ -545,8 +545,11 @@
   });
 
   let wakeDelivering = Promise.resolve();
+  // The lines that wait here for the one before them. The voice room may take one back.
+  const wakesHeld = new Set();
   async function deliverWake(wake, mine, of) {
-    if (mine !== wakeRun || of !== ui || hasEnded) return;
+    const isKept = wakesHeld.delete(wake.id);
+    if (!isKept || mine !== wakeRun || of !== ui || hasEnded) return;
     const seqBefore = manualSeq;
     let how;
     if (manualSending > 0) {
@@ -588,6 +591,7 @@
         if (isOver) { end(); break; }
         if (mine !== wakeRun || of !== ui || !canWake()) break;
         if (refused !== undefined) break;
+        for (const id of data?.drop ?? []) wakesHeld.delete(id);
         const wake = data?.wake;
         if (!wake) {
           const waitMs = Math.max(0, WAKE_FLOOR_MS - (Date.now() - openWakeAt));
@@ -596,6 +600,7 @@
         openWakeAt = Date.now();
         open = host.call('panel_next_wake', {}, true);
         if (wake) {
+          wakesHeld.add(wake.id);
           const run = () => deliverWake(wake, mine, of);
           wakeDelivering = wakeDelivering.then(run, run);
         }

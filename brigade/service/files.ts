@@ -220,15 +220,16 @@ const isChoices = shape({ 'model?': v => typeof v === 'string' && MODEL.test(v),
 /** The most of a problem's text that a line of the service log keeps: its end, where a program says why. */
 const MAX_LOGGED = 4000
 
-// `place` is the first line of this service's own code in the problem's stack.
-function described(problem: unknown): object {
+// `place` is the first line of this service's own code in the problem's stack. A bare one leaves out the program's own words.
+function described(problem: unknown, isBare: boolean): object {
   if (!(problem instanceof Error)) return {}
   const { message, stack = '', constructor, code, output } = problem as Error & { code?: unknown; output?: string }
   const place = /^    at .*?([a-z-]+\.ts:\d+):\d+\)?$/m.exec(stack)?.[1]
-  return { error: constructor.name, message: message.slice(-MAX_LOGGED), code, place, output }
+  return { error: constructor.name, ...(isBare ? {} : { message: message.slice(-MAX_LOGGED) }), code, place, ...(isBare ? {} : { output }) }
 }
 
-export function openFiles(folder: string): Files {
+/** `hasHeard` names the members whose program may repeat what was said in the voice room: the log keeps none of its words. */
+export function openFiles(folder: string, hasHeard: (member: string) => boolean = () => false): Files {
   const records = join(folder, 'records')
   const said = join(folder, 'messages')
   const chosen = join(folder, 'choices')
@@ -266,7 +267,7 @@ export function openFiles(folder: string): Files {
   }
 
   function error(what: string, problem: unknown, member?: string): void {
-    append(serviceLog, { what, ...(member ? { member } : {}), ...described(problem) })
+    append(serviceLog, { what, ...(member ? { member } : {}), ...described(problem, member !== undefined && hasHeard(member)) })
   }
 
   function load(): DispatchRecord[] {

@@ -1,0 +1,94 @@
+{
+  "about": [
+    "The voice room's shared examples (GRIM-622, GRIM-623): one of each message on the link between the Brigade service and Incantation's listener, of each notice a chat can get, and of each new line for the room chat.",
+    "Both sides test against this file, so a change to it needs both.",
+    "The link: the service connects to the port of run/listen.json and sends `first`, with the token of that file. After it, each line is one UTF-8 JSON object that ends in a line break, at most `lineMax` bytes. An unknown type, a missing or extra field, or a bad value closes the link.",
+    "The listener's first line back is `room`. A listener that knows another version sends `out` with `version` instead, and closes. One too old to know the link closes with no line.",
+    "After a refused `invite`, after `leave` is answered and after `out`, the listener closes the link.",
+    "`id` is the service's own: a string of 1 to 64 characters. The answer carries it back. The answers to `say` come when the line starts, so another message's answer can come first.",
+    "`chat` is 1 to 64 letters, digits, hyphens and underscores. `name` is 1 to 24 letters.",
+    "Texts are raw: whoever prints one escapes it."
+  ],
+  "version": 1,
+  "lineMax": 262144,
+  "first": "room 0000000000000000000000000000000000000000000000000000000000000000 1",
+  "fromService": {
+    "invite": { "type": "invite", "id": "1", "chat": "19cb6a5521bde827b366e6897158c236", "name": "Chef", "app": "codex" },
+    "say": { "type": "say", "id": "2", "text": "The build is green. Shall I merge it?", "ask": true, "after": 4 },
+    "working": { "type": "working", "id": "3", "after": 5 },
+    "state": { "type": "state", "turn": 4, "is": "taken" },
+    "leave": { "type": "leave", "id": "4" }
+  },
+  "fromListener": {
+    "room": { "type": "room", "version": 1 },
+    "turn": {
+      "type": "turn",
+      "n": 4,
+      "heard": "Chef, how does the \"build\" look?",
+      "background": [
+        { "speaker": "the owner", "to": "Wispy", "text": "What's on today?" },
+        { "speaker": "Wispy", "to": null, "text": "Two reviews and a build." },
+        { "speaker": "Ana, a guest", "to": "Wispy", "text": "Can you say that again?" }
+      ],
+      "left": 0,
+      "answers": false,
+      "more": false,
+      "handed": null,
+      "interrupted": null,
+      "language": null
+    },
+    "answer": { "type": "answer", "id": "1", "word": "in" },
+    "out": { "type": "out", "why": "removed" }
+  },
+  "turns": {
+    "about": "The other shapes of `turn`. A background part with a `to` was said by a person to that chat; one with `to` null was said to nobody in particular, or is a chat's spoken line. A chat's own lines are not in its background. `interrupted` is what was heard of this chat's own line, and an empty string when nothing of it was. `language` is the one spoken, then the one to answer in.",
+    "answers": { "type": "turn", "n": 5, "heard": "Yes.", "background": [], "left": 0, "answers": true, "more": false, "handed": null, "interrupted": null, "language": null },
+    "handed": { "type": "turn", "n": 6, "heard": "Ask the chef about it.", "background": [], "left": 3, "answers": false, "more": false, "handed": "Wispy", "interrupted": null, "language": null },
+    "interrupted": { "type": "turn", "n": 7, "heard": "Hold on, which build?", "background": [], "left": 0, "answers": false, "more": false, "handed": null, "interrupted": "The build is …", "language": null },
+    "language": { "type": "turn", "n": 8, "heard": "Chef, où en est-on ?", "background": [], "left": 0, "answers": false, "more": true, "handed": null, "interrupted": null, "language": ["fr", "en"] }
+  },
+  "words": {
+    "app": ["claude-code", "codex", "antigravity"],
+    "state": ["taken", "waits", "lost"],
+    "invite": ["in", "full", "name-taken", "no-voice", "voice-off", "closed"],
+    "say": ["speaking", "muted", "held", "no-floor", "unknown", "say-failed", "off"],
+    "working": ["go on", "waiting", "held", "unknown", "off"],
+    "leave": ["out"],
+    "out": ["removed", "ended", "version"]
+  },
+  "notices": {
+    "about": "What stands outside the quotes in a delivery to the joined chat, for the fields above.",
+    "answers": "answers your question",
+    "handed": "Wispy handed you the floor",
+    "interrupted": "interrupted heard \"The build is …\"",
+    "interruptedNothing": "interrupted heard nothing",
+    "language": "spoken fr answer en",
+    "more": "goes on",
+    "left": "3 older parts left out",
+    "line": "line 4"
+  },
+  "roomChat": {
+    "about": "The room chat's own words to the listener, and the lines that its deliveries gain with a chat in. `say` is the line on the token channel: the bytes of the text, when it was written, and `ask`. `held` is what an app's voice server sends on its pipe.",
+    "say": "say 0000000000000000000000000000000000000000000000000000000000000000 21 1798078352000 ask",
+    "pass": "pass 0000000000000000000000000000000000000000000000000000000000000000",
+    "remove": "remove 0000000000000000000000000000000000000000000000000000000000000000",
+    "held": {
+      "say": { "id": 1, "do": "say", "text": "Shall I send it?", "ask": true },
+      "pass": { "id": 2, "do": "pass" },
+      "remove": { "id": 3, "do": "remove" }
+    },
+    "answers": { "pass": ["passed", "held", "refused"], "remove": ["out", "nobody"] },
+    "lines": {
+      "inRoom": "in the room: Chef on codex",
+      "left": "left the room: Chef",
+      "background": [
+        "background the owner, to Chef: \"How does the \\\"build\\\" look?\"",
+        "background Chef said: \"It is green.\"",
+        "background left out 3"
+      ],
+      "answers": "answers your question",
+      "askedFor": "asked for Chef",
+      "notHere": "not here: Chef"
+    }
+  }
+}

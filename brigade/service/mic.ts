@@ -120,7 +120,7 @@ export function writeMicCommand(command: unknown, home = homedir()): { written: 
 }
 
 /** Where the running listener answers, and its token, as its `readChannel` in the skill's listen.mjs reads them. */
-function readChannel(home: string): { port: number; token: string } | undefined {
+export function readChannel(home = homedir()): { port: number; token: string } | undefined {
   try {
     const { port, token } = parse(readSmall(join(dirname(levelsFile(home)), 'listen.json'), MAX_CHANNEL_BYTES) ?? '') ?? {}
     if (typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65535 && typeof token === 'string' && /^[0-9a-f]{64}$/.test(token)) return { port, token }

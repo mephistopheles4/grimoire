@@ -3,6 +3,8 @@ import '../brigade/service/service.test.mjs';
 import '../brigade/service/deps.test.mjs';
 import '../brigade/service/pact-models.test.mjs';
 import '../brigade/service/members.test.mjs';
+import '../brigade/service/room.test.mjs';
+import '../brigade/service/voice-room.test.mjs';
 import '../brigade/service/leadership.test.mjs';
 import '../brigade/service/leads.test.mjs';
 import '../brigade/service/sessions.test.mjs';
