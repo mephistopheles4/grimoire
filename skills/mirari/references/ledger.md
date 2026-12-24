@@ -75,7 +75,7 @@ One made-up entry of each kind:
 {"v":1,"date":"2027-02-03","chat":"claude-code:made-up-1","by":"person","words":"The calendar already sends a reminder.","kind":"sharp","move":"asking what it is for","question":"boundaries","note":"What you saw: we were about to write a second reminder. How you got there: you asked what the new part was for.","outcome":"The new part was dropped.","crossed_out":false}
 {"v":1,"date":"2027-02-03","chat":"claude-code:made-up-1","by":"person","words":"That check never catches anything, so let's delete it.","kind":"question","move":null,"question":null,"note":"About deleting a quiet check. When should it fire, and does it?","outcome":null,"crossed_out":false}
 {"v":1,"date":"2027-02-05","chat":"claude-code:made-up-2","by":"person","words":"So the slow page and the full disk are the same problem.","kind":"move","move":"linking two things","question":null,"note":"You tied a slow page to a full disk before anyone suggested it.","outcome":null,"crossed_out":false}
-{"v":1,"date":"2027-02-09","chat":"codex:unknown","by":"agent","words":"Nobody uses the export, so it is safe to remove.","kind":"doubt","move":null,"question":null,"note":"No source for \"nobody\" in what could be read, but one may have been given earlier.","outcome":null,"crossed_out":true}
+{"v":1,"date":"2027-02-09","chat":"claude-code:unknown","by":"agent","words":"Nobody uses the export, so it is safe to remove.","kind":"doubt","move":null,"question":null,"note":"No source for \"nobody\" in what could be read, but one may have been given earlier.","outcome":null,"crossed_out":true}
 ```
 
 ## What goes in
