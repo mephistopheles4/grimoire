@@ -2,7 +2,6 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { Card, Roster } from './types'
-import type { Moves } from './view.ts'
 import {
   AHEAD_MS,
   MAX_LINK,
@@ -23,12 +22,8 @@ import {
   HOST_PROBES,
   appLink,
   checkRoster,
-  dataFolder,
-  dataPlace,
   ghViewRun,
-  ownGhConfig,
   withGhConfig,
-  MAX_ONE_READS,
   linearLabel,
   linearSlug,
   linearUrl,
@@ -36,7 +31,6 @@ import {
   linkUrl,
   listsOpenTool,
   listedAsOurs,
-  matchRows,
   skillLoadRan,
   typedLoadRan,
   oneLine,
@@ -50,13 +44,10 @@ import {
   placeRoster,
   readOpenAnswer,
   report,
-  rosterFile,
-  rotate,
   rulesAllowTool,
   sepOf,
   serialize,
   stampSince,
-  statRejection,
   toolSession,
   probeHost,
   windowsEnv,
@@ -70,7 +61,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './stop.ts'
 import {
-  pressInto, quickActionOf, quickDigest, quickPress, quickSurface,
+  pressInto, quickDigest, quickPress, quickSurface,
 // @ts-ignore TS5097: Node needs the extension.
 } from './quick.ts'
 import {
@@ -107,7 +98,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './service-client.ts'
 import type { StartRequest } from './start.ts'
-import type { GhRun, HostOs, LinkParts, Placed, ReviewMark, SessionRow, StatAnswer } from './roster.ts'
+import type { HostOs, LinkParts, Placed, ReviewMark } from './roster.ts'
 import {
   FULL,
   LEVEL_NAMES,
@@ -173,16 +164,15 @@ import {
   writerName,
 // @ts-ignore TS5097: Node needs the extension.
 } from './decisions.ts'
-import type { Member, RecordMemory } from './dispatch.ts'
 import {
-  scopedMembers, awayTitles, harnessName, isFinished, memberOf, putAwayWith, readMembers, recordsFolder, stillAway,
+  awayTitles, harnessName, isFinished, memberOf, putAwayWith,
 // @ts-ignore TS5097: Node needs the extension.
 } from './dispatch.ts'
 import {
   messagesFile, newest, readKept,
 // @ts-ignore TS5097: Node needs the extension.
 } from './messages.ts'
-import type { ArchivePart, DecisionEntry, DecisionLog, EntryInput, Level, MarkState, MarksFile, ReadLog, Row, Unpaired, Wanted } from './decisions.ts'
+import type { ArchivePart, DecisionEntry, DecisionLog, EntryInput, Level, MarkState, MarksFile, ReadLog, Row, Unpaired } from './decisions.ts'
 import {
   CACHE_CELLS,
   EMPTY_USAGE,
@@ -193,7 +183,6 @@ import {
   SVG_MAX,
   VIEW_LABELS,
   ageText,
-  addSample,
   burnRate,
   cacheBar,
   cacheBarSvg,
@@ -235,8 +224,6 @@ import {
   visitPress,
   prRowsOf,
   pullRepo,
-  leadRepoOf,
-  pullsSaidBy,
   looseSaid,
   loosePulls,
   sessionsSaidBy,
@@ -244,13 +231,11 @@ import {
   prUrl,
   prNumber,
   cardPrs,
-  cardRepo,
   readSessions,
   reportCount,
   reportNote,
   settleTicks,
   sizeText,
-  snapshotFrom,
   sparkRuns,
   sparkSvg,
   statusOf,
@@ -266,12 +251,11 @@ import {
   withoutSize,
 // @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
-import { IN_TERMINAL, LEVEL_LINES, canDismiss, elapsedText, isBack, isOffStart, openingAsks, sessionsView, takingBackAsks } from './view-model.mjs'
-import { OTHER_VERSION } from './view-shape.mjs'
-import type { View as LeadView, ViewCard, ViewEntry, ViewMember } from './view-shape.mjs'
-import type { CardPr, ContextOutlook, MemberRow, PrRow, PullsSaid, Spark } from './view.ts'
+import { LEVEL_LINES, canDismiss, elapsedText, isOffStart, openingAsks, sessionsView, takingBackAsks } from './view-model.mjs'
+import type { ViewCard, ViewEntry, ViewMember } from './view-shape.mjs'
+import type { ContextOutlook, MemberRow, PrRow, Spark } from './view.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { allowOf, factsOf, headOf, keyStepSays, lookOf, noOf, noViewSays, parseWaitKey, rejoinOf, shownOf, signLook, signOpen, signPress, signRenew, signReport, signSend, signTerminal, signView, waitKey, waitsOf } from './owner-waits.ts'
+import { allowOf, factsOf, headOf, noOf, noViewSays, parseWaitKey, rejoinOf, shownOf, signOpen, signPress, signRenew, signReport, signSend, signTerminal, signView, waitKey, waitsOf } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { Shown, Waiting, WaitPress } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -287,18 +271,9 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './reminder.ts'
 import {
-  heardFrom, heardIn, landed as quietLanded, newWatch, quietCheck, recordRows, released as quietReleased, sentTo,
+  heardFrom, heardIn, sentTo,
 // @ts-ignore TS5097: Node needs the extension.
 } from './quiet.ts'
-import {
-  cardSeats, landed as sittingLanded, newSitting, released as sittingReleased, sittingCheck,
-// @ts-ignore TS5097: Node needs the extension.
-} from './sitting.ts'
-import {
-  isNone, isRoutineNote, newPrWatch, parseWatch, prNote, noSession, prReleased, readDone, watchHereRun, watchOneRun, watchRun,
-// @ts-ignore TS5097: Node needs the extension.
-} from './prs.ts'
-import type { WatchedPr } from './prs.ts'
 import {
   coldRefusal, needsListing, resolveListed,
 // @ts-ignore TS5097: Node needs the extension.
@@ -343,6 +318,30 @@ import {
 } from './warning.tsx'
 // @ts-ignore TS5097: Node needs the extension.
 import { EMPTY_READ, redraw, shared } from './mod/state.ts'
+import {
+  awayRowsOf, closePopover, doing, movesOf, paneRows, popoverOf, prunePutAway, pruneWaitDismissed, quickOf,
+  waitHiddenOf,
+// @ts-ignore TS5097: Node needs the extension.
+} from './mod/cards.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { hostTold, ownGhConfigNow, sessionIo, statPath, where } from './mod/host.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import type { Where } from './mod/host.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { canOpenSaid, drawAnew, leadView, pullsLack, saidOf, viewDecisions, viewLack, viewLacks, viewSid } from './mod/lead-view.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { placedCards, watchEnded } from './mod/pr-watch.ts'
+import {
+  LOCAL_BREAKDOWN, arm, disarm, measureUsage, members, membersUnread, quietRows, recordsAt, timers, watch,
+// @ts-ignore TS5097: Node needs the extension.
+} from './mod/reads.ts'
+import {
+  AGAIN_NEXT, ENVELOPE, NO_INPUT_NEXT, OFFER_NEXT, OFFER_RULE, OWNER_NEXT, RULES_NEXT, RULES_RULE, SUBAGENT_NEXT,
+  TELL_OWNER_NEXT, field,
+// @ts-ignore TS5097: Node needs the extension.
+} from './mod/words.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import type { Progress } from './mod/words.ts'
 
 // The Brigade pane: one compact row per session a lead session started, in
 // three foldable groups (Waiting on you, Working, Done and stopped) behind a
@@ -371,13 +370,9 @@ import { EMPTY_READ, redraw, shared } from './mod/state.ts'
 // call of one makes the session a lead and starts the reads, so a session that
 // never leads polls nothing. A message from another session never opens it directly.
 
-const PANE = 'brigade'
+export const PANE = 'brigade'
 const TITLE = 'Brigade'
-const ROSTER_MS = 5000
-// The live poll reads the engine's session files this often (#347).
-const LIVE_MS = 10000
-const GH_MS = 60000
-const COPY_MS = 60000
+export const COPY_MS = 60000
 const TOOL = 'set_roster'
 
 // The values are the plugin's, so they sit under its manifest name.
@@ -405,43 +400,6 @@ const folded = atom({ plugin: 'grimoire', key: 'folded' } as const, [])
 // The group its card was in when it opened is kept in `shared`, so a card
 // that changed group closes it. The lead cannot read either.
 const popover = atom({ plugin: 'grimoire', key: 'popover' } as const, '')
-const POPOVER = /^(menu|set|prs)-([0-9]{1,3})$/
-// Closing forgets the group and the title, so a value an earlier load stored
-// draws nothing until a press opens one.
-async function closePopover($: EngineInterface) {
-  shared.popoverGroup = undefined
-  shared.popoverTitle = undefined
-  await update($, popover, () => '')
-}
-// The titles it hides now: the card's `since` must still be the one dismissed.
-const waitHiddenOf = (cards: readonly { title: string; since?: number }[]): ReadonlySet<string> =>
-  new Set(cards.filter(c => shared.waitDismissed.has(c.title) && shared.waitDismissed.get(c.title) === c.since).map(c => c.title))
-// A dismissal ends when the card is read as not idle or its `since` changed.
-function pruneWaitDismissed(cards: readonly Card[], moves: Moves) {
-  for (const [title, since] of [...shared.waitDismissed]) {
-    const c = cards.find(x => x.title === title)
-    if (c === undefined || isBack({ word: 'idle', since }, { word: isIdle(c, moves) ? 'idle' : c.status, since: c.since })) shared.waitDismissed.delete(title)
-  }
-}
-// The pane's rows: the roster's cards, then the members with no card, as the snapshot has them. A row's place is its index here.
-const paneRows = (cards: readonly Card[], said = sessionsSaidBy(leadView, cards)): (Card | MemberRow)[] => [...cards, ...said.members]
-// What a finished row is put away by: a card's member is named too, for the row the member has once the card goes.
-const awayRowsOf = (cards: readonly Card[], said = sessionsSaidBy(leadView, cards)) =>
-  paneRows(cards, said).map(c => ('member' in c ? c : { title: c.title, status: c.status, member: said.of(c)?.member }))
-// What a card's session is doing: its own live word, else its member's state.
-const doing = (said: ViewCard | undefined) => said?.session?.state ?? said?.member?.state
-// A finished row the owner dismissed is drawn again once its session works again (GRIM-170).
-async function prunePutAway($: EngineInterface, cards: readonly Card[]) {
-  const stored = await read($, putAway)
-  if (stored.length === 0) return
-  const said = sessionsSaidBy(leadView, cards)
-  const back = (list: unknown) => stillAway(list, awayRowsOf(cards, said), row => (said.of(row)?.member?.state === IN_TERMINAL ? IN_TERMINAL : doing(said.of(row))))
-  if (back(stored).length < stored.length) await update($, putAway, back)
-}
-const popoverOf = (v: unknown): { kind: 'menu' | 'set' | 'prs'; place: number } | undefined => {
-  const m = typeof v === 'string' ? POPOVER.exec(v) : null
-  return m === null ? undefined : { kind: m[1] === 'set' ? 'set' : m[1] === 'prs' ? 'prs' : 'menu', place: Number(m[2]) }
-}
 // The approved #513 prototype's menu look: a clear ink for the press layers, one soft hover for
 // a menu item, and the menu's faint round border on the user-message background.
 // The clear spaces a press layer holds: the pane draws at most about 100000 characters of text, and
@@ -451,7 +409,7 @@ const CLEAR_INK = '#00000000'
 const MENU_HOVER = '#8080801a'
 const MENU_LOOK = { borderStyle: 'round', borderColor: '#8080802e', backgroundColor: 'userMessageBackground' } as const
 // The groups that start folded each time the pane opens.
-const STARTS_FOLDED = ['finished', 'd-flagged', 'd-history']
+export const STARTS_FOLDED = ['finished', 'd-flagged', 'd-history']
 // The line under the autonomy slider, what each level lets the lead do, is
 // LEVEL_LINES from view-model.mjs, the panel's words too (issue 496; brigade-panel C41).
 // The Decisions tab's search text, read again through its cap before use, and
@@ -506,45 +464,10 @@ const UNTICKED_TERMINAL = ' '
 const CHECK_CELLS_TERMINAL = 5
 const CHECK_CELLS_DESKTOP = 3
 
-// The module's own timers. A reload starts the module over and the engine
-// drops the old timers with it.
-let timers: Timer[] = []
-
-// Where this lead session's roster file is, or why it cannot be named. The
-// roster lives in the plugin's data folder, built by the plugin-manifest
-// reference's rule from the config folder alone: <config>/plugins/data/<id>.
-// `CLAUDE_PLUGIN_DATA` is never read: a mod's environment usually lacks it,
-// and another plugin can set it. The config folder comes from where the plugin
-// was installed, else from the transcript path the engine reported at a
-// session's start, else from Desktop's synced install folder (`dataPlace`,
-// which the usage summary writer shares); with none, nothing is read or
-// written. The config folder also locates other
-// sessions' transcripts.
-type Where = { file: string; config: string; plugin: string; id: string }
-async function where($: EngineInterface): Promise<Where | { error: string }> {
-  const id = await $.session.id()
-  if (!SESSION_ID.test(id)) return { error: 'the session id is not the engine\'s shape, so no roster file is named. Nothing was read.' }
-  const { config, plugin } = dataPlace($.plugin.root, $.plugin.name, await read($, started))
-  if (config === undefined) {
-    return {
-      error: `Cannot find the Claude config folder from where the plugin was loaded. The roster would be <Claude config folder>/plugins/data/${plugin}/brigade/${id}.json. Nothing was read.`,
-    }
-  }
-  return { file: rosterFile(dataFolder(config, plugin), id), config, plugin, id }
-}
-
-// One `stat` for the path rule in roster.ts: resolving, and a rejection
-// sorted into missing or failed by its message.
-function statPath($: EngineInterface, path: string): Promise<StatAnswer> {
-  return $.fs.stat(path, { resolve: true }).then(
-    found => ({ found }),
-    err => statRejection(String(err instanceof Error ? err.message : err)),
-  )
-}
 // Resolves the to-do ids of the roster it loaded, or undefined when it loaded
 // none: no file named, no file, or a file that failed its check. The file is
 // read only where the path rule allows it.
-async function loadRoster($: EngineInterface): Promise<string[] | undefined> {
+export async function loadRoster($: EngineInterface): Promise<string[] | undefined> {
   const at = await where($)
   if ('error' in at) {
     shared.loadedCards = []
@@ -583,7 +506,7 @@ async function loadRoster($: EngineInterface): Promise<string[] | undefined> {
 // After each roster load: move the ticks past their grace period to done, and
 // drop a tick whose to-do left the roster. The rules are in view.ts; a load
 // that read no roster changes no tick.
-async function sweepTodos($: EngineInterface, todoIds: string[] | undefined) {
+export async function sweepTodos($: EngineInterface, todoIds: string[] | undefined) {
   try {
     await settleTicks(
       fn => update($, ticking, fn),
@@ -596,15 +519,8 @@ async function sweepTodos($: EngineInterface, todoIds: string[] | undefined) {
   }
 }
 
-let polling = false
-// The members the Brigade service has records of, as the last poll read them, and
-// what that read keeps by file, for the quiet-member watch and the stop tool: what the pane draws
-// of a member is in the snapshot. Module memory only: no other plugin can change it.
-let members: readonly Member[] = []
-let membersUnread = false
-const recordMemory: RecordMemory = new Map()
-let recordsAt: string | undefined
-async function readOpened(id: string, $: EngineInterface) {
+// The messages of the member the owner opened, from its file, for the pane alone.
+export async function readOpened(id: string, $: EngineInterface) {
   const kept = recordsAt === undefined ? undefined : await readKept(messagesFile(recordsAt, id), async path => String(await $.fs.read(path)))
   // The service writes the file in place, so one caught half-written leaves what was read before.
   return { id, kept: kept ?? (shared.openedMember?.id === id ? shared.openedMember.kept : undefined) }
@@ -621,98 +537,6 @@ const TICKET_MS = 10 * 60_000 // as long as the service takes the ticket
 const TERMINAL_KEY = /^terminal-(ask-open|ask-back|open|back|no)-(?:m|[0-9]{1,3})-([0-9a-f]{32})$/
 // The box's key: `place` keeps two cards' boxes apart, as the Messages button's does; the count empties it after a send.
 const SEND_KEY = /^send-(?:m|[0-9]{1,3})-([0-9a-f]{32})-[0-9]{1,6}$/
-// The quiet-member watch's times and the last poll's matched rows (brigade-panel
-// C13), in module memory only: a reload starts every window again.
-const watch = newWatch()
-/** The sitting note's spells (GRIM-556), beside the quiet watch. */
-const sitting = newSitting()
-let quietRows: ReadonlyMap<string, readonly SessionRow[]> = new Map()
-
-async function pollLive($: EngineInterface, open: () => boolean) {
-  // One poll at a time: the transcript reads can take a while, so a tick
-  // that finds the last poll still running does nothing.
-  if (polling) return
-  polling = true
-  try {
-    // With no roster file to read there is no brigade to show, so nothing is
-    // read either; the pane already shows why.
-    const at = await where($)
-    if ('error' in at) return
-    // The stat resolves, so the place checks and the summary's path rule get
-    // a real path. An engine with no listing makes the transcript finder's
-    // listing reject, quietly, and the session-file read draw the fixed line.
-    const io = {
-      live: open,
-      now: () => $.clock.now(),
-      stat: (path: string) => $.fs.stat(path, { resolve: true }),
-      list: async (path: string) => $.fs.list(path),
-      read: async (path: string) => String(await $.fs.read(path)),
-    }
-    // The live state, from the engine's session files every poll, for the watch, the
-    // sessions' names and what the service is told. The mod runs no `claude agents --json`,
-    // which makes every running session do work at once (#347).
-    const files = await readSessions(at.config, io)
-    if (!open()) return
-    const rows = files?.rows ?? []
-    // Each log's writer is named from the same rows, kept in the module and never stored.
-    if (files !== undefined) shared.sessionRows = rows.map(r => ({ name: r.name, status: r.status, sessionId: r.sessionId }))
-    // Each roster card finds its session by id (a title only when it has no
-    // id, or when no session file carries a Desktop id).
-    // The cards come from the mod's own roster-file read, never the roster
-    // plugin state (issue 492).
-    const cards = shared.loadedCards
-    const now = await Promise.resolve($.clock.now()).catch(() => Number.NaN)
-    const matched = matchRows(cards, rows, now)
-    // A test copy of the plugin has a service of its own (brigade-service C2), so its watch goes by that one's members.
-    const root = $.plugin.root
-    const isTest = await io.stat(`${root}${sepOf(root)}.git`).then(() => true, () => false)
-    const testRoot = isTest ? ((await io.stat(root).catch(() => undefined))?.realPath ?? root) : undefined
-    const folder = recordsFolder(at.config, { profile: await $.env.get('USERPROFILE').catch(() => undefined), home: await $.env.get('HOME').catch(() => undefined) }, testRoot)
-    const records = folder === undefined ? { members: [], complete: false } : await readMembers(folder, io, recordMemory)
-    if (!open()) return
-    // The members of this lead: its own, and one left behind that a card is about (GRIM-292).
-    const scoped = scopedMembers(cards, records.members, shared.ownMembers, now)
-    members = scoped
-    membersUnread = !records.complete
-    recordsAt = folder
-    const wanted = shared.openedMember?.id
-    const reread = wanted === undefined ? undefined : await readOpened(wanted, $)
-    // The owner may have closed it or opened another meanwhile.
-    if (shared.openedMember?.id === wanted) shared.openedMember = reread
-    await redraw($)
-    // The quiet-member watch (brigade-panel C13): the send and receive hooks match
-    // against this poll's rows, and a member that vanished or ended with no report since
-    // the lead's last message hands the lead one fixed note, not awaited.
-    // A card is noted only once its submit lands with no drop, and only a
-    // complete read counts a missing row as a session gone. A Codex or
-    // Antigravity member, or a Claude Code one no session file names, has its dispatch record stand
-    // in for one, with or without a roster card.
-    if (files !== undefined) quietRows = matched
-    if (files?.complete === true) {
-      try {
-        const served = recordRows(watch, cards, matched, scoped, records.complete, now)
-        const q = quietCheck(watch, served.cards, served.rows, now)
-        if (q !== undefined) {
-          // Through the lead relay, the one path of every Brigade line into the chat (lead-relay.ts).
-          leadPost($, q.text, isLanded => (isLanded ? quietLanded(watch, q) : quietReleased(watch, q)))
-        }
-        // The sitting note (GRIM-556): a member idle 20 minutes with no send from the lead since, once each idle spell.
-        const f = sittingCheck(sitting, cardSeats(watch, served.cards, served.rows), now)
-        if (f !== undefined) leadPost($, f.text, isLanded => (isLanded ? sittingLanded(sitting, f) : sittingReleased(sitting, f)), false)
-      } catch {
-        // No note this poll: the next one checks again.
-      }
-    }
-  } finally {
-    polling = false
-  }
-}
-
-// Where the snapshot has cards that is not their status (a move to idle or to an
-// end, or a member that failed or is not answering), by card title.
-async function movesOf($: EngineInterface): Promise<Moves> {
-  return sessionsSaidBy(leadView, (await read($, roster)).cards).moves
-}
 
 // --- the decision log (spec 402) --------------------------------------------
 //
@@ -825,7 +649,7 @@ async function heldFile($: EngineInterface, at: Where, kind: Kind, f: Listed) {
 }
 
 // The pane's read of the decision files, at each roster tick and at arm.
-async function readDecisions($: EngineInterface, live: () => boolean) {
+export async function readDecisions($: EngineInterface, live: () => boolean) {
   if (readingDecisions) return
   readingDecisions = true
   try {
@@ -1037,7 +861,7 @@ function tabView(now: number) {
 /** One entry as the tab draws it, from the service's view. */
 type Drawn = Omit<Row, 'entry'> & { entry: DecisionEntry & Pick<ViewEntry, 'mark' | 'answeredBy'> }
 
-const queryFrom = (stored: unknown): string => (typeof stored === 'string' ? [...stored].slice(0, 200).join('') : '')
+export const queryFrom = (stored: unknown): string => (typeof stored === 'string' ? [...stored].slice(0, 200).join('') : '')
 
 // A press on To review's Read, next, Flag or Skip: it acts only while the
 // card its key names is under To review by the mod's own files, which can be
@@ -1149,478 +973,6 @@ async function dismissFlagged($: EngineInterface) {
   await drawAnew($)
 }
 
-// --- the PR details --------------------------------------------------------
-//
-// What `gh` says of a pull request comes from the lead's snapshot, which the Brigade service gathers once for
-// every surface (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md). The pane draws its own roster and
-// finds each pull request's row in it. A card the snapshot does not hold draws its own words, as every card does
-// while there is none: the service is not there, is of another version, or this pane holds no key it counts.
-
-/** The last snapshot of this lead, kept while the service does not answer. */
-let leadView: LeadView | undefined
-/** The session whose report that snapshot is of: a clear or a resume moves to another. */
-let viewSid: string | undefined
-/** The decisions it has of the session being read, and not of one before a clear or a resume. */
-const viewDecisions = () => (viewSid === shared.tabRead.sid ? (leadView?.decisions ?? undefined) : undefined)
-/** What it says of each pull request of a card. */
-let saidOf: PullsSaid = pullsSaidBy(undefined)
-/** Why there is none newer. A pane that holds no key is told by `keyLack`. */
-let viewLack: 'no answer' | 'other version' | undefined
-/** Between two asks, and after one that nobody answered. The service holds each for up to 20 s. */
-const LOOK_GAP_MS = 1000
-const LOOK_AGAIN_MS = 5000
-
-function takeView(view: LeadView | undefined, lack: typeof viewLack) {
-  leadView = view
-  viewSid = shared.keptSid
-  // A question whose act is gone goes with it, or the next time in a terminal would start with it drawn (GRIM-620).
-  if (view && shared.terminalAsked && !view.cards.some(({ member }) => member?.id === shared.terminalAsked?.id && member?.acts.includes(shared.terminalAsked!.act))) shared.terminalAsked = undefined
-  const repo = view && leadRepoOf(view)
-  // The first one given holds for the session: a member can change the folder's `origin`, and the service reads it again after a restart.
-  if (repo !== undefined && !shared.isRepoGiven) [shared.watchedRepo, shared.isRepoGiven] = [repo, true]
-  saidOf = pullsSaidBy(view, shared.isRepoGiven ? shared.watchedRepo : undefined)
-  viewLack = lack
-}
-
-/** What the owner chose of the decisions: the search, the pages of History and the entries skipped, by their keys. */
-async function wantedNow($: EngineInterface): Promise<Wanted> {
-  const search = queryFrom(await read($, query))
-  const own = `${shared.tabRead.sid} `
-  const keys = [...shared.skipped].filter(k => k.startsWith(own)).map(k => k.slice(own.length))
-  return { ...(search === '' ? {} : { search }), ...(shared.historyPages === 1 ? {} : { historyPages: shared.historyPages }), ...(keys.length === 0 ? {} : { skipped: keys }) }
-}
-
-/** The asks for the snapshot by their number, and the newest one whose answer was taken: one that comes after a newer one's says nothing. */
-let asks = 0
-let takenAsk = 0
-
-/** One ask for the snapshot, held until it is another than the one drawn, or answered at once with `isNow`. Whether something came of it. */
-async function lookOnce($: EngineInterface, live: () => boolean, isNow = false): Promise<boolean> {
-  const key = paneKey
-  if (key === undefined) {
-    // What was drawn before the key was lost gets no newer.
-    if (leadView !== undefined && (shared.keyLack === 'lost' || shared.keyLack === 'refused')) takeView(undefined, viewLack)
-    return false
-  }
-  const wanted = await wantedNow($)
-  const mine = ++asks
-  const asked = JSON.stringify({ page: 'pane', ...wanted, ...(leadView === undefined || isNow ? {} : { epoch: leadView.header.epoch, version: leadView.header.version }) })
-  const got = await askPane($, { look: { asked, mac: signLook(key, asked) } })
-  if (!live()) return false
-  if (mine < takenAsk) return true
-  takenAsk = mine
-  if (typeof got === 'string') {
-    const answer = lookOf(got)
-    if (answer === undefined) viewLack = 'no answer'
-    else if (answer === 'unchanged') [viewLack, viewSid] = [undefined, shared.keptSid]
-    else if (answer === 'other version') takeView(undefined, answer)
-    else takeView(answer, undefined)
-    return answer !== undefined && answer !== 'other version'
-  }
-  if (got !== undefined && isKeyRefusal(got.refused)) {
-    if (paneKey === key) await keyGone($)
-    return false
-  }
-  // Also when the service holds no report of this lead, as after it started again: the list of what waits tells that, and the next tick reports.
-  viewLack = 'no answer'
-  return false
-}
-
-/** The last ask that does not wait, and the one behind it, which every caller meanwhile shares. */
-let looking: Promise<unknown> = Promise.resolve()
-let nextLook: Promise<unknown> | undefined
-
-/** Draws again after a change of the owner's: what the mod itself keeps at once, and then the decisions as the service
- *  gives them, with the change in the report and in what is asked. */
-async function drawAnew($: EngineInterface) {
-  await redraw($)
-  if (timers.length === 0) return
-  const mine = generation
-  nextLook ??= looking = looking.then(async () => {
-    nextLook = undefined
-    await reportLead($)
-    await lookOnce($, () => generation === mine, true).catch(() => false)
-  })
-  await nextLook
-  await redraw($)
-}
-
-/** Asks for the snapshot, one call after another, while the reads go on (docs/adr/0075-an-adapter-learns-of-a-change-by-a-held-call.md). */
-async function followLead($: EngineInterface, live: () => boolean) {
-  const [view, lack, sid] = [leadView, viewLack, viewSid]
-  const isHeard = await lookOnce($, live).catch(() => false)
-  if (!live()) return
-  if (view !== leadView || lack !== viewLack) {
-    // A snapshot ends a waiting card's dismissal when the card no longer waits (S9). With none, nothing is known of it.
-    if (leadView !== undefined) {
-      pruneWaitDismissed(shared.loadedCards, sessionsSaidBy(leadView, shared.loadedCards).moves)
-      await prunePutAway($, shared.loadedCards).catch(() => undefined)
-    }
-    await redraw($).catch(() => undefined)
-  } else if (sid !== viewSid) await redraw($).catch(() => undefined)
-  $.clock.after(isHeard ? LOOK_GAP_MS : LOOK_AGAIN_MS, () => void (live() && followLead($, live)))
-}
-
-/** The first ask for the snapshot, once this lead is reported, and then the watch's first read, which goes by what it says. */
-async function startFollowing($: EngineInterface, live: () => boolean) {
-  try {
-    await askPaneKey($)
-    await reportLead($)
-    if (live()) await followLead($, live)
-  } finally {
-    if (live()) void watchPulls($, live, false).catch(() => undefined)
-  }
-}
-
-/** The line of a tab while it lacks details, which `what` names. */
-function viewLacks(what: string): string | undefined {
-  if (viewLack === 'other version') return OTHER_VERSION
-  if (shared.keyLack === 'refused' || shared.keyLack === 'lost') return `${what} unavailable: the Brigade service gave this pane no key, or its key no longer counts. ${keyStepSays(isCopyOff())}`
-  return viewLack !== undefined || shared.keyLack === 'unreached' ? `${what} unavailable` : undefined
-}
-const pullsLack = () => viewLacks('PR details') ?? (leadView?.pullRequests.unavailable === true ? 'PR details unavailable' : undefined)
-// What the pull request watch reads, once a minute while the reads go on: one fixed `gh api graphql` query for the
-// lead's own repository, and the same for the other repositories the cards are in, taking turns (issue 408),
-// with that checked owner/name as GH_REPO in the run's environment, so no roster text, number or title reaches its
-// command line. It asks for other fields than a row has, and for the lead's note alone, so it is the mod's own and
-// goes on with no service. A to-do's pull request link press runs the other fixed list, `gh pr view <number> --web`
-// (issue 560), whose number is the one checked value on its command line; a pill press runs no `gh` (GRIM-204).
-// `gh`'s error text is never read, shown or stored.
-
-// When the last reads started, on the engine clock.
-let watchedAt: number | undefined
-let watching = false
-// The named repository run last: the next minute's turn starts after it.
-let watchedLast: string | undefined
-// By repository and number, the ones it found to have ended: while no newer snapshot comes, this says so.
-const watchEnded = new Set<string>()
-// At most this many named repositories a minute, besides the base one: 6 runs a minute in all, the number README.md,
-// SECURITY.md, docs/brigade-pane.md and the threat model's detail page brigade.md (R6 and the engine-calls table)
-// give. Change them together. Past those, each may read up to MAX_ONE_READS pull requests by number (GRIM-419).
-const NAMED_RUNS = 5
-// The pull request watch (brigade-panel C14): module memory, as above. The base
-// repository's reads are counted under the empty name.
-const prWatch = newPrWatch()
-
-// The pull requests the shown cards carry, each with its card's title, its repository, which is the
-// empty name for the lead's own on a card that names none, and the state `gh` gave it, when that is known: `closed` also stands for a
-// merged one that the watch alone knows has ended. One whose
-// `repo` fails the check is left out. Then the roster's pull requests with no session (GRIM-581): one in the
-// lead's own repository goes under the empty name too, so that repository is read once.
-type ShownPr = { title: string; repo: string; n: number; state: string | undefined }
-// GRIM-646: a card that names none is in its member's repository when the snapshot says so. While the snapshot does not
-// tell, its pull request is left out, so no note tells the lead of another repository's.
-const repoShown = (p: CardPr, said: ReturnType<PullsSaid>, own: string | undefined): string | undefined => {
-  if (p.repo !== undefined) return cardRepo(p)
-  if (said === undefined) return leadView === undefined ? '' : undefined
-  return said.repo === undefined || said.repo.toLowerCase() === own ? '' : cardRepo(said)
-}
-/** The cards, each pull request with the repository it is known to be in, for `loosePulls`. */
-const placedCards = (cards: readonly Card[]) => cards.map(c => ({ prs: cardPrs(c).map((p, k) => ({ ...p, repo: p.repo ?? saidOf(c, p, k)?.repo })) }))
-const shownPrs = (cards: readonly Card[], loose: Roster['prs'], hidden: ReadonlySet<unknown>, moves: Moves): ShownPr[] => {
-  const g = groupCards(cards, hidden, moves, waitHiddenOf(cards))
-  const shown: ShownPr[] = []
-  const own = shared.watchedRepo?.toLowerCase()
-  for (const { c } of [...g.working, ...g.finished]) {
-    for (const [k, p] of cardPrs(c).entries()) {
-      const said = saidOf(c, p, k)
-      const repo = repoShown(p, said, own)
-      if (repo === undefined) continue
-      const isEnded = (leadView === undefined || viewLack !== undefined) && watchEnded.has(`${repo}#${Number(p.pr)}`)
-      shown.push({ title: c.title, repo, n: Number(p.pr), state: isEnded ? 'closed' : said?.state })
-    }
-  }
-  const isStale = leadView === undefined || viewLack !== undefined
-  for (const { repo: named, number: n } of loosePulls(loose, placedCards(cards), own)) {
-    const repo = named === own ? '' : named
-    const { state } = looseSaid(leadView, named, n)
-    shown.push({ title: noSession(named), repo, n, state: isStale && watchEnded.has(`${repo}#${n}`) ? 'closed' : state })
-  }
-  return shown
-}
-
-// `gh` and the stop's `claude` run by name, and a start looks its programs up;
-// each needs a host the pane can tell. The host is worked out on each call, here
-// and at Open in app, or is none.
-// The engine gives a mod no platform field. Windows is known first, by its
-// environment; then each probe in turn, as `probeHost` judges it. A read that
-// fails means no host, never unset. Each name is spelled at its call, so
-// `claude plugin validate` lists what the pane reads, and the reads stay in
-// these two callers because the directory's checker refuses `$` passed to a
-// helper that reads the host.
-async function hostTold($: EngineInterface): Promise<boolean> {
-  try {
-    if (windowsEnv('OS', await $.env.get('OS')) || windowsEnv('SystemRoot', await $.env.get('SystemRoot')) || windowsEnv('windir', await $.env.get('windir'))) return true
-    let os: HostOs | 'next' | undefined = 'next'
-    for (const [probe, file] of HOST_PROBES) {
-      os = probeHost(probe, await statPath($, file))
-      if (os !== 'next') break
-    }
-    return os !== 'next' && os !== undefined
-  } catch {
-    return false
-  }
-}
-
-// The owner's own `gh` folder for each `gh` run the pane starts (GRIM-204), worked
-// out by `ownGhConfig` from Claude Code's environment as it is now. Claude Code
-// hands that environment to the mod's runs, and its GH_CONFIG_DIR may name an agent
-// identity's folder that only the identity's shell shim can use; the pane's reads
-// are the owner's own, by the owner's accepted risk. Any failed read is no folder,
-// and then the caller builds no run. The value is set in the child's environment
-// alone: it is never kept, shown or logged.
-async function ownGhConfigNow($: EngineInterface): Promise<string | undefined> {
-  try {
-    const windows = windowsEnv('OS', await $.env.get('OS')) || windowsEnv('SystemRoot', await $.env.get('SystemRoot')) || windowsEnv('windir', await $.env.get('windir'))
-    const home = windows ? await $.env.get('USERPROFILE') : await $.env.get('HOME')
-    return ownGhConfig({ windows, xdg: await $.env.get('XDG_CONFIG_HOME'), appData: await $.env.get('APPDATA'), home })
-  } catch {
-    return undefined
-  }
-}
-
-// The watch's read of one repository (brigade-panel C14). A failed run is a failed read, and so is one without a pull request
-// that the snapshot calls open: an entry of another shape is left out, and the lead would have neither a note nor a
-// timer for it. The base run names no repository until its first good answer has, and then asks for that one.
-async function watchPrs($: EngineInterface, open: () => boolean, repo: string, wanted: readonly ShownPr[]): Promise<readonly WatchedPr[]> {
-  const read = async (run: GhRun | undefined): Promise<readonly WatchedPr[] | 'none' | undefined> => {
-    const own = withGhConfig(run, await ownGhConfigNow($))
-    if (own === undefined || !open()) return undefined
-    try {
-      const ran = await $.process.run([...own.argv], own.init)
-      if (ran.exitCode !== 0 || ran.isStdoutTruncated !== false || typeof ran.stdout !== 'string') return undefined
-      if (isNone(ran.stdout)) return 'none'
-      const parsed = parseWatch(ran.stdout)
-      if (!('value' in parsed)) return undefined
-      const want = (repo === '' ? (shared.watchedRepo ?? parsed.value[0]?.repo) : repo)?.toLowerCase()
-      return parsed.value.every(p => p.repo === want) ? parsed.value : undefined
-    } catch {
-      return undefined
-    }
-  }
-  const want = repo === '' ? shared.watchedRepo : repo
-  const answer = await read(want === undefined ? watchHereRun() : watchRun(want))
-  if (!open()) return []
-  if (answer === undefined) {
-    readDone(prWatch, repo, false)
-    return []
-  }
-  const listed = answer === 'none' ? [] : answer
-  if (repo === '') shared.watchedRepo ??= listed[0]?.repo
-  const isOpen = [...new Set(wanted.filter(({ state }) => state === 'open' || state === 'draft').map(({ n }) => n))]
-  // With no snapshot nothing says which are open.
-  const unknown = leadView === undefined ? [...new Set(wanted.filter(({ state }) => state === undefined).map(({ n }) => n))] : []
-  let found = listed
-  // GRIM-419: a card's open pull request past the 100 newest open is read by its number,
-  // at most MAX_ONE_READS of them, each as the list's read is checked. One that is open no more has ended, and the
-  // service may not have said so yet, or may be gone.
-  const ended: number[] = []
-  for (const n of [...isOpen, ...unknown].filter(n => !listed.some(p => p.number === n)).slice(0, MAX_ONE_READS)) {
-    const one = await read(watchOneRun(repo === '' ? shared.watchedRepo : repo, String(n)))
-    if (!open()) return []
-    if (one === 'none') ended.push(n)
-    else found = [...found, ...(one ?? []).filter(p => p.number === n)]
-  }
-  for (const n of ended) watchEnded.add(`${repo}#${n}`)
-  readDone(prWatch, repo, isOpen.every(n => ended.includes(n) || found.some(p => p.number === n)))
-  return found
-}
-
-// Hands the lead what one pass of reads found, as one fixed note, not awaited: a
-// submit that is dropped or rejected leaves it for the next read. A card whose pull
-// request is known merged is not one to keep a timer for. `idle` is false when a
-// turn of the lead's ran during the pass: it may have merged what the pass read.
-function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly WatchedPr[], idle: boolean) {
-  const members = new Map<string, string>()
-  const cardsOf = new Map<string, string[]>()
-  for (const { title, repo, n, state } of shown) {
-    const key = `${repo === '' ? (shared.watchedRepo ?? '').toLowerCase() : repo}#${n}`
-    if (!members.has(key)) members.set(key, title)
-    // A card with several pull requests is named once in its repository's list.
-    const titles = cardsOf.get(repo) ?? []
-    const isOver = state === 'merged' || (state === 'closed' && title === noSession(key.slice(0, key.indexOf('#'))))
-    if (!isOver && !titles.includes(title)) cardsOf.set(repo, [...titles, title])
-  }
-  const note = prNote(prWatch, members, found, cardsOf, idle)
-  if (note === undefined) return
-  // Through the lead relay, as every Brigade line (brigade-panel C46).
-  leadPost(
-    $,
-    note.text,
-    isLanded => {
-      if (!isLanded) prReleased(prWatch, note)
-    },
-    isRoutineNote(note),
-  )
-}
-
-// `tick` is the timer's own call, which always runs; the call at arm waits out
-// a minute since the last one, so a quick reopen asks once. One run goes at a
-// time: the base run first, then the named repositories whose turn it is, each
-// after its own host check. A minute whose runs overrun finds `watching` set and
-// waits for the next.
-async function watchPulls($: EngineInterface, open: () => boolean, tick: boolean) {
-  if (watching) return
-  watching = true
-  const turns = shared.leadTurns.running ? undefined : shared.leadTurns.started
-  const idle = () => shared.leadTurns.started === turns
-  try {
-    const [{ cards, prs: loose }, hid, moves] = await Promise.all([read($, roster), read($, dismissed), movesOf($)])
-    const away = awayTitles(await read($, putAway), awayRowsOf(cards))
-    const shown = shownPrs(cards, loose, new Set([...hid, ...away]), moves)
-    const found: WatchedPr[] = []
-    // A repository whose shown pull requests have all ended is not read.
-    const wanted = new Map<string, ShownPr[]>()
-    for (const one of shown) if (one.state !== 'merged' && one.state !== 'closed') wanted.set(one.repo, [...(wanted.get(one.repo) ?? []), one])
-    if (wanted.size === 0) {
-      // Nothing to read, but the watch forgets what no card carries.
-      notePrs($, shown, found, idle())
-      return
-    }
-    const now = await $.clock.now()
-    if (!tick && watchedAt !== undefined && now - watchedAt < GH_MS) return
-    watchedAt = now
-    const due = rotate([...wanted.keys()].filter(repo => repo !== ''), watchedLast, NAMED_RUNS)
-    const runs = [...(wanted.has('') ? [''] : []), ...due]
-    for (const [i, repo] of runs.entries()) {
-      const isTold = await hostTold($)
-      if (!open()) return
-      // A failed host check stops the minute: every repository still due has a failed read, and the turn moves past them.
-      if (!isTold) {
-        for (const left of runs.slice(i)) readDone(prWatch, left, false)
-        watchedLast = due.at(-1) ?? watchedLast
-        break
-      }
-      if (repo !== '') watchedLast = repo
-      found.push(...(await watchPrs($, open, repo, wanted.get(repo) ?? [])))
-      if (!open()) return
-    }
-    notePrs($, shown, found, idle())
-  } finally {
-    watching = false
-  }
-}
-
-// This session's own usage, for the section at the bottom of the pane. The
-// context breakdown is asked for on every surface, only as the local summary
-// estimate, which sends no request. The terminal is not
-// the image's surface, so its rows are dropped before anything is stored. Only
-// the fields the section draws are stored. Each reading also
-// samples the session limit for its projection, by view.ts's rules. A failed
-// reading keeps the last one, and a reading that started before the pane
-// closed is dropped, so it cannot land over a fresh one after a reopen.
-// The seated head-chef check reads the same local summary for its skill list.
-const LOCAL_BREAKDOWN = { breakdown: 'summary' } as const
-async function readUsage($: EngineInterface) {
-  const mine = generation
-  try {
-    const surfaces = await $.session.surfaces()
-    const image = surfaces.some(s => s !== 'terminal')
-    // Every reading asks for the local summary, which sends no request. Where
-    // the pane draws no image, the stored snapshot keeps no breakdown rows.
-    const reading = await $.session.usage(LOCAL_BREAKDOWN)
-    if (generation !== mine) return
-    const snapshot = snapshotFrom(reading)
-    if (!image) delete snapshot.categories
-    await update($, usage, () => snapshot)
-    const now = await $.clock.now()
-    if (generation === mine) await update($, samples, list => addSample(list, snapshot, now))
-  } catch {
-    // No reading this time: the section keeps what it showed.
-  }
-}
-
-// The measure hook's reads, one at a time. A measurement that comes while one
-// runs asks for one more after it, so a burst folds into one trailing read,
-// an older reading never lands after a newer one, and a reading that hung
-// holds at most one waiting behind it. A close ends the run.
-let measuring = -1
-let again = false
-async function measureUsage($: EngineInterface) {
-  const mine = generation
-  if (measuring === mine) {
-    again = true
-    return
-  }
-  measuring = mine
-  try {
-    do {
-      again = false
-      await readUsage($)
-    } while (again && generation === mine)
-  } finally {
-    if (measuring === mine) measuring = -1
-  }
-}
-
-// Start the reads, once: a second /brigade while they run starts nothing.
-// The timers are taken before the first await, so two arms that overlap
-// cannot both pass the check. Each arm carries its generation, and a close
-// moves the generation on, so neither its first reads nor a tick already
-// queued run after the pane closed. STARTS_FOLDED says which groups start folded at each arm.
-let generation = 0
-async function arm($: EngineInterface) {
-  if (timers.length === 0) {
-    const mine = ++generation
-    const live = () => generation === mine
-    timers = [
-      $.clock.every(ROSTER_MS, () => void (live() && rosterTick($, live).then(() => reportLead($)))),
-      $.clock.every(LIVE_MS, () => void (live() && pollLive($, live).then(() => reportLead($)))),
-      $.clock.every(GH_MS, () => void (live() && watchPulls($, live, true))),
-      $.clock.every(COPY_MS, () => void (live() && askCopy($, live))),
-      $.clock.every(WAITS_MS, () => void (live() && pollWaits($, live))),
-    ]
-    await update($, armed, () => true)
-    await update($, folded, () => STARTS_FOLDED)
-    if (live()) await readUsage($)
-    if (live()) await loadRoster($)
-    if (live()) await readDecisions($, live)
-    if (live()) await pollLive($, live)
-    // Not awaited: a slow gh or service must not hold up the /brigade reply, the skill's text or the tool's offer.
-    if (live()) void askCopy($, live).catch(() => undefined)
-    if (live()) void pollWaits($, live).catch(() => undefined)
-    if (live()) void startFollowing($, live)
-    return
-  }
-  await update($, armed, () => true)
-  await update($, folded, () => STARTS_FOLDED)
-}
-function disarm() {
-  generation++
-  for (const t of timers) t.cancel()
-  timers = []
-  // A closed or dropped pane closes the footer's popover for good.
-  shutFooter()
-}
-
-// The roster timer's tick. The engine drops a pane whose drawing threw
-// without telling its close hook, so each tick first checks that the pane is
-// still listed, and stops every read when it is not: the timers, the measure
-// hook's reads and the report keeping all end with it.
-async function rosterTick($: EngineInterface, live: () => boolean) {
-  try {
-    const panes = await $.ui.panes()
-    const listed = panes.some(p => p.id === PANE)
-    // A close or a fresh arm while the answer was on its way: act on nothing.
-    if (!live()) return
-    if (!listed && seatHolds()) {
-      // The pane is gone, and the lead or the browser panel still reads (GRIM-346): the footer goes with the pane.
-      if (await read($, armed)) await update($, armed, () => false)
-    } else if (!listed) {
-      disarm()
-      leaveBrowser($)
-      await update($, armed, () => false)
-      return
-    }
-  } catch {
-    // No answer this time: the next tick asks again.
-    return
-  }
-  const ids = await loadRoster($)
-  if (live()) await sweepTodos($, ids)
-  if (live()) await readDecisions($, live)
-}
-
 // The Desktop ids whose press is in its tool route now. A second press for
 // one of them is ignored until the route ends, so a press inside the wait
 // sends no second call and cannot run the link route twice. The card's button
@@ -1725,10 +1077,6 @@ async function openLink($: EngineInterface, c: Card) {
   if (app === undefined) return openSaid($, sessionsSaidBy(leadView, shared.loadedCards).of(c))
   await viaLink($, c, app)
 }
-
-// Whether the service has a chat to open for what the snapshot says: a session's Remote Control
-// link, or a Codex member's chat (GRIM-159). It keeps both links to itself.
-const canOpenSaid = (said: Pick<ViewCard, 'canOpen' | 'member'> | undefined) => said?.canOpen === true || said?.member?.acts.includes('open') === true
 
 // Has the service open that chat, by the card's title or the member's id, one press at a time. The
 // press is signed with the pane's key, so a model that shares the connection opens nothing.
@@ -1999,12 +1347,6 @@ async function sayAsOwner($: EngineInterface, id: string, text: string): Promise
 // line goes in after a space, appended, so a keystroke that landed since the
 // read keeps its place. The draft read and the fill's answer are tested for one
 // thing each and dropped: the answer's text is never read, kept or shown.
-/** A card's quick action. Merge is offered only where the snapshot offers it: the service knows which repository a card that names none means. */
-const quickOf = (moves: Moves) => (c: unknown) => {
-  const isMerge = leadView?.cards.find(card => card.title === (c as Card).title)?.quickAction?.action === 'merge'
-  const first = (p: CardPr, k: number) => saidOf(c, p, k)
-  return quickActionOf(c, first, isMerge ? cardPrs(c).flatMap((p, k) => (p.repo === undefined ? (first(p, k)?.repo ?? []) : []))[0] : undefined, moves)
-}
 async function pressQuick($: EngineInterface, surface: unknown, cards: readonly Card[], place: number, slugged: string | undefined, action: string | undefined, digest: string | undefined) {
   const id = await $.session.id()
   await pressInto({
@@ -2033,7 +1375,6 @@ const TOOL_NAME = 'mcp__grimoire__set_roster'
 const DESCRIPTION =
   "Keeps the Brigade pane's roster for this lead session. Pass the whole roster every time, every card and every to-do; it replaces the last one. Both lists are required; two empty lists are an empty roster. A pull request that no session works on, such as a release or Dependabot one, goes in the roster's own `prs`, up to 20, each `{ repo, pr }` with both required, never on a card made up for it. Like the other lists, `prs` is replaced by each call, and a call without it empties it. A card may carry its session's pull request: `pr` (its number as text, 1 to 7 digits) and `prState` (`open`, `draft`, `merged` or `closed`, the last state known), and, when that pull request is in another repository than this session's working folder, `repo`, as `owner/name` on GitHub or `host/path` on another host, such as `gitlab.com/group/name`. Several pull requests go in the card's own `prs` instead, up to 3, each `{ pr, prState, repo }` with only `pr` required; an item with no `repo` takes the card's, and a card carries `pr` and `prState` or `prs`, never both. An idle card whose session's last report waits on you (a document to read, a question, ready to close) carries `waitsOnLead: true`: each of your turns then starts with a note naming it, until you message it or send a roster without the mark. A to-do is one short line; it may carry `session` (a card's title, for its Open), `link` (an issue or pull request on github.com, as `https://github.com/owner/name/issues/N` or `.../pull/N`, or one comment on it, with `#issuecomment-C` added; on a pull request also `#pullrequestreview-C` or `#discussion_rC`; or a tracker identifier such as a Linear key, or any other `https:` link), or both. At Turbo a new or changed to-do needs the id `w<n>` of an open waiting entry in your own decision log: log the wait first, never in parallel with this call. Send no `since`: the pane stamps how long each card has been in its status from its own clock. It works with the Brigade pane open or closed. A refusal names the rule that failed."
 
-const field = (max: number) => ({ type: 'string', maxLength: max })
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -2075,10 +1416,6 @@ const SCHEMA = {
     prs: LOOSE_PRS_SCHEMA,
   },
 }
-
-// The engine's own fields on a tool call. Everything else is the model's
-// input and goes to the shared check whole, so an unknown key is refused.
-const ENVELOPE = ['tool', 'tool_use_id', 'agentId', 'consent']
 
 const refuse = (rule: string, next: string) => ({ deny: `set_roster refused: ${rule}. The roster file is unchanged.\nNEXT: ${next}` })
 const SHAPE_NEXT = 'Call again with the roster changed to keep that rule.'
@@ -2381,9 +1718,6 @@ function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
   return run
 }
 
-// What a call has done so far, so a failure says the right thing about the file.
-type Progress = { written: boolean }
-
 async function setRoster($: EngineInterface, e: Record<string, unknown>, signal: AbortSignal, progress: Progress) {
   if (e.agentId !== undefined) return refuse("subagent: only the lead session's own turns keep the roster", SUBAGENT_NEXT)
 
@@ -2505,18 +1839,6 @@ const refuseLog = (rule: string, next: string) => ({ deny: `log_decision refused
 const failedAfterLog = () => ({
   deny: 'log_decision failed after the write began. The log may or may not hold the entry.\nNEXT: Act at Manual, and tell the owner.',
 })
-
-// Refused until this module has offered the tools to this session id since its
-// last reload: a session whose pane never opened has none of them (#430's C9, from the build's q1).
-const OFFER_RULE = 'offer: the Brigade mod has not offered this tool to this session since it last loaded'
-const RULES_RULE = "the owner's rules: a deny verdict, an ask rule or an organisation ceiling covers this tool"
-// The next steps the mod's own tools give after a refusal (AGENTS.md, "Every refusal names its way out").
-const OFFER_NEXT = 'Ask the owner to type /brigade, which offers it, then call again.'
-const RULES_NEXT = 'Ask the owner, whose rules cover this tool, and do not call it again unasked.'
-const SUBAGENT_NEXT = 'Leave this call to the lead session, and say in your report what you needed.'
-const AGAIN_NEXT = 'Call again, and tell the owner when it fails again.'
-const NO_INPUT_NEXT = 'Call it with no input.'
-const OWNER_NEXT = 'Tell the owner.'
 
 async function logDecision($: EngineInterface, e: Record<string, unknown>, signal: AbortSignal, progress: Progress) {
   if (e.agentId !== undefined) return refuseLog("subagent: only the lead session's own turns log decisions", SUBAGENT_NEXT)
@@ -3286,14 +2608,14 @@ let copyOld = ''
 
 /** Whether the service said this chat's copy is not its own, so the step back to a key may need the plugin updated (GRIM-561, C11).
  *  Only whether: no word of the service's goes into that step. */
-const isCopyOff = (): boolean => copyOld !== ''
+export const isCopyOff = (): boolean => copyOld !== ''
 
 /** Words from the service with its out-of-date sentence taken off their end,
  *  since the pane shows that sentence on its own (GRIM-201). */
 const withoutCopy = (said: string): string => (copyOld !== '' && said.endsWith(copyOld) ? said.slice(0, -copyOld.length).trimEnd() : said)
 
 /** Asks for them. With no answer the last ones stay. An older service answers as to any `status`, so with none. */
-async function askCopy($: EngineInterface, live: () => boolean) {
+export async function askCopy($: EngineInterface, live: () => boolean) {
   const answer = browserAnswer(await askStatus($, { copy: true }))
   if (answer === undefined || 'refused' in answer || !live()) return
   const words = oneLine(answer.said ?? '', 500)
@@ -3313,15 +2635,15 @@ async function askCopy($: EngineInterface, live: () => boolean) {
 // held requests and owner's-list entries, asks for an input only on a press of Show input, and
 // signs each press with an HMAC under the key (./owner-waits.ts). No model sees any of it.
 
-let paneKey: Uint8Array | undefined
+export let paneKey: Uint8Array | undefined
 /** The secret this pane renews its key with after a restart of the service, in hex: the first comes from the first key, and each
  *  renewal the shim checked moves it on, as the shim's does (brigade-service C30). */
 let renewSecret: string | undefined
 let ownerWaits: Waiting[] = []
-const WAITS_MS = 3000
+export const WAITS_MS = 3000
 
 /** One `status` call of the mod's for its pane: the answer's text, a refusal, or undefined when it did not reach the service. */
-async function askPane($: EngineInterface, given: Record<string, unknown>): Promise<string | { refused: string } | undefined> {
+export async function askPane($: EngineInterface, given: Record<string, unknown>): Promise<string | { refused: string } | undefined> {
   const at = await where($)
   if ('error' in at) return undefined
   const answer = await askStatus($, { config: at.config, pane: given })
@@ -3346,7 +2668,7 @@ let keyAsk: Promise<void> | undefined
 
 /** Asks for this connection's key, once per load: again only when the last ask never reached the service. A load's first ask
  *  takes back first what an earlier load of this session kept (GRIM-523), and every other ask waits for that. */
-async function askPaneKey($: EngineInterface): Promise<void> {
+export async function askPaneKey($: EngineInterface): Promise<void> {
   handing ??= takeBack($)
   const verdict = await handing
   if (verdict === 'gone' && !isGoneTaken) {
@@ -3386,7 +2708,7 @@ async function askKeyAfresh($: EngineInterface) {
 }
 
 /** A refusal that says the key this pane signs with is not the service's for its connection (words.ts, PANE_KEY_REFUSALS). */
-const isKeyRefusal = (said: string) => said.includes("connection's key") || said.includes('holds no key')
+export const isKeyRefusal = (said: string) => said.includes("connection's key") || said.includes('holds no key')
 
 /** The key this pane held counts no more: the service holds none for its connection, or another
  *  key under it. After a restart of the service the list offers a nonce, and the mod renews its key
@@ -3395,7 +2717,7 @@ const isKeyRefusal = (said: string) => said.includes("connection's key") || said
 let keyGoing: Promise<void> | undefined
 
 /** One run at a time: a second caller waits for the run under way, so two never ask for the key at once (brigade-service C30). */
-function keyGone($: EngineInterface): Promise<void> {
+export function keyGone($: EngineInterface): Promise<void> {
   const once = async () => {
     if (await supersededNow($)) return
     await keyGoneOnce($)
@@ -3644,7 +2966,7 @@ async function startKeyOver() {
 }
 
 /** Lists what waits on the owner, and redraws when it changed. */
-async function pollWaits($: EngineInterface, live: () => boolean) {
+export async function pollWaits($: EngineInterface, live: () => boolean) {
   try {
     // An ask that never reached the service is sent again, so the model's chance to ask first does not last the session.
     if (!keyReached) await askPaneKey($)
@@ -3762,10 +3084,10 @@ function isKept(seat: Seat, answer: Awaited<ReturnType<typeof askPage>>): answer
 /** Opens of the browser panel under way: each holds the reads, as a seat does. */
 let browserOpening = 0
 /** Whether the reads go on without a pane: the session leads, or the browser panel has a seat or an open on its way. */
-const seatHolds = () => isLead || shared.browserSeat !== undefined || browserOpening > 0
+export const seatHolds = () => isLead || shared.browserSeat !== undefined || browserOpening > 0
 
 /** Gives the seat up, when the reads stop. */
-function leaveBrowser($: EngineInterface) {
+export function leaveBrowser($: EngineInterface) {
   const seat = shared.browserSeat
   shared.browserSeat = undefined
   if (seat === undefined) return
@@ -3802,7 +3124,7 @@ let reporting: Promise<unknown> = Promise.resolve()
 
 /** Reports this lead's state to the service, signed with the pane's key, when the state or the key has changed
  *  (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md). After a clear or a resume a seat takes the new session id first. */
-function reportLead($: EngineInterface): Promise<unknown> {
+export function reportLead($: EngineInterface): Promise<unknown> {
   reporting = reporting.then(() => reportOnce($)).catch(() => undefined)
   return reporting
 }
@@ -4009,7 +3331,6 @@ const STOP_SCHEMA = {
   properties: { title: field(80) },
 }
 const refuseStop = (rule: string, next: string) => ({ deny: `stop_background_session refused: ${rule}. Nothing was stopped.\nNEXT: ${next}` })
-const TELL_OWNER_NEXT = 'Tell the owner what was refused.'
 /** A card with a background session's job id and no member of the service: the job id is the card's, which the lead writes, so nothing runs on it. */
 const BG_ONLY = "member: this card names a background session that no member of the Brigade service holds, and the service stops only by a job id it kept"
 const BG_ONLY_NEXT = 'Ask the owner to stop it with claude stop.'
@@ -4188,16 +3509,6 @@ async function clearOldFolders($: EngineInterface): Promise<void> {
   }
 }
 
-function sessionIo($: EngineInterface) {
-  return {
-    live: () => true,
-    now: () => $.clock.now(),
-    stat: (path: string) => $.fs.stat(path, { resolve: true }),
-    list: async (path: string) => $.fs.list(path),
-    read: async (path: string) => String(await $.fs.read(path)),
-  }
-}
-
 // The owner's "Don't show again", read from the store at each start. The
 // band in warning.tsx reads the same key.
 const warningAck = atom({ plugin: 'grimoire', key: 'warningAck' } as const, null)
@@ -4309,7 +3620,7 @@ let footerOpen: string | undefined
 // Moves at every press on the chip and every close from outside the popover, so
 // a raise that failed to log never reopens over what came in the meantime.
 let footerTurns = 0
-function shutFooter() {
+export function shutFooter() {
   footerOpen = undefined
   footerTurns++
 }
