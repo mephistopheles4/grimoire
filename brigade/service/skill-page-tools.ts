@@ -29,8 +29,6 @@ export const MODEL_TOOL_NAMES = [
   'skill_page_close',
 ] as const
 
-export const ALL_SKILL_PAGE_TOOL_NAMES = [...MODEL_TOOL_NAMES, 'skill_page_sync'] as const
-
 const textProp = { type: 'string' }
 
 const MODEL_TOOLS: Tool[] = [

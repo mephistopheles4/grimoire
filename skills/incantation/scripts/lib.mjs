@@ -4,7 +4,7 @@
 
 import { createHmac, randomBytes } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync, renameSync, rmSync } from 'node:fs';
-import { join, relative, isAbsolute, sep } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 
 // The state folder and the two inside it (docs/spec/incantation/03-modules.md, and its
 // amendments). It sits beside eagle-eye's, in the grimoire folder.
@@ -26,10 +26,8 @@ export const typedPath = home => join(runDir(home), 'typed'); // the mod's mark 
 export const tracePath = home => join(runDir(home), 'trace.jsonl');
 export const oldTracePath = home => join(runDir(home), 'trace.1.jsonl');
 
-// A file larger than this is not one of ours. A read past it fails. A caller
-// reading a file it does not own (Claude Code's config) passes its own cap.
+// A file larger than this is not one of ours. A read past it fails.
 const MAX_FILE = 1_000_000;
-export const MAX_CONFIG = 64_000_000;
 
 // The bytes of a file, or null when it is not there. Any other error, and a
 // file over the cap, throws: a file the caller cannot read is not an absent one.
@@ -54,11 +52,6 @@ export function readText(path, max) {
 // script prints or keeps.
 const HIDDEN = /[\x00-\x1F\x7F-\x9F\u{2028}\u{2029}\u{FFFE}\u{FFFF}\p{Default_Ignorable_Code_Point}\p{Bidi_Control}]/gu;
 export const cleanText = (text, max = 500) => [...String(text).replace(HIDDEN, '').trim()].slice(0, max).join('');
-
-const inside = (parent, child) => {
-  const rel = relative(parent, child);
-  return rel === '' || (!!rel && !rel.startsWith('..') && !isAbsolute(rel));
-};
 
 // One folder of the state tree, made when it is missing. A link to a folder is
 // followed. Throws Error('state') when it cannot be made, when something else
@@ -496,6 +489,3 @@ export function ensureKey(home) {
 
 // HMAC-SHA-256 of a device's id or name, in hex.
 export const deviceDigest = (key, text) => createHmac('sha256', key).update(String(text)).digest('hex');
-
-export const isWithin = inside;
-export const pathSep = sep;

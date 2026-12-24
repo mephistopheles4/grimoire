@@ -10,7 +10,6 @@ export const audit = join(root, 'skills', 'eagle-eye', 'audit.mjs');
 export const check = join(root, 'scripts', 'check.mjs');
 export const practice = join(root, 'scripts', 'practice.mjs');
 export const exampleBox = join(root, 'skills', 'eagle-eye', 'examples', 'eagle-eye-skill.box.json');
-export const buildPages = join(root, 'scripts', 'build-pages.mjs');
 export const groundtrack = join(root, 'skills', 'groundtrack', 'scripts', 'render.mjs');
 export const contractRender = join(root, 'skills', 'contract', 'scripts', 'render.mjs');
 export const contractModule = join(root, 'skills', 'contract', 'scripts', 'interview.js');

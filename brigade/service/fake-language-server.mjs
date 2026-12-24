@@ -44,7 +44,7 @@ import { createRequire } from 'node:module';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { types } from 'node:util';
-import { stayOpen, until } from './wait.mjs';
+import { until } from './wait.mjs';
 
 const LOG = 'servers.log';
 const addressOf = path => (path.startsWith('file:') ? path : pathToFileURL(path).href);

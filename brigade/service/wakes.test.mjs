@@ -2,7 +2,7 @@
 
 import { after, afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { openLeads } from './leads.ts';
@@ -123,8 +123,6 @@ function plant(lead, file, content) {
   mkdirSync(join(at.folder, 'leads', lead), { recursive: true });
   writeFileSync(join(at.folder, 'leads', lead, `${file}.json`), typeof content === 'string' ? content : JSON.stringify(content));
 }
-const records = () => (existsSync(join(at.folder, 'records')) ? readdirSync(join(at.folder, 'records')).map(f => JSON.parse(readFileSync(join(at.folder, 'records', f), 'utf8'))) : []);
-const recordOf = name => records().find(r => r.name === name);
 const run = (who, name, params = ofModel(A), extra = {}) => who.call('start', request({ folder, name, ...extra }), params);
 const noteMarkOf = text => /· note ([1-9][0-9]*-[a-z0-9]{4})$/.exec(text)?.[1];
 const serviceLog = () => (existsSync(join(at.folder, 'service.log')) ? readFileSync(join(at.folder, 'service.log'), 'utf8') : '');

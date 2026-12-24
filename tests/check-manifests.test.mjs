@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { run } from './helpers.mjs';
-import { fixturePlugin, tree, checkIn, readJson, writeJson, skillMd, fixtureMd, manifest, listing, readme, assertFails, repo, calls } from './check-fixture.mjs';
+import { fixturePlugin, tree, checkIn, readJson, writeJson, skillMd, fixtureMd, manifest, listing, readme, assertFails, calls } from './check-fixture.mjs';
 import { manifestProblems } from '../scripts/lib/manifests.mjs';
 import { textShapeProblems } from '../scripts/lib/text-shapes.mjs';
 

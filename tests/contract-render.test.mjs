@@ -53,7 +53,6 @@ function refused(file, path, why) {
   return r;
 }
 const clause = (d, part, id) => d.parts[part].find(c => c.id === id);
-const question = (d, id) => d.questions.find(q => q.id === id);
 
 test('--check refuses an unknown key at every level, naming where it is and never its value', () => {
   const cases = [

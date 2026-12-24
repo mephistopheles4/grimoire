@@ -215,11 +215,8 @@ type Piece = { stream?: unknown; text?: unknown }
 /** A delivery that waits to go, with the heard lines it holds for the voice page. */
 type Held = { text: string; heard: string[] }
 
-export type RelayStats = { relayed: number; refused: number; dropped: number }
-
-// The relay's state is this module's own, and in memory only: three counts and nothing that was said.
+// The relay's state is this module's own, and in memory only.
 // (The engine's checker holds `$` to top-level functions, so the state lives at the top, not in a closure.)
-let stats: RelayStats = { relayed: 0, refused: 0, dropped: 0 }
 // The binding: true while this session owns the listener. `generation` ends a loop left behind.
 let bound = false
 let resumed = false
@@ -290,17 +287,12 @@ function tell($: EngineInterface, taken: readonly Held[]): void {
   for (const text of taken.flatMap(held => held.heard)) telling = telling.then(() => tellLine($, text)).catch(() => undefined)
 }
 
-/** The counts, for the tests. */
-export const relayStats = (): Readonly<RelayStats> => stats
-/** Whether the session is bound and what is held: for the tests. */
-export const relayState = () => ({ bound, busy, pending: pending.map(p => p.text) })
 /** Back to a fresh module: for the tests. */
 export function resetRelay(): void {
   release()
   memory = NOTHING_SAID
   isSayingProgress = false
   heardStep = -1
-  stats = { relayed: 0, refused: 0, dropped: 0 }
   busy = false
   draining = false
   droppedOwed = 0
@@ -380,17 +372,14 @@ async function drain($: EngineInterface): Promise<void> {
       }
       if (!refused) {
         tell($, batch)
-        stats.relayed += batch.length
         tries = 0
         continue
       }
       isHeardNext = false
-      stats.refused++
       pending.unshift(...batch)
       tries++
       if (tries >= MAX_TRIES) {
         // Past the limit the batch is dropped, and the next delivery says how many.
-        stats.dropped += pending.length
         droppedOwed += pending.length
         pending = []
         break
@@ -612,7 +601,6 @@ function finishCall($: EngineInterface, bind: boolean, r: Record<string, unknown
     heardStep = modelSteps
     isVoice = owesWork = true
   }
-  stats.relayed += batch.length
   tell($, batch)
   const ctx = Array.isArray(r.context) ? (r.context as string[]) : []
   return { ...r, context: [...ctx, `${joinPending(batch.map(b => b.text))} ${HEARD_WHILE_WORKING}`] }

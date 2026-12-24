@@ -1,8 +1,7 @@
 // The head-chef start prompt is written in references/desktop.md and built by the start tool;
 // the first test holds the two equal (the contract's schedule is held to that file
 // by contract-schedules.test.mjs). The tests after it hold the eval graders to the
-// keys the CLI accepts and each fixed grader to replies that must pass and
-// fail it.
+// keys the CLI accepts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -55,12 +54,6 @@ function graders() {
     const fm = Object.fromEntries(m[1].split('\n').map(l => l.match(/^(\w+):\s*(.*)$/).slice(1)));
     return { id: `${c}/${f.replace(/\.md$/, '')}`, fm, body: m[2].trim(), prompt: read(`${dir}/${c}/prompt.md`) };
   }));
-}
-
-// What the CLI does with a regex grader over the last message.
-function passes(g, reply) {
-  const hit = new RegExp(g.body, g.fm.flags ?? '').test(reply);
-  return g.fm.match === 'not_contains' ? !hit : hit;
 }
 
 test('each grader uses only its type\'s keys', () => {

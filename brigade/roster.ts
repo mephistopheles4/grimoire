@@ -1,4 +1,4 @@
-import type { LoosePr, Card, CardPr, Pair, PrState, Roster, Status, Todo } from './types'
+import type { LoosePr, Card, CardPr, PrState, Roster, Status, Todo } from './types'
 
 // What the Brigade pane reads from outside itself, checked before it is drawn
 // or used: the roster, the engine's session files, the transcript

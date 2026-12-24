@@ -1342,27 +1342,6 @@ export function renderStaticHtml({ data, title } = {}) {
   return page(prog, title);
 }
 
-export function buildHostedViewSpec({ data, title } = {}) {
-  const prog = Groundtrack.hardenKeys(data);
-  const effectiveTitle = typeof title === 'string' && title.trim() ? title.trim() : prog.title;
-  const asset = name => readFileSync(resolve(here, '..', 'assets', name));
-  const faces = FONTS.map(([family, weights, file]) =>
-    `@font-face{font-family:'${family}';font-style:normal;font-weight:${weights};font-display:block;unicode-range:${LATIN};src:url(data:font/woff2;base64,${asset(file).toString('base64')}) format('woff2')}`,
-  ).join('\n');
-  return {
-    kind: 'groundtrack',
-    title: String(effectiveTitle).replace(/[<>&]/g, ''),
-    templateHtml: readFileSync(resolve(here, '..', 'assets', 'template.html'), 'utf8'),
-    moduleSource: readFileSync(resolve(here, 'groundtrack.js'), 'utf8').replace(/\nif \(typeof module[^\n]*\n?$/, '\n'),
-    vellumCss: asset('vellum.bundle.css').toString('utf8'),
-    behavioursJs: asset('vellum.behaviours.js').toString('utf8'),
-    facesCss: faces,
-    sheetPickerMarkup: Groundtrack.sheetPickerMarkup(prog),
-    tourButtonMarkup: Groundtrack.tourButtonMarkup(prog),
-    data: prog,
-  };
-}
-
 function findProtoKey(root) {
   const pending = isObj(root) ? [{ v: root, up: null, seg: '' }] : [];
   const spell = n => { const segs = []; for (; n && n.up; n = n.up) segs.unshift(n.seg); return segs.join('').replace(/^\./, '') || 'file'; };

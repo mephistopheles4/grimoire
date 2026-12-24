@@ -258,7 +258,7 @@ test('claim 18: a turn whose words are slower to find still comes in before a tu
 });
 
 test('claim 18, S8.3: a person heard by the PC\'s mic and their phone at once comes in once, under the phone\'s tag', async t => {
-  const { r, s } = await phoneRig(t, { engineOptions: { text: texts('Ship the build now.', 'Ship the build now.', 'Ship the build now.', 'Something else.') } });
+  const { r } = await phoneRig(t, { engineOptions: { text: texts('Ship the build now.', 'Ship the build now.', 'Ship the build now.', 'Something else.') } });
   await r.opens();
   for (let i = 0; i < 15; i++) {
     r.push(3163);

@@ -1476,7 +1476,7 @@ test('a node with one caller sits straight beneath it', () => {
   assert.equal(l.pos.fibreMapFor.x, l.pos.applyWoodFibre.x);
   // Placing by caller never lets two boxes in a row overlap.
   const byRow = {};
-  for (const [id, p] of Object.entries(l.pos)) (byRow[p.y] = byRow[p.y] || []).push(p.x);
+  for (const p of Object.values(l.pos)) (byRow[p.y] = byRow[p.y] || []).push(p.x);
   for (const xs of Object.values(byRow)) {
     xs.sort((a, b) => a - b);
     for (let i = 1; i < xs.length; i++) assert.ok(xs[i] - xs[i - 1] >= l.width, 'two boxes in one row overlap');
@@ -1559,7 +1559,6 @@ test('a pair beside a plain branch keeps the entry on top and every forward wire
 /* An orthogonal wire as its points, read off the M and L commands the layout
  * writes. Nothing else appears in a wire's path. */
 const points = d => [...d.matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)].map(m => ({ x: +m[1], y: +m[2] }));
-const inside = (p, box, w) => p.x > box.x && p.x < box.x + w && p.y > box.y && p.y < box.y + box.h;
 
 /* Whether one straight leg of a wire enters a box's interior. A leg may end
  * on the box's edge — that is how a wire attaches — but never cross into it. */

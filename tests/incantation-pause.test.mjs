@@ -10,7 +10,7 @@ import { Gate, Joiner } from '../skills/incantation/scripts/gate.mjs';
 import { messageOf, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
 import { readChannel, sendProgress } from '../skills/incantation/scripts/listen.mjs';
 import { TurnHold } from '../skills/incantation/scripts/turn.mjs';
-import { HANG_MS, cli, fakeEngine, fakePlayer, heldRig, joinPipe, rig, spoken, until, wait } from './incantation-listen-fixture.mjs';
+import { HANG_MS, cli, fakeEngine, heldRig, joinPipe, rig, spoken, until, wait } from './incantation-listen-fixture.mjs';
 
 const ANA = '[voice from Ana on "Kitchen"]';
 const OMAR = '[voice from Omar on "Galaxy"]';

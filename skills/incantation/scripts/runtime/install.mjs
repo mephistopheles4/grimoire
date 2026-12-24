@@ -11,7 +11,7 @@
 // a test runs it against a fake server.
 
 import { createHash } from 'node:crypto';
-import { chmodSync, closeSync, constants as fsConstants, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, statfsSync, writeSync } from 'node:fs';
+import { closeSync, constants as fsConstants, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, statfsSync, writeSync } from 'node:fs';
 import { request as httpsRequest, Agent } from 'node:https';
 import { release as osRelease } from 'node:os';
 import { dirname, join } from 'node:path';
