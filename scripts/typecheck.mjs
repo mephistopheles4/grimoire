@@ -19,12 +19,10 @@
 // a tree with nothing beside it.
 //
 // **The engine's types.** A file that imports `claude-code` needs the
-// declarations Claude Code writes to .claude-plugin/types/claude-code/ when a
-// session loads the mod. Nothing in CI loads it, so there the file is absent,
-// and each such file reports its import and what hangs on it. When the
-// declarations are absent, this leaves out the complaints of the files that
-// import `claude-code`, says which, and holds every other file to zero. Where
-// they are present, as on a machine that has run the mod, every file counts.
+// declarations at .claude-plugin/types/claude-code/index.d.ts, which git
+// ignores. CI has its pinned Claude Code write them (GRIM-278), and
+// CONTRIBUTING.md says how to do the same by hand. Without them this refuses to
+// run, so no file is ever left out.
 //
 // Exits 0 with no complaint, 1 on any complaint or on output it cannot read.
 
@@ -37,7 +35,6 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(fileURLToPath(import.meta.url), '..', '..');
 const ENGINE_TYPES = '.claude-plugin/types/claude-code/index.d.ts';
 const COMPLAINT = /^(.+?)\(\d+,\d+\): error (TS\d+): /;
-const IMPORTS_ENGINE = /\bfrom\s*['"]claude-code['"]/;
 const USAGE = 'node scripts/typecheck.mjs --tsc <TypeScript\'s tsc> --types <folder holding node/> --deps <folder holding node_modules/>';
 /** The manifest of the packages a type-only import may name. */
 const DEPS_MANIFEST = 'brigade/deps/deps-package.json';
@@ -74,11 +71,10 @@ export function parseArgs(args) {
 }
 
 /**
- * One run. `compile` returns spawnSync's result, `engineTypes` says whether the
- * engine's declarations are on disk, and `importsEngine(file)` whether a file
- * imports `claude-code`.
+ * One run. `compile` returns spawnSync's result, and `engineTypes` says whether
+ * the engine's declarations are on disk.
  */
-export function check({ args, compile, exists, engineTypes, importsEngine }) {
+export function check({ args, compile, exists, engineTypes }) {
   const fail = (what, next) => ({ ok: false, lines: [...what, `NEXT: ${next}`, 'typecheck: fail'] });
   const { opts, wrong } = parseArgs(args);
   if (wrong) return fail([wrong, `Usage: ${USAGE}`], 'Run it with all three options, as CONTRIBUTING.md\'s "Type check" section shows.');
@@ -86,24 +82,19 @@ export function check({ args, compile, exists, engineTypes, importsEngine }) {
   if (!exists(join(opts.types, 'node', 'index.d.ts'))) return fail([`No node/index.d.ts in the folder --types names.`], 'Fetch @types/node as CONTRIBUTING.md\'s "Type check" section says, and pass the folder that holds node/.');
 
   if (!exists(join(opts.deps, 'node_modules'))) return fail([`No node_modules/ in the folder --deps names.`], 'Install Brigade\'s pinned runtime packages as CONTRIBUTING.md\'s "Type check" section says, and pass the folder that holds node_modules/.');
+  if (!engineTypes) return fail([`No ${ENGINE_TYPES}, the types the files that import claude-code need.`], 'Have Claude Code write it, as CONTRIBUTING.md\'s "Type check" section says.');
 
   const result = readResult(compile(opts));
   if (result.broken) return fail(result.broken, 'Run the same tsc by hand on tsconfig.json to see what stopped it, and fix that first.');
 
-  const lines = [];
-  let found = result.found;
-  if (!engineTypes) {
-    const left = [...new Set(found.map(f => f.file))].filter(importsEngine).sort();
-    found = found.filter(f => !left.includes(f.file));
-    lines.push(`note: ${ENGINE_TYPES} is absent, so the files that import claude-code are not counted${left.length ? `: ${left.join(', ')}` : ''}.`);
-  }
+  const { found } = result;
   if (found.length) {
     return fail(
-      [...lines, `${found.length} TypeScript complaint${found.length === 1 ? '' : 's'}; main has none:`, ...found.map(f => `  ${f.line}`)],
+      [`${found.length} TypeScript complaint${found.length === 1 ? '' : 's'}; main has none:`, ...found.map(f => `  ${f.line}`)],
       'Fix each complaint above in the code; there is no baseline to add it to.',
     );
   }
-  return { ok: true, lines: [...lines, 'No TypeScript complaints.', 'typecheck: pass'] };
+  return { ok: true, lines: ['No TypeScript complaints.', 'typecheck: pass'] };
 }
 
 /**
@@ -144,13 +135,6 @@ function main() {
     compile,
     exists: existsSync,
     engineTypes: existsSync(join(ROOT, ENGINE_TYPES)),
-    importsEngine: file => {
-      try {
-        return IMPORTS_ENGINE.test(readFileSync(join(ROOT, file), 'utf8'));
-      } catch {
-        return false;
-      }
-    },
   });
   console.log(lines.join('\n'));
   return ok ? 0 : 1;

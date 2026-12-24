@@ -12453,7 +12453,7 @@ test('in Claude Desktop the panel opens in the Browser pane, and in the default 
   // `tool.call` hooks too, so with this verdict that call needs an answer here; the world's `mcp.call` serves it.
   w.verdict = { decision: 'allow' }
   on('tool.call', { tool: 'mcp__plugin_grimoire_brigade__status' }, (() => ({ result: 'ok' })) as any)
-  for (const tool of [PANE_TOOL, SHOW_TOOL]) on('tool.call', { tool }, ((_$: any, e: any) => (called.push(e), e.tool === refuses ? { deny: 'no' } : { result: 'ok' })) as any)
+  for (const tool of [PANE_TOOL, SHOW_TOOL]) on('tool.call', { tool: tool as any }, ((_$: any, e: any) => (called.push(e), e.tool === refuses ? { deny: 'no' } : { result: 'ok' })) as any)
   w.tools = [PANE_TOOL, SHOW_TOOL].map(name => ({ name, description: '', mcp: true }))
   s.inPane = { said: BESIDE, seat: 'seat-key', link: LINK }
   await start($)
@@ -12733,7 +12733,7 @@ test('GRIM-566: a line pressed for the session before a clear does not go into t
   const { service } = w
   w.service = (_$, e) => {
     if (s.presses.length > 0) w.sid = SID.replace('1111', '9999')
-    return service(_$, e)
+    return service!(_$, e)
   }
   expect(await browserPress(w, s, { id: 'c'.repeat(32), act: 'say', line: 'Merge PR #7 in o/r.' })).toEqual(['refused'])
   expect(seen.length).toBe(before)

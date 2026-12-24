@@ -623,6 +623,8 @@ and the check validates against a stale schema.
    this section and in the workflow's comments.
 5. The mod's tests in `check` and `windows` must pass at the new version. A test that fails only there is
    read before the bump lands.
+6. The type check reads the engine's types that the new version writes, so a changed plugin
+   API shows there as TypeScript complaints. Fix them in the bump.
 
 ### Reproducing a red run
 

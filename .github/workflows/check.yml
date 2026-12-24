@@ -1,9 +1,9 @@
 # The checks that are not security scans, in two tiers (GRIM-331).
 #
-# - `linux`: the check script, the table-of-contents check, the type check
-#   and, when a change touches it, Incantation's speech runtime.
-# - `linux-mod`: Claude Code's own validation of the manifests and skills, and
-#   the Brigade mod's tests.
+# - `linux`: the check script, the table-of-contents check and, when a change
+#   touches it, Incantation's speech runtime.
+# - `linux-mod`: Claude Code's own validation of the manifests and skills, the
+#   type check, and the Brigade mod's tests.
 # - `macos`: the table-of-contents check, the Brigade service's tests and, when
 #   a change touches it, Incantation's runtime and its macOS plumbing.
 # - `windows-service`: the table-of-contents check and the Brigade service's
@@ -153,36 +153,6 @@ jobs:
           npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-toc"
           mv "$RUNNER_TEMP/grimoire-toc/node_modules" pact/deps/node_modules
       - run: node scripts/toc.mjs --check
-
-      # **Zero TypeScript complaints (GRIM-277).** scripts/typecheck.mjs runs
-      # TypeScript over the root tsconfig.json and fails on any complaint;
-      # there is no baseline. It runs after the check script, since it needs
-      # tools beside the tree. TypeScript's native compiler and Node's types
-      # are fetched and unpacked in $RUNNER_TEMP, outside the checkout, the
-      # same way as Claude Code below: `npm pack`, no install, no package
-      # script, no package.json or lockfile written. undici-types sits beside
-      # @types/node because Node's types import it; its version is the newest
-      # in the range @types/node 24.19.2 names.
-      #
-      # Without the engine's types, which only a session that loads the mod
-      # writes, the files that import `claude-code` are left out, and the
-      # script names them. CONTRIBUTING.md ("Type check") says why. A type-only
-      # import of a pinned Brigade package reads the types that package ships,
-      # from the folder the step above installed (--deps, GRIM-519).
-      #
-      # **Dependabot does not watch these pins** either; bump them by hand,
-      # and keep the three versions in CONTRIBUTING.md in step.
-      - name: Type check
-        run: |
-          T="$RUNNER_TEMP/typecheck"
-          mkdir -p "$T/tsc" "$T/node_modules/@types/node" "$T/node_modules/undici-types"
-          cd "$T"
-          npm pack --ignore-scripts --pack-destination "$T" "@typescript/typescript-linux-x64@7.0.2" "@types/node@24.19.2" "undici-types@7.24.6"
-          tar -xzf "$T/typescript-typescript-linux-x64-7.0.2.tgz" --strip-components=1 -C "$T/tsc"
-          tar -xzf "$T/types-node-24.19.2.tgz" --strip-components=1 -C "$T/node_modules/@types/node"
-          tar -xzf "$T/undici-types-7.24.6.tgz" --strip-components=1 -C "$T/node_modules/undici-types"
-          cd "$GITHUB_WORKSPACE"
-          node scripts/typecheck.mjs --tsc "$T/tsc/lib/tsc" --types "$T/node_modules/@types" --deps "$GRIMOIRE_DEPS_DIR"
 
       # **Incantation's runtime, only when a change touches it.** The install
       # downloads about 1.2 GB from the hosts the plan names, so it runs by
@@ -373,6 +343,70 @@ jobs:
             echo "A target failed --strict, listed above. Fix the field, or argue it in the pull request."
             exit 1
           fi
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: brigade-deps-cache
+        with:
+          path: ${{ runner.temp }}/grimoire-deps
+          key: brigade-deps-${{ runner.os }}-${{ hashFiles('brigade/deps/deps-package-lock.json') }}
+      - name: Install Brigade runtime packages
+        if: steps.brigade-deps-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/grimoire-deps"
+          cp brigade/deps/deps-package.json "$RUNNER_TEMP/grimoire-deps/package.json"
+          cp brigade/deps/deps-package-lock.json "$RUNNER_TEMP/grimoire-deps/package-lock.json"
+          npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-deps"
+          rm -f "$RUNNER_TEMP/grimoire-deps/package.json" "$RUNNER_TEMP/grimoire-deps/package-lock.json"
+      - name: Set GRIMOIRE_DEPS_DIR
+        run: echo "GRIMOIRE_DEPS_DIR=$RUNNER_TEMP/grimoire-deps" >> "$GITHUB_ENV"
+
+      # **The engine's types, from the pinned Claude Code (GRIM-278).** The files
+      # that import `claude-code` need its declarations, which are Anthropic's
+      # and are not in the tree. Its own plugin-authoring skill carries them, and
+      # Claude Code unpacks that skill into its temporary folder before it finds
+      # that nobody is signed in. So the command below exits 1 with "Not logged
+      # in", with no sign-in, no key and no model call: measured on 2.1.332 with
+      # no network. Its exit code says nothing; the file is the gate.
+      - name: Write the engine's types
+        run: |
+          E="$RUNNER_TEMP/engine-types"
+          mkdir -p "$E/config" "$E/tmp" .claude-plugin/types/claude-code
+          CLAUDE_CONFIG_DIR="$E/config" CLAUDE_CODE_TMPDIR="$E/tmp" timeout 60 claude -p "/plugin-authoring" < /dev/null || true
+          found="$(find "$E/tmp" -path '*/plugin-authoring/types/claude-code.d.ts')"
+          if [ ! -f "$found" ]; then
+            echo "Claude Code did not write one claude-code.d.ts. Found: ${found:-none}"
+            echo "NEXT: Run the command above by hand at the pinned version, and find where it now unpacks the plugin-authoring skill."
+            exit 1
+          fi
+          cp "$found" .claude-plugin/types/claude-code/index.d.ts
+
+      # **Zero TypeScript complaints (GRIM-277).** scripts/typecheck.mjs runs
+      # TypeScript over the root tsconfig.json and fails on any complaint;
+      # there is no baseline. TypeScript's native compiler and Node's types
+      # are fetched and unpacked in $RUNNER_TEMP, outside the checkout, the
+      # same way as Claude Code above: `npm pack`, no install, no package
+      # script, no package.json or lockfile written. undici-types sits beside
+      # @types/node because Node's types import it; its version is the newest
+      # in the range @types/node 24.19.2 names.
+      #
+      # The step above wrote the engine's types, so the files that import
+      # `claude-code` count too. A type-only import of a pinned Brigade package
+      # reads the types that package ships, from $GRIMOIRE_DEPS_DIR (--deps,
+      # GRIM-519).
+      #
+      # **Dependabot does not watch these pins** either; bump them by hand,
+      # and keep the three versions in CONTRIBUTING.md in step.
+      - name: Type check
+        run: |
+          T="$RUNNER_TEMP/typecheck"
+          mkdir -p "$T/tsc" "$T/node_modules/@types/node" "$T/node_modules/undici-types"
+          cd "$T"
+          npm pack --ignore-scripts --pack-destination "$T" "@typescript/typescript-linux-x64@7.0.2" "@types/node@24.19.2" "undici-types@7.24.6"
+          tar -xzf "$T/typescript-typescript-linux-x64-7.0.2.tgz" --strip-components=1 -C "$T/tsc"
+          tar -xzf "$T/types-node-24.19.2.tgz" --strip-components=1 -C "$T/node_modules/@types/node"
+          tar -xzf "$T/undici-types-7.24.6.tgz" --strip-components=1 -C "$T/node_modules/undici-types"
+          cd "$GITHUB_WORKSPACE"
+          node scripts/typecheck.mjs --tsc "$T/tsc/lib/tsc" --types "$T/node_modules/@types" --deps "$GRIMOIRE_DEPS_DIR"
 
       # The Brigade mod's tests, brigade/*.test.ts and brigade/*.test.tsx,
       # under the engine's own test runner. A test file that does not load

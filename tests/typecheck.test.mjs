@@ -11,9 +11,7 @@ const run = (stdout, status, { engineTypes = true, args = ARGS, exists = () => t
     compile: () => ({ status, stdout, stderr: '' }),
     exists,
     engineTypes,
-    importsEngine: file => file.startsWith('brigade/mod'),
   });
-const MOD = "brigade/mod.tsx(1,20): error TS2307: Cannot find module 'claude-code' or its corresponding type declarations.";
 const OTHER = "brigade/service/x.ts(3,7): error TS2322: Type 'string' is not assignable to type 'number'.";
 
 test('no complaint passes, and one complaint fails with the line and a next step', () => {
@@ -24,19 +22,17 @@ test('no complaint passes, and one complaint fails with the line and a next step
   assert.match(r.lines.at(-2), /^NEXT: /);
 });
 
-test("without the engine's types the files that import claude-code are left out and named; every other file still counts", () => {
-  const without = run(`${MOD}\n`, 2, { engineTypes: false });
-  assert.equal(without.ok, true);
-  assert.match(without.lines[0], /^note: .*not counted: brigade\/mod\.tsx\.$/);
-  assert.equal(run(`${MOD}\n${OTHER}\n`, 2, { engineTypes: false }).ok, false);
-  // With them, a mod file's complaint counts like any other.
-  assert.equal(run(`${MOD}\n`, 2).ok, false);
+test("without the engine's types the check fails with a next step, so no file is left out (GRIM-278)", () => {
+  const without = run('', 0, { engineTypes: false });
+  assert.equal(without.ok, false);
+  assert.match(without.lines[0], /^No \.claude-plugin\/types\/claude-code\/index\.d\.ts, /);
+  assert.match(without.lines.at(-2), /^NEXT: \S/);
 });
 
 test('output the check cannot read, or a tsc that did not finish, fails', () => {
   assert.equal(run('error TS5058: The specified path does not exist.\n', 1).ok, false);
   assert.equal(run('', 1).ok, false);
-  assert.equal(check({ args: ARGS, compile: () => ({ status: null, signal: 'SIGKILL', stdout: '' }), exists: () => true, engineTypes: true, importsEngine: () => false }).ok, false);
+  assert.equal(check({ args: ARGS, compile: () => ({ status: null, signal: 'SIGKILL', stdout: '' }), exists: () => true, engineTypes: true }).ok, false);
 });
 
 test('a missing option or tool is refused with a next step, before tsc runs', () => {

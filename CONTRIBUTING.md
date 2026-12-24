@@ -562,9 +562,9 @@ Two sources of types are not in the tree:
   advice to install them here.
 - **The engine's types** (`claude-code`) are written by Claude Code. Without them the
   mod's files report each `claude-code` import, each JSX tag and each untyped
-  parameter, about 2,000 errors that are not in the code. To get them, load Claude
-  Code's own `plugin-authoring` skill, which names a `claude-code.d.ts` of the version that runs, and copy that
-  file to `.claude-plugin/types/claude-code/index.d.ts`. Git ignores it. Put it into
+  parameter, about 2,000 errors that are not in the code. To get them, run the
+  commands under [Type check](#type-check), which put them at
+  `.claude-plugin/types/claude-code/index.d.ts`. Git ignores that file. Put it into
   the main checkout, and Claude Code copies it into each worktree that it makes from then on, because
   `.worktreeinclude` names the folder. Copy it again when Claude Code's API has
   changed. The config leaves out `claude-code-mcp`, which made the compiler run out of
@@ -584,7 +584,7 @@ extension, so an expected error here would be an unused one.
 
 `scripts/typecheck.mjs` runs TypeScript over the root `tsconfig.json` and fails on any
 complaint. Main has none, and there is no baseline: fix a complaint in the code. The
-`linux` job in CI runs it after the check script. It is not a rule of
+`linux-mod` job in CI runs it. It is not a rule of
 `scripts/check.mjs`, because it needs TypeScript and Node's types, and the check runs
 with nothing installed.
 
@@ -617,10 +617,21 @@ On another platform, fetch `@typescript/typescript-<platform>-<arch>` instead
 (`win32-x64` holds `lib/tsc.exe`). `npm pack` installs nothing and runs no package script.
 
 A file that imports `claude-code` needs [the engine's types](#the-code-tools-on-this-repository),
-which only a session that loads the mod writes. CI has none, so there the script leaves
-those files' complaints out and names the files; `claude plugin validate --strict`, which
-CI runs, checks the mod with options of its own. Where the engine's types are present,
-every file counts, so run the script on your machine before you push a change to the mod.
+and without them the script refuses to run, so no file is left out. They are Anthropic's
+text, so they are not in the tree: Claude Code carries them in its own `plugin-authoring`
+skill and unpacks them when that skill starts. In Bash, from the root of the checkout:
+
+```bash
+E="$(mktemp -d)"   # an empty config folder, so nobody is signed in and no model is called
+mkdir -p "$E/config" "$E/tmp" .claude-plugin/types/claude-code
+env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN \
+  CLAUDE_CONFIG_DIR="$E/config" CLAUDE_CODE_TMPDIR="$E/tmp" claude -p "/plugin-authoring" < /dev/null
+cp "$(find "$E/tmp" -name claude-code.d.ts)" .claude-plugin/types/claude-code/index.d.ts
+```
+
+It prints "Not logged in" and exits 1, which is expected; the file is there all the same.
+The first line of the file names the Claude Code version that wrote it. CI uses
+[the version it pins](docs/security/scanners.md#the-pin), and decides when the two differ.
 
 ## Eval cases
 
