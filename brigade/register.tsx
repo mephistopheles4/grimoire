@@ -2913,7 +2913,7 @@ function stopLevelPoll() {
 }
 
 // A press on the slider. A press on the level that is both in force and last pressed does nothing; a press
-// above the level in force needs the pane listed and placed, or is dropped
+// above the level in force needs to pass its caller's check of where it was made, or is dropped
 // before it takes a turn; a press at or below the level in force, or below the
 // last-pressed one (while the level in force is below it), is a lowering, which happens at once and is logged after; a
 // raise logs what waits first, happens only once its Owner entry is written,
@@ -2926,8 +2926,8 @@ async function pressLevel($: EngineInterface, l: Level, placed: () => Promise<bo
   const sid = await levelSid($)
   if (sid === undefined) return
   const now = await $.clock.now()
-  // Read before the press takes its turn, so a press dropped for a hidden or
-  // closed pane voids no raise still being logged (#430's C10, from the
+  // Read before the press takes its turn, so a press dropped by that check
+  // voids no raise still being logged (#430's C10, from the
   // scoped read's q5d), and never inside the lock.
   const isPlaced = await placedWithin($, placed)
   const step = await levelTurn(async () => {
@@ -2940,8 +2940,10 @@ async function pressLevel($: EngineInterface, l: Level, placed: () => Promise<bo
       if (l === 3 && bandDismissed?.sid === sid) bandDismissed = undefined
       return { kind: 'none' as const }
     }
-    // Above the level in force, even below the last press, the pane must be
-    // listed and placed; one pressed on a hidden or closed pane is dropped.
+    // Above the level in force, even below the last press, the press must pass
+    // its caller's check of where it was made: the pane's stops need the pane
+    // listed and placed, the footer's popover needs it listed, and the browser
+    // panel's need neither. One that fails is dropped.
     if (l > inForce && !isPlaced) return { kind: 'dropped' as const }
     const turn = ++levelTurns
     if (l <= inForce || l < pressed) {

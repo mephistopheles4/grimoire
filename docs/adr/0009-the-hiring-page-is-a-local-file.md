@@ -48,7 +48,7 @@ that matter: other pages opened from disk in the same browser, extensions with
 file access, programs running as the person, and profile backups. The owner chose
 that to keep the page simple. The threat model puts data at rest on the machine
 out of scope, and lists one of those readers, another page opened from disk, as an
-open issue, not accepted. What limits all of them is Reset and the
+accepted class, on the owner's answer of 2026-10-18. What limits all of them is Reset and the
 deletes at the hand-back. The script leaves the folder's and the files' modes to
 the system's defaults, so who else can open the scratch folder rests on those.
 [The hiring interview](../security/hiring-interview.md#the-hiring-interview-its-data-and-its-limits)
@@ -82,3 +82,8 @@ not see even when the person is the only user of the machine.
   the first way and where each copy of the answers sits today. It took out the
   claim that only the person's account can open the scratch folder on macOS and
   Linux.
+- **2026-12-24.** GRIM-627 set the page and the threat model back to the owner's answer
+  of 2026-10-18 on issue 313 (question 10): the owner accepts that another page opened
+  from disk can read the saved answers. Pull request 602, which the owner approved,
+  had listed it as an open issue when it shortened the threat model; it quotes no
+  words of the owner's that take the answer back.

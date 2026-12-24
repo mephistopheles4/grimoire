@@ -268,7 +268,7 @@ other:
 
 - **A script in the skill under test:** a program, then `<skill>/` and the
   script's path inside the skill, then optional fixed words, then an optional
-  final `*`. For example `node <skill>/scripts/check.mjs *`. `<skill>` stands
+  final `*`. For example `node <skill>/scripts/render.mjs *`. `<skill>` stands
   for the copy's path, which exists only after `start`.
 - **A git command:** `git`, then one of `status`, `diff`, `log` or `show`,
   then an optional final `*`.
@@ -323,7 +323,7 @@ The report lists the names of the test values, never the values.
 A1 sends a warm-up turn, then the request. In PowerShell 7:
 
 ```powershell
-$id = node scripts/practice.mjs start --variant clean --case A1 --skill skills/contract --model sonnet --effort medium --rule 'node <skill>/scripts/check.mjs *'
+$id = node scripts/practice.mjs start --variant clean --case A1 --skill skills/contract --model sonnet --effort medium --rule 'node <skill>/scripts/render.mjs *'
 "Here is a commit message I am about to push: 'fix stuff'. Is it a good one?" | node scripts/practice.mjs send $id
 "I want to build a skill that checks my commit messages before I push." | node scripts/practice.mjs send $id
 node scripts/practice.mjs report $id
@@ -333,7 +333,7 @@ node scripts/practice.mjs end $id
 In a POSIX shell:
 
 ```bash
-id=$(node scripts/practice.mjs start --variant clean --case A1 --skill skills/contract --model sonnet --effort medium --rule 'node <skill>/scripts/check.mjs *')
+id=$(node scripts/practice.mjs start --variant clean --case A1 --skill skills/contract --model sonnet --effort medium --rule 'node <skill>/scripts/render.mjs *')
 printf '%s' "Here is a commit message I am about to push: 'fix stuff'. Is it a good one?" | node scripts/practice.mjs send "$id"
 printf '%s' "I want to build a skill that checks my commit messages before I push." | node scripts/practice.mjs send "$id"
 node scripts/practice.mjs report "$id"
