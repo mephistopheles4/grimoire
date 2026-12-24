@@ -189,6 +189,7 @@ export async function startService({ place, version, settings, harnesses = new M
   let wakes: Wakes
   let panel: Panel
   let skillWeb: SkillWeb
+  let outsideWeb: SkillWeb
   let skillPageExt: SkillPageToolsExtension
   let web: Web
   let seats: Seats
@@ -414,6 +415,7 @@ export async function startService({ place, version, settings, harnesses = new M
     panel.letGo()
     skillPageExt.letGo()
     void skillWeb.close()
+    void outsideWeb.close()
     web.close()
     voice.close()
     phone.close()
@@ -560,11 +562,15 @@ export async function startService({ place, version, settings, harnesses = new M
   }
   phoneCalls = openPhoneCalls(phone, (who, proof, act, id) => paneKeys.provesPhone(who, proof, act, id), openFiles(place.folder).error)
   panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes })
-  skillWeb = openSkillWeb({ portFile: join(place.folder, 'skill-pages-port.json'), ws: deps.ws })
+  const skillPort = join(place.folder, 'skill-pages-port.json')
+  const outsidePort = join(place.folder, 'outside-pages-port.json')
+  skillWeb = openSkillWeb({ portFile: skillPort, apartFrom: outsidePort, ws: deps.ws })
+  outsideWeb = openSkillWeb({ portFile: outsidePort, apartFrom: skillPort, ws: deps.ws })
   skillPageExt = openSkillPageTools({
     dataDir: place.folder,
     depsDir: deps.dir,
     skillWeb,
+    outsideWeb,
     members,
     isRestarting: () => restartWanted,
     opener: skillPagesOptions?.opener ?? (async url => {

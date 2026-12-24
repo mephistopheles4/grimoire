@@ -1071,6 +1071,12 @@ export const SKILL_PAGE_REFUSALS = {
   sendProtected: 'That control sends to the agent and cannot be triggered by the model.',
   resetProtected: 'Reset controls cannot be triggered by the model.',
   controlNotFound: 'No matching control was found on the page.',
+  controlDisabled: 'That control is currently disabled.',
+  optionNotFound: 'No matching option was found on that selector.',
+  notTextInput: 'That control is not a text input.',
+  readOnlyInput: 'That text control is read-only.',
+  unknownAct: 'Unsupported action operation.',
+  pageFailed: 'The page could not answer.',
   pageDisconnected: 'The skill page is not connected.',
   actTimeout: 'The skill page did not acknowledge the action in time.',
   invalidOp: 'Unknown skill_page_sync operation.',
@@ -1082,10 +1088,12 @@ export const SKILL_PAGE_REFUSALS = {
   tooManyPages: 'Too many skill pages are open at once.',
   notOpened: 'The page did not open in your browser, so it stays live here.',
   openPending: 'The page is already being opened in your browser.',
+  badFile: 'A page needs the full path of an .html or .htm file that can be read.',
+  noReuse: 'A page of the kind page is not reloaded in place, and takes the place of no other page.',
 } as const
 
 export const SKILL_PAGE_REFUSAL_NEXTS = {
-  missingSkill: 'Call skill_page_open with skill set to eagle-eye, contract, or groundtrack.',
+  missingSkill: 'Call skill_page_open with skill set to eagle-eye, contract, groundtrack, or page.',
   missingSource: 'Pass path, data, or box, draft, or flightpath input to skill_page_open.',
   builderUnavailable: 'Check that the skill plugin files are installed and up to date.',
   noPage: 'Call skill_page_open to open a new skill page, or pass an open pageId.',
@@ -1096,6 +1104,12 @@ export const SKILL_PAGE_REFUSAL_NEXTS = {
   sendProtected: 'Ask the person to press that button themselves.',
   resetProtected: 'Ask the person to press that button themselves.',
   controlNotFound: 'Call skill_page_read to see the current control labels and indices.',
+  controlDisabled: 'Call skill_page_read to see active controls.',
+  optionNotFound: 'Call skill_page_read to inspect available options.',
+  notTextInput: 'Call skill_page_read to pick a textbox control.',
+  readOnlyInput: 'Call skill_page_read to pick an editable textbox.',
+  unknownAct: 'Call skill_page_act with op set to press, pick, fill, scroll, or set_state.',
+  pageFailed: 'Close the page with skill_page_close and open it again with skill_page_open.',
   pageDisconnected: 'Ask the person to open or reload the page, or wait with skill_page_wait.',
   actTimeout: 'Call skill_page_read to check the page state before trying again.',
   invalidOp: 'Call skill_page_sync with op set to init, poll, ack, state, submit, or popout.',
@@ -1107,6 +1121,8 @@ export const SKILL_PAGE_REFUSAL_NEXTS = {
   tooManyPages: 'Close an existing skill page with skill_page_close before opening another.',
   notOpened: 'Press the button again, or open the link from the chat in your browser.',
   openPending: 'Wait for it to open.',
+  badFile: 'Pass path, the full path of a self-contained .html file.',
+  noReuse: 'Close that page with skill_page_close, then call skill_page_open without pageId.',
 } as const satisfies Nexts<typeof SKILL_PAGE_REFUSALS>
 
 export const VOICE_ROOM_REFUSAL_NEXTS = {

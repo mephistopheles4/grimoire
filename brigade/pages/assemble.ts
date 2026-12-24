@@ -64,7 +64,49 @@ html.sp-hosted body,html.sp-hosted .vl-tool{min-height:calc(100vh - var(--sp-doc
 .sp-skill-mount{min-height:0}
 `.trim()
 
-const META_CSP_RE = /<meta\b[^>]*http-equiv\s*=\s*["']?Content-Security-Policy["']?[^>]*>\s*/gi
+const META_RE = /<meta\b[^<>]*>\s*/gi
+const IS_CSP_RE = /\bhttp-equiv\s*=\s*["']?Content-Security-Policy\b/i
+
+/**
+ * The page with its comments and the insides of its scripts, styles and text fields blanked, each place unmoved, so that a tag
+ * found here is a tag of the page. A script may well hold `</head>` or `<body>` as text.
+ */
+function blankText(html: string): string {
+  const opens = /<!--|<(script|style|textarea|title)(?=[\s/>])/gi
+  let out = ''
+  let at = 0
+  for (let open = opens.exec(html); open; open = opens.exec(html)) {
+    const inside = open.index + open[0].length
+    const close = open[1] ? new RegExp(`</${open[1]}(?=[\\s/>])`, 'gi') : /-->/g
+    close.lastIndex = inside
+    const end = close.exec(html)?.index ?? html.length
+    out += html.slice(at, open.index) + ' '.repeat(end - open.index)
+    at = end
+    opens.lastIndex = end
+  }
+  return out + html.slice(at)
+}
+
+/** Takes out the policies a page brings, since a browser would hold it to both. */
+function withoutPolicies(html: string): string {
+  let out = ''
+  let at = 0
+  for (const tag of blankText(html).matchAll(META_RE)) {
+    if (!IS_CSP_RE.test(tag[0])) continue
+    out += html.slice(at, tag.index)
+    at = tag.index + tag[0].length
+  }
+  return out + html.slice(at)
+}
+
+/** Puts `text` before or after the first tag that `tag` finds, or, in a page that leaves the tag out, at its start, below its doctype. */
+function putAt(html: string, tag: RegExp, side: 'before' | 'after', text: string): string {
+  const blank = blankText(html)
+  const found = tag.exec(blank)
+  const doctype = /^\s*<!doctype\b[^<>]*>/i.exec(blank)?.[0].length ?? 0
+  const at = found ? found.index + (side === 'after' ? found[0].length : 0) : doctype
+  return `${html.slice(0, at)}${side === 'after' && found ? '\n' : ''}${text}${side === 'after' && found ? '' : '\n'}${html.slice(at)}`
+}
 
 function findTagOpenEnd(html: string, afterName: number): number {
   let quote = ''
@@ -179,7 +221,7 @@ export type BrowserAssembleOptions = {
 }
 
 export function assembleSkillPageBrowser(templateHtml: string, options: BrowserAssembleOptions): { html: string; cspHeader: string; cspMeta: string } {
-  const cleaned = templateHtml.replace(META_CSP_RE, '')
+  const cleaned = withoutPolicies(templateHtml)
   const styleTag = `<style id="sp-hosted-style">${HOSTED_BAR_CSS}</style>`
   const configPayload = escapeScriptJson({
     surface: 'browser',
@@ -194,13 +236,8 @@ export function assembleSkillPageBrowser(templateHtml: string, options: BrowserA
   })
   const bridgeScripts = `<script id="skill-page-config" type="application/json">${configPayload}</script>\n<script>${readBridge()}</script>`
 
-  let withHead = /<\/head>/i.test(cleaned)
-    ? cleaned.replace(/<\/head>/i, () => `${styleTag}\n</head>`)
-    : `${styleTag}\n${cleaned}`
-
-  let withBody = /<body\b[^>]*>/i.test(withHead)
-    ? withHead.replace(/<body\b[^>]*>/i, tag => `${tag}\n${bridgeScripts}`)
-    : `${bridgeScripts}\n${withHead}`
+  const withHead = putAt(cleaned, /<\/head>/i, 'before', styleTag)
+  const withBody = putAt(withHead, /<body\b[^<>]*>/i, 'after', bridgeScripts)
 
   const scriptHashes = executableScriptHashes(withBody)
   const cspMeta = [
@@ -217,9 +254,7 @@ export function assembleSkillPageBrowser(templateHtml: string, options: BrowserA
   const cspHeader = `${cspMeta}; frame-ancestors 'none'`
   const metaTag = `<meta http-equiv="Content-Security-Policy" content="${cspMeta}">`
 
-  const html = /<head\b[^>]*>/i.test(withBody)
-    ? withBody.replace(/<head\b[^>]*>/i, tag => `${tag}\n${metaTag}`)
-    : `${metaTag}\n${withBody}`
+  const html = putAt(withBody, /<head\b[^<>]*>/i, 'after', metaTag)
 
   return { html, cspHeader, cspMeta }
 }

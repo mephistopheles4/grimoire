@@ -3,14 +3,15 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Members } from './members.ts'
 import type { SkillWeb } from './skill-web.ts'
 import type { Host } from './wire.ts'
 import { SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS } from './words.ts'
 
-export const SKILL_KINDS = ['eagle-eye', 'contract', 'groundtrack'] as const
+/** `page` is any self-contained .html file; the others are grimoire's own pages. */
+export const SKILL_KINDS = ['eagle-eye', 'contract', 'groundtrack', 'page'] as const
 export type SkillKind = (typeof SKILL_KINDS)[number]
 
 export const SKILL_PAGE_DEFAULT_HOLD_MS = 25_000
@@ -22,7 +23,7 @@ export const SKILL_PAGE_MAX_PAYLOAD = 1024 * 1024 // 1 MiB
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..', '..')
 
-const BUILDER_PATHS: Record<SkillKind, string> = {
+const BUILDER_PATHS: Record<Exclude<SkillKind, 'page'>, string> = {
   'eagle-eye': join(ROOT, 'skills', 'eagle-eye', 'lib', 'page.mjs'),
   contract: join(ROOT, 'skills', 'contract', 'scripts', 'page.mjs'),
   groundtrack: join(ROOT, 'skills', 'groundtrack', 'scripts', 'page.mjs'),
@@ -62,7 +63,7 @@ export type ContractValidationResult = {
 
 export type SkillBuilderModule = {
   loadPageInput: (input: SkillLoadInput) => Promise<SkillLoadResult>
-  renderStaticHtml: (input: { data: unknown; title?: string; [k: string]: unknown }) => string
+  renderStaticHtml?: (input: { data: unknown; title?: string; [k: string]: unknown }) => string
   validateContractAnswers?: (input: { draftPath?: string; draftData?: unknown; answersText: string; scratchFolder?: string; shared?: boolean }) => Promise<ContractValidationResult> | ContractValidationResult
 }
 
@@ -127,6 +128,8 @@ export type AckResult = {
 export type SkillPagesOptions = {
   dataDir: string
   skillWeb: SkillWeb
+  /** Serves the pages of the kind `page`, on an origin of their own. */
+  outsideWeb: SkillWeb
   members: Pick<Members, 'enqueueLeadNotice'>
   /** Opens a link in the default browser. False when this computer can't open one. */
   opener?: (url: string) => boolean | void | Promise<boolean | void>
@@ -178,6 +181,37 @@ function sanitizeStateKey(raw: string): string {
   return `sp-${createHash('sha256').update(raw, 'utf8').digest('hex').slice(0, 24)}`
 }
 
+/** The page file as it is, but for its line ends, which a browser makes one kind before it checks a script's hash. */
+const OUTSIDE_PAGE: SkillBuilderModule = {
+  async loadPageInput({ sourcePath, title }) {
+    const refused = { ok: false as const, error: SKILL_PAGE_REFUSALS.badFile, next: SKILL_PAGE_REFUSAL_NEXTS.badFile }
+    if (sourcePath === undefined || !isAbsolute(sourcePath) || !/\.html?$/i.test(sourcePath)) return refused
+    let html: string
+    try {
+      html = readFileSync(sourcePath, 'utf8')
+    } catch {
+      return refused
+    }
+    return {
+      ok: true,
+      kind: 'page',
+      title: title?.trim() || 'Page',
+      data: null,
+      summary: 'A self-contained page, open in the browser.',
+      templateHtml: html.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'),
+      stateKey: '',
+    }
+  },
+}
+
+/** The refusals a page may name by their code. Only the code is the page's. */
+const PAGE_CODES = ['sendProtected', 'resetProtected', 'controlNotFound', 'controlDisabled', 'optionNotFound', 'notTextInput', 'readOnlyInput', 'unknownAct', 'pageDisconnected', 'actTimeout', 'closed'] as const
+
+function refusalOf(code: string | undefined): string {
+  const known = PAGE_CODES.find(one => one === code) ?? 'pageFailed'
+  return `${SKILL_PAGE_REFUSALS[known]}\nNEXT: ${SKILL_PAGE_REFUSAL_NEXTS[known]}`
+}
+
 export const isSkillKind = (value: unknown): value is SkillKind =>
   typeof value === 'string' && (SKILL_KINDS as readonly string[]).includes(value)
 
@@ -196,6 +230,14 @@ export function openSkillPages(options: SkillPagesOptions) {
   let seq = 1
   let cmdSeq = 1
   let closedAll = false
+
+  const webOf = (session: SkillPageSession) => (session.skill === 'page' ? options.outsideWeb : options.skillWeb)
+
+  /** Brigade writes nothing down for a page of the kind `page`. */
+  function keepState(session: SkillPageSession, nextState: unknown, reset: boolean): void {
+    session.savedState = reset && nextState === undefined ? null : nextState
+    if (session.skill !== 'page') savePersistedState(session.stateKey, nextState, reset)
+  }
 
   function statePathOf(stateKey: string): string {
     return join(storageDir, `${sanitizeStateKey(stateKey)}.json`)
@@ -242,6 +284,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         return undefined
       }
     }
+    if (skill === 'page') return OUTSIDE_PAGE
     const target = BUILDER_PATHS[skill]
     if (!existsSync(target)) return undefined
     try {
@@ -376,7 +419,7 @@ export function openSkillPages(options: SkillPagesOptions) {
   }
 
   async function registerBrowserSurface(session: SkillPageSession): Promise<{ url: string; port: number }> {
-    const opened = await options.skillWeb.openPage({
+    const opened = await webOf(session).openPage({
       pageId: session.pageId,
       skill: session.skill,
       title: session.title,
@@ -386,14 +429,15 @@ export function openSkillPages(options: SkillPagesOptions) {
       poppedOut: session.poppedOut,
       paneDetached: session.paneDetached,
       onSubmit: (text, payload) => handleSubmission(session, text, payload),
-      onState: (nextState, reset) => {
-        session.savedState = reset && nextState === undefined ? null : nextState
-        savePersistedState(session.stateKey, nextState, reset)
-      },
-      openInBrowser: async () => {
-        if (!options.opener || !session.browserUrl) return false
-        return (await options.opener(session.browserUrl)) !== false
-      },
+      onState: (nextState, reset) => keepState(session, nextState, reset),
+      ...(session.skill === 'page'
+        ? {}
+        : {
+            openInBrowser: async () => {
+              if (!options.opener || !session.browserUrl) return false
+              return (await options.opener(session.browserUrl)) !== false
+            },
+          }),
     })
     session.browserUrl = opened.url
     return { url: opened.url, port: opened.port }
@@ -461,6 +505,13 @@ export function openSkillPages(options: SkillPagesOptions) {
 
       if (!replacePageId && sessions.size >= SKILL_PAGE_MAX_OPEN) {
         return { refused: SKILL_PAGE_REFUSALS.tooManyPages }
+      }
+
+      if (replacePageId) {
+        const check = ownSession(args.leadId, replacePageId)
+        if ('refused' in check) return check
+        // The two kinds have origins of their own, and a page keeps the one it opened on.
+        if (args.skill === 'page' || check.session.skill === 'page') return { refused: SKILL_PAGE_REFUSALS.noReuse }
       }
 
       const builder = await loadBuilder(args.skill)
@@ -552,9 +603,11 @@ export function openSkillPages(options: SkillPagesOptions) {
         }
       }
 
-      const surface: 'browser' | 'mcp-app' = args.surface === 'browser' || !args.hasPanel ? 'browser' : 'mcp-app'
+      // A pane runs no script that was not built into it, so there a page of the kind `page` opens popped out.
+      const poppedOut = args.skill === 'page' && args.hasPanel
+      const surface: 'browser' | 'mcp-app' = !poppedOut && (args.surface === 'browser' || !args.hasPanel) ? 'browser' : 'mcp-app'
       const pageId = randomUUID()
-      const savedState = loadPersistedState(loaded.stateKey)
+      const savedState = args.skill === 'page' ? null : loadPersistedState(loaded.stateKey)
       const session: SkillPageSession = {
         pageId,
         leadId: args.leadId,
@@ -570,7 +623,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         scratchFolder,
         shared: isShared,
         surface,
-        poppedOut: false,
+        poppedOut,
         paneDetached: false,
         appAttached: false,
         closed: false,
@@ -585,7 +638,7 @@ export function openSkillPages(options: SkillPagesOptions) {
       }
       sessions.set(pageId, session)
 
-      if (surface === 'browser') {
+      if (surface === 'browser' || poppedOut) {
         const { url } = await registerBrowserSurface(session)
         if (args.openBrowser !== false && options.opener) {
           try {
@@ -607,7 +660,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         skill: session.skill,
         title: session.title,
         summary: session.summary,
-        surface: session.surface,
+        surface: session.poppedOut ? ('browser' as const) : session.surface,
         url: session.browserUrl,
         structuredContent: {
           pageId: session.pageId,
@@ -631,17 +684,11 @@ export function openSkillPages(options: SkillPagesOptions) {
 
       const res: AckResult =
         session.surface === 'browser' || session.poppedOut
-          ? await options.skillWeb.requestRead(session.pageId, ackTimeoutMs)
+          ? await webOf(session).requestRead(session.pageId, ackTimeoutMs)
           : await sendAppCommandRpc(session, id => ({ id, kind: 'read' }), ackTimeoutMs)
 
-      if (!res.ok) {
-        return { refused: `${res.error ?? SKILL_PAGE_REFUSALS.pageDisconnected}\nNEXT: ${res.next ?? SKILL_PAGE_REFUSAL_NEXTS.pageDisconnected}` }
-      }
-      return {
-        ok: true as const,
-        envelope: formatReadResult(session, res.result),
-        raw: res.result,
-      }
+      if (!res.ok) return { refused: refusalOf(res.code) }
+      return { ok: true as const, envelope: formatReadResult(session, res.result) }
     },
 
     async act(args: { leadId: string; pageId: unknown; action: unknown }) {
@@ -652,26 +699,17 @@ export function openSkillPages(options: SkillPagesOptions) {
 
       const res: AckResult =
         session.surface === 'browser' || session.poppedOut
-          ? await options.skillWeb.requestAct(session.pageId, args.action, ackTimeoutMs)
+          ? await webOf(session).requestAct(session.pageId, args.action, ackTimeoutMs)
           : await sendAppCommandRpc(session, id => ({ id, kind: 'act', action: args.action }), ackTimeoutMs)
 
-      if (!res.ok) {
-        const mappedRefusal =
-          res.code === 'sendProtected'
-            ? SKILL_PAGE_REFUSALS.sendProtected
-            : res.code === 'resetProtected'
-              ? SKILL_PAGE_REFUSALS.resetProtected
-              : (res.error ?? SKILL_PAGE_REFUSALS.controlNotFound)
-        const next = res.next ?? (res.code === 'sendProtected' || res.code === 'resetProtected' ? SKILL_PAGE_REFUSAL_NEXTS.sendProtected : SKILL_PAGE_REFUSAL_NEXTS.controlNotFound)
-        return { refused: `${mappedRefusal}\nNEXT: ${next}` }
-      }
+      if (!res.ok) return { refused: refusalOf(res.code) }
       const summary = formatSkillPageData({
         kind: session.skill,
         pageId: session.pageId,
         title: session.title,
         body: JSON.stringify({ ok: true, control: res.control ?? null, state: res.state ?? null }),
       })
-      return { ok: true as const, envelope: summary, raw: res }
+      return { ok: true as const, envelope: summary }
     },
 
     async wait(args: { leadId: string; pageId: unknown; timeoutMs?: number; signal: AbortSignal }) {
@@ -730,7 +768,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         enqueueAppCommand(session, { id: `close-${cmdSeq++}`, kind: 'close' })
       }
       wakePolls(session.pageId)
-      await options.skillWeb.closePage(session.pageId)
+      await webOf(session).closePage(session.pageId)
       sessions.delete(session.pageId)
       return { ok: true as const, pageId: session.pageId }
     },
@@ -764,7 +802,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         if (session.closed) return { closed: true, pageId: session.pageId }
         session.appAttached = true
         session.paneDetached = false
-        options.skillWeb.updatePage(session.pageId, { paneDetached: false })
+        webOf(session).updatePage(session.pageId, { paneDetached: false })
         return {
           ok: true,
           pageId: session.pageId,
@@ -804,7 +842,7 @@ export function openSkillPages(options: SkillPagesOptions) {
               if (!closedAll && session.poppedOut && !session.closed) {
                 session.appAttached = false
                 session.paneDetached = true
-                options.skillWeb.sendDetached(session.pageId)
+                webOf(session).sendDetached(session.pageId)
               }
               wake()
             }
@@ -854,8 +892,7 @@ export function openSkillPages(options: SkillPagesOptions) {
             next: SKILL_PAGE_REFUSAL_NEXTS.submissionTooLarge,
           }
         }
-        session.savedState = reset && args.state === undefined ? null : args.state
-        savePersistedState(session.stateKey, args.state, reset)
+        keepState(session, args.state, reset)
         return { ok: true }
       }
 
@@ -865,12 +902,10 @@ export function openSkillPages(options: SkillPagesOptions) {
       }
 
       if (op === 'popout') {
-        if (args.state !== undefined) {
-          session.savedState = args.state
-          savePersistedState(session.stateKey, args.state, false)
-        }
+        // The pane shows only a card for a page of the kind `page`, so the state it names is none of the page's.
+        if (args.state !== undefined && session.skill !== 'page') keepState(session, args.state, false)
         session.poppedOut = true
-        const opened = session.browserUrl ? { url: session.browserUrl, port: options.skillWeb.port() ?? 0 } : await registerBrowserSurface(session)
+        const opened = session.browserUrl ? { url: session.browserUrl, port: webOf(session).port() ?? 0 } : await registerBrowserSurface(session)
         const { url } = opened
         let openedByHost = false
         if (options.opener) {
@@ -894,7 +929,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         session.appAttached = false
         if (session.poppedOut && !session.closed) {
           session.paneDetached = true
-          options.skillWeb.sendDetached(session.pageId)
+          webOf(session).sendDetached(session.pageId)
         }
         wakePolls(session.pageId)
         return { ok: true }
@@ -937,6 +972,7 @@ export function openSkillPages(options: SkillPagesOptions) {
       }
       sessions.clear()
       await options.skillWeb.close()
+      await options.outsideWeb.close()
     },
   }
 }

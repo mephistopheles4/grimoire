@@ -35,7 +35,7 @@ const MODEL_TOOLS: Tool[] = [
   {
     name: 'skill_page_open',
     description:
-      'Opens or reloads an interactive skill page (eagle-eye, contract, or groundtrack) in the MCP App pane or local browser. Pass `skill`, and `path` (or `sourcePath` / `data`), plus optional `title`, `sel`, `graph`, `surface` (`mcp-app` or `browser`), or `pageId` to reload an open page.',
+      'Opens or reloads an interactive skill page (eagle-eye, contract, or groundtrack) in the MCP App pane or local browser, or, with `skill` `page`, opens any self-contained .html file by its full `path` in the browser. Pass `skill`, and `path` (or `sourcePath` / `data`), plus optional `title`, `sel`, `graph`, `surface` (`mcp-app` or `browser`), or `pageId` to reload an open page.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -375,7 +375,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if ('refused' in res) return errorResult(res.refused)
         return {
           content: [{ type: 'text', text: res.envelope }],
-          structuredContent: { pageId: args.pageId, result: res.raw },
+          structuredContent: { status: 'answered', pageId: args.pageId },
           includeInbox: true,
         }
       }
@@ -402,7 +402,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if ('refused' in res) return errorResult(res.refused)
         return {
           content: [{ type: 'text', text: res.envelope }],
-          structuredContent: { pageId: args.pageId, result: res.raw },
+          structuredContent: { status: 'answered', pageId: args.pageId },
           includeInbox: true,
         }
       }
@@ -414,7 +414,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if (res.status === 'submitted') {
           return {
             content: [{ type: 'text', text: `${res.submission.firstLine}\n${res.submission.envelope}` }],
-            structuredContent: { status: 'submitted', pageId: args.pageId, submission: res.submission },
+            structuredContent: { status: 'submitted', pageId: args.pageId },
             includeInbox: true,
           }
         }
