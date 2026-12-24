@@ -661,15 +661,7 @@ reason for each line it adds:
 
 The same test fails on a relative import that leads to no file, which a rename can leave
 behind. It reads each import on one line that names a script's ending, and each
-`new URL('./x.mjs', import.meta.url)`; review reads the diff for any other shape. To show that a rename changed no code, commit it and compare it with the merge base:
-
-```bash
-npm ci --prefix pact/deps --ignore-scripts
-node scripts/same-code.mts
-```
-
-It prints each line that differs once types, comments and the endings of imports are left
-out. Give the reason for each such line in the pull request.
+`new URL('./x.mjs', import.meta.url)`; review reads the diff for any other shape.
 
 ## Eval cases
 
