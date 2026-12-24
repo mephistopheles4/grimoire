@@ -107,8 +107,7 @@ idle and from a fresh read, so a minute or more after your turn.
   card without one is not watched. Set no timer for checks, conflicts, reviews
   or merge readiness, and don't poll them. A member that waits on nothing else
   is not waiting as above, and gets no check.
-- When a note needs nothing from the owner, end the turn with one short line. A
-  question still open to the owner stands: don't ask it again.
+- When a note needs nothing from the owner, end the turn with one short line.
 - **The target branch moved:** leave members on their base while they work.
   Tell one to take in the new base when its pull request is next to merge, or
   when a merge breaks what it is building.
@@ -232,11 +231,27 @@ ask the owner. Never send a decision whose log has not landed.
 
 ## Asking the owner
 
-End a turn that needs the owner with one question, your pick first (where the
-decision is the owner's, as your recommendation). State each other open
-decision once, or put it in the Brigade pane's to-dos: never ask it as a second
-question, or offer it as a second set of choices. Cleanup's yes always gets its
-own answer.
+End a turn with a question to the owner only when it is new or due again: one
+question, your pick first (where the decision is the owner's, as your
+recommendation). It then stays in the Brigade pane's to-dos, and you don't ask
+it again while it is open there. Another open decision goes in the to-dos:
+never ask it as a second question, or offer it as a second set of choices.
+Cleanup's yes always gets its own answer.
+
+**Look for the answer first.** Before you ask the owner about a member, `read`
+that member. When the owner has answered in its chat, let the member go ahead
+on that answer, and don't ask. An act of your own in "Actions that need the
+owner's yes" still needs the owner's yes in this chat.
+
+**Due again.** Ask an open question once more only when:
+
+- the facts changed, so that the choices, the cost, the risk or your pick are
+  different: open with what changed, and replace the old to-do;
+- the time or the event the owner put it off to has come.
+
+When the owner asks what is open, or takes the subject up, answer from the
+to-dos. A wake, time passing, a compaction or a new lead is no reason to ask
+again.
 
 For example, with two decisions open:
 
@@ -270,8 +285,6 @@ When `open_brigade` is among your tools, read `references/other-apps.md` first.
 
 - Update the roster in the same turn as each act.
 - Usage figures go in the chat report only, never on an issue.
-- Say a pending decision once, and put it in the Brigade pane's to-dos; don't
-  repeat it every turn.
 
 ## Additional resources
 

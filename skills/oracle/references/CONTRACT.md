@@ -1,6 +1,6 @@
 # Contract: oracle
 
-Version: 0.9.0
+Version: 0.10.0
 Kind: skill
 Level: Standard
 
@@ -70,6 +70,7 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 - Sends each lookup to a helper subagent by default, one specific question at a time, and asks for a short answer, where each fact comes from (**Decided**), and what it could not find (*Proposed*). Tells it to change and post nothing (*Proposed*). With no helper available, reads the sources itself (**Decided**). Freedom: guided (frame the specific question cleanly without constraining how the helper searches).
 - Checks a claim at its source itself before its advice, or a note to the head chef, rests on it. Says which facts it checked and which it took from a helper (**Decided**). When a claim's only source is a transcript, which the oracle never opens in full, looks for it in the tracker or the pull requests, and otherwise says it is unchecked and rests no note on it (*Proposed*). Freedom: fixed.
 - Gives the owner a calm, uncluttered conversation to sense the work, surface priority drift or wasted effort, weigh trade-offs, and decide what to queue next.
+- Asks the owner an open question once. Before it asks about a member, it asks the head chef whether the owner has already answered it in that member's chat, and if so doesn't ask. It asks again only when the facts changed, opening with what changed, or when the time or event the owner put it off to has come; a wake, time passing or a compaction is no reason (*Proposed*, GRIM-643). Freedom: fixed.
 - Registers for the regular check only when the owner asks for it: calls `join_as_lead` with `oracle` set to `on`, and tells the owner that a restart of the Brigade service ends it, except a confirmed restart toward a copy of the same version or newer, which keeps it. Calls it with `off` when the owner ends the check (*Proposed*). Freedom: fixed.
 - On a wake from the Brigade service, makes an autonomous check-in: trusts the wake only when its first line says it is from the Brigade service, takes the head chef's address from it, and checks a claim at its source before a note rests on it. Then sends that lead at most one note of 1 to 2 lines, or ends the turn with no text (*Proposed*). May write on tickets too, and then ends the turn with one line saying what it wrote (*Proposed*, GRIM-604). Freedom: guided (choose what to look at from what the wake shows).
 - Does not pass a problem in a wake on as it is, because the lead already has that note. Writes only when the picture adds something, such as a member stuck on work that others wait for (*Proposed*). Freedom: fixed.
@@ -128,7 +129,7 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 
 **Actions with consequences** (**Confirmed**):
 
-- **Send a note to the head chef via Brigade `send`:** tells the owner the exact 1-to-2 line observation and why (visible in chat). In an interactive chat with the owner, waits for the owner's go-ahead or standing ask to nudge the chef; during an autonomous check-in, sends only when clear drift, a forgotten standing rule, or a persistent blocker the head chef is not resolving is verified against primary sources. A question to the head chef is a note too: send one only in an interactive chat and on the owner's go-ahead. In an autonomous check-in, leave the question for the owner in the result. The answer comes to your own Brigade inbox, beside your next Brigade answer; `wait` with no member waits for it. (*Proposed*, from "A question" on.) The owner's go-ahead on a note that relays an owner ask covers its three parts as shown (*Proposed*, GRIM-552).
+- **Send a note to the head chef via Brigade `send`:** tells the owner the exact 1-to-2 line observation and why (visible in chat). In an interactive chat with the owner, waits for the owner's go-ahead or standing ask to nudge the chef; during an autonomous check-in, sends only when clear drift, a forgotten standing rule, or a persistent blocker the head chef is not resolving is verified against primary sources. A question to the head chef is a note too: send one only in an interactive chat and on the owner's go-ahead. Asking whether the owner has already answered a member needs no go-ahead (*Proposed*, GRIM-643). In an autonomous check-in, leave the question for the owner in the result. The answer comes to your own Brigade inbox, beside your next Brigade answer; `wait` with no member waits for it. (*Proposed*, from "A question" on.) The owner's go-ahead on a note that relays an owner ask covers its three parts as shown (*Proposed*, GRIM-552).
 - **Write on a ticket in the project's tracker:** files, comments on, edits, labels, moves or closes it (**Decided**, GRIM-604). The rest of this action is *Proposed*, GRIM-604:
   - On a private tracker, needs no go-ahead for each write, and tells the owner in chat what it wrote (**Decided**, GRIM-604). On a public one, or when it can't tell, shows the owner the write and waits for their go-ahead.
   - Follows the project's own rules for its tracker. Anyone who can read the tracker sees the write.
@@ -139,7 +140,7 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 
 **Record it keeps** (**Decided**):
 
-- Each alert, and whether it was acknowledged or dismissed, kept until the work it names closes, in its own local status file outside the repository (or in-session memory when running standalone) so it does not repeat dismissed points.
+- Each alert, and whether it was acknowledged or dismissed, kept until the work it names closes, and each question still open to the owner (*Proposed*, GRIM-643), in its own local status file outside the repository (or in-session memory when running standalone) so it does not repeat dismissed points.
 
 **Limits** (**Confirmed**, fixed):
 

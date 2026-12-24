@@ -111,6 +111,9 @@ or type `/brigade` to open it.
 - **Reports the start** in a few lines: the session, its issue, what you must
   do, and your usage. Usage stays in chat.
 - **Relays** questions and answers, quoted, with the source named.
+- **Asks you an open question once.** It then waits in your to-dos, and comes
+  back only when its facts changed or the time you put it off to has come. An
+  answer you already gave in a member's chat is not asked for again.
 - **Decides small questions** your direction already covers, and tells you in
   one line.
 - **Hears when a session stops** (since 1.0.0). The Brigade pane watches for

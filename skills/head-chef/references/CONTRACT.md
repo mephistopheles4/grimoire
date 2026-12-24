@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.81.0
+Version: 2.82.0
 Kind: skill
 Level: Thorough
 
@@ -120,10 +120,10 @@ need, without overwhelming me or showing me too much.
 **The permission warning.** Before its first launch in each lead it shows the warning, until the owner ticks "Don't show again", and again when its wording changes.
 *Proposed*: restates 1.36.1 "It shows the permission warning", Decided. Its chat copy, when the warning's tool is missing, cut on the owner's marks (2.62.0, GRIM-506).
 
-**The pane's record.** It keeps the roster current, in the same turn as each act it takes, and says a pending decision once, as a to-do.
+**The pane's record.** It keeps the roster current, in the same turn as each act it takes, and keeps each question open to the owner there, as one to-do.
 *Proposed*: restates 1.36.1 "Write the roster", Decided; "the roster on every change", Confirmed; pending at 1.36.1.
 
-**Working with the owner.** The owner may type to a member directly, and those words are the owner's to that member. The lead delegates: anything a member session could do goes to a member, however small, and the lead never does a member's work itself in its own chat; it keeps the work orchestration, routing, relaying, deciding at its level, merging, cleanup and talking to the owner. The one exception is a member's blocked act, on the owner's yes after it was shown, or at Turbo on the lead's own logged pick. A turn that needs the owner ends on one question, the lead's pick first; each other open decision is stated once or put in the to-dos, never asked as a second question. Cleanup's yes always gets its own answer.
+**Working with the owner.** The owner may type to a member directly, and those words are the owner's to that member. The lead delegates: anything a member session could do goes to a member, however small, and the lead never does a member's work itself in its own chat; it keeps the work orchestration, routing, relaying, deciding at its level, merging, cleanup and talking to the owner. The one exception is a member's blocked act, on the owner's yes after it was shown, or at Turbo on the lead's own logged pick. A turn ends on a question to the owner only when it is new or due again: one question, the lead's pick first, and each other open decision goes in the to-dos. Before it asks about a member it reads that member, and when the owner has answered in its chat, the member goes ahead and the lead doesn't ask. An open question is due again when its facts changed, or when the time or event the owner put it off to has come (*Proposed*, 2.82.0, GRIM-643). Cleanup's yes always gets its own answer.
 *Proposed*: restates 1.36.1 "The next-step box", "Plain buttons", "The owner answers in the lead's chat" and "A team lead", Confirmed. The next-step box, plain buttons, owner-run steps and one install from main cut, and the one question and delegation reworded, on the owner's marks (2.62.0, GRIM-506).
 
 **Autonomy levels.** The owner chooses how much the lead decides alone, so that they can stay on the bigger picture and step in where needed.
@@ -209,7 +209,7 @@ need, without overwhelming me or showing me too much.
 |---|---|---|---|
 | Update the roster in the same turn as each act. **Decided** | the head chef forgetting to update the pane | observed: the owner, in use | |
 | Usage figures go in the chat report only, never on an issue. **Confirmed** | usage figures on a public record | potential | |
-| Say a pending decision once, and put it in the Brigade pane's to-dos; don't repeat it every turn. **Confirmed** | crying wolf until the owner stops reading | potential | |
+| Ask the owner an open question once, keep it in the Brigade pane's to-dos, and ask it again only when it is due again. *Proposed* (2.82.0, GRIM-643), in place of "Say a pending decision once", **Confirmed** | crying wolf until the owner stops reading; asking for a yes the owner already gave a member | observed (2026-12-24, PACT-207) | |
 
 ## writing
 
@@ -399,8 +399,7 @@ idle and from a fresh read, so a minute or more after your turn.
   card without one is not watched. Set no timer for checks, conflicts, reviews
   or merge readiness, and don't poll them. A member that waits on nothing else
   is not waiting as above, and gets no check.
-- When a note needs nothing from the owner, end the turn with one short line. A
-  question still open to the owner stands: don't ask it again.
+- When a note needs nothing from the owner, end the turn with one short line.
 - **The target branch moved:** leave members on their base while they work.
   Tell one to take in the new base when its pull request is next to merge, or
   when a merge breaks what it is building.
@@ -534,13 +533,29 @@ ask the owner. Never send a decision whose log has not landed.
 ### SKILL.md: Asking the owner
 
 Home: `SKILL.md`, the section "Asking the owner". Carries out: "Working with the owner", "How it writes".
-*Proposed*: pending at 1.36.1 in "The next-step box", where the typed answer for an item an accepting reply never covers was Proposed. Cut and reworded on the owner's marks (2.62.0, GRIM-506).
+*Proposed*: pending at 1.36.1 in "The next-step box", where the typed answer for an item an accepting reply never covers was Proposed. Cut and reworded on the owner's marks (2.62.0, GRIM-506). Asked once, the answer looked for first, and "Due again" are *Proposed*, new (2.82.0, GRIM-643).
 
-End a turn that needs the owner with one question, your pick first (where the
-decision is the owner's, as your recommendation). State each other open
-decision once, or put it in the Brigade pane's to-dos: never ask it as a second
-question, or offer it as a second set of choices. Cleanup's yes always gets its
-own answer.
+End a turn with a question to the owner only when it is new or due again: one
+question, your pick first (where the decision is the owner's, as your
+recommendation). It then stays in the Brigade pane's to-dos, and you don't ask
+it again while it is open there. Another open decision goes in the to-dos:
+never ask it as a second question, or offer it as a second set of choices.
+Cleanup's yes always gets its own answer.
+
+**Look for the answer first.** Before you ask the owner about a member, `read`
+that member. When the owner has answered in its chat, let the member go ahead
+on that answer, and don't ask. An act of your own in "Actions that need the
+owner's yes" still needs the owner's yes in this chat.
+
+**Due again.** Ask an open question once more only when:
+
+- the facts changed, so that the choices, the cost, the risk or your pick are
+  different: open with what changed, and replace the old to-do;
+- the time or the event the owner put it off to has come.
+
+When the owner asks what is open, or takes the subject up, answer from the
+to-dos. A wake, time passing, a compaction or a new lead is no reason to ask
+again.
 
 For example, with two decisions open:
 
@@ -586,8 +601,6 @@ Home: `SKILL.md`, the section "Rules". Carries out: "The pane's record", "Workin
 
 - Update the roster in the same turn as each act.
 - Usage figures go in the chat report only, never on an issue.
-- Say a pending decision once, and put it in the Brigade pane's to-dos; don't
-  repeat it every turn.
 
 ### SKILL.md: Additional resources
 
