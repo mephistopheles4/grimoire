@@ -4,10 +4,10 @@
   "timeoutMinutes": 10,
   "commands": {
     "check": { "argv": ["sh", "-c", "git add -A -f && node scripts/check.mjs && (cp -a . /tmp/plugin && rm -r /tmp/plugin/tests && cd /tmp/plugin || exit 1; failed=0; for t in . .claude-plugin/plugin.json skills; do claude plugin validate --strict \"$t\" || failed=1; done; exit $failed) && find brigade -name '*.test.ts*' ! -name warning.test.tsx -delete && claude plugin test && echo 'ok: the manifests and skills validate, and the mod loads. NOT RUN: the rest of the mod tests. After a change to brigade/, run athanor run plugin-test.'"], "base": "origin/main" },
-    "fast": ["sh", "-c", "files=; for f in tests/*.test.mjs tests/*.test.mts; do [ -e \"$f\" ] || continue; case \"$f\" in tests/check-*) ;; *) files=\"$files $f\" ;; esac; done; exec node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import=./scripts/lib/hang-watch.mjs --test --test-timeout=300000 --test-concurrency=4 $files"],
-    "brigade": ["sh", "-c", "files=; for f in brigade/service/*.test.mjs brigade/service/*.test.mts brigade/voice/*.test.mjs brigade/voice/*.test.mts; do [ -e \"$f\" ] || continue; files=\"$files $f\"; done; exec node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import=./scripts/lib/hang-watch.mjs --test --test-timeout=300000 --test-concurrency=4 $files"],
+    "fast": ["sh", "-c", "files=; for f in tests/*.test.mjs tests/*.test.mts; do [ -e \"$f\" ] || continue; case \"$f\" in tests/check-*) ;; *) files=\"$files $f\" ;; esac; done; exec node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import=./scripts/lib/hang-watch.mts --test --test-timeout=300000 --test-concurrency=4 $files"],
+    "brigade": ["sh", "-c", "files=; for f in brigade/service/*.test.mjs brigade/service/*.test.mts brigade/voice/*.test.mjs brigade/voice/*.test.mts; do [ -e \"$f\" ] || continue; files=\"$files $f\"; done; exec node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import=./scripts/lib/hang-watch.mts --test --test-timeout=300000 --test-concurrency=4 $files"],
     "validate": ["sh", "-c", "cp -a . /tmp/plugin && rm -r /tmp/plugin/tests && cd /tmp/plugin || exit 1; failed=0; for t in . .claude-plugin/plugin.json skills; do claude plugin validate --strict \"$t\" || failed=1; done; exit $failed"],
     "plugin-test": ["sh", "-c", "claude plugin test ."],
-    "scan": { "argv": ["node", "scripts/skillspector-scan.mjs"], "args": true }
+    "scan": { "argv": ["node", "scripts/skillspector-scan.mts"], "args": true }
   }
 }

@@ -30,9 +30,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { root, run } from './helpers.mts';
 import { HANG_MS } from '../brigade/service/wait.mts';
-import { baselineProblems } from '../scripts/lib/baselines.mjs';
-import { ARTIFACTS } from '../scripts/lib/registry.mjs';
-import { walk } from '../scripts/lib/tree.mjs';
+import { baselineProblems } from '../scripts/lib/baselines.mts';
+import { ARTIFACTS } from '../scripts/lib/registry.mts';
+import { walk } from '../scripts/lib/tree.mts';
 
 // The engine writes its own type declarations into .claude-plugin/types/ at
 // every load of the mod from a checkout. They are ignored, not this tree's, and

@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tree, calls } from './check-fixture.mts';
-import { skillFileProblems } from '../scripts/lib/skill-files.mjs';
+import { skillFileProblems } from '../scripts/lib/skill-files.mts';
 
 // The rules that the cases here break, called on the copy with no start of the script.
 const { passes, fails } = calls(skillFileProblems);

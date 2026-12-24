@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { root, run as runScript } from './helpers.mts';
 
-const gate = join(root, 'scripts', 'skillspector-gate.mjs');
+const gate = join(root, 'scripts', 'skillspector-gate.mts');
 const work = mkdtempSync(join(tmpdir(), 'grimoire-gate-'));
 after(() => rmSync(work, { recursive: true, force: true }));
 
@@ -474,7 +474,7 @@ test('a summary it cannot write is said out loud and leaves the verdict alone', 
 // ---- the allowance ----
 //
 // `--allowances` names .skillspector-allowances.json, the partial reads this
-// repository has accepted. scripts/lib/skillspector-allowances.mjs holds the
+// repository has accepted. scripts/lib/skillspector-allowances.mts holds the
 // rules; these tests drive them through the gate, the way the workflow does.
 // Every case is the accepted report below with exactly one thing changed.
 

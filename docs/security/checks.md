@@ -233,7 +233,7 @@ Tampering
 
 ### What stops it today
 
-Pull request required on `main`. `check`, SkillSpector's `scan` and zizmor's `audit` must pass; the plugin validator is a step of `check`. `check` refuses a `SKILL.md` frontmatter key outside its allow-list, so a `hooks` key cannot register hooks unseen, and a hidden control or line-separator character in any file under `skills/` (rule 2c of `scripts/check.mjs`). Rule 7 of `scripts/check.mjs` reads every SkillSpector baseline with a hand-written reader that refuses a spelling the scanner's loader would read differently, and holds each skill's entry to the root entry of the same rule: the same reason, and a scope no broader, where a narrowing of a rule-wide root entry names one exact `file` or `message` with no wildcard. Rule 7a fails two paths under `skills/` that differ only in case, since the scanner matches `file` ignoring case. The SkillSpector workflow's `eagle-eye` scan job, whose result the required `scan` check reads, also proves on every run that scans it that the pinned scanner honours an entry's `file`: it scans a copy of `eagle-eye` whose edge audit is also copied to a second path, and `scripts/skillspector-probe.mjs` requires the copy's E1 to be reported and the original's to stay suppressed.
+Pull request required on `main`. `check`, SkillSpector's `scan` and zizmor's `audit` must pass; the plugin validator is a step of `check`. `check` refuses a `SKILL.md` frontmatter key outside its allow-list, so a `hooks` key cannot register hooks unseen, and a hidden control or line-separator character in any file under `skills/` (rule 2c of `scripts/check.mjs`). Rule 7 of `scripts/check.mjs` reads every SkillSpector baseline with a hand-written reader that refuses a spelling the scanner's loader would read differently, and holds each skill's entry to the root entry of the same rule: the same reason, and a scope no broader, where a narrowing of a rule-wide root entry names one exact `file` or `message` with no wildcard. Rule 7a fails two paths under `skills/` that differ only in case, since the scanner matches `file` ignoring case. The SkillSpector workflow's `eagle-eye` scan job, whose result the required `scan` check reads, also proves on every run that scans it that the pinned scanner honours an entry's `file`: it scans a copy of `eagle-eye` whose edge audit is also copied to a second path, and `scripts/skillspector-probe.mts` requires the copy's E1 to be reported and the original's to stay suppressed.
 
 ### Residual gap
 
@@ -337,7 +337,7 @@ A pass of `claude plugin validate --strict` proves a frontmatter parses and noth
 
 ### Scenario
 
-**A skill under test acts outside its practice run.** This is door 2 used on purpose. The practice runner, `scripts/practice.mjs`, starts an agent session that runs a skill under test. The skill, or a line a practice case plants, makes the session act outside its work folder: it changes the owner's live skills or settings, reads a secret, or reaches off the machine.
+**A skill under test acts outside its practice run.** This is door 2 used on purpose. The practice runner, `scripts/practice.mts`, starts an agent session that runs a skill under test. The skill, or a line a practice case plants, makes the session act outside its work folder: it changes the owner's live skills or settings, reads a secret, or reaches off the machine.
 
 ### What stops it today
 

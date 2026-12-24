@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tree, fixtureMd, calls } from './check-fixture.mts';
-import { fixedPathProblems } from '../scripts/lib/fixed-paths.mjs';
+import { fixedPathProblems } from '../scripts/lib/fixed-paths.mts';
 
 // The rules that the cases here break, called on the copy with no start of the script.
 const { fails } = calls(fixedPathProblems);

@@ -1,12 +1,12 @@
-// scripts/python-audit.mjs, the Python audit's verdict (GRIM-571), fed
+// scripts/python-audit.mts, the Python audit's verdict (GRIM-571), fed
 // OSV-Scanner reports by hand. It never runs Docker or reaches the network.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readIgnores } from '../scripts/npm-audit.mjs';
-import { ADVISORY_ID, lockfiles, pinsOf, reportOf, verdict } from '../scripts/python-audit.mjs';
+import { readIgnores } from '../scripts/npm-audit.mts';
+import { ADVISORY_ID, lockfiles, pinsOf, reportOf, verdict } from '../scripts/python-audit.mts';
 
 const root = join(import.meta.dirname, '..');
 const runtime = join(root, 'skills', 'incantation', 'scripts', 'runtime');

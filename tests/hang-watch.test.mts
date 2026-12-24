@@ -1,4 +1,4 @@
-// The watch that ends a test file which never exits (GRIM-651): scripts/lib/hang-watch.mjs and its thread. Each case runs a
+// The watch that ends a test file which never exits (GRIM-651): scripts/lib/hang-watch.mts and its thread. Each case runs a
 // planted file under Node's own runner, as the suites run, with a short quiet limit.
 
 import { test } from 'node:test';
@@ -8,11 +8,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { endLeft, untilEnded } from '../brigade/service/wait.mts';
-import { QUIET_MS } from '../scripts/lib/hang-watch.mjs';
+import { QUIET_MS } from '../scripts/lib/hang-watch.mts';
 import { checkIn, tree } from './check-fixture.mts';
 import { root, run, runAsync } from './helpers.mts';
 
-const WATCH = pathToFileURL(join(root, 'scripts', 'lib', 'hang-watch.mjs')).href;
+const WATCH = pathToFileURL(join(root, 'scripts', 'lib', 'hang-watch.mts')).href;
 /** Far past a planted file's start on a busy runner, and far under the real limit. */
 const QUIET = { GRIMOIRE_TEST_QUIET_MS: '10000' };
 /** Blocks the planted file's process, using no processor time, and only for so long, so a failed case leaves nothing running. */

@@ -305,10 +305,10 @@ test('Reset removes every key under the contract\'s prefix and no other key, the
   assert.deepEqual([...store.map.keys()].sort(), [other, 'vellum-scheme']);
   assert.equal(Interview.forget(null, base()), 0);
 });
-test('the key shapes equal the masking in scripts/practice.mjs that the threat model\'s R11 names, so the two copies cannot drift', () => {
-  const src = readFileSync(join(root, 'scripts', 'practice.mjs'), 'utf8');
+test('the key shapes equal the masking in scripts/practice.mts that the threat model\'s R11 names, so the two copies cannot drift', () => {
+  const src = readFileSync(join(root, 'scripts', 'practice.mts'), 'utf8');
   const block = /const START = (String\.raw`[^`]*`);\nconst KEY_SHAPES = (\[[\s\S]*?\n\]);/.exec(src);
-  assert.ok(block, 'practice.mjs still holds START and KEY_SHAPES in this shape');
+  assert.ok(block, 'practice.mts still holds START and KEY_SHAPES in this shape');
   const theirs = new Function(`const START = ${block[1]}; return ${block[2]};`)();
   assert.deepEqual(Interview.KEY_SHAPES.map(String), theirs.map(String));
 });

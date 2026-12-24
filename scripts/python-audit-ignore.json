@@ -1,4 +1,4 @@
 {
-  "//": "Advisories scripts/python-audit.mjs lets through (GRIM-571). Each entry is {\"id\": \"GHSA-xxxx-xxxx-xxxx\", \"reason\": \"why it cannot reach grimoire, or why no fix exists yet\", \"until\": \"YYYY-MM-DD\"}; the id may be a PYSEC or CVE one when the advisory has no GHSA id. Past its until date an entry fails the gate again. Keep this list empty when you can.",
+  "//": "Advisories scripts/python-audit.mts lets through (GRIM-571). Each entry is {\"id\": \"GHSA-xxxx-xxxx-xxxx\", \"reason\": \"why it cannot reach grimoire, or why no fix exists yet\", \"until\": \"YYYY-MM-DD\"}; the id may be a PYSEC or CVE one when the advisory has no GHSA id. Past its until date an entry fails the gate again. Keep this list empty when you can.",
   "ignore": []
 }

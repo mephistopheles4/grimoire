@@ -1,4 +1,4 @@
 {
-  "//": "Advisories scripts/npm-audit.mjs lets through (GRIM-522). Each entry is {\"ghsa\": \"GHSA-xxxx-xxxx-xxxx\", \"reason\": \"why it cannot reach grimoire, or why no fix exists yet\", \"until\": \"YYYY-MM-DD\"}. Past its until date an entry fails the gate again. Keep this list empty when you can.",
+  "//": "Advisories scripts/npm-audit.mts lets through (GRIM-522). Each entry is {\"ghsa\": \"GHSA-xxxx-xxxx-xxxx\", \"reason\": \"why it cannot reach grimoire, or why no fix exists yet\", \"until\": \"YYYY-MM-DD\"}. Past its until date an entry fails the gate again. Keep this list empty when you can.",
   "ignore": []
 }

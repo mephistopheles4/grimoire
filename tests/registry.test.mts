@@ -17,7 +17,7 @@ import { mkdtempSync, rmSync, cpSync, readFileSync, writeFileSync, mkdirSync, ex
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { root, exampleBox, exampleFlightpath, run } from './helpers.mts';
-import { ARTIFACTS, rowFor, pageNameFor } from '../scripts/lib/registry.mjs';
+import { ARTIFACTS, rowFor, pageNameFor } from '../scripts/lib/registry.mts';
 
 const work = mkdtempSync(join(tmpdir(), 'grimoire-registry-'));
 after(() => rmSync(work, { recursive: true, force: true }));

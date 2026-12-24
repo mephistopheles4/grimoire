@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { run } from './helpers.mts';
 import { allowancesName, tree, assertPasses, checkIn, repo, calls } from './check-fixture.mts';
-import { heldAllowances } from '../scripts/lib/skillspector-allowances.mjs';
+import { heldAllowances } from '../scripts/lib/skillspector-allowances.mts';
 
 // The rules that the cases here break, called on the copy with no start of the script.
 const { passes, fails } = calls(root => heldAllowances(root).problems);
@@ -214,7 +214,7 @@ test('the check and the gate refuse the same malformed file', () => {
   // The allowance file stands in for the report too. Any JSON object gets past
   // the gate's report check, and the allowance is read before the report is
   // judged, so the run is refused on the allowance alone.
-  const gate = run(join(dir, 'scripts', 'skillspector-gate.mjs'), [allowancesIn(dir), '--label', 'skills/eagle-eye', '--allowances', allowancesIn(dir)], {
+  const gate = run(join(dir, 'scripts', 'skillspector-gate.mts'), [allowancesIn(dir), '--label', 'skills/eagle-eye', '--allowances', allowancesIn(dir)], {
     env: { GITHUB_STEP_SUMMARY: null },
   });
   assert.equal(gate.code, 1);

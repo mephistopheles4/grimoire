@@ -1,4 +1,4 @@
-// Unit tests of scripts/lib/case.mjs and scripts/lib/printable.mjs: the small
+// Unit tests of scripts/lib/case.mts and scripts/lib/printable.mts: the small
 // helpers scripts/check.mjs uses to compare names across case and to print a
 // string it did not choose. They are seams of their own, and they run in this
 // process, so they behave the same on a file system that folds case and on one
@@ -7,8 +7,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { caseTwin } from '../scripts/lib/case.mjs';
-import { masked, printable } from '../scripts/lib/printable.mjs';
+import { caseTwin } from '../scripts/lib/case.mts';
+import { masked, printable } from '../scripts/lib/printable.mts';
 
 test('a name that folds to the wanted one by either case is its twin', () => {
   // The long s upper-cases to S and lower-cases to itself, so a comparison
@@ -44,7 +44,7 @@ test('masked replaces the whole account segment and every copy of it', () => {
 });
 
 test('two paths equal once case-folded are a pair, whichever way they fold', async () => {
-  const { caseTwinPaths } = await import('../scripts/lib/case.mjs');
+  const { caseTwinPaths } = await import('../scripts/lib/case.mts');
   assert.deepEqual(caseTwinPaths(['skills/a/Audit.mjs', 'skills/a/audit.mjs', 'skills/a/other.mjs']), [['skills/a/Audit.mjs', 'skills/a/audit.mjs']]);
   assert.deepEqual(caseTwinPaths(['skills/\u{17F}/x', 'skills/S/x']), [['skills/\u{17F}/x', 'skills/S/x']]);
   assert.deepEqual(caseTwinPaths(['skills/a', 'skills/a', 'skills/b']), []);

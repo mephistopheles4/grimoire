@@ -1,8 +1,8 @@
-// scripts/typecheck.mjs (GRIM-277): zero TypeScript complaints, outside a list that only shrinks.
+// scripts/typecheck.mts (GRIM-277): zero TypeScript complaints, outside a list that only shrinks.
 // tsc is faked here; CI runs the real one over the tree.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { check } from '../scripts/typecheck.mjs';
+import { check } from '../scripts/typecheck.mts';
 
 const ARGS = ['--tsc', '/t/tsc', '--types', '/t/types', '--deps', '/t/deps'];
 const run = (stdout, status, { engineTypes = true, args = ARGS, exists = () => true, unchecked = '' } = {}) =>

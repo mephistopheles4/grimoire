@@ -8,9 +8,9 @@ import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tree, modFile, assertPasses, checkIn, calls } from './check-fixture.mts';
-import { guardFileProblems } from '../scripts/lib/guard-files.mjs';
-import { skillFileProblems } from '../scripts/lib/skill-files.mjs';
-import { loadSurfaceProblems } from '../scripts/lib/load-surface.mjs';
+import { guardFileProblems } from '../scripts/lib/guard-files.mts';
+import { skillFileProblems } from '../scripts/lib/skill-files.mts';
+import { loadSurfaceProblems } from '../scripts/lib/load-surface.mts';
 import { root, run } from './helpers.mts';
 
 // The rules that the cases here break, called on the copy with no start of the script.

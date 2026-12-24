@@ -11,7 +11,7 @@ import { SHAPE_TAIL } from '../brigade/decisions.ts';
 import { engineAnswer } from '../brigade/start-run.ts';
 import { REFUSED } from '../brigade/voice/tools.ts';
 import { MEMBER_GIT } from '../brigade/service/member-git.ts';
-import { NEXT as LINT_NEXT } from '../lint/check.mjs';
+import { NEXT as LINT_NEXT } from '../lint/check.mts';
 import { NEXT_LINE, NEXT_UNNAMED, nextOf, REFUSAL_NEXTS, REFUSAL_TABLES, refusalText, REFUSALS, SKILL_PAGE_REFUSALS } from '../brigade/service/words.ts';
 
 const root = join(import.meta.dirname, '..');

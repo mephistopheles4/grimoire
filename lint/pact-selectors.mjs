@@ -4,11 +4,11 @@
 // A vendored copy: the pact's config is no package. To update it, copy the lists from that file at a newer commit, set
 // the commit here, and keep the messages on grimoire's `say`, whose NEXT steps name grimoire's files. Left out on purpose:
 // the pact's `source` selectors, as grimoire's rule 7 resolves a path through names and imported helpers instead
-// (lint/hygiene.mjs, makeRecorder); setImmediate, which grimoire's tests use to let one turn of the event loop pass, an
+// (lint/hygiene.mts, makeRecorder); setImmediate, which grimoire's tests use to let one turn of the event loop pass, an
 // order and no time; two selectors that refuse what grimoire's guard has always let by, `Date.now`
 // handed on with `.mock` after it (a mocked clock's own handle) and `Date.now()` less any call, such as
 // `Date.now() - Date.parse(when)`, a moment and no elapsed time; and the paths its config is applied to.
-import { say } from './hygiene.mjs';
+import { say } from './hygiene.mts';
 
 const TIMER_NAMES = ['setTimeout', 'setInterval'];
 const TIMERS_MODULE = /^(node:)?timers(\/promises)?$/;

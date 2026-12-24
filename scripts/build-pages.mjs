@@ -3,7 +3,7 @@
 // Each renderer writes one self-contained HTML file, so the site needs no build
 // step and no asset pipeline.
 //
-// Which artifact goes to which renderer is a row in scripts/lib/registry.mjs.
+// Which artifact goes to which renderer is a row in scripts/lib/registry.mts.
 // This script had one glob and one renderer path written into it, so a second
 // skill's artifact was published by nothing and nothing said so.
 //
@@ -14,8 +14,8 @@ import { join, relative, sep } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { walk } from './lib/tree.mjs';
-import { rowFor, pageNameFor } from './lib/registry.mjs';
+import { walk } from './lib/tree.mts';
+import { rowFor, pageNameFor } from './lib/registry.mts';
 
 const root = join(fileURLToPath(import.meta.url), '..', '..');
 
@@ -28,7 +28,7 @@ const { esc } = require(join(root, 'skills', 'eagle-eye', 'lib', 'eagle-eye.js')
 const out = join(root, 'site');
 
 // The walk reads .gitignore rather than a hardcoded skip set, and it is the
-// same walk scripts/check.mjs uses. scripts/lib/tree.mjs carries why.
+// same walk scripts/check.mjs uses. scripts/lib/tree.mts carries why.
 const { files, notes: walkNotes } = walk(root);
 for (const n of walkNotes) console.log(`note: ${n}`);
 

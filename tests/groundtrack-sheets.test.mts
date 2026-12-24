@@ -1,5 +1,5 @@
 // The groundtrack sheets, at the seam a maintainer uses: the script's command
-// line. scripts/groundtrack-sheets.mjs draws the two SVGs the groundtrack
+// line. scripts/groundtrack-sheets.mts draws the two SVGs the groundtrack
 // README shows — the page with every pane it hides, and the tour's walk — from
 // a flightpath file and its tour. A README shows an image with no script and
 // no request, so everything a sheet needs is inside it.
@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { root, exampleFlightpath, run } from './helpers.mts';
 
-const sheetsScript = join(root, 'scripts', 'groundtrack-sheets.mjs');
+const sheetsScript = join(root, 'scripts', 'groundtrack-sheets.mts');
 const work = mkdtempSync(join(tmpdir(), 'grimoire-sheets-'));
 after(() => rmSync(work, { recursive: true, force: true }));
 

@@ -201,7 +201,7 @@ test('the fallback flag the refusal names is the one the hook lets through', asy
 });
 
 // The presence probe and the script as Claude Code runs it. A fake `athanor`
-// goes on a temporary PATH the way tests/practice-fake.mjs puts a fake claude
+// goes on a temporary PATH the way tests/practice-fake.mts puts a fake claude
 // there: a .cmd on Windows, which is what an npm install leaves, and a script
 // elsewhere. The fake never starts the real tool.
 

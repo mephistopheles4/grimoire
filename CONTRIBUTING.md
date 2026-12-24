@@ -314,7 +314,7 @@ Three rules about what goes in there:
 
 **Never commit an artifact as a fixture.** `scripts/check.mjs` and
 `scripts/build-pages.mjs` both walk the whole tree for every suffix
-`scripts/lib/registry.mjs` names — `*.box.json`, `*.flightpath.json` and `*.interview.json` today.
+`scripts/lib/registry.mts` names — `*.box.json`, `*.flightpath.json` and `*.interview.json` today.
 A broken fixture fails the check, and a valid one is rendered and published to
 the public site. Read the artifact the skill already ships, or write the
 malformed one to a temporary directory at run time. `tests/render.test.mts` and
@@ -355,7 +355,7 @@ from `claude-code/testing`, and no test sets its own (GRIM-459);
 `tests/brigade-test-kit.test.mts` holds the import.
 
 **A test file that never exits is ended.** `--test-timeout` ends a test, not a file. So the
-check, CI's jobs and athanor's commands also load `scripts/lib/hang-watch.mjs`, which ends a
+check, CI's jobs and athanor's commands also load `scripts/lib/hang-watch.mts`, which ends a
 file once no test in it has started or ended for 330 seconds. The log's `HUNG:` lines name
 the file, its last test and what is still open (GRIM-651). A new `node --test` in a workflow
 or in `athanor.json` loads it too, or `tests/hang-watch.test.mts` fails.
@@ -369,13 +369,13 @@ as text to hold two copies of one thing together, to see that a name one file us
 document is the input. A rule that only the text can show, such as "no file under `brigade/` removes a worktree",
 needs the owner's yes by name (GRIM-492). The test-hygiene lint holds this: it fails a test that reads a
 shipped code file or a prompt (a skill's `SKILL.md`, `CONTRACT.md` and references, or an `AGENTS.md`), unless
-`READS_SOURCE` in `lint/reads-source.mjs` names the pair, and no comment lifts it. Add a pair only once the owner has said yes to it by name. A
+`READS_SOURCE` in `lint/reads-source.mts` names the pair, and no comment lifts it. Add a pair only once the owner has said yes to it by name. A
 pair covers the whole file, so in a test that already has one, hold yourself to the rule: check no phrase.
 
-**The test-hygiene lint.** `lint/check.mjs` holds both rules above. It runs ESLint with
-`lint/eslint.config.mjs`, whose header maps each check to the rule that keeps it and lists what no rule sees, over
+**The test-hygiene lint.** `lint/check.mts` holds both rules above. It runs ESLint with
+`lint/eslint.config.mts`, whose header maps each check to the rule that keeps it and lists what no rule sees, over
 every file the tests are made of. It never fixes a file. `tests/test-hygiene.test.mts` runs it, so `athanor run check`,
-`athanor run fast` and CI all hold the tests to it. Its canary, `lint/canary.mjs`, plants every case the lint is
+`athanor run fast` and CI all hold the tests to it. Its canary, `lint/canary.mts`, plants every case the lint is
 known to catch and every case it lets by, and the check refuses before it lints a test when one of them reports
 otherwise. The packages are pinned in `tests/container/lint/` and installed in athanor's image and in CI's `linux` and
 `node24` jobs, and `GRIMOIRE_LINT_DIR` names where they are. A host run with neither `GRIMOIRE_LINT_DIR` nor `CI` set
@@ -386,7 +386,7 @@ D="$(mktemp -d)"   # any folder outside the checkout
 cp tests/container/lint/deps-package.json "$D/package.json"
 cp tests/container/lint/deps-package-lock.json "$D/package-lock.json"
 npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$D"
-GRIMOIRE_LINT_DIR="$D" node lint/check.mjs
+GRIMOIRE_LINT_DIR="$D" node lint/check.mts
 ```
 
 `lint/pact-selectors.mjs` is a vendored copy of the pact's selectors. To update it, copy the lists from the pact's
@@ -395,12 +395,12 @@ GRIMOIRE_LINT_DIR="$D" node lint/check.mjs
 **Test at the seam a reader uses.** The renderer's seam is its command line, and
 the check's seam is its exit code and its output. A test that reaches inside
 either one breaks on a refactor that changed no behaviour. The check's two small
-helpers, `scripts/lib/case.mjs` and `scripts/lib/printable.mjs`, are seams of
+helpers, `scripts/lib/case.mts` and `scripts/lib/printable.mts`, are seams of
 their own: `tests/case.test.mts` imports them for the cases a file system
 cannot hold, and the check's tests drive the same cases through its output
 where it can. A rule of the check that only reads files may be a seam too (GRIM-493):
 a module in `scripts/lib/` that takes the tree and returns its problems, as
-`scripts/lib/baselines.mjs` does for rule 7. Its tests call it on the files it
+`scripts/lib/baselines.mts` does for rule 7. Its tests call it on the files it
 reads, with no start of the check. For each such rule, at least one test still
 starts the check and sees it fail on that rule, so that a rule nobody calls
 cannot pass. A test of the exit code, of the output or of what git says starts
@@ -524,7 +524,7 @@ request. Off Windows, say that the recording gate could not run there:
 
 ```bash
 claude plugin test .
-node scripts/record-brigade-stats.mjs
+node scripts/record-brigade-stats.mts
 ```
 
 The first runs every `brigade/*.test.ts` and `brigade/*.test.tsx`
@@ -589,7 +589,7 @@ extension, so an expected error here would be an unused one.
 
 ### Type check
 
-`scripts/typecheck.mjs` runs TypeScript over the root `tsconfig.json` and fails on any
+`scripts/typecheck.mts` runs TypeScript over the root `tsconfig.json` and fails on any
 complaint outside the files that `scripts/unchecked-types.txt` lists. Those are tests renamed
 to TypeScript before their types were written, and the list only shrinks: fix a complaint in
 the code, and take a file's line out once it has none left. An import that leads to no file
@@ -614,7 +614,7 @@ D="$(mktemp -d)"   # Brigade's pinned runtime packages, installed as CI does
 cp brigade/deps/deps-package.json "$D/package.json"
 cp brigade/deps/deps-package-lock.json "$D/package-lock.json"
 npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$D"
-node scripts/typecheck.mjs --tsc "$T/tsc/lib/tsc" --types "$T/node_modules/@types" --deps "$D"
+node scripts/typecheck.mts --tsc "$T/tsc/lib/tsc" --types "$T/node_modules/@types" --deps "$D"
 ```
 
 `--deps` is the folder that holds Brigade's pinned runtime packages in its
@@ -925,7 +925,7 @@ folder (`skills/`, `.claude-plugin/`, `.antigravity-plugin/`, `.codex-plugin/`, 
 hold nothing but `modules`, because a settings hook there would run a command
 no rule reads. The one exception is `hooks/hooks.json` with the two hooks around an
 edit, which rule 6b holds to one text ([brigade-service C46](docs/spec/brigade-service/04-claims.md#code-tools)). A mod kept in any other folder is outside those rules until
-`MOD_DIRS` in `scripts/lib/shipped.mjs` names it. The engine writes its own type declarations into
+`MOD_DIRS` in `scripts/lib/shipped.mts` names it. The engine writes its own type declarations into
 `.claude-plugin/types/` at every load; `.gitignore` excludes them, so never
 commit them and the check never reads them.
 
@@ -939,7 +939,7 @@ of those places, in any case, and on a key in `plugin.json` or
 it reads (`hooks`, `types` and `mcpServers`, which names `brigade/mcp.json`). It reads the root from the disk, so an untracked `.mcp.json` fails
 too: the engine loads one when it loads this folder as a plugin directory, as
 `claude --plugin-dir .` does. It reads names only and never opens the file.
-The lists are in `scripts/lib/load-surface.mjs`, rule 6c of the check. To use a place, take it off
+The lists are in `scripts/lib/load-surface.mts`, rule 6c of the check. To use a place, take it off
 `LOAD_ROOTS` and hold it to the rules the mod's folders are held to. To use a
 key, add it to its allow-list with a reason; a key that loads or runs
 something also needs a rule that reads where it points, as the `hooks` key is
@@ -964,7 +964,7 @@ hooks, when `mcp.json` is not the one line rule 6c holds, and on a third file in
 `.codex-plugin/`. That line registers the same two servers as Antigravity's. `LOAD_ROOTS` also refuses a root `.app.json`, which Codex loads, and
 `.agents/`, where Codex would find another marketplace before ours, unless it holds `hooks.json` alone, Antigravity's agent guard. A skill's
 `agents/openai.yaml` fails too, because it can name a server for Codex to install, unless it sits at
-`skills/<name>/agents/openai.yaml` and its whole text is `CODEX_POLICY` in `scripts/lib/load-surface.mjs`: the two lines
+`skills/<name>/agents/openai.yaml` and its whole text is `CODEX_POLICY` in `scripts/lib/load-surface.mts`: the two lines
 that stop Codex starting the skill without being asked.
 The portable root `plugin.json` is no way in for Codex: it cannot pass `env_vars`, and
 without `GRIMOIRE_BRIGADE_MEMBER` a member's shim would pass for a lead's.
@@ -983,7 +983,7 @@ or none.
 1. Put it at `skills/<name>/SKILL.md`, with a frontmatter `name` and
    `description`.
 2. If it ships an `examples/` directory, add a row to
-   `scripts/lib/registry.mjs` naming the artifact's file suffix and the
+   `scripts/lib/registry.mts` naming the artifact's file suffix and the
    renderer that owns it. The check fails on such a skill with no row, because
    a gate that quietly does nothing reads as a gate that passed. A prose-only
    skill produces no artifact and needs no row.

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { posix, relative, sep } from 'node:path';
 import { root } from './helpers.mts';
-import { walk } from '../scripts/lib/tree.mjs';
+import { walk } from '../scripts/lib/tree.mts';
 
 const README = 'docs/adr/README.md';
 const RULE = `The rule is "When a decision changes" in ${README}.`;

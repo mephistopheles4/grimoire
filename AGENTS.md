@@ -49,7 +49,7 @@ Beyond logs, ADRs, tests and the files loaded whole or written for people, the c
 
 ## The test-hygiene lint
 
-`lint/check.mjs` holds the tests to waiting for events and to running the code, with ESLint pinned in `tests/container/lint/`; `tests/test-hygiene.test.mts` runs it. Read changes to `lint/pact-selectors.mjs` closely: it is a vendored copy, and to update it, copy the lists from `eslint/eslint.config.mjs` in `mephistopheles4/the-pact` and set that commit in its Source line. A new pair in `lint/reads-source.mjs` needs the owner's yes to it by name.
+`lint/check.mts` holds the tests to waiting for events and to running the code, with ESLint pinned in `tests/container/lint/`; `tests/test-hygiene.test.mts` runs it. Read changes to `lint/pact-selectors.mjs` closely: it is a vendored copy, and to update it, copy the lists from `eslint/eslint.config.mjs` in `mephistopheles4/the-pact` and set that commit in its Source line. A new pair in `lint/reads-source.mts` needs the owner's yes to it by name.
 
 ## Refusals
 
@@ -101,7 +101,7 @@ the full comparison).
 The only references to `.gemini` in code are the owner's local trust lists in
 `brigade/service/trust.ts` (which hand back folder paths alone, never sign-in
 data), the install-folder check in `brigade/service/names.ts`, and the
-`.gemini-plugin` entry in `scripts/lib/load-surface.mjs`.
+`.gemini-plugin` entry in `scripts/lib/load-surface.mts`.
 
 `tests/antigravity-only-agy.test.mts` enforces this rule across every non-test
 code file in the repository.

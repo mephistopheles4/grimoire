@@ -1,5 +1,5 @@
 // Types of the Brigade service's pinned runtime packages (brigade/deps/deps-package.json), from the
-// packages' own declarations: the type check reads them from the deps folder (scripts/typecheck.mjs --deps).
+// packages' own declarations: the type check reads them from the deps folder (scripts/typecheck.mts --deps).
 // Type imports only: Node erases them, so nothing here loads at run time, where deps.ts imports each package
 // from the deps folder by its path. ws ships no declarations, so its shapes stay written here. Schema & export
 // parity is checked in ./deps.test.mts.

@@ -4,9 +4,9 @@
   "scripts": {
     "check": "node scripts/check.mjs",
     "test": "node scripts/check.mjs",
-    "typecheck": "node scripts/typecheck.mjs",
+    "typecheck": "node scripts/typecheck.mts",
     "toc": "node scripts/toc.mjs",
     "toc:check": "node scripts/toc.mjs --check",
-    "audit": "node scripts/npm-audit.mjs"
+    "audit": "node scripts/npm-audit.mts"
   }
 }

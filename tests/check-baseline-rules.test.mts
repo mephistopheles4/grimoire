@@ -1,5 +1,5 @@
 // Tests of rule 7 of scripts/check.mjs: what a SkillSpector baseline may hold.
-// They call the rule, scripts/lib/baselines.mjs, on a copy of the baselines.
+// They call the rule, scripts/lib/baselines.mts, on a copy of the baselines.
 // The fixture they share is in check-fixture.mts.
 
 import { test } from 'node:test';

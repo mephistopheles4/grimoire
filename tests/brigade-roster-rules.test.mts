@@ -5,7 +5,7 @@
 // Claude Code.
 //
 // The Windows-shaped `stat` answers come from brigade/recorded-stats.ts, what
-// the real engine answered about real links (scripts/record-brigade-stats.mjs
+// the real engine answered about real links (scripts/record-brigade-stats.mts
 // records it). The POSIX-shaped ones are written by hand, in the same shape.
 //
 // The module is TypeScript; tests/brigade-view.test.mts names the Node version

@@ -1,4 +1,4 @@
-// scripts/npm-audit.mjs, the `npm-audit` job's verdict (GRIM-522), fed npm audit
+// scripts/npm-audit.mts, the `npm-audit` job's verdict (GRIM-522), fed npm audit
 // reports by hand. It never runs npm or reaches the network.
 
 import { test } from 'node:test';
@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { HANG_MS } from '../brigade/service/wait.mts';
-import { LOCKFILES, readIgnores, verdict } from '../scripts/npm-audit.mjs';
+import { LOCKFILES, readIgnores, verdict } from '../scripts/npm-audit.mts';
 
 const root = join(import.meta.dirname, '..');
 const advisory = (severity, id) => ({ source: 1, name: 'pkg', title: `a ${severity} hole`, url: `https://github.com/advisories/${id}`, severity, range: '<2.0.0' });

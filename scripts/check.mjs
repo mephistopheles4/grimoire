@@ -56,31 +56,31 @@ import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { isSkillPath, walk } from './lib/tree.mjs';
-import { baselineProblems } from './lib/baselines.mjs';
-import { dependencyProblems } from './lib/dependencies.mjs';
-import { fixedPathProblems } from './lib/fixed-paths.mjs';
-import { ANTIGRAVITY_DIR, CODEX_DIR, manifestOf, pathsIn, pluginNamesIn } from './lib/shipped.mjs';
-import { guardFileProblems } from './lib/guard-files.mjs';
-import { loadSurfaceProblems } from './lib/load-surface.mjs';
-import { manifestProblems, readManifests } from './lib/manifests.mjs';
-import { modCodeProblems } from './lib/mod-code.mjs';
-import { skillFileProblems } from './lib/skill-files.mjs';
-import { textShapeProblems } from './lib/text-shapes.mjs';
-import { ARTIFACTS, rowFor } from './lib/registry.mjs';
-import { ALLOWANCES, heldAllowances, diffAllowances, parseAllowances } from './lib/skillspector-allowances.mjs';
-import { caseTwinPaths } from './lib/case.mjs';
-import { shown } from './lib/printable.mjs';
-import { routeProblems } from './lib/ci-routes.mjs';
+import { isSkillPath, walk } from './lib/tree.mts';
+import { baselineProblems } from './lib/baselines.mts';
+import { dependencyProblems } from './lib/dependencies.mts';
+import { fixedPathProblems } from './lib/fixed-paths.mts';
+import { ANTIGRAVITY_DIR, CODEX_DIR, manifestOf, pathsIn, pluginNamesIn } from './lib/shipped.mts';
+import { guardFileProblems } from './lib/guard-files.mts';
+import { loadSurfaceProblems } from './lib/load-surface.mts';
+import { manifestProblems, readManifests } from './lib/manifests.mts';
+import { modCodeProblems } from './lib/mod-code.mts';
+import { skillFileProblems } from './lib/skill-files.mts';
+import { textShapeProblems } from './lib/text-shapes.mts';
+import { ARTIFACTS, rowFor } from './lib/registry.mts';
+import { ALLOWANCES, heldAllowances, diffAllowances, parseAllowances } from './lib/skillspector-allowances.mts';
+import { caseTwinPaths } from './lib/case.mts';
+import { shown } from './lib/printable.mts';
+import { routeProblems } from './lib/ci-routes.mts';
 
 const root = join(fileURLToPath(import.meta.url), '..', '..');
 /** Loaded before every test file: it ends one that never exits. */
-const HANG_WATCH = new URL('./lib/hang-watch.mjs', import.meta.url).href;
+const HANG_WATCH = new URL('./lib/hang-watch.mts', import.meta.url).href;
 const failures = [];
 const fail = m => failures.push(m);
 const { rel, relRaw } = pathsIn(root);
 
-// The walk reads .gitignore rather than a hardcoded skip set. scripts/lib/tree.mjs
+// The walk reads .gitignore rather than a hardcoded skip set. scripts/lib/tree.mts
 // carries why, and it is shared with build-pages.mjs so the two cannot drift.
 const { files, notes: walkNotes } = walk(root);
 for (const n of walkNotes) console.log(`note: ${n}`);
@@ -104,7 +104,7 @@ const pluginNames = pluginNamesIn(root);
 //
 // Both root scripts used to hard-code one glob and one renderer path, so a
 // second skill's artifact was checked by nothing and published by nothing, and
-// neither script said so. scripts/lib/registry.mjs is now the one table.
+// neither script said so. scripts/lib/registry.mts is now the one table.
 const artifacts = files
   .map(f => {
     const src = rel(f);
@@ -158,12 +158,12 @@ for (const e of readdirSync(join(root, 'skills'), { withFileTypes: true })) {
   if (!ships) continue;
   if (!ARTIFACTS.some(row => row.renderer.startsWith(`skills/${e.name}/`))) {
     fail(
-      `skills/${e.name}/ ships examples/ and has no row in scripts/lib/registry.mjs — nothing validates what it produces and nothing publishes it. Add a row naming its artifact suffix and its renderer.`,
+      `skills/${e.name}/ ships examples/ and has no row in scripts/lib/registry.mts — nothing validates what it produces and nothing publishes it. Add a row naming its artifact suffix and its renderer.`,
     );
   }
 }
 
-// 2. No fixed paths in anything a skill or the mod ships: scripts/lib/fixed-paths.mjs.
+// 2. No fixed paths in anything a skill or the mod ships: scripts/lib/fixed-paths.mts.
 for (const p of fixedPathProblems(root, files)) fail(p);
 
 // 2b. Every file git tracks is one the walk read.
@@ -260,13 +260,13 @@ if (!isWorkTreeTop()) {
 }
 
 // 2c. A skill's frontmatter holds a name and only the listed keys, and no file that ships holds a hidden character:
-// scripts/lib/skill-files.mjs.
+// scripts/lib/skill-files.mts.
 for (const p of skillFileProblems(root, files)) fail(p);
 
-// 3. The single-pass tag strip does not come back, and 3b, no code fence declares no language: scripts/lib/text-shapes.mjs.
+// 3. The single-pass tag strip does not come back, and 3b, no code fence declares no language: scripts/lib/text-shapes.mts.
 for (const p of textShapeProblems(root, files)) fail(p);
 
-// 4. The manifests agree, and each listed plugin and skill exists: scripts/lib/manifests.mjs.
+// 4. The manifests agree, and each listed plugin and skill exists: scripts/lib/manifests.mts.
 const manifests = readManifests(root);
 for (const p of manifestProblems(root, files, manifests)) fail(p);
 
@@ -402,13 +402,13 @@ if (!mergeBase) {
   }
 }
 
-// 6. Locked dependencies only: scripts/lib/dependencies.mjs.
+// 6. Locked dependencies only: scripts/lib/dependencies.mts.
 for (const p of dependencyProblems(root, files)) fail(p);
 
 // Every test CI runs has a local route through an athanor command (GRIM-185).
 // The agent guard refuses a host `node --test` while athanor is on the
 // machine, so a test CI runs and no athanor command runs can only be proved in
-// CI. What counts as a test and as a route is in scripts/lib/ci-routes.mjs.
+// CI. What counts as a test and as a route is in scripts/lib/ci-routes.mts.
 // An athanor.json that does not parse is failed above; here it covers nothing.
 {
   const athanorConfig = files.find(f => relRaw(f) === 'athanor.json');
@@ -428,18 +428,18 @@ for (const p of dependencyProblems(root, files)) fail(p);
   }
 }
 
-// 6b. The engine runs only code the mod's folders hold: scripts/lib/mod-code.mjs.
+// 6b. The engine runs only code the mod's folders hold: scripts/lib/mod-code.mts.
 for (const p of modCodeProblems(root, files, manifests)) fail(p);
 
-// 6c. Nothing else the engine loads: scripts/lib/load-surface.mjs.
+// 6c. Nothing else the engine loads: scripts/lib/load-surface.mts.
 for (const p of loadSurfaceProblems(root, files, manifests)) fail(p);
 
 // 6d. The settings file holds the guard's entry and nothing else, and so do the two harness hooks files:
-// scripts/lib/guard-files.mjs.
+// scripts/lib/guard-files.mts.
 for (const p of guardFileProblems(root, files)) fail(p);
 
 // 7. The SkillSpector baselines agree: a skill's entry gives the root's reason and is never broader.
-// scripts/lib/baselines.mjs holds the rule and says why, so that its tests can call it without a start of this script.
+// scripts/lib/baselines.mts holds the rule and says why, so that its tests can call it without a start of this script.
 for (const p of baselineProblems(root, files)) fail(p);
 
 // 7a. No two paths under skills/ are equal once case-folded. A baseline entry
@@ -459,7 +459,7 @@ for (const [a, b] of caseTwinPaths(files.map(relRaw).filter(isSkillPath))) {
 // so this is where an entry is held to the files it names: the format and every
 // path. No content is pinned, so an edit to an accepted file passes here; the
 // review of the merge reads it (docs/security/scanners.md).
-// scripts/lib/skillspector-allowances.mjs holds the reader; the gate and the
+// scripts/lib/skillspector-allowances.mts holds the reader; the gate and the
 // strip step use the same one.
 //
 // A missing file fails rather than reading as empty. Empty lists are fine, so

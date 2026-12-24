@@ -15,7 +15,7 @@
 // is answered by the hooks below, which hold a small file system in memory.
 // Its answers about links are not guessed. Each one is built from
 // recorded-stats.ts, what the real engine answered about real junctions,
-// links and hard links (scripts/record-brigade-stats.mjs records it). The
+// links and hard links (scripts/record-brigade-stats.mts records it). The
 // config folder is a made-up one, reached through the transcript path the
 // session start reports, as in a session; nothing here touches a real one.
 //
