@@ -518,7 +518,7 @@ async function relayLoop($: EngineInterface, mine: number, began: number): Promi
 }
 
 /**
- * The plugin's load (register.tsx's own session.start hook calls it): the module starts bare, and when
+ * The plugin's load (mod/start-of-session.ts calls it): the module starts bare, and when
  * this session was bound before a reload it takes up the wait again. Any other session's binding is not its own.
  */
 export async function relayStart($: EngineInterface): Promise<void> {

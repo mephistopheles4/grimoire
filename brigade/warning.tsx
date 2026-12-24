@@ -17,8 +17,7 @@ import type { Ack } from './warning-text.ts'
 // No checkbox element exists on any surface, so "Don't show again" is a
 // button drawn as a box, which a press ticks and unticks.
 
-// register.tsx's own start hooks read the store and offer the tool, from
-// these.
+// mod/start-of-session.ts reads the store and offers the tool, from these.
 export const TOOL = 'show_permission_warning'
 const TOOL_NAME = 'mcp__grimoire__show_permission_warning'
 export const DESCRIPTION =
@@ -34,7 +33,7 @@ const hidden = atom({ plugin: 'grimoire', key: 'warningHidden' } as const, false
 // The box's tick, for this session. "I understand" reads it.
 const ticked = atom({ plugin: 'grimoire', key: 'warningTicked' } as const, false)
 // The owner's "Don't show again", read from the store at each start.
-// register.tsx writes it at each start, through its own atom of this key.
+// mod/start-of-session.ts writes it at each start, through its own atom of this key.
 const ack = atom({ plugin: 'grimoire', key: 'warningAck' } as const, null)
 
 /** What the store holds, as an acknowledgement. Any well-formed one is kept,

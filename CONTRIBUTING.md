@@ -423,7 +423,7 @@ marks merge, the review queue, the search, the SHA-256, and a hand-off's
 input check and which hand-off is chosen. Its stop tool's
 module, `brigade/stop.ts`, is the fifth: `tests/brigade-stop.test.mts` imports
 it to check the engine's fields left out of its input, and scans every file under `brigade/` for a
-removal command. The stop's guards and their order run in `brigade/pane-levels.test.ts`. Its roster reminder's
+removal command. The stop's guards and their order run in `brigade/tool-start-stop.test.ts`. Its roster reminder's
 module, `brigade/reminder.ts`, is the sixth: `tests/brigade-reminder.test.mts`
 imports it to check that a send after the last `set_roster` owes an update and
 which sends carry a message, and the two compaction lines, the
@@ -455,7 +455,7 @@ service keeps. It imports `openMembers` for the one wait that needs a fake clock
 `brigade/service/acp.test.mts` starts members on `brigade/service/fake-agent.mts`, a program that speaks ACP, in real
 worktrees of a checkout whose origin is a folder.
 It starts Claude Code members there too, on the same fake agent in place of the adapter, and calls the service as the mod does.
-The checkout's checks are `brigade/start-run.ts`, which `brigade/pane-levels.test.ts` also runs, as its stand-in
+The checkout's checks are `brigade/start-run.ts`, which `brigade/tool-start-stop.test.ts` also runs, as its stand-in
 for the service, over the files and programs of its own world.
 `brigade/service/code.test.mts` drives the code tools through the pipe, against
 `brigade/service/fake-language-server.mts`, which it installs in each test's own tools

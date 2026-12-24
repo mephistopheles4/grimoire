@@ -46,8 +46,8 @@ import {
 // The first refusal of the summary path stops both writes until the module
 // reloads, with one toast; a clear does not restart them.
 
-// The engine's record of a session's start, the last one raised, which register.tsx's
-// `classic.SessionStart` hook keeps under the same key.
+// The engine's record of a session's start, the last one raised, which
+// mod/start-of-session.ts keeps under the same key at `classic.SessionStart`.
 const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId: '', transcript: '' })
 
 let memory = newUsageMemory()
@@ -205,7 +205,7 @@ async function writePlan($: EngineInterface) {
   }
 }
 
-/** For register.tsx's `session.start` hook, which a module load raises: the
+/** For mod/start-of-session.ts at `session.start`, which a module load raises: the
  *  engine clock's time and `performance.now()` when it was asked, so the
  *  epoch is known before the first step. The first epoch wins. */
 export function writerEpoch(engine: number, perf: number) {
@@ -213,7 +213,7 @@ export function writerEpoch(engine: number, perf: number) {
   if (epoch === undefined && Number.isFinite(engine) && Number.isFinite(perf)) epoch = { engine, perf }
 }
 
-/** For register.tsx's `session.start` and `classic.SessionStart` hooks, and
+/** For mod/start-of-session.ts at `session.start` and `classic.SessionStart`, and
  *  for the id reads the step hook starts: the session id the memory belongs
  *  to. A module load names it first, so a clear or a resume after a reload is
  *  seen as one; a new id starts the series over, the old file left behind.
@@ -225,7 +225,7 @@ export function writerSession(sessionId: unknown) {
 }
 
 /** Registers the writer's two hooks. The engine takes one hook per event from
- *  a module, so the session start's work is register.tsx's to call:
+ *  a module, so the session start's work is mod/start-of-session.ts's to call:
  *  `writerEpoch` and `writerSession`. */
 export function registerWriter(on: On, afterTurn?: (e: { agentId?: string }) => string | undefined) {
   // The step starts its id read, then is passed on. Everything after it sits
