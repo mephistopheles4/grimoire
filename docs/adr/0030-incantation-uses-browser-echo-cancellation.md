@@ -14,6 +14,12 @@ browser to cancel everything the speakers play, not only its own sound
 where that is no canceller, or one for a call's far side alone, it asks again
 for the usual one. It does not go by a browser's name or version.
 
+On a Mac the page asks for the usual canceller at once, so only the page's own
+sound is removed there. On CI's macOS, one request for `"all"` broke that whole
+Chrome's audio: no later request for the mic got an answer, and its sound output
+stood still, so a second request can't make up for the first. No real Mac was
+tried.
+
 The voice page opens a ticketed socket because requests for individual
 frames would repeat the sign-in and make playback wait on polling. The
 Desktop Browser pane takes the capture route as any browser does (the
@@ -31,3 +37,8 @@ to have it in the pane. A page in the pane that is denied the mic asks for
 none and keeps its pop-out sign; the line that said so went at the owner's
 ask on 2026-12-23. The pane stays allowed to take
 the mic, should the app come to give it one.
+
+## How this was decided
+
+- **2026-12-24.** A Mac's page no longer asks for `"all"`, after trials on CI's macOS (GRIM-664). The lead's pick; the
+  owner has not ruled on it.

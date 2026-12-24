@@ -1281,29 +1281,19 @@ const IN_CHROME = { timeout: 120_000, skip: chrome === undefined && !process.env
 
 /**
  * The page's own timers of a quarter second and more, each a wait before its next look: `window.pass()` ends all that are
- * set, and nothing else does. The mic, its tracks and its audio stay on Chrome's clock.
+ * set, and nothing else does. A wait of 10 seconds is a limit on the page's sound: it is held and never ends, so a slow Chrome is not cut off. The mic, its tracks and its audio stay on Chrome's clock.
  */
 const HELD_LOOKS = `{
   const { setTimeout: later, clearTimeout: drop } = window;
   const waits = new Map();
   let last = 1e9;
-  window.setTimeout = (then, ms, ...given) => (ms >= 250 ? (waits.set(++last, () => then(...given)), last) : later(then, ms, ...given));
+  window.setTimeout = (then, ms, ...given) => (ms >= 10_000 ? ++last : ms >= 250 ? (waits.set(++last, () => then(...given)), last) : later(then, ms, ...given));
   window.clearTimeout = id => void (waits.delete(id) || drop(id));
   window.pass = () => {
     const ended = [...waits.values()];
     waits.clear();
     for (const then of ended) then();
   };
-}`;
-
-/**
- * Asked for the mic with the page's `echoCancellation: 'all'`, Chrome on CI's macOS answers once and never again (GRIM-664). So
- * there alone the browser is asked for its usual canceller; what the page itself asks for is checked in tests/incantation-page.test.mjs.
- */
-const USUAL_CANCELLER = `{
-  const media = navigator.mediaDevices;
-  const ask = media.getUserMedia.bind(media);
-  media.getUserMedia = ({ audio }) => ask({ audio: { ...audio, echoCancellation: true } });
 }`;
 
 /** A headless Chrome with a made-up mic that it grants with no question, driven over its own debugging connection. Answers what opens a tab. */
@@ -1343,7 +1333,6 @@ async function chromeWithMic(t) {
     await tell('Runtime.enable', {}, sessionId);
     await tell('Log.enable', {}, sessionId);
     await tell('Network.enable', {}, sessionId);
-    if (process.platform === 'darwin' && process.env.GITHUB_ACTIONS) await tell('Page.addScriptToEvaluateOnNewDocument', { source: USUAL_CANCELLER }, sessionId);
     // Keeps each mic track the page is given, to read whether it was stopped. DevTools' own script runs outside the page's policy.
     await tell('Page.addScriptToEvaluateOnNewDocument', { source: 'window.tracks = []; window.contexts = []; const Made = window.AudioContext; window.AudioContext = class extends Made { constructor(...a) { super(...a); window.contexts.push(this); } }; const asked = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async c => { const s = await asked(c); window.tracks.push(...s.getTracks()); return s; }; window.looks = 0; const sent = window.fetch; window.fetch = async (...a) => { const r = await sent(...a); if (String(a[1]?.body).includes("voice_view")) window.looks++; return r; };' }, sessionId);
     await tell('Page.addScriptToEvaluateOnNewDocument', { source: HELD_LOOKS }, sessionId);
@@ -1460,6 +1449,8 @@ function pageMicAlone({ answers, onOpen = () => {}, permission, refuses = false,
       return stream;
     },
     hear: async () => ({ port: {} }),
+    starts: async () => true,
+    keeper: () => ({ keep() {}, mend() {}, mendingSince: () => undefined }),
     play: () => seen.played++,
     sound: (...given) => seen.sound(...given),
     stopLine: (_, line) => seen.lines.push(['stop', line]),
