@@ -62,7 +62,7 @@ export const entryFields = (entries: readonly Entry[], own: readonly DispatchRec
 type InTerminal = ReturnType<Members['terminal']>
 
 /** Where one lead's panel comes from. */
-export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'autonomy'>; members: Pick<Members, 'of' | 'leftovers' | 'figures' | 'rejoins' | 'terminal'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'plans'>
+export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'autonomy'>; members: Pick<Members, 'of' | 'leftovers' | 'figures' | 'rejoins' | 'terminal' | 'isInVoiceRoom'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'plans'>
   /** For a Claude Code lead: what the engine's own files say of its cards' sessions, and the last reports in its chat. */
   sessions?: { look(): ReturnType<Sessions['look']> }
   reports?: readonly Said[] }
@@ -101,7 +101,7 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
       ...(burn && { burn: shiftBurn(burn.columns, burn.at, burnEnd(now)), ...(isTurnBurn && { burnByTurn: true, burnExcludesSubagents: true }) }),
     } : undefined
     const terminal = inTerminals.get(found.id) ?? {}
-    return { ...shownMember(found as DispatchRecord, now, graph, canOpenChats, terminal, liveNow, stage), ...(settings ? { settings } : {}), ...(terminal.inTerminal === undefined ? {} : { since: terminal.inTerminal }) }
+    return { ...shownMember(found as DispatchRecord, now, graph, canOpenChats, terminal, liveNow, stage, members.isInVoiceRoom(found.id)), ...(settings ? { settings } : {}), ...(terminal.inTerminal === undefined ? {} : { since: terminal.inTerminal }) }
   }
   const list = leads.roster(lead)
   const roster = 'value' in list ? list.value : undefined
@@ -162,7 +162,7 @@ function shownCard(card: Card) {
   return { title: oneLine(title, 80), work: oneLine(work, 300), settings: oneLine(settings, 300), since, waitsOnLead }
 }
 
-function shownMember(member: DispatchRecord, now: number, graph: Graph | undefined, canOpenChats: boolean, terminal: InTerminal, liveNow?: { label: string; since: number }, stage?: string) {
+function shownMember(member: DispatchRecord, now: number, graph: Graph | undefined, canOpenChats: boolean, terminal: InTerminal, liveNow?: { label: string; since: number }, stage?: string, isInVoiceRoom = false) {
   const named = namedMember(member, now)
   const { inTerminal } = terminal
   return {
@@ -172,6 +172,7 @@ function shownMember(member: DispatchRecord, now: number, graph: Graph | undefin
       ...(named.state === 'working' && liveNow !== undefined ? { now: liveNow } : {}),
       ...(named.isLive && stage !== undefined ? { stage } : {}),
       ...(inTerminal !== undefined ? { inTerminal } : {}),
+      ...(isInVoiceRoom ? { inVoiceRoom: true } : {}),
     },
     graph,
   }

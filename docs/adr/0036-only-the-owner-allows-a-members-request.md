@@ -31,8 +31,11 @@ day. Passes are in memory, so none outlives a restart. An entry gets none when i
 member has ended, when it is from before a restart, or when its input does not name what the
 agent acts on.
 
-The service itself allows one more thing: a call of its own code tools, once
-([ADR 0044](0044-member-code-tools-run-on-the-services-own-allow.md)).
+The service itself allows two more things, each call once: its own code tools
+([ADR 0044](0044-member-code-tools-run-on-the-services-own-allow.md)), and the voice room's
+tool from a member that is in the room (brigade-service C169). It denies any other request
+that names the voice room's tool at once and holds none, since a held one would show the
+lead what was to be said aloud.
 
 **What it costs.** A member whose work needs a new right stops on a denial until the owner
 looks at the list. The lead cannot unblock it. No rule of the panel's stops a lead that
@@ -56,3 +59,5 @@ would be the lead's own call.
   such a page allowed nothing.
 - **2026-12-23.** GRIM-613 rewrote the page to what holds: an Allow on a held request is no
   pass, and a long input needs no load first.
+- **GRIM-623** (pull request 1235) had the service answer every request that names the voice
+  room's tool itself.

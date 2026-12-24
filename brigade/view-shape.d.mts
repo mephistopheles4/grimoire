@@ -17,7 +17,7 @@ export type ViewHeader = {
 }
 export type MemberAct = 'stop' | 'take_over' | 'open' | 'terminal' | 'take_back'
 export type ViewActivity = { label: string; since: number }
-export type ViewMember = { id: string; name: string; harness: string; repository?: string; issue?: string; state: string; isLive: boolean; leadGone?: boolean; acts: MemberAct[]; wrote?: string; now?: ViewActivity; stage?: string; inTerminal?: number }
+export type ViewMember = { id: string; name: string; harness: string; repository?: string; issue?: string; state: string; isLive: boolean; leadGone?: boolean; acts: MemberAct[]; wrote?: string; now?: ViewActivity; stage?: string; inTerminal?: number; inVoiceRoom?: boolean }
 export type ViewGraph = { used: number; full: number; warmUntil?: number; burn?: number[]; burnByTurn?: boolean; burnExcludesSubagents?: boolean }
 export type ViewSession = { state: string; name: string }
 export type ViewCache = { kind: string; at?: number; tokens?: number; windowMs?: number }

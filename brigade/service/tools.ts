@@ -20,6 +20,7 @@ import { SERVER_NAME } from './names.ts'
 import { panelResources, panelTools } from './panel.ts'
 import type { Panel } from './panel.ts'
 import { OWN_STATE, READS_ONLY } from './panel-tools.ts'
+import { VOICE_ROOM } from './room.ts'
 import type { PaneKeys } from './pane-keys.ts'
 import type { Seats } from './seats.ts'
 import type { VoiceBrowser } from '../voice/browser.ts'
@@ -164,6 +165,27 @@ const STEERING: Tool[] = [
     "Allows or refuses a session's request to rejoin as a member you steer, which status shows under rejoin. The request is unverified: its facts are the asker's own word. You may allow only for a member you started or took over, while one request is open; otherwise refuse, or leave it to the owner. Refusing the request of a rejoined member ends its tie.",
     { request: "The request's id.", decision: 'allow or refuse.' },
   ),
+  // What a chat in the voice room speaks with, and the chat that runs voice invites with (docs/spec/brigade-service/03-modules.md).
+  // In a Codex member, one with no such marks waits for Codex's own reviewer before each line.
+  {
+    name: VOICE_ROOM,
+    description:
+      'For the voice room, where the owner talks with chats aloud. A chat in it answers a spoken turn with do: say, asks with do: working before an act that a turn led to, and leaves with do: leave. The chat that runs voice brings in one other chat with do: invite, only after the owner said yes to that chat and to who will hear.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        do: { type: 'string', description: 'say, working, leave or invite.' },
+        line: { type: 'string', description: 'For say: one short plain line, at most 800 characters.' },
+        after: { type: 'integer', minimum: 1, description: 'For say and working: the number at the end of the newest turn you were given.' },
+        ask: { type: 'boolean', description: 'For say: true for a question that wants a yes.' },
+        chat: { type: 'string', description: "For invite: a member's id or name, or a lead's Brigade lead id or name, as status shows it." },
+        name: { type: 'string', description: 'For invite: what the owner calls that chat, 1 to 24 letters.' },
+      },
+      required: ['do'],
+      additionalProperties: false,
+    },
+    annotations: { ...OWN_STATE, readOnlyHint: false },
+  },
   tool('report', "If you rejoined a brigade, sends your report to your lead and answers your lead's messages. Without text it only collects them.", {}, { text: 'Your report, at most 20,000 characters.' }),
   // The lead resumes a stopped ACP member (brigade-service C25).
   tool(
