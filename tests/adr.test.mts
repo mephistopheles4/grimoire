@@ -1,6 +1,6 @@
 // Decisions say only what holds now: no page is marked as replaced instead of edited, no link leads to a deleted
 // page, and every deleted page has a row in the Deleted list. Backs the rule "When a decision changes" in
-// docs/adr/README.md. Adapted from gates/tests/adr.test.mts in mephistopheles4/the-pact, at 7916ddc8.
+// docs/adr/README.md. Adapted from gates/tests/adr.test.mjs in mephistopheles4/the-pact, at 7916ddc8.
 // It can't tell whether a page is true, and it knows only the words in MARK. It doesn't read a link written
 // `[x](<path>)` or `[x]: path`, a citation with no link ("ADR 0008"), or a capital mark on an indented, numbered, italic or
 // quoted line below a heading. A page deleted from the end of the numbers, with no row, gets past it.
