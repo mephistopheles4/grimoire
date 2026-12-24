@@ -653,7 +653,7 @@ An ADR too says only what holds: before you change or replace one, read
 
 [`docs/spec/`](docs/spec/README.md) holds four documents for each part, which say
 what it does today. The check fails a citation of a claim that its part does not
-define, and a claim number that a part defines twice.
+define, a claim number that a part defines twice, and a link there to a line of a file.
 
 ## What a good patch looks like
 
