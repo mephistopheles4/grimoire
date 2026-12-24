@@ -138,9 +138,9 @@ test('the tool says a line, asks before an act, and leaves, and each word the li
   for (const after of [undefined, '4', 0, 1.5]) assert.equal(await chat.call('voice_room', { do: 'say', line: 'Hi.', after }), refused('after'));
   assert.equal(await chat.call('voice_room', { ...say, ask: 'yes' }), refused('ask'));
   assert.equal(await chat.call('voice_room', { do: 'shout' }), refused('do'));
-  assert.equal(listener.got.length, got, 'none of these reached the listener');
 
   assert.equal(await asks({ do: 'leave' }, 'out'), VOICE_ROOM_SAYS.left);
+  assert.deepEqual(listener.got.slice(got).map(({ type }) => type), ['leave'], 'none of these reached the listener before it');
   assert.equal(await chat.call('voice_room', say), refused('out'));
 });
 
@@ -262,6 +262,7 @@ test('claim 15: a turn no lead takes is offered three times and is then lost, wh
   // Its chat works, and says so: no try is spent.
   for (let tries = 0; tries < 5; tries++) t.mock.timers.tick(30_000);
   await queueOf(lead, { ride: false });
+  await until(() => states().length > 0, 'the listener is told');
   assert.deepEqual(states(), [[4, 'waits']]);
   const offered = [];
   for (let tries = 0; tries < 2; tries++) {
