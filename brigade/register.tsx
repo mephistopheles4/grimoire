@@ -972,7 +972,7 @@ async function wrapLoad<T>(load: () => Promise<T>, ran: (answer: T) => boolean, 
 //
 // The start and stop tools are wrappers: each keeps its own guards and has the
 // service run the programs. The service's own tool takes `engine`, which its
-// input list does not name, from this module alone.
+// input list does not name, from this mod alone (here and in mod/start-tool.ts).
 
 /** Asks the service through this plugin's own MCP server. Undefined when nobody can tell whether the call ran. */
 export async function askService($: EngineInterface, tool: 'start', args: Partial<StartRequest> & { harness?: string; engine: EngineInput }): Promise<EngineAnswer | undefined> {
@@ -1734,6 +1734,7 @@ export const register: Register = on => {
   registerBand(on)
   // The footer's level chip and its popover, on Desktop.
   registerFooter(on)
+  // The lead relay's wake, drawn as one dim line.
   registerWakeRow(on)
   // The head chef's permission warning, above the prompt in a lead session.
   registerWarning(on)

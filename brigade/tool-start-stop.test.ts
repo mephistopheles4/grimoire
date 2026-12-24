@@ -4,7 +4,7 @@
 import type { On } from 'claude-code'
 import { expect } from 'claude-code/testing'
 import {
-  asked, asRun, BIN, brigade, BRIGADE, call, card, DESKTOP, exe, FOLDERS_KEY, kept, lastNext, LEAD_ID, LEAD_NAME,
+  asRun, BIN, brigade, BRIGADE, call, card, DESKTOP, exe, FOLDERS_KEY, lastNext, LEAD_ID, LEAD_NAME,
   liveRows, ON_WINDOWS, OPENED, ORIGIN_OK, putRecord, reminders, REPO_DIR, ROOT, S1, sent, SEP, SERVICE_RECORDS,
   settleUntil, SID, start, START_TOOL_NAME, startArgs, startTool, startWorld, submits, toolAnswer, TRANSCRIPT,
   turnEnd, typedBrigade, world,
@@ -483,6 +483,17 @@ test('543 C11: the tool is offered with the others, with the spec\'s description
   await brigade($)
   expect(w.registered.filter(n => n === 'start_background_session').length).toBeGreaterThan(1)
   expect((await startTool($)).ok).toBe(true)
+})
+
+test('one tool that cannot be offered leaves the others offered', async ($, on) => {
+  const w = world(on)
+  const others = ['log_decision', 'read_autonomy', 'stop_background_session', 'start_background_session', 'read_context']
+  for (const failed of others) {
+    w.failRegister = failed
+    w.registered.length = 0
+    await start($)
+    expect([failed, ...w.registered]).toEqual([failed, 'set_roster', ...others.filter(n => n !== failed)])
+  }
 })
 
 test('579 C3: /brigade folders in any form opens the pane, whoever types it, and writes no store key', async ($, on) => {

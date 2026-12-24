@@ -27,7 +27,8 @@ const autonomy = atom({ plugin: 'grimoire', key: 'autonomy' } as const, [])
 
 // The level wake (issue 513, S14): one lead turn of fixed words, with no level,
 // goal or argument in them, after a mode command lands as a lowering or a 2.
-// Its own stamp and the same gap, so a bare /brigade and a mode command never
+// The hook of `/brigade` sends it, with its own stamp and the bare wake's gap
+// (`WAKE_GAP_MS`), so a bare /brigade and a mode command never
 // stop each other: at most one of each a minute, two in all. It is the
 // plugin's, not the owner's word; the level and goal are read only through
 // read_autonomy.

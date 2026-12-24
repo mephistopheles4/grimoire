@@ -122,7 +122,7 @@ async function startRun($: EngineInterface, i: StartRequest, leadId: string, con
     tried: [...attempted],
     isComplete: sessions !== undefined && sessions.complete && !sessions.fileGone,
   }
-  // The pane's host rule
+  // Nothing is asked of the service while the host can't be told (`hostTold`, host.ts).
   if (!(await hostTold($))) return refuseStart('host: the host could not be told, so no program is looked up', AGAIN_NEXT)
   // Held against a second try before the call, whatever comes of it but a refusal.
   const name = i.name.toLowerCase()

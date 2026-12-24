@@ -212,7 +212,8 @@ export type World = ReturnType<typeof makeFs> & {
   toasts: string[]
   existsCalls: string[]
   failCheck: boolean
-  failRegister: boolean
+  /** Every offer fails, or only the named tool's. */
+  failRegister: boolean | string
   /** While the pane is open, `ui.panes` rejects. */
   failPanes: boolean
   /** While the pane is closed, `ui.panes` rejects. */
@@ -610,7 +611,7 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     return w.verdict
   })
   on('tool.register', ($, e: any) => {
-    if (w.failRegister) return { deny: 'forced register failure' }
+    if (w.failRegister === true || w.failRegister === e.name) return { deny: 'forced register failure' }
     w.registered.push(e.name)
     w.descriptions.set(e.name, String(e.description))
     w.schemas.set(e.name, e.inputSchema)

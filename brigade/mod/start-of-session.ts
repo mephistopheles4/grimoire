@@ -143,8 +143,8 @@ export async function sessionStarted($: EngineInterface, e: Args<'session.start'
 // The engine's own record of a session: its id and transcript path, one
 // place the config folder can be read from when the plugin's location does
 // not name it (else Desktop's synced install folder). A clear or a resume fires this again with the new id,
-// and session.start does not, so the tool is offered again here while the
-// pane is open; registering a name again replaces it.
+// and session.start does not, so the lead's tools are offered again here,
+// pane or not (GRIM-346); registering a name again replaces it.
 export async function sessionStartedAnew($: EngineInterface, e: Args<'classic.SessionStart'>, next: Next<'classic.SessionStart'>) {
   writerSession(e.session_id)
   // Where session.start could not name the config folder yet, the key is asked for here,

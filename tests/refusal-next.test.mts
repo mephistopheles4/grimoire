@@ -89,6 +89,7 @@ test("the voice server's refusals each end with a next step", () => {
 
 // --- the mod's own tools (brigade/mod/, brigade/register.tsx, brigade/warning.tsx) ----------
 
+// A file of the mod that gains a refusal goes in this list, or in the deny scan's below.
 const TOOL_FILES = [
   'brigade/mod/roster-tool.ts', 'brigade/mod/log-tool.ts', 'brigade/mod/level-tool.ts',
   'brigade/mod/context-tool.ts', 'brigade/mod/start-tool.ts', 'brigade/mod/stop-tool.ts',

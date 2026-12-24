@@ -21,10 +21,10 @@ import { leads } from '../register.tsx'
 // --- read_context (issue 492, spec v3 S2.1) ----------------------------------------
 //
 // Each roster card's context figure, for the lead's model, which cannot see
-// the pane. It reads the meters of the lead's last snapshot, which this module
-// keeps, so a pane that has none reads "no figure"; view.ts's
+// the pane. It reads the meters of the lead's last snapshot, which
+// lead-view.ts keeps, so a pane that has none reads "no figure"; view.ts's
 // contextLines holds the line rules. Its guards are the other lead tools':
-// no subagent, the owner's rules, the offer, the open pane and no input.
+// no subagent, the owner's rules, the offer and no input.
 
 export const CONTEXT_TOOL = 'read_context'
 export const CONTEXT_NAME = 'mcp__grimoire__read_context'
