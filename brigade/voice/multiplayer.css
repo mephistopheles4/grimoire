@@ -30,6 +30,8 @@
 .kept h3 { font-size: 12px; font-weight: 600; }
 .kept-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .kept-row p { flex-basis: 100%; }
+.joined li:has(.sure) { flex-wrap: wrap; }
+.joined .sure { flex-basis: 100%; }
 .kept .remove:not([aria-disabled]):hover { background: var(--bad-bg); color: var(--bad); }
 /* Your name: compact row directly above the QR code inside .pop-body (incantation C56). */
 .owner { padding: 12px 0 0; border-top: 1px solid var(--line); }

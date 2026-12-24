@@ -38,9 +38,9 @@ For typed `/incantation phones`, `phone on`, `phone off`,
 **Multiplayer voice**. For `phones`, show them where to find **Joined**.
 For `on` or `off`, point to the **Multiplayer voice** switch. For
 `disconnect`, point to **Remove** next to the intended phone. For `renew`,
-point to **Renew certificate**, and for `erase` to **Erase everything**, which
-asks once more. For `me` or `not-me`, point to **This is me** or **Not me**
-next to their own phone. These show only on the page in the browser. The person
+point to **Renew certificate**, and for `erase` to **Erase multiplayer data**. For
+`me` or `not-me`, point to **This is me** or **Not me** next to their own phone.
+Erase and **This is me** ask once more. These show only on the page in the browser. The person
 uses the controls directly: never press one for them. If the page says to start listening first,
 pass on that step. To join, scan the QR or use the join code on the local
 browser page.

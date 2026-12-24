@@ -117,7 +117,13 @@ test('the join code is in no page answer while the safe form of S6.2 stands', as
 
 test('GRIM-514: the pop-out page alone marks a phone as the owner\'s and undoes it, renews the certificate, and erases', async () => {
   const made = [];
-  const { room: it, port } = await room({ make: async () => (made.push('make'), true), erase: () => made.push('erase') });
+  let sha256 = CERT.sha256;
+  let makes = false; // whether Windows makes the certificate this time
+  const { room: it, port } = await room({
+    make: async () => (made.push('make'), makes && (sha256 = `${CERT.sha256}, new`), makes),
+    erase: () => made.push('erase'),
+    load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256 }),
+  });
   await it.multiplayer({ isOn: true }, true);
   const joined = await joins(port);
   assert.equal(joined, 200);
@@ -136,12 +142,14 @@ test('GRIM-514: the pop-out page alone marks a phone as the owner\'s and undoes 
   assert.equal((await it.multiplayer({ mark: ref, mine: true }, true)).joined[0].mine, true);
   assert.match(it.access().tagOf(it.access().status().phones[0].id), /^\[voice from the owner on /);
   assert.equal((await it.multiplayer({ mark: ref, mine: false }, true)).joined[0].mine, undefined);
-  assert.equal((await it.multiplayer({ renew: true }, true)).isOn, true);
-  assert.deepEqual(made, ['make']);
+  assert.equal((await it.multiplayer({ renew: true }, true)).renewed, false, 'the old certificate goes on serving');
+  makes = true;
+  assert.equal((await it.multiplayer({ renew: true }, true)).renewed, true);
+  assert.deepEqual(made, ['make', 'make']);
   const erased = await it.multiplayer({ erase: true }, true);
   assert.equal(erased.isOn, false);
   assert.deepEqual(erased.joined, []);
-  assert.deepEqual(made, ['make', 'erase']);
+  assert.deepEqual(made, ['make', 'make', 'erase']);
 });
 
 test('while another live process holds the lock the room opens nothing, and its switch is refused with its NEXT line', async () => {

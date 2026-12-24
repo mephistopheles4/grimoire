@@ -89,6 +89,8 @@ export type Multiplayer = {
   isOn: boolean; link?: string; why?: string
   /** The page may renew, erase and mark a phone as the owner's: Codex's and Antigravity's pop-out page alone (GRIM-514). */
   controls?: true
+  /** In the answer to a renew: whether the room now has a new certificate. */
+  renewed?: boolean
   /** The room works on the network it was turned on for and no other, as on macOS and Linux (docs/adr/0086). */
   oneNetwork?: true
   /** Each joined phone, with the handle **Remove** sends back (S4.6). */

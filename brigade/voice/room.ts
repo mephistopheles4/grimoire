@@ -180,7 +180,9 @@ export function openRoom({ ws, depsDir, home, folder, port, at, voice, chatName,
       }
       const marked = isPopOut ? idOf(mark) : undefined
       if (marked !== undefined) access.mark(marked, mine === true)
-      if (isPopOut && renew) await access.renew()
+      // A certificate that could not be made leaves the old one serving, so the page says which it was.
+      const old = access.status().sha256
+      const made = isPopOut && renew ? (await access.renew()).sha256 : undefined
       if (isPopOut && erase) {
         await access.erase()
         refs.clear()
@@ -195,6 +197,7 @@ export function openRoom({ ws, depsDir, home, folder, port, at, voice, chatName,
         ...(status.oneNetwork ? { oneNetwork: status.oneNetwork } : {}),
         ...(code ? { code } : {}),
         ...(isPopOut ? { controls: true as const } : {}),
+        ...(isPopOut && renew ? { renewed: made !== undefined && made !== old } : {}),
         ...(status.link ? { link: status.link } : {}),
         ...(status.why ? { why: status.why } : {}),
         ...(name ? { owner: name } : {}),

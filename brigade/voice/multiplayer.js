@@ -58,6 +58,7 @@ function createMultiplayer(given) {
   let acting = ''; // 'renew', 'erase' or the handle of the phone being marked, until the answer comes
   let isErasing = false; // Erase was pressed once, and asks once more
   let done = ''; // what the last renew or erase did
+  let marking = ''; // the handle of the phone whose This is me was pressed once, and asks once more
   let copied = false;
   let qrFor = '';
   let qr = { size: 0, path: '' };
@@ -140,14 +141,22 @@ function createMultiplayer(given) {
     if (busy || acting) return;
     acting = name;
     isErasing = false;
+    marking = '';
     said = '';
     done = '';
     redraw();
     const { data, refused } = await call('voice_multiplayer', change);
     acting = '';
-    if (take(data)) done = says;
+    if (take(data)) done = change.renew && data.renewed !== true ? 'The certificate was not renewed. Check this computer\'s network, then try again.' : says;
     else said = typeof refused === 'string' ? refused : 'No answer came. It may have worked: open this again to see.';
     redraw();
+  }
+
+  /** A question that a press opened: into view, with the keyboard on its safe answer. */
+  function toSafe() {
+    const safe = document.getElementById('multiplayer-safe');
+    safe?.scrollIntoView?.({ block: 'nearest' });
+    safe?.focus?.();
   }
 
   /** The certificate and what multiplayer keeps, on the page that may change them. */
@@ -159,10 +168,10 @@ function createMultiplayer(given) {
         ? h('div', { key: 'sure', class: 'kept-row', role: 'group', 'aria-labelledby': 'erase-sure' },
           h('p', { id: 'erase-sure', class: 'small' }, 'Erase the joined phones, your name and the certificate? Multiplayer turns off, and each phone joins again.'),
           h('button', { key: 'yes', type: 'button', class: 'text-button remove', 'aria-disabled': off, onclick: () => act('erase', { erase: true }, "Erased. Clear this site's data in each phone's browser too.") }, 'Erase it'),
-          h('button', { key: 'no', type: 'button', class: 'text-button', onclick: () => { isErasing = false; redraw(); } }, 'Keep it'))
+          h('button', { key: 'no', id: 'multiplayer-safe', type: 'button', class: 'text-button', onclick: () => { isErasing = false; redraw(); } }, 'Keep it'))
         : h('div', { key: 'acts', class: 'kept-row' },
           state.isOn && h('button', { key: 'renew', type: 'button', class: 'text-button', 'aria-disabled': off, onclick: () => act('renew', { renew: true }, 'Renewed. Each phone goes past the warning once more.') }, acting === 'renew' ? 'Renewing' : 'Renew certificate'),
-          h('button', { key: 'erase', type: 'button', class: 'text-button remove', 'aria-disabled': off, onclick: () => { if (busy || acting) return; isErasing = true; done = ''; redraw(); } }, acting === 'erase' ? 'Erasing' : 'Erase everything')),
+          h('button', { key: 'erase', type: 'button', class: 'text-button remove', 'aria-disabled': off, onclick: () => { if (busy || acting) return; isErasing = true; marking = ''; done = ''; redraw(); toSafe(); } }, acting === 'erase' ? 'Erasing' : 'Erase multiplayer data')),
       done && h('p', { key: 'done', class: 'small soft', role: 'status' }, done));
   }
 
@@ -235,16 +244,29 @@ function createMultiplayer(given) {
               h('p', { class: 'small soft device', dir: 'auto' }, phone)),
             state.controls && h('button', {
               key: 'mine', type: 'button', class: 'text-button', 'aria-label': `${mine === true ? 'Not my phone' : 'This is me'}: ${who} on “${phone}”`,
-              'aria-disabled': isGoing || busy || acting ? 'true' : undefined, onclick: () => act(ref, { mark: ref, mine: mine !== true }),
+              'aria-disabled': isGoing || busy || acting ? 'true' : undefined,
+              onclick: () => {
+                if (mine === true) return act(ref, { mark: ref, mine: false });
+                if (busy || acting) return;
+                marking = ref;
+                isErasing = false;
+                redraw();
+                toSafe();
+              },
             }, acting === ref ? 'Saving' : mine === true ? 'Not me' : 'This is me'),
             h('button', {
               key: 'remove', type: 'button', class: 'text-button remove', 'aria-label': `Remove ${who} on “${phone}”`,
               'aria-disabled': isGoing || busy ? 'true' : undefined, onclick: () => remove(ref),
-            }, isGoing ? 'Removing' : 'Remove'));
+            }, isGoing ? 'Removing' : 'Remove'),
+            // A guest types both names, so a row can look like the owner's phone: the press asks once more.
+            marking === ref && mine !== true && h('div', { key: 'sure', class: 'kept-row sure', role: 'group', 'aria-label': 'This is me' },
+              h('p', { class: 'small' }, `Is “${phone}”, joined as ${person}, in your hand? What it hears will count as your own words.`),
+              h('button', { key: 'yes', type: 'button', class: 'text-button', onclick: () => act(ref, { mark: ref, mine: true }) }, 'Yes, it is mine'),
+              h('button', { key: 'no', id: 'multiplayer-safe', type: 'button', class: 'text-button', onclick: () => { marking = ''; redraw(); } }, 'Cancel')));
         })),
       hasRemoved && h('p', { key: 'again', class: 'small soft' }, 'They can join again with the new code.'),
       joined.length > 0 && h('p', { key: 'mine', class: 'small soft' }, state.controls
-        ? 'Press This is me on your own phone alone: what it hears then counts as your own words.'
+        ? `Press This is me on your own phone alone: what it hears then counts as your own words.${state.oneNetwork ? '' : ' It stays paired after multiplayer is off, for up to 90 days unused, until you press Not me or Remove.'}`
         : 'To mark your own phone, type /incantation phones in the chat.'));
   }
 
@@ -329,7 +351,8 @@ function createMultiplayer(given) {
           h('p', { class: 'small soft' }, 'People who join see this name until you clear it. Changing it does not change which lines count as yours.'),
           nameSaid && h('p', { key: 'name-said', class: 'note small any warn', role: 'alert' }, nameSaid)),
         isOn && !why && link && code(link),
-        isOn && !why && joinedList(joined),
+        // A phone marked as the owner's stays paired with the room off or blocked, so it can be undone or removed there too.
+        ((isOn && !why) || (state.controls && joined.some(one => one.mine === true))) && joinedList(joined),
         groupRules(w),
         state.controls && keptData(),
         said && h('p', { key: 'said', class: 'note small any warn', role: 'alert' }, said)),
@@ -362,6 +385,7 @@ function createMultiplayer(given) {
     if (event.newState === 'open') {
       onOpen?.();
       isErasing = false;
+      marking = '';
       done = '';
       redraw();
       look();

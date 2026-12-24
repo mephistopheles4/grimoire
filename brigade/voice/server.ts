@@ -192,7 +192,8 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
 
   /**
    * The page's `voice_multiplayer` (S4.3): one change at a time, as the service's page has it. The join code goes only to
-   * the pop-out page in the browser (`withCode`), never to an answer through the app (S6.2).
+   * the pop-out page in the browser, never to an answer through the app (S6.2). That page alone also renews, erases and
+   * marks: the app's tool has no such input (`call`), and the room checks it again.
    */
   async function multiplayer(args: Args, isPopOut = false): Promise<Given> {
     const { isOn, owner, remove, renew, erase, mark, mine } = args as Record<keyof RoomChange, unknown>
@@ -202,7 +203,6 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
     if (remove !== undefined && !(typeof remove === 'string' && REF.test(remove))) return refused(REFUSED.input)
     if ([renew, erase].some(press => press !== undefined && press !== true)) return refused(REFUSED.input)
     if (mark === undefined ? mine !== undefined : !(typeof mark === 'string' && REF.test(mark) && typeof mine === 'boolean')) return refused(REFUSED.input)
-    if (!isPopOut && [renew, erase, mark].some(one => one !== undefined)) return refused(REFUSED.popoutOnly)
     if (!voice?.isOn()) return refused(REFUSED.roomOff)
     room ??= makeRoom()
     const change = { ...(isOn !== undefined && { isOn: isOn as boolean }), ...(owner !== undefined && { owner: owner as string }), ...(remove !== undefined && { remove: remove as string }), ...(renew === true && { renew }), ...(erase === true && { erase }), ...(mark !== undefined && { mark: mark as string, mine: mine as boolean }) }
@@ -505,6 +505,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
     if (!fits || typeof name !== 'string') return undefined
     const args = (given ?? {}) as Args
     try {
+      if (name === 'voice_multiplayer' && ['renew', 'erase', 'mark'].some(press => Object.hasOwn(args, press))) return refused(REFUSED.popoutOnly)
       if (!fits(args).valid || (name === 'voice_settings' && !validateWispAction(args))) return refused(REFUSED.input)
       return await (PAGE_TOOLS.some(tool => tool.name === name) ? callOfPage(app, name, args, meta, signal) : callOfModel(app, name, args, meta, signal))
     } catch {

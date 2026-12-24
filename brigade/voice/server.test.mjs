@@ -2,6 +2,7 @@
 // it. The claim numbers are that spec's S13. The listener is the stand-in beside this file;
 // tests/brigade-voice.test.mjs has one test with the skill's own. No test opens a microphone.
 
+import https from 'node:https';
 import { after, afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -1281,6 +1282,17 @@ test('a tag is the owner\'s only in the owner\'s form; anything else is a guest'
 // --- the phone room (docs/spec/incantation/03-modules.md; its claims 6 and 9) ---
 
 /** A room over a real TLS listener on 127.0.0.1, with a lock of its own. */
+/** A guest's phone joins with the code. */
+const joins = (port, { cert }) => new Promise((resolve, reject) => {
+  const at = `127.0.0.1:${port}`;
+  const body = JSON.stringify({ person: 'Maya', phone: 'Pixel', code: 'ABCD-EFGH' });
+  const headers = { host: at, origin: `https://${at}`, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) };
+  https.request({ host: '127.0.0.1', port, path: '/join', method: 'POST', headers, ca: cert, servername: 'testpc.local', agent: false }, answer => {
+    answer.resume();
+    resolve(answer.statusCode);
+  }).on('error', reject).end(body);
+});
+
 async function roomOptions() {
   const { fakeCertificate } = await import('../service/fake-certificate.mjs');
   const { openHostLock } = await import('../service/phone.ts');
@@ -1293,6 +1305,7 @@ async function roomOptions() {
   const cert = fakeCertificate(['testpc.local', '127.0.0.1']);
   return {
     folder,
+    tls: { cert: cert.cert },
     room: {
       folder, port,
       phone: {
@@ -1661,7 +1674,7 @@ test('the join code goes to the pop-out page in the browser, and never in an ans
 test('GRIM-514: renew, erase and This is me are refused from the app\'s page with the way to the browser page, and taken there', async () => {
   mock.timers.reset();
   for (const name of ['codex', 'antigravity']) {
-    const { folder, room } = await roomOptions();
+    const { folder, room, tls } = await roomOptions();
     const opener = keptOpener();
     const { app, page: frame } = await voiceOn({ app: name, hasRoom: true, room, opener });
     try {
@@ -1669,13 +1682,17 @@ test('GRIM-514: renew, erase and This is me are refused from the app\'s page wit
       const ref = '0123456789abcdef';
       for (const change of [{ renew: true }, { erase: true }, { mark: ref, mine: true }]) {
         const answer = await frame.multiplayer(change);
-        assert.equal(typeof answer, 'string', `${name}: ${JSON.stringify(change)}`);
-        assert.match(answer, /\nNEXT: /);
+        assert.equal(answer, REFUSED.popoutOnly, `${name}: ${JSON.stringify(change)}`);
       }
       assert.equal((await frame.view()).multiplayer, true, 'nothing was erased');
       await frame.popout();
       const page = await signIn(opener.links[0]);
       for (const bad of [{ renew: 'yes' }, { mark: ref }, { mine: true }, { renew: true, erase: true }, { mark: '../x', mine: true }]) assert.equal((await page.call('voice_multiplayer', bad)).data, undefined, JSON.stringify(bad));
+      assert.equal(await joins(room.port, tls), 200);
+      const phone = (await page.call('voice_multiplayer', {})).data.joined[0];
+      assert.equal((await page.call('voice_multiplayer', { mark: phone.ref, mine: true })).data.joined[0].mine, true);
+      assert.ok(!JSON.stringify(await frame.multiplayer({})).includes('mine'), 'nothing of the mark through the app');
+      assert.equal((await page.call('voice_multiplayer', { mark: phone.ref, mine: false })).data.joined[0].mine, undefined);
       assert.equal((await page.call('voice_multiplayer', { renew: true })).data.isOn, true);
       assert.equal((await page.call('voice_multiplayer', { erase: true })).data.isOn, false);
       assert.equal((await frame.view()).multiplayer, false);
