@@ -49,10 +49,12 @@ const effortIn = (value: unknown): { effort?: string } => (EFFORTS.includes(valu
  */
 function claudeTurn({ type, isSidechain, promptId, attachment, requestedModel, inPlaceOfModel, attributionSkill, effort }: Row, kept: Kept): void {
   if (isSidechain === true) return
-  if (type === 'user') kept.prompt = promptId
+  if (type === 'user') kept.prompt = promptId ?? kept.prompt
   if (type === 'attachment' && (attachment as Row | undefined)?.type === 'ultrathink_effort') kept.raised = kept.prompt
   if (type !== 'assistant') return
   const model = inPlaceOfModel ?? requestedModel
+  // An error that Claude Code wrote itself asked no model.
+  if (model === undefined) return
   const isOneTurn = attributionSkill !== undefined || (kept.raised !== undefined && kept.raised === kept.prompt)
   kept.last = typeof model === 'string' && MODEL.test(model) ? { model, ...(isOneTurn ? effortIn(kept.last?.effort) : effortIn(effort)) } : undefined
 }

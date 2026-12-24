@@ -42,7 +42,10 @@ does.
   pick with no message after it included. For Claude Code and Antigravity the
   service reads the time, the model and the effort of the session's answers, so
   a pick there counts after one message. What a skill or the word `ultrathink`
-  sets for one turn is no pick: Claude Code marks both. On the owner's defaults, a pick could
+  sets for one turn is no pick: Claude Code marks both. What
+  else changes the session there, such as an effort forced by an environment
+  variable, reads as a pick, so the note to the lead says what the terminal
+  left the member on, not who chose it. On the owner's defaults, a pick could
   not be told from a default.
 - **The card offers it** on Windows, macOS and Linux, for Claude Code, Codex and
   Antigravity. A harness that the owner named has no known command, so no button.

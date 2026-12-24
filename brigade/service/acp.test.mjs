@@ -1764,10 +1764,10 @@ const LOW = { model: 'sonnet', effort: 'low' };
 const CLAUDE_IDS = { ...TWO, ids: { 'claude-sonnet-9': 'sonnet', 'claude-opus-9': 'opus' } };
 
 for (const [harness, what, file, offers, kept] of [
-  ['claude-code', 'its last answer', [claudeLine('claude-opus-9', 'low'), claudeLine('claude-sonnet-9', 'medium'), claudeLine('claude-opus-9', 'high', { isSidechain: true }), { type: 'user', timestamp: '2099-01-01T00:00:01.000Z' }, 'cut sho'], CLAUDE_IDS, PICKED],
+  ['claude-code', 'its last answer', [claudeLine('claude-opus-9', 'low'), claudeLine('claude-sonnet-9', 'medium'), claudeLine('claude-opus-9', 'high', { isSidechain: true }), claudeLine(undefined, undefined, { message: { model: '<synthetic>' }, isApiErrorMessage: true }), { type: 'user', timestamp: '2099-01-01T00:00:01.000Z' }, 'cut sho'], CLAUDE_IDS, PICKED],
   ['claude-code', 'no answer from before the window', [claudeLine('claude-sonnet-9', 'low', { timestamp: OLD })], CLAUDE_IDS, undefined],
   ['claude-code', "not a skill's own model and effort", [claudeLine('claude-opus-9', 'high', { attributionSkill: 'any', inPlaceOfModel: 'claude-sonnet-9' })], CLAUDE_IDS, LOW],
-  ['claude-code', 'not the effort of one raised prompt', [...RAISED, claudeLine('claude-sonnet-9', 'medium')], CLAUDE_IDS, LOW],
+  ['claude-code', 'not the effort of one raised prompt', [...RAISED, { ...prompt('1'), promptId: undefined }, claudeLine('claude-sonnet-9', 'medium')], CLAUDE_IDS, LOW],
   ['claude-code', 'the answer to the prompt after a raised one', [...RAISED, claudeLine('claude-sonnet-9', 'high'), prompt('2'), claudeLine('claude-sonnet-9', 'medium')], CLAUDE_IDS, PICKED],
   ['claude-code', 'no older answer where the last model cannot be named', [claudeLine('claude-sonnet-9', 'medium'), claudeLine('claude-sonnet-9[1m]', 'medium')], CLAUDE_IDS, undefined],
   ['antigravity', 'no older answer where the last model cannot be named', [agyLine('sonnet-medium'), agyLine('Some Model')], TWO, undefined],
