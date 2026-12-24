@@ -1,7 +1,7 @@
 // A card's quick action (issue 223), tested at its own seam: brigade/quick.ts
 // holds the rules and the press, with no engine import.
 // The engine-driven press, the prompt box and the toasts run in
-// brigade/set-roster.test.ts.
+// brigade/pane-panel.test.ts.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -167,7 +167,7 @@ test('claim 7: a rename from ab-c to abc keeps the slug, and the digest still re
 // --- the press ---
 //
 // The engine's stand-in puts its own text in what `prompt.fill` answers, and only presses a key its surface drew, so
-// these two cases are held here, on the press itself. The rest of it runs in brigade/set-roster.test.ts.
+// these two cases are held here, on the press itself. The rest of it runs in brigade/pane-panel.test.ts.
 
 const SECRET = 'sk-SECRET-draft-0123456789';
 

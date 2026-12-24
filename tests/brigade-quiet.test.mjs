@@ -1,6 +1,6 @@
 // The quiet-member watch (brigade-panel C13), tested at its own seam: brigade/quiet.ts
 // holds the rules with no engine import. The wiring (the send and receive
-// hooks, the poll's submit) runs in brigade/set-roster.test.ts.
+// hooks, the poll's submit) runs in brigade/pane-watches.test.ts.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

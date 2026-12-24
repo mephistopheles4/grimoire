@@ -1,7 +1,7 @@
 // What the prompt box shows after /brigade (GRIM-172): the gray hint, and the
 // rows offered while the owner types. brigade/command-hint.ts takes plain
 // values and no engine import, so these run under `node --test`. That the mod
-// hands both to the engine is tested in brigade/set-roster.test.ts.
+// hands both to the engine is tested in brigade/pane-levels.test.ts.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

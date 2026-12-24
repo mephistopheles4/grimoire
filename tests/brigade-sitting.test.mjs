@@ -1,5 +1,5 @@
 // The sitting note (GRIM-556), tested at its own seam: brigade/sitting.ts holds
-// the rules with no engine import. The wiring runs in brigade/set-roster.test.ts
+// the rules with no engine import. The wiring runs in brigade/pane-watches.test.ts
 // (the Claude Code mod) and brigade/service/wakes.test.mjs (Antigravity and Codex).
 
 import { test } from 'node:test';

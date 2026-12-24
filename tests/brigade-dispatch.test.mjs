@@ -1,7 +1,7 @@
 // The dispatch records as the Brigade pane reads them (brigade-panel C34),
 // tested at their own seam: brigade/dispatch.ts has no engine import. The records
 // here are written by the service's own brigade/service/files.ts, so a change to one
-// without the other fails. The cards themselves are drawn in brigade/set-roster.test.ts.
+// without the other fails. The cards themselves are drawn in brigade/pane-decisions.test.ts.
 
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';

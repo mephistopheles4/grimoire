@@ -54,7 +54,7 @@ Beyond logs, ADRs, tests and the files loaded whole or written for people, the c
 The checks:
 
 - `tests/refusal-next.test.mjs` holds the Brigade service's tables of refusals, the mod's tool refusals and the send's refusals to their next steps, and drives a refusal of each skill script through its command line.
-- The service's tests, through `whyOf` in `brigade/service/stand-in.mjs`, and `brigade/set-roster.test.ts` fail any refusal they meet without one.
+- The service's tests, through `whyOf` in `brigade/service/stand-in.mjs`, and the mod's tests, through `denied` in `brigade/set-roster-kit.ts`, fail any refusal they meet without one.
 - `tests/brigade-send.test.mjs` holds the send's refusals, and `tests/agent-check-guard.test.mjs` the hook's.
 
 Out of the `NEXT:` line shape, each for a reason:
