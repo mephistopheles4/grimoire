@@ -3,7 +3,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './decisions.ts'
 import {
-  foldsCase, oneLine, pathKey, REPO,
+  foldsCase, oneLine, pathKey, repositoryPlace,
   type StatAnswer,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
@@ -131,22 +131,6 @@ export const isIssue = (v: string): boolean => ISSUE_KEY.test(v) || ISSUE_NUMBER
 
 /** A lead's Brigade id: 32 lower-case hex digits (brigade-service C47). */
 export const LEAD_ID = /^[0-9a-f]{32}$/
-
-/** A host name of labels with an optional port, as `host/path` names it. */
-const HOST = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+(?::[1-9][0-9]{0,4})?$/
-/** One segment of a repository's path: `REPO`'s name set, so never `.` or `..`. */
-const SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/
-const MAX_REPOSITORY = 200
-
-/** Where a repository lives (brigade-service C75): `owner/name` is github.com's, as it always was; `host/path` is that host's,
- *  with two to ten path segments. Undefined for anything else. */
-export function repositoryPlace(repository: string): { host: string; path: string } | undefined {
-  if (REPO.test(repository)) return { host: 'github.com', path: repository }
-  if (repository.length > MAX_REPOSITORY) return undefined
-  const [host = '', ...path] = repository.split('/')
-  if (!HOST.test(host) || path.length < 2 || path.length > 10 || !path.every(s => SEGMENT.test(s))) return undefined
-  return { host, path: path.join('/') }
-}
 
 export const goodName = (v: string): boolean => NAME.test(v) && !v.includes('..') && !v.endsWith('.') && !v.endsWith('.lock')
 

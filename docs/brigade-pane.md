@@ -111,7 +111,9 @@ a session's pull request is in another repository than the lead's own, the lead
 can name it on the row (`repo`, as `owner/name`): the service then asks `gh` about
 that repository too, the repositories taking
 turns past six, and the pane names it on the Pull
-requests row. A row that names none means the `origin` of the lead's folder. While one of these pull requests is open, the pane itself reads its
+requests row. A repository on another host is `host/path`, such as
+`gitlab.com/group/name`. The pane names it too, but never asks `gh` about it. Such a pull
+request has no link and shows only the state the lead gave. The pane does not say why. A row that names none means the `origin` of the lead's folder. While one of these pull requests is open, the pane itself reads its
 checks, merge state, target branch and reviews once a minute, at most 6 runs a
 minute in all. A row's pull request older than the 100 newest is read by its number, at most
 five a repository each minute, and no more once it is merged or closed. Once the lead is idle, it tells it when one has failed checks, a conflict,

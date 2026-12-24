@@ -4930,8 +4930,8 @@ test('a card naming a repository takes only that repository\'s answer, and a car
     ['b', 'Other 7', 'other/proj'],
     // A named card with no answer keeps its own title and state, and names its repository.
     ['d', 'd', 'third/repo'],
-    // A repository value that fails the check is no repository and takes no answer at all.
-    ['e', 'e', undefined],
+    // A repository on another host is named, and takes no answer at all.
+    ['e', 'e', 'ghe.example/o/r'],
   ]);
   // A row links to its answer's repository, else to the one its card names.
   assert.deepEqual([...rows.merged, ...rows.open].map(r => [r.c.title, r.href]), [
@@ -4953,19 +4953,27 @@ test('a card without repo never falls back to a named answer for its number', ()
   assert.deepEqual(rows.open.map(r => [r.title, r.state, r.href, r.detail.repo]), [['f', 'open', undefined, undefined]]);
 });
 
-test("GRIM-178: before any answer a row links to its card's repository, else to the pane's own, and not when either check fails", () => {
+test("GRIM-178: before any answer a row links to its card's repository, else to the pane's own, and not on another host or when a check fails", () => {
   const cards = [
     { ...prCard('a', 'working', '7'), repo: 'Other/Proj' },
     prCard('b', 'working', '8'),
     { ...prCard('c', 'working', '9'), repo: 'ghe.example/o/r' },
     { ...prCard('d', 'working', '0'), repo: 'other/proj' },
+    { ...prCard('e', 'working', '6'), repo: 'o/r/x' },
   ];
   const links = (named, pinned) => prRows(cards, new Set(), new Map(), NOW, undefined, named, undefined, pinned).open.map(r => [r.href, r.detail.repo]);
-  assert.deepEqual(links(), [['https://github.com/Other/Proj/pull/7', 'Other/Proj'], [undefined, undefined], [undefined, undefined], [undefined, 'other/proj']]);
+  assert.deepEqual(links(), [['https://github.com/Other/Proj/pull/7', 'Other/Proj'], [undefined, undefined], [undefined, 'ghe.example/o/r'], [undefined, 'other/proj'], [undefined, undefined]]);
   // The pane's own repository never stands in for one a card names.
-  assert.deepEqual(links(undefined, 'o/r'), [['https://github.com/Other/Proj/pull/7', 'Other/Proj'], ['https://github.com/o/r/pull/8', 'o/r'], [undefined, undefined], [undefined, 'other/proj']]);
+  assert.deepEqual(links(undefined, 'o/r'), [['https://github.com/Other/Proj/pull/7', 'Other/Proj'], ['https://github.com/o/r/pull/8', 'o/r'], [undefined, 'ghe.example/o/r'], [undefined, 'other/proj'], [undefined, undefined]]);
   // Once `gh` answers, its spelling is used.
   assert.equal(links(new Map([['other/proj', new Map([[7, ghAnswer(7, { state: 'open', repo: 'other/proj' })]])]]))[0][0], 'https://github.com/other/proj/pull/7');
+});
+
+test("GRIM-287: a member's repository on another host is never taken as the lead's own", () => {
+  const seen = (...open) => view.leadRepoOf({ cards: [{ title: 'far', pulls: [{ number: '7' }] }, { title: 'near', pulls: [{ number: '8' }] }], pullRequests: { open, draft: [], merged: [], closed: [] } });
+  const far = { number: '7', state: 'open', title: 'far', cardTitle: 'far', repo: 'gitlab.com/group/app' };
+  assert.equal(seen(far, { number: '8', state: 'open', title: 'near', cardTitle: 'near', repo: 'o/r' }), 'o/r');
+  assert.equal(seen(far), undefined);
 });
 
 // --- read_context's answer (issue 492, spec v3 S2.1) ----------------------------

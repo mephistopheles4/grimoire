@@ -13,6 +13,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { watchOneRun, watchRun } from '../brigade/prs.ts';
+import { LEAD_TOOLS } from '../brigade/service/panel-tools.ts';
 
 const roster = await import('../brigade/roster.ts');
 const { RECORDED } = await import('../brigade/recorded-stats.ts');
@@ -639,7 +641,10 @@ test('GRIM-415 C1: a card takes prs, up to three pull requests, each a pr with i
       [{ prs: [{ pr: '01' }, { pr: '1' }] }, 'twice'],
       [{ prs: [{ pr: 'abc' }] }, 'pull request 1 pr is not 1 to 7 digits'],
       [{ prs: [{ pr: '1', prState: 'OPEN' }] }, 'pull request 1 prState is not one of'],
-      [{ prs: [{ pr: '1', repo: 'not a repo' }] }, 'pull request 1 repo is not a plain owner/name'],
+      [{ prs: [{ pr: '1', repo: 'not a repo' }] }, 'pull request 1 repo is not owner/name or host/path'],
+      [{ prs: [{ pr: '1', repo: 'https://gitlab.com/group/app' }] }, 'pull request 1 repo is not owner/name or host/path'],
+      [{ prs: [{ pr: '1', repo: 'GitHub.com/O/R' }, { pr: '1', repo: 'o/r' }] }, 'prs names pull request 1 twice'],
+      [{ repo: 'gitlab.com/group/sub/app', prs: [{ pr: '1' }, { pr: '1', repo: 'GitLab.com/group/sub/app' }] }, 'prs names pull request 1 twice'],
       [{ prs: [{ pr: '1', extra: 1 }] }, 'pull request 1 has a field the roster does not use'],
       [{ prs: [null] }, 'pull request 1 is not an object'],
     ]) {
@@ -901,9 +906,9 @@ test('a Skill load ran only when the Skill tool says it succeeded', () => {
 
 // --- issue 415: a card's repository and the per-repository gh run ----------------
 
-const { GH_ARGV, REPO, answerFor, ghViewRun, rotate } = roster;
+const { GH_ARGV, REPO, REPO_ANY, answerFor, ghViewRun, repositoryPlace, rotate } = roster;
 
-// Each is refused wherever a card is read: a host part, a dotted owner, a
+// None is an owner/name on github.com, so no `gh` run is built for one: a host part, a dotted owner, a
 // leading hyphen or dot, `.` and `..`, an owner over 39 or a name over 100,
 // a character outside the set (a space, a line break, a hidden one, `?`, `#`,
 // `_` in the owner), a URL, a missing or extra segment, and a value that is
@@ -914,6 +919,78 @@ const BAD_REPOS = [
   'o/r ', ' o/r', 'o /r', 'o/r\n', 'o\u{200B}/r', 'o/r?x', 'o/r#1', 'o_x/r', 'o.x/r', '', 1, null, ['o/r'],
 ];
 const GOOD_REPOS = ['o/r', 'O/R', 'a-b/c.d_e-f', 'o/_x', 'o/r.', `${'a'.repeat(39)}/${'r'.repeat(100)}`, 'mephistopheles4/grimoire'];
+
+// GRIM-287: a repository on any host, as a start takes it.
+const HOST_REPOS = [
+  'ghe.example/o/r', 'gitlab.com/group/sub/project', 'dev.azure.com/org/project/_git/repo', 'gitlab.example/my.group/app',
+  'git.example:8443/team/app', `gitlab.com/${Array.from({ length: 10 }, (_, i) => `g${i}`).join('/')}`,
+];
+// Refused wherever a card is read.
+const BAD_CARD_REPOS = [
+  ...BAD_REPOS.filter(repo => !HOST_REPOS.includes(repo)),
+  'a/b/c', 'https://gitlab.com/group/app', 'ssh://git@gitlab.com/group/app', 'user@gitlab.com/group/app', 'user:token@gitlab.com/group/app',
+  'gitlab.com/group/./app', 'gitlab.com/group/../app', 'gitlab.com/group/app/', 'gitlab.com//app', 'gitlab.com/group/app?x', 'gitlab.com/group/app\n',
+  'gitlab.com:0/group/app', 'gitlab.com:/group/app', '-gitlab.com/group/app', 'gitlab..com/group/app',
+  `gitlab.com/${Array.from({ length: 11 }, (_, i) => `g${i}`).join('/')}`, `gitlab.com/${'g'.repeat(100)}/${'a'.repeat(90)}`,
+];
+
+test('GRIM-287: a card and each of its pull requests take a repository on any host, from the file and from the tool, strict or not', () => {
+  for (const repo of HOST_REPOS) {
+    for (const strict of [false, true]) {
+      for (const source of ['file', 'tool']) {
+        const r = checkRoster(JSON.stringify({ cards: [card('a', { repo, prs: [{ pr: '1' }, { pr: '2', repo }] })], todos: [] }), strict, source);
+        assert.deepEqual(r.value?.cards[0], card('a', { repo, prs: [{ pr: '1' }, { pr: '2', repo }] }), `${repo} ${strict} ${source}`);
+      }
+    }
+  }
+});
+
+test('GRIM-287: github.com/owner/name is kept as owner/name, on a card and on each of its pull requests', () => {
+  for (const [given, kept] of [['github.com/o/r', 'o/r'], ['GitHub.com/O/R', 'O/R']]) {
+    const r = checkRoster(JSON.stringify({ cards: [card('a', { repo: given, prs: [{ pr: '1' }, { pr: '2', repo: given }] })], todos: [] }));
+    assert.deepEqual(r.value?.cards[0], card('a', { repo: kept, prs: [{ pr: '1' }, { pr: '2', repo: kept }] }));
+  }
+});
+
+test('GRIM-287: a roster that passed before is read and written back byte for byte', () => {
+  const cards = GOOD_REPOS.flatMap((repo, i) => [
+    { ...card(`one ${i}`), pr: '7', prState: 'open', repo, since: 5 },
+    { ...card(`more ${i}`), repo, prs: [{ pr: '1' }, { pr: '2', prState: 'merged', repo }, { pr: '3', repo: 'x/y' }], since: 6 },
+  ]);
+  const text = JSON.stringify({ cards: [...cards, card('none')], todos: [{ id: 't', text: 'Merge app PR 7', link: 'https://github.com/o/r/pull/7' }], prs: [{ repo: 'O/R', pr: '9' }] });
+  for (const strict of [false, true]) {
+    const read = checkRoster(text, strict, 'file');
+    assert.ok('value' in read, read.error);
+    assert.equal(roster.serialize(read.value).value, text);
+  }
+});
+
+test('GRIM-287: a pull request with no session stays on github.com, as owner/name', () => {
+  for (const repo of [...HOST_REPOS, 'github.com/o/r']) {
+    const r = checkRoster(JSON.stringify({ cards: [], todos: [], prs: [{ repo, pr: '1' }] }));
+    assert.equal(r.error, 'pull request 1 with no session repo is not a plain owner/name', repo);
+  }
+});
+
+test('GRIM-287: no gh run is ever built for a repository on another host', () => {
+  for (const repo of [...HOST_REPOS, 'github.com/o/r', ...BAD_CARD_REPOS]) {
+    assert.equal(ghViewRun('341', repo), undefined, JSON.stringify(repo));
+    assert.equal(watchRun(repo), undefined, JSON.stringify(repo));
+    assert.equal(watchOneRun(repo, '341'), undefined, JSON.stringify(repo));
+  }
+});
+
+test("GRIM-287: the service's tool offers the schema on a card and on each of its pull requests, and it takes what the check takes", () => {
+  const { properties } = LEAD_TOOLS.find(({ name }) => name === 'set_roster').inputSchema;
+  const offered = properties.cards.items.properties;
+  assert.deepEqual([offered.repo, offered.prs.items.properties.repo], [REPO_ANY, REPO_ANY]);
+  assert.equal(properties.prs.items.properties.repo.pattern, REPO.source);
+  const { maxLength, pattern } = REPO_ANY;
+  const takes = repo => repo.length <= maxLength && new RegExp(pattern).test(repo);
+  for (const repo of [...GOOD_REPOS, ...HOST_REPOS, 'github.com/o/r', ...BAD_CARD_REPOS]) {
+    if (typeof repo === 'string') assert.equal(takes(repo), repositoryPlace(repo) !== undefined, JSON.stringify(repo));
+  }
+});
 
 test('a card may carry repo, a plain owner/name, from the file and from the tool, strict or not', () => {
   for (const repo of GOOD_REPOS) {
@@ -927,18 +1004,18 @@ test('a card may carry repo, a plain owner/name, from the file and from the tool
   assert.equal('repo' in checkRoster(JSON.stringify({ cards: [card('a')], todos: [] })).value.cards[0], false);
 });
 
-test('any other repo value fails the roster\'s read and the tool, names the field and never echoes the value', () => {
-  for (const repo of BAD_REPOS) {
+test('a repo value that is neither owner/name nor host/path fails the roster\'s read and the tool, names the field and never echoes the value', () => {
+  for (const repo of BAD_CARD_REPOS) {
     for (const strict of [false, true]) {
       for (const source of ['file', 'tool']) {
         const r = checkRoster(JSON.stringify({ cards: [card('a', { repo })], todos: [] }), strict, source);
-        assert.equal(r.error, 'card 1 repo is not a plain owner/name', `${JSON.stringify(repo)} ${strict} ${source}`);
+        assert.equal(r.error, 'card 1 repo is not owner/name or host/path', `${JSON.stringify(repo)} ${strict} ${source}`);
       }
     }
   }
 });
 
-test('the repo pattern matches the whole value and is the one the tool\'s schema takes', () => {
+test('the owner/name pattern matches the whole value', () => {
   for (const repo of GOOD_REPOS) assert.match(repo, REPO);
   for (const repo of BAD_REPOS) if (typeof repo === 'string') assert.doesNotMatch(repo, REPO, repo);
   assert.ok(REPO.source.startsWith('^') && REPO.source.endsWith('$'));

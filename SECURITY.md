@@ -190,8 +190,8 @@ pill runs no `gh` (since GRIM-204; from 0.122.0 it ran `gh pr view <number> --we
 repository `gh` answered with, else the card's own, else that of the lead's folder as the service knows it, to the host opener Open in app uses, as one argument with no
 shell. It has the 15-second limit and no rate limit, and the program the host's opener starts inherits the
 session's environment, as the `claude://` opener does (an open issue of the threat model). Since 0.136.0 a press of a to-do's pull request link button on Desktop runs `gh pr view <number> --web`, a second fixed list: the number and the owner/name come from a link in one closed github.com pattern that the lead writes in the roster, so the lookup can be in any github.com repository, under your GitHub sign-in (widened, waiting on the owner's confirmed merge). A to-do's link may also be an issue, or one comment or review on such an issue or pull request, with a numeric `#` fragment; the pane draws it as the engine's link on every surface, Desktop included, runs no process for it, and the Desktop app's own opener, not `gh`, picks the browser (widened by issue 567, accepted by the lead at Turbo in decision 487 and flagged big). A to-do's link may be a Linear identifier; with `GRIMOIRE_LINEAR_SLUG` set, a press on Desktop gives the built `https://linear.app/<slug>/issue/<identifier>` address, as one argument, to the host opener Open in app uses, and with none set it is plain text. Since 0.85.0 a card may carry `repo`,
-the owner/name of its pull request's repository when that is not the lead's
-own; `set_roster` refuses any other value, and a roster file holding one fails
+the repository of its pull request when that is not the lead's own: an owner/name on GitHub,
+or a host/path on another host, which is drawn and never reaches `gh`; `set_roster` refuses any other value, and a roster file holding one fails
 its read. The roster file keeps the field at rest with the rest of the card,
 unencrypted, private repositories' names included, and the roster, `repo`
 and a to-do's `link` included, is also held in plugin state for the session, which other plugins

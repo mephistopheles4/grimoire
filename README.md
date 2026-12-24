@@ -563,7 +563,7 @@ of the sessions the lead started.
 **What it writes**, as plain files in the plugin's data folder, which the mod never
 deletes:
 
-- A roster file, unencrypted, holding each row's other repository by owner/name and
+- A roster file, unencrypted, holding each row's other repository by owner/name or host/path, and
   each to-do's link, private ones included.
 - A usage summary file, and a plan file with your account's limits. These two are
   written in every session, pane open or not.

@@ -84,13 +84,41 @@ export const PR_NUMBER = /^[0-9]{1,7}$/
  *  older card's `bgId` is a job id of another shape. */
 export const isMemberId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{32}$/.test(v)
 
-/** A card's repository, owner/name and nothing else (spec 402, S5.6): the owner
+/** A repository on github.com, owner/name and nothing else (spec 402, S5.6): the owner
  *  1 to 39 letters, digits and hyphens, not starting with a hyphen; the name 1
  *  to 100 letters, digits, `.`, `_` and `-`, not starting with `.` or `-`, so
  *  never `.` or `..`. The whole value must match, so a host part (a third
- *  segment, or a dotted owner) never passes. The tool's schema takes this one
- *  pattern, and the run builder checks it again. */
+ *  segment, or a dotted owner) never passes. Every repository handed to `gh` has
+ *  passed it, so `gh` is never asked about another host. */
 export const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/
+
+/** A host name of labels with an optional port, as `host/path` names it. */
+const HOST = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+(?::[1-9][0-9]{0,4})?$/
+/** One segment of a repository's path: `REPO`'s name set, so never `.` or `..`. */
+const SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/
+const MAX_REPOSITORY = 200
+
+/** Where a repository lives (brigade-service C75, brigade-panel C163): `owner/name` is github.com's, as it always was; `host/path` is that host's,
+ *  with two to ten path segments. Undefined for anything else. */
+export function repositoryPlace(repository: string): { host: string; path: string } | undefined {
+  if (REPO.test(repository)) return { host: 'github.com', path: repository }
+  if (repository.length > MAX_REPOSITORY) return undefined
+  const [host = '', ...path] = repository.split('/')
+  if (!HOST.test(host) || path.length < 2 || path.length > 10 || !path.every(s => SEGMENT.test(s))) return undefined
+  return { host, path: path.join('/') }
+}
+
+const bare = (r: RegExp) => r.source.slice(1, -1)
+/** The JSON schema of a card's repository, from the parts `repositoryPlace` checks. */
+export const REPO_ANY = { type: 'string', maxLength: MAX_REPOSITORY, pattern: `^(?:${bare(REPO)}|${bare(HOST)}(?:/${bare(SEGMENT)}){2,10})$` } as const
+
+/** A card's repository as it is kept: a github.com one as `owner/name`, so a card names it one way. */
+function keptRepo(where: string, v: unknown): Checked<string> {
+  const place = typeof v === 'string' ? repositoryPlace(v) : undefined
+  // Fixed words: the value is never echoed.
+  if (place === undefined) return { error: `${where} repo is not owner/name or host/path` }
+  return { value: place.host.toLowerCase() === 'github.com' && REPO.test(place.path) ? place.path : (v as string) }
+}
 
 /** A to-do's link (issues 560 and 567): an issue or a pull request on github.com,
  *  or a comment on one, as the whole string and nothing else. The owner is
@@ -289,10 +317,10 @@ function card(i: number, v: unknown, source: Source): Checked<Card> {
     }
     out.prState = o.prState as PrState
   }
-  // Fixed words: the value is never echoed.
   if (o.repo !== undefined) {
-    if (typeof o.repo !== 'string' || !REPO.test(o.repo)) return { error: `${where} repo is not a plain owner/name` }
-    out.repo = o.repo
+    const repo = keptRepo(where, o.repo)
+    if ('error' in repo) return repo
+    out.repo = repo.value
   }
   // GRIM-415: several pull requests, in place of the one pr and prState.
   if (o.prs !== undefined) {
@@ -340,7 +368,7 @@ export const CARD_PRS_SCHEMA = {
     properties: {
       pr: { type: 'string', pattern: PR_NUMBER.source },
       prState: { type: 'string', enum: [...PR_STATES] },
-      repo: { type: 'string', pattern: REPO.source },
+      repo: REPO_ANY,
     },
   },
 } as const
@@ -358,10 +386,10 @@ function cardPr(where: string, v: unknown): Checked<CardPr> {
     }
     out.prState = o.prState as PrState
   }
-  // Fixed words: the value is never echoed.
   if (o.repo !== undefined) {
-    if (typeof o.repo !== 'string' || !REPO.test(o.repo)) return { error: `${where} repo is not a plain owner/name` }
-    out.repo = o.repo
+    const repo = keptRepo(where, o.repo)
+    if ('error' in repo) return repo
+    out.repo = repo.value
   }
   return { value: out }
 }
