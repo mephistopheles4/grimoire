@@ -31,13 +31,17 @@ the default browser for this chat. Start listening in the Incantation pane in
 the app. If you opened the browser before starting voice, use the browser
 command again for the live page.
 
-For typed `/incantation phones`, `phone on`, `phone off` or
-`phone disconnect <number>` (use `$incantation` in Codex), call
+For typed `/incantation phones`, `phone on`, `phone off`,
+`phone disconnect <number>`, `phone renew`, `phone erase`, `phone me <number>` or
+`phone not-me <number>` (use `$incantation` in Codex), call
 `open_voice` with `browser: true`. After it opens, point the person to
 **Multiplayer voice**. For `phones`, show them where to find **Joined**.
 For `on` or `off`, point to the **Multiplayer voice** switch. For
-`disconnect`, point to **Remove** next to the intended phone. The person
-uses those controls directly. If the page says to start listening first,
+`disconnect`, point to **Remove** next to the intended phone. For `renew`,
+point to **Renew certificate**, and for `erase` to **Erase everything**, which
+asks once more. For `me` or `not-me`, point to **This is me** or **Not me**
+next to their own phone. These show only on the page in the browser. The person
+uses the controls directly: never press one for them. If the page says to start listening first,
 pass on that step. To join, scan the QR or use the join code on the local
 browser page.
 

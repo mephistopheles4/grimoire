@@ -23,7 +23,7 @@ import { LABEL } from '../voice-relay.ts'
 import { namedLines, speakersOf } from './browser.ts'
 import { openListener, runGuard, runListener, SKILL } from './listener.ts'
 import { openRoom } from './room.ts'
-import type { Room, RoomOptions } from './room.ts'
+import type { Room, RoomChange, RoomOptions } from './room.ts'
 import { browserVoicePage, KEY_MARK, voicePage } from './page.ts'
 import { keptPagePort } from './page-port.ts'
 import { openPageSound } from './page-sound.ts'
@@ -194,16 +194,19 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
    * The page's `voice_multiplayer` (S4.3): one change at a time, as the service's page has it. The join code goes only to
    * the pop-out page in the browser (`withCode`), never to an answer through the app (S6.2).
    */
-  async function multiplayer(args: Args, withCode = false): Promise<Given> {
-    const { isOn, owner, remove } = args as { isOn?: unknown; owner?: unknown; remove?: unknown }
+  async function multiplayer(args: Args, isPopOut = false): Promise<Given> {
+    const { isOn, owner, remove, renew, erase, mark, mine } = args as Record<keyof RoomChange, unknown>
     if (isOn !== undefined && typeof isOn !== 'boolean') return refused(REFUSED.input)
     if (owner !== undefined && (typeof owner !== 'string' || owner.length > 64)) return refused(REFUSED.input)
-    if ([isOn, owner, remove].filter(one => one !== undefined).length > 1) return refused(REFUSED.input)
+    if ([isOn, owner, remove, renew, erase, mark].filter(one => one !== undefined).length > 1) return refused(REFUSED.input)
     if (remove !== undefined && !(typeof remove === 'string' && REF.test(remove))) return refused(REFUSED.input)
+    if ([renew, erase].some(press => press !== undefined && press !== true)) return refused(REFUSED.input)
+    if (mark === undefined ? mine !== undefined : !(typeof mark === 'string' && REF.test(mark) && typeof mine === 'boolean')) return refused(REFUSED.input)
+    if (!isPopOut && [renew, erase, mark].some(one => one !== undefined)) return refused(REFUSED.popoutOnly)
     if (!voice?.isOn()) return refused(REFUSED.roomOff)
     room ??= makeRoom()
-    const change = { ...(isOn !== undefined && { isOn: isOn as boolean }), ...(owner !== undefined && { owner: owner as string }), ...(remove !== undefined && { remove: remove as string }) }
-    const answer = await room.multiplayer(change, withCode)
+    const change = { ...(isOn !== undefined && { isOn: isOn as boolean }), ...(owner !== undefined && { owner: owner as string }), ...(remove !== undefined && { remove: remove as string }), ...(renew === true && { renew }), ...(erase === true && { erase }), ...(mark !== undefined && { mark: mark as string, mine: mine as boolean }) }
+    const answer = await room.multiplayer(change, isPopOut)
     return 'refused' in answer ? refused(answer.refused) : done(answer)
   }
 

@@ -1658,6 +1658,34 @@ test('the join code goes to the pop-out page in the browser, and never in an ans
   }
 });
 
+test('GRIM-514: renew, erase and This is me are refused from the app\'s page with the way to the browser page, and taken there', async () => {
+  mock.timers.reset();
+  for (const name of ['codex', 'antigravity']) {
+    const { folder, room } = await roomOptions();
+    const opener = keptOpener();
+    const { app, page: frame } = await voiceOn({ app: name, hasRoom: true, room, opener });
+    try {
+      await frame.multiplayer({ isOn: true });
+      const ref = '0123456789abcdef';
+      for (const change of [{ renew: true }, { erase: true }, { mark: ref, mine: true }]) {
+        const answer = await frame.multiplayer(change);
+        assert.equal(typeof answer, 'string', `${name}: ${JSON.stringify(change)}`);
+        assert.match(answer, /\nNEXT: /);
+      }
+      assert.equal((await frame.view()).multiplayer, true, 'nothing was erased');
+      await frame.popout();
+      const page = await signIn(opener.links[0]);
+      for (const bad of [{ renew: 'yes' }, { mark: ref }, { mine: true }, { renew: true, erase: true }, { mark: '../x', mine: true }]) assert.equal((await page.call('voice_multiplayer', bad)).data, undefined, JSON.stringify(bad));
+      assert.equal((await page.call('voice_multiplayer', { renew: true })).data.isOn, true);
+      assert.equal((await page.call('voice_multiplayer', { erase: true })).data.isOn, false);
+      assert.equal((await frame.view()).multiplayer, false);
+    } finally {
+      await app.close();
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }
+});
+
 test('an opener that fails is told in fixed words: no link, port or code', async () => {
   mock.timers.reset();
   const lines = [];

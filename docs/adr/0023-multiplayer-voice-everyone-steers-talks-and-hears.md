@@ -33,8 +33,10 @@ owner. The owner alone:
 - marks a phone **This is me**, which is the only way a phone speaks as the owner;
 - gives the yes for a step that the session's rules keep for the owner's own yes.
 
-The voice page turns the room on or off and removes a phone, in every app. Claude
-Code also takes typed commands, and only there can the owner mark a phone or erase.
+The voice page turns the room on or off and removes a phone, in every app. In Claude
+Code the owner marks a phone, renews the certificate or erases by typed command. With
+Codex or Antigravity they do so on the voice page in their browser, never on the page
+inside the app.
 [ADR 0092](0092-the-phone-room-is-switched-over-remote-control.md) says which
 commands also work over Remote Control.
 

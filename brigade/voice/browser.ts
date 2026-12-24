@@ -87,10 +87,12 @@ export type Multiplayer = {
   /** The owner's display name, which the popup's field opens with (S6.8.1). */
   owner?: string
   isOn: boolean; link?: string; why?: string
+  /** The page may renew, erase and mark a phone as the owner's: Codex's and Antigravity's pop-out page alone (GRIM-514). */
+  controls?: true
   /** The room works on the network it was turned on for and no other, as on macOS and Linux (docs/adr/0086). */
   oneNetwork?: true
   /** Each joined phone, with the handle **Remove** sends back (S4.6). */
-  joined: { person: string; phone: string; host?: true; ref: string }[] }
+  joined: { person: string; phone: string; host?: true; mine?: true; ref: string }[] }
 /** A handle of S4.6, as the service makes it. */
 const REF = /^[0-9a-f]{16}$/
 

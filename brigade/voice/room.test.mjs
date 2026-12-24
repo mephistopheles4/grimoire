@@ -5,6 +5,7 @@
 import { after, afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import https from 'node:https';
 import net from 'node:net';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
@@ -46,7 +47,17 @@ const voiceOf = (view = {}) => {
   return { ...it, isOn: () => it.on, set: on => (it.on = on) };
 };
 
-async function room({ voice = voiceOf(), load, pid = 777, alive = () => true } = {}) {
+/** A guest's phone joins with the code. */
+const joins = port => new Promise((resolve, reject) => {
+  const body = JSON.stringify({ person: 'Maya', phone: 'Pixel', code: CODE });
+  const headers = { host: `${ADDRESS}:${port}`, origin: `https://${ADDRESS}:${port}`, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) };
+  https.request({ host: ADDRESS, port, path: '/join', method: 'POST', headers, ca: CERT.cert, servername: `${NAME}.local`, agent: false }, answer => {
+    answer.resume();
+    resolve(answer.statusCode);
+  }).on('error', reject).end(body);
+});
+
+async function room({ make = async () => true, erase = () => {}, voice = voiceOf(), load, pid = 777, alive = () => true } = {}) {
   const folder = join(work, String(folders++));
   const home = join(work, `home-${folders}`);
   mkdirSync(folder);
@@ -68,7 +79,7 @@ async function room({ voice = voiceOf(), load, pid = 777, alive = () => true } =
       readNetwork: async () => ({ address: ADDRESS, name: NAME }),
       interfaces: () => 'a',
       newCode: () => CODE,
-      certificate: { load: load ?? (async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 })), make: async () => true, erase: () => {} },
+      certificate: { load: load ?? (async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 })), make, erase },
       lock: openHostLock(folder, { pid, isAlive: alive, settleMs: 5 }),
     },
   });
@@ -102,6 +113,35 @@ test('the join code is in no page answer while the safe form of S6.2 stands', as
   const answers = [await made.multiplayer({ isOn: true }), await made.multiplayer({}), await made.multiplayer({ owner: 'Sam' })];
   for (const answer of answers) assert.ok(!JSON.stringify(answer).includes(CODE), JSON.stringify(answer));
   assert.equal(answers[2].owner, 'Sam');
+});
+
+test('GRIM-514: the pop-out page alone marks a phone as the owner\'s and undoes it, renews the certificate, and erases', async () => {
+  const made = [];
+  const { room: it, port } = await room({ make: async () => (made.push('make'), true), erase: () => made.push('erase') });
+  await it.multiplayer({ isOn: true }, true);
+  const joined = await joins(port);
+  assert.equal(joined, 200);
+  const first = await it.multiplayer({}, true);
+  assert.equal(first.controls, true);
+  const [{ ref, mine }] = first.joined;
+  assert.equal(mine, undefined, 'a phone joins as a guest');
+  // The app's own page asks for the same and changes nothing.
+  for (const change of [{ mark: ref, mine: true }, { renew: true }, { erase: true }]) {
+    const answer = await it.multiplayer(change);
+    assert.equal(answer.controls, undefined);
+    assert.equal(answer.joined.length, 1);
+  }
+  assert.deepEqual(made, []);
+  assert.equal(it.access().status().phones[0].mine, false);
+  assert.equal((await it.multiplayer({ mark: ref, mine: true }, true)).joined[0].mine, true);
+  assert.match(it.access().tagOf(it.access().status().phones[0].id), /^\[voice from the owner on /);
+  assert.equal((await it.multiplayer({ mark: ref, mine: false }, true)).joined[0].mine, undefined);
+  assert.equal((await it.multiplayer({ renew: true }, true)).isOn, true);
+  assert.deepEqual(made, ['make']);
+  const erased = await it.multiplayer({ erase: true }, true);
+  assert.equal(erased.isOn, false);
+  assert.deepEqual(erased.joined, []);
+  assert.deepEqual(made, ['make', 'erase']);
 });
 
 test('while another live process holds the lock the room opens nothing, and its switch is refused with its NEXT line', async () => {
