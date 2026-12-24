@@ -129,11 +129,16 @@ export type Running = {
   steer?(message: string, firstLine?: string): Promise<Steered>
   /** Ends the turn under way and keeps the session, and settles once the member is idle or has had its time (brigade-service C22). Missing for a harness that cannot. */
   cancel?(): Promise<void>
-  /** `isKept` leaves the member's worktree lock and temp folder in place, for the owner's terminal that takes its session over (docs/adr/0094). */
-  stop(isKept?: boolean): Promise<void>
+  stop(why?: StopWhy): Promise<void>
   /** What the harness is doing, as far as the adapter knows, for the monitor. Missing for one that cannot tell. */
   status?(): HarnessStatus
 }
+
+/**
+ * `lead`: its lead stops it, so it leaves the owner's Remote Control list too (brigade-service C173). `terminal`: the owner's terminal takes its
+ * session over, so its worktree lock and temp folder stay (docs/adr/0094).
+ */
+export type StopWhy = 'lead' | 'terminal'
 
 /** `idle` and `working` are sure. `suspected-idle`: it says that it is idle, and a prompt of the service's is still open. */
 export type HarnessStatus = 'working' | 'idle' | 'suspected-idle' | 'unknown'
@@ -1076,12 +1081,12 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   // Ends a member's program, then its record: stopped, or failed for the reason
   // given. When the program cannot be ended the member has failed, and a later stop tries again.
-  function end(member: Member, reason?: FailedReason): Promise<void> {
+  function end(member: Member, reason?: FailedReason, why?: StopWhy): Promise<void> {
     return (member.stopping ??= (async () => {
       member.givenUp.abort()
       await member.starting
       try {
-        await member.running?.stop()
+        await member.running?.stop(why)
         move(member, reason ? 'failed' : 'stopped', reason)
         member.running = undefined
       } catch (problem) {
@@ -2705,7 +2710,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     }
     if (!isLive(record) && !member.running) return { refused: REFUSALS.ended }
     if (!member.starting && !member.running) return { refused: REFUSALS.notHeld }
-    await end(member)
+    await end(member, undefined, 'lead')
     return { text: `${record.name} is ${record.state}.` }
   }
 
@@ -3665,7 +3670,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     link.tell({ brigade: 'waits', name: record.name, ...(wasLive && harnesses.get(record.harness)?.startsRemote ? { isRemote: true } : {}) })
     if (wasLive) {
       // From here on, what its program reports changes no state.
-      const ending = (async () => member.running?.stop(true))()
+      const ending = (async () => member.running?.stop('terminal'))()
       member.stopping = ending.catch(() => {})
       try {
         await ending
