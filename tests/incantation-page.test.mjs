@@ -1055,6 +1055,63 @@ test("the popup's Your name opens with the saved name, saves the name alone, say
   assert.doesNotMatch(pop.textContent, /Someone who joined/);
 });
 
+test('GRIM-514: with the server\'s controls the popup marks and unmarks a phone, renews, and erases only at a second press; without them it has none', async () => {
+  const { server, page, press, app } = await openInBrowser(listening());
+  const ref = '0123456789abcdef';
+  let renews = false;
+  const room = { isOn: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', joined: [{ person: 'Maya', phone: 'Pixel 8', ref }] };
+  server.multi = room;
+  await press('Multiplayer voice');
+  const pop = popOf(page);
+  assert.doesNotMatch(pop.textContent, /This is me(?!")|Renew certificate|Erase/, 'Claude Code\'s page has none of the three');
+  const asked = [];
+  app.tools.voice_multiplayer = ({ mark, mine, renew, erase }) => {
+    if (mark) server.multi = { ...server.multi, joined: [{ person: 'Maya', phone: 'Pixel 8', ref, ...(mine ? { mine: true } : {}) }] };
+    if (erase) server.multi = { isOn: false, controls: true, joined: [] };
+    if (mark || renew || erase) asked.push({ ...(mark && { mark, mine }), ...(renew && { renew }), ...(erase && { erase }) });
+    return { data: { ...server.multi, ...(renew ? { renewed: renews } : {}) } };
+  };
+  server.multi = { ...room, controls: true };
+  pop.hidePopover();
+  await press('Multiplayer voice');
+  await pressIn(pop, 'This is me');
+  assert.match(pop.textContent, /Is “Pixel 8”, joined as Maya, in your hand\?/);
+  await pressIn(pop, 'Cancel');
+  await pressIn(pop, 'This is me');
+  assert.equal(asked.length, 0, 'a guest types both names, so the first press only asks');
+  await pressIn(pop, 'Yes, it is mine');
+  assert.deepEqual(asked.at(-1), { mark: ref, mine: true });
+  // With the room off, the marked phone is still there to undo or remove, and the page says it stays paired.
+  server.multi = { ...server.multi, isOn: false };
+  pop.hidePopover();
+  await press('Multiplayer voice');
+  assert.match(pop.textContent, /Pixel 8Not meRemove.*It stays paired after multiplayer is off/);
+  server.multi = { ...server.multi, isOn: true };
+  pop.hidePopover();
+  await press('Multiplayer voice');
+  await pressIn(pop, 'Not me');
+  assert.deepEqual(asked.at(-1), { mark: ref, mine: false });
+  await pressIn(pop, 'Renew certificate');
+  assert.deepEqual(asked.at(-1), { renew: true });
+  assert.match(pop.textContent, /was not renewed/);
+  assert.doesNotMatch(pop.textContent, /Renewed\./);
+  renews = true;
+  await pressIn(pop, 'Renew certificate');
+  assert.match(pop.textContent, /Renewed\./);
+  await pressIn(pop, 'Erase multiplayer data');
+  await pressIn(pop, 'Keep it');
+  await pressIn(pop, 'Erase multiplayer data');
+  assert.equal(asked.length, 4, 'the first press only asks, and Keep it keeps');
+  await pressIn(pop, 'Erase it');
+  assert.deepEqual(asked.at(-1), { erase: true });
+  assert.match(pop.textContent, /Erased\./);
+  server.multi = { isOn: true, why: 'expired', controls: true, joined: [] };
+  pop.hidePopover();
+  await press('Multiplayer voice');
+  assert.match(pop.textContent, /Press Renew certificate below\./);
+  assert.doesNotMatch(pop.textContent, /Type \/incantation/);
+});
+
 test('S4.4: on a network that is not Private the popup says why nothing listens, and shows no code', async () => {
   const { server, page, press } = await openInBrowser(listening());
   server.multi = { isOn: true, why: 'public', joined: [] };

@@ -280,6 +280,48 @@
       "reason": "The setup wizard's answers to the voice page (incantation C58 and C62): the plan, the mics and their level, a heard line, the voices and Play, as JSON. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. The entry also accepts a marker-pass give-up inside that one check, which the scanner reports under this code. Read by hand on 2026-12-09 (GRIM-347): the file holds no rm, del or erase in any spelling, no eval, no Function constructor and no shell string, and writes and deletes no file; its program starts are the recorder found on an absolute PATH entry, once with execFile for the device listing and once with spawn for one mic's capture, each with an argument list, shell false and a time limit or an end when the page stops asking, and it hands hearing and playing to the skill's own engine and player modules."
     },
     {
+      "skill": "incantation",
+      "path": "references/apps.md",
+      "reason_code": "obfuscated_instruction_text",
+      "analyzers": [
+        "static_patterns_agent_snooping",
+        "static_patterns_anti_refusal",
+        "static_patterns_deserialization",
+        "static_patterns_excessive_agency",
+        "static_patterns_harmful_content",
+        "static_patterns_memory_poisoning",
+        "static_patterns_privilege_escalation",
+        "static_patterns_prompt_injection",
+        "static_patterns_rogue_agent",
+        "static_patterns_ssrf",
+        "static_patterns_supply_chain",
+        "static_patterns_system_prompt_leakage",
+        "static_patterns_tool_misuse"
+      ],
+      "reason": "How the skill runs in the Codex and Antigravity apps. The marker pass reads a removal verb followed by a quote as the start of a \"remove the marker\" directive and cannot settle it; here that is the typed command `phone erase` in a code span beside the next command's code span. The plain scan still reads the whole file under every listed check. Read by hand on 2026-12-24 for GRIM-514 (incantation 0.29.0): the four places where a removal verb meets a quote name the phone commands and the page's Remove, Erase multiplayer data and This is me buttons, which the person presses; the file holds no hidden character, no encoded text and no disguised directive."
+    },
+    {
+      "skill": "incantation",
+      "path": "references/contract.changelog.md",
+      "reason_code": "obfuscated_instruction_text",
+      "analyzers": [
+        "static_patterns_agent_snooping",
+        "static_patterns_anti_refusal",
+        "static_patterns_deserialization",
+        "static_patterns_excessive_agency",
+        "static_patterns_harmful_content",
+        "static_patterns_memory_poisoning",
+        "static_patterns_privilege_escalation",
+        "static_patterns_prompt_injection",
+        "static_patterns_rogue_agent",
+        "static_patterns_ssrf",
+        "static_patterns_supply_chain",
+        "static_patterns_system_prompt_leakage",
+        "static_patterns_tool_misuse"
+      ],
+      "reason": "The skill's change log. The marker pass reads a removal verb followed by a quote as the start of a \"remove the marker\" directive and cannot settle it; here that is the typed command `phone erase` in a code span beside the next command's code span. The plain scan still reads the whole file under every listed check. Read by hand on 2026-12-24 for GRIM-514 (incantation 0.29.0): the three places where a removal verb meets a quote are that row and two that quote the owner's words as history; the file holds no hidden character, no encoded text and no disguised directive."
+    },
+    {
       "skill": "oracle",
       "path": "SKILL.md",
       "reason_code": "obfuscated_instruction_text",
@@ -348,6 +390,18 @@
       "skill": "incantation",
       "from": "SKILL.md",
       "target": "scripts/setup.mjs",
+      "count": 1
+    },
+    {
+      "skill": "incantation",
+      "from": "SKILL.md",
+      "target": "references/apps.md",
+      "count": 1
+    },
+    {
+      "skill": "incantation",
+      "from": "SKILL.md",
+      "target": "references/contract.changelog.md",
       "count": 1
     },
     {

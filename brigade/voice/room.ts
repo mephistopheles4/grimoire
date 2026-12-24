@@ -60,9 +60,10 @@ export type RoomOptions = {
 export type Room = {
   /**
    * The page's `voice_multiplayer`: the switch, the owner's display name, or one Remove. No join code, S6.2's safe form,
-   * unless `withCode`: the pop-out page in the browser alone asks for it (S4.4).
+   * unless `isPopOut`: the pop-out page in the browser alone gets it (S4.4), and alone renews, erases and marks a phone
+   * as the owner's (GRIM-514).
    */
-  multiplayer(change: { isOn?: boolean; owner?: string; remove?: string }, withCode?: boolean): Promise<Multiplayer | { refused: string }>
+  multiplayer(change: RoomChange, isPopOut?: boolean): Promise<Multiplayer | { refused: string }>
   isOn(): boolean
   ownerName(): string | undefined
   /** How many phones are joined: `speakers` go to the pages only while one is (incantation C55). */
@@ -73,6 +74,9 @@ export type Room = {
   /** Turns the room off, frees its port and lets the lock go. */
   close(): Promise<void>
 }
+
+/** One change of the popup's. `renew`, `erase` and `mark` with `mine` come from the pop-out page alone. */
+export type RoomChange = { isOn?: boolean; owner?: string; remove?: string; renew?: true; erase?: true; mark?: string; mine?: boolean }
 
 export function openRoom({ ws, depsDir, home, folder, port, at, voice, chatName, changed, failed, sound: shared, phone: given = {} }: RoomOptions): Room {
   /** The popup's handle of each joined phone, for this room alone: random, so no store id reaches the page (docs/spec/incantation/03-modules.md). */
@@ -162,30 +166,42 @@ export function openRoom({ ws, depsDir, home, folder, port, at, voice, chatName,
   }
 
   return {
-    async multiplayer({ isOn, owner, remove }, withCode = false) {
+    async multiplayer({ isOn, owner, remove, renew, erase, mark, mine }, isPopOut = false) {
       if (isClosed) return { refused: PHONE_HOST_SAYS.service }
       const elsewhere = access.elsewhere()
       if (elsewhere) return { refused: elsewhere }
       const refused = owner === undefined ? undefined : access.setOwnerName(owner)
       if (refused) return refused
-      const removed = remove === undefined ? undefined : [...refs].find(([, ref]) => ref === remove)?.[0]
+      const idOf = (given: string | undefined) => (given === undefined ? undefined : [...refs].find(([, ref]) => ref === given)?.[0])
+      const removed = idOf(remove)
       if (removed !== undefined) {
         access.disconnect(removed)
         refs.delete(removed)
+      }
+      const marked = isPopOut ? idOf(mark) : undefined
+      if (marked !== undefined) access.mark(marked, mine === true)
+      // A certificate that could not be made leaves the old one serving, so the page says which it was.
+      const old = access.status().sha256
+      const made = isPopOut && renew ? (await access.renew()).sha256 : undefined
+      if (isPopOut && erase) {
+        await access.erase()
+        refs.clear()
       }
       // Only while voice is on (S9: no phone room while voice is off).
       const wantsOn = isOn === true && voice()?.isOn() === true
       const status = isOn === undefined ? access.status() : wantsOn ? await access.on() : await access.off()
       const name = ownerName()
-      const code = withCode ? access.joinCode() : undefined
+      const code = isPopOut ? access.joinCode() : undefined
       return {
         isOn: status.isOn,
         ...(status.oneNetwork ? { oneNetwork: status.oneNetwork } : {}),
         ...(code ? { code } : {}),
+        ...(isPopOut ? { controls: true as const } : {}),
+        ...(isPopOut && renew ? { renewed: made !== undefined && made !== old } : {}),
         ...(status.link ? { link: status.link } : {}),
         ...(status.why ? { why: status.why } : {}),
         ...(name ? { owner: name } : {}),
-        joined: shownPhones(status, name).map((shown, i) => ({ ...shown, ref: refOf(status.phones[i]!.id) })),
+        joined: shownPhones(status, name).map((shown, i) => ({ ...shown, ref: refOf(status.phones[i]!.id), ...(isPopOut && status.phones[i]!.mine ? { mine: true as const } : {}) })),
       }
     },
     isOn: () => access.status().isOn,
