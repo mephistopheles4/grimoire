@@ -26,6 +26,8 @@ async function openWithSound(resumes: Resume, platform = 'Win32') {
     mics: [] as { isOpen: boolean; asked: unknown }[],
     /** What the browser says of the mic before it is asked. */
     permission: 'prompt' as 'prompt' | 'granted',
+    /** It says so with this. */
+    said: undefined as Promise<void> | undefined,
     /** The browser's answer to an ask for the mic comes with this. */
     answer: undefined as Promise<void> | undefined,
   };
@@ -115,7 +117,7 @@ async function openWithSound(resumes: Resume, platform = 'Win32') {
     location: { hash: '#the-code', host: '127.0.0.1:20000' },
     history: { replaceState() {} },
     AbortSignal: { timeout: () => undefined },
-    navigator: { platform, mediaDevices: { getUserMedia }, permissions: { query: async () => ({ state: browser.permission }) } },
+    navigator: { platform, mediaDevices: { getUserMedia }, permissions: { query: async () => (await browser.said, { state: browser.permission }) } },
     console: { warn() {} },
     ArrayBuffer,
     AudioContext: FakeContext,
@@ -323,6 +325,32 @@ test('GRIM-663 C3: a page let go just as its sound stopped, as at a wake from sl
   assert.equal(browser.sockets.length, 2);
   assert.ok(frameGoesUp());
   assert.doesNotMatch(seen(), LOST);
+});
+
+test('GRIM-663 C3: a sound that stops as the computer goes to sleep is no lost sound after the wake: the page takes the mic again by itself', async () => {
+  const { browser, passed, frameGoesUp, seen } = await holding();
+  browser.contexts[0].resumes = 'hangs';
+  await browser.contexts[0].fail();
+  await passed(3_600_000);
+  browser.sockets[0].onmessage?.({ data: JSON.stringify({ letGo: true }) });
+  await rest();
+  await passed(1000);
+  await rest();
+  assert.equal(browser.sockets.length, 2);
+  assert.ok(frameGoesUp());
+  assert.doesNotMatch(seen(), LOST);
+});
+
+test('GRIM-663 C4: voice that ends before the browser says whether the mic is allowed asks for no mic', async () => {
+  const { browser, voiceIs } = await holding();
+  await voiceIs(false);
+  let say = () => {};
+  browser.said = new Promise(done => (say = done));
+  await voiceIs(true);
+  await voiceIs(false);
+  say();
+  await rest();
+  assert.equal(browser.mics.length, 1);
 });
 
 test('GRIM-663 C4: voice that ends while a take waits for its sound closes the mic at once, and the next voice takes it with no press', async () => {

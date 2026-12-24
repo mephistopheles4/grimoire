@@ -92,9 +92,11 @@ function createPageMic(given) {
     }
     // Voice ended, the listener refused the take or let go after 5 seconds, or a phone took the mic (S4.4 to S4.6).
     // Let go after seconds of a repair, or of a mic with no frame at all: a browser may say that a sound runs that does not (GRIM-664).
-    // Another take would only fail the same way. A page that sent frames and then fell silent, as in the computer's sleep, takes the mic again.
+    // Another take would only fail the same way. A page that sent frames and then fell silent takes the mic again, and so does one where
+    // more time went by than a whole repair takes, as in the computer's sleep.
     const since = mendingSince() ?? isSilentSince;
-    const isSoundLost = since > 0 && Date.now() - since >= 4 * SECOND;
+    const lasted = Date.now() - since;
+    const isSoundLost = since > 0 && lasted >= 4 * SECOND && lasted <= 30 * SECOND;
     if (said?.ended === true || said?.letGo === true) letGo(said.letGo === true && isSoundLost ? SOUND_LOST : undefined);
   }
 
@@ -116,6 +118,7 @@ function createPageMic(given) {
       let stream;
       try {
         const permission = await micPermission();
+        if (isDropped()) return;
         if (isInPane && permission === 'denied') throw new Error('denied');
         // With the permission given there is no question to wait for, and an answer that never comes is a failure (GRIM-664).
         stream = await parts.askMic(permission === 'granted' ? 10 * SECOND : undefined);
