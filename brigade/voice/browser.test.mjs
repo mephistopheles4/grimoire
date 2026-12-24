@@ -1555,7 +1555,13 @@ test('incantation C28, GRIM-326: the page in the Browser pane shows the pop-out 
   const { token } = await post('/sign-in', { code: hash.slice(1) });
   assert.equal((await post('/call', { tool: 'voice_view' }, token)).data.inPane, true);
   assert.deepEqual(links, [], 'no browser yet');
+  on();
+  const again = await connect(place, { folder: work });
+  open.push(() => again.close?.());
+  const renewed = voice => again.call('status', { engine: { config: work, voice } });
   assert.deepEqual(await post('/call', { tool: 'voice_popout' }, token), { data: { said: POP_OUT_SAYS } });
+  // The chat comes back on a new connection between the press and the new page (GRIM-619).
+  await renewed({ started: { session: CHAT, pageKey } });
   await waitFor(() => links.length === 1, 'the default browser opened once');
   await assert.rejects(post('/call', { tool: 'voice_view' }, token), "the pane's copy is over");
   // The owner's ask: it pops out the host's page, as /incantation browser opens it, never a phone's join page.
@@ -1569,13 +1575,9 @@ test('incantation C28, GRIM-326: the page in the Browser pane shows the pop-out 
   assert.ok(view.wisp, "the host page has the owner's settings");
   assert.equal(view.host, undefined, "and is no phone's page, which names whose session it is");
   assert.equal(view.inPane, undefined, 'and is out of the pane');
-  // The popped-out page is still the chat's when it comes back on a new connection (GRIM-619).
-  on();
-  const again = await connect(place, { folder: work });
-  open.push(() => again.close?.());
-  for (const voice of [{ started: { session: CHAT, pageKey } }, { heard: { session: CHAT, text: '[voice] popped out' } }]) await again.call('status', { engine: { config: work, voice } });
-  const later = (await (await fetch(`${opened.origin}/call`, { method: 'POST', body: JSON.stringify({ tool: 'voice_view' }), headers: { Origin: opened.origin, 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` } })).json()).data;
-  assert.deepEqual(later.lines, [micLine('popped out')]);
+  const lines = async () => (await (await fetch(`${opened.origin}/call`, { method: 'POST', body: JSON.stringify({ tool: 'voice_view' }), headers: { Origin: opened.origin, 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` } })).json()).data.lines;
+  await renewed({ heard: { session: CHAT, text: '[voice] popped out' } });
+  assert.deepEqual(await lines(), [micLine('popped out')]);
 });
 
 test('GRIM-326: a page outside the pane has no pop-out button, and its press is refused', async () => {

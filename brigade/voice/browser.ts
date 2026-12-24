@@ -422,8 +422,9 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     isInPaneNow = isInPane
     isSetupAsked = setup
     const opened = await web.open('')
-    // Each open ends the page before, so the new one is the asker's.
-    pageOpener = asker
+    // Each open ends the page before, so the new one is the asker's. A pop-out keeps the page's key, and its chat may have
+    // come back on a new connection since the press.
+    if (key !== pageKey) pageOpener = asker
     pageKey = key
     if (opened === 'opened') seenAt = Date.now()
     return link === undefined ? { said: VOICE_PAGE_SAYS[opened] } : { link }
