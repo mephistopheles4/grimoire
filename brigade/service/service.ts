@@ -623,12 +623,6 @@ export async function startService({ place, version, settings, harnesses = new M
   }
 }
 
-/** Writes an answer to its caller, and says whether it was written: none to write, or a write that failed, is not. */
-export function writeAnswer(socket: Pick<net.Socket, 'write'>, reply: unknown, done: (isWritten: boolean) => void): void {
-  if (reply) socket.write(`${JSON.stringify(reply)}\n`, problem => done(!problem))
-  else done(false)
-}
-
 const listen = (server: net.Server, address: string) =>
   new Promise<boolean>(resolve => {
     const failed = () => resolve(false)
