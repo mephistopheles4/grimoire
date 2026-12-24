@@ -148,6 +148,7 @@ no Brigade pane and no mic band. For those, install [the whole grimoire](#instal
 
 ```bash
 git clone https://github.com/mephistopheles4/grimoire.git
+mkdir -p ~/.claude/skills
 cp -r grimoire/skills/incantation ~/.claude/skills/
 cp -r grimoire/skills/head-chef ~/.claude/skills/
 cp -r grimoire/skills/contract ~/.claude/skills/
@@ -156,6 +157,9 @@ cp -r grimoire/skills/groundtrack ~/.claude/skills/
 cp -r grimoire/skills/oracle ~/.claude/skills/
 cp -r grimoire/skills/mirari ~/.claude/skills/
 ```
+
+The same lines work in PowerShell. If you have a skills folder already, its `mkdir` says
+so in red; carry on.
 
 **Pinned to one commit**, if you want a copy that changes only when you choose.
 Use the full 40-character commit SHA:
