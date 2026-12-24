@@ -2153,6 +2153,14 @@ test('Wisp settings popover edits name/presets/custom cues (sibling buttons), pr
   await renamePage.passed(500);
   assert.match(renamePage.seen(), /newer line/);
 
+  // A turn that the joined chat did not get leaves the list, and no old line counts as new.
+  const said = ['One.', 'Two.', 'Three.'].map(text => ({ from: 'mic', who: 'You', text }));
+  const shorter = await openInBrowser(listening({ lines: said }));
+  shorter.page.window.innerHeight = -100;
+  shorter.server.view = listening({ lines: [said[0], said[2]] });
+  await shorter.passed(500);
+  assert.doesNotMatch(shorter.seen(), /newer line/);
+
   // Compact Your name (.owner) sits inside .pop-body directly above .code in Multiplayer popover (and stays visible when off).
   await press('Multiplayer voice');
   assert.equal(pop.matches(':popover-open'), false, 'opening Multiplayer closes Wisp settings');

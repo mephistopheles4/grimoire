@@ -221,7 +221,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   let lines: Line[] = []
   let spokenSeen: string[] = []
   /** The turns for the joined chat that are in the list, by the listener's number. */
-  const toJoined = new Map<number, Line>()
+  const toJoined = new Map<number, Line[]>()
   /** The holder's voice has ended: a heard line that comes after its `ended` is kept nowhere until the next `started`. */
   let isOver = false
   /** Serializes Wisp settings writes and previews. */
@@ -293,21 +293,35 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   function heardForJoined({ n, to, text, isHanded }: ShownTurn): void {
     if (holder === undefined || isOver || !isOnNow()) return
     const newest = newestHeard()
-    if (newest?.text === text && (isHanded || (newest.to === undefined && isForBoth(text)))) {
-      if (isHanded) newest.to = to
-      return
-    }
+    if (!isHanded && newest?.text === text && newest.to === undefined && isForBoth(text)) return
+    const handed = isHanded ? linesOf(text) : []
+    for (const line of handed) line.to = to
     const line: Line = { from: 'mic', who: 'You', to, text: text.slice(0, MAX_TEXT) }
-    toJoined.set(n, line)
+    toJoined.set(n, handed.length > 0 ? handed : [line])
     if (toJoined.size > MAX_LINES) toJoined.delete(toJoined.keys().next().value as number)
-    add(line)
+    if (handed.length === 0) add(line)
+  }
+
+  /** The owner's newest lines that hold this turn: a long one came in pieces, and others may have come since. */
+  function linesOf(text: string): Line[] {
+    const bare = (words: string) => words.replace(/\s+/g, '')
+    const whole = bare(text)
+    const own = lines.filter(line => line.from !== 'chat' && line.who === 'You' && line.to === undefined)
+    for (let end = own.length; end > 0; end--) {
+      let words = ''
+      for (let start = end - 1; start >= 0 && words.length < whole.length; start--) {
+        words = bare((own[start] as Line).text) + words
+        if (words === whole) return own.slice(start, end)
+      }
+    }
+    return []
   }
 
   /** The joined chat did not get that turn, and the room chat gets it: the mod brings it as its own line. */
   function lostForJoined(n: number): void {
-    const line = toJoined.get(n)
+    const lost = toJoined.get(n) ?? []
     toJoined.delete(n)
-    lines = lines.filter(one => one !== line)
+    lines = lines.filter(line => !lost.includes(line))
   }
 
   /** Who is in the room, or nothing with nobody joined. */
@@ -518,6 +532,8 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       const newest = newestHeard()
       if (newest?.to !== undefined && newest.text === line.text && isForBoth(line.text)) {
         delete newest.to
+        // It is the room chat's line too now, so it stays when the joined chat did not get it.
+        for (const [n, kept] of toJoined) if (kept.includes(newest)) toJoined.delete(n)
         return {}
       }
       add({ ...line, text: line.text.slice(0, MAX_TEXT) })

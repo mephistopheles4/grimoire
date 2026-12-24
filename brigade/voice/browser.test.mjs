@@ -470,6 +470,25 @@ test('claim 14: a turn that both chats got or that was handed over is one line, 
   assert.deepEqual((await got()).slice(2), [['Count the files.', 'Chef'], ['Yes.', 'Chef'], ['Yes.', undefined]], 'two yeses are two lines');
 });
 
+test('claim 14: a turn that Chef did not get after all is on the list once: a wait stays, and one handed over leaves until it is heard again', async () => {
+  const { heard, lines, service } = await holding();
+  const toChef = (n, text, isHanded = false) => service.voice.heardForJoined({ n, to: 'Chef', text, isHanded });
+  const got = async () => (await lines()).map(({ to, text }) => [text, to]);
+  toChef(1, 'Wait.');
+  await heard('[voice] Wait.');
+  service.voice.lostForJoined(1);
+  assert.deepEqual(await got(), [['Wait.', undefined]], 'the room chat has it');
+  const [one, two] = ['a '.repeat(249).trim(), 'and the rest.'];
+  await heard(`[voice] ${one}`);
+  await heard(`[voice] ${two}`);
+  toChef(2, 'Chef, hold on.');
+  toChef(3, `${one} ${two}`, true);
+  assert.deepEqual((await got()).slice(1), [[one, 'Chef'], [two, 'Chef'], ['Chef, hold on.', 'Chef']], 'its pieces, with another turn since');
+  service.voice.lostForJoined(3);
+  await heard(`[voice] ${two}`);
+  assert.deepEqual((await got()).slice(1), [['Chef, hold on.', 'Chef'], [two, undefined]]);
+});
+
 test('claim 14: a turn for the joined chat that comes after voice ended is kept nowhere', async () => {
   const { mod, service } = await holding();
   await mod({ heard: { session: CHAT, ended: true } });

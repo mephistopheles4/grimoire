@@ -196,7 +196,8 @@
       if (given.mic) [mic, micAt] = [given.mic, Date.now()];
       else if (Date.now() - micAt >= SECOND) mic = undefined;
       // I33: every new line of the list counts.
-      const added = given.lines ? addedTo(words.lines, given.lines, MAX_LINES, isSameLine) : addedTo(words.said, given.said);
+      const added = !given.lines ? addedTo(words.said, given.said)
+        : isOnlyShorter(words.lines, given.lines) ? 0 : addedTo(words.lines, given.lines, MAX_LINES, isSameLine);
       count += added;
       if (isEndInSight()) isAtEnd ||= added > 0;
       else newer += added;
@@ -221,6 +222,14 @@
       if (isWhole && kept.length <= before.length && kept.every((line, n) => isSame(line, before[before.length - kept.length + n]))) return added;
     }
     return after.length;
+  }
+  /** Whether lines only left the list, as a turn does that the joined chat did not get: nothing in it is new then. */
+  function isOnlyShorter(before, after) {
+    let at = 0;
+    return after.length > 0 && after.length < before.length && after.every(line => {
+      while (at < before.length && !isSameLine(line, before[at])) at++;
+      return at++ < before.length;
+    });
   }
   /** One speaker: who, from where, on which phone (I33). */
   const speaker = line => JSON.stringify([line.from, line.who, line.phone ?? '']);
