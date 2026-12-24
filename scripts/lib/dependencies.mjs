@@ -155,8 +155,8 @@ function athanorConfigProblem(f) {
 
 // Package-manager settings files, anywhere and in any case (issue 366). npm
 // reads a .npmrc in the folder it runs from, so a branch's file could point a
-// fetch at another registry; CI's fetches run outside the checkout, but for the
-// install in pact/deps, and this keeps the file off main. Nothing here runs Yarn: .yarnrc.yml is refused on
+// fetch at another registry; CI's fetches run outside the checkout, and this
+// keeps the file off main. Nothing here runs Yarn: .yarnrc.yml is refused on
 // the issue's ask. .yarnrc, .pnpmfile.cjs and bunfig.toml are not refused;
 // they are an open issue of the threat model. .gitignore lists both names, so
 // the walk skips a contributor's own copy and rule 2b fails a force-added one;

@@ -18,8 +18,9 @@ session write the next hand-rolled parser.
 - **`scripts/toc.mjs` loads its packages from `pact/deps`.** The script, that
   folder's `package.json` and its lockfile are unchanged copies from one commit of
   the pact, so an update copies all three again. The manifest is the pact's whole
-  one: 19 direct packages, of which the script loads five. They are installed with
-  `npm ci --prefix pact/deps --ignore-scripts`, in CI and by hand, and audited in CI.
+  one: 19 direct packages, of which the script loads five. By hand, they are
+  installed with `npm ci --prefix pact/deps --ignore-scripts`. CI installs them outside the
+  checkout, moves them in, and audits them.
 - **A skill still runs from its folder with no install.** A skill is copied,
   vendored or installed as a plugin, and nothing installs its packages. So a
   skill script's "Zero dependencies" records a requirement and stays. The same

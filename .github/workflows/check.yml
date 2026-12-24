@@ -146,7 +146,12 @@ jobs:
       # Fails on a missing or stale table of contents in a doc
       # scripts/toc.config.json covers. The script reads Markdown with npm packages
       # that it loads from pact/deps, the pact's own locked pair, copied unchanged.
-      - run: npm ci --prefix pact/deps --ignore-scripts
+      - name: Install the table of contents script's packages
+        run: |
+          mkdir -p "$RUNNER_TEMP/grimoire-toc"
+          cp pact/deps/package.json pact/deps/package-lock.json "$RUNNER_TEMP/grimoire-toc/"
+          npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-toc"
+          mv "$RUNNER_TEMP/grimoire-toc/node_modules" pact/deps/node_modules
       - run: node scripts/toc.mjs --check
 
       # **Zero TypeScript complaints (GRIM-277).** scripts/typecheck.mjs runs
@@ -399,7 +404,12 @@ jobs:
         with:
           node-version: '26'
           check-latest: true
-      - run: npm ci --prefix pact/deps --ignore-scripts
+      - name: Install the table of contents script's packages
+        run: |
+          mkdir -p "$RUNNER_TEMP/grimoire-toc"
+          cp pact/deps/package.json pact/deps/package-lock.json "$RUNNER_TEMP/grimoire-toc/"
+          npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-toc"
+          mv "$RUNNER_TEMP/grimoire-toc/node_modules" pact/deps/node_modules
       # macOS reaches folders through links.
       - run: node scripts/toc.mjs --check
 
@@ -592,7 +602,12 @@ jobs:
         with:
           node-version: '26'
           check-latest: true
-      - run: npm ci --prefix pact/deps --ignore-scripts
+      - name: Install the table of contents script's packages
+        run: |
+          mkdir -p "$RUNNER_TEMP/grimoire-toc"
+          cp pact/deps/package.json pact/deps/package-lock.json "$RUNNER_TEMP/grimoire-toc/"
+          npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-toc"
+          mv "$RUNNER_TEMP/grimoire-toc/node_modules" pact/deps/node_modules
       # A Windows checkout ends lines in CRLF.
       - run: node scripts/toc.mjs --check
 
