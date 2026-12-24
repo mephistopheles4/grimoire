@@ -267,16 +267,17 @@ import {
   withoutSize,
 // @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
-import { LEVEL_LINES, canDismiss, elapsedText, isBack, sessionsView } from './view-model.mjs'
+import { LEVEL_LINES, canDismiss, elapsedText, isBack, openingAsks, sessionsView, takingBackAsks } from './view-model.mjs'
 import { OTHER_VERSION } from './view-shape.mjs'
 import type { View as LeadView, ViewCard, ViewEntry, ViewMember } from './view-shape.mjs'
 import type { CardPr, ContextOutlook, MemberRow, PrRow, PullsSaid, Spark } from './view.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { allowOf, factsOf, headOf, keyStepSays, lookOf, noOf, noViewSays, parseWaitKey, rejoinOf, shownOf, signLook, signOpen, signPress, signRenew, signReport, signSend, signView, waitKey, waitsOf } from './owner-waits.ts'
+import { allowOf, factsOf, headOf, keyStepSays, lookOf, noOf, noViewSays, parseWaitKey, rejoinOf, shownOf, signLook, signOpen, signPress, signRenew, signReport, signSend, signTerminal, signView, waitKey, waitsOf } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { KeyLack, Shown, Waiting, WaitPress } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { drawnInput, hmacSha256Hex, inputDigest, keyOf, keyTagOf, nextRenewSecret, phoneMessage, renewSecretOf } from './pane-key.ts'
+import type { TerminalAct } from './pane-key.ts'
 import {
   registerWriter, writerEpoch, writerSession,
 // @ts-ignore TS5097: Node needs the extension.
@@ -628,6 +629,13 @@ async function readOpened(id: string, $: EngineInterface) {
 const sent = new Map<string, number>()
 // One send at a time across the pane: the list's nonce holds until a send spends it, so two at once would share it.
 let isSending = false
+// The question under a member's row before a press that ends a program, the presses under way, and the command that opens a
+// member's terminal by hand when no window did. The command holds a one-time ticket, so all of it is module memory only.
+let terminalAsked: { id: string; act: TerminalAct } | undefined
+const atTerminal = new Map<string, TerminalAct>()
+const terminalCommands = new Map<string, { said: string; command: string; until: number }>()
+const TICKET_MS = 10 * 60_000 // as long as the service takes the ticket
+const TERMINAL_KEY = /^terminal-(ask-open|ask-back|open|back|no)-(?:m|[0-9]{1,3})-([0-9a-f]{32})$/
 // The box's key: `place` keeps two cards' boxes apart, as the Messages button's does; the count empties it after a send.
 const SEND_KEY = /^send-(?:m|[0-9]{1,3})-([0-9a-f]{32})-[0-9]{1,6}$/
 // The quiet-member watch's times and the last poll's matched rows (brigade-panel
@@ -1838,6 +1846,34 @@ async function sendOwner($: EngineInterface, id: string, text: string) {
     if (openedMember?.id === id) openedMember = await readOpened(id, $)
   } finally {
     isSending = false
+    await redraw($)
+  }
+}
+
+// The owner's press on Open in terminal or Take back, on a member's row (docs/adr/0094): signed with the pane's key over a
+// nonce of the service's list, the act and the member's id, so the lead's model on the same connection presses neither.
+async function pressTerminal($: EngineInterface, id: string, act: TerminalAct) {
+  const name = oneLine(members.find(m => m.id === id)?.name ?? 'the member', 40)
+  if (atTerminal.has(id)) return
+  const key = paneKey
+  if (key === undefined) return $.ui.toast(`Nothing was done with ${name}: this pane lost its key. Restart Claude to do it from here.`)
+  terminalAsked = undefined
+  terminalCommands.delete(id)
+  atTerminal.set(id, act)
+  await redraw($)
+  try {
+    // The nonce holds until a press spends it, so the list alone has its turn: a window can take 20 seconds to open.
+    const listed = await listTurn(() => askPane($, { waiting: true })).catch(() => undefined)
+    const nonce = typeof listed === 'string' ? waitsOf(listed)?.terminalNonce : undefined
+    if (nonce === undefined) return $.ui.toast(typeof listed === 'object' ? listed.refused : `The Brigade service did not answer, so nothing was done with ${name}.`)
+    const got = await askPane($, { terminal: { member: id, act, nonce, mac: signTerminal(key, nonce, act, id) } })
+    if (typeof got === 'object') return $.ui.toast(got.refused)
+    const { said, command } = got === undefined ? {} as Record<string, unknown> : JSON.parse(got)
+    if (typeof said !== 'string') return $.ui.toast(`The Brigade service did not answer. Look at the card of ${name} before you press again.`)
+    if (typeof command === 'string') terminalCommands.set(id, { said, command, until: (await $.clock.now()) + TICKET_MS })
+    else $.ui.toast(said)
+  } finally {
+    atTerminal.delete(id)
     await redraw($)
   }
 }
@@ -5096,6 +5132,19 @@ export const register: Register = on => {
       await redraw($)
       return { element: e.element }
     }
+    const [, terminalVerb, terminalId] = TERMINAL_KEY.exec(e.element) ?? []
+    if (terminalId !== undefined) {
+      const member = leadView?.cards.find(({ member }) => member?.id === terminalId)?.member
+      const act: TerminalAct = terminalVerb === 'open' || terminalVerb === 'ask-open' ? 'open' : 'take_back'
+      const canDo = member?.acts.includes(act === 'open' ? 'terminal' : 'take_back') === true
+      const isAsked = terminalAsked?.id === terminalId && terminalAsked.act === act
+      if (terminalVerb === 'no' || !canDo) terminalAsked = undefined
+      else if (isAsked && !terminalVerb.startsWith('ask-')) await pressTerminal($, terminalId, act)
+      else if (terminalVerb === 'ask-open' && openingAsks(member) === undefined) await pressTerminal($, terminalId, act)
+      else terminalAsked = { id: terminalId, act }
+      await redraw($)
+      return { element: e.element }
+    }
     if (e.element.startsWith('grp-')) {
       const group = e.element.slice(4)
       if (GROUP_KEYS.includes(group)) {
@@ -5661,6 +5710,47 @@ export const register: Register = on => {
     // reply or hand off (issue 581).
     // Whether Open has somewhere to go: a session's own link, or a Codex member's chat.
     const opens = (c: Card) => appLink(c, undefined) !== undefined || canOpenSaid(said.of(c))
+    // The owner's terminal for a member (docs/adr/0094). A phone opens no window on the computer, so it is offered none.
+    const terminalButton = (member: ViewMember, place: string) => {
+      const offered = member.acts.includes('take_back') ? ['ask-back', 'Take back'] : member.acts.includes('terminal') && surface !== 'mobile' ? ['ask-open', 'Open in terminal'] : undefined
+      if (offered === undefined || atTerminal.has(member.id) || terminalAsked?.id === member.id) return null
+      return (
+        <Box marginLeft={2}>
+          <Button key={`terminal-${offered[0]}-${place}-${member.id}`} plain dimColor onPress={noop}>
+            {offered[1]}
+          </Button>
+        </Box>
+      )
+    }
+    const terminalRows = (member: ViewMember, place: string) => {
+      const name = oneLine(member.name, 40)
+      const under = atTerminal.get(member.id)
+      const act = terminalAsked?.id === member.id ? terminalAsked.act : undefined
+      const isAsked = act !== undefined && under === undefined && member.acts.includes(act === 'open' ? 'terminal' : 'take_back')
+      if (member.inTerminal !== undefined) terminalCommands.delete(member.id)
+      const byHand = terminalCommands.get(member.id)
+      return (
+        <Box flexDirection="column">
+          {under !== undefined && <Text dimColor>{under === 'open' ? 'Opening a terminal window on the computer that runs Brigade.' : 'Ending the program in the terminal.'}</Text>}
+          {member.inTerminal !== undefined && under === undefined && !isAsked && (
+            <Text dimColor wrap="wrap">Close the terminal, or press Take back. If you start another conversation in that window, Brigade takes back this one.</Text>
+          )}
+          {isAsked && <Text wrap="wrap">{act === 'open' ? (openingAsks({ ...member, name }) ?? 'Open it in a terminal now?') : takingBackAsks({ name })}</Text>}
+          {isAsked && (
+            <Box flexDirection="row" columnGap={2}>
+              <Button key={`terminal-${act === 'open' ? 'open' : 'back'}-${place}-${member.id}`} onPress={noop}>
+                {act === 'open' ? 'Open it' : 'Take it back'}
+              </Button>
+              <Button key={`terminal-no-${place}-${member.id}`} plain dimColor onPress={noop}>
+                Cancel
+              </Button>
+            </Box>
+          )}
+          {byHand !== undefined && byHand.until > now && <Text wrap="wrap">{byHand.said}</Text>}
+          {byHand !== undefined && byHand.until > now && <Text wrap="wrap">{byHand.command}</Text>}
+        </Box>
+      )
+    }
     // What a member wrote, under its card (brigade-panel C35): a
     // button, and the newest messages as text alone. `place` keeps two cards' keys apart.
     const messagesOf = (member: ViewMember | undefined, place: string) => {
@@ -5676,7 +5766,9 @@ export const register: Register = on => {
             <Button key={`messages-${place}-${member.id}`} plain dimColor onPress={noop}>
               {opened === undefined ? '▸ Messages' : '▾ Messages'}
             </Button>
+            {terminalButton(member, place)}
           </Box>
+          {terminalRows(member, place)}
           {opened !== undefined && pinnedStage !== undefined && <Text dimColor wrap="wrap">{`Stage: ${pinnedStage}`}</Text>}
           {opened !== undefined && shownRows.length === 0 && (liveNow === undefined || opened?.kept === undefined) && <Text dimColor>{none}</Text>}
           {opened !== undefined &&
@@ -5746,7 +5838,7 @@ export const register: Register = on => {
       const ended = isFinished(c)
       const look = movedLook(c, moves) ?? statusOf(status)
       const age = ageText(member.stateAt, now)
-      const word = member.state
+      const word = member.inTerminal === undefined ? member.state : look?.word
       return (
         <Box flexDirection="row" columnGap={1} paddingX={terminal ? 0 : 'md'} paddingY={terminal ? 0 : 'sm'}>
           {/* Where a roster card has its checkbox on the terminal. */}
@@ -5805,7 +5897,7 @@ export const register: Register = on => {
       // idle move's, which takes the idle look.
       const markLook = movedLook(c, moves) ?? look
       // The session's own live word; with no snapshot, or a member that failed or is not answering, the card's.
-      const state = its === undefined || markLook.color === 'error' ? { text: markLook.word, color: markLook.color } : liveState(working)
+      const state = its === undefined || markLook.color === 'error' || its.member?.inTerminal !== undefined ? { text: markLook.word, color: markLook.color } : liveState(working)
       const group = markLook.group
       const ended = group === 'finished'
       const views = ended ? [] : cardViews(warm, measured)
@@ -5846,7 +5938,7 @@ export const register: Register = on => {
       // mark at rest (`S·M`), the full line in the popover; `?` when the card holds none.
       const settingsLine = short.text
       const harness = its?.member?.harness ?? harnessName()
-      const age = ageText(c.since, now)
+      const age = ageText(its?.member?.inTerminal ?? c.since, now)
       // The card's first pull request draws its pill (GRIM-415: the rest show in Pull requests).
       const cardPulls = cardPrs(c)
       const first = cardPulls[0]

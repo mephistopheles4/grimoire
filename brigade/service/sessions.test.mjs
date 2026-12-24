@@ -137,7 +137,7 @@ test('C97: a transcript that is a link, or lies under one, is not read', { skip:
 const figures = { session: { state: 'busy', name: 'own name' }, model: 'opus', cache: { kind: 'call', at: 5, tokens: 10 }, meter: { at: 6, window: 200_000, burn: [1, 2], context: [3, 4] } };
 /** The view of a lead whose mod reported these cards and lines, over what its sessions are said to be. */
 function viewed(cards, reports, found) {
-  const members = { of: () => [], leftovers: () => [], figures: () => undefined, rejoins: () => [] };
+  const members = { of: () => [], leftovers: () => [], figures: () => undefined, rejoins: () => [], terminal: () => ({}) };
   const pullRequests = { look: () => ({ cards: [], answers: { base: new Map() }, isDown: false }) };
   const opened = openReports({ members, pullRequests, sessions: { look: (_lead, given) => ({ found: new Map(given.flatMap(({ title }) => (found[title] ? [[title, found[title]]] : []))), links: new Map([['one', 'https://claude.ai/code/session_01SECRETLINK']]) }) } });
   const who = { connection: 'c1' };

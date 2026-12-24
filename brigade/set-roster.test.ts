@@ -34,9 +34,10 @@ import { quickAction, quickDigest } from './quick.ts'
 import { cardPrs, cardRepo, drawnTitle, loosePulls, prRows, readCompactWindow, shownPulls, shownRows } from './view.ts'
 import { cardLook } from './view-model.mjs'
 import { OTHER_VERSION, VIEW_SCHEMA } from './view-shape.mjs'
+import type { ViewMember } from './view-shape.mjs'
 import { DESCRIPTION as START_DESCRIPTION, mayHaveStarted, NAME_REASONS, nameKnown, NOT_MAIN, NOT_READ, NOT_SPELLED, NOT_THIS_REPO, NOTE_REASONS, noteNames, resolveProgram, worktreeFolder } from './start.ts'
 import { folderRefusal, leadIdAnswer, NO_SERVICE, originRefusal } from './start-run.ts'
-import { hmacSha256Hex, inputDigest, keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf, reportMessage, sendMessage, viewMessage } from './pane-key.ts'
+import { hmacSha256Hex, inputDigest, keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf, reportMessage, sendMessage, terminalMessage, viewMessage } from './pane-key.ts'
 import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, MAP_NOTES, mergeMarks, SHAPE_TAIL, shownDecisions, STOP_KINDS, sha256Hex, withArchive, withLeadFlags } from './decisions.ts'
 import { LEVEL3_COMMAND_NOTE, LEVEL3_ENDED_NOTE, LEVEL3_GOAL_FENCE, commandNote, LEVEL3_PRESSED_NOTE } from './reminder.ts'
 
@@ -826,7 +827,7 @@ function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 'run', 
   }
   const memory = newCardMemory()
   const records = new Map()
-  const liveExtras = new Map<string, { now?: { label: string; since: number }; stage?: string }>()
+  const liveExtras = new Map<string, { now?: { label: string; since: number }; stage?: string; acts?: ViewMember['acts']; inTerminal?: number }>()
   let own: Member[] = []
   let readAt = -Infinity
   const readSessionsNow = async () => {
@@ -839,7 +840,7 @@ function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 'run', 
       for (const m of own) {
         try {
           const parsed = JSON.parse(await files.read(`${folder}${SEP}${m.id}.json`))
-          if (parsed?.now !== undefined || parsed?.stage !== undefined) liveExtras.set(m.id, { now: parsed.now, stage: parsed.stage })
+          liveExtras.set(m.id, { now: parsed?.now, stage: parsed?.stage, acts: parsed?.acts, inTerminal: parsed?.inTerminal })
         } catch {
           // Ignore unreadable or missing stand-in record files.
         }
@@ -879,7 +880,8 @@ function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 'run', 
     return {
       member: {
         ...named,
-        acts: m.chat === undefined ? [] : ['open' as const],
+        acts: extra?.acts ?? (m.chat === undefined ? [] : ['open' as const]),
+        ...(extra?.inTerminal !== undefined ? { inTerminal: extra.inTerminal } : {}),
         ...(named.state === 'working' && extra?.now !== undefined ? { now: extra.now } : {}),
         ...(named.isLive && extra?.stage !== undefined ? { stage: extra.stage } : {}),
       },
@@ -6546,6 +6548,90 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(await textOf(m)).toContain('acp-ended has ended, so it takes no message.')
   })
 }
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`GRIM-427 C145, ${surface}: Open in terminal and Take back in the pane, asked first where work is cut off, and signed with the pane's key over the act and the member`, async ($, on) => {
+    const w = world(on, w => {
+      w.dirs(BRIGADE)
+      w.dirs(SERVICE_RECORDS)
+      w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('worker')], todos: [] }) } })
+    })
+    const id = '2'.padStart(32, '0')
+    const put = async (over: Record<string, unknown>) => {
+      putRecord(w, 2, { name: 'worker', harness: 'codex', ...over })
+      await w.clock.advance(10000)
+      await w.clock.settle()
+    }
+    putRecord(w, 2, { name: 'worker', harness: 'codex', state: 'working', acts: ['stop', 'terminal'] })
+    let nonce = 'c'.repeat(32)
+    const presses: any[] = []
+    let answer: unknown = { said: 'worker opens in a terminal window on the computer that runs Brigade.' }
+    w.pane = async asked => {
+      if (asked.key === true) return { key: PANE_KEY }
+      if (asked.terminal !== undefined) return (presses.push(asked.terminal), answer)
+      if (asked.waiting === true) return { hasKey: true, items: [], own: [id], keyTag: keyTagOf(keyOf(PANE_KEY) as Uint8Array), terminalNonce: nonce }
+      return w.serve(asked)
+    }
+    const signed = (act: 'open' | 'take_back') => ({ member: id, act, nonce, mac: hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, terminalMessage(nonce, act, id)) })
+    await start($)
+    await brigade($)
+    await w.clock.settle()
+    const m = await mountOn($, surface)
+    const key = (what: string) => `terminal-${what}-0-${id}`
+
+    await m.press({ key: key('ask-open') })
+    expect(await textOf(m)).toContain('Open worker in a terminal? It is in the middle of work, and this cuts its turn off.')
+    expect(presses).toEqual([])
+    await m.press({ key: key('no') })
+    expect(await textOf(m)).not.toContain('cuts its turn off')
+    await m.press({ key: key('ask-open') })
+    await m.press({ key: key('open') })
+    expect(presses).toEqual([signed('open')])
+    expect(w.toasts.at(-1)).toBe('worker opens in a terminal window on the computer that runs Brigade.')
+    expect(await textOf(m)).not.toContain('cuts its turn off')
+
+    // An idle one is asked nothing, and with no window the row shows the command, in no state another tool reads.
+    await put({ state: 'idle', acts: ['stop', 'terminal'] })
+    nonce = 'd'.repeat(32)
+    const command = "node main.ts terminal 0123456789abcdef0123456789abcdef"
+    answer = { said: 'No terminal window opened.', command }
+    await m.press({ key: key('ask-open') })
+    expect(presses.at(-1)).toEqual(signed('open'))
+    expect((await textOf(m)).includes('No terminal window opened.') && (await textOf(m)).includes(command)).toBe(true)
+    expect(JSON.stringify(w.states).includes(command)).toBe(false)
+
+    await put({ state: 'in terminal', acts: ['take_back'], inTerminal: w.clock.now() })
+    const held = await textOf(m)
+    expect([held.includes('in your terminal'), held.includes(command), held.includes('Open in terminal')]).toEqual([true, false, false])
+    expect(held.indexOf('Working and idle 1')).toBeGreaterThan(-1)
+    nonce = 'e'.repeat(32)
+    answer = 'Refused: the program in the terminal could not be ended.'
+    await m.press({ key: key('ask-back') })
+    expect(await textOf(m)).toContain('Take worker back? This ends the program in its terminal, in the middle of a turn too.')
+    expect(presses.length).toBe(2)
+    await m.press({ key: key('back') })
+    expect(presses.at(-1)).toEqual(signed('take_back'))
+    expect(w.toasts.at(-1)).toContain('Refused: the program in the terminal could not be ended')
+    // Back within the ten minutes, the old command is not shown again.
+    await put({ state: 'idle', acts: ['stop', 'terminal'] })
+    expect(await textOf(m)).not.toContain(command)
+  })
+}
+
+test('GRIM-427 C146: on a phone the pane offers Take back and opens no terminal', async ($, on) => {
+  const w = world(on, w => {
+    w.dirs(BRIGADE)
+    w.dirs(SERVICE_RECORDS)
+    w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('one'), card('two')], todos: [] }) } })
+  })
+  putRecord(w, 1, { name: 'one', harness: 'codex', state: 'idle', acts: ['terminal'] })
+  putRecord(w, 2, { name: 'two', harness: 'codex', state: 'in terminal', acts: ['take_back'], inTerminal: w.clock.now() })
+  await start($)
+  await brigade($)
+  await w.clock.settle()
+  const text = await textOf(await mountOn($, 'mobile'))
+  expect([text.includes('Open in terminal'), text.includes('Take back')]).toEqual([false, true])
+})
 
 // brigade-panel C34: a Claude Code member that no session file names, drawn from its
 // dispatch record, with its figures and its Remote Control link from the transcript its record's session id names.

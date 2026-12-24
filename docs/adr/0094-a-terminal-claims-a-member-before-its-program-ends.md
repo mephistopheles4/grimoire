@@ -20,7 +20,8 @@ does.
 - **The ticket** is 128 random bits, good once and for 10 minutes. The service
   keeps it in memory. It is in the holder's command line, on macOS in the
   window's own file until it is claimed or dropped, and in the command to paste
-  that answers the owner's press when no window opened. No snapshot, `status`, `view` or log does. It ties a
+  that answers the owner's press when no window opened, which the Claude Code
+  pane draws in its own tree. No snapshot, `status`, `view` or log does. It ties a
   window to a press, and is no guard against another program of the account.
 - **The record on disk says `stopped` meanwhile.** An older copy drops a record
   of a shape it does not know, so what is new is in `terminals.json`: the member
@@ -33,13 +34,17 @@ does.
   mode, model and effort, and Codex's sandbox. Brigade's modes hold for the
   members it runs itself. One limit goes along: a `.mcp.json` server that the
   owner has not approved stays off in Claude Code.
+- **The card offers it** on Windows, macOS and Linux, for Claude Code, Codex and
+  Antigravity. A harness that the owner named has no known command, so no button.
+  A phone gets **Take back** alone: the window would open on another computer.
 - **Only the owner presses.** No lead's tool opens a terminal or takes a member
   back, and the lead's `stop`, `resume`, `interrupt`, `pause` and `take_over`
   are refused while the owner has it.
 - **Antigravity** runs as `agy --conversation <id> --no-server`: Google's own
   program, unmodified, with the owner at the keyboard and no token touched. The
   terms name examples of supported interfaces, and neither name nor exclude a
-  window a person types into. The lead ruled that it may (GRIM-427).
+  window a person types into. The lead ruled that it may (GRIM-427). agy asks
+  there whether to trust the member's worktree. The owner answers, never Brigade.
 
 **What stays open.** If the service crashes while a terminal is open, and an
 older copy of Brigade that knows no `terminals.json` starts next, it sees an

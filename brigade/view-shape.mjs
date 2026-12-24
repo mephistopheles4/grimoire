@@ -72,7 +72,7 @@ const CARD = {
   // this number and, when the card names one, this repository.
   pulls: maybe(list(shape({ number: TEXT, state: TEXT, repo: maybe(TEXT) }))),
   quickAction: maybe(shape({ action: TEXT, label: TEXT, line: TEXT, quickDigest: TEXT })),
-  // `acts` names what the service would take now for this member: `stop`, `take_over`, `open`.
+  // `acts` names what the service would take now for this member: `stop`, `take_over`, `open`, `terminal`, `take_back`.
   // `wrote` names its newest message as it stands, for a member whose messages the page shows: it differs once there is more to read.
   // `now` is its current step while working, and `stage` its newest stage line while live (GRIM-585).
   // `inTerminal` is when the owner took it into a terminal of their own, while it is there (docs/adr/0094).

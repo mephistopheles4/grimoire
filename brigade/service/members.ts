@@ -499,8 +499,9 @@ export type Members = {
   of(connection: string, conversation?: string, cards?: readonly Card[]): DispatchRecord[]
   /** Those of a lead's members that have ended and left their worktree on this computer (./leftovers.ts). */
   leftovers(own: readonly DispatchRecord[]): DispatchRecord[]
-  /** `inTerminal` is when the owner took the member into a terminal, while it is there (docs/adr/0094). */
-  figures(id: string): Readonly<CardFigures & { inTerminal?: number }> | undefined
+  /** `terminal`'s `inTerminal` is when the owner took the member into a terminal, while it is there (docs/adr/0094), and its `act` what their press would do now. */
+  figures(id: string): Readonly<CardFigures> | undefined
+  terminal(id: string): { inTerminal?: number; act?: 'terminal' | 'take_back' }
   /** Records a transcript path reported by an Antigravity hook for `who.member` (GRIM-578). */
   registerBurnPath(who: Caller, message: { conversationId?: unknown; rootConversationId?: unknown; transcriptPath?: unknown }): boolean
   /**
@@ -3361,10 +3362,11 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     member.terminal = undefined
   }
 
+  const isTerminalOpening = ({ terminal }: Member) => terminal?.phase === 'claimed' || (terminal?.phase === 'opening' && Date.now() < terminal.pressableAt)
+
   /** The owner's press: opens the window. The member works on until that window's holder has claimed the ticket. */
   async function pressTerminal(member: Member): Promise<Answer> {
-    const isOpening = () => member.terminal?.phase === 'claimed' || (member.terminal?.phase === 'opening' && Date.now() < member.terminal.pressableAt)
-    const refusal = () => (isOpening() ? REFUSALS.terminalOpening : terminalRefusal(member))
+    const refusal = () => (isTerminalOpening(member) ? REFUSALS.terminalOpening : terminalRefusal(member))
     const refused = refusal()
     if (refused) return { refused, ...(refused === REFUSALS.terminalHeld ? { next: TERMINAL_SAYS.heldNext } : {}) }
     // A window that never came: its ticket is good no more.
@@ -3891,8 +3893,15 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
         ...member.figures,
         ...(member.now !== undefined ? { now: member.now } : {}),
         ...(member.stage !== undefined ? { stage: member.stage } : {}),
-        ...(isWithOwner(member) ? { inTerminal: member.terminal?.openedAt } : {}),
       }
+    },
+    terminal(id) {
+      const member = members.get(id)
+      if (!member) return {}
+      const { terminal, record } = member
+      const inTerminal = isWithOwner(member) ? { inTerminal: terminal?.openedAt } : {}
+      if (terminal?.phase === 'held') return { ...inTerminal, ...(isLive(record) ? {} : { act: 'take_back' }) }
+      return { ...inTerminal, ...(isTerminalOpening(member) || terminalRefusal(member) ? {} : { act: 'terminal' }) }
     },
     registerBurnPath(who, message) {
       if (who.isStranger || !who.member) return false

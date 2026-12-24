@@ -64,6 +64,8 @@ Dismiss, each only where it applies; a done or stopped row has its Dismiss on th
 pill opens the pull request in your browser, as soon as the row names its repository or the pane knows its own.
 Each row names its harness, such as Claude Code or Antigravity. A member the Brigade service started that the lead has put on no
 row has one of its own, with its state, repository and issue. Its buttons are **Messages**, which shows the newest of what it wrote, for a Codex member **Open**, and once it has ended **Dismiss**.
+
+**Open in terminal**, beside **Messages** on a member's row, opens its session in a terminal window on the computer that runs Brigade. A member at work is asked about first, because this cuts its turn off. Close the window, or press **Take back**, and the member goes on. Meanwhile your lead leaves it alone, and what is sent to it waits. If no window opens, the row shows a command to paste into any terminal on that computer. The harness's own settings hold in that window, not Brigade's, and Antigravity first asks whether you trust the member's folder. A member that is back may be on its harness's default model and effort: its row shows them when the harness says. A phone shows **Take back** alone. The panels have both buttons too.
 The row is there while it lives, and for a day after it ended by itself. A member of another harness that is on a row takes its live state from that record,
 one whose service stopped without ending it says `not answering`, and one that failed says `failed`. Both stay under Working, and **Dismiss all** leaves them.
 What a row says of its session comes from the Brigade service. After a plugin reload it is gone until you restart Claude, and the Sessions view

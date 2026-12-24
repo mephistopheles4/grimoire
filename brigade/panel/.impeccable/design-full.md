@@ -200,6 +200,8 @@ C8. Pressing a title, or the dial beside it, **opens** the row: the whole work t
 | has a `quickAction` in the data | **Ask lead**, **Merge** or **Clean up** (Q1) |
 | has a member with `open` in its `acts` | **Open in Codex** (C9a) |
 | has a member with `stop` in its `acts`: it is live and has a lead | **Stop** |
+| has a member with `terminal` in its `acts` | **Open in terminal** (C9b) |
+| has a member with `take_back` in its `acts`: the owner has it in a terminal | **Take back** (C9c) |
 | has a member with `take_over` in its `acts`: it is live and its lead is gone | **Take over**, with `This session lost its lead when the app or the service restarted. What it waits for shows once you take it over.` |
 | is drawn as idle, done, stopped or failed | **Dismiss** |
 
@@ -208,6 +210,10 @@ C8a. **A selected card has one look** on every screen: the `picked` fill, a 1 px
 C9. **Stop** asks in the row: `Stop berth-planner? It ends at once, even in the middle of a step.` with **Stop it** and **Cancel**. When the service has stopped it, the row moves to `Done and stopped`, or leaves the list when the lead wrote no card for it, and the place it left shows `Stopped berth-planner.` for 10 seconds. **Take over** needs one press.
 
 C9a. **Open in Codex** opens the member's chat in the app of its harness, on one press, and says `Opening berth-planner in Codex.` for 10 seconds. The app's name is the member's `harness`. A line above the buttons says what the owner can do there. For a live member: `In Codex you can read along. Branch chat there starts a second chat that works in the same folder.` For an ended one: `In Codex you can write in this chat again. It then works in the same folder, and Brigade does not see it.`
+
+C9b. **Open in terminal** opens the member's session in a terminal window on the computer that runs Brigade (GRIM-427). A member at work is asked about in the row first: `Open berth-planner in a terminal? It is in the middle of work, and this cuts its turn off.`, and for one that waits for a permission also `Its permission request is withdrawn.`, with **Open it** and **Cancel**. An idle or ended one opens on one press. Then the row says `Opening a terminal window on the computer that runs Brigade.` until the service answers. When no window came, the service's words and the command to paste stand in the row, with **Copy**, for the 10 minutes its ticket is good or until a window has opened.
+
+C9c. While the owner has a member in a terminal, its card stands in Working and idle, says `in your terminal`, and counts its age from then. Opened, it says `You have it open in a terminal. Close it there, or press Take back. If you start another conversation in that window, Brigade takes back this one.` **Take back** asks in the row: `Take berth-planner back? This ends the program in its terminal, in the middle of a turn too.`, with **Take it back** and **Cancel**. The card has no Stop, Take over, Open in Codex or Dismiss then.
 
 C10. **Dismiss** hides a card in this panel only. It tells nobody, deletes nothing and stops no session. It also hides the card's row in Pull requests. A dismissed idle card comes back when it is no longer idle or its `since` changes. A dismissed done, stopped or failed card comes back when it is drawn as working or idle. `Show 2 dismissed`, under the last group, brings all of them back, and so does opening the panel again.
 

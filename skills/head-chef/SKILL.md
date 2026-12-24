@@ -157,6 +157,11 @@ idle and from a fresh read, so a minute or more after your turn.
   once if a member runs in Bypass or has no Remote Control.
 - When `status` or `view` shows a request to rejoin, read
   `references/rejoin.md`.
+- When `status` or `view` shows `inTerminal` on a member, the owner has it open
+  in a terminal. Leave it alone: don't stop, resume or clean it up, and start
+  no other member on its work. A message you send it waits, and a note tells
+  you when it is back. `terminal` and `take_back` in its `acts` are the
+  owner's presses, never yours.
 - Answer a session's question yourself when the owner's direction already
   covers it, and tell the owner in one line.
 - Label each decision you send. The rule: it says whether an answer is the owner's words or its own pick. A finding the member's rules keep for the owner goes to the owner. What a member takes from a lead's message is its own rules' call.

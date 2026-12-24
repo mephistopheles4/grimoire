@@ -3,6 +3,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import type { Move } from './roster.ts'
+import { IN_TERMINAL } from './view-model.mjs'
 import {
   isRoutineEnd,
 // @ts-ignore TS5097: Node needs the extension.
@@ -54,6 +55,7 @@ const DRAWN_AS: ReadonlyMap<unknown, Status> = new Map([
   ['done', 'done'],
   ['failed', 'stopped'],
   ['stopped', 'stopped'],
+  [IN_TERMINAL, 'working'],
 ] as const)
 
 const CLAUDE_CODE = 'claude-code'
@@ -199,7 +201,7 @@ export async function readMembers(folder: string, io: Io, memory: RecordMemory):
 export const isLive = (m: Member) => DRAWN_AS.get(m.state) === 'working' || DRAWN_AS.get(m.state) === 'idle'
 
 /** A member's state as its card says it. The service runs every member, so a live one's silence says the service has gone. */
-export const memberWord = (m: Member, now: number): string => (isLive(m) && now - m.heartbeat > SILENT_MS ? 'not answering' : m.state)
+export const memberWord = (m: Member, now: number): string => (isLive(m) && m.state !== IN_TERMINAL && now - m.heartbeat > SILENT_MS ? 'not answering' : m.state)
 
 /** Whether a member lives, or ended under a day ago. */
 const isRecent = (m: Member, now: number) => isLive(m) || now - m.stateAt < ENDED_SHOWN_MS

@@ -11,6 +11,10 @@ export type Look = { word: string | undefined; group: string | undefined }
 export const STATUS: ReadonlyMap<string, StatusLook>
 export function statusOf(status: unknown): StatusLook | undefined
 export function cardLook(input: LookInput): Look
+/** The state and word of a member that the owner has in a terminal of their own. */
+export const IN_TERMINAL: 'in terminal'
+export function openingAsks(member: { name: string; state: string; isLive: boolean }): string | undefined
+export function takingBackAsks(member: { name: string }): string
 export const SESSION_GROUPS: ReadonlyMap<string, string>
 export function canDismiss(word: string | undefined, surface: Surface): boolean
 export function isBack(was: Shown, now: Shown): boolean

@@ -13,7 +13,7 @@ import { linearLabel, linearSlug, linearUrl, linkLabel, linkUrl, oneLine, parseL
 import type { Card, Todo } from '../types'
 import { burnEnd, prRows, shiftBurn, shownPulls, shownRows, waitingCount } from '../view.ts'
 import { worktreeBranch } from '../start.ts'
-import { cardLook } from '../view-model.mjs'
+import { cardLook, IN_TERMINAL } from '../view-model.mjs'
 import type { MemberAct, Omitted, ViewCard, ViewLeftover } from '../view-shape.mjs'
 import { isLive } from './files.ts'
 import type { DispatchRecord, Request } from './files.ts'
@@ -59,8 +59,10 @@ export const entryFields = (entries: readonly Entry[], own: readonly DispatchRec
     canAllow: !isCut && input !== undefined,
   }))
 
+type InTerminal = ReturnType<Members['terminal']>
+
 /** Where one lead's panel comes from. */
-export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'autonomy'>; members: Pick<Members, 'of' | 'leftovers' | 'figures' | 'rejoins'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'plans'>
+export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'autonomy'>; members: Pick<Members, 'of' | 'leftovers' | 'figures' | 'rejoins' | 'terminal'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'plans'>
   /** For a Claude Code lead: what the engine's own files say of its cards' sessions, and the last reports in its chat. */
   sessions?: { look(): ReturnType<Sessions['look']> }
   reports?: readonly Said[] }
@@ -71,21 +73,25 @@ const CACHE_WARM_MS = 60 * 60 * 1000
  *  harness has it, so a member of any of them that goes cold is seen (GRIM-531, lead decision 170). */
 const warmUntilOf = ({ stateAt }: DispatchRecord): number => stateAt + CACHE_WARM_MS
 
-/** What the service would take now for a member, from its owner or its lead. */
-const actsOf = (member: DispatchRecord, canOpenChats: boolean, isInTerminal: boolean): MemberAct[] => [
-  // Nothing stops or takes over one that the owner has in a terminal.
-  ...(isLive(member) && !isInTerminal ? [member.leadGone ? ('take_over' as const) : ('stop' as const)] : []),
-  ...(canOpenChats && chatLink(member) ? ['open' as const] : []),
+/** What the service would take now for a member, from its owner or its lead. `terminal` and `take_back` are the owner's alone. */
+const actsOf = (member: DispatchRecord, canOpenChats: boolean, { inTerminal, act }: InTerminal): MemberAct[] => [
+  // Nothing stops, takes over or opens elsewhere one that the owner has in a terminal: its session runs there.
+  ...(isLive(member) && inTerminal === undefined ? [member.leadGone ? ('take_over' as const) : ('stop' as const)] : []),
+  ...(canOpenChats && inTerminal === undefined && chatLink(member) ? ['open' as const] : []),
+  ...(act ? [act] : []),
 ]
 
 /** What ./snapshot.ts makes one lead's snapshot of, but for what waits on the owner, which a page has a say in. `canOpenChats` is whether this computer can open a Codex chat. */
 export function viewOf({ leads, members, pullRequests, usage, sessions, reports = [] }: Sources, connection: string, lead: string, wanted: Wanted, canOpenChats: boolean): Omit<Gathered, 'requests' | 'ownerList'> {
   const now = Date.now()
-  const own = members.of(connection, lead)
+  const kept = members.of(connection, lead)
+  const inTerminals = new Map(kept.map(({ id }) => [id, members.terminal(id)]))
+  // The record of one that the owner has in a terminal says `stopped`, for an older copy of the service (docs/adr/0094).
+  const own = kept.map(member => (inTerminals.get(member.id)?.inTerminal === undefined ? member : { ...member, state: IN_TERMINAL }))
   // Every member's figures are its program's, a Claude Code member's included (brigade-service C97).
   const shown = (found: { id: string } | undefined) => {
     if (!found) return {}
-    const { settings, context, burn, burnSource, now: liveNow, stage, inTerminal } = members.figures(found.id) ?? {}
+    const { settings, context, burn, burnSource, now: liveNow, stage } = members.figures(found.id) ?? {}
     const isTurnBurn = burnSource === 'turn' || burnSource === undefined
     // A live member's cold time stands without its context, as a program that never says its context still caches (GRIM-531).
     const isWarmable = isLive(found as DispatchRecord)
@@ -94,7 +100,8 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
       ...(isWarmable && { warmUntil: warmUntilOf(found as DispatchRecord) }),
       ...(burn && { burn: shiftBurn(burn.columns, burn.at, burnEnd(now)), ...(isTurnBurn && { burnByTurn: true, burnExcludesSubagents: true }) }),
     } : undefined
-    return { ...shownMember(found as DispatchRecord, now, graph, canOpenChats, liveNow, stage, inTerminal), ...(settings ? { settings } : {}) }
+    const terminal = inTerminals.get(found.id) ?? {}
+    return { ...shownMember(found as DispatchRecord, now, graph, canOpenChats, terminal, liveNow, stage), ...(settings ? { settings } : {}), ...(terminal.inTerminal === undefined ? {} : { since: terminal.inTerminal }) }
   }
   const list = leads.roster(lead)
   const roster = 'value' in list ? list.value : undefined
@@ -118,7 +125,7 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
   // Only the rows that `gh` answered for have counts.
   const answered = rows.filter(({ detail }) => detail.counts !== undefined).length
   const others = memberCards(cards, own, now, Infinity)
-  const left = members.leftovers(own)
+  const left = members.leftovers(kept)
   const omitted: Omitted[] = [
     ...(others.length > MAX_CARDS ? [{ at: 'cards', kept: cards.length + MAX_CARDS, total: cards.length + others.length, why: 'cap' as const }] : []),
     ...(left.length > MAX_LEFTOVERS ? [{ at: 'leftovers', kept: MAX_LEFTOVERS, total: left.length, why: 'cap' as const }] : []),
@@ -144,7 +151,7 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
     autonomy: { level, setAt, ...(goal === undefined ? {} : { goal }) },
     usage: usage.plans(),
     leftovers: left.slice(0, MAX_LEFTOVERS).map(shownLeftover),
-    rejoins: members.rejoins(own),
+    rejoins: members.rejoins(kept),
     errors,
     omitted,
   }
@@ -155,12 +162,13 @@ function shownCard(card: Card) {
   return { title: oneLine(title, 80), work: oneLine(work, 300), settings: oneLine(settings, 300), since, waitsOnLead }
 }
 
-function shownMember(member: DispatchRecord, now: number, graph: Graph | undefined, canOpenChats: boolean, liveNow?: { label: string; since: number }, stage?: string, inTerminal?: number) {
+function shownMember(member: DispatchRecord, now: number, graph: Graph | undefined, canOpenChats: boolean, terminal: InTerminal, liveNow?: { label: string; since: number }, stage?: string) {
   const named = namedMember(member, now)
+  const { inTerminal } = terminal
   return {
     member: {
       ...named,
-      acts: actsOf(member, canOpenChats, inTerminal !== undefined),
+      acts: actsOf(member, canOpenChats, terminal),
       ...(named.state === 'working' && liveNow !== undefined ? { now: liveNow } : {}),
       ...(named.isLive && stage !== undefined ? { stage } : {}),
       ...(inTerminal !== undefined ? { inTerminal } : {}),

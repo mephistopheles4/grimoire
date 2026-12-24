@@ -24,14 +24,14 @@ const decision = (n, fields) => ({ id: String(n), at: NOW + n, level: 2, source:
 const request = n => ({ id: `r${n}`, member: String(n).padStart(32, '0'), name: `session-${n}`, kind: 'execute', title: `Run the tests ${n}`, options: ['Allow once', 'Reject'], input: words(200, n), fullLength: 200, canAllow: true });
 
 /** What ./panel-view.ts makes of a lead's own state. */
-function gathered({ cards = [], todos = [], done = [], records = [], entries = [], plans = [], requests = [], ownerList = [], figures, rows = new Map(), isDown = false, left = [], rejoins = [] } = {}, wanted = {}) {
+function gathered({ cards = [], todos = [], done = [], records = [], entries = [], plans = [], requests = [], ownerList = [], figures, rows = new Map(), isDown = false, left = [], rejoins = [], terminal = {} } = {}, wanted = {}) {
   const logs = [{ sid: LEAD, writer: '', log: { entries } }];
   const sources = {
     leads: {
       roster: () => ({ value: { cards, todos } }), ticks: () => ({ value: { ticking: [], done } }),
       review: () => ({ value: { logs, states: withLeadFlags(new Map(), logs, LEAD) } }), autonomy: () => ({ level: 2, setAt: NOW }),
     },
-    members: { of: () => records, leftovers: () => left, figures: () => figures, rejoins: () => rejoins },
+    members: { of: () => records, leftovers: () => left, figures: () => figures, rejoins: () => rejoins, terminal: () => terminal },
     pullRequests: { look: () => ({ cards, answers: { base: rows, pinned: 'owner/repository' }, isDown }) },
     usage: { plans: () => plans },
   };

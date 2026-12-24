@@ -10,7 +10,7 @@ import {
 import type { Meter, Pair, PrState, Sample, UsageCategory, UsageLimit, UsageSnapshot, Warmth } from './types'
 import type { View as LeadView, ViewCard, ViewMember, ViewRow } from './view-shape.mjs'
 // The rules both the pane and the panel draw by (brigade-panel C40).
-import { LEVEL_NAMES, SESSION_GROUPS, SESSION_HINTS, STATUS, ageText, resetsIn, statusOf } from './view-model.mjs'
+import { LEVEL_NAMES, IN_TERMINAL, SESSION_GROUPS, SESSION_HINTS, STATUS, ageText, resetsIn, statusOf } from './view-model.mjs'
 
 export { STATUS, ageText, resetsIn, statusOf }
 
@@ -726,8 +726,11 @@ export const IDLE_LOOK: StatusLook = STATUS.get('idle') as StatusLook
  *  stopped. */
 export const LOOK_ORDER: readonly StatusLook[] = [...STATUS.values()]
 
-/** The looks of a card whose member failed or is not answering, under Working (`cardLook` in ./view-model.mjs). */
-const LACK_LOOKS: ReadonlyMap<string, StatusLook> = new Map((['failed', 'not answering'] as const).map(word => [word, { glyph: '!', word, color: 'error', cls: 'hot', group: 'working' }]))
+/** The looks that come from a card's member alone, under Working (`cardLook` in ./view-model.mjs): one that failed or is not answering, and one that the owner has in a terminal. */
+const MEMBER_LOOKS: ReadonlyMap<string, StatusLook> = new Map([
+  ...(['failed', 'not answering'] as const).map((word): [string, StatusLook] => [word, { glyph: '!', word, color: 'error', cls: 'hot', group: 'working' }]),
+  [IN_TERMINAL, { glyph: '▣', word: 'in your terminal', color: 'suggestion', cls: 'ok', group: 'working' }],
+])
 
 /** A card and its place in the roster. Every button a card draws keys on that
  *  place, never its place inside a group: the press handler finds a card by
@@ -751,7 +754,8 @@ export function groupCards<T>(cards: readonly T[], hidden: ReadonlySet<unknown>,
 }
 
 /** Where each card stands when that is not its status, by card title: what moved it, or what its member lacks. */
-export type Moves = ReadonlyMap<string, Move | 'failed' | 'not answering'>
+export type MemberMove = Move | 'failed' | 'not answering' | typeof IN_TERMINAL
+export type Moves = ReadonlyMap<string, MemberMove>
 
 /** The moves the stored live entries hold, by card title. */
 export function movesFrom(list: readonly Live[]): Moves {
@@ -767,7 +771,9 @@ export function movedLook(c: unknown, moves: Moves | undefined): StatusLook | un
   if (moves === undefined || !isRecord(c) || typeof c.title !== 'string') return undefined
   const move = moves.get(c.title)
   // A member's own row is its state and no status the head chef wrote, so a failed one has ended and draws here all the same.
-  const lack = LACK_LOOKS.get(move ?? '')
+  const lack = MEMBER_LOOKS.get(move ?? '')
+  // The owner is at work in it, whatever the lead wrote on its card.
+  if (move === IN_TERMINAL) return lack
   if (lack !== undefined) return c.status === 'working' || c.status === 'idle' || 'member' in c ? lack : undefined
   // A member that ended moves a working or idle card to its end (GRIM-292).
   if ((move === 'done' || move === 'stopped') && (c.status === 'working' || c.status === 'idle')) return STATUS.get(move)
@@ -1201,17 +1207,17 @@ export function sessionsSaidBy(view: Pick<LeadView, 'cards'> | undefined, cards:
   const members = (view?.cards ?? []).flatMap(({ word, since, member }): MemberRow[] =>
     // One that the lead stopped is its own doing, and gets no row when its card goes.
     member === undefined || taken.has(member.id) || word === undefined || word === 'stopped' ? [] : [{ title: member.id, status: ROW_STATUS.get(word) ?? 'working', member: { ...member, stateAt: since ?? Number.NaN } }])
-  const moves = new Map<string, Move | 'failed' | 'not answering'>()
+  const moves = new Map<string, MemberMove>()
   for (const c of cards) {
     const { status = c.status, word } = of(c) ?? {}
     if (status === c.status && word !== status && isMove(word)) moves.set(c.title, word)
   }
-  for (const { title, member: { state } } of members) if (LACK_LOOKS.has(state) && isMove(state)) moves.set(title, state)
+  for (const { title, member: { state } } of members) if (MEMBER_LOOKS.has(state) && isMove(state)) moves.set(title, state)
   return { of, moves, members }
 }
 const ROW_STATUS: ReadonlyMap<string, MemberRow['status']> = new Map([['idle', 'idle'], ['done', 'done'], ['failed', 'stopped']])
-const MOVE_WORDS: ReadonlySet<unknown> = new Set(['waiting', 'idle', 'done', 'stopped', 'failed', 'not answering'])
-const isMove = (word: unknown): word is Move | 'failed' | 'not answering' => MOVE_WORDS.has(word)
+const MOVE_WORDS: ReadonlySet<unknown> = new Set(['waiting', 'idle', 'done', 'stopped', 'failed', 'not answering', IN_TERMINAL])
+const isMove = (word: unknown): word is MemberMove => MOVE_WORDS.has(word)
 
 /** The figures that a snapshot's card holds, checked as the drawing takes them, under the card's title. */
 export function figuresOf(title: string, { cache, meter, model }: Pick<ViewCard, 'cache' | 'meter' | 'model'> = {}): { warmth?: Warmth; meter?: Meter; compactAt?: number; model?: string } {
@@ -1440,7 +1446,7 @@ export function statusCounts(cards: unknown, hidden: ReadonlySet<unknown>, moves
       if (look !== undefined) counts.set(look, (counts.get(look) ?? 0) + 1)
     }
   }
-  return [...LOOK_ORDER, ...LACK_LOOKS.values()].flatMap(look => {
+  return [...LOOK_ORDER, ...MEMBER_LOOKS.values()].flatMap(look => {
     const count = counts.get(look) ?? 0
     return count > 0 ? [{ look, count }] : []
   })

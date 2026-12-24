@@ -79,6 +79,21 @@ export const STATUS = new Map([
  *  @returns {StatusLook | undefined} */
 export const statusOf = status => (typeof status === 'string' ? STATUS.get(status) : undefined)
 
+/** The state of a member that the owner has in a terminal of their own (docs/adr/0094). No record says it: the service's
+ *  snapshot does, in place of the record's `stopped`. */
+export const IN_TERMINAL = 'in terminal'
+
+/** What a card asks before it opens its member in a terminal, or nothing for one that this cuts off from no work.
+ *  @param {{ name: string, state: string, isLive: boolean }} member
+ *  @returns {string | undefined} */
+export function openingAsks({ name, state, isLive }) {
+  if (!isLive || state === 'idle') return undefined
+  return `Open ${name} in a terminal? It is in the middle of work, and this cuts its turn off.${state === 'waiting' ? ' Its permission request is withdrawn.' : ''}`
+}
+
+/** @param {{ name: string }} member */
+export const takingBackAsks = ({ name }) => `Take ${name} back? This ends the program in its terminal, in the middle of a turn too.`
+
 /** A card's final word and group, for every surface (ADR 0074). A
  *  failed member with no roster card is failed, under Working. Behind a working
  *  or idle card, a member that failed or is not answering gives that word, under
@@ -88,6 +103,8 @@ export const statusOf = status => (typeof status === 'string' ? STATUS.get(statu
  *  @param {LookInput} input
  *  @returns {Look} */
 export function cardLook({ status, state, move, isCard }) {
+  // The owner is at work in it, whatever the lead wrote on its card.
+  if (state === IN_TERMINAL) return { word: IN_TERMINAL, group: 'working' }
   if (state === 'failed' && !isCard) return { word: 'failed', group: 'working' }
   const look = statusOf(status)
   if (status === 'working' || status === 'idle') {
