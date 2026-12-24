@@ -61,7 +61,6 @@
 .parts .size { color: var(--soft); font-size: 12px; text-align: right; white-space: nowrap; }
 .parts .meter-line { grid-column: 2 / 4; margin-top: 6px; }
 .parts .state-done { color: var(--good); }
-.parts .state-wait { color: var(--soft); }
 .parts .state-bad { color: var(--bad); }
 .parts li.failed { background: var(--bad-bg); }
 .parts li.failed .why { grid-column: 2 / 4; margin-top: 4px; font-size: 12px; }

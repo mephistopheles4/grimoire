@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BARS, EASE_STEPS, FRESH_MS, HUES, WORDS, bars, colorAt, commandFile, homeFrom, labelOf, levelsFile, micFile, micNote, mix, parseLevels, toggleFor, voicesFile, voicesNote } from '../brigade/mic-view.ts';
+import { EASE_STEPS, FRESH_MS, HUES, WORDS, colorAt, commandFile, homeFrom, labelOf, levelsFile, micFile, micNote, mix, parseLevels, toggleFor, voicesFile, voicesNote } from '../brigade/mic-view.ts';
 import { micPath, voicesPath } from '../skills/incantation/scripts/phone.mjs';
 
 const NOW = 1_700_000_000_000;
@@ -29,17 +29,6 @@ test('a levels line is read only in the listener\'s one shape, and only while fr
   assert.equal(parseLevels(`${NOW} hearing ${ROW}`, NOW - FRESH_MS - 1), null, 'nor one from far ahead');
   assert.equal(parseLevels(undefined, NOW), null);
   assert.equal(parseLevels(`${NOW} hearing ${ROW}`, Number.NaN), null);
-});
-
-test('the wave is one block a bar, smoothed, and a muted mic is a flat line of dots', () => {
-  const wave = bars(ROW, 'hearing');
-  assert.equal([...wave].length, BARS);
-  assert.match(wave, /^[▁▂▃▄▅▆▇█]{24}$/);
-  assert.equal(bars('0'.repeat(24), 'listening'), '▁'.repeat(24));
-  assert.equal(bars('8'.repeat(24), 'listening'), '█'.repeat(24));
-  assert.equal(bars(ROW, 'muted'), '·'.repeat(24));
-  const rise = [...bars('012345678'.padEnd(24, '8'), 'hearing')];
-  for (let i = 1; i < 9; i++) assert.ok(rise[i] >= rise[i - 1], 'a rising row never draws a lower block');
 });
 
 test('the state word changes colour in steps from the old word\'s colour to the new one\'s', () => {

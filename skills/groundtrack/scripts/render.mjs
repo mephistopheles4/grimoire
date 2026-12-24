@@ -20,7 +20,6 @@ import {
   text,
   page,
   renderStaticHtml,
-  buildHostedViewSpec,
   loadPageInput,
   say,
   refuse,
@@ -30,7 +29,7 @@ import {
   PRINTED,
 } from './page.mjs';
 
-export { Groundtrack, check, findings, text, page, renderStaticHtml, buildHostedViewSpec, loadPageInput };
+export { Groundtrack, check, findings, text, page, renderStaticHtml, loadPageInput };
 
 const USAGE =
   'usage: node render.mjs <topic>.flightpath.json [--check] [--out page.html] [--text [run]] [--graph <id>]\n' +

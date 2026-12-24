@@ -4,7 +4,7 @@
 // the start names.
 
 import { lstatSync, realpathSync, statSync } from 'node:fs'
-import { delimiter, dirname, isAbsolute, join, relative } from 'node:path'
+import { delimiter, dirname, join, relative } from 'node:path'
 import { REPO } from '../roster.ts'
 import { folderSpelling, ORIGIN_TIMEOUT_MS, originArgv, originMatch, samePath } from '../start.ts'
 import { folderRefusal, originRefusal } from '../start-run.ts'

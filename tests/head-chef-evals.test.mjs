@@ -57,12 +57,6 @@ function graders() {
   }));
 }
 
-// What the CLI does with a regex grader over the last message.
-function passes(g, reply) {
-  const hit = new RegExp(g.body, g.fm.flags ?? '').test(reply);
-  return g.fm.match === 'not_contains' ? !hit : hit;
-}
-
 test('each grader uses only its type\'s keys', () => {
   for (const g of graders()) {
     const keys = KEYS[g.fm.type];

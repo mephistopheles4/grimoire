@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { root, run } from './helpers.mjs';
+import { run } from './helpers.mjs';
 import { allowancesName, tree, assertPasses, checkIn, repo, calls } from './check-fixture.mjs';
 import { heldAllowances } from '../scripts/lib/skillspector-allowances.mjs';
 

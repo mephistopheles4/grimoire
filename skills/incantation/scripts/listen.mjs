@@ -169,8 +169,6 @@ export function pickSpinner(n, last, rand = Math.random) {
   const i = Math.min(Math.floor(rand() * (skip ? n - 1 : n)), skip ? n - 2 : n - 1);
   return skip && i >= last ? i + 1 : i;
 }
-// Is this heard text one of the spinner words, as the mic picks up our own speaker?
-export const isSpinnerEcho = text => SPINNER_KEYS.has(cueKey(text));
 // A WAV with `ms` of silence in front (the player loses its first moment while it
 // opens the device). Anything that is not a plain 44-byte-header PCM WAV is returned as it came.
 export function leadSilence(wav, ms = 150) {

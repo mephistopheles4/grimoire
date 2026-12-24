@@ -66,7 +66,6 @@ import { NEXT_LINE, nextOf, REFUSALS } from './words.ts'
 import { useToml } from './trust.ts'
 import type { OpenerOptions } from './opener.ts'
 import { BrigadeTransport, onLines, parse, send } from './wire.ts'
-import type { Message } from './wire.ts'
 
 /** `copy`: the service's own copy changed on disk since it started, so it ends for the one that starts from that copy (GRIM-273). */
 export type Ended = 'idle' | 'restart' | 'copy' | 'closed'

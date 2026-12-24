@@ -12,8 +12,7 @@ import { join } from 'node:path';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
-import { until as wait } from './wait.mjs';
-import { PANEL_REFUSALS, POLICY_SAYS, REFUSAL_NEXTS, REFUSALS } from './words.ts';
+import { POLICY_SAYS, REFUSAL_NEXTS, REFUSALS } from './words.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const CONVERSATION = 'antigravity.google/conversation_id';
@@ -79,7 +78,6 @@ function asks(name, fields = {}) {
   });
   return { id: recordOf(name).request?.id, given };
 }
-const waitFor = holds => wait(holds, 'condition holds');
 /** The lead's status, by member name. */
 const seen = async lead => Object.fromEntries((await lead.call('status', {})).split('\n').slice(1).map(line => JSON.parse(line)).map(member => [member.name, member]));
 
