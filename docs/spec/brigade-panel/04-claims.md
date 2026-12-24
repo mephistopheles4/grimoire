@@ -329,7 +329,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C141.** A Claude Code lead with entries reports them beside its roster, which a service older than this takes as before. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts), "581 C9: the mod reports the entries beside a roster…".
 
-**C156.** On the panel's page, **Open in terminal** on a member at work asks first, and a press opens nothing before the answer. An idle member opens on one press (GRIM-427). Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-427 C156: Open in terminal asks first…".
+**C156.** On the panel's page, **Open in terminal** on a member at work asks first, and a press opens nothing before the answer. An idle member opens on one press. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-427 C156: Open in terminal asks first…".
 
 **C157.** When no window opened, the row the owner pressed in shows the command to paste, for as long as its ticket is good or until a window has opened. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-427 C157: with no window the row shows the command…".
 

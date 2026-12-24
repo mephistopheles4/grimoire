@@ -6644,20 +6644,20 @@ test('GRIM-427 C160: on a phone the pane offers Take back and opens no terminal'
   await start($)
   await brigade($)
   await w.clock.settle()
-  const text = await textOf(await mountOn($, 'mobile'))
+  const phone = await mountOn($, 'mobile')
+  const text = await textOf(phone)
   expect([text.includes('Open in terminal'), text.includes('Take back')]).toEqual([false, true])
 
   // What the owner left standing on the computer stays there: the question, and the command to paste.
   const desktop = await mountOn($, 'desktop')
   await desktop.press({ key: `terminal-ask-open-0-${id}` })
   expect(await textOf(desktop)).toContain('Open one in a terminal?')
-  const phone = await mountOn($, 'mobile')
   expect((await textOf(phone)).includes('Open one in a terminal?')).toBe(false)
   expect((await phone.findAll({})).some((n: Drawn) => n.props.key === `terminal-open-0-${id}`)).toBe(false)
   await desktop.press({ key: `terminal-open-0-${id}` })
   expect(presses.length).toBe(1)
   expect((await textOf(desktop)).includes(command)).toBe(true)
-  expect((await textOf(await mountOn($, 'mobile'))).includes(command)).toBe(false)
+  expect((await textOf(phone)).includes(command)).toBe(false)
 })
 
 // brigade-panel C34: a Claude Code member that no session file names, drawn from its

@@ -21,10 +21,10 @@ does.
   keeps it in memory. It is in the holder's command line, on macOS in the
   window's own file until it is claimed or dropped, and in the command to paste
   that answers the owner's press when no window opened, which the Claude Code
-  pane draws in its own tree, on no phone. That pane's press is a signed `status`
-  call, so the command is in that one answer. No snapshot, other `status` answer,
-  `view` or log holds it. It ties a
-  window to a press, and is no guard against another program of the account.
+  pane draws in its own tree, except on the surface `mobile`. That pane's press
+  is a signed `status` call, so the command is in that one answer. No snapshot,
+  other `status` answer, `view` or log holds it. It ties a window to a press, and
+  is no guard against another program of the account.
 - **The record on disk says `stopped` meanwhile.** An older copy drops a record
   of a shape it does not know, so what is new is in `terminals.json`: the member
   with its held messages, in the form of the hand-over file, the holder's
