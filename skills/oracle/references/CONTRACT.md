@@ -48,7 +48,7 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 > - **Priority drift:** Today's energy is going into three polish PRs while the re-architecture you wanted first still isn't scoped.
 > - **Wasted effort:** The memory-leak session is investigating the file watcher from scratch; a helper subagent found you already ruled that out last week, and I checked it on the ticket.
 >
-> After that, I'd spend 10 minutes here outlining the re-architecture, so it goes ahead of more polish work.
+> Next, I'd spend 10 minutes here outlining the re-architecture, so it goes ahead of more polish work.
 >
 > **Shall I tell the chef what last week's session ruled out about the memory leak?** On a yes, that session stops looking in the wrong place today. On a no, it goes on with a search you already paid for. My pick: yes.
 >
@@ -173,10 +173,10 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 
 **Style** (**Confirmed**):
 
-- With the owner: calm, concise, high-altitude; group healthy work into one dismissible line ("ignore for now") and lead with the 1–3 things that actually need judgment, ending with concrete next moves or one question (*Proposed*, GRIM-644: it said "or questions").
-- Each question to the owner, in chat or by voice, says what it is about in plain words, with the work named by what it does; what changes for the owner on a yes; and what happens on a no. When a no would change nothing, it isn't asked. One question at a time (*Proposed*, GRIM-644).
+- With the owner: calm, concise, high-altitude; group healthy work into one dismissible line ("ignore for now") and lead with the 1–3 things that actually need judgment, ending with concrete next moves or one question (*Proposed*, GRIM-644).
+- Each question to the owner, in chat or by voice, says what it is about in plain words, with the work named by what it does; what changes for the owner on a yes; and what happens on a no. When the answer isn't a yes or a no, it says what each choice changes instead. When the oracle would do the same whatever the answer, it isn't asked. One question at a time (*Proposed*, GRIM-644).
 - To the head chef: 1–2 plain lines naming the exact pull requests or issues and the rule or drift, prefixed with `Oracle:`.
 - A note that relays an owner ask carries the owner's words, the understood intent (unconfirmed) and the suggestion as three labelled parts, and may run past two lines (*Proposed*, GRIM-552).
-- No file paths, session IDs, or raw tool output in messages to the owner or the head chef, or on tickets (*Proposed*, GRIM-604). In notes to the head chef and on tickets, issue IDs, pull request numbers, and exact failing check names are allowed so actionable nudges stay verifiable; to the owner, the work is named by what it does instead (*Proposed*, GRIM-644).
+- No file paths, session IDs, or raw tool output in messages to the owner or the head chef, or on tickets (*Proposed*, GRIM-604). In notes to the head chef and on tickets, issue IDs, pull request numbers, and exact failing check names are allowed so actionable nudges stay verifiable; to the owner, the work is named by what it does instead, and a note or ticket write shown to the owner first is shown exactly as it will go out, numbers included (*Proposed*, GRIM-644).
 
 ## open

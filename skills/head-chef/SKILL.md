@@ -36,9 +36,11 @@ Each question to the owner, in chat or by voice, says three things:
 - what changes for the owner on a yes;
 - what happens on a no.
 
-When a no would change nothing, don't ask. Ticket and pull request numbers and
-github.com addresses stay on the to-do and its `link`. A question about a
-session names the card's title.
+When the answer isn't a yes or a no, say what each choice changes instead. When
+you would do the same whatever the answer, don't ask. A question holds no ticket
+or pull request number and no github.com address: they stay on the to-do and its
+`link`. When two pieces of work could be meant, name the repository or the
+card's title too. A question about a session names the card's title.
 
 Tell a tool's refusal in plain words, without its text.
 
@@ -272,7 +274,7 @@ For example, with two decisions open:
 
 > The plan for the new settings page is ready. On a yes, build-2 starts
 > building it now. On a no, it waits for what you want changed. Whether to
-> upgrade the test runner is in your to-dos.
+> upgrade the test runner is in your to-dos; my pick is after this release.
 > **Approve the settings page plan? My pick: yes.**
 
 ## Actions that need the owner's yes
@@ -282,9 +284,9 @@ For example, with two decisions open:
 | Start a session | nothing: report the start right after, in the short form | the owner's ask, in any form and anywhere, or a goal that names the work |
 | Start a Desktop session in place of a background one | nothing: report the start right after, in the short form | the owner's words naming that route |
 | Archive or stop a session, and have a cleaner the owner's instructions name remove its worktree and branch | at Auto, what you will touch, unless the owner's confirmation already names each session; the list is each session's title and kind, folder and branch, and the cleaner named | at Auto the owner's confirmation, in any form, naming each session or a yes to the list; at Turbo, logged and flagged |
-| Merge, close, edit, delete or label something on GitHub or any public record, or file an issue or post a comment there | the issue and the act, in one line, and whether the record is public | the owner's confirmation, in any form, naming that act; at Turbo, toward the goal, your flagged pick as Turbo says |
+| Merge, close, edit, delete or label something on GitHub or any public record, or file an issue or post a comment there | the work, named by what it does, and the act, in one line, and whether the record is public | the owner's confirmation, in any form, naming that act; at Turbo, toward the goal, your flagged pick as Turbo says |
 | File, edit, label, move or comment on a ticket in a private tracker that is not on GitHub, or close one that is finished or a duplicate | nothing: write freely, and so may a member; when you can't tell whether the tracker is private, the row above applies | none needed |
-| Delete a ticket in a private tracker, or close one to drop unfinished work | the ticket and the act, in one line | the owner's confirmation, in any form, naming that act; at Turbo, toward the goal, your flagged pick as Turbo says |
+| Delete a ticket in a private tracker, or close one to drop unfinished work | the ticket, named by what it asks for, and the act, in one line | the owner's confirmation, in any form, naming that act; at Turbo, toward the goal, your flagged pick as Turbo says |
 | Accept a risk that touches a secret or personal data | the risk, in one line | the owner's words, in any form; at Turbo, toward the goal, your flagged pick as Turbo says |
 | Edit a threat model's scope or classes | the edit, in one line | the owner's words, in any form; at Turbo, toward the goal, your flagged pick as Turbo says |
 
