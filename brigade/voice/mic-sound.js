@@ -2,7 +2,7 @@
 // and the PC's Incantation page (page-mic.js, incantation C28)
 // share: the mic with the browser's echo canceller, noise suppression and gain control, its 16 kHz
 // frames from /worklet.js, and each line and each other speaker's voice played in the same AudioContext,
-// so the canceller has what the page plays as its reference.
+// so the canceller has what the page plays as its reference; and the repair of that AudioContext when it stops (GRIM-327, GRIM-663).
 function micAndSpeaker() {
   'use strict';
 
@@ -111,6 +111,105 @@ function micAndSpeaker() {
     gain.linearRampToValueAtTime(to, now + Math.max(0, Number(ms) || 0) / 1000);
   }
 
+  /** The longest wait for a stopped sound to resume, before it is made again: the computer stops hearing a silent page after 5 seconds. */
+  const RESUME_MS = 1000;
+  /** The longest wait for a new sound to start, and in a repair for its mic: a wireless speaker may take seconds to wake. */
+  const START_MS = 10_000;
+  /** A sound that fails again within this time of its last repair needs more than the same repair. */
+  const REPAIR_GAP_MS = 10_000;
+
+  /** What `asked` comes to, or undefined after `ms`: a browser whose audio device failed may never answer. */
+  async function within(asked, ms) {
+    let timer;
+    try {
+      return await Promise.race([asked, new Promise(done => (timer = setTimeout(done, ms)))]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Asks `ctx` to run. Answers whether it does within `ms`. */
+  async function starts(ctx, ms = START_MS) {
+    await within(ctx.resume().catch(() => {}), ms);
+    return ctx.state === 'running';
+  }
+
+  /**
+   * Repairs a page's sound when the audio device fails under it (GRIM-327): the browser stops the AudioContext, the worklet
+   * posts no frame, and after 5 seconds the computer stops hearing a page that still holds the mic.
+   * `sound` is the page's own state, with its `ctx`, `stream`, `mic`, `plays` and `voices`. `hasMic` says whether the page holds the mic now,
+   * `send(mic)` sends a new worklet's frames, of `samples` each, up the page's socket, `mended` is called after a new sound, and `lost` when no repair helped.
+   */
+  function keeper(sound, { samples, hasMic, send, mended = () => {}, lost }) {
+    let resumedAt = -Infinity;
+    let madeAt = -Infinity;
+    let mending; // the context under repair
+
+    /** Watches `ctx`: any error, or a pause the page did not make, repairs it. */
+    function keep(ctx) {
+      ctx.onerror = () => void mend(ctx);
+      ctx.onstatechange = () => ctx.state !== 'closed' && void mend(ctx);
+    }
+
+    /**
+     * Resumes `ctx`, and one that will not run, or that stopped again soon after, is made again, with the mic opened again in
+     * it while the page holds the mic. The socket stays, so the computer goes on hearing the page under the same take.
+     */
+    async function mend(ctx) {
+      if (sound.ctx !== ctx || mending === ctx || ctx.state === 'running') return;
+      let mine = ctx;
+      mending = ctx;
+      try {
+        if (Date.now() - resumedAt >= REPAIR_GAP_MS && (await starts(ctx, RESUME_MS))) {
+          resumedAt = Date.now();
+          return;
+        }
+        if (sound.ctx !== ctx) return;
+        if (Date.now() - madeAt < REPAIR_GAP_MS) return void lost();
+        madeAt = Date.now();
+        ctx.onerror = ctx.onstatechange = null;
+        close({ stream: sound.stream, ctx });
+        sound.plays.clear();
+        sound.voices.clear();
+        const made = new AudioContext();
+        mine = mending = made;
+        Object.assign(sound, { ctx: made, stream: undefined, mic: undefined });
+        keep(made);
+        if (hasMic()) {
+          const asked = askMic();
+          const stream = await within(asked, START_MS);
+          if (!stream) {
+            // A mic that opens after all is let go.
+            asked.then(late => late.getTracks().forEach(track => track.stop()), () => {});
+            if (sound.ctx === made && hasMic()) lost();
+            return;
+          }
+          let isKept = false;
+          try {
+            const mic = await hear(made, stream, samples);
+            // The page's mic is open first: only then may a page with no press start its sound (GRIM-266).
+            const isRunning = await starts(made);
+            // Let go, or left with hearing alone, meanwhile: the mic it opened goes, and sends up nothing.
+            if (sound.ctx !== made || !hasMic()) return;
+            if (!isRunning) return void lost();
+            Object.assign(sound, { stream, mic });
+            isKept = true;
+            send(mic);
+          } finally {
+            if (!isKept) stream.getTracks().forEach(track => track.stop());
+          }
+        }
+        mended();
+      } catch {
+        if (sound.ctx === mine) lost();
+      } finally {
+        if (mending === mine) mending = undefined;
+      }
+    }
+
+    return { keep, mend, isMending: () => mending !== undefined && mending === sound.ctx };
+  }
+
   /** Lets go of all of it: every track of the stream, so the browser's sign that the mic is on goes off, the socket and the audio graph. */
   function close({ stream, socket, ctx }) {
     stream?.getTracks().forEach(track => track.stop());
@@ -121,5 +220,5 @@ function micAndSpeaker() {
     ctx?.close().catch(() => {});
   }
 
-  return { askMic, hear, play, sound, stopLine, levelLine, close };
+  return { askMic, hear, starts, keeper, play, sound, stopLine, levelLine, close };
 }

@@ -5,6 +5,8 @@
 // it plays. The mic is asked for before anything plays: a page's AudioContext may resume with no press
 // only once the page holds a mic stream (GRIM-266). It lets go of every track within 2 seconds of voice
 // ending, a phone taking the mic, the listener's let-go or a closed socket, and sends nothing more.
+// A sound that stops under it is repaired as on a phone's page (mic-sound.js); when that fails, the page lets go of the mic,
+// says so, and takes it again only at the person's press or in the next voice (GRIM-663).
 //
 // `call(tool, inputs, isPoll)` is the page's own call to its server; `changed()` draws the page again.
 function createPageMic(given) {
@@ -17,16 +19,18 @@ function createPageMic(given) {
   const SAYS = {
     cannot: "This browser can't use the mic, so the PC's mic is used.",
     lost: "The page lost its line to the computer, so the PC's mic is used.",
+    soundLost: "The page's sound stopped, so the PC's mic is used.",
+    again: "Use this page's mic",
     busyPort: 'The browser may ask for the mic again: its usual port was busy.',
   };
 
   const parts = micAndSpeaker();
-  /** The mic while this page holds it: the audio graph, the stream, the socket, and the lines playing. */
-  const sound = { ctx: undefined, stream: undefined, socket: undefined, plays: new Map(), voices: new Map() };
+  /** The mic while this page holds it: the audio graph, the stream, its worklet, the socket, and the lines playing. */
+  const sound = { ctx: undefined, stream: undefined, mic: undefined, socket: undefined, plays: new Map(), voices: new Map() };
   let isOn = false; // voice is on, as the page last heard
   let isBusy = false; // a take is under way
   let isHolding = false; // the socket is open: the listener hears this page
-  let why; // why this page does not hold the mic, for as long as this voice lasts: a refusal and its next step, or `{}` in the Browser pane, which is told nothing (GRIM-589, the owner)
+  let why; // why this page does not hold the mic, for as long as this voice lasts: a refusal and its next step, a stopped sound and its button, or `{}` in the Browser pane, which is told nothing (GRIM-589, the owner)
   let isOffKeptPort = false;
   let isInPane = false; // Claude Desktop's Browser pane shows this page, with its pop-out sign
   let looking = false;
@@ -35,17 +39,21 @@ function createPageMic(given) {
   let calmMs = 0;
   let heldAt = 0;
 
+  const sendUp = ({ port }, socket) => (port.onmessage = ({ data }) => socket.readyState === WebSocket.OPEN && socket.send(data));
+  const SOUND_LOST = { text: SAYS.soundLost, again: SAYS.again };
+  const { keep, mend, isMending } = parts.keeper(sound, { samples: SAMPLES, hasMic: () => isHolding, send: mic => sendUp(mic, sound.socket), lost: () => letGo(SOUND_LOST) });
+
   /** Lets go of all of it: every track, the socket and what plays. Answers nothing; the page is drawn again. */
-  function letGo(said) {
+  function letGo(because) {
     const { ctx, stream, socket } = sound;
-    Object.assign(sound, { ctx: undefined, stream: undefined, socket: undefined });
+    Object.assign(sound, { ctx: undefined, stream: undefined, mic: undefined, socket: undefined });
     sound.plays.clear();
     sound.voices.clear();
     parts.close({ stream, socket, ctx });
     const was = isHolding;
     isHolding = false;
-    if (said !== undefined) why = { text: said };
-    if (was || said !== undefined) changed();
+    if (because !== undefined) why = because;
+    if (was || because !== undefined) changed();
     // Still on: the page takes the mic again once ffmpeg holds it, as after a phone left and the PC was unmuted (S4.4).
     if (isOn) void look();
   }
@@ -76,7 +84,8 @@ function createPageMic(given) {
       calmUntil = Date.now() + calmMs;
     }
     // Voice ended, the listener refused the take or let go after 5 seconds, or a phone took the mic (S4.4 to S4.6).
-    if (said?.ended === true || said?.letGo === true) letGo();
+    // A let-go during a repair came too late for it: another take would only fail the same way.
+    if (said?.ended === true || said?.letGo === true) letGo(said.letGo === true && isMending() ? SOUND_LOST : undefined);
   }
 
   /**
@@ -106,8 +115,13 @@ function createPageMic(given) {
       ctx = new AudioContext();
       const mic = await parts.hear(ctx, stream, SAMPLES);
       // With a mic stream held, the browser lets the page play with no press (GRIM-266).
-      await ctx.resume().catch(() => {});
+      const isRunning = await parts.starts(ctx);
       if (!isOn) return parts.close({ stream, ctx });
+      if (!isRunning) {
+        parts.close({ stream, ctx });
+        why = SOUND_LOST;
+        return;
+      }
       // The person may take longer over the browser's question than a ticket lasts, so the socket gets a new one (GRIM-218).
       const fresh = await call('voice_sound', {});
       if (!isOn) return parts.close({ stream, ctx });
@@ -126,13 +140,16 @@ function createPageMic(given) {
         socket.onclose = failed;
       });
       if (!isOn) return parts.close({ stream, socket, ctx });
-      Object.assign(sound, { ctx, stream, socket });
+      Object.assign(sound, { ctx, stream, mic, socket });
       isHolding = true;
       heldAt = Date.now();
       socket.onmessage = heard;
       socket.onerror = null;
       socket.onclose = () => letGo();
-      mic.port.onmessage = ({ data: frame }) => socket.readyState === WebSocket.OPEN && socket.send(frame);
+      sendUp(mic, socket);
+      keep(ctx);
+      // It may have stopped before it was watched.
+      void mend(ctx);
       changed();
     } catch (problem) {
       // Its kind and words alone, for the browser's console: never a frame, a ticket or a token.
@@ -181,6 +198,13 @@ function createPageMic(given) {
     letGo();
   }
 
+  /** The person's press after a stopped sound: the page takes the mic again. */
+  function again() {
+    why = undefined;
+    changed();
+    void look();
+  }
+
   /** The one line the page shows of its mic, or nothing: none while it holds the mic (the owner's ask, 2026-12-09). */
   function line() {
     if (isHolding) return undefined;
@@ -195,5 +219,5 @@ function createPageMic(given) {
     letGo();
   });
 
-  return { see, voiceIs, line, isHolding: () => isHolding };
+  return { see, voiceIs, line, again, isHolding: () => isHolding };
 }
