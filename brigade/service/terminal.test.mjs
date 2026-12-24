@@ -6,7 +6,7 @@
 import { after, afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { EventEmitter } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { basename, delimiter, join } from 'node:path';
@@ -16,7 +16,7 @@ import { DEFAULTS } from './names.ts';
 import { LINUX_TERMINALS, makeOpener, pasted, unixEnv, windowsEnv } from './opener.ts';
 import { startService } from './service.ts';
 import { browser, connect, request, WINDOWS_FOLDER, whyOf } from './stand-in.mjs';
-import { runningAs } from './processes.ts';
+import { endRecorded, runningAs } from './processes.ts';
 import { readTerminals, terminalEnv } from './terminal.ts';
 import { cutShort, endLeft, HANG_MS, isRunning, shortTmp, until, untilEnded } from './wait.mjs';
 import { NEXT_LINE, PANEL_REFUSALS, REFUSALS, TERMINAL_SAYS } from './words.ts';
@@ -433,6 +433,17 @@ test('claim 11: a holder that the system does not name, and that stays, keeps th
   socket.destroy();
   await until(async () => (await lead.press('panel_take_back')).said === TERMINAL_SAYS.takenBack('worker'), 'the window has gone');
   await until(() => agents().length === 2 && recordOf().state === 'idle', 'it is back');
+});
+
+// On Linux the system names no program in its last moment, which is where a harness is that its holder has just ended.
+test('a recorded program that is ending already is known to have ended', LIMIT, async () => {
+  for (let n = 0; n < 5; n++) {
+    const program = spawn(process.execPath, ['-e', "setInterval(() => {}, 1000); console.log('runs')"], { stdio: ['ignore', 'pipe', 'ignore'], timeout: HANG_MS });
+    await once(program.stdout, 'data');
+    const recorded = await runningAs(program.pid);
+    program.kill('SIGKILL');
+    assert.equal(await endRecorded(recorded), true);
+  }
 });
 
 test('the owner takes a member back whose lead has gone, and nobody takes it over meanwhile', LIMIT, async () => {

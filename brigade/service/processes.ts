@@ -117,6 +117,7 @@ export function endGroup(pid: number): void {
 }
 
 const KILL_MS = 5000
+const NAMELESS_MS = 1000
 
 /** Whether the recorded program is known not to run any more. It ends nothing. */
 export async function isEnded(recorded: Running): Promise<boolean> {
@@ -129,7 +130,9 @@ export async function isEnded(recorded: Running): Promise<boolean> {
  * is left alone. Answers whether the recorded one is known not to run any more.
  */
 export async function endRecorded(recorded: Running): Promise<boolean> {
-  const now = await runningAs(recorded.pid)
+  let now = await runningAs(recorded.pid)
+  // One that is ending already has no name on Linux for a moment (GRIM-427), so a nameless one gets a few more looks.
+  for (const deadline = Date.now() + NAMELESS_MS; now === 'unknown' && Date.now() < deadline; now = await runningAs(recorded.pid)) await sleep(50)
   if (now === 'unknown') return false
   if (now === 'none' || !isSame(now, recorded)) return true
   await killTree(recorded.pid)
