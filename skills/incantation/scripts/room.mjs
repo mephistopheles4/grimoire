@@ -94,15 +94,12 @@ const plainPart = ({ speaker, to, text }) => ({ speaker, to, text });
  * it began, isClosing, isWait, isUnsure: a guest's phone may have heard these words too, backchannel, continued, chain,
  * more, interrupted, language }.
  */
-// The rules whose turns answer nobody's question: such a turn was for nobody by name, or for a chat that is not here.
-const UNCOUNTED = new Set(['group', 'gone']);
-
 export class Room {
   constructor({ knobs, name }) {
     this.k = knobs;
     this.roomName = name;
     this.numbers = 0; // the turns placed since voice started: a number is never used twice
-    this.gone = null; // the name of the chat that left last
+    this.left = []; // the names of the chats that left
     this.empty();
   }
 
@@ -130,8 +127,10 @@ export class Room {
     return chat === 'room' ? this.roomName() : this.chat.name;
   }
 
-  join(chat, now) {
-    this.empty();
+  /** A chat comes in. `isWaiting`: the room chat has asked the owner something, and has no answer yet. */
+  join(chat, now, { isWaiting = false } = {}) {
+    this.#emptyJoined();
+    this.waiting.room = isWaiting;
     this.chat = chat;
     this.at = now;
     this.joinedAt = now;
@@ -139,8 +138,13 @@ export class Room {
 
   /** The chat is out, and every word it has not taken is thrown away. */
   leave() {
-    this.gone = this.chat?.name ?? this.gone;
-    const { room } = this.background; // what the room chat has still to read of it
+    if (this.chat && !this.left.includes(this.chat.name)) this.left.push(this.chat.name);
+    this.#emptyJoined();
+  }
+
+  // Everything but what the room chat has still to read.
+  #emptyJoined() {
+    const { room } = this.background;
     this.empty();
     this.background.room = room;
   }
@@ -172,16 +176,17 @@ export class Room {
     if (turn.isWait) return ['both', 'whole'];
     if (this.#isKeptBack(turn)) return ['room', 'unsure'];
     const first = turn.continued ? this.chains.get(turn.chain) : undefined;
-    if (first) return [first.to, UNCOUNTED.has(first.rule) ? first.rule : 'rest'];
+    if (first) return [first.to, first.rule === 'group' || first.rule === 'gone' ? first.rule : 'rest'];
     const names = [['room', this.roomName()], ...(this.chat ? [['joined', this.chat.name]] : [])];
     const said = names.filter(([, name]) => isAddressed(turn.text, name));
     if (said.length) return [this.#opener(turn.text, said), 'name'];
-    if (this.#isForGone(turn)) return ['room', 'gone'];
+    if (this.#goneName(turn)) return ['room', 'gone'];
     return isGroup ? ['room', 'group'] : [this.floor, 'floor'];
   }
 
-  #isForGone(turn) {
-    return this.gone !== null && this.gone !== this.chat?.name && isAddressed(turn.text, this.gone);
+  // The chat that this turn names, when it has left.
+  #goneName(turn) {
+    return this.left.find(name => name !== this.chat?.name && isAddressed(turn.text, name));
   }
 
   // Of two chats named in one turn, the one whose name comes first.
@@ -202,23 +207,29 @@ export class Room {
     if (turn.backchannel) to = 'none';
     const marks = [];
     if (this.chat && !isOwner && isAddressed(turn.text, this.chat.name)) marks.push(`asked for ${this.chat.name}`);
-    if (isOwner && this.#isForGone(turn)) marks.push(`not here: ${this.gone}`);
+    const gone = isOwner && this.#goneName(turn);
+    if (gone) marks.push(`not here: ${gone}`);
     if (!this.chat || to === 'none') {
       if (this.chat) this.#hear({ speaker: isOwner ? OWNER : `${turn.guest}, a guest`, to: null, text: turn.text }, isKeptBack ? 'room' : undefined);
       return { n, to, rule, answers: false, marks };
     }
-    if (turn.more) this.chains.set(turn.chain, { to, rule });
+    // Words that a guest may have said are for the room chat only by its name, and hold the joined chat by that one's.
+    const isUnsure = turn.isUnsure === true && rule === 'unsure';
+    if (isUnsure && isAddressed(turn.text, this.chat.name)) this.waiting.joined = true;
+    const isNobodys = rule === 'group' || (isUnsure && !isAddressed(turn.text, this.roomName()));
+    const isCounted = !isNobodys && rule !== 'gone'; // may it answer a question?
+    if (turn.more) this.chains.set(turn.chain, { to, rule: isNobodys ? 'group' : rule });
     if (rule === 'name') this.floor = to;
 
     // One that is kept back can answer the room chat alone, and leaves the joined chat's question open.
     const isTheirs = (this.question ?? this.cutAsk)?.by === 'joined';
     const asker = isKeptBack && isTheirs ? null : this.#answers(to, isOwner, turn.from, now);
-    const answered = UNCOUNTED.has(rule) ? null : asker; // the chat whose question this turn answers
+    const answered = isCounted ? asker : null; // the chat whose question this turn answers
     const wasWaiting = this.waiting.joined;
     if (answered === 'room') marks.unshift('answers your question');
-    if (isOwner && !UNCOUNTED.has(rule)) for (const chat of ['room', 'joined']) if ((to === chat || to === 'both') && !(isKeptBack && chat === 'joined')) this.waiting[chat] = false;
+    if (isOwner && isCounted) for (const chat of ['room', 'joined']) if ((to === chat || to === 'both') && !(isKeptBack && chat === 'joined')) this.waiting[chat] = false;
 
-    const isAsked = isOwner ? rule !== 'whole' && (rule !== 'group' || isProactive) : isProactive || isAddressed(turn.text, this.roomName());
+    const isAsked = isOwner ? rule !== 'whole' && (!isNobodys || isProactive) : isProactive || isAddressed(turn.text, this.roomName());
     if (to !== 'both' && isAsked) {
       this.owes[to] = n;
       this.last[to] = n;
@@ -304,12 +315,18 @@ export class Room {
     this.background.joined = { parts: [...was.background.parts, itself, ...kept.parts].sort((a, b) => a.place - b.place), left: was.background.left + kept.left };
     this.#trim(this.background.joined);
     if (was.turn.more) this.chains.set(was.turn.chain, { to: 'room', rule: 'rest' });
-    this.waiting.joined ||= was.wasWaiting;
+    // The question that it answered is open again, unless the joined chat took a later turn. One still on its way may be lost too.
+    const later = [...this.given].filter(m => m > n);
+    if (later.every(m => this.pending.has(m))) {
+      if (later.length) this.pending.get(later[0]).wasWaiting ||= was.wasWaiting;
+      else this.waiting.joined ||= was.wasWaiting;
+    }
+    // After a lost "wait" the joined chat can't answer an older turn either.
+    if (was.isBoth) return (this.owes.joined = null), [];
     if (this.owes.joined === n) {
       this.floor = 'room';
       this.owes.joined = null;
     }
-    if (was.isBoth) return [];
     this.#unhear('room', was.turn.text); // it comes as a turn now
     return [{ ...was.turn, marks: [`not here: ${this.chat.name}`] }];
   }

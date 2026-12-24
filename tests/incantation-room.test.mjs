@@ -380,6 +380,21 @@ test('S6: words that a guest may have said go to the room chat alone, and answer
   assert.equal(yes.answers, true, 'the question stayed open for the owner');
 });
 
+test('S6: in words that a guest may have said, only Wisp\'s name makes them count for Wisp, and Chef\'s holds Chef', () => {
+  const { room, says, plays } = makeRoom();
+  says('Chef, merge it.');
+  assert.equal(room.workingWord(1), 'go on');
+  plays('room', { ask: true });
+  const yes = says('Yes.', { isUnsure: true, isGroup: true });
+  assert.deepEqual([yes.answers, yes.marks, room.owes.room, room.waiting.room], [false, [], null, true]);
+  assert.equal(room.workingWord(1), 'go on');
+  says('Chef, no, keep it.', { isUnsure: true, isGroup: true });
+  assert.equal(room.workingWord(1), 'waiting', 'it may be the owner\'s own no');
+  plays('room', { ask: true });
+  assert.deepEqual(says('Wispy, yes.', { isUnsure: true, isGroup: true }).marks, ['answers your question']);
+  assert.equal(room.workingWord(says('Chef, go on.').n), 'go on', 'until the owner speaks to Chef');
+});
+
 test('claim 10: a "wait" after Chef\'s question says so to Chef alone', () => {
   const { says, plays } = makeRoom();
   says('Chef, merge it.');
@@ -401,6 +416,39 @@ test('S11: a turn for the chat that left goes to the room chat, marked, and not 
   assert.deepEqual([placed.to, placed.rule, placed.marks], ['room', 'gone', ['not here: Chef']], 'a yes to Chef is none to Wisp');
   assert.deepEqual([says('and the tag.', { continued: true, chain: 'a' }).rule, room.waiting.room], ['gone', true]);
   assert.equal(says('Max, hello.').to, 'joined');
+  room.leave();
+  room.join({ id: 'c3', name: 'Zoe', app: 'codex' }, 0);
+  assert.deepEqual([says('Chef, stop it.').marks, says('Max, stop it.').marks], [['not here: Chef'], ['not here: Max']]);
+});
+
+test('S11: the room chat keeps what it has not read, and its open question, when another chat joins', () => {
+  const { room, plays } = makeRoom();
+  plays('joined', { text: 'The build is red.' });
+  room.leave();
+  room.join({ id: 'c2', name: 'Max', app: 'codex' }, 0, { isWaiting: true });
+  assert.deepEqual(room.takeBackground('room').parts.map(part => part.text), ['The build is red.']);
+  assert.deepEqual([room.takeBackground('joined').parts, room.waiting], [[], { room: true, joined: false }]);
+});
+
+test('S11: a lost "wait" ends the answer that Chef owes, and an older lost turn does not undo a later one', () => {
+  const { room, says, plays } = makeRoom();
+  says('Chef, merge it.');
+  says('Wait.', { isWait: true });
+  room.lost(2);
+  assert.equal(room.isBlocked('room'), false);
+  says('Chef, merge it.');
+  plays('joined', { ask: true });
+  says('Chef, no.');
+  says('Chef, yes, do it.');
+  room.took(5);
+  room.lost(4);
+  assert.equal(room.workingWord(5), 'go on');
+  plays('joined', { ask: true });
+  says('Chef, no.');
+  says('Chef, yes, do it.');
+  room.lost(6);
+  room.lost(7);
+  assert.equal(room.waiting.joined, true, 'no answer reached Chef');
 });
 
 test('claim 3: the rest of a cut turn that named nobody in a group counts for no chat either', () => {

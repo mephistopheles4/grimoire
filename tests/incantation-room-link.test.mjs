@@ -440,6 +440,45 @@ test('on a muted voice Chef\'s line counts as said and makes no sound', async t 
   assert.match(await wait(r.home), /^answers your question$/m, 'the yes is for the one who asked first');
 });
 
+test('a line that waits its turn on a muted voice is spoken when the voice is on again by then', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Chef, merge it.');
+  await s.turn(1);
+  await r.says('Wisp, send the mail.');
+  await wait(r.home);
+  await cli(r.home, 'mute-voice');
+  const chefs = s.say('I merge it into main', 1, true);
+  await s.read();
+  await cli(r.home, 'unmute-voice');
+  const wisps = say(readChannel(r.home), 'It is sent.', HANG_MS);
+  await r.plays('everly: It is sent.');
+  await r.ends();
+  await wisps;
+  await r.plays('preston: I merge it into main');
+  assert.equal(await chefs, 'speaking');
+  await r.ends();
+  await r.says('Chef, yes.');
+  assert.equal((await s.turn(2)).answers, true);
+
+  await cli(r.home, 'mute-voice');
+  await r.says('Wisp, what is next?');
+  await wait(r.home);
+  await r.says('Chef, wait for it.');
+  await s.turn(3);
+  const next = say(readChannel(r.home), 'Two reviews.', HANG_MS);
+  await until(async () => /"kind":"turn","n":5/.test(readFileSync(tracePath(r.home), 'utf8')), 'the turn is placed');
+  assert.equal(await byNow(next), 'pending', 'Chef answers the later turn first');
+  await cli(r.home, 'unmute-voice');
+  const answer = s.say('I wait.', 5);
+  await r.plays('preston: I wait.');
+  await r.ends();
+  await answer;
+  await r.plays('everly: Two reviews.');
+  assert.equal(await next, 'speaking\n');
+  await r.ends();
+});
+
 // --- handing over ---
 
 test('the room chat hands its last turn over once, in the owner\'s own words, and not while newer ones wait', async t => {
@@ -681,6 +720,21 @@ for (const [how, text, ends] of [
     assert.equal((await s.turn(2)).answers, true, 'the owner\'s own yes counts');
   });
 }
+
+test('claim 3: a "wait" does not overtake the request that it stops', async t => {
+  const r = await roomRig(t, { source: openPhonePipe });
+  const s = await r.join();
+  const frames = await anaJoins(t, r);
+  await frames(1000, 1000, 34);
+  r.words.push('Chef, merge it now.', 'Wait.');
+  for (let turn = 0; turn < 2; turn++) {
+    await frames(3163, 3163, 15);
+    await frames(3163, 1000, 15); // the phone still hears Ana
+  }
+  assert.equal((await s.turn(1)).heard, 'Wait.');
+  assert.match(await wait(r.home), /^Heard.*"Chef, merge it now\."$[\s\S]*^Heard.*"Wait\."$/m);
+  assert.equal(s.of('turn').length, 1);
+});
 
 test('S6: a bare yes in a group is for Wisp, whoever asked', async t => {
   const r = await roomRig(t, { source: openPhonePipe });
