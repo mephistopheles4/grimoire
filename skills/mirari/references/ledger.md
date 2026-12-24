@@ -20,7 +20,7 @@ order:
 
 1. the folder the person gives in this request;
 2. the folder in the environment variable `MIRARI_FOLDER`, when it is set;
-3. `mirari` in the person's home folder.
+3. `.grimoire/mirari` in the person's home folder.
 
 Use the first that is given or set. When this app's file is not in it, there is no
 ledger yet: the folder may have been moved. Ask where to keep it, offer place 3, and
