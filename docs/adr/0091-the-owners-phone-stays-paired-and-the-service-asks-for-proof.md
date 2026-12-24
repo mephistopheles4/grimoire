@@ -12,9 +12,10 @@ talk, without pairing it again each time.
 
 - On Windows, `off` keeps a phone marked **This is me** and used within 90 days.
   Its cookie lasts 90 days and is sent again with each ticket.
-- The Brigade service takes `on`, `link`, `renew`, `erase` and This is me only
-  with a proof the mod makes with the pane's key. `off`, `disconnect`, `not-me` and the
-  list need none, so the room can always be shut.
+- Through its `status` tool, the Brigade service takes `on`, `link`, `renew`, `erase`
+  and This is me only with a proof the mod makes with the pane's key. `off`,
+  `disconnect`, `not-me` and the list need none, so the room can always be shut. The
+  voice page's own switch is outside this rule: it rests on the page's sign-in.
 - `disconnect` makes a new join code.
 
 **What it costs.** A lost, unlocked phone that is marked can join later rooms
@@ -29,4 +30,5 @@ macOS and Linux keep no pairing, as
 ## How this was decided
 
 - **2026-12-22.** GRIM-588. Before it, `off` forgot every phone.
-- **2026-12-23.** GRIM-614 added `link` (0092) to what needs a proof.
+- **2026-12-23.** GRIM-589 had added `link` to what needs a proof (0092), and GRIM-614
+  wrote it here.

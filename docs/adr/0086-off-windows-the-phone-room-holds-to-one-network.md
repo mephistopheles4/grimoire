@@ -55,6 +55,7 @@ on when the owner turned it on, and on no other.
 
 - **2026-12-14.** The owner chose this with those costs written out (GRIM-279), and
   GRIM-502 built it.
-- **2026-12-23.** GRIM-614 rewrote what had changed since: a package makes the
-  certificate, which this page had turned down as new code to trust, and a renewal
-  makes a new one too.
+- **2026-12-18.** GRIM-521 had a pinned package make the certificate, which this page
+  had turned down as new code to trust.
+- **2026-12-23.** GRIM-614 wrote that into the page, and that a renewal makes a new
+  certificate too.

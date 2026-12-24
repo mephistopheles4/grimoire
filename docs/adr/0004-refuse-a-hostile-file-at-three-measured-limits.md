@@ -61,12 +61,12 @@ converge, and each round added code a future reader has to understand.
 
 ## Consequences
 
-A real file can be refused. The refusal says which limit and by how much, so
-the fix is to split the change or raise the constant in `page.mjs` with a
+A real file can be refused. The refusal says which limit, so the fix is to
+split the change or raise the constant in `page.mjs` with a
 measurement to back it. The page's own drawing is not held to the renderer's
 time: a 20,000-box page takes about 6 s, nearly all of it the browser
-building boxes. One browser test opens the page and works its view
-(`tests/skill-pages-browser.test.mjs`); no test times its drawing, so a change
+building boxes. Browser tests open the page and work its view
+(`tests/skill-pages-browser.test.mjs`); none times its drawing, so a change
 there needs checking in a browser.
 
 ## How this was decided

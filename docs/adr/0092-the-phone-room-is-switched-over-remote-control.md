@@ -26,7 +26,7 @@ is accepted (the lead's decision 919, for the owner to review).
 **Alternatives.** Keeping the gate at the keyboard leaves a person away from the
 computer unable to open the room.
 
-Codex and Antigravity are unchanged.
+In Codex and Antigravity the room is switched on the voice page alone.
 
 ## How this was decided
 

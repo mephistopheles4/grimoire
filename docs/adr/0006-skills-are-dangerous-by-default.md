@@ -31,7 +31,8 @@ Cheap hygiene is still worth adding.
 The test covers what a skill can do. It does not cover a defect in this
 repository's own files. Those files are everything that `SECURITY.md` puts in
 scope. It lists the manifests, the skill prose, the renderers and page
-templates, the edge audit, the check scripts and the CI workflows. A defect in
+templates, the edge audit, the Brigade mod, the check scripts and the CI
+workflows. A defect in
 any of them stays an ordinary finding to fix. So does a defect in anything
 they print or post. A grimoire skill has a defect when a sentence in it tells
 the agent something wrong. It also has one when it leaves out a warning that
@@ -56,16 +57,14 @@ install time covered.
 - **Output reaches a person who never made the trust decision.** An example
   is a reviewer who reads a shared groundtrack page. The page says that AI
   drew it.
-- **A choice widens what something new can do.** An example is a setting in
-  a familiar, the skill or agent that a person builds with the contract
-  skill. The check warns, and it never refuses the person's own setting.
+- **A choice widens what something new can do.** An example is a
+  skill or agent that a person builds with the contract skill. The skill says
+  plainly that installing it activates it.
 
 A proposed warning that fits none of the four triggers is cut.
 
-The four triggers govern warnings about risk. The contract check's format
-advice is a separate class. `body-length` and the warnings that follow
-Anthropic's Skills docs are lint about a file's shape against a stated spec.
-They never fail and never refuse, and the triggers do not apply to them.
+The four triggers govern warnings about risk. Lint about a file's shape against a
+stated spec is a separate class, and the triggers do not apply to it.
 
 ## Considered Options
 
@@ -128,7 +127,7 @@ decide whether to trust the skill.
   the contract skill had. The owner decided that skills are dangerous by
   default: no set of rules can secure everything when a skill can do anything.
 - **2026-10-04.** Issue #176 set the contract check's format advice apart from
-  the four triggers.
+  the four triggers. Contract 0.12.0 removed that check on 2026-10-15.
 - **2026-12-23.** GRIM-614 rewrote the page to what holds. A finding gets no row
   and no rating (0018), and the references to rows and gaps, which the threat
   model no longer has, are gone.

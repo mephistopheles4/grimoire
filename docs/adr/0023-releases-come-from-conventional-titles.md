@@ -20,9 +20,10 @@ release-please reads. By convention the issue key is its scope, such as
 A required check, `pr-title`, fails any other title, and a `!` the owner's account
 did not set. It also fails a pull request whose body or commits carry what
 release-please would read as an instruction, such as a `BREAKING CHANGE` or
-`Release-As` footer, and one that moves the version itself. That check is the only
-part of this our own code keeps. The checks on the release pull request start by
-themselves, and GitHub holds them until the owner approves the run (ADR 0055).
+`Release-As` footer, and one that moves the version itself, unless it is
+release-please's own. That check is the only part of this our own code keeps. The
+checks on the release pull request start by themselves, and GitHub holds them until
+the owner approves the run (ADR 0055).
 
 **What it costs.** A third-party action holds the release job's write token;
 it is pinned by commit.
@@ -40,7 +41,7 @@ it is pinned by commit.
 ## How this was decided
 
 - **2026-12-07.** GRIM-295 took release-please in place of our own script and labels.
-- **2026-12-08.** GRIM-331 dropped our second job, which started the checks on the
-  release pull request.
+- **2026-12-07.** Pull request 911 dropped our second job, which started the checks
+  on the release pull request.
 - **2026-12-23.** GRIM-614 rewrote the page to what holds, and wrote down that the
   check does not ask for the issue key.

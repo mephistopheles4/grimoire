@@ -56,6 +56,9 @@ mistakes out of a run and records what it saw.
 make a case not checkable on the runner. Such a case is recorded so, and never
 forced through with a workaround.
 
+**A changed procedure is a new contract version** for a skill whose contract
+describes its practice test, as eagle-eye's does.
+
 ## How this was decided
 
 - **2026-10-01.** The occasion was issue #161. Case A1 of the contract skill

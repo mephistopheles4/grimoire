@@ -2,7 +2,7 @@
 
 **The need.** The owner's standing direction (PACT-288, GRIM-517) is to adopt
 maintained packages over hand-written code. "It would be our first dependency"
-and "safety" are not reasons against one. A rule against dependencies made each new
+and "safety" are not reasons against one. A rule against dependencies makes each new
 session write the next hand-rolled parser.
 
 **Decision.**
@@ -27,8 +27,8 @@ packages from npm's registry, held by the lock, `--ignore-scripts` and the
 audit.
 
 **Alternatives.** A rule against dependencies, with each package argued past it.
-That is how ADR 0081 brought in its three packages, and the rule then had to be
-reworded around them.
+That is how ADR 0081 brought in its three packages. Each one means rewording the
+rule around it.
 
 ## How this was decided
 

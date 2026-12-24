@@ -32,20 +32,23 @@ the person asks in chat. Such an answer counts as the person's. It never presses
 
 ## Answers kept, and kept unencrypted
 
-The page keeps the person's answers, so a closed page restores them. They sit in
-the browser's storage, for the page's address or for pages opened from disk, and
-for a hosted page in the Brigade service's data folder too. The port is the same
+The page keeps the person's answers, so a closed page restores them. For
+a page in the browser they sit in the browser's storage, under the page's address
+or with other pages opened from disk. For any hosted page they sit in the Brigade
+service's data folder too, which is all an app's own pane has. The port is the same
 each time, unless another program has it, so a half-done interview is there again.
-Reset removes the answers from both; the browser may keep its own copy on disk for
-a while. The skill asks for Reset before it closes a hosted page. The draft, the
-page and the pasted block in the scratch folder hold the same answers. The
-hand-back deletes the page and the block, and the draft on the person's yes.
+Reset removes the answers from wherever they sit; the browser may keep its own copy
+on disk for a while. The skill asks for Reset before it closes a hosted page. The draft, the
+page, the pasted block and any text for a field in the scratch folder hold the same
+answers. The hand-back deletes them, the draft only on the person's yes.
 
 None of this is encrypted. A key the page could hold would sit beside the data it
 protects, so encryption would add code and no real protection against the readers
 that matter: other pages opened from disk in the same browser, extensions with
-file access, programs running as the person, and profile backups. The owner
-accepted that risk to keep the page simple. What limits it is Reset and the
+file access, programs running as the person, and profile backups. The owner chose
+that to keep the page simple. The threat model puts data at rest on the machine
+out of scope, and holds one of those readers, another page opened from disk, as an
+open issue that nobody has accepted. What limits all of them is Reset and the
 deletes at the hand-back. The script leaves the folder's and the files' modes to
 the system's defaults, so who else can open the scratch folder rests on those.
 [The hiring interview](../security/hiring-interview.md#the-hiring-interview-its-data-and-its-limits)

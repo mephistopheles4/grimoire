@@ -21,23 +21,30 @@ decision records.
    mic, and none takes it from another.
 4. **Every device plays everything.** Each line the chat says, and each
    person's voice, plays on the PC and on every joined phone with **Sound** on.
-   The PC's mic is included while it is on and unmuted, and only when its browser
-   cancels echo. A person's own voice never plays back on their own device.
+   The PC's mic is included while it is on and unmuted, and only with echo
+   cancellation, the browser's or the listener's. A person's own voice never plays
+   back on their own device.
 
 **What stays the owner's.** A guest steers the session, but does not become the
-owner. The owner alone turns multiplayer on or off, disconnects a phone or erases
-them, and marks a phone **This is me**, which is the only way a phone speaks as the
-owner. In Claude Code those are typed commands, and
-[ADR 0092](0092-the-phone-room-is-switched-over-remote-control.md) says which of
-them also work over Remote Control. In the Codex app and Antigravity they are on
-the voice page.
+owner. The owner alone:
+
+- turns multiplayer on or off, disconnects a phone, or erases everything
+  multiplayer keeps;
+- marks a phone **This is me**, which is the only way a phone speaks as the owner;
+- gives the yes for a step that the session's rules keep for the owner's own yes.
+
+The voice page turns the room on or off and removes a phone, in every app. Claude
+Code also takes typed commands, and only there can the owner mark a phone or erase.
+[ADR 0092](0092-the-phone-room-is-switched-over-remote-control.md) says which
+commands also work over Remote Control.
 
 The owner's display name never enters a tag, and a guest can't join under a name
 that reads as the owner's.
 
-**Who can say yes to a say-back.** In Claude Code, anyone on the call can answer a
-say-back and say yes. In the Codex app and Antigravity a guest's line is never a
-yes, and the say-back keeps waiting for the owner.
+**Who can say yes to a say-back.** The owner's decision is that anyone on the call
+can answer a say-back and say yes. Claude Code does this. The Codex app and
+Antigravity don't yet: there a guest's line is never a yes, and the say-back keeps
+waiting for the owner.
 
 **Why open mics and not turns.** People in a room talk over each other. A rule
 that one device holds the mic made people press to talk, and took the mic from
@@ -49,7 +56,9 @@ its own gate and speech detector, and the recognizer is shared.
 - Anyone with the join code hears every speaker live while multiplayer is on.
   That includes the room at the PC while its mic is open and unmuted, people who
   have not joined included. The band says `Joined phones hear this mic.`, and the
-  PC's mute stops it.
+  PC's mute stops it. The [threat model](../security/threat-model.md) records that
+  the owner accepted this for the shared room (GRIM-339, relayed by the head-chef
+  lead).
 - Devices in one room hear each other. An echo canceller takes out only what
   its own device plays. A line heard back is dropped, and a person heard by two
   mics comes in once, under the phone's tag. A voice played back late can still
@@ -62,11 +71,11 @@ its own gate and speech detector, and the recognizer is shared.
 
 ## How this was decided
 
-- **2026-12-07.** GRIM-213 let everyone who joins steer. GRIM-302 then opened every
-  mic and played everything on every device, where one device at a time had held
-  the mic.
-- **2026-12-15.** The owner let anyone on the call say yes to a say-back in Claude
-  Code.
+- **2026-12-06.** GRIM-213 let everyone who joins steer.
+- **2026-12-07.** GRIM-302 opened every mic and played everything on every device,
+  where one device at a time had held the mic.
+- **2026-12-15.** The owner decided that anyone on the call can say yes to a
+  say-back.
 - **2026-12-22.** GRIM-589 let the owner switch the room over Remote Control (0092).
 - **2026-12-23.** GRIM-614 rewrote the page to what holds, without the history of
   the spec it came from.
