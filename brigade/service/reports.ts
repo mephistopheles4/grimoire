@@ -110,7 +110,7 @@ function reviewOf(lead: string, writer: string, log: LeadState['log'] | undefine
   return { logs, states: withLeadFlags(mergeMarks([marks], Date.now()), logs, lead) }
 }
 
-export function openReports({ members, pullRequests, sessions, repositoryOf = repositoryAt }: { sessions?: Pick<Sessions, 'look' | 'first'>; members: Pick<Members, 'of' | 'leftovers' | 'figures' | 'rejoins' | 'terminal'>; pullRequests: Pick<PullRequests, 'look'>; repositoryOf?: typeof repositoryAt }): Reports {
+export function openReports({ members, pullRequests, sessions, repositoryOf = repositoryAt }: { sessions?: Pick<Sessions, 'look' | 'first'>; members: Pick<Members, 'of' | 'leftovers' | 'figures' | 'rejoins' | 'terminal' | 'isInVoiceRoom'>; pullRequests: Pick<PullRequests, 'look'>; repositoryOf?: typeof repositoryAt }): Reports {
   const reports = new WeakMap<Caller, Report>()
   /** The repository of each lead's folder, asked of git once and undefined until it answers. */
   const pinned = new WeakMap<Caller, { repository?: string; done?: Promise<void> }>()

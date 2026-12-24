@@ -5,7 +5,8 @@ import { hmacSha256Hex, keyOf, phoneMessage } from '../pane-key.ts';
 import { execFileSync } from 'node:child_process';
 import { subscribe } from 'node:diagnostics_channel';
 import { EventEmitter } from 'node:events';
-import { mkdirSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -236,4 +237,44 @@ export async function modOf(who, config) {
     return send(act ? { ...phone, proof: await proofOf(act, phone.mark?.id) } : phone);
   };
   return Object.assign(mod, { send, proofOf });
+}
+
+/**
+ * Incantation's listener for a home folder, as its end of the voice room's link (GRIM-623): it lets a chat in with the word
+ * `invite`, and answers nothing else until a test tells it to. `greets` false is one too old to know the link.
+ */
+export async function voiceListener(home, { invite = 'in', greets = { type: 'room', version: 1 } } = {}) {
+  const token = randomBytes(32).toString('hex');
+  const run = join(home, '.grimoire', 'incantation', 'run');
+  mkdirSync(run, { recursive: true });
+  let link;
+  const listener = {
+    token,
+    first: undefined,
+    /** Every message of the service, in order. */
+    got: [],
+    tell: message => link.write(`${JSON.stringify(message)}\n`),
+    answer: (id, word) => listener.tell({ type: 'answer', id, word }),
+    drop: () => link.destroy(),
+    close: () => new Promise(done => (server.close(done), link?.destroy())),
+  };
+  const server = net.createServer(socket => {
+    link = socket;
+    socket.on('error', () => {});
+    let isGreeted = false;
+    createInterface({ input: socket }).on('line', line => {
+      if (!isGreeted) {
+        isGreeted = true;
+        listener.first = line;
+        if (greets === false) return void socket.end();
+        return void listener.tell(greets);
+      }
+      const message = JSON.parse(line);
+      listener.got.push(message);
+      if (message.type === 'invite') listener.answer(message.id, invite);
+    }).on('error', () => {});
+  });
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  writeFileSync(join(run, 'listen.json'), JSON.stringify({ port: server.address().port, token }));
+  return listener;
 }

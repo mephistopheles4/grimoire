@@ -202,7 +202,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
       const [first] = members.deliverable(who, lead, 1)
       // A line that wakes the lead lets the routine wake notes held for it go next (routine.ts; GRIM-425).
       if (first && first.routine === undefined) wakes?.waking(lead)
-      return first && { wake: { id: `m${first.n}`, text: `${tagOf(who, lead)} ${first.text}` } }
+      return first && { wake: { id: `m${first.n}`, text: first.voice && who.host !== 'codex' ? first.text : `${tagOf(who, lead)} ${first.text}` } }
     }
     const now = entry()
     if (now) return now
