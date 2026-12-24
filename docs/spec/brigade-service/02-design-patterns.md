@@ -9,6 +9,7 @@
 - [A request is held, never allowed by a model](#a-request-is-held-never-allowed-by-a-model)
 - [Messages wait in an inbox](#messages-wait-in-an-inbox)
 - [A session asks to come back](#a-session-asks-to-come-back)
+- [The owner takes a member into a terminal](#the-owner-takes-a-member-into-a-terminal)
 - [A lead's inbox is a queue into its chat](#a-leads-inbox-is-a-queue-into-its-chat)
 - [One oracle is woken with facts](#one-oracle-is-woken-with-facts)
 - [A lead's view is gathered once](#a-leads-view-is-gathered-once)
@@ -246,6 +247,25 @@ nothing more, and what it could do before does not change.
   the owner's own press, under Waiting on you in the pane or the panel, chooses
   one and refuses the others. The owner may also press where the lead could
   decide. Nothing admits by itself.
+
+## The owner takes a member into a terminal
+
+On the owner's press the service opens a terminal window that runs the holder
+(`main.ts terminal <ticket>`). The holder claims its ticket over the pipe, and
+only then does the member's own program end. While the owner has it, the member
+keeps its worktree, its messages and its pause, its record on disk says
+`stopped`, and `terminals.json` says the rest. See
+[ADR 0094](../../adr/0094-a-terminal-claims-a-member-before-its-program-ends.md).
+
+- **Two programs never run one session.** Each step waits until the other
+  program is known to have ended. A process the system does not name counts as
+  running.
+- **The way back.** When the harness in the window ends, the service resumes the
+  session. The member gets one line that says so, then what waited for it. Its
+  lead gets one note. A member that was stopped before the press is stopped
+  again.
+- **When no window opens** within 20 seconds, the member works on, and the owner
+  who pressed gets the holder's command to paste into a terminal.
 
 ## A lead's inbox is a queue into its chat
 

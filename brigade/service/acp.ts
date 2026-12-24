@@ -151,6 +151,8 @@ export const antigravity = (home: string, command: readonly string[] = ['agy', '
     pauseMs,
     allowsCodeTools: true,
     writesGit: true,
+    // By default it attaches to a shared local server, which can outlive the window.
+    terminal: ({ program, session }) => ({ program, args: ['--conversation', session, '--no-server'] }),
     // Chained shell commands miss the owner's prefix-based allow rules in Antigravity (GRIM-537).
     promptSuffix: 'Run one shell command per call, with no &&, ; or pipes.',
   })
@@ -226,6 +228,12 @@ function codex(home: string, owner: readonly string[], temps: string, plugins: A
       if (!program) throw new StartFailed('start')
       return { env: { CODEX_PATH: program } }
     },
+    // The session was made with a server named `brigade`, and the owner may not have the plugin in Codex. Each value is
+    // read as TOML, and a JSON string is a valid TOML string.
+    terminal: ({ session, id, given }) => ({
+      program: given.CODEX_PATH as string,
+      args: ['resume', session, '-c', `mcp_servers.${BRIGADE}.command=${JSON.stringify(process.execPath)}`, '-c', `mcp_servers.${BRIGADE}.args=${JSON.stringify([MAIN, `--member=${id}`])}`],
+    }),
     temps,
   })
 }
@@ -311,6 +319,16 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
         ...(keptOff.length > 0 ? { settings: { disabledMcpjsonServers: keptOff } } : {}),
       }
       return { claudeCode: { ...(Object.keys(options).length > 0 ? { options } : {}), emitRawSDKMessages: [{ type: 'system', subtype: SESSION_STATE }, { type: 'assistant' }, { type: 'result' }] } }
+    },
+    // Without the variable, `/background` or an exit prompt can keep the session running after the window closes.
+    // A server that the owner has not approved stays off there too, also one that the branch's own settings approve.
+    terminal: ({ session, given, folder, worktree }) => {
+      const keptOff = unapprovedServers(folder, worktree, home)
+      return {
+        program: given.CLAUDE_CODE_EXECUTABLE as string,
+        args: ['--resume', session, ...(keptOff.length > 0 ? ['--settings', JSON.stringify({ disabledMcpjsonServers: keptOff })] : [])],
+        env: { CLAUDE_CODE_DISABLE_AGENT_VIEW: '1' },
+      }
     },
     notices: true,
     namesMode: true,
@@ -511,6 +529,8 @@ type Own = {
    * held (brigade-service C31).
    */
   allowsCodeTools?: boolean | 'claudeCode'
+  /** What the owner's own terminal runs for its session (docs/adr/0094): the program the member runs, its arguments, and variables of its own. */
+  terminal?: (member: { program: string; session: string; id: string; folder: string; worktree: string; given: NodeJS.ProcessEnv }) => { program: string; args: string[]; env?: NodeJS.ProcessEnv }
   /** Appended to the member's first prompt, on the same line, after a space (GRIM-537). */
   promptSuffix?: string
   /** How long an agent gets to open its session: `OPEN_MS`, but for a test. */
@@ -528,8 +548,27 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
     }
   }
 
-  const { prepare } = own
+  const { prepare, terminal } = own
   return {
+    // Antigravity may count a conversation whose window was closed in a turn as cut off (GRIM-449), and only a close of the session says otherwise.
+    ...(own.closesSession && { closesAfterTerminal: true as const }),
+    ...(own.remoteMs !== undefined && { startsRemote: true as const }),
+    ...(terminal && {
+      async terminal({ id, folder, worktree, session }) {
+        const program = programOf(command, folder)
+        if (!program) return undefined
+        const given = own.given ? await own.given(folder).catch(() => undefined) : { env: {} }
+        if (!given) return undefined
+        const temp = own.temps && join(own.temps, id)
+        if (temp) mkdirSync(temp, { recursive: true })
+        const run = terminal({ program, session, id, folder, worktree, given: given.env })
+        return { program: run.program, args: run.args, cwd: worktree, env: { ...environment(folder, temp), ...given.env, ...envFor(), [MEMBER_VARIABLE]: id, ...run.env } }
+      },
+      async leaveTerminal({ id, folder }) {
+        await unlockWorktree(folder, id, () => {})
+        if (own.temps) await rmdir(join(own.temps, id)).catch(() => {})
+      },
+    } satisfies Partial<Adapter>),
     async refusal(input) {
       const { folder, name, repository } = input
       const commandRefusal = async () => (own.commandRefusal ? await own.commandRefusal(folder, input) : programOf(command, folder) ? undefined : REFUSALS.program)
@@ -616,7 +655,7 @@ class AgentEnded extends Error {
 
 type Started = {
   id: string
-  /** A start's inputs. A resume has none: the session keeps its own model and effort. */
+  /** A start's inputs. A resume has none, and sets no model or effort (GRIM-617). */
   input?: Inputs
   /** Fallback model id for trailing <effort> templates (GRIM-448). */
   alternateModel?: string
@@ -701,7 +740,7 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
     }
   }, allows)
 
-  async function stop(): Promise<void> {
+  async function stop(isKept = false): Promise<void> {
     isStopped = true
     if (child.pid !== undefined && !(await endsWithin(0))) {
       if (own.closesSession && agent.session) await close(agent.session)
@@ -714,7 +753,8 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
         if (!(await endsWithin(END_MS))) throw new AgentEnded('STILL_RUNS')
       }
     }
-    await release()
+    // The owner's terminal takes the session over, and with it the worktree's lock and the temp folder.
+    if (!isKept) await release()
   }
   const endsWithin = (ms: number) => Promise.race([ended.then(() => true), sleep(ms, false)])
   /** Ends the turn, waits for its answer, and closes the session, each for a limited time. */
@@ -834,7 +874,10 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
       const writes = own.writesGit && object(object(capabilities).sessionCapabilities).additionalDirectories !== undefined ? gitFolders(worktree) : []
       const place = { cwd: worktree, mcpServers: [brigade], ...(meta ? { _meta: meta } : {}), ...(writes.length > 0 ? { additionalDirectories: writes } : {}) }
       if (resume !== undefined) {
-        modes = await reopen(agent, capabilities, resume, place)
+        const { modes: offered, configOptions } = await reopen(agent, capabilities, resume, place)
+        modes = offered
+        // The session may open on other settings than the member had, so the card shows these, or none (brigade-service C157).
+        showChoices(configOptions, events)
       } else {
         const { sessionId, modes: offered, configOptions } = await agent.ask('session/new', place)
         if (typeof sessionId !== 'string') throw new AgentError('NO_SESSION')
@@ -890,16 +933,16 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
 
 /**
  * Opens a session again (brigade-service C25): `session/resume` where the agent offers it, which sends no history back,
- * else `session/load`, whose replay of the conversation is dropped until it answers. Answers the modes it offers.
+ * else `session/load`, whose replay of the conversation is dropped until it answers. Answers what the agent said of it: its modes, and the settings it opened on.
  */
-async function reopen(agent: Agent, capabilities: unknown, sessionId: string, place: { cwd: string; mcpServers: object[]; _meta?: object; additionalDirectories?: string[] }): Promise<unknown> {
+async function reopen(agent: Agent, capabilities: unknown, sessionId: string, place: { cwd: string; mcpServers: object[]; _meta?: object; additionalDirectories?: string[] }): Promise<{ modes?: unknown; configOptions?: unknown }> {
   const offers = object(capabilities)
   const method = object(offers.sessionCapabilities).resume !== undefined ? 'session/resume' : offers.loadSession === true ? 'session/load' : undefined
   if (!method) throw new ResumeFailed('resumeNone')
   agent.session = sessionId
   agent.isLoading = true
   try {
-    return (await agent.ask(method, { sessionId, ...place })).modes
+    return await agent.ask(method, { sessionId, ...place })
   } finally {
     agent.isLoading = false
   }

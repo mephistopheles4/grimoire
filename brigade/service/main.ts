@@ -3,15 +3,17 @@
 //   node main.ts [--member=<id>] [--host=codex]  the shim, as a harness starts it
 //   node main.ts launch <folder> <address>  starts the service and exits. An older copy's shim runs it too (GRIM-227), so it keeps its meaning across versions
 //   node main.ts service <folder> <address> the service
+//   node main.ts terminal <ticket> [<folder> <address>]  the holder, which runs in a member's terminal window (./terminal.ts). A test gives the place
 //   node main.ts edited                     what Antigravity's hook after an edit runs
 
 import { acpHarnesses } from './acp.ts'
 import { runEdited } from './edited.ts'
-import { readSettings, VERSION } from './names.ts'
+import { ownPlace, readSettings, VERSION } from './names.ts'
 import { openFiles } from './files.ts'
 import { logEnds, startService } from './service.ts'
 import { ownOptions, runShim } from './shim.ts'
 import { startApart } from './start-apart.ts'
+import { runHolder } from './terminal.ts'
 import { readAgyUsage, readCodexUsage } from './usage.ts'
 
 const [role, folder, address] = process.argv.slice(2)
@@ -32,6 +34,10 @@ if (role === 'launch') {
   service = await startService({ place: { folder, address }, version: VERSION, settings, harnesses, readAgy: readAgyUsage(folder), readCodex: readCodexUsage(folder) })
   // Its own copy changed on disk at the same version, so no newer shim starts the next one: it starts from that copy (GRIM-273).
   if ((await service?.done) === 'copy') await startServiceProcess()
+  process.exit(0)
+} else if (role === 'terminal') {
+  const [ticket, itsFolder, itsAddress] = process.argv.slice(3)
+  await runHolder(ticket, itsFolder && itsAddress ? { folder: itsFolder, address: itsAddress } : ownPlace())
   process.exit(0)
 } else if (role === 'edited') {
   await runEdited({ env: process.env })

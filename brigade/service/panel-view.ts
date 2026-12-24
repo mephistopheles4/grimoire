@@ -72,8 +72,9 @@ const CACHE_WARM_MS = 60 * 60 * 1000
 const warmUntilOf = ({ stateAt }: DispatchRecord): number => stateAt + CACHE_WARM_MS
 
 /** What the service would take now for a member, from its owner or its lead. */
-const actsOf = (member: DispatchRecord, canOpenChats: boolean): MemberAct[] => [
-  ...(isLive(member) ? [member.leadGone ? ('take_over' as const) : ('stop' as const)] : []),
+const actsOf = (member: DispatchRecord, canOpenChats: boolean, isInTerminal: boolean): MemberAct[] => [
+  // Nothing stops or takes over one that the owner has in a terminal.
+  ...(isLive(member) && !isInTerminal ? [member.leadGone ? ('take_over' as const) : ('stop' as const)] : []),
   ...(canOpenChats && chatLink(member) ? ['open' as const] : []),
 ]
 
@@ -84,7 +85,7 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
   // Every member's figures are its program's, a Claude Code member's included (brigade-service C97).
   const shown = (found: { id: string } | undefined) => {
     if (!found) return {}
-    const { settings, context, burn, burnSource, now: liveNow, stage } = members.figures(found.id) ?? {}
+    const { settings, context, burn, burnSource, now: liveNow, stage, inTerminal } = members.figures(found.id) ?? {}
     const isTurnBurn = burnSource === 'turn' || burnSource === undefined
     // A live member's cold time stands without its context, as a program that never says its context still caches (GRIM-531).
     const isWarmable = isLive(found as DispatchRecord)
@@ -93,7 +94,7 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
       ...(isWarmable && { warmUntil: warmUntilOf(found as DispatchRecord) }),
       ...(burn && { burn: shiftBurn(burn.columns, burn.at, burnEnd(now)), ...(isTurnBurn && { burnByTurn: true, burnExcludesSubagents: true }) }),
     } : undefined
-    return { ...shownMember(found as DispatchRecord, now, graph, canOpenChats, liveNow, stage), ...(settings ? { settings } : {}) }
+    return { ...shownMember(found as DispatchRecord, now, graph, canOpenChats, liveNow, stage, inTerminal), ...(settings ? { settings } : {}) }
   }
   const list = leads.roster(lead)
   const roster = 'value' in list ? list.value : undefined
@@ -154,14 +155,15 @@ function shownCard(card: Card) {
   return { title: oneLine(title, 80), work: oneLine(work, 300), settings: oneLine(settings, 300), since, waitsOnLead }
 }
 
-function shownMember(member: DispatchRecord, now: number, graph: Graph | undefined, canOpenChats: boolean, liveNow?: { label: string; since: number }, stage?: string) {
+function shownMember(member: DispatchRecord, now: number, graph: Graph | undefined, canOpenChats: boolean, liveNow?: { label: string; since: number }, stage?: string, inTerminal?: number) {
   const named = namedMember(member, now)
   return {
     member: {
       ...named,
-      acts: actsOf(member, canOpenChats),
+      acts: actsOf(member, canOpenChats, inTerminal !== undefined),
       ...(named.state === 'working' && liveNow !== undefined ? { now: liveNow } : {}),
       ...(named.isLive && stage !== undefined ? { stage } : {}),
+      ...(inTerminal !== undefined ? { inTerminal } : {}),
     },
     graph,
   }

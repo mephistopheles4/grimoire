@@ -15,7 +15,7 @@ const indent = /^ */.exec(workflow[from + 1])[0];
 const script = workflow.slice(from + 1, workflow.findIndex((line, at) => at > from && line.trim() !== '' && !line.startsWith(indent))).map(line => line.slice(indent.length)).join('\n');
 const bash = spawnSync('bash', ['--version'], { timeout: HANG_MS }).status === 0;
 
-const passed = { LINUX: 'success', LINUX_MOD: 'success', NODE24: 'success', NPM_AUDIT: 'success', MACOS: 'skipped', WINDOWS_SERVICE: 'skipped', WINDOWS_MOD: 'skipped' };
+const passed = { LINUX: 'success', LINUX_MOD: 'success', NODE24: 'success', NPM_AUDIT: 'success', MACOS: 'skipped', WINDOWS_SERVICE: 'skipped', WINDOWS_MOD: 'skipped', TERMINAL_WINDOW: 'skipped' };
 const gate = env => spawnSync('bash', ['-c', script], { env: { PATH: process.env.PATH, FULL: 'false', RUN_CANCELLED: 'false', ...passed, ...env }, encoding: 'utf8', timeout: HANG_MS }).status;
 
 test('GRIM-407: a fast run a newer run cancelled passes its gate on cancelled jobs, and still fails on a failed one', { skip: !bash && 'no bash' }, () => {
@@ -27,7 +27,8 @@ test('GRIM-407: a fast run a newer run cancelled passes its gate on cancelled jo
   assert.equal(gate({ LINUX: 'cancelled' }), 1, 'a job cancelled in a run that was not, as by its time limit');
   assert.equal(gate({ RUN_CANCELLED: 'true', LINUX: 'skipped' }), 1, 'a fast-tier job skipped in a cancelled run');
   assert.equal(gate({ RUN_CANCELLED: 'true', MACOS: 'failure' }), 1, 'a full-tier job that ran and failed in the fast tier');
-  const full = { FULL: 'true', MACOS: 'success', WINDOWS_SERVICE: 'success', WINDOWS_MOD: 'success' };
+  const full = { FULL: 'true', MACOS: 'success', WINDOWS_SERVICE: 'success', WINDOWS_MOD: 'success', TERMINAL_WINDOW: 'success' };
   assert.equal(gate(full), 0, 'a full run that passed');
+  assert.equal(gate({ ...full, TERMINAL_WINDOW: 'failure' }), 1, 'no real terminal window passed');
   assert.equal(gate({ ...full, RUN_CANCELLED: 'true', LINUX: 'cancelled' }), 1, 'the full tier fails closed on a cancel');
 });

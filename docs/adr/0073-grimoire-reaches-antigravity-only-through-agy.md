@@ -1,6 +1,7 @@
 # Grimoire reaches Antigravity only through agy
 
 Recorded in GRIM-411, still in force.
+Amended by [ADR 0094](0094-a-terminal-claims-a-member-before-its-program-ends.md): the owner may have `agy` in a terminal window.
 
 This document is the project's own reading of Google's terms, not legal advice.
 
@@ -21,7 +22,8 @@ started by another harness.
 ## Decision
 
 grimoire reaches Antigravity only by running the unmodified `agy` program
-through its supported interfaces — headless CLI, ACP, MCP, and hooks. It never
+through its supported interfaces — headless CLI, ACP, MCP, and hooks — and by
+opening it in a terminal window for the owner to type into. It never
 reads, copies, or sends Antigravity's tokens or credentials, never modifies or
 bypasses the runtime, never uses the harness as a raw model proxy, and never
 calls Google's Antigravity or model servers directly.
@@ -36,6 +38,7 @@ it across every non-test code file.
 | --- | --- | --- |
 | Starts Antigravity members as `agy acp` (unmodified CLI, headless, ACP) | [`brigade/service/acp.ts`](../../brigade/service/acp.ts) | Allowed — supported headless CLI, third-party UI via ACP, and subagent started from another harness. |
 | Sends member prompts over ACP `session/prompt` | [`brigade/service/acp.ts`](../../brigade/service/acp.ts) | Allowed — standard ACP interface. |
+| Opens a member's conversation in a terminal window with `agy --conversation <id> --no-server`, on the owner's press | [`brigade/service/acp.ts`](../../brigade/service/acp.ts), [`brigade/service/terminal.ts`](../../brigade/service/terminal.ts) | Taken as allowed — the unmodified program with a person at the keyboard. Section 6 gives examples of supported interfaces, and neither names nor excludes this one (read on 2026-12-23). |
 | Delivers lead wakes and panel updates through Brigade's MCP tools | [`mcp_config.json`](../../mcp_config.json), [`brigade/service/wakes.ts`](../../brigade/service/wakes.ts), [`brigade/service/panel.ts`](../../brigade/service/panel.ts) | Allowed — supported MCP server interface. |
 | Runs edit-error checks and the pact's guard through Antigravity hooks | [`hooks.json`](../../hooks.json), [`brigade/service/edited.ts`](../../brigade/service/edited.ts) | Allowed — supported hooks interface. |
 | Reads plan usage by running `agy usage --json` | [`brigade/service/usage.ts`](../../brigade/service/usage.ts) | Allowed — the unmodified CLI handles its own auth and grimoire touches no token; the JSON output format is undocumented and may break. |

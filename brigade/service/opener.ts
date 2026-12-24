@@ -10,7 +10,7 @@
 
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { realpathSync } from 'node:fs'
+import { chmodSync, existsSync, realpathSync, writeFileSync } from 'node:fs'
 import { userInfo } from 'node:os'
 import { posix, win32 } from 'node:path'
 
@@ -24,6 +24,8 @@ export type OpenerOptions = {
   windowsFolder?: string
   /** Here for the tests: the environment the service has, which is otherwise its own. */
   serviceEnv?: NodeJS.ProcessEnv
+  /** Here for the tests: whether a program is there. */
+  exists?: (path: string) => boolean
 }
 
 export type Opener = {
@@ -34,6 +36,11 @@ export type Opener = {
   canOpenApp(): boolean
   /** Settles once the program has started, and fails when it cannot be. The problem's own text can hold the link. */
   open(link: string): Promise<void>
+  /**
+   * Opens a terminal window that runs `command`, a program and its arguments, for the ticket that names its file on macOS.
+   * It settles once the window's opener has started, with false when this system has no terminal it knows, and fails when it cannot be started.
+   */
+  openTerminal(command: readonly string[], ticket: string): Promise<boolean>
 }
 
 const OPENER_MS = 15 * 1000
@@ -46,6 +53,26 @@ const NEEDS_QUOTES = /^[^"\\\s]*[,=][^"\\\s]*$/
 
 export const MAC_OPEN = '/usr/bin/open'
 export const XDG_OPEN = '/usr/bin/xdg-open'
+/** The terminals of Linux, the first found first, each with what stands before the command (docs/adr/0094). */
+export const LINUX_TERMINALS: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ['xdg-terminal-exec', []],
+  ['x-terminal-emulator', ['-e']],
+  ['gnome-terminal', ['--']],
+  ['ptyxis', ['--']],
+  ['konsole', ['-e']],
+  ['xfce4-terminal', ['-x']],
+  ['kitty', []],
+  ['xterm', ['-e']],
+]
+/** The file that macOS' Terminal opens for a ticket. The holder deletes it once it has claimed the ticket. */
+export const commandFile = (folder: string, ticket: string): string => posix.join(folder, `terminal-${ticket}.command`)
+/** One word of a `sh` command, whatever is in it. */
+const shWord = (word: string) => `'${word.replaceAll("'", "'\\''")}'`
+/** `command` as the owner pastes it into a terminal of their own. On Windows the one line runs in cmd and in PowerShell, which starts no quoted path by itself. */
+export const pasted = (command: readonly string[], platform: NodeJS.Platform = process.platform): string =>
+  platform === 'win32' ? `cmd /d /c call ${command.map(windowsWord).join(' ')}` : command.map(shWord).join(' ')
+/** One word of a Windows command line. A path there holds no quote, and none of these ends in a backslash. */
+const windowsWord = (word: string) => `"${word}"`
 /** The only `PATH` an opener off Windows gets. */
 export const UNIX_PATH = '/usr/bin:/bin'
 /**
@@ -101,13 +128,31 @@ export function windowsEnv(root: string, account = userInfo()): NodeJS.ProcessEn
   }
 }
 
-export function makeOpener({ folder, platform = process.platform, start = spawn, windowsFolder, serviceEnv = process.env }: OpenerOptions): Opener {
+export function makeOpener({ folder, platform = process.platform, start = spawn, windowsFolder, serviceEnv = process.env, exists = existsSync }: OpenerOptions): Opener {
   /** The program and its environment, worked out at each open: nothing of the session's is kept from before. */
   function programOn(): { program: string; env: NodeJS.ProcessEnv } {
     if (platform === 'darwin') return { program: MAC_OPEN, env: unixEnv(serviceEnv) }
     if (platform === 'linux') return { program: XDG_OPEN, env: unixEnv(serviceEnv) }
     const root = windowsFolder ?? systemFolder()
     return { program: win32.join(root, 'explorer.exe'), env: windowsEnv(root) }
+  }
+
+  /** What opens a terminal here, or nothing on a system with none that is known. */
+  function terminalOn(command: readonly string[], ticket: string): { program: string; args: string[]; env: NodeJS.ProcessEnv } | undefined {
+    if (platform === 'win32') {
+      const root = windowsFolder ?? systemFolder()
+      // `start` gives the program a console of its own: a detached spawn alone gives it none.
+      return { program: win32.join(root, 'System32', 'cmd.exe'), args: ['/d', '/c', 'start', '""', ...command.map(windowsWord)], env: windowsEnv(root) }
+    }
+    if (platform === 'darwin') {
+      const file = commandFile(folder, ticket)
+      writeFileSync(file, `#!/bin/sh\nexec ${command.map(shWord).join(' ')}\n`, { mode: 0o700, flag: 'wx' })
+      // The account's umask may have taken a bit from it.
+      chmodSync(file, 0o700)
+      return { program: MAC_OPEN, args: [file], env: unixEnv(serviceEnv) }
+    }
+    const found = platform === 'linux' ? LINUX_TERMINALS.find(([name]) => exists(`/usr/bin/${name}`)) : undefined
+    return found && { program: `/usr/bin/${found[0]}`, args: [...found[1], ...command], env: unixEnv(serviceEnv) }
   }
 
   return {
@@ -121,6 +166,16 @@ export function makeOpener({ folder, platform = process.platform, start = spawn,
       // Windows' own exits 1 also when it worked, so a start is all there is to know.
       await once(opener, 'spawn')
       opener.on('error', () => {})
+    },
+    async openTerminal(command, ticket) {
+      const given = terminalOn(command, ticket)
+      if (!given) return false
+      // No time limit: on Linux the terminal can be this very program, and it outlives the service.
+      const opener = start(given.program, given.args, { cwd: folder, env: given.env, stdio: 'ignore', detached: true, ...(platform === 'win32' ? { windowsVerbatimArguments: true } : {}) })
+      await once(opener, 'spawn')
+      opener.on('error', () => {})
+      opener.unref()
+      return true
     },
   }
 }
