@@ -530,6 +530,15 @@ depends on the version: on 2.1.332, `.` reads the marketplace manifest, the
 plugin manifest and `hooks/hooks.json`, type-checks the mod, and does not
 check `skills/`.
 
+**In a copy without `tests/`.** The validator takes each `.ts`, `.mts` and `.cts`
+file under `tests/` for a module of the mod, and type-checks it without Node's
+types, so a Node test there fails it (GRIM-652). Claude Code loads none of them:
+measured on 2.1.332 and 2.1.358, a plugin installed with such tests starts only
+the module that `hooks/hooks.json` names. Rule 6b of `scripts/check.mjs` and
+`tests/old-scripts.test.mts` keep what ships from loading a file of `tests/`. A
+person who runs the validator on the whole tree sees a warning for each of
+these tests, and `--strict` fails.
+
 **The exit code is the gate.** On 2.1.332 a missing path, a mistyped path, an
 empty folder and a file that is not JSON all exit `1`, so no output is parsed.
 
@@ -616,9 +625,9 @@ and the check validates against a stale schema.
    to `.claude-plugin/plugin.json`, and one that adds it to
    `.claude-plugin/marketplace.json`: `check` must go red on each. Revert
    both, and it must go green. Put the run links in the pull request.
-3. Run `claude plugin validate --strict .` at the new version and read which
-   files it says it validated. If that list changed, say so in the pull
-   request.
+3. Run `claude plugin validate --strict .` at the new version, in a copy
+   without `tests/`, and read which files it says it validated. If that list
+   changed, say so in the pull request.
 4. Re-measure the list under "What it catches", and update every version in
    this section and in the workflow's comments.
 5. The mod's tests in `check` and `windows` must pass at the new version. A test that fails only there is
@@ -628,8 +637,8 @@ and the check validates against a stale schema.
 
 ### Reproducing a red run
 
-Run `claude plugin validate --strict <target>` on the target that failed, with
-your own Claude Code. Compare `claude --version` with the pin first: another
+Run `claude plugin validate --strict <target>` on the target that failed, in a
+copy without `tests/`, with your own Claude Code. Compare `claude --version` with the pin first: another
 version can disagree with CI.
 
 ## npm audit: the pinned runtime packages

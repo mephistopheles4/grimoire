@@ -1,6 +1,6 @@
 // The canary lint/check.mjs lints before the tests (GRIM-554): each case the guard before it held, moved here unchanged,
 // so a package bump or a config edit that stops a rule from seeing one fails the check. Never imported by a test, never run.
-// A case is linted as tests/a.test.mjs, alone.
+// A case is linted alone, as tests/a.test.mjs and again as tests/a.test.mts; the first of CAUGHT also under brigade/.
 
 /** Each way to wait by the clock, as [what, family, code]: each must give one finding, of that family. */
 export const CAUGHT = [
@@ -80,8 +80,8 @@ export const PASSED = [
   ['a pattern', 'assert.doesNotMatch(html, /setTimeout\\s*\\(/);'],
 ];
 
-/** The shipped files the rule-7 cases resolve against, in place of the repository's. */
-export const SHIPPED = ['brigade/register.tsx', 'brigade/panel/panel.js', 'skills/one/assets/template.html', 'skills/two/assets/template.html', 'skills/one/scripts/stt.py', 'skills/one/SKILL.md', 'skills/two/SKILL.md'];
+/** The files the rule-7 cases resolve against, in place of the repository's; the lint leaves out those that do not ship. */
+export const FILES_THERE = ['brigade/one.mts', 'brigade/service/stand-in.mts', 'brigade/service/fake-agent.mts', 'brigade/register.tsx', 'brigade/panel/panel.js', 'skills/one/assets/template.html', 'skills/two/assets/template.html', 'skills/one/scripts/stt.py', 'skills/one/SKILL.md', 'skills/two/SKILL.md'];
 
 /** Each read of shipped code, as [what, code, the file it reads]. */
 export const READ = [
@@ -102,6 +102,7 @@ export const READ = [
   ['a read under another name', "import { readFileSync as load } from 'node:fs';\nload('brigade/register.tsx');", 'brigade/register.tsx'],
   ['a stream', "createReadStream('brigade/register.tsx')", 'brigade/register.tsx'],
   ['a sentence of a prompt', "assert.match(readFileSync(join(root, 'skills', 'one', 'SKILL.md'), 'utf8'), /Ask the owner first\\./);", 'skills/one/SKILL.md'],
+  ['a TypeScript module', "readFileSync('brigade/one.mts')", 'brigade/one.mts'],
   ['a Python file', "readFileSync('skills/one/scripts/stt.py')", 'skills/one/scripts/stt.py'],
   ['a reason beside it', "// wall-clock: allowed\nreadFileSync('brigade/register.tsx') // the owner said yes", 'brigade/register.tsx'],
 ];
@@ -119,6 +120,7 @@ export const NOT_READ = [
   ['a name given to another file later', "const file = 'a.json';\nreadFileSync(file);\nconst other = 'brigade/register.tsx';"],
   ['a script whose folder starts the path', "const script = 'brigade/register.tsx';\nreadFileSync(join(dirname(script), 'notes.md'));\nreadFileSync(join(script, '..', 'notes.md'));"],
   ["a SKILL.md of the test's own", "readFileSync(join(copy, 'SKILL.md'), 'utf8')"],
+  ["the tests' stand-ins", "readFileSync('brigade/service/stand-in.mts');\nreadFileSync('brigade/service/fake-agent.mts');"],
   ['a document', "readFileSync('CONTRIBUTING.md', 'utf8')"],
   ['an import', "const m = await import('../brigade/register.tsx');"],
   ['a comment', "// readFileSync('brigade/register.tsx')"],

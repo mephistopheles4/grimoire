@@ -79,9 +79,12 @@ export const READS_SOURCE = {
 
 /** What a model reads as its prompt: a skill's SKILL.md, its contract and its references, and an agent's instructions. Not a README, a changelog or docs/. */
 const PROMPT_FILE = /^skills\/[^/]+\/(?:(?:SKILL|CONTRACT)\.md$|references?\/.*(?<!changelog)\.md$)|(?:^|\/)(?:AGENTS|CLAUDE)\.md$/;
-const CODE_FILE = /\.(?:ts|tsx|mjs|cjs|js|css|html|py|ps1|sh)$/;
+const CODE_FILE = /\.(?:ts|tsx|mts|cts|mjs|cjs|js|css|html|py|ps1|sh)$/;
 export const SEEN_FILE = new RegExp(`${CODE_FILE.source}|\\.md$`);
-const NOT_SHIPPED = /^(?:tests|video)\/|(?:^|\/)node_modules\/|\.test\.|(?:^|\/)(?:fake-[^/]*|stand-in\.mjs)$/;
+const NOT_SHIPPED = /^(?:tests|video)\/|(?:^|\/)node_modules\/|\.test\.|(?:^|\/)(?:fake-[^/]*|stand-in\.m[jt]s)$/;
+
+/** Whether a file, by its path in the repository, is a shipped code file or a prompt. */
+export const isShippedCode = rel => (CODE_FILE.test(rel) || PROMPT_FILE.test(rel)) && !NOT_SHIPPED.test(rel);
 
 /** Every shipped code file and prompt, by its path in the repository. */
 export function shippedCode(dir = ROOT, out = []) {
@@ -90,7 +93,7 @@ export function shippedCode(dir = ROOT, out = []) {
     const full = join(dir, entry.name);
     const rel = relative(ROOT, full).replace(/\\/g, '/');
     if (entry.isDirectory()) shippedCode(full, out);
-    else if ((CODE_FILE.test(rel) || PROMPT_FILE.test(rel)) && !NOT_SHIPPED.test(rel)) out.push(rel);
+    else if (isShippedCode(rel)) out.push(rel);
   }
   return out;
 }

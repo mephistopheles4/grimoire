@@ -41,7 +41,7 @@ import { rules } from './hygiene.mjs';
 import { copySyntax, limitSyntax, stopwatchProps, timeoutSyntax, timerGlobals, timerImports, timerProps, timerSyntax } from './pact-selectors.mjs';
 
 /** The files the tests are made of: in tests/ every script, and in brigade/ the test files and the plain modules. */
-export const FILES = ['tests/**/*.{mjs,js,cjs,ts,tsx}', 'brigade/**/*.test.{mjs,js,cjs,ts,tsx}', 'brigade/**/*.{mjs,cjs}', 'brigade/test-kit.ts'];
+export const FILES = ['tests/**/*.{mjs,js,cjs,mts,cts,ts,tsx}', 'brigade/**/*.test.{mjs,js,cjs,mts,cts,ts,tsx}', 'brigade/**/*.{mjs,cjs,mts,cts}', 'brigade/test-kit.ts'];
 export const WAITS = 'brigade/service/wait.mjs';
 
 /** The config, given the TypeScript parser and the plugin that holds the recorder. */
@@ -69,8 +69,8 @@ export function configFor({ tsParser, recorder }) {
       plugins: { hygiene },
       rules: all(),
     },
-    { files: ['**/*.cjs'], languageOptions: { sourceType: 'commonjs' } },
-    { files: ['**/*.{ts,tsx}'], languageOptions: { parser: tsParser, parserOptions: { ecmaFeatures: { jsx: true } } } },
+    { files: ['**/*.{cjs,cts}'], languageOptions: { sourceType: 'commonjs' } },
+    { files: ['**/*.{ts,tsx,mts,cts}'], languageOptions: { parser: tsParser, parserOptions: { ecmaFeatures: { jsx: true } } } },
     // The shared wait may name a timer, read the clock and write the wait; it keeps the deadline and timeout rules.
     { files: [WAITS], rules: all({ timers: false }) },
   ];

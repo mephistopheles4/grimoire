@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // The type check (GRIM-277): runs TypeScript over the root tsconfig.json and
-// fails on any complaint. There is no baseline: main has none, and a new one
-// fails the check that finds it.
+// fails on any complaint outside the files that scripts/unchecked-types.txt lists:
+// tests that were renamed to TypeScript before their types were written (GRIM-652).
+// That list only shrinks: a listed file with no complaint left fails too. An
+// import that leads to no file is a complaint in a listed file as well, since no
+// type explains it.
 //
 //   node scripts/typecheck.mjs --tsc <TypeScript's tsc> --types <folder> --deps <folder>
 //
@@ -38,6 +41,10 @@ const COMPLAINT = /^(.+?)\(\d+,\d+\): error (TS\d+): /;
 const USAGE = 'node scripts/typecheck.mjs --tsc <TypeScript\'s tsc> --types <folder holding node/> --deps <folder holding node_modules/>';
 /** The manifest of the packages a type-only import may name. */
 const DEPS_MANIFEST = 'brigade/deps/deps-package.json';
+/** The files whose complaints are dropped, one path a line; # starts a comment. */
+const UNCHECKED = 'scripts/unchecked-types.txt';
+/** "Cannot find module", and the same for an import with no names: each an import left on an old name. */
+const NO_FILE = ['TS2307', 'TS2882'];
 
 /** What tsc complained about, or why its output cannot be trusted. */
 export function readResult({ error, signal, status, stdout, stderr }) {
@@ -71,10 +78,10 @@ export function parseArgs(args) {
 }
 
 /**
- * One run. `compile` returns spawnSync's result, and `engineTypes` says whether
- * the engine's declarations are on disk.
+ * One run. `compile` returns spawnSync's result, `engineTypes` says whether
+ * the engine's declarations are on disk, and `unchecked` is that list's text.
  */
-export function check({ args, compile, exists, engineTypes }) {
+export function check({ args, compile, exists, engineTypes, unchecked }) {
   const fail = (what, next) => ({ ok: false, lines: [...what, `NEXT: ${next}`, 'typecheck: fail'] });
   const { opts, wrong } = parseArgs(args);
   if (wrong) return fail([wrong, `Usage: ${USAGE}`], 'Run it with all three options, as CONTRIBUTING.md\'s "Type check" section shows.');
@@ -87,14 +94,17 @@ export function check({ args, compile, exists, engineTypes }) {
   const result = readResult(compile(opts));
   if (result.broken) return fail(result.broken, 'Run the same tsc by hand on tsconfig.json to see what stopped it, and fix that first.');
 
-  const { found } = result;
+  const listed = unchecked.split(/\r?\n/).filter(line => line && !line.startsWith('#'));
+  const found = result.found.filter(f => NO_FILE.includes(f.code) || !listed.includes(f.file));
   if (found.length) {
     return fail(
-      [`${found.length} TypeScript complaint${found.length === 1 ? '' : 's'}; main has none:`, ...found.map(f => `  ${f.line}`)],
-      'Fix each complaint above in the code; there is no baseline to add it to.',
+      [`${found.length} TypeScript complaint${found.length === 1 ? '' : 's'}; main has none outside ${UNCHECKED}:`, ...found.map(f => `  ${f.line}`)],
+      `Fix each complaint above in the code; ${UNCHECKED} only shrinks, so do not add the file to it.`,
     );
   }
-  return { ok: true, lines: ['No TypeScript complaints.', 'typecheck: pass'] };
+  const clean = listed.filter(path => !result.found.some(f => f.file === path));
+  if (clean.length) return fail([`${UNCHECKED} lists ${clean.length} with no complaint left:`, ...clean.map(path => `  ${path}`)], `Take each line above out of ${UNCHECKED}.`);
+  return { ok: true, lines: [`No TypeScript complaints${listed.length ? ` outside the ${listed.length} files ${UNCHECKED} lists` : ''}.`, 'typecheck: pass'] };
 }
 
 /**
@@ -135,6 +145,7 @@ function main() {
     compile,
     exists: existsSync,
     engineTypes: existsSync(join(ROOT, ENGINE_TYPES)),
+    unchecked: readFileSync(join(ROOT, UNCHECKED), 'utf8'),
   });
   console.log(lines.join('\n'));
   return ok ? 0 : 1;

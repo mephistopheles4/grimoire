@@ -55,9 +55,9 @@ test('a test file that passes and never exits is ended and named with the child 
 });
 
 test('a test file with no child is told what holds it open', async t => {
-  const { code, out } = await watched(t, { 'server.test.mjs': "test('leaves a server', (_t, done) => { createServer().listen(0, '127.0.0.1', done); });" });
+  const { code, out } = await watched(t, { 'server.test.mts': "test('leaves a server', (_t, done) => { createServer().listen(0, '127.0.0.1', done); });" });
   assert.equal(code, 1, out);
-  assert.match(out, /HUNG: server\.test\.mjs: /);
+  assert.match(out, /HUNG: server\.test\.mts: /);
   assert.match(out, /still open in it: .*TCPServerWrap/);
   assert.match(out, /its processes: none/);
 });

@@ -37,6 +37,10 @@ Before you change a symbol in TypeScript or JavaScript, find every use of it wit
 
 The four `scripts/` directories and `docs/decisions/` are described in [`docs/layout.md`](docs/layout.md).
 
+## New scripts are TypeScript
+
+Name a new script or test `.mts` and write its types; Node runs it as it is. A new script under `skills/` stays `.mjs` and a page's script stays `.js`. `tests/old-scripts.txt` lists every script in the old format and only shrinks: a rename takes its line out, and a new line gives its reason in the pull request. See [New scripts are TypeScript](CONTRIBUTING.md#new-scripts-are-typescript).
+
 ## Tables of contents
 
 After a heading change in a doc `scripts/toc.config.json` covers, or a Markdown doc crossing 100 lines, run `node scripts/toc.mjs`, after `npm ci --prefix pact/deps --ignore-scripts` once per checkout and after each update of `pact/deps`. Read changes to `scripts/toc.mjs` closely: it is a vendored copy, and to update it, copy `docs/toc.mjs` from `mephistopheles4/the-pact` and set that commit in its Source line, and copy `pact/deps/package.json` and `pact/deps/package-lock.json` from the same commit, unchanged.
