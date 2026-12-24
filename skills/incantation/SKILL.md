@@ -56,7 +56,7 @@ unmeant words, and often shows what the person really wanted.
   - A yes with a condition ("yes, but only on the branch") is a new request: say it back.
   - "Yeah" counts. "Okay" and "sure" don't: ask whether that was a yes.
   - Anyone on the call can answer and say yes. In a group room, the turn names you
-    first ("Wisp, yes").
+    first ("Wisp, yes"), unless its delivery says `no name needed`.
 
 ## Install
 
