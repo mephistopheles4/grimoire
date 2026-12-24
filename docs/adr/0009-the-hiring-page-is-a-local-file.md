@@ -53,8 +53,8 @@ can do damage goes back to the person in chat, in their own words.
 ## Addition: the page may be linked to its agent
 
 Accepted when the owner merges GRIM-151, from
-[spec 0024](https://github.com/mephistopheles4/grimoire/blob/7b4db86e/docs/spec/0024-page-channel.md) and
-[ADR 0022](0022-a-skills-page-may-be-linked-to-its-agent.md). The file and its
+[spec 0024](https://github.com/mephistopheles4/grimoire/blob/7b4db86e/docs/spec/0024-page-channel.md);
+[ADR 0081](0081-skill-pages-on-brigade-mcp-and-mcp-apps.md) says how the page is hosted now. The file and its
 paste stay, and everything above stays true of them. The skill now opens the file
 through the page link, a small server on this machine, when it can. A linked page
 differs in three ways:

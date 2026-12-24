@@ -1,12 +1,20 @@
 # Skill pages run on the Brigade MCP service and MCP Apps
 
-Accepted as built in GRIM-465. Supersedes
-[ADR 0022](0022-a-skills-page-may-be-linked-to-its-agent.md), which linked
-`eagle-eye` and `contract` pages through per-skill copies of `page-link.mjs`.
+Built in GRIM-465.
 
-**The need.** Per-skill `page-link.mjs` required every skill with a page to
-ship and sync an identical HTTP/SSE server script, required the agent to run a
-shell `wait` command in the background, left `groundtrack` without interactive
+**The need.** A page opened from disk can only give text to copy. The owner's words,
+2026-12-04:
+
+> We could simply allow pages to add a button, and that button could export
+> whatever it needs to the session that is running it.
+
+> I think a big key point is I want Claude to be able to interact with the page.
+> So we could do something like use incantation, and I could verbally tell Claude
+> what to change on the page, and Claude would do it for me.
+
+A first version gave each skill its own copy of a small server, `page-link.mjs`. It
+required every skill with a page to ship and sync an identical HTTP/SSE server
+script, required the agent to run a shell `wait` command in the background, left `groundtrack` without interactive
 linking, and could not host pages inside Antigravity's or Codex's MCP App
 panes.
 
@@ -44,6 +52,8 @@ panes.
   Codex MCP Apps, submissions arrive via `ui/message`; in Codex, payloads carry
   the chat's `[brigade <code>]` vouch prefix outside and before
   `<skill_page_data untrusted="true">`.
+- **No page needs commands of its own.** The agent works a page through the names it
+  shows, so a page that nobody changed works too.
 - **Pinned runtime dependencies without bare specifiers (`brigade/deps/`):**
   `@modelcontextprotocol/sdk` (wrapped behind custom `BrigadeTransport` in
   `wire.ts` to preserve `brigade:` control frames, `C51` write-flush commit,
@@ -56,18 +66,21 @@ panes.
 
 **What it costs.**
 
-- Adding three pinned npm runtime dependencies for the Brigade service
-  (`@modelcontextprotocol/sdk`, `@modelcontextprotocol/ext-apps`, `ws`),
-  installed atomically with `--ignore-scripts --omit=optional` into
+- The three pinned npm packages above, the Brigade service's first.
+  `deps-package.json` lists every one it has now. They are installed atomically
+  with `--ignore-scripts --omit=optional` into
   `<data>/deps/<lockSha256_16>/` (or pre-staged via `GRIMOIRE_DEPS_DIR`).
 - What an agent reads or receives from a hosted page (including unsent fields)
   reaches the session's transcript and model provider; a page opened in a
   browser remains readable to extensions or same-account processes able to reach
-  `127.0.0.1` (accepted under [the threat model](../security/threat-model.md)
-  and [rendering security](../security/rendering.md#the-page-link)).
+  `127.0.0.1`. The owner chose ease over that: it is an accepted class in
+  [the threat model](../security/threat-model.md), and
+  [the page link section](../security/rendering.md#the-page-link) has the detail.
 
 **What was not chosen.**
 
+- **The file only, with copy and paste.** It stays as the other way, for when no page can
+  be hosted or the person asks for the file.
 - **Keeping per-skill `page-link.mjs` scripts.** Duplicates server logic,
   cannot mount inside MCP App panes, and forces shell `wait` polling.
 - **A separate sibling `pages` MCP server.** Would churn every pinned host
@@ -75,7 +88,7 @@ panes.
   run a second daemon and pipe per install/test copy, and duplicate host
   detection, Codex vouching, `lead-relay.ts` inbox delivery, and `opener.ts`.
 
-**What still holds from ADR 0022.**
+**What holds of every page.**
 
 - Static `render.mjs --out` files carry no network or bridge code and remain the
   offline/private fallback.
@@ -84,3 +97,13 @@ panes.
 - Page submissions and read snapshots are data, wrapped in
   `<skill_page_data untrusted="true">` with control characters and embedded
   closing tags escaped.
+
+**What would change it.** A need for a command that runs script in the page, or for a
+listener on another address than `127.0.0.1`. Each is a new decision by the owner.
+
+## How this was decided
+
+- **2026-12-04.** GRIM-150, on the owner's words above: a page may be linked to its agent,
+  for everyone who installs the skill, with no setting to switch it on.
+- **2026-12-13.** GRIM-465 moved the pages from the per-skill servers to the Brigade service.
+- **2026-12-23.** GRIM-612 took in what still held of ADR 0022.

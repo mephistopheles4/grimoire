@@ -13,8 +13,7 @@ owner's Read marks go into a marks file of the pane's own session,
 `brigade/marks/<session id>.json`. The pane's new Decisions tab reads both, for
 this session and for the 20 newest other sessions, so a new lead does not hide
 what the last one decided. (Partly superseded by
-[ADR 0011](0011-the-decisions-tab-draws-one-leads-log.md) on that sentence,
-and by [ADR 0017](0017-the-decisions-tab-draws-only-the-current-leads-log.md):
+[ADR 0017](0017-the-decisions-tab-draws-only-the-current-leads-log.md) on that sentence:
 the tab reads this session's log only.) Ticket 3 of spec 402 adds a third kind, the lead
 hand-off, in `brigade/handoff/`. The owner chose this on issue 402, in the
 grilling round's q1 (A: each lead session writes its own files in the plugin's
@@ -54,10 +53,9 @@ last, but this repository is public, so a decision's text would be published.
   it follows them now.)
 - The tool works only once the mod has offered it to this session since its
   last reload, and since 0.88.0 (spec 402 rev 6.2, #430) with the pane shown, behind
-  another tab or closed alike; the pane reads the files only while it is open
-  (ADR 0008).
+  another tab or closed alike; the pane reads the files only while it is open.
 - A log is capped at 500 entries and 256 KiB, and a marks file at 2,000 marks
-  and 64 KiB (256 KiB since 0.89.0, ADR 0011). Past a cap, a log drops only entries the owner has read and not
+  and 256 KiB ([ADR 0017](0017-the-decisions-tab-draws-only-the-current-leads-log.md)). Past a cap, a log drops only entries the owner has read and not
   flagged, never an unread one, and refuses once nothing can drop. (Superseded on
   that clause by spec 0036: still over its cap, a log moves its oldest unread and
   flagged Lead and Relayed entries to the decision archive, `brigade/archive/`,

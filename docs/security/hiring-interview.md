@@ -23,7 +23,7 @@ does not. What it holds, where, and for how long:
 **An answer that the agent filled in.** On the person's word in chat, the agent
 fills in or agrees an answer on the hosted page (`skill_page_act`), and the page
 marks it as it marks the person's own. Neither the page nor the block tells them
-apart; the owner accepted that by merging [ADR 0022](../adr/0022-a-skills-page-may-be-linked-to-its-agent.md)
+apart; the owner accepted that by merging the page link (GRIM-150)
 and [ADR 0081](../adr/0081-skill-pages-on-brigade-mcp-and-mcp-apps.md). What limits
 it: the hosted bar's notice shows the last action the agent did, the answer is on
 the page before **Send**, the script (`validateContractAnswers` / `--answers`)

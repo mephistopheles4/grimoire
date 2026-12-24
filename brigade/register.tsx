@@ -362,7 +362,7 @@ import {
 // (writer.ts), reads the engine clock and the session id once for the writer,
 // and nothing else: no timer, no process, no file read, no tool and no pane.
 // The writer's hooks record each step and write this session's own summary
-// file; ADR 0008 records why the mod is no longer idle by default. The pane
+// file; ADR 0019 records why each session writes it. The pane
 // opens only on /brigade or when the plugin's own or the owner's own
 // head-chef skill loads with the pane closed, and closing it stops every
 // timer unless the session leads or the browser panel holds them (GRIM-346).
@@ -733,7 +733,7 @@ async function movesOf($: EngineInterface): Promise<Moves> {
 
 // --- the decision log (spec 402) --------------------------------------------
 //
-// While the pane is open, and only then (ADR 0008), the roster timer's tick
+// While the mod's reads run (ADR 0019), the roster timer's tick
 // reads this session's own decision log and marks file (since issue 509 no
 // other session's), from brigade/decisions and brigade/marks in the plugin's
 // data folder. Every file is placed by the roster's path rule before it is

@@ -29,7 +29,7 @@ fallback from `render.mjs`, it copies the restore code for the person to paste
 into chat. The agent reads the changed rows back by name and waits for the
 person to confirm the set before editing the box.
 [Skill procedure](../../../skills/eagle-eye/SKILL.md#when-to-stop-and-ask) ·
-[Skill pages on Brigade MCP](../../adr/0081-skill-pages-on-brigade-mcp-and-mcp-apps.md) (superseding [ADR 0022](../../adr/0022-a-skills-page-may-be-linked-to-its-agent.md))
+[Skill pages on Brigade MCP](../../adr/0081-skill-pages-on-brigade-mcp-and-mcp-apps.md)
 
 ## The audit ranks edges for rereading
 
