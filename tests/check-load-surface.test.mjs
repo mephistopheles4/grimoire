@@ -285,7 +285,7 @@ test('the one Codex policy file passes, with either line ending, and any other t
   const server = `${CODEX_POLICY}dependencies:\n  tools:\n    - type: "mcp"\n`;
   const wrong = [
     [kept, server], [kept, CODEX_POLICY.replace('false', 'true')], [kept, `# a note\n${CODEX_POLICY}`], [kept, `${CODEX_POLICY}\n`],
-    ['skills/agents/openai.yaml', CODEX_POLICY], ['skills/contract/deep/agents/openai.yaml', CODEX_POLICY], ['skills/eagle-eye/Agents/openai.yaml', CODEX_POLICY],
+    ['skills/agents/openai.yaml', CODEX_POLICY], ['plugins/demo/skills/contract/agents/openai.yaml', CODEX_POLICY], ['skills/contract/deep/agents/openai.yaml', CODEX_POLICY], ['skills/eagle-eye/Agents/openai.yaml', CODEX_POLICY],
   ];
   for (const [file, text] of wrong) {
     const dir = tree();

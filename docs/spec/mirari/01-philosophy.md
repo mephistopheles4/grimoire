@@ -10,7 +10,8 @@ cost to their privacy.
 **Trade-offs:**
 
 - A missed note over an unfair one. The contract sets this.
-- Privacy over convenience: no hosted page, and no words carried from one AI
-  provider to another, so moves are counted for each app apart.
+- Privacy over convenience: no hosted page, and no words carried from one app to
+  another unasked, so moves are counted for each app apart. A new provider picked
+  inside an app does read that app's older lines.
 - No script: the apps' transcript formats are internal and change without notice,
   so the agent reads them with its own tools.

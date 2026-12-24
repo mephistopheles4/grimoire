@@ -85,3 +85,5 @@ Level: Thorough
 * Whether the AI is fair when it writes about its own thinking. Settled when a separate reader checks a sample of entries against the chat.
 * Which reports to make from the ledger. Settled when you have read the first weeks of entries and say what you want to see.
 * Retire it when you haven't run it for two months, or the ledger shows no move learned after two months. *Confirmed*
+
+## schedules

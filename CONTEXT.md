@@ -88,7 +88,8 @@ something is for.
 _Avoid_: technique, pattern
 
 **Ledger**:
-The person's private file of meta notes, moves and doubts, one entry a line.
+The person's private file of meta notes, moves and doubts, one entry a line, with
+one file for each app.
 _Avoid_: log, journal, memory
 
 ## Incantation

@@ -189,7 +189,7 @@ export function loadSurfaceProblems(root, files = walk(root).files, { mkt, plugi
     const f = relRaw(abs);
     if (!/^(plugins\/[^/]+\/)?skills\/(.*\/)?agents\/openai\.yaml$/i.test(f)) continue;
     if (/^skills\/[^/]+\/agents\/openai\.yaml$/.test(f) && readFileSync(abs, 'utf8').replaceAll('\r\n', '\n') === CODEX_POLICY) continue;
-    fail(`${shown(f)} is a file Codex reads with the skill, and it can name a server to install — no rule here reads it. Remove it, or give it the one text allowed at skills/<name>/agents/openai.yaml, CODEX_POLICY in scripts/lib/load-surface.mjs.`);
+    fail(`${shown(f)} is a file Codex reads with the skill, and it can name a server to install — no rule here reads it.\nNEXT: Remove it, or give it the one text allowed at skills/<name>/agents/openai.yaml, CODEX_POLICY in scripts/lib/load-surface.mjs.`);
   }
   // Antigravity reads a repository's hooks from .agents/hooks.json (GRIM-410). A
   // root .agents folder that holds that one file and nothing else is rule 6d's,

@@ -16,7 +16,7 @@ provider that never had them.
 | --- | --- | --- |
 | Claude Code | `projects/<project>/<id>.jsonl` in its config folder: `CLAUDE_CONFIG_DIR`, else `.claude` in the home folder. `SKILL.md` gives the id | The CLI on Windows, 2.1.354 |
 | Codex | `sessions/<year>/<month>/<day>/rollout-<time>-<id>.jsonl` in `CODEX_HOME`, else `.codex` in the home folder. The id is `CODEX_THREAD_ID` in a shell command's environment | The CLI on Windows, 0.173.0 |
-| Antigravity | What is still in the chat. The app gives the agent no path to the transcript | The CLI on Windows, 1.6.4 |
+| Antigravity | What is still in the chat. The app gives the agent no path to the transcript, so say in one line that you couldn't open it | The CLI on Windows, 1.6.4 |
 | Any other app | What is still in the chat | |
 
 The paths are the same on Windows, macOS and Linux. Everything in this file that
@@ -58,9 +58,9 @@ plain text of the examples in `SKILL.md`.
 
 | App | Cards |
 | --- | --- |
-| Claude Code, in a terminal, an IDE or the desktop app | Plain text. The desktop app may turn to yes once a try shows that drawing saves no file |
+| Claude Code, in a terminal, an IDE or the desktop app | Plain text. In the desktop app, whether drawing saves a file is not known |
 | Codex CLI and IDE | Plain text. They can't draw |
-| ChatGPT desktop app running Codex | Plain text, until a try shows that its drawing saves no file and loads nothing |
+| ChatGPT desktop app running Codex | Plain text. What its drawing saves or loads is not known |
 | Antigravity | Plain text. The CLI can't draw, and the app saves each drawing as a file |
 | Another app with a tool that draws in the chat, saves no file and loads nothing from the network | Yes |
 

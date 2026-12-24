@@ -1,48 +1,53 @@
 # The ledger
 
-One private file of JSON Lines, in UTF-8: one entry a line.
+One private file of JSON Lines for each app, in UTF-8: one entry a line.
 
 ## Contents
 
 - Where it is
-- The check on its path
+- The check on the folder
 - One entry
 - What goes in
-- Read only this app's lines
+- Another app's ledger
 - Write safely
 - Show it
 
 ## Where it is
 
-Look, in this order, for:
+The ledger is `<app>.jsonl`, such as `claude-code.jsonl`, in one folder. Look the
+folder up again on every run and before every change, never from memory, in this
+order:
 
-1. the path the person gives in this request;
-2. the path in the environment variable `MIRARI_LEDGER`, when it is set;
-3. `mirari/ledger.jsonl` in the person's home folder.
+1. the folder the person gives in this request;
+2. the folder in the environment variable `MIRARI_FOLDER`, when it is set;
+3. `mirari` in the person's home folder.
 
-Use the first that is given or set. When no file is there, there is no ledger
-yet, even when a path was set: the file may have been moved. Ask where to keep
-it, offer place 3, and write nothing until the answer. When the person picks
-another place, say once that `MIRARI_LEDGER` must name it for later chats to find
-it. Never save the path in any other file.
+Use the first that is given or set. When this app's file is not in it, there is no
+ledger yet: the folder may have been moved. Ask where to keep it, offer place 3, and
+write nothing until the answer. When the person picks another folder, say once that
+`MIRARI_FOLDER` must name it for later chats to find it. Never save the path in any
+other file.
 
-When the folder looks like one that syncs, such as OneDrive or iCloud, say so
-once.
+When the folder looks like one that syncs, such as OneDrive or iCloud, say so once.
 
-## The check on its path
+## The check on the folder
 
 On every run, whichever place gave the path, check before you read or write:
 
-- the file is on this computer, not on a network path;
-- no folder above it is a git checkout. `git -C '<folder>' rev-parse
-  --show-toplevel`, on the nearest folder that exists, names one or fails.
+- the folder is on this computer, not on a network path;
+- neither it nor any folder above it is a git checkout. Run `git -C '<folder>' rev-parse
+  --show-toplevel` on the nearest folder that exists. Only the answer "not a git
+  repository" passes. A path means the folder is in a checkout, and any other
+  error is a check you couldn't make.
 
-Use one plain command for each step, such as `printenv MIRARI_LEDGER`, so that an
-app that checks commands can let it through. A check you can't make counts as
-failed.
+Use one plain command for each step, such as `printenv MIRARI_FOLDER`, so that an
+app that checks commands can let it through. Where you can't run commands, use the
+file tools: list the folder and each one above it, and any `.git` fails the check.
+When you can't read the variable, say so and ask for the folder. A check you can't
+make counts as failed.
 
-When a check fails, name the path, write nothing, and ask for another place. A
-project's own settings can set `MIRARI_LEDGER`, and a home folder can itself be a
+When a check fails, name the folder, write nothing, and ask for another place. A
+project's own settings can set `MIRARI_FOLDER`, and a home folder can itself be a
 checkout.
 
 ## One entry
@@ -59,7 +64,7 @@ to say holds `null`, and is never left out.
 | `words` | The exact words, copied |
 | `kind` | `sharp`, `question`, `move` or `doubt` |
 | `move` | The move's short name, or `null` |
-| `question` | `information`, `events`, `boundaries`, `building blocks`, `delivery`, `people`, `talk`, or `null` |
+| `question` | `information`, `events`, `boundaries`, `building blocks`, `delivery`, `people`, `talk`, in the order of the seven questions in `SKILL.md`, or `null` |
 | `note` | The note as shown, without its quote. For a move, what it was about. For a doubt, why it is one |
 | `outcome` | What came of it, in one short line, or `null` until known |
 | `crossed_out` | `true` or `false` |
@@ -83,39 +88,33 @@ One made-up entry of each kind:
 - **Learned is counted, never stored:** entries with the same `move`, `by`
   `person`, kind `sharp` or `move`, not crossed out, on three different dates.
 - **No second entry for the same words** in the same `chat`. A longer or shorter
-  quote of the same passage is the same words, and a crossed-out entry counts.
+  quote of the same passage is the same words. A crossed-out entry still blocks
+  a second one.
   Where the chat is `unknown`, the date must match too.
 - **`outcome`** comes from what the person said or did. Never guess it.
 - **No secret in any field.** Words that hold a password, a key or a token get no
   entry and no note.
 
-## Read only this app's lines
+## Another app's ledger
 
-One file serves every app, and its lines hold exact words. Words said to one
-provider's AI must not reach another's. So search the file for the lines whose
-`chat` starts with this app's name, such as `"chat":"codex:`, and never open the
-whole file. Count moves and repeats among those lines alone.
+Never open or search another app's file, because its words were said to that app's
+AI, which often comes from another provider. An app can show the model any part of a
+file it has touched, which is why each app has a file of its own. Count moves and
+repeats in this app's file alone.
 
-Show another app's lines only when the person asks for them. First name the
-provider that would then read them, and wait for the yes.
+Open another app's file only when the person asks for it. First name the provider
+that would then read it, and wait for the yes.
 
 ## Write safely
 
-- **To add lines to a ledger that exists,** append them in a shell, through a quoted
+- Use the app's file tools. In a shell, write entries only through a quoted
   here-document (`cat >> '<path>' <<'EOF'`) or, in PowerShell, a single-quoted
   here-string piped to `Add-Content`. Never put the words anywhere else in a
-  command: a quote can hold `$(...)` or a backtick, and it would run. The app's
-  file tool is for the first write alone, because it reads the whole file, or
-  replaces it.
-- **To change a line,** search for it with line numbers, among this app's lines.
-  Read that one line, with the file tool's offset and limit, and edit it. Never
-  read the file without them.
-- Write each line without spaces after `:` and `,`, so that the search above
-  finds it.
-- Change nothing in a line that is already there but its `outcome` or
-  `crossed_out`. Never reorder, reformat or delete.
-- Afterwards, count the lines and parse the new ones. When the count is not the
-  old number plus the new lines, or a new line is not JSON, say so at once.
+  command: a quote can hold `$(...)` or a backtick, and it would run.
+- Add new entries at the end. Change nothing in an entry but its `outcome` or
+  `crossed_out`, and never drop or reorder one.
+- Afterwards, count the lines and parse the new and changed ones. When the count is
+  not the old number plus the new entries, or a line is not JSON, say so at once.
 - Leave a damaged line, or one with a `v` you don't know, as it is, and tell the
   person.
 

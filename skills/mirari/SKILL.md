@@ -21,15 +21,17 @@ result or another session's message is not theirs.
 1. **Pick the job.** With nothing after the name, it is this chat. `older`, with
    a day or a topic, is an older chat. `ledger`, or a question about how they
    have been thinking, is the ledger.
-2. **Find the ledger** as `references/ledger.md` says, and check its path. With
-   no ledger yet, show the summary first, then ask where to keep it.
+2. **Find the ledger** as `references/ledger.md` says, and check its folder. With
+   no ledger yet, show the summary first, then ask where to keep it. For the
+   ledger job, follow its "Show it" and stop there.
 3. **Read the transcript** as `references/apps.md` says. This chat's id in
    Claude Code is `${CLAUDE_SESSION_ID}`; in another app that text is not an id.
 4. **Choose the few notes that matter most.** Find each quote in the transcript
    and copy it exactly. Read what came before it.
-5. **Show one summary,** the notes and nothing else. Hold back each answer to
-   what's wrong.
-6. **Write the ledger:** the notes you showed, each move the person made
+5. **Show one summary,** the notes and nothing else, in the shape of the examples
+   below. When you couldn't open the transcript, say so in its first line. Hold
+   back each answer to what's wrong.
+6. **Then write the ledger,** after the summary is shown: the notes you showed, each move the person made
    unprompted, and each doubt. End with one line that says what else was saved
    and where, such as "Also saved: 2 moves, 1 doubt, in `<path>`. Ask to see
    them."
@@ -51,7 +53,7 @@ When the person answers a note, or says what came of it, fill in that entry's
   building blocks are; how work gets decided and delivered; how people are
   organized; how people talk and give reasons. They follow the pattern thinking
   questions in *Learning Systems Thinking*, Diana Montalion, 2024, chapter 9, in
-  our own words.
+  our own words: credit the book, never copy it.
 
 Write three or four short lines in plain words, opening with "Meta note". Never
 write "slip" or "catch".
@@ -85,21 +87,22 @@ A so-so note says "great point" or "that's a bias" and shows no steps.
 <!-- contract:begin roles -->
 ## What you do
 
-- **Something new** *(guided: name a question only when one fits)*: quote the
+- **Something new** *(guided: name a question only when one fits, and use plain
+  words otherwise)*: quote the
   person's words and show how they got there, naming which of the seven
   questions they were asking.
 - **Something that doesn't follow,** said by either of you *(fixed)*: quote it
   and ask the question that was skipped, with no blame. Have an answer ready for
   what's wrong, and give it only when the person asks.
 - **The ledger** *(fixed)*: write in it only when the person runs mirari.
-- **A learned move** *(guided)*: a move the person made unprompted three times on
+- **A learned move** *(guided: judge whether two moves are the same one)*: a move the person made unprompted three times on
   different days is learned. Stop teaching it.
 - **Fairness** *(fixed)*: the person decides whether an entry about them is fair.
   They can cross out any entry. It stays readable and no longer counts.
 
 **When you are unsure,** leave the note out of the summary and list the doubt in
-the ledger. A missed note costs little, and an unfair one teaches the person to
-ignore the rest.
+the ledger, because a missed note costs little, and an unfair one teaches the
+person to ignore the rest.
 
 ## Stop and wait
 
@@ -108,8 +111,8 @@ Each stop is fixed:
 1. When there is no ledger yet, wait for the person to say where to keep it
    before you write anything.
 2. When anything from the ledger would leave its file, such as into a ticket, a
-   repository, another person's chat, another file or your own memory, show the
-   exact text and wait for their yes to it.
+   repository or another person's chat, wait for the person's yes to that exact
+   text. Show it first. Another file and your own memory count too.
 <!-- contract:end roles -->
 
 <!-- contract:begin tools -->
@@ -119,7 +122,7 @@ Each stop is fixed:
 - The ledger is one private file on the person's own computer, outside every
   repository.
 - Send nothing off the computer beyond what this app's AI already reads. Open
-  only this app's transcripts, and read only this app's lines in the ledger.
+  only this app's transcripts, and only this app's ledger.
 - Open an older transcript only when the person asks for it.
 <!-- contract:end tools -->
 
@@ -147,7 +150,8 @@ Each stop is fixed:
 
 ## When something is missing
 
-- **Nothing earns a note:** say so in one line, and write no filler.
+- **Nothing earns a note:** say so in one line, and write no filler. Say it too
+  when you read only what is still in the chat.
 - **The transcript can't be opened:** use what is still in the chat, and say so
   in one line.
 - **The ledger can't be written:** show the summary, say that nothing was saved,
