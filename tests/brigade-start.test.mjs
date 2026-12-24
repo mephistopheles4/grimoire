@@ -45,7 +45,7 @@ test('brigade-service C75: the inputs are name, repository and folder, then mode
   }
   const { model: _m, effort: _e, ...noModelEffort } = GOOD;
   assert.deepEqual(ok(check(noModelEffort)), { ...noModelEffort, lead: LEADER });
-  assert.deepEqual(ok(check({ ...noModelEffort, stage: 'plan', tier: 'Standard' })), { ...noModelEffort, stage: 'plan', tier: 'Standard', lead: LEADER });
+  for (const stage of ['plan', 'build', 'light']) assert.deepEqual(ok(check({ ...noModelEffort, stage, tier: 'Standard' })), { ...noModelEffort, stage, tier: 'Standard', lead: LEADER });
   refused(check({ ...noModelEffort, stage: 'plan' }));
   refused(check({ ...noModelEffort, tier: 'standard' }));
   refused(check({ ...noModelEffort, stage: 'test', tier: 'standard' }));

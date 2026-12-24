@@ -752,7 +752,7 @@ export const REFUSAL_NEXTS = {
   pactUnreadable: 'Fix the configuration files under ~/.pact, then start it again.',
   pactModelMissing: 'Call again with model and effort.',
   pactEffortMissing: 'Call again with model and effort.',
-  pactStageRequired: 'Call again with stage (plan or build) and tier.',
+  pactStageRequired: 'Call again with stage (plan, build or light) and tier.',
   pactTierUnknown: 'Call again with a tier listed in the configuration.',
   pactStageNone: 'Start it directly as a build session instead.',
   pactModelMismatch: 'Call again with that model, or leave model out.',
@@ -1015,7 +1015,7 @@ export const START_REFUSAL_NEXTS = {
   read: 'Check that the folder is there and can be read, then start it again.',
   issueEmpty: 'Start it again with issue left out.',
   issueShape: 'Start it again with issue as a key, a number or a link, or left out.',
-  stage: 'Start it again with stage set to plan or build.',
+  stage: 'Start it again with stage set to plan, build or light.',
   tier: 'Start it again with a valid tier name.',
   stagePair: 'Start it again with both stage and tier, or leave both out.',
 } as const satisfies Nexts<typeof START_REFUSALS>

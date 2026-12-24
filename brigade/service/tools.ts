@@ -94,7 +94,7 @@ const STEERING: Tool[] = [
     {
       model: "The model, by the harness's own id, such as claude-opus-5-5 for Antigravity. May be omitted when stage and tier resolve it from ~/.pact; refused if it mismatches. Where the harness offers models, one it does not offer is refused, and the answer names those it does.",
       effort: 'low, medium, high, xhigh or max. May be omitted when stage and tier resolve it from ~/.pact; refused if it mismatches. Where the model offers efforts, one it does not offer is refused, never swapped.',
-      stage: 'plan or build. Required when ~/.pact names models and a tier table for this harness; resolves model and effort from it.',
+      stage: 'plan, build, or light for a stage that runs on the light model. Required when ~/.pact names models and a tier table for this harness; resolves model and effort from it.',
       tier: "The tier from ~/.pact's tier table, such as quick, standard or thorough. Given with stage.",
       issue: "The work's issue in any tracker: a key such as PROJ-123, a number such as 543 or #543, or a link. Leave it out when there is none.",
       note: 'One line of at most 200 characters, in any language. The member reads it as your words.',
