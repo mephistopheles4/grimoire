@@ -1,7 +1,7 @@
 ---
 name: head-chef
 description: "Makes this chat in Claude Desktop, the Codex app or Antigravity the lead of a brigade: it starts, briefs, relays between, hands off and cleans up the sessions working on one or more efforts. Use when someone asks for work to run in another session, to start or hand off to a new session, or to lead several sessions, or types /head-chef. Not for work in this same session, and not for a subagent or a workflow inside this session, which the owner cannot talk to."
-compatibility: Needs git, the GitHub command line (gh) signed in, and a lead in Claude Desktop, the Codex app or Antigravity. A Claude Code lead or member needs Claude Code 2.1.328 or later.
+compatibility: Needs git and a lead in Claude Desktop, the Codex app or Antigravity. A Claude Code lead or member needs Claude Code 2.1.328 or later. The pull request features on GitHub need the GitHub command line (gh) signed in.
 ---
 
 # head-chef

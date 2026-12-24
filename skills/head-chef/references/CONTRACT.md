@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.77.0
+Version: 2.78.0
 Kind: skill
 Level: Thorough
 
@@ -175,7 +175,7 @@ need, without overwhelming me or showing me too much.
 
 **Needs** (*Proposed*):
 
-> Needs git, the GitHub command line (gh) signed in, and a lead in Claude Desktop, the Codex app or Antigravity. A Claude Code lead or member needs Claude Code 2.1.328 or later.
+> Needs git and a lead in Claude Desktop, the Codex app or Antigravity. A Claude Code lead or member needs Claude Code 2.1.328 or later. The pull request features on GitHub need the GitHub command line (gh) signed in.
 
 *Proposed* (GRIM-259): the background start needs Claude Code 2.1.328 or later, the oldest the Brigade service runs a member on (spec 0043, S3.4); 2.1.319 was **Confirmed** for the start it replaces. A lead in the Codex app or Antigravity, beside Claude Desktop, is *Proposed*, new (GRIM-286).
 
@@ -884,19 +884,25 @@ cleanup at any level.
 ### references/posting.md: Posting
 
 Home: `references/posting.md`, the section "Posting". Carries out: "What goes out", "Merging".
-*Proposed*: moved from "What goes out" in `SKILL.md` (GRIM-44, r232). The merge commands moved here from "Merging" in `SKILL.md` on the owner's marks (2.62.0, GRIM-506). The paragraph stacking approved, ready pull requests, and why, is *Proposed*, new (2.65.0, GRIM-551).
+*Proposed*: moved from "What goes out" in `SKILL.md` (GRIM-44, r232). The merge commands moved here from "Merging" in `SKILL.md` on the owner's marks (2.62.0, GRIM-506). The paragraph stacking approved, ready pull requests, and why, is *Proposed*, new (2.65.0, GRIM-551). A merge by a method the repository allows, squash first, is *Proposed*, new (2.78.0, GRIM-631).
 
 Write the free text of any act on GitHub to a new file named `head-chef-post-<random>.md` in the system's temporary folder, outside any repository, post from it, and delete it after, whatever the result. A merge takes GitHub's default subject, with only its body from that file; any other title goes inline, in quotes, holding only letters, digits, spaces and `. _ - /`, never starting with `-`.
 
 Merge as GitHub's stacked pull requests do, never with `gh pr merge`, which
 GitHub refuses on a stacked pull request. A single pull request takes the
 asynchronous merge, pinned to that head: `gh api -X PUT
-repos/<owner>/<repo>/pulls/<n>/merge-async -f merge_method=squash -f
+repos/<owner>/<repo>/pulls/<n>/merge-async -f merge_method=<method> -f
 sha=<full sha> -F commit_message=@<post file>`, which answers 202 and merges in
-the background. A stack takes `gh stack merge <top pr> --yes --squash`, which
+the background. A stack takes `gh stack merge <top pr> --yes --<method>`, which
 pins no head and takes no body, so read each of its heads just before. Close a
 pull request another one replaces. Write the merge body yourself; the subject
 is GitHub's default.
+
+The method is one the repository allows: `squash` when it does, else `merge`,
+else `rebase`, which keeps the commits as they are and takes no body. Read it
+once with `gh api repos/<owner>/<repo> --jq
+'{allow_squash_merge,allow_merge_commit,allow_rebase_merge}'`. The repository's
+own instructions, when they name a method, come first.
 
 Stack what is approved: Pull requests that are approved and ready to merge are
 stacked on top of each other, whether or not their work began as a stack: CI
