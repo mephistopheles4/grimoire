@@ -171,7 +171,7 @@ override plus a credential read were both found and rated high, and the scanner
 still exited `0`. So
 [`scripts/skillspector-gate.mjs`](../../scripts/skillspector-gate.mjs) reads the
 report's `issues` array instead.
-[`tests/skillspector-gate.test.mjs`](../../tests/skillspector-gate.test.mjs)
+[`tests/skillspector-gate.test.mts`](../../tests/skillspector-gate.test.mts)
 drives it with hand-written reports, one per rule.
 
 **A broken scan fails too.** The gate fails on a component left unscanned, a
@@ -334,7 +334,7 @@ skill names the same.
 The root's entries stay rule-wide, for a scan of the whole repository, which is
 what the plugin route installs. There, `E1` and `PE3` still hide a send or a
 credential read in any file, the mod's included. The scan does not hold which
-providers receive a box's text and the key: a test in `tests/audit.test.mjs`
+providers receive a box's text and the key: a test in `tests/audit.test.mts`
 holds the hosts written as URLs in `audit.mjs`'s source to two, all `https`,
 and review holds the rest. The Clef route writes no URL; it sends where
 `ensure` says ([edge-audit.md](edge-audit.md#the-local-route)).
@@ -422,7 +422,7 @@ reasoned about is a tab nobody reads.
 
 So [`scripts/skillspector-strip-suppressed.mjs`](../../scripts/skillspector-strip-suppressed.mjs)
 drops suppressed results before upload, tested by
-[`tests/skillspector-strip-suppressed.test.mjs`](../../tests/skillspector-strip-suppressed.test.mjs).
+[`tests/skillspector-strip-suppressed.test.mts`](../../tests/skillspector-strip-suppressed.test.mts).
 
 - It removes results and renumbers nothing, because the kept results point at
   the rule and artifact arrays by index. A rule with no result left stays in its

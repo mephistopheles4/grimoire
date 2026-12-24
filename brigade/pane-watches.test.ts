@@ -19,7 +19,7 @@ import { test } from './test-kit.ts'
 
 // --- the pull request watch (brigade-panel C14) ----------------------------------------
 //
-// The rules are held in tests/brigade-prs.test.mjs; these drive the wiring: when
+// The rules are held in tests/brigade-prs.test.mts; these drive the wiring: when
 // the second run goes, the lead's turns, and the submit.
 const FAR = 'gitlab.com/group/sub/app'
 test('GRIM-287: a card on another host is drawn with its repository, and the pane runs no gh for it, not even for its number in the lead\'s own repository', async ($, on) => {
@@ -350,7 +350,7 @@ test("a pass that began in the lead's turn gives no note, and a subagent's turn 
 
 // --- the quiet-member watch (brigade-panel C13) --------------------------------------
 //
-// The rules are held in tests/brigade-quiet.test.mjs; these drive the wiring:
+// The rules are held in tests/brigade-quiet.test.mts; these drive the wiring:
 // the lead's send, a peer's report and the poll's submit.
 
 const QUIET = /^Brigade \(plugin note\): .* stopped with no report/
@@ -374,7 +374,7 @@ const goIdle = (w: World) => liveRows(w, [{ name: 'build-q', status: 'idle', ses
 const reportFrom = (session: string, name: string) =>
   `<cross-session-message from="uds:\\\\.\\pipe\\LOCAL\\cc-msg-0123" from-session="${session}" from-name="${name}" from-mode="prompting">\ndone\n</cross-session-message>`
 
-// The sitting note (GRIM-556): the rules are held in tests/brigade-sitting.test.mjs.
+// The sitting note (GRIM-556): the rules are held in tests/brigade-sitting.test.mts.
 const SITTING = /^Brigade \(plugin note\): .* sat idle 20 minutes/
 const sittingNotes = (seen: any[]) => seen.filter(e => SITTING.test(String(e.text)))
 

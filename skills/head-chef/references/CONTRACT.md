@@ -4,7 +4,7 @@ Version: 2.85.0
 Kind: skill
 Level: Thorough
 
-The eight parts state the head chef's intent. The last part, `schedules`, holds each section of `SKILL.md` and its references word for word, each with its home. A change goes into the schedule first and is copied to its home, and `tests/contract-schedules.test.mjs` fails when they differ. The history is in `contract.changelog.md`. Each answer carries a mark, *Proposed*, **Confirmed** or **Decided**, as the contract template defines them. A reworded clause is *Proposed* until the owner confirms it, and names the 1.36.1 clauses it restates.
+The eight parts state the head chef's intent. The last part, `schedules`, holds each section of `SKILL.md` and its references word for word, each with its home. A change goes into the schedule first and is copied to its home, and `tests/contract-schedules.test.mts` fails when they differ. The history is in `contract.changelog.md`. Each answer carries a mark, *Proposed*, **Confirmed** or **Decided**, as the contract template defines them. A reworded clause is *Proposed* until the owner confirms it, and names the 1.36.1 clauses it restates.
 
 ## Contents
 

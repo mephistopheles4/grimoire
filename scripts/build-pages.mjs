@@ -22,7 +22,7 @@ const root = join(fileURLToPath(import.meta.url), '..', '..');
 // The same escape the rendered page uses, from the same file. This script had
 // its own copy, and the copy behaved differently: it rendered a missing value
 // as the string "undefined". Two escapes are two things to get right, and the
-// second one had no test. tests/esc.test.mjs covers this one.
+// second one had no test. tests/esc.test.mts covers this one.
 const require = createRequire(import.meta.url);
 const { esc } = require(join(root, 'skills', 'eagle-eye', 'lib', 'eagle-eye.js'));
 const out = join(root, 'site');

@@ -1,0 +1,22 @@
+// Core Brigade service lifecycle, roster, policy, and wake tests (GRIM-373).
+import '../brigade/service/service.test.mts';
+import '../brigade/service/deps.test.mts';
+import '../brigade/service/pact-models.test.mts';
+import '../brigade/service/members.test.mts';
+import '../brigade/service/room.test.mts';
+import '../brigade/service/voice-room.test.mts';
+import '../brigade/service/leadership.test.mts';
+import '../brigade/service/leads.test.mts';
+import '../brigade/service/sessions.test.mts';
+import '../brigade/service/wakes.test.mts';
+import '../brigade/service/policy.test.mts';
+import '../brigade/service/holds.test.mts';
+import '../brigade/service/leftovers.test.mts';
+import '../brigade/service/worktree.test.mts';
+import '../brigade/service/local-files.test.mts';
+import '../brigade/service/burn-reader.test.mts';
+import '../brigade/service/codex-burn.test.mts';
+import '../brigade/service/hook-burn.test.mts';
+import '../brigade/service/hand-over.test.mts';
+import '../brigade/service/snapshot.test.mts';
+import '../brigade/service/terminal.test.mts';

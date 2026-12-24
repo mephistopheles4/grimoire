@@ -2,7 +2,7 @@
 // packages' own declarations: the type check reads them from the deps folder (scripts/typecheck.mjs --deps).
 // Type imports only: Node erases them, so nothing here loads at run time, where deps.ts imports each package
 // from the deps folder by its path. ws ships no declarations, so its shapes stay written here. Schema & export
-// parity is checked in ./deps.test.mjs.
+// parity is checked in ./deps.test.mts.
 
 import type * as ExtAppsApp from '@modelcontextprotocol/ext-apps/dist/src/app.js'
 import type * as ExtAppsServer from '@modelcontextprotocol/ext-apps/dist/src/server/index.js'

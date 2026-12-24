@@ -3,9 +3,9 @@
 Most of these hold in the skill's words alone, and no test holds them. The pull
 request of GRIM-5 tried them once, in made-up chats.
 
-**C1.** Claude Code and Codex don't start the skill on their own. Test: [“mirari C1: the skill carries the setting that stops Codex starting it on its own”](../../../tests/mirari-skill.test.mjs) holds Codex's setting. No test holds Claude Code's, `disable-model-invocation: true`, or what either app does with it.
+**C1.** Claude Code and Codex don't start the skill on their own. Test: [“mirari C1: the skill carries the setting that stops Codex starting it on its own”](../../../tests/mirari-skill.test.mts) holds Codex's setting. No test holds Claude Code's, `disable-model-invocation: true`, or what either app does with it.
 
-**C2.** The check accepts one exact Codex policy file in a skill and refuses any other. Test: [“the one Codex policy file passes, with either line ending, and any other text, place or case fails”](../../../tests/check-load-surface.test.mjs).
+**C2.** The check accepts one exact Codex policy file in a skill and refuses any other. Test: [“the one Codex policy file passes, with either line ending, and any other text, place or case fails”](../../../tests/check-load-surface.test.mts).
 
 **C3.** With no ledger, the skill asks where to keep it and writes nothing first. No test.
 

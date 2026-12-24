@@ -10,7 +10,7 @@
 // version, and the body closes, or keeps open, each ticket the pull request
 // works on. Every input comes from the environment, which the workflows
 // fill through `env:`, never through `${{ }}` inside `run:`. The GitHub calls
-// go through makeApi, so tests/release.test.mjs replaces it and needs no
+// go through makeApi, so tests/release.test.mts replaces it and needs no
 // network.
 
 import { appendFileSync, lstatSync, readFileSync } from 'node:fs';

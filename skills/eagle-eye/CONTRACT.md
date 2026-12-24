@@ -90,7 +90,7 @@ Extra keys: none.
 
 *Proposed:* the page link via Brigade MCP (`skill_page_*`). On hosts with an MCP App pane (Antigravity and Codex), `skill_page_open` opens the page inside the pane (`ui://brigade/pages/skill-page.html`, with a pop-out button to `127.0.0.1`); on Claude Code and CLI hosts, `skill_page_open` serves it on `127.0.0.1` via `skill-web.ts` and opens the browser. It sends nothing off the machine itself. What the agent reads on the page, unsent text too, goes to its model's provider, as chat does. It ends when the agent calls `skill_page_close`, or when the service exits. A person who does not want it asks for the static `--out` file.
 
-*Proposed:* on the hosted page, the agent does what the person says via `skill_page_act`, with no further yes, and nothing else on their behalf. It never presses **Reset**, and `skill_page_act` cannot press **Send to your agent** or **Reset**. Held by: Promised; the send and Reset buttons are Enforced by `brigade/pages/page-bridge.js`, `brigade/service/skill-pages.ts`, and `tests/skill-pages-browser.test.mjs`.
+*Proposed:* on the hosted page, the agent does what the person says via `skill_page_act`, with no further yes, and nothing else on their behalf. It never presses **Reset**, and `skill_page_act` cannot press **Send to your agent** or **Reset**. Held by: Promised; the send and Reset buttons are Enforced by `brigade/pages/page-bridge.js`, `brigade/service/skill-pages.ts`, and `tests/skill-pages-browser.test.mts`.
 
 ## 7. What changed, and why?
 

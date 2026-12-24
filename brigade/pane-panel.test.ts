@@ -404,7 +404,7 @@ test("the mod calls nothing for the seat before the command, nor after the page 
     w.service = answers
     await seated()
   }
-  // The kit can't raise the owner's own close: tests/brigade-view.test.mjs runs what that hook does. A pane
+  // The kit can't raise the owner's own close: tests/brigade-view.test.mts runs what that hook does. A pane
   // that is gone leaves the browser panel open, with its reads (GRIM-346), until the page ends.
   w.open = false
   await w.clock.advance(10000)
@@ -579,7 +579,7 @@ test('GRIM-439: /brigade browser on a service from before the report says it is 
 // The tool reads the meters the last poll kept in module memory, never the
 // `meters` plugin state, so a plant there never reaches its answer (C4). Its
 // guards are the other lead tools' (C6). The line rules are tested in
-// tests/brigade-view.test.mjs.
+// tests/brigade-view.test.mts.
 
 const CONTEXT_TOOL = 'mcp__grimoire__read_context'
 const readContext = ($: any, input: Record<string, unknown> = {}) => toolAnswer($, CONTEXT_TOOL, input)
@@ -1096,7 +1096,7 @@ test('on Desktop the usage read asks for the summary breakdown and the stored sn
 // A button fills the lead's prompt box with one checked line and sends nothing. The engine's
 // `prompt.read` and `prompt.fill` are answered here, and so are the `prompt.submit` that must
 // never be raised and the `ui.log` and store the draft must never reach. The checks of
-// which action a card gets are in tests/brigade-quick.test.mjs.
+// which action a card gets are in tests/brigade-quick.test.mts.
 
 const QUICK_ROSTER = {
   cards: [card('alpha', { status: 'idle' }), card('beta', { status: 'done', pr: '18' }), card('gamma', { status: 'stopped' })],
@@ -1260,7 +1260,7 @@ for (const surface of ['terminal', 'mobile', 'vscode'] as const) {
 
 // The press half of claim 11 has no engine test: `$.ui.press` refuses a key the named surface did not
 // draw ("no Button ... is drawn on the terminal surface"), so a quick press cannot be raised from one.
-// tests/brigade-quick.test.mjs runs the press itself with each surface instead.
+// tests/brigade-quick.test.mts runs the press itself with each surface instead.
 
 test('#223 claim 7: a press of Ask lead whose card has since changed fills and sends nothing and shows the changed toast', async ($, on) => {
   const { w, seen } = await quickPane(on, $)
@@ -1284,7 +1284,7 @@ test('#223 claim 7: a press of Ask lead whose card has since changed fills and s
 // --- issue 610: the level-3 note at each lead turn ---------------------------------------------
 //
 // Each lead turn at a 3 gets one fixed note, stored before the turn's first request; one fixed
-// line says once that it ended. The strings are held byte for byte in tests/brigade-reminder.test.mjs.
+// line says once that it ended. The strings are held byte for byte in tests/brigade-reminder.test.mts.
 // A slider 3, at a fresh time.
 const pressed3 = async ($: any, w: World) => {
   await w.clock.advance(1000)
@@ -1445,7 +1445,7 @@ test('610 C3 (625): a command 3 whose goal holds a marker stores the command for
 })
 
 // No answer of a test's own hook makes an append fail: the engine skips a throw, and takes a deny as landed. So a
-// failed append is run in tests/brigade-reminder.test.mjs, on the function that adds the note.
+// failed append is run in tests/brigade-reminder.test.mts, on the function that adds the note.
 test('610 C5: a failed check leaves the turn as received, stores nothing, shows and logs nothing, and the next turn tries again', async ($, on) => {
   const w = await decisionsPane(on, $)
   await command3($, w)

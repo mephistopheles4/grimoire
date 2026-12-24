@@ -1,0 +1,834 @@
+// The voice room's link and both voices (GRIM-622; docs/spec/incantation/04-claims.md), against the shared rig's fakes, with
+// the test as the Brigade service on the link. The rules alone are in incantation-room.test.mts. Tones and silence only.
+// Claim and S numbers in the test names are GRIM-622's own; the lasting claims are C104 to C112 of that page.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { join } from 'node:path';
+import { SPINNERS, ask, readChannel, say, waitLines } from '../skills/incantation/scripts/listen.mjs';
+import { VOICES, joinedVoice, observeDir, runDir, settingsPath, tracePath } from '../skills/incantation/scripts/lib.mjs';
+import { messageOf, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
+import { openRoom as openServiceRoom } from '../brigade/service/room.ts';
+import { HANG_MS, LISTEN, asked, byNow, cli, comes, heldRig, joinPipe, quiet, rig, until, wait } from './incantation-listen-fixture.mts';
+import { CHEF, MINUTE, SHARED, openRoom, roomRig, voicedEngine } from './incantation-room-fixture.mts';
+
+const lines = out => out.trim().split('\n').filter(l => !/^(?:timing:|plays )/.test(l));
+
+// --- the link ---
+
+test('the link opens with the listener\'s version, and one of another version, with another token, or with a line that is no message closes', async t => {
+  const r = await roomRig(t);
+  const good = openRoom(r.home);
+  await until(() => good.sent.length === 1, 'the listener answers');
+  assert.deepEqual(good.sent, [SHARED.fromListener.room]);
+  good.raw('{"type":"dance"}\n');
+  await good.closes();
+  const newer = openRoom(r.home, { version: 2 });
+  await newer.closes();
+  assert.deepEqual(newer.sent, [{ type: 'out', why: 'version' }]);
+  const stranger = openRoom(r.home, { token: 'f'.repeat(64) });
+  await stranger.closes();
+  assert.deepEqual(stranger.sent, []);
+  const long = openRoom(r.home);
+  long.raw('x'.repeat(SHARED.lineMax));
+  await long.closes();
+  assert.deepEqual(long.sent, [SHARED.fromListener.room]);
+});
+
+test('a second chat joins on the settings that setup writes, with nothing else turned on', async t => {
+  const r = await roomRig(t);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(settingsPath(r.home), 'utf8'))).sort(), ['device', 'endOfSpeechMs', 'engine', 'profile', 'recorder']);
+  assert.equal(await openRoom(r.home).asks(CHEF), 'in');
+});
+
+test('voice starts with a setting left over from the closed room, and a second chat joins', async t => {
+  const r = await roomRig(t, { settings: { voiceRoom: true } });
+  assert.equal(await openRoom(r.home).asks(CHEF), 'in');
+});
+
+test('a "Hi, Chef." right after the hello reaches Chef, though the mic may still hear the line', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Hi, Chef.');
+  assert.equal((await s.turn(1)).heard, 'Hi, Chef.');
+});
+
+test('an invite is refused, and the link closed, before the voice is warm, for a taken name and for a voice that is not here', async t => {
+  const refused = async (r, more = {}) => {
+    const s = openRoom(r.home);
+    const word = await s.asks({ ...CHEF, ...more });
+    await s.closes();
+    return word;
+  };
+  const cold = rig({ engine: voicedEngine({ warm: () => new Promise(() => {}) }) });
+  t.after(cold.cleanup);
+  const l = await cold.start();
+  t.after(() => l.stop());
+  assert.equal(await refused(cold), 'voice-off');
+  const r = await roomRig(t);
+  for (const name of ['wisp', 'You', 'owner']) assert.equal(await refused(r, { name }), 'name-taken', name);
+  const plain = await roomRig(t, { engineOptions: { voices: ['everly'] } });
+  assert.equal(await refused(plain), 'no-voice');
+  assert.deepEqual([r, plain].flatMap(one => one.played()), [], 'nobody says hello');
+});
+
+test('claim 11: each of the 37 voices gets Everly or Preston beside it, and never its own', () => {
+  for (const id of Object.keys(VOICES)) {
+    assert.ok(['everly', 'preston'].includes(joinedVoice(id)), id);
+    assert.notEqual(joinedVoice(id), id);
+  }
+  assert.deepEqual(Object.keys(VOICES).filter(id => joinedVoice(id) === 'preston'), ['everly', 'zoey', 'juniper', 'harper', 'hadley', 'delia', 'trevor', 'maeve', 'freya', 'pippa', 'elodie-rose', 'imogen', 'lottie', 'hugh', 'edwin', 'toby', 'teddy', 'bryony', 'morwenna-of-the-deep', 'grub-the-ogre', 'master-aldric', 'the-snow-queen', 'fairy-godmother']);
+});
+
+// --- a conversation ---
+
+test('claims 3, 4, 5 and 11: a turn for Chef goes to Chef alone, Chef answers in its own voice and keeps the floor, and Wisp reads it all with its next turn', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  const waiting = wait(r.home);
+  await asked(r.home, 2); // the link and the wait
+  await r.says('Chef, how does the build look?');
+  assert.deepEqual(await s.turn(1), { ...SHARED.fromListener.turn, n: 1, heard: 'Chef, how does the build look?', background: [] });
+  assert.equal(await s.say('It is green.', 1), 'speaking');
+  await r.plays('preston: It is green.');
+  await r.ends();
+  await r.says('And the tests?');
+  assert.equal((await s.turn(2)).heard, 'And the tests?', 'no name: Chef has the floor');
+  assert.equal(await byNow(waiting), 'pending', 'Wisp is not woken');
+  await r.says('Wisp, what is next?');
+  assert.deepEqual(lines(waitLines(await waiting)), [
+    'Heard (after reply): "Wisp, what is next?"',
+    'background the owner, to Chef: "Chef, how does the build look?"',
+    'background Chef said: "It is green."',
+    'background the owner, to Chef: "And the tests?"',
+    'in the room: Chef on codex',
+  ]);
+  assert.equal(await say(readChannel(r.home), 'Two reviews.', HANG_MS), 'speaking\n');
+  await r.plays('everly: Two reviews.');
+  await r.ends();
+  await r.says('Chef, go on.');
+  assert.deepEqual((await s.turn(3)).background, [
+    { speaker: 'the owner', to: 'Wisp', text: 'Wisp, what is next?' },
+    { speaker: 'Wisp', to: null, text: 'Two reviews.' },
+  ]);
+});
+
+test('claim 4: after 5 quiet minutes the owner\'s unnamed turn is for Wisp again', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Chef, look at it.');
+  await s.turn(1);
+  r.t += 5 * MINUTE;
+  await r.says('What is next?');
+  assert.match(await wait(r.home), /^Heard.*"What is next\?"$/m);
+  assert.equal(await s.say('Done.', 1), 'no-floor');
+});
+
+test('the room chat\'s lines pass wait\'s own grammar, and one that is only like them does not', () => {
+  const { inRoom, left, background, answers, askedFor, notHere } = SHARED.roomChat.lines;
+  for (const line of [inRoom, left, ...background, answers, askedFor, notHere]) assert.equal(waitLines(line), `${line}\n`);
+  assert.equal(waitLines('background Ana Lee, a guest, to Wispy: "Hi."'), 'background Ana Lee, a guest, to Wispy: "Hi."\n');
+  for (const stray of ['background Chef said: "a" and more', 'background: "a"', 'answers your question now', 'in the room: Chef on vim', 'not here: ']) assert.equal(waitLines(stray), '', stray);
+});
+
+// --- who may speak ---
+
+test('claim 9: Chef\'s owed line waits for Wisp\'s answer to a later turn, and with no floor and nothing owed Chef can\'t speak', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Chef, count the files.');
+  await s.turn(1);
+  await r.says('Wisp, what time is it?');
+  assert.match(await wait(r.home), /what time is it/);
+  const owed = s.say('There are twelve.', 1);
+  await until(() => r.engine.synthesized.includes('There are twelve.'), 'its sound is made');
+  assert.equal(await say(readChannel(r.home), 'It is noon.', HANG_MS), 'speaking\n');
+  await r.plays('everly: It is noon.');
+  assert.equal(await byNow(owed), 'pending');
+  await r.ends();
+  assert.equal(await owed, 'speaking');
+  await r.plays('preston: There are twelve.');
+  await r.ends();
+  await r.says('Wisp, thanks a lot.');
+  assert.equal(await s.say('And two folders.', 1), 'no-floor');
+  assert.equal(r.played().at(-1), 'preston: There are twelve.');
+});
+
+test('claim 9: Wisp\'s late line waits while Chef owes an answer, and plays after it', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Chef, count the files.');
+  await s.turn(1);
+  const late = say(readChannel(r.home), 'One more thing.', HANG_MS);
+  await until(() => r.engine.synthesized.includes('One more thing.'), 'its sound is made');
+  assert.equal(await s.say('There are twelve.', 1), 'speaking');
+  assert.equal(await byNow(late), 'pending');
+  assert.equal(r.played().at(-1), 'preston: There are twelve.');
+  await r.ends();
+  assert.equal(await late, 'speaking\n');
+  await r.plays('everly: One more thing.');
+});
+
+test('claim 9: a line of Chef\'s waits 45 s for Wisp\'s answer and no longer', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Chef, count the files.');
+  await s.turn(1);
+  await r.says('Wisp, what time is it?');
+  await wait(r.home);
+  const owed = s.say('There are twelve.', 1);
+  await until(() => r.engine.synthesized.includes('There are twelve.'), 'its sound is made');
+  await cli(r.home, 'ping');
+  t.mock.timers.tick(44_000);
+  await cli(r.home, 'ping');
+  assert.equal(await byNow(owed), 'pending');
+  t.mock.timers.tick(2000);
+  assert.equal(await owed, 'say-failed');
+});
+
+test('claim 9: a line of Chef\'s that waits is dropped as held when a newer turn is for Chef', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Chef, count the files.');
+  await s.turn(1);
+  await r.says('Wisp, what time is it?');
+  await wait(r.home);
+  const old = s.say('There are twelve.', 1);
+  await until(() => r.engine.synthesized.includes('There are twelve.'), 'its sound is made');
+  await r.says('Chef, never mind, list them.');
+  assert.equal((await s.turn(2)).n, 3);
+  assert.equal(await old, 'held');
+  assert.equal(await s.say('A, B and C.', 3), 'speaking', 'and the newer turn is answered at once');
+  assert.ok(!r.played().includes('preston: There are twelve.'));
+});
+
+test('claim 8: a number that is old or was never Chef\'s plays nothing and allows nothing', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  assert.equal(await s.say('Hello.', 1), 'unknown');
+  await r.says('Chef, one.');
+  await r.says('Chef, two.');
+  await s.turn(2);
+  assert.deepEqual([await s.say('Old.', 1), await s.working(1), await s.say('Made up.', 9), await s.working(9), await s.working(2)], ['held', 'held', 'unknown', 'unknown', 'go on']);
+  assert.deepEqual(r.played(), ['preston: Chef here.']);
+});
+
+test('may Chef go on? The answer waits until words that are being heard are placed', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Chef, delete the branch.');
+  await s.turn(1);
+  r.push(1000, 34);
+  r.push(3163, 15); // the owner is talking
+  const word = s.working(1);
+  await s.read();
+  assert.equal(await byNow(word), 'pending');
+  r.words.push('Chef, no, keep it.');
+  r.push(1000, 15);
+  await s.turn(2);
+  assert.equal(await word, 'held');
+});
+
+// --- whose yes counts ---
+
+test('claim 10: Chef\'s question takes the owner\'s bare yes, working waits for it, and Wisp\'s is no different', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Chef, merge it.');
+  await s.turn(1);
+  assert.equal(await s.say('I merge it into main now', 1, true), 'speaking');
+  assert.equal(await s.working(1), 'waiting');
+  await r.plays('preston: I merge it into main now');
+  await r.ends();
+  await r.says('Yes.');
+  const yes = await s.turn(2);
+  assert.deepEqual([yes.heard, yes.answers], ['Yes.', true]);
+  assert.equal(await s.working(yes.n), 'go on');
+
+  await r.says('Wisp, send the mail.');
+  await wait(r.home);
+  assert.equal(await say(readChannel(r.home), 'I send it to Ana', HANG_MS, null, true), 'speaking\n');
+  assert.equal(await cli(r.home, 'work-on'), 'waiting\n');
+  await r.ends();
+  await r.says('Chef, hold on a minute.');
+  assert.equal((await s.turn(3)).answers, false);
+  assert.equal(await cli(r.home, 'work-on'), 'waiting\n', 'a turn for Chef answers nothing of Wisp\'s');
+  await r.says('Wisp, yes.');
+  assert.doesNotMatch(await wait(r.home), /^answers your question$/m, 'the turn for Chef closed the question');
+  assert.equal(await cli(r.home, 'work-on'), 'working\n');
+  assert.equal(await say(readChannel(r.home), 'I send it to Ana', HANG_MS, null, true), 'speaking\n');
+  await r.ends();
+  await r.says('Yes, do it.');
+  assert.match(await wait(r.home), /^Heard.*"Yes, do it\."\nanswers your question$/m);
+});
+
+/** The command line itself, as the session runs it. */
+async function run(home, ...args) {
+  const child = spawn(process.execPath, [LISTEN, ...args], { env: { ...process.env, HOME: home, USERPROFILE: home } });
+  let out = '';
+  child.stdout.on('data', d => (out += d));
+  await new Promise(done => child.once('close', done));
+  return out;
+}
+
+test('claim 10: Wisp asks with the command `ask`, and the owner\'s next yes answers it', async t => {
+  const r = await roomRig(t);
+  await r.join();
+  await r.says('Wisp, send the mail.');
+  await wait(r.home);
+  const file = join(observeDir(r.home), 'say-0a1b2c3d.txt');
+  writeFileSync(file, 'I send it to Ana');
+  const after = new Date(Date.now() + 1000); // a file's time is coarser than the clock
+  utimesSync(file, after, after);
+  assert.equal(await run(r.home, 'ask', '0a1b2c3d'), 'speaking\n');
+  assert.equal(await cli(r.home, 'working'), 'waiting\n');
+  await r.ends();
+  await r.says('Yes.');
+  assert.match(await wait(r.home), /^Heard.*"Yes\."\nanswers your question$/m);
+  assert.equal(await run(r.home, 'pass'), 'passed\n');
+  assert.match(await run(r.home, 'pass'), /^refused\nNEXT: [A-Z][^\n]*\.\n$/);
+});
+
+test('claim 3: with Chef on the floor a closing phrase is for Wisp, and a turn in another language says which', async t => {
+  const said = [{ text: 'Chef, o\u00f9 en est-on ?', lang: 'fr' }, 'That\'s all.'];
+  const r = await roomRig(t, { engineOptions: { text: () => said.shift() } });
+  const s = await r.join();
+  r.t += 5000; // the hello is long over: over a line another language is no request
+  await r.says('');
+  assert.deepEqual((await s.turn(1)).language, SHARED.turns.language.language);
+  await r.says('');
+  assert.match(await wait(r.home), /^Heard.*"That's all\."$/m);
+  await s.read();
+  assert.equal(s.of('turn').length, 1);
+});
+
+test('claim 3: the rest of a turn cut for length goes where its first part went, whoever it names', async t => {
+  const r = await roomRig(t, { knobs: { softTurnMs: 900, maxTurnMs: 900 } });
+  const s = await r.join();
+  r.words.push('Chef, one', 'two', 'three', 'four', 'five', 'six', 'seven', 'Wisp, and eight.');
+  r.push(1000, 34);
+  r.push(3163, 30 * 7 + 15);
+  r.push(1000, 15);
+  const first = await s.turn(1);
+  assert.deepEqual([first.heard, first.more], ['Chef, one two three four five six seven', true]);
+  const rest = await s.turn(2);
+  assert.deepEqual([rest.heard, rest.more], ['Wisp, and eight.', false]);
+});
+
+// --- talking over ---
+
+test('a line of Chef\'s that is talked over stops, and Chef alone is told what was heard of it', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Chef, how does the build look?');
+  await s.turn(1);
+  await s.say('The build is green and all is well.', 1);
+  const line = await r.plays('preston: The build is green and all is well.');
+  line.played = () => 0.5;
+  await r.says('Hold on, which one?');
+  const turn = await s.turn(2);
+  assert.equal(line.stopped, true);
+  assert.equal(turn.interrupted, 'The build is …');
+  await r.says('Wisp, are you there?');
+  assert.doesNotMatch(await wait(r.home), /^interrupted/m);
+});
+
+test('"Wait." goes to both, and Chef can\'t answer the turn before it any more', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Chef, count the files.');
+  await s.turn(1);
+  await r.says('Wait.');
+  assert.equal((await s.turn(2)).heard, 'Wait.');
+  assert.match(await wait(r.home), /^Heard.*"Wait\."$/m);
+  assert.equal(await s.say('There are twelve.', 1), 'held');
+});
+
+test('on a muted voice Chef\'s line counts as said and makes no sound', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Chef, count the files.');
+  await s.turn(1);
+  await cli(r.home, 'mute-voice');
+  assert.equal(await s.say('Shall I list them?', 1, true), 'muted');
+  assert.ok(!r.engine.synthesized.includes('Shall I list them?'));
+  await r.says('Yes.');
+  assert.equal((await s.turn(2)).answers, true);
+  await r.says('Wisp, send the mail.');
+  await wait(r.home);
+  assert.equal(await say(readChannel(r.home), 'I send it to Ana', HANG_MS, null, true), 'speaking\n');
+  const other = s.say('I merge it now', 2, true);
+  await s.read();
+  assert.equal(await byNow(other), 'pending', 'one question is open at a time');
+  await r.says('Yes.');
+  assert.match(await wait(r.home), /^answers your question$/m, 'the yes is for the one who asked first');
+});
+
+test('a line that waits its turn on a muted voice is spoken when the voice is on again by then', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Chef, merge it.');
+  await s.turn(1);
+  await r.says('Wisp, send the mail.');
+  await wait(r.home);
+  await cli(r.home, 'mute-voice');
+  const chefs = s.say('I merge it into main', 1, true);
+  await s.read();
+  await cli(r.home, 'unmute-voice');
+  const wisps = say(readChannel(r.home), 'It is sent.', HANG_MS);
+  await r.plays('everly: It is sent.');
+  await r.ends();
+  await wisps;
+  await r.plays('preston: I merge it into main');
+  assert.equal(await chefs, 'speaking');
+  await r.ends();
+  await r.says('Chef, yes.');
+  assert.equal((await s.turn(2)).answers, true);
+
+  await cli(r.home, 'mute-voice');
+  await r.says('Wisp, what is next?');
+  await wait(r.home);
+  await r.says('Chef, wait for it.');
+  await s.turn(3);
+  const next = say(readChannel(r.home), 'Two reviews.', HANG_MS);
+  await until(async () => /"kind":"turn","n":5/.test(readFileSync(tracePath(r.home), 'utf8')), 'the turn is placed');
+  assert.equal(await byNow(next), 'pending', 'Chef answers the later turn first');
+  await cli(r.home, 'unmute-voice');
+  const answer = s.say('I wait.', 5);
+  await r.plays('preston: I wait.');
+  await r.ends();
+  await answer;
+  await r.plays('everly: Two reviews.');
+  assert.equal(await next, 'speaking\n');
+  await r.ends();
+});
+
+// --- handing over ---
+
+test('the room chat hands its last turn over once, in the owner\'s own words, and not while newer ones wait', async t => {
+  const r = await roomRig(t);
+  assert.equal(await cli(r.home, 'pass'), 'refused\n', 'nobody is in');
+  const s = await r.join();
+  await r.says('Ask the chef about it.');
+  await wait(r.home);
+  await r.says('Quickly, please.');
+  assert.equal(await cli(r.home, 'pass'), 'held\n');
+  await wait(r.home);
+  assert.equal(await cli(r.home, 'pass'), 'passed\n');
+  const turn = await s.turn(1);
+  assert.deepEqual([turn.heard, turn.handed, turn.background.map(p => p.text)], ['Quickly, please.', 'Wisp', ['Ask the chef about it.']]);
+  assert.equal(await cli(r.home, 'pass'), 'refused\n');
+  assert.equal(await s.say('On it.', turn.n), 'speaking');
+});
+
+// --- leaving ---
+
+test('claim 16: a dropped link gives Wisp the turn that Chef had not taken, once and marked, and the rest is thrown away', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Chef, one.');
+  s.send({ type: 'state', turn: (await s.turn(1)).n, is: 'taken' });
+  await r.says('Chef, two.');
+  await s.turn(2);
+  s.socket.destroy();
+  const out = lines(await wait(r.home));
+  assert.deepEqual(out.filter(l => /^(?:Heard|not here|left|in the room)/.test(l)), ['Heard (after reply): "Chef, two."', 'not here: Chef', 'left the room: Chef']);
+  await r.says('Chef, are you there?');
+  assert.deepEqual(lines(await wait(r.home)).slice(-1), ['not here: Chef']);
+  await r.join();
+});
+
+test('a turn that the service could not deliver goes to Wisp, marked, and Chef stays in', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Chef, one.');
+  s.send({ type: 'state', turn: (await s.turn(1)).n, is: 'lost' });
+  const out = await wait(r.home);
+  assert.match(out, /^Heard.*"Chef, one\."\nnot here: Chef$/m);
+  assert.match(out, /^in the room: Chef on codex$/m);
+  assert.equal(await s.say('Late.', 1), 'unknown');
+});
+
+test('claims 2 and 16: removed, Chef stops mid-line, is told, and gets no more; and it can leave by itself', async t => {
+  const r = await roomRig(t);
+  assert.equal(await cli(r.home, 'remove'), 'nobody\n');
+  const s = await r.join();
+  await r.says('Chef, count the files.');
+  await s.turn(1);
+  await s.say('There are twelve.', 1);
+  const line = await r.plays('preston: There are twelve.');
+  assert.equal(await cli(r.home, 'remove'), 'out\n');
+  assert.equal(line.stopped, true);
+  await s.closes();
+  assert.deepEqual(s.of('out'), [SHARED.fromListener.out]);
+  const heard = out => out.split('\n').filter(l => /^(?:Heard|not here|left)/.test(l)).map(l => l.replace(/^Heard.*?:/, 'Heard:'));
+  await r.says('What is next?');
+  assert.deepEqual(heard(await wait(r.home)), ['Heard: "What is next?"', 'left the room: Chef'], 'the turn that Chef had not taken is thrown away');
+
+  const again = await r.join({ name: 'Cook' });
+  const second = openRoom(r.home);
+  assert.equal(await second.asks(CHEF), 'full');
+  await r.says('Cook, count the doors.');
+  await again.turn(1);
+  assert.equal(await again.asks({ type: 'leave', id: '' }), 'out');
+  await again.closes();
+  assert.equal(await cli(r.home, 'remove'), 'nobody\n');
+  await r.says('And now?');
+  assert.deepEqual(heard(await wait(r.home)), ['Heard: "And now?"', 'left the room: Cook'], 'and so it is when the chat leaves by itself');
+});
+
+test('when voice ends Chef is told', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.listener.stop('stopped');
+  await s.closes();
+  assert.deepEqual(s.of('out'), [{ type: 'out', why: 'ended' }]);
+});
+
+// --- the wait ---
+
+test('the cue after a turn for Chef is in Chef\'s voice, and after one for Wisp in Wisp\'s', async t => {
+  const r = await roomRig(t);
+  await r.join();
+  await until(() => r.engine.synthesized.filter(text => SPINNERS.includes(text)).length === 10, 'both chats\' cues are made');
+  await r.says('Chef, count the files.');
+  r.push(1000, 70);
+  await until(() => r.player.spinners.length === 1, 'a cue plays');
+  await r.says('Wisp, what is next?');
+  r.push(1000, 70);
+  await until(() => r.player.spinners.length === 2, 'another plays');
+  assert.deepEqual(r.player.spinners.map(p => p.word), ['preston', 'everly']);
+});
+
+test('a turn that waits 4 s for Chef\'s work: Wisp\'s voice says so once, and not when Chef took it before', async t => {
+  const r = await roomRig(t, { settings: { cues: [] } });
+  const s = await r.join();
+  await r.says('Chef, one.');
+  const { n } = await s.turn(1);
+  s.send({ type: 'state', turn: n, is: 'waits' });
+  await s.read();
+  r.push(1000, 135);
+  await r.plays('everly: Chef is busy, and gets this next.');
+  await until(() => joinedIn(r).is === 'busy', 'the page and the band say so too');
+  await r.ends();
+  s.send({ type: 'state', turn: n, is: 'taken' });
+  await r.says('Chef, two.');
+  s.send({ type: 'state', turn: (await s.turn(2)).n, is: 'waits' });
+  s.send({ type: 'state', turn: (await s.turn(2)).n, is: 'taken' });
+  await s.read();
+  r.push(1000, 200);
+  await cli(r.home, 'ping');
+  assert.equal(r.played().filter(l => /is busy/.test(l)).length, 1);
+});
+
+test('claim 20: a turn is on the link, and a line plays, with no wait on a clock; a line held for Wisp\'s plays within 0.5 s of its end', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Chef, count the files.');
+  await s.turn(1);
+  assert.equal(await s.say('There are twelve.', 1), 'speaking');
+  await r.ends();
+  await r.says('Chef, and the folders?');
+  await s.turn(2);
+  await r.says('Wisp, what time is it?');
+  await wait(r.home);
+  const owed = s.say('There are two.', 2);
+  assert.equal(await say(readChannel(r.home), 'It is noon.', HANG_MS), 'speaking\n');
+  await until(() => r.engine.synthesized.includes('There are two.'), 'its sound is made');
+  await cli(r.home, 'ping');
+  await r.ends();
+  t.mock.timers.tick(500);
+  assert.equal(await owed, 'speaking');
+});
+
+// --- what is kept ---
+
+test('claim 16: no heard word is in a file, and the trace says which chat, which rule and when, in fixed words and numbers', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Chef, count the zebras.');
+  s.send({ type: 'state', turn: (await s.turn(1)).n, is: 'taken' });
+  await s.say('Twelve zebras.', 1);
+  await r.plays('preston: Twelve zebras.');
+  await r.ends();
+  await until(() => existsSync(tracePath(r.home)) && /"kind":"line"/.test(readFileSync(tracePath(r.home), 'utf8')), 'the line is traced');
+  const files = readdirSync(runDir(r.home), { recursive: true, withFileTypes: true }).filter(f => f.isFile());
+  // The lines said aloud are in run/spoken for the band and the page, as this chat's own are, and run/joined names who is in.
+  const text = f => readFileSync(join(f.parentPath, f.name), 'utf8');
+  for (const f of files) assert.doesNotMatch(text(f), /count the zebras/i, f.name);
+  assert.deepEqual(shownIn(r, 'spoken').lines, ['Twelve zebras.']);
+  for (const f of files.filter(({ name }) => name !== 'spoken')) assert.doesNotMatch(text(f), /zebra/i, f.name);
+  for (const f of files.filter(({ name }) => name !== 'spoken' && name !== 'joined')) assert.doesNotMatch(text(f), /Chef/i, f.name);
+  const traced = readFileSync(tracePath(r.home), 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(l => l.kind);
+  assert.deepEqual(traced.map(({ at, waitMs, madeAt, playedAt, ...fixed }) => fixed), [
+    { kind: 'turn', n: 1, for: 'joined', rule: 'name' },
+    { kind: 'state', n: 1, is: 'taken' },
+    { kind: 'line', id: 1, by: 'joined', after: 1, outcome: 'played' },
+  ]);
+  const { at, madeAt, playedAt } = traced[2];
+  assert.ok(at <= madeAt && madeAt <= playedAt);
+});
+
+// --- a guest ---
+
+/** Ana's phone in the room. `frames` has it send one amplitude and this computer's mic hear another, frame by frame. */
+async function anaJoins(t, r) {
+  const { pipe, token } = JSON.parse(readFileSync(phonePath(r.home), 'utf8'));
+  const { socket, heard } = await joinPipe(r.home, pipe);
+  t.after(() => socket.destroy());
+  socket.write(messageOf('k', Buffer.from(token, 'hex')));
+  socket.write(messageOf('v', Buffer.from([2])));
+  socket.write(messageOf('o', Buffer.concat([numberOf(1), Buffer.from('[voice from Ana on "Kitchen"]')])));
+  const frame = amp => {
+    const b = Buffer.alloc(960);
+    for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
+    return Buffer.concat([numberOf(1), b]);
+  };
+  const frames = async (phone, mic, count) => {
+    for (let i = 0; i < count; i++) {
+      socket.write(messageOf('s', frame(phone)));
+      await heard();
+      r.push(mic);
+    }
+  };
+  /** Ana's phone closes its mic. */
+  frames.close = async () => {
+    socket.write(messageOf('c', numberOf(1)));
+    await heard();
+  };
+  return frames;
+}
+
+test('S6: a guest\'s words that this computer hears too, and understands first, never reach Chef as the owner\'s', async t => {
+  const r = await roomRig(t, { source: openPhonePipe, knobs: { twiceMs: 30 } });
+  const s = await r.join();
+  await r.says('Chef, merge it.');
+  await s.turn(1);
+  assert.equal(await s.say('I merge it into main now', 1, true), 'speaking');
+  await r.ends();
+  r.t += 5000;
+  const frames = await anaJoins(t, r);
+  await frames(1000, 1000, 34);
+  r.words.push('Chef, yes, go ahead please.', 'Wait.', 'Chef, yes, go ahead please.');
+  await frames(3163, 3163, 15);
+  await frames(3163, 1000, 15); // this computer's copy is whole, and the phone still hears Ana
+  assert.match(await wait(r.home), /^Heard.*"Chef, yes, go ahead please\."$/m, 'Wisp gets it once the wait is over');
+  await frames(3163, 3163, 15);
+  await frames(3163, 1000, 15);
+  const stop = await s.turn(2);
+  assert.deepEqual([stop.heard, stop.answers, stop.background], ['Wait.', false, []], 'a wait goes to both at once, and is no yes');
+  await frames(1000, 1000, 15);
+  assert.equal(await s.working(stop.n), 'waiting');
+  assert.equal(s.of('turn').length, 2);
+});
+
+for (const [how, text, ends] of [
+  ['closes before it has the whole turn', null, async ({ close }) => close()],
+  ['understands something else', 'Shift, guess, go a head fleece.', async ({ frames }) => frames(1000, 1000, 15)],
+  ['understands nothing', '', async ({ frames }) => frames(1000, 1000, 15)],
+]) {
+  test(`S6: a guest's words that this computer hears too never reach Chef as the owner's when the phone ${how}`, async t => {
+    const r = await roomRig(t, { source: openPhonePipe });
+    const s = await r.join();
+    await r.says('Chef, merge it.');
+    await s.turn(1);
+    assert.equal(await s.say('I merge it into main now', 1, true), 'speaking');
+    await r.ends();
+    r.t += 5000;
+    const frames = await anaJoins(t, r);
+    await frames(1000, 1000, 34);
+    r.words.push('Chef, yes, go ahead please.', ...(text === null ? [] : [text]));
+    await frames(3163, 3163, 15);
+    await frames(3163, 1000, 15); // this computer's copy is whole, and the phone still hears Ana
+    await ends({ frames, close: frames.close });
+    assert.match(await wait(r.home), /^Heard.*"Chef, yes, go ahead please\."$/m, 'Wisp gets it');
+    assert.equal(await s.working(1), 'waiting');
+    assert.equal(s.of('turn').length, 1);
+    r.t += 5000;
+    await r.says('Chef, yes, go ahead please.');
+    assert.equal((await s.turn(2)).answers, true, 'the owner\'s own yes counts');
+  });
+}
+
+test('claim 3: a "wait" does not overtake the request that it stops', async t => {
+  const r = await roomRig(t, { source: openPhonePipe });
+  const s = await r.join();
+  const frames = await anaJoins(t, r);
+  await frames(1000, 1000, 34);
+  r.words.push('Chef, merge it now.', 'Wait.');
+  for (let turn = 0; turn < 2; turn++) {
+    await frames(3163, 3163, 15);
+    await frames(3163, 1000, 15); // the phone still hears Ana
+  }
+  assert.equal((await s.turn(1)).heard, 'Wait.');
+  assert.match(await wait(r.home), /^Heard.*"Chef, merge it now\."$[\s\S]*^Heard.*"Wait\."$/m);
+  assert.equal(s.of('turn').length, 1);
+});
+
+test('S6: a bare yes in a group is for Wisp, whoever asked', async t => {
+  const r = await roomRig(t, { source: openPhonePipe });
+  const s = await r.join();
+  await r.says('Chef, merge it.');
+  await s.turn(1);
+  assert.equal(await s.say('I merge it into main now', 1, true), 'speaking');
+  await r.ends();
+  r.t += 5000;
+  const frames = await anaJoins(t, r);
+  await frames(1000, 1000, 34);
+  await r.says('Yes.');
+  assert.doesNotMatch(await wait(r.home), /^answers your question$/m);
+  assert.equal(await s.working(1), 'waiting');
+  assert.equal(s.of('turn').length, 1);
+});
+
+// --- both halves ---
+
+test('the Brigade service\'s own link and this listener run a room together, from the invite to a chat that is removed', async t => {
+  const r = await roomRig(t, { settings: { name: 'Kit O\'Neil' } });
+  const items = [];
+  const outs = [];
+  const service = openServiceRoom({ home: r.home, put: (chat, item) => items.push(item), clear: () => {}, out: chat => outs.push(chat) });
+  t.after(() => service.close());
+  const { chat } = CHEF;
+  const delivered = async count => {
+    await until(() => items.length >= count || outs.length > 0, `delivery ${count} for Chef`);
+    assert.deepEqual(outs, [], 'the link holds');
+    return items[count - 1];
+  };
+  assert.equal(await service.invite(CHEF), 'in');
+  await r.plays('preston: Chef here.');
+  await r.ends();
+  await r.says('Kit O\'Neil, what is next?');
+  await wait(r.home);
+  assert.equal(await say(readChannel(r.home), 'Two reviews.', HANG_MS), 'speaking\n');
+  await r.ends();
+  await r.says('Chef, delete the branch.');
+  const first = await delivered(1);
+  assert.match(first.text, /Heard: "Chef, delete the branch\." · line 2\n/);
+  assert.match(first.text, /^- the owner, to Kit O'Neil: "Kit O'Neil, what is next\?"\n- Kit O'Neil said: "Two reviews\."$/m);
+  first.taken();
+  assert.equal(await service.say(chat, { line: 'I delete it now', after: 2, ask: true }), 'speaking');
+  assert.equal(await service.working(chat, { after: 2 }), 'waiting');
+  await r.ends();
+
+  await r.says('Chef, no, keep it.');
+  (await delivered(2)).lost();
+  assert.match(await wait(r.home), /^not here: Chef$/m);
+  assert.equal(await service.working(chat, { after: 2 }), 'held', 'the no got lost, and the older turn allows nothing');
+
+  await r.says('Chef, yes, do it.');
+  const yes = await delivered(3);
+  yes.taken();
+  assert.match(yes.text, / · line 4$/m);
+  assert.match(yes.text, /^- the owner, to Chef: "Chef, no, keep it\."$/m);
+  assert.equal(await service.working(chat, { after: 4 }), 'go on', 'the newest turn does');
+
+  assert.equal(await cli(r.home, 'remove'), 'out\n');
+  await until(() => outs.length > 0, 'the service hears of it');
+  assert.equal(service.chat(), undefined);
+  assert.equal(await service.say(chat, { line: 'Still here.', after: 4 }), 'out');
+});
+
+// --- another app's room ---
+
+test('the room run over a holder\'s pipe has the same words, and the channel\'s remove works beside it', async t => {
+  const r = await roomRig(t, { make: heldRig });
+  assert.match(await r.ask('wait'), /^ready /m);
+  const s = await r.join();
+  await r.says('Send the mail.');
+  await r.ask('wait');
+  assert.equal(await r.ask('say', { text: 'I send it to Ana', ask: true }), 'speaking');
+  await r.ends();
+  assert.equal(await r.ask('working'), 'waiting');
+  await r.says('Yes.');
+  assert.match(await r.ask('wait'), /^answers your question$/m);
+  assert.equal(await r.ask('working'), 'working');
+  assert.equal(await r.ask('pass'), 'passed');
+  assert.equal((await s.turn(1)).handed, 'Wisp');
+  assert.equal(await ask(readChannel(r.home), 'pass', HANG_MS), 'refused\n', 'only the holder hands over');
+  assert.equal(await ask(readChannel(r.home), 'remove', HANG_MS), 'out\n');
+  assert.equal(await r.ask('remove'), 'nobody');
+  await comes(s.closes(), 'Chef is out');
+});
+
+// --- what the band and the page read (GRIM-624) ---
+
+const shownIn = (r, name) => {
+  try {
+    return JSON.parse(readFileSync(join(runDir(r.home), name), 'utf8'));
+  } catch {
+    return null;
+  }
+};
+const joinedIn = r => {
+  const { stamp, ...shown } = shownIn(r, 'joined') ?? {};
+  return stamp ? shown : null;
+};
+
+test('run/joined names the chat that is in and what it does, and holds nothing that is said', async t => {
+  const r = await roomRig(t);
+  assert.equal(joinedIn(r), null, 'with nobody in there is no file');
+  const s = await r.join();
+  assert.deepEqual(joinedIn(r), { name: 'Chef', app: 'codex', is: null });
+  await r.says('Chef, count the files.');
+  await s.turn(1);
+  await until(() => joinedIn(r).is === 'answering', 'it owes an answer');
+  assert.equal(await s.say('There are twelve.', 1), 'speaking');
+  await until(() => joinedIn(r).is === null, 'it has answered');
+  await r.ends();
+  assert.equal(await cli(r.home, 'remove'), 'out\n');
+  assert.equal(joinedIn(r), null);
+});
+
+test('run/joined stays fresh while nothing changes, or the page and the band would drop the chat after 10 s', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
+  const r = await roomRig(t);
+  await r.join();
+  const { stamp } = shownIn(r, 'joined');
+  t.mock.timers.tick(5000);
+  await cli(r.home, 'ping');
+  assert.ok(shownIn(r, 'joined').stamp > stamp);
+});
+
+test('the band\'s word sends the joined chat away', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  writeFileSync(join(runDir(r.home), 'command'), 'remove');
+  await s.closes();
+  assert.deepEqual(s.sent.at(-1), { type: 'out', why: 'removed' });
+  await until(() => joinedIn(r) === null, 'nobody is in');
+});
+
+test('run/joined says gone when the link dropped, until another comes in, and goes with the listener', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  s.socket.destroy();
+  await until(() => joinedIn(r)?.is === 'gone', 'it is gone');
+  await r.join({ name: 'Sous' });
+  assert.deepEqual(joinedIn(r), { name: 'Sous', app: 'codex', is: null });
+  await r.listener.stop();
+  assert.equal(shownIn(r, 'joined'), null);
+});
+
+test('run/spoken holds each chat\'s lines and whose they are, and no name with one chat', async t => {
+  const r = await roomRig(t);
+  assert.equal(await say(readChannel(r.home), 'Hello.', HANG_MS), 'speaking\n');
+  await r.ends();
+  assert.deepEqual(shownIn(r, 'spoken'), { from: 0, lines: ['Hello.'] });
+  const s = await r.join();
+  await r.says('Chef, count the files.');
+  await s.turn(1);
+  assert.equal(await s.say('There are twelve.', 1), 'speaking');
+  await r.ends();
+  const { lines: said, by } = shownIn(r, 'spoken');
+  assert.deepEqual([said, by, shownIn(r, 'spoken').own], [['Hello.', 'There are twelve.'], [null, 'Chef'], 'Wisp']);
+  assert.equal(await cli(r.home, 'mute-voice'), 'voice-muted\n');
+  await r.says('Chef, and folders?');
+  await s.turn(2);
+  assert.equal(await s.say('Two folders.', 2), 'muted');
+  assert.deepEqual(shownIn(r, 'spoken').by, [null, 'Chef', 'Chef']);
+});

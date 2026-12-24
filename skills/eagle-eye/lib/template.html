@@ -332,7 +332,7 @@ const setHtml = (el, html) => { el.innerHTML = ttMarkup ? ttMarkup.createHTML(ht
 const S = id => optById[id].short || optById[id].label;
 const ref = d => String(box.dims.indexOf(d) + 1).padStart(2, '0');
 const edgesOf = id => (box.rel[id]?.rel || []).map(([to, kind, why, tier, src]) => ({ from: id, to, kind, why, tier: tier || 'argued', src }));
-const esc = EagleEye.esc; // defined in lib/eagle-eye.js, inlined above, covered by tests/esc.test.mjs
+const esc = EagleEye.esc; // defined in lib/eagle-eye.js, inlined above, covered by tests/esc.test.mts
 const tierTag = t => `<span class="tier ${t}">${t}</span>`;
 const nm = id => `<b>${ref(optById[id].dim)} ${esc(optById[id].dim.name)}: ${esc(S(id))}</b>`;
 let COLS = Math.max(1, ...box.dims.map(d => d.opts.length));

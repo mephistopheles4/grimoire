@@ -1,6 +1,6 @@
 // The permission warning's wording, and the test of whether the owner has
 // already chosen "Don't show again" for it. Plain TypeScript with no engine
-// import, so tests/brigade-warning.test.mjs imports it as it is. The band
+// import, so tests/brigade-warning.test.mts imports it as it is. The band
 // that draws it is warning.tsx.
 //
 // The wording is the head-chef contract's, word for word. Any change to it

@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-/** The MIME type of an MCP App's page: ext-apps' `RESOURCE_MIME_TYPE`, which deps.test.mjs holds it to. */
+/** The MIME type of an MCP App's page: ext-apps' `RESOURCE_MIME_TYPE`, which deps.test.mts holds it to. */
 export const RESOURCE_MIME_TYPE = 'text/html;profile=mcp-app'
 
 /** Where the browser build lies in the deps folder's `node_modules`. */

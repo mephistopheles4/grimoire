@@ -19,7 +19,7 @@ const Groundtrack = (() => {
    * narrow: it is enough only while no author text reaches an HTML attribute,
    * where the double quote would end the value. The page keeps that bargain —
    * every interpolated attribute holds a node id, an index or a fixed class
-   * name — and SECURITY.md states the pairing. tests/groundtrack-fold.test.mjs
+   * name — and SECURITY.md states the pairing. tests/groundtrack-fold.test.mts
    * pins both halves, the escaping and the passing through, so widening it is
    * a visible test change rather than a quiet one.
    */

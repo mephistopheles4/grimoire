@@ -1,7 +1,7 @@
 // One lead's view snapshot, `brigade.view/1` (../view-shape.mjs), made from what ./panel-view.ts
 // gathered: it checks that against the shape, leaves out what is not for this audience, and cuts the
 // rest to the audience's cap in a fixed order, with each cut named in the header. Nothing checks the
-// result of the cuts but ./snapshot.test.mjs
+// result of the cuts but ./snapshot.test.mts
 // (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md, 0076, 0077).
 
 import { createHash } from 'node:crypto'

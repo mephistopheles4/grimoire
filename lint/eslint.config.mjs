@@ -4,7 +4,7 @@
 // GRIMOIRE_LINT_DIR, so this file imports no package.
 //
 // No comment lifts a rule: inline config is off, and lint/check.mjs fails on the warning ESLint gives for one. The one file
-// that may name a timer is brigade/service/wait.mjs, whose waits take no time from their caller.
+// that may name a timer is brigade/service/wait.mts, whose waits take no time from their caller.
 //
 // Each check of the tokenizer guard that GRIM-554 replaced (its rules 1 to 7), and what keeps it now:
 //   1. No timer: setTimeout or setInterval by its bare name or off any object but a made-up window or clock (hygiene/timer,
@@ -42,7 +42,7 @@ import { copySyntax, limitSyntax, stopwatchProps, timeoutSyntax, timerGlobals, t
 
 /** The files the tests are made of: in tests/ every script, and in brigade/ the test files and the plain modules. */
 export const FILES = ['tests/**/*.{mjs,js,cjs,mts,cts,ts,tsx}', 'brigade/**/*.test.{mjs,js,cjs,mts,cts,ts,tsx}', 'brigade/**/*.{mjs,cjs,mts,cts}', 'brigade/test-kit.ts'];
-export const WAITS = 'brigade/service/wait.mjs';
+export const WAITS = 'brigade/service/wait.mts';
 
 /** The config, given the TypeScript parser and the plugin that holds the recorder. */
 export function configFor({ tsParser, recorder }) {

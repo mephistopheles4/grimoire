@@ -1,5 +1,5 @@
 // The quiet-member watch (brigade-panel C13), as plain TypeScript with no engine
-// import, so tests/brigade-quiet.test.mjs runs it directly. A member whose
+// import, so tests/brigade-quiet.test.mts runs it directly. A member whose
 // card is `working`, whose session vanished, and which has sent the lead no
 // report since the lead's last message to it, is noted to the lead once, after
 // a grace period. A Codex or Antigravity member has no session file: its

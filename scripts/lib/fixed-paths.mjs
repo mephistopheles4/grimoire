@@ -8,7 +8,7 @@
 // names below, and not to the whole tree, because
 // the rule is about what lands on somebody else's computer under an install
 // route nobody here chooses. A repository script is not that, and
-// tests/check-paths.test.mjs
+// tests/check-paths.test.mts
 // carries all five of these patterns on purpose — as the strings that prove
 // the rule works. Counted from the file rather than remembered: an earlier
 // draft of this comment said two, and the third was added in the same change

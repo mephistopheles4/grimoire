@@ -12,7 +12,7 @@ repository, `mephistopheles4/vellum`, at commit
 | `public-sans-latin.woff2` | `fonts/` | Prose |
 | `chivo-mono-latin.woff2` | `fonts/` | Code, labels and figures |
 
-Do not edit a copy. `tests/groundtrack-render.test.mjs` holds the hash of each
+Do not edit a copy. `tests/groundtrack-render.test.mts` holds the hash of each
 file, and it fails when one byte differs. To take a newer Vellum, copy all five
 files from one commit. Then change the commit here, and the hashes in that test.
 

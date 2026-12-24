@@ -97,7 +97,7 @@ npm ci --prefix pact/deps --ignore-scripts
 
 You need Node 24 or later, with the npm that comes with it, and nothing else. The check has no install step: it
 imports no package. The skills' own scripts and the one command share
-that floor, and CI runs on it. `tests/brigade-view.test.mjs` imports the Brigade
+that floor, and CI runs on it. `tests/brigade-view.test.mts` imports the Brigade
 mod's TypeScript modules as they are, which Node 24 does by default.
 
 ## Run the check in a container
@@ -158,9 +158,9 @@ it by name: the npm package called `athanor` is someone else's, and npm runs
 such a package without asking when no one is at a terminal.
 
 - To run one test file in the container, put the command after `--`:
-  `athanor run -- node --test tests/<file>.test.mjs`. It is not the check: a
+  `athanor run -- node --test tests/<file>.test.mts`. It is not the check: a
   pass there says nothing about the contract.
-- PowerShell drops a bare `--`, so quote it there: `athanor run '--' node --test tests/<file>.test.mjs`.
+- PowerShell drops a bare `--`, so quote it there: `athanor run '--' node --test tests/<file>.test.mts`.
 - Stage new files, or pass `--untracked`, as in `athanor run check --untracked`.
   athanor runs the tracked files as they are in the working tree and leaves
   untracked ones out. `--untracked` adds untracked files that `.gitignore` does
@@ -304,7 +304,7 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/*.test.mjs" "t
 
 **The suite never reaches the network.** eagle-eye's edge audit is the one
 script in the tree that sends anything, apart from Incantation's installer, the Brigade pane's `gh` call,
-which the mod's tests answer with a fake, the Brigade service's own `gh` call, which its tests answer with a fake too, and the service's npm install (for the pinned Claude Code and Codex adapters and `brigade/deps/` runtime packages), which its tests answer with a registry on `127.0.0.1` or `GRIMOIRE_DEPS_DIR`. `tests/audit.test.mjs` runs the audit
+which the mod's tests answer with a fake, the Brigade service's own `gh` call, which its tests answer with a fake too, and the service's npm install (for the pinned Claude Code and Codex adapters and `brigade/deps/` runtime packages), which its tests answer with a registry on `127.0.0.1` or `GRIMOIRE_DEPS_DIR`. `tests/audit.test.mts` runs the audit
 against a fake service bound to `127.0.0.1` inside the test process. It clears
 any real key from the child's environment first, so a key in your shell is
 never used. CI never calls the provider. A test that did would spend money and
@@ -317,8 +317,8 @@ Three rules about what goes in there:
 `scripts/lib/registry.mjs` names — `*.box.json`, `*.flightpath.json` and `*.interview.json` today.
 A broken fixture fails the check, and a valid one is rendered and published to
 the public site. Read the artifact the skill already ships, or write the
-malformed one to a temporary directory at run time. `tests/render.test.mjs` and
-`tests/groundtrack-render.test.mjs` both do this.
+malformed one to a temporary directory at run time. `tests/render.test.mts` and
+`tests/groundtrack-render.test.mts` both do this.
 
 **Wait for the event, not for a time.** A test that sleeps, reads a stopwatch or sets a
 short deadline passes or fails on how busy the runner is, and makes every run longer.
@@ -326,7 +326,7 @@ None does, and no comment excuses one: the test-hygiene lint refuses each in
 every test file and test helper (GRIM-491, GRIM-554). What to do instead, in this order:
 
 - Wait for what you check with `until`, `untilEnded` or `comes` from
-  `brigade/service/wait.mjs`. They take no time from you: each gives up after 90 seconds
+  `brigade/service/wait.mts`. They take no time from you: each gives up after 90 seconds
   and says what it waited for. Check that a process has ended with `untilEnded`, never once
   right after the act, since Windows reports a child's exit late.
 - For "nothing more comes", make something later happen on the same path and see it
@@ -352,13 +352,13 @@ A `timeout` that only stops a hang is about ten times the slowest pass seen; rai
 pass a red test cites the measured times (GRIM-301). The mod's tests, `brigade/*.test.ts`
 and `*.test.tsx`, share one limit: they import `test` from `brigade/test-kit.ts`, never
 from `claude-code/testing`, and no test sets its own (GRIM-459);
-`tests/brigade-test-kit.test.mjs` holds the import.
+`tests/brigade-test-kit.test.mts` holds the import.
 
 **A test file that never exits is ended.** `--test-timeout` ends a test, not a file. So the
 check, CI's jobs and athanor's commands also load `scripts/lib/hang-watch.mjs`, which ends a
 file once no test in it has started or ended for 330 seconds. The log's `HUNG:` lines name
 the file, its last test and what is still open (GRIM-651). A new `node --test` in a workflow
-or in `athanor.json` loads it too, or `tests/hang-watch.test.mjs` fails.
+or in `athanor.json` loads it too, or `tests/hang-watch.test.mts` fails.
 
 **Test what the code does, not how it is written.** A test runs the code and checks what comes of it. It does not
 search our own source, a skill's prompt, or a page built from them, for a name, a statement or a phrase: such a test
@@ -374,7 +374,7 @@ pair covers the whole file, so in a test that already has one, hold yourself to 
 
 **The test-hygiene lint.** `lint/check.mjs` holds both rules above. It runs ESLint with
 `lint/eslint.config.mjs`, whose header maps each check to the rule that keeps it and lists what no rule sees, over
-every file the tests are made of. It never fixes a file. `tests/test-hygiene.test.mjs` runs it, so `athanor run check`,
+every file the tests are made of. It never fixes a file. `tests/test-hygiene.test.mts` runs it, so `athanor run check`,
 `athanor run fast` and CI all hold the tests to it. Its canary, `lint/canary.mjs`, plants every case the lint is
 known to catch and every case it lets by, and the check refuses before it lints a test when one of them reports
 otherwise. The packages are pinned in `tests/container/lint/` and installed in athanor's image and in CI's `linux` and
@@ -396,7 +396,7 @@ GRIMOIRE_LINT_DIR="$D" node lint/check.mjs
 the check's seam is its exit code and its output. A test that reaches inside
 either one breaks on a refactor that changed no behaviour. The check's two small
 helpers, `scripts/lib/case.mjs` and `scripts/lib/printable.mjs`, are seams of
-their own: `tests/case.test.mjs` imports them for the cases a file system
+their own: `tests/case.test.mts` imports them for the cases a file system
 cannot hold, and the check's tests drive the same cases through its output
 where it can. A rule of the check that only reads files may be a seam too (GRIM-493):
 a module in `scripts/lib/` that takes the tree and returns its problems, as
@@ -406,106 +406,106 @@ starts the check and sees it fail on that rule, so that a rule nobody calls
 cannot pass. A test of the exit code, of the output or of what git says starts
 the check. The Brigade mod's
 seam is its view module, `brigade/view.ts`: plain TypeScript with no engine
-import, which `tests/brigade-view.test.mjs` imports directly to check what
+import, which `tests/brigade-view.test.mts` imports directly to check what
 the pane would draw, as strings. Its roster module, `brigade/roster.ts`, is the
-second seam: `tests/brigade-roster-rules.test.mjs` imports it to check the
+second seam: `tests/brigade-roster-rules.test.mts` imports it to check the
 roster's shape rules, its byte cap, the path rule that decides whether the
 roster file may be read or written, the checks that say whether a
 head-chef load ran and which copy loaded, a card's repository check, the
 per-repository `gh` run and its answer check, the runs' rotation, and that
 the head-chef roster reference's example call passes the check. Its permission warning's wording module,
-`brigade/warning-text.ts`, is the third: `tests/brigade-warning.test.mjs`
+`brigade/warning-text.ts`, is the third: `tests/brigade-warning.test.mts`
 imports it to check that the skill's and the contract's copies match it, and the "Don't show again" test. Its
 decision log's rules module, `brigade/decisions.ts`, is the fourth:
-`tests/brigade-decisions.test.mjs` imports it to check a `log_decision`
+`tests/brigade-decisions.test.mts` imports it to check a `log_decision`
 call's input, each file kind's strict check, the caps and drop rule, the
 marks merge, the review queue, the search, the SHA-256, and a hand-off's
 input check and which hand-off is chosen. Its stop tool's
-module, `brigade/stop.ts`, is the fifth: `tests/brigade-stop.test.mjs` imports
+module, `brigade/stop.ts`, is the fifth: `tests/brigade-stop.test.mts` imports
 it to check the engine's fields left out of its input, and scans every file under `brigade/` for a
 removal command. The stop's guards and their order run in `brigade/pane-levels.test.ts`. Its roster reminder's
-module, `brigade/reminder.ts`, is the sixth: `tests/brigade-reminder.test.mjs`
+module, `brigade/reminder.ts`, is the sixth: `tests/brigade-reminder.test.mts`
 imports it to check that a send after the last `set_roster` owes an update and
 which sends carry a message, and the two compaction lines, the
 shared exception string, the 0.9 margin and the once-per-cycle state, the level-3 note's parts, what a note that did not land leaves owed, and the waiting-member note's lines; it also reads `SKILL.md` for the section the notes point to. The background start tool's rules
-module, `brigade/start.ts`, is the seventh: `tests/brigade-start.test.mjs`
+module, `brigade/start.ts`, is the seventh: `tests/brigade-start.test.mts`
 imports it to check the start tool's input rules, and its fixed words against the module's own. A card's
 quick action module, `brigade/quick.ts`, is the eighth:
-`tests/brigade-quick.test.mjs` imports it to check which action a card gets and
+`tests/brigade-quick.test.mts` imports it to check which action a card gets and
 the line it fills, the title rule, the key's digest and what a press checks again,
 and runs the press with calls of its own in place of the engine's: from each surface, and on a fill's
 answer that holds a secret, of which only `isFilled` may be read.
 The dispatch records' module, `brigade/dispatch.ts`, is the ninth:
-`tests/brigade-dispatch.test.mjs` reads records that the service's own `brigade/service/files.ts` wrote, and checks which
+`tests/brigade-dispatch.test.mts` reads records that the service's own `brigade/service/files.ts` wrote, and checks which
 members get a card and what it says. What the pane shows of a member's messages is `brigade/messages.ts`, the tenth:
-`tests/brigade-messages.test.mjs` reads files that the same `files.ts` wrote. What the prompt box shows after `/brigade` is `brigade/command-hint.ts`, the eleventh:
-`tests/brigade-command-hint.test.mjs` holds its hint and its rows to the words that the command reads.
+`tests/brigade-messages.test.mts` reads files that the same `files.ts` wrote. What the prompt box shows after `/brigade` is `brigade/command-hint.ts`, the eleventh:
+`tests/brigade-command-hint.test.mts` holds its hint and its rows to the words that the command reads.
 What the mod reports of its lead and takes from the panel in a browser is
 `brigade/browser-panel.ts`, which `brigade/pane-panel.test.ts` reaches through the mod, with a stand-in for the service's seat.
-Its calls go through `brigade/service-client.ts`, whose outcomes `tests/brigade-service-client.test.mjs` reads with a stand-in for the engine.
-The service's half of the reports and the seat is at the end of `brigade/service/members.test.mjs`. The turn-level cases run in
+Its calls go through `brigade/service-client.ts`, whose outcomes `tests/brigade-service-client.test.mts` reads with a stand-in for the engine.
+The service's half of the reports and the seat is at the end of `brigade/service/members.test.mts`. The turn-level cases run in
 `brigade/pane-panel.test.ts`. The Brigade
-service has a seam of its own: `brigade/service/service.test.mjs`, beside the
+service has a seam of its own: `brigade/service/service.test.mts`, beside the
 code, drives a shim process's standard input and output and the service's pipe.
 It also imports `startService`, `ownPlace`, `isNewer`, `ownOptions`,
 `readSettings` and `pipeAddress`, for the cases a shim process can't show.
-`brigade/service/members.test.mjs` drives the steering tools through the pipe,
-against the harness in `brigade/service/stand-in.mjs`, and reads the files the
+`brigade/service/members.test.mts` drives the steering tools through the pipe,
+against the harness in `brigade/service/stand-in.mts`, and reads the files the
 service keeps. It imports `openMembers` for the one wait that needs a fake clock.
-`brigade/service/acp.test.mjs` starts members on `brigade/service/fake-agent.mjs`, a program that speaks ACP, in real
+`brigade/service/acp.test.mts` starts members on `brigade/service/fake-agent.mts`, a program that speaks ACP, in real
 worktrees of a checkout whose origin is a folder.
 It starts Claude Code members there too, on the same fake agent in place of the adapter, and calls the service as the mod does.
 The checkout's checks are `brigade/start-run.ts`, which `brigade/pane-levels.test.ts` also runs, as its stand-in
 for the service, over the files and programs of its own world.
-`brigade/service/code.test.mjs` drives the code tools through the pipe, against
-`brigade/service/fake-language-server.mjs`, which it installs in each test's own tools
-folder. `brigade/service/code-scope.test.mjs` does the same for who may name which file and whose list of trusted folders counts, with lists in a
-home folder of its own, and watches that the service's file calls take local paths alone. `brigade/service/code-look.test.mjs` does it for what
-`code_symbol` and `code_find` answer, and asks `problems.ts` for a file's problems as data. `brigade/service/code-change.test.mjs` does it for the fixes that
-`code_diagnostics` lists and for what `code_fix` and `code_move` write, with each step of a write failing once. `brigade/service/code-typescript.test.mjs` does it for which
+`brigade/service/code.test.mts` drives the code tools through the pipe, against
+`brigade/service/fake-language-server.mts`, which it installs in each test's own tools
+folder. `brigade/service/code-scope.test.mts` does the same for who may name which file and whose list of trusted folders counts, with lists in a
+home folder of its own, and watches that the service's file calls take local paths alone. `brigade/service/code-look.test.mts` does it for what
+`code_symbol` and `code_find` answer, and asks `problems.ts` for a file's problems as data. `brigade/service/code-change.test.mts` does it for the fixes that
+`code_diagnostics` lists and for what `code_fix` and `code_move` write, with each step of a write failing once. `brigade/service/code-typescript.test.mts` does it for which
 TypeScript answers, and for Node's types, with planted ones that leave a file when they run; on Windows it builds a small `.exe` with the C# compiler that Windows has.
-`brigade/service/edits-check.test.mjs` calls `errors_since_edit` as each app's hooks do, and runs the role `edited` of `main.ts` as Antigravity does. No test
+`brigade/service/edits-check.test.mts` calls `errors_since_edit` as each app's hooks do, and runs the role `edited` of `main.ts` as Antigravity does. No test
 runs an app: when you change a hooks file or what a hook gets back, make an edit that brings an error, one that brings none and one with the service stopped in each app's
 command line, with the real language servers.
-`brigade/service/local-files.test.mjs` makes each file call
+`brigade/service/local-files.test.mts` makes each file call
 there is in a process that has the module every language server loads first. When you change how a language server is started or asked, run the real ones by hand:
 install typescript-language-server 6.1.0, typescript 6.0.3 and pyright 1.1.414, the versions tried so on Windows and Linux, into the `tools` folder of a throwaway data folder, call
-the seven tools, `code_symbol` with each kind and `code_move` with a change of capital letters alone too, through a service started as `code.test.mjs` starts it, on a small TypeScript and
+the seven tools, `code_symbol` with each kind and `code_move` with a change of capital letters alone too, through a service started as `code.test.mts` starts it, on a small TypeScript and
 a small Python project with a planted `node_modules/typescript` and a planted `python`, at the Python project's root and in a `.venv` with a package in it, and check the
 answers, that the package is found, that the planted `python` ran for no caller and that no file of the project changed. The planted
 TypeScript must run for a client that calls itself `claude-code`, in a checkout that the `.claude.json` of the test's home folder trusts. It must not
 run for the same client in another checkout or, on macOS and Linux, with `sandbox.enabled` in its settings, nor for `codex-mcp-client`, an
 Antigravity client or any other. Ask for the errors, the uses, a rename, a fix and a move with a project's own TypeScript 5, 6 and 7 too. Ask for the errors of a file that imports `node:fs`, with one real error that must still show, in a project with no `@types/node` and `"types": []` and in one that has the types, and of one for the browser that keeps what `setTimeout` gives as a number. No process but a
-project's own TypeScript 7 may leave this machine's local disks: repeat the cases of `local-files.test.mjs` with the real servers.
+project's own TypeScript 7 may leave this machine's local disks: repeat the cases of `local-files.test.mts` with the real servers.
 Check too that a second Python project, with a `.venv` of its own and a `pyrightconfig.json` that names another
-environment with a different version of the same package, gets that other one's. `code.test.mjs` also tests `install_language_server`, with the
-real npm, which asks `brigade/service/fake-registry.mjs`, a registry on the same machine. When you
+environment with a different version of the same package, gets that other one's. `code.test.mts` also tests `install_language_server`, with the
+real npm, which asks `brigade/service/fake-registry.mts`, a registry on the same machine. When you
 change how npm is run or what it is asked for, also install both languages from the real registry
 into a throwaway data folder, with an npm cache of its own, and call `code_diagnostics` on each.
-`brigade/service/leadership.test.mjs` imports `leadership.ts` for the lead key and the query for a lead's members.
-`brigade/service/snapshot.test.mjs` gives `panel-view.ts` and `snapshot.ts` a made-up lead, and reads the snapshot they make: its header, its check, its caps and its cuts. `brigade/service/holds.test.mjs` tests the held questions on a stand-in clock. Neither starts a service.
-`tests/brigade-view-parity.test.mjs` gives the same made-up leads to the pane's own reads and to the view snapshot, and holds the two equal, tab by tab. Until a tab of the pane draws from the snapshot, a change to either side must keep this test passing; the change that switches a tab removes that tab's part. Its header names what it does not compare.
-`brigade/service/leads.test.mjs` drives the rules for conversations through the pipe. It imports `openLeads` for the files of a lead, `conversationOf`, and `openMembers` to call directly for the members a conversation has and left behind, an answer by the owner, and the prune.
-`brigade/service/codex.test.mjs` drives the rules for Codex chats: whose call it is through the pipe, with the marks that Codex puts on a call, and what the shim says and refuses through a shim process, against a service that only greets where an older one is needed. It also calls the Brigade panel's tools as the Codex app does for its model and for the panel's page. It starts no Codex.
-`brigade/service/mic.test.mjs` calls `readMic`, `writeMicCommand` and `stopMic` on a throwaway home folder, with a made-up listener on `127.0.0.1`.
-`brigade/service/pulls.test.mjs` gives `openPullRequests` a runner in place of `gh` and a fake clock, and starts a service whose `gh` is Node itself.
-`brigade/service/panel.test.mjs` calls the Brigade panel's tools through the pipe, as the Antigravity app does for its model and for the panel's page (`codex.test.mjs` has what differs in Codex), and compares two of the words a lead gets with `brigade/register.tsx`'s own. Its last part signs in as a page in a browser does, over the service's own web server.
-`brigade/voice/server.test.mjs` calls the voice server as an app, its model and its page do, with a clock of its own and the listener in `brigade/voice/stand-in.mjs`, which speaks the holder-pipe protocol (`docs/spec/incantation/03-modules.md`). Some tests there start `brigade/voice/main.ts` and the skill's listener with an empty home folder, where the listener ends at its settings. `tests/brigade-voice.test.mjs` brings them into the check, runs the server with the skill's own listener on the made-up mic of `tests/incantation-listen-fixture.mjs`, where the Brigade service's mute and stop reach it too, and starts it by the line in `mcp_config.json` and by the one in `.codex-plugin/mcp.json`. No test opens a microphone.
-`tests/brigade-progress.test.mjs` calls `brigade/progress.ts`, the words of a progress line, which the mod and the voice server share.
-`tests/brigade-panel.test.mjs` runs the panel's page on a stand-in document with a fake clock, and reads what it draws and
+`brigade/service/leadership.test.mts` imports `leadership.ts` for the lead key and the query for a lead's members.
+`brigade/service/snapshot.test.mts` gives `panel-view.ts` and `snapshot.ts` a made-up lead, and reads the snapshot they make: its header, its check, its caps and its cuts. `brigade/service/holds.test.mts` tests the held questions on a stand-in clock. Neither starts a service.
+`tests/brigade-view-parity.test.mts` gives the same made-up leads to the pane's own reads and to the view snapshot, and holds the two equal, tab by tab. Until a tab of the pane draws from the snapshot, a change to either side must keep this test passing; the change that switches a tab removes that tab's part. Its header names what it does not compare.
+`brigade/service/leads.test.mts` drives the rules for conversations through the pipe. It imports `openLeads` for the files of a lead, `conversationOf`, and `openMembers` to call directly for the members a conversation has and left behind, an answer by the owner, and the prune.
+`brigade/service/codex.test.mts` drives the rules for Codex chats: whose call it is through the pipe, with the marks that Codex puts on a call, and what the shim says and refuses through a shim process, against a service that only greets where an older one is needed. It also calls the Brigade panel's tools as the Codex app does for its model and for the panel's page. It starts no Codex.
+`brigade/service/mic.test.mts` calls `readMic`, `writeMicCommand` and `stopMic` on a throwaway home folder, with a made-up listener on `127.0.0.1`.
+`brigade/service/pulls.test.mts` gives `openPullRequests` a runner in place of `gh` and a fake clock, and starts a service whose `gh` is Node itself.
+`brigade/service/panel.test.mts` calls the Brigade panel's tools through the pipe, as the Antigravity app does for its model and for the panel's page (`codex.test.mts` has what differs in Codex), and compares two of the words a lead gets with `brigade/register.tsx`'s own. Its last part signs in as a page in a browser does, over the service's own web server.
+`brigade/voice/server.test.mts` calls the voice server as an app, its model and its page do, with a clock of its own and the listener in `brigade/voice/stand-in.mts`, which speaks the holder-pipe protocol (`docs/spec/incantation/03-modules.md`). Some tests there start `brigade/voice/main.ts` and the skill's listener with an empty home folder, where the listener ends at its settings. `tests/brigade-voice.test.mts` brings them into the check, runs the server with the skill's own listener on the made-up mic of `tests/incantation-listen-fixture.mts`, where the Brigade service's mute and stop reach it too, and starts it by the line in `mcp_config.json` and by the one in `.codex-plugin/mcp.json`. No test opens a microphone.
+`tests/brigade-progress.test.mts` calls `brigade/progress.ts`, the words of a progress line, which the mod and the voice server share.
+`tests/brigade-panel.test.mts` runs the panel's page on a stand-in document with a fake clock, and reads what it draws and
 sends, for the page in the app and the one in a browser. One of its tests runs the page in headless Chrome, to see its policy stop markup from a string and an added script.
 That one is skipped where there is no Chrome, and fails in CI when Chrome is missing. The container has Chromium, so it runs there.
-`tests/incantation-page.test.mjs` does the same for the voice page, and once on the voice server itself with its made-up listener.
+`tests/incantation-page.test.mts` does the same for the voice page, and once on the voice server itself with its made-up listener.
 Its Chrome test has the page in a sandboxed frame, with a stand-in app round it, and lets the processor draw the creature there.
-`tests/incantation-creature.test.mjs` runs the creature on a graphics card that only notes what it is given. All three files use the document, the app and the clock in `tests/page-stand-in.mjs`.
-`brigade/service/web.test.mjs` starts a service with a stand-in for the program that opens the browser, and asks its web server over real connections. Two of its
+`tests/incantation-creature.test.mts` runs the creature on a graphics card that only notes what it is given. All three files use the document, the app and the clock in `tests/page-stand-in.mts`.
+`brigade/service/web.test.mts` starts a service with a stand-in for the program that opens the browser, and asks its web server over real connections. Two of its
 tests run the page in headless Chrome, and are skipped or fail where the one above does.
-`brigade/service/pane-keys.test.mjs` drives the pane's key (brigade-service C29) over the pipe: the key's ask, the list, Show input and a press, each signed or not, as the mod and a model would send them. It also drives the renewal after a restart (brigade-service C30) with a stand-in for the lead's shim's check; the shim's own part, and a renewal through a real shim and real services, are tested in `brigade/service/service.test.mjs`. What the pane draws of it, from `brigade/owner-waits.ts` and `brigade/pane-key.ts`, is tested in `brigade/pane-watches.test.ts`.
-`tests/brigade-service.test.mjs` imports them all, so the one command runs them, and CI
+`brigade/service/pane-keys.test.mts` drives the pane's key (brigade-service C29) over the pipe: the key's ask, the list, Show input and a press, each signed or not, as the mod and a model would send them. It also drives the renewal after a restart (brigade-service C30) with a stand-in for the lead's shim's check; the shim's own part, and a renewal through a real shim and real services, are tested in `brigade/service/service.test.mts`. What the pane draws of it, from `brigade/owner-waits.ts` and `brigade/pane-key.ts`, is tested in `brigade/pane-watches.test.ts`.
+`tests/brigade-service-*.test.mts` import them all, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, `brigade/browser-panel.ts`, `brigade/service-client.ts`, `brigade/start-run.ts`, `brigade/owner-waits.ts` and `brigade/pane-key.ts`, which the service loads too, and `brigade/progress.ts`, which the voice server loads, to erasable syntax (no enums, namespaces or parameter properties), so
-Node can strip their types. Skill pages' seams are `brigade/service/skill-pages.ts`, `brigade/service/skill-web.ts`, `brigade/service/skill-page-tools.ts`, `brigade/pages/assemble.ts`, and the pure non-CLI `page.mjs` builders (`skills/eagle-eye/lib/page.mjs`, `skills/contract/scripts/page.mjs`, `skills/groundtrack/scripts/page.mjs`). `brigade/service/skill-pages.test.mjs` tests the service, WebSocket, MCP App sync, Codex vouching, and relay integration; `tests/skill-pages-browser.test.mjs` drives headless Chromium over CDP against all three skills in browser and sandboxed MCP App iframe modes (skipped where there is no Chrome; the container has Chromium, so it runs there). When you change how a page is opened, or `brigade/pages/page-bridge.js`, also open a made-up box by hand on Windows in Chrome, Edge and Firefox: no test starts the system's own browser. The
-contract skill's hiring page has a seam of its own: `tests/contract-page.test.mjs`
+Node can strip their types. Skill pages' seams are `brigade/service/skill-pages.ts`, `brigade/service/skill-web.ts`, `brigade/service/skill-page-tools.ts`, `brigade/pages/assemble.ts`, and the pure non-CLI `page.mjs` builders (`skills/eagle-eye/lib/page.mjs`, `skills/contract/scripts/page.mjs`, `skills/groundtrack/scripts/page.mjs`). `brigade/service/skill-pages.test.mts` tests the service, WebSocket, MCP App sync, Codex vouching, and relay integration; `tests/skill-pages-browser.test.mts` drives headless Chromium over CDP against all three skills in browser and sandboxed MCP App iframe modes (skipped where there is no Chrome; the container has Chromium, so it runs there). When you change how a page is opened, or `brigade/pages/page-bridge.js`, also open a made-up box by hand on Windows in Chrome, Edge and Firefox: no test starts the system's own browser. The
+contract skill's hiring page has a seam of its own: `tests/contract-page.test.mts`
 renders it through the interview script's `--out`, runs the page's own
 scripts on a small stand-in document, picks its controls by the keys the page
 gives them, such as `blank:<id>` and `chip:<id>:<n>`, and reads what the
@@ -673,7 +673,7 @@ out. Give the reason for each such line in the pull request.
 
 ## Eval cases
 
-The cases in `evals/<skill>/` are counted. `tests/eval-budget.test.mjs` holds a
+The cases in `evals/<skill>/` are counted. `tests/eval-budget.test.mts` holds a
 budget for each skill and fails when a skill holds more cases than its budget,
 or holds cases and has no budget. A case is a subfolder of `evals/<skill>/` with
 a `prompt.md`; a folder with none, such as the git-ignored `evals/results/` an
@@ -904,7 +904,7 @@ That checks that each frontmatter parses, and nothing about a key's meaning.
 
 A contract with a `## schedules` part (today `skills/head-chef/`) holds each
 section of its `SKILL.md` and references word for word: change the schedule
-first and copy it to its home; `tests/contract-schedules.test.mjs` fails when
+first and copy it to its home; `tests/contract-schedules.test.mts` fails when
 they differ. A contract with none is neither sealed nor checked against its
 `SKILL.md`. A reviewer reads every changed file in full, and reviews the
 `SKILL.md` as shipped prose.

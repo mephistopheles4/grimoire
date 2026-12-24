@@ -17,7 +17,7 @@
 //
 // What it prints is each finding's rule and its report-relative file, never the
 // path it was handed, and a name from the report goes through shown(). Its test
-// is tests/skillspector-probe.test.mjs, which feeds it reports by hand.
+// is tests/skillspector-probe.test.mts, which feeds it reports by hand.
 
 import { appendFileSync, readFileSync } from 'node:fs';
 import { shown } from './lib/printable.mjs';

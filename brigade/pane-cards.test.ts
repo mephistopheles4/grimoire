@@ -1927,7 +1927,7 @@ test('#560, the-pact#580 desktop: pressing a pull request link runs exactly gh p
   expect(linkViews(w)).toEqual([['gh', 'pr', 'view', '18', '--web']])
   expect(w.ghInits.at(-1)).toEqual({ timeoutMs: 15000, env: { GH_REPO: 'github.com/o/r', ...OWN_GH } })
   expect(w.toasts).toEqual([])
-  // The issue link's button is not drawn, so there is no key to press; ghViewRun refuses an issue kind too (tests/brigade-roster-rules.test.mjs).
+  // The issue link's button is not drawn, so there is no key to press; ghViewRun refuses an issue kind too (tests/brigade-roster-rules.test.mts).
   expect(await m.find({ key: visitKey(1, 't2', ISSUE_LINK) })).toBeUndefined()
   expect(linkViews(w).length).toBe(1)
   expect(w.procs.filter(p => p[0] !== 'gh')).toEqual([])
@@ -1976,7 +1976,7 @@ test('#560 desktop: a second press on the same to-do while a run waits starts no
 
 // The harness draws a press only from the tree as last drawn, so a stale key cannot be sent here
 // (a changed link draws a new key). The press's own check, that the digest matches the link as
-// the roster holds it now, is tested at its seam: tests/brigade-view.test.mjs, linkPress and visitPress.
+// the roster holds it now, is tested at its seam: tests/brigade-view.test.mts, linkPress and visitPress.
 
 for (const surface of ['terminal', 'vscode', 'mobile'] as const) {
   test(`#560 ${surface}: a to-do's link draws as the engine's Link on the rebuilt address, labelled with the repository, and no press button`, async ($, on) => {
@@ -2069,7 +2069,7 @@ for (const surface of ['terminal', 'vscode', 'desktop', 'mobile'] as const) {
 }
 
 // #567 C4, a forged `visit` press on an anchored to-do, is tested at its seam: the harness presses
-// only keys the tree drew (a forged key throws before any handler), so tests/brigade-view.test.mjs
+// only keys the tree drew (a forged key throws before any handler), so tests/brigade-view.test.mts
 // holds linkPress and visitPress to return nothing for a parse with an anchor. Here, the draw above
 // holds that no `visit` button is drawn for one, and no gh run follows a draw.
 
@@ -2273,7 +2273,7 @@ for (const surface of ['terminal', 'vscode', 'mobile'] as const) {
   })
 }
 
-// A press drawn for another address is the view's visitPlain test (tests/brigade-view.test.mjs): the engine
+// A press drawn for another address is the view's visitPlain test (tests/brigade-view.test.mts): the engine
 // takes no press of a button it did not draw.
 test('desktop: pressing a plain link runs the host opener with exactly its address', async ($, on) => {
   const w = await grouped(on, $, PLAIN_TODOS)

@@ -207,7 +207,7 @@ test('__proto__ at the top level and nested never reaches a prototype or the fil
   // Measured: on 2.1.292 the engine drops a __proto__ key, at the top level and
   // nested, before the call reaches the mod, so the call writes what is left.
   // On 2.1.302 the key reaches the mod, and the shared check refuses it by name
-  // (tests/brigade-roster-rules.test.mjs holds that on the raw text). Either
+  // (tests/brigade-roster-rules.test.mts holds that on the raw text). Either
   // way the key must never reach the file or a prototype, so each call is
   // judged on that and not on which of the two the engine does.
   const attempt = async (input: string, kept: string, file: unknown) => {
@@ -671,7 +671,7 @@ test('a card with only a url, or only a background id, makes no tool list and no
 })
 
 // No press can reach either call for such a card, since its button is never
-// drawn; the shape rule itself is held in tests/brigade-roster-rules.test.mjs.
+// drawn; the shape rule itself is held in tests/brigade-roster-rules.test.mts.
 test('a Desktop id outside the local_ shape draws no Open in app', async ($, on) => {
   await pane(on, $)
   expect(await has(mounted, 'desktop', 'open-0-alpha')).toBeDefined()
@@ -722,7 +722,7 @@ const BG_LINK = 'claude://claude.ai/code/session_BG1'
 const NO_OPENER = 'Open in app has no opener on this system.'
 
 // The pane, with a card whose Remote Control link the roster holds: the mod opens that one itself. A link found in a
-// transcript is the service's to open (GRIM-442), and its opener is tested in brigade/service/panel.test.mjs.
+// transcript is the service's to open (GRIM-442), and its opener is tested in brigade/service/panel.test.mts.
 const background = (on: On, $: any) =>
   pane(on, $, 'desktop', w => w.put(FILE, { type: 'file', data: { text: JSON.stringify({ ...SEEDED, cards: SEEDED.cards.map(c => (c.title === 'gamma' ? card('gamma', { url: 'https://claude.ai/code/session_BG1' }) : c)) }) } }))
 // A card whose link is in its session's transcript: the service finds it, and the pane asks for it by the card's title.

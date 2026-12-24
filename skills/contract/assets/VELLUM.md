@@ -16,7 +16,7 @@ files into the page it writes, so the page makes no network request.
 
 Each file is a whole copy. Do not edit one here: change Vellum, then copy it
 again. To move to another commit, copy every file from it, then put the new
-commit here and the new commit and hashes in `tests/contract-page.test.mjs`,
+commit here and the new commit and hashes in `tests/contract-page.test.mts`,
 which fails when a copy differs from them.
 
 The fonts are under the SIL Open Font Licence 1.1, in [`OFL.txt`](OFL.txt).

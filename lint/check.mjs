@@ -182,7 +182,7 @@ export async function check(args = [], env = process.env) {
   const lint = new ESLint({ cwd: REPO, overrideConfigFile: true, overrideConfig: configFor({ tsParser, recorder: makeRecorder(records) }), fix: false });
   const results = await lint.lintFiles(FILES);
   const linted = new Set(results.map(r => r.filePath.slice(REPO.length + 1).split(/[\\/]/).join('/')));
-  const unread = ['tests/old-scripts.test.mts', 'tests/incantation-listen-fixture.mjs', 'brigade/service/fake-agent.mjs', 'brigade/set-roster.test.ts'].filter(rel => !linted.has(rel));
+  const unread = ['tests/old-scripts.test.mts', 'tests/incantation-listen-fixture.mts', 'brigade/service/fake-agent.mts', 'brigade/set-roster.test.ts'].filter(rel => !linted.has(rel));
   if (unread.length) return fail([`REFUSED lint/unread: not linted: ${unread.join(', ')}`], 'unread');
   const found = findingsIn(results);
   if (found.length) return fail([...found.map(f => f.text), `REFUSED lint/findings: ${found.length} finding(s)`], 'findings');

@@ -72,7 +72,7 @@
 // result whose key it cannot read is kept, and so is every result of a pair the
 // gate would refuse.
 //
-// tests/skillspector-strip-suppressed.test.mjs drives every rule above with
+// tests/skillspector-strip-suppressed.test.mts drives every rule above with
 // reports written by hand, and never runs the scanner.
 
 import { readFileSync, writeFileSync } from 'node:fs';
