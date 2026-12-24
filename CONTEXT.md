@@ -65,3 +65,23 @@ owner's `/brigade manual`, `/brigade auto` or `/brigade turbo` command), Pane (a
 it in an old log and writes none), Lead (the lead's own pick) or Relayed (the
 owner's answer as the lead passed it on).
 _Avoid_: author, origin
+
+## Incantation
+
+**Voice room**:
+A voice chat that a second chat may join. The listener places each turn with one
+of the two.
+_Avoid_: conference, party; multiplayer, which is people on phones
+
+**Room chat**:
+The chat that runs voice in a voice room.
+_Avoid_: first chat, host
+
+**Joined chat**:
+The chat that was brought into a voice room, beside the room chat.
+_Avoid_: guest, which is a person; second Wisp
+
+**Floor**:
+Which chat of a voice room answers the owner's turn that names neither. In a
+group the room chat does.
+_Avoid_: focus, active chat, turn

@@ -11,7 +11,7 @@ import { once } from 'node:events';
 import { ask, readChannel, say, sendProgress, startOf, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { Joiner, KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { PAGE_START_MS, lineMs, messageOf, micPath, numberOf, openPhonePipe, phonePath, readMessages, voicesPath } from '../skills/incantation/scripts/phone.mjs';
-import { HANG_MS, byNow, cli, heldRig, joinPipe, quiet, rig, shortTmp, texts, wait, until, written } from './incantation-listen-fixture.mjs';
+import { HANG_MS, asked, byNow, cli, heldRig, joinPipe, quiet, rig, shortTmp, texts, wait, until, written } from './incantation-listen-fixture.mjs';
 import { ensureState, speakersPath } from '../skills/incantation/scripts/lib.mjs';
 import { openPhoneSound } from '../brigade/service/phone-sound.ts';
 import { LISTEN_ARGS } from '../brigade/voice/listener.ts';
@@ -785,4 +785,31 @@ test('GRIM-510 claim 2: 2 s of talk from a phone over a line stops it on every d
   await until(() => s.stops.includes(line().id), 'the line stops on the phone');
   await until(() => r.player.plays[0].stopped, 'and on the PC');
   assert.equal(r.engine.calls, 0, 'before any transcript');
+});
+
+test('GRIM-335: in a group, a line held by turns that the delivery limit keeps back lets them go, and one written after them plays', async t => {
+  const heard = ['One.', 'Two.', 'Three.', 'Four.', 'Five.', 'Six.'];
+  const { r, s } = await phoneRig(t, { engineOptions: { text: texts(...heard) } });
+  await r.opens();
+  const speaks = async n => {
+    if (n % 2) r.phoneTurn();
+    else r.turn();
+    await s.heard();
+    await written(r, n + 1);
+  };
+  // Two people take turns, so each turn is a delivery of its own, and four use up the minute's.
+  for (let n = 0; n < 4; n++) {
+    await speaks(n);
+    assert.match(await wait(r.home), new RegExp(`^Heard: "${heard[n]}"$`, 'm'));
+  }
+  await speaks(4);
+  await speaks(5);
+  const next = wait(r.home);
+  const [{ socket }] = await asked(r.home);
+  const channel = readChannel(r.home);
+  assert.equal(await say(channel, 'An answer to four.', HANG_MS), 'say-held\n', 'it was written without the last two');
+  assert.equal(socket.writableEnded, true, 'the session is told to read them, so they no longer wait for the minute');
+  assert.match(await next, /^Heard: "Five\."$/m);
+  assert.match(await wait(r.home), /^Heard: "Six\."$/m, 'both speakers\' turns go, not the first alone');
+  assert.equal(await say(channel, 'An answer to all of it.', HANG_MS), 'speaking\n');
 });

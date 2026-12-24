@@ -125,7 +125,7 @@ function lineWorker(script, args, { python, home, spawn, env, platform }) {
 
 const phononWorker = (voice, o) => {
   const w = lineWorker(PHONON_WORKER, [voice], o);
-  return { ready: w.ready, say: text => w.ask({ text }), close: w.close };
+  return { ready: w.ready, say: (text, other) => w.ask(other ? { text, voice: other } : { text }), close: w.close };
 };
 
 // Cohere Transcribe 2.0 nano (incantation C60 and C61), in place of the
@@ -249,13 +249,14 @@ export function makeEngine({ profile, hearing, home = homedir(), platform = proc
       asr?.close();
       phonon?.close();
     },
-    async synthesize(text) {
-      if (typeof text !== 'string' || !text || !phononVoice) return null;
+    // In the voice the engine was made for, or in `other`'s, a profile whose file is on disk (GRIM-622).
+    async synthesize(text, other) {
+      if (typeof text !== 'string' || !text || !phononVoice || (other !== undefined && !isProfile(other))) return null;
       const clean = normalizeSpeech(text);
       if (!clean) return wav16(new Float32Array(160), 16000);
       try {
         loadModels();
-        const r = await phonon.say(clean);
+        const r = await phonon.say(clean, phononVoiceId(other));
         if (!r) return null;
         const pcm = Buffer.from(r.pcm, 'base64');
         const samples = new Float32Array(pcm.length / 2);

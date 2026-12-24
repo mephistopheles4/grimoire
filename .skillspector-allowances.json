@@ -227,6 +227,24 @@
     },
     {
       "skill": "incantation",
+      "path": "scripts/room.mjs",
+      "reason_code": "static_parse_limit",
+      "analyzers": [
+        "static_patterns_tool_misuse"
+      ],
+      "reason": "The voice room's rules: which of two chats a heard turn is for, whose question is open and who may speak. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. The entry also accepts a marker-pass give-up inside that one check, which the scanner reports under this code. Read by hand on 2026-12-23 (GRIM-622): the file imports two text helpers of lib.mjs and nothing else; it keeps its state in memory and returns values; it holds no rm, del or erase command, no eval, no Function constructor and no shell string, reads and writes no file, starts no program and reaches no network."
+    },
+    {
+      "skill": "incantation",
+      "path": "scripts/room-link.mjs",
+      "reason_code": "static_parse_limit",
+      "analyzers": [
+        "static_patterns_tool_misuse"
+      ],
+      "reason": "The listener's end of the voice room's link: JSON lines on a connection that the listener has already accepted on its token channel. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. The entry also accepts a marker-pass give-up inside that one check, which the scanner reports under this code. Read by hand on 2026-12-23 (GRIM-622): the file imports the message reader and the line limit of room.mjs and nothing else; it reads and writes that one socket and closes it on a line that is no message; it holds no rm, del or erase command, no eval, no Function constructor and no shell string, touches no file, starts no program and opens no connection."
+    },
+    {
+      "skill": "incantation",
       "path": "scripts/phone.mjs",
       "reason_code": "static_parse_limit",
       "analyzers": [
