@@ -579,8 +579,8 @@ Two sources of types are not in the tree:
 
 With both, grimoire's own code has no errors, so any error that `code_diagnostics`
 lists after your edit is yours. Still run it before your edit as well as after: without
-the engine's types it lists the first 200 problems of a file, and one of the mod's files can
-have more than that, so there compare the count too.
+the engine's types it lists the first 200 problems of a file. When it
+lists 200, compare the count too.
 
 `claude plugin validate --strict`, which CI runs, type-checks the mod with options of
 its own and reports TS5097 at each import of a `.ts` file. That is why the mod's imports

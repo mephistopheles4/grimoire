@@ -74,8 +74,7 @@ const popover = atom({ plugin: 'grimoire', key: 'popover' } as const, '')
 // a counter the decision reads move so the pane redraws: it carries no text.
 const query = atom({ plugin: 'grimoire', key: 'query' } as const, '')
 const decisionsSeen = atom({ plugin: 'grimoire', key: 'decisionsSeen' } as const, 0)
-// The stored autonomy level, by session id (spec 402, S5.1): read again
-// through storedLevel before use, and only beside what this module knows.
+// The stored autonomy level, by session id (spec 402, S5.1).
 const autonomy = atom({ plugin: 'grimoire', key: 'autonomy' } as const, [])
 
 /** Draws the pane for one surface, from the state as it is now. */
@@ -115,7 +114,7 @@ export async function drawPane($: EngineInterface, e: Extract<Args<'ui.render'>,
   const view = viewFrom(await read($, viewAtom))
   const picks = new Set(pickedFrom(await read($, picked)))
   const folds = new Set(foldedFrom(await read($, folded)))
-  // The Decisions tab: what the last decision read gave, as the module keeps it;
+  // The Decisions tab: `decisionsNow` gathers what it draws;
   // the counter is read so a read that changed something redraws the pane.
   await read($, decisionsSeen)
   const queryText = queryFrom(await read($, query))

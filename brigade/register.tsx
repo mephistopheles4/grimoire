@@ -64,23 +64,22 @@ import { drawPane } from './mod/draw-pane.tsx'
 
 // The Brigade pane: one compact row per session a lead session started, in
 // three foldable groups (Waiting on you, Working, Done and stopped) behind a
-// switch to a Pull requests view. A row shows its status dot, title,
+// switch to a Pull requests view and a Decisions view. A row shows its status dot, title,
 // live busy or idle state, age, PR pill and latest report, and on an idle
 // or working row the cache warmth, context bar and the burn and Context trend views;
 // the owner's to-dos sit under Waiting on you, each ticked with a press that a
 // second press undoes; at the foot are the selection bar and this session's
 // own rate limits and context. The pane reads the roster file while it is
-// open, and asks `gh` for the PR details once a minute. The head chef fills
+// open, and the Brigade service gives the pull requests' details. The head chef fills
 // the roster through the set_roster tool (mod/roster-tool.ts), which writes the file for it
 // with no permission prompt; the head chef writes no file itself. The usage
 // section is worked out in view.ts, as plain values; mod/reads.ts reads and
 // stores the reading, and mod/draw-pane.tsx turns the view's result into elements.
 //
-// The pane waits for /brigade or the head-chef skill's load. At session start
-// it registers /brigade, the skill hook and the usage summary writer
-// (writer.ts), reads the engine clock and the session id once for the writer,
-// and nothing else: no timer, no process, no file read, no tool and no pane.
-// The writer's hooks record each step and write this session's own summary
+// The pane waits for /brigade or the head-chef skill's load. What a session's
+// start does is in mod/start-of-session.ts: it opens no pane, and starts the
+// pane's reads only when a reload finds the pane open. The usage summary
+// writer's hooks (writer.ts) record each step and write this session's own summary
 // file; ADR 0019 records why each session writes it. The pane
 // opens only on /brigade or when the plugin's own or the owner's own
 // head-chef skill loads with the pane closed, and closing it stops every
@@ -100,7 +99,7 @@ export const register: Register = on => {
   registerWriter(on, e => {
     if (e.agentId !== undefined) return undefined
     shared.leadTurns.running = false
-    // With the pane closed nothing is added.
+    // With no reads running nothing is added.
     if (timers.length === 0) {
       endTurn(shared.owedRoster)
       return undefined
@@ -218,8 +217,8 @@ export const register: Register = on => {
   on('ui.close', { id: PANE }, async ($, e, next) => paneShut($, e, next))
 
   // The engine measured the session and a figure moved. This does nothing
-  // unless this module armed the pane, which it reads from the
-  // reads' own timers (mod/reads.ts). It passes the event on, unchanged, on every path, and does not wait for the
+  // unless the mod's reads run, which it takes from their own
+  // timers (mod/reads.ts). It passes the event on, unchanged, on every path, and does not wait for the
   // read: a reading that hung would otherwise hold up every hook after it.
   on('session.measure', ($, e, next) => {
     if (timers.length > 0) void measureUsage($)

@@ -1,5 +1,5 @@
-// What waits on the owner, under Waiting on you: a member's held request, a request to
-// rejoin, and a to-do.
+// What waits on the owner, under Waiting on you: a member's held request, an entry of
+// the owner's list, a request to rejoin, and a to-do.
 
 import type { Card, Todo } from '../types'
 // @ts-ignore TS5097: Node needs the extension.
@@ -35,7 +35,6 @@ type WaitsNow = {
   opens: (c: Card) => boolean
 }
 
-/** The rows under Waiting on you. */
 export function waitParts({ Box, Text, Button, Link, terminal, pointer }: Surface, { todos, cards, crossed, linearSlugValue, opens }: WaitsNow) {
   // A text of a member's, its input above all, drawn whole (brigade-panel C28): every character,
   // no cut or collapse, each hidden one as an escape in the error colour, a line per line feed.

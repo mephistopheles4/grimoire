@@ -8,13 +8,7 @@ import type { Surface, Parts } from './draw.tsx'
 // @ts-ignore TS5097: Node needs the extension.
 import { keyFor } from './draw.tsx'
 
-/** The Pull requests view's rows. */
 export function pullParts({ Box, Text, Image, terminal, pointer, stepped }: Surface, { hoverFill, pill, linkedNumber, pillLayer, linkArrow }: Parts) {
-  // A pull request row: on its first line the pill and the PR's title (the
-  // card's own with no answer from `gh`); under both, on a dim line, the
-  // card's title, the counts, the repository and the age. On Desktop and
-  // mobile rows sit a small step apart with no hairline; the editor, where
-  // that step is nothing, and the terminal part them as `rows` does.
   const rowHref = (r: PrRow) => r.href
   // A card's pill names its card's place; one with no session (GRIM-581) the digest of its page.
   const pillKey = (r: PrRow) => (r.detail.cardTitle === '' ? `loose-${r.number}-${linkDigest(r.href ?? '')}` : `${keyFor('pill', r.i, String(r.c.title))}-${r.k}`)
@@ -51,6 +45,11 @@ export function pullParts({ Box, Text, Image, terminal, pointer, stepped }: Surf
     )
   }
   const prRow = (r: PrRow) => (r.stack !== undefined ? stackRow(r) : prOne(r))
+  // A pull request row off Desktop: on its first line the pill and the PR's title (the
+  // card's own with no answer from `gh`); under both, on a dim line, the
+  // card's title, the counts, the repository and the age. On Desktop and
+  // mobile rows sit a small step apart with no hairline; the editor, where
+  // that step is nothing, and the terminal part them with `rows` (./draw.tsx), which draw-pane.tsx calls.
   const prOne = (r: PrRow) =>
     pointer ? (
       // Desktop (issue 513, S10): the title on the first line; on the

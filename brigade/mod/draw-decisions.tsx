@@ -30,7 +30,7 @@ import { MARK_ALL_LABEL, heldLogs } from './log.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { Drawn } from './log.ts'
 
-/** What the tab draws from. Called where the pane reads, so one draw shows one state. */
+/** What the tab draws from, but for the few values `decisionParts` reads itself. Called before the level's awaits. */
 export function decisionsNow() {
   // As the service gives them (GRIM-444), and none while it gives none.
   const shownD = viewDecisions()
@@ -73,7 +73,7 @@ export function decisionParts(
   { shownD, dQueue, dUnread, dHistory, dFlagged, dFlaggedCount, dFlaggedAll, isCut, dMarkAll, dTotal, dMissing, dOdd }: ReturnType<typeof decisionsNow>,
   { words, folds, level, lvCommand }: { words: ReturnType<typeof searchWords>; folds: ReadonlySet<string>; level: LevelNow['level']; lvCommand: LevelNow['command'] },
 ) {
-  // --- the Decisions tab (spec 402, S5.4) ---
+  // --- spec 402, S5.4 ---
   //
   // To review: the oldest unread entry across the logs read, as a card, with
   // Read, next, Flag and Skip. Flagged to revisit, folded by default: the
