@@ -17,6 +17,9 @@
 // folder, a `commit`, a `detach` of its head, a `lock` that is not the service's, or a `program` that outlives it there.
 // `steering` offers the steering extension: `true` takes a message at once, `'next'` and `'now'` as Claude Code's adapter does
 // from 0.117.0 on and before it (ADR 0084), seen in a turn of `calls`. `cancels` ends a turn under way at `session/cancel`.
+// `promptSteers` takes a second prompt as Antigravity does (ADR 0047): it answers the one before at once and works on under
+// the new one, or refuses the new one while a permission request waits.
+// `'late'` does so only once the test makes `calls-end`, in a turn of `calls`.
 
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, writeSync, watch } from 'node:fs';
@@ -122,6 +125,8 @@ let turn;
 let isAskingIdle = false;
 /** A prompted turn is under way: `_session/steering` takes a message into it, and `session/cancel` ends it when `plan.cancels`. */
 let isInTurn = false;
+/** The request of `acts.ask` waits for its answer. */
+let isAsking = false;
 /** One assistant message as the adapter passes it on; its `session` stands for another session's. */
 const assistant = ({ session = sessionId, ...message }) => write({ method: '_claude/sdkMessage', params: { sessionId: session, message: { type: 'assistant', ...message } } });
 /** Claude Code's result of a turn, with its running output total; its `session` stands for another session's. */
@@ -302,6 +307,7 @@ const acts = {
   // `ask <n>` asks the nth of `plan.asks`, whose `request` has the request's own fields beside its id and input.
   ask(n) {
     const { call, options, request } = n ? plan.asks[Number(n)] : plan.ask;
+    isAsking = true;
     // The request's own fields are newer than the call's.
     update({ sessionUpdate: 'tool_call', toolCallId: 'c1', status: 'pending', ...call, rawInput: 'stale' });
     write({ id: 'p1', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c1', rawInput: call.rawInput, ...request }, options } });
@@ -400,6 +406,18 @@ function onLine(line) {
     const [, named] = /^\/remote-control (.+)$/.exec(params.prompt[0].text) ?? [];
     if (named !== undefined) return remote(id, named);
     const isFirst = turn === undefined;
+    if (plan.promptSteers && isInTurn) {
+      if (isAsking) return write({ id, error: { code: -32603, message: "Can't add this prompt: the running prompt is waiting for a permission answer" } });
+      const steered = () => say(`steered ${params.prompt[0].text.split('\n').at(-1)}`);
+      const takeOver = () => {
+        endTurn();
+        turn = id;
+        isInTurn = true;
+      };
+      if (plan.promptSteers === 'late') return void afterCalls.push(takeOver, steered);
+      takeOver();
+      return areCallsOpen ? void afterCalls.push(steered) : steered();
+    }
     turn = id;
     isInTurn = true;
     if (!isFirst) {
@@ -426,6 +444,7 @@ function onLine(line) {
     say('Ready.');
     return endTurn();
   }
+  if (method === undefined && id === 'p1') isAsking = false;
   // The answer to the permission request.
   // Under `cancels`, a request the client answered as cancelled ends nothing more: its turn was cancelled (brigade-service C22).
   if (method === undefined && id === 'p1' && !isAskingIdle && !(plan.cancels && message.result?.outcome?.outcome === 'cancelled')) acts.say(`chose ${message.result.outcome.optionId}`);

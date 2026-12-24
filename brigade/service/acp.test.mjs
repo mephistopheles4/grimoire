@@ -1552,6 +1552,89 @@ test('an agent that offers no steering is never asked, and a message to it while
   await waitFor('the held one went out after it', () => prompts().at(-1)?.endsWith('say Later.'));
 });
 
+/** An idle Antigravity member on an `agy` of `version`, whose agent takes a second prompt as `agy` does, and its lead. */
+async function agyIdle(version, planned) {
+  const lead = await ready({ modes: OFFERED, agentInfo: { name: 'Antigravity ACP Server', version }, promptSteers: true, cancels: true, ...planned });
+  await run(lead, { harness: 'antigravity' });
+  await becomes('idle');
+  return lead;
+}
+
+for (const version of ['1.6.3', '1.7.0']) {
+  test(`brigade-service C21: a working Antigravity member on agy ${version} takes a message as a second prompt, cancels no tool call, and works until its last prompt is answered`, LIMIT, async t => {
+    const lead = await agyIdle(version);
+    await lead.call('send', { member: 'worker', message: 'calls' });
+    await readUntil(lead, 'Calls are open.');
+    // The wait for agy's answer can't end before the calls do, so only the answer itself says that agy took the message.
+    cutShort(t, 5000, () => existsSync(join(seat, 'calls-end')), 'the calls end');
+    for (const message of ['Leave the mute buttons.', 'Leave the icons.']) {
+      assert.equal(await lead.call('send', { member: 'worker', message }), INBOX_SAYS.midWork('worker'));
+      assert.equal(prompts().at(-1), `${FIRST_LINES.lead}\n\n${message}`);
+      assert.equal(recordOf().state, 'working', 'the answer to the prompt before it ends no turn');
+    }
+    writeFileSync(join(seat, 'calls-end'), '');
+    const text = await readUntil(lead, 'steered Leave the icons.');
+    const at = ['Call 2 ran.', 'steered Leave the mute buttons.', 'steered Leave the icons.'].map(part => text.indexOf(part));
+    assert.ok(at[0] >= 0 && at[0] < at[1] && at[1] < at[2], text);
+    await becomes('idle');
+  });
+}
+
+test('brigade-service C21: a message that agy neither takes nor refuses in time counts as delivered, and goes out once', LIMIT, async t => {
+  const lead = await agyIdle('1.6.3', { promptSteers: 'late' });
+  await lead.call('send', { member: 'worker', message: 'calls' });
+  await readUntil(lead, 'Calls are open.');
+  const isSent = message => prompts().filter(prompt => prompt.endsWith(message)).length;
+  cutShort(t, 5000, () => isSent('Leave the icons.') === 1, 'agy has the message');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'Leave the icons.' }), INBOX_SAYS.midWork('worker'));
+  writeFileSync(join(seat, 'calls-end'), '');
+  await readUntil(lead, 'steered Leave the icons.');
+  await lead.call('send', { member: 'worker', message: 'say Last.' });
+  await readUntil(lead, 'Last.');
+  assert.equal(isSent('Leave the icons.'), 1);
+});
+
+test('brigade-service C22: a pause and an interrupt end the turn of an Antigravity member that took a message mid-work', LIMIT, async () => {
+  const lead = await agyIdle('1.6.3');
+  await lead.call('send', { member: 'worker', message: 'hang' });
+  await becomes('working');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'Leave the mute buttons.' }), INBOX_SAYS.midWork('worker'));
+  assert.equal(await lead.call('pause', { member: 'worker' }), PAUSE_SAYS.paused('worker'));
+  assert.deepEqual([got('session/cancel').length, recordOf().state], [1, 'idle']);
+  await lead.call('send', { member: 'worker', message: 'hang' });
+  await becomes('working');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'Leave the icons.' }), INBOX_SAYS.midWork('worker'));
+  assert.equal(await lead.call('interrupt', { member: 'worker', message: 'say Fixed.' }), INBOX_SAYS.interrupted('worker'));
+  await readUntil(lead, 'Fixed.');
+});
+
+test('brigade-service C21: a message that agy refuses while a permission request waits is held, ends nothing, and goes at the next idle', LIMIT, async () => {
+  const lead = await agyIdle('1.6.3', { ask: { call: { title: 'Run', rawInput: 'npm test' }, options: OPTIONS } });
+  await lead.call('send', { member: 'worker', message: 'ask' });
+  await becomes('waiting');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'say Later.' }), 'held');
+  const { state, request } = await statusOf(lead);
+  assert.equal(state, 'waiting');
+  assert.match(await lead.call('answer', { request: request.id, decision: 'deny', reason: 'Run the unit tests alone.' }), /^Denied request/);
+  const text = await readUntil(lead, 'Later.');
+  assert.ok(text.indexOf('chose no') >= 0 && text.indexOf('chose no') < text.indexOf('Later.'), text);
+  await lead.call('send', { member: 'worker', message: 'say Last.' });
+  await readUntil(lead, 'Last.');
+  assert.equal(prompts().filter(prompt => prompt.endsWith('say Later.')).length, 2, 'refused once, then taken once');
+});
+
+for (const version of ['1.6.2', undefined]) {
+  test(`brigade-service C21: a message to a working Antigravity member on agy ${version} is held with why, and goes at the next idle`, LIMIT, async () => {
+    const lead = await agyIdle(version);
+    await lead.call('send', { member: 'worker', message: 'calls' });
+    await readUntil(lead, 'Calls are open.');
+    assert.equal(await lead.call('send', { member: 'worker', message: 'say After.' }), INBOX_SAYS.noSteer('worker'));
+    assert.ok(prompts().at(-1).endsWith('calls'), 'no second prompt went out');
+    writeFileSync(join(seat, 'calls-end'), '');
+    await readUntil(lead, 'After.');
+  });
+}
+
 // The claims of brigade-service C25: the lead resumes a stopped ACP member.
 const RESUMES = { loadSession: true, sessionCapabilities: { resume: {} } };
 const RESUMED = /^Resumed worker: member [0-9a-f]{32}\. It is idle: send it a message to go on\.$/;

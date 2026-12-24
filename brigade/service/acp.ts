@@ -55,7 +55,7 @@ const END_MS = 3000
 const CANCEL_MS = 10000
 /** How long an agent gets to answer `session/close` before its input closes all the same (GRIM-449). */
 const CLOSE_MS = 5000
-/** The ACP steering extension's request, which Claude Code's and Codex's adapters offer and Antigravity does not (ADR 0047). */
+/** The ACP steering extension's request, which Claude Code's and Codex's adapters offer. Antigravity takes a second prompt instead (ADR 0047). */
 const STEER = '_session/steering'
 /** How long a steer may take to be answered. Each one measured took under 10 ms. */
 const STEER_MS = 5000
@@ -65,6 +65,8 @@ const STEER_MS = 5000
  */
 const CLAUDE_ADAPTER = '@agentclientprotocol/claude-agent-acp'
 const STEERS_SAFELY = '0.117.0'
+/** The first `agy` seen to take a prompt into the turn under way and cancel no tool call. Its release notes name this from 1.5.0 on, with faults fixed since (ADR 0047). */
+const AGY_STEERS_SAFELY = '1.6.3'
 const CODEX_ADAPTER = '@agentclientprotocol/codex-acp'
 /** The longest line an agent may write, in bytes. */
 const MAX_LINE = 64 * 1024 * 1024
@@ -155,6 +157,7 @@ export const antigravity = (home: string, command: readonly string[] = ['agy', '
     allowsCodeTools: true,
     voiceApp: 'antigravity',
     writesGit: true,
+    promptSteersFrom: AGY_STEERS_SAFELY,
     // By default it attaches to a shared local server, which can outlive the window.
     terminal: ({ program, session }) => ({ program, args: ['--conversation', session, '--no-server'] }),
     // Chained shell commands miss the owner's prefix-based allow rules in Antigravity (GRIM-537).
@@ -557,6 +560,8 @@ type Own = {
   closesSession?: boolean
   /** It starts turns of its own, with no prompt open: each makes it working until its usage comes (brigade-service C93). */
   peerTurns?: boolean
+  /** The first version of the agent that takes a prompt sent in a turn into that turn (ADR 0047). Missing, and only `_session/steering` steers it. */
+  promptSteersFrom?: string
   /** Where each member gets a temp folder of its own, which goes when it ends with nothing in it. With none it has the service's. */
   temps?: string
   /** How long a member waits before its first prompt. */
@@ -744,6 +749,10 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
   let isOpen = false
   /** A prompt of the service's is open. */
   let isPrompted = false
+  /** How many are open: more than one only while a prompt steers the turn. The turn ends with the last (ADR 0047). */
+  let openPrompts = 0
+  /** Told when a prompt is answered while another stays open, which has taken the turn over. */
+  let takenOver: (() => void) | undefined
   /** A turn the agent started by itself is under way (brigade-service C93). */
   let isOwnTurn = false
   /** Whether all that its own turn did so far is compact the session's context. */
@@ -820,15 +829,27 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
 
   /** Whether `initialize` offered `_session/steering` (ADR 0047), from an agent whose steer cancels no tool call (ADR 0084). */
   let steers = false
+  /** Whether the agent takes a second prompt into the turn under way instead (ADR 0047). */
+  let steersByPrompt = false
   const isInTurn = () => isOpen && !isStopped && (isPrompted || isOwnTurn)
   /** Puts a message into the turn under way: `injected`, `idle` when no turn was under way to take it, or `none` when the agent takes none. */
   async function steer(message: string, firstLine: string = FIRST_LINES.lead): Promise<Steered> {
-    if (!steers) return 'none'
+    if (!steers && !steersByPrompt) return 'none'
     if (!isInTurn()) return 'idle'
+    if (!steers) return steerByPrompt(underLine(message, firstLine))
     const asked = agent.ask(STEER, { sessionId: agent.session, prompt: [{ type: 'text', text: underLine(message, firstLine) }], _meta: { steering: { idleBehavior: 'promptRequired' } } })
     // An agent that never answers holds no message back: the message waits for the next idle.
     const answer = await Promise.race([asked, sleep(STEER_MS, undefined, { ref: false })])
     return object(answer).outcome === 'injected' ? 'injected' : 'idle'
+  }
+  /**
+   * Antigravity answers the prompt before it at once and works on under the new one. It refuses the new one while a
+   * permission request waits. With neither in time, it has the message all the same, so a second send would repeat it.
+   */
+  function steerByPrompt(text: string): Promise<Steered> {
+    const taken = new Promise<Steered>(done => (takenOver = () => done('injected')))
+    const answered = openPrompt(text).then(isAnswered => (isAnswered ? 'injected' : 'idle'))
+    return Promise.race([taken, answered, sleep(STEER_MS, 'injected' as const, { ref: false })])
   }
   /** What the harness is known to be doing, for the service's monitor (brigade-service C105). */
   function status(): HarnessStatus {
@@ -862,35 +883,52 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
     if (!isStopped) events.runs(running)
   })()
 
-  // A turn lasts until the agent answers the prompt.
+  // A turn lasts until the agent answers the prompt, and the ones that steered it.
   function prompt(text: string): void {
     isIdle = false
     isPrompted = true
     isOwnTurn = false
     idleWordAt = undefined
     agent.newParagraph()
-    agent.ask('session/prompt', { sessionId: agent.session, prompt: [{ type: 'text', text }] }).then(
+    void openPrompt(text)
+  }
+
+  /** Sends a prompt, and answers whether the agent answered it with no error, once what that means for the turn is told. */
+  function openPrompt(text: string): Promise<boolean> {
+    openPrompts++
+    return agent.ask('session/prompt', { sessionId: agent.session, prompt: [{ type: 'text', text }] }).then(
       ({ usage }) => {
         agent.capture?.end?.()
         const { totalTokens, cachedReadTokens } = object(usage)
         const total = tokenCount(totalTokens)
         const cached = cachedReadTokens === undefined ? 0 : tokenCount(cachedReadTokens)
         if (total !== undefined && cached !== undefined && cached <= total) events.burned(total - cached, undefined, 'turn')
+        if (--openPrompts > 0) {
+          takenOver?.()
+          return true
+        }
         isPrompted = false
         isIdle = true
         agent.clearNow()
         // One that is being stopped takes nothing more.
         if (!isStopped) events.state('idle')
         toIdle()
+        return true
       },
       async problem => {
         agent.capture?.end?.()
+        // A refused steer leaves the turn as it was, under the prompt still open.
+        if (--openPrompts > 0 && problem instanceof AgentError) {
+          events.logged('steer', problem)
+          return false
+        }
         isPrompted = false
         agent.clearNow()
         toIdle()
         // When the program itself ended, that is the news, below.
-        if (isStopped || problem instanceof AgentEnded) return
+        if (isStopped || problem instanceof AgentEnded) return false
         await stop().then(() => events.failed('turn', withErrors(problem)), still => events.failed('stop', withErrors(still)))
+        return false
       },
     )
   }
@@ -918,6 +956,8 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
       })
       if (protocolVersion !== PROTOCOL) throw new AgentError('PROTOCOL')
       steers = object(object(offers).steering).supported === true && !steerCancels(agentInfo)
+      const { version } = object(agentInfo)
+      steersByPrompt = own.promptSteersFrom !== undefined && (version === own.promptSteersFrom || isNewer(version, own.promptSteersFrom))
       const brigade = { name: BRIGADE, command: process.execPath, args: [MAIN, `--member=${id}`], env: [] }
       // A resume gets the same `_meta` as a start: it is a new process of the adapter's, with its options (docs/security/brigade.md, "Claude Code members").
       const meta = own.sessionMeta?.(folder, worktree)
