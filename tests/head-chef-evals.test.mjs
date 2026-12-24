@@ -1,8 +1,7 @@
 // The head-chef start prompt is written in references/desktop.md and built by the start tool;
 // the first test holds the two equal (the contract's schedule is held to that file
 // by contract-schedules.test.mjs). The tests after it hold the eval graders to the
-// keys the CLI accepts and each fixed grader to replies that must pass and
-// fail it.
+// keys the CLI accepts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
