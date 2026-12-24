@@ -710,6 +710,7 @@ test('GRIM-427 C158: a member in a terminal stands with the working ones, says s
   assert.match(seen(), /in your terminal/);
   assert.doesNotMatch(seen(), /Done and stopped/);
   await press('berth-planner');
+  assert.match(seen(), /It comes back on the model and effort it started on, whatever you pick there\./);
   assert.match(seen(), /Close it there, or press Take back\. If you start another conversation in that window, Brigade takes back this one\./);
   for (const gone of ['Stop', 'Open in terminal', 'Dismiss']) assert.equal(find(gone), undefined, gone);
   await press('Take back');

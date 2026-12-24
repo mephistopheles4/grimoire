@@ -1692,6 +1692,28 @@ test('GRIM-617: a member is back on its model and effort after a restart of the 
   assert.equal(await settingsOn(back), 'opus, low');
 });
 
+test('GRIM-617: after a confirmed restart, members whose resumes fail hold back none of the others', LIMIT, async () => {
+  plan({ capabilities: RESUMES, offers: TWO });
+  const service = await serve();
+  const lead = await connect(at, { folder });
+  for (const name of ['refused', 'broken', 'worker']) {
+    await run(lead, { name });
+    await becomes('idle', name);
+  }
+  const newer = await connect(at, { folder, version: '9.9.9' });
+  newer.restart();
+  await waitFor('a restart waits', async () => /resumes these from their sessions/.test(await lead.call('restart')));
+  await lead.call('restart', { confirm: 'yes' });
+  assert.equal(await service.done, 'restart');
+  // One is refused, as its folder is gone. The system throws at the path of the other.
+  for (const [name, worktree] of [['refused', join(folder, 'gone')], ['broken', `${folder}\0`]]) {
+    keep({ ...recordOf(name), worktree });
+  }
+  await serve();
+  await waitFor('the last was resumed', () => got('session/resume').length === 1 && recordOf('worker').state === 'idle');
+  assert.deepEqual([recordOf('refused').state, recordOf('broken').state], ['stopped', 'stopped']);
+});
+
 test('GRIM-617: after a restart the lead is told of a member whose harness did not take what it started on', LIMIT, async () => {
   plan({ capabilities: RESUMES, offers: TWO });
   const service = await serve();

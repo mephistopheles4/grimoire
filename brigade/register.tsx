@@ -5740,7 +5740,7 @@ export const register: Register = on => {
           {under !== undefined && <Text dimColor>{under === 'terminal' ? 'Opening a terminal window on the computer that runs Brigade.' : 'Ending the program in the terminal.'}</Text>}
           {member.inTerminal !== undefined && under === undefined && !isAsked && (
             <Text dimColor wrap="wrap">
-              {member.acts.includes('take_back') ? 'Close the terminal, or press Take back. If you start another conversation in that window, Brigade takes back this one.' : 'It is on its way back from your terminal.'}
+              {member.acts.includes('take_back') ? 'Close the terminal, or press Take back. If you start another conversation in that window, Brigade takes back this one. It comes back on the model and effort it started on, whatever you pick there.' : 'It is on its way back from your terminal.'}
             </Text>
           )}
           {isAsked && <Text wrap="wrap">{act === 'terminal' ? (openingAsks({ ...member, name }) ?? 'Open it in a terminal now?') : takingBackAsks({ name })}</Text>}

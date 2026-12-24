@@ -6603,6 +6603,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await put({ state: 'in terminal', acts: ['take_back'], inTerminal: w.clock.now() })
     const held = await textOf(m)
     expect([held.includes('in your terminal'), held.includes(command), held.includes('Open in terminal')]).toEqual([true, false, false])
+    expect(held).toContain('It comes back on the model and effort it started on, whatever you pick there.')
     expect(held.indexOf('Working and idle 1')).toBeGreaterThan(-1)
     nonce = 'e'.repeat(32)
     answer = 'Refused: the program in the terminal could not be ended.'
@@ -6690,7 +6691,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
 }
 
 for (const surface of SURFACES) {
-  test(`GRIM-617 C163, ${surface}: a live member that is not on what it started on shows the service's settings line, and any other shows the lead's`, async ($, on) => {
+  test(`GRIM-617 C164, ${surface}: a live member that is not on what it started on shows the service's settings line, and any other shows the lead's`, async ($, on) => {
     const w = world(on, w => {
       w.dirs(BRIGADE)
       w.dirs(SERVICE_RECORDS)

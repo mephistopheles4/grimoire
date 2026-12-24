@@ -3296,7 +3296,14 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     for (const member of resuming) {
       // Stopped by its lead while it waited its turn, or the service is ending.
       if (!member.resuming || isClosing) continue
-      const answer = await resume(member)
+      const answer = await resume(member).catch((problem): Answer => {
+        files.error('resume', problem, member.record.id)
+        member.resuming = false
+        member.notResumed = NOT_RESUMED.program
+        tellHeld(member)
+        changed()
+        return { refused: REFUSALS.resumeRefused }
+      })
       // Its lead stopped it meanwhile, and knows.
       if ('refused' in answer && answer.refused === REFUSALS.ended) continue
       member.resumeNote = 'refused' in answer ? RESUME_SAYS.notResumed(member.record.name, answer.refused) : RESUME_SAYS.resumed(member.record.name, member.running?.offStart)
