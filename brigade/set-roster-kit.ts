@@ -3,9 +3,10 @@
 //
 //   set-roster.test.ts      the set_roster tool, Open in app, usage and the top row
 //   tool-log.test.ts        the log_decision tool
+//   tool-start-stop.test.ts the tools that start and stop a session
 //   pane-cards.test.ts      the cards, their menus, chips and links
 //   pane-decisions.test.ts  the views, the live poll, how the pane opens, and the Decisions tab
-//   pane-levels.test.ts     the autonomy slider, the levels and starting a session
+//   pane-levels.test.ts     the autonomy slider and the levels
 //   pane-panel.test.ts      the panel in a browser, reminders, quick actions and the footer
 //   pane-watches.test.ts    the watches, the pane's key and the timers
 //
@@ -211,7 +212,8 @@ export type World = ReturnType<typeof makeFs> & {
   toasts: string[]
   existsCalls: string[]
   failCheck: boolean
-  failRegister: boolean
+  /** Every offer fails, or only the named tool's. */
+  failRegister: boolean | string
   /** While the pane is open, `ui.panes` rejects. */
   failPanes: boolean
   /** While the pane is closed, `ui.panes` rejects. */
@@ -609,7 +611,7 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     return w.verdict
   })
   on('tool.register', ($, e: any) => {
-    if (w.failRegister) return { deny: 'forced register failure' }
+    if (w.failRegister === true || w.failRegister === e.name) return { deny: 'forced register failure' }
     w.registered.push(e.name)
     w.descriptions.set(e.name, String(e.description))
     w.schemas.set(e.name, e.inputSchema)
@@ -1765,3 +1767,7 @@ export function keyService(w: World, { keyAsks = 0, item = {} as Record<string, 
   }
   return s
 }
+export const OPENED = 'Brigade pane opened. `set_roster` is ready: call it with the full roster.'
+// /brigade with its args and origin: the owner's own at the prompt by default, any other by its kind, or none.
+export const typedBrigade = ($: any, args = '', kind: string | null = 'composer') =>
+  $.command.run({ command: 'brigade', args, ...(kind === null ? {} : { origin: kind === 'plugin' ? { kind, name: 'other' } : { kind } }) })

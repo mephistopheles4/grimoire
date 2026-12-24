@@ -32,7 +32,11 @@ import type { Progress } from './words.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { logTurn, readOwnLog } from './log.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { ensureLevelPoll, leads, levelState, levelTurn } from '../register.tsx'
+import { levelState } from './level-tool.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { ensureLevelPoll, levelTurn } from './level.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { leads } from '../register.tsx'
 
 const files = atom({ plugin: 'grimoire', key: 'files' } as const, { current: '', previous: '' })
 const roster = atom({ plugin: 'grimoire', key: 'roster' } as const, { cards: [], todos: [] })

@@ -1,6 +1,6 @@
 # Contract: incantation
 
-Version: 0.32.0
+Version: 0.33.0
 Kind: skill
 Level: Thorough
 
@@ -183,11 +183,17 @@ Antigravity, `references/apps.md` goes on pointing at the page.
   that the person typed and wants done in the chat. The person's press on the page
   opens the mic, and no tool it has there opens the mic or undoes its mute.
   *Proposed*.
-- It speaks only through its own listener: nothing else touches the speaker or
-  the mic. **Decided**. In a Claude Code chat whose Incantation page is open in a
+- It speaks only through its own listener: nothing else touches this computer's
+  speaker or mic. **Decided**. In a Claude Code chat whose Incantation page is open in a
   browser, that page may hold the mic and play the lines; the listener still
   does all the hearing, and the page plays only what the listener hands it, so
-  this holds (*Proposed*, incantation C28). The earlier limit on reading its own settings file is
+  this holds (*Proposed*, incantation C28). While multiplayer is on, each
+  phone in the room with **Sound** on plays the lines and the voices of everyone else
+  there (**Decided**). The person at this computer is among them while an echo
+  canceller runs on their mic. The phones' mics are heard. The listener does that
+  hearing too, and a phone plays only what the listener hands it (*Proposed*, from
+  "The person at this computer" on, incantation C35 and C38).
+  The earlier limit on reading its own settings file is
   removed. While a line plays the listener turns other programs' sound down a
   little and then puts it back (**Decided**: "when you are talking, the whole
   audio should be going a little lower", 2026-12-03); when it can't on this
