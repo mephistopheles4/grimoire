@@ -196,9 +196,7 @@ function dropSayFile($: EngineInterface, e: Call): void {
   const root = $.plugin.root
   const names = [...new Set(String(e.command).match(/\b[0-9a-f]{8}\b/g) ?? [])]
   if (typeof root !== 'string' || names.length === 0) return
-  void nameFindable($)
-    .then(ok => (ok ? $.process.run(['node', nudgeScript(root), 'drop', ...names], { timeoutMs: 120_000 }) : undefined))
-    .catch(() => undefined)
+  void $.process.run(['node', nudgeScript(root), 'drop', ...names], { timeoutMs: 120_000 }).catch(() => undefined)
 }
 
 // Incantation's own calls: a shell command that holds this plugin's scripts folder, and the write of a
@@ -312,24 +310,6 @@ export function resetRelay(): void {
   droppedOwed = 0
 }
 
-// The pane's host rule for a program found by name (brigade.md): on Windows the engine runs the real
-// program and no PATH is checked; elsewhere every PATH entry must be absolute, since an empty or
-// relative one could let a file in the project folder run in its place.
-async function nameFindable($: EngineInterface): Promise<boolean> {
-  try {
-    if (
-      (await $.env.get('OS')) === 'Windows_NT' ||
-      typeof (await $.env.get('SystemRoot')) === 'string' ||
-      typeof (await $.env.get('windir')) === 'string'
-    )
-      return true
-    const path = await $.env.get('PATH')
-    return typeof path === 'string' && path !== '' && path.split(':').every(entry => entry.startsWith('/'))
-  } catch {
-    return false
-  }
-}
-
 // Keeps the new binding for a reload. With no session id it is not kept, and a reload ends it.
 async function keepBinding($: EngineInterface, mine: number): Promise<void> {
   const session = await $.session.id()
@@ -412,7 +392,7 @@ const isUnread = (): boolean => pending.some(p => p.heard.length > 0) || (isVoic
 // does nothing, and one too old to know `work-on` prints that it needs a restart. With a question open the check is off.
 async function workOn($: EngineInterface): Promise<void> {
   const root = $.plugin.root
-  if (typeof root !== 'string' || !(await nameFindable($))) return
+  if (typeof root !== 'string') return
   const ofTurn = calls
   const ran = await $.process.run(['node', listenScript(root), 'work-on'], { timeoutMs: 15_000 })
   if (ran.stdout.trim() === 'waiting' && ofTurn === calls) isChecking = false
@@ -453,7 +433,7 @@ function hold($: EngineInterface, text: string, heard: string[] = []): void {
 // The wait loop: one `listen.mjs wait` at a time, stdout only. `began` is when the session was bound.
 async function relayLoop($: EngineInterface, mine: number, began: number): Promise<void> {
   const root = $.plugin.root
-  if (typeof root !== 'string' || !(await nameFindable($))) {
+  if (typeof root !== 'string') {
     if (mine === generation) unbind($)
     return
   }
@@ -629,8 +609,7 @@ function nudge($: EngineInterface, e: { agent_id?: string }): void {
   if (typeof root !== 'string') return
   const mine = generation
   const ofTurn = calls
-  void nameFindable($)
-    .then(ok => (ok ? $.process.run(['node', nudgeScript(root)], { timeoutMs: 120_000 }) : undefined))
+  void $.process.run(['node', nudgeScript(root)], { timeoutMs: 120_000 })
     .then(() => (mine === generation && ofTurn === calls && busy && isChecking && !isUnread() ? workOn($) : undefined))
     .catch(() => undefined)
 }

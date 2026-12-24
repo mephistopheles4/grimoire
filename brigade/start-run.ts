@@ -166,12 +166,6 @@ export function engineAnswer(answer: { isError?: boolean; content?: unknown }): 
   return undefined
 }
 
-
-const parentOf = (path: string): string | undefined => {
-  const at = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'))
-  return at <= 0 ? undefined : path.slice(0, at)
-}
-
 /**
  * Why the folder is not a main checkout, in fixed words, or undefined when it is
  * one. The spelling comes first, so no file-system call sees a folder spelled as a
@@ -188,25 +182,15 @@ export async function folderRefusal({ stat }: Pick<StartPorts, 'stat'>, folder: 
   const git = await stat(`${folder}${sep}.git`)
   if ('failed' in git) return NOT_READ
   const gitKind = 'missing' in git ? 'none' : !git.found.isLink && git.found.kind === 'dir' ? 'dir' : 'file'
-  let ancestorHasGit = false
-  for (let up = parentOf(folder), n = 0; up !== undefined && n < 100; up = parentOf(up), n++) {
-    const above = await stat(`${up}${sep}.git`)
-    if ('failed' in above) return NOT_READ
-    if ('found' in above) ancestorHasGit = true
-  }
-  // The walk stops short of the root on a POSIX path: its `.git` counts too.
-  if (platform !== 'win32') {
-    const top = await stat('/.git')
-    if ('failed' in top) return NOT_READ
-    if ('found' in top) ancestorHasGit = true
-  }
-  const main = mainCheckout(folder, { gitKind, ancestorHasGit }, platform)
+  const main = mainCheckout(folder, gitKind)
   return 'why' in main ? main.why : undefined
 }
 
 /** Why the checkout's origin is not the repository, in fixed words, or undefined when it is. Git keeps -C and takes no working folder. */
 export async function originRefusal({ run }: Pick<StartPorts, 'run'>, git: string, folder: string, repository: string): Promise<string | undefined> {
-  const ran = await run(originArgv(git, folder), { timeoutMs: ORIGIN_TIMEOUT_MS }).catch(() => undefined)
+  // Git passes by a `.git` that holds no repository, and would go on to the folders above.
+  const env = { GIT_CEILING_DIRECTORIES: folder.replace(/[^\\/]+$/, '') }
+  const ran = await run(originArgv(git, folder), { timeoutMs: ORIGIN_TIMEOUT_MS, env }).catch(() => undefined)
   const matched = originMatch(ran, repository)
   return 'why' in matched ? matched.why : undefined
 }

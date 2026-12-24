@@ -19,7 +19,7 @@ import {
 } from './view.ts'
 
 /** A title that may be built into a line: whole-string, no space. The pull request and quiet notes still use it. */
-export const TITLE = /^[A-Za-z0-9._-]{1,80}$/
+export const TITLE = /^(?!.*\p{Default_Ignorable_Code_Point})[\p{L}\p{M}\p{N}._-]{1,80}$/u
 
 /** A title a quick action quotes in its line: 1 to 80 characters, not all white space, with no control,
  *  format, line or paragraph separator or other hidden character, so what the owner reads before Enter is all there is. */

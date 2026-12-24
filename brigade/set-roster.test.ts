@@ -35,7 +35,7 @@ import { cardPrs, cardRepo, drawnTitle, loosePulls, prRows, readCompactWindow, s
 import { cardLook } from './view-model.mjs'
 import { OTHER_VERSION, VIEW_SCHEMA } from './view-shape.mjs'
 import type { ViewMember } from './view-shape.mjs'
-import { DESCRIPTION as START_DESCRIPTION, mayHaveStarted, NAME_REASONS, nameKnown, NOT_MAIN, NOT_READ, NOT_SPELLED, NOT_THIS_REPO, NOTE_REASONS, noteNames, resolveProgram, worktreeFolder } from './start.ts'
+import { DESCRIPTION as START_DESCRIPTION, mayHaveStarted, NAME_REASONS, nameKnown, NOT_MAIN, NOT_READ, NOT_SPELLED, NOT_THIS_REPO, resolveProgram, worktreeFolder } from './start.ts'
 import { folderRefusal, leadIdAnswer, NO_SERVICE, originRefusal } from './start-run.ts'
 import { hmacSha256Hex, inputDigest, keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf, reportMessage, sendMessage, terminalMessage, viewMessage } from './pane-key.ts'
 import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, MAP_NOTES, mergeMarks, SHAPE_TAIL, shownDecisions, STOP_KINDS, sha256Hex, withArchive, withLeadFlags } from './decisions.ts'
@@ -999,7 +999,7 @@ const LEAD_ID = '4c0ffee04c0ffee04c0ffee04c0ffee0'
 
 // A stand-in for the Brigade service's answer to the mod's start (brigade-panel C47): the
 // checkout's checks as brigade/service/checkout.ts runs them, over this world's files and programs, the one-live-name
-// rule, the name and note rules over the facts the mod sends as brigade/service/members.ts applies them, and then a
+// rule, the name rules over the facts the mod sends as brigade/service/members.ts applies them, and then a
 // member that starts. What the service runs for it is tested in brigade/service/acp.test.mjs; this
 // proves the mod's side alone.
 function serviceStandIn(w: World, onStat: (_: unknown, e: any) => Promise<any>, onRun: (_: unknown, e: any) => Promise<any>) {
@@ -1031,13 +1031,10 @@ function serviceStandIn(w: World, onStat: (_: unknown, e: any) => Promise<any>, 
     if (origin !== undefined) return said({ refused: origin })
     const live = w.started.map(one => String(one.name))
     if (live.some(name => name.toLowerCase() === input.name.toLowerCase())) return said({ refused: 'name: a live member already has this name' })
-    // The service names the lead from its record, so the record's name is the one a note may hold.
     const own = w.leadRecordName === undefined ? [] : [w.leadRecordName]
     const known = { titles: [...engine.titles, ...live], sessionNames: [...engine.sessionNames, ...own], tried: engine.tried, isComplete: engine.isComplete }
     const fresh = nameKnown(input.name, known)
     if ('why' in fresh) return said({ refused: fresh.why })
-    const named = noteNames(input.note ?? '', [...known.titles, ...known.sessionNames], [input.name, ...own])
-    if ('why' in named) return said({ refused: named.why })
     w.started.push({ ...input, leadId: engine.leadId })
     return said({ result: `Started ${input.name}: member m${w.started.length}. Folder: ${worktreeFolder(input.folder, input.name, platform)}.` })
   }
@@ -12094,7 +12091,7 @@ test('579 C2: a network or badly spelled folder refuses with NOT_SPELLED, no pat
     ['relative/path', 'relative'],
     [`${REPO_DIR}x${SEP}..${SEP}y`, 'grimoirex'],
     [`${REPO_DIR}x${SEP}.`, 'grimoirex'],
-    [`${REPO_DIR}~1`, '~1'],
+    ...(ON_WINDOWS ? [[`${REPO_DIR}~1`, '~1'] as [string, string]] : []),
   ]
   for (const [folder, bit] of cases) {
     w.log.length = 0
@@ -12116,11 +12113,6 @@ test('543 C6: a folder that is not a main checkout, or whose origin is another r
   w.drop(`${REPO_DIR}${SEP}.git`)
   expect((await startTool($)).text).toBe(refusedStart(NOT_MAIN))
   w.dirs(`${REPO_DIR}${SEP}.git`)
-  // A checkout inside another checkout.
-  const parent = REPO_DIR.slice(0, REPO_DIR.lastIndexOf(SEP))
-  w.dirs(`${parent}${SEP}.git`)
-  expect((await startTool($)).text).toBe(refusedStart(NOT_MAIN))
-  w.drop(`${parent}${SEP}.git`)
   expect(runs()).toEqual([])
   for (const stdout of ['https://github.com/someone/else.git\n', 'git@gitlab.com:mephistopheles4/grimoire\n', 'https://token@github.com/someone/else\n', 'https://github.com/mephistopheles4/grimoire\nhttps://github.com/x/y\n']) {
     // https userinfo is dropped before the compare, so a token origin is refused only for another repository.
@@ -12158,8 +12150,7 @@ test('578 C3: each note refusal answers in fixed words, never quotes the note, a
   const cases: [unknown, string][] = [
     [5, 'note: not text'],
     ['', 'note: empty; leave it out'],
-    ['No full stop', 'note: has to end in a full stop'],
-    ['SECRETWORD 05fce8e.', 'note: no id, other than one commit after the word commit'],
+    ['SECRETWORD\nnow', 'note: one line, with no line break, tab or other control character'],
   ]
   for (const [note, rule] of cases) {
     const r = await startTool($, { note })
@@ -12199,22 +12190,6 @@ test('543 C5, brigade-service C12: a name a card, a live session or an earlier t
   w.ghosts = ['777.json']
   expect((await startTool($, { name: 'late' })).text).toBe(refusedStart(NAME_REASONS.incomplete))
   expect(w.asked).toEqual(['clash', 'taken', 'fresh', 'Fresh', 'late'])
-})
-
-test('578 C7, brigade-service C12: a note naming a live session or a card title is refused, the new member and lead names pass, and a refusal does not hold the name', async ($, on) => {
-  const { w, starts } = await startWorld(on, $)
-  w.leadRecordName = 'kitchen-1'
-  const named = refusedStart(NOTE_REASONS.names)
-  expect((await call($, { cards: [card('Build the start')], todos: [] })).ok).toBe(true)
-  liveRows(w, [{ name: LEAD_NAME, status: 'idle', sessionId: SID, cwd: 'C:\\work' }, { name: 'grimoire-601', status: 'idle', sessionId: '99999999-8888-7777-6666-555555555555', cwd: 'C:\\work' }])
-  for (const note of ['Work with grimoire 601 here.', 'Work with GRIMOIRE 601 here.', 'Go with build the start here.', 'Go with Grimoire-601; now.', 'Use (grimoire-601) here.']) {
-    expect((await startTool($, { note })).text).toBe(named)
-  }
-  expect(starts()).toBe(0)
-  // The lead's own session title is a live session's name like any other: the prompt names the lead by its record (brigade-panel C47).
-  expect((await startTool($, { note: 'Work with head chef here.' })).text).toBe(named)
-  expect((await startTool($, { note: 'Work with delta and kitchen 1 here.' })).ok).toBe(true)
-  expect(starts()).toBe(1)
 })
 
 // The queue rule: a start leaves the mod's queue once its call is sent.
@@ -12367,13 +12342,6 @@ for (const [label, change, rule] of QUEUED) {
     expect([w.asked, starts()]).toEqual([['one'], 1])
   })
 }
-
-test('543 C6: a .git at the root of the disk above the checkout refuses it, as one in any other folder above', async ($, on) => {
-  const { w, runs } = await startWorld(on, $)
-  w.dirs(`${ON_WINDOWS ? 'C:' : ''}${SEP}.git`)
-  expect((await startTool($)).text).toBe(refusedStart(NOT_MAIN))
-  expect(runs()).toEqual([])
-})
 
 test('543 C10: a refused start leaves no roster reminder', async ($, on) => {
   const { w } = await startWorld(on, $)

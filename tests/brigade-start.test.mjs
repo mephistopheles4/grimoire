@@ -74,7 +74,8 @@ test('C2: name, repository, model, issue and effort refuse every metacharacter, 
 
 test('C2: name rules: start, dots, .lock, 64 characters', () => {
   for (const bad of ['.hidden', '_x', 'a..b', 'x.', 'x.lock', 'a'.repeat(65)]) refused(check({ ...GOOD, name: bad }));
-  for (const good of ['a', '543-b', 'x.y_z', 'a'.repeat(64)]) ok(check({ ...GOOD, name: good }));
+  for (const good of ['a', '543-b', 'x.y_z', 'a'.repeat(64), 'r\u00e9sum\u00e9-1', 'cafe\u0301', '\u0645\u0647\u0645\u0629-\u0661']) assert.equal(ok(check({ ...GOOD, name: good })).name, good);
+  for (const bad of ['a b', '\u0645 \u0647', 'a\u200b', 'a\u202eb', 'a\ufe0f', 'a\u3164', '\u0301a', 'a/\u0645']) refused(check({ ...GOOD, name: bad }));
 });
 
 test('brigade-service C75: repository is owner/name on GitHub, or host/path on any other git host', () => {
@@ -152,8 +153,8 @@ test('GRIM-434: on Windows forward slashes are turned round before the check, an
 });
 
 test('C6 step 1: POSIX spelling', () => {
-  for (const good of ['/home/o/r', '/r']) ok(S.folderSpelling(good, 'posix'));
-  for (const bad of ['//host/r', '/home/o/r/', '/home/./r', '/home/../r', '/home//r', '~/r', 'r', '/a/~b', '/r\0', '/r\n', 'C:\\r']) refused(S.folderSpelling(bad, 'posix'));
+  for (const good of ['/home/o/r', '/r', '/a/~b', '/Users/o/Library/Mobile Documents/com~apple~CloudDocs/r']) ok(S.folderSpelling(good, 'posix'));
+  for (const bad of ['//host/r', '/home/o/r/', '/home/./r', '/home/../r', '/home//r', '~/r', 'r', '/r\0', '/r\n', 'C:\\r']) refused(S.folderSpelling(bad, 'posix'));
 });
 
 test('C6 step 2: the resolved path must equal the given path (case folds on Windows only)', () => {
@@ -169,16 +170,14 @@ test('C6 step 2: only A to Z fold on Windows, so a Unicode look-alike is a diffe
   assert.equal(S.samePath('C:\\work\\\u00C9', 'C:\\work\\\u00E9', 'win32'), false, 'non-ASCII letters are compared as written');
 });
 
-test('C6 step 3: a main checkout is a .git directory, no worktrees segment, no ancestor .git', () => {
-  const main = { gitKind: 'dir', ancestorHasGit: false };
-  ok(S.mainCheckout('C:\\src\\grimoire', main, 'win32'));
-  refused(S.mainCheckout('C:\\src\\grimoire', { ...main, gitKind: 'file' }, 'win32'));
-  refused(S.mainCheckout('C:\\src\\grimoire', { ...main, gitKind: 'none' }, 'win32'));
-  refused(S.mainCheckout('C:\\src\\grimoire', { ...main, ancestorHasGit: true }, 'win32'));
-  refused(S.mainCheckout('C:\\src\\grimoire\\.claude\\worktrees\\m', main, 'win32'));
-  refused(S.mainCheckout('/src/grimoire/.CLAUDE/Worktrees/m', main, 'posix'));
-  refused(S.mainCheckout('C:\\src\\.Claude\\Worktrees\\m', main, 'win32'));
-  ok(S.mainCheckout('/src/.claude-x/worktrees', main, 'posix'));
+test('C6 step 3: a main checkout is a .git directory and no worktrees segment', () => {
+  ok(S.mainCheckout('C:\\src\\grimoire', 'dir'));
+  refused(S.mainCheckout('C:\\src\\grimoire', 'file'));
+  refused(S.mainCheckout('C:\\src\\grimoire', 'none'));
+  refused(S.mainCheckout('C:\\src\\grimoire\\.claude\\worktrees\\m', 'dir'));
+  refused(S.mainCheckout('/src/grimoire/.CLAUDE/Worktrees/m', 'dir'));
+  refused(S.mainCheckout('C:\\src\\.Claude\\Worktrees\\m', 'dir'));
+  ok(S.mainCheckout('/src/.claude-x/worktrees', 'dir'));
 });
 
 const RUN = stdout => ({ exitCode: 0, stdout, isStdoutTruncated: false });
@@ -276,7 +275,7 @@ test('C6: no refusal holds a path, a URL or userinfo', () => {
 });
 
 test('579 C2: a badly spelled or network folder refuses with NOT_SPELLED', () => {
-  for (const [bad, platform] of [['\\\\host\\share\\r', 'win32'], ['//host/r', 'posix'], ['r', 'posix'], ['C:\\src\\..\\r', 'win32'], ['/~r', 'posix'], ['/r\n', 'posix'], [`/${'a'.repeat(1000)}`, 'posix']]) {
+  for (const [bad, platform] of [['\\\\host\\share\\r', 'win32'], ['//host/r', 'posix'], ['r', 'posix'], ['C:\\src\\..\\r', 'win32'], ['/r\n', 'posix'], [`/${'a'.repeat(1000)}`, 'posix']]) {
     assert.equal(refused(S.folderSpelling(bad, platform)), S.NOT_SPELLED, bad.slice(0, 20));
   }
 });
@@ -292,6 +291,15 @@ test('C5: the worktree folder and the branch are the ones -w makes', () => {
   assert.equal(S.worktreeBranch('b-1'), 'worktree-b-1');
   assert.equal(S.worktreeFolder('C:\\src\\grimoire', 'b-1', 'win32'), 'C:\\src\\grimoire\\.claude\\worktrees\\b-1');
   assert.equal(S.worktreeFolder('/src/grimoire', 'b-1', 'posix'), '/src/grimoire/.claude/worktrees/b-1');
+});
+
+test('GRIM-631: a name outside ASCII gets a folder and a branch in ASCII, and two such names never share one', () => {
+  const made = ['r\u00e9sum\u00e9-1', '\u0645\u0647\u0645\u0629', '\u0639\u0645\u0644', 'a.\u0645.b', 'resume-1'].map(S.worktreeBranch);
+  for (const branch of made) assert.match(branch, /^worktree-[A-Za-z0-9]+(-[A-Za-z0-9]+)*$/);
+  assert.equal(new Set(made).size, made.length);
+  assert.match(made[0], /^worktree-resume-1-/);
+  const folder = S.worktreeFolder('/src/grimoire', '\u0645\u0647\u0645\u0629', 'posix');
+  assert.equal(folder, `/src/grimoire/.claude/worktrees/${made[1].slice('worktree-'.length)}`);
 });
 
 // --- programs ---------------------------------------------------------------------
@@ -423,77 +431,20 @@ test('578 C3: S3.1 checks run first, in order: not text, empty, then the key set
   assert.equal(refused(check({ ...rest, note: 'Go on.' })), R.keys);
 });
 
-test('578 C3 rule 1: 1 to 200 characters, one line, ASCII, no control character', () => {
+test('578 C3: a note is one line of 1 to 200 characters with no control character, in any language', () => {
   assert.equal(refused(check(NOTED(`${'z'.repeat(200)}.`))), R.length);
-  for (const bad of ['Go on.\nNow.', 'Go on.\r', 'Go\ton.', 'Go on.\0', 'Caf\u00e9 time.', 'Go on\u2028.', 'Go on.\u200b']) assert.equal(refused(check(NOTED(bad))), R.ascii, JSON.stringify(bad));
-  ok(check(NOTED(`${'z'.repeat(199)}.`)));
-});
-
-test('578 C3 rule 2: only letters, digits, single spaces and , ; ( ) - with one closing full stop, each part in words of its own', () => {
-  const bad = {
-    end: ['No full stop', 'Go on. '],
-    chars: [
-      'Two. Sentences.', 'Dots a.b here.', 'Colon: here.', 'Path a/b here.', 'Back\\slash.',
-      'At @me here.', 'Tick `x` here.', 'Hash #5 here.', 'Angle <x> here.', 'Dollar $x here.', 'Pipe a|b here.', 'Quote "x" here.',
-      'Bang! here.', 'Ask? here.', 'Eq a=b here.', 'Plus a+b here.', 'Star a*b here.', 'Under_score here.',
-    ],
-    quote: ["Quote 'x' here.", "Open 'quoted here.", "Say it's 'x'."],
-    blank: ['.', '-.', '(.'],
-    spaces: [' Leading space.', 'Double  space.', 'Go .', 'A, .'],
-  };
-  for (const [rule, notes] of Object.entries(bad)) for (const note of notes) assert.equal(refused(check(NOTED(note))), R[rule], note);
-  for (const good of ["Don't wait (ok); go - now, please.", 'A-b c, d; e (f).', 'Build from the spec at commit 05fce8e.', 'Go.']) ok(check(NOTED(good)));
-  // The label's own words hold a colon, which no note may hold.
-  assert.equal(refused(check(NOTED('Head chef handoff, not the owner, adds: go.'))), R.chars);
-});
-
-test('578 C3 rule 3: no id but one commit right after the word commit', () => {
-  const forty = 'a1b2c3d4e5'.repeat(4);
+  for (const bad of ['Go on.\nNow.', 'Go on.\r', 'Go\ton.', 'Go on.\0', 'Go on\u2028.', 'Go on.\u0085']) assert.equal(refused(check(NOTED(bad))), R.line, JSON.stringify(bad));
   for (const good of [
-    'Build from the spec at commit 05fce8e.', 'Build from Commit ABC1234 now.', `Build from COMMIT ${forty}.`, 'Build from commit a123456.', 'Build from commit 1234567.',
-    'Build from commit abc123 now.', 'Use 12345 apples.', 'Use abcdef here.', 'Use 1234-5678 here.',
-  ]) ok(check(NOTED(good)));
-  for (const bad of [
-    'Build from 05fce8e now.', 'Build from commit 05fce8e and commit 1234567.', 'Build from commit 05fce8e and 1234567.', `Build from commit ${forty}f.`,
-    'Build from commit, 05fce8e now.', 'Build from commit 05fce8e-x now.', 'Use 123456 apples.', 'Use 1234567 apples.', 'Use abc-1234567 here.', 'Use deadbeef here.', 'Use DEADBEEF here.',
-    'Use the commits 05fce8e here.', 'Build from commit x05fce8e now.', 'Build from the commit now 05fce8e.',
-  ]) assert.equal(refused(check(NOTED(bad))), R.ids, bad);
+    'z'.repeat(200), 'No full stop', 'Two. Sentences: "quoted", a/b #5!', 'Build from 05fce8e, beside grimoire-601.',
+    'Un caf\u00e9 \u2014 d\u2019abord.', '\u0627\u0642\u0631\u0623 \u0627\u0644\u0645\u0648\u0627\u0635\u0641\u0627\u062a \u0623\u0648\u0644\u0627\u060c \u062b\u0645 \u0627\u0628\u062f\u0623.',
+  ]) {
+    assert.equal(ok(check(NOTED(good))).note, good);
+    assert.ok(S.startPrompt(ok(check(NOTED(good)))).endsWith(` ${good}`), good);
+  }
 });
 
-test('PACT-225 follow-up: a note may say lead, report, ask, post, merge or risk, in any case', () => {
-  for (const note of ['Ask me first.', 'Report to the lead when done.', 'Post the spec, then merge when green.', 'The owner accepted the RISK.']) assert.ok(ok(check(NOTED(note))).note, note);
-});
-
-test('578 C3: the first rule that fails answers, in order 1 to 3', () => {
-  assert.equal(refused(check(NOTED(`Caf\u00e9 ${'z'.repeat(200)}`))), R.length);
-  assert.equal(refused(check(NOTED('Caf\u00e9 ask: 05fce8e'))), R.ascii);
-  assert.equal(refused(check(NOTED('Ask: 05fce8e'))), R.end);
-  assert.equal(refused(check(NOTED('Ask: 05fce8e.'))), R.chars);
-  assert.equal(refused(check(NOTED('Ask 05fce8e.'))), R.ids);
-});
-
-test('578 C3: the builders check the note again, so no refused note rides in', () => {
-  assert.throws(() => S.startPrompt(NOTED('Bad: here')));
-  assert.throws(() => S.startPrompt(NOTED('Ask 05fce8e.')));
-});
-
-test('578 C7 rule 5: a note naming a live session or a card title is refused, a two-word name with a space included', () => {
-  const own = ['delta', 'Head chef handoff'];
-  const pass = (note, names, mine = own) => S.noteNames(note, names, mine);
-  assert.equal(refused(pass('Work with grimoire-601 here.', ['grimoire-601'])), R.names);
-  assert.equal(refused(pass('Work with grimoire 601 here.', ['grimoire-601'])), R.names);
-  assert.equal(refused(pass('Work with GRIMOIRE_601 here.', ['grimoire-601'])), R.names);
-  assert.equal(refused(pass('Work with grimoire.601 here.', ['grimoire-601'])), R.names);
-  assert.equal(refused(pass('Work with Build the start here.', ['  Build   the start  '])), R.names);
-  assert.equal(refused(pass('Go, grimoire-601; now.', ['grimoire-601'])), R.names);
-  ok(pass('Work with grimoire 6010 here.', ['grimoire-601']));
-  ok(pass('Work with xgrimoire 601 here.', ['grimoire-601']));
-  ok(pass('Work with the build here.', ['Build the start']));
-  ok(pass('Work with delta here.', ['delta', 'x']));
-  ok(pass('Work with head chef handoff here.', ['Head chef handoff']));
-  ok(pass('.', ['', '--', '...']));
-  assert.equal(refused(pass('Work with grimoire 601 here.', ['grimoire-601'], ['grimoire_601', 'Head chef'])), R.names, 'a live name is exempt only when it is an own name exactly');
-  assert.equal(refused(pass('Work with delta here.', ['delta'], [])), R.names);
+test('578 C3: the prompt builder checks the note again, so no refused note rides in', () => {
+  assert.throws(() => S.startPrompt(NOTED('Bad\nhere')));
 });
 
 // --- brigade-service C75: any tracker's key, number or link, or none --------------------------------------

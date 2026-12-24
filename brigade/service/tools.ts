@@ -97,7 +97,7 @@ const STEERING: Tool[] = [
       stage: 'plan or build. Required when ~/.pact names models and a tier table for this harness; resolves model and effort from it.',
       tier: "The tier from ~/.pact's tier table, such as quick, standard or thorough. Given with stage.",
       issue: "The work's issue in any tracker: a key such as PROJ-123, a number such as 543 or #543, or a link. Leave it out when there is none.",
-      note: 'One sentence of at most 200 characters, ending in a full stop, with no path, address, id or session name.',
+      note: 'One line of at most 200 characters, in any language. The member reads it as your words.',
     },
   ),
   tool('send', "Sends a message to any live member, on any harness, or to a lead by its Brigade lead id or name, from a lead or a member: its first line names you as its sender. A lead's message waits in its inbox, at most 20, and goes beside its next answer from this service. A member's message to its lead that says only moving, whose first line begins PROGRESS:, or that repeats one it sent that lead in the last hour waits for the lead's next turn, or 15 minutes; any other wakes the lead. To a member it answers delivered when the member was idle; delivered mid-work when a working member's harness took it into its turn, to read at its next tool call; or held: a held message goes out, in order, when it is idle next, and the answer says why it waits. One idle for over an hour is refused unless a lead opens with COLD WAKE: <reason>. Other members' messages wake one member at most 30 times an hour by default, and past that they wait; to a lead, past that they go beside its next answer and wake it no more. A lead's inbox never refuses the oracle's messages. A lead's send unpauses a paused member. status names the live members.", {
@@ -152,7 +152,7 @@ const STEERING: Tool[] = [
     'join_as_lead',
     "Answers your Brigade lead id, which your members reach you by, and sets your name. After a reconnect in an app that gives no conversation id, give the id from an earlier start or status answer to be that lead again, with its members. Any session that gives an id becomes that lead.",
     {},
-    { id: 'Your Brigade lead id from an earlier start or status answer: 32 hex digits.', name: 'A name for you as a lead: 1 to 64 letters, digits, . _ -, starting with a letter or digit.', oracle: "on, to register as the one oracle: the service then wakes you every 30 minutes while members work, and when a problem a lead was told of is still there 30 minutes later. A registered oracle steers no member and has none. off, to end it. A restart of the service ends it too." },
+    { id: 'Your Brigade lead id from an earlier start or status answer: 32 hex digits.', name: 'A name for you as a lead: 1 to 64 letters, digits, . _ -, in any language, starting with a letter or digit.', oracle: "on, to register as the one oracle: the service then wakes you every 30 minutes while members work, and when a problem a lead was told of is still there 30 minutes later. A registered oracle steers no member and has none. off, to end it. A restart of the service ends it too." },
   ),
   // A session that left asks to rejoin, and the lead decides (brigade-service C33 to C35).
   tool(

@@ -1,4 +1,8 @@
 import {
+  sha256Hex,
+// @ts-ignore TS5097: Node needs the extension.
+} from './decisions.ts'
+import {
   foldsCase, oneLine, pathKey, REPO,
   type StatAnswer,
 // @ts-ignore TS5097: Node needs the extension.
@@ -10,6 +14,8 @@ import {
 // keeps a value: every answer from the machine (a stat, a git run, a PATH
 // lookup, a clock) is passed in, and every result is a value. The mod's guards,
 // queue, runs and command are a later ticket and call these.
+
+const CONTROL = /[\u{0}-\u{1F}\u{7F}-\u{9F}\u{2028}\u{2029}]/u
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -35,7 +41,7 @@ export const FETCH_INIT = { env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'n
 
 /** What the lead still reads after a compaction (issue 543 S2.0, amended by issue 578 S3.4). */
 export const DESCRIPTION =
-  'Starts a Claude Code member from a Claude Code session, through the Brigade service. Use it there in place of the service\'s start. Needs name, repository (owner/name on GitHub, or host/path such as gitlab.com/group/name on any other git host) and folder (a main checkout of the repository; the service checks the folder, and refuses one the owner has not trusted). Give model and effort, or when a configuration is installed with a tier table give stage (plan or build) and tier so the service resolves model and effort from it. Give issue when the work has one: a tracker key such as PROJ-123, a number such as 543 or #543, or a link (same-repo peers see each other\'s issue in status); leave it out when there is none. There is no lead input: the member\'s lead is this session, by its Brigade id. It starts one session on Remote Control with a fixed one-line prompt (telling it the work, its lead, to treat the project\'s tracker as durable shared state, to check status for same-repo teammates, and to cap direct peer exchanges at 2 round-trips before escalating), with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works with the Brigade pane open or closed. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside) or session name; the member reads it as your words, not the owner\'s.'
+  'Starts a Claude Code member from a Claude Code session, through the Brigade service. Use it there in place of the service\'s start. Needs name, repository (owner/name on GitHub, or host/path such as gitlab.com/group/name on any other git host) and folder (a main checkout of the repository; the service checks the folder, and refuses one the owner has not trusted). Give model and effort, or when a configuration is installed with a tier table give stage (plan or build) and tier so the service resolves model and effort from it. Give issue when the work has one: a tracker key such as PROJ-123, a number such as 543 or #543, or a link (same-repo peers see each other\'s issue in status); leave it out when there is none. There is no lead input: the member\'s lead is this session, by its Brigade id. It starts one session on Remote Control with a fixed one-line prompt (telling it the work, its lead, to treat the project\'s tracker as durable shared state, to check status for same-repo teammates, and to cap direct peer exchanges at 2 round-trips before escalating), with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works with the Brigade pane open or closed. A refusal names the rule that failed. A note is one line of at most 200 characters, in any language; the member reads it as your words, not the owner\'s.'
 
 export const NAME_REASONS = {
   card: 'name: a roster card already has this name',
@@ -72,68 +78,13 @@ const MAX_NOTE = 200
 /** The member's first prompt is one line of at most this many characters. */
 const MAX_PROMPT = 1600
 
-/** The note's refusals, in fixed words that never quote it (issue 578, S3.1 and S3.2). */
+/** The note's refusals, in fixed words that never quote it (issue 578, S3.1). */
 export const NOTE_REASONS = {
   type: 'note: not text',
   empty: 'note: empty; leave it out',
   keys: 'input: exactly name, repository and folder, and optionally model, effort, stage, tier, issue and note',
   length: 'note: at most 200 characters',
-  ascii: 'note: one line of plain ASCII, so no line break, tab, accent, long dash or curly quote',
-  end: 'note: has to end in a full stop',
-  chars: "note: one sentence, so no full stop before its end, and only letters, digits, spaces and , ; ( ) - '",
-  quote: "note: ' only right after a letter, as in don't",
-  blank: 'note: holds no letter or digit',
-  spaces: 'note: single spaces only, and none at the start or before the full stop',
-  ids: 'note: no id, other than one commit after the word commit',
-  names: 'note: names a session or a card',
-}
-
-/** Rules 1 to 4 of issue 578 S3.2, pure and in order; the first that fails answers. Explicit ASCII classes only. */
-function noteRules(note: string): string | undefined {
-  // 1. Length: one line of printable ASCII (a space is the lowest), so no control character and nothing outside ASCII.
-  if (note.length > MAX_NOTE) return NOTE_REASONS.length
-  if (!/^[\x20-\x7E]+$/.test(note)) return NOTE_REASONS.ascii
-  // 2. Characters: one sentence that ends in its only full stop.
-  const body = note.slice(0, -1)
-  if (!note.endsWith('.')) return NOTE_REASONS.end
-  if (!/^[A-Za-z0-9 ,;()'-]*$/.test(body)) return NOTE_REASONS.chars
-  if (/(?<![A-Za-z])'/.test(body)) return NOTE_REASONS.quote
-  if (!/[A-Za-z0-9]/.test(body)) return NOTE_REASONS.blank
-  if (body.startsWith(' ') || body.endsWith(' ') || body.includes('  ')) return NOTE_REASONS.spaces
-  // 3. Ids: one commit straight after the word commit, and no other long hex or digit run.
-  let commitSeen = false
-  let previous: { text: string; end: number } | undefined
-  for (const m of note.matchAll(/[A-Za-z0-9'-]+/g)) {
-    const token = m[0]
-    const afterCommit = previous !== undefined && previous.text.toLowerCase() === 'commit' && m.index === previous.end + 1 && note[previous.end] === ' '
-    previous = { text: token, end: m.index + token.length }
-    if (!commitSeen && afterCommit && /^[0-9A-Fa-f]{7,40}$/.test(token)) {
-      commitSeen = true
-      continue
-    }
-    if (/[0-9A-Fa-f]{7}/.test(token) || /[0-9]{6}/.test(token)) return NOTE_REASONS.ids
-  }
-  return undefined
-}
-
-/** Lower case, with every run of other characters as one space (issue 578 S3.2, rule 5). */
-const normalised = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
-
-/** Rule 5: the note holds, as a whole run of words, no live session's name and no card's title.
- *  `names` are those names and titles; `own` are the two the fixed line already holds: the new
- *  member's and the lead's. A name is exempt only when it is one of those exactly, in lower case:
- *  a live `grimoire-601` is never exempt for a new member called `grimoire_601`. It needs the
- *  roster, so the service runs it with the names of its live members, and for the mod's start with the
- *  cards' titles and the sessions' names that the mod sends as well. */
-export function noteNames(note: string, names: readonly string[], own: readonly string[]): Checked<true> {
-  const skip = new Set(own.map(n => n.trim().toLowerCase()))
-  const text = ` ${normalised(note)} `
-  for (const n of names) {
-    const norm = normalised(n)
-    if (norm === '' || skip.has(n.trim().toLowerCase())) continue
-    if (text.includes(` ${norm} `)) return { why: NOTE_REASONS.names }
-  }
-  return { value: true }
+  line: 'note: one line, with no line break, tab or other control character',
 }
 
 /** What the caller knows of the names in use when it starts a member (brigade-service C12). */
@@ -159,7 +110,8 @@ export function nameKnown(name: string, known: Known): Checked<true> {
   return { value: true }
 }
 
-const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+/** Letters and digits of any script, and none that shows as nothing, so two live names never look the same by one (GRIM-631). */
+const NAME = /^(?!.*\p{Default_Ignorable_Code_Point})[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]{0,63}$/u
 export const MODEL = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/
 
 /** A tracker's key, such as PROJ-123 (Jira, Linear, YouTrack and the like), or an issue number with or without `#`
@@ -214,7 +166,7 @@ function shape(raw: unknown): Checked<StartRequest> {
   const textKeys = [...KEYS, ...(hasIssue ? ['issue'] : []), ...(hasModel ? ['model'] : []), ...(hasEffort ? ['effort'] : []), ...(hasStage ? ['stage'] : []), ...(hasTier ? ['tier'] : [])]
   for (const k of textKeys) if (typeof raw[k] !== 'string') return { why: `${k}: not text` }
   const i = raw as StartRequest
-  if (!goodName(i.name)) return { why: 'name: 1 to 64 letters, digits, . _ -, starting with a letter or digit, no .., not ending in . or .lock' }
+  if (!goodName(i.name)) return { why: 'name: 1 to 64 letters, digits, . _ -, in any language, starting with a letter or digit, no .., not ending in . or .lock' }
   if (repositoryPlace(i.repository) === undefined) return { why: 'repository: owner/name on GitHub, or host/path such as gitlab.com/group/name' }
   if (hasIssue && i.issue === '') return { why: ISSUE_REASONS.empty }
   if (hasIssue && !isIssue(i.issue as string)) return { why: ISSUE_REASONS.shape }
@@ -235,15 +187,16 @@ function shape(raw: unknown): Checked<StartRequest> {
     folder: i.folder,
   }
   if (hasNote) {
-    const why = noteRules(i.note as string)
-    if (why !== undefined) return { why }
-    value.note = i.note
+    const note = i.note as string
+    if (note.length > MAX_NOTE) return { why: NOTE_REASONS.length }
+    if (CONTROL.test(note)) return { why: NOTE_REASONS.line }
+    value.note = note
   }
   return { value }
 }
 
-/** The tool's required fields and optional model, effort, stage, tier, issue and note: exactly those keys, every one a string, each by its own rule
- *  (the note by rules 1 to 3 of issue 578). None is rewritten; the first that fails refuses the call. The folder is
+/** The tool's required fields and optional model, effort, stage, tier, issue and note: exactly those keys, every one a string, each by its own rule.
+ *  None is rewritten; the first that fails refuses the call. The folder is
  *  only length-checked here; S4 owns its spelling. `lead` is the starting lead from the service's own records, never
  *  from the model or an app's title, or undefined where there is none: the value then holds no lead (brigade-panel C47).
  *  A lead that is not a record's shape throws: it can only come from the service's own code. */
@@ -313,8 +266,6 @@ export function fetchArgv(git: string, folder: string): string[] {
 
 // --- the folder (S4) ------------------------------------------------------------------
 
-const CONTROL = /[\u{0}-\u{1F}\u{7F}-\u{9F}\u{2028}\u{2029}]/u
-
 /** A start's folder as the checks read it: on Windows, where `/` parts a path as `\` does, each `/` is turned round first (GRIM-434).
  *  It allows no other folder: every check after it reads what it gives. */
 export const turnedSlashes = (folder: string, platform: Platform): string => (platform === 'win32' ? folder.replaceAll('/', '\\') : folder)
@@ -332,8 +283,9 @@ export function folderSpelling(folder: string, platform: Platform): Checked<stri
     parts = folder.slice(1).split('/')
   }
   for (const p of parts) {
-    if (p === '' || p === '.' || p === '..' || p.includes('~')) return no
-    if (platform === 'win32' && /[\/:*?"<>|]/.test(p)) return no
+    if (p === '' || p === '.' || p === '..') return no
+    // `~` marks Windows' 8.3 short names, a second spelling of a folder; elsewhere it is a letter like any other.
+    if (platform === 'win32' && /[\/:*?"<>|~]/.test(p)) return no
   }
   return { value: folder }
 }
@@ -346,13 +298,11 @@ export function samePath(a: string, b: string, platform: Platform): boolean {
   return platform === 'win32' ? foldAscii(a) === foldAscii(b) : a === b
 }
 
-/** Step 3: a main checkout. `gitKind` is what `<folder>/.git` is, and
- *  `ancestorHasGit` is whether any directory above the folder holds a `.git`. */
-export function mainCheckout(folder: string, facts: { gitKind: 'dir' | 'file' | 'none'; ancestorHasGit: boolean }, platform: Platform): Checked<true> {
-  void platform
+/** Step 3: a main checkout. `gitKind` is what `<folder>/.git` is. */
+export function mainCheckout(folder: string, gitKind: 'dir' | 'file' | 'none'): Checked<true> {
   const segments = folder.split(/[\\/]/).map(s => s.toLowerCase())
   for (let n = 0; n + 1 < segments.length; n++) if (segments[n] === '.claude' && segments[n + 1] === 'worktrees') return { why: NOT_MAIN }
-  if (facts.gitKind !== 'dir' || facts.ancestorHasGit) return { why: NOT_MAIN }
+  if (gitKind !== 'dir') return { why: NOT_MAIN }
   return { value: true }
 }
 
@@ -386,10 +336,18 @@ export function originMatch(ran: unknown, repository: string): Checked<true> {
 
 // --- names (S2.1, S2.5) -----------------------------------------------------------------
 
+/** The name as its folder and branch have it: itself in ASCII, else its ASCII letters and digits and a mark of the whole name,
+ *  so that two names never share one (GRIM-631). */
+const asciiName = (name: string): string => {
+  if (/^[\x21-\x7E]*$/.test(name)) return name
+  const plain = name.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  return `${plain || 'member'}-${sha256Hex(name).slice(0, 8)}`
+}
+
 /** What `-w <name>` makes, in the folder it ran in. */
-export const worktreeBranch = (name: string): string => `worktree-${name}`
+export const worktreeBranch = (name: string): string => `worktree-${asciiName(name)}`
 export const worktreeFolder = (folder: string, name: string, platform: Platform): string =>
-  platform === 'win32' ? `${folder}\\.claude\\worktrees\\${name}` : `${folder}/.claude/worktrees/${name}`
+  platform === 'win32' ? `${folder}\\.claude\\worktrees\\${asciiName(name)}` : `${folder}/.claude/worktrees/${asciiName(name)}`
 
 // --- programs (S2.3) --------------------------------------------------------------------
 
