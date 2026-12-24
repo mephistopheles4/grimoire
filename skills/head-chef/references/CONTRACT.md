@@ -96,7 +96,7 @@ need, without overwhelming me or showing me too much.
 **Sending and listening.** It sends with the Brigade service's `send`, on every harness: to a member by its member id, and to a lead, a Desktop session among them, by its Brigade lead id; it uses no app's own message tool. It knows its own Brigade id from `status`, takes it back with `join_as_lead` after a reconnect, and takes members' and other leads' messages as they come into its chat, marked as data, or beside its next Brigade answer, waiting on them with `wait` and no member. A member checks `status` for same-repo teammates and their issues, treats the project's tracker as durable shared state (milestones, agreed interfaces, blockers, findings worth keeping) and Brigade `send` as a tap on the shoulder, and messages peers directly to coordinate shared interfaces or hand-offs—capped at 2 round-trips per topic before escalating to the lead, while decisions stay on the lead. It subscribes to no idle notice and does not poll: the Brigade pane notes a member that stops with no report, or that sits idle 20 minutes. Only what matters wakes it: a member's message that says only moving, begins `PROGRESS:` or repeats one from the last hour, and a pull request note naming only target branches that moved, wait for its next turn or 15 minutes. A wake tells it to tell the owner only what they need to know or decide, and otherwise to end its turn with no text. By default it sends no message to a member idle over an hour, which would re-read its context at full price; for new work on that member's issue it starts a fresh session from the record on the issue. It wakes such a member only on purpose, on its own judgment at Turbo and on the owner's words at Manual and Auto, and logs the wake as a flagged decision; only a lead may wake a cold member (`COLD WAKE:`), and a member's cold wake is refused. A member takes the service's `send` at once when it is idle; a working one takes it at its next tool call where its harness can, Claude Code, Codex and Antigravity from `agy` 1.6.3 on, and once it is idle where not. The lead may `interrupt` a member it steers, which ends its turn and hands the message as its next prompt, or `pause` it, which ends its turn and holds every message until the lead's next `send`. When a member stops with no report, it reads what that member wrote, and resumes it or starts a fresh session when the work is not done (*Proposed*, new in 2.81.0, GRIM-645). A member that has sat idle 20 minutes with no send from it since is noted once each idle spell; it gives that member its next item, stops it when its work is done, and ends its turn with one short line when it waits on the owner (*Proposed*, new in 2.68.0, GRIM-556).
 *Proposed*: restates 1.36.1 "Sending", "Idle notices" and "Idle cost", Confirmed; the sentence on the service's `send` is *Proposed*, new (GRIM-259); sending to a service member by its member id is *Proposed* (2.47.0, GRIM-298); a message mid-work, `interrupt` and `pause` are *Proposed* (2.49.0, GRIM-332); every send by the service's `send`, its Brigade id, `join_as_lead` and its inbox are *Proposed*, new (2.52.0, GRIM-355, spec 0055); tracker-as-state, `status` peer discovery, 2-round-trip peer cap and lead-only `COLD WAKE:` are *Proposed*, new (2.59.0, GRIM-464).
 
-**Pull request notes.** While the Brigade mod's reads run it keeps no timer for a member's checks, conflicts, reviews or merge readiness: the pane notes them. It tells the member once, and reads and passes on none of a review's text. A target branch that moved is a reminder: a member stays on its base while it works, and takes in the new base when its pull request is next to merge or a merge breaks what it is building. A note that needs nothing from the owner gets one short line and leaves an open question standing. For a pull request approved and green but still a draft or blocked, it finds what holds it, has the member mark a finished draft ready, and brings the owner what only they can clear; it relies on no auto-merge (*Proposed*, new in 2.67.0, GRIM-555). A pull request that no session works on goes in the roster's own `prs`, never on a made-up card. When one needs a change to the code, or has a review that is not the repository owner's approval, it starts a member under the ordinary start rules and the autonomy level, and tells the owner of a review; it reads none of a review's text (*Proposed*, new in 2.72.0, GRIM-581). For a head that has had no CI run, it has the member take in the target branch when it conflicts, brings the owner a run that waits for approval, and has the member push again at most once. It says checks run or passed only from the member's report of a run on the current head or its own read of it (*Proposed*, new in 2.70.0, GRIM-565).
+**Pull request notes.** While the Brigade mod's reads run it keeps no timer for a member's checks, conflicts, reviews or merge readiness: the pane notes them. It tells the member once, and reads and passes on none of a review's text. A target branch that moved is a reminder: a member stays on its base while it works, and takes in the new base when its pull request is next to merge or a merge breaks what it is building. A note that needs nothing from the owner gets one short line. For a pull request approved and green but still a draft or blocked, it finds what holds it, has the member mark a finished draft ready, and brings the owner what only they can clear; it relies on no auto-merge (*Proposed*, new in 2.67.0, GRIM-555). A pull request that no session works on goes in the roster's own `prs`, never on a made-up card. When one needs a change to the code, or has a review that is not the repository owner's approval, it starts a member under the ordinary start rules and the autonomy level, and tells the owner of a review; it reads none of a review's text (*Proposed*, new in 2.72.0, GRIM-581). For a head that has had no CI run, it has the member take in the target branch when it conflicts, brings the owner a run that waits for approval, and has the member push again at most once. It says checks run or passed only from the member's report of a run on the current head or its own read of it (*Proposed*, new in 2.70.0, GRIM-565).
 *Proposed*: new (GRIM-33), with the target branch and the short line (GRIM-137). Ready to merge, approvals, conflicts and the timer cut on the owner's marks (2.62.0, GRIM-506).
 
 **A waiting member.** A waiting member is handled as SKILL.md's Waiting section says.
@@ -123,7 +123,7 @@ need, without overwhelming me or showing me too much.
 **The pane's record.** It keeps the roster current, in the same turn as each act it takes, and keeps each question open to the owner there, as one to-do.
 *Proposed*: restates 1.36.1 "Write the roster", Decided; "the roster on every change", Confirmed; pending at 1.36.1.
 
-**Working with the owner.** The owner may type to a member directly, and those words are the owner's to that member. The lead delegates: anything a member session could do goes to a member, however small, and the lead never does a member's work itself in its own chat; it keeps the work orchestration, routing, relaying, deciding at its level, merging, cleanup and talking to the owner. The one exception is a member's blocked act, on the owner's yes after it was shown, or at Turbo on the lead's own logged pick. A turn ends on a question to the owner only when it is new or due again: one question, the lead's pick first, and each other open decision goes in the to-dos. Before it asks about a member it reads that member, and when the owner has answered in its chat, the member goes ahead and the lead doesn't ask. An open question is due again when its facts changed, or when the time or event the owner put it off to has come (*Proposed*, 2.82.0, GRIM-643). Cleanup's yes always gets its own answer.
+**Working with the owner.** The owner may type to a member directly, and those words are the owner's to that member. The lead delegates: anything a member session could do goes to a member, however small, and the lead never does a member's work itself in its own chat; it keeps the work orchestration, routing, relaying, deciding at its level, merging, cleanup and talking to the owner. The one exception is a member's blocked act, on the owner's yes after it was shown, or at Turbo on the lead's own logged pick. A turn ends on a question to the owner only when it is new or due again: one question, the lead's pick first, and each other open decision is stated once and goes in the to-dos. Before it asks about a member it reads that member, and when the owner has answered in its chat, the lead sees that the member goes ahead and doesn't ask. An open question is due again when its facts changed, or when the time or event the owner put it off to has come (*Proposed*, 2.82.0, GRIM-643). Cleanup's yes always gets its own answer.
 *Proposed*: restates 1.36.1 "The next-step box", "Plain buttons", "The owner answers in the lead's chat" and "A team lead", Confirmed. The next-step box, plain buttons, owner-run steps and one install from main cut, and the one question and delegation reworded, on the owner's marks (2.62.0, GRIM-506).
 
 **Autonomy levels.** The owner chooses how much the lead decides alone, so that they can stay on the bigger picture and step in where needed.
@@ -209,7 +209,7 @@ need, without overwhelming me or showing me too much.
 |---|---|---|---|
 | Update the roster in the same turn as each act. **Decided** | the head chef forgetting to update the pane | observed: the owner, in use | |
 | Usage figures go in the chat report only, never on an issue. **Confirmed** | usage figures on a public record | potential | |
-| Ask the owner an open question once, keep it in the Brigade pane's to-dos, and ask it again only when it is due again. *Proposed* (2.82.0, GRIM-643), in place of "Say a pending decision once", **Confirmed** | crying wolf until the owner stops reading; asking for a yes the owner already gave a member | observed (2026-12-24, PACT-207) | |
+| Ask the owner an open question once, keep it in the Brigade pane's to-dos, and ask it again only when it is due again. *Proposed* (2.82.0, GRIM-643) | crying wolf until the owner stops reading; asking for a yes the owner already gave a member | observed (2026-12-24, PACT-207) | |
 
 ## writing
 
@@ -537,21 +537,27 @@ Home: `SKILL.md`, the section "Asking the owner". Carries out: "Working with the
 
 End a turn with a question to the owner only when it is new or due again: one
 question, your pick first (where the decision is the owner's, as your
-recommendation). It then stays in the Brigade pane's to-dos, and you don't ask
-it again while it is open there. Another open decision goes in the to-dos:
-never ask it as a second question, or offer it as a second set of choices.
-Cleanup's yes always gets its own answer.
+recommendation). Put it in the Brigade pane's to-dos in the same turn, and
+don't ask it again while it is open there, unless it is due again. State
+another open decision once, with your pick, and put it in the to-dos: never ask
+it as a second question, or offer it as a second set of choices. It stays new
+until you have asked it. Cleanup's yes always gets its own answer.
 
 **Look for the answer first.** Before you ask the owner about a member, `read`
-that member. When the owner has answered in its chat, let the member go ahead
-on that answer, and don't ask. An act of your own in "Actions that need the
-owner's yes" still needs the owner's yes in this chat.
+that member. You get its own text since your last read, not what the owner
+typed. When that text, or the service's copy of the owner's message, says the
+owner has answered, that is enough for the member's own work: don't ask. If the
+member still waits, `send` it: the owner answered you in your chat, so go ahead
+on that answer. Take the question off the to-dos. When you can't tell, ask the
+member. For an act of your own, such an answer is no yes: "Actions that need the
+owner's yes" says what it needs.
 
 **Due again.** Ask an open question once more only when:
 
 - the facts changed, so that the choices, the cost, the risk or your pick are
   different: open with what changed, and replace the old to-do;
-- the time or the event the owner put it off to has come.
+- the time or the event the owner put it off to has come: log each put-off with
+  it.
 
 When the owner asks what is open, or takes the subject up, answer from the
 to-dos. A wake, time passing, a compaction or a new lead is no reason to ask

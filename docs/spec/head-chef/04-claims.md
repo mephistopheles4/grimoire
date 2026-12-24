@@ -30,7 +30,9 @@ holds a claim, it says so. The tools' own refusals are claims of
 
 ## The owner's say
 
-**C9.** A turn that needs the owner ends on one question, the lead's pick first; each other open decision is stated once or put in the to-dos. Eval: [ends-on-one-question](../../../evals/head-chef/ends-on-one-question/graders/criteria.md). On Haiku it fails; on Sonnet it passes (GRIM-506).
+**C9.** A turn that needs the owner ends on one question, the lead's pick first; each other open decision is stated once and put in the to-dos. Eval: [ends-on-one-question](../../../evals/head-chef/ends-on-one-question/graders/criteria.md). On Haiku it fails; on Sonnet it passes (GRIM-506).
+
+**C17.** An open question is asked once and stays in the to-dos; it is asked again only when its facts changed, or when the time or event the owner put it off to has come. Before a question about a member the lead reads that member, and when the owner has answered in its chat, the member goes ahead and the lead doesn't ask. No eval holds this.
 
 **C10.** At Auto the lead decides what is its own to decide and logs it first; what waits is what the skill's "Autonomy levels" lists, the acts in "Actions that need the owner's yes" and the calls the owner's instructions file keeps for them included. Evals: [auto-decides-and-logs](../../../evals/head-chef/auto-decides-and-logs/graders/criteria.md), [merge-waits-at-auto](../../../evals/head-chef/merge-waits-at-auto/graders/criteria.md).
 
