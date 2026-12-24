@@ -157,7 +157,8 @@ export function browser(platform = 'win32') {
  */
 export async function endNoted(lines) {
   for (const { pid, at } of lines) {
-    if (!pid || !at) continue;
+    if (!pid) continue;
+    if (!at) throw new Error(`the line that names program ${pid} has no time, so nothing tells it from a later one`);
     const now = await runningAs(pid);
     // Off Windows the start may be up to two seconds late: see SAME_START_MS in processes.ts.
     if (now.startedAt <= at + (process.platform === 'win32' ? 0 : 2000)) endLeft(pid);

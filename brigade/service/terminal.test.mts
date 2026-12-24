@@ -658,8 +658,8 @@ test('GRIM-666: the clean-up after a test ends the program a line names, and no 
   const { pid, startedAt } = await runningAs(program.pid);
   const { mock } = t.mock.method(process, 'kill');
   const killed = () => mock.calls.map(call => call.arguments).filter(([, signal]) => signal === 'SIGKILL');
-  // As when the line's own program ended long ago and this one got its id.
-  await endNoted([{ pid, at: startedAt - 60_000 }]);
+  // As when the line's own program ended before this one got its id. Off Windows a start is known to the second only.
+  await endNoted([{ pid, at: startedAt - (WINDOWS ? 1 : 10_000) }]);
   assert.deepEqual(killed(), []);
   await endNoted([{ pid, at: Date.now() }]);
   assert.deepEqual(killed(), [[pid, 'SIGKILL']]);

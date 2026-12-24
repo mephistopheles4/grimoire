@@ -3401,7 +3401,7 @@ test('brigade-service C24: stop cancels a Claude Code member, ends its program a
   await untilEnded(agent, 'the stopped agent has ended');
   // Windows has no process group, so there a program the agent left outlives it (as in claim 28).
   if (!WINDOWS) await waitFor('the program under it has ended', () => !isRunning(helper));
-  else endLeft(helper);
+  else await endNoted(seen().filter(({ pid }) => pid === helper));
 });
 
 test('an old record with a job id loads as ended with the fixed note, its worktree is unlocked, and no claude run is made for it', LIMIT, async t => {
