@@ -316,7 +316,7 @@ export function openFiles(folder: string): Files {
     choices(id) {
       try {
         const kept = JSON.parse(readFileSync(join(chosen, `${id}.json`), 'utf8'))
-        return isChoices(kept) ? (kept as Choices) : undefined
+        return isChoices(kept) && !Array.isArray(kept) ? (kept as Choices) : undefined
       } catch {
         return undefined
       }

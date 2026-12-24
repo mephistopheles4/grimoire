@@ -1259,7 +1259,7 @@
         facts(
           h('span', { class: isBad(look.word) ? 'bad' : undefined }, stateWords(one)),
           member?.isLive && member.leadGone && h('span', { class: 'warn' }, 'lost its lead'),
-          member?.isLive && isOffStart(settings) && h('span', { class: 'warn' }, 'not on its first model or effort'),
+          member?.isLive && isOffStart(settings) && h('span', { class: 'warn' }, 'check its model and effort'),
           member?.harness,
           ...usageFacts(one))),
           pulls.length === 1 && h('span', { class: 'pill side' }, link(place, pulls[0].url, 'pull', pullIcon(pulls[0].state), `#${pulls[0].number}`), reviewMark(pulls[0].review)),

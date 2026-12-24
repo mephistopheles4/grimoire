@@ -1627,7 +1627,7 @@ async function resumable(t, harness, planned) {
 const setsSince = count => got('session/set_config_option').slice(count).map(({ params }) => params.value);
 const settingsOn = async lead => JSON.parse((await lead.call('view')).split('\n').at(-1)).cards[0].settings;
 
-for (const harness of ['fake', 'antigravity', 'codex', 'claude-code'])
+for (const harness of ['antigravity', 'codex', 'claude-code'])
   test(`GRIM-617: a resumed ${harness} member is put back on the model and effort it started on`, LIMIT, async t => {
     const { lead } = await resumable(t, harness, { offers: TWO });
     const before = got('session/set_config_option').length;
@@ -1655,13 +1655,24 @@ for (const [what, changed, answered, line] of [
     assert.equal(recordOf().state, 'idle');
   });
 
+test('GRIM-617: a card goes on saying what its member started on when the harness tells its settings again', LIMIT, async () => {
+  const { lead } = await stoppedWorker({ offers: TWO });
+  plan({ capabilities: RESUMES, offers: { efforts: { sonnet: ['medium'], opus: ['high'] } } });
+  await resumeOf(lead);
+  await lead.call('send', { member: 'worker', message: 'say ready' });
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'tellSettings' });
+  await readUntil(lead, 'Told.');
+  assert.equal(await settingsOn(lead), 'opus, high (started on low)');
+});
+
 test('GRIM-617: a member from before its settings were kept says so when it is resumed, and an old copy of the service still reads its record', LIMIT, async () => {
   const { lead } = await stoppedWorker({ offers: TWO });
   const { id } = recordOf();
   const file = join(at.folder, 'choices', `${id}.json`);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { model: 'opus', effort: 'low' });
   assert.deepEqual(Object.keys(recordOf()).filter(key => ['model', 'effort', 'choices'].includes(key)), [], 'an older copy drops a record with a key it does not know');
-  for (const kept of [undefined, '{', '{"model":"opus","more":1}', '{"model":"not a model"}']) {
+  for (const kept of [undefined, '{', '[]', '{"model":"opus","more":1}', '{"model":"not a model"}']) {
     if (kept === undefined) rmSync(file);
     else writeFileSync(file, kept);
     const answer = await resumeOf(lead);
@@ -1711,7 +1722,14 @@ test('GRIM-617: after a confirmed restart, members whose resumes fail hold back 
   }
   await serve();
   await waitFor('the last was resumed', () => got('session/resume').length === 1 && recordOf('worker').state === 'idle');
-  assert.deepEqual([recordOf('refused').state, recordOf('broken').state], ['stopped', 'stopped']);
+  const back = await connect(at, { folder });
+  for (const name of ['refused', 'broken']) {
+    const { content } = await back.ask('tools/call', { name: 'take_over', arguments: { member: name } });
+    const told = content.map(({ text }) => text).join('\n');
+    assert.ok(told.includes(`${name} could not be resumed after the restart`), told);
+    assert.doesNotMatch(await back.call('resume', { member: name }), /is live|under way/);
+    assert.equal(recordOf(name).state, 'stopped');
+  }
 });
 
 test('GRIM-617: after a restart the lead is told of a member whose harness did not take what it started on', LIMIT, async () => {

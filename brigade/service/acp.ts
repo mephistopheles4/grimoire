@@ -1111,7 +1111,7 @@ const currentOf = (options: unknown, category: 'model' | 'thought_level'): strin
   return typeof choice?.current === 'string' && choice.values.includes(choice.current) ? choice.current : undefined
 }
 
-/** Reports only selections that the adapter identifies as current, and which of those a resume did not get back the member started on. */
+/** Reports only selections that the adapter identifies as current. After a resume it adds what the member started on where that differs, or that it was not kept. */
 function showChoices(options: unknown, events: Events, start?: Agent['start']): void {
   const [model, effort] = [currentOf(options, 'model'), currentOf(options, 'thought_level')]
   const off = start === 'not kept' ? [] : [start?.model !== model && start?.model, start?.effort !== effort && start?.effort].filter(Boolean)

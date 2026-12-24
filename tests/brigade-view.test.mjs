@@ -4387,6 +4387,7 @@ test('the compact settings: the model\'s first letter and one character for the 
   assert.equal(compactSettings('Sonnet, medium').text, 'S·M');
   // GRIM-617: the service's line for a member that a resume did not put back on what it started on.
   assert.equal(compactSettings('sonnet, medium (started on opus and low)').text, 'S·M!');
+  assert.equal(compactSettings('(started on opus and low)').text, '?!');
   assert.equal(compactSettings('haiku, low').text, 'H·L');
   assert.equal(compactSettings('Opus, xhigh').text, 'O·X');
   assert.equal(compactSettings('Opus, max').text, 'O·∞');

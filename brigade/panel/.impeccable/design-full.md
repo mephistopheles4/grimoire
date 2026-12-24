@@ -180,6 +180,7 @@ C5. A **session row** has, from left to right: its [dial](#the-dial-and-the-figu
 | `member.state` in terminal | a terminal window | `in your terminal`, in place of the `word` |
 | `waitsOnLead` | as its `word` | adds `waits on the lead` |
 | a live member with `leadGone` | as its `word` | adds `lost its lead`, in the warning colour, because what it waits for does not show |
+| a live member whose settings line says `(started on` | as its `word` | adds `check its model and effort`, in the warning colour: a resume did not put it back on what it started on, or that was not kept |
 
 The lead writes the card and the service writes the member's state, so the two can differ for a while:
 
@@ -445,7 +446,7 @@ N1. **Two surfaces.** On Desktop the pane draws images and takes the pointer. In
 
 N2. **Colours come from the host's theme keys**, not from the tokens at the top of [DESIGN.md](../DESIGN.md): `success`, `error`, `warning`, `inactive`, `suggestion` and `text`, with `primary` on the chosen view. A session's state has one key each: working `suggestion`, idle `warning`, done `success`, stopped `inactive`, in the owner's terminal `suggestion`. Images cannot read the theme, so they carry fixed colours of their own (`STYLE` in `brigade/view.ts`), light and dark, and follow the computer's setting. On Desktop the pane's fills are fixed dark values (`DARK_FILLS`), the owner's call at the rebuild's visual check, and so the pane reads poorly in a light theme.
 
-N3. **A session on Desktop** is two blocks. The first line has the state's dot, the title (semibold, bold when it waits on the owner), the state word, the age, then **Dismiss** on an ended card and `⋯`. Under it, the harness and the work line at the left, then the last report in footnote size, and at the right the settings label, with the PR pill under it. A card gets a round border and a fill under the pointer.
+N3. **A session on Desktop** is two blocks. The first line has the state's dot, the title (semibold, bold when it waits on the owner), the state word, the age, then **Dismiss** on an ended card and `⋯`. Under it, the harness and the work line at the left, then the last report in footnote size, and at the right the settings label, with the PR pill under it. For a live member that is not on what it started on, or whose start was not kept, the label comes from the service's line and ends in `!`. A card gets a round border and a fill under the pointer.
 
 N4. **A session in the terminal** has a checkbox, the state's glyph, the title, **Open** and **Dismiss**, the PR pill, its repository when it is not the lead's own, the state word and the age on one line, and `harness · id` under it.
 

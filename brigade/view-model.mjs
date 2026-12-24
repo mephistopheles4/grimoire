@@ -86,7 +86,7 @@ export const IN_TERMINAL = 'in terminal'
 /** How the service's settings line goes on, for a resumed member that is not on the model or effort it started on (GRIM-617). */
 export const STARTED_ON = '(started on'
 
-/** Whether a settings line of the service's says so.
+/** Whether a settings line of the service's says so, or that what it started on was not kept.
  *  @param {unknown} settings */
 export const isOffStart = settings => typeof settings === 'string' && settings.includes(STARTED_ON)
 

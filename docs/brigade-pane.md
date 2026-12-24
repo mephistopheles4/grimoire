@@ -58,7 +58,7 @@ come back when the session starts again. A session the lead marked idle, or a wo
 prompt, stays under Working, marked idle, and the status strip counts it apart. A row shows a checkbox, a status
 dot, the title, the latest report's first line, the live busy or idle
 state (a row shows the session's own title) and how long the session has been in its status. Model and
-effort show as the settings line the lead wrote, at the right of the pull request pill on Desktop. Pressing it opens a small
+effort show as the settings line the lead wrote, at the right of the pull request pill on Desktop. When a member came back on another model or effort than it started on, or Brigade no longer knows what it started on, the row shows what it runs on instead, such as `sonnet, medium (started on low)`, and the short mark on Desktop ends in `!`. Pressing it opens a small
 popover with the same words, and a `⋯` on each row holds Open, Split and
 Dismiss, each only where it applies; a done or stopped row has its Dismiss on the row itself, and no `⋯` when nothing else applies. In the terminal Open and Dismiss are always shown. A pull request
 pill opens the pull request in your browser, as soon as the row names its repository or the pane knows its own.

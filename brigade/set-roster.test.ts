@@ -6691,7 +6691,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
 }
 
 for (const surface of SURFACES) {
-  test(`GRIM-617 C164, ${surface}: a live member that is not on what it started on shows the service's settings line, and any other shows the lead's`, async ($, on) => {
+  test(`GRIM-617 C162, ${surface}: a live member that is not on what it started on shows the service's settings line, and any other shows the lead's`, async ($, on) => {
     const w = world(on, w => {
       w.dirs(BRIGADE)
       w.dirs(SERVICE_RECORDS)
@@ -6713,6 +6713,12 @@ for (const surface of SURFACES) {
     put({ settings: 'sonnet, medium' })
     await w.clock.advance(10000)
     await w.clock.settle()
+    expect(await drawn(m)).toEqual([true, false])
+    // One that has ended runs on nothing.
+    put({ settings: 'sonnet, medium (started on low)', state: 'stopped' })
+    await w.clock.advance(10000)
+    await w.clock.settle()
+    await m.press({ key: 'grp-finished' })
     expect(await drawn(m)).toEqual([true, false])
   })
 }

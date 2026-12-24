@@ -721,6 +721,18 @@ test('GRIM-427 C158: a member in a terminal stands with the working ones, says s
   assert.match(seen(), /Took berth-planner back\./);
 });
 
+test('GRIM-617 C162: only a live member that is not on what it started on says to check its model and effort', async () => {
+  const settings = 'sonnet, medium (started on low)';
+  for (const [more, isSaid] of [
+    [{ settings }, true],
+    [{ settings: 'sonnet, medium' }, false],
+    [{ settings, member: member('berth-planner', { isLive: false }) }, false],
+  ]) {
+    const { seen } = await openPage({ cards: [card('berth-planner', more)] });
+    assert.equal(seen().includes('check its model and effort'), isSaid, JSON.stringify(more));
+  }
+});
+
 test('GRIM-159 claim 4: a member with a chat in Codex has Open in Codex on its line of buttons, with what it can do there above it', async () => {
   const buttonsOf = ({ root }) => root.querySelectorAll('.card')[0].querySelectorAll('button').map(({ textContent }) => textContent);
   const live = /In Codex you can read along\. Branch chat there starts a second chat that works in the same folder\./;
