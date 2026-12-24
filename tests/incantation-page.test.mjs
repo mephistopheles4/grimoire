@@ -2148,6 +2148,10 @@ test('Wisp settings popover edits name/presets/custom cues (sibling buttons), pr
   renamePage.server.view = listening({ lines: [{ from: 'chat', who: 'Pip', text: 'Hello.' }] });
   await renamePage.passed(500);
   assert.doesNotMatch(renamePage.seen(), /newer line/, 'chat label rename does not count as newer unread line');
+  // The same words from the joined chat are a line of its own (GRIM-624).
+  renamePage.server.view = listening({ lines: [{ from: 'chat', who: 'Chef', joined: true, text: 'Hello.' }] });
+  await renamePage.passed(500);
+  assert.match(renamePage.seen(), /newer line/);
 
   // Compact Your name (.owner) sits inside .pop-body directly above .code in Multiplayer popover (and stays visible when off).
   await press('Multiplayer voice');
@@ -2671,6 +2675,8 @@ test('GRIM-624 claim 14: the page shows who is in the room with app and state, e
   assert.deepEqual(calls, [{}]);
   const gone = await openInBrowser(listening({ inRoom: [inRoom[0], { ...inRoom[1], is: 'gone' }] }));
   assert.match(rows(gone.page).textContent, /Chef · Codex · can’t be reached$/);
+  const busy = await openInBrowser(listening({ inRoom: [inRoom[0], { ...inRoom[1], is: 'busy' }] }));
+  assert.match(rows(busy.page).textContent, /Chef · Codex · busyRemove$/);
 
   const phone = await openOnPhone('#join=ABCD-EFGH', { ...on({ heard: '', mic: mic('listening') }), host: 'the owner', inRoom, lines });
   phone.field('join-person').value = 'Maya';

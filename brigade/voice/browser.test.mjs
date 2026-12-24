@@ -470,6 +470,13 @@ test('claim 14: a turn that both chats got or that was handed over is one line, 
   assert.deepEqual((await got()).slice(2), [['Count the files.', 'Chef'], ['Yes.', 'Chef'], ['Yes.', undefined]], 'two yeses are two lines');
 });
 
+test('claim 14: a turn for the joined chat that comes after voice ended is kept nowhere', async () => {
+  const { mod, service } = await holding();
+  await mod({ heard: { session: CHAT, ended: true } });
+  service.voice.heardForJoined({ n: 1, to: 'Chef', text: 'Too late.', isHanded: false });
+  assert.equal(service.voice.heardCount(), 0);
+});
+
 test('claim 14: Remove asks the listener, is refused on a phone, and says so when no listener takes it', async t => {
   const { run, page, service } = await holding();
   const asked = [];

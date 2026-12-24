@@ -177,6 +177,10 @@ export const listenScript = (root: string): string => flat(root).replace(/\/+$/,
 
 type Call = { agentId?: string; tool?: string; command?: unknown; description?: unknown; file_path?: unknown }
 
+/** The refusal of a hand-over to the joined chat while a heard turn is unread (GRIM-624). */
+export const PASS_HELD =
+  'pass-held: the person has said something newer that you have not read, and it would have gone to the other chat. NEXT: read the new turn first, then pass again only if the newest turn is the one the person meant for that chat.'
+
 /** The refusal of a say the session wrote before it read a heard turn (GRIM-510 S6): the line is not played. */
 export const SAY_HELD =
   'say-held: the person spoke while this line was being written, and it was not played. Nothing else in this command ran either. NEXT: read their turn, which comes with your next tool result or as the next message, then write one new line that answers it first and keeps what still matters of this one, and say it with a new file. If this command only quoted a say, run it again.'
@@ -197,14 +201,21 @@ const isSay = (e: Call): boolean => {
   const command = flat(e.command.replace(/[\\`]\r?\n/g, ' ')) // a line carried on is one line
   return command.includes('listen.mjs') && /(?:listen\.mjs\)?|\$\{?(?:env:)?\w+\}?)\s+(?:say|ask)\s+(?:[0-9a-f]{8}\b|\$)/.test(command)
 }
+// The hand-over of the newest turn to the joined chat, read as `isSay` reads a say. The listener hands over the newest turn
+// that this mod took, so one the model has not read yet would go in place of the one it meant (GRIM-624).
+const isPass = (e: Call): boolean => {
+  if ((e.tool !== 'Bash' && e.tool !== 'PowerShell') || typeof e.command !== 'string') return false
+  const command = flat(e.command.replace(/[\\`]\r?\n/g, ' '))
+  return command.includes('listen.mjs') && /(?:listen\.mjs\)?|\$\{?(?:env:)?\w+\}?)\s+pass(?![\w-])/.test(command)
+}
 // The session's own word that it is working, by the script or by a variable that holds its path, as `isSay` reads a say.
 const isWorkingCall = (e: Call): boolean => {
   if ((e.tool !== 'Bash' && e.tool !== 'PowerShell') || typeof e.command !== 'string') return false
   const command = flat(e.command.replace(/[\\`]\r?\n/g, ' '))
   return command.includes('listen.mjs') && /(?:listen\.mjs\)?|\$\{?(?:env:)?\w+\}?)\s+working\b/.test(command)
 }
-// A say to hold: the session's own say, while a heard turn waits to ride a result, or rode one in this same step.
-const sayToHold = (e: Call): boolean => bound && busy && isSay(e) && (pending.some(p => p.heard.length > 0) || heardStep === modelSteps)
+// Whether a heard turn waits to ride a result, or rode one in this same step: a say or a hand-over then waits for the model to read it.
+const hasUnread = (): boolean => bound && busy && (pending.some(p => p.heard.length > 0) || heardStep === modelSteps)
 
 // The held line's file goes, since the line is never played: `listen.mjs say` would have deleted it.
 function dropSayFile($: EngineInterface, e: Call): void {
@@ -649,10 +660,11 @@ export function registerRelay(on: On): void {
     // A subagent's tool result never carries heard text, and a subagent never binds.
     if (e.agentId !== undefined) return next(e as never)
     // A line written before a heard turn was read never plays ahead of it; the turn rides the next result.
-    if (sayToHold(e)) {
+    if (hasUnread() && isSay(e)) {
       dropSayFile($, e)
       return { deny: SAY_HELD } as never
     }
+    if (hasUnread() && isPass(e)) return { deny: PASS_HELD } as never
     const bind = await willBind($, e)
     const mine = await takeCall($, e)
     let r: Record<string, unknown> | undefined

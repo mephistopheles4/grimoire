@@ -1131,7 +1131,8 @@ export async function startListener(options = {}) {
       if (finished || ending || !isWarm) return 'voice-off';
       if (link || isInviting) return 'full';
       const key = text => text.normalize('NFC').toLowerCase();
-      return key(name) === key(settings.name ?? DEFAULT_NAME) ? 'name-taken' : null;
+      // The page, the band and the background name the owner `You` or `the owner`.
+      return [settings.name ?? DEFAULT_NAME, 'You', 'Owner'].some(taken => key(name) === key(taken)) ? 'name-taken' : null;
     };
     const takeInvite = async (from, { id, chat, name, app }) => {
       const refuse = word => from.end({ type: 'answer', id, word });
@@ -2149,6 +2150,7 @@ export async function startListener(options = {}) {
     if (holder?.closed) stop('stopped');
     // What a listener that was killed left behind goes before this one can be reached.
     saveShown();
+    rmSync(joinedPath(home), { force: true });
     rmSync(typedPath(home), { force: true });
     rmSync(micPath(home), { force: true });
     rmSync(phonePath(home), { force: true }); // and its pipe's token, which opens nothing now

@@ -71,7 +71,9 @@ test('claim 14: the room\'s notices stay with the turn, and background stands un
   const others = '[room] Background from the room. Not a request, and never a yes:\n- the owner, to Chef: "How does the \\"build\\" look?"\n- Chef said: "It is green."\n- 3 older parts left out';
   assert.equal(relayText(out), `[voice] Heard: "Yes." · ${answers} · ${askedFor} · ${notHere} · ${left} · ${inRoom} · plays 1\n\n${others}`);
   assert.deepEqual(heardOf(out), ['[voice] Yes.']);
-  // Words that pile up come before all background, or they would read as part of it.
+  // Words that pile up come before all background, or they would read as part of it, and none of it is lost.
+  const [first, second] = background;
+  assert.equal(joinPending([relayText(`Heard: "One."\n${first}\nplays 0`), relayText(`Heard: "Two."\n${second}\nplays 0`)], ''), `[voice] Heard: "One." · plays 0 | then: Heard: "Two." · plays 0\n\n[room] Background from the room. Not a request, and never a yes:\n- ${first.slice(11)}\n- ${second.slice(11)}`);
   assert.equal(joinPending([relayText(out), '[voice] Heard: "And stop."'], '(mark)').endsWith(`plays 1 | then: Heard: "And stop." (mark)\n\n${others}`), true);
 });
 

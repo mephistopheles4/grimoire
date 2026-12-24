@@ -4,7 +4,7 @@ import type { On } from 'claude-code'
 import { test } from './test-kit.ts'
 import { handClock } from './test-kit.ts'
 import { typedFile } from './mic-view.ts'
-import { ENDED_AT_RELOAD, SAY_HELD, statusFile } from './voice-relay.ts'
+import { ENDED_AT_RELOAD, PASS_HELD, SAY_HELD, statusFile } from './voice-relay.ts'
 
 // Incantation's relay and permission nudge, driven the way the session meets them: the model
 // starts the listener, the listener's waits answer, and turns, tool calls and
@@ -660,6 +660,8 @@ describe('permission nudge and progress', () => {
       ['Bash', `node "${script}" say 0123abcd; node "${script}" say 89abcdef`],
     ]
     const before = w.calls
+    for (const command of [`node "${script}" pass`, `S="${script}"; node "$S" pass`]) expect(((await shell($, command, { tool: 'Bash' })) as any).deny).toBe(PASS_HELD, command)
+    expect(PASS_HELD).toMatch(/^pass-held: .+ NEXT: .+/)
     for (const [tool, command] of forms) expect(((await shell($, command, { tool })) as any).deny).toBe(SAY_HELD, command)
     expect(w.calls).toBe(before)
     await w.clock.settle()
@@ -668,7 +670,7 @@ describe('permission nudge and progress', () => {
     for (const argv of w.runs) expect(argv[1]!.replace(/\\/g, '/')).toMatch(/\/skills\/incantation\/scripts\/nudge\.mjs$/)
     await finish($, w)
     // Each of these is the first call after a heard turn, so a wrong match would hold it.
-    for (const command of [`node "${script}" idle`, 'node "$OTHER" say 0123abcd', 'git commit -m "listen.mjs: they say 0123abcd is held"', 'grep -rn "say 0123abcd" tests/listen.mjs']) {
+    for (const command of [`node "${script}" idle`, `node "${script}" passed`, 'node "$OTHER" say 0123abcd', 'git commit -m "listen.mjs: they say 0123abcd is held"', 'grep -rn "say 0123abcd" tests/listen.mjs']) {
       await bind($, w)
       await turnStart($)
       wait(w, 'Heard: "what about the tests?"\nplays 0\n')

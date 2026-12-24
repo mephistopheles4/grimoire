@@ -141,7 +141,7 @@ test('an invite is refused, and the link closed, while the setting is off, befor
   t.after(() => l.stop());
   assert.equal(await refused(cold), 'voice-off');
   const r = await roomRig(t);
-  assert.equal(await refused(r, { name: 'wisp' }), 'name-taken');
+  for (const name of ['wisp', 'You', 'owner']) assert.equal(await refused(r, { name }), 'name-taken', name);
   const plain = await roomRig(t, { engineOptions: { voices: ['everly'] } });
   assert.equal(await refused(plain), 'no-voice');
   assert.deepEqual([r, plain].flatMap(one => one.played()), [], 'nobody says hello');
@@ -585,6 +585,7 @@ test('a turn that waits 4 s for Chef\'s work: Wisp\'s voice says so once, and no
   await s.read();
   r.push(1000, 135);
   await r.plays('everly: Chef is busy, and gets this next.');
+  await until(() => joinedIn(r).is === 'busy', 'the page and the band say so too');
   await r.ends();
   s.send({ type: 'state', turn: n, is: 'taken' });
   await r.says('Chef, two.');
@@ -632,6 +633,7 @@ test('claim 16: no heard word is in a file, and the trace says which chat, which
   // The lines said aloud are in run/spoken for the band and the page, as this chat's own are, and run/joined names who is in.
   const text = f => readFileSync(join(f.parentPath, f.name), 'utf8');
   for (const f of files) assert.doesNotMatch(text(f), /count the zebras/i, f.name);
+  assert.deepEqual(shownIn(r, 'spoken').lines, ['Twelve zebras.']);
   for (const f of files.filter(({ name }) => name !== 'spoken')) assert.doesNotMatch(text(f), /zebra/i, f.name);
   for (const f of files.filter(({ name }) => name !== 'spoken' && name !== 'joined')) assert.doesNotMatch(text(f), /Chef/i, f.name);
   const traced = readFileSync(tracePath(r.home), 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(l => l.kind);
@@ -861,6 +863,16 @@ test('run/joined names the chat that is in and what it does, and holds nothing t
   await r.ends();
   assert.equal(await cli(r.home, 'remove'), 'out\n');
   assert.equal(joinedIn(r), null);
+});
+
+test('run/joined stays fresh while nothing changes, or the page and the band would drop the chat after 10 s', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
+  const r = await roomRig(t);
+  await r.join();
+  const { stamp } = shownIn(r, 'joined');
+  t.mock.timers.tick(5000);
+  await cli(r.home, 'ping');
+  assert.ok(shownIn(r, 'joined').stamp > stamp);
 });
 
 test('the band\'s word sends the joined chat away', async t => {

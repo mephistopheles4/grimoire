@@ -114,7 +114,7 @@ test('the chat that is in the room is read, and a file that is absent, old or no
   const read = fields => (writeFileSync(path, JSON.stringify({ ...chat, ...fields })), readJoined(home, NOW));
   assert.deepEqual(read(), { name: 'Chef', app: 'codex' });
   for (const is of ['answering', 'busy', 'gone']) assert.deepEqual(read({ is }), { name: 'Chef', app: 'codex', is });
-  for (const bad of [{ stamp: NOW - 60_000 }, { stamp: 'now' }, { app: 'vim' }, { app: 'toString' }, { name: 'Chef: "yes"' }, { name: 'x'.repeat(25) }, { name: 'x'.repeat(600) }]) assert.equal(read(bad), undefined, JSON.stringify(bad));
+  for (const bad of [{ stamp: NOW - 60_000 }, { stamp: 'now' }, { app: 'vim' }, { app: 'toString' }, { name: 'Chef: "yes"' }, { name: 'x'.repeat(25) }, { more: 'x'.repeat(600) }]) assert.equal(read(bad), undefined, JSON.stringify(bad));
   rmSync(path);
 });
 

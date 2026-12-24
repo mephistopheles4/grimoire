@@ -260,14 +260,18 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   /** Whether a listener is there. With none, the list is emptied (incantation C48). */
   const isOnNow = () => {
     const isOn = readMic(home) !== null
-    if (!isOn) lines = []
+    if (!isOn) emptyLines()
     else sound?.syncRoom()
     return isOn
   }
 
-  function forget(): void {
+  function emptyLines(): void {
     lines = []
     toJoined.clear()
+  }
+
+  function forget(): void {
+    emptyLines()
     spokenSeen = readSpoken(home).map(({ text }) => text)
   }
 
@@ -348,7 +352,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     const pane = !isPhone && isInPaneNow ? { inPane: true } : {}
     const asked = !isPhone && isSetupAsked ? { setup: true } : {}
     if (!mic) {
-      lines = []
+      emptyLines()
       return { data: { state: 'ready', ...host, ...wisp, ...pane, ...asked, ...debug } }
     }
     sound?.syncRoom()
@@ -564,7 +568,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     page: (body, tag) => (['voice_multiplayer', 'voice_remove', 'voice_sound', 'voice_settings', 'voice_popout', 'voice_setup'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true, undefined, tag)),
     close: () => {
       wizard.close()
-      lines = []
+      emptyLines()
       pageSound.close()
       web.close()
     },

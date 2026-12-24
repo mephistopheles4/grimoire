@@ -287,7 +287,7 @@ export const VOICE_ROOM_REFUSALS = {
   unreachable: 'cant-join: the service cannot hand that member a turn now, since it is paused, still starting, in a terminal or not held by this service',
   leadAway: 'cant-join: no turn can be handed to that lead now',
   full: 'full: another chat is in the voice room',
-  'name-taken': 'name-taken: the chat that runs voice has that name',
+  'name-taken': 'name-taken: somebody in the voice room goes by that name',
   'no-voice': 'no-voice: there is no second voice on this computer yet',
   'voice-off': 'voice-off: voice is not running',
   closed: 'closed: the voice room takes no other chat in this version yet',
