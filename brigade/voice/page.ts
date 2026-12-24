@@ -40,7 +40,7 @@ export const voicePage = (hasRoom: boolean, depsDir: string) =>
 export const browserVoicePage = (depsDir: string) => ({
   ...assembleBrowserPage(
     sharedStyle() + read('page.css') + read('wisp-settings.css') + read('wizard.css') + read('multiplayer.css'),
-    browserScript() + qrLibrary(depsDir) + read('multiplayer.js') + read('wisp-settings.js') + read('wizard.js') + read('mic-sound.js') + read('page-mic.js') + script(),
+    appsScript() + browserScript() + qrLibrary(depsDir) + read('multiplayer.js') + read('wisp-settings.js') + read('wizard.js') + read('mic-sound.js') + read('page-mic.js') + script(),
     read('browser.html'),
   ),
   worklet: read('worklet.js'),

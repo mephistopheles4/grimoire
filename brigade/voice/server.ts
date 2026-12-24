@@ -335,6 +335,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
   function greet(params: Message): Host | undefined {
     if (isMember) return undefined
     const given = hostOf(params, ownApp)
+    // A Codex client on Antigravity's registration is Codex to `hostOf`, and gets nothing here.
     return given === ownApp && drawsPage(given, showsPages(params)) ? given : undefined
   }
 

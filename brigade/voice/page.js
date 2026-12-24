@@ -5,6 +5,7 @@
 // this file says how it looks, and a letter and number in a comment here name its rule, or with
 // another letter than I one of ../panel/DESIGN.md. How the page reaches its server and the chat
 // is in ../panel/bridge.js, what it draws with in ../panel/draw.js, and the picture under it in creature.js.
+// What each app is called is in ../apps.mjs, which each form of the page carries as `apps`.
 (() => {
   'use strict';
 

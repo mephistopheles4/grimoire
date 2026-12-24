@@ -81,7 +81,7 @@ export function assemblePage(style = panelStyle(), script = panelScript(sharedSc
 export const panelPage = (depsDir: string) => assemblePage(panelStyle(), appLibrary(depsDir) + markdownLibrary(depsDir) + panelScript(sharedScript()))
 
 /** The same of a page in a browser. */
-export const browserScript = () => appsScript() + read('browser.js') + read('draw.js')
+export const browserScript = () => read('browser.js') + read('draw.js')
 
 /** A page for a browser, and the policy that goes with it as a header, which alone can forbid another page to frame it. */
 export function assembleBrowserPage(style: string, script: string, template = read('browser.html')): { html: string; policy: string } {

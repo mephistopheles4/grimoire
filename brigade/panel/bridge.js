@@ -42,7 +42,8 @@ function connectHost(page) {
 
   // A page that does not say its app ends here: it could else count as one that may send.
   const app = JSON.parse(document.getElementById('page-host').textContent);
-  // What it can do, by the table in ../apps.mjs. An app that the table does not know needs the code.
+  // What it can do, by the table in ../apps.mjs. An app that the table does not know needs
+  // the code that the owner vouched for.
   const can = apps.pageOf(app);
   const docks = can?.docks === true;
   const needsNoCode = can?.needsCode === false;
@@ -51,6 +52,7 @@ function connectHost(page) {
   let context = {};
   let moved = () => {};
   let tellOpened = () => {};
+  // An app that cannot dock a page always draws it beside the chat, so there it counts as docked.
   const isDocked = () => !docks || context.displayMode === 'fullscreen';
 
   // The ext-apps App class (../panel/app-library.ts) speaks to the app. It sizes the page itself only in the chat, below.
