@@ -6,6 +6,7 @@
 
 import { cleanText, isName } from './lib.mjs';
 
+export const APPS = ['claude-code', 'codex', 'antigravity'];
 export const LINK_VERSION = 1;
 export const LINK_LINE_MAX = 256 * 1024;
 const OWNER = 'the owner';
@@ -47,7 +48,7 @@ export function isAddressed(text, name) {
 const isId = v => typeof v === 'string' && v.length >= 1 && v.length <= 64;
 const isNumber = v => Number.isSafeInteger(v) && v >= 1;
 const MESSAGES = {
-  invite: { id: isId, chat: v => typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v), name: v => isName(v) && /^[\p{L}\p{M}]+$/u.test(v), app: v => ['claude-code', 'codex', 'antigravity'].includes(v) },
+  invite: { id: isId, chat: v => typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v), name: v => isName(v) && /^[\p{L}\p{M}]+$/u.test(v), app: v => APPS.includes(v) },
   say: { id: isId, text: v => typeof v === 'string' && v.length > 0 && [...v].length <= 800, ask: v => typeof v === 'boolean', after: isNumber },
   working: { id: isId, after: isNumber },
   state: { turn: isNumber, is: v => ['taken', 'waits', 'lost'].includes(v) },
@@ -85,8 +86,8 @@ export function backgroundLines({ parts, left }, max = 500) {
 // ---- the room ------------------------------------------------------------
 
 /**
- * `name()` is the room chat's own name. A turn comes in as { text, guest: a guest's name or null for the owner, isClosing,
- * isWait, backchannel, continued, chain, more, interrupted, language }.
+ * `name()` is the room chat's own name. A turn comes in as { text, guest: a guest's name or null for the owner, from: when
+ * it began, isClosing, isWait, backchannel, continued, chain, more, interrupted, language }.
  */
 export class Room {
   constructor({ knobs, name }) {
@@ -106,7 +107,7 @@ export class Room {
     this.given = new Set(); // the numbers that the joined chat was given
     this.pending = new Map(); // and those it has not taken yet
     this.question = null; // { by, at }: the one open now
-    this.cutAsk = null; // the chat whose question was cut, until the next turn says who by
+    this.cutAsk = null; // { by, at }: a question that was cut, until the next turn says who by
     this.waiting = { room: false, joined: false }; // asked, and no turn of the owner's has come since
     this.background = { room: { parts: [], left: 0 }, joined: { parts: [], left: 0 } };
     this.passable = null; // the last turn delivered to the room chat
@@ -126,7 +127,9 @@ export class Room {
   /** The chat is out, and every word it has not taken is thrown away. */
   leave() {
     this.gone = this.chat?.name ?? this.gone;
+    const { room } = this.background; // what the room chat has still to read of it
     this.empty();
+    this.background.room = room;
   }
 
   /** The link dropped: the chat is out, and the turns it had not taken come back for the room chat. */
@@ -182,7 +185,7 @@ export class Room {
     if (turn.more) this.chains.set(turn.chain, to);
     if (rule === 'name') this.floor = to;
 
-    const isAnswered = this.#answers(to, isOwner, now) && rule !== 'group';
+    const isAnswered = this.#answers(to, isOwner, turn.from, now) && rule !== 'group';
     if (isAnswered && to !== 'joined') marks.unshift('answers your question');
     if (isOwner && rule !== 'group') for (const chat of ['room', 'joined']) if (to === chat || to === 'both') this.waiting[chat] = false;
 
@@ -197,11 +200,12 @@ export class Room {
   }
 
   // Does the owner's turn answer the open question? One turn of theirs closes it, whoever it is for.
-  #answers(to, isOwner, now) {
+  // A turn that began after a question was cut did not cut it, and answers nothing.
+  #answers(to, isOwner, from, now) {
     const cut = this.cutAsk;
     this.cutAsk = null;
     if (!isOwner) return false;
-    if (cut) this.question = { by: cut, at: now };
+    if (cut && !(from > cut.at)) this.question = { by: cut.by, at: now };
     const by = this.question?.by;
     this.question = null;
     return by !== undefined && (to === by || to === 'both');
@@ -252,6 +256,11 @@ export class Room {
     const due = [...this.pending.values()].filter(p => p.isWaiting && !p.isSaid && now - p.at >= this.k.roomBusyMs);
     for (const p of due) p.isSaid = true;
     return due.length > 0;
+  }
+
+  /** Is a turn that the owner was told of still waiting for the joined chat's work? */
+  get isBusy() {
+    return [...this.pending.values()].some(p => p.isSaid);
   }
 
   /** A turn that the joined chat could not be given: it comes back for the room chat, as a list of none or one. */
@@ -316,7 +325,7 @@ export class Room {
     if (heard) this.#hear({ speaker: this.nameOf(by), to: null, text: heard }, otherOf(by));
     if (!ask) return;
     if (part === undefined) this.question = { by, at: now };
-    else this.cutAsk = by;
+    else this.cutAsk = { by, at: now };
   }
 
   // Why the joined chat may not go by this number: it was not given it, or has a newer one. Null when it may.

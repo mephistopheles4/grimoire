@@ -12,6 +12,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [Band and page](#band-and-page)
 - [Page apps](#page-apps)
 - [Phones and multiplayer](#phones-and-multiplayer)
+- [Voice room](#voice-room)
 - [Privacy and safety](#privacy-and-safety)
 - [Install and runtime](#install-and-runtime)
 - [Setup](#setup)
@@ -188,6 +189,28 @@ Each test link points to its case. Titles leave out older reference labels and u
 **C100.** The replies to `on` and `link` over Remote Control say to be on the home network or its VPN and when to stop at a certificate warning (where each `on` brings one, to compare its SHA-256), and, while this computer's mic is open, that people near it are heard. `link` and `phones` give the certificate's SHA-256, with no phone joined too. Test: [`brigade/phone-commands.test.ts`](../../../brigade/phone-commands.test.ts#L148), "GRIM-575 claim 16: over Remote Control on and link say where to be…".
 
 **C101.** In Claude Code, asked for the phone's address, the agent gives the plain address, from a reply, a note or `setup.mjs phone-link`, and never a join code or a one-time link; the last part rests on the skill's text. Test: [`tests/incantation-setup.test.mjs`](../../../tests/incantation-setup.test.mjs#L460), "incantation C101: phone-link prints the plain address…".
+
+## Voice room
+
+"The first chat" is the one that runs voice.
+
+**C104.** A second chat can't join yet: an invite answers `closed` unless `voiceRoom` is `true` in the settings file, which only the tests write. With that set, it is refused while the voice is not warm (`voice-off`), while a chat is in (`full`), for the first chat's own name (`name-taken`), and when the joined voice's file is not on the computer (`no-voice`). Test: [`tests/incantation-room-link.test.mjs`](../../../tests/incantation-room-link.test.mjs), "an invite is refused, and the link closed, while the setting is off…".
+
+**C105.** With a chat in the room each kept turn goes to one chat, by the first rule that fits: a guest's turn and a closing phrase to the first chat, a whole turn of "wait" to both, the rest of a turn cut for length where its first part went, a name that opens the turn or closes it after a comma to that chat, and any other to the chat with the floor. In a group a turn with no name goes to the first chat, as today. Test: [`tests/incantation-room.test.mjs`](../../../tests/incantation-room.test.mjs), "claim 3: each rule picks the chat it says, in order" · [`tests/incantation-room-link.test.mjs`](../../../tests/incantation-room-link.test.mjs), "claims 3, 4, 5 and 11: a turn for Chef goes to Chef alone…".
+
+**C106.** The floor goes to a chat when the owner names it, when it is handed over, or when the answer it owes starts to play. It goes back to the first chat when the other leaves, or after 5 minutes with no turn and no line. Test: [`tests/incantation-room.test.mjs`](../../../tests/incantation-room.test.mjs), "claim 4: after Chef answers, the next unnamed turn is for Chef…" · [`tests/incantation-room-link.test.mjs`](../../../tests/incantation-room-link.test.mjs), "claim 4: after 5 quiet minutes the owner's unnamed turn is for Wisp again".
+
+**C107.** The joined chat speaks only with the floor or an answer owed, and only by the number of its newest turn. A line that waited when a turn was placed for the other chat waits for that answer, for 45 seconds at most. Test: [`tests/incantation-room-link.test.mjs`](../../../tests/incantation-room-link.test.mjs), "claim 9: Chef's owed line waits for Wisp's answer to a later turn…" · [`tests/incantation-room-link.test.mjs`](../../../tests/incantation-room-link.test.mjs), "claim 8: a number that is old or was never Chef's plays nothing and allows nothing".
+
+**C108.** A yes counts for the chat that asked with `ask`: its delivery alone says `answers your question`. One question is open at a time, and it closes after one turn of the owner's, when its chat leaves, or after 5 minutes. Until the chat that asked gets a turn of the owner's, it may not act. Test: [`tests/incantation-room.test.mjs`](../../../tests/incantation-room.test.mjs), "claim 10: `answers your question` reaches the chat that asked and no other…" · [`tests/incantation-room-link.test.mjs`](../../../tests/incantation-room-link.test.mjs), "claim 10: Chef's question takes the owner's bare yes…".
+
+**C109.** Words that this computer and a guest's phone both heard never reach the joined chat as the owner's: a turn waits until that is known. Test: [`tests/incantation-room-link.test.mjs`](../../../tests/incantation-room-link.test.mjs), "S6: a guest's words that this computer hears too go to Wisp…".
+
+**C110.** The joined chat's lines and cues play in Everly's voice or Preston's, never in the first chat's. Test: [`tests/incantation-room-link.test.mjs`](../../../tests/incantation-room-link.test.mjs), "claim 11: each of the 37 voices gets Everly or Preston beside it…" · [`tests/incantation-room-link.test.mjs`](../../../tests/incantation-room-link.test.mjs), "the cue after a turn for Chef is in Chef's voice…".
+
+**C111.** When the joined chat leaves or is removed, it gets no more words. When its link drops, the turns it had not taken go to the first chat once, marked `not here`. Test: [`tests/incantation-room-link.test.mjs`](../../../tests/incantation-room-link.test.mjs), "claim 16: a dropped link gives Wisp the turn that Chef had not taken…" · [`tests/incantation-room-link.test.mjs`](../../../tests/incantation-room-link.test.mjs), "claims 2 and 16: removed, Chef stops mid-line…".
+
+**C112.** With a chat in, the trace gains a line for each placed turn, each state of a turn, and each spoken line, in numbers and fixed words. It holds no name and no words. Test: [`tests/incantation-room-link.test.mjs`](../../../tests/incantation-room-link.test.mjs), "claim 16: no heard word is in a file, and the trace says which chat…".
 
 ## Privacy and safety
 

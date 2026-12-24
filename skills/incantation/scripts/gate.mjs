@@ -104,17 +104,23 @@ export function playedPart(text, share) {
   return s.slice(0, end);
 }
 
-// The `interrupted` notice (GRIM-429 S4.1): what played since the last delivery, the lines played in
-// full and then the cut line's estimate, as one escaped line that keeps its last `max` characters.
-export function heardNotice(pieces, max = KNOBS.maxHeard) {
+// What was heard of a chat's own lines (GRIM-429 S4.1): what played since the last delivery, the lines played in
+// full and then the cut line's estimate, as one line that keeps its last `max` characters. Empty when nothing was.
+export function heardPart(pieces, max = KNOBS.maxHeard) {
   const body = pieces
     .map(p => cleanText(String(p ?? '').replace(/[\r\n\u2028\u2029]+/g, ' '), 100_000).replace(/\s+/g, ' ').trim())
     .filter(Boolean)
     .join(' ');
-  if (!body) return 'interrupted heard nothing';
+  if (!body) return '';
   let chars = [...`${body} …`];
   if (chars.length > max) chars = ['…', ...chars.slice(chars.length - (max - 1))];
-  return `interrupted heard "${chars.join('').replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+  return chars.join('');
+}
+
+// The `interrupted` notice, with that text escaped.
+export function heardNotice(pieces, max) {
+  const part = heardPart(pieces, max);
+  return part ? `interrupted heard "${part.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"` : 'interrupted heard nothing';
 }
 
 // The lines of one heard turn, in order: the text split at word ends into pieces
@@ -142,6 +148,7 @@ export function isStopWord(text) {
   return STOP_WORDS.has(bare(text));
 }
 export const isClosing = text => CLOSING.has(bare(text));
+export const isWait = text => bare(text) === 'wait';
 
 // The loudness of 16-bit mono samples, in dBFS.
 export const levelDb = buf => {
