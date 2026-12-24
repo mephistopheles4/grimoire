@@ -21,9 +21,14 @@ decision records.
    mic, and none takes it from another.
 4. **Every device plays everything.** Each line the chat says, and each
    person's voice, plays on the PC and on every joined phone with **Sound** on.
-   The PC's mic is included while it is on and unmuted, and only with echo
-   cancellation, the browser's or the listener's. A person's own voice never plays
-   back on their own device.
+   The PC's mic is included while it is on and unmuted. A person's own voice never
+   plays back on their own device. Two exceptions:
+   - **No echo canceller on the PC's mic.** The PC's voice does not go to the
+     phones, because its mic also hears the phones that the PC plays. While the
+     voice page holds the mic, its browser is the canceller.
+   - **The voice page holds the PC's mic.** The listener plays no phone's voice on
+     the PC, and the page plays them. While the listener has the mic, it plays them
+     through its steady player; with no steady player, the PC plays no phone's voice.
 
 **What stays the owner's.** A guest steers the session, but does not become the
 owner. The owner alone:
@@ -79,3 +84,4 @@ its own gate and speech detector, and the recognizer is shared.
 - **2026-12-22.** GRIM-589 let the owner switch the room over Remote Control (0092).
 - **2026-12-23.** GRIM-614 rewrote the page to what holds, without the history of
   the spec it came from.
+- **2026-12-24.** GRIM-366 named the exceptions to point 4 that the code makes.
