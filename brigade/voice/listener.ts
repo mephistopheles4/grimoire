@@ -19,6 +19,9 @@ export type PhoneAt = { pipe: string; token: string; pipe_version: number; page:
 /** One delivery: its text, and its speaker's tag, null for the PC's mic (docs/spec/incantation/03-modules.md). */
 export type Delivery = { answer: string; tag: string | null }
 
+/** What passes between the owner and the joined chat of a voice room, for the page alone: a turn for that chat, one it did not get after all, or a line it says. */
+export type JoinedWords = { turn: { to: string; text: string; tag: string | null; isHanded: boolean } } | { lost: { text: string; tag: string | null } } | { line: { who: string; text: string } }
+
 export type Listener = {
   /** One ask, and its answer. Undefined when none came in time, or the listener ended first. */
   ask(verb: string, more?: object, patienceMs?: number): Promise<string | undefined>
@@ -26,6 +29,8 @@ export type Listener = {
   wait(patienceMs?: number): Promise<Delivery | undefined>
   /** The phone pipe's address and token, for this server alone; undefined when it has none. */
   phone: Promise<PhoneAt | undefined>
+  /** Hands `take` each turn for the joined chat, each one it did not get and each line of its, in order with the deliveries. */
+  onJoined(take: (words: JoinedWords) => void): void
   /** Why it ended, once it has. */
   ended: Promise<string>
   /** Closes its input, which ends it, and ends it by force when that does not. */
@@ -75,7 +80,18 @@ const isPhoneAt = (at: unknown): at is PhoneAt => {
   )
 }
 
+const isText = (value: unknown): value is string => typeof value === 'string'
+
+function joinedWords(given: unknown): JoinedWords | undefined {
+  const { turn, lost, line } = (given ?? {}) as { turn?: { [key: string]: unknown }; lost?: { [key: string]: unknown }; line?: { [key: string]: unknown } }
+  if (turn && isText(turn.to) && isText(turn.text) && (turn.tag === null || isText(turn.tag))) return { turn: { to: turn.to, text: turn.text, tag: turn.tag, isHanded: turn.isHanded === true } }
+  if (lost && isText(lost.text) && (lost.tag === null || isText(lost.tag))) return { lost: { text: lost.text, tag: lost.tag } }
+  if (line && isText(line.who) && isText(line.text)) return { line: { who: line.who, text: line.text } }
+  return undefined
+}
+
 export function openListener(program: Program): Listener {
+  let takeJoined: (words: JoinedWords) => void = () => {}
   const waiting = new Map<unknown, (answer?: Delivery) => void>()
   let last = 0
   let isOver = false
@@ -95,6 +111,8 @@ export function openListener(program: Program): Listener {
     // Only the first line may be the pipe's: one after an answer is none (docs/spec/incantation/03-modules.md).
     if (message && Object.hasOwn(message, 'phone')) return setPhone(isPhoneAt(message.phone) ? { ...message.phone } : undefined)
     setPhone(undefined)
+    const words = joinedWords(message?.joined)
+    if (words) return takeJoined(words)
     if (typeof message?.ended === 'string') end(message.ended)
     else if (typeof message?.answer === 'string') waiting.get(message.id)?.({ answer: message.answer, tag: typeof message.tag === 'string' ? message.tag : null })
   })
@@ -119,6 +137,7 @@ export function openListener(program: Program): Listener {
   }
 
   return {
+    onJoined: take => void (takeJoined = take),
     ended,
     phone,
     ask: async (verb, more = {}, patienceMs = PATIENCE_MS) => (await send(verb, more, patienceMs))?.answer,

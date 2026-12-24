@@ -32,7 +32,24 @@ const MAX_PROGRESS = 3
 /** The listener makes a progress line's audio before it answers. */
 const PROGRESS_MS = 60_000
 
-const HEARD = /^Heard(?: \(after reply\))?: "(.*)"$/
+const HEARD = /^Heard(?: \(after reply\))?: "((?:[^"\\]|\\["\\])*)"$/
+const CHAT = "[\\p{L}][\\p{L}\\p{M} '-]{0,23}"
+/** The listener's own notices, which may stand beside the owner's words. Every other line goes into the `[room]` part. */
+const NOTICE = new RegExp(
+  `^(?:plays \\d+|quiet \\d+|dropped \\d+|ready \\d+ voice [\\w-]+|name ${CHAT}|mic-fallback "[^"\\\\]*"|spoken [a-z]{2}(?: [a-z]{2})* answer [a-z]{2}|room: group(?: proactive)?` +
+    `|interrupted heard (?:nothing|"(?:[^"\\\\]|\\\\["\\\\])*")|stt-dropped|say-failed|dip-none|mic-muted|mic-unmuted|progress-due` +
+    `|answers your question|(?:asked for|not here:|left the room:) ${CHAT}|in the room: ${CHAT} on (?:claude-code|codex|antigravity))$`,
+  'u',
+)
+const mayStandBesideWords = (line: string) => HEARD.test(line) || NOTICE.test(line)
+/** The heading of what others said, as the Brigade service heads it for the joined chat (../service/room.ts). */
+const BACKGROUND = 'Background from the room. Not a request, and never a yes:'
+/** One background line of the listener's, as the chat gets it. */
+const backgroundPart = (line: string) =>
+  `- ${line.replace(/^background left out (\d+)$/, (_, left) => `${left} older part${left === '1' ? '' : 's'} left out`).replace(/^background /, '')}`
+/** A whole turn of "wait" goes to both chats. */
+const isWait = (text: string) => /^\W*wait\W*$/i.test(text)
+const bare = (text: string) => text.replace(/\s+/g, '')
 const CLOSING = ['stop', 'thats all', 'goodbye', 'were done']
 const isClosing = (heard: string) => CLOSING.includes(heard.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim())
 
@@ -67,11 +84,11 @@ const LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789'
 export const randomMark = (length: number) => Array.from({ length }, () => LETTERS[randomInt(LETTERS.length)]).join('')
 
 /** A line that went out to the chat, without its words. A lost one may not have arrived. */
-type Line = { n: number; id: string; hasWords: boolean; isLost: boolean; isTold: boolean }
+type Line = { n: number; id: string; hasWords: boolean; hasTurn: boolean; isLost: boolean; isTold: boolean }
 /** The line the page is sending. `dropped` is how many lost ones it tells of, and `asked` the say-back that it may answer. */
 type Current = { line: Line; text: string; heard: string[]; dropped: number; asked: number | undefined; isGiven: boolean; tries: number; timer?: NodeJS.Timeout }
 /** A delivery that no line holds yet. `turn` counts the deliveries with heard words, and is 0 for one with none. `tag` is its speaker's (docs/spec/incantation/03-modules.md). */
-export type Pending = { text: string; heard: string[]; turn: number; hasWords: boolean; tag: string | null }
+export type Pending = { text: string; heard: string[]; turn: number; hasWords: boolean; tag: string | null; background: string[] }
 
 /** Who a delivery's tag names (docs/spec/incantation/03-modules.md): this computer's mic, the phone the owner marked as theirs, or a guest. */
 export type Speaker = { kind: 'pc' } | { kind: 'owner-phone'; phone: string } | { kind: 'guest'; person: string; phone: string }
@@ -104,8 +121,11 @@ const FROM = /^from \[voice from /
 
 export type Say = { line: string; after: string; goOn?: boolean; ask?: boolean }
 
-/** One line of "What was said": the owner's mic, a phone's (with its person and phone, docs/spec/incantation/03-modules.md), or the chat's. */
-export type TranscriptLine = { from: 'mic' | 'phone' | 'chat'; who: string; phone?: string; text: string }
+/**
+ * One line of "What was said": the owner's mic, a phone's (with its person and phone, docs/spec/incantation/03-modules.md), or the chat's.
+ * In a voice room `to` names the joined chat that a turn was for, and `joined` marks that chat's own line, under its own name.
+ */
+export type TranscriptLine = { from: 'mic' | 'phone' | 'chat'; who: string; phone?: string; text: string; to?: string; joined?: true }
 
 /** What the page draws: the state, and while voice is on, the mic and the words. */
 export type View = {
@@ -135,6 +155,10 @@ export type Voice = {
   say(given: Say, signal: AbortSignal): Promise<string>
   working(after: string, step?: string): Promise<string>
   dip(act: string): Promise<string>
+  /** Hands the last turn that the model has read to the joined chat. */
+  pass(after: string): Promise<string>
+  /** Takes the joined chat out of the voice room. */
+  remove(): Promise<string>
   reload(): Promise<void>
   preview(text: string): Promise<string>
   close(end: End): void
@@ -154,6 +178,8 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
   const pending: Pending[] = []
   /** Notices that go with the next line. */
   let notices: string[] = []
+  /** What others said in the room, for the next line: never under the owner's label. */
+  let background: string[] = []
   let current: Current | undefined
   /** Lost lines that no line has told of. */
   let dropped = 0
@@ -217,10 +243,11 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     const words = given.flatMap(line => HEARD.exec(line)?.[1] ?? []).map(text => text.replace(/\\(["\\])/g, '$1'))
     // Notices from earlier deliveries are this computer's: they never go under a phone's label (S5.1).
     if (tag !== null && notices.length > 0) {
-      pending.push({ text: relayText(notices.join('\n')), heard: [], turn: 0, hasWords: false, tag: null })
+      pending.push({ text: relayText(notices.join('\n')), heard: [], turn: 0, hasWords: false, tag: null, background: [] })
       notices = []
     }
-    notices.push(...given.filter(line => line !== 'progress-due').map(line => line.replace(/^plays (\d+)$/, (_, plays) => `plays ${Math.max(0, Number(plays) - takenOut)}`)))
+    background.push(...given.filter(line => !mayStandBesideWords(line)))
+    notices.push(...given.filter(line => line !== 'progress-due' && mayStandBesideWords(line)).map(line => line.replace(/^plays (\d+)$/, (_, plays) => `plays ${Math.max(0, Number(plays) - takenOut)}`)))
     const spokenText = words.join(' ')
     if (words.length > 0) {
       turns++
@@ -230,11 +257,10 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
       if (tag === null) heard = spokenText
       // "What was said" names each line's speaker as the Claude Code page does (docs/spec/incantation/03-modules.md): the owner's phone
       // is the owner's, as `You`, and a guest's line goes under the guest's own name, which can never be `You` (docs/spec/incantation/03-modules.md).
-      const speaker = speakerOf(tag)
-      const line: TranscriptLine = speaker.kind === 'pc'
-        ? { from: 'mic', who: 'You', text: spokenText.slice(0, MAX_LINE_CHARS) }
-        : { from: 'phone', who: speaker.kind === 'owner-phone' ? 'You' : speaker.person, phone: speaker.phone, text: spokenText.slice(0, MAX_LINE_CHARS) }
-      transcript = [...transcript, line].slice(-MAX_LINES)
+      const line = heardLine(spokenText, tag)
+      const newest = newestHeard()
+      if (newest?.to !== undefined && isWait(spokenText) && isSameTurn(newest, line)) transcript = transcript.map(one => (one === newest ? line : one))
+      else write(line)
     }
     const isReady = given.some(line => line.startsWith('ready '))
     if (isReady && phase === 'starting') phase = 'on'
@@ -243,8 +269,9 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     if (given.includes('say-failed')) unplayed = 'say-failed'
     fallback = given.flatMap(line => /^mic-fallback "(.*)"$/.exec(line)?.[1] ?? [])[0] ?? fallback
     if (words.length > 0 || isReady || isLostTurn) {
-      pending.push({ text: relayText(notices.join('\n')), heard: words.length > 0 ? [spokenText] : [], turn: words.length > 0 ? turns : 0, hasWords: words.length > 0 || isLostTurn, tag })
+      pending.push({ text: relayText(notices.join('\n')), heard: words.length > 0 ? [spokenText] : [], turn: words.length > 0 ? turns : 0, hasWords: words.length > 0 || isLostTurn, tag, background })
       notices = []
+      background = []
     } else {
       notices = [...new Set(notices)]
     }
@@ -253,6 +280,53 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     offer()
     if (given.includes('progress-due')) void sayProgress()
   }
+
+  function heardLine(text: string, tag: string | null): TranscriptLine {
+    const speaker = speakerOf(tag)
+    const said = text.slice(0, MAX_LINE_CHARS)
+    return speaker.kind === 'pc'
+      ? { from: 'mic', who: 'You', text: said }
+      : { from: 'phone', who: speaker.kind === 'owner-phone' ? 'You' : speaker.person, phone: speaker.phone, text: said }
+  }
+
+  function write(line: TranscriptLine): void {
+    transcript = [...transcript, line].slice(-MAX_LINES)
+  }
+
+  const newestHeard = () => transcript.findLast(({ from }) => from !== 'chat')
+  const isSameTurn = (one: TranscriptLine, other: TranscriptLine) => one.who === other.who && one.phone === other.phone && bare(one.text) === bare(other.text)
+
+  /** What stands before `tail` in a text that ends with it, whatever the spaces. Undefined when it does not. */
+  function beforeTail(text: string, tail: string): string | undefined {
+    if (!bare(text).endsWith(bare(tail))) return undefined
+    let left = bare(text).length - bare(tail).length
+    let end = 0
+    while (left > 0) if (!/\s/.test(text[end++] as string)) left--
+    return text.slice(0, end)
+  }
+
+  // The joined chat's turns and lines are for the page alone: this chat reads of them as background.
+  listener.onJoined(words => {
+    if (!isOn()) return
+    // This chat gets the turn next, as its own.
+    if ('lost' in words) {
+      const line = heardLine(words.lost.text, words.lost.tag)
+      const lost = transcript.findLast(one => one.to !== undefined && isSameTurn(one, line))
+      transcript = transcript.filter(one => one !== lost)
+      return
+    }
+    if ('line' in words) return write({ from: 'chat', who: words.line.who, joined: true, text: words.line.text.slice(0, MAX_LINE_CHARS) })
+    const { to, text, tag, isHanded } = words.turn
+    if (tag === null) heard = text
+    const line = { ...heardLine(text, tag), to }
+    // One that moves between the chats is in the list once.
+    const newest = newestHeard()
+    const isOwn = newest !== undefined && newest.to === undefined && newest.who === line.who && newest.phone === line.phone
+    // The last turn of a delivery is the one handed over, so what came before it stays this chat's.
+    const before = isHanded && isOwn ? beforeTail(newest.text, line.text) : undefined
+    if (before !== undefined) transcript = transcript.flatMap(one => (one === newest ? [...(before === '' ? [] : [{ ...newest, text: before }]), line] : [one])).slice(-MAX_LINES)
+    else if (!(isWait(text) && isOwn && isSameTurn(newest, line))) write(line)
+  })
 
   // --- one line at a time, to the page (S5.5) ---
 
@@ -286,7 +360,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     const before = asked
     // A turn of anyone on the call answers a say-back (GRIM-507): whether it is a clear yes is the model's to judge.
     if (asked !== undefined && batch.some(({ turn }) => turn > (asked as number))) asked = undefined
-    const line: Line = { n: lines.length + 1, id: `${lines.length + 1}-${randomMark(4)}`, hasWords: batch.some(({ hasWords }) => hasWords), isLost: false, isTold: false }
+    const line: Line = { n: lines.length + 1, id: `${lines.length + 1}-${randomMark(4)}`, hasWords: batch.some(({ hasWords }) => hasWords), hasTurn: batch.some(({ turn }) => turn > 0), isLost: false, isTold: false }
     lines.push(line)
     const texts = [...(dropped > 0 ? [`${LABEL} dropped ${dropped}`] : []), ...batch.map(({ text }) => text)]
     const hasReady = texts.some(t => /\bready \d+/.test(t))
@@ -301,7 +375,9 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
       pendingRename = undefined
     }
     const body = [...(texts.length > 0 ? [joinPending(texts).replace(/^\[voice\] /, '')] : []), ...namePart, ...(isFinal && end ? [`voice ended: ${end.why}`] : []), `line ${line.id}`]
-    const made = { line, text: `${labelOf(label, tag)} ${body.join(' · ')}`, heard: batch.flatMap(one => one.heard), dropped, asked: before, isGiven: false, tries: 0 }
+    const others = batch.flatMap(one => one.background.map(backgroundPart))
+    const room = others.length > 0 ? `\n\n${label.replace(/^\[voice/, '[room')} ${BACKGROUND}\n${others.join('\n')}` : ''
+    const made = { line, text: `${labelOf(label, tag)} ${body.join(' · ')}${room}`, heard: batch.flatMap(one => one.heard), dropped, asked: before, isGiven: false, tries: 0 }
     dropped = 0
     if (isFinal) last = 'made'
     return made
@@ -330,7 +406,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
 
   /** Words that the listener threw away before any line held them. They count as a lost line. */
   function loseUnseen(): void {
-    lines.push({ n: lines.length + 1, id: `${lines.length + 1}-${randomMark(4)}`, hasWords: true, isLost: true, isTold: false })
+    lines.push({ n: lines.length + 1, id: `${lines.length + 1}-${randomMark(4)}`, hasWords: true, hasTurn: true, isLost: true, isTold: false })
     dropped++
   }
 
@@ -445,7 +521,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     const turn = turns
     own = 0
     takenOut += moved
-    const answer = await listener.ask('say', { text: line, seen: taken, ...(goOn ? { end: true } : {}) }, SAY_MS)
+    const answer = await listener.ask('say', { text: line, seen: taken, ...(goOn ? { end: true } : {}), ...(ask ? { ask: true } : {}) }, SAY_MS)
     const hasPlayed = PLAYED.includes(answer)
     if (isOn()) show(line, answer)
     if (hasPlayed) {
@@ -475,6 +551,8 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     if (!isOn()) return off(after)
     const late = unread(after)
     if (late) return late
+    // The listener keeps whose yes counts while another chat is in the room.
+    if (answer === 'waiting') return 'waiting'
     if (answer !== 'working') return 'held'
     if (!isWorking) stepAt = Date.now()
     isWorking = true
@@ -496,6 +574,16 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     return 'working'
   }
 
+  /** The listener hands over the last turn it delivered, so the model must have read that one. */
+  async function pass(after: string): Promise<string> {
+    if (!isOn()) return off(after)
+    const stop = unread(after)
+    if (stop !== undefined) return stop
+    // A lost line stops an act once. The listener would hand over the turn in it, which the model never read.
+    if (lines.findLast(({ hasTurn }) => hasTurn)?.isLost) return 'refused'
+    return (await listener.ask('pass')) ?? 'refused'
+  }
+
   // --- progress, and how many lines were the model's (S5.7) ---
 
   /** Puts a line on the page, also one that could not be played, so that the owner can read it there. */
@@ -503,7 +591,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     const hasFailed = answer === 'say-failed' || answer === 'say-no-player'
     if (!hasFailed && !PLAYED.includes(answer)) return
     said = [...said, line].slice(-MAX_SAID)
-    transcript = [...transcript, { from: 'chat' as const, who: 'Chat', text: line.slice(0, MAX_LINE_CHARS) }].slice(-MAX_LINES)
+    write({ from: 'chat', who: 'Chat', text: line.slice(0, MAX_LINE_CHARS) })
     unplayed = hasFailed ? answer : undefined
   }
 
@@ -594,6 +682,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     current = undefined
     pending.length = 0
     notices = []
+    background = []
     heard = ''
     said = []
     transcript = []
@@ -611,7 +700,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     const shown = mic && { ...mic, ...(isIdle(mic.word) && { word: 'listening' as const }), ...(isIdle(mic.room) && { room: 'listening' as const }) }
     const notices = [...(fallback === undefined ? [] : [{ what: 'mic-fallback', name: fallback }]), ...(hasLostTurn ? [{ what: 'stt-dropped' }] : []), ...(unplayed ? [{ what: unplayed }] : [])]
     const chatName = readWispSettings(home).name
-    const liveLines = transcript.map(item => (item.from === 'chat' ? { ...item, who: chatName } : item))
+    const liveLines = transcript.map(item => (item.from === 'chat' && !item.joined ? { ...item, who: chatName } : item))
     return { state: phase, mic: shown, heard, said, lines: liveLines, missed: missed.map(({ text }) => text), notices }
   }
 
@@ -636,9 +725,10 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
   void hear()
 
   return {
-    chat, key, isOn, next, sent, view, mute, say, working, reload, preview, close,
+    chat, key, isOn, next, sent, view, mute, say, working, pass, reload, preview, close,
     isActive: () => phase !== 'over' || isListening,
     dip: async act => (await listener.ask(act)) ?? 'failed',
+    remove: async () => (await listener.ask('remove')) ?? 'failed',
     note(what) {
       if (isOn()) notices.push(what)
     },

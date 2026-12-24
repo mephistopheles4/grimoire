@@ -1079,7 +1079,7 @@ export async function startListener(options = {}) {
       lanes.joined.heard = [];
       lanes.joined.cut = null;
       link.send(turn);
-      holder?.joined?.({ turn: { to: room.chat.name, text: turn.heard, tag: tag ?? null } });
+      holder?.joined?.({ turn: { to: room.chat.name, text: turn.heard, tag: tag ?? null, isHanded: turn.handed !== null } });
       writeJoined();
     };
 
@@ -1097,7 +1097,10 @@ export async function startListener(options = {}) {
     };
     // Turns that the joined chat did not get, for the room chat.
     const giveBack = turns => {
-      for (const { marks, ...said } of turns) toRoom({ ...said.item, at: Date.now() }, said, marks);
+      for (const { marks, ...said } of turns) {
+        holder?.joined?.({ lost: { text: said.text, tag: said.item.tag ?? null } });
+        toRoom({ ...said.item, at: Date.now() }, said, marks);
+      }
     };
     // The chat is out, however it went. A dropped link gives the turns it had not taken back; every other way throws them away.
     const chatLeaves = ({ isDropped = false } = {}) => {

@@ -121,6 +121,12 @@ export type Line = {
 }
 /** One chat of the voice room, the one that runs voice first (GRIM-624). */
 export type RoomChat = { name: string; app: RoomApp; isJoined?: true; is?: JoinedChat['is'] }
+/** Who is in the room that `app` runs, or nothing with nobody joined. */
+export function inRoom(app: RoomApp, home = homedir()): { inRoom?: RoomChat[] } {
+  const chat = readJoined(home)
+  return chat ? { inRoom: [{ name: readWispSettings(home).name, app }, { ...chat, isJoined: true }] } : {}
+}
+
 /** One source heard now, for the chips beside the creature (incantation C55): a name at most, never a tag or a phone's name. */
 export type Speaker = { from: 'mic' | 'phone'; who?: string; host?: true; me?: true }
 /** Who holds voice, or opened the page: a mod's connection and its chat. */
@@ -324,12 +330,6 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     lines = lines.filter(line => !lost.includes(line))
   }
 
-  /** Who is in the room, or nothing with nobody joined. */
-  function inRoom(): { inRoom?: RoomChat[] } {
-    const chat = readJoined(home)
-    return chat ? { inRoom: [{ name: readWispSettings(home ?? homedir()).name, app: 'claude-code' }, { ...chat, isJoined: true }] } : {}
-  }
-
   const isSame = (a: Chat | undefined, b: Chat | undefined) => a !== undefined && b !== undefined && a.connection === b.connection && a.chat === b.chat
 
   /** Answers when voice is no longer as the page knows it, and at the latest after `NEXT_MS`. A phone's
@@ -380,7 +380,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     const versions = versionsDiffer(home ?? homedir()) ? { versions: true } : {}
     // Who is heard now, while it hears and a phone is joined (incantation C55): on every page, a phone's included (S4).
     const speakers = mic.word === 'hearing' && joined() > 0 ? { speakers: speakersNow(me) } : {}
-    return { data: { state: 'on', mic, heard: '', said: readSpoken(home).map(({ text }) => text), ...(isHolders && { lines: named(lines, isPhone), ...inRoom() }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp, ...pane, ...debug } }
+    return { data: { state: 'on', mic, heard: '', said: readSpoken(home).map(({ text }) => text), ...(isHolders && { lines: named(lines, isPhone), ...inRoom('claude-code', home) }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp, ...pane, ...debug } }
   }
 
   /** A refusal of the page's mic, with its next step (incantation C28). */

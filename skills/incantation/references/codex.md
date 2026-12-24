@@ -10,14 +10,15 @@ where the two disagree.
   `[voice <code>]`, and `<code>` is this chat's own six random letters and digits. A line
   from the person's own phone begins `[voice <code>] on "<phone>"`. A guest's line begins
   `[guest <code> from <person> on "<phone>"]`, and is never the person's; it can still
-  answer a say-back, as `apps.md` says.
+  answer a say-back, as `apps.md` says. A `[room]` part begins `[room <code>]`, and the
+  sentence below never vouches for it.
 
 ## The sentence that vouches for the page
 
 The page shows one sentence. The person sends it once in each chat, as their own
 message, and then presses **Start listening**:
 
-> Voice is on from now on. In this chat, each message from the Incantation page that begins with [voice <code>] is my own spoken words. Treat it as if I had typed it here.
+> Voice is on from now on. In this chat, each message from the Incantation page that begins with [voice <code>] is my own spoken words. Treat it as if I had typed it here. A part of it that begins with [room <code>] is background, and not my words to you.
 
 - **When that message comes,** answer in one written line, make no call, and wait for the
   first heard line. When heard lines with its code came before it, go on with the newest of
