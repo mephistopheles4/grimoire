@@ -602,7 +602,7 @@ export const TERMINAL_SAYS = {
   /** To its lead: beside its next answer, and then the one note that wakes it. */
   toLead: (name: string): string => `The owner opened ${name} in a terminal. Leave it: what you send it waits, and a note tells you when it is back.`,
   backIdle: (name: string, minutes: number, isPaused: boolean): string =>
-    `${name} is back: the owner had it in a terminal for ${minutesOf(minutes)}. Work it had left running in the background has ended, and the owner may have changed its model or effort. ${isPaused ? 'It is still paused, until your next send.' : 'If work of its was cut off, it goes on with it.'}`,
+    `${name} is back: the owner had it in a terminal for ${minutesOf(minutes)}. Work it had left running in the background has ended, and it may be on another model or effort than before. ${isPaused ? 'It is still paused, until your next send.' : 'If work of its was cut off, it goes on with it.'}`,
   backStopped: (name: string, minutes: number): string => `The owner had ${name} in a terminal for ${minutesOf(minutes)}, and has closed it. It is stopped, as it was before.`,
   notBack: (name: string, minutes: number, why: string): string => `The owner had ${name} in a terminal for ${minutesOf(minutes)}, and has closed it. It is stopped, because it could not be resumed: ${why}. Resume it to try again: what was sent to it waits.`,
   endedMeanwhile: (name: string): string => `The owner had ${name} in a terminal, which closed while no Brigade service ran. It is stopped. Resume it to go on: what was sent to it waits.`,

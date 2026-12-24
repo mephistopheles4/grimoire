@@ -375,7 +375,7 @@ function onLine(line) {
       for (const text of plan.replay ?? []) say(text);
       if (plan.replayAsks) write({ id: 'r1', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c9', rawInput: 'replayed' }, options: [{ optionId: 'a', name: 'Allow', kind: 'allow_once' }] } });
     }
-    const resumed = () => write({ id, result: { modes: 'resumeModes' in plan ? plan.resumeModes : plan.modes } });
+    const resumed = () => write({ id, result: { modes: 'resumeModes' in plan ? plan.resumeModes : plan.modes, configOptions: configOptions() } });
     if (!plan.holdsResume) return resumed();
     // Answered once the test writes <folder>/release: with an error when it says `refuse`.
     const release = join(folder, 'release');

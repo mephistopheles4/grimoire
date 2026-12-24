@@ -183,6 +183,19 @@ test('claims 1, 7, 8, 9 and 14: the member ends before its session runs in the t
   for (const told of ['The owner opened worker in a terminal', 'worker is back:']) assert.equal(lead.heard.join('\n').split(told).length, 2, `its lead is told once: ${told}`);
 });
 
+test('a member that comes back on another model or effort than it had says so on its card and to its lead', LIMIT, async () => {
+  // A program of the harness starts on its own first model and effort, also when it opens a session again.
+  const { lead } = await withWorker({}, { offers: { efforts: { opus: ['medium', 'low'] } } });
+  const settings = async () => (await lead.tool('panel_snapshot', {}, OF_PAGE)).structuredContent.cards[0].settings;
+  assert.equal(await settings(), 'opus, low');
+  await opened(lead);
+  close();
+  await until(() => agents().length === 2 && recordOf().state === 'idle' && readTerminals(at.folder).length === 0, 'it is idle again');
+  assert.equal(await settings(), 'opus, medium');
+  await lead.call('read');
+  assert.match(lead.heard.join('\n'), /worker is back:.* it may be on another model or effort than before/);
+});
+
 test('claim 2: with no holder the member works on, the owner gets the command, and no answer but that one holds the ticket', LIMIT, async t => {
   windows.opens = false;
   const { lead } = await withWorker();

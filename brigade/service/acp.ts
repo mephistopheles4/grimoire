@@ -655,7 +655,7 @@ class AgentEnded extends Error {
 
 type Started = {
   id: string
-  /** A start's inputs. A resume has none: the session keeps its own model and effort. */
+  /** A start's inputs. A resume has none, and sets no model or effort (GRIM-617). */
   input?: Inputs
   /** Fallback model id for trailing <effort> templates (GRIM-448). */
   alternateModel?: string
@@ -874,7 +874,10 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
       const writes = own.writesGit && object(object(capabilities).sessionCapabilities).additionalDirectories !== undefined ? gitFolders(worktree) : []
       const place = { cwd: worktree, mcpServers: [brigade], ...(meta ? { _meta: meta } : {}), ...(writes.length > 0 ? { additionalDirectories: writes } : {}) }
       if (resume !== undefined) {
-        modes = await reopen(agent, capabilities, resume, place)
+        const { modes: offered, configOptions } = await reopen(agent, capabilities, resume, place)
+        modes = offered
+        // The session may open on other settings than the member had, so the card shows these, or none (brigade-service C157).
+        showChoices(configOptions, events)
       } else {
         const { sessionId, modes: offered, configOptions } = await agent.ask('session/new', place)
         if (typeof sessionId !== 'string') throw new AgentError('NO_SESSION')
@@ -930,16 +933,16 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
 
 /**
  * Opens a session again (brigade-service C25): `session/resume` where the agent offers it, which sends no history back,
- * else `session/load`, whose replay of the conversation is dropped until it answers. Answers the modes it offers.
+ * else `session/load`, whose replay of the conversation is dropped until it answers. Answers what the agent said of it: its modes, and the settings it opened on.
  */
-async function reopen(agent: Agent, capabilities: unknown, sessionId: string, place: { cwd: string; mcpServers: object[]; _meta?: object; additionalDirectories?: string[] }): Promise<unknown> {
+async function reopen(agent: Agent, capabilities: unknown, sessionId: string, place: { cwd: string; mcpServers: object[]; _meta?: object; additionalDirectories?: string[] }): Promise<{ modes?: unknown; configOptions?: unknown }> {
   const offers = object(capabilities)
   const method = object(offers.sessionCapabilities).resume !== undefined ? 'session/resume' : offers.loadSession === true ? 'session/load' : undefined
   if (!method) throw new ResumeFailed('resumeNone')
   agent.session = sessionId
   agent.isLoading = true
   try {
-    return (await agent.ask(method, { sessionId, ...place })).modes
+    return await agent.ask(method, { sessionId, ...place })
   } finally {
     agent.isLoading = false
   }
