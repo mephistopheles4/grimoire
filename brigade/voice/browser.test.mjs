@@ -1299,7 +1299,8 @@ const HELD_LOOKS = `{
 /**
  * The sound devices of CI's macOS fail under Chrome: the page's audio stops with a device error, which the page does not mend
  * yet (GRIM-663), and Chrome answers one ask for the mic and no later one, not even in a new Chrome. So there alone the
- * page's sound goes to no device, and its mic is a tone made in the page (GRIM-660).
+ * page's sound goes to no device, and its mic is a tone made in the page (GRIM-660). What the page asks of the mic, and the canceller,
+ * are checked on the other systems alone.
  */
 const NO_DEVICES = process.platform === 'darwin' && Boolean(process.env.GITHUB_ACTIONS);
 const DEVICELESS = `{
