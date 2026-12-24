@@ -14,8 +14,8 @@ import { LEVEL_NAMES, IN_TERMINAL, SESSION_GROUPS, SESSION_HINTS, STARTED_ON, ST
 
 export { STATUS, ageText, resetsIn, statusOf }
 
-// What the Brigade pane draws, worked out from plain values: the render hook
-// in register.tsx only turns these results into elements. Plain TypeScript
+// What the Brigade pane draws, worked out from plain values: the drawing
+// in mod/draw*.tsx only turns these results into elements. Plain TypeScript
 // with erasable syntax only and no engine import, so `node --test` imports
 // this file as it is.
 //
@@ -702,7 +702,7 @@ export async function settleTicks(
 //
 // The cards sit in two groups by the status the head chef wrote: Working
 // (working and idle) and Done and stopped. Any group folds on a press, and
-// STARTS_FOLDED in register.tsx says which start folded. The stored
+// STARTS_FOLDED in mod/reads.ts says which start folded. The stored
 // roster is drawn as stored, so a status is read only through the fixed Map
 // below: one outside the four words, or one that names a prototype key, has no
 // look and counts nowhere. No key, class or text is ever built from the status

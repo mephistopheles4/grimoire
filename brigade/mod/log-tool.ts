@@ -37,7 +37,7 @@ import { levelState, levelWords } from './level-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { ensureLevelPoll, levelTurn, offered } from './level.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { leads } from '../register.tsx'
+import { leads } from './seat.ts'
 
 const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId: '', transcript: '' })
 

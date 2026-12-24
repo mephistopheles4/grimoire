@@ -813,3 +813,98 @@ test('GRIM-335: in a group, a line held by turns that the delivery limit keeps b
   assert.match(await wait(r.home), /^Heard: "Six\."$/m, 'both speakers\' turns go, not the first alone');
   assert.equal(await say(channel, 'An answer to all of it.', HANG_MS), 'speaking\n');
 });
+
+test('GRIM-668: in a group, only the first turn after the session\'s line, at the PC\'s own mic, needs no name', async t => {
+  const { r, s } = await phoneRig(t, { knobs: { perMinute: 1000 } });
+  let turns = 0;
+  const asks = async () => {
+    r.t += 5000; // the line before is long over
+    const line = r.player.plays.length;
+    assert.equal(await say(readChannel(r.home), 'I delete the build folder. Go ahead?', HANG_MS), 'speaking\n');
+    r.player.plays[line].end();
+    await quiet(r);
+  };
+  const hears = async () => {
+    await s.heard();
+    await written(r, ++turns);
+    return wait(r.home);
+  };
+  const atPc = () => (r.turn(), hears());
+  const onPhone = n => (r.phoneTurn(n), hears());
+  const NAMELESS = /^Heard \(after reply\): "hello there"\nno name needed$/m;
+
+  await asks();
+  assert.doesNotMatch(await atPc(), /^no name needed$/m, 'with nobody else in the room there is no such rule');
+  await r.opens(1, '[voice from the owner on "Pixel"]');
+  await r.opens(2, TAG);
+  const cases = [
+    ['the PC\'s mic', [atPc], true],
+    ['a guest\'s phone', [() => onPhone(2)], false],
+    ['the owner\'s own phone', [() => onPhone(1)], false],
+    ['a second turn at the PC', [atPc, atPc], false],
+    ['the PC after a guest', [() => onPhone(2), atPc], false],
+    ['the PC after the owner\'s phone', [() => onPhone(1), atPc], false],
+  ];
+  for (const [who, said, isNameless] of cases) {
+    await asks();
+    let out;
+    for (const speaks of said) out = await speaks();
+    assert.match(out, /^room: group$/m, who);
+    assert.equal(/^no name needed$/m.test(out), isNameless, who);
+    if (isNameless) assert.match(out, NAMELESS, 'the notice stands beside the words');
+  }
+
+  await asks();
+  r.phone(3163, 15, 2); // a guest talks, and is not done
+  await s.heard();
+  assert.doesNotMatch(await atPc(), /^no name needed$/m, 'words that may be the guest\'s own');
+});
+
+test('GRIM-668: in a group, a yes needs the name when the line was not heard whole, was long ago, or someone spoke unheard', async t => {
+  const said = [];
+  const { r, s } = await phoneRig(t, { knobs: { perMinute: 1000 }, engineOptions: { text: () => (said.length ? said.shift() : 'Yes.') } });
+  await r.opens(2, TAG);
+  let turns = 0;
+  const speaks = async turn => {
+    turn();
+    await s.heard();
+    await written(r, ++turns);
+  };
+  const line = async () => {
+    r.t += 5000;
+    assert.equal(await say(readChannel(r.home), 'I delete the build folder. Go ahead?', HANG_MS), 'speaking\n');
+    return r.player.plays.at(-1);
+  };
+  const ends = async how => {
+    (await line()).end(how);
+    await quiet(r);
+  };
+  const isMarked = async (turn = () => r.turn()) => {
+    await speaks(turn);
+    return /^no name needed$/m.test(await wait(r.home));
+  };
+  await ends();
+  assert.equal(await isMarked(), true, 'a line heard whole');
+  await line();
+  assert.equal(await isMarked(), false, 'over the line');
+  const late = await line();
+  r.push(3163, 5); // a yes begins before the question is out
+  assert.equal(await cli(r.home, 'ping'), 'alive\n');
+  late.end();
+  await quiet(r);
+  assert.equal(late.stopped, false, 'the line played to its end');
+  assert.equal(await isMarked(() => (r.push(3163, 10), r.push(1000, 15))), false, 'begun over the line');
+  await ends('failed');
+  assert.equal(await isMarked(), false, 'a line that failed');
+  await ends();
+  r.t += KNOBS.roomQuestionMs;
+  assert.equal(await isMarked(), false, 'five minutes later');
+  await ends();
+  said.push(null);
+  await speaks(() => r.phoneTurn(2));
+  assert.equal(await isMarked(), false, 'after a guest whose words were not understood');
+  assert.equal(await cli(r.home, 'mute-voice'), 'voice-muted\n');
+  r.t += 5000;
+  assert.equal(await say(readChannel(r.home), 'I delete the build folder. Go ahead?', HANG_MS), 'speaking\n');
+  assert.equal(await isMarked(), false, 'on a muted voice');
+});

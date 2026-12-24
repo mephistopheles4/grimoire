@@ -46,6 +46,12 @@ panes.
   export pure `loadPageInput`, `renderStaticHtml`, and `validateContractAnswers`
   for both CLI scripts and `skill-pages.ts`. Static `render.mjs --out` output
   stays 100% network-free with zero bridge code.
+- **Any self-contained page (GRIM-657):** `skill_page_open` also takes `skill: "page"`
+  with the full path of an `.html` file, so another plugin's page can send to the chat
+  with no sending code of its own. Brigade names no plugin and keeps no list of pages.
+  Such a page always opens in the browser, since an MCP App pane runs only the scripts
+  built into it, and on a second port (`<data>/outside-pages-port.json`), since a browser
+  keeps storage by origin and `contract`'s answers are in the first one's.
 - **Queue delivery without polling:** In Claude Code, submissions enqueue via
   `members.enqueueLeadNotice` and wake the session immediately through
   `brigade/lead-relay.ts` (`[brigade]` non-routine entry). In Antigravity and
@@ -77,6 +83,11 @@ panes.
   `127.0.0.1`. The owner chose ease over that: it is an accepted class in
   [the threat model](../security/threat-model.md), and
   [the page link section](../security/rendering.md#the-page-link) has the detail.
+
+- A page of the kind `page` runs scripts grimoire did not write. They can send text into
+  the chat with no press, as often as they like, until the page is closed, and can take
+  what the page holds or is given to any website. The owner accepted both
+  ([the threat model](../security/threat-model.md#accepted-threat-classes)).
 
 **What was not chosen.**
 
@@ -110,3 +121,4 @@ listener on another address than `127.0.0.1`. Each is a new decision by the owne
   for everyone who installs the skill, with no setting to switch it on.
 - **2026-12-13.** GRIM-465 moved the pages from the per-skill servers to the Brigade service.
 - **2026-12-23.** GRIM-612 took in what still held of ADR 0022.
+- **2026-12-24.** GRIM-657 added pages that grimoire did not write, on the owner's yes to what they can do.

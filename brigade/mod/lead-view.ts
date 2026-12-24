@@ -24,7 +24,11 @@ import { generation, timers } from './reads.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { queryFrom } from './log.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { askPane, askPaneKey, isCopyOff, isKeyRefusal, keyGone, paneKey, reportLead } from '../register.tsx'
+import { reportLead } from './browser.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { askPane, askPaneKey, isKeyRefusal, keyGone, paneKey } from './key.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { isCopyOff } from './service.ts'
 
 const query = atom({ plugin: 'grimoire', key: 'query' } as const, '')
 

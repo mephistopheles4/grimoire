@@ -441,7 +441,7 @@ B8. **Back and forward**, of the browser or the mouse, go through the places the
 
 ### In Claude Code
 
-In Claude Code the same product is the Brigade pane, which the Brigade mod draws in `brigade/register.tsx` with the engine's own parts: boxes, text, buttons, links, and images where the surface draws them. It reads the same groups, words and levels from `brigade/view-model.mjs` ([ADR 0048](../../../docs/adr/0048-the-pane-and-the-panel-share-one-view.md)) and keeps its own drawing. These rules say where that drawing differs from this panel's. They record the code as it stands; change the code and this section together.
+In Claude Code the same product is the Brigade pane, which the Brigade mod draws in `brigade/mod/draw*.tsx` with the engine's own parts: boxes, text, buttons, links, and images where the surface draws them. It reads the same groups, words and levels from `brigade/view-model.mjs` ([ADR 0048](../../../docs/adr/0048-the-pane-and-the-panel-share-one-view.md)) and keeps its own drawing. These rules say where that drawing differs from this panel's. They record the code as it stands; change the code and this section together.
 
 N1. **Two surfaces.** On Desktop the pane draws images and takes the pointer. In the terminal it draws text alone: no images, no tooltips, and each control is a word. Every N rule below names the surface it holds for.
 

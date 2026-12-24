@@ -582,7 +582,11 @@ Windows (TraceLogging); nothing here turns it off.
   and containing none of `"no"`, `"not"`, `"don't"`, `"wait"`, `"stop"`,
   `"instead"`, or `"actually"` (`"but"` is allowed). A narrowing reply (`"yes,
   only on this branch"`) or bare `"okay"` / `"sure"` / `"right"` / `"mhm"` is not
-  a clear yes: the session re-confirms. A clear yes stands in for typing at
+  a clear yes: the session re-confirms. In a group room the yes names the
+  assistant first (`"Wisp, yes"`), but for one said at the PC's own mic as the
+  first turn within five minutes after the say-back played to its end, while no
+  phone hears speech. A phone near enough to hear that yes too makes the name
+  needed. A clear yes stands in for typing at
   checkpoints (including head-chef gates and runtime installs), never for
   on-screen permission prompts.
 

@@ -23,7 +23,7 @@ import { timers } from './reads.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { AGAIN_NEXT, ENVELOPE, NO_INPUT_NEXT, RULES_NEXT, RULES_RULE, SUBAGENT_NEXT } from './words.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { leads } from '../register.tsx'
+import { leads } from './seat.ts'
 
 export const AUTONOMY_TOOL = 'read_autonomy'
 export const AUTONOMY_NAME = 'mcp__grimoire__read_autonomy'

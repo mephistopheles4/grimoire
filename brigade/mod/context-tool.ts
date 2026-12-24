@@ -16,7 +16,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './words.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { leads } from '../register.tsx'
+import { leads } from './seat.ts'
 
 // --- read_context (issue 492, spec v3 S2.1) ----------------------------------------
 //

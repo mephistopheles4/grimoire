@@ -30,7 +30,9 @@ import { offered } from './level.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { AGAIN_NEXT, OFFER_NEXT, OFFER_RULE, RULES_NEXT, RULES_RULE, SUBAGENT_NEXT, field } from './words.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { askService, leads } from '../register.tsx'
+import { askService } from './service.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { leads } from './seat.ts'
 
 const roster = atom({ plugin: 'grimoire', key: 'roster' } as const, { cards: [], todos: [] })
 

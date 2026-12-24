@@ -13,6 +13,7 @@ import type * as Acp from '@agentclientprotocol/sdk'
 import type * as Rpc from 'vscode-jsonrpc/lib/node/main'
 import type { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/dist/esm/validation/ajv-provider.js'
 import type * as SmolToml from 'smol-toml'
+import type * as Parse5 from 'parse5'
 import type * as Marked from 'marked'
 
 export type { Transport, TransportSendOptions } from '@modelcontextprotocol/sdk/dist/esm/shared/transport.js'
@@ -112,6 +113,10 @@ export type JsonRpcModule = Pick<typeof Rpc, 'createMessageConnection' | 'Stream
 /** `smol-toml`'s `parse`: TOML text to plain values. It throws on text that is not TOML. */
 export type TomlModule = Pick<typeof SmolToml, 'parse'>
 
+/** `parse5`'s `parse`: a page's text to the tree a browser builds, each node with its place in the text. */
+export type HtmlModule = Pick<typeof Parse5, 'parse'>
+export type HtmlNode = Parse5.DefaultTreeAdapterTypes.Node
+
 /** `marked`'s lexer and the tokenizer it works by: Markdown to tokens. Nothing here renders. */
 export type MarkdownModule = Pick<typeof Marked, 'lexer' | 'Tokenizer'>
 
@@ -123,5 +128,6 @@ export type BrigadeDeps = {
   acp: AcpModule
   jsonrpc: JsonRpcModule
   toml: TomlModule
+  html: HtmlModule
   markdown: MarkdownModule
 }

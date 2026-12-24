@@ -112,7 +112,8 @@
     right.appendChild(dot);
 
     var openBtn = null;
-    if (surface === 'browser') {
+    /* A page of the kind `page` is in the browser already. */
+    if (surface === 'browser' && state.skill !== 'page') {
       openBtn = el('button', 'sp-hosted-btn sp-hosted-btn-icon');
       openBtn.type = 'button';
       openBtn.title = 'Open in your browser';
@@ -513,7 +514,7 @@
 
   function performAct(action) {
     if (!action || typeof action !== 'object') {
-      return { ok: false, code: 'controlNotFound', error: 'No matching control was found on the page.', next: 'Call skill_page_read to see the current control labels and indices.' };
+      return { ok: false, code: 'controlNotFound' };
     }
     var op = action.op;
     if (op === 'set_state') {
@@ -542,17 +543,17 @@
 
     var target = resolveControl(action);
     if (!target) {
-      return { ok: false, code: 'controlNotFound', error: 'No matching control was found on the page.', next: 'Call skill_page_read to see the current control labels and indices.' };
+      return { ok: false, code: 'controlNotFound' };
     }
     var node = target.node;
     if (isSendProtected(node)) {
-      return { ok: false, code: 'sendProtected', error: 'That control sends to the agent and cannot be triggered by the model.', next: 'Ask the person to press that button themselves.' };
+      return { ok: false, code: 'sendProtected' };
     }
     if (isResetControl(node)) {
-      return { ok: false, code: 'resetProtected', error: 'Reset controls cannot be triggered by the model.', next: 'Ask the person to press that button themselves.' };
+      return { ok: false, code: 'resetProtected' };
     }
     if (target.disabled) {
-      return { ok: false, code: 'controlNotFound', error: 'That control is currently disabled.', next: 'Call skill_page_read to see active controls.' };
+      return { ok: false, code: 'controlDisabled' };
     }
 
     if (op === 'press') {
@@ -573,7 +574,7 @@
           }
         }
         if (!matched) {
-          return { ok: false, code: 'controlNotFound', error: 'No matching option was found on that selector.', next: 'Call skill_page_read to inspect available options.' };
+          return { ok: false, code: 'optionNotFound' };
         }
         dispatchInputChange(node);
         return { ok: true, control: serializeControl(target), state: getHostState() };
@@ -584,10 +585,10 @@
 
     if (op === 'fill') {
       if (node.tagName !== 'INPUT' && node.tagName !== 'TEXTAREA') {
-        return { ok: false, code: 'controlNotFound', error: 'That control is not a text input.', next: 'Call skill_page_read to pick a textbox control.' };
+        return { ok: false, code: 'notTextInput' };
       }
       if (node.readOnly) {
-        return { ok: false, code: 'controlNotFound', error: 'That text control is read-only.', next: 'Call skill_page_read to pick an editable textbox.' };
+        return { ok: false, code: 'readOnlyInput' };
       }
       node.focus();
       node.value = String(action.value !== undefined ? action.value : '');
@@ -595,7 +596,7 @@
       return { ok: true, control: serializeControl(target), state: getHostState() };
     }
 
-    return { ok: false, code: 'controlNotFound', error: 'Unsupported action operation.', next: 'Call skill_page_act with op set to press, pick, fill, scroll, or set_state.' };
+    return { ok: false, code: 'unknownAct' };
   }
 
   /* -- State hydration & reload -- */
@@ -666,8 +667,8 @@
       if (msg.type === 'read') {
         try {
           sendWs({ type: 'read_result', requestId: msg.requestId, ok: true, result: readControls() });
-        } catch (err) {
-          sendWs({ type: 'read_result', requestId: msg.requestId, ok: false, error: String(err && err.message || err) });
+        } catch (_) {
+          sendWs({ type: 'read_result', requestId: msg.requestId, ok: false });
         }
         return;
       }
@@ -837,8 +838,8 @@
       var readRes;
       try {
         readRes = { ok: true, result: readControls() };
-      } catch (err) {
-        readRes = { ok: false, error: String(err && err.message || err) };
+      } catch (_) {
+        readRes = { ok: false };
       }
       return callSync(Object.assign({ op: 'ack', pageId: state.pageId, requestId: cmd.id }, readRes));
     }
