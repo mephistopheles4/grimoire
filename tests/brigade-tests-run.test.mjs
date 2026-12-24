@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { root } from './helpers.mjs';
 import { testsRunBy } from '../scripts/lib/ci-routes.mjs';
@@ -43,6 +43,13 @@ test('every Node test file under brigade/ is named in the macOS and the Windows 
   const held = names('brigade').filter(isNodeTest);
   const missing = Object.fromEntries(['macos', 'windows-service'].map(job => [job, unnamed(workflow, job, held)]));
   assert.deepEqual(missing, { macos: [], 'windows-service': [] }, `${JSON.stringify(missing)}\nNEXT: name each of these in the Brigade test step of its job in check.yml`);
+});
+
+test('every test file that check.yml names exists, for node --test runs the others and says nothing of one that is gone', () => {
+  const { tests } = testsRunBy(readFileSync(join(root, '.github', 'workflows', 'check.yml'), 'utf8'));
+  assert.ok(tests.some(({ path }) => path.startsWith('tests/')) && tests.some(({ path }) => path.startsWith('brigade/')), 'the names are read');
+  const gone = tests.map(({ path }) => path).filter(path => !existsSync(join(root, path)));
+  assert.deepEqual(gone, [], `${gone}\nNEXT: correct or remove each of these names in check.yml`);
 });
 
 test('bad case: a file that only another job, a comment or a step with a condition names is left out of its job', () => {
