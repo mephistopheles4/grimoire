@@ -178,7 +178,6 @@ import {
   scopedMembers, awayTitles, harnessName, isFinished, memberOf, putAwayWith, readMembers, recordsFolder, stillAway,
 // @ts-ignore TS5097: Node needs the extension.
 } from './dispatch.ts'
-import type { Kept } from './messages.ts'
 import {
   messagesFile, newest, readKept,
 // @ts-ignore TS5097: Node needs the extension.
@@ -274,7 +273,7 @@ import type { CardPr, ContextOutlook, MemberRow, PrRow, PullsSaid, Spark } from 
 // @ts-ignore TS5097: Node needs the extension.
 import { allowOf, factsOf, headOf, keyStepSays, lookOf, noOf, noViewSays, parseWaitKey, rejoinOf, shownOf, signLook, signOpen, signPress, signRenew, signReport, signSend, signTerminal, signView, waitKey, waitsOf } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import type { KeyLack, Shown, Waiting, WaitPress } from './owner-waits.ts'
+import type { Shown, Waiting, WaitPress } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { drawnInput, hmacSha256Hex, inputDigest, keyOf, keyTagOf, nextRenewSecret, phoneMessage, renewSecretOf } from './pane-key.ts'
 import type { TerminalAct } from './pane-key.ts'
@@ -284,7 +283,7 @@ import {
 } from './writer.ts'
 import {
   addLevelNote, endTurn, readLevelHeld, SEND_TOOL, sendsMessage, tally,
-  onLeadMembers, onLeadNote, stillOnLead, type LevelHeld, type OnLead,
+  onLeadMembers, onLeadNote, stillOnLead, type LevelHeld,
 // @ts-ignore TS5097: Node needs the extension.
 } from './reminder.ts'
 import {
@@ -342,6 +341,8 @@ import {
   DESCRIPTION as WARNING_DESCRIPTION, SCHEMA as WARNING_SCHEMA, STORE_KEY as WARNING_KEY, TOOL as WARNING_TOOL, ackFrom, registerWarning,
 // @ts-ignore TS5097: Node needs the extension.
 } from './warning.tsx'
+// @ts-ignore TS5097: Node needs the extension.
+import { EMPTY_READ, redraw, shared } from './mod/state.ts'
 
 // The Brigade pane: one compact row per session a lead session started, in
 // three foldable groups (Waiting on you, Working, Done and stopped) behind a
@@ -401,34 +402,25 @@ const picked = atom({ plugin: 'grimoire', key: 'picked' } as const, [])
 const folded = atom({ plugin: 'grimoire', key: 'folded' } as const, [])
 // The open popover (issue 513, S5): `menu-<place>` or `set-<place>`, else
 // closed. Read again through POPOVER before use; a bad value draws nothing.
-// The group its card was in when it opened is kept in this module, so a card
+// The group its card was in when it opened is kept in `shared`, so a card
 // that changed group closes it. The lead cannot read either.
 const popover = atom({ plugin: 'grimoire', key: 'popover' } as const, '')
 const POPOVER = /^(menu|set|prs)-([0-9]{1,3})$/
-let popoverGroup: string | undefined
-// The title of the card the popover opened on, kept with its group, so a card
-// that goes and another that takes its place closes it.
-let popoverTitle: string | undefined
 // Closing forgets the group and the title, so a value an earlier load stored
 // draws nothing until a press opens one.
 async function closePopover($: EngineInterface) {
-  popoverGroup = undefined
-  popoverTitle = undefined
+  shared.popoverGroup = undefined
+  shared.popoverTitle = undefined
   await update($, popover, () => '')
 }
-// Idle cards the owner dismissed, for one wait (issue 513, S9; issue 581): title to
-// the card's `since` at the dismissal. Module memory, so the lead cannot read
-// it; the `dismissed` atom keeps its rule of never hiding an idle card. A pane
-// open and a reload clear it.
-const waitDismissed = new Map<string, number | undefined>()
 // The titles it hides now: the card's `since` must still be the one dismissed.
 const waitHiddenOf = (cards: readonly { title: string; since?: number }[]): ReadonlySet<string> =>
-  new Set(cards.filter(c => waitDismissed.has(c.title) && waitDismissed.get(c.title) === c.since).map(c => c.title))
+  new Set(cards.filter(c => shared.waitDismissed.has(c.title) && shared.waitDismissed.get(c.title) === c.since).map(c => c.title))
 // A dismissal ends when the card is read as not idle or its `since` changed.
 function pruneWaitDismissed(cards: readonly Card[], moves: Moves) {
-  for (const [title, since] of [...waitDismissed]) {
+  for (const [title, since] of [...shared.waitDismissed]) {
     const c = cards.find(x => x.title === title)
-    if (c === undefined || isBack({ word: 'idle', since }, { word: isIdle(c, moves) ? 'idle' : c.status, since: c.since })) waitDismissed.delete(title)
+    if (c === undefined || isBack({ word: 'idle', since }, { word: isIdle(c, moves) ? 'idle' : c.status, since: c.since })) shared.waitDismissed.delete(title)
   }
 }
 // The pane's rows: the roster's cards, then the members with no card, as the snapshot has them. A row's place is its index here.
@@ -555,7 +547,7 @@ function statPath($: EngineInterface, path: string): Promise<StatAnswer> {
 async function loadRoster($: EngineInterface): Promise<string[] | undefined> {
   const at = await where($)
   if ('error' in at) {
-    loadedCards = []
+    shared.loadedCards = []
     await update($, rosterError, () => at.error)
     await update($, roster, () => ({ cards: [], todos: [] }))
     return undefined
@@ -569,7 +561,7 @@ async function loadRoster($: EngineInterface): Promise<string[] | undefined> {
     const placed = await placeRoster(at.config, at.plugin, at.id, (path: string) => statPath($, path))
     if ('refused' in placed) throw new Error(placed.refused)
     if (placed.existing === undefined) {
-      loadedCards = []
+      shared.loadedCards = []
       await update($, roster, () => ({ cards: [], todos: [] }))
       await update($, rosterError, () => '')
       return undefined
@@ -578,7 +570,7 @@ async function loadRoster($: EngineInterface): Promise<string[] | undefined> {
     const checked = checkRoster(String(await $.fs.read(placed.file)))
     if ('error' in checked) throw new Error(checked.error)
     const value: Roster = checked.value
-    loadedCards = value.cards
+    shared.loadedCards = value.cards
     await update($, roster, () => value)
     await update($, rosterError, () => '')
     return value.todos.map(t => t.id)
@@ -609,19 +601,13 @@ let polling = false
 // what that read keeps by file, for the quiet-member watch and the stop tool: what the pane draws
 // of a member is in the snapshot. Module memory only: no other plugin can change it.
 let members: readonly Member[] = []
-// The ids of this connection's own members, as the service's list of what waits gave them last
-// (GRIM-292). Undefined until it has, or with an older service: the watch then goes by every member.
-let ownMembers: ReadonlySet<string> | undefined
 let membersUnread = false
 const recordMemory: RecordMemory = new Map()
 let recordsAt: string | undefined
-// The member whose messages the pane shows, and its file as last read: undefined while it can't be.
-// Module memory only, so no tool of the session reads them.
-let openedMember: { id: string; kept?: Kept } | undefined
 async function readOpened(id: string, $: EngineInterface) {
   const kept = recordsAt === undefined ? undefined : await readKept(messagesFile(recordsAt, id), async path => String(await $.fs.read(path)))
   // The service writes the file in place, so one caught half-written leaves what was read before.
-  return { id, kept: kept ?? (openedMember?.id === id ? openedMember.kept : undefined) }
+  return { id, kept: kept ?? (shared.openedMember?.id === id ? shared.openedMember.kept : undefined) }
 }
 // The owner's box (GRIM-541). The mod never draws what the owner types: the engine's field holds it, so a refused send
 // leaves it there and no draft is in the tree that reaches other devices. A taken send moves the member's count on, which
@@ -629,11 +615,8 @@ async function readOpened(id: string, $: EngineInterface) {
 const sent = new Map<string, number>()
 // One send at a time across the pane: the list's nonce holds until a send spends it, so two at once would share it.
 let isSending = false
-// The question under a member's row before a press that ends a program, the presses under way, and the command that opens a
-// member's terminal by hand when no window did. The command holds a one-time ticket, so all of it is module memory only.
-let terminalAsked: { id: string; act: TerminalAct } | undefined
+// The presses under way that open a member in a terminal or bring it back, in module memory only.
 const atTerminal = new Map<string, TerminalAct>()
-const terminalCommands = new Map<string, { said: string; command: string; until: number }>()
 const TICKET_MS = 10 * 60_000 // as long as the service takes the ticket
 const TERMINAL_KEY = /^terminal-(ask-open|ask-back|open|back|no)-(?:m|[0-9]{1,3})-([0-9a-f]{32})$/
 // The box's key: `place` keeps two cards' boxes apart, as the Messages button's does; the count empties it after a send.
@@ -672,12 +655,12 @@ async function pollLive($: EngineInterface, open: () => boolean) {
     if (!open()) return
     const rows = files?.rows ?? []
     // Each log's writer is named from the same rows, kept in the module and never stored.
-    if (files !== undefined) sessionRows = rows.map(r => ({ name: r.name, status: r.status, sessionId: r.sessionId }))
+    if (files !== undefined) shared.sessionRows = rows.map(r => ({ name: r.name, status: r.status, sessionId: r.sessionId }))
     // Each roster card finds its session by id (a title only when it has no
     // id, or when no session file carries a Desktop id).
     // The cards come from the mod's own roster-file read, never the roster
     // plugin state (issue 492).
-    const cards = loadedCards
+    const cards = shared.loadedCards
     const now = await Promise.resolve($.clock.now()).catch(() => Number.NaN)
     const matched = matchRows(cards, rows, now)
     // A test copy of the plugin has a service of its own (brigade-service C2), so its watch goes by that one's members.
@@ -688,14 +671,14 @@ async function pollLive($: EngineInterface, open: () => boolean) {
     const records = folder === undefined ? { members: [], complete: false } : await readMembers(folder, io, recordMemory)
     if (!open()) return
     // The members of this lead: its own, and one left behind that a card is about (GRIM-292).
-    const scoped = scopedMembers(cards, records.members, ownMembers, now)
+    const scoped = scopedMembers(cards, records.members, shared.ownMembers, now)
     members = scoped
     membersUnread = !records.complete
     recordsAt = folder
-    const wanted = openedMember?.id
+    const wanted = shared.openedMember?.id
     const reread = wanted === undefined ? undefined : await readOpened(wanted, $)
     // The owner may have closed it or opened another meanwhile.
-    if (openedMember?.id === wanted) openedMember = reread
+    if (shared.openedMember?.id === wanted) shared.openedMember = reread
     await redraw($)
     // The quiet-member watch (brigade-panel C13): the send and receive hooks match
     // against this poll's rows, and a member that vanished or ended with no report since
@@ -754,37 +737,14 @@ type KindFile = DecisionLog | MarksFile | ArchivePart
 type KindRead = { value: KindFile | undefined }
 // By kind and session id, what the last read of each file gave, with the
 // listing's size and time.
-type Held = KindRead & { size: number; mtimeMs: number }
-const held = new Map<string, Held>()
+export type Held = KindRead & { size: number; mtimeMs: number }
 // What the tab draws from, as of the last read, and this session's id.
-type TabRead = {
+export type TabRead = {
   logs: ReadLog[]
   marks: { sid: string; file: MarksFile }[]
   sid: string
   skipped: number
 }
-const EMPTY_READ: TabRead = { logs: [], marks: [], sid: '', skipped: 0 }
-let tabRead: TabRead = EMPTY_READ
-// Each running session's name and id, from the live poll's session files,
-// for each log's writer.
-let sessionRows: SessionRow[] = []
-// The entries skipped, the History and Flagged rows opened, the Flagged rows
-// picked for the Dismiss island and History's pages, for this pane's life;
-// and whether the last mark could not be written. Each set holds mark keys,
-// which name a session id, so they stay in this module and never reach
-// plugin state or a button's key. The one value derived from them that does
-// reach a key is Mark all as read's hash: the first 16 hex digits of a SHA-256
-// of the set's sorted mark keys, a staleness check that holds no session id.
-const skipped = new Set<string>()
-const openedRows = new Set<string>()
-const openedFlagged = new Set<string>()
-const pickedRows = new Set<string>()
-let historyPages = 1
-let flaggedPages = 1
-let markFailed = false
-// Whether the last marks write was refused because the caps would push out a
-// mark that is still an entry's newest state, so the line can say why.
-let marksFull = false
 let readingDecisions = false
 
 function placeKind($: EngineInterface, at: Where, kind: Kind, sid: string, part = 1): Promise<Placed> {
@@ -857,10 +817,10 @@ async function ownParts($: EngineInterface, at: Where) {
 // Returns the checked file, and whether this call read it.
 async function heldFile($: EngineInterface, at: Where, kind: Kind, f: Listed) {
   const k = heldKey(kind, f.sid, f.part)
-  const was = held.get(k)
+  const was = shared.held.get(k)
   if (was !== undefined && was.size === f.size && was.mtimeMs === f.mtimeMs) return { value: was.value, fresh: false }
   const got = await readKind($, at, kind, f.sid, f.part)
-  held.set(k, { size: f.size, mtimeMs: f.mtimeMs, ...got })
+  shared.held.set(k, { size: f.size, mtimeMs: f.mtimeMs, ...got })
   return { ...got, fresh: true }
 }
 
@@ -921,15 +881,15 @@ async function readDecisions($: EngineInterface, live: () => boolean) {
       else next.skipped++
     }
     next.logs = withArchive(at.id, '', ownLog, parts)
-    for (const k of [...held.keys()]) {
+    for (const k of [...shared.held.keys()]) {
       if (!kept.has(k)) {
-        held.delete(k)
+        shared.held.delete(k)
         changed = true
       }
     }
     const counts = (t: TabRead) => `${t.logs.length} ${t.marks.length} ${t.skipped}`
-    changed ||= counts(next) !== counts(tabRead)
-    tabRead = next
+    changed ||= counts(next) !== counts(shared.tabRead)
+    shared.tabRead = next
     if (changed) await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
   } catch {
     // The next tick reads again.
@@ -982,15 +942,16 @@ function marksTurn<T>(work: () => Promise<T>): Promise<T> {
 
 // One mark for each row given, in this session's own marks file, in one write
 // in its queue. False when they could not be written; then nothing was changed.
-const writeMarks = ($: EngineInterface, rows: readonly Row[], state: 'read' | 'flagged' | 'unflagged'): Promise<boolean> =>
-  marksTurn(() => writeMarksNow($, rows, state))
+function writeMarks($: EngineInterface, rows: readonly Row[], state: 'read' | 'flagged' | 'unflagged'): Promise<boolean> {
+  return marksTurn(() => writeMarksNow($, rows, state))
+}
 
 // The body of a marks write, with no turn of its own: a caller already in the
 // marks queue's turn (Mark all as read) calls this, so the queue cannot wait on itself.
 // With `bulk` (Mark all as read) it writes nothing when the caps would push
 // out a mark that is still its entry's newest state.
 async function writeMarksNow($: EngineInterface, rows: readonly Row[], state: 'read' | 'flagged' | 'unflagged', bulk = false): Promise<boolean> {
-  marksFull = false
+  shared.marksFull = false
   try {
     const at = await where($)
     if ('error' in at) return false
@@ -1004,23 +965,23 @@ async function writeMarksNow($: EngineInterface, rows: readonly Row[], state: 'r
       file = was.value
     }
     const now = await $.clock.now()
-    const known = new Set(tabRead.logs.flatMap(l => l.log.entries.map(e => markKey(l.sid, e.id, e.at))))
-    const others = tabRead.marks.filter(m => m.sid !== at.id).map(m => m.file)
-    const value = addMarks(file, rows.map(r => ({ log: r.sid, id: r.entry.id, entryAt: r.entry.at, state, at: now })), known, others, now, leadFlagKeys(tabRead.logs, tabRead.sid))
+    const known = new Set(shared.tabRead.logs.flatMap(l => l.log.entries.map(e => markKey(l.sid, e.id, e.at))))
+    const others = shared.tabRead.marks.filter(m => m.sid !== at.id).map(m => m.file)
+    const value = addMarks(file, rows.map(r => ({ log: r.sid, id: r.entry.id, entryAt: r.entry.at, state, at: now })), known, others, now, leadFlagKeys(shared.tabRead.logs, shared.tabRead.sid))
     if (bulk && dropsLiveMark(file, value, others, known, new Set(rows.map(r => markKey(r.sid, r.entry.id, r.entry.at))), now)) {
-      marksFull = true
+      shared.marksFull = true
       return false
     }
     const text = serializeMarks(value)
     if ('error' in text) return false
     await $.fs.write(placed.file, text.value)
     // The tab shows the mark at once; the next read finds the file again.
-    held.delete(`marks ${at.id}`)
-    tabRead = { ...tabRead, marks: [...tabRead.marks.filter(m => m.sid !== at.id), { sid: at.id, file: value }] }
+    shared.held.delete(`marks ${at.id}`)
+    shared.tabRead = { ...shared.tabRead, marks: [...shared.tabRead.marks.filter(m => m.sid !== at.id), { sid: at.id, file: value }] }
     // The parts holding an entry just marked lose what the owner read (brigade-panel
     // C10), in the log's queue; the mark stands whatever the prune does.
     const keys = new Set(rows.map(r => markKey(r.sid, r.entry.id, r.entry.at)))
-    const touched = tabRead.logs.filter(l => l.sid === at.id && l.part !== undefined && l.log.entries.some(e => keys.has(markKey(l.sid, e.id, e.at))))
+    const touched = shared.tabRead.logs.filter(l => l.sid === at.id && l.part !== undefined && l.log.entries.some(e => keys.has(markKey(l.sid, e.id, e.at))))
     if (touched.length > 0) void logTurn(() => pruneParts($, at, touched.map(l => l.part!))).then(() => drawAnew($)).catch(() => undefined)
     return true
   } catch {
@@ -1043,10 +1004,10 @@ async function pruneParts($: EngineInterface, at: Where, numbers: readonly numbe
     const placed = await placeKind($, at, 'archive', at.id, n)
     if ('refused' in placed) continue
     await $.fs.write(placed.file, text.value)
-    held.delete(heldKey('archive', at.id, n))
-    tabRead = {
-      ...tabRead,
-      logs: tabRead.logs.map(l => (l.sid === at.id && l.part === n ? { ...l, log: { ...l.log, entries: l.log.entries.filter(e => pruned.entries.some(x => x.id === e.id)) } } : l)),
+    shared.held.delete(heldKey('archive', at.id, n))
+    shared.tabRead = {
+      ...shared.tabRead,
+      logs: shared.tabRead.logs.map(l => (l.sid === at.id && l.part === n ? { ...l, log: { ...l.log, entries: l.log.entries.filter(e => pruned.entries.some(x => x.id === e.id)) } } : l)),
     }
   }
 }
@@ -1054,13 +1015,13 @@ async function pruneParts($: EngineInterface, at: Where, numbers: readonly numbe
 let heldOf: { of: TabRead['logs'] } & ReturnType<typeof reportedLogs> = { of: [], logs: [], left: 0 }
 /** What was read with no more of the archive than a report holds, worked out once for each read. */
 function heldLogs() {
-  if (heldOf.of !== tabRead.logs) heldOf = { of: tabRead.logs, ...reportedLogs(tabRead.logs) }
+  if (heldOf.of !== shared.tabRead.logs) heldOf = { of: shared.tabRead.logs, ...reportedLogs(shared.tabRead.logs) }
   return heldOf
 }
 // The logs as the tab draws them: each writer named from the session files,
 // and an Owner, Pane or alarm entry out of its fixed shape left out.
 const tabLogs = (): ReadLog[] =>
-  heldLogs().logs.map(l => ({ ...l, writer: writerName(sessionRows, l.sid), log: { ...l.log, entries: l.log.entries.filter(inFixedShape) } }))
+  heldLogs().logs.map(l => ({ ...l, writer: writerName(shared.sessionRows, l.sid), log: { ...l.log, entries: l.log.entries.filter(inFixedShape) } }))
 // What each view of the Decisions tab draws (issue 509, ADR 0017): this
 // session's own log alone, so no card, row or count comes from another log.
 // The render and every press work from this one set, so a row's place in a key
@@ -1069,8 +1030,8 @@ const tabLogs = (): ReadLog[] =>
 // The service draws from a report of it, so it has no more of the archive than
 // a report holds (GRIM-444).
 function tabView(now: number) {
-  const logs = drawnLogs(tabLogs(), tabRead.sid)
-  const states = withLeadFlags(mergeMarks(tabRead.marks.map(m => m.file), now), logs, tabRead.sid)
+  const logs = drawnLogs(tabLogs(), shared.tabRead.sid)
+  const states = withLeadFlags(mergeMarks(shared.tabRead.marks.map(m => m.file), now), logs, shared.tabRead.sid)
   return { states, logs }
 }
 /** One entry as the tab draws it, from the service's view. */
@@ -1092,7 +1053,7 @@ async function pressReview($: EngineInterface, verb: string, id: string, entryAt
   await marksTurn(async () => {
     const now = await $.clock.now()
     const v = tabView(now)
-    const card = reviewCards(v.logs, tabRead.sid, v.states, new Set(), []).cards.find(c => c.row.entry.id === id && c.row.entry.at === entryAt)
+    const card = reviewCards(v.logs, shared.tabRead.sid, v.states, new Set(), []).cards.find(c => c.row.entry.id === id && c.row.entry.at === entryAt)
     if (card === undefined) return
     const { row: head, answer: paired } = card
     if (answer === undefined ? paired !== undefined : paired === undefined || paired.entry.id !== answer.id || paired.entry.at !== answer.at) return
@@ -1100,12 +1061,12 @@ async function pressReview($: EngineInterface, verb: string, id: string, entryAt
     const keys = rows.map(r => markKey(r.sid, r.entry.id, r.entry.at))
     if (verb === 'dnext' || verb === 'dflag') {
       const saved = await writeMarksNow($, rows, verb === 'dflag' ? 'flagged' : 'read')
-      markFailed = !saved
-      if (saved) for (const k of keys) skipped.delete(k)
+      shared.markFailed = !saved
+      if (saved) for (const k of keys) shared.skipped.delete(k)
     } else {
-      for (const k of keys) skipped.add(k)
-      const q = reviewCards(v.logs, tabRead.sid, v.states, skipped, searchWords(queryFrom(await read($, query))))
-      if (q.cards.every(c => skipped.has(markKey(c.row.sid, c.row.entry.id, c.row.entry.at)))) skipped.clear()
+      for (const k of keys) shared.skipped.add(k)
+      const q = reviewCards(v.logs, shared.tabRead.sid, v.states, shared.skipped, searchWords(queryFrom(await read($, query))))
+      if (q.cards.every(c => shared.skipped.has(markKey(c.row.sid, c.row.entry.id, c.row.entry.at)))) shared.skipped.clear()
     }
   })
   await drawAnew($)
@@ -1127,12 +1088,12 @@ async function pressMarkAll($: EngineInterface, n: number, hash: string) {
   await marksTurn(async () => {
     const now = await $.clock.now()
     const v = tabView(now)
-    const q = reviewCards(v.logs, tabRead.sid, v.states, skipped, [])
+    const q = reviewCards(v.logs, shared.tabRead.sid, v.states, shared.skipped, [])
     const set = markAllSet(q.cards)
     if (set.n !== n || set.hash !== hash) return
     const saved = await writeMarksNow($, set.rows, 'read', true)
-    markFailed = !saved
-    if (saved) for (const r of set.rows) skipped.delete(markKey(r.sid, r.entry.id, r.entry.at))
+    shared.markFailed = !saved
+    if (saved) for (const r of set.rows) shared.skipped.delete(markKey(r.sid, r.entry.id, r.entry.at))
   })
   await drawAnew($)
 }
@@ -1153,17 +1114,17 @@ async function pressFlagged($: EngineInterface, verb: string, id: string, entryA
   if (r === undefined) return
   const k = markKey(r.sid, r.entry.id, r.entry.at)
   if (verb === 'dfopen') {
-    if (openedFlagged.has(k)) openedFlagged.delete(k)
-    else openedFlagged.add(k)
+    if (shared.openedFlagged.has(k)) shared.openedFlagged.delete(k)
+    else shared.openedFlagged.add(k)
   } else if (verb === 'dfpick') {
-    if (pickedRows.has(k)) pickedRows.delete(k)
-    else if (pickedRows.size < MAX_PICKED) pickedRows.add(k)
+    if (shared.pickedRows.has(k)) shared.pickedRows.delete(k)
+    else if (shared.pickedRows.size < MAX_PICKED) shared.pickedRows.add(k)
   } else {
     const saved = await writeMarks($, [r], 'unflagged')
-    markFailed = !saved
+    shared.markFailed = !saved
     if (saved) {
-      pickedRows.delete(k)
-      openedFlagged.delete(k)
+      shared.pickedRows.delete(k)
+      shared.openedFlagged.delete(k)
     }
     return drawAnew($)
   }
@@ -1174,14 +1135,14 @@ async function pressFlagged($: EngineInterface, verb: string, id: string, entryA
 // Flagged is unflagged, which counts as read, in one write; a pick no longer
 // flagged is left out. A write that fails changes nothing and keeps the picks.
 async function dismissFlagged($: EngineInterface) {
-  const rows = (await flaggedNow($)).filter(r => pickedRows.has(markKey(r.sid, r.entry.id, r.entry.at)))
+  const rows = (await flaggedNow($)).filter(r => shared.pickedRows.has(markKey(r.sid, r.entry.id, r.entry.at)))
   if (rows.length > 0) {
     const saved = await writeMarks($, rows, 'unflagged')
-    markFailed = !saved
+    shared.markFailed = !saved
     if (saved) {
       for (const r of rows) {
-        pickedRows.delete(markKey(r.sid, r.entry.id, r.entry.at))
-        openedFlagged.delete(markKey(r.sid, r.entry.id, r.entry.at))
+        shared.pickedRows.delete(markKey(r.sid, r.entry.id, r.entry.at))
+        shared.openedFlagged.delete(markKey(r.sid, r.entry.id, r.entry.at))
       }
     }
   }
@@ -1197,11 +1158,10 @@ async function dismissFlagged($: EngineInterface) {
 
 /** The last snapshot of this lead, kept while the service does not answer. */
 let leadView: LeadView | undefined
-/** The session whose report the service last kept, and the one whose report that snapshot is of: a clear or a resume moves to another. */
-let keptSid: string | undefined
+/** The session whose report that snapshot is of: a clear or a resume moves to another. */
 let viewSid: string | undefined
 /** The decisions it has of the session being read, and not of one before a clear or a resume. */
-const viewDecisions = () => (viewSid === tabRead.sid ? (leadView?.decisions ?? undefined) : undefined)
+const viewDecisions = () => (viewSid === shared.tabRead.sid ? (leadView?.decisions ?? undefined) : undefined)
 /** What it says of each pull request of a card. */
 let saidOf: PullsSaid = pullsSaidBy(undefined)
 /** Why there is none newer. A pane that holds no key is told by `keyLack`. */
@@ -1212,22 +1172,22 @@ const LOOK_AGAIN_MS = 5000
 
 function takeView(view: LeadView | undefined, lack: typeof viewLack) {
   leadView = view
-  viewSid = keptSid
+  viewSid = shared.keptSid
   // A question whose act is gone goes with it, or the next time in a terminal would start with it drawn (GRIM-620).
-  if (view && terminalAsked && !view.cards.some(({ member }) => member?.id === terminalAsked?.id && member?.acts.includes(terminalAsked!.act))) terminalAsked = undefined
+  if (view && shared.terminalAsked && !view.cards.some(({ member }) => member?.id === shared.terminalAsked?.id && member?.acts.includes(shared.terminalAsked!.act))) shared.terminalAsked = undefined
   const repo = view && leadRepoOf(view)
   // The first one given holds for the session: a member can change the folder's `origin`, and the service reads it again after a restart.
-  if (repo !== undefined && !isRepoGiven) [watchedRepo, isRepoGiven] = [repo, true]
-  saidOf = pullsSaidBy(view, isRepoGiven ? watchedRepo : undefined)
+  if (repo !== undefined && !shared.isRepoGiven) [shared.watchedRepo, shared.isRepoGiven] = [repo, true]
+  saidOf = pullsSaidBy(view, shared.isRepoGiven ? shared.watchedRepo : undefined)
   viewLack = lack
 }
 
 /** What the owner chose of the decisions: the search, the pages of History and the entries skipped, by their keys. */
 async function wantedNow($: EngineInterface): Promise<Wanted> {
   const search = queryFrom(await read($, query))
-  const own = `${tabRead.sid} `
-  const keys = [...skipped].filter(k => k.startsWith(own)).map(k => k.slice(own.length))
-  return { ...(search === '' ? {} : { search }), ...(historyPages === 1 ? {} : { historyPages }), ...(keys.length === 0 ? {} : { skipped: keys }) }
+  const own = `${shared.tabRead.sid} `
+  const keys = [...shared.skipped].filter(k => k.startsWith(own)).map(k => k.slice(own.length))
+  return { ...(search === '' ? {} : { search }), ...(shared.historyPages === 1 ? {} : { historyPages: shared.historyPages }), ...(keys.length === 0 ? {} : { skipped: keys }) }
 }
 
 /** The asks for the snapshot by their number, and the newest one whose answer was taken: one that comes after a newer one's says nothing. */
@@ -1239,7 +1199,7 @@ async function lookOnce($: EngineInterface, live: () => boolean, isNow = false):
   const key = paneKey
   if (key === undefined) {
     // What was drawn before the key was lost gets no newer.
-    if (leadView !== undefined && (keyLack === 'lost' || keyLack === 'refused')) takeView(undefined, viewLack)
+    if (leadView !== undefined && (shared.keyLack === 'lost' || shared.keyLack === 'refused')) takeView(undefined, viewLack)
     return false
   }
   const wanted = await wantedNow($)
@@ -1252,7 +1212,7 @@ async function lookOnce($: EngineInterface, live: () => boolean, isNow = false):
   if (typeof got === 'string') {
     const answer = lookOf(got)
     if (answer === undefined) viewLack = 'no answer'
-    else if (answer === 'unchanged') [viewLack, viewSid] = [undefined, keptSid]
+    else if (answer === 'unchanged') [viewLack, viewSid] = [undefined, shared.keptSid]
     else if (answer === 'other version') takeView(undefined, answer)
     else takeView(answer, undefined)
     return answer !== undefined && answer !== 'other version'
@@ -1293,8 +1253,8 @@ async function followLead($: EngineInterface, live: () => boolean) {
   if (view !== leadView || lack !== viewLack) {
     // A snapshot ends a waiting card's dismissal when the card no longer waits (S9). With none, nothing is known of it.
     if (leadView !== undefined) {
-      pruneWaitDismissed(loadedCards, sessionsSaidBy(leadView, loadedCards).moves)
-      await prunePutAway($, loadedCards).catch(() => undefined)
+      pruneWaitDismissed(shared.loadedCards, sessionsSaidBy(leadView, shared.loadedCards).moves)
+      await prunePutAway($, shared.loadedCards).catch(() => undefined)
     }
     await redraw($).catch(() => undefined)
   } else if (sid !== viewSid) await redraw($).catch(() => undefined)
@@ -1315,11 +1275,10 @@ async function startFollowing($: EngineInterface, live: () => boolean) {
 /** The line of a tab while it lacks details, which `what` names. */
 function viewLacks(what: string): string | undefined {
   if (viewLack === 'other version') return OTHER_VERSION
-  if (keyLack === 'refused' || keyLack === 'lost') return `${what} unavailable: the Brigade service gave this pane no key, or its key no longer counts. ${keyStepSays(isCopyOff())}`
-  return viewLack !== undefined || keyLack === 'unreached' ? `${what} unavailable` : undefined
+  if (shared.keyLack === 'refused' || shared.keyLack === 'lost') return `${what} unavailable: the Brigade service gave this pane no key, or its key no longer counts. ${keyStepSays(isCopyOff())}`
+  return viewLack !== undefined || shared.keyLack === 'unreached' ? `${what} unavailable` : undefined
 }
 const pullsLack = () => viewLacks('PR details') ?? (leadView?.pullRequests.unavailable === true ? 'PR details unavailable' : undefined)
-
 // What the pull request watch reads, once a minute while the reads go on: one fixed `gh api graphql` query for the
 // lead's own repository, and the same for the other repositories the cards are in, taking turns (issue 408),
 // with that checked owner/name as GH_REPO in the run's environment, so no roster text, number or title reaches its
@@ -1328,13 +1287,6 @@ const pullsLack = () => viewLacks('PR details') ?? (leadView?.pullRequests.unava
 // (issue 560), whose number is the one checked value on its command line; a pill press runs no `gh` (GRIM-204).
 // `gh`'s error text is never read, shown or stored.
 
-// The lead's own owner/name, which a card means that names none and has no member in another: the first one a snapshot gave, the origin of the lead's folder, for the
-// whole session. Before any snapshot,
-// and after a reload, the one that the first good answer of a run with no GH_REPO named: `gh` then answers for the
-// repository the environment and the working folder's git config choose, which a member session can change; an answer
-// naming another repository counts as no answer.
-let watchedRepo: string | undefined
-let isRepoGiven = false
 // When the last reads started, on the engine clock.
 let watchedAt: number | undefined
 let watching = false
@@ -1349,10 +1301,6 @@ const NAMED_RUNS = 5
 // The pull request watch (brigade-panel C14): module memory, as above. The base
 // repository's reads are counted under the empty name.
 const prWatch = newPrWatch()
-// The lead's own turns, from the turn hooks, pane open or not: how many started,
-// and whether one runs. The engine queues a prompt submitted while one runs, and a
-// pull request note could be false by the time it is handed over.
-const leadTurns = { started: 0, running: false }
 
 // The pull requests the shown cards carry, each with its card's title, its repository, which is the
 // empty name for the lead's own on a card that names none, and the state `gh` gave it, when that is known: `closed` also stands for a
@@ -1372,7 +1320,7 @@ const placedCards = (cards: readonly Card[]) => cards.map(c => ({ prs: cardPrs(c
 const shownPrs = (cards: readonly Card[], loose: Roster['prs'], hidden: ReadonlySet<unknown>, moves: Moves): ShownPr[] => {
   const g = groupCards(cards, hidden, moves, waitHiddenOf(cards))
   const shown: ShownPr[] = []
-  const own = watchedRepo?.toLowerCase()
+  const own = shared.watchedRepo?.toLowerCase()
   for (const { c } of [...g.working, ...g.finished]) {
     for (const [k, p] of cardPrs(c).entries()) {
       const said = saidOf(c, p, k)
@@ -1444,13 +1392,13 @@ async function watchPrs($: EngineInterface, open: () => boolean, repo: string, w
       if (isNone(ran.stdout)) return 'none'
       const parsed = parseWatch(ran.stdout)
       if (!('value' in parsed)) return undefined
-      const want = (repo === '' ? (watchedRepo ?? parsed.value[0]?.repo) : repo)?.toLowerCase()
+      const want = (repo === '' ? (shared.watchedRepo ?? parsed.value[0]?.repo) : repo)?.toLowerCase()
       return parsed.value.every(p => p.repo === want) ? parsed.value : undefined
     } catch {
       return undefined
     }
   }
-  const want = repo === '' ? watchedRepo : repo
+  const want = repo === '' ? shared.watchedRepo : repo
   const answer = await read(want === undefined ? watchHereRun() : watchRun(want))
   if (!open()) return []
   if (answer === undefined) {
@@ -1458,7 +1406,7 @@ async function watchPrs($: EngineInterface, open: () => boolean, repo: string, w
     return []
   }
   const listed = answer === 'none' ? [] : answer
-  if (repo === '') watchedRepo ??= listed[0]?.repo
+  if (repo === '') shared.watchedRepo ??= listed[0]?.repo
   const isOpen = [...new Set(wanted.filter(({ state }) => state === 'open' || state === 'draft').map(({ n }) => n))]
   // With no snapshot nothing says which are open.
   const unknown = leadView === undefined ? [...new Set(wanted.filter(({ state }) => state === undefined).map(({ n }) => n))] : []
@@ -1468,7 +1416,7 @@ async function watchPrs($: EngineInterface, open: () => boolean, repo: string, w
   // service may not have said so yet, or may be gone.
   const ended: number[] = []
   for (const n of [...isOpen, ...unknown].filter(n => !listed.some(p => p.number === n)).slice(0, MAX_ONE_READS)) {
-    const one = await read(watchOneRun(repo === '' ? watchedRepo : repo, String(n)))
+    const one = await read(watchOneRun(repo === '' ? shared.watchedRepo : repo, String(n)))
     if (!open()) return []
     if (one === 'none') ended.push(n)
     else found = [...found, ...(one ?? []).filter(p => p.number === n)]
@@ -1486,7 +1434,7 @@ function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly 
   const members = new Map<string, string>()
   const cardsOf = new Map<string, string[]>()
   for (const { title, repo, n, state } of shown) {
-    const key = `${repo === '' ? (watchedRepo ?? '').toLowerCase() : repo}#${n}`
+    const key = `${repo === '' ? (shared.watchedRepo ?? '').toLowerCase() : repo}#${n}`
     if (!members.has(key)) members.set(key, title)
     // A card with several pull requests is named once in its repository's list.
     const titles = cardsOf.get(repo) ?? []
@@ -1514,8 +1462,8 @@ function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly 
 async function watchPulls($: EngineInterface, open: () => boolean, tick: boolean) {
   if (watching) return
   watching = true
-  const turns = leadTurns.running ? undefined : leadTurns.started
-  const idle = () => leadTurns.started === turns
+  const turns = shared.leadTurns.running ? undefined : shared.leadTurns.started
+  const idle = () => shared.leadTurns.started === turns
   try {
     const [{ cards, prs: loose }, hid, moves] = await Promise.all([read($, roster), read($, dismissed), movesOf($)])
     const away = awayTitles(await read($, putAway), awayRowsOf(cards))
@@ -1755,7 +1703,7 @@ const linking = new Set<string>()
 // one press at a time.
 async function openInApp($: EngineInterface, c: Card) {
   const app = appLink(c, undefined)
-  if (app === undefined) return openSaid($, sessionsSaidBy(leadView, loadedCards).of(c))
+  if (app === undefined) return openSaid($, sessionsSaidBy(leadView, shared.loadedCards).of(c))
   if (linking.has(app)) return
   const session = toolSession(c)
   if (session !== undefined) {
@@ -1774,7 +1722,7 @@ async function openInApp($: EngineInterface, c: Card) {
 // tool, for a card that has a link.
 async function openLink($: EngineInterface, c: Card) {
   const app = appLink(c, undefined)
-  if (app === undefined) return openSaid($, sessionsSaidBy(leadView, loadedCards).of(c))
+  if (app === undefined) return openSaid($, sessionsSaidBy(leadView, shared.loadedCards).of(c))
   await viaLink($, c, app)
 }
 
@@ -1855,7 +1803,7 @@ async function sendOwner($: EngineInterface, id: string, text: string) {
       said = typeof parsed?.said === 'string' ? oneLine(parsed.said, 120) : ''
     } catch {}
     $.ui.toast(`Sent to ${name}${said === '' ? '' : `: ${said}`}`)
-    if (openedMember?.id === id) openedMember = await readOpened(id, $)
+    if (shared.openedMember?.id === id) shared.openedMember = await readOpened(id, $)
   } finally {
     isSending = false
     await redraw($)
@@ -1869,8 +1817,8 @@ async function pressTerminal($: EngineInterface, id: string, act: TerminalAct) {
   if (atTerminal.has(id)) return
   const key = paneKey
   if (key === undefined) return $.ui.toast(`Nothing was done with ${name}: this pane lost its key. Restart Claude to do it from here.`)
-  terminalAsked = undefined
-  terminalCommands.delete(id)
+  shared.terminalAsked = undefined
+  shared.terminalCommands.delete(id)
   atTerminal.set(id, act)
   await redraw($)
   try {
@@ -1882,7 +1830,7 @@ async function pressTerminal($: EngineInterface, id: string, act: TerminalAct) {
     if (typeof got === 'object') return $.ui.toast(got.refused)
     const { said, command } = got === undefined ? {} as Record<string, unknown> : JSON.parse(got)
     if (typeof said !== 'string') return $.ui.toast(`The Brigade service did not answer. Look at the card of ${name} before you press again.`)
-    if (typeof command === 'string') terminalCommands.set(id, { said, command, until: (await $.clock.now()) + TICKET_MS })
+    if (typeof command === 'string') shared.terminalCommands.set(id, { said, command, until: (await $.clock.now()) + TICKET_MS })
     else $.ui.toast(said)
   } finally {
     atTerminal.delete(id)
@@ -2194,16 +2142,8 @@ async function offerTool($: EngineInterface) {
       // a lead with no read_autonomy acts at level 1.
     }
   }
-  toolsOfferedFor = await levelSid($).catch(() => undefined)
+  shared.toolsOfferedFor = await levelSid($).catch(() => undefined)
 }
-
-// Set when a head-chef load leaves the pane waiting (#380), and read by the
-// turn.start hook: 'offer' when the pane is open but not shown, or open
-// without its reads, so the next turn that finds it shown starts the reads,
-// offers the tool and says so in a note; 'arm' when the tool is offered
-// already and only the reads wait for the engine to list the pane, so that
-// turn starts them and says in a note that the tool now works.
-let lateOffer: false | 'offer' | 'arm' = false
 
 // Opens the pane for /brigade and for a head-chef load. Each open starts on
 // Sessions, with the cards dismissed while working or idle back and nothing selected,
@@ -2223,33 +2163,33 @@ async function openPane($: EngineInterface, wait: boolean, reached: { open: bool
   await update($, viewAtom, () => 'sessions')
   await update($, dismissed, () => [])
   await update($, popover, () => '')
-  popoverGroup = undefined
-  popoverTitle = undefined
-  waitDismissed.clear()
+  shared.popoverGroup = undefined
+  shared.popoverTitle = undefined
+  shared.waitDismissed.clear()
   await update($, picked, () => [])
   await update($, reports, () => [])
   // The Decisions tab starts over too: no search, nothing skipped or opened.
   await update($, query, () => '')
-  skipped.clear()
-  openedRows.clear()
-  openedFlagged.clear()
-  pickedRows.clear()
-  historyPages = 1
-  flaggedPages = 1
-  markFailed = false
-  marksFull = false
+  shared.skipped.clear()
+  shared.openedRows.clear()
+  shared.openedFlagged.clear()
+  shared.pickedRows.clear()
+  shared.historyPages = 1
+  shared.flaggedPages = 1
+  shared.markFailed = false
+  shared.marksFull = false
   void drawAnew($).catch(() => undefined)
   const opened = await $.ui.open({ id: PANE, title: TITLE })
   reached.open = true
-  raiseFailed = false
-  browserSaid = undefined
+  shared.raiseFailed = false
+  shared.browserSaid = undefined
   let offer: Offer = 'not listed'
   if (needPlaced && !opened.isPlaced) return { opened, offer: 'not placed' as const, listed: false }
   const listed = await paneOpen($)
   if (listed || needPlaced) {
     // Not awaited when the caller does not wait: arm takes its timers before
     // its first await, so a second arm still starts nothing.
-    if (!listed) lateOffer = 'arm'
+    if (!listed) shared.lateOffer = 'arm'
     else if (wait) await arm($)
     else arm($).catch(() => undefined)
     try {
@@ -2276,12 +2216,11 @@ const WAKE_GAP_MS = 60_000
 // The engine refuses a submit from inside the command's own hook, which holds
 // the turn the submit would wait on, so a short timer sends it after the reply.
 const WAKE_DELAY_MS = 500
-let lastWake: number | undefined
 async function wakeLead($: EngineInterface) {
   try {
     const now = await $.clock.now()
-    if (lastWake !== undefined && now - lastWake < WAKE_GAP_MS) return
-    lastWake = now
+    if (shared.lastWake !== undefined && now - shared.lastWake < WAKE_GAP_MS) return
+    shared.lastWake = now
     $.clock.after(WAKE_DELAY_MS, () => leadPost($, WAKE))
   } catch {
     // No turn this time: the reply stands as it is.
@@ -2295,7 +2234,6 @@ async function wakeLead($: EngineInterface) {
 // read_autonomy.
 const LEVEL_WAKE = 'The autonomy level was changed with a /brigade mode command. Call read_autonomy for the level in force and any goal.'
 const LEVEL_NOT_WOKEN = 'The lead was not woken: send it a message.'
-let lastLevelWake: number | undefined
 // Shown when the engine opens the pane but does not place it: no reads start
 // and no tool is offered, and /brigade shows the pane and starts them.
 const NOT_SHOWN_TOAST = 'The Brigade pane opened but is not shown, so its reads did not start. Type /brigade to show it.'
@@ -2321,7 +2259,7 @@ async function note($: EngineInterface, text: string) {
 async function lateTurn($: EngineInterface) {
   const pane = await paneListed($)
   if (pane === undefined) {
-    lateOffer = false
+    shared.lateOffer = false
     return
   }
   if (!pane.isPlaced) return
@@ -2329,8 +2267,8 @@ async function lateTurn($: EngineInterface) {
   else await update($, armed, () => true)
   // The flag clears only once the tool is offered: a failed offer is tried
   // again at the next turn.
-  if (lateOffer === 'offer') await offerTool($)
-  lateOffer = false
+  if (shared.lateOffer === 'offer') await offerTool($)
+  shared.lateOffer = false
   await note($, LATE_NOTE)
 }
 
@@ -2343,7 +2281,7 @@ async function headChefLoad($: EngineInterface): Promise<string | undefined> {
     const pane = await paneListed($)
     if (pane !== undefined) {
       if (!pane.isPlaced) {
-        lateOffer = 'offer'
+        shared.lateOffer = 'offer'
         return NOT_SHOWN_LINE
       }
       // Found open: the reads start only if they are not running, and the
@@ -2355,21 +2293,21 @@ async function headChefLoad($: EngineInterface): Promise<string | undefined> {
       } catch {
         return NOT_OFFERED_LINE
       }
-      lateOffer = false
+      shared.lateOffer = false
       return ALREADY_OPEN_LINE
     }
     const { offer, listed } = await openPane($, false, reached, true)
     if (offer === 'not placed') {
-      lateOffer = 'offer'
+      shared.lateOffer = 'offer'
       $.ui.toast(NOT_SHOWN_TOAST)
       return NOT_SHOWN_LINE
     }
     if (offer !== 'offered') return NOT_OFFERED_LINE
-    if (listed) lateOffer = false
+    if (listed) shared.lateOffer = false
     return listed ? READY_LINE : READY_UNLISTED_LINE
   } catch {
     if (!reached.open) return undefined
-    lateOffer = 'offer'
+    shared.lateOffer = 'offer'
     $.ui.toast(NO_READS_TOAST)
     return NO_READS_LINE
   }
@@ -2397,7 +2335,6 @@ const isOurHeadChef = (e: { skill: string; source: string; pluginName?: string }
 // skill listing shows the loaded copy is ours; a model's load stores one note
 // asking for /brigade. The note follows the load's own answer.
 const isHeadChefName = (name: unknown) => name === 'head-chef' || name === 'grimoire:head-chef'
-let loadPending = false
 
 const CONFIRM_FAILED_NOTE = `Brigade did not open its pane for this head-chef load: it could not confirm which copy of the skill loaded, so \`${TOOL}\` is not ready. Ask the owner to type /brigade.`
 const OPEN_FAILED_NOTE = `Brigade could not open its pane for this head-chef load, so \`${TOOL}\` is not ready. Ask the owner to type /brigade.`
@@ -2418,16 +2355,16 @@ async function seatedLoad($: EngineInterface, name: string) {
 // Runs a head-chef load with `loadPending` set, and returns its own answer. Only a
 // load that ran, with the mark still set, starts `seated`, unawaited.
 async function wrapLoad<T>(load: () => Promise<T>, ran: (answer: T) => boolean, seated: () => Promise<void>): Promise<T> {
-  loadPending = true
+  shared.loadPending = true
   let answer: T
   try {
     answer = await load()
   } catch (err) {
-    loadPending = false
+    shared.loadPending = false
     throw err
   }
-  const skipped = loadPending
-  loadPending = false
+  const skipped = shared.loadPending
+  shared.loadPending = false
   if (skipped && ran(answer)) void seated().catch(() => undefined)
   return answer
 }
@@ -2515,7 +2452,7 @@ async function setRoster($: EngineInterface, e: Record<string, unknown>, signal:
     // stays the reader for changes made elsewhere.
     // Each waiting card's member id, from the records the pane's last poll read, else the one its bgId holds (GRIM-298).
     const writtenAt = await $.clock.now()
-    onLead = { sid: at.id, members: onLeadMembers(value.cards, c => memberOf(c, members, writtenAt)?.id ?? c.bgId) }
+    shared.onLead = { sid: at.id, members: onLeadMembers(value.cards, c => memberOf(c, members, writtenAt)?.id ?? c.bgId) }
     await update($, roster, () => value)
     await update($, rosterError, () => '')
     pruneWaitDismissed(value.cards, await movesOf($))
@@ -2662,7 +2599,7 @@ async function appendToLog($: EngineInterface, at: Where, raw: unknown, o: Appen
   const text = serializeLog(r.value.log)
   if ('error' in text) return { refused: FULL }
   // What moved goes to the archive's newest part, or a new one.
-  const parts = new Map(tabRead.logs.filter(l => l.sid === at.id && l.part !== undefined).map(l => [l.part!, l]))
+  const parts = new Map(shared.tabRead.logs.filter(l => l.sid === at.id && l.part !== undefined).map(l => [l.part!, l]))
   const writes: { n: number; part: ArchivePart }[] = []
   if (r.value.moved.length > 0) {
     const p = await ownParts($, at)
@@ -2686,86 +2623,51 @@ async function appendToLog($: EngineInterface, at: Where, raw: unknown, o: Appen
     const placed = await placeKind($, at, 'archive', at.id, n)
     if ('refused' in placed) throw new Error('The archive part could not be placed.')
     await $.fs.write(placed.file, (texts[i] as { value: string }).value)
-    held.delete(heldKey('archive', at.id, n))
+    shared.held.delete(heldKey('archive', at.id, n))
     parts.set(n, { sid: at.id, writer: '', log: { ...part, kind: 'decisions' }, part: n })
   }
   await $.fs.write(placed.file, text.value)
   // The tab shows the entry at once; the next read finds the file again.
-  held.delete(`decisions ${at.id}`)
+  shared.held.delete(`decisions ${at.id}`)
   const kept = [...parts.values()].map(l => ({ n: l.part!, part: { ...l.log, kind: 'archive' as const } }))
-  tabRead = { ...tabRead, logs: [...tabRead.logs.filter(l => l.sid !== at.id), ...withArchive(at.id, '', r.value.log, kept)] }
+  shared.tabRead = { ...shared.tabRead, logs: [...shared.tabRead.logs.filter(l => l.sid !== at.id), ...withArchive(at.id, '', r.value.log, kept)] }
   void drawAnew($).catch(() => undefined)
   const { log: _, ...appended } = r.value
   return appended
 }
-
 // --- the autonomy level (spec 402, S5.1, S5.3 and S5.4) ---------------------------
 //
 // The level a lead reads with read_autonomy, 1 Manual, 2 Auto or 3 Turbo,
 // which a press on the Decisions tab's slider or in the footer's popover, or
 // the owner's level command, sets. The level is kept in plugin state, keyed by
 // this session's checked id, and a stored value of any other shape reads as 1.
-// A 3's press time and a command's goal live in this module, and are written
+// A 3's press time and a command's goal live in `shared`, and are written
 // beside the level so a module reload puts them back (brigade-panel C4): a record
 // that fails its check resets to 1 with a Pane entry. Every
 // change to the level takes turns behind one lock, so no read finds one half
 // set; the log writes they cause go through the log's queue outside the lock,
 // so a write that never returns holds no lowering.
 
-const pressedAt = new Map<string, number>()
-// The Owner entries this pane wrote, each by its log's session id, id, time, level and pick.
-const ownerWrote = new Set<string>()
+// An Owner entry's key in `ownerWrote`.
 const ownerKey = (sid: string, e: { id: string; at: number; level: number; pick: string }) => `${sid} ${e.id} ${e.at} ${e.level} ${e.pick}`
 // A reset's Pane entry waiting to be logged: why the level was reset, whether
 // its write is under way, and whether the pane says it is late. One stands for
 // every reset made while it waits. A compaction resets nothing, so only a
 // reload waits; logs written before issue 504 may hold a compaction's entry.
-type PaneWait = { why: ResetWhy; writing: boolean; late: boolean }
-type ResetWhy = 'reload'
-const paneWaits = new Map<string, PaneWait>()
-// A reset that could not land, for want of the session id or because a step
-// threw: tried again at each tick of the level poll, and while it waits the
-// level in force is 1, whatever the session.
-let resetWaits: ResetWhy | undefined
-// The band above the lead's prompt (spec 402 rev 6.2, S3). A Dismiss of the
-// level-3 line, by the session id and the press time it was drawn for.
-let bandDismissed: { sid: string; at: number } | undefined
-// The session id this module last offered the tools that read and write the
-// level and the log for, since its last reload: under any other
-// id, or none, each refuses (#430's C9, from the build's q1, and #430's C11, from Test round 1's q3f). A clear or a resume to a new id
-// offers them again, pane or not (GRIM-346).
-let toolsOfferedFor: string | undefined
-const offered = async ($: EngineInterface) => toolsOfferedFor !== undefined && (await levelSid($).catch(() => undefined)) === toolsOfferedFor
+export type PaneWait = { why: ResetWhy; writing: boolean; late: boolean }
+export type ResetWhy = 'reload'
+async function offered($: EngineInterface) {
+  return shared.toolsOfferedFor !== undefined && (await levelSid($).catch(() => undefined)) === shared.toolsOfferedFor
+}
 // The level's own poll, apart from the pane's timers: it is never the pane's
 // reads, and runs only while something about the level needs looking at.
 const LEVEL_MS = 5000
 let levelTimer: Timer | undefined
 let levelStarting = false
-// The raise whose Owner entry is being written, by session id, named by the
-// turn that started it, with the level it raises to.
-const raising = new Map<string, { turn: number; to: Level }>()
 // Moves on at every press and every change to the levels, so a raise whose
 // entry was written applies only when nothing came in between.
 let levelTurns = 0
-// Whether the last press was a raise that could not be logged, and the line
-// the slider and the footer's popover then say.
-let raiseFailed = false
-/** What the last press on Open in browser said, until the pane opens again. */
-let browserSaid: string | undefined
 const RAISE_FAILED = 'Not changed: the decision log could not be written'
-// A goal the owner's mode command set (issue 464, spec v5 S4.1; an Auto's since
-// GRIM-54), by session id: its time, which for a 3 is also its press time, and
-// its cleaned goal. Only a mode command that lands writes it; setting any level
-// clears it, and it counts only while commandHolds says so. It is never kept in plugin state.
-const commanded = new Map<string, { at: number; goal: string }>()
-// The last checked session id the level code read: under another, no command 3 counts.
-let lastLevelSid: string | undefined
-// Moves at every clear or resume, so a level command still being logged then never lands.
-let commandsVoided = 0
-// The level-3 note's one module-wide memory (issue 610): a note went out, or a
-// reload reset a stored 3, so the ended form is owed once the level is no longer
-// 3. It holds no text and no tool reads it. A reload's fresh module starts it false.
-let levelNoted = false
 
 let levelLock: Promise<unknown> = Promise.resolve()
 function levelTurn<T>(work: () => Promise<T>): Promise<T> {
@@ -2784,23 +2686,23 @@ async function storedLevelOf($: EngineInterface, sid: string): Promise<Level> {
 async function levelSid($: EngineInterface): Promise<string | undefined> {
   const id = await $.session.id()
   if (!SESSION_ID.test(id)) return undefined
-  if (lastLevelSid !== undefined && lastLevelSid !== id) commanded.clear()
-  lastLevelSid = id
+  if (shared.lastLevelSid !== undefined && shared.lastLevelSid !== id) shared.commanded.clear()
+  shared.lastLevelSid = id
   return id
 }
 
 // The command 3 in force for a session, with its time and goal, or none. Inside the lock.
 async function commandNow($: EngineInterface, sid: string): Promise<{ at: number; goal: string } | undefined> {
-  const c = commanded.get(sid)
+  const c = shared.commanded.get(sid)
   const level = await levelNow($, sid)
-  return commandHolds({ commanded: c, pressAt: pressedAt.get(sid), level, raising: raising.has(sid) }) ? c : undefined
+  return commandHolds({ commanded: c, pressAt: shared.pressedAt.get(sid), level, raising: shared.raising.has(sid) }) ? c : undefined
 }
 
 // The level in force for a session, as read_autonomy answers it: the last
 // level set, and 1 while a reset's Pane entry waits to be logged or a reset
 // waits to land.
 const inForceOf = (sid: string, set: Level): Level =>
-  levelInForce({ pressed: set, pressAt: pressedAt.get(sid), waiting: paneWaits.has(sid) || resetWaits !== undefined })
+  levelInForce({ pressed: set, pressAt: shared.pressedAt.get(sid), waiting: shared.paneWaits.has(sid) || shared.resetWaits !== undefined })
 async function levelNow($: EngineInterface, sid: string): Promise<Level> {
   return inForceOf(sid, await storedLevelOf($, sid))
 }
@@ -2812,21 +2714,19 @@ async function levelNow($: EngineInterface, sid: string): Promise<Level> {
 // (brigade-panel C4). Inside the lock.
 async function setLevel($: EngineInterface, sid: string, l: Level, set: { pressAt?: number; command?: { at: number; goal: string } } = {}) {
   levelTurns++
-  commanded.delete(sid)
+  shared.commanded.delete(sid)
   if (l !== 3) {
-    pressedAt.delete(sid)
+    shared.pressedAt.delete(sid)
   } else if (set.pressAt !== undefined) {
-    pressedAt.set(sid, set.pressAt)
+    shared.pressedAt.set(sid, set.pressAt)
   }
-  if (set.command !== undefined) commanded.set(sid, set.command)
-  const command = commanded.get(sid)
-  const at = command?.at ?? (l === 3 ? pressedAt.get(sid) : undefined)
+  if (set.command !== undefined) shared.commanded.set(sid, set.command)
+  const command = shared.commanded.get(sid)
+  const at = command?.at ?? (l === 3 ? shared.pressedAt.get(sid) : undefined)
   await update($, autonomy, () => [
     { session: sid, level: l, by: command !== undefined ? 'command' : 'press', ...(at !== undefined ? { at } : {}), ...(command !== undefined ? { goal: command.goal } : {}) },
   ])
 }
-
-const redraw = ($: EngineInterface) => update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
 
 // One of the pane's own entries, in this session's own log through the log's
 // queue, stamped with the level given: the entry written, or none.
@@ -2837,7 +2737,7 @@ function appendFixed($: EngineInterface, sid: string, raw: EntryInput, level: Le
       if ('error' in at || at.id !== sid) return undefined
       const r = await appendToLog($, at, raw, { level, fixed: true })
       if (!('entry' in r)) return undefined
-      if (r.entry.source === 'owner') ownerWrote.add(ownerKey(sid, r.entry))
+      if (r.entry.source === 'owner') shared.ownerWrote.add(ownerKey(sid, r.entry))
       return r.entry
     } catch {
       return undefined
@@ -2850,7 +2750,7 @@ function appendFixed($: EngineInterface, sid: string, raw: EntryInput, level: Le
 // tries again, never while a write is under way. The write is marked under way
 // before its first await, so a poll that comes before it ends starts no second one.
 async function flushPane($: EngineInterface, sid: string) {
-  const w = paneWaits.get(sid)
+  const w = shared.paneWaits.get(sid)
   if (w === undefined) return
   if (w.writing) {
     w.late = true
@@ -2861,7 +2761,7 @@ async function flushPane($: EngineInterface, sid: string) {
   const r = await appendFixed($, sid, paneEntry(w.why), 1)
   w.writing = false
   if (r === undefined) w.late = true
-  else if (paneWaits.get(sid) === w) paneWaits.delete(sid)
+  else if (shared.paneWaits.get(sid) === w) shared.paneWaits.delete(sid)
   await redraw($)
 }
 
@@ -2872,8 +2772,8 @@ async function levelTick($: EngineInterface) {
     await landWaitingReset($)
     const sid = await levelSid($)
     if (sid === undefined) return
-    if (bandDismissed !== undefined && bandDismissed.sid !== sid) {
-      bandDismissed = undefined
+    if (shared.bandDismissed !== undefined && shared.bandDismissed.sid !== sid) {
+      shared.bandDismissed = undefined
       await redraw($)
     }
     await flushPane($, sid)
@@ -2886,9 +2786,9 @@ async function levelTick($: EngineInterface) {
 // this session a level above 1 (so a change of session id is noticed) or a
 // Pane entry waiting.
 async function levelPollNeeded($: EngineInterface): Promise<boolean> {
-  if (resetWaits !== undefined) return true
+  if (shared.resetWaits !== undefined) return true
   const sid = await levelSid($)
-  return sid !== undefined && (paneWaits.has(sid) || (await storedLevelOf($, sid)) > 1)
+  return sid !== undefined && (shared.paneWaits.has(sid) || (await storedLevelOf($, sid)) > 1)
 }
 
 // Starts the level poll when it has something to look at and is not running.
@@ -2932,7 +2832,7 @@ function stopLevelPoll() {
 async function pressLevel($: EngineInterface, l: Level, placed: () => Promise<boolean>) {
   // A reset still waiting lands before the press, so it never undoes one.
   await landWaitingReset($)
-  if (resetWaits !== undefined) return
+  if (shared.resetWaits !== undefined) return
   const sid = await levelSid($)
   if (sid === undefined) return
   const now = await $.clock.now()
@@ -2941,13 +2841,13 @@ async function pressLevel($: EngineInterface, l: Level, placed: () => Promise<bo
   // scoped read's q5d), and never inside the lock.
   const isPlaced = await placedWithin($, placed)
   const step = await levelTurn(async () => {
-    const live = raising.get(sid)
+    const live = shared.raising.get(sid)
     if (live !== undefined && live.turn === levelTurns && live.to === l) return { kind: 'none' as const }
     const pressed = await storedLevelOf($, sid)
     const inForce = inForceOf(sid, pressed)
-    if (l === inForce && l === pressed && !raising.has(sid)) {
+    if (l === inForce && l === pressed && !shared.raising.has(sid)) {
       // A press of the 3 in force brings back the band's level-3 line it dismissed.
-      if (l === 3 && bandDismissed?.sid === sid) bandDismissed = undefined
+      if (l === 3 && shared.bandDismissed?.sid === sid) shared.bandDismissed = undefined
       return { kind: 'none' as const }
     }
     // Above the level in force, even below the last press, the press must pass
@@ -2960,10 +2860,10 @@ async function pressLevel($: EngineInterface, l: Level, placed: () => Promise<bo
       await setLevel($, sid, l)
       return { kind: 'lower' as const }
     }
-    raising.set(sid, { turn, to: l })
+    shared.raising.set(sid, { turn, to: l })
     return { kind: 'raise' as const, turn, from: inForce }
   })
-  raiseFailed = false
+  shared.raiseFailed = false
   if (step.kind === 'lower') await appendFixed($, sid, ownerEntry(l), l)
   if (step.kind === 'dropped') {
     await redraw($)
@@ -2974,16 +2874,16 @@ async function pressLevel($: EngineInterface, l: Level, placed: () => Promise<bo
     // before this raise. One that could not be written fails the raise; one
     // whose write is still under way lands ahead of it in the log's queue.
     await flushPane($, sid)
-    const stuck = paneWaits.get(sid)?.writing === false
+    const stuck = shared.paneWaits.get(sid)?.writing === false
     const entry = stuck ? undefined : await appendFixed($, sid, ownerEntry(l), step.from)
     await levelTurn(async () => {
-      if (raising.get(sid)?.turn === step.turn) raising.delete(sid)
-      if (entry === undefined) raiseFailed = true
+      if (shared.raising.get(sid)?.turn === step.turn) shared.raising.delete(sid)
+      if (entry === undefined) shared.raiseFailed = true
       else if (levelTurns === step.turn) {
         const pressed = l === 3 && clockTime(now)
         await setLevel($, sid, l, pressed ? { pressAt: now } : {})
         // A new 3 shows its band line, even at a dismissed 3's time.
-        if (pressed && bandDismissed?.sid === sid) bandDismissed = undefined
+        if (pressed && shared.bandDismissed?.sid === sid) shared.bandDismissed = undefined
       }
     })
   }
@@ -3011,24 +2911,24 @@ const beforeGoal = (text: string, tail: string) => {
 }
 async function commandLevel($: EngineInterface, l: Level, goal: string | undefined, entryOf = commandEntry): Promise<LevelAnswer> {
   await landWaitingReset($)
-  if (resetWaits !== undefined) return { line: LEVEL_REPLIES.failed, landed: false }
+  if (shared.resetWaits !== undefined) return { line: LEVEL_REPLIES.failed, landed: false }
   const sid = await levelSid($)
   if (sid === undefined) return { line: LEVEL_REPLIES.failed, landed: false }
   const now = await $.clock.now()
   // An Auto's goal names its time in read_autonomy's answer, so a time the answer cannot name sets nothing.
   if (l === 2 && goal !== undefined && !clockTime(now)) return { line: LEVEL_REPLIES.failed, landed: false }
-  const voided = commandsVoided
+  const voided = shared.commandsVoided
   const step = await levelTurn(async () => {
     const pressed = await storedLevelOf($, sid)
     const inForce = inForceOf(sid, pressed)
-    if (l !== 3 && goal === undefined && l === inForce && l === pressed && !raising.has(sid)) return { kind: 'none' as const }
+    if (l !== 3 && goal === undefined && l === inForce && l === pressed && !shared.raising.has(sid)) return { kind: 'none' as const }
     const turn = ++levelTurns
     if (l !== 3 && (l <= inForce || l < pressed)) {
       // An Auto's goal lands with its lowering, in the same turn as the level.
       await setLevel($, sid, l, l === 2 && goal !== undefined ? { command: { at: now, goal } } : {})
       return { kind: 'lower' as const }
     }
-    raising.set(sid, { turn, to: l })
+    shared.raising.set(sid, { turn, to: l })
     return { kind: 'raise' as const, turn, from: inForce }
   })
   // A 3's goal comes last, after a fixed fence, as in read_autonomy's answer.
@@ -3049,16 +2949,16 @@ async function commandLevel($: EngineInterface, l: Level, goal: string | undefin
   }
   // What waits to be logged goes first, as for a raise from the slider.
   await flushPane($, sid)
-  const stuck = paneWaits.get(sid)?.writing === false
+  const stuck = shared.paneWaits.get(sid)?.writing === false
   const entry = stuck ? undefined : await appendFixed($, sid, entryOf(l), step.from)
   let landed = false
   await levelTurn(async () => {
-    if (raising.get(sid)?.turn === step.turn) raising.delete(sid)
-    if (entry === undefined || levelTurns !== step.turn || commandsVoided !== voided || (l === 3 && !clockTime(now))) return
+    if (shared.raising.get(sid)?.turn === step.turn) shared.raising.delete(sid)
+    if (entry === undefined || levelTurns !== step.turn || shared.commandsVoided !== voided || (l === 3 && !clockTime(now))) return
     if (l === 3 && goal !== undefined) {
       await setLevel($, sid, l, { pressAt: now, command: { at: now, goal } })
       // A landing command 3 shows its band line again.
-      if (bandDismissed?.sid === sid) bandDismissed = undefined
+      if (shared.bandDismissed?.sid === sid) shared.bandDismissed = undefined
     } else {
       await setLevel($, sid, l, l === 2 && goal !== undefined ? { command: { at: now, goal } } : {})
     }
@@ -3113,12 +3013,12 @@ async function placedWithin($: EngineInterface, placed: () => Promise<boolean>):
 // slider shows the reset.
 async function resetPressed($: EngineInterface) {
   await levelTurn(async () => {
-    pressedAt.clear()
-    commanded.clear()
-    raising.clear()
-    commandsVoided++
+    shared.pressedAt.clear()
+    shared.commanded.clear()
+    shared.raising.clear()
+    shared.commandsVoided++
     levelTurns++
-    bandDismissed = undefined
+    shared.bandDismissed = undefined
     shutFooter()
     const stored: unknown = await read($, autonomy)
     if (Array.isArray(stored) && stored.length > 0) await update($, autonomy, () => [])
@@ -3132,7 +3032,7 @@ async function compacted($: EngineInterface) {
   const sid = await levelSid($).catch(() => undefined)
   if (sid === undefined) return
   await levelTurn(async () => {
-    if (bandDismissed?.sid === sid) bandDismissed = undefined
+    if (shared.bandDismissed?.sid === sid) shared.bandDismissed = undefined
   })
   await redraw($)
 }
@@ -3145,7 +3045,7 @@ async function forgetOtherLevels($: EngineInterface, sid: string) {
   if (!SESSION_ID.test(sid)) return
   await levelTurn(async () => {
     let forgot = false
-    for (const m of [pressedAt, raising, commanded]) {
+    for (const m of [shared.pressedAt, shared.raising, shared.commanded]) {
       for (const k of [...m.keys()]) {
         if (k !== sid) {
           m.delete(k)
@@ -3174,12 +3074,12 @@ async function restoreLevel($: EngineInterface) {
     const sid = await levelSid($).catch(() => undefined)
     if (sid !== undefined) {
       const kept = await levelTurn(async () => {
-        if (raising.has(sid)) return undefined
+        if (shared.raising.has(sid)) return undefined
         const k = keptLevel(await read($, autonomy), sid)
         if (k === undefined) return undefined
-        if (k.pressAt !== undefined) pressedAt.set(sid, k.pressAt)
-        if (k.command !== undefined) commanded.set(sid, k.command)
-        if (k.level === 3) levelNoted = true
+        if (k.pressAt !== undefined) shared.pressedAt.set(sid, k.pressAt)
+        if (k.command !== undefined) shared.commanded.set(sid, k.command)
+        if (k.level === 3) shared.levelNoted = true
         return k
       })
       if (kept !== undefined) {
@@ -3211,39 +3111,39 @@ async function resetLevel($: EngineInterface, why: ResetWhy) {
     if (sid !== undefined) {
       const logged = await levelTurn(async () => {
         levelTurns++
-        pressedAt.delete(sid)
+        shared.pressedAt.delete(sid)
         const stored = storedLevel(await read($, autonomy), sid)
         // A stored 3 this reload ends is one a level-3 note may have followed.
-        if (why === 'reload' && stored === 3) levelNoted = true
-        const raised = raising.has(sid)
+        if (why === 'reload' && stored === 3) shared.levelNoted = true
+        const raised = shared.raising.has(sid)
         if (stored === 1 && !raised) return false
         await setLevel($, sid, 1)
         if (stored > 1 || raised) {
-          if (!paneWaits.has(sid)) paneWaits.set(sid, { why, writing: false, late: false })
+          if (!shared.paneWaits.has(sid)) shared.paneWaits.set(sid, { why, writing: false, late: false })
           return true
         }
         return false
       })
       landed = true
-      resetWaits = undefined
+      shared.resetWaits = undefined
       if (logged) void flushPane($, sid).catch(() => undefined)
-    } else if (raising.size === 0 && !anyStoredAbove1(await read($, autonomy))) {
+    } else if (shared.raising.size === 0 && !anyStoredAbove1(await read($, autonomy))) {
       // With no session id and nothing any session could reset, nothing
       // waits, so a session at level 1 runs no level poll (#439).
       landed = true
-      resetWaits = undefined
+      shared.resetWaits = undefined
     }
   } catch {
     // Waits below, and the level poll tries it again.
   }
-  if (!landed) resetWaits = why
+  if (!landed) shared.resetWaits = why
   await ensureLevelPoll($)
   await redraw($).catch(() => undefined)
 }
 
 // The reset that waits, tried again; it stays waiting if it fails again.
 async function landWaitingReset($: EngineInterface) {
-  if (resetWaits !== undefined) await resetLevel($, resetWaits)
+  if (shared.resetWaits !== undefined) await resetLevel($, shared.resetWaits)
 }
 
 const AUTONOMY_TOOL = 'read_autonomy'
@@ -3276,7 +3176,7 @@ const levelWords = ({ level, command }: LevelState) =>
       : `${LEVEL_NAMES[3]}, set by a press. ${FILE_RULE.replace(/\.$/, '')}`
 // The level in force, its press time and any command 3, read together. Inside the lock.
 async function levelState($: EngineInterface, sid: string): Promise<LevelState> {
-  return { level: await levelNow($, sid), at: pressedAt.get(sid), command: await commandNow($, sid) }
+  return { level: await levelNow($, sid), at: shared.pressedAt.get(sid), command: await commandNow($, sid) }
 }
 
 // read_autonomy: refuses a subagent's call, every verdict set_roster refuses
@@ -3307,27 +3207,20 @@ async function readAutonomy($: EngineInterface, e: Record<string, unknown>) {
 // the caller's to catch.
 async function levelNoteTurn($: EngineInterface) {
   // A press time is held only while a 3 is set.
-  if (pressedAt.size === 0 && !levelNoted) return
+  if (shared.pressedAt.size === 0 && !shared.levelNoted) return
   let held: LevelHeld = { level: 1, goal: undefined }
   const sid = await levelSid($).catch(() => undefined)
-  if (sid !== undefined && pressedAt.has(sid) && toolsOfferedFor === sid && rulesAllowTool(await $.tool.check({ tool: AUTONOMY_NAME, input: {} }))) {
+  if (sid !== undefined && shared.pressedAt.has(sid) && shared.toolsOfferedFor === sid && rulesAllowTool(await $.tool.check({ tool: AUTONOMY_NAME, input: {} }))) {
     held = await readLevelHeld(levelTurn, () => levelNow($, sid), async () => (await commandNow($, sid))?.goal)
   }
-  await addLevelNote(held, { get: () => levelNoted, set: isOwed => void (levelNoted = isOwed) }, text =>
+  await addLevelNote(held, { get: () => shared.levelNoted, set: isOwed => void (shared.levelNoted = isOwed) }, text =>
     $.session.append({ message: { type: 'user' as const, content: [{ type: 'text' as const, text }] } }),
   )
 }
-
-// The waiting-member note (GRIM-76), at a lead turn's start while the pane is
-// open: reminder.ts's line for each member the lead's own last kept
-// set_roster call marked, under that session's id alone. Module memory only, so
-// a reload holds none until the next set_roster; a change to plugin state or to
-// the roster file reaches nothing here.
-let onLead: { sid: string; members: OnLead[] } = { sid: '', members: [] }
 async function onLeadNoteTurn($: EngineInterface) {
-  if (timers.length === 0 || onLead.members.length === 0) return
-  if ((await levelSid($)) !== onLead.sid) return
-  const text = onLeadNote(onLead.members)
+  if (timers.length === 0 || shared.onLead.members.length === 0) return
+  if ((await levelSid($)) !== shared.onLead.sid) return
+  const text = onLeadNote(shared.onLead.members)
   if (text !== undefined) await $.session.append({ message: { type: 'user' as const, content: [{ type: 'text' as const, text }] } })
 }
 
@@ -3346,10 +3239,6 @@ const CONTEXT_DESCRIPTION =
 const CONTEXT_SCHEMA = { type: 'object', additionalProperties: false, properties: {} }
 const refuseContext = (rule: string, next: string) => ({ deny: `read_context refused: ${rule}. Nothing was read.\nNEXT: ${next}` })
 
-// The cards the last roster-file read passed, kept only in this module: plugin
-// state is the engine's, and another plugin can rewrite it.
-let loadedCards: Card[] = []
-
 async function readContext($: EngineInterface, e: Record<string, unknown>) {
   if (e.agentId !== undefined) return refuseContext("subagent: only the lead session's own turns read context", SUBAGENT_NEXT)
   const input = Object.fromEntries(Object.entries(e).filter(([k]) => !ENVELOPE.includes(k)))
@@ -3357,9 +3246,9 @@ async function readContext($: EngineInterface, e: Record<string, unknown>) {
   if (!(await offered($))) return refuseContext(OFFER_RULE, OFFER_NEXT)
   leads($)
   if (Object.keys(input).length > 0) return refuseContext('shape: the tool takes no input', NO_INPUT_NEXT)
-  const { of } = sessionsSaidBy(leadView, loadedCards)
-  const meters = loadedCards.flatMap(c => figuresOf(c.title, of(c)).meter ?? [])
-  return { result: contextLines(loadedCards, meters, await $.clock.now()).join('\n') }
+  const { of } = sessionsSaidBy(leadView, shared.loadedCards)
+  const meters = shared.loadedCards.flatMap(c => figuresOf(c.title, of(c)).meter ?? [])
+  return { result: contextLines(shared.loadedCards, meters, await $.clock.now()).join('\n') }
 }
 
 // --- the Brigade service (docs/spec/brigade-service/03-modules.md) --------
@@ -3367,7 +3256,6 @@ async function readContext($: EngineInterface, e: Record<string, unknown>) {
 // The start and stop tools are wrappers: each keeps its own guards and has the
 // service run the programs. The service's own tool takes `engine`, which its
 // input list does not name, from this module alone.
-
 
 /** Asks the service through this plugin's own MCP server. Undefined when nobody can tell whether the call ran. */
 async function askService($: EngineInterface, tool: 'start', args: Partial<StartRequest> & { harness?: string; engine: EngineInput }): Promise<EngineAnswer | undefined> {
@@ -3385,14 +3273,13 @@ async function askService($: EngineInterface, tool: 'start', args: Partial<Start
 // reload takes back (`paneHold`, GRIM-523).
 // With no seat the service hears from askCopy, once a minute, from reportLead, on a change, and from the pane key's calls below.
 
-type Seat = {
+export type Seat = {
   key: string
   /** The session id that the service knows it by. */
   sid: string
   /** The presses that were applied. */
   applied: Set<string>
 }
-let browserSeat: Seat | undefined
 
 /** The service's words for a chat whose connection is older than it, and empty for any other. */
 let copyOld = ''
@@ -3430,14 +3317,7 @@ let paneKey: Uint8Array | undefined
 /** The secret this pane renews its key with after a restart of the service, in hex: the first comes from the first key, and each
  *  renewal the shim checked moves it on, as the shim's does (brigade-service C30). */
 let renewSecret: string | undefined
-let keyLack: KeyLack | undefined = 'asking'
 let ownerWaits: Waiting[] = []
-/** The inputs shown, by request or entry id, each with its nonce for one press. */
-const shownInputs = new Map<string, Shown>()
-/** Why an input could not be shown, by item, until it goes from the list. */
-const waitSaid = new Map<string, string>()
-/** What the service said of the last press, under the group until the next one. */
-let waitNote: string | undefined
 const WAITS_MS = 3000
 
 /** One `status` call of the mod's for its pane: the answer's text, a refusal, or undefined when it did not reach the service. */
@@ -3491,7 +3371,7 @@ async function askKeyOnce($: EngineInterface) {
 async function askKeyAfresh($: EngineInterface) {
   paneKey = undefined
   keyRefusal = ''
-  keyLack = 'asking'
+  shared.keyLack = 'asking'
   try {
     const got = await askPane($, { key: true })
     keyReached = got !== undefined
@@ -3499,9 +3379,9 @@ async function askKeyAfresh($: EngineInterface) {
     const key = typeof got === 'string' ? keyOf(JSON.parse(got).key) : undefined
     paneKey = key
     renewSecret = key === undefined ? undefined : renewSecretOf(key)
-    keyLack = key !== undefined ? undefined : typeof got === 'object' ? 'refused' : 'unreached'
+    shared.keyLack = key !== undefined ? undefined : typeof got === 'object' ? 'refused' : 'unreached'
   } catch {
-    keyLack = 'unreached'
+    shared.keyLack = 'unreached'
   }
 }
 
@@ -3529,7 +3409,7 @@ function keyGone($: EngineInterface): Promise<void> {
 async function keyGoneOnce($: EngineInterface) {
   const old = paneKey
   const secret = renewSecret
-  shownInputs.clear()
+  shared.shownInputs.clear()
   const { listed, nonce, got } = await listTurn(async () => {
     const listed = old === undefined ? undefined : await askPane($, { waiting: true }).catch(() => undefined)
     const nonce = typeof listed === 'string' ? waitsOf(listed)?.renewNonce : undefined
@@ -3551,19 +3431,16 @@ async function keyGoneOnce($: EngineInterface) {
     // The shim moved its secret on when it said yes; a refusal leaves both where they were.
     if (key !== undefined) renewSecret = nextRenewSecret(secret, nonce)
     keyReached = true
-    keyLack = key !== undefined ? undefined : 'lost'
+    shared.keyLack = key !== undefined ? undefined : 'lost'
     return redraw($)
   }
   paneKey = undefined
   renewSecret = undefined
   keyReached = false
   await askPaneKey($)
-  if (paneKey === undefined && keyReached) keyLack = 'lost'
+  if (paneKey === undefined && keyReached) shared.keyLack = 'lost'
   await redraw($)
 }
-
-/** Whether the last list said this connection has a key, so the next one that says so after none is a change (brigade-service C30). */
-let listHadKey = false
 
 /** The list says this connection has a key, and this pane holds none: someone else asked. One ask
  *  contests the connection, so no renewal follows a restart (brigade-service C30). */
@@ -3574,7 +3451,7 @@ async function contestKey($: EngineInterface) {
   try {
     const key = keyOf(JSON.parse(got).key)
     // The service contests a connection whose key was asked twice, so a key got here renews none (brigade-service C30).
-    if (key !== undefined) [paneKey, renewSecret, keyLack] = [key, undefined, undefined]
+    if (key !== undefined) [paneKey, renewSecret, shared.keyLack] = [key, undefined, undefined]
   } catch {
     // Not a key: the connection is contested, which is all this ask was for.
   }
@@ -3633,8 +3510,6 @@ let isHandingOn: boolean | undefined
 let handing: Promise<'gone' | undefined> | undefined
 let isGoneTaken = false
 let holdTurn: Promise<unknown> = Promise.resolve()
-/** A session.start ran in this module. */
-let isStarted = false
 
 /** Whether this copy hands on: not a test copy, whose root holds a `.git`. */
 async function handsOn($: EngineInterface): Promise<boolean> {
@@ -3672,7 +3547,7 @@ function syncHold($: EngineInterface): Promise<void> {
 
 async function syncHoldOnce($: EngineInterface) {
   if (!(await handsOn($)) || (await supersededNow($))) return
-  const seat = browserSeat
+  const seat = shared.browserSeat
   const value: PaneHold = { v: 1, gen: loadGen, key: paneKey === undefined ? null : hexOf(paneKey), renew: renewSecret ?? null, ...(seat ? { seat: { key: seat.key, sid: seat.sid } } : {}) }
   const text = JSON.stringify(value)
   if (hasClaimed && text === lastHeld) return
@@ -3707,9 +3582,9 @@ async function takeBack($: EngineInterface): Promise<'gone' | undefined> {
     holdVersion = got.version
     const hold = got.hold
     if (hold === undefined) return undefined
-    if (hold.seat !== undefined && browserSeat === undefined) {
+    if (hold.seat !== undefined && shared.browserSeat === undefined) {
       const seat: Seat = { key: hold.seat.key, sid: hold.seat.sid, applied: new Set() }
-      browserSeat = seat
+      shared.browserSeat = seat
       $.clock.after(0, () => void listenToBrowser($, seat, []))
       $.clock.after(0, () => void armQuietly($).catch(() => undefined))
     }
@@ -3721,9 +3596,9 @@ async function takeBack($: EngineInterface): Promise<'gone' | undefined> {
     paneKey = key
     renewSecret = hold.renew ?? undefined
     keyReached = true
-    listHadKey = list.hasKey
+    shared.listHadKey = list.hasKey
     if (list.hasKey && list.keyTag === keyTagOf(key)) {
-      keyLack = undefined
+      shared.keyLack = undefined
       return undefined
     }
     return 'gone'
@@ -3741,7 +3616,7 @@ async function takeKept($: EngineInterface, tag: string | undefined): Promise<bo
   if (held === undefined || key === undefined || keyTagOf(key) !== tag) return false
   paneKey = key
   renewSecret = held.renew ?? undefined
-  keyLack = undefined
+  shared.keyLack = undefined
   return true
 }
 
@@ -3750,15 +3625,15 @@ async function startKeyOver() {
   await Promise.allSettled([keyAsk, keyGoing, handing].filter(p => p !== undefined))
   paneKey = undefined
   renewSecret = undefined
-  keyLack = 'asking'
+  shared.keyLack = 'asking'
   keyReached = false
   keyRefusal = ''
-  listHadKey = false
-  reported = undefined
-  browserSeat = undefined
-  shownInputs.clear()
-  waitSaid.clear()
-  waitNote = undefined
+  shared.listHadKey = false
+  shared.reported = undefined
+  shared.browserSeat = undefined
+  shared.shownInputs.clear()
+  shared.waitSaid.clear()
+  shared.waitNote = undefined
   handing = undefined
   isGoneTaken = false
   loadGen = freshGen()
@@ -3788,20 +3663,20 @@ async function pollWaits($: EngineInterface, live: () => boolean) {
     } else if (isOther && (await takeKept($, list.keyTag))) {
       // An earlier load renewed the key after this one took it back (GRIM-523).
     } else if ((!list.hasKey && paneKey !== undefined) || isOther) await keyGone($)
-    else if (list.hasKey && paneKey === undefined && !listHadKey) await contestKey($)
-    listHadKey = list.hasKey
+    else if (list.hasKey && paneKey === undefined && !shared.listHadKey) await contestKey($)
+    shared.listHadKey = list.hasKey
     // What a reload would take back, when it changed: a seat dropped meanwhile included (GRIM-523).
     await syncHold($)
     // The service dropped what it had of this lead, so the next tick reports it again.
-    if (list.hasKey && reported?.digest !== undefined && list.reported !== reported.digest) reported = undefined
+    if (list.hasKey && shared.reported?.digest !== undefined && list.reported !== shared.reported.digest) shared.reported = undefined
     // The next poll of the records goes by this lead's members alone (GRIM-292).
-    if (list.own !== undefined) ownMembers = new Set(list.own)
+    if (list.own !== undefined) shared.ownMembers = new Set(list.own)
     const before = JSON.stringify(ownerWaits)
     ownerWaits = list.items
-    for (const id of [...shownInputs.keys(), ...waitSaid.keys()]) {
+    for (const id of [...shared.shownInputs.keys(), ...shared.waitSaid.keys()]) {
       if (!ownerWaits.some(w => w.id === id)) {
-        shownInputs.delete(id)
-        waitSaid.delete(id)
+        shared.shownInputs.delete(id)
+        shared.waitSaid.delete(id)
       }
     }
     if (JSON.stringify(ownerWaits) !== before) await redraw($)
@@ -3816,20 +3691,20 @@ async function showWait($: EngineInterface, id: string): Promise<Shown | undefin
   if (ownerWaits.find(w => w.id === id)?.view === undefined) await pollWaits($, () => true)
   const item = ownerWaits.find(w => w.id === id)
   if (paneKey === undefined || item?.view === undefined) {
-    waitSaid.set(id, noViewSays(paneKey === undefined ? (keyLack ?? 'asking') : undefined, isCopyOff()))
+    shared.waitSaid.set(id, noViewSays(paneKey === undefined ? (shared.keyLack ?? 'asking') : undefined, isCopyOff()))
     return undefined
   }
   const nonce = item.view
   ownerWaits = ownerWaits.map(w => (w.id === id ? { ...w, view: undefined } : w))
-  waitSaid.delete(id)
+  shared.waitSaid.delete(id)
   const got = await askPane($, { show: { id, nonce, mac: signView(paneKey, nonce, id) } })
   if (typeof got !== 'string') {
-    if (got !== undefined) waitSaid.set(id, got.refused)
+    if (got !== undefined) shared.waitSaid.set(id, got.refused)
     if (got !== undefined && isKeyRefusal(got.refused)) await keyGone($)
     return undefined
   }
   const shown = shownOf(got, await $.clock.now())
-  if (shown !== undefined) shownInputs.set(id, shown)
+  if (shown !== undefined) shared.shownInputs.set(id, shown)
   return shown
 }
 
@@ -3838,7 +3713,7 @@ async function pressWait($: EngineInterface, act: WaitPress['act'], id: string) 
   const item = ownerWaits.find(w => w.id === id)
   if (item === undefined) return
   if (act === 'hide') {
-    shownInputs.delete(id)
+    shared.shownInputs.delete(id)
     return redraw($)
   }
   if (act === 'show') {
@@ -3848,51 +3723,51 @@ async function pressWait($: EngineInterface, act: WaitPress['act'], id: string) 
   if (!(await placedWithin($, async () => (await paneListed($).catch(() => undefined))?.isPlaced === true))) return
   if (act !== 'allow' && act !== noOf[item.is]) return
   // A request to rejoin has its facts drawn already, so its Admit asks for the nonce itself.
-  const shown = act === 'allow' && item.is !== 'rejoin' ? shownInputs.get(id) : (shownInputs.get(id) ?? (await showWait($, id)))
-  if (act === 'allow' && !allowOf(item, shown, keyLack, isCopyOff()).canAllow) return
+  const shown = act === 'allow' && item.is !== 'rejoin' ? shared.shownInputs.get(id) : (shared.shownInputs.get(id) ?? (await showWait($, id)))
+  if (act === 'allow' && !allowOf(item, shown, shared.keyLack, isCopyOff()).canAllow) return
   if (item.is === 'rejoin' && paneKey !== undefined && shown?.nonce === undefined) {
-    waitSaid.delete(id)
-    shownInputs.delete(id)
-    waitNote = 'Nothing changed: the Brigade service did not take the press. If the request is still here, press again.'
+    shared.waitSaid.delete(id)
+    shared.shownInputs.delete(id)
+    shared.waitNote = 'Nothing changed: the Brigade service did not take the press. If the request is still here, press again.'
     return redraw($)
   }
   if (paneKey === undefined || shown?.nonce === undefined) {
-    waitNote = 'Nothing changed: this pane holds no key, so the service counts none of its presses.'
+    shared.waitNote = 'Nothing changed: this pane holds no key, so the service counts none of its presses.'
     return redraw($)
   }
   const mac = signPress(paneKey, shown.nonce, shown.input, act)
   // The nonce counts once: a press after this one asks for a fresh one.
-  shownInputs.set(id, { ...shown, nonce: undefined })
+  shared.shownInputs.set(id, { ...shown, nonce: undefined })
   try {
     const got = await askPane($, { press: { id, decision: act, nonce: shown.nonce, mac } })
     const said = typeof got === 'string' ? (JSON.parse(got) as { said?: unknown }).said : undefined
-    waitNote = typeof got === 'object' ? got.refused : typeof said === 'string' ? said : 'The Brigade service did not answer, so nothing may have changed.'
+    shared.waitNote = typeof got === 'object' ? got.refused : typeof said === 'string' ? said : 'The Brigade service did not answer, so nothing may have changed.'
     if (typeof got === 'object' && isKeyRefusal(got.refused)) await keyGone($)
   } catch {
-    waitNote = 'The Brigade service did not answer, so nothing may have changed.'
+    shared.waitNote = 'The Brigade service did not answer, so nothing may have changed.'
   }
-  shownInputs.delete(id)
+  shared.shownInputs.delete(id)
   await pollWaits($, () => true)
   await redraw($)
 }
 
 /** Whether the service answered a call of this seat as it should. If not, the seat is over, and so are its calls. */
 function isKept(seat: Seat, answer: Awaited<ReturnType<typeof askPage>>): answer is BrowserAnswer {
-  if (browserSeat !== seat) return false
+  if (shared.browserSeat !== seat) return false
   if (answer !== undefined && !('refused' in answer) && answer.isOver !== true) return true
-  browserSeat = undefined
+  shared.browserSeat = undefined
   return false
 }
 
 /** Opens of the browser panel under way: each holds the reads, as a seat does. */
 let browserOpening = 0
 /** Whether the reads go on without a pane: the session leads, or the browser panel has a seat or an open on its way. */
-const seatHolds = () => isLead || browserSeat !== undefined || browserOpening > 0
+const seatHolds = () => isLead || shared.browserSeat !== undefined || browserOpening > 0
 
 /** Gives the seat up, when the reads stop. */
 function leaveBrowser($: EngineInterface) {
-  const seat = browserSeat
-  browserSeat = undefined
+  const seat = shared.browserSeat
+  shared.browserSeat = undefined
   if (seat === undefined) return
   void syncHold($)
   void where($).then(at => ('error' in at ? undefined : askPage($, { config: at.config, browser: { seat: seat.key, leave: true } }))).catch(() => undefined)
@@ -3905,26 +3780,23 @@ async function paneNow($: EngineInterface, sid: string) {
   const log = own.find(l => l.part === undefined)?.log
   const archive = own.find(l => l.part !== undefined)?.log
   // The reads are another session's until the first tick after a clear or a resume.
-  const isOwn = tabRead.sid === sid
+  const isOwn = shared.tabRead.sid === sid
   return {
     sid,
-    name: sessionRows.find(row => row.sessionId === sid)?.name,
+    name: shared.sessionRows.find(row => row.sessionId === sid)?.name,
     // The cards of the mod's own roster-file read, never of the plugin state, which another plugin can rewrite (issue 492).
-    roster: failed === '' ? { ...list, cards: loadedCards } : undefined,
+    roster: failed === '' ? { ...list, cards: shared.loadedCards } : undefined,
     ticking: ticksFrom(ticked),
     done: idsFrom(done),
     level: { level, at: at ?? command?.at, goal: command?.goal },
-    log: log ?? (isOwn && tabRead.skipped > 0 ? undefined : null),
+    log: log ?? (isOwn && shared.tabRead.skipped > 0 ? undefined : null),
     archive,
-    marks: isOwn ? tabRead.marks.map(m => m.file) : [],
+    marks: isOwn ? shared.tabRead.marks.map(m => m.file) : [],
     reports: said,
   }
 }
-
-/** The last report the service answered, and the key that signed it. The digest is missing for one it refused. */
-let reported: { text: string; key: Uint8Array; digest?: string } | undefined
 /** Read by a call: TypeScript does not see that `reportLead` sets `reported` again after a reset in the same function. */
-const lastReport = () => reported
+const lastReport = () => shared.reported
 /** The reports go out one after another. */
 let reporting: Promise<unknown> = Promise.resolve()
 
@@ -3938,19 +3810,19 @@ function reportLead($: EngineInterface): Promise<unknown> {
 async function reportOnce($: EngineInterface) {
   const at = await where($)
   if ('error' in at) return
-  const seat = browserSeat
+  const seat = shared.browserSeat
   if (seat !== undefined && seat.sid !== at.id && isKept(seat, await askPage($, { config: at.config, browser: { seat: seat.key, move: { session: at.id } } }))) seat.sid = at.id
   const text = JSON.stringify(stateOf(await paneNow($, at.id)))
   // Twice at most: the service can have started again, and the key is then renewed first.
   for (let tries = 0; tries < 2; tries++) {
     const key = paneKey
-    if (key === undefined || (reported?.text === text && reported.key === key)) return
+    if (key === undefined || (shared.reported?.text === text && shared.reported.key === key)) return
     const digest = inputDigest(text)
     const got = await askPane($, { report: { state: text, mac: signReport(key, digest) } })
     // One that no service answered goes out again at the next tick, and a refused one once something changed.
     if (got === undefined) return
-    reported = { text, key, ...(typeof got === 'string' ? { digest } : {}) }
-    if (typeof got === 'string') keptSid = at.id
+    shared.reported = { text, key, ...(typeof got === 'string' ? { digest } : {}) }
+    if (typeof got === 'string') shared.keptSid = at.id
     if (typeof got === 'string' || !isKeyRefusal(got.refused)) return
     if (paneKey === key) await keyGone($)
   }
@@ -3959,7 +3831,7 @@ async function reportOnce($: EngineInterface) {
 /** Reports for a page about to open, also what went out before: the service can have lost it since the last list. The words for the
  *  owner when the page could not show this lead. */
 async function reportForPage($: EngineInterface): Promise<string | undefined> {
-  reported = undefined
+  shared.reported = undefined
   await askPaneKey($)
   await reportLead($)
   // A refusal that is not of the key, as for another config folder, comes back from the open too, which gives the owner its words.
@@ -3973,7 +3845,7 @@ async function reportForPage($: EngineInterface): Promise<string | undefined> {
 // Asks for the next press, one call after another. The service holds each for up to 10 s.
 const LISTEN_GAP_MS = 1000
 async function listenToBrowser($: EngineInterface, seat: Seat, results: PressResult[]) {
-  if (browserSeat !== seat) return
+  if (shared.browserSeat !== seat) return
   // A later load listens on this seat now; a call of this one's would end its call (GRIM-523, S6).
   if (await supersededNow($)) return
   try {
@@ -3983,7 +3855,7 @@ async function listenToBrowser($: EngineInterface, seat: Seat, results: PressRes
     if (!isKept(seat, answer)) return
     // An older service took the place of the one with the seat, and answered as to any `status`.
     if (answer.presses === undefined) {
-      browserSeat = undefined
+      shared.browserSeat = undefined
       return
     }
     // The session these were pressed for: a clear can come before they are done.
@@ -4001,7 +3873,7 @@ async function listenToBrowser($: EngineInterface, seat: Seat, results: PressRes
     const gap = began + LISTEN_GAP_MS - (await $.clock.now())
     $.clock.after(Math.max(gap, 0), () => void listenToBrowser($, seat, next))
   } catch {
-    if (browserSeat === seat) browserSeat = undefined
+    if (shared.browserSeat === seat) shared.browserSeat = undefined
   }
 }
 
@@ -4018,7 +3890,7 @@ async function applyPress($: EngineInterface, sid: string, press: Press | undefi
     if (goal === undefined) {
       // The press was made in the browser, so the pane need not be shown here.
       await pressLevel($, level, async () => true)
-      if (raiseFailed) return 'unwritten'
+      if (shared.raiseFailed) return 'unwritten'
     } else if ((await commandLevel($, level, goal, ownerEntry)).line === LEVEL_REPLIES.notLogged) {
       return 'unwritten'
     }
@@ -4037,16 +3909,16 @@ async function applyPress($: EngineInterface, sid: string, press: Press | undefi
     const { logs, states } = tabView(await $.clock.now())
     let rows: Row[]
     if (press.act === 'mark_all') {
-      const set = markAllSet(reviewCards(logs, tabRead.sid, states, new Set(), []).cards)
+      const set = markAllSet(reviewCards(logs, shared.tabRead.sid, states, new Set(), []).cards)
       if (set.n === 0 || set.hash !== press.digest) return 'changed' as const
       rows = set.rows
     } else {
       rows = logs.flatMap(({ sid, writer, log }) => log.entries.filter(({ id, at }) => press.entries.some(one => one.id === id && one.at === at)).map(entry => ({ sid, writer, entry })))
       if (rows.length !== press.entries.length) return 'changed' as const
     }
-    markFailed = !(await writeMarksNow($, rows, press.act === 'mark_all' ? 'read' : press.state, press.act === 'mark_all'))
-    if (markFailed) return marksFull ? ('no room' as const) : ('unwritten' as const)
-    for (const row of rows) for (const set of [skipped, pickedRows, openedFlagged]) set.delete(markKey(row.sid, row.entry.id, row.entry.at))
+    shared.markFailed = !(await writeMarksNow($, rows, press.act === 'mark_all' ? 'read' : press.state, press.act === 'mark_all'))
+    if (shared.markFailed) return shared.marksFull ? ('no room' as const) : ('unwritten' as const)
+    for (const row of rows) for (const set of [shared.skipped, shared.pickedRows, shared.openedFlagged]) set.delete(markKey(row.sid, row.entry.id, row.entry.at))
     return 'done' as const
   })
   void drawAnew($).catch(() => undefined)
@@ -4093,7 +3965,7 @@ async function openBrowserPanel($: EngineInterface): Promise<string> {
   if ('error' in at) return BROWSER_SAYS.noFolder
   const unshown = await reportForPage($)
   if (unshown !== undefined) return unshown
-  const before = browserSeat
+  const before = shared.browserSeat
   const ask = (isInPane: boolean, seat = before?.key) => askPage($, { config: at.config, browser: { open: { session: at.id, ...(isInPane && { isInPane }) }, ...(seat === undefined ? {} : { seat }) } })
   // In Claude Desktop the panel opens in its Browser pane, as the Incantation page does, and else
   // in the default browser (docs/security/brigade.md, "The Brigade panel in a browser"). An older service gives no link and opens the
@@ -4104,11 +3976,11 @@ async function openBrowserPanel($: EngineInterface): Promise<string> {
   if ('refused' in answer) return answer.refused.endsWith('.') ? answer.refused : `${answer.refused}.`
   if (answer.said === undefined) return BROWSER_SAYS.updating
   if (answer.seat === undefined) return answer.said
-  if (before !== undefined && browserSeat === before && before.key === answer.seat) {
+  if (before !== undefined && shared.browserSeat === before && before.key === answer.seat) {
     before.sid = at.id
   } else {
     const seat: Seat = { key: answer.seat, sid: at.id, applied: new Set() }
-    browserSeat = seat
+    shared.browserSeat = seat
     $.clock.after(0, () => void listenToBrowser($, seat, []))
   }
   await syncHold($)
@@ -4316,13 +4188,15 @@ async function clearOldFolders($: EngineInterface): Promise<void> {
   }
 }
 
-const sessionIo = ($: EngineInterface) => ({
-  live: () => true,
-  now: () => $.clock.now(),
-  stat: (path: string) => $.fs.stat(path, { resolve: true }),
-  list: async (path: string) => $.fs.list(path),
-  read: async (path: string) => String(await $.fs.read(path)),
-})
+function sessionIo($: EngineInterface) {
+  return {
+    live: () => true,
+    now: () => $.clock.now(),
+    stat: (path: string) => $.fs.stat(path, { resolve: true }),
+    list: async (path: string) => $.fs.list(path),
+    read: async (path: string) => String(await $.fs.read(path)),
+  }
+}
 
 // The owner's "Don't show again", read from the store at each start. The
 // band in warning.tsx reads the same key.
@@ -4387,10 +4261,10 @@ function registerBand(on: Parameters<Register>[0]) {
       const sid = await levelSid($)
       if (sid === undefined) return beneath
       // A dismissal drawn under another session id goes at the first draw that sees it.
-      if (bandDismissed !== undefined && bandDismissed.sid !== sid) bandDismissed = undefined
+      if (shared.bandDismissed !== undefined && shared.bandDismissed.sid !== sid) shared.bandDismissed = undefined
       await ensureLevelPoll($)
       const { level, at, command } = await levelTurn(() => levelState($, sid))
-      const three = level === 3 && at !== undefined && !(bandDismissed?.sid === sid && bandDismissed.at === at)
+      const three = level === 3 && at !== undefined && !(shared.bandDismissed?.sid === sid && shared.bandDismissed.at === at)
       if (!three) return beneath
       const { Box, Button, Text } = $.ui.resolve(e)
       return (
@@ -4406,8 +4280,8 @@ function registerBand(on: Parameters<Register>[0]) {
                 onPress={async () => {
                   // Only for the press time and the session id it was drawn for.
                   const live = await levelSid($).catch(() => undefined)
-                  if (live !== sid || pressedAt.get(sid) !== at) return
-                  bandDismissed = { sid, at }
+                  if (live !== sid || shared.pressedAt.get(sid) !== at) return
+                  shared.bandDismissed = { sid, at }
                   await redraw($)
                 }}
               />
@@ -4480,7 +4354,7 @@ async function pickFooter($: EngineInterface, l: Level) {
   // the next poll after a pane is gone.
   await pressLevel($, l, async () =>
     openFor !== undefined && timers.length > 0 && (await paneListed($).catch(() => undefined)) !== undefined && (await levelSid($)) === openFor)
-  if (raiseFailed && openFor !== undefined && footerTurns === turn) {
+  if (shared.raiseFailed && openFor !== undefined && footerTurns === turn) {
     footerOpen = openFor
     await redraw($)
   }
@@ -4529,7 +4403,7 @@ function registerFooter(on: Parameters<Register>[0]) {
       <Box width={0}>
         <Box position="absolute" anchor="above" right={FOOTER_SHIFT} flexDirection="column" borderStyle="round" backgroundColor="black" paddingX={1}>
           <Client key="brigade-levels" module="./footer-levels.tsx" props={{ level: state.level, names: [LEVEL_NAMES[1], LEVEL_NAMES[2], LEVEL_NAMES[3]] }} />
-          {raiseFailed && <Text color="error">{RAISE_FAILED}</Text>}
+          {shared.raiseFailed && <Text color="error">{RAISE_FAILED}</Text>}
         </Box>
       </Box>
     )
@@ -4552,11 +4426,6 @@ const ROSTER_CAUGHT = {
 const LOG_CAUGHT = {
   deny: 'log_decision refused: error: the tool failed or ran out of time. The log may or may not hold the entry.\nNEXT: Act at Manual, and tell the owner.',
 }
-
-// The lead's roster reminder (issue 532): whether this turn's last send or
-// logged decision came after its last set_roster call. Module memory only; it
-// holds one boolean and no text from the turn.
-const owedRoster = { owed: false }
 const landed = (r: unknown) => !(typeof r === 'object' && r !== null && 'deny' in r)
 // A send that reached its member: not refused, no error and no `success: false`.
 /** The Brigade service's `send`, as this plugin's MCP server names it to the lead. */
@@ -4575,13 +4444,13 @@ export const register: Register = on => {
   // Every session's own usage summary, written from its steps and turn ends.
   registerWriter(on, e => {
     if (e.agentId !== undefined) return undefined
-    leadTurns.running = false
+    shared.leadTurns.running = false
     // With the pane closed nothing is added.
     if (timers.length === 0) {
-      endTurn(owedRoster)
+      endTurn(shared.owedRoster)
       return undefined
     }
-    return endTurn(owedRoster)
+    return endTurn(shared.owedRoster)
   })
   // The level-3 band above the lead's prompt, outermost of this plugin's band
   // hooks, so the permission warning draws beneath it.
@@ -4630,17 +4499,17 @@ export const register: Register = on => {
     // After a reload Incantation's relay goes on with the listener this session started.
     void relayStart($).catch(() => undefined)
     // And the Brigade lead's queue comes into this chat (lead-relay.ts; brigade-panel C45).
-    void leadRelayStart($, folder => void $.clock.now().then(now => heardIn(watch, loadedCards, quietRows, folder, now), () => undefined)).catch(() => undefined)
+    void leadRelayStart($, folder => void $.clock.now().then(now => heardIn(watch, shared.loadedCards, quietRows, folder, now), () => undefined)).catch(() => undefined)
     // The pane's key, asked for first, so that no turn of a model runs before it (brigade-service C29).
     // A service that does not answer within 10 s leaves the pane with no Allow.
     // A load takes back what an earlier one of this session kept, as its first key ask (GRIM-523). A second start in one
     // module, as the tests raise a reload, starts the key's memory over as a fresh module would.
-    if (isStarted) await startKeyOver()
-    isStarted = true
+    if (shared.isStarted) await startKeyOver()
+    shared.isStarted = true
     let keyTimer: Timer | undefined
     await Promise.race([askPaneKey($), new Promise<void>(res => (keyTimer = $.clock.after(10000, () => res())))]).catch(() => undefined)
     keyTimer?.cancel()
-    if (keyLack === 'asking') keyLack = 'unreached'
+    if (shared.keyLack === 'asking') shared.keyLack = 'unreached'
     // This load's claim on what a reload takes back.
     await syncHold($)
     await $.command.register({
@@ -4657,23 +4526,23 @@ export const register: Register = on => {
     // when its record passes its check (brigade-panel C4), and otherwise resets a
     // level above 1 to 1 with a Pane entry, before any read starts. What the
     // module knew of the level starts over, as it does in a reload's fresh module.
-    pressedAt.clear()
-    ownerWrote.clear()
-    paneWaits.clear()
-    commanded.clear()
-    levelNoted = false
-    lastLevelSid = undefined
-    bandDismissed = undefined
+    shared.pressedAt.clear()
+    shared.ownerWrote.clear()
+    shared.paneWaits.clear()
+    shared.commanded.clear()
+    shared.levelNoted = false
+    shared.lastLevelSid = undefined
+    shared.bandDismissed = undefined
     shutFooter()
-    resetWaits = undefined
-    toolsOfferedFor = undefined
-    lastWake = undefined
-    lastLevelWake = undefined
+    shared.resetWaits = undefined
+    shared.toolsOfferedFor = undefined
+    shared.lastWake = undefined
+    shared.lastLevelWake = undefined
     stopLevelPoll()
     // A raise still being logged is forgotten only after the restore, whose
     // reset counts it as a level above 1, so its Owner entry is followed by a Pane one.
     await restoreLevel($).catch(() => undefined)
-    raising.clear()
+    shared.raising.clear()
     // A reload of the module while the pane stays up finds it in the engine's
     // record, and the reads start again. The lead's tools are offered in every
     // session, pane or not (GRIM-346); the reads wait for a lead tool's call.
@@ -4746,21 +4615,21 @@ export const register: Register = on => {
       // Armed only after a landed reply, and only if no overrun voided the
       // command meanwhile: a throw or an overrun answers the failed line and
       // submits nothing, with `lastLevelWake` as it was.
-      const voided = commandsVoided
+      const voided = shared.commandsVoided
       const reply = await levelCommand($, e.origin, e.args)
       if (!reply.wake) return { text: reply.text }
-      if (commandsVoided !== voided) return { text: beforeGoal(reply.text, ` ${LEVEL_NOT_WOKEN}`) }
+      if (shared.commandsVoided !== voided) return { text: beforeGoal(reply.text, ` ${LEVEL_NOT_WOKEN}`) }
       try {
         const now = await $.clock.now()
         // An overrun can land during the clock read: check again before the stamp.
-        if (commandsVoided !== voided) return { text: beforeGoal(reply.text, ` ${LEVEL_NOT_WOKEN}`) }
-        if (lastLevelWake !== undefined && now - lastLevelWake < WAKE_GAP_MS) return { text: beforeGoal(reply.text, ` ${LEVEL_NOT_WOKEN}`) }
-        const earlier = lastLevelWake
-        lastLevelWake = now
+        if (shared.commandsVoided !== voided) return { text: beforeGoal(reply.text, ` ${LEVEL_NOT_WOKEN}`) }
+        if (shared.lastLevelWake !== undefined && now - shared.lastLevelWake < WAKE_GAP_MS) return { text: beforeGoal(reply.text, ` ${LEVEL_NOT_WOKEN}`) }
+        const earlier = shared.lastLevelWake
+        shared.lastLevelWake = now
         $.clock.after(WAKE_DELAY_MS, () => {
-          if (commandsVoided === voided) return void leadPost($, LEVEL_WAKE)
+          if (shared.commandsVoided === voided) return void leadPost($, LEVEL_WAKE)
           // A void inside the delay sends nothing, so it also gives the gap back.
-          if (lastLevelWake === now) lastLevelWake = earlier
+          if (shared.lastLevelWake === now) shared.lastLevelWake = earlier
         })
       } catch {
         // No turn this time: the reply stands as it is.
@@ -4768,7 +4637,7 @@ export const register: Register = on => {
       return { text: reply.text }
     }
     if (isBrowserCommand(e.args)) return { text: await browserCommand($, e.origin) }
-    lateOffer = false
+    shared.lateOffer = false
     const { opened, offer } = await openPane($, true, { open: false }, false)
     let ready = ''
     if (offer === 'offered') ready = ` \`${TOOL}\` is ready: call it with the full roster.`
@@ -4793,7 +4662,7 @@ export const register: Register = on => {
   }).catch(($, e, next) => {
     if (isBrowserCommand(e.args)) return { text: BROWSER_SAYS.failed }
     if (!isLevelCommand(e.args)) return next(e)
-    commandsVoided++
+    shared.commandsVoided++
     return { text: LEVEL_REPLIES.failed }
   })
 
@@ -4809,7 +4678,7 @@ export const register: Register = on => {
   // load passes on untouched, with no engine call. A throw before the open
   // returns the text as it came.
   on('skill.prompt', async ($, e, next) => {
-    if (isHeadChefName(e.skill)) loadPending = false
+    if (isHeadChefName(e.skill)) shared.loadPending = false
     if (!isOurHeadChef(e)) return next(e)
     const answered = await next(e)
     const line = await headChefLoad($)
@@ -4823,7 +4692,7 @@ export const register: Register = on => {
     const progress: Progress = { written: false }
     try {
       const r = await setRoster($, e as unknown as Record<string, unknown>, next.signal, progress)
-      if (e.agentId === undefined && landed(r)) tally(owedRoster, 'roster')
+      if (e.agentId === undefined && landed(r)) tally(shared.owedRoster, 'roster')
       return r
     } catch (err) {
       const why = `error: ${oneLine(String(err instanceof Error ? err.message : err), 200)}`
@@ -4837,7 +4706,7 @@ export const register: Register = on => {
     const progress: Progress = { written: false }
     try {
       const r = await logDecision($, e as unknown as Record<string, unknown>, next.signal, progress)
-      if (e.agentId === undefined && landed(r)) tally(owedRoster, 'decision')
+      if (e.agentId === undefined && landed(r)) tally(shared.owedRoster, 'decision')
       return r
     } catch {
       return progress.written ? failedAfterLog() : refuseLog('error: the tool failed', AGAIN_NEXT)
@@ -4867,10 +4736,10 @@ export const register: Register = on => {
     const progress: StartProgress = { ran: false }
     try {
       const r = await startBackground($, e as unknown as Record<string, unknown>, next.signal, progress)
-      if (e.agentId === undefined && progress.ran) tally(owedRoster, 'start')
+      if (e.agentId === undefined && progress.ran) tally(shared.owedRoster, 'start')
       return r
     } catch {
-      if (e.agentId === undefined && progress.ran) tally(owedRoster, 'start')
+      if (e.agentId === undefined && progress.ran) tally(shared.owedRoster, 'start')
       return progress.ran ? { result: mayHaveStarted('tool', progress.name ?? '') } : refuseStart('error: the tool failed', AGAIN_NEXT)
     }
   }).catch(() => ({ ...START_CAUGHT }))
@@ -4913,10 +4782,10 @@ export const register: Register = on => {
     // The Incantation relay's flag for a lead turn that runs (voice-relay.ts); it cannot throw.
     relayTurnStart($, e)
     if (e.agentId === undefined) {
-      leadTurns.started++
-      leadTurns.running = true
+      shared.leadTurns.started++
+      shared.leadTurns.running = true
     }
-    if (lateOffer && e.agentId === undefined) {
+    if (shared.lateOffer && e.agentId === undefined) {
       try {
         await lateTurn($)
       } catch {
@@ -4977,9 +4846,9 @@ export const register: Register = on => {
     const r = await next(e)
     try {
       if (e.agentId === undefined && sendsMessage(e)) {
-        if (timers.length > 0) tally(owedRoster, 'send')
-        if (delivered(r)) onLead = { ...onLead, members: stillOnLead(onLead.members, e) }
-        if (timers.length > 0 && delivered(r)) sentTo(watch, loadedCards, quietRows, (e as { to?: unknown }).to, await $.clock.now())
+        if (timers.length > 0) tally(shared.owedRoster, 'send')
+        if (delivered(r)) shared.onLead = { ...shared.onLead, members: stillOnLead(shared.onLead.members, e) }
+        if (timers.length > 0 && delivered(r)) sentTo(watch, shared.loadedCards, quietRows, (e as { to?: unknown }).to, await $.clock.now())
       }
     } catch {
       // The send goes on unchanged.
@@ -4996,10 +4865,10 @@ export const register: Register = on => {
     const r = await next(e)
     try {
       if (e.agentId === undefined && delivered(r)) {
-        onLead = { ...onLead, members: stillOnLead(onLead.members, e) }
+        shared.onLead = { ...shared.onLead, members: stillOnLead(shared.onLead.members, e) }
         if (timers.length > 0 && sendsMessage(e)) {
-          tally(owedRoster, 'send')
-          sentTo(watch, loadedCards, quietRows, (e as { member?: unknown }).member, await $.clock.now())
+          tally(shared.owedRoster, 'send')
+          sentTo(watch, shared.loadedCards, quietRows, (e as { member?: unknown }).member, await $.clock.now())
         }
       }
     } catch {
@@ -5010,7 +4879,7 @@ export const register: Register = on => {
 
   // A lead's reads, and the browser panel, go on after the pane closes (GRIM-346).
   on('ui.close', { id: PANE }, async ($, e, next) => {
-    lateOffer = false
+    shared.lateOffer = false
     paneClosed({ seatHolds, shutFooter, disarm, leaveBrowser: () => leaveBrowser($) })
     await update($, armed, () => false)
     return next(e)
@@ -5034,7 +4903,7 @@ export const register: Register = on => {
     if ((kind === 'peer' || kind === 'peer-send-message') && timers.length > 0) {
       const { from, line } = report(e.text)
       const now = await $.clock.now()
-      if (e.agentId === undefined) heardFrom(watch, loadedCards, quietRows, e.text, now)
+      if (e.agentId === undefined) heardFrom(watch, shared.loadedCards, quietRows, e.text, now)
       const at = new Date(now).toISOString().slice(11, 16)
       await update($, reports, list => [...list, { from, line, at }].slice(-50))
     }
@@ -5073,7 +4942,7 @@ export const register: Register = on => {
     // of the level, the pane listed and placed, or the press opens nothing.
     if (e.element === 'browser') {
       if (await placedWithin($, async () => (await paneListed($).catch(() => undefined))?.isPlaced === true)) {
-        browserSaid = await openInBrowser($, { via: 'press', placed: true })
+        shared.browserSaid = await openInBrowser($, { via: 'press', placed: true })
         await redraw($)
       }
       return { element: e.element }
@@ -5104,9 +4973,9 @@ export const register: Register = on => {
     if (row !== null) {
       const r = viewDecisions()?.history[Number(row[1])]
       if (r !== undefined && r.id === row[2] && r.at === Number(row[3])) {
-        const k = markKey(tabRead.sid, r.id, r.at)
-        if (openedRows.has(k)) openedRows.delete(k)
-        else openedRows.add(k)
+        const k = markKey(shared.tabRead.sid, r.id, r.at)
+        if (shared.openedRows.has(k)) shared.openedRows.delete(k)
+        else shared.openedRows.add(k)
         await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
       }
       return { element: e.element }
@@ -5121,17 +4990,17 @@ export const register: Register = on => {
       return { element: e.element }
     }
     if (e.element === 'dbarclear') {
-      pickedRows.clear()
+      shared.pickedRows.clear()
       await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
       return { element: e.element }
     }
     if (e.element === 'dfmore') {
-      flaggedPages = Math.min(flaggedPages + 1, 1000)
+      shared.flaggedPages = Math.min(shared.flaggedPages + 1, 1000)
       await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
       return { element: e.element }
     }
     if (e.element === 'dmore') {
-      historyPages = Math.min(historyPages + 1, 1000)
+      shared.historyPages = Math.min(shared.historyPages + 1, 1000)
       await drawAnew($)
       return { element: e.element }
     }
@@ -5142,7 +5011,7 @@ export const register: Register = on => {
     }
     const written = /^messages-(?:m|[0-9]{1,3})-([0-9a-f]{32})$/.exec(e.element)?.[1]
     if (written !== undefined) {
-      openedMember = openedMember?.id === written ? undefined : await readOpened(written, $)
+      shared.openedMember = shared.openedMember?.id === written ? undefined : await readOpened(written, $)
       await redraw($)
       return { element: e.element }
     }
@@ -5151,11 +5020,11 @@ export const register: Register = on => {
       const member = leadView?.cards.find(({ member }) => member?.id === terminalId)?.member
       const act: TerminalAct = terminalVerb === 'open' || terminalVerb === 'ask-open' ? 'terminal' : 'take_back'
       const canDo = member?.acts.includes(act) === true && (act === 'take_back' || e.surface !== 'mobile')
-      const isAsked = terminalAsked?.id === terminalId && terminalAsked.act === act
-      if (terminalVerb === 'no' || !canDo) terminalAsked = undefined
+      const isAsked = shared.terminalAsked?.id === terminalId && shared.terminalAsked.act === act
+      if (terminalVerb === 'no' || !canDo) shared.terminalAsked = undefined
       else if (isAsked && (terminalVerb === 'open' || terminalVerb === 'back')) await pressTerminal($, terminalId, act)
       else if (terminalVerb === 'ask-open' && openingAsks(member) === undefined) await pressTerminal($, terminalId, act)
-      else terminalAsked = { id: terminalId, act }
+      else shared.terminalAsked = { id: terminalId, act }
       await redraw($)
       return { element: e.element }
     }
@@ -5199,7 +5068,7 @@ export const register: Register = on => {
       const moves = await movesOf($)
       const cardsNow = (await read($, roster)).cards.filter(c => chosen.has(c.title))
       const idleNow = cardsNow.filter(c => isIdle(c, moves))
-      for (const c of idleNow) waitDismissed.set(c.title, c.since)
+      for (const c of idleNow) shared.waitDismissed.set(c.title, c.since)
       if (idleNow.length > 0) await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
       const drop = cardsNow.filter(c => !isIdle(c, moves) && !isFinished(c)).map(c => c.title)
       const ended = awayRowsOf((await read($, roster)).cards).filter(row => chosen.has(row.title) && isFinished(row))
@@ -5235,12 +5104,12 @@ export const register: Register = on => {
       const value = `${verb}-${i}`
       // A value left by a card that has gone or changed group is closed.
       const old = opened === undefined ? undefined : current.cards[opened.place]
-      const live = old !== undefined && old.title === popoverTitle && (movedLook(old, await movesOf($))?.group ?? statusOf(old.status)?.group) === popoverGroup
+      const live = old !== undefined && old.title === shared.popoverTitle && (movedLook(old, await movesOf($))?.group ?? statusOf(old.status)?.group) === shared.popoverGroup
       if (opened !== undefined && live && `${opened.kind}-${opened.place}` === value) {
         await closePopover($)
       } else {
-        popoverGroup = movedLook(c, await movesOf($))?.group ?? statusOf(c.status)?.group
-        popoverTitle = c.title
+        shared.popoverGroup = movedLook(c, await movesOf($))?.group ?? statusOf(c.status)?.group
+        shared.popoverTitle = c.title
         await update($, popover, () => value)
       }
       return { element: e.element }
@@ -5321,7 +5190,7 @@ export const register: Register = on => {
       if (isIdle(c, await movesOf($))) {
         // An idle card is dismissed for this one wait, in module memory
         // only; the `dismissed` atom never hides one (issue 513, S9; issue 581).
-        waitDismissed.set(c.title, c.since)
+        shared.waitDismissed.set(c.title, c.since)
         await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
       } else {
         await update($, dismissed, list => (list.includes(c.title) ? list : [...list, c.title]))
@@ -5337,7 +5206,6 @@ export const register: Register = on => {
     }
     return { element: e.element }
   })
-
 
   // The owner's box under a member's messages (GRIM-541): a change is the engine's alone, and Enter sends.
   on('ui.input', { plugin: 'grimoire', requestId: PANE }, async ($, e, next) => {
@@ -5403,8 +5271,8 @@ export const register: Register = on => {
     const words = searchWords(queryText)
     // As the service gives them (GRIM-444), and none while it gives none.
     const shownD = viewDecisions()
-    const dWriter = writerName(sessionRows, tabRead.sid)
-    const drawn = (entry: ViewEntry): Drawn => ({ sid: tabRead.sid, writer: dWriter, entry: entry as Drawn['entry'] })
+    const dWriter = writerName(shared.sessionRows, shared.tabRead.sid)
+    const drawn = (entry: ViewEntry): Drawn => ({ sid: shared.tabRead.sid, writer: dWriter, entry: entry as Drawn['entry'] })
     // To review's cards (spec 448): an own answered pair is one card, so its
     // count and "n of N" count cards; the top line's unread count counts entries.
     const dQueue = {
@@ -5423,18 +5291,18 @@ export const register: Register = on => {
     // The set ignores the search (issue 509).
     const dMarkAll = { n: shownD?.markAllCount ?? 0, hash: shownD?.markAllDigest ?? '' }
     // The island on this tab counts only the picks Flagged shows.
-    const dPicked = dFlagged.filter(r => pickedRows.has(markKey(r.sid, r.entry.id, r.entry.at))).length
+    const dPicked = dFlagged.filter(r => shared.pickedRows.has(markKey(r.sid, r.entry.id, r.entry.at))).length
     const dMatching = dHistory.total
     const dTotal = shownD?.counts.inAll ?? dMatching
     // Counted on the logs as read, before the entries out of shape are left out.
-    const dMissing = tabRead.logs.reduce((n, l) => n + (l.part === undefined ? missingIds(l.log) : 0), 0)
-    const dOdd = tabRead.logs.reduce((n, l) => n + l.log.entries.filter(x => !inFixedShape(x)).length, 0)
+    const dMissing = shared.tabRead.logs.reduce((n, l) => n + (l.part === undefined ? missingIds(l.log) : 0), 0)
+    const dOdd = shared.tabRead.logs.reduce((n, l) => n + l.log.entries.filter(x => !inFixedShape(x)).length, 0)
     // The level in force for this session, and whether its reset's entry is late.
     await read($, autonomy)
     await ensureLevelPoll($)
     const lvSid = await levelSid($).catch(() => undefined)
     const { level, command: lvCommand } = lvSid === undefined ? LEVEL_1 : await levelTurn(() => levelState($, lvSid))
-    const resetLate = lvSid !== undefined && paneWaits.get(lvSid)?.late === true
+    const resetLate = lvSid !== undefined && shared.paneWaits.get(lvSid)?.late === true
 
     // The cards in their groups, each with its place in the roster, which every
     // button key keeps. A status outside the four words draws in no group.
@@ -5469,7 +5337,7 @@ export const register: Register = on => {
     const outsideRows = bodyRows === undefined ? 60 : Math.min(400, bodyRows + (rowsOf(e.props.scroll?.offset) ?? 0))
     const popLive =
       popped !== undefined &&
-      ([['working', working], ['finished', finished]] as const).some(([g, list]) => g === popoverGroup && list.some(x => x.i === popped.place && x.c.title === popoverTitle))
+      ([['working', working], ['finished', finished]] as const).some(([g, list]) => g === shared.popoverGroup && list.some(x => x.i === popped.place && x.c.title === shared.popoverTitle))
     // The bar counts only picks of a card the pane shows: a title no shown card
     // holds is no pick. An idle card is as pickable as any other (issue 598).
     const pickable = new Set([...working, ...finished].filter(({ c }) => !('member' in c) || isFinished(c)).map(({ c }) => c.title))
@@ -5492,7 +5360,7 @@ export const register: Register = on => {
           ? 'No cards in the roster yet.'
           : undefined
     // A pull request with no session (GRIM-581) is drawn until it is known ended.
-    const own = watchedRepo?.toLowerCase()
+    const own = shared.watchedRepo?.toLowerCase()
     const isStale = leadView === undefined || viewLack !== undefined
     const alone = loosePulls(loose, placedCards(cards), own).flatMap(({ repo, number }) => {
       const said = looseSaid(leadView, repo, number)
@@ -5728,7 +5596,7 @@ export const register: Register = on => {
     const isPhone = e.surface === 'mobile'
     /** What the open question asks of the member, while its press would still do it: another surface may have asked it, or the owner closed the window. */
     const terminalAskOf = ({ id, acts }: ViewMember): TerminalAct | undefined =>
-      terminalAsked?.id === id && acts.includes(terminalAsked.act) && (terminalAsked.act === 'take_back' || !isPhone) ? terminalAsked.act : undefined
+      shared.terminalAsked?.id === id && acts.includes(shared.terminalAsked.act) && (shared.terminalAsked.act === 'take_back' || !isPhone) ? shared.terminalAsked.act : undefined
     const terminalButton = (member: ViewMember, place: string) => {
       const offered = member.acts.includes('take_back') ? ['ask-back', 'Take back'] : member.acts.includes('terminal') && !isPhone ? ['ask-open', 'Open in terminal'] : undefined
       if (offered === undefined || atTerminal.has(member.id) || terminalAskOf(member) !== undefined) return null
@@ -5745,8 +5613,8 @@ export const register: Register = on => {
       const under = atTerminal.get(member.id)
       const act = terminalAskOf(member)
       const isAsked = act !== undefined && under === undefined
-      if (member.inTerminal !== undefined) terminalCommands.delete(member.id)
-      const byHand = isPhone ? undefined : terminalCommands.get(member.id)
+      if (member.inTerminal !== undefined) shared.terminalCommands.delete(member.id)
+      const byHand = isPhone ? undefined : shared.terminalCommands.get(member.id)
       return (
         <Box flexDirection="column">
           {under !== undefined && <Text dimColor>{under === 'terminal' ? 'Opening a terminal window on the computer that runs Brigade.' : 'Ending the program in the terminal.'}</Text>}
@@ -5775,7 +5643,7 @@ export const register: Register = on => {
     // button, and the newest messages as text alone. `place` keeps two cards' keys apart.
     const messagesOf = (member: ViewMember | undefined, place: string) => {
       if (member === undefined) return null
-      const opened = openedMember?.id === member.id ? openedMember : undefined
+      const opened = shared.openedMember?.id === member.id ? shared.openedMember : undefined
       const { rows: shownRows, hasMore } = newest(opened?.kept ?? { messages: [], isCut: false })
       const none = opened?.kept === undefined ? "The messages can't be read now." : member.isLive ? 'It has written nothing yet.' : 'No messages are kept of it.'
       const pinnedStage = member.isLive && member.stage ? member.stage : undefined
@@ -6377,7 +6245,7 @@ export const register: Register = on => {
     // A request to rejoin: its facts, what is not known of them, and Admit and Refuse.
     const rejoinRow = (w: Waiting) => {
       const says = rejoinOf(w, ownerWaits.filter(one => one.is === 'rejoin' && one.member === w.member && one.id !== w.id).length)
-      const allow = allowOf(w, undefined, keyLack, isCopyOff())
+      const allow = allowOf(w, undefined, shared.keyLack, isCopyOff())
       return (
         <Box key={`wait-${w.id}`} flexDirection="column" paddingX={terminal ? 0 : 'md'}>
           {whole(says.title, `wt-${w.id}`)}
@@ -6410,8 +6278,8 @@ export const register: Register = on => {
     // facts, then the input on Show input, and Allow once that input has been shown.
     const waitRow = (w: Waiting) => {
       if (w.is === 'rejoin') return rejoinRow(w)
-      const shown = shownInputs.get(w.id)
-      const allow = allowOf(w, shown, keyLack, isCopyOff())
+      const shown = shared.shownInputs.get(w.id)
+      const allow = allowOf(w, shown, shared.keyLack, isCopyOff())
       const hidden = shown === undefined ? 0 : drawnInput(shown.input).hidden
       return (
         <Box key={`wait-${w.id}`} flexDirection="column" paddingX={terminal ? 0 : 'md'}>
@@ -6450,9 +6318,9 @@ export const register: Register = on => {
               {allow.why}
             </Text>
           )}
-          {waitSaid.has(w.id) && (
+          {shared.waitSaid.has(w.id) && (
             <Text color="warning" wrap="wrap">
-              {waitSaid.get(w.id)}
+              {shared.waitSaid.get(w.id)}
             </Text>
           )}
         </Box>
@@ -6644,7 +6512,7 @@ export const register: Register = on => {
       </Box>
     )
     // An Owner entry draws plain Owner only when this pane wrote it.
-    const labelOf = (r: Row) => sourceLabel(r.entry, r.writer, r.entry.source === 'owner' && ownerWrote.has(ownerKey(r.sid, r.entry)))
+    const labelOf = (r: Row) => sourceLabel(r.entry, r.writer, r.entry.source === 'owner' && shared.ownerWrote.has(ownerKey(r.sid, r.entry)))
     // A waiting entry's headline names its answer, as the lead records it.
     const headline = (r: Drawn) => {
       if (!r.entry.waiting) return oneLine(r.entry.pick, 300)
@@ -6735,7 +6603,7 @@ export const register: Register = on => {
     // source over the time on the right.
     const historyRow = (r: Drawn, i: number) => {
       const k = markKey(r.sid, r.entry.id, r.entry.at)
-      const isOpen = openedRows.has(k)
+      const isOpen = shared.openedRows.has(k)
       const isRead = r.entry.source === 'owner' || r.entry.source === 'pane' || r.entry.mark !== undefined
       return (
         <Box flexDirection="column" paddingX={terminal ? 0 : 'sm'} {...hoverFill(`drow-${i}`)}>
@@ -6764,8 +6632,8 @@ export const register: Register = on => {
     // card's checkbox is; an opened row's card has Unflag in place of Flag.
     const flaggedRow = (r: Drawn, i: number) => {
       const k = markKey(r.sid, r.entry.id, r.entry.at)
-      const isOpen = openedFlagged.has(k)
-      const isPicked = pickedRows.has(k)
+      const isOpen = shared.openedFlagged.has(k)
+      const isPicked = shared.pickedRows.has(k)
       const key = `${i}-${r.entry.id}-${r.entry.at}`
       return (
         <Box flexDirection="column" paddingX={terminal ? 0 : 'sm'} {...hoverFill(`dfrow-${i}`)}>
@@ -6821,7 +6689,7 @@ export const register: Register = on => {
     }
     // The dim line: what the read left out, by count, never by name.
     const dimLine = [
-      tabRead.skipped > 0 ? `${tabRead.skipped} file(s) skipped` : undefined,
+      shared.tabRead.skipped > 0 ? `${shared.tabRead.skipped} file(s) skipped` : undefined,
       dMissing > 0 ? `${dMissing} id(s) missing` : undefined,
       heldLogs().left > 0 ? `${heldLogs().left} archived decision(s) left out until you review older ones` : undefined,
       dOdd > 0 ? `${dOdd} Owner, Pane or alarm entry(s) not in their fixed shape` : undefined,
@@ -6874,7 +6742,7 @@ export const register: Register = on => {
             {`Set by your command at ${hhmm(lvCommand.at)} UTC, toward: ${lvCommand.goal}`}
           </Text>
         )}
-        {raiseFailed && <Text color="error">{RAISE_FAILED}</Text>}
+        {shared.raiseFailed && <Text color="error">{RAISE_FAILED}</Text>}
       </Box>
     )
     const head = dQueue.head
@@ -6883,7 +6751,7 @@ export const register: Register = on => {
     const headKey = head === undefined ? '' : `${head.entry.id}-${head.entry.at}${headAnswer === undefined ? '' : `-${headAnswer.entry.id}-${headAnswer.entry.at}`}`
     const dLack =
       viewLacks('Decisions') ??
-      (leadView === undefined || shownD !== undefined ? undefined : viewSid !== tabRead.sid ? 'Decisions unavailable' : `Decisions can't be shown: ${leadView.header.errors.decisions ?? 'no reason was given'}.`)
+      (leadView === undefined || shownD !== undefined ? undefined : viewSid !== shared.tabRead.sid ? 'Decisions unavailable' : `Decisions can't be shown: ${leadView.header.errors.decisions ?? 'no reason was given'}.`)
     const dimRow = dimLine.length > 0 && (
       <Box marginTop={1}>
         <Text dimColor wrap="wrap">
@@ -6947,15 +6815,15 @@ export const register: Register = on => {
             : words.length > 0 && dUnread > 0
               ? quiet('No unread decision matches the search.')
               : hint('d-review'))}
-        {markFailed && <Text color="error">{marksFull ? 'Not saved: your marks file is full of entries you read' : 'Not saved: the mark could not be written'}</Text>}
+        {shared.markFailed && <Text color="error">{shared.marksFull ? 'Not saved: your marks file is full of entries you read' : 'Not saved: the mark could not be written'}</Text>}
         {groupHead('d-flagged', dFlaggedCount)}
         {!folds.has('d-flagged') &&
           (dFlagged.length === 0 && !isCut('decisions.flagged') ? (
             words.length > 0 && dFlaggedAll > 0 ? quiet('No flagged decision matches the search.') : hint('d-flagged')
           ) : (
             <Box flexDirection="column">
-              {dFlagged.slice(0, flaggedPages * HISTORY_PAGE).map(flaggedRow)}
-              {dFlagged.length > flaggedPages * HISTORY_PAGE && (
+              {dFlagged.slice(0, shared.flaggedPages * HISTORY_PAGE).map(flaggedRow)}
+              {dFlagged.length > shared.flaggedPages * HISTORY_PAGE && (
                 <Box marginTop={1}>
                   <Button key="dfmore" dimColor onPress={noop}>
                     Show more
@@ -7166,12 +7034,12 @@ export const register: Register = on => {
                 draw in Working. Each bar counts the reports its
                 cards sent, so a fold never hides one without a sign. */}
             {groupHead('waiting', waiting, undefined)}
-            {!folds.has('waiting') && (ownerWaits.length > 0 || waitNote !== undefined) && (
+            {!folds.has('waiting') && (ownerWaits.length > 0 || shared.waitNote !== undefined) && (
               <Box flexDirection="column" rowGap={terminal ? 0 : 1} marginTop={terminal ? 0 : 1}>
                 {ownerWaits.map(waitRow)}
-                {waitNote !== undefined && (
+                {shared.waitNote !== undefined && (
                   <Text dimColor wrap="wrap">
-                    {waitNote}
+                    {shared.waitNote}
                   </Text>
                 )}
               </Box>
@@ -7215,7 +7083,7 @@ export const register: Register = on => {
                 <Button key="browser" plain dimColor onPress={noop}>
                   Open in browser
                 </Button>
-                {browserSaid !== undefined && withoutCopy(browserSaid) !== '' && <Text wrap="wrap">{withoutCopy(browserSaid)}</Text>}
+                {shared.browserSaid !== undefined && withoutCopy(shared.browserSaid) !== '' && <Text wrap="wrap">{withoutCopy(shared.browserSaid)}</Text>}
               </Box>
             )}
             {/* That this chat is out of date, once and with no press (GRIM-201):
