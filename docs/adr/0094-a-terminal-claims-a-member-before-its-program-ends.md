@@ -48,6 +48,9 @@ the session. It takes both events and that call, and an older copy cannot be
 taught to check. A restart toward an older copy is refused while a terminal is
 open.
 
+A crash of the service in the seconds when a member's program starts again after
+its terminal loses what waited for it, as a crash does for every live member.
+
 **Alternatives.** Ending the member first and opening the window after it loses
 a turn whenever no window opens, as over SSH. A new state in the dispatch
 record is plainer, and an older copy would delete the record. Attaching a

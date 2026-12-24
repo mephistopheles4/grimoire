@@ -1810,10 +1810,10 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       await member.steers
       return { text: member.held.includes(held) ? INBOX_SAYS.interruptLate(record.name) : INBOX_SAYS.interrupted(record.name) }
     }
-    if (isInTerminal && member.terminal?.phase === 'held') {
+    if (isInTerminal && member.terminal) {
       if (held.owner) markDelivery(member, held.owner, 'held')
       saveTerminals()
-      return { text: TERMINAL_SAYS.holding(record.name) }
+      return { text: member.terminal.phase === 'held' ? TERMINAL_SAYS.holding(record.name) : RESUME_SAYS.holding(record.name) }
     }
     if (member.resuming) {
       if (held.owner) markDelivery(member, held.owner, 'held')
@@ -3086,7 +3086,12 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       members: ending.map(member => carriedMember(member, heldOf.get(member) ?? { held: [], isPaused: false })),
       leads: carriedLeads(),
     }
-    if (writeHandOver(folder, given)) return
+    if (writeHandOver(folder, given)) {
+      // One on its way back from a terminal is resumed as the others are, so terminals.json must not hold it back.
+      for (const member of ending) member.terminal = undefined
+      saveTerminals()
+      return
+    }
     // The members come back all the same, from today's list (GRIM-559 C12): only what waited for them is lost.
     files.noted({ what: 'hand-over', end: 'unwritten' })
     if (ending.length > 0) files.saveResumes(ending.map(({ record }) => ({ id: record.id, session: record.session as string })))
@@ -3517,8 +3522,10 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     }
     // No harness was ever named. Its holder ends one that it could not report, so the holder's end is what there is to know.
     else if (holder) isOut = await endRecorded(holder)
-    if (!isOut) return { refused: REFUSALS.terminalRuns }
-    if (member.terminal === terminal && terminal.phase === 'held') await back(member, terminal)
+    // It may have come back by itself meanwhile.
+    const isStillHeld = member.terminal === terminal && terminal.phase === 'held'
+    if (!isOut && isStillHeld) return { refused: REFUSALS.terminalRuns }
+    if (isStillHeld) await back(member, terminal)
     return { text: TERMINAL_SAYS.takenBack(record.name) }
   }
 

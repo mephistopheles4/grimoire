@@ -347,6 +347,37 @@ test('claim 11: a restart toward an older copy is refused while a terminal is op
   assert.match(await lead.call('restart'), /It ends these members/);
 });
 
+for (const isConfirmed of [true, false]) test(`claims 8 and 11: a service that ${isConfirmed ? 'restarts on a yes' : 'just ends'} while a member is on its way back loses no message`, LIMIT, async () => {
+  const { lead, service } = await withWorker();
+  await opened(lead);
+  await lead.call('send', { member: 'worker', message: 'say one' });
+  const plan = hangs => writeFileSync(join(seat, 'plan.json'), JSON.stringify({ capabilities: RESUMES, ...(hangs ? { hangs } : {}) }));
+  plan('session/resume');
+  close();
+  await until(() => linesOf('seen.jsonl').some(({ method }) => method === 'session/resume'), 'it is being resumed');
+  assert.match(await lead.call('send', { member: 'worker', message: 'say two' }), /held/);
+  if (isConfirmed) {
+    lead.restart('9.9.9');
+    await until(async () => /resumes these/.test(await lead.call('restart')), 'the restart says it resumes the member');
+    await lead.call('restart', { confirm: 'yes' });
+    assert.equal(await service.done, 'restart');
+  } else await service.close();
+  open.length = 0;
+  plan();
+  const count = prompts().length;
+  await serve();
+  const next = await app(cameBack());
+  if (!isConfirmed) {
+    await until(async () => (await next.view()).state === 'stopped', 'it is known to have ended');
+    assert.match(await next.call('resume', { member: 'worker' }), /^Resumed worker/);
+  }
+  await until(() => prompts().length >= count + 2 && recordOf().state === 'idle', 'both messages went out');
+  assert.deepEqual(prompts().slice(-2).map(text => text.slice(-7)), ['say one', 'say two']);
+  await next.call('read');
+  assert.ok(!next.heard.join('\n').includes('are gone'));
+  assert.deepEqual(readTerminals(at.folder), []);
+});
+
 test('claim 11: a terminal that closed while no service ran leaves the member stopped', LIMIT, async () => {
   const { lead, service } = await withWorker();
   const shown = await opened(lead);
