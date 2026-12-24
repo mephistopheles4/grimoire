@@ -133,6 +133,7 @@ const HELPERS = ['refuse', 'refuseLog', 'refuseLevel', 'refuseContext', 'refuseS
 
 test("every call of a refusal helper of the mod's tools gives a next step", () => {
   let calls = 0;
+  const met = new Set();
   for (const file of TOOL_FILES) {
     const mod = source(file);
     const before = calls;
@@ -141,10 +142,13 @@ test("every call of a refusal helper of the mod's tools gives a next step", () =
       const given = argumentsAt(mod, found.index + found[1].length);
       const line = mod.slice(0, found.index).split('\n').length;
       assert.equal(given.length, 2, `${file}:${line}: ${found[1]} is called with ${given.length} argument(s); give it the next step too`);
+      met.add(found[1]);
       calls++;
     }
     assert.ok(calls > before, file);
   }
+  // A tool that moves out of these files takes its helper along: its new file goes in TOOL_FILES.
+  assert.deepEqual(HELPERS.filter(helper => !met.has(helper)), []);
   assert.ok(calls >= 40, `only ${calls} calls were found, so the scan reads the file wrong`);
 });
 
