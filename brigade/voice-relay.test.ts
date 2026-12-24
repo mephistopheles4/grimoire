@@ -14,7 +14,8 @@ import { ENDED_AT_RELOAD, SAY_HELD, statusFile } from './voice-relay.ts'
 const ON_WINDOWS = /^file:\/\/\/[A-Za-z]:/.test(import.meta.url)
 const HOME = ON_WINDOWS ? 'C:\\Work\\owner' : '/work/owner'
 const STATUS = statusFile(HOME)
-const SAFE_PATH = ON_WINDOWS ? 'C:\\Windows\\System32' : '/usr/bin:/bin'
+// GRIM-631: off Windows, an ordinary PATH with a relative entry and a trailing colon. Voice works with it.
+const OWN_PATH = ON_WINDOWS ? 'C:\\Windows\\System32' : '/usr/bin:./node_modules/.bin:'
 
 type World = ReturnType<typeof world>
 
@@ -46,7 +47,7 @@ function world(on: On) {
   on('session.id', () => ({ value: w.sid }) as any)
   on('session.start', (_$, e: any) => ({ cwd: e.cwd }))
   on('env.get', (_$, e: any) => ({
-    value: e.name === 'USERPROFILE' || e.name === 'HOME' ? HOME : e.name === 'PATH' ? SAFE_PATH : e.name === 'OS' && ON_WINDOWS ? 'Windows_NT' : undefined,
+    value: e.name === 'USERPROFILE' || e.name === 'HOME' ? HOME : e.name === 'PATH' ? OWN_PATH : e.name === 'OS' && ON_WINDOWS ? 'Windows_NT' : undefined,
   }))
   on('fs.stat', (_$, e: any) => {
     if (e.path !== STATUS || w.statusAge === undefined) return { deny: 'ENOENT: no such file or directory' }

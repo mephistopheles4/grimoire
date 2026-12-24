@@ -205,6 +205,20 @@ test('claim 4: an Antigravity start passes only in a folder that Antigravity\'s 
   assert.match(await run(lead, { harness: 'antigravity', name: 'second' }), /^Started second/);
 });
 
+test('GRIM-631: a member with a name and a note in Arabic starts in an ASCII folder and branch, and reads the note unchanged', LIMIT, async () => {
+  await serve();
+  const lead = await connect(at, { folder });
+  const name = '\u0645\u0647\u0645\u0629-1';
+  const note = '\u0627\u0642\u0631\u0623 caf\u00e9.md \u0623\u0648\u0644\u0627\u060c \u062b\u0645 "\u0627\u0628\u062f\u0623"';
+  assert.ok((await run(lead, { name, note })).startsWith(`Started ${name}: member `));
+  await becomes('idle', name);
+  const { worktree } = recordOf(name);
+  assert.match(basename(worktree), /^[A-Za-z0-9-]+$/);
+  assert.equal(git(worktree, 'branch', '--show-current').trim(), `worktree-${basename(worktree)}`);
+  assert.ok(prompts()[0].endsWith(` ${note}`));
+  assert.match(await lead.call('stop', { member: name }), /is stopped/);
+});
+
 test('claims 5 and 13: a start goes from the fetched commit to a locked worktree, the install, the fixed first turn and idle', LIMIT, async () => {
   installs();
   await serve();

@@ -15,7 +15,7 @@ import type { Kept, Message, Surface as MessageSurface } from '../messages.ts'
 import type { ViewRejoin } from '../view-shape.mjs'
 import { oneLine } from '../roster.ts'
 import { coldRefusal } from '../send.ts'
-import { checkInputs, folderSpelling, goodName, nameKnown, NOTE_REASONS, noteNames, repositoryPlace, turnedSlashes, worktreeFolder } from '../start.ts'
+import { checkInputs, folderSpelling, goodName, nameKnown, NOTE_REASONS, repositoryPlace, turnedSlashes, worktreeFolder } from '../start.ts'
 import type { Inputs } from '../start.ts'
 import { engineFacts } from '../start-run.ts'
 import type { EngineAnswer, Known } from '../start-run.ts'
@@ -1682,16 +1682,14 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
         ? { titles: [...facts.titles, ...liveNames()], sessionNames: [...facts.sessionNames, ...lead], tried: facts.tried, isComplete: facts.isComplete }
         : { titles: liveNames(), sessionNames: lead, tried: [], isComplete: true }
     const depth = (who.member?.record.depth ?? 0) + 1
-    // The depth, the name and the note.
+    // The depth and the name.
     const placeRefusal = (): string | undefined => {
       const names = liveNames()
       if (depth > settings.maxDepth) return REFUSALS.depth
       if (names.some(name => name.toLowerCase() === input.name.toLowerCase())) return REFUSALS.name
       const now = known()
       const fresh = facts ? nameKnown(input.name, now) : undefined
-      if (fresh && 'why' in fresh) return fresh.why
-      const named = noteNames(input.note ?? '', facts ? [...now.titles, ...now.sessionNames] : names, [input.name, ...lead])
-      return 'why' in named ? named.why : undefined
+      return fresh && 'why' in fresh ? fresh.why : undefined
     }
     const why = adapter.refusal ? await adapter.refusal(input, known()) : await checkoutRefusal(input.folder, input.repository)
     if (why) return { refused: why }

@@ -16,7 +16,7 @@ export const REFUSALS = {
   leadOnly: "only a lead may call this, never a member's connection",
   joinUnknown: 'id: no lead has this id',
   joinMember: 'you are a member of this brigade',
-  joinName: 'name: 1 to 64 letters, digits, . _ -, starting with a letter or digit, that no live member and no other lead holds',
+  joinName: 'name: 1 to 64 letters, digits, . _ -, in any language, starting with a letter or digit, that no live member and no other lead holds',
   // The registered oracle (brigade-service C115 and C119).
   joinOracle: 'oracle: on or off',
   joinOracleLeads: 'oracle: a lead with live members cannot register as the oracle',

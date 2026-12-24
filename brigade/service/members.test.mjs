@@ -81,6 +81,9 @@ test('claim 3: a start on an unknown harness or from a folder that fails its che
   const linked = join(work, 'linked');
   mkdirSync(linked, { recursive: true });
   writeFileSync(join(linked, '.git'), `gitdir: ${join(folder, '.git')}\n`);
+  // A `.git` that holds no repository, inside the checkout: git must not answer for the one above.
+  const hollow = join(folder, 'hollow');
+  mkdirSync(join(hollow, '.git'), { recursive: true });
   const cases = [
     [{ harness: 'claude-code' }, /harness: not one this service can start/],
     [{ harness: note }, /harness: not one this service can start/],
@@ -89,7 +92,7 @@ test('claim 3: a start on an unknown harness or from a folder that fails its che
     [{ folder: join(work, 'link') }, /folder: not a main checkout of this repository/],
     [{ folder: linked }, /folder: not a main checkout of this repository/],
     [{ folder: 'repo' }, /folder: not a plain absolute local path/],
-    [{ folder: checkout(join(folder, 'inner')) }, /folder: not a main checkout of this repository/],
+    [{ folder: hollow }, /folder: the checkout could not be read/],
     [{ repository: 'owner/other' }, /folder: its origin names another repository/],
     [{ lead: 'Head Chef' }, /input: exactly harness, name, repository and folder, and optionally model, effort, stage, tier, issue and note/],
     [{ issue: `${note} Go on` }, /issue: a tracker key/],
@@ -108,6 +111,12 @@ test('claim 3: a start on an unknown harness or from a folder that fails its che
   assert.ok(Date.now() - Date.parse(when) < HOUR);
   assert.equal(connection, recordOf('worker').starter);
   assert.deepEqual(last, { act: 'start', harness: 'stand-in', repository: 'owner/repo', folder: 'repo', outcome: 'started' });
+});
+
+test('GRIM-631: a checkout below another repository, as in a home folder that is one, starts a member', async () => {
+  await serve();
+  const lead = await asLead();
+  assert.match(await run(lead, 'worker', { folder: checkout(join(folder, 'inner')) }), /^Started worker: member [0-9a-f]{32}\./);
 });
 
 test('GRIM-434: on Windows a start takes its folder with forward slashes, and the member gets it with backslashes', { skip: process.platform !== 'win32' && 'Windows only' }, async () => {

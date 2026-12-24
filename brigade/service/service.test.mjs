@@ -20,7 +20,7 @@ import { pathToFileURL } from 'node:url';
 import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import { recordsFolder } from '../dispatch.ts';
-import { NAME_REASONS, NOT_MAIN, NOTE_REASONS } from '../start.ts';
+import { NAME_REASONS, NOT_MAIN } from '../start.ts';
 import { copyPrint, isNewer, newerCopy } from './copies.ts';
 import { DEFAULTS, isTestCopy, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { nodePorts, ownConfig } from './ports.ts';
@@ -858,7 +858,7 @@ test('S3.7: a member whose program the service runs cannot pass for the mod', LI
   await service.close();
 });
 
-test("brigade-service C12, brigade-panel C47: a mod start is refused a name on a card, of a live session or of a member, or tried before, an incomplete read of the session files, and a note naming a card or a session; a fresh one starts", LIMIT, async () => {
+test("brigade-service C12, brigade-panel C47: a mod start is refused a name on a card, of a live session or of a member, or tried before, and an incomplete read of the session files; a fresh one starts, and its note may name a card or a session", LIMIT, async () => {
   const at = place();
   const harness = standIn();
   const service = await startService({ place: at, version: VERSION, settings: DEFAULTS, harnesses: new Map([['claude-code', harness]]) });
@@ -874,10 +874,8 @@ test("brigade-service C12, brigade-panel C47: a mod start is refused a name on a
   assert.deepEqual(await modStart({ name: 'OTHER-1' }), refusedAs(NAME_REASONS.session));
   assert.deepEqual(await modStart({ name: 'Tried-1' }), refusedAs(NAME_REASONS.attempted));
   assert.deepEqual(await modStart({ name: 'fresh' }, { isComplete: false }), refusedAs(NAME_REASONS.incomplete));
-  assert.deepEqual(await modStart({ name: 'fresh', note: 'Work with carded here.' }), refusedAs(NOTE_REASONS.names));
-  assert.deepEqual(await modStart({ name: 'fresh', note: 'Work with other 1 here.' }), refusedAs(NOTE_REASONS.names));
   assert.equal(harness.members.size, 0);
-  assert.match((await modStart({ name: 'fresh', note: 'Work with fresh and head chef here.' })).result, /^Started fresh: member [0-9a-f]{32}\./);
+  assert.match((await modStart({ name: 'fresh', note: 'Work with carded and Other-1.' })).result, /^Started fresh: member [0-9a-f]{32}\./);
   // A live member's name is the service's own refusal.
   assert.deepEqual(await modStart({ name: 'FRESH' }), refusedAs(REFUSALS.name));
   assert.equal(harness.members.size, 1);
