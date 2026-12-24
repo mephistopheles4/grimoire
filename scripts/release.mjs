@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // Releases through release-please (docs/adr/0023-releases-come-from-conventional-titles.md).
 //
-//   node scripts/release.mjs title      the pull request title check
+//   node scripts/release.mjs title      the pull request title and ticket check
 //
 // release-please reads the squashed commit subjects on main, which are the
 // pull request titles, and keeps one release pull request open. This script
 // holds what it does not: every title is a Conventional Commit, only the
 // owner's account marks a major, only the release pull request moves the
-// version. Every input comes from the environment, which the workflows
+// version, and the body closes, or keeps open, each ticket the pull request
+// works on. Every input comes from the environment, which the workflows
 // fill through `env:`, never through `${{ }}` inside `run:`. The GitHub calls
 // go through makeApi, so tests/release.test.mjs replaces it and needs no
 // network.
@@ -52,6 +53,24 @@ export function forcingMarker(text) {
   if (BANG_LINE.test(t)) return 'a line marked with "!"';
   return null;
 }
+const TICKET = /\bGRIM-\d+\b/gi;
+const SUBJECT_SCOPE = /^[a-z]+\(([^)]*)\)!?:/i;
+const TICKET_LIST = 'GRIM-\\d+\\b(?:(?:,| and|, and) *GRIM-\\d+\\b)*';
+const CLOSES = new RegExp(`^\\s*(?:[-*+] +)?Closes (${TICKET_LIST})`, 'i');
+const STAYS_OPEN = new RegExp(`^\\s*(?:[-*+] +)?Part of (${TICKET_LIST}),? which stays? open: *[^\\s<]`, 'i');
+const DEPENDABOT = 'dependabot[bot]';
+
+// The tickets a pull request works on that its body neither closes nor keeps
+// open. Worked on means named in the title, which Linear links by itself, or in
+// a commit subject's scope. Anywhere else a ticket is background, or this check
+// would refuse pull requests that only mention one.
+export function openTickets(title, commits, body) {
+  const tickets = s => (s.match(TICKET) ?? []).map(t => t.toUpperCase());
+  const scopes = commits.map(c => SUBJECT_SCOPE.exec(String(c.commit?.message ?? '').split('\n')[0])?.[1] ?? '');
+  const accounted = String(body ?? '').split(/\r?\n/).flatMap(l => tickets((CLOSES.exec(l) ?? STAYS_OPEN.exec(l))?.[1] ?? ''));
+  return [...new Set([String(title ?? ''), ...scopes].flatMap(tickets))].filter(t => !accounted.includes(t));
+}
+
 // A version as the check prints it: one from a pull request's head is the
 // author's text, so anything but MAJOR.MINOR.PATCH is not echoed.
 const shownVersion = v => (/^\d+\.\d+\.\d+$/.test(String(v)) ? v : 'a version that is no MAJOR.MINOR.PATCH');
@@ -151,7 +170,9 @@ const isReleaseRef = ref => RELEASE_BRANCHES.includes(ref);
 const isReleasePull = (pull, repo) => isReleaseRef(pull.head?.ref) && pull.head?.repo?.full_name === repo;
 
 // Every reason one pull request's title, commits or version move is refused
-// (checks-and-release C14 to C16). `read` reads the base's checkout.
+// (checks-and-release C14 to C16), and the tickets its body leaves out (C23),
+// which a draft and the two bots' pull requests need not name. `read` reads the
+// base's checkout.
 export async function judge({ api, repo, number, ownerId, read }) {
   const problems = [];
   const pull = await api.pull(number);
@@ -165,13 +186,15 @@ export async function judge({ api, repo, number, ownerId, read }) {
   // setting, so both are read.
   const inBody = forcingMarker(pull.body);
   if (inBody) problems.push(`the body carries ${inBody}, which release-please would read past the title when the squash message takes the body (checks-and-release C15)`);
-  for (const c of (await api.commits(number)) ?? []) {
+  const commits = (await api.commits(number)) ?? [];
+  for (const c of commits) {
     const m = forcingMarker(String(c.commit?.message ?? '').split('\n').slice(1).join('\n'));
     if (m) problems.push(`commit ${String(c.sha).slice(0, 12)} carries ${m} in its body, which release-please would read past the title (checks-and-release C15)`);
   }
   const moved = await versionMoveProblem({ api, repo, pull, read });
   if (moved) problems.push(moved);
-  return { pull, title: t, problems };
+  const exempt = pull.draft || isReleasePull(pull, repo) || pull.user?.login === DEPENDABOT;
+  return { pull, title: t, problems, open: exempt ? [] : openTickets(pull.title, commits, pull.body) };
 }
 
 // A pull request that moves the version. Rule 5 of scripts/check.mjs passes
@@ -246,6 +269,12 @@ export async function main(cmd, { env = process.env, api: apiFor = makeApi, root
         code = 1;
       }
       if (r.problems.length) say('NEXT: retitle the pull request as <type>(GRIM-<n>): <subject>, leave "!" and version moves to the owner, and drop any breaking-change note, Release-As footer, override or nested-commit block and "!" line from the body and commits.');
+      if (r.open.length) {
+        const left = r.open.join(', ');
+        say(`Refused: #${number}: the body neither closes nor keeps open ${left} (checks-and-release C23).`);
+        say(`NEXT: start a line of the pull request body with "Closes ${left}" for the tickets this pull request finishes, and a line with "Part of ${left}, which stays open: <why>" for those with more to come, each ticket on one of the two and not both; saving the edit runs this check again.`);
+        code = 1;
+      }
     }
     return code;
   }

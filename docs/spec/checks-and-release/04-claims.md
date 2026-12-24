@@ -44,6 +44,8 @@
 
 **C16.** Only release-please's pull request, from its branch in this repository, moves the version, and by one step. Test: [`tests/release.test.mjs`](../../../tests/release.test.mjs), "a pull request that moves the version from any branch but release-please's…" · [`tests/release.test.mjs`](../../../tests/release.test.mjs), "release-please's pull request moves the version by one step, and no more".
 
+**C23.** A ready pull request whose body neither closes nor keeps open a ticket in its title, or in a commit subject's scope, is refused. Drafts, release-please's pull request and Dependabot's need no line. Test: [`tests/release.test.mjs`](../../../tests/release.test.mjs), "bad case: a worked-on ticket the body neither closes nor keeps open is…".
+
 **C17.** The release workflow holds no secret, variable, environment or app token, starts no other workflow, and pins release-please by commit. Test: [`tests/release.test.mjs`](../../../tests/release.test.mjs), "the release workflow holds no secret, variable, environment or app token,…" · [`tests/release.test.mjs`](../../../tests/release.test.mjs), "the release workflow starts no other workflow: the release pull request's…".
 
 **C18.** release-please moves the three root manifests, and the release's tag in the listing and the README, from one record of the version. Test: [`tests/release.test.mjs`](../../../tests/release.test.mjs), "release-please bumps the three root manifests from one record of the…" · [`tests/release.test.mjs`](../../../tests/release.test.mjs), "release-please moves the release tag in the listing and in the README's…".

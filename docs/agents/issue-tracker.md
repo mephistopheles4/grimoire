@@ -69,6 +69,21 @@ boundaries first.
   `fix(GRIM-<n>): ...` or `feat(GRIM-<n>): ...`; `pr-title` fails any other
   title, and only the owner adds `!` (checks-and-release C15). Public
   text cites the id with no link.
+- **A pull request names every ticket it works on,** at the start of a line in
+  its body:
+  - `Closes GRIM-1, GRIM-2` for each ticket it finishes. The merge moves them to
+    `Done`.
+  - `Part of GRIM-3, which stays open: <why>` for each ticket that has more pull
+    requests to come. Keep the words "Part of": without them, Linear closes a
+    ticket named in the title.
+
+  When several pull requests work on one ticket, the last to merge closes it and
+  the others say it stays open. CI fails a ready pull request when a ticket in
+  its title, or in a commit subject's scope such as `fix(GRIM-1): ...`, has
+  neither line. A ticket named anywhere else is background and needs none.
+- **A ticket is `Done` when its work merges.** A real try that is left gets its
+  own small ticket, saying who does it and what to look at. Nobody reopens the
+  first ticket for it.
 - **Sign what you post** with your session's short label, such as `build-12`,
   never a path, a session id or a link.
 
@@ -84,9 +99,9 @@ if not):
   (alongside assigning the owner, if not already set, and setting the delegate).
 - **`In Review`:** as soon as the PR is marked Ready for review (waiting on the
   owner's review and merge).
-- **`Done`:** when the PR merges (or work finishes with no PR), if GitHub–Linear
-  integration has not already moved it (or `Canceled` with a comment when
-  canceling).
+- **`Done`:** when the last PR that works on it merges (or work finishes with no
+  PR), if GitHub–Linear integration has not already moved it (or `Canceled`
+  with a comment when canceling).
 - **Back to `Todo`** (or `Backlog` if it came from there): if work stops before
   a PR is ready, leaving a note in the record.
 
@@ -157,7 +172,7 @@ says, not from git habit. `gh stack <command> --help` is the last word.
   It answers `202` and merges in the background; read the pull request after.
 - **Never `gh pr merge`.** GitHub refuses it on a stacked pull request, and the
   agent guard (`CONTRIBUTING.md`, "The agent guard") refuses it on any.
-- **Done together.** When the stack merges, move every item it works on to
+- **Done together.** When the stack merges, move every item it finishes to
   `Done` on Linear at once; on GitHub, close each issue the merge did not close.
 
 ### What CI asks of a merge
@@ -248,9 +263,9 @@ comment on it.
 - **One item per ticket, as a sub-issue.** File each ticket as its own item
   with `parentId` set to the parent. Its description names its parent, its
   claims and what it depends on; record a dependency with `blockedBy`.
-- **A ticket's PR closes its own ticket**, never the parent, and signs there.
-  When the last sub-issue closes, tell the owner; closing the parent is the
-  owner's call.
+- **A ticket's PR closes its own ticket**, and signs there. The PR that finishes
+  the last sub-issue closes the parent too, unless the parent has more work to
+  come.
 - **Tickets that do not depend on each other start in parallel**, one session
   each. The cut says which tickets can run at once; a ticket that depends on
   another waits for it.

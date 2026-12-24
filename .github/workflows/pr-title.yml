@@ -1,4 +1,5 @@
-# The pull request title is the release (checks-and-release C14 to C16).
+# The pull request title is the release (checks-and-release C14 to C16), and the
+# body closes, or keeps open, each ticket the pull request works on (C23).
 #
 # The repository squash-merges, so a pull request's title becomes the commit
 # subject on main, and release-please reads those subjects to choose the next
@@ -7,8 +8,8 @@
 # request releases nothing by accident; fails a `!` that the repository
 # owner's account did not set; fails a commit or body footer (BREAKING CHANGE,
 # Release-As) that would set the release past the title; and fails a version
-# move from any pull request but release-please's own. An edited title runs it
-# again.
+# move from any pull request but release-please's own. An edited title or body
+# runs it again, and so does marking a draft, which needs no ticket line, ready.
 #
 # **The base's script, not the pull request's.** The checkout is the commit the
 # pull request merges into (or main, when started by hand). It is not a control
@@ -18,14 +19,14 @@
 # version rule holds for it.
 #
 # **Read-only.** `contents`, `pull-requests` and `issues` read, no secret, and
-# the checkout keeps no credential. The title reaches the script through the
+# the checkout keeps no credential. The title and body reach the script through the
 # API, never through `${{ }}`.
 
 name: pr-title
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, edited, synchronize, reopened, ready_for_review]
   # By hand, it judges each open pull request whose head is the commit.
   workflow_dispatch:
 
@@ -49,7 +50,7 @@ jobs:
           node-version: '26'
           check-latest: true
       # Every value from the event arrives through env:, never inside run:.
-      - name: The title, the commits and the version
+      - name: The title, the commits, the version and the tickets
         env:
           GITHUB_TOKEN: ${{ github.token }}
           OWNER_ID: ${{ github.repository_owner_id }}
