@@ -8,7 +8,8 @@
 // first turn says two paragraphs round a tool call. Later ones do what the
 // message's last line says. A prompt `/remote-control <name>` gets what
 // `plan.remote` names, or by default the answer Claude Code's adapter gives, and
-// is no turn of the member's (docs/security/brigade.md, "Claude Code members"). One
+// is no turn of the member's (docs/security/brigade.md, "Claude Code members"), and `/remote-control off` what
+// `plan.remoteOff` names, or by default the adapter's answer. One
 // answered `late` holds back every message after it until it is answered, as the
 // adapter queues a prompt behind the turn it runs. `capabilities` is what `initialize` offers, for a resume
 // (brigade-service C25): `session/load` replays `replay` as text, and a
@@ -173,6 +174,18 @@ function remote(id, name) {
   if (usage) update({ sessionUpdate: 'usage_update', used: 10, size: 100 });
   if (mode) update({ sessionUpdate: 'current_mode_update', currentModeId: mode });
   say(text ?? `Remote Control is active. Continue this session from claude.ai/code or the Claude mobile app:\n\nhttps://claude.ai/code/session_${name}\n\nRun /remote-control off to disconnect.`);
+  write({ id, result: { stopReason: 'end_turn' } });
+}
+
+/**
+ * The adapter's own answer to `/remote-control off`, or what `plan.remoteOff` makes of it: other text, an error or no
+ * answer. In a turn it refuses, as the adapter does.
+ */
+function remoteOff(id) {
+  const { hangs, error, text } = plan.remoteOff ?? {};
+  if (hangs) return;
+  if (error) return write({ id, error: { code: -32603, message: error } });
+  say(text ?? (isInTurn ? "Remote Control can't be changed while Claude is working. Try again when the turn ends." : 'Remote Control is off. Run /remote-control to reconnect.'));
   write({ id, result: { stopReason: 'end_turn' } });
 }
 
@@ -407,6 +420,7 @@ function onLine(line) {
   if (method === 'session/set_mode') return write({ id, result: {} });
   if (method === 'session/prompt') {
     const [, named] = /^\/remote-control (.+)$/.exec(params.prompt[0].text) ?? [];
+    if (named === 'off') return remoteOff(id);
     if (named !== undefined) return remote(id, named);
     const isFirst = turn === undefined;
     if (plan.promptSteers && isInTurn) {

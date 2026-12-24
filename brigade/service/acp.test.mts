@@ -3701,6 +3701,7 @@ test('GRIM-333: a confirmed restart starts Remote Control again before a message
   await runClaude(lead);
   await becomes('idle');
   await restartedUnder(service, lead);
+  assert.ok(!prompts().includes('/remote-control off'), 'a member that comes back keeps its entry (GRIM-669)');
   const before = prompts().length;
   // The adapter holds the Remote Control answer back until the message is sent.
   plan({ ...planned, remote: { late: true } });
@@ -3722,6 +3723,89 @@ test('GRIM-333: a confirmed restart starts Remote Control again before a message
   assert.equal((await statusOf(back)).remoteControl, 'started');
 });
 
+// --- GRIM-669: a stopped Claude Code member leaves the owner's Remote Control list ---
+
+const OFF = '/remote-control off';
+const RC_OFF = 'Remote Control is off.';
+/** What the agent got and answered of `order`, in the order it came: a prompt by its text. */
+const inOrder = order => seen().map(({ method, params }) => (method === 'session/prompt' ? params.prompt[0].text : method)).filter(what => order.includes(what));
+
+test("GRIM-669: a lead's stop turns Remote Control off before the agent's input ends, keeps its answer nowhere, and a resume turns it on again", LIMIT, async t => {
+  const { lead } = await claudeReady(t, { capabilities: RESUMES, holdsClose: true });
+  await runClaude(lead);
+  await becomes('idle');
+  assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+  await wait(() => got('input/end').length === 1, 'its input ends');
+  assert.deepEqual(inOrder([OFF, 'input/end']), [OFF, 'input/end']);
+  const kept = JSON.stringify([await lead.call('read', { member: 'worker' }), records(), keptText(recordOf().id), logged()]);
+  assert.ok(!kept.includes(RC_OFF), kept);
+  assert.match(await resumeOf(lead), RESUMED_REMOTE);
+  assert.equal(prompts().at(-1), '/remote-control worker');
+});
+
+test('GRIM-669: a stop in a turn cancels it, and turns Remote Control off only once the turn has ended', LIMIT, async t => {
+  const { lead } = await claudeReady(t, { holdsCancel: true });
+  await runClaude(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'hang' });
+  await becomes('working');
+  const stopping = lead.call('stop', { member: 'worker' });
+  await wait(() => got('session/cancel').length === 1, 'the turn is cancelled');
+  assert.ok(!prompts().includes(OFF), 'not before the turn has ended');
+  writeFileSync(join(seat, 'cancel-end'), '');
+  assert.equal(await stopping, 'worker is stopped.');
+  assert.deepEqual(inOrder(['cancel/answered', OFF]), ['cancel/answered', OFF]);
+});
+
+test('GRIM-669: a stop in a turn that the member began by itself waits for the end of that turn too', LIMIT, async t => {
+  const { lead } = await claudeReady(t);
+  await runClaude(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'peer' });
+  await becomes('idle');
+  writeFileSync(join(seat, 'peer'), '');
+  await becomes('working');
+  const asked = sleepsAsked(t);
+  const stopping = lead.call('stop', { member: 'worker' });
+  await wait(() => got('session/cancel').length === 1, 'the turn is cancelled');
+  assert.ok(!prompts().includes(OFF), 'not before the turn has ended');
+  writeFileSync(join(seat, 'peer-end'), '');
+  assert.equal(await stopping, 'worker is stopped.');
+  assert.equal(prompts().at(-1), OFF);
+  assert.ok(asked.includes(10000), 'the wait for the turn is limited');
+});
+
+for (const [what, planned, cut] of [
+  ['answers with an error', { remoteOff: { error: 'no remote' } }],
+  ['is refused in ordinary text', { remoteOff: { text: 'Could not stop Remote Control: no.' } }],
+  ['gets no answer in time', { remoteOff: { hangs: true } }, { ms: 5000, seen: () => prompts().includes(OFF) }],
+  ['comes in a turn that never ends', {}, { ms: 10000, seen: () => got('session/cancel').length > 0, isInTurn: true }],
+]) {
+  test(`GRIM-669: a stop whose Remote Control off ${what} ends the member all the same, and the service log says so`, LIMIT, async t => {
+    const { lead } = await claudeReady(t, planned);
+    await runClaude(lead);
+    await becomes('idle');
+    if (cut?.isInTurn) {
+      await lead.call('send', { member: 'worker', message: 'hang' });
+      await becomes('working');
+    }
+    const [agent] = seen().flatMap(({ pid }) => pid ?? []);
+    if (cut) cutShort(t, cut.ms, cut.seen, 'the wait that ends the sleep has begun');
+    assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+    assert.ok(prompts().includes(OFF));
+    await untilEnded(agent, 'the stopped agent has ended');
+    assert.equal(isLocked(), false);
+    assert.match(logged(), /remote control off/);
+  });
+}
+
+test('GRIM-669: a member whose Remote Control did not start is stopped with no word about it', LIMIT, async t => {
+  const { lead } = await claudeReady(t, { remote: { error: 'no remote' } });
+  await runClaude(lead);
+  await becomes('idle');
+  assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+  assert.ok(!prompts().includes(OFF));
+});
 
 // --- The plugin's own install of the adapter (brigade-service C16) ---
 
