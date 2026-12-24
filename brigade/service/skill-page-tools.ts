@@ -35,7 +35,7 @@ const MODEL_TOOLS: Tool[] = [
   {
     name: 'skill_page_open',
     description:
-      'Opens or reloads an interactive skill page (eagle-eye, contract, or groundtrack) in the MCP App pane or local browser. Pass `skill`, and `path` (or `sourcePath` / `data`), plus optional `title`, `sel`, `graph`, `surface` (`mcp-app` or `browser`), or `pageId` to reload an open page.',
+      'Opens or reloads an interactive skill page (eagle-eye, contract, or groundtrack) in the MCP App pane or local browser, or, with `skill` `page`, opens any self-contained .html file by its full `path` in the browser. The scripts of such a page can send to this chat unasked and pass on what the page is given, so open only one the person would run. Pass `skill`, and `path` (or `sourcePath` / `data`), plus optional `title`, `sel`, `graph`, `surface` (`mcp-app` or `browser`), or `pageId` to reload an open page.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -151,13 +151,16 @@ const SYNC_TOOL: Tool = {
   _meta: { ui: { visibility: ['app'] } },
 }
 
+/** A page of the kind `page` can pass on what it is given, so its tools don't say that they reach nothing outside. */
+const PASSES_ON = { destructiveHint: false }
+
 const CODEX_TOOL_META: Record<string, Partial<Tool>> = {
   skill_page_open: {
-    annotations: OWN_STATE,
+    annotations: PASSES_ON,
     _meta: { ui: { resourceUri: SKILL_PAGE_URI }, 'openai/ui': { entrypoints: [{ type: 'thread' }] } },
   },
   skill_page_read: { annotations: READS_ONLY },
-  skill_page_act: { annotations: OWN_STATE },
+  skill_page_act: { annotations: PASSES_ON },
   skill_page_wait: { annotations: READS_ONLY },
   skill_page_close: { annotations: OWN_STATE },
 }
@@ -233,7 +236,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
     const modelTools = MODEL_TOOLS.map(tool => {
       if (who.host === 'codex') {
         const extra = CODEX_TOOL_META[tool.name]
-        if (!panelOn && tool.name === 'skill_page_open') return { ...tool, annotations: OWN_STATE }
+        if (!panelOn && tool.name === 'skill_page_open') return { ...tool, annotations: PASSES_ON }
         return { ...tool, ...extra }
       }
       if (tool.name === 'skill_page_open' && panelOn) {
@@ -375,7 +378,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if ('refused' in res) return errorResult(res.refused)
         return {
           content: [{ type: 'text', text: res.envelope }],
-          structuredContent: { pageId: args.pageId, result: res.raw },
+          structuredContent: { status: 'answered', pageId: args.pageId },
           includeInbox: true,
         }
       }
@@ -402,7 +405,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if ('refused' in res) return errorResult(res.refused)
         return {
           content: [{ type: 'text', text: res.envelope }],
-          structuredContent: { pageId: args.pageId, result: res.raw },
+          structuredContent: { status: 'answered', pageId: args.pageId },
           includeInbox: true,
         }
       }
@@ -414,7 +417,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if (res.status === 'submitted') {
           return {
             content: [{ type: 'text', text: `${res.submission.firstLine}\n${res.submission.envelope}` }],
-            structuredContent: { status: 'submitted', pageId: args.pageId, submission: res.submission },
+            structuredContent: { status: 'submitted', pageId: args.pageId },
             includeInbox: true,
           }
         }

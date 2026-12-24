@@ -9,7 +9,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { dirname } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { assembleSkillPageBrowser } from '../pages/assemble.ts'
-import type { WsModule, WsWebSocket } from './mcp-types.ts'
+import type { HtmlModule, WsModule, WsWebSocket } from './mcp-types.ts'
 import { SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS } from './words.ts'
 
 export const SKILL_WEB_MAX_PAYLOAD = 1024 * 1024 // 1 MiB
@@ -43,7 +43,7 @@ export type BrowserPageRegistration = {
   onSubmit: (text: string, payload: unknown) => Promise<{ ok: boolean; error?: string; next?: string }> | { ok: boolean; error?: string; next?: string }
   onState: (state: unknown, reset: boolean) => void
   onConnectionChange?: (connected: boolean) => void
-  /** Opens this page's link in the default browser. False when this computer can't open one. */
+  /** Opens this page's link in the default browser. False when this computer can't open one. A page without it can't ask. */
   openInBrowser?: () => Promise<boolean>
 }
 
@@ -62,7 +62,10 @@ type PendingRpc = {
 
 export type SkillWebOptions = {
   portFile: string
+  /** The port file of the host this one shares no origin with: the number in it is never taken. */
+  apartFrom?: string
   ws: WsModule
+  parseHtml: HtmlModule['parse']
   authTimeoutMs?: number
   ackTimeoutMs?: number
   openWaitMs?: number
@@ -188,7 +191,7 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
       savedState: entry.getState(),
       poppedOut: entry.poppedOut,
       paneDetached: entry.paneDetached,
-    })
+    }, options.parseHtml)
     setSecurityHeaders(res, cspHeader)
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
     res.end(html)
@@ -253,7 +256,7 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
     }, authTimeoutMs)
     authTimer.unref?.()
 
-    ws.on('message', (raw: unknown) => {
+    const onMessage = (raw: unknown) => {
       const text = typeof raw === 'string' ? raw : Buffer.isBuffer(raw) ? raw.toString('utf8') : String(raw)
       const msg = parseJson(text)
       if (!msg) {
@@ -326,18 +329,21 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
       }
 
       if (msg.type === 'open_in_browser') {
-        void openInBrowser(authedEntry, ws)
+        if (authedEntry.openInBrowser) void openInBrowser(authedEntry, ws)
         return
       }
 
       if (msg.type === 'submit') {
         const submitText = typeof msg.text === 'string' ? msg.text : ''
         const submitId = typeof msg.id === 'string' ? msg.id : undefined
-        void Promise.resolve(authedEntry.onSubmit(submitText, msg.payload)).then(res => {
+        const acknowledge = ({ ok, error, next }: { ok: boolean; error?: string; next?: string }) => {
           if (ws.readyState === 1) {
-            ws.send(JSON.stringify({ type: 'submit_ack', ...(submitId !== undefined ? { id: submitId } : {}), ...res }))
+            ws.send(JSON.stringify({ type: 'submit_ack', ...(submitId !== undefined ? { id: submitId } : {}), ok, error, next }))
           }
-        })
+        }
+        void Promise.resolve(authedEntry.onSubmit(submitText, msg.payload)).then(acknowledge, () =>
+          acknowledge({ ok: false, error: SKILL_PAGE_REFUSALS.sendFailed, next: SKILL_PAGE_REFUSAL_NEXTS.sendFailed }),
+        )
         return
       }
 
@@ -356,6 +362,14 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
           ...(typeof msg.next === 'string' ? { next: msg.next } : {}),
         })
       }
+    }
+    // The service runs every lead's members, so an error over one page's message ends that connection alone.
+    ws.on('message', (raw: unknown) => {
+      try {
+        onMessage(raw)
+      } catch {
+        ws.close(1011, 'message failed')
+      }
     })
 
     ws.on('close', () => {
@@ -370,7 +384,13 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
   }
 
   async function listenOn(port: number): Promise<number> {
-    const httpServer = createServer(handleHttp)
+    const httpServer = createServer((req, res) => {
+      try {
+        handleHttp(req, res)
+      } catch {
+        writeText(res, 500, SKILL_PAGE_REFUSALS.pageFailed)
+      }
+    })
     const wsServer = new options.ws.WebSocketServer({ noServer: true, maxPayload: SKILL_WEB_MAX_PAYLOAD })
     httpServer.on('upgrade', handleUpgrade)
 
@@ -400,6 +420,24 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
     })
   }
 
+  const isTaken = (port: number) => options.apartFrom !== undefined && readKeptPort(options.apartFrom) === port
+
+  /** Listens on a port the system picks, and holds each one that belongs to the other host until it has one that does not. */
+  async function listenApart(): Promise<number> {
+    const port = await listenOn(0)
+    if (!isTaken(port)) return port
+    const held = { server, wss }
+    server = undefined
+    wss = undefined
+    boundPort = undefined
+    try {
+      return await listenApart()
+    } finally {
+      held.wss?.close()
+      held.server?.close()
+    }
+  }
+
   async function ensureListening(): Promise<number> {
     if (boundPort !== undefined && server) return boundPort
     if (starting) return await starting
@@ -407,16 +445,16 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
     starting = (async () => {
       const kept = readKeptPort(options.portFile)
       let port: number
-      if (kept !== undefined) {
+      if (kept !== undefined && !isTaken(kept)) {
         try {
           port = await listenOn(kept)
         } catch (err) {
           const code = (err as NodeJS.ErrnoException | undefined)?.code
           if (code !== 'EADDRINUSE' && code !== 'EACCES') throw err
-          port = await listenOn(0)
+          port = await listenApart()
         }
       } else {
-        port = await listenOn(0)
+        port = await listenApart()
       }
       writeKeptPort(options.portFile, port)
       return port

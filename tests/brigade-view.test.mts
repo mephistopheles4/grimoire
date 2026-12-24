@@ -472,7 +472,7 @@ test('rate-limit kinds that name a prototype member draw as text on every surfac
 
 // --- what is fetched and stored --------------------------------------------
 
-// The engine's kit cannot raise the owner's close, so brigade/register.tsx's hook hands its calls to this function.
+// The engine's kit cannot raise the owner's close, so brigade/mod/seat.ts hands its calls to this function.
 test('the close of the pane gives up the seat in the browser panel only when no seat holds the reads (GRIM-346)', () => {
   const closed = holds => {
     const did = [];

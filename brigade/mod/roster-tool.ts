@@ -32,7 +32,11 @@ import type { Progress } from './words.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { logTurn, readOwnLog } from './log.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { ensureLevelPoll, leads, levelState, levelTurn } from '../register.tsx'
+import { levelState } from './level-tool.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { ensureLevelPoll, levelTurn } from './level.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { leads } from './seat.ts'
 
 const files = atom({ plugin: 'grimoire', key: 'files' } as const, { current: '', previous: '' })
 const roster = atom({ plugin: 'grimoire', key: 'roster' } as const, { cards: [], todos: [] })
@@ -107,7 +111,7 @@ export async function sweepTodos($: EngineInterface, todoIds: string[] | undefin
 // in roster.ts allows, and never names a path from its input.
 
 // `claude plugin validate` names a tool by the text it finds in the file that offers it.
-// Also in ../register.tsx, whose notes name the tool.
+// Also in ./seat.ts, whose notes name the tool.
 const TOOL = 'set_roster'
 const TOOL_NAME = 'mcp__grimoire__set_roster'
 

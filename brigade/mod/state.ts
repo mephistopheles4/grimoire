@@ -31,10 +31,14 @@ import type { OnLead } from '../reminder.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { Held, TabRead } from './log.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import type { PaneWait, ResetWhy, Seat } from '../register.tsx'
+import type { PaneWait, ResetWhy } from './level.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import type { Seat } from './browser.ts'
 
 const decisionsSeen = atom({ plugin: 'grimoire', key: 'decisionsSeen' } as const, 0)
 
+/** The view the pane opens on. */
+export const FIRST_VIEW = 'sessions'
 export const EMPTY_READ: TabRead = { logs: [], marks: [], sid: '', skipped: 0 }
 
 export function redraw($: EngineInterface) {
@@ -140,7 +144,8 @@ export const shared = {
   // A goal the owner's mode command set (issue 464, spec v5 S4.1; an Auto's since
   // GRIM-54), by session id: its time, which for a 3 is also its press time, and
   // its cleaned goal. Only a mode command that lands writes it; setting any level
-  // clears it, and it counts only while commandHolds says so. It is never kept in plugin state.
+  // clears it, and it counts only while commandHolds says so. A copy goes into the
+  // `autonomy` plugin state, so a reload can put it back.
   commanded: new Map<string, { at: number; goal: string }>(),
   // The last checked session id the level code read: under another, no command 3 counts.
   lastLevelSid: undefined as string | undefined,

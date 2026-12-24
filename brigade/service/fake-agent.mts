@@ -8,7 +8,8 @@
 // first turn says two paragraphs round a tool call. Later ones do what the
 // message's last line says. A prompt `/remote-control <name>` gets what
 // `plan.remote` names, or by default the answer Claude Code's adapter gives, and
-// is no turn of the member's (docs/security/brigade.md, "Claude Code members"). One
+// is no turn of the member's (docs/security/brigade.md, "Claude Code members"), and `/remote-control off` what
+// `plan.remoteOff` names, or by default the adapter's answer. One
 // answered `late` holds back every message after it until it is answered, as the
 // adapter queues a prompt behind the turn it runs. `capabilities` is what `initialize` offers, for a resume
 // (brigade-service C25): `session/load` replays `replay` as text, and a
@@ -176,6 +177,20 @@ function remote(id, name) {
   write({ id, result: { stopReason: 'end_turn' } });
 }
 
+/**
+ * The adapter's own answer to `/remote-control off`, or what `plan.remoteOff` makes of it: other text, an error, no
+ * answer, or with `isLate` one that comes only at the `session/cancel` after it. In a turn it refuses, as the adapter does.
+ */
+let lateOff;
+function remoteOff(id) {
+  const { hangs, error, text, isLate } = plan.remoteOff ?? {};
+  if (hangs) return;
+  if (isLate && !lateOff) return void (lateOff = () => remoteOff(id));
+  if (error) return write({ id, error: { code: -32603, message: error } });
+  say(text ?? (isInTurn ? "Remote Control can't be changed while Claude is working. Try again when the turn ends." : 'Remote Control is off. Run /remote-control to reconnect.'));
+  write({ id, result: { stopReason: 'end_turn' } });
+}
+
 /** A turn of `calls` is under way, and what is said once its calls have ended. */
 let areCallsOpen = false;
 let afterCalls = [];
@@ -233,7 +248,10 @@ const acts = {
       say('A peer turn.');
       update({ sessionUpdate: 'tool_call', toolCallId: 'c9', status: 'completed', title: 'a peer tool', rawInput: 'x' });
       whenMade('peer-mid', () => (update({ sessionUpdate: 'usage_update', used: 15, size: 100 }), say('Mid.')));
-      whenMade('peer-end', () => update({ sessionUpdate: 'usage_update', used: 20, size: 100, cost: { amount: 0.01, currency: 'USD' }, _meta: { '_claude/origin': { kind: 'peer' } } }));
+      whenMade('peer-end', () => {
+        note({ method: 'peer/ended' });
+        update({ sessionUpdate: 'usage_update', used: 20, size: 100, cost: { amount: 0.01, currency: 'USD' }, _meta: { '_claude/origin': { kind: 'peer' } } });
+      });
     });
   },
   // The adapter compacts a session long idle by itself: a tool call, and a usage with no cost. Then Claude Code says that
@@ -365,6 +383,7 @@ function onLine(line) {
     return write({ id, result: { outcome: 'injected' } });
   }
   // `plan.holdsCancel` answers a cancelled turn only once a test has made `<folder>/cancel-end`, and notes when.
+  if (method === 'session/cancel' && lateOff) return lateOff();
   if (method === 'session/cancel' && plan.holdsCancel && isInTurn) return whenMade('cancel-end', () => (note({ method: 'cancel/answered' }), endTurn()));
   // `plan.holdsClose` answers only once a test has made `<folder>/close-end`, and notes when the answer and the input's end came.
   if (method === 'session/close' && plan.holdsClose) return whenMade('close-end', () => (note({ method: 'close/answered' }), write({ id, result: {} })));
@@ -407,6 +426,7 @@ function onLine(line) {
   if (method === 'session/set_mode') return write({ id, result: {} });
   if (method === 'session/prompt') {
     const [, named] = /^\/remote-control (.+)$/.exec(params.prompt[0].text) ?? [];
+    if (named === 'off') return remoteOff(id);
     if (named !== undefined) return remote(id, named);
     const isFirst = turn === undefined;
     if (plan.promptSteers && isInTurn) {

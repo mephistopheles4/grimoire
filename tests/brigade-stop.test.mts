@@ -1,7 +1,7 @@
 // The stop tool (issue 516; ADR 0016). brigade/stop.ts holds its envelope and its
 // words with no engine import. The tool stops a member through the Brigade service,
 // by the member and not a job id (brigade-service C24). Its guards and their order run in
-// brigade/pane-levels.test.ts. The scan here reads the text of every file under brigade/ for a
+// brigade/tool-start-stop.test.ts. The scan here reads the text of every file under brigade/ for a
 // removal command (but for ADR 0078's one).
 
 import { test } from 'node:test';

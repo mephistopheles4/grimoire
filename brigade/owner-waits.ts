@@ -2,7 +2,7 @@
 // held requests and owner's-list entries of this lead's members, and the requests to rejoin as
 // one of them (C152), as the service lists them for
 // the pane's key (./service/pane-keys.ts). Plain TypeScript with no engine import, so the view
-// tests read what the pane would draw. register.tsx asks the service and draws.
+// tests read what the pane would draw. mod/waits.ts asks the service, and mod/draw-waits.tsx draws.
 //
 // The pane draws a title, the lead's note and the line count, and the input only after a press of
 // Show input, which needs the pane's key, whole (./pane-key.ts, `drawnInput`). Allow is drawn once
