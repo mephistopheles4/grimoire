@@ -177,6 +177,7 @@ C5. A **session row** has, from left to right: its [dial](#the-dial-and-the-figu
 | `member.state` starting | as its `word` | adds `starting` |
 | `word` working or idle, `member.state` failed or not answering | a `!`, red; for a failed one it is the **Dismiss** button of C10a | `failed` or `not answering`, in place of the `word` |
 | `word` working or idle, `member.state` done or stopped | that of the state | the state, in place of the `word` |
+| `member.state` in terminal | a terminal window | `in your terminal`, in place of the `word` |
 | `waitsOnLead` | as its `word` | adds `waits on the lead` |
 | a live member with `leadGone` | as its `word` | adds `lost its lead`, in the warning colour, because what it waits for does not show |
 
@@ -199,10 +200,10 @@ C8. Pressing a title, or the dial beside it, **opens** the row: the whole work t
 | has a member, and its chat is not open beside the list | **Chat** (C17) |
 | has a `quickAction` in the data | **Ask lead**, **Merge** or **Clean up** (Q1) |
 | has a member with `open` in its `acts` | **Open in Codex** (C9a) |
-| has a member with `stop` in its `acts`: it is live and has a lead | **Stop** |
 | has a member with `terminal` in its `acts` | **Open in terminal** (C9b) |
 | has a member with `take_back` in its `acts`: the owner has it in a terminal | **Take back** (C9c) |
 | has a member with `take_over` in its `acts`: it is live and its lead is gone | **Take over**, with `This session lost its lead when the app or the service restarted. What it waits for shows once you take it over.` |
+| has a member with `stop` in its `acts`: it is live and has a lead | **Stop** |
 | is drawn as idle, done, stopped or failed | **Dismiss** |
 
 C8a. **A selected card has one look** on every screen: the `picked` fill, a 1 px `edge` line inside its border and corners of 8 px. The fill reaches 8 px past the text at each side, so the text does not move, and the hairlines above and below it go. With no chat beside the list, each opened card has it. With one, the card of that chat has it and other opened cards do not. A card ticked with **Select** always has it. Two that touch stand 4 px apart.
@@ -211,7 +212,7 @@ C9. **Stop** asks in the row: `Stop berth-planner? It ends at once, even in the 
 
 C9a. **Open in Codex** opens the member's chat in the app of its harness, on one press, and says `Opening berth-planner in Codex.` for 10 seconds. The app's name is the member's `harness`. A line above the buttons says what the owner can do there. For a live member: `In Codex you can read along. Branch chat there starts a second chat that works in the same folder.` For an ended one: `In Codex you can write in this chat again. It then works in the same folder, and Brigade does not see it.`
 
-C9b. **Open in terminal** opens the member's session in a terminal window on the computer that runs Brigade (GRIM-427). A member at work is asked about in the row first: `Open berth-planner in a terminal? It is in the middle of work, and this cuts its turn off.`, and for one that waits for a permission also `Its permission request is withdrawn.`, with **Open it** and **Cancel**. An idle or ended one opens on one press. Then the row says `Opening a terminal window on the computer that runs Brigade.` until the service answers. When no window came, the service's words and the command to paste stand in the row, with **Copy**, for the 10 minutes its ticket is good or until a window has opened.
+C9b. **Open in terminal** opens the member's session in a terminal window on the computer that runs Brigade. A member at work is asked about in the row first: `Open berth-planner in a terminal? It is in the middle of work, and this cuts its turn off.`, and for one that waits for a permission also `Its permission request is withdrawn.`, with **Open it** and **Cancel**. An idle or ended one opens on one press. Then the row says `Opening a terminal window on the computer that runs Brigade.` until the service answers. When no window came, the service's words and the command to paste stand in the row, with **Copy**, for the 10 minutes its ticket is good or until a window has opened.
 
 C9c. While the owner has a member in a terminal, its card stands in Working and idle, says `in your terminal`, and counts its age from then. Opened, it says `You have it open in a terminal. Close it there, or press Take back. If you start another conversation in that window, Brigade takes back this one.` **Take back** asks in the row: `Take berth-planner back? This ends the program in its terminal, in the middle of a turn too.`, with **Take it back** and **Cancel**. The card has no Stop, Take over, Open in Codex or Dismiss then.
 
@@ -442,7 +443,7 @@ In Claude Code the same product is the Brigade pane, which the Brigade mod draws
 
 N1. **Two surfaces.** On Desktop the pane draws images and takes the pointer. In the terminal it draws text alone: no images, no tooltips, and each control is a word. Every N rule below names the surface it holds for.
 
-N2. **Colours come from the host's theme keys**, not from the tokens at the top of [DESIGN.md](../DESIGN.md): `success`, `error`, `warning`, `inactive`, `suggestion` and `text`, with `primary` on the chosen view. A session's state has one key each: working `suggestion`, idle `warning`, done `success`, stopped `inactive`. Images cannot read the theme, so they carry fixed colours of their own (`STYLE` in `brigade/view.ts`), light and dark, and follow the computer's setting. On Desktop the pane's fills are fixed dark values (`DARK_FILLS`), the owner's call at the rebuild's visual check, and so the pane reads poorly in a light theme.
+N2. **Colours come from the host's theme keys**, not from the tokens at the top of [DESIGN.md](../DESIGN.md): `success`, `error`, `warning`, `inactive`, `suggestion` and `text`, with `primary` on the chosen view. A session's state has one key each: working `suggestion`, idle `warning`, done `success`, stopped `inactive`, in the owner's terminal `suggestion`. Images cannot read the theme, so they carry fixed colours of their own (`STYLE` in `brigade/view.ts`), light and dark, and follow the computer's setting. On Desktop the pane's fills are fixed dark values (`DARK_FILLS`), the owner's call at the rebuild's visual check, and so the pane reads poorly in a light theme.
 
 N3. **A session on Desktop** is two blocks. The first line has the state's dot, the title (semibold, bold when it waits on the owner), the state word, the age, then **Dismiss** on an ended card and `⋯`. Under it, the harness and the work line at the left, then the last report in footnote size, and at the right the settings label, with the PR pill under it. A card gets a round border and a fill under the pointer.
 
@@ -454,7 +455,9 @@ N6. **Pull requests on Desktop.** The same four groups as G1. A row has the titl
 
 N7. **The views** are a row of three buttons: icons with tooltips on Desktop (`◫` Sessions, `⎇` Pull requests, `⚖` Decisions), words in the terminal. A group's heading on Desktop is a round bar with `▸` or `▾` and its count; in the terminal it is bold text. The level lives in the footer chip, `Brigade: <level>`, and its popover.
 
-N8. **Icons are characters**, never an icon font: the views' `◫ ⎇ ⚖`, a card's own views `◆` cache, `↯` burn and `∿` trend, and `○ ✓ ⋯ ↗`. Images are kept for the pill, the card's bars and the usage. When a card's Messages are open, a live member with a `▸ Stage:` line shows `Stage: <text>` directly under `▾ Messages`, and a working member with a live step shows `◐ <label> · <elapsed>` below the messages (GRIM-585).
+N8. **Icons are characters**, never an icon font: the views' `◫ ⎇ ⚖`, a card's own views `◆` cache, `↯` burn and `∿` trend, `▣` a member in the owner's terminal, and `○ ✓ ⋯ ↗`. Images are kept for the pill, the card's bars and the usage. When a card's Messages are open, a live member with a `▸ Stage:` line shows `Stage: <text>` directly under `▾ Messages`, and a working member with a live step shows `◐ <label> · <elapsed>` below the messages (GRIM-585).
+
+N9. **Open in terminal** and **Take back** stand beside **Messages** on a member's row, on both surfaces, with the questions of C9b and C9c under the row. The command to paste has no **Copy** there: the owner selects it. A phone gets **Take back** alone, and neither the question to open nor the command, also when they stand on another surface.
 
 ### Errors, waiting and old data
 

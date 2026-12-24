@@ -123,6 +123,9 @@ test('each member has the acts the service would take now', () => {
   const chat = { session: '0a1b2c3d-0000-4000-8000-00000000000c' };
   const records = [record(1), record(2, { leadGone: true }), record(3, { state: 'done' }), record(4, chat), record(5, { ...chat, state: 'done' })];
   assert.deepEqual(Object.fromEntries(sealed({ records }).cards.map(({ member }) => [member.name, member.acts])), { 'session-1': ['stop'], 'session-2': ['take_over'], 'session-3': [], 'session-4': ['stop', 'open'], 'session-5': ['open'] });
+  // One in the owner's terminal is opened nowhere else (docs/adr/0094).
+  const [held] = sealed({ records: [record(4, chat)], terminal: { inTerminal: NOW, act: 'take_back' } }).cards;
+  assert.deepEqual(held.member.acts, ['take_back']);
 });
 
 // --- C65: the caps ---

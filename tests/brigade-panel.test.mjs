@@ -652,7 +652,7 @@ test('C9: Stop asks in the row, and stops the member that it named', async () =>
   assert.deepEqual(callsOf('panel_stop_member').map(call => call.member), [member('another').id]);
 });
 
-test('GRIM-427 C142: Open in terminal asks first in the row of a member at work, and at once opens one that is idle', async () => {
+test('GRIM-427 C156: Open in terminal asks first in the row of a member at work, and at once opens one that is idle', async () => {
   const at = (state, more) => card('berth-planner', { word: 'working', member: { ...member('berth-planner', { state, ...more }), acts: ['stop', 'terminal'] } });
   const { app, snapshot, press, seen, passed, find, callsOf } = await openPage({ cards: [at('waiting')] });
   app.tools.panel_open_terminal = () => ({ said: 'berth-planner opens in a terminal window on the computer that runs Brigade.' });
@@ -680,7 +680,7 @@ test('GRIM-427 C142: Open in terminal asks first in the row of a member at work,
   assert.equal(callsOf('panel_open_terminal').length, 2, 'an idle one is asked nothing');
 });
 
-test('GRIM-427 C143: with no window the row shows the command to paste, until its ticket is worthless or the member is in a terminal', async () => {
+test('GRIM-427 C157: with no window the row shows the command to paste, until its ticket is worthless or the member is in a terminal', async () => {
   const one = (more, acts) => card('berth-planner', { member: { ...member('berth-planner', more), acts } });
   const { app, snapshot, press, seen, passed, find } = await openPage({ cards: [one({}, ['stop', 'terminal'])] });
   const command = "& 'C:/node.exe' 'main.ts' terminal 0123456789abcdef0123456789abcdef";
@@ -697,9 +697,12 @@ test('GRIM-427 C143: with no window the row shows the command to paste, until it
   snapshot.cards = [one({ state: 'in terminal', inTerminal: 0 }, ['take_back'])];
   await passed(2500);
   assert.ok(!seen().includes(command), 'its window has opened');
+  snapshot.cards = [one({}, ['stop', 'terminal'])];
+  await passed(2500);
+  assert.ok(!seen().includes(command), 'the member is back, and the ticket is used');
 });
 
-test('GRIM-427 C144: a member in a terminal stands with the working ones, says so, and has Take back in place of the other acts', async () => {
+test('GRIM-427 C158: a member in a terminal stands with the working ones, says so, and has Take back in place of the other acts', async () => {
   const held = card('berth-planner', { word: 'stopped', member: { ...member('berth-planner', { state: 'in terminal', inTerminal: 0 }), acts: ['take_back'] } });
   const { app, press, seen, find, callsOf } = await openPage({ cards: [held] });
   app.tools.panel_take_back = () => ({ said: 'Took berth-planner back.' });

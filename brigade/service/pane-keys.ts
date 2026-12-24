@@ -208,13 +208,13 @@ export function openPaneKeys({ folder, members, reports, look, open, tell = () =
   async function pressedTerminal(who: Caller, { member, act, nonce, mac }: Args, signal: AbortSignal, meta: unknown): Promise<Answer> {
     const own = of(who)
     if (!own.key) return { refused: PANE_KEY_REFUSALS.noKey }
-    if (typeof member !== 'string' || (act !== 'open' && act !== 'take_back') || typeof nonce !== 'string' || typeof mac !== 'string' || !MAC_HEX.test(mac)) return { refused: PANE_KEY_REFUSALS.input }
+    if (typeof member !== 'string' || (act !== 'terminal' && act !== 'take_back') || typeof nonce !== 'string' || typeof mac !== 'string' || !MAC_HEX.test(mac)) return { refused: PANE_KEY_REFUSALS.input }
     if (own.terminalNonce === undefined || own.terminalNonce !== nonce) return { refused: PANE_KEY_REFUSALS.nonce }
     // As a send's nonce: a wrong signature does not spend it.
     if (!holds(own.key, terminalMessage(nonce, act, member), mac)) return { refused: PANE_KEY_REFUSALS.terminal }
     own.terminalNonce = undefined
     if (!members.of(who.connection).some(({ id }) => id === member)) return { refused: REFUSALS.member }
-    const answer = await members.call(act === 'open' ? OPEN_TERMINAL : TAKE_BACK, who, { member }, signal, meta, 'owner')
+    const answer = await members.call(act === 'terminal' ? OPEN_TERMINAL : TAKE_BACK, who, { member }, signal, meta, 'owner')
     // The command holds the window's one-time ticket, so it goes in this answer alone.
     return 'refused' in answer ? answer : { text: JSON.stringify({ said: answer.text, ...(answer.command === undefined ? {} : { command: answer.command }) }) }
   }

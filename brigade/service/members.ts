@@ -499,8 +499,8 @@ export type Members = {
   of(connection: string, conversation?: string, cards?: readonly Card[]): DispatchRecord[]
   /** Those of a lead's members that have ended and left their worktree on this computer (./leftovers.ts). */
   leftovers(own: readonly DispatchRecord[]): DispatchRecord[]
-  /** `terminal`'s `inTerminal` is when the owner took the member into a terminal, while it is there (docs/adr/0094), and its `act` what their press would do now. */
   figures(id: string): Readonly<CardFigures> | undefined
+  /** `inTerminal` is when the owner took the member into a terminal, while it is there (docs/adr/0094), and `act` what their press would do now. */
   terminal(id: string): { inTerminal?: number; act?: 'terminal' | 'take_back' }
   /** Records a transcript path reported by an Antigravity hook for `who.member` (GRIM-578). */
   registerBurnPath(who: Caller, message: { conversationId?: unknown; rootConversationId?: unknown; transcriptPath?: unknown }): boolean

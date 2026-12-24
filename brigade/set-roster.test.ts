@@ -6550,7 +6550,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
 }
 
 for (const surface of ['terminal', 'desktop'] as const) {
-  test(`GRIM-427 C145, ${surface}: Open in terminal and Take back in the pane, asked first where work is cut off, and signed with the pane's key over the act and the member`, async ($, on) => {
+  test(`GRIM-427 C159, ${surface}: Open in terminal and Take back in the pane, asked first where work is cut off, and signed with the pane's key over the act and the member`, async ($, on) => {
     const w = world(on, w => {
       w.dirs(BRIGADE)
       w.dirs(SERVICE_RECORDS)
@@ -6572,7 +6572,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
       if (asked.waiting === true) return { hasKey: true, items: [], own: [id], keyTag: keyTagOf(keyOf(PANE_KEY) as Uint8Array), terminalNonce: nonce }
       return w.serve(asked)
     }
-    const signed = (act: 'open' | 'take_back') => ({ member: id, act, nonce, mac: hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, terminalMessage(nonce, act, id)) })
+    const signed = (act: 'terminal' | 'take_back') => ({ member: id, act, nonce, mac: hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, terminalMessage(nonce, act, id)) })
     await start($)
     await brigade($)
     await w.clock.settle()
@@ -6586,7 +6586,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(await textOf(m)).not.toContain('cuts its turn off')
     await m.press({ key: key('ask-open') })
     await m.press({ key: key('open') })
-    expect(presses).toEqual([signed('open')])
+    expect(presses).toEqual([signed('terminal')])
     expect(w.toasts.at(-1)).toBe('worker opens in a terminal window on the computer that runs Brigade.')
     expect(await textOf(m)).not.toContain('cuts its turn off')
 
@@ -6596,7 +6596,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     const command = "node main.ts terminal 0123456789abcdef0123456789abcdef"
     answer = { said: 'No terminal window opened.', command }
     await m.press({ key: key('ask-open') })
-    expect(presses.at(-1)).toEqual(signed('open'))
+    expect(presses.at(-1)).toEqual(signed('terminal'))
     expect((await textOf(m)).includes('No terminal window opened.') && (await textOf(m)).includes(command)).toBe(true)
     expect(JSON.stringify(w.states).includes(command)).toBe(false)
 
@@ -6612,25 +6612,52 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await m.press({ key: key('back') })
     expect(presses.at(-1)).toEqual(signed('take_back'))
     expect(w.toasts.at(-1)).toContain('Refused: the program in the terminal could not be ended')
-    // Back within the ten minutes, the old command is not shown again.
+    // The window closed while the question stood: on the way back there is nothing to press, and then the button is there again.
+    await m.press({ key: key('ask-back') })
+    await put({ state: 'in terminal', acts: [], inTerminal: w.clock.now() })
+    const onItsWay = await textOf(m)
+    expect([onItsWay.includes('It is on its way back from your terminal.'), onItsWay.includes('Take back')]).toEqual([true, false])
     await put({ state: 'idle', acts: ['stop', 'terminal'] })
-    expect(await textOf(m)).not.toContain(command)
+    const back = await textOf(m)
+    // Within the ten minutes, the old command is not shown again.
+    expect([back.includes('Open in terminal'), back.includes(command)]).toEqual([true, false])
   })
 }
 
-test('GRIM-427 C146: on a phone the pane offers Take back and opens no terminal', async ($, on) => {
+test('GRIM-427 C160: on a phone the pane offers Take back and opens no terminal', async ($, on) => {
   const w = world(on, w => {
     w.dirs(BRIGADE)
     w.dirs(SERVICE_RECORDS)
     w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('one'), card('two')], todos: [] }) } })
   })
-  putRecord(w, 1, { name: 'one', harness: 'codex', state: 'idle', acts: ['terminal'] })
+  putRecord(w, 1, { name: 'one', harness: 'codex', state: 'working', acts: ['stop', 'terminal'] })
   putRecord(w, 2, { name: 'two', harness: 'codex', state: 'in terminal', acts: ['take_back'], inTerminal: w.clock.now() })
+  const id = '1'.padStart(32, '0')
+  const command = 'node main.ts terminal 0123456789abcdef0123456789abcdef'
+  const presses: any[] = []
+  w.pane = async asked => {
+    if (asked.key === true) return { key: PANE_KEY }
+    if (asked.terminal !== undefined) return (presses.push(asked.terminal), { said: 'No terminal window opened.', command })
+    if (asked.waiting === true) return { hasKey: true, items: [], own: [id], keyTag: keyTagOf(keyOf(PANE_KEY) as Uint8Array), terminalNonce: 'c'.repeat(32) }
+    return w.serve(asked)
+  }
   await start($)
   await brigade($)
   await w.clock.settle()
   const text = await textOf(await mountOn($, 'mobile'))
   expect([text.includes('Open in terminal'), text.includes('Take back')]).toEqual([false, true])
+
+  // What the owner left standing on the computer stays there: the question, and the command to paste.
+  const desktop = await mountOn($, 'desktop')
+  await desktop.press({ key: `terminal-ask-open-0-${id}` })
+  expect(await textOf(desktop)).toContain('Open one in a terminal?')
+  const phone = await mountOn($, 'mobile')
+  expect((await textOf(phone)).includes('Open one in a terminal?')).toBe(false)
+  expect((await phone.findAll({})).some((n: Drawn) => n.props.key === `terminal-open-0-${id}`)).toBe(false)
+  await desktop.press({ key: `terminal-open-0-${id}` })
+  expect(presses.length).toBe(1)
+  expect((await textOf(desktop)).includes(command)).toBe(true)
+  expect((await textOf(await mountOn($, 'mobile'))).includes(command)).toBe(false)
 })
 
 // brigade-panel C34: a Claude Code member that no session file names, drawn from its

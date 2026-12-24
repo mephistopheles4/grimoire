@@ -42,7 +42,7 @@ export const sendMessage = (nonce: string, member: string, digest: string): stri
  *  id. Each ends a program, so it counts once. No press message starts with `terminal`, as a nonce is hex, nor another one here. */
 export const terminalMessage = (nonce: string, act: TerminalAct, member: string): string => `terminal\n${nonce}\n${act}\n${member}`
 
-export type TerminalAct = 'open' | 'take_back'
+export type TerminalAct = 'terminal' | 'take_back'
 
 /** What a phone act of the mod's signs (incantation S3.3): the word, a nonce the list gave, the act and, for This is me,
  *  the phone's id. No press message starts with `phone`, as a nonce is hex, nor another one here. */

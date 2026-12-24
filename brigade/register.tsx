@@ -5135,11 +5135,11 @@ export const register: Register = on => {
     const [, terminalVerb, terminalId] = TERMINAL_KEY.exec(e.element) ?? []
     if (terminalId !== undefined) {
       const member = leadView?.cards.find(({ member }) => member?.id === terminalId)?.member
-      const act: TerminalAct = terminalVerb === 'open' || terminalVerb === 'ask-open' ? 'open' : 'take_back'
-      const canDo = member?.acts.includes(act === 'open' ? 'terminal' : 'take_back') === true
+      const act: TerminalAct = terminalVerb === 'open' || terminalVerb === 'ask-open' ? 'terminal' : 'take_back'
+      const canDo = member?.acts.includes(act) === true && (act === 'take_back' || e.surface !== 'mobile')
       const isAsked = terminalAsked?.id === terminalId && terminalAsked.act === act
       if (terminalVerb === 'no' || !canDo) terminalAsked = undefined
-      else if (isAsked && !terminalVerb.startsWith('ask-')) await pressTerminal($, terminalId, act)
+      else if (isAsked && (terminalVerb === 'open' || terminalVerb === 'back')) await pressTerminal($, terminalId, act)
       else if (terminalVerb === 'ask-open' && openingAsks(member) === undefined) await pressTerminal($, terminalId, act)
       else terminalAsked = { id: terminalId, act }
       await redraw($)
@@ -5711,9 +5711,13 @@ export const register: Register = on => {
     // Whether Open has somewhere to go: a session's own link, or a Codex member's chat.
     const opens = (c: Card) => appLink(c, undefined) !== undefined || canOpenSaid(said.of(c))
     // The owner's terminal for a member (docs/adr/0094). A phone opens no window on the computer, so it is offered none.
+    const isPhone = e.surface === 'mobile'
+    /** What the open question asks of the member, while its press would still do it: another surface may have asked it, or the owner closed the window. */
+    const terminalAskOf = ({ id, acts }: ViewMember): TerminalAct | undefined =>
+      terminalAsked?.id === id && acts.includes(terminalAsked.act) && (terminalAsked.act === 'take_back' || !isPhone) ? terminalAsked.act : undefined
     const terminalButton = (member: ViewMember, place: string) => {
-      const offered = member.acts.includes('take_back') ? ['ask-back', 'Take back'] : member.acts.includes('terminal') && surface !== 'mobile' ? ['ask-open', 'Open in terminal'] : undefined
-      if (offered === undefined || atTerminal.has(member.id) || terminalAsked?.id === member.id) return null
+      const offered = member.acts.includes('take_back') ? ['ask-back', 'Take back'] : member.acts.includes('terminal') && !isPhone ? ['ask-open', 'Open in terminal'] : undefined
+      if (offered === undefined || atTerminal.has(member.id) || terminalAskOf(member) !== undefined) return null
       return (
         <Box marginLeft={2}>
           <Button key={`terminal-${offered[0]}-${place}-${member.id}`} plain dimColor onPress={noop}>
@@ -5725,21 +5729,23 @@ export const register: Register = on => {
     const terminalRows = (member: ViewMember, place: string) => {
       const name = oneLine(member.name, 40)
       const under = atTerminal.get(member.id)
-      const act = terminalAsked?.id === member.id ? terminalAsked.act : undefined
-      const isAsked = act !== undefined && under === undefined && member.acts.includes(act === 'open' ? 'terminal' : 'take_back')
+      const act = terminalAskOf(member)
+      const isAsked = act !== undefined && under === undefined
       if (member.inTerminal !== undefined) terminalCommands.delete(member.id)
-      const byHand = terminalCommands.get(member.id)
+      const byHand = isPhone ? undefined : terminalCommands.get(member.id)
       return (
         <Box flexDirection="column">
-          {under !== undefined && <Text dimColor>{under === 'open' ? 'Opening a terminal window on the computer that runs Brigade.' : 'Ending the program in the terminal.'}</Text>}
+          {under !== undefined && <Text dimColor>{under === 'terminal' ? 'Opening a terminal window on the computer that runs Brigade.' : 'Ending the program in the terminal.'}</Text>}
           {member.inTerminal !== undefined && under === undefined && !isAsked && (
-            <Text dimColor wrap="wrap">Close the terminal, or press Take back. If you start another conversation in that window, Brigade takes back this one.</Text>
+            <Text dimColor wrap="wrap">
+              {member.acts.includes('take_back') ? 'Close the terminal, or press Take back. If you start another conversation in that window, Brigade takes back this one.' : 'It is on its way back from your terminal.'}
+            </Text>
           )}
-          {isAsked && <Text wrap="wrap">{act === 'open' ? (openingAsks({ ...member, name }) ?? 'Open it in a terminal now?') : takingBackAsks({ name })}</Text>}
+          {isAsked && <Text wrap="wrap">{act === 'terminal' ? (openingAsks({ ...member, name }) ?? 'Open it in a terminal now?') : takingBackAsks({ name })}</Text>}
           {isAsked && (
             <Box flexDirection="row" columnGap={2}>
-              <Button key={`terminal-${act === 'open' ? 'open' : 'back'}-${place}-${member.id}`} onPress={noop}>
-                {act === 'open' ? 'Open it' : 'Take it back'}
+              <Button key={`terminal-${act === 'terminal' ? 'open' : 'back'}-${place}-${member.id}`} onPress={noop}>
+                {act === 'terminal' ? 'Open it' : 'Take it back'}
               </Button>
               <Button key={`terminal-no-${place}-${member.id}`} plain dimColor onPress={noop}>
                 Cancel

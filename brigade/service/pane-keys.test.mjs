@@ -581,23 +581,23 @@ test("GRIM-427: a press on Open in terminal or Take back, signed over the list's
   const theirs = recordOf('other').id;
   const nonce = async () => (await one.pane({ waiting: true })).terminalNonce;
   const macOf = (by, n, act, member) => hmacSha256Hex(keyOf(by), terminalMessage(n, act, member));
-  const press = fields => one.pane({ terminal: { member: id, act: 'open', ...fields } });
+  const press = fields => one.pane({ terminal: { member: id, act: 'terminal', ...fields } });
   const n = await nonce();
   assert.match(n, /^[0-9a-f]{32}$/);
-  assert.equal(await press({ nonce: n, mac: macOf(otherKey, n, 'open', id) }), refused(PANE_KEY_REFUSALS.terminal), 'another key');
-  assert.equal(await press({ nonce: n, act: 'take_back', mac: macOf(key, n, 'open', id) }), refused(PANE_KEY_REFUSALS.terminal), 'another act');
-  assert.equal(await press({ nonce: n, member: theirs, mac: macOf(key, n, 'open', id) }), refused(PANE_KEY_REFUSALS.terminal), 'another member');
+  assert.equal(await press({ nonce: n, mac: macOf(otherKey, n, 'terminal', id) }), refused(PANE_KEY_REFUSALS.terminal), 'another key');
+  assert.equal(await press({ nonce: n, act: 'take_back', mac: macOf(key, n, 'terminal', id) }), refused(PANE_KEY_REFUSALS.terminal), 'another act');
+  assert.equal(await press({ nonce: n, member: theirs, mac: macOf(key, n, 'terminal', id) }), refused(PANE_KEY_REFUSALS.terminal), 'another member');
   assert.equal(await press({ nonce: n, act: 'stop', mac: macOf(key, n, 'stop', id) }), refused(PANE_KEY_REFUSALS.input), 'no other act');
-  assert.equal(await press({ nonce: 'e'.repeat(32), mac: macOf(key, 'e'.repeat(32), 'open', id) }), refused(PANE_KEY_REFUSALS.nonce));
-  assert.equal(await one.pane({ terminal: { member: id, act: 'open', nonce: n, mac: macOf(key, n, 'open', id) } }, null), refused(REFUSALS.config), 'no proof of the mod');
+  assert.equal(await press({ nonce: 'e'.repeat(32), mac: macOf(key, 'e'.repeat(32), 'terminal', id) }), refused(PANE_KEY_REFUSALS.nonce));
+  assert.equal(await one.pane({ terminal: { member: id, act: 'terminal', nonce: n, mac: macOf(key, n, 'terminal', id) } }, null), refused(REFUSALS.config), 'no proof of the mod');
   assert.equal(await nonce(), n, 'none of those spent it');
   // The stand-in harness opens no session again, so the service's own answer to the owner's press shows that it was taken.
-  assert.equal(await press({ nonce: n, mac: macOf(key, n, 'open', id) }), refused(REFUSALS.resumeNone));
-  assert.equal(await press({ nonce: n, mac: macOf(key, n, 'open', id) }), refused(PANE_KEY_REFUSALS.nonce), 'a used one');
+  assert.equal(await press({ nonce: n, mac: macOf(key, n, 'terminal', id) }), refused(REFUSALS.resumeNone));
+  assert.equal(await press({ nonce: n, mac: macOf(key, n, 'terminal', id) }), refused(PANE_KEY_REFUSALS.nonce), 'a used one');
   const next = await nonce();
   assert.equal(await press({ nonce: next, act: 'take_back', mac: macOf(key, next, 'take_back', id) }), refused(REFUSALS.terminalNone));
   const last = await nonce();
-  assert.equal(await press({ nonce: last, member: theirs, mac: macOf(key, last, 'open', theirs) }), refused(REFUSALS.member), "another lead's member");
+  assert.equal(await press({ nonce: last, member: theirs, mac: macOf(key, last, 'terminal', theirs) }), refused(REFUSALS.member), "another lead's member");
 });
 
 test("GRIM-541: a send with no key, another key, another text or member than signed, or to another lead's member, sends nothing", async () => {

@@ -83,7 +83,7 @@ export const statusOf = status => (typeof status === 'string' ? STATUS.get(statu
  *  snapshot does, in place of the record's `stopped`. */
 export const IN_TERMINAL = 'in terminal'
 
-/** What a card asks before it opens its member in a terminal, or nothing for one that this cuts off from no work.
+/** What a card asks before it opens its member in a terminal, or nothing for a member that is not at work.
  *  @param {{ name: string, state: string, isLive: boolean }} member
  *  @returns {string | undefined} */
 export function openingAsks({ name, state, isLive }) {
@@ -179,11 +179,12 @@ export const canDismiss = (word, surface) => word !== undefined && (DISMISSABLE[
 
 /** Whether a card dismissed while it showed `was` shows again now: an
  *  idle one when it stops being idle or waits again from a new time, a working
- *  one when it turns idle, and any other when it works or waits again.
+ *  one when it turns idle, and any other when it works or waits again. Each does when its member is in the owner's terminal.
  *  @param {Shown} was
  *  @param {Shown} now
  *  @returns {boolean} */
 export function isBack(was, now) {
+  if (now.word === IN_TERMINAL) return was.word !== IN_TERMINAL
   if (was.word === 'idle') return now.word !== 'idle' || now.since !== was.since
   if (was.word === 'working') return now.word === 'idle'
   return now.word === 'working' || now.word === 'idle'

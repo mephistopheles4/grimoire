@@ -753,7 +753,7 @@ export function groupCards<T>(cards: readonly T[], hidden: ReadonlySet<unknown>,
   return out
 }
 
-/** Where each card stands when that is not its status, by card title: what moved it, or what its member lacks. */
+/** Where each card stands when that is not its status, by card title: what moved it, or its member's own state. */
 export type MemberMove = Move | 'failed' | 'not answering' | typeof IN_TERMINAL
 export type Moves = ReadonlyMap<string, MemberMove>
 
@@ -771,10 +771,10 @@ export function movedLook(c: unknown, moves: Moves | undefined): StatusLook | un
   if (moves === undefined || !isRecord(c) || typeof c.title !== 'string') return undefined
   const move = moves.get(c.title)
   // A member's own row is its state and no status the head chef wrote, so a failed one has ended and draws here all the same.
-  const lack = MEMBER_LOOKS.get(move ?? '')
+  const look = MEMBER_LOOKS.get(move ?? '')
   // The owner is at work in it, whatever the lead wrote on its card.
-  if (move === IN_TERMINAL) return lack
-  if (lack !== undefined) return c.status === 'working' || c.status === 'idle' || 'member' in c ? lack : undefined
+  if (move === IN_TERMINAL) return look
+  if (look !== undefined) return c.status === 'working' || c.status === 'idle' || 'member' in c ? look : undefined
   // A member that ended moves a working or idle card to its end (GRIM-292).
   if ((move === 'done' || move === 'stopped') && (c.status === 'working' || c.status === 'idle')) return STATUS.get(move)
   if (c.status !== 'working') return undefined
