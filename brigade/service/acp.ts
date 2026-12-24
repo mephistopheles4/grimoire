@@ -1166,6 +1166,7 @@ const REMOTE_OFF = 'Remote Control is off.'
 /**
  * Sends `/remote-control off`, which takes the session off the owner's Remote Control list; without it the entry stays there
  * as offline (GRIM-669). It never rejects: with an error, another answer or none in `REMOTE_OFF_MS`, the service log says so.
+ * After no answer in time the capture stays, so one that comes before the program ends is not told as the member's own.
  */
 async function remoteControlOff(agent: Agent, events: Events): Promise<void> {
   const capture: Capture = { text: '', isOther: false, held: [] }
@@ -1174,10 +1175,12 @@ async function remoteControlOff(agent: Agent, events: Events): Promise<void> {
     () => (capture.text.startsWith(REMOTE_OFF) ? undefined : new AgentError('REMOTE_STAYS', 'the adapter did not say that it is off')),
     problem => problem,
   )
-  const problem = await Promise.race([answered, sleep(REMOTE_OFF_MS, new AgentError('REMOTE_STAYS', 'no answer in time'), { ref: false })])
+  const late = new AgentError('REMOTE_STAYS', 'no answer in time')
+  const problem = await Promise.race([answered, sleep(REMOTE_OFF_MS, late, { ref: false })])
+  if (problem !== undefined) events.logged('remote control off', problem)
+  if (problem === late) return
   agent.capture = undefined
   if (problem === undefined) return
-  events.logged('remote control off', problem)
   for (const apply of capture.held) apply()
 }
 

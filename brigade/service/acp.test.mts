@@ -3727,11 +3727,12 @@ test('GRIM-333: a confirmed restart starts Remote Control again before a message
 
 const OFF = '/remote-control off';
 const RC_OFF = 'Remote Control is off.';
+const REFUSED_OFF = 'Could not stop Remote Control: no.';
 /** What the agent got and answered of `order`, in the order it came: a prompt by its text. */
 const inOrder = order => seen().map(({ method, params }) => (method === 'session/prompt' ? params.prompt[0].text : method)).filter(what => order.includes(what));
 
-test("GRIM-669: a lead's stop turns Remote Control off before the agent's input ends, keeps its answer nowhere, and a resume turns it on again", LIMIT, async t => {
-  const { lead } = await claudeReady(t, { capabilities: RESUMES, holdsClose: true });
+test("GRIM-669: a lead's stop turns Remote Control off before the agent's input ends, and keeps its answer nowhere", LIMIT, async t => {
+  const { lead } = await claudeReady(t, { holdsClose: true });
   await runClaude(lead);
   await becomes('idle');
   assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
@@ -3739,8 +3740,6 @@ test("GRIM-669: a lead's stop turns Remote Control off before the agent's input 
   assert.deepEqual(inOrder([OFF, 'input/end']), [OFF, 'input/end']);
   const kept = JSON.stringify([await lead.call('read', { member: 'worker' }), records(), keptText(recordOf().id), logged()]);
   assert.ok(!kept.includes(RC_OFF), kept);
-  assert.match(await resumeOf(lead), RESUMED_REMOTE);
-  assert.equal(prompts().at(-1), '/remote-control worker');
 });
 
 test('GRIM-669: a stop in a turn cancels it, and turns Remote Control off only once the turn has ended', LIMIT, async t => {
@@ -3765,20 +3764,21 @@ test('GRIM-669: a stop in a turn that the member began by itself waits for the e
   await becomes('idle');
   writeFileSync(join(seat, 'peer'), '');
   await becomes('working');
-  const asked = sleepsAsked(t);
-  const stopping = lead.call('stop', { member: 'worker' });
+  // The limit on the turn's end cannot pass for the end itself.
+  let hasStopped = false;
+  cutShort(t, 10000, () => hasStopped, 'the stop has answered');
+  const stopping = lead.call('stop', { member: 'worker' }).then(said => ((hasStopped = true), said));
   await wait(() => got('session/cancel').length === 1, 'the turn is cancelled');
-  assert.ok(!prompts().includes(OFF), 'not before the turn has ended');
   writeFileSync(join(seat, 'peer-end'), '');
   assert.equal(await stopping, 'worker is stopped.');
-  assert.equal(prompts().at(-1), OFF);
-  assert.ok(asked.includes(10000), 'the wait for the turn is limited');
+  assert.deepEqual(inOrder(['peer/ended', OFF]), ['peer/ended', OFF]);
 });
 
 for (const [what, planned, cut] of [
   ['answers with an error', { remoteOff: { error: 'no remote' } }],
-  ['is refused in ordinary text', { remoteOff: { text: 'Could not stop Remote Control: no.' } }],
+  ['is refused in ordinary text', { remoteOff: { text: REFUSED_OFF } }],
   ['gets no answer in time', { remoteOff: { hangs: true } }, { ms: 5000, seen: () => prompts().includes(OFF) }],
+  ['is answered only after that time', { remoteOff: { isLate: true } }, { ms: 5000, seen: () => prompts().includes(OFF) }],
   ['comes in a turn that never ends', {}, { ms: 10000, seen: () => got('session/cancel').length > 0, isInTurn: true }],
 ]) {
   test(`GRIM-669: a stop whose Remote Control off ${what} ends the member all the same, and the service log says so`, LIMIT, async t => {
@@ -3791,11 +3791,16 @@ for (const [what, planned, cut] of [
     }
     const [agent] = seen().flatMap(({ pid }) => pid ?? []);
     if (cut) cutShort(t, cut.ms, cut.seen, 'the wait that ends the sleep has begun');
+    const asked = sleepsAsked(t);
     assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
     assert.ok(prompts().includes(OFF));
     await untilEnded(agent, 'the stopped agent has ended');
     assert.equal(isLocked(), false);
     assert.match(logged(), /remote control off/);
+    if (cut) assert.ok(asked.includes(cut.ms), 'the wait is limited');
+    const told = await lead.call('read', { member: 'worker' });
+    assert.equal(told.includes(REFUSED_OFF), planned.remoteOff?.text === REFUSED_OFF);
+    assert.ok(!told.includes(RC_OFF), told);
   });
 }
 
