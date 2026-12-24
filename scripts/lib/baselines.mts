@@ -193,7 +193,7 @@ export function baselineProblems(root: string, files = walk(root).files) {
   try {
     const parsed = readBaseline(rootBaseline, rel);
     for (const p of parsed.problems) fail(p);
-    rootRules = new Map(parsed.rules.filter((r): r is NamedEntry => Boolean(r.rule_id)).map(r => [r.rule_id.toLowerCase(), r]));
+    rootRules = new Map((parsed.rules.filter(r => r.rule_id) as NamedEntry[]).map(r => [r.rule_id.toLowerCase(), r]));
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
     fail(
