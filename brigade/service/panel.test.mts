@@ -16,6 +16,7 @@ import { assemblePage, browserPanelPage, slim } from '../panel/assemble.ts';
 import { markdownLibrary } from '../panel/markdown-library.ts';
 import { loadBrigadeDeps } from './deps.ts';
 import { quickDigest } from '../quick.ts';
+import * as own from '../tool-words.ts';
 import { DEFAULTS } from './names.ts';
 import { LOOK_MS } from './holds.ts';
 import { FILE_RULE } from './panel-tools.ts';
@@ -242,14 +243,11 @@ test('claim 7: read_autonomy names the level, when it was set and, last of all, 
 });
 
 test('S3.4: the words both leads get for a decision and a level are the mod\'s own', async () => {
-  const mod = readFileSync(join(import.meta.dirname, '..', 'register.tsx'), 'utf8');
-  const own = name => new Function(`return ${new RegExp(`^const ${name} =\\s*(.+)$`, 'm').exec(mod)[1]}`)();
-  // The text is the same. How it is quoted in the source is not.
-  assert.equal(FILE_RULE, own('FILE_RULE'));
+  assert.equal(FILE_RULE, own.FILE_RULE);
   await serve();
   const { tools } = await (await app()).ask('tools/list');
   const served = name => tools.find(tool => tool.name === name).description;
-  assert.equal(served('log_decision'), own('LOG_DESCRIPTION'));
+  assert.equal(served('log_decision'), own.LOG_DESCRIPTION);
   assert.ok(served('read_autonomy').includes(FILE_RULE));
 });
 

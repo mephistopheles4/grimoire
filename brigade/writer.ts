@@ -81,8 +81,8 @@ function readEpoch($: EngineInterface) {
 }
 const now = (): number => Math.round(epoch === undefined ? Date.now() : epoch.engine + (performance.now() - epoch.perf))
 
-// The engine follows `$` only into functions declared in the file that holds
-// the hook, so the functions below are written here rather than imported.
+// The engine follows `$` only into `function` declarations, so each function
+// below that takes it is one.
 
 // The config folder, the plugin's data id and this session's id, read at
 // each write, so after a clear the file follows the new id; by the rule the
@@ -207,8 +207,7 @@ async function writePlan($: EngineInterface) {
 
 /** For register.tsx's `session.start` hook, which a module load raises: the
  *  engine clock's time and `performance.now()` when it was asked, so the
- *  epoch is known before the first step. Only numbers cross: the engine
- *  follows `$` into no function of another file. The first epoch wins. */
+ *  epoch is known before the first step. The first epoch wins. */
 export function writerEpoch(engine: number, perf: number) {
   epochAsked = true
   if (epoch === undefined && Number.isFinite(engine) && Number.isFinite(perf)) epoch = { engine, perf }

@@ -19,7 +19,6 @@ const PAGE = "a check of a finished page's style, kept by the owner's choice on 
  * (GRIM-492). A new pair needs the owner's yes to it by name first.
  */
 export const READS_SOURCE: Record<string, Record<string, string>> = {
-  'brigade/service/panel.test.mts': { 'brigade/register.tsx': TWO_COPIES },
   'brigade/voice/browser.test.mts': { 'brigade/voice/page-mic.js': RUN },
   'brigade/voice/popover-fit.test.mts': { 'brigade/voice/wisp-settings.js': RUN },
   'brigade/voice/wizard.test.mts': {
@@ -67,7 +66,12 @@ export const READS_SOURCE: Record<string, Record<string, string>> = {
     'skills/incantation/references/codex.md': TWO_COPIES,
   },
   'tests/practice.test.mts': { 'scripts/practice.mts': RUN },
-  'tests/refusal-next.test.mts': { 'brigade/register.tsx': TEXT_ALONE, 'brigade/warning.tsx': TEXT_ALONE },
+  'tests/refusal-next.test.mts': {
+    'brigade/mod/log-tool.ts': TEXT_ALONE,
+    'brigade/mod/roster-tool.ts': TEXT_ALONE,
+    'brigade/register.tsx': TEXT_ALONE,
+    'brigade/warning.tsx': TEXT_ALONE,
+  },
   'tests/registry.test.mts': { 'skills/groundtrack/scripts/groundtrack.js': RUN },
   'tests/render.test.mts': {
     'skills/eagle-eye/SKILL.md': NAMES,
