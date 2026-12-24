@@ -4,7 +4,7 @@ This page holds detail behind the controls the [threat model](threat-model.md) n
 
 This page holds the detail behind the threat model's R5, R6 and R7: the bounds on each call the Brigade mod makes through the engine, and the head chef's guards and data. The summary below points into the moved text: [row 15](#row-15) for the mod, [row 16](#row-16) for the head chef, and [the engine calls](#row-15-the-engine-calls-behind-its-write-and-its-tool-call) for each call's bounds. Where the summary and the moved text differ, the moved text holds the detail, and a class holds only what its sentence in the threat model names. Residual risks are named by the threat model's classes and open issues only. Where a row names another plugin, that is outside the threat model's scope, as the machine is; the same race, link or planted file taken by a branch's code, a steered session or a tool fed outside input is an open issue of the threat model, in every row below. Each "Accepted class" on this page is a class named in the threat model.
 
-Sources: `brigade/service/`, `brigade/voice/`, `brigade/register.tsx`, `brigade/stop.ts`, `skills/head-chef/references/CONTRACT.md` and `skills/head-chef/references/cleanup.md`, ADR 0010 and ADR 0019.
+Sources: `brigade/service/`, `brigade/voice/`, `brigade/register.tsx`, `brigade/mod/`, `brigade/stop.ts`, `skills/head-chef/references/CONTRACT.md` and `skills/head-chef/references/cleanup.md`, ADR 0010 and ADR 0019.
 
 <!-- toc -->
 

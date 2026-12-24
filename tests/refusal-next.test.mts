@@ -87,7 +87,9 @@ test("the voice server's refusals each end with a next step", () => {
   }
 });
 
-// --- the mod's own tools (brigade/register.tsx, brigade/warning.tsx) ------------------------
+// --- the mod's own tools (brigade/register.tsx, brigade/mod/, brigade/warning.tsx) ----------
+
+const TOOL_FILES = ['brigade/register.tsx', 'brigade/mod/roster-tool.ts', 'brigade/mod/log-tool.ts'];
 
 /** Where the quote, template or bracket that opens at `at` closes. */
 function closing(text, at) {
@@ -130,15 +132,23 @@ function argumentsAt(text, at) {
 const HELPERS = ['refuse', 'refuseLog', 'refuseLevel', 'refuseContext', 'refuseStop', 'refuseStart'];
 
 test("every call of a refusal helper of the mod's tools gives a next step", () => {
-  const mod = source('brigade/register.tsx');
   let calls = 0;
-  for (const found of mod.matchAll(new RegExp(`(?<![\\w.])(${HELPERS.join('|')})\\(`, 'g'))) {
-    if (mod.slice(Math.max(0, found.index - 6), found.index) === 'const ') continue;
-    const given = argumentsAt(mod, found.index + found[1].length);
-    const line = mod.slice(0, found.index).split('\n').length;
-    assert.equal(given.length, 2, `brigade/register.tsx:${line}: ${found[1]} is called with ${given.length} argument(s); give it the next step too`);
-    calls++;
+  const met = new Set();
+  for (const file of TOOL_FILES) {
+    const mod = source(file);
+    const before = calls;
+    for (const found of mod.matchAll(new RegExp(`(?<![\\w.])(${HELPERS.join('|')})\\(`, 'g'))) {
+      if (mod.slice(Math.max(0, found.index - 6), found.index) === 'const ') continue;
+      const given = argumentsAt(mod, found.index + found[1].length);
+      const line = mod.slice(0, found.index).split('\n').length;
+      assert.equal(given.length, 2, `${file}:${line}: ${found[1]} is called with ${given.length} argument(s); give it the next step too`);
+      met.add(found[1]);
+      calls++;
+    }
+    assert.ok(calls > before, file);
   }
+  // A tool that moves out of these files takes its helper along: its new file goes in TOOL_FILES.
+  assert.deepEqual(HELPERS.filter(helper => !met.has(helper)), []);
   assert.ok(calls >= 40, `only ${calls} calls were found, so the scan reads the file wrong`);
 });
 
@@ -146,7 +156,7 @@ test("every deny of the mod's tools that the mod writes itself holds a NEXT line
   // The send's denies come from brigade/send.ts, whose own test holds them to a next step.
   const FROM_SEND = new Set(['found.deny', 'cold']);
   assert.ok(SHAPE_TAIL.includes(NEXT_LINE));
-  for (const file of ['brigade/register.tsx', 'brigade/warning.tsx']) {
+  for (const file of [...TOOL_FILES, 'brigade/warning.tsx']) {
     const text = source(file);
     let denies = 0;
     for (const found of text.matchAll(/\bdeny: /g)) {
