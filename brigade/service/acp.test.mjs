@@ -3466,7 +3466,7 @@ async function adapterRegistry(t, harness = 'claude-code', adapterPackage = ADAP
     writeFileSync(join(shipped, harness, 'adapter-package.json'), JSON.stringify({ name, private: true, dependencies }));
     writeFileSync(join(shipped, harness, 'adapter-package-lock.json'), JSON.stringify({ name, lockfileVersion: 3, requires: true, packages }, null, 2));
   };
-  const publish = version => registry.publishFiles(adapterPackage, version, { 'dist/index.js': index }, { type: 'module', optionalDependencies: { 'fake-optional': '1.0.0' } });
+  const publish = (version, more) => registry.publishFiles(adapterPackage, version, { 'dist/index.js': index }, { type: 'module', optionalDependencies: { 'fake-optional': '1.0.0' }, ...more });
   // Each run of npm, by the folder it ran in.
   const runs = [];
   const ci = (...args) => (runs.push(args[0]), npmCi(...args));
@@ -3704,6 +3704,69 @@ test("brigade-service C16: with no agents.codex, the first start installs the pl
 
   const again = await run(lead, { harness: 'codex', name: 'second' });
   assert.ok(again.startsWith('Started second: ') && !again.includes(INSTALLED_FIRST), again);
+  assert.equal(npm.runs.length, 1);
+});
+
+/** A runner that answers `codex --version` with `state.said`, or fails with none. */
+const codexSays = state => async argv => {
+  state.asked = argv;
+  if (state.said === undefined) throw new Error('spawn failed');
+  return { exitCode: state.exitCode ?? 0, stdout: state.said, isStdoutTruncated: false };
+};
+const TOO_OLD = 'Refused: harness: Codex is 0.165.9, and its adapter needs 0.166.0 or newer.';
+
+test('GRIM-616: a Codex older than the minimum in the package.json of the adapter the owner named is refused before anything is made, and any other starts', LIMIT, async t => {
+  const { codex } = codexSetup(t);
+  codexTrust(entry(folder));
+  plan({ modes: CODEX_MODES });
+  const adapter = join(seat, 'own', 'dist', 'index.js');
+  mkdirSync(dirname(adapter), { recursive: true });
+  writeFileSync(adapter, `process.argv.splice(2, 0, ${JSON.stringify(seat)});\nawait import(${JSON.stringify(pathToFileURL(AGENT).href)});\n`);
+  const needs = minimumCodexVersion => writeFileSync(join(seat, 'own', 'package.json'), JSON.stringify({ type: 'module', minimumCodexVersion }));
+  const state = {};
+  await serve(acpHarnesses({ ...DEFAULTS, agents: { codex: [process.execPath, adapter] } }, at.folder, home, { runs: codexSays(state) }));
+  const lead = await connect(at, { folder });
+
+  needs('0.166.0');
+  state.said = 'codex-cli 0.165.9\n';
+  const { content } = await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'codex', name: 'old', folder }) });
+  assert.equal(content[0].text, `${TOO_OLD}\nNEXT: Ask the owner to update Codex to 0.166.0 or newer, then start it again.`);
+  assert.deepEqual(state.asked, [codex, '--version']);
+  assert.deepEqual([seen(), records(), existsSync(join(folder, '.claude', 'worktrees', 'old'))], [[], [], false]);
+
+  let count = 0;
+  const starts = async why => {
+    const name = `ok-${++count}`;
+    assert.ok((await run(lead, { harness: 'codex', name })).startsWith(`Started ${name}: `), why);
+    await lead.call('stop', { member: name });
+  };
+  for (const said of ['codex-cli 0.166.0\n', 'codex-cli 0.1000.0\n', 'codex-cli 1.0.0\n']) await starts((state.said = said));
+  // Its version is not known: what it says is in another form, is a source build's, or did not come.
+  for (const said of ['codex next\n', 'codex-cli 0.0.0\n', undefined]) await starts(`unknown: ${(state.said = said)}`);
+  state.said = 'codex-cli 0.165.9\n';
+  state.exitCode = 1;
+  await starts('it failed');
+  state.exitCode = 0;
+  for (const minimum of [undefined, 'latest', 166]) {
+    needs(minimum);
+    await starts(`minimum: ${minimum}`);
+  }
+});
+
+test("GRIM-616: the plugin's own adapter gives its minimum once it is installed, and an older Codex is refused with nothing started", LIMIT, async t => {
+  codexSetup(t);
+  codexTrust(entry(folder));
+  plan({ modes: CODEX_MODES });
+  const npm = await adapterRegistry(t, 'codex', CODEX_PACKAGE);
+  npm.ship(npm.publish('2.17.0', { minimumCodexVersion: '0.166.0' }));
+  const state = { said: 'codex-cli 0.165.9\n' };
+  await serve(acpHarnesses(DEFAULTS, at.folder, home, { adapters: npm.shipped, ci: npm.ci, runs: codexSays(state) }));
+  const lead = await connect(at, { folder });
+
+  assert.equal(await run(lead, { harness: 'codex' }), TOO_OLD);
+  assert.deepEqual([npm.runs.length, seen(), records()], [1, [], []]);
+  state.said = 'codex-cli 0.166.0\n';
+  assert.match(await run(lead, { harness: 'codex' }), /^Started worker: /);
   assert.equal(npm.runs.length, 1);
 });
 

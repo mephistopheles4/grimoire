@@ -279,7 +279,7 @@ export function awayTitles(stored: unknown, rows: readonly Row[]): string[] {
   return rows.filter(row => isFinished(row) && namesOf(row).some(name => away.has(name))).map(row => row.title)
 }
 
-const WORKS: ReadonlySet<unknown> = new Set(['busy', 'starting', 'working'])
+const WORKS: ReadonlySet<unknown> = new Set(['busy', 'starting', 'working', IN_TERMINAL])
 /**
  * The stored names without those of a row that works again, so that it is drawn now and when it next ends.
  * A row works again when it is not finished, or when its session's word says so of a card the lead still has as finished.

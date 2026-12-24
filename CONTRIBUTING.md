@@ -525,7 +525,8 @@ folder listing shows each kind of entry, come from
 and hard links in a temporary folder, asks the installed Claude Code to `stat`
 each one and to list the folder that holds them, through a throwaway probe
 plugin, and fails if the answers differ from that recording; `--write` records
-them anew. It loads none of your settings,
+them anew. Another Claude Code version that gives the same answers passes, and
+the line it prints names both versions. It loads none of your settings,
 hooks or plugins into that session, and makes no model call while the probe
 loads. It runs on Windows only, where the recording was made: on macOS or Linux
 it says so and fails, since there is no recording there to compare with. It

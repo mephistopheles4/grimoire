@@ -267,7 +267,7 @@ import {
   withoutSize,
 // @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
-import { LEVEL_LINES, canDismiss, elapsedText, isBack, openingAsks, sessionsView, takingBackAsks } from './view-model.mjs'
+import { IN_TERMINAL, LEVEL_LINES, canDismiss, elapsedText, isBack, openingAsks, sessionsView, takingBackAsks } from './view-model.mjs'
 import { OTHER_VERSION } from './view-shape.mjs'
 import type { View as LeadView, ViewCard, ViewEntry, ViewMember } from './view-shape.mjs'
 import type { CardPr, ContextOutlook, MemberRow, PrRow, PullsSaid, Spark } from './view.ts'
@@ -443,7 +443,7 @@ async function prunePutAway($: EngineInterface, cards: readonly Card[]) {
   const stored = await read($, putAway)
   if (stored.length === 0) return
   const said = sessionsSaidBy(leadView, cards)
-  const back = (list: unknown) => stillAway(list, awayRowsOf(cards, said), row => doing(said.of(row)))
+  const back = (list: unknown) => stillAway(list, awayRowsOf(cards, said), row => (said.of(row)?.member?.state === IN_TERMINAL ? IN_TERMINAL : doing(said.of(row))))
   if (back(stored).length < stored.length) await update($, putAway, back)
 }
 const popoverOf = (v: unknown): { kind: 'menu' | 'set' | 'prs'; place: number } | undefined => {
@@ -1213,6 +1213,8 @@ const LOOK_AGAIN_MS = 5000
 function takeView(view: LeadView | undefined, lack: typeof viewLack) {
   leadView = view
   viewSid = keptSid
+  // A question whose act is gone goes with it, or the next time in a terminal would start with it drawn (GRIM-620).
+  if (view && terminalAsked && !view.cards.some(({ member }) => member?.id === terminalAsked?.id && member?.acts.includes(terminalAsked!.act))) terminalAsked = undefined
   const repo = view && leadRepoOf(view)
   // The first one given holds for the session: a member can change the folder's `origin`, and the service reads it again after a restart.
   if (repo !== undefined && !isRepoGiven) [watchedRepo, isRepoGiven] = [repo, true]
