@@ -7,7 +7,7 @@
 // the only note for a member that went idle; one whose session vanished or whose
 // run ended is the quiet note's (quiet.ts).
 //
-// Both lead paths use it: the Claude Code mod's poll (register.tsx), from the
+// Both lead paths use it: the Claude Code mod's poll (mod/reads.ts), from the
 // quiet watch's cards and rows, and the wake engine for Antigravity and Codex
 // leads (service/wakes.ts), from each armed member's last move. Everything here
 // is module memory, keyed by card title or member id: a reload starts every
