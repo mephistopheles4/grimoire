@@ -129,9 +129,11 @@ steps for each line:
    audio, or was cut with the line before it), `say-held` (the person spoke, and
    you have not read it yet) or `say-no-player` (this machine has no player). On
    `say-held`, follow "A held line". Show any other reply but `speaking` in chat
-   only. Speak only through the listener: nothing else touches the speaker or
-   the mic, and the listener plays nothing that you do not hand it. When the
-   chat's page in a browser holds the mic, it plays the line the listener hands it. While a line
+   only. Speak only through the listener: nothing else touches this computer's speaker
+   or mic, and the listener speaks only the lines it is handed. When the
+   chat's page in a browser holds the mic, it plays the line the listener hands it.
+   While multiplayer is on, the phones in the room play your lines and the other
+   people's voices, and the listener hears their mics too. While a line
    plays it turns other programs' sound down a little, then puts it back.
 
 - **A held line.** `say-held` means the person spoke while the line was being
