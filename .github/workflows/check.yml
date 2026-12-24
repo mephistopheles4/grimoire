@@ -9,20 +9,22 @@
 # - `windows-service`: the table-of-contents check and the Brigade service's
 #   tests.
 # - `windows-mod`: the Brigade mod's tests.
+# - `node24`: the check script on Node 24, the floor.
 # - `npm-audit`: `npm audit` over the pinned runtime lockfiles, and OSV-Scanner
 #   over the voice runtime's Python lock files, in both tiers.
 # - `check`: the gate. It runs after the others and passes only when each one
 #   that should have run passed. The ruleset requires `check`, so it is the one
 #   name a pull request waits on, whichever tier ran.
 #
-# **The two tiers.** The fast tier is the two Linux jobs, about 6 minutes. The
-# full tier adds macOS and Windows, about 8. A draft pull request gets the fast
-# tier on each push; a pull request that is ready for review gets the full tier
-# when it is marked ready and on each push after; `main` and a run by hand
-# always get the full tier. So the `check` that lets a pull request
-# merge always comes from the full tier, on a branch the ruleset keeps up to
-# date with `main`. The rule is one expression, `FULL` below, in the `if:` of
-# each full-tier job and in the gate; change them together.
+# **The two tiers.** The fast tier is `linux`, `linux-mod` and `npm-audit`,
+# about 6 minutes. The full tier adds macOS, Windows and Node 24, about 8. A
+# draft pull request gets the fast tier on each push; a pull request that is
+# ready for review gets the full tier when it is marked ready and on each push
+# after; `main` and a run by hand always get the full tier. So the `check` that
+# lets a pull request merge always comes from the full tier, on a branch the
+# ruleset keeps up to date with `main`. The rule is one expression, `FULL`
+# below, in the `if:` of each full-tier job and in the gate; change them
+# together.
 #
 # **Cancelled when stale.** A new push to a pull request cancels the run before
 # it on that pull request. A run on `main` or by hand is never
@@ -662,10 +664,12 @@ jobs:
         run: claude plugin test .
 
   # Node 24 is the floor (CONTRIBUTING.md) while the other jobs run Node 26
-  # (GRIM-341). This job runs the check script alone on 24, in both tiers, so a
-  # break on 24 shows up.
+  # (GRIM-341). This job runs the check script alone on 24, so a break on 24
+  # shows up before a merge.
   node24:
     timeout-minutes: 20
+    # Full tier only (FULL, at the top).
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     steps:
       # fetch-depth and persist-credentials as in `linux`, for the same reasons.
@@ -796,8 +800,8 @@ jobs:
   # passes only when each fast-tier job passed and each full-tier job passed in
   # the full tier and was skipped in the fast one. A full-tier job skipped where
   # the full tier was due fails it, so a typo in an `if:` cannot pass a pull
-  # request on Linux alone. The results reach the script as environment, never
-  # through `${{ }}` in it.
+  # request on the fast tier's jobs alone. The results reach the script as
+  # environment, never through `${{ }}` in it.
   #
   # **A superseded fast run is not red** (GRIM-407). Marking a draft ready
   # starts the full tier, whose run cancels the fast one in the same group, so
@@ -851,7 +855,7 @@ jobs:
           if [ "$FULL" = true ]; then tier=full; due=success; else tier=fast; due=skipped; fi
           echo "tier: ${tier}"
           bad=0
-          for pair in "linux=$LINUX=success" "linux-mod=$LINUX_MOD=success" "node24=$NODE24=success" "npm-audit=$NPM_AUDIT=success" "macos=$MACOS=$due" "windows-service=$WINDOWS_SERVICE=$due" "windows-mod=$WINDOWS_MOD=$due" "terminal-window=$TERMINAL_WINDOW=$due"; do
+          for pair in "linux=$LINUX=success" "linux-mod=$LINUX_MOD=success" "node24=$NODE24=$due" "npm-audit=$NPM_AUDIT=success" "macos=$MACOS=$due" "windows-service=$WINDOWS_SERVICE=$due" "windows-mod=$WINDOWS_MOD=$due" "terminal-window=$TERMINAL_WINDOW=$due"; do
             IFS== read -r job got want <<< "$pair"
             if [ "$got" = "$want" ]; then
               echo "ok: ${job} ${got}"
