@@ -28,8 +28,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/d"; cp brigade/deps/deps-package.json "$RUNNER_TEMP/d/package.json"; cp brigade/deps/deps-package-lock.json "$RUNNER_TEMP/d/package-lock.json"
           npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$RUNNER_TEMP/d" > /dev/null; rm -f "$RUNNER_TEMP/d/package.json" "$RUNNER_TEMP/d/package-lock.json"
           export GRIMOIRE_DEPS_DIR="$RUNNER_TEMP/d"
-          one() { local i=0; while [ $SECONDS -lt 300 ]; do i=$((i+1)); node --test --test-name-pattern='in Chrome' brigade/service/web-loop.test.mjs > "$RUNNER_TEMP/o.$1.$i" 2>&1 || { echo "RED $1.$i"; grep -E 'PENDING|ERROR|SLOW|CLOSED|TOOK|timed out|AssertionError|not within' "$RUNNER_TEMP/o.$1.$i"; }; done; echo "worker $1 ran $i"; }
+          one() { local i=0; while [ $SECONDS -lt 300 ]; do i=$((i+1)); FRONT=$1 node --test --test-name-pattern='in Chrome' brigade/service/web-loop.test.mjs > "$RUNNER_TEMP/o.$1.$i" 2>&1 || { echo "RED $1.$i"; grep -E 'PENDING|ERROR|SLOW|CLOSED|TOOK|timed out|AssertionError|not within' "$RUNNER_TEMP/o.$1.$i"; }; done; echo "worker $1 ran $i"; }
           busy() { while [ $SECONDS -lt 300 ]; do node --test brigade/service/acp.test.mjs brigade/service/service.test.mjs brigade/service/members.test.mjs brigade/service/worktree.test.mjs > /dev/null 2>&1; done; }
           busy & busy &
-          for w in 1 2; do one $w & done; wait
-          grep -hE 'PENDING|ERROR|SLOW|TOOK' "$RUNNER_TEMP"/o.* | cut -c1-90 | sort | uniq -c | sort -rn | head -20 || true
+          for w in yes no; do one $w & done; wait
+          for w in yes no; do echo "ARM $w pending $(cat "$RUNNER_TEMP"/o.$w.* | grep -c PENDING || true) slow $(cat "$RUNNER_TEMP"/o.$w.* | grep -c SLOW || true)"; done
