@@ -1021,7 +1021,8 @@ test('claim 28: an agent\'s error text is in the service log, and in no answer, 
 
   assert.equal(answers[0], 'Refused: the harness did not start it.');
   assert.deepEqual(['never', 'breaks', 'dies'].map(name => recordOf(name).reason), ['start', 'turn', 'ended']);
-  for (const name of ['breaks', 'dies', 'leaves']) assert.equal(isLocked(name), false, name);
+  const unlocks = readFileSync(join(at.folder, 'service.log'), 'utf8').split('\n').filter(line => line.includes('"unlock"'));
+  for (const name of ['breaks', 'dies', 'leaves']) assert.equal(isLocked(name), false, `${name} is unlocked; the log says of unlocks: ${unlocks.join('\n') || 'nothing'}`);
   // Windows has no process group, so there a helper outlives an agent that ended by itself.
   const pids = seen().flatMap(line => (line.pid && (line.cwd || !WINDOWS) ? [line.pid] : []));
   await waitFor('every agent and helper has ended', () => !pids.some(isRunning));

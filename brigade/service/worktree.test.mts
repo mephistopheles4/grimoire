@@ -1,62 +1,143 @@
-// GRIM-533: a worktree an unlock left locked says why, for the service log. A scripted git stands in for the real one,
-// so each failure comes when the test says, on every system, and each test checks the git calls made, in order.
+// What an unlock reads and runs, and what it says when a worktree stays locked, for the service log (GRIM-533). In the first
+// tests the lock files are real and a scripted git stands in for the real one, so each failure comes when the test says.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { unlockWith } from './worktree.ts';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { HANG_MS } from './wait.mts';
+import { lockWorktree, unlockWith, unlockWorktree } from './worktree.ts';
 
 const ID = 'a'.repeat(32);
-const LIST = ['worktree', 'list', '--porcelain'];
 const unlock = path => ['worktree', 'unlock', path];
-const ok = (stdout = '') => ({ exitCode: 0, stdout, stderr: '' });
+const ok = { exitCode: 0, stdout: '', stderr: '' };
 const refused = stderr => ({ exitCode: 128, stdout: '', stderr });
-/** What `git worktree list --porcelain` writes, each path locked under this member's id or another's. */
-const porcelain = locks => ['worktree /repo', ...locks.map(([path, id]) => `worktree ${path}\nHEAD 0\nbranch b\nlocked grimoire-brigade member ${id}`)].join('\n\n') + '\n';
 
-/** Unlocks with a git that answers each call from `answers`, in order. Answers the calls git got and what was logged. */
-async function unlocked(answers) {
+/** A folder of the test's own, with its links followed. */
+function place(t) {
+  const made = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbw-')));
+  t.after(() => rmSync(made, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+  return made;
+}
+
+/** A git folder as git keeps it, with a worktree a name, each locked under the id given with it. */
+function recorded(t, locks) {
+  const main = place(t);
+  const at = name => join(main, 'w', name);
+  const lock = name => join(main, '.git', 'worktrees', name, 'locked');
+  for (const [name, id] of Object.entries(locks)) {
+    mkdirSync(join(main, '.git', 'worktrees', name), { recursive: true });
+    writeFileSync(join(main, '.git', 'worktrees', name, 'gitdir'), `${join(at(name), '.git').replaceAll('\\', '/')}\n`);
+    writeFileSync(lock(name), `grimoire-brigade member ${id}\n`);
+  }
+  return { main, at, lock };
+}
+
+/** Unlocks with a git that does each of `answers` in order. Answers the calls git got and what was logged. */
+async function unlocked(main, answers) {
   const calls = [];
   const logged = [];
-  await unlockWith(async args => (calls.push(args), answers[calls.length - 1]), ID, problem => logged.push({ message: problem.message, output: problem.output }));
+  await unlockWith(async args => (calls.push(args), answers[calls.length - 1]()), main, ID, problem => logged.push({ message: problem.message, output: problem.output }));
   assert.equal(calls.length, answers.length, 'every scripted answer was asked for');
   return { calls, logged };
 }
 
-test('GRIM-533 C1: a failed list is logged with git\'s words, and nothing is unlocked', async () => {
-  const { calls, logged } = await unlocked([refused('fatal: not a git repository')]);
-  assert.deepEqual(calls, [LIST]);
-  assert.deepEqual(logged, [{ message: 'worktree list failed', output: 'fatal: not a git repository' }]);
+test('GRIM-533 C1: a lock that cannot be read is logged, when no other is the member\'s own', async t => {
+  const { main, lock } = recorded(t, { one: ID });
+  rmSync(lock('one'));
+  mkdirSync(lock('one'));
+  const { calls, logged } = await unlocked(main, []);
+  assert.deepEqual(calls, []);
+  assert.equal(logged.length, 1);
+  assert.match(logged[0].message, /^worktree lock unread \(one: E[A-Z]+\)$/);
 });
 
-test('GRIM-533 C2: a failed unlock that left the lock on is logged, and the next worktree is still unlocked', async () => {
-  const locks = porcelain([['/w/one', ID], ['/w/two', ID]]);
-  const { calls, logged } = await unlocked([ok(locks), refused('error: unable to unlink'), ok(locks), ok()]);
-  assert.deepEqual(calls, [LIST, unlock('/w/one'), LIST, unlock('/w/two')]);
+test('GRIM-533 C1: a member\'s own lock whose record names no worktree is logged', async t => {
+  const { main } = recorded(t, { one: ID });
+  rmSync(join(main, '.git', 'worktrees', 'one', 'gitdir'));
+  assert.deepEqual(await unlocked(main, []), { calls: [], logged: [{ message: 'worktree lock unread (one: no worktree named)', output: undefined }] });
+});
+
+test('GRIM-533 C2: a failed unlock that left the lock on is logged, and the next worktree is still unlocked', async t => {
+  const { main, at } = recorded(t, { one: ID, two: ID });
+  const { calls, logged } = await unlocked(main, [() => refused('error: unable to unlink'), () => ok]);
+  assert.deepEqual(calls, [unlock(at('one')), unlock(at('two'))]);
   assert.deepEqual(logged, [{ message: 'worktree unlock failed', output: 'error: unable to unlink' }]);
-  // A list after it that fails too cannot show the lock gone, so the unlock is still logged.
-  const unseen = await unlocked([ok(porcelain([['/w/one', ID]])), refused('error: unable to unlink'), refused('fatal: index locked')]);
-  assert.deepEqual(unseen.logged, [{ message: 'worktree unlock failed', output: 'error: unable to unlink' }]);
 });
 
-test('GRIM-533 C3: a failed unlock whose lock another release took off logs nothing', async () => {
-  const { calls, logged } = await unlocked([ok(porcelain([['/w/one', ID]])), refused('fatal: \'/w/one\' is not locked'), ok(porcelain([]))]);
-  assert.deepEqual(calls, [LIST, unlock('/w/one'), LIST]);
+test('GRIM-533 C2: a failed unlock is logged too when the lock cannot be read after it', async t => {
+  const { main, lock } = recorded(t, { one: ID });
+  const { logged } = await unlocked(main, [() => (rmSync(lock('one')), mkdirSync(lock('one')), refused('error: unable to unlink'))]);
+  assert.deepEqual(logged, [{ message: 'worktree unlock failed', output: 'error: unable to unlink' }]);
+});
+
+test('GRIM-533 C3: a failed unlock whose lock another release took off logs nothing', async t => {
+  const { main, at, lock } = recorded(t, { one: ID });
+  const { calls, logged } = await unlocked(main, [() => (rmSync(lock('one')), refused('fatal: \'one\' is not locked'))]);
+  assert.deepEqual(calls, [unlock(at('one'))]);
   assert.deepEqual(logged, []);
 });
 
-test('GRIM-533 C4: git that gave no exit code is logged as such, with no output, and a refusal with no words is not', async () => {
-  const { logged } = await unlocked([undefined]);
-  assert.deepEqual(logged, [{ message: 'worktree list failed (no exit code)', output: undefined }]);
-  // The unlock's own answer names the failure, not the list after it.
-  const again = await unlocked([ok(porcelain([['/w/one', ID]])), undefined, ok(porcelain([['/w/one', ID]]))]);
-  assert.deepEqual(again.logged, [{ message: 'worktree unlock failed (no exit code)', output: undefined }]);
-  const wordless = await unlocked([refused('')]);
-  assert.deepEqual(wordless.logged, [{ message: 'worktree list failed', output: undefined }]);
+test('GRIM-533 C4: git that gave no exit code is logged as such, and a refusal with no words has no output', async t => {
+  const { main } = recorded(t, { one: ID, two: ID });
+  const { logged } = await unlocked(main, [() => undefined, () => refused('')]);
+  assert.deepEqual(logged, [
+    { message: 'worktree unlock failed (no exit code)', output: undefined },
+    { message: 'worktree unlock failed', output: undefined },
+  ]);
 });
 
-test('GRIM-533 C5: an unlock that works logs nothing, and runs one list and one unlock a worktree of its own', async () => {
-  const locks = porcelain([['/w/one', ID], ['/w/other', 'b'.repeat(32)], ['/w/two', ID]]);
-  const { calls, logged } = await unlocked([ok(locks), ok(), ok()]);
-  assert.deepEqual(calls, [LIST, unlock('/w/one'), unlock('/w/two')]);
+test('GRIM-533 C5: an unlock that works logs nothing, and runs one unlock a worktree of its own', async t => {
+  const { main, at } = recorded(t, { one: ID, other: 'b'.repeat(32), two: ID });
+  const { calls, logged } = await unlocked(main, [() => ok, () => ok]);
+  assert.deepEqual(calls, [unlock(at('one')), unlock(at('two'))]);
   assert.deepEqual(logged, []);
+});
+
+test('a worktree is unlocked when its checkout is reached through a link', async t => {
+  const { main, at } = recorded(t, { one: ID });
+  const link = join(place(t), 'link');
+  symlinkSync(main, link, 'junction');
+  assert.deepEqual(await unlocked(link, [() => ok]), { calls: [unlock(at('one'))], logged: [] });
+});
+
+test('a record that is a link to another folder is not unlocked', async t => {
+  const { main } = recorded(t, { other: 'b'.repeat(32) });
+  const elsewhere = recorded(t, { one: ID });
+  symlinkSync(join(elsewhere.main, '.git', 'worktrees', 'one'), join(main, '.git', 'worktrees', 'one'), 'junction');
+  assert.deepEqual(await unlocked(main, []), { calls: [], logged: [] });
+});
+
+test('an unlock in a checkout that never had a worktree runs no git and logs nothing', async t => {
+  assert.deepEqual(await unlocked(place(t), []), { calls: [], logged: [] });
+});
+
+/** A main checkout with one worktree a name, each locked under the id given with it, and with a lock of `another`'s, the first by name, that nobody can read. */
+function checkoutWith(t, locks) {
+  const main = place(t);
+  const git = (...args) => execFileSync('git', ['-C', main, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'pipe', timeout: HANG_MS });
+  git('init', '--quiet');
+  git('commit', '--quiet', '--allow-empty', '-m', 'first');
+  for (const [name, id] of Object.entries(locks)) git('worktree', 'add', '--quiet', '--lock', '--reason', `grimoire-brigade member ${id}`, join(main, 'w', name));
+  const lock = name => join(main, '.git', 'worktrees', name, 'locked');
+  // What git meets when a lock goes away as it reads: it finds the file, and cannot read it.
+  rmSync(lock('another'));
+  mkdirSync(lock('another'));
+  assert.throws(() => git('worktree', 'list', '--porcelain'));
+  return { main, lock };
+}
+
+test('GRIM-665: a member\'s worktree is unlocked while another worktree\'s lock cannot be read', async t => {
+  const { main, lock } = checkoutWith(t, { another: 'b'.repeat(32), mine: ID, third: 'c'.repeat(32) });
+  const logged = [];
+  await unlockWorktree(main, ID, problem => logged.push(problem.message));
+  assert.deepEqual([existsSync(lock('mine')), existsSync(lock('third')), logged], [false, true, []]);
+});
+
+test('GRIM-665: a resume finds its own lock still on while another worktree\'s lock cannot be read', async t => {
+  const { main } = checkoutWith(t, { another: 'b'.repeat(32), mine: ID, third: 'c'.repeat(32) });
+  assert.equal(await lockWorktree(main, join(main, 'w', 'mine'), ID), true);
+  assert.equal(await lockWorktree(main, join(main, 'w', 'third'), ID), false);
 });
