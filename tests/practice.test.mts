@@ -1306,9 +1306,8 @@ for (const [what, value] of [
 function fakeClaude(sb, name) {
   const bin = join(sb.dir, name);
   mkdirSync(bin);
-  const body = readFileSync(fake, 'utf8');
   if (process.platform === 'win32') {
-    writeFileSync(join(bin, 'cli.mjs'), body);
+    writeFileSync(join(bin, 'cli.mjs'), `import ${JSON.stringify(pathToFileURL(fake).href)};\n`);
     writeFileSync(join(bin, 'claude.cmd'), '@IF EXIST "%~dp0\\node.exe" (\r\n  "%~dp0\\node.exe"  "%~dp0\\cli.mjs" %*\r\n) ELSE (\r\n  node  "%~dp0\\cli.mjs" %*\r\n)\r\n');
     return join(bin, 'cli.mjs');
   }
