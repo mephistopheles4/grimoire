@@ -926,7 +926,7 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
       if (resume !== undefined) {
         const { modes: offered, configOptions } = await reopen(agent, capabilities, resume, place)
         modes = offered
-        // A harness opens the session on settings of its own choice, so those of the start are set again (brigade-service C164).
+        // A harness opens the session on settings of its own choice, so those of the start are set again (brigade-service C171).
         restored = await restoreChoices(agent, configOptions, choices, events)
       } else {
         const { sessionId, modes: offered, configOptions } = await agent.ask('session/new', place)

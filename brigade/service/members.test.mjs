@@ -2005,7 +2005,7 @@ test('brigade-service C36: the messages go with the record, 30 days after the en
   for (const name of ['ended', 'lives']) harness.members.get(name).events.text('Said.');
   harness.members.get('ended').events.failed('ended', 'why');
   harness.members.get('lives').events.state('idle');
-  // What each started on goes with it too, and so does one whose record an older copy removed (brigade-service C164).
+  // What each started on goes with it too, and so does one whose record an older copy removed (brigade-service C171).
   for (const name of ['ended', 'lives']) harness.members.get(name).events.choices({ model: 'opus' });
   writeFileSync(join(at.folder, 'choices', `${'f'.repeat(32)}.json`), '{}');
   const files = (of = 'messages') => readdirSync(join(at.folder, of)).sort();

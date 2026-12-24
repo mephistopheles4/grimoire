@@ -1,6 +1,6 @@
 // What the Brigade service keeps in its data folder (docs/spec/brigade-service/03-modules.md):
 // one dispatch record a member, the start log and the service log. Beside
-// them, one file a member with what it wrote (brigade-service C36), and one with the model and effort it started on (brigade-service C164).
+// them, one file a member with what it wrote (brigade-service C36), and one with the model and effort it started on (brigade-service C171).
 // Every write is synchronous, so they run one at a time.
 
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
