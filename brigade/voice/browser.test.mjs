@@ -22,7 +22,7 @@ import { takeSocket } from '../service/sound-socket.ts';
 import { loadBrigadeDeps } from '../service/deps.ts';
 import { POP_OUT_SAYS, addedTo } from './browser.ts';
 import { REFUSED } from './tools.ts';
-import { comes, shortTmp, until as wait } from '../service/wait.mjs';
+import { chromeTold, comes, shortTmp, until as wait } from '../service/wait.mjs';
 import { openPageSound } from './page-sound.ts';
 import { readAnswer } from '../service-client.ts';
 import { browserAnswer } from '../start-run.ts';
@@ -1315,15 +1315,14 @@ async function chromeWithMic(t) {
   // A Chrome that never started sends no exit, and waiting for one would hang the run (GRIM-491).
   await once(child, 'spawn');
   const gone = new Promise(done => child.once('exit', done));
-  t.after(() => (child.kill(), gone));
+  t.after(() => (child.kill(), comes(gone, 'Chrome has ended')));
   // Chrome writes its port, then the path, a moment after it starts; a read that throws is a file not there yet or half-written.
   const lines = await waitFor(() => {
     const read = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n');
     return read[1] && read;
   }, 'Chrome has written its DevToolsActivePort');
   const socket = new WebSocket(`ws://127.0.0.1:${lines[0]}${lines[1]}`);
-  await new Promise((done, failed) => ((socket.onopen = done), (socket.onerror = failed)));
-  let last = 0;
+  await comes(new Promise((done, failed) => ((socket.onopen = done), (socket.onerror = failed))), 'Chrome takes the debugging connection');
   // The page's console and its uncaught errors, for a failure's message.
   const logs = [];
   socket.addEventListener('message', ({ data }) => {
@@ -1336,17 +1335,7 @@ async function chromeWithMic(t) {
     if (method === 'Network.webSocketFrameError') logs.push(`frame error: ${params.errorMessage}`);
     if (method === 'Network.webSocketClosed') logs.push('socket closed');
   });
-  const tell = (method, params = {}, sessionId) =>
-    new Promise(done => {
-      const id = ++last;
-      socket.addEventListener('message', function hear({ data }) {
-        const message = JSON.parse(data);
-        if (message.id !== id) return;
-        socket.removeEventListener('message', hear);
-        done(message.result ?? {});
-      });
-      socket.send(JSON.stringify({ id, method, params, sessionId }));
-    });
+  const tell = chromeTold(socket);
   return async url => {
     const { targetId } = await tell('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await tell('Target.attachToTarget', { targetId, flatten: true });

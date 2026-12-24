@@ -54,6 +54,37 @@ export async function comes(promise, what, ...more) {
   }
 }
 
+/**
+ * How a test tells a Chrome something over its debugging `socket`: the function sends one command and gives its result. It
+ * fails with the command's name when no answer comes by the deadline or the connection closes, and each command after that
+ * fails with the same words at once, so that a wait that asks again and again ends too (GRIM-661).
+ */
+export function chromeTold(socket) {
+  let last = 0;
+  let broken;
+  const asked = new Map();
+  socket.addEventListener('message', ({ data }) => {
+    const { id, result } = JSON.parse(data);
+    asked.get(id)?.done(result ?? {});
+    asked.delete(id);
+  });
+  socket.addEventListener('close', () => {
+    broken ??= new Error('the connection to Chrome closed');
+    for (const { failed } of asked.values()) failed(broken);
+  });
+  return async (method, params = {}, sessionId) => {
+    if (broken) throw broken;
+    const id = ++last;
+    const answer = new Promise((done, failed) => asked.set(id, { done, failed }));
+    socket.send(JSON.stringify({ id, method, params, sessionId }));
+    try {
+      return await comes(answer, `Chrome answers ${method} ${JSON.stringify(params).slice(0, 200)}`);
+    } catch (error) {
+      throw (broken ??= error);
+    }
+  };
+}
+
 /** Resolves with `value` once the test's own mocked clock has moved on by `ms`. Refused on the real clock, where it would be a sleep. */
 export function onMockedClock(ms, value) {
   if (globalThis.setTimeout === realSetTimeout) throw new Error('onMockedClock needs mock.timers.enable with setTimeout first');
