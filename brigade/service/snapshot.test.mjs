@@ -31,7 +31,7 @@ function gathered({ cards = [], todos = [], done = [], records = [], entries = [
       roster: () => ({ value: { cards, todos } }), ticks: () => ({ value: { ticking: [], done } }),
       review: () => ({ value: { logs, states: withLeadFlags(new Map(), logs, LEAD) } }), autonomy: () => ({ level: 2, setAt: NOW }),
     },
-    members: { of: () => records, leftovers: () => left, figures: () => figures, rejoins: () => rejoins, terminal: () => terminal },
+    members: { of: () => records, leftovers: () => left, figures: () => figures, rejoins: () => rejoins, terminal: () => terminal, isInVoiceRoom: () => false },
     pullRequests: { look: () => ({ cards, answers: { base: rows, pinned: 'owner/repository' }, isDown }) },
     usage: { plans: () => plans },
   };

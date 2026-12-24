@@ -127,7 +127,7 @@ const logOf = ({ entries }) => (entries === undefined ? null : { kind: 'decision
 
 async function snapshotOf(state, { search, pages } = {}) {
   const who = { connection: CONNECTION, isOpen: true };
-  const members = { of: (connection, conversation, cards) => membersOfLead(state.records, { connection, conversation, cards, now: NOW }), leftovers: () => [LEFT], figures: () => undefined, terminal: () => ({}), rejoins: () => [] };
+  const members = { of: (connection, conversation, cards) => membersOfLead(state.records, { connection, conversation, cards, now: NOW }), leftovers: () => [LEFT], figures: () => undefined, isInVoiceRoom: () => false, terminal: () => ({}), rejoins: () => [] };
   const { cards, todos, done, ticking, level, base, named, isDown } = state;
   // What the service's `gh` answered (brigade/service/pulls.ts), which no longer comes from the mod.
   const pullRequests = { look: (_connection, _lead, { cards }) => ({ cards, answers: { base, named, pinned: 'acme/harbour' }, isDown: isDown === true }) };
