@@ -110,7 +110,7 @@ export const onLeadNote = (waiting: readonly OnLead[]): string | undefined =>
 // head-chef skill's "Autonomy levels" section, and sets and widens nothing. A command 3's note
 // is followed by a newline, a fixed fence and the goal the owner's command
 // stored, as a copy of what `read_autonomy` names (issue 625); nothing follows
-// the goal. The hook that adds them is in register.tsx; a test holds each
+// the goal. mod/level-tool.ts adds them; a test holds each
 // string byte for byte, the fixed text to 900 characters, the fence to 120.
 
 /** A 3 the owner's /brigade turbo command set. */

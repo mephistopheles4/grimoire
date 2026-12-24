@@ -466,6 +466,7 @@ test('claim 1: a window whose holder has gone keeps the member while its harness
   const { lead } = await withWorker({ harnesses: harness({ remoteMs: 5000 }) });
   const shown = await opened(lead);
   assert.ok(windows.said.includes(TERMINAL_SAYS.remote), 'the window says where the conversation goes later');
+  assert.ok(!linesOf('seen.jsonl').some(({ params }) => params?.prompt?.[0].text === '/remote-control off'), 'the member keeps its entry in the list (GRIM-669)');
   windows.holder.kill('SIGKILL');
   await untilEnded(windows.holder.pid);
   if (WINDOWS) {

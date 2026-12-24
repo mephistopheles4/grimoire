@@ -35,7 +35,7 @@ export const MAX_TRIES = 20
 export const SAID_WHILE_WORKING = '(Brigade, while you worked)'
 export const SPOKEN_WHILE_WORKING = '(heard while you worked)'
 /**
- * The first line of every prompt this relay submits (GRIM-403): register.tsx draws a row that begins with it as one dim
+ * The first line of every prompt this relay submits (GRIM-403): mod/footer.tsx draws a row that begins with it as one dim
  * Brigade line, not as the owner's message, and it tells the lead when to speak.
  */
 export const WAKE_HEAD = 'Brigade woke you. Act on what follows. Tell the owner only what they need to know or decide; otherwise end your turn with no text.'
@@ -309,7 +309,7 @@ async function loop($: EngineInterface, mine: number): Promise<void> {
   }
 }
 
-/** The plugin's load in a session (register.tsx's session.start calls it): one loop on the queue. */
+/** The plugin's load in a session (mod/start-of-session.ts calls it): one loop on the queue. */
 export async function leadRelayStart($: EngineInterface, heard?: (folder: string) => void): Promise<void> {
   const mine = ++generation
   onHeard = heard
