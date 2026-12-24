@@ -34,7 +34,7 @@ const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.e
 const refusedAs = why => `Refused: ${why}.`;
 
 const open = [];
-const pids = new Set();
+const programs = new Set();
 let at, seat, folder, home, windows, count = 0;
 
 beforeEach(() => {
@@ -57,8 +57,15 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await Promise.all(open.splice(0).map(service => service.close()));
-  for (const { pid } of [...linesOf('seen.jsonl'), ...linesOf('terminal.jsonl')]) if (pid) pids.add(pid);
-  endLeft([...pids]);
+  for (const program of programs) program.kill('SIGKILL');
+  programs.clear();
+  // What a failed test left. Windows soon gives an ended program's id to another one, which can be of a test that runs beside
+  // this one, so an id is ended only while its program started before the line that names it.
+  for (const { pid, at } of [...linesOf('seen.jsonl'), ...linesOf('terminal.jsonl')]) {
+    if (!pid || !at || !isRunning(pid)) continue;
+    const now = await runningAs(pid);
+    if (now.startedAt <= at + (WINDOWS ? 0 : 2000)) endLeft(pid);
+  }
 });
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
@@ -82,7 +89,7 @@ const harness = (own = {}) =>
 /** Starts the holder of a window's command, as the window would, and keeps its ticket. */
 function startHolder(words) {
   const holder = spawn(words[0], words.slice(1), { stdio: ['pipe', 'pipe', 'ignore'] });
-  pids.add(holder.pid);
+  programs.add(holder);
   windows.holder = holder;
   windows.said = '';
   holder.stdout.on('data', text => (windows.said += text));
@@ -282,6 +289,11 @@ test('claim 1: a window whose holder has gone keeps the member while its harness
   assert.ok(windows.said.includes(TERMINAL_SAYS.remote), 'the window says where the conversation goes later');
   windows.holder.kill('SIGKILL');
   await untilEnded(windows.holder.pid);
+  if (WINDOWS) {
+    // Node has Windows end what a program started along with it, so no harness outlives its holder there.
+    await until(() => agents().length === 2 && recordOf().state === 'idle', 'it is back');
+    return assert.equal(isRunning(shown.pid), false);
+  }
   assert.equal(await lead.call('resume', { member: 'worker' }), refusedAs(REFUSALS.terminalHeld));
   assert.deepEqual([(await lead.view()).state, isRunning(shown.pid), agents().length], ['in terminal', true, 1]);
   assert.deepEqual(await lead.press('panel_take_back'), { said: TERMINAL_SAYS.takenBack('worker') });
@@ -412,7 +424,7 @@ test('claim 11: a holder that never names its harness leaves the member held unt
   const pressed = lead.press('panel_open_terminal');
   await until(() => windows.tickets.length === 1, 'the window opens');
   const stand = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-  pids.add(stand.pid);
+  programs.add(stand);
   await until(async () => typeof (await runningAs(stand.pid)) === 'object', 'the system names it');
   const socket = net.connect(at.address);
   const told = [];
