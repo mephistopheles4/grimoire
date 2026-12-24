@@ -51,7 +51,10 @@ through the host's MCP App pane.** When `eagle-eye`, `contract`, or
 `connect-src 'none'`) where supported, or over `127.0.0.1` via `skill-web.ts` in
 the browser, so its button can send to the agent and the agent can read and work
 the page. The static `.html` file written by `render.mjs --out` makes zero
-network requests and works without it. The
+network requests and works without it. A session can also open any self-contained
+`.html` file this way, on a port of its own: open only pages you would run, since
+such a page's scripts can send text to the chat and take what it holds to a
+website. The
 [page link section](docs/security/rendering.md#the-page-link) says what holds
 it and who can still read a hosted page, and
 [ADR 0081](docs/adr/0081-skill-pages-on-brigade-mcp-and-mcp-apps.md) records why.

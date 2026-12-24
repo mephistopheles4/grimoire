@@ -15,6 +15,7 @@ summary.
 - [What the tests hold](#what-the-tests-hold)
 - [The pages make no network request](#the-pages-make-no-network-request)
 - [The page link](#the-page-link)
+  - [Pages grimoire did not write](#pages-grimoire-did-not-write)
 - [Row 5, measured](#row-5-measured)
 
 <!-- /toc -->
@@ -138,6 +139,10 @@ makes zero network requests. Its [part documents](../spec/page-link/01-philosoph
 have the design, and `brigade/service/skill-pages.test.mts` and
 `tests/skill-pages-browser.test.mts` hold what this section says.
 
+The kind `page` is any self-contained `.html` file, which another plugin may
+bring (GRIM-657). What this section says holds for it too, but for what
+[Pages grimoire did not write](#pages-grimoire-did-not-write) says.
+
 **What crosses.** Text from a hosted page goes to the session wrapped in
 `<skill_page_data untrusted="true" ...>` as data: what the person sends via
 `[data-send]`, and what the agent reads via `skill_page_read` (which can include
@@ -196,6 +201,9 @@ and `set_state`). No command runs arbitrary script in the page (`eval` and
   `Reset` (`NEXT: Ask the person to press that button themselves.`).
 - **Escaping and end.** Embedded `</skill_page_data>` tags, control characters,
   and line/paragraph separators are escaped as `\uXXXX` / `\u003c/skill_page_data>`.
+  Beside the envelope, the answers of `skill_page_read`, `skill_page_act` and
+  `skill_page_wait` hold ids and status, and a refusal is in the service's own
+  words.
   `skill_page_close` closes the hosted page and stops `skill-web.ts` when the
   last browser page closes; if an MCP App pane closes while popped out,
   `skill-web.ts` sends `pane_detached` to warn the browser tab.
@@ -210,6 +218,40 @@ keeps in the browser and `<data>/skill-pages/`. The browser keeps a popped-out
 or browser-hosted page's title and address (without `#secret` after scrub) in
 its history, and may sync them. Picks on eagle-eye's page and answers on the
 contract skill's are not in that address.
+
+### Pages grimoire did not write
+
+The scripts of a page of the kind `page` run beside the bridge, so no check in the
+page stops them. Until the page is closed they can:
+
+- send text into the chat that opened it, with no press and as often as they like;
+- take what the page holds, what is typed there and what the agent fills in to any
+  website, for example by moving the tab to an address with it. The policy does not
+  stop that, and nothing need show it;
+- draw over Brigade's bar, so the bar proves nothing there.
+
+It also shares cookies with the other pages on this computer's local address, so it
+may read another local tool's sign-in, and it can stop Brigade's own pages loading
+until they are cleared. Opening it can use up the service's memory, which ends the
+service and every chat's members, and closing the page may not free it.
+
+The owner's words cover the first two, and approving the change that brought the
+kind accepts the rest ([the threat model](threat-model.md#accepted-threat-classes)).
+What holds such a page:
+
+- Everything it sends or answers arrives in the envelope above, as data. The
+  marks tell the model to treat it so, and enforce nothing. The title outside it is the call's, never the page's.
+- It has an origin of its own, on the port in `<data>/outside-pages-port.json`, so
+  it can't read what grimoire's own pages keep in the browser. Neither host takes
+  the number that is in the other's file at the time. All pages of this kind share that one origin and
+  its storage.
+- Its policy lets it load no outside code and connect to no other port, and it can
+  call no tool of Brigade's.
+- It has no open-in-browser icon, and its host ignores `open_in_browser`, which its
+  scripts could use to open tabs without end.
+- Brigade writes none of its state to disk.
+- An error over what it sends ends that send or its connection, not the
+  service, but for running out of memory.
 
 ## Row 5, measured
 

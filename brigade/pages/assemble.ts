@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { appLibrary } from '../panel/app-library.ts'
+import type { HtmlModule, HtmlNode } from '../service/mcp-types.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..', '..')
@@ -16,7 +17,8 @@ function readBridge(): string {
   return cachedBridge
 }
 
-export const sha256Csp = (text: string): string => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`
+/** A browser hashes a script after it has made each line end an LF, and a Windows checkout ends lines in CRLF. */
+export const sha256Csp = (text: string): string => `'sha256-${createHash('sha256').update(text.replace(/\r\n?/g, '\n'), 'utf8').digest('base64')}'`
 
 /** Escapes `<`, `>`, `&`, and JS line separators so JSON embeds safely inside `<script>` tags. */
 export const escapeScriptJson = (value: unknown): string =>
@@ -64,7 +66,40 @@ html.sp-hosted body,html.sp-hosted .vl-tool{min-height:calc(100vh - var(--sp-doc
 .sp-skill-mount{min-height:0}
 `.trim()
 
-const META_CSP_RE = /<meta\b[^>]*http-equiv\s*=\s*["']?Content-Security-Policy["']?[^>]*>\s*/gi
+type PageParts = {
+  /** Where the page's own tags stand; undefined where it leaves the tag out. */
+  headStart?: number
+  headEnd?: number
+  bodyStart?: number
+  /** Where a page without those tags takes its first one: below its doctype. */
+  top: number
+  scripts: string[]
+  policies: { start: number; end: number }[]
+}
+
+/** What a browser finds in the page. Only a parser tells a tag from the same text in a comment, a script or an attribute. */
+function partsOf(html: string, parse: HtmlModule['parse']): PageParts {
+  const parts: PageParts = { top: 0, scripts: [], policies: [] }
+  const left: HtmlNode[] = [parse(html, { sourceCodeLocationInfo: true })]
+  for (let node = left.pop(); node; node = left.pop()) {
+    if (node.nodeName === '#documentType') parts.top = node.sourceCodeLocation?.endOffset ?? 0
+    if ('tagName' in node) {
+      const at = node.sourceCodeLocation
+      const attr = (name: string) => node.attrs.find(one => one.name === name)?.value
+      if (node.tagName === 'head') {
+        parts.headStart = at?.startTag?.endOffset
+        parts.headEnd = at?.endTag?.startOffset
+      }
+      if (node.tagName === 'body') parts.bodyStart = at?.startTag?.endOffset
+      if (node.tagName === 'script' && attr('src') === undefined) parts.scripts.push(node.childNodes.map(child => ('value' in child ? child.value : '')).join(''))
+      if (node.tagName === 'meta' && at && attr('http-equiv')?.trim().toLowerCase() === 'content-security-policy') parts.policies.push({ start: at.startOffset, end: at.endOffset })
+    }
+    // A template's insides are apart from its children, and a page may put a script of theirs to use.
+    if ('content' in node) left.push(node.content)
+    if ('childNodes' in node) for (const child of node.childNodes) left.push(child)
+  }
+  return parts
+}
 
 function findTagOpenEnd(html: string, afterName: number): number {
   let quote = ''
@@ -178,8 +213,8 @@ export type BrowserAssembleOptions = {
   paneDetached?: boolean
 }
 
-export function assembleSkillPageBrowser(templateHtml: string, options: BrowserAssembleOptions): { html: string; cspHeader: string; cspMeta: string } {
-  const cleaned = templateHtml.replace(META_CSP_RE, '')
+export function assembleSkillPageBrowser(templateHtml: string, options: BrowserAssembleOptions, parse: HtmlModule['parse']): { html: string; cspHeader: string; cspMeta: string } {
+  const { headStart, headEnd, bodyStart, top, scripts, policies } = partsOf(templateHtml, parse)
   const styleTag = `<style id="sp-hosted-style">${HOSTED_BAR_CSS}</style>`
   const configPayload = escapeScriptJson({
     surface: 'browser',
@@ -192,17 +227,10 @@ export function assembleSkillPageBrowser(templateHtml: string, options: BrowserA
     poppedOut: Boolean(options.poppedOut),
     paneDetached: Boolean(options.paneDetached),
   })
-  const bridgeScripts = `<script id="skill-page-config" type="application/json">${configPayload}</script>\n<script>${readBridge()}</script>`
+  const bridge = readBridge()
+  const bridgeScripts = `<script id="skill-page-config" type="application/json">${configPayload}</script>\n<script>${bridge}</script>`
 
-  let withHead = /<\/head>/i.test(cleaned)
-    ? cleaned.replace(/<\/head>/i, () => `${styleTag}\n</head>`)
-    : `${styleTag}\n${cleaned}`
-
-  let withBody = /<body\b[^>]*>/i.test(withHead)
-    ? withHead.replace(/<body\b[^>]*>/i, tag => `${tag}\n${bridgeScripts}`)
-    : `${bridgeScripts}\n${withHead}`
-
-  const scriptHashes = executableScriptHashes(withBody)
+  const scriptHashes = [bridge, ...scripts].map(sha256Csp)
   const cspMeta = [
     "default-src 'none'",
     `script-src ${scriptHashes.join(' ')}`,
@@ -217,9 +245,20 @@ export function assembleSkillPageBrowser(templateHtml: string, options: BrowserA
   const cspHeader = `${cspMeta}; frame-ancestors 'none'`
   const metaTag = `<meta http-equiv="Content-Security-Policy" content="${cspMeta}">`
 
-  const html = /<head\b[^>]*>/i.test(withBody)
-    ? withBody.replace(/<head\b[^>]*>/i, tag => `${tag}\n${metaTag}`)
-    : `${metaTag}\n${withBody}`
+  // The page's own policies go, since a browser would hold it to both.
+  const changes = [
+    { start: headStart ?? top, end: headStart ?? top, text: `\n${metaTag}` },
+    { start: headEnd ?? top, end: headEnd ?? top, text: `${styleTag}\n` },
+    { start: bodyStart ?? top, end: bodyStart ?? top, text: `\n${bridgeScripts}` },
+    ...policies.map(place => ({ ...place, text: '' })),
+  ].sort((one, other) => one.start - other.start)
+  let html = ''
+  let at = 0
+  for (const { start, end, text } of changes) {
+    html += templateHtml.slice(at, start) + text
+    at = end
+  }
+  html += templateHtml.slice(at)
 
   return { html, cspHeader, cspMeta }
 }

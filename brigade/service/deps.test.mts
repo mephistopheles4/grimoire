@@ -59,6 +59,7 @@ test('brigade/deps and tests/container carry byte-for-byte identical pinned mani
     '@modelcontextprotocol/sdk',
     '@peculiar/x509',
     'marked',
+    'parse5',
     'qrcode-generator',
     'reflect-metadata',
     'smol-toml',
@@ -114,6 +115,7 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
     ['reflect-metadata', 'Reflect.js'],
     ['@peculiar', 'x509', 'build', 'index.js'],
     ['smol-toml', 'dist', 'index.js'],
+    ['parse5', 'dist', 'index.js'],
     ['marked', 'lib', 'marked.esm.js'],
     ['marked', 'lib', 'marked.umd.js'],
   ];

@@ -1,5 +1,19 @@
 # Skill-page channel design patterns
 
+<!-- toc -->
+
+- [One shared MCP host, per-skill pure builders](#one-shared-mcp-host-per-skill-pure-builders)
+- [Any self-contained page](#any-self-contained-page)
+- [Host-adaptive surface and delivery](#host-adaptive-surface-and-delivery)
+- [Strict CSP intersection and Trusted Types](#strict-csp-intersection-and-trusted-types)
+- [State persistence across opaque and browser origins](#state-persistence-across-opaque-and-browser-origins)
+- [The address secret and strict isolation](#the-address-secret-and-strict-isolation)
+- [One copy at a time](#one-copy-at-a-time)
+- [The way to the default browser](#the-way-to-the-default-browser)
+- [Untrusted data envelopes and refusals](#untrusted-data-envelopes-and-refusals)
+
+<!-- /toc -->
+
 ## One shared MCP host, per-skill pure builders
 
 Each skill keeps its unconditional CLI `render.mjs` entrypoint and extracts pure
@@ -8,6 +22,42 @@ module (`skills/eagle-eye/lib/page.mjs`, `skills/contract/scripts/page.mjs`,
 `skills/groundtrack/scripts/page.mjs`). The Brigade service dynamically loads
 those builders in `skill-pages.ts` so validation and rendering stay identical
 between CLI and MCP hosting.
+
+## Any self-contained page
+
+`skill_page_open` with `skill: "page"` and `path`, the full path of an `.html`
+or `.htm` file, serves that file through the same host, policy, bridge and bar.
+It has no builder module: `skill-pages.ts` reads the file when the page opens.
+Its title is the call's `title`, or `Page`, and the call's answer holds nothing
+from the file.
+
+- **Always in the browser.** A pane runs only the scripts built into it. On a
+  host with one, the page opens popped out: the pane shows the "open in your
+  browser" card and passes each send into the chat.
+- **An origin of its own.** These pages have a second `skill-web.ts` host, with
+  its port in `<data>/outside-pages-port.json`. Browsers keep storage by origin,
+  so such a page can't read what `contract` stores. Neither host takes the number
+  in the other's file. A page can't change its origin, so a `pageId` is not
+  reused to or from this kind.
+- **Nothing kept.** Brigade holds the page's state in memory for the next copy of
+  it, and writes none to disk.
+- **No open-in-browser icon.** The page is in the browser already, and its host
+  ignores `open_in_browser`.
+
+**What a page's author can rely on:**
+
+- The page carries its scripts, styles, fonts and images inline. The policy
+  blocks everything else, inline event handlers (`onclick="..."`) and
+  `eval` too, and `innerHTML` takes only a Trusted Types value. A policy that the
+  page brings is taken out.
+- `window.pageLink.on` is `true` on a hosted page, and `window.pageLink` is
+  missing when the same file is opened from disk. It is there once the body's
+  scripts run, so look for it when you send, not in a script in the head.
+- `window.pageLink.send(text)` answers a promise: `true` once the send was taken,
+  `false` when it was not. The limit is 1 MiB.
+- `data-send` on a control keeps the agent from pressing it.
+- A reload ends the page's connection, and it has to be opened again from the chat.
+- All pages of this kind share one storage: keep nothing private in it.
 
 ## Host-adaptive surface and delivery
 
