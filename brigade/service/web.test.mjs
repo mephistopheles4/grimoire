@@ -13,7 +13,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULTS } from './names.ts';
-import { comes, until } from './wait.mjs';
+import { chromeTold, comes, until } from './wait.mjs';
 import { startService } from './service.ts';
 import { connect, quickLimits, sidesAt, WINDOWS_FOLDER } from './stand-in.mjs';
 import { WEB_SAYS } from './words.ts';
@@ -560,11 +560,13 @@ async function browser(t) {
   // One of its own, for Chrome leaves the file with its port behind.
   const profile = mkdtempSync(join(work, 'profile-'));
   assert.ok(chrome, 'the runner has a Chrome');
-  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+  // Chrome gives a tab behind another the lowest priority, and on a busy macOS runner one never answered (GRIM-661).
+  const alike = ['--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-background-timer-throttling'];
+  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', ...alike, '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
   // A Chrome that never started sends no exit, and waiting for one would hang the run (GRIM-491).
   await once(child, 'spawn');
   const gone = new Promise(done => child.once('exit', done));
-  t.after(() => (child.kill(), gone));
+  t.after(() => (child.kill('SIGKILL'), comes(gone, 'Chrome has ended')));
   const portFile = join(profile, 'DevToolsActivePort');
   let lines = [];
   // Whole only when the port is digits and the path is the browser's: a file read while Chrome writes it has held a
@@ -574,19 +576,8 @@ async function browser(t) {
   // finds the file not there yet, and `until` counts that as not yet.
   await until(() => ((lines = readFileSync(portFile, 'utf8').split(/\r?\n/)), whole()), `Chrome wrote its debugging port to ${portFile}`);
   const socket = new WebSocket(`ws://127.0.0.1:${lines[0]}${lines[1]}`);
-  await new Promise((done, failed) => ((socket.onopen = done), (socket.onerror = failed)));
-  let last = 0;
-  const tell = (method, params = {}, sessionId) =>
-    new Promise(done => {
-      const id = ++last;
-      socket.addEventListener('message', function hear({ data }) {
-        const message = JSON.parse(data);
-        if (message.id !== id) return;
-        socket.removeEventListener('message', hear);
-        done(message.result ?? {});
-      });
-      socket.send(JSON.stringify({ id, method, params, sessionId }));
-    });
+  await comes(new Promise((done, failed) => ((socket.onopen = done), (socket.onerror = failed))), 'Chrome takes the debugging connection');
+  const tell = chromeTold(socket, t);
   return async url => {
     const { targetId } = await tell('Target.createTarget', { url });
     const { sessionId } = await tell('Target.attachToTarget', { targetId, flatten: true });
@@ -600,9 +591,9 @@ async function browser(t) {
       async shows(wanted) {
         let text = '';
         const read = async () => (text = ((await run('document.getElementById("panel")?.innerText')) ?? '').replace(/\s+/g, ' ').trim()).startsWith(wanted);
-        // On a timeout the comparison below says what the page showed instead.
-        await until(read, `the page shows ${wanted}`).catch(() => {});
-        assert.equal(text.slice(0, wanted.length), wanted);
+        // On a timeout the comparison says what the page showed instead, and what the wait last failed on.
+        const late = await until(read, `the page shows ${wanted}`).then(() => '', problem => problem.message);
+        assert.equal(text.slice(0, wanted.length), wanted, late && `${late}; it showed: ${text.slice(0, 200)}`);
       },
       /** The addresses of the frames in it that loaded. Chrome keeps one that it refused elsewhere; Debian's Chromium lists it as its error page, which loaded nothing. */
       frames: async () => ((await tell('Page.getFrameTree', {}, sessionId)).frameTree.childFrames ?? []).map(({ frame }) => frame.url).filter(url => !url.startsWith('chrome-error:')),
