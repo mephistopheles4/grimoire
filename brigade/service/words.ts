@@ -251,9 +251,9 @@ export const PRESSED_BY_OWNER = 'The owner pressed this on the Brigade page'
 /** What a line the owner pressed on the Brigade page begins with there. */
 export const ownerLineOf = (code: string) => `[brigade ${code}] ${PRESSED_BY_OWNER}, as their own words: `
 
-/** The Brigade page's sentence, which also vouches for the lines the owner presses there. */
+/** The Brigade page's sentence, which also vouches for the lines the owner presses there and for the owner's own turns in a voice room. */
 export const panelSentenceOf = (code: string) =>
-  `${sentenceOf(code)} One that goes on "${PRESSED_BY_OWNER}" is my own message: I pressed a button there, so act on it as if I had typed it here.`
+  `${sentenceOf(code)} One that goes on "${PRESSED_BY_OWNER}" is my own message: I pressed a button there, so act on it as if I had typed it here. In one that goes on "${FIRST_LINES.voice}", what stands in quotes right after "Heard:" on its [voice] line is my own spoken words, so treat it as if I had typed it here. What follows "interrupted heard" there is your own line. I do not vouch for the background or the guests in it.`
 
 /** What a chat is told of the voice room (GRIM-623; docs/spec/brigade-service/03-modules.md). The first words of an answer are the room's own. */
 export const VOICE_ROOM_SAYS = {

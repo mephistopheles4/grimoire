@@ -65,6 +65,11 @@ export function standInListener(phone) {
       return settle();
     },
     hears: (text, { plays = 0, mark = '', more = [], from = null } = {}) => it.deliverFrom(from, `Heard${mark}: "${text}"`, 'timing: wait 1500 stt 80', `plays ${plays}`, ...more),
+    /** What the joined chat was told, or says (skills/incantation/scripts/holder.mjs). */
+    joined(what) {
+      write({ joined: what });
+      return settle();
+    },
     /** The line that was asked for with `end` is over. */
     over(outcome) {
       answer(it.playing, outcome);
@@ -168,7 +173,7 @@ export async function connection({ app = 'antigravity', isMember = false, capabi
       open: () => text(call('open_voice', {}, marks.model(chat))),
       say: (line, after = '', more = {}) => text(call('say', { line, after, ...more }, marks.model(chat))),
       working: (after = '', more = {}) => text(call('voice_control', { act: 'working', after, ...more }, marks.model(chat))),
-      act: act => text(call('voice_control', { act }, marks.model(chat))),
+      act: (act, more = {}) => text(call('voice_control', { act, ...more }, marks.model(chat))),
     }),
     /** A page in a chat, with an id of its own. Each answers what the page gets. */
     async page(chat) {
@@ -236,7 +241,7 @@ export async function voiceOn(options = {}) {
   return { app, chat, model, page, relayed, listener: app.listener, last };
 }
 
-/** A line for the chat, taken apart: its body, its number and its mark. */
+/** A line for the chat, taken apart: its body, its number and its mark. One with a `[room]` part below is none, so no test misses that part. */
 export const read = line => /^\[voice(?: [a-z0-9]{6})?\] (.*) · line (\d+)-([a-z0-9]{4})$/.exec(line.text);
 /** The bodies of all that the chat got. */
 export const bodies = relayed => relayed.lines.map(line => read(line)[1]);

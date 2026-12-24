@@ -20,7 +20,7 @@ import type { BrigadeDeps, JsonRpcMessage, RequestHandlerExtra } from '../servic
 import { hostOf, protocolOf, showsPages } from '../service/wire.ts'
 import type { Host, Message } from '../service/wire.ts'
 import { LABEL } from '../voice-relay.ts'
-import { namedLines, speakersOf } from './browser.ts'
+import { inRoom, namedLines, speakersOf } from './browser.ts'
 import { openListener, runGuard, runListener, SKILL } from './listener.ts'
 import { openRoom } from './room.ts'
 import type { Room, RoomChange, RoomOptions } from './room.ts'
@@ -129,6 +129,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
     return next
   }
   const code = randomMark(6)
+  const ownApp: Host = isCodex ? 'codex' : 'antigravity'
   const label = isCodex ? `${LABEL.slice(0, -1)} ${code}]` : LABEL
   /** The phone room of this voice, from the owner's first press: none at each start (S4.2). */
   let room: Room | undefined
@@ -181,6 +182,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
       port: roomGiven.port ?? readSettings(folder).phonePort,
       at: () => phoneAt,
       voice: () => (voice === own ? own : undefined),
+      app: ownApp,
       chatName: () => readWispSettings(home).name,
       // The page shows it, and the next line to the chat carries the notice, with no code or name (S4.6).
       changed: isOn => own?.note(isOn ? 'multiplayer on' : 'multiplayer off'),
@@ -235,6 +237,11 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
 
   /** The voice the pop-out page shows and switches: the one of the chat that opened it, while it lasts. */
   const popVoice = () => (popChat !== undefined && voice?.chat === popChat ? voice : undefined)
+
+  /** The page's Remove: takes the joined chat out of the voice room. */
+  async function removeJoined(own: Voice): Promise<Given> {
+    return ['out', 'nobody'].includes(await own.remove()) ? done({}) : refused(REFUSED.unremoved)
+  }
 
   /** What voice left open when it ended with no call from the page: the room and the pipe's connection go with it. */
   function tidy(): void {
@@ -308,6 +315,8 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
         if (typeof inputs.act !== 'string' || !MUTES.includes(inputs.act)) return { refused: REFUSED.popoutTool }
         if (!own?.isOn()) return { refused: REFUSED.popoutOver }
         return { data: { said: await own.mute(inputs.act) } }
+      case 'voice_remove':
+        return own?.isOn() ? asPage(await removeJoined(own)) : { refused: REFUSED.popoutOver }
       case 'voice_stop':
         if (own?.isOn()) own.close(ENDS.button)
         return { data: {} }
@@ -378,14 +387,16 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
       return { text: [...say.line].length > MAX_LINE || say.line.trim() === '' ? 'say-refused' : await own.say(say, signal) }
     }
     const { act, after, step } = args as { act: string; after?: string; step?: string }
-    if (act === 'working' && after === undefined) return refused(REFUSED.input)
+    if ((act === 'working' || act === 'pass') && after === undefined) return refused(REFUSED.input)
     if (!own) return { text: 'off' }
     if (act === 'working') return { text: await own.working(after as string, step) }
+    if (act === 'pass') return { text: await own.pass(after as string) }
     if (!own.isOn()) return { text: 'off' }
     if (act === 'stop') {
       own.close(ENDS.chat)
       return { text: 'stopped' }
     }
+    if (act === 'remove') return { text: await own.remove() }
     return { text: await (act.startsWith('dip') ? own.dip(act) : own.mute(act)) }
   }
 
@@ -412,7 +423,9 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
       voice!.sent(args.line, args.how as 'taken')
       return done({})
     }
+    if (name === 'voice_remove' && !isStarter) return refused(REFUSED.starter)
     if (!voice?.isOn()) return done({ state: 'over' })
+    if (name === 'voice_remove') return removeJoined(voice)
     if (name === 'voice_mute') return done({ said: await voice.mute(args.act as string) })
     voice.close(ENDS.button)
     return done({})
@@ -489,9 +502,11 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
 
   /**
    * What the PC's page gets as `browser.ts` gives it (S4.5): the owner's display name in place of `You`, whose mic is heard,
-   * and who speaks while a phone is joined (incantation C55). Only while the room is there; with none, the view is as before.
+   * and who speaks while a phone is joined (incantation C55), only while the phone room is there. A second chat in the voice
+   * room shows with or without phones.
    */
-  function withRoom(own: ReturnType<Voice['view']>): object {
+  function withRoom(shown: ReturnType<Voice['view']>): object {
+    const own = { ...shown, ...inRoom(ownApp, home) }
     if (!room) return own
     const owner = room.ownerName()
     const lines = namedLines(own.lines ?? [], owner, readWispSettings(home).name)

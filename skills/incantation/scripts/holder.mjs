@@ -8,7 +8,10 @@
 //                     for "progress" a "text" and a "plain", the line with a guest's phone in the room
 //   to the holder     { "phone" } first, once the listener is up: the phone pipe's address and token, or null
 //                     with none (docs/spec/incantation/03-modules.md); then { "id", "answer" } for each, a "wait" also with
-//                     "tag", its speaker's tag or null for the PC's mic; and { "ended": "<reason>" } as the last line
+//                     "tag", its speaker's tag or null for the PC's mic; and { "ended": "<reason>" } as the last line.
+//                     With a second chat in the voice room (room.mjs), { "joined": { "turn": { "to", "text", "tag", "isHanded" } } }
+//                     as a turn goes to that chat, { "joined": { "lost": { "text", "tag" } } } as one it did not get comes back,
+//                     and { "joined": { "line": { "who", "text" } } } as it says a line: for the page alone
 //
 // A line that is none of these, or over 16 KiB, is dropped without an answer.
 
@@ -115,6 +118,10 @@ export function openHolder({ input, output, error = new Error('gone') }) {
     /** The phone pipe's address and token, or null: once, before any answer. */
     phone(at) {
       if (!ended) send({ phone: at ?? null });
+    },
+    /** What the joined chat was told or says, as it happens: { turn: { to, text, tag, isHanded } }, { lost: { text, tag } } or { line: { who, text } }. */
+    joined(what) {
+      if (!ended) send({ joined: what });
     },
     /** Every ask goes to `fn` from here, those that came early first. */
     listen(fn) {

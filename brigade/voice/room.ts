@@ -6,6 +6,7 @@
 import { randomBytes } from 'node:crypto'
 import { readSpeakers } from '../service/mic.ts'
 import type { Mic } from '../service/mic.ts'
+import type { Host } from '../service/wire.ts'
 import { openPhoneAccess } from '../service/phone.ts'
 import type { PhoneAccess, PhoneOptions } from '../service/phone.ts'
 import { shownPhones } from '../service/phone-calls.ts'
@@ -15,7 +16,7 @@ import { interfacesNow, readNetwork } from '../service/phone-network.ts'
 import { openSharedSound } from '../service/phone-sound.ts'
 import type { PipeAt, SharedSound } from '../service/phone-sound.ts'
 import { PHONE_HOST_SAYS } from '../service/words.ts'
-import { micOfRoom, namedLines, NO_OWNER_NAME, speakersOf } from './browser.ts'
+import { inRoom, micOfRoom, namedLines, NO_OWNER_NAME, speakersOf } from './browser.ts'
 import type { Line, Multiplayer } from './browser.ts'
 import { phoneVoicePage } from './page.ts'
 import { readWispSettings } from './settings.ts'
@@ -45,6 +46,8 @@ export type RoomOptions = {
   /** The pipe the listener gave this server in its first line (S4.1), or undefined while there is none. */
   at(): PipeAt | undefined
   voice(): RoomVoice | undefined
+  /** The app that runs voice, for who is in the voice room. */
+  app: Host
   /** The familiar's name, for the chat's lines. */
   chatName(): string
   /** The room opened or closed: the page shows it, and the chat gets its notice (S4.6). */
@@ -78,7 +81,7 @@ export type Room = {
 /** One change of the popup's. `renew`, `erase` and `mark` with `mine` come from the pop-out page alone. */
 export type RoomChange = { isOn?: boolean; owner?: string; remove?: string; renew?: true; erase?: true; mark?: string; mine?: boolean }
 
-export function openRoom({ ws, depsDir, home, folder, port, at, voice, chatName, changed, failed, sound: shared, phone: given = {} }: RoomOptions): Room {
+export function openRoom({ ws, depsDir, home, folder, port, at, voice, app, chatName, changed, failed, sound: shared, phone: given = {} }: RoomOptions): Room {
   /** The popup's handle of each joined phone, for this room alone: random, so no store id reaches the page (docs/spec/incantation/03-modules.md). */
   const refs = new Map<string, string>()
   const refOf = (id: string): string => refs.get(id) ?? (refs.set(id, randomBytes(8).toString('hex')), refs.get(id) as string)
@@ -137,7 +140,7 @@ export function openRoom({ ws, depsDir, home, folder, port, at, voice, chatName,
       data: {
         state: 'on', mic, heard: '', said: [...(said ?? [])],
         lines: namedLines(lines ?? [], ownerName(), chatName(), true),
-        missed: [], notices: [], ...host, ...speakers, ...debug,
+        missed: [], notices: [], ...inRoom(app, home), ...host, ...speakers, ...debug,
       },
     }
   }

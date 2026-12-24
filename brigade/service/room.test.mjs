@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { deliveryText, MAX_AROUND, MAX_DELIVERY, openRoom, readFromListener, ROOM_RULES } from './room.ts';
 import { voiceListener } from './stand-in.mjs';
 import { comes, until } from './wait.mjs';
-import { FIRST_LINES } from './words.ts';
+import { FIRST_LINES, panelSentenceOf } from './words.ts';
 
 const shared = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', 'tests', 'voice-room-messages.json'), 'utf8'));
 const { turn } = shared.fromListener;
@@ -53,6 +53,16 @@ test('a delivery has the one shape, with each notice as the shared file has it',
   const full = { answers: true, more: true, handed: 'Wispy', interrupted: 'The build is …', language: ['fr', 'en'], left: 3 };
   assert.equal(line(full), `[voice] to you, Chef · Heard: "Yes." · ${[more, answers, handed, interrupted, language, left, shared.notices.line].join(' · ')}`);
   assert.equal(line({ interrupted: '' }), `[voice] to you, Chef · Heard: "Yes." · ${interruptedNothing} · line 4`);
+});
+
+test('GRIM-625: in Codex the owner\'s sentence vouches for the words after Heard in a delivery, and for no background and no guest', () => {
+  const [first, voice] = deliveryText(turnOf({}), 'Chef', false).split('\n');
+  const sentence = panelSentenceOf('k7q2mx');
+  assert.ok(sentence.includes(`"${first}"`), 'the sentence names the first line that a delivery has');
+  assert.match(voice, /^\[voice\] .* Heard: "/);
+  // The chat's own cut line is quoted on that line too, and is not the owner's.
+  assert.match(deliveryText(turnOf({ interrupted: 'delete it' }), 'Chef', false).split('\n')[1], / · interrupted heard "delete it"/);
+  for (const words of ['right after "Heard:"', '"interrupted heard"', 'do not vouch for the background or the guests']) assert.ok(sentence.includes(words), words);
 });
 
 test('the room\'s rules come with the first delivery alone, within 1,200 characters', () => {

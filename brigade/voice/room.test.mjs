@@ -71,6 +71,7 @@ async function room({ make = async () => true, erase = () => {}, voice = voiceOf
     home, folder, port,
     at: () => undefined,
     voice: () => ({ isOn: () => voice.isOn() && isVoiceOn, view: voice.view }),
+    app: 'codex',
     chatName: () => 'Wisp',
     changed: isOn => told.changed.push(isOn),
     failed: line => told.failed.push(line),
@@ -160,6 +161,7 @@ test('while another live process holds the lock the room opens nothing, and its 
     depsDir: DEPS,
     home: work, folder, port: await freePort(), at: () => undefined,
     voice: () => ({ isOn: () => true, view: () => ({}) }),
+    app: 'codex',
     chatName: () => 'Wisp', changed: () => {}, failed: () => {},
     phone: { oneNetwork: false, readNetwork: async () => ({ address: ADDRESS, name: NAME }), interfaces: () => 'a', lock: openHostLock(folder, { pid: 802, isAlive: () => true }) },
   });
@@ -211,10 +213,22 @@ test('GRIM-429 claim 18: while debugTrace is on, a phone\'s view in this room ca
   assert.equal((await made.phonePage({ tool: 'voice_view', inputs: {} })).data.debug, undefined);
 });
 
+test('GRIM-625: a phone\'s view says who is in the voice room, and names each speaker', async () => {
+  const lines = [{ from: 'mic', who: 'You', to: 'Chef', text: 'Is it green?' }, { from: 'chat', who: 'Chef', joined: true, text: 'Yes.' }, { from: 'chat', who: 'Chat', text: 'Good.' }];
+  const { room: made, home } = await room({ voice: voiceOf({ lines }) });
+  const view = async () => (await made.phonePage({ tool: 'voice_view', inputs: {} })).data;
+  assert.equal((await view()).inRoom, undefined);
+  const run = join(home, '.grimoire', 'incantation', 'run');
+  mkdirSync(run, { recursive: true });
+  writeFileSync(join(run, 'joined'), JSON.stringify({ stamp: Date.now(), name: 'Chef', app: 'antigravity', is: 'answering' }));
+  assert.deepEqual((await view()).inRoom, [{ name: 'Wisp', app: 'codex' }, { name: 'Chef', app: 'antigravity', is: 'answering', isJoined: true }]);
+  assert.deepEqual((await view()).lines.map(({ who, to }) => [who, to]), [['(host)', 'Chef'], ['Chef', undefined], ['Wisp', undefined]]);
+});
+
 test('a phone\'s wait answers whether voice is on and nothing else, and every other call is refused', async () => {
   const { room: made } = await room();
   assert.deepEqual(await made.phonePage({ tool: 'voice_next', inputs: { isOn: false } }), { data: { isOn: true } });
-  for (const tool of ['voice_multiplayer', 'voice_sent', 'voice_start', 'voice_stop', 'voice_settings', 'phone_take']) {
+  for (const tool of ['voice_multiplayer', 'voice_remove', 'voice_sent', 'voice_start', 'voice_stop', 'voice_settings', 'phone_take']) {
     assert.deepEqual(await made.phonePage({ tool, inputs: {} }), { refused: PHONE_HOST_SAYS.service }, tool);
   }
 });
