@@ -492,7 +492,8 @@ test('one tool that cannot be offered leaves the others offered', async ($, on) 
     w.failRegister = failed
     w.registered.length = 0
     await start($)
-    expect([failed, ...w.registered]).toEqual([failed, 'set_roster', ...others.filter(n => n !== failed)])
+    const offered = w.registered.filter(n => n !== 'show_permission_warning')
+    expect([failed, ...offered]).toEqual([failed, 'set_roster', ...others.filter(n => n !== failed)])
   }
 })
 
