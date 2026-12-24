@@ -1,12 +1,14 @@
 // No test file is left out of every runner (GRIM-653, GRIM-652). The check runs the files of tests/ alone, so one under
 // brigade/ runs there only when a file of tests/ imports it; two had been left out, and nothing said so. And each runner
-// takes its files by their names, so one with another ending or in another folder would be taken by none.
+// takes its files by their names, so one with another ending or in another folder would be taken by none. The macOS and
+// Windows jobs name each file they run, and twelve had been left out of both (GRIM-660).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { root } from './helpers.mjs';
+import { testsRunBy } from '../scripts/lib/ci-routes.mjs';
 
 const names = folder => readdirSync(join(root, folder), { recursive: true }).map(name => `${folder}/${name.replaceAll('\\', '/')}`).filter(name => !name.includes('/node_modules/'));
 /** The folder and the ending of each test pattern in athanor's commands, such as tests/*.test.mjs. */
@@ -18,14 +20,37 @@ const untaken = files =>
     return ending && !/^\.test\.tsx?$/.test(ending) && !PATTERNS.some(one => one.folder === folder && one.ending === ending);
   });
 
+const isNodeTest = path => /\.test\.m[jt]s$/.test(path);
+/** The files of `held` that the job `job` of a workflow's text names in no step, or only in one with an `if:`, which can be skipped. */
+const unnamed = (workflow, job, held) => {
+  const [, body = ''] = workflow.split(new RegExp(`^  ${job}:$`, 'm'));
+  const steps = body.split(/^  [\w-]+:$/m)[0].split(/^      - /m).filter(step => !/^(?:        )?if:/m.test(step));
+  const named = new Set(steps.flatMap(step => testsRunBy(step).tests.map(one => one.path)));
+  return held.filter(path => !named.has(path));
+};
+
 test('every Node test file under brigade/ is imported by a test file of tests/, which the check and CI run', () => {
-  const isNodeTest = path => /\.test\.m[jt]s$/.test(path);
   const imported = new Set(
     names('tests').filter(isNodeTest).flatMap(path => [...readFileSync(join(root, path), 'utf8').matchAll(/^import '\.\.\/(brigade\/[^']+\.test\.m[jt]s)';$/gm)].map(([, one]) => one)),
   );
   const held = names('brigade').filter(isNodeTest);
   assert.ok(held.length > 40, `found only ${held.length}`);
-  assert.deepEqual(held.filter(path => !imported.has(path)), [], 'NEXT: import each of these in a tests/brigade-*.test.mjs file, and name it in the macOS and Windows jobs of check.yml');
+  assert.deepEqual(held.filter(path => !imported.has(path)), [], 'NEXT: import each of these in a tests/brigade-*.test.mjs file');
+});
+
+test('every Node test file under brigade/ is named in the macOS and the Windows job of check.yml', () => {
+  const workflow = readFileSync(join(root, '.github', 'workflows', 'check.yml'), 'utf8');
+  const held = names('brigade').filter(isNodeTest);
+  const missing = Object.fromEntries(['macos', 'windows-service'].map(job => [job, unnamed(workflow, job, held)]));
+  assert.deepEqual(missing, { macos: [], 'windows-service': [] }, `${JSON.stringify(missing)}\nNEXT: name each of these in the Brigade test step of its job in check.yml`);
+});
+
+test('bad case: a file that only another job, a comment or a step with a condition names is left out of its job', () => {
+  const workflow = ['jobs:', '  macos:', '    steps:', '      # node --test brigade/c.test.mjs', '      - run: node --test brigade/a.test.mjs', '      - name: d', '        if: false', '        run: node --test brigade/d.test.mjs', '      - if: false', '        run: node --test brigade/d.test.mjs', '  windows-service:', '    steps:', '      - run: node --test brigade/a.test.mjs brigade/b.test.mjs', ''].join('\n');
+  const held = ['brigade/a.test.mjs', 'brigade/b.test.mjs', 'brigade/c.test.mjs', 'brigade/d.test.mjs'];
+  assert.deepEqual(unnamed(workflow, 'macos', held), held.slice(1));
+  assert.deepEqual(unnamed(workflow, 'windows-service', held), held.slice(2));
+  assert.deepEqual(unnamed(workflow, 'renamed', held), held);
 });
 
 test('every *.test.* file under tests/ and brigade/ has a name that a runner takes', () => {
