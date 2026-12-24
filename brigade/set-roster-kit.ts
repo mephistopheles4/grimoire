@@ -3,9 +3,10 @@
 //
 //   set-roster.test.ts      the set_roster tool, Open in app, usage and the top row
 //   tool-log.test.ts        the log_decision tool
+//   tool-start-stop.test.ts the tools that start and stop a session
 //   pane-cards.test.ts      the cards, their menus, chips and links
 //   pane-decisions.test.ts  the views, the live poll, how the pane opens, and the Decisions tab
-//   pane-levels.test.ts     the autonomy slider, the levels and starting a session
+//   pane-levels.test.ts     the autonomy slider and the levels
 //   pane-panel.test.ts      the panel in a browser, reminders, quick actions and the footer
 //   pane-watches.test.ts    the watches, the pane's key and the timers
 //
@@ -1765,3 +1766,7 @@ export function keyService(w: World, { keyAsks = 0, item = {} as Record<string, 
   }
   return s
 }
+export const OPENED = 'Brigade pane opened. `set_roster` is ready: call it with the full roster.'
+// /brigade with its args and origin: the owner's own at the prompt by default, any other by its kind, or none.
+export const typedBrigade = ($: any, args = '', kind: string | null = 'composer') =>
+  $.command.run({ command: 'brigade', args, ...(kind === null ? {} : { origin: kind === 'plugin' ? { kind, name: 'other' } : { kind } }) })
