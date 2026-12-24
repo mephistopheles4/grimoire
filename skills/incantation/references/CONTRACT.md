@@ -187,10 +187,12 @@ Antigravity, `references/apps.md` goes on pointing at the page.
   speaker or mic. **Decided**. In a Claude Code chat whose Incantation page is open in a
   browser, that page may hold the mic and play the lines; the listener still
   does all the hearing, and the page plays only what the listener hands it, so
-  this holds (*Proposed*, incantation C28). While multiplayer is on, the phones in
-  the room play the lines and the other people's voices, and their mics are heard
-  (**Decided**: the owner, 2026-12-24). The listener does that hearing too, and a
-  phone plays only what the listener hands it (*Proposed*, incantation C35 and C38).
+  this holds (*Proposed*, incantation C28). While multiplayer is on, each
+  phone in the room with **Sound** on plays the lines and the voices of everyone else
+  there (**Decided**). The person at this computer is among them while an echo
+  canceller runs on their mic. The phones' mics are heard. The listener does that
+  hearing too, and a phone plays only what the listener hands it (*Proposed*, from
+  "The person at this computer" on, incantation C35 and C38).
   The earlier limit on reading its own settings file is
   removed. While a line plays the listener turns other programs' sound down a
   little and then puts it back (**Decided**: "when you are talking, the whole

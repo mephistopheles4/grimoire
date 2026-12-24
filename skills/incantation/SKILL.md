@@ -132,8 +132,9 @@ steps for each line:
    only. Speak only through the listener: nothing else touches this computer's speaker
    or mic, and the listener speaks only the lines it is handed. When the
    chat's page in a browser holds the mic, it plays the line the listener hands it.
-   While multiplayer is on, the phones in the room play your lines and the other
-   people's voices, and the listener hears their mics too. While a line
+   While multiplayer is on, each phone in the room with **Sound** on plays your lines
+   and the voices of everyone else there, the person at this computer included while an
+   echo canceller runs on their mic. The listener hears the phones' mics too. While a line
    plays it turns other programs' sound down a little, then puts it back.
 
 - **A held line.** `say-held` means the person spoke while the line was being
