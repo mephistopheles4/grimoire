@@ -330,7 +330,7 @@ jobs:
       # **A copy without tests/ (GRIM-652).** The validator takes each .ts, .mts
       # and .cts file under tests/ for a module of the mod and type-checks it
       # without Node's types, so a Node test there fails it. Claude Code loads
-      # none of them, and rule 6b of scripts/check.mjs and
+      # none of them, and rules 4, 6b and 6c of scripts/check.mjs and
       # tests/old-scripts.test.mts keep what ships from loading one.
       - name: Validate the manifests and skills
         run: |
