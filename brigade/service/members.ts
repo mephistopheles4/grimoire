@@ -10,7 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { stageFromMessages } from '../activity.ts'
 import type { LiveActivity } from '../activity.ts'
 import { asOfRun, keepOwner, keepPiece } from '../messages.ts'
-import { isRoutineWord, QUIET_MAX_MS, ROUTINE } from '../routine.ts'
+import { QUIET_MAX_MS, ROUTINE } from '../routine.ts'
 import type { Kept, Message, Surface as MessageSurface } from '../messages.ts'
 import type { ViewRejoin } from '../view-shape.mjs'
 import { oneLine } from '../roster.ts'
@@ -300,10 +300,6 @@ type Member = {
   deadline?: NodeJS.Timeout
   unread: string
   isUnreadCut: boolean
-  /** The last message it wrote in this turn, its first MAX_LAST characters: what the turn ended on (GRIM-425). */
-  last?: string
-  /** Its last word was a message to its lead, so the next text it writes starts a new last message. */
-  isLastSent?: boolean
   /** What it wrote, for the owner, once it has written in this run of the service. */
   kept?: Kept
   /** Set while not all of that is in its file. */
@@ -646,8 +642,6 @@ const ORACLE_WAKE_MS = 60000
 const MAX_ORACLE_HELD = 20
 /** After this many failed tries an entry goes to the pull. */
 const MAX_DELIVERY_TRIES = 3
-/** The most of a turn's last message kept to test it for ROUTINE: more than any routine one. */
-const MAX_LAST = 200
 /** The longest launch folder an entry carries to its lead's chat. */
 const MAX_FOLDER = 1000
 export { QUIET_MAX_MS, ROUTINE } from '../routine.ts'
@@ -1005,14 +999,6 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     record.stateAt = Date.now()
     // A request in the middle of a turn begins no other.
     if (state === 'working' && prevState !== 'waiting') member.turnAt = record.stateAt
-    // A turn whose last word was routine text, or a message to its lead, says so in the record, for the mod's
-    // quiet-member watch (GRIM-425): the lead heard from it, or will at its next turn.
-    if (state === 'idle' && member.last !== undefined && isRoutineWord(member.last, member.isLastSent === true)) record.routineEnd = record.stateAt
-    else delete record.routineEnd
-    if (state === 'working') {
-      member.last = undefined
-      member.isLastSent = false
-    }
     // A member that works again, at its lead's word or its own, is no longer paused (brigade-service C22). A compaction is neither.
     if (state === 'working' && !isCompaction) member.paused = false
     let activityChanged = false
@@ -1536,8 +1522,6 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       const whole = member.unread + (isNew ? `\n\n${piece}` : piece)
       member.unread = whole.slice(-MAX_READ)
       member.isUnreadCut ||= whole.length > MAX_READ
-      member.last = (isNew || member.last === undefined || member.isLastSent ? piece : member.last + piece).slice(0, MAX_LAST)
-      member.isLastSent = false
     },
     activity: () => (member.activityAt = Date.now()),
     now: next => {
@@ -2084,9 +2068,6 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (who.member === undefined && typeof who.folder === 'string' && who.folder !== '' && who.folder.length <= MAX_FOLDER) held.folder = who.folder
     if (who.member !== undefined) {
       held.from = who.member.record.id
-      // A message to its lead is its last word until it writes more, for the quiet-member watch (GRIM-425).
-      who.member.last = String(message).slice(0, MAX_LAST)
-      who.member.isLastSent = true
       if (isRoutine(inbox, held.from, message)) {
         const timer = setTimeout(() => {
           if (held.routine?.timer !== timer) return

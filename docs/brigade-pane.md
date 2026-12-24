@@ -282,7 +282,7 @@ look at another conversation it goes out of sight but keeps asking the service, 
 - While Incantation listens, in whichever app, one line says `The mic is open` or `The mic is muted`, with **Mute** or
   **Unmute** and **Stop**. **Stop** ends voice. While voice is off the line is not there.
 
-While the Antigravity panel stays open in the side pane (including while you look at another conversation), it pushes `[brigade]` wake notes into the lead's chat when an armed session or its helper goes idle, finishes or fails without reporting, and when a pull request on the lead's roster (`PR #<n>`) changes checks, reviews, conflicts or merge state (`· note <n>-<mark>`). Cards marked `waitsOnLead` keep sending no wake notes. If a wake note misses the app's answer (`silent`), a warning notice stays at the top of the panel until a later wake reaches the chat.
+While the Antigravity panel stays open in the side pane (including while you look at another conversation), it pushes `[brigade]` wake notes into the lead's chat when an armed session or its helper finishes, fails or has sat idle for 20 minutes, and when a pull request on the lead's roster (`PR #<n>`) changes checks, reviews, conflicts or merge state (`· note <n>-<mark>`). A card marked `waitsOnLead` sends only the 20-minute one. If a wake note misses the app's answer (`silent`), a warning notice stays at the top of the panel until a later wake reaches the chat.
 
 After a restart of the Brigade service the panel goes on by itself. Your decisions are kept, the level is Manual, and sessions
 other than Claude Code's have ended. How it looks and why:
@@ -299,7 +299,7 @@ it loads head-chef. It belongs to the chat it stands beside, and the Codex comma
 - **Your presses go to the chat once you have sent the page's sentence there.** Until then **Ask lead**, Merge and Clean up,
   and the line that tells the lead of a lower level, are there to copy. A lower level holds at once, also without its line.
 - There is no **Open in browser**.
-- Messages to the lead, and notes on a quiet member or a pull request, go into the chat by themselves only after you
+- Messages to the lead, and notes on a member or a pull request, go into the chat by themselves only after you
   have sent the sentence that the page shows there. Until then the lead works as before.
 
 ### In a browser

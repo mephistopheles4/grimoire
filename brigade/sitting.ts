@@ -3,10 +3,9 @@
 // stood `idle` for 20 minutes, with no send from the lead since it went idle,
 // is noted to the lead once each idle spell: "give it its next item, or stop
 // it". Brigade can't see the lead's queue, so the lead checks its own. A spell
-// ends when the member works again, the lead sends to it, or it stops. A
-// member the quiet note (brigade-panel C13) named is noted here too, 20 minutes
-// on: the lead's answer to that note is often that the member waits on its own
-// run, and still sitting then is the stall to catch (lead decision 606).
+// ends when the member works again, the lead sends to it, or it stops. It is
+// the only note for a member that went idle; one whose session vanished or whose
+// run ended is the quiet note's (quiet.ts).
 //
 // Both lead paths use it: the Claude Code mod's poll (register.tsx), from the
 // quiet watch's cards and rows, and the wake engine for Antigravity and Codex
@@ -19,11 +18,6 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './quiet.ts'
 import type { Watch } from './quiet.ts'
-import {
-  memberOf,
-// @ts-ignore TS5097: Node needs the extension.
-} from './dispatch.ts'
-import type { Member } from './dispatch.ts'
 import type { Card } from './types'
 import type { SessionRow } from './roster.ts'
 
@@ -107,23 +101,15 @@ export function released(s: Sitting, f: Found): void {
 /**
  * The Claude Code mod's seats, from the quiet watch's cards and rows after
  * `recordRows`. A card marked `stopped` is left out, and so is one with no
- * single row or one the quiet note holds pending. A member the service runs is
- * read from its own record, since its row folds `done` and `failed` into
- * `idle`; any other reads its session row.
+ * single row or whose record was not read or reached.
  */
-export function cardSeats(w: Watch, cards: readonly Card[], rows: ReadonlyMap<string, readonly SessionRow[]>, members: readonly Member[], now: number): Seat[] {
+export function cardSeats(w: Watch, cards: readonly Card[], rows: ReadonlyMap<string, readonly SessionRow[]>): Seat[] {
   return cards.flatMap(c => {
-    if (c.status === 'stopped' || w.pending.has(c.title)) return []
+    if (c.status === 'stopped') return []
     const [row, other] = rows.get(c.title) ?? []
-    if (row === undefined || other !== undefined) return []
+    if (row === undefined || other !== undefined || (row.status === '?' && w.fromRecord.has(c.title))) return []
     const sent = w.sent.get(c.title)
     const id = w.ids.get(c.title)
-    const base = { key: c.title, title: c.title, ...(id === undefined ? {} : { id }), ...(sent === undefined ? {} : { sent }) }
-    if (w.fromRecord.has(c.title)) {
-      const m = memberOf(c, members, now)
-      if (m === undefined || row.status === '?') return []
-      return [{ ...base, idle: m.state === 'idle', at: m.stateAt }]
-    }
-    return [{ ...base, idle: row.status === 'idle', ...(row.updatedAt === undefined ? {} : { at: row.updatedAt }) }]
+    return [{ key: c.title, title: c.title, ...(id === undefined ? {} : { id }), idle: row.status === 'idle', ...(row.updatedAt === undefined ? {} : { at: row.updatedAt }), ...(sent === undefined ? {} : { sent }) }]
   })
 }

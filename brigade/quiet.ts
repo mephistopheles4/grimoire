@@ -1,13 +1,11 @@
 // The quiet-member watch (brigade-panel C13), as plain TypeScript with no engine
 // import, so tests/brigade-quiet.test.mjs runs it directly. A member whose
-// card is `working`, whose session went idle or vanished, and which has sent
-// the lead no report since the lead's last message to it, is noted to the lead
-// once, after a grace period. The lead then subscribes to no idle notice.
-// A Codex or Antigravity member has no session file: its dispatch record
-// stands in for one, with or without a roster card, and each turn it
-// ends is noted once. A note that names only members whose turn ended on
-// routine text, as the service's record says, waits as a routine message does
-// (GRIM-425).
+// card is `working`, whose session vanished, and which has sent the lead no
+// report since the lead's last message to it, is noted to the lead once, after
+// a grace period. A Codex or Antigravity member has no session file: its
+// dispatch record stands in for one, with or without a roster card, and it is
+// noted when the record says its run is done or failed. A member that only went
+// idle is the sitting note's (sitting.ts).
 //
 // Everything here is module memory, keyed by card title: a reload starts
 // every window again. Nothing reaches plugin state or a file, and no tool
@@ -34,7 +32,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 
-/** How long a member stays idle or gone with no report before it is noted. */
+/** How long a member is gone with no report before it is noted. */
 export const GRACE_MS = 120000
 /** The least time between two notes. */
 export const QUIET_GAP_MS = 60000
@@ -49,8 +47,6 @@ export type Watch = {
   sent: Map<string, number>
   /** The member's last report to the lead. */
   heard: Map<string, number>
-  /** The first poll that saw an idle row with no update time. */
-  idleSeen: Map<string, number>
   /** The cards that had one row at an earlier full read. */
   seen: Set<string>
   /** The first full read that found a seen card with no row. */
@@ -67,8 +63,6 @@ export type Watch = {
   loose: Set<string>
   /** The member id of each card given a row from a dispatch record, for the note to name (GRIM-298). */
   ids: Map<string, string>
-  /** The cards whose record row is idle after a turn that ended on routine text, at the last complete read (GRIM-425). */
-  routine: Set<string>
   /** When the last note went. */
   lastNote?: number
 }
@@ -76,7 +70,6 @@ export type Watch = {
 export const newWatch = (): Watch => ({
   sent: new Map(),
   heard: new Map(),
-  idleSeen: new Map(),
   seen: new Set(),
   goneSeen: new Map(),
   noted: new Map(),
@@ -85,13 +78,12 @@ export const newWatch = (): Watch => ({
   armed: new Set(),
   loose: new Set(),
   ids: new Map(),
-  routine: new Set(),
 })
 
 /** A note the poll found: its text, and each card it names with the window
  *  start it names it for. The caller marks them with `landed` once the
  *  submit resolves with no drop. */
-export type Quiet = { text: string; cards: readonly (readonly [string, number])[]; routine: boolean }
+export type Quiet = { text: string; cards: readonly (readonly [string, number])[] }
 
 // The engine's wrapper around a peer's message: its opening tag only.
 const OPENING = /^\s*<cross-session-message\b([^>]*)>/
@@ -158,7 +150,7 @@ export function heardIn(w: Watch, cards: readonly Card[], matched: ReadonlyMap<s
  *  count for the rest. Nothing else from the roster or a session reaches it. */
 export function quietNote(titles: readonly string[], namesServiceMember = false, ids: ReadonlyMap<string, string> = new Map()): string {
   const { who } = whoOf(titles, ids)
-  return `Brigade (plugin note): ${who} went idle or stopped with no report since your last message. Ask each once, as head-chef's "Sending and idle notices" says.${namesServiceMember ? ` ${READ_FIRST}` : ''}`
+  return `Brigade (plugin note): ${who} stopped with no report since your last message. Find out why, as head-chef's "Sending and idle notices" says.${namesServiceMember ? ` ${READ_FIRST}` : ''}`
 }
 
 /** Who a note names: the titles that pass the title check, at most ten, each
@@ -176,13 +168,13 @@ export function whoOf(titles: readonly string[], ids: ReadonlyMap<string, string
 }
 
 /** The note's last sentence when it names a member the Brigade service runs. */
-const READ_FIRST = "Before you ask a member the Brigade service runs, read what it wrote with the service's `read`."
+const READ_FIRST = "For a member the Brigade service runs, start with what it wrote, with the service's `read`."
 
 /** A service beats each member it holds every 30 seconds; a live record silent for longer than this has no service that reaches it. */
 export const UNREACHED_MS = 75000
 
-/** Record states that give the row status `idle`: the member's turn ended, or its run did. */
-const ENDED: ReadonlySet<string> = new Set(['idle', 'done', 'failed'])
+/** Record states that say the member's run ended. */
+const ENDED: ReadonlySet<string> = new Set(['done', 'failed'])
 
 /** A card of the watch's own for a member with no roster card: named by the member, and steered while it lives. */
 const looseCard = (title: string): Card => ({ title, work: '', settings: '', status: 'working' })
@@ -194,15 +186,13 @@ const looseCard = (title: string): Card => ({ title, work: '', settings: '', sta
  * session file, so its record stands in:
  *
  * - A roster card with no session row whose member is such a one gets a row
- *   from its record: status `idle` while the record says `idle`, `done` or
- *   `failed`, else the record's state; its update time is the record's
- *   `stateAt`.
+ *   from its record: the record's state, and its `stateAt` as the update time.
  * - Such a member with no roster card, as the pane draws it, gets a card of the
  *   watch's own, named by the member, once a complete read has seen it
  *   starting, working or waiting, so a reload does not note every member that
  *   ended in the last day.
- * - While a record row is idle, the card's window starts no earlier than just
- *   before `stateAt`, so each turn the member ends is a window of its own.
+ * - While a record row has ended, the card's window starts no earlier than just
+ *   before `stateAt`, so each run that ends is a window of its own.
  * - With the records not all read, each card that had a record row keeps one
  *   of status `?`, so it is neither noted nor gone. A card whose record row
  *   leaves a complete read is not counted gone either: the record's own
@@ -220,7 +210,7 @@ export function recordRows(w: Watch, cards: readonly Card[], matched: ReadonlyMa
       const same = memberOf({ title: m.name }, members, now)
       if (same !== undefined) free.set(m.name, same)
     }
-    for (const [name, m] of free) if (!ENDED.has(m.state) && m.state !== 'stopped') w.armed.add(name)
+    for (const [name, m] of free) if (isLive(m) && m.state !== 'idle') w.armed.add(name)
     for (const name of [...w.armed]) if (!free.has(name)) w.armed.delete(name)
     loose = [...w.armed].map(looseCard)
   } else {
@@ -229,7 +219,6 @@ export function recordRows(w: Watch, cards: readonly Card[], matched: ReadonlyMa
   const all = [...cards, ...loose]
   const fromRecord = new Set<string>()
   const ids = new Map<string, string>()
-  const routine = new Set<string>()
   for (const c of all) {
     if ((matched.get(c.title) ?? []).length > 0) continue
     if (!complete) {
@@ -245,16 +234,13 @@ export function recordRows(w: Watch, cards: readonly Card[], matched: ReadonlyMa
       rows.set(c.title, [{ name: m.name, status: '?' }])
       continue
     }
-    const idle = ENDED.has(m.state)
-    rows.set(c.title, [{ name: m.name, status: idle ? 'idle' : m.state, updatedAt: m.stateAt }])
-    if (idle && m.isRoutineEnd === true) routine.add(c.title)
-    if (idle) w.sent.set(c.title, Math.max(w.sent.get(c.title) ?? -Infinity, m.stateAt - 1))
+    rows.set(c.title, [{ name: m.name, status: m.state, updatedAt: m.stateAt }])
+    if (ENDED.has(m.state)) w.sent.set(c.title, Math.max(w.sent.get(c.title) ?? -Infinity, m.stateAt - 1))
   }
   if (complete) {
     for (const t of w.fromRecord) if (!fromRecord.has(t) && (matched.get(t) ?? []).length === 0) w.seen.delete(t)
     w.fromRecord = fromRecord
     w.ids = ids
-    w.routine = routine
     w.loose = new Set(loose.map(c => c.title))
   }
   return { cards: all, rows }
@@ -268,10 +254,10 @@ export function recordRows(w: Watch, cards: readonly Card[], matched: ReadonlyMa
  *  card missing from a partial read is not gone. */
 export function quietCheck(w: Watch, cards: readonly Card[], matched: ReadonlyMap<string, readonly SessionRow[]>, now: number): Quiet | undefined {
   const titles = new Set(cards.map(c => c.title))
-  for (const map of [w.sent, w.heard, w.idleSeen, w.goneSeen, w.noted]) {
+  for (const map of [w.sent, w.heard, w.goneSeen, w.noted]) {
     for (const t of [...map.keys()]) if (!titles.has(t)) map.delete(t)
   }
-  for (const set of [w.seen, w.pending, w.fromRecord, w.routine]) for (const t of [...set]) if (!titles.has(t)) set.delete(t)
+  for (const set of [w.seen, w.pending, w.fromRecord]) for (const t of [...set]) if (!titles.has(t)) set.delete(t)
   if (!Number.isFinite(now)) return undefined
   const quiet: [string, number][] = []
   for (const c of cards) {
@@ -279,19 +265,14 @@ export function quietCheck(w: Watch, cards: readonly Card[], matched: ReadonlyMa
     let from: number
     if (rows.length === 0 && w.seen.has(c.title)) {
       // The session is gone: it crashed, or ended with no report.
-      w.idleSeen.delete(c.title)
       if (!w.goneSeen.has(c.title)) w.goneSeen.set(c.title, now)
       from = w.goneSeen.get(c.title) ?? now
     } else {
       w.goneSeen.delete(c.title)
       const row = rows.length === 1 ? rows[0] : undefined
       if (row !== undefined) w.seen.add(c.title)
-      if (row === undefined || row.status !== 'idle') {
-        w.idleSeen.delete(c.title)
-        continue
-      }
-      if (row.updatedAt === undefined && !w.idleSeen.has(c.title)) w.idleSeen.set(c.title, now)
-      from = row.updatedAt ?? w.idleSeen.get(c.title) ?? now
+      if (row === undefined || !ENDED.has(row.status)) continue
+      from = row.updatedAt ?? now
     }
     if (c.status !== 'working') continue
     const start = Math.max(w.sent.get(c.title) ?? -Infinity, c.since ?? -Infinity)
@@ -305,9 +286,7 @@ export function quietCheck(w: Watch, cards: readonly Card[], matched: ReadonlyMa
   if (w.lastNote !== undefined && now - w.lastNote < QUIET_GAP_MS) return undefined
   w.lastNote = now
   for (const [title] of quiet) w.pending.add(title)
-  // A note that names only turns that ended on routine text waits as a routine message does (GRIM-425).
-  const routine = quiet.every(([title]) => w.routine.has(title))
-  return { text: quietNote(quiet.map(q => q[0]), quiet.some(([title]) => w.fromRecord.has(title)), w.ids), cards: quiet, routine }
+  return { text: quietNote(quiet.map(q => q[0]), quiet.some(([title]) => w.fromRecord.has(title)), w.ids), cards: quiet }
 }
 
 /** A note's submit resolved with no drop: each card it named is noted for its

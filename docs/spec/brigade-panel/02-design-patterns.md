@@ -107,16 +107,15 @@ The quiet watch, the pull request watch and the roster reminder are plain
 TypeScript modules with no engine import, so `node --test` runs them. They
 keep their state in module memory, hand the lead one note when something
 changes, tell nothing while the lead works, and only what still stands after.
-The quiet watch holds the service's routine rule
-([`routine.ts`](../../../brigade/routine.ts); GRIM-425): a note that names only
-members whose record says their turn ended on a routine word goes to the lead
-relay as routine, and waits as a routine message does. A member the watch
+A member that goes idle is noted once, by the sitting watch
+([`sitting.ts`](../../../brigade/sitting.ts)), after 20 minutes with no send
+from the lead. The quiet watch notes only a member that stopped. A member it
 follows by its session file counts as heard when it messages its lead through
 the service: the relay hands the watch the launch folder its queue entry
 carries, once an entry, and the card whose one session row ran there is heard.
 That folder is the sender's own word, as a cross-session message's name is.
 
-The quiet watch waits 2 minutes after a member went idle or vanished, and leaves
+The quiet watch waits 2 minutes after a member vanished, finished or failed, and leaves
 at least a minute between two notes. Some members it never names: one that was
 stopped, which is the lead's own doing; one that waits on a permission request,
 which shows as waiting; one in the cloud or on another machine, which has no row

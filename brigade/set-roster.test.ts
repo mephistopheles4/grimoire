@@ -14736,7 +14736,7 @@ test("a pass that began in the lead's turn gives no note, and a subagent's turn 
 // The rules are held in tests/brigade-quiet.test.mjs; these drive the wiring:
 // the lead's send, a peer's report and the poll's submit.
 
-const QUIET = /^Brigade \(plugin note\): .* went idle/
+const QUIET = /^Brigade \(plugin note\): .* stopped with no report/
 const quietNotes = (seen: any[]) => seen.filter(e => QUIET.test(String(e.text)))
 const Q_ID = '22222222-3333-4444-5555-666666666666'
 // A Desktop member, as the engine's session file and its wrapper name one
@@ -14756,21 +14756,6 @@ async function quietWorld(on: On, $: any, answer?: (e: any) => unknown, over: Re
 const goIdle = (w: World) => liveRows(w, [{ name: 'build-q', status: 'idle', sessionId: Q_ID, hostSessionId: Q_HOST, statusUpdatedAt: w.clock.now() }])
 const reportFrom = (session: string, name: string) =>
   `<cross-session-message from="uds:\\\\.\\pipe\\LOCAL\\cc-msg-0123" from-session="${session}" from-name="${name}" from-mode="prompting">\ndone\n</cross-session-message>`
-
-test("a member idle with no report since the lead's message hands the lead one note, framed as the plugin's", async ($, on) => {
-  const { w, seen } = await quietWorld(on, $)
-  await sendTo($, { to: 'build-q', message: 'go on' })
-  goIdle(w)
-  await w.clock.advance(110000)
-  expect(quietNotes(seen)).toEqual([])
-  await w.clock.advance(20000)
-  expect(quietNotes(seen).map(e => e.text)).toEqual([
-    'Brigade (plugin note): build-q went idle or stopped with no report since your last message. Ask each once, as head-chef\'s "Sending and idle notices" says.',
-  ])
-  expect(quietNotes(seen)[0].origin).toEqual({ kind: 'plugin', name: 'grimoire' })
-  await w.clock.advance(300000)
-  expect(quietNotes(seen).length).toBe(1)
-})
 
 // The sitting note (GRIM-556): the rules are held in tests/brigade-sitting.test.mjs.
 const SITTING = /^Brigade \(plugin note\): .* sat idle 20 minutes/
@@ -14794,34 +14779,33 @@ test('GRIM-556 C126: a member that reported and then sat idle 20 minutes hands t
   expect(sittingNotes(seen).length).toBe(1)
 })
 
-test('GRIM-556 C126: a member the quiet note named at 2 minutes still gets the sitting note at 20, once (lead decision 606)', async ($, on) => {
+test('GRIM-645: a member that goes idle with no report brings one note, at 20 minutes', async ($, on) => {
   const { w, seen } = await quietWorld(on, $)
   await sendTo($, { to: 'build-q', message: 'go on' })
   await w.clock.advance(10000)
   goIdle(w)
-  await w.clock.advance(5 * 60000)
-  expect(quietNotes(seen).length).toBe(1)
-  expect(sittingNotes(seen)).toEqual([])
-  await w.clock.advance(16 * 60000)
+  await w.clock.advance(19 * 60000)
+  expect(seen.filter(e => String(e.text).includes('build-q'))).toEqual([])
+  await w.clock.advance(2 * 60000)
   expect(sittingNotes(seen).length).toBe(1)
   await w.clock.advance(40 * 60000)
-  expect(quietNotes(seen).length).toBe(1)
-  expect(sittingNotes(seen).length).toBe(1)
+  expect(seen.filter(e => String(e.text).includes('build-q')).length).toBe(1)
 })
 
 test("a peer's report after the lead's message stops the note, and a subagent's send records nothing", async ($, on) => {
   const { w, seen } = await quietWorld(on, $)
   await sendTo($, { to: 'build-q', message: 'go on' })
   await $.session.receive({ origin: { kind: 'peer' }, text: reportFrom(Q_HOST, 'someone') })
-  goIdle(w)
-  await w.clock.advance(300000)
-  expect(quietNotes(seen)).toEqual([])
   // A subagent's send moves no window, so the report still counts.
   await sendTo($, { to: 'build-q', message: 'again', agentId: 'a1' })
+  liveRows(w, [])
   await w.clock.advance(300000)
   expect(quietNotes(seen)).toEqual([])
-  // The lead's own next send opens a new window.
+  // The member is back, and the lead's own next send opens a new window.
+  goIdle(w)
+  await w.clock.advance(10000)
   await sendTo($, { to: 'build-q', message: 'one more' })
+  liveRows(w, [])
   await w.clock.advance(300000)
   expect(quietNotes(seen).length).toBe(1)
 })
@@ -14832,7 +14816,7 @@ test("a delivered message by the service's send opens a new quiet window, as the
   const { w, seen } = await quietWorld(on, $, undefined, { bgId: id })
   await sendTo($, { to: 'build-q', message: 'go on' })
   await $.session.receive({ origin: { kind: 'peer' }, text: reportFrom(Q_HOST, 'someone') })
-  goIdle(w)
+  liveRows(w, [])
   await w.clock.advance(300000)
   expect(quietNotes(seen)).toEqual([])
   await $.tool.call({ tool: 'mcp__plugin_grimoire_brigade__send', member: id, message: 'one more' })
@@ -14857,7 +14841,7 @@ test('a rejected submit releases its cards, and the note goes again after the ga
     return { text: e.text }
   })
   await sendTo($, { to: 'build-q', message: 'go on' })
-  goIdle(w)
+  liveRows(w, [])
   await w.clock.advance(130000)
   expect(quietNotes(seen).length).toBe(1)
   await w.clock.advance(70000)
@@ -14870,7 +14854,7 @@ test('a dropped note is not marked, and goes again after the gap', async ($, on)
   let drops = 1
   const { w, seen } = await quietWorld(on, $, e => (QUIET.test(String(e.text)) && drops-- > 0 ? { drop: 'busy' } : { text: e.text }))
   await sendTo($, { to: 'build-q', message: 'go on' })
-  goIdle(w)
+  liveRows(w, [])
   await w.clock.advance(130000)
   expect(quietNotes(seen).length).toBe(1)
   await w.clock.advance(70000)
@@ -14884,13 +14868,15 @@ test('a member whose session file vanishes is noted once', async ($, on) => {
   await sendTo($, { to: 'build-q', message: 'go on' })
   liveRows(w, [])
   await w.clock.advance(140000)
-  expect(quietNotes(seen).length).toBe(1)
-  expect(String(quietNotes(seen)[0].text)).toContain('build-q went idle or stopped')
+  expect(quietNotes(seen).map(e => e.text)).toEqual([
+    'Brigade (plugin note): build-q stopped with no report since your last message. Find out why, as head-chef\'s "Sending and idle notices" says.',
+  ])
+  expect(quietNotes(seen)[0].origin).toEqual({ kind: 'plugin', name: 'grimoire' })
   await w.clock.advance(300000)
   expect(quietNotes(seen).length).toBe(1)
 })
 
-test("the poll hands the check the service's records: a carded Codex member and one with no card are noted when their turns end", async ($, on) => {
+test("the poll hands the check the service's records: a carded Codex member and one with no card are noted when their runs end", async ($, on) => {
   const w = sendingWorld(on)
   const seen = submits(on)
   w.dirs(SERVICE_RECORDS)
@@ -14901,21 +14887,14 @@ test("the poll hands the check the service's records: a carded Codex member and 
   await call($, roster(card('cx-carded')))
   liveRows(w, [])
   await w.clock.advance(10000)
-  const idleAt = w.clock.now()
-  putRecord(w, 1, { name: 'cx-carded', harness: 'codex', state: 'idle', stateAt: idleAt })
-  putRecord(w, 2, { name: 'cx-alone', harness: 'antigravity', state: 'done', stateAt: idleAt })
-  // The service holding the idle member beats every 30 seconds; one that stopped would leave it unreached (GRIM-406).
-  const beat = () => putRecord(w, 1, { name: 'cx-carded', harness: 'codex', state: 'idle', stateAt: idleAt })
-  for (let t = 0; t < 3; t++) {
-    await w.clock.advance(30000)
-    beat()
-  }
-  await w.clock.advance(20000)
+  const endedAt = w.clock.now()
+  putRecord(w, 1, { name: 'cx-carded', harness: 'codex', state: 'failed', stateAt: endedAt })
+  putRecord(w, 2, { name: 'cx-alone', harness: 'antigravity', state: 'done', stateAt: endedAt })
+  await w.clock.advance(110000)
   expect(quietNotes(seen)).toEqual([])
-  beat()
   await w.clock.advance(20000)
   expect(quietNotes(seen).map(e => e.text)).toEqual([
-    'Brigade (plugin note): cx-carded (member 00000000000000000000000000000001), cx-alone (member 00000000000000000000000000000002) went idle or stopped with no report since your last message. Ask each once, as head-chef\'s "Sending and idle notices" says. Before you ask a member the Brigade service runs, read what it wrote with the service\'s `read`.',
+    'Brigade (plugin note): cx-carded (member 00000000000000000000000000000001), cx-alone (member 00000000000000000000000000000002) stopped with no report since your last message. Find out why, as head-chef\'s "Sending and idle notices" says. For a member the Brigade service runs, start with what it wrote, with the service\'s `read`.',
   ])
   await w.clock.advance(300000)
   expect(quietNotes(seen).length).toBe(1)

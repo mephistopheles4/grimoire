@@ -304,15 +304,11 @@ minutes pass. The routine kinds are a closed list: every other message wakes
 the lead, and needs no tuning.
 
 The rule lives once, in [`routine.ts`](../../../brigade/routine.ts), which the
-lead inbox, the panel's wake notes and the Brigade mod import (GRIM-425). It
-covers a member's turn end too. The service keeps a member's last word in its
-turn, the last message it wrote or a message it sent its lead, whichever came
-last. When the turn ends idle on a routine word or such a message, the record
-gets `routineEnd`, equal to its `stateAt`: a time, never the text. A wake note
-for that idle, and a pull request note the mod's rule calls routine, wait as a
-routine message does. A page sees no turn of its lead's to ride, so they go
+lead inbox, the panel's wake notes and the Brigade mod import (GRIM-425). A
+pull request note the mod's rule calls routine waits as a
+routine message does. A page sees no turn of its lead's to ride, so it goes
 with the next wake note that wakes the lead, right after an inbox line that
-wakes it goes to the page, or once the first has waited 15 minutes. A message
+wakes it goes to the page, or once it has waited 15 minutes. A message
 to a lead from a session the service runs no member for carries the folder
 that session's connection gave, beside its text and never in it, so the
 Brigade mod can match it to a session it tracks by file.

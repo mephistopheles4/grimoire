@@ -27,13 +27,13 @@ register with the Brigade service, which then wakes it.
 _Avoid_: second lead, supervisor
 
 **Idle notice**:
-The note the Brigade service or the Brigade pane gives a lead when a working
-member goes idle or stops with no report.
+The note the Brigade service or the Brigade pane gives a lead when a member has
+sat idle for 20 minutes.
 _Avoid_: idle ping, heartbeat, poll
 
 **Quiet note**:
-The one turn the Brigade mod hands the lead naming `working` members that went
-idle or stopped with no report since its last message to them.
+The one turn the Brigade mod hands the lead naming `working` members that
+stopped with no report since its last message to them.
 _Avoid_: silent stop, nudge
 
 **Pull request note**:

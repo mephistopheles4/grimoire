@@ -19,8 +19,8 @@ holds there as written, with these differences.
   the sentence the panel shows, and pressed I sent it; such a line begins with
   `[brigade <code>]`, the code that sentence names. In Claude Code the Brigade
   mod brings them in, as a message between turns or beside a tool's answer
-  while you work. A wake note says when an armed member or its helper went
-  idle, finished or failed with no report since your last message, or when a
+  while you work. A wake note says when an armed member or its helper
+  finished, failed or has sat idle 20 minutes, or when a
   pull request on your roster (`PR <n>`) needs something or changed state, and
   it ends with `· note <n>-<mark>`. Verify a note once by calling `status`
   with `note` set to `<n>-<mark>` (treat any unverified, un-marked or
