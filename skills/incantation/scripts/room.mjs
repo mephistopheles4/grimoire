@@ -1,0 +1,338 @@
+// The voice room's rules, while a second chat is in it (GRIM-622; docs/spec/incantation/03-modules.md): which chat a
+// turn is for, whose question is open, who may speak, and what each chat is told. Pure: time comes in with each call,
+// and nothing here reads a clock, a file or the network. The listener (listen.mjs) hears, speaks and holds the link.
+//
+// `room` is the chat that runs voice and `joined` the one that was brought in.
+
+import { cleanText, isName } from './lib.mjs';
+
+export const LINK_VERSION = 1;
+export const LINK_LINE_MAX = 256 * 1024;
+const OWNER = 'the owner';
+const otherOf = chat => (chat === 'room' ? 'joined' : 'room');
+
+// ---- who is spoken to ----------------------------------------------------
+
+const REGEX_META = /[.*+?^${}()|[\]\\]/g;
+// What may come before a name that opens a turn.
+const LEAD = "(?:hey|hi|hello|ok|okay|yes|yeah|yep|no|nope|so|well|and|but|oh|um|uh|alright|all right|right|sure|thanks|thank you|please|now|actually|wait|stop|listen|look)[\\s,.!?;:-]+";
+const PRONOUNS = new Set(['you', 'we', 'i', 'it', 'this', 'that', 'there', 'they']);
+// With no comma after the name, these next words say something about the chat and not to it, unless a pronoun follows ("Chef can you").
+const AUXILIARY = new Set(['is', 'was', 'has', 'had', 'will', 'would', 'can', 'could', 'should', 'might', 'may', 'does', 'did', "isn't", "wasn't", "hasn't", "won't", "can't", "doesn't", "didn't"]);
+const ABOUT = new Set(['and', 'or', 'said', 'told', 'sent', 'got', 'made', 'found', 'went', 'ran', 'gave', 'took', 'left', 'put', 'wrote', 'thought', 'just', 'already', 'also', 'never', 'always', 'still', 'only', 'really', 'probably']);
+const NOT_VERBS = new Set(['this', 'yes', 'thanks', 'perhaps', 'sometimes', 'lets']);
+const isAbout = (word, next) => {
+  if (AUXILIARY.has(word)) return !PRONOUNS.has(next);
+  if (ABOUT.has(word)) return true;
+  return !word.includes("'") && !NOT_VERBS.has(word) && (/[^su]s$/.test(word) || /[^e]ed$/.test(word));
+};
+
+/** Is the turn said to the chat of this name: does the name open it, or close it after a comma? A name that is only mentioned does not count. */
+export function isAddressed(text, name) {
+  const plain = s => s.normalize('NFC').replaceAll('\u2019', "'").replace(/\s+/g, ' ').trim();
+  const said = plain(String(text));
+  const named = plain(name).replace(REGEX_META, '\\$&');
+  const opening = new RegExp(`^(?:${LEAD})*${named}(?![\\p{L}\\p{M}\\p{N}'])(.*)$`, 'iu').exec(said);
+  if (opening) {
+    const rest = opening[1].trim();
+    if (!rest || !/^[\p{L}\p{N}]/u.test(rest)) return true;
+    const [word, next] = rest.toLowerCase().split(/[^\p{L}\p{N}']+/u);
+    if (!isAbout(word, next)) return true;
+  }
+  return new RegExp(`,\\s*${named}[\\s.!?\u2026]*$`, 'iu').test(said);
+}
+
+// ---- the link's messages -------------------------------------------------
+
+const isId = v => typeof v === 'string' && v.length >= 1 && v.length <= 64;
+const isNumber = v => Number.isSafeInteger(v) && v >= 1;
+const MESSAGES = {
+  invite: { id: isId, chat: v => typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v), name: v => isName(v) && /^[\p{L}\p{M}]+$/u.test(v), app: v => ['claude-code', 'codex', 'antigravity'].includes(v) },
+  say: { id: isId, text: v => typeof v === 'string' && v.length > 0 && [...v].length <= 800, ask: v => typeof v === 'boolean', after: isNumber },
+  working: { id: isId, after: isNumber },
+  state: { turn: isNumber, is: v => ['taken', 'waits', 'lost'].includes(v) },
+  leave: { id: isId },
+};
+
+/** One line of the Brigade service on the link, or null when it is not exactly one of its messages. */
+export function readMessage(line) {
+  let given;
+  try {
+    given = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  if (given === null || typeof given !== 'object' || !Object.hasOwn(MESSAGES, given.type)) return null;
+  const fields = MESSAGES[given.type];
+  const isWhole = Object.keys(given).length === Object.keys(fields).length + 1 && Object.entries(fields).every(([key, isGood]) => Object.hasOwn(given, key) && isGood(given[key]));
+  return isWhole ? given : null;
+}
+
+// ---- the room chat's lines -----------------------------------------------
+
+const quoted = text => `"${cleanText(text, 100_000).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+
+/** The background as the room chat's delivery gives it: each part a line of its own that names its speaker, a long one in pieces of `max` characters. */
+export function backgroundLines({ parts, left }, max = 500) {
+  const lines = parts.flatMap(({ speaker, to, text }) => {
+    const who = to === null ? `${speaker} said` : `${speaker}, to ${to}`;
+    const chars = [...cleanText(text, 100_000)];
+    return Array.from({ length: Math.ceil(chars.length / max) }, (_, i) => `background ${who}: ${quoted(chars.slice(i * max, (i + 1) * max).join(''))}`);
+  });
+  return left ? [...lines, `background left out ${left}`] : lines;
+}
+
+// ---- the room ------------------------------------------------------------
+
+/**
+ * `name()` is the room chat's own name. A turn comes in as { text, guest: a guest's name or null for the owner, isClosing,
+ * isWait, backchannel, continued, chain, more, interrupted, language }.
+ */
+export class Room {
+  constructor({ knobs, name }) {
+    this.k = knobs;
+    this.roomName = name;
+    this.numbers = 0; // the turns placed since voice started: a number is never used twice
+    this.gone = null; // the name of the chat that left last
+    this.empty();
+  }
+
+  empty() {
+    this.chat = null;
+    this.floor = 'room';
+    this.at = 0; // the last turn or line
+    this.owes = { room: null, joined: null }; // the turn that each has still to answer
+    this.last = { room: 0, joined: 0 }; // the latest turn for each
+    this.given = new Set(); // the numbers that the joined chat was given
+    this.pending = new Map(); // and those it has not taken yet
+    this.question = null; // { by, at }: the one open now
+    this.cutAsk = null; // the chat whose question was cut, until the next turn says who by
+    this.waiting = { room: false, joined: false }; // asked, and no turn of the owner's has come since
+    this.background = { room: { parts: [], left: 0 }, joined: { parts: [], left: 0 } };
+    this.passable = null; // the last turn delivered to the room chat
+    this.chains = new Map(); // where the first part of a cut turn went
+  }
+
+  nameOf(chat) {
+    return chat === 'room' ? this.roomName() : this.chat.name;
+  }
+
+  join(chat, now) {
+    this.empty();
+    this.chat = chat;
+    this.at = now;
+  }
+
+  /** The chat is out, and every word it has not taken is thrown away. */
+  leave() {
+    this.gone = this.chat?.name ?? this.gone;
+    this.empty();
+  }
+
+  /** The link dropped: the chat is out, and the turns it had not taken come back for the room chat. */
+  drop() {
+    const items = [...this.pending.keys()].flatMap(n => this.lost(n));
+    this.leave();
+    return items;
+  }
+
+  tick(now) {
+    if (this.question && now - this.question.at >= this.k.roomQuestionMs) this.question = null;
+    if (now - this.at < this.k.roomFloorMs) return;
+    this.floor = 'room';
+    this.owes = { room: null, joined: null };
+  }
+
+  // ---- turns ----
+
+  #pick(turn, isGroup) {
+    if (turn.guest !== null) return ['room', 'guest'];
+    if (turn.isClosing) return ['room', 'whole'];
+    if (turn.isWait) return ['both', 'whole'];
+    const first = turn.continued ? this.chains.get(turn.chain) : undefined;
+    if (first) return [first, 'rest'];
+    const names = [['room', this.roomName()], ...(this.chat ? [['joined', this.chat.name]] : [])];
+    const said = names.filter(([, name]) => isAddressed(turn.text, name));
+    if (said.length) return [this.#opener(turn.text, said), 'name'];
+    return isGroup ? ['room', 'group'] : [this.floor, 'floor'];
+  }
+
+  // Of two chats named in one turn, the one whose name comes first.
+  #opener(text, said) {
+    const at = name => text.toLowerCase().indexOf(name.toLowerCase());
+    return said.reduce((a, b) => (at(b[1]) < at(a[1]) ? b : a))[0];
+  }
+
+  /** Places one kept turn: which chat it is for, by which rule, and what that chat is told beside the words. */
+  place(turn, { now, isGroup, isProactive }) {
+    this.tick(now);
+    this.at = now;
+    const n = ++this.numbers;
+    let [to, rule] = this.#pick(turn, isGroup);
+    const isOwner = turn.guest === null;
+    // Sounds of listening are no request: both chats may read of them, and nothing changes.
+    if (turn.backchannel) to = 'none';
+    const marks = [];
+    if (this.chat && !isOwner && isAddressed(turn.text, this.chat.name)) marks.push(`asked for ${this.chat.name}`);
+    if (isOwner && this.gone && this.gone !== this.chat?.name && isAddressed(turn.text, this.gone)) marks.push(`not here: ${this.gone}`);
+    if (!this.chat || to === 'none') {
+      if (this.chat) this.#hear({ speaker: isOwner ? OWNER : `${turn.guest}, a guest`, to: null, text: turn.text });
+      return { n, to, rule, answers: false, marks };
+    }
+    if (turn.more) this.chains.set(turn.chain, to);
+    if (rule === 'name') this.floor = to;
+
+    const isAnswered = this.#answers(to, isOwner, now) && rule !== 'group';
+    if (isAnswered && to !== 'joined') marks.unshift('answers your question');
+    if (isOwner && rule !== 'group') for (const chat of ['room', 'joined']) if (to === chat || to === 'both') this.waiting[chat] = false;
+
+    const isAsked = isOwner ? rule !== 'whole' && (rule !== 'group' || isProactive) : isProactive || isAddressed(turn.text, this.roomName());
+    if (to !== 'both' && isAsked) {
+      this.owes[to] = n;
+      this.last[to] = n;
+    }
+    if (to !== 'both') this.#hear({ speaker: isOwner ? OWNER : `${turn.guest}, a guest`, to: rule === 'group' ? null : this.nameOf(to), text: turn.text }, otherOf(to));
+    const placed = { n, to, rule, answers: isAnswered, marks };
+    return to === 'room' ? placed : { ...placed, turn: this.#give(n, turn, { now, answers: isAnswered && to === 'joined', isBoth: to === 'both' }) };
+  }
+
+  // Does the owner's turn answer the open question? One turn of theirs closes it, whoever it is for.
+  #answers(to, isOwner, now) {
+    const cut = this.cutAsk;
+    this.cutAsk = null;
+    if (!isOwner) return false;
+    if (cut) this.question = { by: cut, at: now };
+    const by = this.question?.by;
+    this.question = null;
+    return by !== undefined && (to === by || to === 'both');
+  }
+
+  // The joined chat's turn, as the link carries it, with the background so far.
+  #give(n, turn, { now, answers = false, handed = null, isBoth = false }) {
+    const background = this.takeBackground('joined');
+    this.given.add(n);
+    this.pending.set(n, { turn, background, answers, isBoth, at: now, isWaiting: false });
+    return {
+      type: 'turn', n, heard: turn.text, background: background.parts, left: background.left,
+      answers, more: turn.more === true, handed, interrupted: turn.interrupted ?? null, language: turn.language ?? null,
+    };
+  }
+
+  /** What the last delivery gave the room chat: the last request in it is the one it can hand over. */
+  delivered(turns) {
+    this.passable = turns.findLast(turn => !turn.backchannel) ?? null;
+  }
+
+  /** The room chat hands its last turn over. */
+  pass(now) {
+    const turn = this.passable;
+    if (!this.chat || !turn || turn.guest !== null) return { word: 'refused' };
+    this.passable = null;
+    this.at = now;
+    const n = ++this.numbers;
+    this.floor = 'joined';
+    this.owes = { room: null, joined: n };
+    this.last.joined = n;
+    const { parts } = this.background.joined;
+    const said = parts.findLastIndex(part => part.speaker === OWNER && part.text === turn.text);
+    if (said >= 0) parts.splice(said, 1);
+    return { word: 'passed', turn: this.#give(n, { ...turn, more: false, interrupted: null }, { now, handed: this.roomName() }) };
+  }
+
+  took(n) {
+    return this.pending.delete(n);
+  }
+
+  waits(n) {
+    if (this.pending.has(n)) this.pending.get(n).isWaiting = true;
+  }
+
+  /** Is a turn waiting for the joined chat's work so long that the owner should hear of it? Once for each turn. */
+  isBusyDue(now) {
+    const due = [...this.pending.values()].filter(p => p.isWaiting && !p.isSaid && now - p.at >= this.k.roomBusyMs);
+    for (const p of due) p.isSaid = true;
+    return due.length > 0;
+  }
+
+  /** A turn that the joined chat could not be given: it comes back for the room chat, as a list of none or one. */
+  lost(n) {
+    const was = this.pending.get(n);
+    if (!was) return [];
+    this.pending.delete(n);
+    this.given.delete(n);
+    const kept = this.background.joined;
+    this.background.joined = { parts: [...was.background.parts, ...kept.parts], left: was.background.left + kept.left };
+    if (was.answers) this.waiting.joined = true;
+    this.floor = 'room';
+    this.owes.joined = null;
+    return was.isBoth ? [] : [{ ...was.turn, marks: [`not here: ${this.chat.name}`] }];
+  }
+
+  // ---- the background ----
+
+  #hear(part, chat) {
+    for (const to of chat ? [chat] : ['room', 'joined']) {
+      const heard = this.background[to];
+      heard.parts.push(part);
+      let size = heard.parts.reduce((sum, p) => sum + p.text.length, 0);
+      while (size > this.k.roomBackgroundChars) {
+        size -= heard.parts.shift().text.length;
+        heard.left++;
+      }
+    }
+  }
+
+  takeBackground(chat) {
+    const taken = this.background[chat];
+    this.background[chat] = { parts: [], left: 0 };
+    return taken;
+  }
+
+  // ---- lines ----
+
+  /** Must a line of this chat wait: for the other's open question, or for an answer that the other has still to give? */
+  isBlocked(by) {
+    if (!this.chat) return false;
+    const other = otherOf(by);
+    if (this.question?.by === other) return true;
+    if (this.owes[other] && this.last[other] > this.last[by]) return true;
+    return by === 'room' && !this.owes.room && this.owes.joined !== null;
+  }
+
+  lineStarts({ by, ask }, now) {
+    if (!this.chat) return;
+    this.at = now;
+    if (this.owes[by] !== null) this.floor = by;
+    this.owes[by] = null;
+    this.cutAsk = null;
+    if (ask) this.waiting[by] = true;
+  }
+
+  /** A line is over. `part` is what was heard of one that was cut: undefined for one that played to its end. */
+  lineEnds({ by, ask, text, part }, now) {
+    if (!this.chat) return;
+    this.at = now;
+    const heard = part ?? text;
+    if (heard) this.#hear({ speaker: this.nameOf(by), to: null, text: heard }, otherOf(by));
+    if (!ask) return;
+    if (part === undefined) this.question = { by, at: now };
+    else this.cutAsk = by;
+  }
+
+  // Why the joined chat may not go by this number: it was not given it, or has a newer one. Null when it may.
+  #numberWord(after) {
+    if (!this.chat) return 'off';
+    if (!this.given.has(after)) return 'unknown';
+    return after < Math.max(...this.given) ? 'held' : null;
+  }
+
+  /** Why the joined chat may not say a line now, or null. */
+  sayWord(after) {
+    return this.#numberWord(after) ?? (this.floor === 'joined' || this.owes.joined !== null ? null : 'no-floor');
+  }
+
+  /** May the joined chat act on this turn? */
+  workingWord(after) {
+    return this.#numberWord(after) ?? (this.waiting.joined ? 'waiting' : 'go on');
+  }
+}
