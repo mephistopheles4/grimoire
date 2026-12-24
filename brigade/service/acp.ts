@@ -21,7 +21,7 @@ import { checkoutRefusal, isInside } from './checkout.ts'
 import { isNewer } from './copies.ts'
 import { loadBrigadeDeps } from './deps.ts'
 import { openFiles } from './files.ts'
-import type { Noted } from './files.ts'
+import type { Choices, Noted } from './files.ts'
 import type { Adapter, Ask, Events, HarnessStatus, Running, Steered } from './members.ts'
 import { CLAUDE_CODE, MEMBER_VARIABLE, SERVER_NAME, VERSION } from './names.ts'
 import type { Settings } from './names.ts'
@@ -34,7 +34,8 @@ import type { VoiceApp } from './room.ts'
 import type { AnyMessage, RequestPermissionResponse, Stream } from '@agentclientprotocol/sdk'
 import type { AcpModule } from './mcp-types.ts'
 import { codexProjects, isTrusted, projectFolders, trustedWorkspaces } from './trust.ts'
-import { codexOld, FIRST_LINES, REFUSALS, ResumeFailed, StartFailed } from './words.ts'
+import { STARTED_ON } from '../view-model.mjs'
+import { CHOICES_SAY, codexOld, FIRST_LINES, REFUSALS, ResumeFailed, StartFailed } from './words.ts'
 import { install, lockWorktree, makeWorktree, nameRefusal, takeBack, unlockWorktree } from './worktree.ts'
 
 const PROTOCOL = 1
@@ -653,7 +654,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
     },
 
     // Opens the member's own session again, in its own worktree (brigade-service C25).
-    async resume({ id, name, folder, worktree, session, signal }, events) {
+    async resume({ id, name, folder, worktree, session, choices, signal }, events) {
       const program = programOf(command, folder)
       if (!program) throw new ResumeFailed('resumeProgram')
       if (!(await lockWorktree(folder, worktree, id))) throw new ResumeFailed('resumeLock')
@@ -669,7 +670,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
         })
         if (temp) mkdirSync(temp, { recursive: true })
         const env = { ...environment(folder, temp), ...given?.env }
-        return await openAgent([program, ...command.slice(1)], { id, name, folder, worktree, signal, own, env, runs: given?.runs, release, resume: session }, events)
+        return await openAgent([program, ...command.slice(1)], { id, name, folder, worktree, signal, own, env, runs: given?.runs, release, resume: session, choices }, events)
       } catch (problem) {
         if (!(problem instanceof StartFailed && problem.reason === 'stop')) await release()
         throw problem
@@ -698,12 +699,14 @@ class AgentEnded extends Error {
 
 type Started = {
   id: string
-  /** A start's inputs. A resume has none, and sets no model or effort (GRIM-617). */
+  /** A start's inputs. A resume has none. */
   input?: Inputs
   /** Fallback model id for trailing <effort> templates (GRIM-448). */
   alternateModel?: string
   /** For a resume, the session to open again, and the member's name, which a start has in its inputs. */
   resume?: string
+  /** For a resume, the model and the effort its member started on, when they were kept (GRIM-617). */
+  choices?: Choices
   name?: string
   /** The owner's folder, which the worktree is of. */
   folder: string
@@ -719,7 +722,7 @@ type Started = {
   onPrompt?(): void
 }
 
-async function openAgent([program, ...args]: string[], { id, input, name = input?.name, alternateModel, resume, folder, worktree, signal, own, env: passed, runs, release, onPrompt }: Started, events: Events): Promise<Running> {
+async function openAgent([program, ...args]: string[], { id, input, name = input?.name, alternateModel, resume, choices, folder, worktree, signal, own, env: passed, runs, release, onPrompt }: Started, events: Events): Promise<Running> {
   // Before the program runs, so that packages which can't be loaded leave nothing running.
   const sdk = await acpSdk()
   const env = { ...passed, ...envFor(), [MEMBER_VARIABLE]: id }
@@ -903,6 +906,8 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
   })
 
   let said = NOT_PASSED
+  /** What a resume says of the model and the effort, and whether they are not those of its start. */
+  let restored: Restored = {}
   let modes: unknown
   try {
     await within(own.openMs ?? OPEN_MS, signal, async () => {
@@ -921,8 +926,8 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
       if (resume !== undefined) {
         const { modes: offered, configOptions } = await reopen(agent, capabilities, resume, place)
         modes = offered
-        // The session may open on other settings than the member had, so the card shows these, or none (brigade-service C157).
-        showChoices(configOptions, events)
+        // A harness opens the session on settings of its own choice, so those of the start are set again (brigade-service C171).
+        restored = await restoreChoices(agent, configOptions, choices, events)
       } else {
         const { sessionId, modes: offered, configOptions } = await agent.ask('session/new', place)
         if (typeof sessionId !== 'string') throw new AgentError('NO_SESSION')
@@ -958,7 +963,7 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
     if (resume !== undefined) {
       isIdle = true
       events.state('idle')
-      return { ...running, said: remoteSaid }
+      return { ...running, said: [restored.said, remoteSaid].filter(Boolean).join(' '), ...(restored.isOff ? { offStart: restored.said } : {}) }
     }
     events.state('working')
     onPrompt?.()
@@ -1110,14 +1115,17 @@ async function within(ms: number, signal: AbortSignal, work: () => Promise<void>
 
 type Choice = { id: unknown; current: unknown; values: string[] }
 
-/** Report only selections that the adapter identifies as current. */
-function showChoices(options: unknown, events: Events): void {
-  const model = choiceIn(options, 'model')
-  const effort = choiceIn(options, 'thought_level')
-  const settings = [model, effort].flatMap(choice =>
-    typeof choice?.current === 'string' && choice.values.includes(choice.current) ? [choice.current] : [],
-  ).join(', ')
-  events.settings(settings)
+const currentOf = (options: unknown, category: 'model' | 'thought_level'): string | undefined => {
+  const choice = choiceIn(options, category)
+  return typeof choice?.current === 'string' && choice.values.includes(choice.current) ? choice.current : undefined
+}
+
+/** Reports only selections that the adapter identifies as current. After a resume it adds what the member started on where that differs, or that it was not kept. */
+function showChoices(options: unknown, events: Events, start?: Agent['start']): void {
+  const [model, effort] = [currentOf(options, 'model'), currentOf(options, 'thought_level')]
+  const off = start === 'not kept' ? [] : [start?.model !== model && start?.model, start?.effort !== effort && start?.effort].filter(Boolean)
+  const note = start === 'not kept' ? `${STARTED_ON}: not kept)` : off.length > 0 ? `${STARTED_ON} ${off.join(' and ')})` : ''
+  events.settings([[model, effort].filter(Boolean).join(', '), note].filter(Boolean).join(' '))
 }
 
 /** What an agent lets its client choose, by its list of settings: only the values a start can ask for, and no choice where it has none of those. */
@@ -1131,11 +1139,10 @@ function choiceIn(configOptions: unknown, category: 'model' | 'thought_level'): 
 /** Sets the model and then the effort, where the agent offers them, and answers what the start says of it. */
 async function setChoices(agent: Agent, configOptions: unknown, { model, effort }: Inputs, events: Events, alternateModel?: string): Promise<string> {
   let options = configOptions
-  const set = async ({ id }: Choice, value: string) => {
-    const answer = agent.ask('session/set_config_option', { sessionId: agent.session, configId: id, value }).catch(problem => {
+  const set = async (choice: Choice, value: string) => {
+    options = await setChoice(agent, choice, value).catch(problem => {
       throw problem instanceof AgentError ? new StartFailed('unset') : problem
     })
-    options = (await Promise.race([answer, sleep(SET_MS, undefined, { ref: false })]))?.configOptions
   }
   const confirm = (category: 'model' | 'thought_level', value: string) => {
     if (choiceIn(options, category)?.current !== value) throw new StartFailed('unset')
@@ -1163,6 +1170,7 @@ async function setChoices(agent: Agent, configOptions: unknown, { model, effort 
     confirm('thought_level', effort)
   }
 
+  events.choices({ ...(models ? { model: chosenModel } : {}), ...(efforts ? { effort } : {}) })
   showChoices(options, events)
   if (models && efforts) return `Model ${chosenModel} and effort ${effort} are set.`
   if (models) return `Model ${chosenModel} is set. Effort was not passed: this harness offers none for it.`
@@ -1170,10 +1178,55 @@ async function setChoices(agent: Agent, configOptions: unknown, { model, effort 
   return NOT_PASSED
 }
 
+/** Asks for one setting, and answers the agent's settings after it, or undefined when it gave none in time. */
+async function setChoice(agent: Agent, { id }: Choice, value: string): Promise<unknown> {
+  const answer = agent.ask('session/set_config_option', { sessionId: agent.session, configId: id, value })
+  return (await Promise.race([answer, sleep(SET_MS, undefined, { ref: false })]))?.configOptions
+}
+
+type Restored = { said?: string; isOff?: true }
+
+/**
+ * Sets the model and then the effort that a resumed member started on, where its harness still offers them. One that is
+ * not taken fails no resume: the answer and the card name it, and the member works on what its harness has (GRIM-617).
+ */
+async function restoreChoices(agent: Agent, configOptions: unknown, choices: Choices | undefined, events: Events): Promise<Restored> {
+  let options = configOptions
+  if (!choices) {
+    const isOffered = choiceIn(options, 'model') !== undefined || choiceIn(options, 'thought_level') !== undefined
+    agent.start = isOffered ? 'not kept' : undefined
+    showChoices(options, events, agent.start)
+    return isOffered ? { said: CHOICES_SAY.notKept, isOff: true } : {}
+  }
+  const { model, effort } = choices
+  // The model first: the efforts are those of the model that is set.
+  for (const [category, value] of [['model', model], ['thought_level', effort]] as const) {
+    const choice = choiceIn(options, category)
+    if (value === undefined || !choice?.values.includes(value)) continue
+    try {
+      options = (await setChoice(agent, choice, value)) ?? options
+    } catch (problem) {
+      if (!(problem instanceof AgentError)) throw problem
+      events.logged('choices', problem)
+    }
+  }
+  agent.start = choices
+  showChoices(options, events, choices)
+  const isModelSet = currentOf(options, 'model') === model
+  const isEffortSet = currentOf(options, 'thought_level') === effort
+  const named = (hasModel: boolean, hasEffort: boolean) => [hasModel && model && `model ${model}`, hasEffort && effort && `effort ${effort}`].filter(Boolean).join(' and ')
+  const off = named(!isModelSet, !isEffortSet)
+  if (off) return { said: CHOICES_SAY.notTaken(off), isOff: true }
+  const all = named(true, true)
+  return all ? { said: CHOICES_SAY.set(all[0].toUpperCase() + all.slice(1), !(model && effort)) } : {}
+}
+
 // --- the messages ---
 
 type Agent = {
   session?: string
+  /** Of a resumed session, what its member started on, or that this was not kept: its card names what differs (GRIM-617). */
+  start?: Choices | 'not kept'
   /** Set while a session is being opened again: what the agent replays of it is not news (brigade-service C25). */
   isLoading?: boolean
   /** Sends a request. It rejects with an `AgentError` for the agent's error answer, and with `AgentEnded` once the program has ended. */
@@ -1505,7 +1558,7 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
       const full = tokenCount(fields.size)
       if (used !== undefined && full !== undefined && full > 0) events.context(used, full)
     } else if (isOwn && kind === 'config_option_update') {
-      if (Array.isArray(fields.configOptions)) showChoices(fields.configOptions, events)
+      if (Array.isArray(fields.configOptions)) showChoices(fields.configOptions, events, agent.start)
     } else if (isOwn && kind === 'agent_message_chunk') {
       const { type, text } = object(fields.content)
       if (type !== 'text' || typeof text !== 'string' || text === '') return

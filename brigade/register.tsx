@@ -267,7 +267,7 @@ import {
   withoutSize,
 // @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
-import { IN_TERMINAL, LEVEL_LINES, canDismiss, elapsedText, isBack, openingAsks, sessionsView, takingBackAsks } from './view-model.mjs'
+import { IN_TERMINAL, LEVEL_LINES, canDismiss, elapsedText, isBack, isOffStart, openingAsks, sessionsView, takingBackAsks } from './view-model.mjs'
 import { OTHER_VERSION } from './view-shape.mjs'
 import type { View as LeadView, ViewCard, ViewEntry, ViewMember } from './view-shape.mjs'
 import type { CardPr, ContextOutlook, MemberRow, PrRow, PullsSaid, Spark } from './view.ts'
@@ -5740,7 +5740,7 @@ export const register: Register = on => {
           {under !== undefined && <Text dimColor>{under === 'terminal' ? 'Opening a terminal window on the computer that runs Brigade.' : 'Ending the program in the terminal.'}</Text>}
           {member.inTerminal !== undefined && under === undefined && !isAsked && (
             <Text dimColor wrap="wrap">
-              {member.acts.includes('take_back') ? 'Close the terminal, or press Take back. If you start another conversation in that window, Brigade takes back this one.' : 'It is on its way back from your terminal.'}
+              {member.acts.includes('take_back') ? 'Close the terminal, or press Take back. If you start another conversation in that window, Brigade takes back this one. It comes back on the model and effort it started on, whatever you pick there.' : 'It is on its way back from your terminal.'}
             </Text>
           )}
           {isAsked && <Text wrap="wrap">{act === 'terminal' ? (openingAsks({ ...member, name }) ?? 'Open it in a terminal now?') : takingBackAsks({ name })}</Text>}
@@ -5940,7 +5940,8 @@ export const register: Register = on => {
       const needs = markLook === IDLE_LOOK
       const canOpen = opens(c)
       const scope = `row-${i}-${slug(c.title)}`
-      const shownSettings = settingsOrModel(c.settings, model)
+      // The lead's own line cannot know that a resume left its member on another model or effort: the service's says it (GRIM-617).
+      const shownSettings = settingsOrModel(its?.member?.isLive && isOffStart(its.settings) ? its.settings : c.settings, model)
       const short = compactSettings(shownSettings)
       // The settings mark on the Desktop second line's right (issue 545, row 9): the compact
       // mark at rest (`S·M`), the full line in the popover; `?` when the card holds none.

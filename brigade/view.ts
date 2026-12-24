@@ -10,7 +10,7 @@ import {
 import type { Meter, Pair, PrState, Sample, UsageCategory, UsageLimit, UsageSnapshot, Warmth } from './types'
 import type { View as LeadView, ViewCard, ViewMember, ViewRow } from './view-shape.mjs'
 // The rules both the pane and the panel draw by (brigade-panel C40).
-import { LEVEL_NAMES, IN_TERMINAL, SESSION_GROUPS, SESSION_HINTS, STATUS, ageText, resetsIn, statusOf } from './view-model.mjs'
+import { LEVEL_NAMES, IN_TERMINAL, SESSION_GROUPS, SESSION_HINTS, STARTED_ON, STATUS, ageText, isOffStart, resetsIn, statusOf } from './view-model.mjs'
 
 export { STATUS, ageText, resetsIn, statusOf }
 
@@ -883,22 +883,23 @@ const EFFORT_MARKS: ReadonlyMap<string, string> = new Map([
 ])
 
 /** A card's settings line as one character for the model and one for the
- *  effort, joined by `·` (`O·H`), and the line itself, cleaned and cut to 80,
+ *  effort, joined by `·` (`O·H`), with `!` for a member that is not on what it
+ *  started on, or whose start was not kept, and the line itself, cleaned and cut to 80,
  *  for the tooltip. */
 export function compactSettings(settings: unknown): { text: string; full: string } {
   const line = typeof settings === 'string' ? settings : ''
-  const words = oneLine(line, 80).split(/[\s,]+/).filter(w => w !== '')
+  const words = oneLine(line.split(STARTED_ON)[0] ?? '', 80).split(/[\s,]+/).filter(w => w !== '')
   const model = [...(words[0] ?? '')][0]?.toUpperCase() ?? ''
   const effortWord = words.slice(1).find(w => EFFORT_MARKS.has(w.toLowerCase()))
   const effort = effortWord === undefined ? '' : (EFFORT_MARKS.get(effortWord.toLowerCase()) ?? '')
-  const text = [model, effort].filter(x => x !== '').join('·')
-  return { text: text === '' ? '?' : text, full: oneLine(line, 80) || 'No settings on the card.' }
+  const text = [model, effort].filter(x => x !== '').join('·') || '?'
+  return { text: isOffStart(line) ? `${text}!` : text, full: oneLine(line, 80) || 'No settings on the card.' }
 }
 
 /** A card's settings line, or when the card holds none the model family its
  *  member's own summary names (`sonnet`), so the card
  *  never shows `?` for a model the member itself reported (issue 598). The
- *  card's own line always wins. */
+ *  line it is given always wins. */
 export function settingsOrModel(settings: unknown, model: unknown): string {
   const line = typeof settings === 'string' ? settings : ''
   if (oneLine(line, 80) !== '' || typeof model !== 'string' || !MODEL_FAMILIES.includes(model)) return line
@@ -912,7 +913,7 @@ export function settingsPopover(settings: unknown): string {
   const line = typeof settings === 'string' ? settings : ''
   const parts = line
     .split(',')
-    .map(p => oneLine(p, 40).trim())
+    .map(p => oneLine(p, 80).trim())
     .filter(p => p !== '')
     .map(p => `${[...p][0]?.toUpperCase() ?? ''}${[...p].slice(1).join('')}`)
   return parts.length === 0 ? 'No settings on the card.' : oneLine(parts.join(' - '), 80)
