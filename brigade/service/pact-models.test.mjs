@@ -385,3 +385,87 @@ test('GRIM-590: a cell with an unknown effort, an app named twice or an unclosed
     })
   }
 })
+
+const LIGHT_HARNESSES = ['claude-code', 'codex', 'antigravity']
+// The light model's effort is in its name on Antigravity, as the pact ships it.
+const LIGHT_KNOWN = KNOWN.map(e => (e.id === 'antigravity' ? { ...e, models: { ...e.models, light: 'gemini-helium-<effort>' } } : e))
+const LIGHT_MODELS = { 'claude-code': 'haiku', codex: 'gpt-6.2-mini', antigravity: 'gemini-helium' }
+
+/** A home whose tier table has these Light cells for Quick, Standard and Thorough, or no Light column. */
+function lightHome(home, cells, known = LIGHT_KNOWN) {
+  const more = cell => (cells === undefined || cell === undefined ? '' : ` ${cell} |`)
+  const lines = [
+    `| Tier | Fits | Plan | Build |${more('Light')}`,
+    `| --- | --- | --- | --- |${more('---')}`,
+    `| **Quick** | Small | none | executor model, low |${more(cells?.[0])}`,
+    `| **Standard** | Medium | planning model, medium (codex: high) | executor model, medium (claude: low) |${more(cells?.[1])}`,
+    `| **Thorough** | Big | planning model, high | executor model, medium (antigravity: max) |${more(cells?.[2])}`,
+  ]
+  writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(known))
+  writeFile(home, '.pact/builder/pact/rules.source.md', `<!-- pact:begin tiers -->\n${lines.join('\n')}\n<!-- pact:end tiers -->\n`)
+}
+
+const TIERS = ['quick', 'standard', 'thorough']
+const PLAIN_LIGHT = ['light model, low', 'light model, low', 'light model, low']
+const lightStart = (home, harness, tier) => resolvePactStart({ harness, stage: 'light', tier, home })
+
+test('GRIM-594: a light start takes the Light cell, an app its own effort, within its efforts list', () => {
+  withHome(home => {
+    lightHome(home, ['light model, medium', 'light model, low (claude: high, antigravity: max)', 'executor model, high'])
+    const efforts = { quick: ['medium', 'medium', 'medium'], standard: ['high', 'low', 'xhigh'] }
+    for (const [tier, want] of Object.entries(efforts)) {
+      for (const [i, harness] of LIGHT_HARNESSES.entries()) {
+        const model = LIGHT_MODELS[harness]
+        const alternate = harness === 'antigravity' ? { alternateModel: `${model}-${want[i]}` } : {}
+        assert.deepEqual(lightStart(home, harness, tier), { kind: 'resolved', model, effort: want[i], ...alternate, normalizedTier: tier, stage: 'light' }, `${harness} ${tier}`)
+      }
+    }
+    const other = lightStart(home, 'claude-code', 'thorough')
+    assert.deepEqual([other.model, other.effort], ['sonnet', 'high'], 'a Light cell may name another model')
+  })
+})
+
+test('GRIM-594: with no Light column a light start is the light model at low, or the executor where the app names no light model', () => {
+  withHome(home => {
+    lightHome(home)
+    for (const harness of LIGHT_HARNESSES) {
+      for (const tier of TIERS) {
+        const r = lightStart(home, harness, tier)
+        assert.deepEqual([r.kind, r.model, r.effort], ['resolved', LIGHT_MODELS[harness], 'low'], `${harness} ${tier}`)
+      }
+    }
+  })
+  withHome(home => {
+    lightHome(home, undefined, [{ id: 'codex', models: { planning: 'gpt-6.2-sol', executor: 'gpt-6.2-astra' } }])
+    const r = lightStart(home, 'codex', 'quick')
+    assert.deepEqual([r.model, r.effort], ['gpt-6.2-astra', 'low'])
+  })
+})
+
+test('GRIM-594: plan and build starts are the same with no Light column, a plain one and a malformed one', () => {
+  const answers = cells => {
+    let all
+    withHome(home => {
+      lightHome(home, cells)
+      all = LIGHT_HARNESSES.flatMap(harness => TIERS.flatMap(tier => ['plan', 'build'].map(stage => resolvePactStart({ harness, stage, tier, home }))))
+    })
+    return all
+  }
+  const today = answers()
+  assert.equal(today.filter(r => r.kind === 'resolved').length, 15)
+  assert.equal(today.filter(r => r.why === REFUSALS.pactStageNone).length, 3)
+  for (const cells of [PLAIN_LIGHT, ['light model, ultra', 'none', undefined]]) assert.deepEqual(answers(cells), today, JSON.stringify(cells))
+})
+
+test('GRIM-594: a malformed Light cell refuses a light start at its tier, and no other', () => {
+  const bad = ['light model, ultra', 'none', 'light model', '', 'light model, low (codex: low, codex: high)', 'light model, low (claude: low', undefined]
+  for (const cell of bad) {
+    withHome(home => {
+      lightHome(home, ['light model, medium', cell, 'light model, low'])
+      for (const harness of LIGHT_HARNESSES) {
+        assert.deepEqual(lightStart(home, harness, 'standard'), { kind: 'unreadable' }, `${harness} ${cell}`)
+        assert.equal(lightStart(home, harness, 'quick').effort, 'medium', `${harness} beside ${cell}`)
+      }
+    })
+  }
+})

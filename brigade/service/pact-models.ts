@@ -56,7 +56,10 @@ type StageCell =
   | { role: 'planning' | 'executor' | 'light'; effort: string; apps: ReadonlyMap<string, string> }
   | { literal: string; effort: string; apps: ReadonlyMap<string, string> }
 
-type TierRow = { plan: StageCell; build: StageCell }
+/** A Light cell that cannot be read is undefined, and refuses the starts that ask for it and no other (GRIM-594). */
+type TierRow = { plan: StageCell; build: StageCell; light: StageCell | undefined }
+/** What every tier's light effort is in a table with no Light column. The pact writes the column only when one differs or a stage uses it. */
+const PLAIN_LIGHT: StageCell = { role: 'light', effort: 'low', apps: new Map() }
 
 function splitCells(line: string): string[] {
   let trimmed = line.trim()
@@ -104,6 +107,7 @@ function parseTierTable(markdown: string): Map<string, TierRow> | undefined {
   let headerIdx = -1
   let planCol = -1
   let buildCol = -1
+  let lightCol = -1
   for (let i = 0; i + 1 < lines.length; i++) {
     const line = lines[i]!
     if (!line.includes('|')) continue
@@ -118,6 +122,7 @@ function parseTierTable(markdown: string): Map<string, TierRow> | undefined {
     headerIdx = i
     planCol = pCol
     buildCol = bCol
+    lightCol = cells.indexOf('Light')
     break
   }
   if (headerIdx === -1) return undefined
@@ -132,7 +137,9 @@ function parseTierTable(markdown: string): Map<string, TierRow> | undefined {
     const plan = parseStageCell(cells[planCol]!)
     const build = parseStageCell(cells[buildCol]!)
     if (plan === undefined || build === undefined) return undefined
-    rows.set(tierKey, { plan, build })
+    const light = lightCol === -1 ? PLAIN_LIGHT : parseStageCell(cells[lightCol] ?? '')
+    // The pact takes no `none` for a light effort.
+    rows.set(tierKey, { plan, build, light: light !== undefined && 'none' in light ? undefined : light })
   }
   return rows.size > 0 ? rows : undefined
 }
@@ -350,7 +357,8 @@ export function resolvePactStart(req: PactStartRequest): PactResolution {
   if (row === undefined) {
     return { kind: 'refused', why: REFUSALS.pactTierUnknown, more: `It has: ${availableTiers}.` }
   }
-  const cell = req.stage === 'plan' ? row.plan : row.build
+  const cell = row[req.stage]
+  if (cell === undefined) return { kind: 'unreadable' }
   if ('none' in cell) {
     return { kind: 'refused', why: REFUSALS.pactStageNone }
   }
