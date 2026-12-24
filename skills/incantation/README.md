@@ -261,7 +261,8 @@ You can bring one more of your chats into the talk: say "bring the chef in". It 
 [Brigade](../head-chef). Your first chat names the chat, its app and who will hear, and waits for
 your yes. The new chat then says hello in a voice of its own. Both follow all that is said,
 and one answers: the one you name, or else the one you were just talking with. A yes counts
-for the chat that asked. To send the second chat away, say so or press **Remove** on the page.
+for the chat that asked. With a guest on a phone, a turn or a yes with no name goes to the first
+chat, so say the second chat's name: "Chef, yes". To send the second chat away, say so or press **Remove** on the page.
 
 | Chat | Can run the room | Can join | When it gets a turn | How its speaking is allowed |
 |---|---|---|---|---|
@@ -270,7 +271,7 @@ for the chat that asked. To send the second chat away, say so or press **Remove*
 | Antigravity app lead | yes | with the Brigade page open | at once; it can end a running turn | by the app's own setting |
 | Claude Code member | no | yes | at once when idle, at its next tool call when working | by the Brigade service |
 | Codex member | no | yes | at once when idle, at its next tool call when working | Codex asks nothing |
-| Antigravity member | no | yes | only when idle | by the Brigade service |
+| Antigravity member | no | yes | at once when idle, at its next tool call when working; before `agy` 1.6.3, only when idle | by the Brigade service |
 | A member on an adapter that you named yourself, a cloud session, or a chat that Brigade can't reach | no | no | | |
 
 - **A lead's app may ask before the first spoken line.** A Claude Code lead asks in its own

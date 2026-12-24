@@ -1130,7 +1130,7 @@ export const VOICE_ROOM_REFUSAL_NEXTS = {
   'name-taken': 'Pick another name, one that sounds unlike yours.',
   'no-voice': 'Ask the owner to fetch it in Wisp settings, on the Incantation page.',
   'voice-off': 'Start voice first, then invite again.',
-  closed: 'Ask the owner to stop voice and start it again.',
+  closed: 'Ask the owner to update grimoire in the app that runs voice, stop voice and start it again.',
   version: 'Ask the owner to update grimoire, stop voice and start it again.',
 } as const satisfies Nexts<typeof VOICE_ROOM_REFUSALS>
 
