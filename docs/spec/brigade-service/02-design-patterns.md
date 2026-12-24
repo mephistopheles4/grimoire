@@ -213,12 +213,14 @@ it steers. A member idle for over an hour takes a send only when the first line
 names a cold wake.
 
 While one message is being taken into a turn, nothing goes out as a prompt, so
-no younger message jumps ahead of an older one. An Antigravity member takes no
-message mid-work: `agy acp` offers no steering, and a second prompt during a
-turn makes both prompts answer at once while the agent works on, so the service
-would read a working member as idle. Nor does a Claude Code member on an adapter
-older than 0.117.0, or one whose version can't be read: its steer makes Claude
-Code refuse the tool calls that wait, in the user's name.
+no younger message jumps ahead of an older one. An Antigravity member takes a
+message as a second prompt: `agy` answers the one before it at once and works on
+under the new one, so the turn ends only when no prompt is open. While a
+permission request waits, `agy` refuses the second prompt and the message is
+held. A member on an `agy` older than 1.6.3 takes no message mid-work. Nor does a
+Claude Code member on an adapter older than 0.117.0: its steer makes Claude Code
+refuse the tool calls that wait, in the user's name. A version that can't be read
+counts as older.
 
 A pause or an interrupt waits at most 10 seconds for the turn to end. When the
 member waits on a permission request, that request is answered as cancelled.
