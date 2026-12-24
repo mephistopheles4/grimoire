@@ -15,7 +15,7 @@ import {
 } from './roster.ts'
 import type { VoiceInput } from './start-run.ts'
 import {
-  listenScript,
+  keepPageKey, listenScript, startedInput,
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-relay.ts'
 
@@ -101,8 +101,10 @@ async function place($: EngineInterface): Promise<Place | undefined> {
   return { id, config }
 }
 
-function ask($: EngineInterface, { config }: Place, voice: VoiceInput) {
-  return askPage($, { config, voice })
+async function ask($: EngineInterface, { id, config }: Place, voice: VoiceInput) {
+  const answer = await askPage($, { config, voice })
+  if (answer !== undefined && 'pageKey' in answer && answer.pageKey !== undefined) await keepPageKey($, id, answer.pageKey)
+  return answer
 }
 
 /** Opens the link that the service answers in the Browser pane. False when the app lacks one of the two tools, or one refused: a page that nobody sees is none. */
@@ -146,7 +148,7 @@ export async function opensInDefault($: EngineInterface): Promise<boolean> {
 export async function showVoicePage($: EngineInterface, mayOpen: boolean): Promise<void> {
   const at = await place($)
   if (at === undefined) return
-  const answer = await ask($, at, { started: { session: at.id } })
+  const answer = await ask($, at, await startedInput($, at.id))
   // An older service says nothing of a page.
   if (!mayOpen || answer === undefined || 'refused' in answer || answer.isThere !== false) return
   if ((await $.store.get(PAGE_OFF)) !== true) await openVoicePage($, await opensInDefault($))
