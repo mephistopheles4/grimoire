@@ -1,8 +1,8 @@
 # A message waits for a working Claude member's tool calls
 
-Accepted as built in GRIM-489. It narrows
-[ADR 0047](0047-a-message-reaches-a-working-member-at-its-next-tool-call.md),
-which stays in force.
+Built in GRIM-489. It says when a Claude Code member reads a message that
+[ADR 0047](0047-a-message-reaches-a-working-member-at-its-next-tool-call.md)
+puts into its turn.
 
 **The need.** A lead's message to a working Claude Code member could stop its
 work. Up to 0.116.0, Claude Code's adapter put a steered message in at priority
@@ -38,3 +38,7 @@ in a container with no network and a stand-in for the model's API.
   words, so a member would pass over that too.
 - **Holding every message to a Claude Code member.** It keeps a member on a
   wrong path, which ADR 0047 set out to end.
+
+## How this was decided
+
+- **GRIM-489.** The adapter version and the rule for older ones.
