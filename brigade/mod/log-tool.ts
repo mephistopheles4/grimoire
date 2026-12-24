@@ -181,6 +181,8 @@ export async function appendToLog($: EngineInterface, at: Where, raw: unknown, o
   const { log: _, ...appended } = r.value
   return appended
 }
+// The refusal log_decision answers when its hook throws past its own catch or runs
+// out of time.
 const LOG_CAUGHT = {
   deny: 'log_decision refused: error: the tool failed or ran out of time. The log may or may not hold the entry.\nNEXT: Act at Manual, and tell the owner.',
 }

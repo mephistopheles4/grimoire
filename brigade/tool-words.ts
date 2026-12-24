@@ -1,5 +1,6 @@
-// The words of the lead's tools that the Brigade service gives its own leads too
-// (service/panel-tools.ts). No runtime import, so a test in Node can load it.
+// The words of the lead's tools that the Brigade service gives its own leads too.
+// service/panel-tools.ts keeps a copy, and service/panel.test.mts compares the two:
+// change both. No runtime import, so a test in Node can load it.
 
 // What the owner's user-level instructions file does at levels 2 and 3: the
 // lead follows it and the levels it names, and the tool keeps no list of what the file keeps.

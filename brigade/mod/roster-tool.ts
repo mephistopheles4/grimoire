@@ -107,6 +107,7 @@ export async function sweepTodos($: EngineInterface, todoIds: string[] | undefin
 // in roster.ts allows, and never names a path from its input.
 
 // `claude plugin validate` names a tool by the text it finds in the file that offers it.
+// Also in ../register.tsx, whose notes name the tool.
 const TOOL = 'set_roster'
 const TOOL_NAME = 'mcp__grimoire__set_roster'
 
@@ -253,8 +254,8 @@ async function setRoster($: EngineInterface, e: Record<string, unknown>, signal:
   })
 }
 
-// The refusals the mod's own written tools answer when their hook
-// throws past its own catch or runs out of time.
+// The refusal set_roster answers when its hook throws past its own catch or runs
+// out of time.
 const ROSTER_CAUGHT = {
   deny: 'set_roster refused: error: the tool failed or ran out of time. The roster may or may not have been kept.\nNEXT: Stop keeping the roster, since it may now differ from what you hold, and tell the owner.',
 }

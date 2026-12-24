@@ -306,7 +306,7 @@ import { offerRosterTool, registerRosterTool } from './mod/roster-tool.ts'
 // second press undoes; at the foot are the selection bar and this session's
 // own rate limits and context. The pane reads the roster file while it is
 // open, and asks `gh` for the PR details once a minute. The head chef fills
-// the roster through the set_roster tool below, which writes the file for it
+// the roster through the set_roster tool (mod/roster-tool.ts), which writes the file for it
 // with no permission prompt; the head chef writes no file itself. The usage
 // section is worked out in view.ts, as plain values; mod/reads.ts reads and
 // stores the reading, and this file turns the view's result into elements.

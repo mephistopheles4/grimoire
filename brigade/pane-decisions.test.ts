@@ -1930,8 +1930,8 @@ test('S3: not seated, a wrapped load opens once through the skill hook and store
 
 // --- the decision log (spec 402, ticket 1) -------------------------------------
 //
-// log_decision driven as the model calls it, and the Decisions tab drawn and
-// pressed as the owner uses it. The files sit in brigade/decisions and
+// The Decisions tab drawn and pressed as the owner uses it; tool-log.test.ts has
+// log_decision. The files sit in brigade/decisions and
 // brigade/marks beside the roster; each test seeds them in the world's file
 // system and reads back what was written. Each test names the acceptance
 // claim of spec 402 (S7) it backs.
