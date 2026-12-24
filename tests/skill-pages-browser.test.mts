@@ -17,7 +17,7 @@ import { DEFAULTS } from '../brigade/service/names.ts';
 import { startService } from '../brigade/service/service.ts';
 import { SKILL_PAGE_URI } from '../brigade/service/skill-page-tools.ts';
 import { connect, standIn } from '../brigade/service/stand-in.mts';
-import { HANG_MS, until as wait } from '../brigade/service/wait.mts';
+import { comes, HANG_MS, until as wait } from '../brigade/service/wait.mts';
 import { loadPageInput as loadContract, validateContractAnswers } from '../skills/contract/scripts/page.mjs';
 import { loadPageInput as loadEagleEye, renderStaticHtml as renderEagleStatic } from '../skills/eagle-eye/lib/page.mjs';
 import { loadPageInput as loadGroundtrack, renderStaticHtml as renderGroundtrackStatic } from '../skills/groundtrack/scripts/page.mjs';
@@ -128,14 +128,17 @@ async function getBrowser() {
     }, 'Chrome DevToolsActivePort did not appear');
 
     const socket = new WebSocketClient(`ws://127.0.0.1:${portLines[0]}${portLines[1]}`);
-    await new Promise((resolveOpen, rejectOpen) => {
-      socket.once('open', resolveOpen);
-      socket.once('error', rejectOpen);
-    });
+    await comes(
+      new Promise((resolveOpen, rejectOpen) => {
+        socket.once('open', resolveOpen);
+        socket.once('error', rejectOpen);
+      }),
+      'Chrome takes the debugging connection',
+    );
     stopChrome = async () => {
       try { socket.close(); } catch {}
-      try { child.kill(); } catch {}
-      await exited;
+      try { child.kill('SIGKILL'); } catch {}
+      await comes(exited, 'Chrome has ended');
     };
 
     let nextId = 0;
@@ -152,12 +155,21 @@ async function getBrowser() {
         events.push(msg);
       }
     });
-    const cdp = (method, params = {}, sessionId) =>
-      new Promise((resolveCall, rejectCall) => {
-        const id = ++nextId;
-        pending.set(id, { resolve: resolveCall, reject: rejectCall });
-        socket.send(JSON.stringify({ id, method, params, sessionId }));
-      });
+    // A command with no answer fails with its name at the deadline, and so does each one after it at once: all tests share this Chrome (GRIM-661).
+    let silent;
+    const cdp = async (method, params = {}, sessionId) => {
+      if (silent) throw silent;
+      const id = ++nextId;
+      const answer = new Promise((resolveCall, rejectCall) => pending.set(id, { resolve: resolveCall, reject: rejectCall }));
+      socket.send(JSON.stringify({ id, method, params, sessionId }));
+      try {
+        return await comes(answer, `Chrome answers ${method} ${JSON.stringify(params).slice(0, 200)}`);
+      } catch (error) {
+        // One that Chrome refused has had its answer.
+        if (pending.delete(id)) silent = error;
+        throw error;
+      }
+    };
 
     // `apart` opens the page as another browser would: with storage of its own. `beside` opens it in that tab's browser.
     return async (url, { apart = false, beside } = {}) => {
