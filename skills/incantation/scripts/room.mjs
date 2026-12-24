@@ -9,6 +9,8 @@ import { cleanText, isName } from './lib.mjs';
 export const APPS = ['claude-code', 'codex', 'antigravity'];
 export const LINK_VERSION = 1;
 export const LINK_LINE_MAX = 256 * 1024;
+/** The notice beside a turn in a group that may say yes to the room chat without its name (GRIM-668). */
+export const NO_NAME_NEEDED = 'no name needed';
 const OWNER = 'the owner';
 const otherOf = chat => (chat === 'room' ? 'joined' : 'room');
 
@@ -91,7 +93,8 @@ const plainPart = ({ speaker, to, text }) => ({ speaker, to, text });
 
 /**
  * `name()` is the room chat's own name. A turn comes in as { text, guest: a guest's name or null for the owner, from: when
- * it began, isClosing, isWait, isUnsure: a guest's phone may have heard these words too, backchannel, continued, chain,
+ * it began, isClosing, isWait, isUnsure: a guest's phone may have heard these words too, isFirst: said at the PC's own mic,
+ * with no phone hearing speech, as the first turn right after the room chat's last line played to its end, backchannel, continued, chain,
  * more, interrupted, language }.
  */
 export class Room {
@@ -209,6 +212,9 @@ export class Room {
     if (this.chat && !isOwner && isAddressed(turn.text, this.chat.name)) marks.push(`asked for ${this.chat.name}`);
     const gone = isOwner && this.#goneName(turn);
     if (gone) marks.push(`not here: ${gone}`);
+    // Only here, and at `isAnswer` below, is a yes in a group let off the name. Words that may be a guest's have the rule `unsure`.
+    const isNameless = rule === 'group' && turn.isFirst === true && !turn.backchannel;
+    if (!this.chat && isNameless) marks.push(NO_NAME_NEEDED);
     if (!this.chat || to === 'none') {
       if (this.chat) this.#hear({ speaker: isOwner ? OWNER : `${turn.guest}, a guest`, to: null, text: turn.text }, isKeptBack ? 'room' : undefined);
       return { n, to, rule, answers: false, marks };
@@ -217,13 +223,15 @@ export class Room {
     const isUnsure = turn.isUnsure === true && rule === 'unsure';
     if (isUnsure && isAddressed(turn.text, this.chat.name)) this.waiting.joined = true;
     const isNobodys = rule === 'group' || (isUnsure && !isAddressed(turn.text, this.roomName()));
-    const isCounted = !isNobodys && rule !== 'gone'; // may it answer a question?
     if (turn.more) this.chains.set(turn.chain, { to, rule: isNobodys ? 'group' : rule });
     if (rule === 'name') this.floor = to;
 
     // One that is kept back can answer the room chat alone, and leaves the joined chat's question open.
     const isTheirs = (this.question ?? this.cutAsk)?.by === 'joined';
     const asker = isKeptBack && isTheirs ? null : this.#answers(to, isOwner, turn.from, now);
+    const isAnswer = isNameless && asker === 'room';
+    if (isAnswer) marks.push(NO_NAME_NEEDED);
+    const isCounted = isAnswer || (!isNobodys && rule !== 'gone'); // may it answer a question?
     const answered = isCounted ? asker : null; // the chat whose question this turn answers
     const wasWaiting = this.waiting.joined;
     if (answered === 'room') marks.unshift('answers your question');

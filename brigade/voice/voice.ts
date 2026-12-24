@@ -36,7 +36,7 @@ const HEARD = /^Heard(?: \(after reply\))?: "((?:[^"\\]|\\["\\])*)"$/
 const CHAT = "[\\p{L}][\\p{L}\\p{M} '-]{0,23}"
 /** The listener's own notices, which may stand beside the owner's words. Every other line goes into the `[room]` part. */
 const NOTICE = new RegExp(
-  `^(?:plays \\d+|quiet \\d+|dropped \\d+|ready \\d+ voice [\\w-]+|name ${CHAT}|mic-fallback "[^"\\\\]*"|spoken [a-z]{2}(?: [a-z]{2})* answer [a-z]{2}|room: group(?: proactive)?` +
+  `^(?:plays \\d+|quiet \\d+|dropped \\d+|ready \\d+ voice [\\w-]+|name ${CHAT}|mic-fallback "[^"\\\\]*"|spoken [a-z]{2}(?: [a-z]{2})* answer [a-z]{2}|room: group(?: proactive)?|no name needed` +
     `|interrupted heard (?:nothing|"(?:[^"\\\\]|\\\\["\\\\])*")|stt-dropped|say-failed|dip-none|mic-muted|mic-unmuted|progress-due` +
     `|answers your question|(?:asked for|not here:|left the room:) ${CHAT}|in the room: ${CHAT} on (?:claude-code|codex|antigravity))$`,
   'u',
