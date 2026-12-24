@@ -21,7 +21,7 @@ import { npmCi } from './npm.ts';
 import { FAILED as FAILED_TEXT, REFUSALS as REFUSALS_TEXT } from './words.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
-import { connect, request, voiceListener, whyOf } from './stand-in.mts';
+import { connect, endNoted, request, voiceListener, whyOf } from './stand-in.mts';
 import { install, oneAtATime, takeBack } from './worktree.ts';
 import { emptyHooks, MEMBER_GIT, setGitHome, worktreeGitDir } from './member-git.ts';
 import { originRepository } from './checkout.ts';
@@ -37,7 +37,8 @@ const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gba-')));
 const open = [];
 const closing = [];
 const strays = [];
-const agents = new Set();
+/** Each agent's id, with the time of the last line that names it. */
+const agents = new Map();
 let at, folder, home, seat, count = 0;
 // What a service that a member's shim started has: another member's id, which no agent may get.
 process.env.GRIMOIRE_BRIGADE_MEMBER = 'f'.repeat(32);
@@ -111,7 +112,7 @@ after(async () => {
   await Promise.all(closing);
   for (const child of strays) child.kill('SIGKILL');
   // A test that failed may have left its agents.
-  endLeft([...agents]);
+  await endNoted([...agents].map(([pid, at]) => ({ pid, at })));
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
@@ -131,7 +132,7 @@ const run = (who, fields) => who.call('start', request({ harness: 'fake', name: 
 const seen = () => {
   // The agent may be in the middle of a line: only those that end in a newline are whole.
   const lines = existsSync(join(seat, 'seen.jsonl')) ? readFileSync(join(seat, 'seen.jsonl'), 'utf8').split('\n').slice(0, -1).filter(Boolean).map(line => JSON.parse(line)) : [];
-  for (const { pid } of lines) if (pid) agents.add(pid);
+  for (const { pid, at } of lines) if (pid) agents.set(pid, at);
   return lines;
 };
 const got = method => seen().filter(message => message.method === method);
@@ -1020,7 +1021,8 @@ test('claim 28: an agent\'s error text is in the service log, and in no answer, 
 
   assert.equal(answers[0], 'Refused: the harness did not start it.');
   assert.deepEqual(['never', 'breaks', 'dies'].map(name => recordOf(name).reason), ['start', 'turn', 'ended']);
-  for (const name of ['breaks', 'dies', 'leaves']) assert.equal(isLocked(name), false, name);
+  const unlocks = readFileSync(join(at.folder, 'service.log'), 'utf8').split('\n').filter(line => line.includes('"unlock"'));
+  for (const name of ['breaks', 'dies', 'leaves']) assert.equal(isLocked(name), false, `${name} is unlocked; the log says of unlocks: ${unlocks.join('\n') || 'nothing'}`);
   // Windows has no process group, so there a helper outlives an agent that ended by itself.
   const pids = seen().flatMap(line => (line.pid && (line.cwd || !WINDOWS) ? [line.pid] : []));
   await waitFor('every agent and helper has ended', () => !pids.some(isRunning));
@@ -3400,7 +3402,7 @@ test('brigade-service C24: stop cancels a Claude Code member, ends its program a
   await untilEnded(agent, 'the stopped agent has ended');
   // Windows has no process group, so there a program the agent left outlives it (as in claim 28).
   if (!WINDOWS) await waitFor('the program under it has ended', () => !isRunning(helper));
-  else endLeft(helper);
+  else await endNoted(seen().filter(({ pid }) => pid === helper));
 });
 
 test('an old record with a job id loads as ended with the fixed note, its worktree is unlocked, and no claude run is made for it', LIMIT, async t => {
