@@ -58,7 +58,7 @@ come back when the session starts again. A session the lead marked idle, or a wo
 prompt, stays under Working, marked idle, and the status strip counts it apart. A row shows a checkbox, a status
 dot, the title, the latest report's first line, the live busy or idle
 state (a row shows the session's own title) and how long the session has been in its status. Model and
-effort show as the settings line the lead wrote, at the right of the pull request pill on Desktop. Pressing it opens a small
+effort show as the settings line the lead wrote, at the right of the pull request pill on Desktop. When a member came back on another model or effort than it started on, or Brigade no longer knows what it started on, the row shows what it runs on instead, such as `sonnet, medium (started on low)`, and the short mark on Desktop ends in `!`. Pressing it opens a small
 popover with the same words, and a `⋯` on each row holds Open, Split and
 Dismiss, each only where it applies; a done or stopped row has its Dismiss on the row itself, and no `⋯` when nothing else applies. In the terminal Open and Dismiss are always shown. A pull request
 pill opens the pull request in your browser, as soon as the row names its repository or the pane knows its own.
@@ -89,7 +89,7 @@ checkbox and can be dismissed while it stays idle; it comes back when its status
 changes or it stops being idle. Reopening the pane brings back a row you dismissed
 while it was working or idle.
 
-**Open in terminal**, beside **Messages** on a member's row, opens its session in a terminal window on the computer that runs Brigade. A member at work is asked about first, because this cuts its turn off. Close the window, or press **Take back**, and the member goes on. Meanwhile your lead leaves it alone, and what is sent to it waits. If no window opens, the row shows a command to paste into any terminal on that computer. The harness's own settings hold in that window, not Brigade's, and Antigravity first asks whether you trust the member's folder. A member that is back may be on its harness's default model and effort: its row shows them when the harness says. A phone shows **Take back** alone. The panels have both buttons too.
+**Open in terminal**, beside **Messages** on a member's row, opens its session in a terminal window on the computer that runs Brigade. A member at work is asked about first, because this cuts its turn off. Close the window, or press **Take back**, and the member goes on. Meanwhile your lead leaves it alone, and what is sent to it waits. If no window opens, the row shows a command to paste into any terminal on that computer. The harness's own settings hold in that window, not Brigade's, and Antigravity first asks whether you trust the member's folder. A member that is back is on the model and effort it started on, also when you picked others in that window; its row says when its harness did not take them. A phone shows **Take back** alone. The panels have both buttons too.
 
 To clear **Done and stopped**, press **Dismiss** on a row, tick several, or press
 **Dismiss all** in the group's heading. These rows stay away after `/reload-plugins`,

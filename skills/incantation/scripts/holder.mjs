@@ -3,7 +3,8 @@
 // line, UTF-8, over the listener's own standard input and output, so no heard
 // word and no line to be spoken is in a file or on a command line.
 //
-//   from the holder   { "id", "do" }, and for "say" a "text" and, if wanted, "end": true;
+//   from the holder   { "id", "do" }, and for "say" a "text" and, if wanted, "end": true, and "ask": true for one that
+//                     wants a yes;
 //                     for "progress" a "text" and a "plain", the line with a guest's phone in the room
 //   to the holder     { "phone" } first, once the listener is up: the phone pipe's address and token, or null
 //                     with none (docs/spec/incantation/03-modules.md); then { "id", "answer" } for each, a "wait" also with
@@ -15,11 +16,11 @@ import { EventEmitter } from 'node:events';
 
 const LINE_MAX = 16 * 1024;
 const FLUSH_MS = 500; // a holder that reads nothing keeps the listener no longer than this
-const VERBS = new Set(['wait', 'say', 'progress', 'idle', 'working', 'mute', 'mute-end', 'unmute', 'mute-voice', 'unmute-voice', 'dip-off', 'dip-on', 'reload', 'preview', 'stop']);
+const VERBS = new Set(['wait', 'say', 'progress', 'idle', 'working', 'mute', 'mute-end', 'unmute', 'mute-voice', 'unmute-voice', 'dip-off', 'dip-on', 'reload', 'preview', 'pass', 'remove', 'stop']);
 
 const isId = id => Number.isSafeInteger(id) || (typeof id === 'string' && id.length > 0 && id.length <= 64);
 
-/** One line from the holder as { id, verb, text, untilOver }, or null when it is none of the known ones. */
+/** One line from the holder as { id, verb, text, untilOver, ask }, or null when it is none of the known ones. */
 export function readAsk(bytes) {
   let given;
   try {
@@ -37,8 +38,8 @@ export function readAsk(bytes) {
     return { id: given.id, verb: 'progress', text: given.text, plain: given.plain };
   }
   if (given.do !== 'say') return { id: given.id, verb: given.do };
-  if (typeof given.text !== 'string' || ![undefined, true, false].includes(given.end)) return null;
-  return { id: given.id, verb: 'say', text: given.text, untilOver: given.end === true };
+  if (typeof given.text !== 'string' || ![given.end, given.ask].every(mark => [undefined, true, false].includes(mark))) return null;
+  return { id: given.id, verb: 'say', text: given.text, untilOver: given.end === true, ask: given.ask === true };
 }
 
 /** The holder at the other end of `input` and `output`.

@@ -1,5 +1,6 @@
 # Phonon worker (docs/spec/incantation/03-modules.md). Loads Phonon 31m English once and keeps
-# it warm across turns. One JSON line in per reply ({"text": ...}),
+# it warm across turns. One JSON line in per reply ({"text": ...}, and "voice"
+# for a line in another voice than the one it was started with),
 # one JSON line out ({"ok": true, "rate": n, "pcm": base64 16-bit mono} or
 # {"ok": false}). Exits when stdin closes, so it ends with the listener.
 # Offline: the model and the voice are read from the runtime's own folder, the
@@ -42,11 +43,12 @@ out.flush()
 
 for line in sys.stdin:
     try:
-        text = normalize_spoken_text(json.loads(line)["text"])
+        asked = json.loads(line)
+        text = normalize_spoken_text(asked["text"])
         if not text:
             reply = {"ok": True, "rate": tts.sample_rate, "pcm": ""}
         else:
-            a = tts.synth(text, voice=voice)
+            a = tts.synth(text, voice=asked.get("voice") or voice)
             pcm = (np.clip(a, -1.0, 1.0) * 32767).astype("<i2").tobytes()
             reply = {"ok": True, "rate": tts.sample_rate, "pcm": base64.b64encode(pcm).decode("ascii")}
     except Exception:

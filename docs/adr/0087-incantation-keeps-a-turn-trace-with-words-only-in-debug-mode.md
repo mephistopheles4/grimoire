@@ -22,6 +22,9 @@ the PC's mic and on every phone, to `~/.grimoire/incantation/run/trace.jsonl`
   pages show the switch. While it is on, every page in the room, each phone's
   included, shows a **Debug mode** badge beside the status word, so a guest
   knows their words are kept.
+- **A voice room adds its own lines.** With a second chat in, there is one for
+  each placed turn, each state of a turn and each spoken line, in numbers and
+  fixed words, debug mode or not (incantation C112).
 - **Off deletes the trace.** Turning debug mode off deletes both trace files,
   in the settings change and in a running listener. A listener that starts with
   it off and finds a trace with words in it deletes both files.
@@ -53,3 +56,8 @@ the PC's mic and on every phone, to `~/.grimoire/incantation/run/trace.jsonl`
   breaks C39's promise for everyone who never asked for a trace.
 - **No words at all.** The stages alone cannot show what a fragment or an echo
   was heard as, which is the question when a real word is dropped.
+
+## How this was decided
+
+- 2026-12-23, GRIM-622: added the voice room's lines, so the owner can see which
+  chat a turn was placed for.

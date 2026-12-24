@@ -710,6 +710,7 @@ test('GRIM-427 C158: a member in a terminal stands with the working ones, says s
   assert.match(seen(), /in your terminal/);
   assert.doesNotMatch(seen(), /Done and stopped/);
   await press('berth-planner');
+  assert.match(seen(), /It comes back on the model and effort it started on, whatever you pick there\./);
   assert.match(seen(), /Close it there, or press Take back\. If you start another conversation in that window, Brigade takes back this one\./);
   for (const gone of ['Stop', 'Open in terminal', 'Dismiss']) assert.equal(find(gone), undefined, gone);
   await press('Take back');
@@ -718,6 +719,18 @@ test('GRIM-427 C158: a member in a terminal stands with the working ones, says s
   await press('Take it back');
   assert.deepEqual(callsOf('panel_take_back').map(call => call.member), [member('berth-planner').id]);
   assert.match(seen(), /Took berth-planner back\./);
+});
+
+test('GRIM-617 C162: only a live member that is not on what it started on says to check its model and effort', async () => {
+  const settings = 'sonnet, medium (started on low)';
+  for (const [more, isSaid] of [
+    [{ settings }, true],
+    [{ settings: 'sonnet, medium' }, false],
+    [{ settings, member: member('berth-planner', { isLive: false }) }, false],
+  ]) {
+    const { seen } = await openPage({ cards: [card('berth-planner', more)] });
+    assert.equal(seen().includes('check its model and effort'), isSaid, JSON.stringify(more));
+  }
 });
 
 test('GRIM-159 claim 4: a member with a chat in Codex has Open in Codex on its line of buttons, with what it can do there above it', async () => {

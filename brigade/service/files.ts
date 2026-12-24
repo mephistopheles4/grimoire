@@ -1,12 +1,13 @@
 // What the Brigade service keeps in its data folder (docs/spec/brigade-service/03-modules.md):
 // one dispatch record a member, the start log and the service log. Beside
-// them, one file a member with what it wrote (brigade-service C36).
+// them, one file a member with what it wrote (brigade-service C36), and one with the model and effort it started on (brigade-service C171).
 // Every write is synchronous, so they run one at a time.
 
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { keptIn } from '../messages.ts'
 import type { Kept } from '../messages.ts'
+import { EFFORTS, MODEL } from '../start.ts'
 import { FAILED } from './words.ts'
 import type { FailedReason } from './words.ts'
 
@@ -176,6 +177,9 @@ export type StartLine = {
  */
 export type Noted = { what: string; member?: string; surface?: string; request?: string; end?: string; integrity?: 'yes' | 'no'; shape?: number }
 
+/** The model and the effort a member's harness confirmed at its start, which a resume sets again (GRIM-617). One the harness offers no choice of is missing. */
+export type Choices = { model?: string; effort?: string }
+
 export type Files = {
   /** Every dispatch record on disk. A file there that is none is left alone. */
   load(): DispatchRecord[]
@@ -185,6 +189,10 @@ export type Files = {
   saveMessages(id: string, kept: Kept): void
   /** What a member wrote, or nothing when there is no file of it. Throws when it cannot be read. */
   messages(id: string): Kept
+  /** Keeps what a member started on, in a file of its own: an older copy of the service drops a record with a key it does not know. */
+  saveChoices(id: string, choices: Choices): void
+  /** What it started on, or undefined when that was not kept or cannot be read. */
+  choices(id: string): Choices | undefined
   started(line: StartLine): void
   /** Logs that something failed: what, for which member, and the problem's kind, text, code and place in this code, with what its program wrote last (./processes.ts). */
   error(what: string, problem: unknown, member?: string): void
@@ -207,6 +215,8 @@ const isResumes = shape({
   members: each(shape({ id: v => typeof v === 'string' && /^[0-9a-f]{32}$/.test(v), session: isSession })),
 })
 
+const isChoices = shape({ 'model?': v => typeof v === 'string' && MODEL.test(v), 'effort?': v => EFFORTS.includes(v as string) })
+
 /** The most of a problem's text that a line of the service log keeps: its end, where a program says why. */
 const MAX_LOGGED = 4000
 
@@ -222,11 +232,13 @@ function described(problem: unknown, isBare: boolean): object {
 export function openFiles(folder: string, hasHeard: (member: string) => boolean = () => false): Files {
   const records = join(folder, 'records')
   const said = join(folder, 'messages')
+  const chosen = join(folder, 'choices')
   const startLog = join(folder, 'start.log')
   const resumes = join(folder, 'resume.json')
   const serviceLog = join(folder, 'service.log')
   mkdirSync(records, { recursive: true })
   mkdirSync(said, { recursive: true })
+  mkdirSync(chosen, { recursive: true })
 
   function append(path: string, line: object): void {
     try {
@@ -295,6 +307,21 @@ export function openFiles(folder: string, hasHeard: (member: string) => boolean 
       const path = join(said, `${id}.json`)
       return (existsSync(path) ? keptIn(readFileSync(path, 'utf8')) : undefined) ?? { messages: [], isCut: false }
     },
+    saveChoices(id, choices) {
+      try {
+        writeFileSync(join(chosen, `${id}.json`), JSON.stringify(choices))
+      } catch (problem) {
+        error('choices', problem, id)
+      }
+    },
+    choices(id) {
+      try {
+        const kept = JSON.parse(readFileSync(join(chosen, `${id}.json`), 'utf8'))
+        return isChoices(kept) && !Array.isArray(kept) ? (kept as Choices) : undefined
+      } catch {
+        return undefined
+      }
+    },
     started: line => append(startLog, line),
     error,
     noted: line => append(serviceLog, line),
@@ -302,7 +329,9 @@ export function openFiles(folder: string, hasHeard: (member: string) => boolean 
       dropOldLines(startLog)
       dropOldLines(serviceLog)
       const old = load().filter(record => !isLive(record) && record.stateAt < Date.now() - KEPT_MS)
-      for (const { id } of old) for (const place of [said, records]) rmSync(join(place, `${id}.json`), { force: true })
+      for (const { id } of old) for (const place of [said, chosen, records]) rmSync(join(place, `${id}.json`), { force: true })
+      // An older copy of the service prunes a record and leaves this file.
+      for (const file of readdirSync(chosen)) if (!existsSync(join(records, file))) rmSync(join(chosen, file), { force: true })
       return old.map(({ id }) => id)
     },
     saveResumes(members) {

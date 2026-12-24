@@ -199,6 +199,7 @@ const acts = {
     });
   },
   say: text => (say(text), endTurn()),
+  tellSettings: () => (update({ sessionUpdate: 'config_option_update', configOptions: configOptions() }), say('Told.'), endTurn()),
   hang: () => {},
   exit: code => process.exit(Number(code)),
   idleExit: () => (endTurn(), process.exit(0)),

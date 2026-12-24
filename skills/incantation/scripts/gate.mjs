@@ -70,6 +70,11 @@ export const KNOBS = {
   handshakeMs: 2000,
   dipDb: 6, // other sound goes this much lower while a line plays (incantation C24)
   traceBytes: 2_000_000, // the turn trace rolls over to trace.1.jsonl at this size (GRIM-429 S3.2)
+  // The voice room (GRIM-622; room.mjs).
+  roomFloorMs: 5 * 60_000, // with no turn and no line this long, the floor goes back to the chat that runs voice
+  roomQuestionMs: 5 * 60_000, // a question nobody answered closes after this long
+  roomBackgroundChars: 12_000, // what the other chat hears later keeps its newest this many characters
+  roomBusyMs: 4000, // a turn that waits this long for the chat's work: the listener says that it is busy
   feedOpenMs: 5000, // the playback feed must answer before the mic opens
 };
 
@@ -99,17 +104,23 @@ export function playedPart(text, share) {
   return s.slice(0, end);
 }
 
-// The `interrupted` notice (GRIM-429 S4.1): what played since the last delivery, the lines played in
-// full and then the cut line's estimate, as one escaped line that keeps its last `max` characters.
-export function heardNotice(pieces, max = KNOBS.maxHeard) {
+// What was heard of a chat's own lines (GRIM-429 S4.1): what played since the last delivery, the lines played in
+// full and then the cut line's estimate, as one line that keeps its last `max` characters. Empty when nothing was.
+export function heardPart(pieces, max = KNOBS.maxHeard) {
   const body = pieces
     .map(p => cleanText(String(p ?? '').replace(/[\r\n\u2028\u2029]+/g, ' '), 100_000).replace(/\s+/g, ' ').trim())
     .filter(Boolean)
     .join(' ');
-  if (!body) return 'interrupted heard nothing';
+  if (!body) return '';
   let chars = [...`${body} …`];
   if (chars.length > max) chars = ['…', ...chars.slice(chars.length - (max - 1))];
-  return `interrupted heard "${chars.join('').replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+  return chars.join('');
+}
+
+// The `interrupted` notice, with that text escaped.
+export function heardNotice(pieces, max) {
+  const part = heardPart(pieces, max);
+  return part ? `interrupted heard "${part.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"` : 'interrupted heard nothing';
 }
 
 // The lines of one heard turn, in order: the text split at word ends into pieces
@@ -137,6 +148,7 @@ export function isStopWord(text) {
   return STOP_WORDS.has(bare(text));
 }
 export const isClosing = text => CLOSING.has(bare(text));
+export const isWait = text => bare(text) === 'wait';
 
 // The loudness of 16-bit mono samples, in dBFS.
 export const levelDb = buf => {
@@ -531,8 +543,8 @@ export class Joiner {
     if (this.hold && ((this.hold.tag ?? null) !== (item.tag ?? null) || this.hold.muteAt !== item.muteAt)) return [this.take(), ...this.offer(item, now)];
     const chained = !!item.continued && !!this.hold?.cut;
     if (!chained && !item.cut && (item.exempt || item.afterReply)) return [...(this.hold ? [this.take()] : []), item];
-    // A joined turn keeps the languages of both its parts (incantation C61).
-    const merged = this.hold ? { ...this.hold, text: `${this.hold.text} ${item.text}`, joins: this.hold.joins + 1, at: item.at, waitMs: item.waitMs, cut: !!item.cut, chain: item.chain ?? this.hold.chain, langs: [...new Set([...(this.hold.langs ?? []), ...(item.langs ?? [])])], backchannel: !!this.hold.backchannel && !!item.backchannel } : { ...item, joins: 0, cut: !!item.cut };
+    // A joined turn keeps the languages of both its parts (incantation C61), and the later wait for a copy from a phone.
+    const merged = this.hold ? { ...this.hold, to: item.to, holdUntil: Math.max(this.hold.holdUntil ?? 0, item.holdUntil ?? 0), parts: [...(this.hold.parts ?? []), ...(item.parts ?? [])], text: `${this.hold.text} ${item.text}`, joins: this.hold.joins + 1, at: item.at, waitMs: item.waitMs, cut: !!item.cut, chain: item.chain ?? this.hold.chain, langs: [...new Set([...(this.hold.langs ?? []), ...(item.langs ?? [])])], backchannel: !!this.hold.backchannel && !!item.backchannel } : { ...item, joins: 0, cut: !!item.cut };
     if (item.cut && merged.joins < MAX_CUT_JOINS) {
       this.hold = merged;
       this.deadline = now + this.k.cutJoinMs;
@@ -573,9 +585,16 @@ export class HeardQueue {
     this.items = [];
     this.dropped = 0;
     this.deliveries = [];
+    this.isOwed = false;
+  }
+
+  // The session was told to read these turns first, so the limit no longer keeps them back, until none is left (GRIM-335).
+  owe() {
+    this.isOwed = this.items.length > 0;
   }
 
   push(item) {
+    if (!this.items.length) this.isOwed = false;
     this.items.push(item);
     while (this.items.length > this.k.queueMax) {
       this.items.shift();
@@ -598,7 +617,7 @@ export class HeardQueue {
   ready(now) {
     this.age(now);
     if (!this.items.length) return false;
-    return this.items.some(i => i.exempt) || !this.held(now);
+    return this.isOwed || this.items.some(i => i.exempt) || !this.held(now);
   }
 
   // When the cap lifts, for a waiter that is waiting on it; null when it is not the cap.

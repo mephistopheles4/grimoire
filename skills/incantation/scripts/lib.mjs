@@ -148,6 +148,22 @@ export const phononVoiceId = profile => (isProfile(profile) ? PHONON_ENGLISH.fin
 /** A voice's file in the Phonon part, as runtime/pins.mjs names it: Everly's is required, every other optional. */
 export const voiceFile = profile => (isProfile(profile) ? `voices/${phononVoiceId(profile)}.safetensors` : undefined);
 
+// Each voice's median pitch in hertz, measured once over the same lines (GRIM-622).
+const VOICE_PITCH = Object.freeze({
+  everly: 182, zoey: 200, juniper: 185, harper: 196, hadley: 188, delia: 186,
+  easton: 137, micah: 127, trevor: 143, russell: 130, preston: 112, miles: 140,
+  maeve: 182, freya: 197, pippa: 234, 'elodie-rose': 197, imogen: 211, lottie: 229,
+  alfie: 142, hugh: 143, edwin: 165, spencer: 127, toby: 143, teddy: 170,
+  bryony: 190, 'captain-silas-blackwater': 100, 'morwenna-of-the-deep': 161, 'old-mortlake': 88, azgorath: 83, 'fennick-the-young-elf': 138,
+  'the-thing-under-the-stairs': 88, 'vyrmathrax-the-ancient': 88, 'grub-the-ogre': 156, 'master-aldric': 156, 'the-snow-queen': 193, 'sir-bramwell': 137,
+  'fairy-godmother': 176,
+});
+/** The voice of a chat that joins one whose voice is `profile`: Everly or Preston, whichever is further from it in pitch. */
+export const joinedVoice = profile => {
+  const distance = id => Math.abs(Math.log2(VOICE_PITCH[id] / VOICE_PITCH[profile]));
+  return distance('preston') > distance('everly') ? 'preston' : 'everly';
+};
+
 // The language each voice speaks (incantation C61). Every Phonon voice offered is English.
 const VOICE_LANGUAGES = Object.freeze(Object.fromEntries(PHONON_ENGLISH.map(([id]) => [id, 'en'])));
 export const voiceLanguage = profile => (isProfile(profile) ? VOICE_LANGUAGES[profile] ?? null : null);
@@ -284,6 +300,8 @@ export const SETTINGS_KEYS = {
   proactiveGroup: v => typeof v === 'boolean',
   // Debug mode (GRIM-429 S3.3): the turn trace keeps the words heard. Written only when it is true.
   debugTrace: v => typeof v === 'boolean',
+  // May a second chat join the voice room (GRIM-622)? Absent is no: only the tests write it until GRIM-626.
+  voiceRoom: v => v === true,
   // The hearing model (incantation C59). Written only when it is Cohere: no key is Parakeet,
   // so a settings file without it reads the same on an older grimoire.
   hearing: v => v === 'cohere',

@@ -13,6 +13,9 @@ export function statusOf(status: unknown): StatusLook | undefined
 export function cardLook(input: LookInput): Look
 /** The state and word of a member that the owner has in a terminal of their own. */
 export const IN_TERMINAL: 'in terminal'
+/** How a settings line goes on for a resumed member that is not on the model or effort it started on. */
+export const STARTED_ON: '(started on'
+export function isOffStart(settings: unknown): boolean
 export function openingAsks(member: { name: string; state: string; isLive: boolean }): string | undefined
 export function takingBackAsks(member: { name: string }): string
 export const SESSION_GROUPS: ReadonlyMap<string, string>
