@@ -74,6 +74,8 @@ import { shown } from './lib/printable.mjs';
 import { routeProblems } from './lib/ci-routes.mjs';
 
 const root = join(fileURLToPath(import.meta.url), '..', '..');
+/** Loaded before every test file: it ends one that never exits. */
+const HANG_WATCH = new URL('./lib/hang-watch.mjs', import.meta.url).href;
 const failures = [];
 const fail = m => failures.push(m);
 const { rel, relRaw } = pathsIn(root);
@@ -620,10 +622,11 @@ if (process.env.GRIMOIRE_IN_TEST) {
       // --test-timeout: no test here needs 5 minutes, and node's own default is none, so a hung test held the whole
       // step with no name in the log until the job's limit; four Linux runs on 2026-12-07 sat 6 hours in
       // brigade/voice/browser.test.mjs that way (GRIM-331). A test that sets its own timeout keeps it.
+      // --import: that limit ends a test and not a file, so the watch ends a file that never exits, and names it (GRIM-651).
       // --test-concurrency: locally (outside CI) cap parallel test files so one check
       // leaves headroom for other sessions and avoids parallel spawnSync futex storms
       // inside Docker/WSL2 containers (GRIM-373, GRIM-468). Override with GRIMOIRE_TEST_CONCURRENCY.
-      // athanor.json's "fast" and "brigade" run node --test themselves, with this limit and a cap of 4: change them together.
+      // athanor.json's "fast" and "brigade" run node --test themselves, with this watch, this limit and a cap of 4: change them together.
       const envConcurrency = Number(process.env.GRIMOIRE_TEST_CONCURRENCY);
       const testConcurrency =
         Number.isInteger(envConcurrency) && envConcurrency > 0
@@ -635,6 +638,7 @@ if (process.env.GRIMOIRE_IN_TEST) {
         process.execPath,
         [
           '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON',
+          `--import=${HANG_WATCH}`,
           '--test',
           '--test-timeout=300000',
           ...(testConcurrency ? [`--test-concurrency=${testConcurrency}`] : []),
