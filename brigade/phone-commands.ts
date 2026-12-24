@@ -35,7 +35,7 @@ import type { PhoneProvenAct } from './pane-key.ts'
 // This is me by the number that list gives. The mod answers each itself, and the model gets no turn.
 // Each counts only as the owner typed it: `mayCommand` is the mod's gate. The service takes `on`, `link`, `renew`,
 // `erase` and This is me only with this mod's proof (S3.3), which a `Signer` makes with the pane's key. The command's hook is in
-// register.tsx, which holds that key.
+// register.tsx, and the key is in mod/key.ts.
 
 /** What the service answers of phone access. */
 export type PhoneStatus = {

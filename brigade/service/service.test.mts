@@ -967,7 +967,7 @@ test('brigade-service C30, a real shim and service: the mod renews its key throu
   let service = await serve();
   const lead = shim(at, { version: VERSION });
   await lead.open();
-  /** The mod's own call for its pane, as register.tsx sends it. */
+  /** The mod's own call for its pane, as mod/key.ts sends it. */
   const pane = async given => {
     const { result } = await lead.ask('tools/call', { name: 'status', arguments: { engine: { config: ownConfig(), pane: given } } });
     const text = result.content[0].text;

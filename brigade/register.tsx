@@ -2,10 +2,10 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 import type { Card } from './types'
 import {
-  MAX_TEXT, OPEN_NAME, OPEN_SERVER, OPEN_TARGET, OPEN_TOOL, OPEN_WAIT_MS, SESSION_ID, HOST_PROBES, appLink, ghViewRun,
-  withGhConfig, linearLabel, linearSlug, linearUrl, linkLabel, linkUrl, listsOpenTool, listedAsOurs, skillLoadRan,
-  typedLoadRan, oneLine, openerArgv, parseLinear, parseLink, parsePlainLink, readOpenAnswer, report, rulesAllowTool,
-  sepOf, toolSession, probeHost, windowsEnv,
+  MAX_TEXT, OPEN_NAME, OPEN_SERVER, OPEN_TARGET, OPEN_TOOL, OPEN_WAIT_MS, HOST_PROBES, appLink, ghViewRun, withGhConfig,
+  linearLabel, linearSlug, linearUrl, linkLabel, linkUrl, listsOpenTool, listedAsOurs, skillLoadRan, typedLoadRan,
+  oneLine, openerArgv, parseLinear, parseLink, parsePlainLink, readOpenAnswer, report, rulesAllowTool, toolSession,
+  probeHost, windowsEnv,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import {
@@ -13,33 +13,11 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './quick.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { browserAnswer, engineAnswer, MAX_STATE_BYTES } from './start-run.ts'
-import type { BrowserAnswer, EngineAnswer, EngineInput, Press, PressResult } from './start-run.ts'
-import {
-  BROWSER_SAYS,
-  noKeySays,
-  askPage,
-  checkPress,
-  hasPane,
-  isBrowserCommand,
-  isTypedHere,
-  paneClosed,
-  pressId,
-  showInPane,
-  stateOf,
-// @ts-ignore TS5097: Node needs the extension.
-} from './browser-panel.ts'
-import {
-  NOT_CONNECTED,
-  askStatus,
-// @ts-ignore TS5097: Node needs the extension.
-} from './service-client.ts'
-import type { StartRequest } from './start.ts'
+import { BROWSER_SAYS, isBrowserCommand, paneClosed } from './browser-panel.ts'
 import type { HostOs, LinkParts, ReviewMark } from './roster.ts'
 import {
-  LEVEL_NAMES, HISTORY_PAGE, cleanLines, inFixedShape, markKey, missingIds, ownerEntry, isLevelCommand,
-  levelOriginAllowed, LEVEL_REPLIES, markAllSet, parseMarkAllKey, parsePairKey, reviewCards, searchWords, sourceLabel,
-  writerName,
+  LEVEL_NAMES, HISTORY_PAGE, cleanLines, inFixedShape, markKey, missingIds, isLevelCommand, levelOriginAllowed,
+  LEVEL_REPLIES, parseMarkAllKey, parsePairKey, searchWords, sourceLabel, writerName,
 // @ts-ignore TS5097: Node needs the extension.
 } from './decisions.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -64,12 +42,14 @@ import {
 import { LEVEL_LINES, canDismiss, elapsedText, isOffStart, openingAsks, sessionsView, takingBackAsks } from './view-model.mjs'
 import type { ViewCard, ViewEntry, ViewMember } from './view-shape.mjs'
 import type { ContextOutlook, MemberRow, PrRow, Spark } from './view.ts'
+import {
+  allowOf, factsOf, headOf, parseWaitKey, rejoinOf, signOpen, signSend, signTerminal, waitKey, waitsOf,
 // @ts-ignore TS5097: Node needs the extension.
-import { allowOf, factsOf, headOf, noOf, noViewSays, parseWaitKey, rejoinOf, shownOf, signOpen, signPress, signRenew, signReport, signSend, signTerminal, signView, waitKey, waitsOf } from './owner-waits.ts'
+} from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import type { Shown, Waiting, WaitPress } from './owner-waits.ts'
+import type { Waiting } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { drawnInput, hmacSha256Hex, inputDigest, keyOf, keyTagOf, nextRenewSecret, phoneMessage, renewSecretOf } from './pane-key.ts'
+import { drawnInput, hmacSha256Hex, keyTagOf, phoneMessage } from './pane-key.ts'
 import type { TerminalAct } from './pane-key.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { registerWriter } from './writer.ts'
@@ -131,8 +111,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 import { landed } from './mod/words.ts'
 import {
-  MARK_ALL_LABEL, dismissFlagged, heldLogs, marksTurn, pressFlagged, pressMarkAll, pressReview, queryFrom, tabView,
-  writeMarksNow,
+  MARK_ALL_LABEL, dismissFlagged, heldLogs, pressFlagged, pressMarkAll, pressReview, queryFrom,
 // @ts-ignore TS5097: Node needs the extension.
 } from './mod/log.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -152,8 +131,8 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './mod/level-tool.ts'
 import {
-  LEVEL_NOT_WOKEN, LEVEL_WAKE, RAISE_FAILED, beforeGoal, commandLevel, ensureLevelPoll, levelCommand, levelSid,
-  levelTurn, ownerKey, placedWithin, pressLevel,
+  LEVEL_NOT_WOKEN, LEVEL_WAKE, RAISE_FAILED, beforeGoal, ensureLevelPoll, levelCommand, levelSid, levelTurn, ownerKey,
+  placedWithin, pressLevel,
 // @ts-ignore TS5097: Node needs the extension.
 } from './mod/level.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -162,6 +141,14 @@ import { sessionCompacted, sessionStarted, sessionStartedAnew } from './mod/star
 import { offerStartTool, registerStartTool } from './mod/start-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { offerStopTool, registerStopTool } from './mod/stop-tool.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { browserCommand, leaveBrowser, openInBrowser, seatHolds } from './mod/browser.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { askPane, askPaneKey, keyGone, listTurn, paneKey, takeKept } from './mod/key.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { copyOld, isCopyOff, withoutCopy } from './mod/service.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { ownerWaits, pressWait } from './mod/waits.ts'
 
 // The Brigade pane: one compact row per session a lead session started, in
 // three foldable groups (Waiting on you, Working, Done and stopped) behind a
@@ -657,7 +644,7 @@ async function linearSlugNow($: EngineInterface): Promise<string | undefined> {
 const SAY_MS = 5000
 /** Puts a line the owner pressed for the session `id` into its chat as their own words, also while a turn runs. The engine
  *  answers when the line is in, which is after the tool call that runs, so past SAY_MS it is `waiting`: it still goes in. */
-async function sayAsOwner($: EngineInterface, id: string, text: string): Promise<boolean | 'waiting'> {
+export async function sayAsOwner($: EngineInterface, id: string, text: string): Promise<boolean | 'waiting'> {
   // `wait: false` enters the turn that runs. An engine from before it waits for idle.
   const prompt = { text, asUser: true as const, wait: false }
   // A clear or a resume can come before its turn does: what was pressed was meant for the session before.
@@ -694,11 +681,11 @@ export async function paneOpen($: EngineInterface): Promise<boolean> {
 // Whether this session leads: set at the first call of a lead tool past its
 // guards (GRIM-346). The lead's tools need no pane, and the pane and the
 // browser panel are views of what the reads keep. A reload starts it over.
-let isLead = false
+export let isLead = false
 
 // Starts the reads with no pane, for a lead tool's call or the browser panel.
 // The footer is the pane's, so it stays away while no pane is listed.
-async function armQuietly($: EngineInterface) {
+export async function armQuietly($: EngineInterface) {
   if (timers.length > 0) return
   const isListed = await paneOpen($)
   await arm($)
@@ -968,742 +955,6 @@ async function wrapLoad<T>(load: () => Promise<T>, ran: (answer: T) => boolean, 
   return answer
 }
 
-// --- the Brigade service (docs/spec/brigade-service/03-modules.md) --------
-//
-// The start and stop tools are wrappers: each keeps its own guards and has the
-// service run the programs. The service's own tool takes `engine`, which its
-// input list does not name, from this mod alone (here and in mod/start-tool.ts).
-
-/** Asks the service through this plugin's own MCP server. Undefined when nobody can tell whether the call ran. */
-export async function askService($: EngineInterface, tool: 'start', args: Partial<StartRequest> & { harness?: string; engine: EngineInput }): Promise<EngineAnswer | undefined> {
-  const server = await $.mcp.connect('brigade').catch(() => undefined)
-  if (server === undefined || !server.isConnected) return NOT_CONNECTED
-  return engineAnswer(await $.mcp.call(server.server, tool, args))
-}
-
-// --- the Brigade panel in a browser (brigade-panel C31 and C102) --------
-//
-// The owner types /brigade browser, and the service opens the panel and gives this session a
-// seat in it, with which the mod fetches what the owner presses. What the page shows of this lead
-// is what the mod reports (`reportLead`), with or without a seat. The mod stays the only writer:
-// a press goes the way of the same press in the pane. The key of the seat is in this module, and in the session state a
-// reload takes back (`paneHold`, GRIM-523).
-// With no seat the service hears from askCopy, once a minute, from reportLead, on a change, and from the pane key's calls below.
-
-export type Seat = {
-  key: string
-  /** The session id that the service knows it by. */
-  sid: string
-  /** The presses that were applied. */
-  applied: Set<string>
-}
-
-/** The service's words for a chat whose connection is older than it, and empty for any other. */
-let copyOld = ''
-
-/** Whether the service said this chat's copy is not its own, so the step back to a key may need the plugin updated (GRIM-561, C11).
- *  Only whether: no word of the service's goes into that step. */
-export const isCopyOff = (): boolean => copyOld !== ''
-
-/** Words from the service with its out-of-date sentence taken off their end,
- *  since the pane shows that sentence on its own (GRIM-201). */
-const withoutCopy = (said: string): string => (copyOld !== '' && said.endsWith(copyOld) ? said.slice(0, -copyOld.length).trimEnd() : said)
-
-/** Asks for them. With no answer the last ones stay. An older service answers as to any `status`, so with none. */
-export async function askCopy($: EngineInterface, live: () => boolean) {
-  const answer = browserAnswer(await askStatus($, { copy: true }))
-  if (answer === undefined || 'refused' in answer || !live()) return
-  const words = oneLine(answer.said ?? '', 500)
-  if (words === copyOld) return
-  copyOld = words
-  await redraw($)
-}
-
-// --- Waiting on you: the owner's presses by the pane's key (brigade-service C29) ---
-//
-// As it loads, before the session takes a prompt, the mod asks the service for this connection's
-// key, which the service gives once per connection and never again on it. The key is in this
-// module, and in the session state a reload takes back (`paneHold`, GRIM-523), so a reload asks for
-// none. A load that has no key the connection counts is refused a second one, so the pane says
-// Allow is off until the session starts again. A restart of the service does not: the mod renews
-// its key on the new connection with a proof its old key gives (brigade-service C30). While the pane is open the mod lists its members'
-// held requests and owner's-list entries, asks for an input only on a press of Show input, and
-// signs each press with an HMAC under the key (./owner-waits.ts). No model sees any of it.
-
-export let paneKey: Uint8Array | undefined
-/** The secret this pane renews its key with after a restart of the service, in hex: the first comes from the first key, and each
- *  renewal the shim checked moves it on, as the shim's does (brigade-service C30). */
-let renewSecret: string | undefined
-let ownerWaits: Waiting[] = []
-export const WAITS_MS = 3000
-
-/** One `status` call of the mod's for its pane: the answer's text, a refusal, or undefined when it did not reach the service. */
-export async function askPane($: EngineInterface, given: Record<string, unknown>): Promise<string | { refused: string } | undefined> {
-  const at = await where($)
-  if ('error' in at) return undefined
-  const answer = await askStatus($, { config: at.config, pane: given })
-  if ('data' in answer) return answer.text
-  return answer.failed === 'refused' ? { refused: `Refused: ${answer.refused}.${answer.next === undefined ? '' : `\nNEXT: ${answer.next}`}` } : undefined
-}
-
-/** One turn at a time for the lists and the renewal of the key. Each list makes the service forget the renewal's nonce that the
- *  one before gave, so a list that lands between a renewal's own list and its proof would spend the one try it has (GRIM-315). */
-let listing: Promise<unknown> = Promise.resolve()
-function listTurn<T>(work: () => Promise<T>): Promise<T> {
-  const run = listing.then(work, work)
-  listing = run.catch(() => undefined)
-  return run
-}
-
-/** Whether this load's ask for the key reached the service: then the service has counted it, and it is never asked again. */
-export let keyReached = false
-
-/** The ask under way, so that a second caller waits for it and sends none of its own. */
-let keyAsk: Promise<void> | undefined
-
-/** Asks for this connection's key, once per load: again only when the last ask never reached the service. A load's first ask
- *  takes back first what an earlier load of this session kept (GRIM-523), and every other ask waits for that. */
-export async function askPaneKey($: EngineInterface): Promise<void> {
-  handing ??= takeBack($)
-  const verdict = await handing
-  if (verdict === 'gone' && !isGoneTaken) {
-    isGoneTaken = true
-    return keyGone($)
-  }
-  if (keyReached) return
-  keyAsk ??= askKeyOnce($).finally(() => (keyAsk = undefined))
-  return keyAsk
-}
-
-/** What the service said when it refused this load's first ask for the key. */
-let keyRefusal = ''
-
-async function askKeyOnce($: EngineInterface) {
-  // A later load holds the key now; this copy asks for none (GRIM-523, S6).
-  if (await supersededNow($)) return
-  await askKeyAfresh($)
-  await syncHold($)
-}
-
-async function askKeyAfresh($: EngineInterface) {
-  paneKey = undefined
-  keyRefusal = ''
-  shared.keyLack = 'asking'
-  try {
-    const got = await askPane($, { key: true })
-    keyReached = got !== undefined
-    if (typeof got === 'object') keyRefusal = got.refused
-    const key = typeof got === 'string' ? keyOf(JSON.parse(got).key) : undefined
-    paneKey = key
-    renewSecret = key === undefined ? undefined : renewSecretOf(key)
-    shared.keyLack = key !== undefined ? undefined : typeof got === 'object' ? 'refused' : 'unreached'
-  } catch {
-    shared.keyLack = 'unreached'
-  }
-}
-
-/** A refusal that says the key this pane signs with is not the service's for its connection (words.ts, PANE_KEY_REFUSALS). */
-export const isKeyRefusal = (said: string) => said.includes("connection's key") || said.includes('holds no key')
-
-/** The key this pane held counts no more: the service holds none for its connection, or another
- *  key under it. After a restart of the service the list offers a nonce, and the mod renews its key
- *  with a proof its old key gives, which the lead's shim checks (brigade-service C30).
- *  Otherwise it asks once at once. Either way it says Allow and Show input are off when that is refused. */
-let keyGoing: Promise<void> | undefined
-
-/** One run at a time: a second caller waits for the run under way, so two never ask for the key at once (brigade-service C30). */
-export function keyGone($: EngineInterface): Promise<void> {
-  const once = async () => {
-    if (await supersededNow($)) return
-    await keyGoneOnce($)
-    await syncHold($)
-  }
-  const going: Promise<void> = keyGoing ?? once().finally(() => (keyGoing = undefined))
-  keyGoing = going
-  return going
-}
-
-async function keyGoneOnce($: EngineInterface) {
-  const old = paneKey
-  const secret = renewSecret
-  shared.shownInputs.clear()
-  const { listed, nonce, got } = await listTurn(async () => {
-    const listed = old === undefined ? undefined : await askPane($, { waiting: true }).catch(() => undefined)
-    const nonce = typeof listed === 'string' ? waitsOf(listed)?.renewNonce : undefined
-    if (secret === undefined || nonce === undefined) return { listed }
-    return { listed, nonce, got: await askPane($, { key: true, renew: { nonce, mac: signRenew(secret, nonce) } }).catch(() => undefined) }
-  })
-  // A list that did not reach the service says nothing of the key: the pane keeps it, for the next poll.
-  if (old !== undefined && listed === undefined) return redraw($)
-  if (secret !== undefined && nonce !== undefined) {
-    // An ask that did not reach the service keeps the old key, for a renewal at the next poll.
-    if (got === undefined) return redraw($)
-    let key: Uint8Array | undefined
-    try {
-      key = typeof got === 'string' ? keyOf(JSON.parse(got).key) : undefined
-    } catch {
-      key = undefined
-    }
-    paneKey = key
-    // The shim moved its secret on when it said yes; a refusal leaves both where they were.
-    if (key !== undefined) renewSecret = nextRenewSecret(secret, nonce)
-    keyReached = true
-    shared.keyLack = key !== undefined ? undefined : 'lost'
-    return redraw($)
-  }
-  paneKey = undefined
-  renewSecret = undefined
-  keyReached = false
-  await askPaneKey($)
-  if (paneKey === undefined && keyReached) shared.keyLack = 'lost'
-  await redraw($)
-}
-
-/** The list says this connection has a key, and this pane holds none: someone else asked. One ask
- *  contests the connection, so no renewal follows a restart (brigade-service C30). */
-async function contestKey($: EngineInterface) {
-  if (await supersededNow($)) return
-  const got = await askPane($, { key: true }).catch(() => undefined)
-  if (typeof got !== 'string') return
-  try {
-    const key = keyOf(JSON.parse(got).key)
-    // The service contests a connection whose key was asked twice, so a key got here renews none (brigade-service C30).
-    if (key !== undefined) [paneKey, renewSecret, shared.keyLack] = [key, undefined, undefined]
-  } catch {
-    // Not a key: the connection is contested, which is all this ask was for.
-  }
-  await syncHold($)
-}
-
-// --- GRIM-523: what a reload hands on ---
-//
-// A reload of the plugin runs a fresh module on the same connection, so the module's key would be gone and its ask a
-// second one, which the service contests (brigade-service C30). The mod keeps its key, its renewal secret and its browser
-// seat in its session state too, `paneHold`, never with `lasts`, so no transcript holds them. A load's first key ask takes
-// them back, and keeps the key only once the connection's list shows it holds that key; else the key is gone, as after a
-// restart of the service. A copy with a `.git` at its root, a test copy, keeps them in its module alone, so a session that
-// runs one never writes them. The check runs in the copy that reads: an edited installed copy can drop it, as it could take
-// a fresh key at the next start (threat model, code that runs). Each load writes its own id, `gen`, and a load whose id is
-// no longer the one kept asks, contests, listens and writes nothing more. Every read and write drops its errors: no text is
-// made from the value.
-
-const PANE_HOLD = { plugin: 'grimoire', key: 'paneHold' } as const
-type PaneHold = { v: 1; gen: string; key: string | null; renew: string | null; seat?: { key: string; sid: string } }
-const HOLD_GEN = /^[0-9a-f]{32}$/
-const HOLD_SECRET = /^[0-9a-f]{64}$/
-const HOLD_SEAT = /^[0-9a-f]{32}$/
-
-/** A value of `paneHold`'s shape, or undefined. It answers yes or no and makes no text of the value. */
-function holdOf(value: unknown): PaneHold | undefined {
-  try {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
-    const { v, gen, key, renew, seat } = value as Record<string, unknown>
-    if (v !== 1 || typeof gen !== 'string' || !HOLD_GEN.test(gen)) return undefined
-    if (key !== null && (typeof key !== 'string' || !HOLD_SECRET.test(key))) return undefined
-    if (renew !== null && (typeof renew !== 'string' || !HOLD_SECRET.test(renew))) return undefined
-    if (seat === undefined) return { v, gen, key, renew }
-    if (typeof seat !== 'object' || seat === null || Array.isArray(seat)) return undefined
-    const { key: seatKey, sid } = seat as Record<string, unknown>
-    if (typeof seatKey !== 'string' || !HOLD_SEAT.test(seatKey) || typeof sid !== 'string' || !SESSION_ID.test(sid)) return undefined
-    return { v, gen, key, renew, seat: { key: seatKey, sid } }
-  } catch {
-    return undefined
-  }
-}
-
-const hexOf = (bytes: Uint8Array): string => [...bytes].map(x => x.toString(16).padStart(2, '0')).join('')
-/** One load's id: no secret, only told apart from another load's. */
-const freshGen = (): string => Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('')
-
-let loadGen = freshGen()
-/** The version of `paneHold` this load last read or wrote, for its compare-and-set. */
-let holdVersion = 0
-/** This load wrote its id: from then on another id kept there means a later load. */
-let hasClaimed = false
-let isSuperseded = false
-let lastHeld = ''
-let isHandingOn: boolean | undefined
-/** The take-back of this load's first key ask, and whether its "gone" was acted on. */
-let handing: Promise<'gone' | undefined> | undefined
-let isGoneTaken = false
-let holdTurn: Promise<unknown> = Promise.resolve()
-
-/** Whether this copy hands on: not a test copy, whose root holds a `.git`. */
-async function handsOn($: EngineInterface): Promise<boolean> {
-  if (isHandingOn === undefined) {
-    const root = $.plugin.root
-    const isTest = await $.fs.stat(`${root}${sepOf(root)}.git`, { resolve: true }).then(() => true, () => false)
-    isHandingOn = !isTest
-  }
-  return isHandingOn
-}
-
-async function readHold($: EngineInterface): Promise<{ hold: PaneHold | undefined; version: number } | undefined> {
-  try {
-    const { value, version } = await $.state.get(PANE_HOLD)
-    return { hold: holdOf(value), version }
-  } catch {
-    return undefined
-  }
-}
-
-/** Whether a later load has taken the hand-on over: then this copy asks, contests, listens and writes nothing more. */
-async function supersededNow($: EngineInterface): Promise<boolean> {
-  if (isSuperseded || !hasClaimed) return isSuperseded
-  const got = await readHold($)
-  if (got?.hold !== undefined && got.hold.gen !== loadGen) isSuperseded = true
-  return isSuperseded
-}
-
-/** Writes what this load holds now, when it changed, one write at a time. */
-export function syncHold($: EngineInterface): Promise<void> {
-  const run = holdTurn.then(() => syncHoldOnce($), () => syncHoldOnce($))
-  holdTurn = run.catch(() => undefined)
-  return run.catch(() => undefined)
-}
-
-async function syncHoldOnce($: EngineInterface) {
-  if (!(await handsOn($)) || (await supersededNow($))) return
-  const seat = shared.browserSeat
-  const value: PaneHold = { v: 1, gen: loadGen, key: paneKey === undefined ? null : hexOf(paneKey), renew: renewSecret ?? null, ...(seat ? { seat: { key: seat.key, sid: seat.sid } } : {}) }
-  const text = JSON.stringify(value)
-  if (hasClaimed && text === lastHeld) return
-  // A write that misses before this load's first one landed goes again on the version found: the first write is the
-  // load's claim. One that misses after it means a later load wrote, and this one stops.
-  for (let tries = 0; tries < 3; tries++) {
-    const got = await $.state.set(PANE_HOLD, value, { ifVersion: holdVersion })
-    holdVersion = got.version
-    if (got.isSet) {
-      hasClaimed = true
-      lastHeld = text
-      return
-    }
-    const now = await readHold($)
-    if (now === undefined) return
-    holdVersion = now.version
-    if (hasClaimed && now.hold !== undefined && now.hold.gen !== loadGen) {
-      isSuperseded = true
-      return
-    }
-  }
-}
-
-/** What an earlier load of this session kept, taken back at this load's first key ask: the seat as it was, and the key once
- *  the connection's list shows it holds that one. "gone" when it holds another or none: then keyGone renews, asks afresh or
- *  contests, as for any key that stopped counting. A list that does not answer leaves the key, and the ask goes as before. */
-async function takeBack($: EngineInterface): Promise<'gone' | undefined> {
-  try {
-    if (!(await handsOn($))) return undefined
-    const got = await readHold($)
-    if (got === undefined) return undefined
-    holdVersion = got.version
-    const hold = got.hold
-    if (hold === undefined) return undefined
-    if (hold.seat !== undefined && shared.browserSeat === undefined) {
-      const seat: Seat = { key: hold.seat.key, sid: hold.seat.sid, applied: new Set() }
-      shared.browserSeat = seat
-      $.clock.after(0, () => void listenToBrowser($, seat, []))
-      $.clock.after(0, () => void armQuietly($).catch(() => undefined))
-    }
-    const key = hold.key === null ? undefined : keyOf(hold.key)
-    if (key === undefined) return undefined
-    const listed = await listTurn(() => askPane($, { waiting: true })).catch(() => undefined)
-    const list = typeof listed === 'string' ? waitsOf(listed) : undefined
-    if (list === undefined) return undefined
-    paneKey = key
-    renewSecret = hold.renew ?? undefined
-    keyReached = true
-    shared.listHadKey = list.hasKey
-    if (list.hasKey && list.keyTag === keyTagOf(key)) {
-      shared.keyLack = undefined
-      return undefined
-    }
-    return 'gone'
-  } catch {
-    return undefined
-  }
-}
-
-/** The list names a key this pane does not hold: an earlier load may have renewed it after this one took the value back. */
-async function takeKept($: EngineInterface, tag: string | undefined): Promise<boolean> {
-  if (tag === undefined || !(await handsOn($))) return false
-  const got = await readHold($)
-  const held = got?.hold
-  const key = held?.key ? keyOf(held.key) : undefined
-  if (held === undefined || key === undefined || keyTagOf(key) !== tag) return false
-  paneKey = key
-  renewSecret = held.renew ?? undefined
-  shared.keyLack = undefined
-  return true
-}
-
-/** A second session.start in one module, as the tests raise a reload: what a fresh module would not know starts over. */
-export async function startKeyOver() {
-  await Promise.allSettled([keyAsk, keyGoing, handing].filter(p => p !== undefined))
-  paneKey = undefined
-  renewSecret = undefined
-  shared.keyLack = 'asking'
-  keyReached = false
-  keyRefusal = ''
-  shared.listHadKey = false
-  shared.reported = undefined
-  shared.browserSeat = undefined
-  shared.shownInputs.clear()
-  shared.waitSaid.clear()
-  shared.waitNote = undefined
-  handing = undefined
-  isGoneTaken = false
-  loadGen = freshGen()
-  hasClaimed = false
-  isSuperseded = false
-  lastHeld = ''
-  holdVersion = 0
-}
-
-/** Lists what waits on the owner, and redraws when it changed. */
-export async function pollWaits($: EngineInterface, live: () => boolean) {
-  try {
-    // An ask that never reached the service is sent again, so the model's chance to ask first does not last the session.
-    if (!keyReached) await askPaneKey($)
-    const got = await listTurn(() => askPane($, { waiting: true }))
-    const list = typeof got === 'string' ? waitsOf(got) : undefined
-    if (list === undefined || !live()) return
-    // The service holds no key for this connection, which is a new one: the pane asks at once, so no
-    // model has it unraced. A reconnect after the service started again renews the key through the
-    // lead's shim (brigade-service C30); a connection whose key a model asked first is contested, and renews none.
-    // A key whose tag is not the connection's was another connection's: after a restart of the lead's
-    // shim a model may have asked first, and the pane's ask then contests it. A run of keyGone
-    // under way already asks, so the poll leaves the key to it.
-    const isOther = list.hasKey && paneKey !== undefined && list.keyTag !== undefined && list.keyTag !== keyTagOf(paneKey)
-    if (keyGoing !== undefined) {
-      // keyGone is asking; this list may be from before its answer.
-    } else if (isOther && (await takeKept($, list.keyTag))) {
-      // An earlier load renewed the key after this one took it back (GRIM-523).
-    } else if ((!list.hasKey && paneKey !== undefined) || isOther) await keyGone($)
-    else if (list.hasKey && paneKey === undefined && !shared.listHadKey) await contestKey($)
-    shared.listHadKey = list.hasKey
-    // What a reload would take back, when it changed: a seat dropped meanwhile included (GRIM-523).
-    await syncHold($)
-    // The service dropped what it had of this lead, so the next tick reports it again.
-    if (list.hasKey && shared.reported?.digest !== undefined && list.reported !== shared.reported.digest) shared.reported = undefined
-    // The next poll of the records goes by this lead's members alone (GRIM-292).
-    if (list.own !== undefined) shared.ownMembers = new Set(list.own)
-    const before = JSON.stringify(ownerWaits)
-    ownerWaits = list.items
-    for (const id of [...shared.shownInputs.keys(), ...shared.waitSaid.keys()]) {
-      if (!ownerWaits.some(w => w.id === id)) {
-        shared.shownInputs.delete(id)
-        shared.waitSaid.delete(id)
-      }
-    }
-    if (JSON.stringify(ownerWaits) !== before) await redraw($)
-  } catch {
-    // The next tick asks again.
-  }
-}
-
-/** Shows one input whole, with the service's nonce for a press on it. Only the key opens it: the
- *  pane signs the list's nonce for the item, which is used once. */
-async function showWait($: EngineInterface, id: string): Promise<Shown | undefined> {
-  if (ownerWaits.find(w => w.id === id)?.view === undefined) await pollWaits($, () => true)
-  const item = ownerWaits.find(w => w.id === id)
-  if (paneKey === undefined || item?.view === undefined) {
-    shared.waitSaid.set(id, noViewSays(paneKey === undefined ? (shared.keyLack ?? 'asking') : undefined, isCopyOff()))
-    return undefined
-  }
-  const nonce = item.view
-  ownerWaits = ownerWaits.map(w => (w.id === id ? { ...w, view: undefined } : w))
-  shared.waitSaid.delete(id)
-  const got = await askPane($, { show: { id, nonce, mac: signView(paneKey, nonce, id) } })
-  if (typeof got !== 'string') {
-    if (got !== undefined) shared.waitSaid.set(id, got.refused)
-    if (got !== undefined && isKeyRefusal(got.refused)) await keyGone($)
-    return undefined
-  }
-  const shown = shownOf(got, await $.clock.now())
-  if (shown !== undefined) shared.shownInputs.set(id, shown)
-  return shown
-}
-
-/** A press on an item's button. Allow, Deny, Leave, Admit and Refuse need the pane placed, as a raise of the level does, and each signs the item's input as the service gave it; for Admit and Refuse that is the request's facts. */
-async function pressWait($: EngineInterface, act: WaitPress['act'], id: string) {
-  const item = ownerWaits.find(w => w.id === id)
-  if (item === undefined) return
-  if (act === 'hide') {
-    shared.shownInputs.delete(id)
-    return redraw($)
-  }
-  if (act === 'show') {
-    await showWait($, id)
-    return redraw($)
-  }
-  if (!(await placedWithin($, async () => (await paneListed($).catch(() => undefined))?.isPlaced === true))) return
-  if (act !== 'allow' && act !== noOf[item.is]) return
-  // A request to rejoin has its facts drawn already, so its Admit asks for the nonce itself.
-  const shown = act === 'allow' && item.is !== 'rejoin' ? shared.shownInputs.get(id) : (shared.shownInputs.get(id) ?? (await showWait($, id)))
-  if (act === 'allow' && !allowOf(item, shown, shared.keyLack, isCopyOff()).canAllow) return
-  if (item.is === 'rejoin' && paneKey !== undefined && shown?.nonce === undefined) {
-    shared.waitSaid.delete(id)
-    shared.shownInputs.delete(id)
-    shared.waitNote = 'Nothing changed: the Brigade service did not take the press. If the request is still here, press again.'
-    return redraw($)
-  }
-  if (paneKey === undefined || shown?.nonce === undefined) {
-    shared.waitNote = 'Nothing changed: this pane holds no key, so the service counts none of its presses.'
-    return redraw($)
-  }
-  const mac = signPress(paneKey, shown.nonce, shown.input, act)
-  // The nonce counts once: a press after this one asks for a fresh one.
-  shared.shownInputs.set(id, { ...shown, nonce: undefined })
-  try {
-    const got = await askPane($, { press: { id, decision: act, nonce: shown.nonce, mac } })
-    const said = typeof got === 'string' ? (JSON.parse(got) as { said?: unknown }).said : undefined
-    shared.waitNote = typeof got === 'object' ? got.refused : typeof said === 'string' ? said : 'The Brigade service did not answer, so nothing may have changed.'
-    if (typeof got === 'object' && isKeyRefusal(got.refused)) await keyGone($)
-  } catch {
-    shared.waitNote = 'The Brigade service did not answer, so nothing may have changed.'
-  }
-  shared.shownInputs.delete(id)
-  await pollWaits($, () => true)
-  await redraw($)
-}
-
-/** Whether the service answered a call of this seat as it should. If not, the seat is over, and so are its calls. */
-function isKept(seat: Seat, answer: Awaited<ReturnType<typeof askPage>>): answer is BrowserAnswer {
-  if (shared.browserSeat !== seat) return false
-  if (answer !== undefined && !('refused' in answer) && answer.isOver !== true) return true
-  shared.browserSeat = undefined
-  return false
-}
-
-/** Opens of the browser panel under way: each holds the reads, as a seat does. */
-let browserOpening = 0
-/** Whether the reads go on without a pane: the session leads, or the browser panel has a seat or an open on its way. */
-export const seatHolds = () => isLead || shared.browserSeat !== undefined || browserOpening > 0
-
-/** Gives the seat up, when the reads stop. */
-export function leaveBrowser($: EngineInterface) {
-  const seat = shared.browserSeat
-  shared.browserSeat = undefined
-  if (seat === undefined) return
-  void syncHold($)
-  void where($).then(at => ('error' in at ? undefined : askPage($, { config: at.config, browser: { seat: seat.key, leave: true } }))).catch(() => undefined)
-}
-
-async function paneNow($: EngineInterface, sid: string) {
-  const [list, failed, ticked, done, said] = await Promise.all([read($, roster), read($, rosterError), read($, ticking), read($, doneTodos), read($, reports)])
-  const { level, at, command } = await levelTurn(() => levelState($, sid))
-  const own = tabView(await $.clock.now()).logs.filter(l => l.sid === sid)
-  const log = own.find(l => l.part === undefined)?.log
-  const archive = own.find(l => l.part !== undefined)?.log
-  // The reads are another session's until the first tick after a clear or a resume.
-  const isOwn = shared.tabRead.sid === sid
-  return {
-    sid,
-    name: shared.sessionRows.find(row => row.sessionId === sid)?.name,
-    // The cards of the mod's own roster-file read, never of the plugin state, which another plugin can rewrite (issue 492).
-    roster: failed === '' ? { ...list, cards: shared.loadedCards } : undefined,
-    ticking: ticksFrom(ticked),
-    done: idsFrom(done),
-    level: { level, at: at ?? command?.at, goal: command?.goal },
-    log: log ?? (isOwn && shared.tabRead.skipped > 0 ? undefined : null),
-    archive,
-    marks: isOwn ? shared.tabRead.marks.map(m => m.file) : [],
-    reports: said,
-  }
-}
-/** Read by a call: TypeScript does not see that `reportLead` sets `reported` again after a reset in the same function. */
-const lastReport = () => shared.reported
-/** The reports go out one after another. */
-let reporting: Promise<unknown> = Promise.resolve()
-
-/** Reports this lead's state to the service, signed with the pane's key, when the state or the key has changed
- *  (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md). After a clear or a resume a seat takes the new session id first. */
-export function reportLead($: EngineInterface): Promise<unknown> {
-  reporting = reporting.then(() => reportOnce($)).catch(() => undefined)
-  return reporting
-}
-
-async function reportOnce($: EngineInterface) {
-  const at = await where($)
-  if ('error' in at) return
-  const seat = shared.browserSeat
-  if (seat !== undefined && seat.sid !== at.id && isKept(seat, await askPage($, { config: at.config, browser: { seat: seat.key, move: { session: at.id } } }))) seat.sid = at.id
-  const text = JSON.stringify(stateOf(await paneNow($, at.id)))
-  // Twice at most: the service can have started again, and the key is then renewed first.
-  for (let tries = 0; tries < 2; tries++) {
-    const key = paneKey
-    if (key === undefined || (shared.reported?.text === text && shared.reported.key === key)) return
-    const digest = inputDigest(text)
-    const got = await askPane($, { report: { state: text, mac: signReport(key, digest) } })
-    // One that no service answered goes out again at the next tick, and a refused one once something changed.
-    if (got === undefined) return
-    shared.reported = { text, key, ...(typeof got === 'string' ? { digest } : {}) }
-    if (typeof got === 'string') shared.keptSid = at.id
-    if (typeof got === 'string' || !isKeyRefusal(got.refused)) return
-    if (paneKey === key) await keyGone($)
-  }
-}
-
-/** Reports for a page about to open, also what went out before: the service can have lost it since the last list. The words for the
- *  owner when the page could not show this lead. */
-async function reportForPage($: EngineInterface): Promise<string | undefined> {
-  shared.reported = undefined
-  await askPaneKey($)
-  await reportLead($)
-  // A refusal that is not of the key, as for another config folder, comes back from the open too, which gives the owner its words.
-  if (paneKey === undefined && keyReached) return keyRefusal === '' || /\bkey\b/.test(keyRefusal) ? noKeySays(isCopyOff()) : undefined
-  const last = lastReport()
-  if (last === undefined || last.digest !== undefined) return undefined
-  // Signed with the service's own key, a report is refused for a state over the cap, or by a service from before the report.
-  return new TextEncoder().encode(last.text).length > MAX_STATE_BYTES ? BROWSER_SAYS.tooLarge : BROWSER_SAYS.updating
-}
-
-// Asks for the next press, one call after another. The service holds each for up to 10 s.
-const LISTEN_GAP_MS = 1000
-async function listenToBrowser($: EngineInterface, seat: Seat, results: PressResult[]) {
-  if (shared.browserSeat !== seat) return
-  // A later load listens on this seat now; a call of this one's would end its call (GRIM-523, S6).
-  if (await supersededNow($)) return
-  try {
-    const began = await $.clock.now()
-    const at = await where($)
-    const answer = 'error' in at ? undefined : await askPage($, { config: at.config, browser: { seat: seat.key, listen: { results } } })
-    if (!isKept(seat, answer)) return
-    // An older service took the place of the one with the seat, and answered as to any `status`.
-    if (answer.presses === undefined) {
-      shared.browserSeat = undefined
-      return
-    }
-    // The session these were pressed for: a clear can come before they are done.
-    const { sid } = seat
-    const next: PressResult[] = []
-    for (const press of answer.presses) {
-      const id = pressId(press)
-      if (id === undefined || seat.applied.has(id)) continue
-      seat.applied.add(id)
-      const result = await applyPress($, sid, checkPress(press)).catch(() => 'unwritten' as const)
-      next.push({ id, result })
-    }
-    // The page has the state that a press left before it has the press's end.
-    if (next.length > 0) await reportLead($)
-    const gap = began + LISTEN_GAP_MS - (await $.clock.now())
-    $.clock.after(Math.max(gap, 0), () => void listenToBrowser($, seat, next))
-  } catch {
-    if (shared.browserSeat === seat) shared.browserSeat = undefined
-  }
-}
-
-// What one press does: the whole list, each by the path of the same press in the pane. A goal goes
-// the way of the mode command's, with the press's own entry in the log.
-async function applyPress($: EngineInterface, sid: string, press: Press | undefined): Promise<PressResult['result']> {
-  if (press === undefined) return 'refused'
-  if (press.act === 'say') {
-    const isIn = await sayAsOwner($, sid, press.line)
-    return isIn === 'waiting' ? 'waiting' : isIn ? 'done' : 'refused'
-  }
-  if (press.act === 'level') {
-    const { level, goal } = press
-    if (goal === undefined) {
-      // The press was made in the browser, so the pane need not be shown here.
-      await pressLevel($, level, async () => true)
-      if (shared.raiseFailed) return 'unwritten'
-    } else if ((await commandLevel($, level, goal, ownerEntry)).line === LEVEL_REPLIES.notLogged) {
-      return 'unwritten'
-    }
-    const sid = await levelSid($)
-    const now = sid === undefined ? undefined : await levelTurn(() => levelState($, sid))
-    return now?.level === level && now.command?.goal === goal ? 'done' : 'changed'
-  }
-  if (press.act === 'tick') {
-    const { todos } = await read($, roster)
-    if (!todos.some(({ id }) => id === press.todo) || idsFrom(await read($, doneTodos)).includes(press.todo)) return 'changed'
-    const now = await $.clock.now()
-    await update($, ticking, list => (ticksFrom(list).some(({ name }) => name === press.todo) === press.isTicked ? ticksFrom(list) : toggleTick(list, press.todo, now)))
-    return 'done'
-  }
-  const result = await marksTurn(async () => {
-    const { logs, states } = tabView(await $.clock.now())
-    let rows: Row[]
-    if (press.act === 'mark_all') {
-      const set = markAllSet(reviewCards(logs, shared.tabRead.sid, states, new Set(), []).cards)
-      if (set.n === 0 || set.hash !== press.digest) return 'changed' as const
-      rows = set.rows
-    } else {
-      rows = logs.flatMap(({ sid, writer, log }) => log.entries.filter(({ id, at }) => press.entries.some(one => one.id === id && one.at === at)).map(entry => ({ sid, writer, entry })))
-      if (rows.length !== press.entries.length) return 'changed' as const
-    }
-    shared.markFailed = !(await writeMarksNow($, rows, press.act === 'mark_all' ? 'read' : press.state, press.act === 'mark_all'))
-    if (shared.markFailed) return shared.marksFull ? ('no room' as const) : ('unwritten' as const)
-    for (const row of rows) for (const set of [shared.skipped, shared.pickedRows, shared.openedFlagged]) set.delete(markKey(row.sid, row.entry.id, row.entry.at))
-    return 'done' as const
-  })
-  void drawAnew($).catch(() => undefined)
-  return result
-}
-
-/** `/brigade browser`: the answer to the owner. */
-async function browserCommand($: EngineInterface, origin: unknown): Promise<string> {
-  if (!isTypedHere(origin)) return BROWSER_SAYS.elsewhere
-  return (await openInBrowser($, { via: 'composer' })) ?? BROWSER_SAYS.failed
-}
-
-/** Who asked for the panel in a browser (docs/security/brigade.md, "The Brigade panel in a browser"):
- *  the owner's typed command, which the engine stamps `composer`, or the
- *  owner's press on Open in browser while the engine lists and places this
- *  pane, the check a raise of the level needs. */
-type BrowserProof = { readonly via: 'composer' } | { readonly via: 'press'; readonly placed: true }
-
-const isBrowserProof = (proof: unknown): proof is BrowserProof =>
-  typeof proof === 'object' &&
-  proof !== null &&
-  ((proof as { via?: unknown }).via === 'composer' || ((proof as { via?: unknown }).via === 'press' && (proof as { placed?: unknown }).placed === true))
-
-/** Opens the panel in a browser for the owner, as `/brigade browser` always
- *  has, and gives the words to show them. The proof is a tag its two callers
- *  write once their own check has passed: `isTypedHere` for the command, the
- *  placed check for the press. Any other value opens nothing and gives none. */
-async function openInBrowser($: EngineInterface, proof: unknown): Promise<string | undefined> {
-  if (!isBrowserProof(proof)) return undefined
-  browserOpening++
-  try {
-    return await openBrowserPanel($)
-  } finally {
-    browserOpening--
-  }
-}
-
-/** The open itself, with the reads held for it. The browser panel opens alone, with no pane beside
- *  the chat (GRIM-346, on the owner's "sounds good"), and is a view: the reads start when nothing
- *  runs them yet. A pane that is open stays as it is. */
-async function openBrowserPanel($: EngineInterface): Promise<string> {
-  await armQuietly($)
-  const at = await where($)
-  if ('error' in at) return BROWSER_SAYS.noFolder
-  const unshown = await reportForPage($)
-  if (unshown !== undefined) return unshown
-  const before = shared.browserSeat
-  const ask = (isInPane: boolean, seat = before?.key) => askPage($, { config: at.config, browser: { open: { session: at.id, ...(isInPane && { isInPane }) }, ...(seat === undefined ? {} : { seat }) } })
-  // In Claude Desktop the panel opens in its Browser pane, as the Incantation page does, and else
-  // in the default browser (docs/security/brigade.md, "The Brigade panel in a browser"). An older service gives no link and opens the
-  // browser itself. When the pane refuses the link, the default browser opens, on the same seat.
-  let answer = await ((await hasPane($)) ? ask(true) : ask(false))
-  if (answer !== undefined && !('refused' in answer) && answer.link !== undefined && !(await showInPane($, answer.link))) answer = await ask(false, answer.seat ?? before?.key)
-  if (answer === undefined) return BROWSER_SAYS.noAnswer
-  if ('refused' in answer) return answer.refused.endsWith('.') ? answer.refused : `${answer.refused}.`
-  if (answer.said === undefined) return BROWSER_SAYS.updating
-  if (answer.seat === undefined) return answer.said
-  if (before !== undefined && shared.browserSeat === before && before.key === answer.seat) {
-    before.sid = at.id
-  } else {
-    const seat: Seat = { key: answer.seat, sid: at.id, applied: new Set() }
-    shared.browserSeat = seat
-    $.clock.after(0, () => void listenToBrowser($, seat, []))
-  }
-  await syncHold($)
-  return answer.said
-}
-
 // A send that reached its member: not refused, no error and no `success: false`.
 /** The Brigade service's `send`, as this plugin's MCP server names it to the lead. */
 const SERVICE_SEND = 'mcp__plugin_grimoire_brigade__send'
@@ -1743,7 +994,7 @@ export const register: Register = on => {
   // `/incantation browser`, which opens the Incantation page in a browser.
   registerVoicePage(on)
   // `/incantation phone` and `/incantation phones`, which switch phone access at this computer.
-  // Phone access as the owner types it, here or over Remote Control, here because its proof takes the pane's key.
+  // It counts as the owner types it, here or over Remote Control. Its proof takes the pane's key.
   on('command.run', { command: 'grimoire:incantation' }, async ($, e, next) => {
     const asked = phoneCommand(e.args)
     if (asked === undefined) return next(e)

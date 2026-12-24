@@ -33,10 +33,14 @@ import { readDecisions } from './log.ts'
 import { loadRoster, sweepTodos } from './roster-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { shutFooter } from './footer.tsx'
-import {
-  COPY_MS, PANE, STARTS_FOLDED, WAITS_MS, askCopy, leaveBrowser, pollWaits, readOpened, reportLead, seatHolds,
 // @ts-ignore TS5097: Node needs the extension.
-} from '../register.tsx'
+import { leaveBrowser, reportLead, seatHolds } from './browser.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { askCopy } from './service.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { WAITS_MS, pollWaits } from './waits.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { COPY_MS, PANE, STARTS_FOLDED, readOpened } from '../register.tsx'
 
 const armed = atom({ plugin: 'grimoire', key: 'armed' } as const, false)
 const usage = atom({ plugin: 'grimoire', key: 'usage' } as const, EMPTY_USAGE)

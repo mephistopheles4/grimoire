@@ -1,5 +1,5 @@
 // What the mod reports of its lead to the Brigade service, and the calls for the panel in a browser
-// (brigade-panel C31 and C102). The writes are register.tsx's. No runtime import
+// (brigade-panel C31 and C102). The writes are mod/browser.ts's. No runtime import
 // from the engine, and erasable syntax, so Node can run it as it is. `askPage` is its call through
 // ./service-client.ts, also for the Incantation page (./voice-page.ts), and `showInPane` the one way into Claude
 // Desktop's Browser pane for both pages (docs/security/brigade.md, "The Brigade panel in a browser"; incantation C27).
@@ -104,7 +104,7 @@ export function checkPress(v: unknown): Press | undefined {
   return isOne ? (v as Press) : undefined
 }
 
-/** What the pane knows, as register.tsx holds it. */
+/** What the pane knows, as mod/browser.ts gathers it. */
 export type PaneNow = {
   sid: string
   name: string | undefined
