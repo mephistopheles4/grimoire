@@ -3523,7 +3523,7 @@ test('no file under brigade/ runs claude --bg or claude agents, only the stop of
     "/** The job id of a Claude Code member, which `claude stop` takes. */",
   ]) assert.deepEqual(caught(text), [], text);
   const files = readdirSync(brigade, { recursive: true }).map(String).filter(isShipped);
-  assert.ok(files.some(file => file.endsWith('members.ts')) && files.some(file => file.endsWith('register.tsx')), 'the scan reads the service and the mod');
+  assert.ok(files.some(file => file === `service${sep}members.ts`) && files.some(file => file.endsWith('register.tsx')), 'the scan reads the service and the mod');
   const found = files.flatMap(file => caught(readFileSync(new URL(file.replaceAll('\\', '/'), brigade), 'utf8')).map(what => `${file}: ${what}`));
   // The one run kept: the stop of a member from before the move, by the job id the service kept.
   assert.deepEqual(found, [`service${sep}acp.ts: claude stop`]);
