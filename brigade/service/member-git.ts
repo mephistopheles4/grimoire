@@ -26,7 +26,7 @@ export function setGitHome(folder: string): void {
   home = folder
 }
 
-const isOwnFolder = (path: string) => {
+export const isOwnFolder = (path: string) => {
   const found = lstatSync(path, { throwIfNoEntry: false })
   return found?.isDirectory() === true && samePath(realpathSync.native(path), path, PLATFORM)
 }
@@ -44,6 +44,15 @@ export function emptyHooks(): Found {
   }
 }
 
+/** The worktree that a record, a folder under `<main>/.git/worktrees`, names. Undefined when it names none. */
+export function recordedWorktree(record: string): string | undefined {
+  const named = readFileSync(join(record, 'gitdir'), { encoding: 'utf8', flag: 'r' }).trim()
+  if (named === '' || basename(named) !== '.git') return undefined
+  // Git writes forward slashes on Windows too, and a path relative to the record's own folder when set to.
+  const spelled = PLATFORM === 'win32' ? named.replaceAll('/', '\\') : named
+  return dirname(isAbsolute(spelled) ? spelled : resolve(record, spelled))
+}
+
 /**
  * The git folder that the main checkout `main` records for the worktree at `worktree`: the one folder under
  * `<main>/.git/worktrees` whose `gitdir` file names `<worktree>/.git`. It runs no git and reads nothing in the worktree.
@@ -57,11 +66,8 @@ export function worktreeGitDir(main: string, worktree: string): Found {
     const matches = readdirSync(admin).filter(id => {
       const at = join(admin, id)
       if (!isOwnFolder(at)) return false
-      const named = readFileSync(join(at, 'gitdir'), { encoding: 'utf8', flag: 'r' }).trim()
-      if (named === '' || basename(named) !== '.git') return false
-      // Git writes forward slashes on Windows too, and a path relative to the record's own folder when set to.
-      const spelled = PLATFORM === 'win32' ? named.replaceAll('/', '\\') : named
-      const folder = dirname(isAbsolute(spelled) ? spelled : resolve(at, spelled))
+      const folder = recordedWorktree(at)
+      if (folder === undefined) return false
       return samePath(folder, real, PLATFORM) || samePath(folder, worktree, PLATFORM)
     })
     if (matches.length === 0) return { why: MEMBER_GIT.none }

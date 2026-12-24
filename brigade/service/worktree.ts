@@ -4,13 +4,13 @@
 // The fetch and the install (ADR 0043, brigade-service C76) go by the mod's own
 // rules in ../start.ts.
 
-import { lstatSync, realpathSync, renameSync } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync, realpathSync, renameSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { baseSentence, fetchArgv, fetchSentence, FETCH_INIT, installAfterStart, NAME_REASONS, samePath, worktreeBranch, worktreeFolder } from '../start.ts'
 import type { Inputs } from '../start.ts'
-import { hooksOff, memberGitArgs } from './member-git.ts'
+import { hooksOff, isOwnFolder, memberGitArgs, recordedWorktree } from './member-git.ts'
 import { nodePorts, PLATFORM, programPath } from './ports.ts'
 import { run } from './processes.ts'
 import { StartFailed } from './words.ts'
@@ -170,19 +170,36 @@ async function heldFolder(folder: string): Promise<'held' | 'aside' | undefined>
 
 const lockReason = (id: string) => `grimoire-brigade member ${id}`
 
-/** The worktrees locked under this member's id, by their paths as git writes them. */
-async function lockedBy(folder: string, id: string): Promise<string[]> {
-  return locksIn((await git(folder, ['worktree', 'list', '--porcelain'])) ?? '', id)
-}
-
-/** The worktrees locked under this member's id in what `git worktree list --porcelain` wrote. */
-function locksIn(porcelain: string, id: string): string[] {
-  // One block a worktree: `worktree <path>`, then its facts, `locked <reason>` among them.
-  return porcelain
-    .split(/\r?\n\r?\n/)
-    .map(block => block.split(/\r?\n/))
-    .filter(lines => lines.includes(`locked ${lockReason(id)}`))
-    .map(lines => lines[0].replace(/^worktree /, ''))
+/**
+ * The worktrees locked under this member's id, from the lock files in the main checkout's git folder. `unread` says why
+ * another one's lock, or this one's, could not be read. `git worktree list` tells the same, but it fails as a whole when any
+ * worktree's lock goes away while it reads, as when two members end at once (GRIM-665).
+ */
+function locksOf(folder: string, id: string): { worktrees: string[]; unread?: string } {
+  const worktrees: string[] = []
+  let unread: string | undefined
+  const reading = (read: () => void) => {
+    try {
+      read()
+    } catch (problem) {
+      const code = (problem as NodeJS.ErrnoException).code ?? 'unknown'
+      // A lock that is not there, or has just gone, is no lock.
+      if (code !== 'ENOENT') unread ??= code
+    }
+  }
+  reading(() => {
+    // The checkout itself may be reached through a link. A record that is one is not git's.
+    const records = realpathSync.native(join(folder, '.git', 'worktrees'))
+    for (const name of readdirSync(records)) {
+      const record = join(records, name)
+      reading(() => {
+        if (!isOwnFolder(record) || readFileSync(join(record, 'locked'), 'utf8').trim() !== lockReason(id)) return
+        const worktree = recordedWorktree(record)
+        if (worktree) worktrees.push(worktree)
+      })
+    }
+  })
+  return { worktrees, unread }
 }
 
 /** Runs git with these arguments in one checkout. Undefined when it gave no exit code: not found, not started, or ended for running too long. */
@@ -193,31 +210,25 @@ export type UnlockLogged = (problem: Error) => void
 
 /**
  * Unlocks the worktree this member's start locked, and no other. One that is gone or was never made needs nothing.
- * `logged` hears each git call that left the lock on, for the service log (GRIM-533).
+ * `logged` hears what left the lock on, for the service log (GRIM-533).
  */
 export function unlockWorktree(folder: string, id: string, logged?: UnlockLogged): Promise<void> {
   const program = programPath('git', folder)
   const runGit: Git = args => ('why' in program ? Promise.resolve(undefined) : run([program.value, '-C', folder, ...args], { timeoutMs: GIT_MS, env: QUIET }))
-  return unlockWith(runGit, id, logged)
+  return unlockWith(runGit, folder, id, logged)
 }
 
 /** `unlockWorktree` with the git it runs handed in. */
-export async function unlockWith(git: Git, id: string, logged: UnlockLogged = () => {}): Promise<void> {
-  const failed = (what: string, ran: Awaited<ReturnType<Git>>) =>
-    logged(Object.assign(new Error(`${what} failed${ran ? '' : ' (no exit code)'}`), ran?.stderr ? { output: ran.stderr } : {}))
-  const list = async () => {
-    const ran = await git(['worktree', 'list', '--porcelain'])
-    if (ran?.exitCode === 0) return locksIn(ran.stdout, id)
-    failed('worktree list', ran)
-    return undefined
-  }
-  for (const worktree of (await list()) ?? []) {
+export async function unlockWith(git: Git, folder: string, id: string, logged: UnlockLogged = () => {}): Promise<void> {
+  const { worktrees, unread } = locksOf(folder, id)
+  if (worktrees.length === 0 && unread) logged(new Error(`worktree lock unread (${unread})`))
+  for (const worktree of worktrees) {
     const ran = await git(['worktree', 'unlock', worktree])
     if (ran?.exitCode === 0) continue
     // Another release of this member may have unlocked it first, which leaves nothing to tell.
-    const ranList = await git(['worktree', 'list', '--porcelain'])
-    if (ranList?.exitCode === 0 && !locksIn(ranList.stdout, id).includes(worktree)) continue
-    failed('worktree unlock', ran)
+    const left = locksOf(folder, id)
+    if (!left.unread && !left.worktrees.includes(worktree)) continue
+    logged(Object.assign(new Error(`worktree unlock failed${ran ? '' : ' (no exit code)'}`), ran?.stderr ? { output: ran.stderr } : {}))
   }
 }
 
@@ -230,7 +241,7 @@ export async function lockWorktree(folder: string, worktree: string, id: string)
   const isDirectory = lstatSync(worktree, { throwIfNoEntry: false })?.isDirectory() === true
   if (!isDirectory || !samePath(realpathSync.native(worktree), worktree, PLATFORM)) return false
   if ((await git(folder, ['worktree', 'lock', '--reason', lockReason(id), worktree])) !== undefined) return true
-  return (await lockedBy(folder, id)).some(path => samePath(resolve(path), worktree, PLATFORM))
+  return locksOf(folder, id).worktrees.some(path => samePath(path, worktree, PLATFORM))
 }
 
 /** Installs the worktree's packages (brigade-service C76). Answers what the start's answer says of the base and the install. */
