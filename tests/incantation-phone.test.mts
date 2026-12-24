@@ -813,3 +813,49 @@ test('GRIM-335: in a group, a line held by turns that the delivery limit keeps b
   assert.match(await wait(r.home), /^Heard: "Six\."$/m, 'both speakers\' turns go, not the first alone');
   assert.equal(await say(channel, 'An answer to all of it.', HANG_MS), 'speaking\n');
 });
+
+test('GRIM-668: in a group, only the first turn after the session\'s line, at the PC\'s own mic, needs no name', async t => {
+  const { r, s } = await phoneRig(t, { knobs: { perMinute: 1000 } });
+  let turns = 0;
+  const asks = async () => {
+    r.t += 5000; // the line before is long over
+    const line = r.player.plays.length;
+    assert.equal(await say(readChannel(r.home), 'I delete the build folder. Go ahead?', HANG_MS), 'speaking\n');
+    r.player.plays[line].end();
+    await quiet(r);
+  };
+  const hears = async () => {
+    await s.heard();
+    await written(r, ++turns);
+    return wait(r.home);
+  };
+  const atPc = () => (r.turn(), hears());
+  const onPhone = n => (r.phoneTurn(n), hears());
+  const NAMELESS = /^Heard \(after reply\): "hello there"\nno name needed$/m;
+
+  await asks();
+  assert.doesNotMatch(await atPc(), /^no name needed$/m, 'with nobody else in the room there is no such rule');
+  await r.opens(1, '[voice from the owner on "Pixel"]');
+  await r.opens(2, TAG);
+  const cases = [
+    ['the PC\'s mic', [atPc], true],
+    ['a guest\'s phone', [() => onPhone(2)], false],
+    ['the owner\'s own phone', [() => onPhone(1)], false],
+    ['a second turn at the PC', [atPc, atPc], false],
+    ['the PC after a guest', [() => onPhone(2), atPc], false],
+    ['the PC after the owner\'s phone', [() => onPhone(1), atPc], false],
+  ];
+  for (const [who, said, isNameless] of cases) {
+    await asks();
+    let out;
+    for (const speaks of said) out = await speaks();
+    assert.match(out, /^room: group$/m, who);
+    assert.equal(/^no name needed$/m.test(out), isNameless, who);
+    if (isNameless) assert.match(out, NAMELESS, 'the notice stands beside the words');
+  }
+
+  await asks();
+  r.phone(3163, 15, 2); // a guest talks, and is not done
+  await s.heard();
+  assert.doesNotMatch(await atPc(), /^no name needed$/m, 'words that may be the guest\'s own');
+});
