@@ -192,7 +192,7 @@ const COMMENT = /^\s*(\/\/|\*|\/\*)/;
 // A static form needs the word `from` before its quote, or it is a bare
 // side-effect import. Without that, `export const renderer = join(root,
 // 'skills', ...)` read as a re-export of the package "skills" — three
-// false failures on tests/helpers.mjs, which is how this line got written.
+// false failures on tests/helpers.mts, which is how this line got written.
 const FROM = /^\s*(?:import|export)\b[^'"]*\bfrom\s*(['"])([^'"]+)\1/;
 const SIDE_EFFECT = /^\s*import\s*(['"])([^'"]+)\1/;
 // The closing line of a wrapped import. `import {` ... `} from 'chalk';` is

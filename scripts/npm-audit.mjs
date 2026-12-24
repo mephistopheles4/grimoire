@@ -23,7 +23,7 @@
 // **High and above.** A moderate advisory in a package of a local tool is not
 // worth blocking a merge on; a high or critical one is.
 //
-// The verdict is a function of the report so tests/npm-audit.test.mjs can feed
+// The verdict is a function of the report so tests/npm-audit.test.mts can feed
 // it reports by hand and never reach the network.
 
 import { spawnSync } from 'node:child_process';

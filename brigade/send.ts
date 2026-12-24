@@ -1,5 +1,5 @@
 // A send to a name that lists twice (GRIM-41), as plain TypeScript with no
-// engine import, so tests/brigade-send.test.mjs runs it directly. A session with
+// engine import, so tests/brigade-send.test.mts runs it directly. A session with
 // Remote Control, a Claude Code member the Brigade service runs among them, is
 // listed on this machine and as a Remote Control row, under one name
 // (brigade-panel C19). A message to a

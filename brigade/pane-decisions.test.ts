@@ -1794,7 +1794,7 @@ test('S2.3: a load that finds the pane open but cannot offer the tool says so', 
 // the load's own answer. A model's Skill load that ran, with the skill hook
 // skipped, opens nothing and stores one fixed note asking for /brigade. Only a
 // typed load core answered opens the pane, after the local skill listing
-// confirms the copy (tests/brigade-roster-rules.test.mjs tests the listing
+// confirms the copy (tests/brigade-roster-rules.test.mts tests the listing
 // check and the two "ran" checks directly).
 
 const NOTE = 'Brigade (plugin note): '

@@ -9,7 +9,7 @@ import {
 } from './roster.ts'
 
 // The background start tool's rules (issue 543, spec rev 4), as plain
-// TypeScript with no engine import, so tests/brigade-start.test.mjs runs them
+// TypeScript with no engine import, so tests/brigade-start.test.mts runs them
 // directly, as stop.ts's are run. Nothing here reads a file, runs a process or
 // keeps a value: every answer from the machine (a stat, a git run, a PATH
 // lookup, a clock) is passed in, and every result is a value. The mod's guards,

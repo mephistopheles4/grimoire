@@ -1,5 +1,5 @@
 # Claims 1 to 5 of incantation C24: the real passes of dip-worker.py, with made-up
-# streams in place of the system. Run by tests/incantation-dip.test.mjs as
+# streams in place of the system. Run by tests/incantation-dip.test.mts as
 #   python3 -I tests/incantation-dip-worker.py <dip-worker.py>
 # `<this file> <dip-worker.py> serve <folder>` is the worker's own loop on levels
 # kept in a file, for the case that kills it.

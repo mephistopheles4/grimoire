@@ -1,0 +1,1025 @@
+// End-to-end headless Chromium + MCP stdio integration suite for GRIM-465 (M3).
+// Drives the real skill `page.mjs` builders, real `assemble.ts`, real `skill-web.ts`,
+// real `skill-pages.ts`, real `skill-page-tools.ts`, and `/usr/bin/chromium` over CDP.
+// Uses event-driven waits and injected short service timeouts (zero multi-second sleeps).
+
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import http from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { after, afterEach, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { loadBrigadeDeps } from '../brigade/service/deps.ts';
+import { DEFAULTS } from '../brigade/service/names.ts';
+import { startService } from '../brigade/service/service.ts';
+import { SKILL_PAGE_URI } from '../brigade/service/skill-page-tools.ts';
+import { connect, standIn } from '../brigade/service/stand-in.mts';
+import { comes, HANG_MS, until as wait } from '../brigade/service/wait.mts';
+import { loadPageInput as loadContract, validateContractAnswers } from '../skills/contract/scripts/page.mjs';
+import { loadPageInput as loadEagleEye, renderStaticHtml as renderEagleStatic } from '../skills/eagle-eye/lib/page.mjs';
+import { loadPageInput as loadGroundtrack, renderStaticHtml as renderGroundtrackStatic } from '../skills/groundtrack/scripts/page.mjs';
+
+const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
+const EXAMPLE_BOX = join(ROOT, 'skills', 'eagle-eye', 'examples', 'eagle-eye-skill.box.json');
+const EXAMPLE_CONTRACT = join(ROOT, 'skills', 'contract', 'examples', 'release-notes.interview.json');
+const EXAMPLE_FLIGHTPATH = join(ROOT, 'skills', 'groundtrack', 'examples', 'greet.flightpath.json');
+
+const CHROMES = [
+  process.env.CHROME_PATH,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+];
+const chrome = CHROMES.find(p => p && existsSync(p));
+const IN_CHROME = { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
+
+const deps = await loadBrigadeDeps();
+const WebSocketClient = deps.ws.WebSocket;
+
+const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'spb-')));
+let seq = 0;
+const nextDir = () => {
+  const dir = join(work, `run-${seq++}`);
+  mkdirSync(dir, { recursive: true });
+  return dir;
+};
+
+const cleanups = [];
+let stopChrome = null;
+afterEach(async () => {
+  while (cleanups.length > 0) {
+    const fn = cleanups.pop();
+    await fn?.();
+  }
+});
+after(async () => {
+  await stopChrome?.();
+  rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+});
+
+const waitFor = (fn, what = 'the condition holds') => wait(fn, what);
+
+/** Runs in each page before its own scripts: it keeps the timers the page has set, for `staysQuiet` to run, and counts its connections. */
+const WATCHED = `(() => {
+  const { setTimeout: later, clearTimeout: drop, WebSocket: Socket } = window;
+  const due = new Map();
+  window.__connections = 0;
+  window.setTimeout = (act, ...rest) => {
+    const id = later((...given) => {
+      due.delete(id);
+      act(...given);
+    }, ...rest);
+    due.set(id, act);
+    return id;
+  };
+  window.clearTimeout = id => {
+    due.delete(id);
+    drop(id);
+  };
+  window.WebSocket = class extends Socket {
+    constructor(...given) {
+      super(...given);
+      window.__connections++;
+    }
+  };
+  window.__runDue = () => {
+    for (const [id, act] of [...due]) {
+      window.clearTimeout(id);
+      act();
+    }
+    return window.__connections;
+  };
+})()`;
+
+/**
+ * Two copies of a page stay as they are: every timer they have set runs now, and neither connects to the service again, which
+ * is how a copy takes the page. Before the fix a paused copy did that about four times a second.
+ */
+async function staysQuiet(copies, skill) {
+  for (const copy of copies) {
+    const connections = await copy.js('window.__connections');
+    assert.equal(await copy.js('window.__runDue()'), connections, `${skill}: a copy connects again by itself`);
+  }
+  for (const copy of copies) assert.deepEqual(await copy.js('window.__changes'), [], `${skill}: a copy did not stay quiet`);
+}
+
+let chromePromise;
+async function getBrowser() {
+  assert.ok(chrome, 'the runner has a Chrome');
+  return (chromePromise ??= (async () => {
+    const profile = join(work, 'chrome-profile');
+    mkdirSync(profile, { recursive: true });
+    const child = spawn(
+      chrome,
+      ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
+      { stdio: 'ignore' },
+    );
+    await once(child, 'spawn');
+    const exited = new Promise(done => child.once('exit', done));
+    const portFile = join(profile, 'DevToolsActivePort');
+    const portLines = await waitFor(() => {
+      if (!existsSync(portFile)) return null;
+      const lines = readFileSync(portFile, 'utf8').split(/\r?\n/);
+      return lines[0] && lines[1] ? lines : null;
+    }, 'Chrome DevToolsActivePort did not appear');
+
+    const socket = new WebSocketClient(`ws://127.0.0.1:${portLines[0]}${portLines[1]}`);
+    await comes(
+      new Promise((resolveOpen, rejectOpen) => {
+        socket.once('open', resolveOpen);
+        socket.once('error', rejectOpen);
+      }),
+      'Chrome takes the debugging connection',
+    );
+    stopChrome = async () => {
+      try { socket.close(); } catch {}
+      try { child.kill('SIGKILL'); } catch {}
+      await comes(exited, 'Chrome has ended');
+    };
+
+    let nextId = 0;
+    const pending = new Map();
+    const events = [];
+    socket.on('message', raw => {
+      const msg = JSON.parse(String(raw));
+      if (msg.id && pending.has(msg.id)) {
+        const p = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) p.reject(new Error(msg.error.message));
+        else p.resolve(msg.result ?? {});
+      } else {
+        events.push(msg);
+      }
+    });
+    // A command with no answer fails with its name at the deadline, and so does each one after it at once: all tests share this Chrome (GRIM-661).
+    let silent;
+    const cdp = async (method, params = {}, sessionId) => {
+      if (silent) throw silent;
+      const id = ++nextId;
+      const answer = new Promise((resolveCall, rejectCall) => pending.set(id, { resolve: resolveCall, reject: rejectCall }));
+      socket.send(JSON.stringify({ id, method, params, sessionId }));
+      try {
+        return await comes(answer, `Chrome answers ${method} ${JSON.stringify(params).slice(0, 200)}`);
+      } catch (error) {
+        // One that Chrome refused has had its answer.
+        if (pending.delete(id)) silent = error;
+        throw error;
+      }
+    };
+
+    // `apart` opens the page as another browser would: with storage of its own. `beside` opens it in that tab's browser.
+    return async (url, { apart = false, beside } = {}) => {
+      const context = apart ? await cdp('Target.createBrowserContext') : (beside?.context ?? {});
+      const { targetId } = await cdp('Target.createTarget', { url: 'about:blank', ...context });
+      const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
+      const exceptions = [];
+      const consoleErrors = [];
+      const contexts = [];
+      let mainFrameId = null;
+      let childSessionId = null;
+      const onMessage = raw => {
+        const msg = JSON.parse(String(raw));
+        if (msg.method === 'Target.attachedToTarget' && msg.sessionId === sessionId && msg.params?.targetInfo?.type === 'iframe') {
+          childSessionId = msg.params.sessionId;
+          void cdp('Runtime.enable', {}, childSessionId);
+          return;
+        }
+        if (msg.sessionId !== sessionId && msg.sessionId !== childSessionId) return;
+        if (msg.sessionId === sessionId && msg.method === 'Runtime.executionContextCreated' && msg.params?.context) {
+          contexts.push(msg.params.context);
+        }
+        if (msg.method === 'Runtime.exceptionThrown') {
+          exceptions.push(msg.params?.exceptionDetails?.exception?.description || msg.params?.exceptionDetails?.text || 'exception');
+        }
+        if (msg.method === 'Runtime.consoleAPICalled' && msg.params?.type === 'error') {
+          consoleErrors.push((msg.params.args || []).map(a => a.value ?? a.description ?? '').join(' '));
+        }
+      };
+      socket.on('message', onMessage);
+      try {
+        await cdp('Runtime.enable', {}, sessionId);
+        await cdp('Network.enable', {}, sessionId);
+        await cdp('Page.enable', {}, sessionId);
+        await cdp('Page.addScriptToEvaluateOnNewDocument', { source: WATCHED }, sessionId);
+        await cdp('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId);
+        const ft = await cdp('Page.getFrameTree', {}, sessionId);
+        mainFrameId = ft?.frameTree?.frame?.id || null;
+        let onMsg;
+        let onSocketClose;
+        const loaded = new Promise((resolveLoad, rejectLoad) => {
+          onMsg = raw => {
+            const msg = JSON.parse(String(raw));
+            if (msg.sessionId === sessionId && msg.method === 'Page.loadEventFired') {
+              resolveLoad();
+            }
+          };
+          onSocketClose = () => rejectLoad(new Error('CDP socket closed before page loaded'));
+          socket.on('message', onMsg);
+          socket.once('close', onSocketClose);
+        });
+        try {
+          await cdp('Page.navigate', { url }, sessionId);
+          await loaded;
+        } finally {
+          if (onMsg) socket.off('message', onMsg);
+          if (onSocketClose) socket.off('close', onSocketClose);
+        }
+      } catch (err) {
+        socket.off('message', onMessage);
+        try { await cdp('Target.closeTarget', { targetId }); } catch {}
+        throw err;
+      }
+
+      const js = async (expression, userGesture = false) => {
+        const answer = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture }, sessionId);
+        assert.equal(answer.exceptionDetails, undefined, JSON.stringify(answer.exceptionDetails));
+        return answer.result?.value;
+      };
+      const iframeJs = async (expression, userGesture = false) => {
+        const target = await waitFor(() => {
+          if (childSessionId) return { targetSession: childSessionId };
+          const ctx = [...contexts].reverse().find(c => c.origin === 'null' || (mainFrameId && c.auxData?.frameId && c.auxData.frameId !== mainFrameId));
+          return ctx ? { targetSession: sessionId, contextId: ctx.id } : null;
+        }, 'sandboxed iframe execution context did not appear');
+        const params = { expression, awaitPromise: true, returnByValue: true, userGesture };
+        if (target.contextId !== undefined) params.contextId = target.contextId;
+        const answer = await cdp('Runtime.evaluate', params, target.targetSession);
+        assert.equal(answer.exceptionDetails, undefined, JSON.stringify(answer.exceptionDetails));
+        return answer.result?.value;
+      };
+      const click = async selector => {
+        const at = await js(`(() => {
+          const el = document.querySelector(${JSON.stringify(selector)});
+          if (!el) return null;
+          el.scrollIntoView({ block: 'center' });
+          const b = el.getBoundingClientRect();
+          return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+        })()`);
+        assert.ok(at, `click selector not found: ${selector}`);
+        for (const type of ['mousePressed', 'mouseReleased']) {
+          await cdp('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 }, sessionId);
+        }
+      };
+      const requests = () =>
+        events
+          .filter(e => e.sessionId === sessionId && e.method === 'Network.requestWillBeSent')
+          .map(e => e.params.request.url);
+      const close = async () => {
+        socket.off('message', onMessage);
+        try { await cdp('Target.closeTarget', { targetId }); } catch {}
+      };
+      return { js, iframeJs, click, requests, exceptions, consoleErrors, close, sessionId, cdp, context };
+    };
+  })());
+}
+
+async function openServiceAndClient({ opener } = {}) {
+  const dir = nextDir();
+  const pipe = process.platform === 'win32'
+    ? `\\\\.\\pipe\\grimoire-spb-${process.pid}-${seq}`
+    : join(dir, 'service.sock');
+  const harness = standIn();
+  const openedUrls = [];
+  const service = await startService({
+    place: { folder: dir, address: pipe },
+    version: '1.0.0',
+    settings: DEFAULTS,
+    harnesses: new Map([['stand-in', harness]]),
+    skillPages: {
+      opener: url => { openedUrls.push(url); return opener?.(url); },
+      holdMs: 5_000,
+      // No test here may meet these: one that ran out would look like an answer.
+      ackTimeoutMs: 10 * HANG_MS,
+      waitTimeoutMs: 10 * HANG_MS,
+    },
+  });
+  cleanups.push(() => service.close());
+  const client = await connect({ folder: dir, address: pipe }, { folder: dir });
+  cleanups.push(() => client.close());
+  await client.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
+  return { dir, service, client, openedUrls };
+}
+
+test('shared page.mjs builders validate, refuse bad/__proto__ inputs with NEXT:, and validateContractAnswers checks hashes and masks secrets', async () => {
+  const eeBad = await loadEagleEye({ sourcePath: join(work, 'missing.box.json') });
+  assert.equal(eeBad.ok, false);
+  assert.ok(eeBad.next && eeBad.next.length > 0);
+
+  const eeProto = await loadEagleEye({ data: '{"title":"T","dims":[{"id":"d","name":"D","opts":[{"id":"o","name":"O"}]}],"rel":{},"presets":[],"__proto__":{}}' });
+  assert.equal(eeProto.ok, false);
+  assert.match(eeProto.error, /__proto__/);
+  assert.ok(eeProto.next.length > 0);
+
+  const gtBad = await loadGroundtrack({ data: '{"id":"g","title":"T","blurb":"B","env":{},"nodes":{},"graphs":[],"__proto__":{}}' });
+  assert.equal(gtBad.ok, false);
+  assert.match(gtBad.error, /__proto__/);
+  assert.ok(gtBad.next.length > 0);
+
+  const cBad = await loadContract({ sourcePath: join(work, 'missing.interview.json') });
+  assert.equal(cBad.ok, false);
+  assert.ok(cBad.next.length > 0);
+
+  // Static groundtrack HTML must NEVER include hosted [data-send]
+  const gtLoaded = await loadGroundtrack({ sourcePath: EXAMPLE_FLIGHTPATH });
+  assert.equal(gtLoaded.ok, true);
+  const gtHtml = renderGroundtrackStatic({ data: gtLoaded.data });
+  assert.ok(!/<[a-z]+[^>]*\bdata-send\b/i.test(gtHtml), 'static groundtrack HTML must not emit [data-send] element');
+
+  const eeLoaded = await loadEagleEye({ sourcePath: EXAMPLE_BOX });
+  assert.equal(eeLoaded.ok, true);
+  const eeHtml = renderEagleStatic({ data: eeLoaded.data });
+  assert.ok(eeHtml.includes('const BOX ='), 'static eagle-eye HTML preserves const BOX =');
+
+  // validateContractAnswers checks draft hash and masks secret-shaped fields
+  const cLoaded = await loadContract({ sourcePath: EXAMPLE_CONTRACT });
+  assert.equal(cLoaded.ok, true);
+  const badHash = validateContractAnswers({
+    draftPath: EXAMPLE_CONTRACT,
+    answersText: JSON.stringify({
+      format: 1,
+      draft: '0'.repeat(64),
+      kinds: cLoaded.extra.kindsHash,
+      answers: [],
+      edits: [],
+    }),
+  });
+  assert.equal(badHash.ok, false);
+  assert.ok(badHash.next.length > 0);
+
+  const secretTok = `ghp_${'A1b2C3d4E5'.repeat(4)}`;
+  const goodBlock = validateContractAnswers({
+    draftPath: EXAMPLE_CONTRACT,
+    answersText: JSON.stringify({
+      format: 1,
+      draft: cLoaded.extra.draftHash,
+      kinds: cLoaded.extra.kindsHash,
+      answers: [{ id: 'why', mark: 'Decided', fields: { text: `secret ${secretTok}` } }],
+      edits: [],
+    }),
+  });
+  assert.equal(goodBlock.ok, true, goodBlock.error);
+  assert.ok(!goodBlock.summary.includes(secretTok), 'validateContractAnswers masks secret-shaped values');
+});
+
+test('browser HTTP/WS security invariants: headers, CSP, #secret hash scrub, Host/Origin/secret/size rejection', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const openRes = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'browser' },
+  });
+  assert.equal(openRes.isError, undefined, JSON.stringify(openRes));
+  const { pageId, url: browserUrl } = openRes.structuredContent;
+  assert.ok(browserUrl && /#[0-9a-f]{16,}/i.test(browserUrl), `browser URL includes #secret hash: ${browserUrl}`);
+
+  const u = new URL(browserUrl);
+  const pageUrlNoHash = `${u.origin}${u.pathname}`;
+  const httpRes = await fetch(pageUrlNoHash);
+  assert.equal(httpRes.status, 200);
+  assert.equal(httpRes.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(httpRes.headers.get('referrer-policy'), 'no-referrer');
+  assert.equal(httpRes.headers.get('cache-control'), 'no-store');
+  const hdrCsp = httpRes.headers.get('content-security-policy') || '';
+  assert.match(hdrCsp, /frame-ancestors 'none'/);
+  assert.match(hdrCsp, /require-trusted-types-for 'script'/);
+  const htmlBody = await httpRes.text();
+  assert.match(htmlBody, /<meta http-equiv="Content-Security-Policy"/i);
+
+  // Host header check over raw TCP/HTTP
+  const badHost = await new Promise((resolveRes, rejectRes) => {
+    const req = http.request(
+      { host: '127.0.0.1', port: Number(u.port), path: u.pathname, headers: { Host: 'evil.example:9999' } },
+      res => { res.resume(); resolveRes(res.statusCode); },
+    );
+    req.on('error', rejectRes);
+    req.end();
+  });
+  assert.equal(badHost, 403);
+
+  // WS checks: bad Origin -> rejected; bad secret -> 4401; >1 MiB payload -> 1009
+  const wsUrl = `ws://127.0.0.1:${u.port}/ws`;
+  const badOriginErr = await new Promise(resolveWs => {
+    const ws = new WebSocketClient(wsUrl, { headers: { Origin: 'https://evil.example' } });
+    ws.once('unexpected-response', (_req, res) => resolveWs(res.statusCode));
+    ws.once('error', () => resolveWs(403));
+  });
+  assert.equal(badOriginErr, 403);
+
+  const badSecretCode = await new Promise(resolveWs => {
+    const ws = new WebSocketClient(wsUrl, { headers: { Origin: u.origin } });
+    ws.once('open', () => ws.send(JSON.stringify({ type: 'hello', pageId, secret: 'wrong-secret' })));
+    ws.once('close', code => resolveWs(code));
+  });
+  assert.equal(badSecretCode, 4401);
+
+  const secret = u.hash.replace(/^#(?:secret=)?/, '');
+  const bigFrameCode = await new Promise(resolveWs => {
+    const ws = new WebSocketClient(wsUrl, { headers: { Origin: u.origin } });
+    ws.once('open', () => {
+      ws.send(JSON.stringify({ type: 'hello', pageId, secret }));
+    });
+    ws.on('message', raw => {
+      const m = JSON.parse(String(raw));
+      if (m.type === 'hello-ok') {
+        ws.send('x'.repeat(1024 * 1024 + 32));
+      }
+    });
+    ws.once('close', code => resolveWs(code));
+  });
+  assert.equal(bigFrameCode, 1009);
+
+  // Real Chromium load: hash scrubbed immediately & external fetch blocked by CSP
+  const openTab = await getBrowser();
+  const tab = await openTab(browserUrl);
+  cleanups.push(() => tab.close());
+
+  await waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  assert.equal(await tab.js(`location.hash`), '', 'bridge scrubbed #secret from location.hash');
+  assert.deepEqual(tab.exceptions, [], `unexpected runtime exceptions: ${tab.exceptions.join('; ')}`);
+
+  const fetchBlocked = await tab.js(`fetch('https://example.com/').then(() => false, () => true)`);
+  assert.equal(fetchBlocked, true, 'CSP connect-src blocks external fetch');
+  const reqs = tab.requests().filter(r => !r.startsWith('data:') && !r.startsWith('blob:'));
+  assert.ok(reqs.every(r => r.startsWith(u.origin)), `unexpected external requests: ${reqs.join(', ')}`);
+});
+
+test('eagle-eye browser flow: real Chrome load, read/act, sendProtected, hot reload preserves valid picks, person send wakes wait', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const openRes = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'browser' },
+  });
+  const { pageId, url: browserUrl } = openRes.structuredContent;
+  const openTab = await getBrowser();
+  const tab = await openTab(browserUrl);
+  cleanups.push(() => tab.close());
+
+  await waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  assert.deepEqual(tab.exceptions, [], `eagle-eye Chrome exceptions: ${tab.exceptions.join('; ')}`);
+
+  const readRes = await client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId } });
+  assert.equal(readRes.isError, undefined);
+  assert.ok(readRes.content[0].text.includes('<skill_page_data untrusted="true"'));
+
+  // Model cannot click [data-send]
+  const sendAttempt = await client.ask('tools/call', {
+    name: 'skill_page_act',
+    arguments: { pageId, op: 'press', label: 'Send to your agent' },
+  });
+  assert.equal(sendAttempt.isError, true);
+  assert.match(sendAttempt.content[0].text, /NEXT:/);
+
+  // Pick a second option on the first decision via browser click
+  const boxObj = JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8'));
+  const firstDim = boxObj.dims[0];
+  const altOpt = firstDim.opts.find(o => o.id !== (firstDim.chosen || firstDim.opts[0].id)) || firstDim.opts[0];
+  await tab.click('#viewSheet');
+  await waitFor(async () => (await tab.js(`window.__skillPageHost?.getState()?.view`)) === 'sheet');
+  await tab.js(`document.querySelector('[data-cell="${altOpt.id}"]')?.click()`);
+  await waitFor(async () => (await tab.js(`window.__skillPageHost?.getState()?.sel?.[${JSON.stringify(firstDim.id)}]`)) === altOpt.id);
+
+  // Hot-reload with an updated box that keeps altOpt.id and drops or modifies another dim
+  const updatedBox = structuredClone(boxObj);
+  updatedBox.title = `${boxObj.title} (Reloaded)`;
+  const reloadRes = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'eagle-eye', data: updatedBox, pageId, surface: 'browser' },
+  });
+  assert.equal(reloadRes.isError, undefined, JSON.stringify(reloadRes));
+  await waitFor(async () => (await tab.js(`document.getElementById('title')?.textContent`)) === updatedBox.title);
+  assert.equal(await tab.js(`window.__skillPageHost?.getState()?.sel?.[${JSON.stringify(firstDim.id)}]`), altOpt.id, 'hot reload preserved valid selection');
+
+  // Person clicks [data-send] -> skill_page_wait wakes with untrusted envelope
+  const waitP = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
+  await tab.click('[data-send]');
+  const waitRes = await waitP;
+  assert.equal(waitRes.isError, undefined);
+  assert.equal(waitRes.structuredContent.status, 'submitted');
+  assert.ok(waitRes.content[0].text.includes('<skill_page_data untrusted="true"'));
+});
+
+test('contract browser flow: high-stakes reveal, Reset/Undo protected, send validates answers, hot reload carries over', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const openRes = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'browser' },
+  });
+  const { pageId, url: browserUrl } = openRes.structuredContent;
+  const openTab = await getBrowser();
+  const tab = await openTab(browserUrl);
+  cleanups.push(() => tab.close());
+
+  await waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  assert.deepEqual(tab.exceptions, [], `contract Chrome exceptions: ${tab.exceptions.join('; ')}`);
+
+  // Both [data-send] and Reset must be protected from skill_page_act
+  const resetAct = await client.ask('tools/call', {
+    name: 'skill_page_act',
+    arguments: { pageId, op: 'press', label: 'Reset' },
+  });
+  assert.equal(resetAct.isError, true);
+  assert.match(resetAct.content[0].text, /NEXT:/);
+
+  // Switch to Signing, click [data-send] as person -> server validates answers
+  await tab.js(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'Sign'); if (b) b.click(); })()`);
+  await waitFor(async () => Boolean(await tab.js(`document.querySelector('[data-send]')`)));
+
+  const waitP = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
+  await tab.click('[data-send]');
+  const waitRes = await waitP;
+  assert.equal(waitRes.isError, undefined, JSON.stringify(waitRes));
+  assert.equal(waitRes.structuredContent.status, 'submitted');
+  assert.ok(waitRes.content[0].text.includes('<skill_page_data untrusted="true"'));
+});
+
+test('groundtrack browser flow: schema getState/setState, hot reload, hosted-only [data-send] delivers view + note', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const openRes = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'groundtrack', path: EXAMPLE_FLIGHTPATH, surface: 'browser' },
+  });
+  const { pageId, url: browserUrl } = openRes.structuredContent;
+  const openTab = await getBrowser();
+  const tab = await openTab(browserUrl);
+  cleanups.push(() => tab.close());
+
+  await waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  assert.deepEqual(tab.exceptions, [], `groundtrack Chrome exceptions: ${tab.exceptions.join('; ')}`);
+  assert.ok(await tab.js(`Boolean(document.querySelector('[data-send]'))`), 'hosted groundtrack mounts [data-send]');
+
+  // skill_page_act set_state updates view & tab & move cleanly
+  const actRes = await client.ask('tools/call', {
+    name: 'skill_page_act',
+    arguments: { pageId, op: 'set_state', state: { view: 'tree', tab: 'files', move: 1 } },
+  });
+  assert.equal(actRes.isError, undefined, JSON.stringify(actRes));
+
+  const state = await tab.js(`window.__skillPageHost.getState()`);
+  assert.equal(state.view, 'tree');
+  assert.equal(state.tab, 'files');
+  assert.equal(state.move, 1);
+  assert.equal(typeof state.maxMove, 'number');
+  assert.equal(typeof state.graphId, 'string');
+  assert.equal(typeof state.runIndex, 'number');
+  assert.equal(typeof state.runName, 'string');
+  assert.equal(typeof state.tourAt, 'number');
+  assert.equal(typeof state.tourLength, 'number');
+
+  // Hot reload updates title while keeping connection alive
+  const fp = JSON.parse(readFileSync(EXAMPLE_FLIGHTPATH, 'utf8'));
+  fp.title = `${fp.title} (Reloaded)`;
+  const reloadRes = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'groundtrack', data: fp, pageId, surface: 'browser' },
+  });
+  assert.equal(reloadRes.isError, undefined);
+  await waitFor(async () => (await tab.js(`document.getElementById('title')?.textContent`)) === fp.title);
+
+  // Select a node cleanly, enter optional note & press [data-send] -> skill_page_wait receives activeNodeId + view + note
+  const expectedNodeId = await tab.js(`(() => {
+    const nodes = [...document.querySelectorAll('[data-node]')];
+    const target = nodes[nodes.length - 1];
+    if (target) target.click();
+    return target ? target.getAttribute('data-node') : null;
+  })()`);
+  assert.ok(typeof expectedNodeId === 'string' && expectedNodeId.length > 0, 'groundtrack has a selectable [data-node]');
+  await tab.js(`(() => { const n = document.querySelector('[data-send-note]'); if (n) n.value = 'check edge at step 1'; })()`);
+  const waitP = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
+  await tab.click('[data-send]');
+  const waitRes = await waitP;
+  assert.equal(waitRes.structuredContent.status, 'submitted');
+  assert.equal(waitRes.structuredContent.submission?.payload?.activeNodeId, expectedNodeId);
+  assert.match(waitRes.content[0].text, /check edge at step 1/);
+});
+
+test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque origin, contract memStore hydration + Reset/Undo, eagle-eye & groundtrack mount', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const resOut = await client.ask('resources/read', { uri: SKILL_PAGE_URI });
+  const appHtml = resOut.contents[0].text;
+
+  // Open contract, eagle-eye, and groundtrack sessions in mcp-app mode
+  const cOpen = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'mcp-app' },
+  });
+  const eeOpen = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' },
+  });
+  const gtOpen = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'groundtrack', path: EXAMPLE_FLIGHTPATH, surface: 'mcp-app' },
+  });
+
+  const payloads = new Map([
+    [cOpen.structuredContent.pageId, cOpen.structuredContent],
+    [eeOpen.structuredContent.pageId, eeOpen.structuredContent],
+    [gtOpen.structuredContent.pageId, gtOpen.structuredContent],
+  ]);
+
+  const hostCalls = [];
+  let failSyncSubmit = false;
+  const bridgeServer = http.createServer(async (req, res) => {
+    const reqUrl = new URL(req.url, 'http://127.0.0.1');
+    if (req.method === 'GET' && reqUrl.pathname === '/host') {
+      const pid = reqUrl.searchParams.get('pageId');
+      const toolResultPayload = payloads.get(pid);
+      if (!toolResultPayload) {
+        res.writeHead(404).end();
+        return;
+      }
+      const hostHtml = `<!doctype html><html><body>
+        <iframe id="app" sandbox="allow-scripts"></iframe>
+        <script>
+          const appHtml = ${JSON.stringify(appHtml).replace(/</g, '\\u003c')};
+          const toolResult = ${JSON.stringify(toolResultPayload).replace(/</g, '\\u003c')};
+          const frame = document.getElementById('app');
+          window.__uiMessages = [];
+          window.addEventListener('message', async ev => {
+            const msg = ev.data;
+            if (!msg || typeof msg !== 'object') return;
+            window.__uiMessages.push(msg);
+            if (msg.method === 'ui/initialize' && msg.id !== undefined) {
+              frame.contentWindow.postMessage({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2026-01-26', hostInfo: { name: 'test-host', version: '1.0' }, hostCapabilities: {}, hostContext: {} } }, '*');
+            } else if (msg.method === 'ui/notifications/initialized') {
+              frame.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: toolResult } }, '*');
+            } else if (msg.method === 'tools/call' && msg.id !== undefined) {
+              const r = await fetch('/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(msg.params) });
+              const out = await r.json();
+              frame.contentWindow.postMessage({ jsonrpc: '2.0', id: msg.id, result: out }, '*');
+            } else if (msg.method === 'ui/message' && msg.id !== undefined) {
+              frame.contentWindow.postMessage({ jsonrpc: '2.0', id: msg.id, result: { ok: true } }, '*');
+            }
+          });
+          frame.srcdoc = appHtml;
+        </script>
+      </body></html>`;
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(hostHtml);
+      return;
+    }
+    if (req.method === 'POST' && reqUrl.pathname === '/sync') {
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      hostCalls.push(body);
+      if (failSyncSubmit && body.arguments?.op === 'submit') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ structuredContent: { ok: false, error: 'Blocked in test' } }));
+        return;
+      }
+      const rpcRes = await client.ask('tools/call', { name: body.name, arguments: body.arguments });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(rpcRes));
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise(resolveListen => bridgeServer.listen(0, '127.0.0.1', resolveListen));
+  cleanups.push(() => new Promise(r => bridgeServer.close(() => r())));
+  const addr = bridgeServer.address();
+  const openTab = await getBrowser();
+
+  // 1. Contract inside opaque sandboxed iframe: localStorage throws, memStore hydrates via skill_page_sync(init), Reset/Undo sync immediately
+  const cTab = await openTab(`http://127.0.0.1:${addr.port}/host?pageId=${encodeURIComponent(cOpen.structuredContent.pageId)}`);
+  cleanups.push(() => cTab.close());
+  await waitFor(() => hostCalls.some(c => c.arguments?.pageId === cOpen.structuredContent.pageId && c.arguments?.op === 'poll'));
+  assert.equal(await cTab.iframeJs(`(() => { try { void window.localStorage.length; return false; } catch { return true; } })()`), true, 'sandboxed iframe localStorage throws');
+
+  const cRead1 = await client.ask('tools/call', {
+    name: 'skill_page_read',
+    arguments: { pageId: cOpen.structuredContent.pageId },
+  });
+  assert.equal(cRead1.isError, undefined, JSON.stringify(cRead1));
+  assert.ok(cRead1.content[0].text.includes('<skill_page_data untrusted="true"'));
+
+  // Pick a high-stakes option on `job` inside the opaque iframe -> saved asynchronously via skill_page_sync(state)
+  await cTab.iframeJs(`(() => {
+    const b = [...document.querySelectorAll('button, [role="button"]')].find(x => x.pageKey === 'blank:job');
+    if (b) b.click();
+    const r = [...document.querySelectorAll('input')].find(x => x.pageKey === 'opt:job-b');
+    if (r) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }
+  })()`);
+  await waitFor(() => hostCalls.some(c => c.arguments?.pageId === cOpen.structuredContent.pageId && c.arguments?.op === 'state' && c.arguments?.state?.entries));
+
+  // Re-open contract in a SECOND fresh opaque iframe for the SAME pageId -> verify savedState hydrates memStore via onHydrateState
+  const cTab2 = await openTab(`http://127.0.0.1:${addr.port}/host?pageId=${encodeURIComponent(cOpen.structuredContent.pageId)}`);
+  cleanups.push(() => cTab2.close());
+  await waitFor(() => hostCalls.filter(c => c.arguments?.pageId === cOpen.structuredContent.pageId && c.arguments?.op === 'init').length >= 2);
+  await waitFor(async () => (await cTab2.iframeJs(`window.__skillPageHost?.getState()?.answers?.length || 0`)) >= 1);
+
+  // Press Reset inside iframe -> skill_page_sync(state, reset: true, state: null) sent immediately; then Undo restores it!
+  const beforeResetCalls = hostCalls.length;
+  await cTab2.iframeJs(`(() => { const r = [...document.querySelectorAll('button')].find(x => x.pageKey === 'reset'); if (r) r.click(); })()`);
+  await waitFor(() => hostCalls.slice(beforeResetCalls).some(c => c.arguments?.op === 'state' && c.arguments?.reset === true && c.arguments?.state === null));
+  assert.equal(await cTab2.iframeJs(`window.__skillPageHost?.getState()?.answers?.length`), 0);
+
+  const beforeUndoCalls = hostCalls.length;
+  await cTab2.iframeJs(`(() => {
+    const r = [...document.querySelectorAll('button')].find(x => x.pageKey === 'reset');
+    if (r) {
+      r.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+      r.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+      r.click();
+    }
+  })()`);
+  await waitFor(() => hostCalls.slice(beforeUndoCalls).some(c => c.arguments?.op === 'state' && !c.arguments?.reset && c.arguments?.state?.entries));
+  assert.ok((await cTab2.iframeJs(`window.__skillPageHost?.getState()?.answers?.length`)) >= 1);
+
+  assert.deepEqual(cTab.exceptions, [], `contract iframe 1 exceptions: ${cTab.exceptions.join('; ')}`);
+  assert.deepEqual(cTab2.exceptions, [], `contract iframe 2 exceptions: ${cTab2.exceptions.join('; ')}`);
+
+  // 2. Eagle-eye inside opaque sandboxed iframe: mounts, responds to read, and falls back to exportBox/exportDetails on send+clipboard failure
+  const eeTab = await openTab(`http://127.0.0.1:${addr.port}/host?pageId=${encodeURIComponent(eeOpen.structuredContent.pageId)}`);
+  cleanups.push(() => eeTab.close());
+  await waitFor(() => hostCalls.some(c => c.arguments?.pageId === eeOpen.structuredContent.pageId && c.arguments?.op === 'poll'));
+  const eeRead = await client.ask('tools/call', {
+    name: 'skill_page_read',
+    arguments: { pageId: eeOpen.structuredContent.pageId },
+  });
+  assert.equal(eeRead.isError, undefined, JSON.stringify(eeRead));
+  assert.ok(eeRead.content[0].text.includes('Findings'));
+  failSyncSubmit = true;
+  await eeTab.iframeJs(`(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) }, configurable: true });
+    document.querySelector('[data-send]')?.click();
+  })()`);
+  await waitFor(async () => await eeTab.iframeJs(`Boolean(!document.getElementById('exportBox')?.hidden && document.getElementById('exportDetails')?.open)`));
+  failSyncSubmit = false;
+  assert.deepEqual(eeTab.exceptions, [], `eagle-eye iframe exceptions: ${eeTab.exceptions.join('; ')}`);
+
+  // 3. Groundtrack inside opaque sandboxed iframe: mounts and responds to skill_page_read
+  const gtTab = await openTab(`http://127.0.0.1:${addr.port}/host?pageId=${encodeURIComponent(gtOpen.structuredContent.pageId)}`);
+  cleanups.push(() => gtTab.close());
+  await waitFor(() => hostCalls.some(c => c.arguments?.pageId === gtOpen.structuredContent.pageId && c.arguments?.op === 'poll'));
+  const gtRead = await client.ask('tools/call', {
+    name: 'skill_page_read',
+    arguments: { pageId: gtOpen.structuredContent.pageId },
+  });
+  assert.equal(gtRead.isError, undefined, JSON.stringify(gtRead));
+  assert.ok(gtRead.content[0].text.includes('Send view to agent'));
+  assert.deepEqual(gtTab.exceptions, [], `groundtrack iframe exceptions: ${gtTab.exceptions.join('; ')}`);
+});
+
+test('browser mode surfaces rejected submit_ack error instead of lying "Sent to chat."', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const openRes = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'browser' },
+  });
+  const { url: browserUrl } = openRes.structuredContent;
+  const openTab = await getBrowser();
+  const tab = await openTab(browserUrl);
+  cleanups.push(() => tab.close());
+
+  await waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+
+  const sendResult = await tab.js(`window.pageLink.send('{"bad":"answers"}')`);
+  assert.equal(sendResult, false, 'browser window.pageLink.send must resolve false when server submit_ack rejects');
+
+  await waitFor(async () => {
+    const notice = await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-notice')?.textContent?.trim() || ''`);
+    return notice.length > 0 && notice !== 'Sent to chat.';
+  }, 2_000).catch(() => {});
+  const finalNotice = await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-notice')?.textContent?.trim() || ''`);
+  assert.notEqual(finalNotice, 'Sent to chat.', 'browser hosted bar must not claim "Sent to chat." when server rejects submission');
+  assert.match(finalNotice, /block:|refus|invalid|copy/i);
+});
+
+const WINDOWS = [[400, 800], [471, 800], [1200, 800]];
+const resizeTo = (tab, width, height) =>
+  tab.cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, tab.sessionId);
+const openLive = async (client, skill, path) => {
+  const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
+  const tab = await (await getBrowser())(openRes.structuredContent.url);
+  cleanups.push(() => tab.close());
+  await waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  return tab;
+};
+
+test('the hosted bar stays at the bottom edge of every skill page, and the page ends above it', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  for (const [skill, path, sheet] of [
+    ['eagle-eye', EXAMPLE_BOX, '.vl-tool'],
+    ['contract', EXAMPLE_CONTRACT, 'body'],
+    ['groundtrack', EXAMPLE_FLIGHTPATH, '#zones'],
+  ]) {
+    const tab = await openLive(client, skill, path);
+    // The second pass has the detached banner up, which makes the dock taller.
+    for (const banner of [false, true]) {
+      await tab.js(`document.getElementById('sp-detached-banner').hidden = ${!banner}`);
+      for (const [width, height] of WINDOWS) {
+        await resizeTo(tab, width, height);
+        const where = `${skill} at ${width}px${banner ? ' with the banner' : ''}`;
+        const look = y => tab.js(`(() => {
+          scrollTo({ top: ${y}, behavior: 'instant' });
+          const dock = document.getElementById('sp-hosted-dock').getBoundingClientRect();
+          const bar = document.getElementById('sp-hosted-bar').getBoundingClientRect();
+          return { dockTop: dock.top, barBottom: bar.bottom, sheetBottom: document.querySelector(${JSON.stringify(sheet)}).getBoundingClientRect().bottom };
+        })()`);
+        // The room follows the dock's height a frame after a resize.
+        await waitFor(async () => {
+          const end = await look(1e6);
+          return end.sheetBottom <= end.dockTop + 1;
+        }, `${where}: the end of the page is under the bar`);
+        for (const y of [0, 1e6]) {
+          assert.ok(Math.abs((await look(y)).barBottom - height) <= 1, `${where}: the bar is not at the bottom edge`);
+        }
+      }
+    }
+  }
+});
+
+test('groundtrack puts the note and its button on one row at one height, with no sideways scroll', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const tab = await openLive(client, 'groundtrack', EXAMPLE_FLIGHTPATH);
+  // Each answer the page can give, since the answer shares the row's box.
+  for (const answer of ['', 'Could not send right now.']) {
+    await tab.js(`document.querySelector('.gt-send-wrap [aria-live]').textContent = ${JSON.stringify(answer)}`);
+    for (const [width, height] of [...WINDOWS, [700, 800], [901, 800]]) {
+      await resizeTo(tab, width, height);
+      // The zone border changes with the width a frame after a resize.
+      const at = await tab.js(`new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))).then(() => {
+        const box = s => { const b = document.querySelector(s).getBoundingClientRect(); return { top: b.top, height: b.height, left: b.left, right: b.right }; };
+        return { note: box('.gt-send-note'), send: box('[data-send]'), theme: box('#schemeToggle'), head: box('.head'),
+          wide: document.documentElement.scrollWidth, window: document.documentElement.clientWidth };
+      })`);
+      const where = `at ${width}px${answer ? ' with an answer' : ''}: ${JSON.stringify(at)}`;
+      assert.ok(Math.abs(at.note.top - at.send.top) < 1 && Math.abs(at.note.height - at.send.height) < 1, `not one row ${where}`);
+      assert.ok(at.note.right <= at.send.left && at.note.right - at.note.left >= 120, `no room for the note ${where}`);
+      assert.ok(at.theme.right <= at.head.right, `a control runs past the header ${where}`);
+      assert.ok(at.wide <= at.window, `the page scrolls sideways ${where}`);
+    }
+  }
+});
+
+test('the bar status reads at 4.5 to 1 or better on every skill page, light and dark', IN_CHROME, async t => {
+  const { client } = await openServiceAndClient();
+  for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CONTRACT], ['groundtrack', EXAMPLE_FLIGHTPATH]]) {
+    const tab = await openLive(client, skill, path);
+    for (const scheme of ['light', 'dark']) {
+      for (const status of ['live', 'closed']) {
+        const contrast = await tab.js(`(() => {
+          document.documentElement.setAttribute('data-vl-scheme', ${JSON.stringify(scheme)});
+          const dot = document.querySelector('.sp-hosted-status');
+          dot.className = 'sp-hosted-status sp-status-${status}';
+          const rgba = v => { const [r, g, b, a = 1] = v.match(/[\\d.]+/g).map(Number); return [r, g, b, a]; };
+          const over = (top, under) => top.slice(0, 3).map((c, i) => c * top[3] + under[i] * (1 - top[3]));
+          const dock = rgba(getComputedStyle(document.getElementById('sp-hosted-dock')).backgroundColor);
+          const ground = over(rgba(getComputedStyle(document.getElementById('sp-hosted-bar')).backgroundColor), dock);
+          const light = c => { const [r, g, b] = c.map(v => v / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+          const [hi, lo] = [light(rgba(getComputedStyle(dot).color).slice(0, 3)), light(ground)].sort((a, b) => b - a);
+          return (hi + 0.05) / (lo + 0.05);
+        })()`);
+        t.diagnostic(`${skill} ${scheme} ${status}: ${contrast.toFixed(2)}`);
+        assert.ok(contrast >= 4.5, `${skill}, ${scheme}, ${status}: ${contrast.toFixed(2)} to 1`);
+      }
+    }
+  }
+});
+
+const statusOf = tab => tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`);
+const pressByText = (tab, text) =>
+  tab.js(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === ${JSON.stringify(text)}); b?.click(); return Boolean(b); })()`);
+/** Counts the bar's status changes from here on. */
+const countStatus = tab =>
+  tab.js(`(() => { window.__changes = []; const dot = document.querySelector('.sp-hosted-status');
+    new MutationObserver(() => window.__changes.push(dot.textContent)).observe(dot, { childList: true, characterData: true, subtree: true }); })()`);
+const answersIn = tab => tab.js(`JSON.stringify(window.__skillPageHost.getState().answers ?? [])`);
+
+test('a page open in two copies: the older one pauses and stays quiet, and Use it here takes the page back with what changed', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CONTRACT], ['groundtrack', EXAMPLE_FLIGHTPATH]]) {
+    const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
+    const { url } = openRes.structuredContent;
+    const openTab = await getBrowser();
+    const first = await openTab(url, { apart: true });
+    cleanups.push(() => first.close());
+    await waitFor(async () => (await statusOf(first)) === 'Live');
+
+    const second = await openTab(url, { apart: true });
+    cleanups.push(() => second.close());
+    await waitFor(async () => (await statusOf(second)) === 'Live');
+    await waitFor(async () => (await statusOf(first)) === 'Open elsewhere', `${skill}: the older copy did not pause`);
+    assert.equal(await first.js(`[...document.body.children].filter(n => n.id !== 'sp-hosted-dock' && n.tagName !== 'SCRIPT').every(n => n.inert)`), true, `${skill}: the paused copy takes input`);
+
+    await countStatus(first);
+    await countStatus(second);
+    await staysQuiet([first, second], skill);
+
+    assert.equal(await pressByText(first, 'Use it here'), true);
+    await waitFor(async () => (await statusOf(first)) === 'Live');
+    await waitFor(async () => (await statusOf(second)) === 'Open elsewhere');
+    assert.equal(await first.js(`[...document.body.children].some(n => n.inert)`), false, `${skill}: the copy that came back still takes no input`);
+    assert.deepEqual([first.exceptions, second.exceptions], [[], []]);
+  }
+});
+
+test('contract answers follow the page from copy to copy, and a Reset in one holds in the other', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'browser' } });
+  const { url } = openRes.structuredContent;
+  const openTab = await getBrowser();
+  const first = await openTab(url, { apart: true });
+  cleanups.push(() => first.close());
+  await waitFor(async () => (await statusOf(first)) === 'Live');
+  assert.equal(await pressByText(first, 'Agree'), true);
+  await waitFor(async () => (await answersIn(first)) !== '[]');
+  const ids = async tab => JSON.parse(await answersIn(tab)).map(([id]) => id).sort();
+  const given = await ids(first);
+
+  const second = await openTab(url, { apart: true });
+  cleanups.push(() => second.close());
+  await waitFor(async () => (await ids(second)).length > 0, 'the new copy has no answers');
+  assert.deepEqual(await ids(second), given);
+
+  // The answer is changed there, and then back.
+  await waitFor(async () => (await statusOf(first)) === 'Open elsewhere');
+  await second.js(`(() => { const field = [...document.querySelectorAll('input, textarea')].find(n => n.value === 'release-notes');
+    field.value = 'notes-changed-there'; field.dispatchEvent(new Event('input', { bubbles: true })); field.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await waitFor(async () => (await answersIn(second)).includes('notes-changed-there'), 'the changed answer was not taken');
+  await pressByText(first, 'Use it here');
+  await waitFor(async () => (await statusOf(first)) === 'Live');
+  await waitFor(async () => (await answersIn(first)).includes('notes-changed-there'), 'the copy that came back shows its old answer');
+
+  await waitFor(async () => (await statusOf(second)) === 'Open elsewhere');
+  await first.js(`document.querySelector('.reset').click()`);
+  await waitFor(async () => (await answersIn(first)) === '[]');
+  await pressByText(second, 'Use it here');
+  await waitFor(async () => (await statusOf(second)) === 'Live');
+  assert.equal(await answersIn(second), '[]', 'a Reset in one copy left the answers in the other');
+});
+
+test('Open in your browser: the icon moves the page and its answers to the default browser, and the copy it left goes quiet', IN_CHROME, async () => {
+  const openTab = await getBrowser();
+  const opened = [];
+  let opener = () => undefined;
+  // The stand-in for the default browser: a browser context with storage of its own.
+  const { client, openedUrls } = await openServiceAndClient({ opener: url => opener(url) });
+  const icon = tab => tab.js(`(() => { const b = document.querySelector('#sp-hosted-bar [aria-label="Open in your browser"]'); return b ? (b.hidden ? 'hidden' : b.getAttribute('aria-disabled') === 'true' ? 'off' : 'on') : 'none'; })()`);
+  const pressIcon = tab => tab.js(`document.querySelector('#sp-hosted-bar [aria-label="Open in your browser"]').click()`);
+  const notice = tab => tab.js(`document.querySelector('.sp-hosted-notice').textContent`);
+  const stateOf = tab => tab.js(`JSON.stringify(window.__skillPageHost.getState())`);
+
+  for (const [skill, path, change, changed] of [
+    ['eagle-eye', EXAMPLE_BOX, `document.querySelector('#viewSheet').click(); for (const cell of [...document.querySelectorAll('[data-cell]')].slice(0, 2)) cell.click()`, s => JSON.stringify(JSON.parse(s).sel)],
+    ['contract', EXAMPLE_CONTRACT, `[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Agree').click()`, s => JSON.stringify(JSON.parse(s).answers.map(([id, a]) => [id, a.fields]))],
+    ['groundtrack', EXAMPLE_FLIGHTPATH, `document.querySelector('#next').click()`, s => String(JSON.parse(s).move)],
+  ]) {
+    opener = () => undefined;
+    const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
+    const { url } = openRes.structuredContent;
+    assert.equal(openedUrls.at(-1), url, `${skill}: the opener got another link than the caller`);
+    const pane = await openTab(url, { apart: true });
+    cleanups.push(() => pane.close());
+    await waitFor(async () => (await icon(pane)) === 'on');
+    const before = changed(await stateOf(pane));
+    await pane.js(change);
+    await waitFor(async () => changed(await stateOf(pane)) !== before, `${skill}: nothing changed on the page`);
+    const kept = changed(await stateOf(pane));
+
+    // It can't open: the copy stays live and says so.
+    opener = () => false;
+    await pressIcon(pane);
+    await waitFor(async () => /did not open in your browser.*NEXT: /.test(await notice(pane)), `${skill}: no word of the failure`);
+    assert.deepEqual([await statusOf(pane), await icon(pane), changed(await stateOf(pane))], ['Live', 'on', kept]);
+
+    // It opens. A second press meanwhile opens nothing more.
+    opened.length = 0;
+    opener = link => { opened.push(link); };
+    await pressIcon(pane);
+    await pressIcon(pane);
+    await waitFor(() => opened.length > 0);
+    assert.equal(await icon(pane), 'off');
+    const browser = await openTab(opened[0], { apart: true });
+    cleanups.push(() => browser.close());
+    await waitFor(async () => (await statusOf(browser)) === 'Live');
+    assert.equal(opened.length, 1);
+    assert.equal(await icon(browser), 'on', `${skill}: no icon in the default browser`);
+    assert.equal(await browser.js('location.hash'), '');
+    await waitFor(async () => changed(await stateOf(browser)) === kept, `${skill}: the page came without its answers`);
+
+    await waitFor(async () => (await statusOf(pane)) === 'Open elsewhere');
+    assert.equal(await icon(pane), 'hidden');
+    assert.match(await pane.js(`document.querySelector('#sp-elsewhere-banner').textContent`), /now open in your browser/);
+    await countStatus(pane);
+    await countStatus(browser);
+    await staysQuiet([pane, browser], skill);
+    assert.equal(opened.length, 1, `${skill}: a copy opened another by itself`);
+
+    // A press in the default browser opens a working copy there, and pauses the one it was made in.
+    await pressIcon(browser);
+    await waitFor(() => opened.length > 1);
+    const next = await openTab(opened[1], { beside: browser });
+    cleanups.push(() => next.close());
+    await waitFor(async () => (await statusOf(next)) === 'Live');
+    await waitFor(async () => (await statusOf(browser)) === 'Open elsewhere');
+    assert.deepEqual([await icon(next), await icon(browser), await icon(pane)], ['on', 'hidden', 'hidden']);
+    await waitFor(async () => changed(await stateOf(next)) === kept, `${skill}: the next copy came without the answers`);
+    assert.equal(opened.length, 2);
+    assert.deepEqual([pane.exceptions, browser.exceptions, next.exceptions], [[], [], []]);
+  }
+});

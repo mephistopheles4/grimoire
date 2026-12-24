@@ -1,11 +1,11 @@
 // The PC's Incantation page when the browser's sound output fails under it (GRIM-663): the page as it is served, in a
 // made-up browser, so the failure comes on every system and needs no sound hardware. The phone's page has the same
-// repair, and its tests are in incantation-page.test.mjs (GRIM-327).
+// repair, and its tests are in incantation-page.test.mts (GRIM-327).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { browserVoicePage } from '../brigade/voice/page.ts';
-import { openDocument, settle } from './page-stand-in.mjs';
+import { openDocument, settle } from './page-stand-in.mts';
 
 /** What a stopped sound does when it is asked to run. */
 type Resume = 'runs' | 'rejects' | 'hangs';

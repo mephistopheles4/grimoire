@@ -352,7 +352,7 @@ jobs:
       # The gate, and the last word for this skill. A small Node script rather
       # than a line of shell, because a decision inside a workflow is a decision
       # no test can reach; this one is covered by
-      # tests/skillspector-gate.test.mjs. It also appends this skill's section
+      # tests/skillspector-gate.test.mts. It also appends this skill's section
       # to the run's summary page.
       #
       # --allowances names the partial reads this repository has accepted. It is

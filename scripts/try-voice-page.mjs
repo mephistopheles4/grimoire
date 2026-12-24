@@ -17,8 +17,8 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULTS } from '../brigade/service/names.ts';
 import { startService } from '../brigade/service/service.ts';
-import { connect } from '../brigade/service/stand-in.mjs';
-import { shortTmp } from '../brigade/service/wait.mjs';
+import { connect } from '../brigade/service/stand-in.mts';
+import { shortTmp } from '../brigade/service/wait.mts';
 
 const USAGE = 'Refused: try-voice-page takes --setup or nothing.\nNEXT: Run node scripts/try-voice-page.mjs, or add --setup to open the page on its setup.';
 const args = process.argv.slice(2);

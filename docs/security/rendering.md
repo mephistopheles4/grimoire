@@ -86,16 +86,16 @@ instead. The author is told their walk is wrong when their node is wrong.
 
 ## What the tests hold
 
-- **The escape's width.** [`tests/esc.test.mjs`](../../tests/esc.test.mjs) and
-  [`tests/groundtrack-fold.test.mjs`](../../tests/groundtrack-fold.test.mjs)
+- **The escape's width.** [`tests/esc.test.mts`](../../tests/esc.test.mts) and
+  [`tests/groundtrack-fold.test.mts`](../../tests/groundtrack-fold.test.mts)
   assert that `&` and `<` are escaped **and** that the double quote passes
   through. Widening or narrowing the escape is then a visible test change.
-- **The script block.** [`tests/render.test.mjs`](../../tests/render.test.mjs)
+- **The script block.** [`tests/render.test.mts`](../../tests/render.test.mts)
   renders a `why` carrying `</script><script>…</script>` and checks it closes
   no block. Both test files also render text holding `<!--<script>`, cut the
   page's script blocks the way the HTML tokenizer does, and check the data
   block still parses and gives the text back.
-  [`tests/groundtrack-render.test.mjs`](../../tests/groundtrack-render.test.mjs)
+  [`tests/groundtrack-render.test.mts`](../../tests/groundtrack-render.test.mts)
   puts `<`, `&`, a double quote and a closing script tag into **every**
   author-written field the page shows. A field left out of that fixture is a
   field with no coverage.
@@ -105,7 +105,7 @@ instead. The author is told their walk is wrong when their node is wrong.
 - **Prototype keys.** The two groundtrack test files use fixtures whose field
   **is** the bare name, such as `constructor`. A decorated name like
   `constructor.ts` is an ordinary key and tests nothing.
-- **Attributes, partly.** `tests/groundtrack-render.test.mjs` fails if an
+- **Attributes, partly.** `tests/groundtrack-render.test.mts` fails if an
   `esc(...)` call appears inside an attribute value in groundtrack's template.
 
 **What the tests do not cover.** They check the escape and the text it
@@ -120,8 +120,8 @@ The typefaces are vendored, unmodified, under the SIL Open Font Licence, and
 inlined as `data:` URIs. Each skill carries its own copy; see
 `skills/eagle-eye/assets/FONTS.md` and `skills/groundtrack/assets/VELLUM.md`.
 
-`tests/render.test.mjs`, `tests/groundtrack-render.test.mjs` and
-`tests/build-pages.test.mjs` each assert **zero** external references. They
+`tests/render.test.mts`, `tests/groundtrack-render.test.mts` and
+`tests/build-pages.test.mts` each assert **zero** external references. They
 check `src` and `href` anywhere, CSS `@import` and `url()`, `fetch`,
 `XMLHttpRequest`, `WebSocket`, `EventSource` and `sendBeacon`. A link the reader
 clicks is not a request the page makes: the index carries one to GitHub, named
@@ -135,8 +135,8 @@ by the Brigade MCP service (`brigade/service/skill-pages.ts`,
 replacing the retired per-skill `page-link.mjs` scripts ([ADR 0081](../adr/0081-skill-pages-on-brigade-mcp-and-mcp-apps.md)).
 The static file emitted by `render.mjs --out` on disk stays untouched and
 makes zero network requests. Its [part documents](../spec/page-link/01-philosophy.md)
-have the design, and `brigade/service/skill-pages.test.mjs` and
-`tests/skill-pages-browser.test.mjs` hold what this section says.
+have the design, and `brigade/service/skill-pages.test.mts` and
+`tests/skill-pages-browser.test.mts` hold what this section says.
 
 **What crosses.** Text from a hosted page goes to the session wrapped in
 `<skill_page_data untrusted="true" ...>` as data: what the person sends via

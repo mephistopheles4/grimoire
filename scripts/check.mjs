@@ -588,7 +588,7 @@ for (const path of trackedFiles) {
 // others, and a glob is the shell's job on one platform and Node's on another.
 // A list of paths means the same thing everywhere.
 //
-// GRIMOIRE_IN_TEST breaks the loop. tests/check-*.test.mjs run this script, and
+// GRIMOIRE_IN_TEST breaks the loop. tests/check-*.test.mts run this script, and
 // this script runs the suite. The variable tells the child which of the two is
 // already happening.
 if (process.env.GRIMOIRE_IN_TEST) {
@@ -621,7 +621,7 @@ if (process.env.GRIMOIRE_IN_TEST) {
       // The same flag is in the "fast" command of athanor.json.
       // --test-timeout: no test here needs 5 minutes, and node's own default is none, so a hung test held the whole
       // step with no name in the log until the job's limit; four Linux runs on 2026-12-07 sat 6 hours in
-      // brigade/voice/browser.test.mjs that way (GRIM-331). A test that sets its own timeout keeps it.
+      // brigade/voice/browser.test.mts that way (GRIM-331). A test that sets its own timeout keeps it.
       // --import: that limit ends a test and not a file, so the watch ends a file that never exits, and names it (GRIM-651).
       // --test-concurrency: locally (outside CI) cap parallel test files so one check
       // leaves headroom for other sessions and avoids parallel spawnSync futex storms

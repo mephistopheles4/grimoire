@@ -43,7 +43,7 @@ const USAGE = 'node scripts/typecheck.mjs --tsc <TypeScript\'s tsc> --types <fol
 const DEPS_MANIFEST = 'brigade/deps/deps-package.json';
 /** The files whose complaints are dropped, one path a line; # starts a comment. */
 const UNCHECKED = 'scripts/unchecked-types.txt';
-/** "Cannot find module", and the same for an import with no names: each an import left on an old name. */
+/** "Cannot find module", and the same for an import with no names. TypeScript reads an old .mjs name as the .mts beside it: tests/old-scripts.test.mts finds those. */
 const NO_FILE = ['TS2307', 'TS2882'];
 
 /** What tsc complained about, or why its output cannot be trusted. */

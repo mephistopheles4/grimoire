@@ -19,7 +19,7 @@
 //
 // This is a separate script and not a line of YAML because a decision inside a
 // workflow is a decision no test can reach. Every rule below is covered by
-// tests/skillspector-gate.test.mjs, which feeds it reports by hand and never
+// tests/skillspector-gate.test.mts, which feeds it reports by hand and never
 // runs the scanner.
 //
 // Four things it deliberately does not read. The fourth — the report's own

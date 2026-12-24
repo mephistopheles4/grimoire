@@ -1,5 +1,5 @@
 // Wisp settings constants and cached reader for brigade/voice/ (incantation C56).
-// Parity-tested against skills/incantation/scripts/lib.mjs by tests/incantation-settings-parity.test.mjs
+// Parity-tested against skills/incantation/scripts/lib.mjs by tests/incantation-settings-parity.test.mts
 // so brigade/ never imports outside brigade/ or hooks/ (scripts/check.mjs rule 6b).
 
 import { execFile } from 'node:child_process'
@@ -67,7 +67,7 @@ export const FAMILIAR_PRESETS: Readonly<Record<PresetKey, { readonly label: stri
 export const WISP_PATCH_KEYS = Object.freeze(['name', 'preset', 'cues', 'customCues', 'nameGatedCues', 'proactiveGroup', 'debugTrace'] as const)
 
 const MAX_FILE = 1_000_000
-// The profile ids of Phonon's English voices, as lib.mjs's VOICES holds them (tests/incantation-settings-parity.test.mjs).
+// The profile ids of Phonon's English voices, as lib.mjs's VOICES holds them (tests/incantation-settings-parity.test.mts).
 export const VOICE_IDS: readonly string[] = Object.freeze([
   'everly',
   'zoey',
@@ -176,7 +176,7 @@ const KEYS: Record<string, (v: unknown) => boolean> = {
   hearing: v => v === 'cohere',
 }
 
-/** The keys a settings file may hold. tests/incantation-settings-parity.test.mjs holds them equal to lib.mjs's SETTINGS_KEYS. */
+/** The keys a settings file may hold. tests/incantation-settings-parity.test.mts holds them equal to lib.mjs's SETTINGS_KEYS. */
 export const SETTINGS_KEY_NAMES: readonly string[] = Object.keys(KEYS)
 
 const defaults = (): Omit<WispSettings, 'installed' | 'corrupt'> => ({

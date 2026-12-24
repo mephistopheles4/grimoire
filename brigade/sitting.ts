@@ -1,5 +1,5 @@
 // The sitting note (GRIM-556), as plain TypeScript with no engine import, so
-// tests/brigade-sitting.test.mjs runs it directly. A member whose own state has
+// tests/brigade-sitting.test.mts runs it directly. A member whose own state has
 // stood `idle` for 20 minutes, with no send from the lead since it went idle,
 // is noted to the lead once each idle spell: "give it its next item, or stop
 // it". Brigade can't see the lead's queue, so the lead checks its own. A spell

@@ -1,5 +1,5 @@
 // The roster reminder (issue 532), as plain TypeScript with no engine import,
-// so tests/brigade-reminder.test.mjs runs it directly. A lead turn that sent a
+// so tests/brigade-reminder.test.mts runs it directly. A lead turn that sent a
 // message or logged a decision, and did not call set_roster after it, ends
 // with one fixed line. The hook only reminds: it never writes the roster,
 // because only the lead knows each card's state.

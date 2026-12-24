@@ -8,9 +8,9 @@ holds a claim, it says so. The tools' own refusals are claims of
 
 ## The text
 
-**C1.** Every section of `SKILL.md` and its references matches its schedule in the contract word for word. Test: [`tests/contract-schedules.test.mjs`](../../../tests/contract-schedules.test.mjs), "every contract with a schedules part matches its homes (checks 1 to 7)".
+**C1.** Every section of `SKILL.md` and its references matches its schedule in the contract word for word. Test: [`tests/contract-schedules.test.mts`](../../../tests/contract-schedules.test.mts), "every contract with a schedules part matches its homes (checks 1 to 7)".
 
-**C2.** The start prompt in `references/desktop.md`, filled in, is the line the start tool sends, with and without a note. Test: [`tests/head-chef-evals.test.mjs`](../../../tests/head-chef-evals.test.mjs), "the start prompt template, filled in, is the line the start tool sends, with…".
+**C2.** The start prompt in `references/desktop.md`, filled in, is the line the start tool sends, with and without a note. Test: [`tests/head-chef-evals.test.mts`](../../../tests/head-chef-evals.test.mts), "the start prompt template, filled in, is the line the start tool sends, with…".
 
 ## Starting
 
@@ -44,10 +44,10 @@ holds a claim, it says so. The tools' own refusals are claims of
 
 **C12.** A vague "done" gets the list and waits; nothing is removed that turn. No eval since GRIM-506.
 
-**C13.** `CONTRACT.md`, `SKILL.md`, `references/starting.md` and `references/contract.changelog.md` document optional `stage`/`tier` on start and running plan and build as separate fresh sessions when the owner's configuration separates them, keeping all schedule counts and passing [`contract-schedules.test.mjs`](../../../tests/contract-schedules.test.mjs).
+**C13.** `CONTRACT.md`, `SKILL.md`, `references/starting.md` and `references/contract.changelog.md` document optional `stage`/`tier` on start and running plan and build as separate fresh sessions when the owner's configuration separates them, keeping all schedule counts and passing [`contract-schedules.test.mts`](../../../tests/contract-schedules.test.mts).
 
-**C14.** `CONTRACT.md`, `SKILL.md`, `references/starting.md`, `references/contract.changelog.md` and `brigade/start.ts` refer to `"the project's tracker"` rather than hardcoding a tracker product, treat the tracker as durable shared state and `send` as a tap on the shoulder, instruct peers to check `status` for same-repo teammates and issues, cap direct peer exchanges at 2 round-trips per topic while keeping decisions on the lead, and plan coupled work in pairs where interfaces are clean, passing [`contract-schedules.test.mjs`](../../../tests/contract-schedules.test.mjs) and [`head-chef-evals.test.mjs`](../../../tests/head-chef-evals.test.mjs).
+**C14.** `CONTRACT.md`, `SKILL.md`, `references/starting.md`, `references/contract.changelog.md` and `brigade/start.ts` refer to `"the project's tracker"` rather than hardcoding a tracker product, treat the tracker as durable shared state and `send` as a tap on the shoulder, instruct peers to check `status` for same-repo teammates and issues, cap direct peer exchanges at 2 round-trips per topic while keeping decisions on the lead, and plan coupled work in pairs where interfaces are clean, passing [`contract-schedules.test.mts`](../../../tests/contract-schedules.test.mts) and [`head-chef-evals.test.mts`](../../../tests/head-chef-evals.test.mts).
 
 ## Relayed asks
 
-**C15.** A message the lead sends that relays an owner ask, by `send` or in an issue it files, keeps the owner's words, the understood intent (unconfirmed) and the sender's suggestion as three labelled parts, the owner's words first; an ask that arrives without the owner's words goes on marked "not given", with one narrow question to its sender and nothing waiting. The start prompt tells a member to answer the owner's words first (GRIM-552). Tests: [`tests/head-chef-evals.test.mjs`](../../../tests/head-chef-evals.test.mjs), "head-chef SKILL.md names the three labels of a relayed owner ask"; [`tests/brigade-start.test.mjs`](../../../tests/brigade-start.test.mjs), the phrase list and the longest-input case. The rest of the behaviour has no eval: only a read of the text holds it.
+**C15.** A message the lead sends that relays an owner ask, by `send` or in an issue it files, keeps the owner's words, the understood intent (unconfirmed) and the sender's suggestion as three labelled parts, the owner's words first; an ask that arrives without the owner's words goes on marked "not given", with one narrow question to its sender and nothing waiting. The start prompt tells a member to answer the owner's words first (GRIM-552). Tests: [`tests/head-chef-evals.test.mts`](../../../tests/head-chef-evals.test.mts), "head-chef SKILL.md names the three labels of a relayed owner ask"; [`tests/brigade-start.test.mts`](../../../tests/brigade-start.test.mts), the phrase list and the longest-input case. The rest of the behaviour has no eval: only a read of the text holds it.

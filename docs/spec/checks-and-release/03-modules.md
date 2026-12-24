@@ -14,7 +14,7 @@ scanners have their own page, [scanners.md](../../security/scanners.md).
 | CI | [`check.yml`](../../../.github/workflows/check.yml), [`zizmor.yml`](../../../.github/workflows/zizmor.yml), [`hadolint.yml`](../../../.github/workflows/hadolint.yml), [`weekly-audit.yml`](../../../.github/workflows/weekly-audit.yml), [`scripts/npm-audit.mjs`](../../../scripts/npm-audit.mjs), [`scripts/python-audit.mjs`](../../../scripts/python-audit.mjs) | The tiers, the platforms and the gate, and the dependency audits. |
 | Title check | [`scripts/release.mjs`](../../../scripts/release.mjs), [`pr-title.yml`](../../../.github/workflows/pr-title.yml) | The title's form, who set a major, who may move the version, and that the body closes or keeps open each ticket worked on. |
 | Release | [`release.yml`](../../../.github/workflows/release.yml), [`release-please-config.json`](../../../release-please-config.json), [`.release-please-manifest.json`](../../../.release-please-manifest.json) | What release-please releases: the three root manifests, and the release's tag in the marketplace listing and in the README's Antigravity command. A manifest added under `plugins/<name>/` needs its own entry in the config, or its version never moves. No check says so. The release pull request, tag and release are the action's. |
-| Test helpers | [`tests/check-fixture.mjs`](../../../tests/check-fixture.mjs), [`brigade/service/wait.mjs`](../../../brigade/service/wait.mjs) | The small trees the rules are tested on, and the waits. |
+| Test helpers | [`tests/check-fixture.mts`](../../../tests/check-fixture.mts), [`brigade/service/wait.mts`](../../../brigade/service/wait.mts) | The small trees the rules are tested on, and the waits. |
 
 ## Boundaries
 

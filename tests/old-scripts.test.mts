@@ -5,10 +5,10 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { posix, join } from 'node:path';
 import { test } from 'node:test';
-import { HANG_MS } from '../brigade/service/wait.mjs';
+import { HANG_MS } from '../brigade/service/wait.mts';
 import { specifiersOn } from '../scripts/lib/dependencies.mjs';
 import { isShipped } from '../scripts/lib/shipped.mjs';
-import { root } from './helpers.mjs';
+import { root } from './helpers.mts';
 
 const LIST = 'tests/old-scripts.txt';
 const read = (path: string): string => readFileSync(join(root, path), 'utf8');

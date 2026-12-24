@@ -14,7 +14,7 @@ import {
 // the Decisions tab draws from them. The log, the marks and the tab's queue
 // are text other processes can write, so each is held to a shape before use.
 // Nothing here calls the engine: register.tsx reads and writes the files and
-// hands the text over, and tests/brigade-decisions.test.mjs tests these
+// hands the text over, and tests/brigade-decisions.test.mts tests these
 // rules as they are.
 
 /** The sources an entry may carry. Only `lead` and `relayed` come from the

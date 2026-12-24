@@ -1,4 +1,4 @@
-// A stand-in for Claude Code, for tests/practice.test.mjs. The runner starts it
+// A stand-in for Claude Code, for tests/practice.test.mts. The runner starts it
 // through GRIMOIRE_PRACTICE_PROGRAM, so no real session starts and nothing
 // reaches the network.
 //

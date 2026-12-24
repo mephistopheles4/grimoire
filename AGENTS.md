@@ -49,7 +49,7 @@ Beyond logs, ADRs, tests and the files loaded whole or written for people, the c
 
 ## The test-hygiene lint
 
-`lint/check.mjs` holds the tests to waiting for events and to running the code, with ESLint pinned in `tests/container/lint/`; `tests/test-hygiene.test.mjs` runs it. Read changes to `lint/pact-selectors.mjs` closely: it is a vendored copy, and to update it, copy the lists from `eslint/eslint.config.mjs` in `mephistopheles4/the-pact` and set that commit in its Source line. A new pair in `lint/reads-source.mjs` needs the owner's yes to it by name.
+`lint/check.mjs` holds the tests to waiting for events and to running the code, with ESLint pinned in `tests/container/lint/`; `tests/test-hygiene.test.mts` runs it. Read changes to `lint/pact-selectors.mjs` closely: it is a vendored copy, and to update it, copy the lists from `eslint/eslint.config.mjs` in `mephistopheles4/the-pact` and set that commit in its Source line. A new pair in `lint/reads-source.mjs` needs the owner's yes to it by name.
 
 ## Refusals
 
@@ -57,9 +57,9 @@ Beyond logs, ADRs, tests and the files loaded whole or written for people, the c
 
 The checks:
 
-- `tests/refusal-next.test.mjs` holds the Brigade service's tables of refusals, the mod's tool refusals and the send's refusals to their next steps, and drives a refusal of each skill script through its command line.
-- The service's tests, through `whyOf` in `brigade/service/stand-in.mjs`, and the mod's tests, through `denied` in `brigade/set-roster-kit.ts`, fail any refusal they meet without one.
-- `tests/brigade-send.test.mjs` holds the send's refusals, and `tests/agent-check-guard.test.mjs` the hook's.
+- `tests/refusal-next.test.mts` holds the Brigade service's tables of refusals, the mod's tool refusals and the send's refusals to their next steps, and drives a refusal of each skill script through its command line.
+- The service's tests, through `whyOf` in `brigade/service/stand-in.mts`, and the mod's tests, through `denied` in `brigade/set-roster-kit.ts`, fail any refusal they meet without one.
+- `tests/brigade-send.test.mts` holds the send's refusals, and `tests/agent-check-guard.test.mts` the hook's.
 
 Out of the `NEXT:` line shape, each for a reason:
 
@@ -103,7 +103,7 @@ The only references to `.gemini` in code are the owner's local trust lists in
 data), the install-folder check in `brigade/service/names.ts`, and the
 `.gemini-plugin` entry in `scripts/lib/load-surface.mjs`.
 
-`tests/antigravity-only-agy.test.mjs` enforces this rule across every non-test
+`tests/antigravity-only-agy.test.mts` enforces this rule across every non-test
 code file in the repository.
 
 ## Threat model

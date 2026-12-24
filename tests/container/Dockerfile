@@ -69,7 +69,7 @@ RUN mkdir -p /opt/grimoire-deps \
 ENV GRIMOIRE_DEPS_DIR=/opt/grimoire-deps
 # The test-hygiene lint (GRIM-554): ESLint, its TypeScript parser and the TypeScript
 # that parser needs, pinned in lint/, installed the same way, with no install script
-# run, so tests/test-hygiene.test.mjs can lint the tests under --network=none.
+# run, so tests/test-hygiene.test.mts can lint the tests under --network=none.
 # .github/workflows/check.yml installs the same lock.
 COPY lint/deps-package.json /tmp/grimoire-lint/package.json
 COPY lint/deps-package-lock.json /tmp/grimoire-lint/package-lock.json

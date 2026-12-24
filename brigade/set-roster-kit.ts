@@ -789,7 +789,7 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
 // mod's last report and what `gh` would print: the pull requests, the quick actions and each card's session and member, which are what the pane takes
 // from it, formed by the service's own rules in view.ts and card-sessions.ts. The sessions and records are read from this
 // world's files, as often as the service reads them. `leadRepo` is the repository of the lead's folder. What the service
-// asks `gh`, and how often, is tested in brigade/service/pulls.test.mjs and members.test.mjs.
+// asks `gh`, and how often, is tested in brigade/service/pulls.test.mts and members.test.mts.
 export const CHECKOUT = decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, '').replace(/\/$/, '').replaceAll('/', SEP)
 export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 'run', (_: unknown, e: any) => any>) {
   const answered = async (call: any) => {
@@ -984,7 +984,7 @@ export const LEAD_ID = '4c0ffee04c0ffee04c0ffee04c0ffee0'
 // A stand-in for the Brigade service's answer to the mod's start (brigade-panel C47): the
 // checkout's checks as brigade/service/checkout.ts runs them, over this world's files and programs, the one-live-name
 // rule, the name rules over the facts the mod sends as brigade/service/members.ts applies them, and then a
-// member that starts. What the service runs for it is tested in brigade/service/acp.test.mjs; this
+// member that starts. What the service runs for it is tested in brigade/service/acp.test.mts; this
 // proves the mod's side alone.
 export function serviceStandIn(w: World, onStat: (_: unknown, e: any) => Promise<any>, onRun: (_: unknown, e: any) => Promise<any>) {
   const platform = ON_WINDOWS ? 'win32' : 'posix'
@@ -1655,7 +1655,7 @@ export const reminderWorld = (on: On) => {
 
 // Claim 12's fill half (the text a fill answers with, which carries the owner's draft, goes nowhere) has no
 // engine test: the engine stand-in replaces the answer's `text` with its own, so no test here can put a secret
-// there. tests/brigade-quick.test.mjs runs the press on an answer that holds one, and records each field read.
+// there. tests/brigade-quick.test.mts runs the press on an answer that holds one, and records each field read.
 
 
 // A command 3 stores the goal it was set with, so its note ends with that goal (issue 625).

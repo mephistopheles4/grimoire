@@ -13,7 +13,7 @@
 //
 // The checks are the format: no schema file ships beside them.
 // references/hiring.md states the same shapes in prose, and
-// tests/contract-render.test.mjs and tests/contract-interview.test.mjs bind the
+// tests/contract-render.test.mts and tests/contract-interview.test.mts bind the
 // two. The page's logic, the block check included, sits in interview.js; this
 // script requires it, so the page and the script run one copy.
 

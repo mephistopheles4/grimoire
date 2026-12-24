@@ -1,5 +1,5 @@
 // The pull request watch (brigade-panel C14), as plain TypeScript with no engine
-// import, so tests/brigade-prs.test.mjs runs it directly. A member's open pull
+// import, so tests/brigade-prs.test.mts runs it directly. A member's open pull
 // request that has failed checks, a conflict or a new review, is ready to
 // merge, is approved and green but held as a draft or by GitHub (GRIM-555), or
 // whose head gets no CI run (GRIM-565), is noted to the lead once while that

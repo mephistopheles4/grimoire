@@ -25,7 +25,7 @@
 //              charged), and their rough size. Needs no key, and never runs Clef.
 //   --json     also write the ranking to <path>. The box file is never written.
 //
-// Exit codes, each one tested in tests/audit.test.mjs:
+// Exit codes, each one tested in tests/audit.test.mts:
 //
 //   0  a ranking, a probe answer, a dry run, or a --sel set with nothing to send
 //   1  the box file cannot be read as a box

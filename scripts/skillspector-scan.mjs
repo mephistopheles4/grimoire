@@ -15,7 +15,7 @@
 // own exit code is not the verdict: 0 and 1 both mean the scan ran, and the gate
 // reads the report.
 //
-// Its test is tests/skillspector-scan.test.mjs, which hands main() a fake `run`.
+// Its test is tests/skillspector-scan.test.mts, which hands main() a fake `run`.
 
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';

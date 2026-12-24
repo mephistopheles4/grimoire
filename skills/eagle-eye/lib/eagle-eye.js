@@ -9,7 +9,7 @@ const EagleEye = (() => {
   // It escapes & and < and nothing else. That is deliberate and it is narrow:
   // it is enough only because no box text reaches an HTML attribute, where the
   // double quote would end the value. SECURITY.md states that pairing, and
-  // tests/esc.test.mjs pins both halves of it.
+  // tests/esc.test.mts pins both halves of it.
   //
   // It lives here, and not beside the markup that calls it, so a test can
   // reach it. render.mjs inlines this module into the page, so the page and

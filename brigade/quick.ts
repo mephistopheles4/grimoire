@@ -1,6 +1,6 @@
 // A card's quick action (issue 223): which button a card shows, the one line it
 // puts in the lead's prompt box, and the check a press makes again. Plain
-// TypeScript with no engine import, so tests/brigade-quick.test.mjs imports it
+// TypeScript with no engine import, so tests/brigade-quick.test.mts imports it
 // as it is; keep it to erasable syntax. register.tsx draws the button, and only
 // on Desktop. Ask lead sends its line at once, as it only asks. Merge and Clean up
 // fill the box: the owner reads the line and presses Enter.

@@ -17,7 +17,7 @@ at commit `8b576145523931ae47dbf3e59cf937fb5a0963e0`.
 | `chivo-mono-latin.woff2` | `fonts/` | Chivo Mono, for labels and codes |
 | `OFL-Archivo.txt`, `OFL-PublicSans.txt`, `OFL-ChivoMono.txt` | `fonts/` | Each face's licence |
 
-**Do not edit a copy.** `tests/render.test.mjs` holds the hash of each file and
+**Do not edit a copy.** `tests/render.test.mts` holds the hash of each file and
 fails when one differs. To take a newer Vellum, copy every file again from one
 commit, then change the commit above and the hashes in that test.
 
