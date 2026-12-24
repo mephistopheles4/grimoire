@@ -170,6 +170,8 @@ const KEYS: Record<string, (v: unknown) => boolean> = {
   proactiveGroup: v => typeof v === 'boolean',
   // Debug mode (GRIM-429 S3.3): the turn trace keeps the words heard. Written only when it is true.
   debugTrace: v => typeof v === 'boolean',
+  // A switch from before every install had the voice room (GRIM-626): nothing reads it.
+  voiceRoom: () => true,
   // The hearing model (incantation C59): written only when it is Cohere.
   hearing: v => v === 'cohere',
 }

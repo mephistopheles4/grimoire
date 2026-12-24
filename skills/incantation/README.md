@@ -279,15 +279,18 @@ for the chat that asked. To send the second chat away, say so or press **Remove*
   also when a Codex chat brings another one in.
 - **Whoever is in the room hears it.** What is said goes to the second chat's model provider as
   text, guests' words too. For a Claude Code chat with Remote Control on, it also goes to
-  claude.ai and your signed-in devices. What the second chat says goes to the first chat's
-  provider and to every joined phone, and shows in the band of every open Claude Code session,
-  on a phone too.
+  claude.ai and your signed-in devices. With Antigravity's own Remote Control on, a browser signed
+  in to your Google account can read an Antigravity chat. Nobody has checked what the Codex and
+  Antigravity apps themselves keep or send of it.
+- **What the second chat says goes further than the room.** It goes to the first chat's provider,
+  and to claude.ai and your signed-in devices when that is a Claude Code chat with Remote Control
+  on. Every joined phone, people near your speakers and the far side of a call hear it. With
+  a Claude Code chat running voice, it shows in the band of every open Claude Code session, on a phone
+  too. A member's written replies can quote the room, and its lead can read them.
 - **Handing over sends your words.** When you ask the first chat to pass your question on,
   the second one gets it, and so does its provider.
 - **Whatever this computer's mic hears counts as you** in the second chat too, the far side
   of a call included. A guest's words go to the first chat, and never to the second one as a request.
-- **"Hi, Chef." right after the hello can be lost.** It sounds like the hello itself, which the
-  mic may pick up from your speakers. Say it again, or say what you want.
 - **The second voice is Everly or Preston,** whichever your first chat doesn't sound like. When
   it isn't on your computer, the join is refused. Fetch it in **Wisp settings**.
 - One second chat at a time. When its link drops, it is out, and you bring it in again.
@@ -613,7 +616,7 @@ and moves up to them. When you speak or send a typed message, nothing changes un
 Claude's next spoken line. That line starts a new group, and the lines before it wait
 behind the button. Talk in the room that the mic hears as a turn does the same, so it
 never removes a line. A message from a plugin, another session or a background task
-starts no group. The listener keeps the newest 20 lines in
+starts no group. The listener keeps the newest 20 lines, a second chat's too, in
 `~/.grimoire/incantation/run/spoken` and deletes the file when voice stops. If
 the listener is killed, the file stays until voice next starts, and the band shows
 none of it. Every open session's band shows the list, not only the one with voice on.
@@ -654,7 +657,7 @@ settings or eval set without prompting you. Never add an allow rule for
   session transcript. A fallback mic is named in chat when opened.
 - **Run files & command line.** `listen.mjs` writes the state word to
   `~/.grimoire/incantation/run/status`, `muted`/`on` to `run/voice`, the newest
-  20 lines Claude has spoken to `run/spoken` (never your own words;
+  20 lines spoken, a second chat's too, to `run/spoken` (never your own words;
   see "Mic band"), and
   `run/nudge.stamp` (kept after stop for the 20 s permission nudge cooldown). It
   passes the mic device ID to `ffmpeg` on its command line, so anything reading

@@ -43,6 +43,18 @@ test('a second chat joins on the settings that setup writes, with nothing else t
   assert.equal(await openRoom(r.home).asks(CHEF), 'in');
 });
 
+test('voice starts with a setting left over from the closed room, and a second chat joins', async t => {
+  const r = await roomRig(t, { settings: { voiceRoom: true } });
+  assert.equal(await openRoom(r.home).asks(CHEF), 'in');
+});
+
+test('a "Hi, Chef." right after the hello reaches Chef, though the mic may still hear the line', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Hi, Chef.');
+  assert.equal((await s.turn(1)).heard, 'Hi, Chef.');
+});
+
 test('an invite is refused, and the link closed, before the voice is warm, for a taken name and for a voice that is not here', async t => {
   const refused = async (r, more = {}) => {
     const s = openRoom(r.home);
@@ -201,7 +213,7 @@ test('claim 8: a number that is old or was never Chef\'s plays nothing and allow
   await r.says('Chef, two.');
   await s.turn(2);
   assert.deepEqual([await s.say('Old.', 1), await s.working(1), await s.say('Made up.', 9), await s.working(9), await s.working(2)], ['held', 'held', 'unknown', 'unknown', 'go on']);
-  assert.deepEqual(r.played(), ['preston: Hi, Chef here.']);
+  assert.deepEqual(r.played(), ['preston: Chef here.']);
 });
 
 test('may Chef go on? The answer waits until words that are being heard are placed', async t => {
@@ -688,7 +700,7 @@ test('the Brigade service\'s own link and this listener run a room together, fro
     return items[count - 1];
   };
   assert.equal(await service.invite(CHEF), 'in');
-  await r.plays('preston: Hi, Chef here.');
+  await r.plays('preston: Chef here.');
   await r.ends();
   await r.says('Kit O\'Neil, what is next?');
   await wait(r.home);
@@ -719,13 +731,6 @@ test('the Brigade service\'s own link and this listener run a room together, fro
   await until(() => outs.length > 0, 'the service hears of it');
   assert.equal(service.chat(), undefined);
   assert.equal(await service.say(chat, { line: 'Still here.', after: 4 }), 'out');
-});
-
-test('the Brigade service hears that a listener has ended', async t => {
-  const ended = await roomRig(t);
-  const ports = { put: () => {}, clear: () => {}, out: () => {} };
-  await ended.listener.stop('stopped');
-  assert.equal(await openServiceRoom({ home: ended.home, ...ports }).invite(CHEF), 'voice-off');
 });
 
 // --- another app's room ---

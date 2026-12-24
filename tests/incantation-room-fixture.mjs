@@ -90,7 +90,7 @@ export async function roomRig(t, { settings, engineOptions, make = rig, ...optio
     const s = openRoom(r.home);
     t.after(() => s.socket.destroy());
     assert.equal(await s.asks({ ...CHEF, ...more }), 'in');
-    await r.plays(`preston: Hi, ${more.name ?? 'Chef'} here.`);
+    await r.plays(`preston: ${more.name ?? 'Chef'} here.`);
     await r.ends();
     return s;
   };

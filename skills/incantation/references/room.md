@@ -16,7 +16,8 @@ page, `apps.md` says what takes their place.
    - Codex: "Bring Chef in? It's a Codex chat, so OpenAI, or the
      provider you set there, gets what we say here."
    - Antigravity: "Bring Chef in? It's an Antigravity chat, so Google, or
-     the provider of the model you picked there, gets what we say here."
+     the provider of the model you picked there, gets what we say here, and maybe
+     browsers signed in to your Google account."
    - Claude Code, Remote Control `off`: "Bring Chef in? It's a Claude Code chat, so
      Anthropic, or the provider you set there, gets what we say here."
    - Claude Code, `on`: the same, ending "gets what we say here, and so do your

@@ -1147,7 +1147,7 @@ export async function startListener(options = {}) {
       goneChat = null;
       writeJoined();
       from.answer(id, 'in');
-      sayOwn(`Hi, ${room.chat.name} here.`, () => link !== from, voice);
+      sayOwn(`${room.chat.name} here.`, () => link !== from, voice);
       makeCues('joined', voice).catch(() => {});
     };
     const takeJoinedSay = (from, { id, text: raw, ask: isAsk, after }) => {
