@@ -1,5 +1,6 @@
-# Actions only. This repository has no package manifest, because the renderer
-# imports node built-in modules and nothing else — see CONTRIBUTING.md.
+# Actions and one Docker base image. No npm lockfile is listed: the npm-audit job
+# reads them for advisories, and pact/deps is updated only by copying it from the
+# pact again (ADR 0088).
 #
 # Every `uses:` line in .github/workflows/ is pinned to a commit SHA with a
 # version-shaped comment beside it. A pin does not rot loudly: the workflow

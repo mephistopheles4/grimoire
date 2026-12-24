@@ -86,10 +86,16 @@ it would ship with no rule reading it; in CI the check also fails when it
 cannot ask git which files it tracks.
 
 It does not check tables of contents; `check.yml` does, on Linux, macOS and Windows. After a heading change,
-or a doc crossing 100 lines, run `node scripts/toc.mjs`.
+or a doc crossing 100 lines, run `node scripts/toc.mjs`. It loads npm packages
+from `pact/deps`, so first install them, once per checkout and after each update
+of that folder:
 
-You need Node 24 or later, with the npm that comes with it, and nothing else. There is no install step: the
-check imports no package. The skills' own scripts and the one command share
+```bash
+npm ci --prefix pact/deps --ignore-scripts
+```
+
+You need Node 24 or later, with the npm that comes with it, and nothing else. The check has no install step: it
+imports no package. The skills' own scripts and the one command share
 that floor, and CI runs on it. `tests/brigade-view.test.mjs` imports the Brigade
 mod's TypeScript modules as they are, which Node 24 does by default.
 

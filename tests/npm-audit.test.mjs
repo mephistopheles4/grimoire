@@ -44,6 +44,6 @@ test('every lockfile git tracks is one the gate audits', () => {
   const r = spawnSync('git', ['ls-files', '*package-lock.json'], { cwd: root, encoding: 'utf8', timeout: HANG_MS });
   const tracked = r.stdout.split('\n').filter(Boolean);
   assert.ok(tracked.length > 0, 'git listed the lockfiles');
-  const audited = LOCKFILES.map(([dir, prefix]) => `${dir}/${prefix}-package-lock.json`).sort();
+  const audited = LOCKFILES.map(([dir, prefix]) => `${dir}/${prefix}package-lock.json`).sort();
   assert.deepEqual(tracked.sort(), audited);
 });
