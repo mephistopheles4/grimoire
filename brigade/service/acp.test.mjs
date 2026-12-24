@@ -4250,7 +4250,7 @@ test('GRIM-448 C12: trailing <effort> template picks base model + thought_level 
     join(home, '.pact', 'builder', 'pact', 'rules.source.md'),
     '<!-- pact:begin tiers -->\n| Tier | Fits | Plan | Build | Light |\n| --- | --- | --- | --- | --- |\n| **Standard** | Med | planning model, medium | executor model, low | light model, ultra |\n<!-- pact:end tiers -->\n',
   );
-  assert.match(await light('agy-light-bad'), /pact: the configuration under ~\/\.pact could not be read/);
+  assert.match(await light('agy-light-bad'), /pact: the configuration under ~\/\.pact could not be read.*Light cell of tier standard/);
 
   // (f) Service-level fail-closed on unreadable ~/.pact/config.json
   writeFileSync(join(home, '.pact', 'config.json'), '{broken');

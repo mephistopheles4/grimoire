@@ -358,7 +358,9 @@ export function resolvePactStart(req: PactStartRequest): PactResolution {
     return { kind: 'refused', why: REFUSALS.pactTierUnknown, more: `It has: ${availableTiers}.` }
   }
   const cell = row[req.stage]
-  if (cell === undefined) return { kind: 'unreadable' }
+  if (cell === undefined) {
+    return { kind: 'refused', why: REFUSALS.pactUnreadable, more: `The Light cell of tier ${normalizedTier} must be a model and an effort, such as light model, low.` }
+  }
   if ('none' in cell) {
     return { kind: 'refused', why: REFUSALS.pactStageNone }
   }

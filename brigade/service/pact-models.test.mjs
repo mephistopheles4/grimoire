@@ -463,7 +463,9 @@ test('GRIM-594: a malformed Light cell refuses a light start at its tier, and no
     withHome(home => {
       lightHome(home, ['light model, medium', cell, 'light model, low'])
       for (const harness of LIGHT_HARNESSES) {
-        assert.deepEqual(lightStart(home, harness, 'standard'), { kind: 'unreadable' }, `${harness} ${cell}`)
+        const r = lightStart(home, harness, 'standard')
+        assert.deepEqual([r.kind, r.why], ['refused', REFUSALS.pactUnreadable], `${harness} ${cell}`)
+        assert.match(r.more, /Light cell of tier standard/)
         assert.equal(lightStart(home, harness, 'quick').effort, 'medium', `${harness} beside ${cell}`)
       }
     })
