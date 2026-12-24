@@ -1,7 +1,7 @@
 // The pane's key (brigade-service C29), the service's part, through
 // its pipe: a Claude Code lead's mod asks for one key on its connection, lists what waits on the
 // owner, is shown an input with a nonce, and presses with an HMAC under the key. The claim numbers
-// are spec 0033's, which Git keeps (docs/spec/README.md). What the pane draws is tested in brigade/set-roster.test.ts, and the panels in tests/brigade-panel.test.mjs.
+// are spec 0033's, which Git keeps (docs/spec/README.md). What the pane draws is tested in brigade/pane-watches.test.ts, and the panels in tests/brigade-panel.test.mjs.
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';

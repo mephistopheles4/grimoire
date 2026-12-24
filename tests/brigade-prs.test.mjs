@@ -1,6 +1,6 @@
 // The pull request watch (brigade-panel C14), tested at its own seam: brigade/prs.ts
 // holds the rules with no engine import. The wiring (the second `gh` run, the
-// lead's turns, the submit) runs in brigade/set-roster.test.ts.
+// lead's turns, the submit) runs in brigade/pane-watches.test.ts.
 //
 // The fixtures have the shapes `gh` 2.103.3 printed through the fixed filter on
 // 2026-12-04: a running check has no result, and a superseded run stays beside the

@@ -987,7 +987,7 @@ test('issue 459 claim 3: this lead\'s flagged entry sits in Flagged and never in
 
 // --- issue 464, spec v5: the level command, the command 3 and the rename ------------------
 // Each test names the claim of spec v5 (S7) it backs at this seam; the same
-// claims are driven through the engine in brigade/set-roster.test.ts.
+// claims are driven through the engine in brigade/pane-levels.test.ts.
 
 const fixedOf = (raw) => {
   const r = appendEntry(emptyLog(null), raw, { at: NOW, level: 1, read: new Map(), fixed: true });

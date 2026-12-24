@@ -416,7 +416,7 @@ marks merge, the review queue, the search, the SHA-256, and a hand-off's
 input check and which hand-off is chosen. Its stop tool's
 module, `brigade/stop.ts`, is the fifth: `tests/brigade-stop.test.mjs` imports
 it to check the engine's fields left out of its input, and scans every file under `brigade/` for a
-removal command. The stop's guards and their order run in `brigade/set-roster.test.ts`. Its roster reminder's
+removal command. The stop's guards and their order run in `brigade/pane-levels.test.ts`. Its roster reminder's
 module, `brigade/reminder.ts`, is the sixth: `tests/brigade-reminder.test.mjs`
 imports it to check that a send after the last `set_roster` owes an update and
 which sends carry a message, and the two compaction lines, the
@@ -434,10 +434,10 @@ members get a card and what it says. What the pane shows of a member's messages 
 `tests/brigade-messages.test.mjs` reads files that the same `files.ts` wrote. What the prompt box shows after `/brigade` is `brigade/command-hint.ts`, the eleventh:
 `tests/brigade-command-hint.test.mjs` holds its hint and its rows to the words that the command reads.
 What the mod reports of its lead and takes from the panel in a browser is
-`brigade/browser-panel.ts`, which `brigade/set-roster.test.ts` reaches through the mod, with a stand-in for the service's seat.
+`brigade/browser-panel.ts`, which `brigade/pane-panel.test.ts` reaches through the mod, with a stand-in for the service's seat.
 Its calls go through `brigade/service-client.ts`, whose outcomes `tests/brigade-service-client.test.mjs` reads with a stand-in for the engine.
 The service's half of the reports and the seat is at the end of `brigade/service/members.test.mjs`. The turn-level cases run in
-`brigade/set-roster.test.ts`. The Brigade
+`brigade/pane-panel.test.ts`. The Brigade
 service has a seam of its own: `brigade/service/service.test.mjs`, beside the
 code, drives a shim process's standard input and output and the service's pipe.
 It also imports `startService`, `ownPlace`, `isNewer`, `ownOptions`,
@@ -448,7 +448,7 @@ service keeps. It imports `openMembers` for the one wait that needs a fake clock
 `brigade/service/acp.test.mjs` starts members on `brigade/service/fake-agent.mjs`, a program that speaks ACP, in real
 worktrees of a checkout whose origin is a folder.
 It starts Claude Code members there too, on the same fake agent in place of the adapter, and calls the service as the mod does.
-The checkout's checks are `brigade/start-run.ts`, which `brigade/set-roster.test.ts` also runs, as its stand-in
+The checkout's checks are `brigade/start-run.ts`, which `brigade/pane-levels.test.ts` also runs, as its stand-in
 for the service, over the files and programs of its own world.
 `brigade/service/code.test.mjs` drives the code tools through the pipe, against
 `brigade/service/fake-language-server.mjs`, which it installs in each test's own tools
@@ -493,7 +493,7 @@ Its Chrome test has the page in a sandboxed frame, with a stand-in app round it,
 `tests/incantation-creature.test.mjs` runs the creature on a graphics card that only notes what it is given. All three files use the document, the app and the clock in `tests/page-stand-in.mjs`.
 `brigade/service/web.test.mjs` starts a service with a stand-in for the program that opens the browser, and asks its web server over real connections. Two of its
 tests run the page in headless Chrome, and are skipped or fail where the one above does.
-`brigade/service/pane-keys.test.mjs` drives the pane's key (brigade-service C29) over the pipe: the key's ask, the list, Show input and a press, each signed or not, as the mod and a model would send them. It also drives the renewal after a restart (brigade-service C30) with a stand-in for the lead's shim's check; the shim's own part, and a renewal through a real shim and real services, are tested in `brigade/service/service.test.mjs`. What the pane draws of it, from `brigade/owner-waits.ts` and `brigade/pane-key.ts`, is tested in `brigade/set-roster.test.ts`.
+`brigade/service/pane-keys.test.mjs` drives the pane's key (brigade-service C29) over the pipe: the key's ask, the list, Show input and a press, each signed or not, as the mod and a model would send them. It also drives the renewal after a restart (brigade-service C30) with a stand-in for the lead's shim's check; the shim's own part, and a renewal through a real shim and real services, are tested in `brigade/service/service.test.mjs`. What the pane draws of it, from `brigade/owner-waits.ts` and `brigade/pane-key.ts`, is tested in `brigade/pane-watches.test.ts`.
 `tests/brigade-service.test.mjs` imports them all, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, `brigade/browser-panel.ts`, `brigade/service-client.ts`, `brigade/start-run.ts`, `brigade/owner-waits.ts` and `brigade/pane-key.ts`, which the service loads too, and `brigade/progress.ts`, which the voice server loads, to erasable syntax (no enums, namespaces or parameter properties), so
@@ -520,7 +520,7 @@ claude plugin test .
 node scripts/record-brigade-stats.mjs
 ```
 
-The first runs `brigade/set-roster.test.ts` and `brigade/warning.test.tsx`
+The first runs every `brigade/*.test.ts` and `brigade/*.test.tsx`
 under the engine's own plugin test runner, which drives each tool the way the
 model calls it. A test file that does not load fails it, as a failing test
 does. That runner gives a

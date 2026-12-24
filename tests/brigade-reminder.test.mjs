@@ -1,6 +1,6 @@
 // The roster reminder (issue 532), tested at its own seam: brigade/reminder.ts
 // holds the rules with no engine import. The turn-level cases (a decision, a
-// send, an idle subscription, a subagent) run in brigade/set-roster.test.ts,
+// send, an idle subscription, a subagent) run in brigade/pane-panel.test.ts,
 // driven through the engine. These are what that file does not pin.
 
 import { test } from 'node:test';
@@ -78,7 +78,7 @@ test('610 C4: the section and entry the notes point at are in the head-chef skil
   for (const e of entries) assert.ok(skill.includes(`**${e}.**`), e);
 });
 
-// The order of the turn's start, the cheap check and the verdict run in brigade/set-roster.test.ts. No answer there
+// The order of the turn's start, the cheap check and the verdict run in brigade/pane-panel.test.ts. No answer there
 // makes an append fail, so this is held here.
 test('610 C5: the memory of a note changes only once its row has landed, so one that did not land is tried again', async () => {
   const m = await import('../brigade/reminder.ts');

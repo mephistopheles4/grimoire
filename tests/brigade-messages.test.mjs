@@ -1,7 +1,7 @@
 // What the Brigade pane shows of the messages a member wrote (brigade-panel C35),
 // at its own seam: brigade/messages.ts has no engine import. The files here are written by
 // the service's own brigade/service/files.ts, so a change to one without the other fails. The
-// button and the drawing are in brigade/set-roster.test.ts.
+// button and the drawing are in brigade/pane-decisions.test.ts.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
