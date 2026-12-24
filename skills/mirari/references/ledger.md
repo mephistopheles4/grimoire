@@ -107,6 +107,7 @@ that would then read it, and wait for the yes.
 
 ## Write safely
 
+- When the folder the person agreed to is missing, create it first.
 - Use the app's file tools. In a shell, write entries only through a quoted
   here-document (`cat >> '<path>' <<'EOF'`) or, in PowerShell, a single-quoted
   here-string piped to `Add-Content`. Never put the words anywhere else in a

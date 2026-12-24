@@ -1,7 +1,8 @@
 # mirari claims
 
 Most of these hold in the skill's words alone, and no test holds them. The pull
-request of GRIM-5 tried them once, in made-up chats.
+request of GRIM-5 tried them once, in made-up chats, with another default folder
+than C3 names.
 
 **C1.** Claude Code and Codex don't start the skill on their own. Test: [“mirari C1: the skill carries the setting that stops Codex starting it on its own”](../../../tests/mirari-skill.test.mts) holds Codex's setting. No test holds Claude Code's, `disable-model-invocation: true`, or what either app does with it.
 
