@@ -1315,7 +1315,7 @@ async function chromeWithMic(t) {
   // A Chrome that never started sends no exit, and waiting for one would hang the run (GRIM-491).
   await once(child, 'spawn');
   const gone = new Promise(done => child.once('exit', done));
-  t.after(() => (child.kill(), comes(gone, 'Chrome has ended')));
+  t.after(() => (child.kill('SIGKILL'), comes(gone, 'Chrome has ended')));
   // Chrome writes its port, then the path, a moment after it starts; a read that throws is a file not there yet or half-written.
   const lines = await waitFor(() => {
     const read = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n');
@@ -1335,7 +1335,7 @@ async function chromeWithMic(t) {
     if (method === 'Network.webSocketFrameError') logs.push(`frame error: ${params.errorMessage}`);
     if (method === 'Network.webSocketClosed') logs.push('socket closed');
   });
-  const tell = chromeTold(socket);
+  const tell = chromeTold(socket, t);
   return async url => {
     const { targetId } = await tell('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await tell('Target.attachToTarget', { targetId, flatten: true });
@@ -1374,7 +1374,7 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   await waitOn(() => pipe.takes() === 1, 'the page takes the mic');
   await waitOn(() => pipe.heard.samples.length >= 5, 'frames from the made-up mic').catch(async problem => {
     // What the page's audio was doing, for the run's log: its contexts' states, its tracks, and the page's own line.
-    const state = await tab.run('JSON.stringify({ contexts: window.contexts.map(c => c.state), tracks: window.tracks.map(t => t.readyState), text: document.body.innerText.slice(0, 300) })');
+    const state = await tab.run('JSON.stringify({ contexts: window.contexts.map(c => c.state), tracks: window.tracks.map(t => t.readyState), text: document.body.innerText.slice(0, 300) })').catch(silent => silent.message);
     throw new Error(`${problem.message}; ${state}; types ${pipe.heard.types.join('')}; console ${JSON.stringify(tab.logs.slice(-10))}`);
   });
   assert.ok(pipe.heard.samples.every(frame => frame.length === 640), '20 ms of 16 kHz 16-bit samples each');

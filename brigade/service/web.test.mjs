@@ -564,7 +564,7 @@ async function browser(t) {
   // A Chrome that never started sends no exit, and waiting for one would hang the run (GRIM-491).
   await once(child, 'spawn');
   const gone = new Promise(done => child.once('exit', done));
-  t.after(() => (child.kill(), comes(gone, 'Chrome has ended')));
+  t.after(() => (child.kill('SIGKILL'), comes(gone, 'Chrome has ended')));
   const portFile = join(profile, 'DevToolsActivePort');
   let lines = [];
   // Whole only when the port is digits and the path is the browser's: a file read while Chrome writes it has held a
@@ -575,7 +575,7 @@ async function browser(t) {
   await until(() => ((lines = readFileSync(portFile, 'utf8').split(/\r?\n/)), whole()), `Chrome wrote its debugging port to ${portFile}`);
   const socket = new WebSocket(`ws://127.0.0.1:${lines[0]}${lines[1]}`);
   await comes(new Promise((done, failed) => ((socket.onopen = done), (socket.onerror = failed))), 'Chrome takes the debugging connection');
-  const tell = chromeTold(socket);
+  const tell = chromeTold(socket, t);
   return async url => {
     const { targetId } = await tell('Target.createTarget', { url });
     const { sessionId } = await tell('Target.attachToTarget', { targetId, flatten: true });
