@@ -395,6 +395,24 @@ test('S6: in words that a guest may have said, only Wisp\'s name makes them coun
   assert.equal(room.workingWord(says('Chef, go on.').n), 'go on', 'until the owner speaks to Chef');
 });
 
+test('GRIM-668: with Chef in, a first turn at the PC in a group answers Wisp\'s question with no name, and none of Chef\'s', () => {
+  const { room, says, plays } = makeRoom();
+  const inGroup = more => ({ isGroup: true, ...more });
+  plays('room', { ask: true });
+  assert.deepEqual(says('Yes.', inGroup({ isFirst: true })).marks, ['answers your question', 'no name needed']);
+  assert.equal(room.waiting.room, false);
+  plays('room', { ask: true });
+  assert.deepEqual(says('Yes.', inGroup({ isFirst: false })).marks, [], 'a later one needs the name');
+  assert.equal(room.waiting.room, true);
+  plays('room', { ask: true });
+  assert.deepEqual(says('Yes.', inGroup({ isFirst: true, isUnsure: true })).marks, [], 'and so do words that a guest may have said');
+  plays('room');
+  assert.deepEqual(says('Yes.', inGroup({ isFirst: true })).marks, [], 'and a yes to no question');
+  plays('joined', { ask: true });
+  const yes = says('Yes.', inGroup({ isFirst: true }));
+  assert.deepEqual([yes.to, yes.marks, yes.answers, room.waiting.joined], ['room', [], false, true]);
+});
+
 test('claim 10: a "wait" after Chef\'s question says so to Chef alone', () => {
   const { says, plays } = makeRoom();
   says('Chef, merge it.');
