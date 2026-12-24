@@ -26,8 +26,8 @@ const delivered = (r: unknown) => {
 }
 
 // The roster reminder (issue 532). The lead's send with a message is seen;
-// the turn's end (the writer's turn.complete hook, in register.tsx) adds one fixed
-// note if the last send or decision came after the last set_roster. It
+// the turn's end (the writer's turn.complete hook, ../writer.ts, through what register.tsx
+// gives it) adds one fixed note if the last send or decision came after the last set_roster. It
 // reminds only, never writes the roster. First, a lead's send to a name that
 // lists twice is refused (send.ts, GRIM-41); the hook never rewrites the
 // send's input, which auto mode judges (GRIM-298). A listing that fails

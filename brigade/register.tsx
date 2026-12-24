@@ -65,7 +65,7 @@ import { registerRelay, relayTurnStart } from './voice-relay.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { registerWarning } from './warning.tsx'
 // @ts-ignore TS5097: Node needs the extension.
-import { shared } from './mod/state.ts'
+import { FIRST_VIEW, shared } from './mod/state.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { awayRowsOf, doing, paneRows, popoverOf, quickOf, waitHiddenOf } from './mod/cards.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -158,7 +158,7 @@ const samples = atom({ plugin: 'grimoire', key: 'samples' } as const, [])
 const tabs = atom({ plugin: 'grimoire', key: 'tabs' } as const, [])
 // The chosen view, the selected cards and the folded groups. Each is read
 // again through its fixed set or shape before use (view.ts).
-const viewAtom = atom({ plugin: 'grimoire', key: 'view' } as const, 'sessions')
+const viewAtom = atom({ plugin: 'grimoire', key: 'view' } as const, FIRST_VIEW)
 const picked = atom({ plugin: 'grimoire', key: 'picked' } as const, [])
 const folded = atom({ plugin: 'grimoire', key: 'folded' } as const, [])
 // The open popover (issue 513, S5): `menu-<place>` or `set-<place>`, else
@@ -363,8 +363,8 @@ export const register: Register = on => {
   on('ui.close', { id: PANE }, async ($, e, next) => paneShut($, e, next))
 
   // The engine measured the session and a figure moved. This does nothing
-  // unless this module armed the pane, which it reads from its
-  // own timers. It passes the event on, unchanged, on every path, and does not wait for the
+  // unless this module armed the pane, which it reads from the
+  // reads' own timers (mod/reads.ts). It passes the event on, unchanged, on every path, and does not wait for the
   // read: a reading that hung would otherwise hold up every hook after it.
   on('session.measure', ($, e, next) => {
     if (timers.length > 0) void measureUsage($)

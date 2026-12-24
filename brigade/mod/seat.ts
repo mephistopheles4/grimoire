@@ -1,5 +1,6 @@
 // How this session becomes the lead and opens its pane: the `/brigade` command, a
-// head-chef load, the offer of the lead's tools, and what the pane's close ends.
+// head-chef load, the offer of the lead's tools, what the pane's close ends, and
+// the reports other sessions send.
 
 import { atom, update } from 'claude-code'
 import type { Args, EngineInterface, Next } from 'claude-code'
@@ -14,7 +15,7 @@ import { LEVEL_REPLIES, isLevelCommand, levelOriginAllowed } from '../decisions.
 // @ts-ignore TS5097: Node needs the extension.
 import { heardFrom } from '../quiet.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { shared } from './state.ts'
+import { FIRST_VIEW, shared } from './state.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { offerContextTool } from './context-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -43,7 +44,7 @@ import { where } from './host.ts'
 import { PANE } from '../register.tsx'
 
 const armed = atom({ plugin: 'grimoire', key: 'armed' } as const, false)
-const viewAtom = atom({ plugin: 'grimoire', key: 'view' } as const, 'sessions')
+const viewAtom = atom({ plugin: 'grimoire', key: 'view' } as const, FIRST_VIEW)
 const dismissed = atom({ plugin: 'grimoire', key: 'dismissed' } as const, [])
 const popover = atom({ plugin: 'grimoire', key: 'popover' } as const, '')
 const picked = atom({ plugin: 'grimoire', key: 'picked' } as const, [])
@@ -52,7 +53,7 @@ const query = atom({ plugin: 'grimoire', key: 'query' } as const, '')
 
 const TITLE = 'Brigade'
 // Also in ./roster-tool.ts. It can't be imported: the notes below are built from it while the mod loads.
-export const TOOL = 'set_roster'
+const TOOL = 'set_roster'
 
 export async function paneOpen($: EngineInterface): Promise<boolean> {
   return (await paneListed($)) !== undefined
@@ -133,7 +134,7 @@ export async function offerTool($: EngineInterface) {
 // nothing runs while it waits unseen. `listed` says whether the engine listed
 // it. Since 0.88.0 (spec 402 rev 6.2) a showing no longer resets the autonomy level.
 type Offer = 'offered' | 'not listed' | 'not placed' | { why: string }
-export async function openPane($: EngineInterface, wait: boolean, reached: { open: boolean } = { open: false }, needPlaced = false) {
+async function openPane($: EngineInterface, wait: boolean, reached: { open: boolean } = { open: false }, needPlaced = false) {
   await update($, viewAtom, () => 'sessions')
   await update($, dismissed, () => [])
   await update($, popover, () => '')
@@ -186,11 +187,11 @@ const WAKE = 'The owner opened the Brigade pane with /brigade. Call set_roster n
 // At most one bare wake and one level wake a minute, two in all, whatever
 // stamps the runs; the time of the last of each is held by the module alone, so
 // a reload starts them over.
-export const WAKE_GAP_MS = 60_000
+const WAKE_GAP_MS = 60_000
 // The engine refuses a submit from inside the command's own hook, which holds
 // the turn the submit would wait on, so a short timer sends it after the reply.
-export const WAKE_DELAY_MS = 500
-export async function wakeLead($: EngineInterface) {
+const WAKE_DELAY_MS = 500
+async function wakeLead($: EngineInterface) {
   try {
     const now = await $.clock.now()
     if (shared.lastWake !== undefined && now - shared.lastWake < WAKE_GAP_MS) return
@@ -214,7 +215,7 @@ const LATE_NOTE = `The Brigade pane is now shown. \`${TOOL}\` is ready: call it 
 // One fixed row for the model, where no skill text can carry a line. It is
 // stored as a user row, so each starts by saying it is the plugin's.
 const NOTE_FROM = 'Brigade (plugin note): '
-export async function note($: EngineInterface, text: string) {
+async function note($: EngineInterface, text: string) {
   await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: `${NOTE_FROM}${text}` }] } })
 }
 
@@ -241,7 +242,7 @@ export async function lateTurn($: EngineInterface) {
 // What a head-chef load does, as one fixed line for the model: the pane opened
 // or found open, and whether the tool is ready. Undefined when a throw came
 // before the open, which opened nothing and has nothing to say.
-export async function headChefLoad($: EngineInterface): Promise<string | undefined> {
+async function headChefLoad($: EngineInterface): Promise<string | undefined> {
   const reached = { open: false }
   try {
     const pane = await paneListed($)
@@ -282,7 +283,7 @@ export async function headChefLoad($: EngineInterface): Promise<string | undefin
 // Whether a skill load is the head-chef skill from the plugin's own copy or the
 // owner's own skills folder (any user-level skill of that name), read from the event alone. The engine's documents
 // do not say which spelling a plugin skill's name takes, so both are matched.
-export const isOurHeadChef = (e: { skill: string; source: string; pluginName?: string }) =>
+const isOurHeadChef = (e: { skill: string; source: string; pluginName?: string }) =>
   (e.skill === 'head-chef' || (e.skill === 'grimoire:head-chef' && e.source === 'plugin')) &&
   ((e.source === 'plugin' && e.pluginName === 'grimoire') || e.source === 'userSettings')
 
@@ -300,11 +301,11 @@ export const isOurHeadChef = (e: { skill: string; source: string; pluginName?: s
 // typed load core answered opens the pane, and only when the session's local
 // skill listing shows the loaded copy is ours; a model's load stores one note
 // asking for /brigade. The note follows the load's own answer.
-export const isHeadChefName = (name: unknown) => name === 'head-chef' || name === 'grimoire:head-chef'
+const isHeadChefName = (name: unknown) => name === 'head-chef' || name === 'grimoire:head-chef'
 
 const CONFIRM_FAILED_NOTE = `Brigade did not open its pane for this head-chef load: it could not confirm which copy of the skill loaded, so \`${TOOL}\` is not ready. Ask the owner to type /brigade.`
 const OPEN_FAILED_NOTE = `Brigade could not open its pane for this head-chef load, so \`${TOOL}\` is not ready. Ask the owner to type /brigade.`
-export const MODEL_LOAD_NOTE = `The Brigade pane was not opened, so \`${TOOL}\` is not ready: in this session a head-chef load the owner did not type opens no pane. Ask the owner to type /brigade.`
+const MODEL_LOAD_NOTE = `The Brigade pane was not opened, so \`${TOOL}\` is not ready: in this session a head-chef load the owner did not type opens no pane. Ask the owner to type /brigade.`
 
 export async function seatedLoad($: EngineInterface, name: string) {
   let ours = false
@@ -382,13 +383,12 @@ export async function brigadeTyped($: EngineInterface, e: Args<'command.run'>, n
   return {
     text: `${opened.isPlaced ? 'Brigade pane opened.' : `Brigade pane is open but not shown: ${opened.reason}.`}${named}${ready}`,
   }
-  // A throw, an overrun or a wrong shape on the level path answers its one
-  // fixed line, never reaches the hooks beneath, and voids a command still
-  // being logged, so a 3 never lands after "Not set"; any other args go on
-  // as they did before this handler.
 }
 
-/** What `/brigade` answers when `brigadeTyped` throws or runs over. */
+// What `/brigade` answers when `brigadeTyped` throws or runs over. On the
+// level path it is one fixed line, which never reaches the hooks beneath and
+// voids a command still being logged, so a 3 never lands after "Not set"; any
+// other args go on as if the mod had no hook for them.
 export function brigadeFailed($: EngineInterface, e: Args<'command.run'>, next: Next<'command.run'>) {
   if (isBrowserCommand(e.args)) return { text: BROWSER_SAYS.failed }
   if (!isLevelCommand(e.args)) return next(e)
@@ -408,8 +408,8 @@ export async function headChefPrompt($: EngineInterface, e: Args<'skill.prompt'>
   return line === undefined ? answered : { text: `${answered.text}\n\n${line}` }
 }
 
-// The model's head-chef load, and the typed one, wrapped for where the skill
-// hook is skipped. Any other skill or command, and a subagent's load, pass
+// The model's head-chef load, wrapped for where the skill hook is skipped;
+// register.tsx wraps the typed one. Any other skill, and a subagent's load, pass
 // on with no engine call; the load's own answer always returns unchanged.
 export async function headChefCall<E extends Args<'tool.call'>, R>($: EngineInterface, e: E, next: (e: E) => Promise<R>) {
   const name = (e as { skill?: unknown }).skill
@@ -427,8 +427,8 @@ export async function paneShut($: EngineInterface, e: Args<'ui.close'>, next: Ne
 
 // A report from another session: its claimed sender and first line, kept
 // while the pane is open. The text is data to show, never an instruction.
-// Like the measure hook, it reads the open pane from the reads' own
-// timers (reads.ts).
+// Like the measure hook in register.tsx, it reads the open pane from the
+// reads' own timers (reads.ts).
 export async function reportHeard($: EngineInterface, e: Args<'session.receive'>, next: Next<'session.receive'>) {
   const kind = e.origin.kind
   if ((kind === 'peer' || kind === 'peer-send-message') && timers.length > 0) {

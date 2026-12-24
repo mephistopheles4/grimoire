@@ -37,15 +37,14 @@ export const sent = new Map<string, number>()
 export let isSending = false
 // The presses under way that open a member in a terminal or bring it back, in module memory only.
 export const atTerminal = new Map<string, TerminalAct>()
-const TICKET_MS = 10 * 60_000
- // as long as the service takes the ticket
+const TICKET_MS = 10 * 60_000 // as long as the service takes the ticket
 export const TERMINAL_KEY = /^terminal-(ask-open|ask-back|open|back|no)-(?:m|[0-9]{1,3})-([0-9a-f]{32})$/
 // The box's key: `place` keeps two cards' boxes apart, as the Messages button's does; the count empties it after a send.
 export const SEND_KEY = /^send-(?:m|[0-9]{1,3})-([0-9a-f]{32})-[0-9]{1,6}$/
 
 // The mod's proof for a phone act the owner typed (incantation S3.3): the pane's key over a nonce the service's list
 // gives, the act and, for This is me, the phone's id. With no key there is none, and the service refuses the act.
-export async function phoneSigner($: EngineInterface): Promise<Signer> {
+async function phoneSigner($: EngineInterface): Promise<Signer> {
   const listNow = () => listTurn(async () => {
     const listed = await askPane($, { waiting: true })
     return typeof listed === 'string' ? waitsOf(listed) : undefined

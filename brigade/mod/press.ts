@@ -20,7 +20,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from '../view.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { redraw, shared } from './state.ts'
+import { FIRST_VIEW, redraw, shared } from './state.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { openInBrowser } from './browser.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -46,7 +46,7 @@ import { paneListed } from './seat.ts'
 import { pressWait } from './waits.ts'
 
 const popover = atom({ plugin: 'grimoire', key: 'popover' } as const, '')
-const viewAtom = atom({ plugin: 'grimoire', key: 'view' } as const, 'sessions')
+const viewAtom = atom({ plugin: 'grimoire', key: 'view' } as const, FIRST_VIEW)
 const decisionsSeen = atom({ plugin: 'grimoire', key: 'decisionsSeen' } as const, 0)
 const query = atom({ plugin: 'grimoire', key: 'query' } as const, '')
 const folded = atom({ plugin: 'grimoire', key: 'folded' } as const, [])
