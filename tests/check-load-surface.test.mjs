@@ -272,6 +272,28 @@ test('a file in a skill that can name a server for Codex to install fails, in an
   for (const file of places) assert.match(r, new RegExp(`- ${esc(file)} is a file Codex reads with the skill`), file);
 });
 
+// The one text allowed there names no server: it only stops Codex starting the skill on its own (GRIM-5).
+const CODEX_POLICY = 'policy:\n  allow_implicit_invocation: false\n';
+
+test('the one Codex policy file passes, with either line ending, and any other text, place or case fails', () => {
+  const kept = 'skills/contract/agents/openai.yaml';
+  for (const text of [CODEX_POLICY, CODEX_POLICY.replaceAll('\n', '\r\n')]) {
+    const dir = tree();
+    modFile(dir, kept, text);
+    passes(dir);
+  }
+  const server = `${CODEX_POLICY}dependencies:\n  tools:\n    - type: "mcp"\n`;
+  const wrong = [
+    [kept, server], [kept, CODEX_POLICY.replace('false', 'true')], [kept, `# a note\n${CODEX_POLICY}`], [kept, `${CODEX_POLICY}\n`],
+    ['skills/agents/openai.yaml', CODEX_POLICY], ['plugins/demo/skills/contract/agents/openai.yaml', CODEX_POLICY], ['skills/contract/deep/agents/openai.yaml', CODEX_POLICY], ['skills/eagle-eye/Agents/openai.yaml', CODEX_POLICY],
+  ];
+  for (const [file, text] of wrong) {
+    const dir = tree();
+    modFile(dir, file, text);
+    fails(dir, new RegExp(`- ${esc(file)} is a file Codex reads with the skill`));
+  }
+});
+
 // An entry accepts every plugin.json key and its own: components it appends,
 // hooks that replace the manifest's, a strict switch, a command run for
 // download headers. The top level can redirect where a bare source resolves,

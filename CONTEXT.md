@@ -7,6 +7,14 @@ the owner's judgment kept above the agents'.
 A boundary of the app with its own folder under `docs/spec/`.
 _Avoid_: module, component, area
 
+<!-- toc -->
+
+- [Brigade](#brigade)
+- [mirari](#mirari)
+- [Incantation](#incantation)
+
+<!-- /toc -->
+
 ## Brigade
 
 **Lead**:
@@ -66,6 +74,23 @@ owner's `/brigade manual`, `/brigade auto` or `/brigade turbo` command), Pane (a
 it in an old log and writes none), Lead (the lead's own pick) or Relayed (the
 owner's answer as the lead passed it on).
 _Avoid_: author, origin
+
+## mirari
+
+**Meta note**:
+A small block about how the person and the agent are thinking, not about the work
+itself.
+_Avoid_: feedback, slip, catch
+
+**Move**:
+A step in thinking with a name, such as linking two things or asking what
+something is for.
+_Avoid_: technique, pattern
+
+**Ledger**:
+The person's private file of meta notes, moves and doubts, one entry a line, with
+one file for each app.
+_Avoid_: log, journal, memory
 
 ## Incantation
 
