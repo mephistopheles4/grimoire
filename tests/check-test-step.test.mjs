@@ -19,11 +19,12 @@ test('a failing test file fails the whole check', () => {
   const dir = tree();
   mkdirSync(join(dir, 'tests'));
   writeFileSync(
-    join(dir, 'tests', 'red.test.mjs'),
-    "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\ntest('deliberately red', () => assert.equal(1, 2));\n",
+    join(dir, 'tests', 'red.test.mts'),
+    "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nconst two: number = 2;\ntest('deliberately red', () => assert.equal(1, two));\n",
   );
   const r = run(checkIn(dir), [], { cwd: dir, env: { GRIMOIRE_IN_TEST: null } });
   assert.equal(r.code, 1, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stdout, /running 1 test file\(s\)/);
   assert.match(r.stderr, /the test suite failed/);
 });
 
@@ -44,7 +45,7 @@ test('an empty tests directory says so rather than passing in silence', () => {
   mkdirSync(join(dir, 'tests'));
   const r = run(checkIn(dir), [], { cwd: dir, env: { GRIMOIRE_IN_TEST: null } });
   assert.equal(r.code, 0, `${r.stdout}\n${r.stderr}`);
-  assert.match(r.stdout, /tests\/ holds no \*\.test\.mjs file/);
+  assert.match(r.stdout, /tests\/ holds no \*\.test\.mjs or \*\.test\.mts file/);
 });
 
 test('a tree with no tests directory says so instead of failing', () => {

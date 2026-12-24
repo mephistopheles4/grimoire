@@ -3481,7 +3481,7 @@ test('the lead stops a member from before the move as claude stop does, by the j
 test('no file under brigade/ runs claude --bg or claude agents, only the stop of a member from before the move runs claude stop, and MEMBER_SETTINGS and permission_request are gone', () => {
   const brigade = new URL('../', import.meta.url);
   // The code that ships: tests and their fakes are left out.
-  const isShipped = name => /\.(?:ts|tsx|mjs|js)$/.test(name) && !/node_modules|\.test\.|(?:^|[\\/])(?:fake-[^\\/]*|stand-in\.mjs)$/.test(name);
+  const isShipped = name => /\.(?:ts|tsx|mts|mjs|js)$/.test(name) && !/node_modules|\.test\.|(?:^|[\\/])(?:fake-[^\\/]*|stand-in\.m[jt]s)$/.test(name);
   // The string literals of a file, comments left out: a command line is one of them.
   const LITERAL = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g;
   const literals = text => [...text.matchAll(LITERAL)].map(([, single, double, template]) => single ?? double ?? template).filter(one => one !== undefined);

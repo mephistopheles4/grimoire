@@ -12,6 +12,7 @@ computer. That is the reason for the rules below, and it is the only reason.
 - [Tests](#tests)
   - [The code tools on this repository](#the-code-tools-on-this-repository)
   - [Type check](#type-check)
+  - [New scripts are TypeScript](#new-scripts-are-typescript)
 - [Eval cases](#eval-cases)
 - [Docs say what holds now](#docs-say-what-holds-now)
 - [Specs](#specs)
@@ -127,17 +128,17 @@ athanor run scan
 `check` runs the same contract as `node scripts/check.mjs`, and it is the one
 that counts. When that passes, it also runs `validate` and one short file of the mod's
 tests, about 8 seconds in all, so a pass means that the mod loads (GRIM-544). It leaves out
-the rest of the mod's tests, which take minutes, and its last line says so. `fast` runs every test file except `tests/check-*.test.mjs`, in
+the rest of the mod's tests, which take minutes, and its last line says so. `fast` runs every test file except `tests/check-*`, in
 about a third of the time of `check`, and skips the check's rules, so a pass
 there is not a contract pass. Its saving comes from the subset: the same files
 run on the host with `node --test`. `validate` runs `claude plugin validate
---strict` on the same three targets as CI, at the same pinned Claude Code,
+--strict` on the same three targets as CI, in a copy without `tests/`, at the same pinned Claude Code,
 which the image fetches when athanor builds it. `plugin-test` runs the mod's
 tests, `claude plugin test .`, with the same Claude Code. On Linux the case
 that builds a junction does not run: junctions exist only on Windows.
 `brigade` runs the tests of the Brigade service and the voice server, every
-`brigade/service/*.test.mjs` and `brigade/voice/*.test.mjs`, which CI runs on
-macOS and Windows. All of them run in the Linux container, the ones that need
+`*.test.mjs` and `*.test.mts` in `brigade/service/` and `brigade/voice/`, which CI
+runs on macOS and Windows. All of them run in the Linux container, the ones that need
 Chrome included: the image has Chromium. The check fails when a workflow runs a test file, or
 `claude plugin test`, that no command in `athanor.json` runs, so a test CI
 gains always has a local route (GRIM-185).
@@ -298,7 +299,7 @@ not take, and `SECURITY.md` explains why that matters more than it looks.
 run only the suite while you work on it (agents: `athanor run --` in front):
 
 ```bash
-node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/*.test.mjs"
+node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/*.test.mjs" "tests/*.test.mts"
 ```
 
 **The suite never reaches the network.** eagle-eye's edge audit is the one
@@ -589,7 +590,10 @@ extension, so an expected error here would be an unused one.
 ### Type check
 
 `scripts/typecheck.mjs` runs TypeScript over the root `tsconfig.json` and fails on any
-complaint. Main has none, and there is no baseline: fix a complaint in the code. The
+complaint outside the files that `scripts/unchecked-types.txt` lists. Those are tests renamed
+to TypeScript before their types were written, and the list only shrinks: fix a complaint in
+the code, and take a file's line out once it has none left. An import that leads to no file
+fails in a listed file too. The
 `linux-mod` job in CI runs it. It is not a rule of
 `scripts/check.mjs`, because it needs TypeScript and Node's types, and the check runs
 with nothing installed.
@@ -638,6 +642,34 @@ cp "$(find "$E/tmp" -name claude-code.d.ts)" .claude-plugin/types/claude-code/in
 It prints "Not logged in" and exits 1, which is expected; the file is there all the same.
 The first line of the file names the Claude Code version that wrote it. CI uses
 [the version it pins](docs/security/scanners.md#the-pin), and decides when the two differ.
+
+### New scripts are TypeScript
+
+Name a new script or test `.mts` and write its types. Node runs it as it is, with no build
+step, as long as the types are ones it can strip: no enums, namespaces or parameter
+properties. The code the mod and the Brigade service load stays `.ts`. A Node test is never
+`.test.ts`: `claude plugin test` would take it for one of the mod's.
+
+`tests/old-scripts.txt` lists every tracked `.mjs`, `.cjs` and `.js`, and
+`tests/old-scripts.test.mts` fails on a script that is not on it and on a line whose script is
+gone. So the list only shrinks, but for two kinds of new file, whose pull request gives the
+reason for each line it adds:
+
+- a script under `skills/` stays `.mjs`, so that a skill keeps one ending and ships nothing
+  untested;
+- a page's script stays `.js`, since a browser runs it as it is.
+
+The same test fails on a relative import that leads to no file, which a rename can leave
+behind. It reads each import on one line that names a script's ending, and each
+`new URL('./x.mjs', import.meta.url)`; review reads the diff for any other shape. To show that a rename changed no code, commit it and compare it with the merge base:
+
+```bash
+npm ci --prefix pact/deps --ignore-scripts
+node scripts/same-code.mts
+```
+
+It prints each line that differs once types, comments and the endings of imports are left
+out. Give the reason for each such line in the pull request.
 
 ## Eval cases
 

@@ -55,4 +55,4 @@ async function watchFile(file) {
 
 // Only in a test file's own process, and not in its thread, which reads the constants here: node loads this into the runner too.
 const script = basename(process.argv[1] ?? '');
-if (isMainThread && /\.test\.mjs$/.test(script)) await watchFile(script);
+if (isMainThread && /\.test\.m[jt]s$/.test(script)) await watchFile(script);

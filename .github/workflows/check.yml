@@ -326,8 +326,17 @@ jobs:
       #
       # **The exit code is the gate.** A missing path, a mistyped one and an
       # empty folder all exit 1 on 2.1.332, measured, so no output is parsed.
+      #
+      # **A copy without tests/ (GRIM-652).** The validator takes each .ts, .mts
+      # and .cts file under tests/ for a module of the mod and type-checks it
+      # without Node's types, so a Node test there fails it. Claude Code loads
+      # none of them, and rules 4, 6b and 6c of scripts/check.mjs and
+      # tests/old-scripts.test.mts keep what ships from loading one.
       - name: Validate the manifests and skills
         run: |
+          cp -a . "$RUNNER_TEMP/plugin"
+          rm -r "$RUNNER_TEMP/plugin/tests"
+          cd "$RUNNER_TEMP/plugin"
           failed=0
           for target in . .claude-plugin/plugin.json skills; do
             status=0
@@ -381,8 +390,9 @@ jobs:
           cp "$found" .claude-plugin/types/claude-code/index.d.ts
 
       # **Zero TypeScript complaints (GRIM-277).** scripts/typecheck.mjs runs
-      # TypeScript over the root tsconfig.json and fails on any complaint;
-      # there is no baseline. TypeScript's native compiler and Node's types
+      # TypeScript over the root tsconfig.json and fails on any complaint
+      # outside the files scripts/unchecked-types.txt lists, a list that only
+      # shrinks (GRIM-652). TypeScript's native compiler and Node's types
       # are fetched and unpacked in $RUNNER_TEMP, outside the checkout, the
       # same way as Claude Code above: `npm pack`, no install, no package
       # script, no package.json or lockfile written. undici-types sits beside

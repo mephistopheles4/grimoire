@@ -17,8 +17,8 @@ import { join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { configFor, FILES } from './eslint.config.mjs';
 import { makeRecorder } from './hygiene.mjs';
-import { CAUGHT, DISABLED, NOT_READ, PASSED, READ, READ_THROUGH, SHIPPED } from './canary.mjs';
-import { READS_SOURCE, SEEN_FILE, shippedCode } from './reads-source.mjs';
+import { CAUGHT, DISABLED, FILES_THERE, NOT_READ, PASSED, READ, READ_THROUGH } from './canary.mjs';
+import { isShippedCode, READS_SOURCE, SEEN_FILE, shippedCode } from './reads-source.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
 
@@ -82,7 +82,7 @@ export function expand(rel, pieces, records, depth = 0) {
 export function readsOf(records, shipped) {
   const out = new Map();
   for (const [rel, record] of records) {
-    if (!/^(?:tests|brigade)\/.*\.test\.(?:mjs|ts|tsx)$/.test(rel)) continue;
+    if (!/^(?:tests|brigade)\/.*\.test\.(?:mjs|mts|ts|tsx)$/.test(rel)) continue;
     const reads = [];
     const resolve = (at, names) => filesOf(at, expand(at, names, records), shipped);
     for (const { line, names } of record.reads) for (const file of resolve(rel, names)) reads.push({ line, file });
@@ -122,39 +122,49 @@ function findingsIn(results) {
 async function canaryProblems(ESLint, tsParser) {
   const records = new Map();
   const lint = new ESLint({ cwd: REPO, overrideConfigFile: true, overrideConfig: configFor({ tsParser, recorder: makeRecorder(records) }), fix: false });
-  const at = join(REPO, 'tests', 'a.test.mjs');
-  const found = async code => findingsIn(await lint.lintText(code, { filePath: at }));
-  const families = async code => [...new Set((await found(code)).map(f => f.family))];
   const problems = [];
-  for (const [what, family, code] of CAUGHT) {
-    // One finding, on one line, of its family: a rule that reports twice or on another line fails too.
-    const got = (await found(code)).map(f => `${f.line} ${f.family}`);
-    if (got.length !== 1 || !got[0].endsWith(` ${family}`)) problems.push(`canary ${what}: expected one [${family}], got [${got.join(', ')}]`);
+  const shipped = FILES_THERE.filter(isShippedCode);
+  // Every case as each ending a test may have, so a file set, a parser or a pattern that knows one alone fails here.
+  for (const end of ['mjs', 'mts']) {
+    const at = join(REPO, 'tests', `a.test.${end}`);
+    const say = text => problems.push(`canary .${end} ${text}`);
+    const found = async code => findingsIn(await lint.lintText(code, { filePath: at }));
+    const families = async code => [...new Set((await found(code)).map(f => f.family))];
+    for (const [what, family, code] of CAUGHT) {
+      // One finding, on one line, of its family: a rule that reports twice or on another line fails too.
+      const got = (await found(code)).map(f => `${f.line} ${f.family}`);
+      if (got.length !== 1 || !got[0].endsWith(` ${family}`)) say(`${what}: expected one [${family}], got [${got.join(', ')}]`);
+    }
+    for (const [what, code] of PASSED) {
+      const got = await families(code);
+      if (got.length) say(`${what}: expected nothing, got [${got.join(', ')}]`);
+    }
+    const reads = async (code, helper) => {
+      records.clear();
+      if (helper) await lint.lintText(helper, { filePath: join(REPO, 'tests', `h.${end}`) });
+      await lint.lintText(code.replace('./h.mjs', `./h.${end}`), { filePath: at });
+      return [...new Set((readsOf(records, shipped).get(`tests/a.test.${end}`) ?? []).map(r => r.file))].sort();
+    };
+    for (const [what, code, file] of READ) {
+      const got = await reads(code);
+      if (got.join() !== file) say(`${what}: expected a read of ${file}, got [${got.join(', ')}]`);
+    }
+    for (const [what, code, helper, file] of READ_THROUGH) {
+      const got = await reads(code, helper);
+      if (got.join() !== file) say(`${what}: expected a read of ${file}, got [${got.join(', ')}]`);
+    }
+    for (const [what, code] of NOT_READ) {
+      const got = await reads(code);
+      if (got.length) say(`${what}: expected no read, got [${got.join(', ')}]`);
+    }
+    // One case in each other place whose files the config names, so a file set there that lost an ending fails too.
+    for (const path of [`brigade/service/a.test.${end}`, `brigade/service/a.${end}`]) {
+      const got = findingsIn(await lint.lintText(CAUGHT[0][2], { filePath: join(REPO, path) })).map(f => f.family);
+      if (got.join() !== CAUGHT[0][1]) say(`${path}: expected [${CAUGHT[0][1]}], got [${got.join(', ')}]`);
+    }
+    const disabled = await families(DISABLED);
+    if (disabled.sort().join() !== 'inline-config,timer') say(`a disable comment: expected [inline-config, timer], got [${disabled.sort().join(', ')}]`);
   }
-  for (const [what, code] of PASSED) {
-    const got = await families(code);
-    if (got.length) problems.push(`canary ${what}: expected nothing, got [${got.join(', ')}]`);
-  }
-  const reads = async (code, helper) => {
-    records.clear();
-    if (helper) await lint.lintText(helper, { filePath: join(REPO, 'tests', 'h.mjs') });
-    await lint.lintText(code, { filePath: at });
-    return [...new Set((readsOf(records, SHIPPED).get('tests/a.test.mjs') ?? []).map(r => r.file))].sort();
-  };
-  for (const [what, code, file] of READ) {
-    const got = await reads(code);
-    if (got.join() !== file) problems.push(`canary ${what}: expected a read of ${file}, got [${got.join(', ')}]`);
-  }
-  for (const [what, code, helper, file] of READ_THROUGH) {
-    const got = await reads(code, helper);
-    if (got.join() !== file) problems.push(`canary ${what}: expected a read of ${file}, got [${got.join(', ')}]`);
-  }
-  for (const [what, code] of NOT_READ) {
-    const got = await reads(code);
-    if (got.length) problems.push(`canary ${what}: expected no read, got [${got.join(', ')}]`);
-  }
-  const disabled = await families(DISABLED);
-  if (disabled.sort().join() !== 'inline-config,timer') problems.push(`canary a disable comment: expected [inline-config, timer], got [${disabled.sort().join(', ')}]`);
   return problems;
 }
 
@@ -172,7 +182,7 @@ export async function check(args = [], env = process.env) {
   const lint = new ESLint({ cwd: REPO, overrideConfigFile: true, overrideConfig: configFor({ tsParser, recorder: makeRecorder(records) }), fix: false });
   const results = await lint.lintFiles(FILES);
   const linted = new Set(results.map(r => r.filePath.slice(REPO.length + 1).split(/[\\/]/).join('/')));
-  const unread = ['tests/incantation-listen-fixture.mjs', 'brigade/service/fake-agent.mjs', 'brigade/set-roster.test.ts'].filter(rel => !linted.has(rel));
+  const unread = ['tests/old-scripts.test.mts', 'tests/incantation-listen-fixture.mjs', 'brigade/service/fake-agent.mjs', 'brigade/set-roster.test.ts'].filter(rel => !linted.has(rel));
   if (unread.length) return fail([`REFUSED lint/unread: not linted: ${unread.join(', ')}`], 'unread');
   const found = findingsIn(results);
   if (found.length) return fail([...found.map(f => f.text), `REFUSED lint/findings: ${found.length} finding(s)`], 'findings');

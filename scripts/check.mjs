@@ -600,7 +600,7 @@ if (process.env.GRIMOIRE_IN_TEST) {
   let tests = null;
   try {
     tests = readdirSync(join(root, 'tests'))
-      .filter(f => f.endsWith('.test.mjs'))
+      .filter(f => /\.test\.m[jt]s$/.test(f))
       .sort()
       .map(f => join(root, 'tests', f));
   } catch (e) {
@@ -611,7 +611,7 @@ if (process.env.GRIMOIRE_IN_TEST) {
     console.log('note: no tests/ directory — test step skipped');
   }
   if (tests && !tests.length) {
-    console.log('note: tests/ holds no *.test.mjs file — test step skipped');
+    console.log('note: tests/ holds no *.test.mjs or *.test.mts file — test step skipped');
   } else if (tests) {
     console.log(`\nrunning ${tests.length} test file(s)`);
     try {
