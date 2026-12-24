@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="../../docs/brand/mirari-card.svg" width="100%" alt="mirari — Mirror, Mirror on the Wall">
+</p>
+
 # mirari
 
 **Mirror, Mirror on the Wall**

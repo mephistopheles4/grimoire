@@ -20,6 +20,8 @@
   <a href="skills/groundtrack"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/groundtrack/groundtrack-sigil-dark.svg"><img src="docs/brand/groundtrack/groundtrack-sigil-light.svg" width="112" alt="groundtrack"></picture></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="skills/oracle"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/oracle/oracle-sigil-dark.svg"><img src="docs/brand/oracle/oracle-sigil-light.svg" width="112" alt="oracle"></picture></a>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="skills/mirari"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/mirari/mirari-sigil-dark.svg"><img src="docs/brand/mirari/mirari-sigil-light.svg" width="112" alt="mirari"></picture></a>
 </p>
 
 ---
@@ -69,7 +71,7 @@ helper and checks at the source what its advice rests on. It works on its own or
 beside a `head-chef` brigade, and sends the lead a short note only when work
 drifts or gets stuck. More in [its README](skills/oracle).
 
-### [mirari](skills/mirari)
+### <img src="docs/brand/mirari/mirari-mark-solid.svg" width="32" align="absmiddle" alt=""> [mirari](skills/mirari)
 
 **Mirror, Mirror on the Wall**
 
