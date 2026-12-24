@@ -4,7 +4,7 @@
 // word and no line to be spoken is in a file or on a command line.
 //
 //   from the holder   { "id", "do" }, and for "say" a "text" and, if wanted, "end": true, and "ask": true for one that
-//                     wants a yes;
+//                     wants a yes, and "seen": how many answers to "wait" the holder had when it sent the line;
 //                     for "progress" a "text" and a "plain", the line with a guest's phone in the room
 //   to the holder     { "phone" } first, once the listener is up: the phone pipe's address and token, or null
 //                     with none (docs/spec/incantation/03-modules.md); then { "id", "answer" } for each, a "wait" also with
@@ -20,7 +20,7 @@ const VERBS = new Set(['wait', 'say', 'progress', 'idle', 'working', 'mute', 'mu
 
 const isId = id => Number.isSafeInteger(id) || (typeof id === 'string' && id.length > 0 && id.length <= 64);
 
-/** One line from the holder as { id, verb, text, untilOver, ask }, or null when it is none of the known ones. */
+/** One line from the holder as { id, verb, text, untilOver, ask, seen }, or null when it is none of the known ones. */
 export function readAsk(bytes) {
   let given;
   try {
@@ -39,7 +39,8 @@ export function readAsk(bytes) {
   }
   if (given.do !== 'say') return { id: given.id, verb: given.do };
   if (typeof given.text !== 'string' || ![given.end, given.ask].every(mark => [undefined, true, false].includes(mark))) return null;
-  return { id: given.id, verb: 'say', text: given.text, untilOver: given.end === true, ask: given.ask === true };
+  if (given.seen !== undefined && !(Number.isSafeInteger(given.seen) && given.seen >= 0)) return null;
+  return { id: given.id, verb: 'say', text: given.text, untilOver: given.end === true, ask: given.ask === true, seen: given.seen ?? Infinity };
 }
 
 /** The holder at the other end of `input` and `output`.

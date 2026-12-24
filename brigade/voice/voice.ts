@@ -171,7 +171,9 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
   let gone: NodeJS.Timeout | undefined
 
   let turns = 0
-  /** A say-back waits for a yes from a turn after this one. */
+  /** How many deliveries came from the listener, which each `say` tells it (GRIM-515). */
+  let taken = 0
+  /** A say-back waits for a yes from a turn after this one; one that has not played waits for no turn, since nobody heard it. */
   let asked: number | undefined
   let isWorking = false
   let step: string | undefined
@@ -206,6 +208,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
       const out = delivery?.answer
       // What was on its way before a closing mic was muted still counts.
       if (out === undefined || (!isOn() && last !== 'waits') || /^(stopped|listener error .*)$/m.test(out)) return
+      taken++
       take(out.split('\n').map(line => line.trimEnd()).filter(line => line !== '' && !line.startsWith('timing:') && !FROM.test(line)), delivery?.tag ?? null)
     }
   }
@@ -281,8 +284,8 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     // The closing line goes out once every speaker's words have, and under the owner's label (S5.2).
     const isFinal = isLast && pending.length === 0 && isOwners(tag)
     const before = asked
-    // Only the owner's turn answers a say-back (S5.4): a guest's leaves `asked` until the model's next plain `say`.
-    if (asked !== undefined && batch.some(({ turn, tag }) => turn > (asked as number) && isOwners(tag))) asked = undefined
+    // A turn of anyone on the call answers a say-back (GRIM-507): whether it is a clear yes is the model's to judge.
+    if (asked !== undefined && batch.some(({ turn }) => turn > (asked as number))) asked = undefined
     const line: Line = { n: lines.length + 1, id: `${lines.length + 1}-${randomMark(4)}`, hasWords: batch.some(({ hasWords }) => hasWords), isLost: false, isTold: false }
     lines.push(line)
     const texts = [...(dropped > 0 ? [`${LABEL} dropped ${dropped}`] : []), ...batch.map(({ text }) => text)]
@@ -434,7 +437,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     const idle = await listener.ask('idle', {}, IDLE_MS)
     const meanwhile = stops()
     if (meanwhile) return meanwhile
-    if (ask) asked = turns
+    if (ask) asked = Infinity
     if (idle !== 'idle') return 'not heard'
 
     // The lines of this server that played before this one don't count as the model's.
@@ -442,7 +445,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     const turn = turns
     own = 0
     takenOut += moved
-    const answer = await listener.ask('say', { text: line, ...(goOn ? { end: true } : {}) }, SAY_MS)
+    const answer = await listener.ask('say', { text: line, seen: taken, ...(goOn ? { end: true } : {}) }, SAY_MS)
     const hasPlayed = PLAYED.includes(answer)
     if (isOn()) show(line, answer)
     if (hasPlayed) {

@@ -42,9 +42,7 @@ The owner's display name never enters a tag, and a guest can't join under a name
 that reads as the owner's.
 
 **Who can say yes to a say-back.** The owner's decision is that anyone on the call
-can answer a say-back and say yes. Claude Code does this. The Codex app and
-Antigravity don't yet: there a guest's line is never a yes, and the say-back keeps
-waiting for the owner.
+can answer a say-back and say yes, in Claude Code, the Codex app and Antigravity.
 
 **Why open mics and not turns.** People in a room talk over each other. A rule
 that one device holds the mic made people press to talk, and took the mic from

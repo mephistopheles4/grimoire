@@ -930,6 +930,21 @@ test('the holder gets each delivery and gives each line and word over the pipe; 
   assert.deepEqual(r.lines.at(-1), { ended: 'stopped' });
 });
 
+test('GRIM-515: a holder\'s say sent before it had the last heard turn is held, and one sent after it plays', async t => {
+  const r = await held(t);
+  const first = r.ask('wait');
+  r.voice();
+  assert.match(await first, /^Heard: "hello there"/);
+  const given = r.lines.filter(line => 'tag' in line).length;
+  assert.equal(await r.ask('say', { text: 'An answer to older words.', seen: given - 1 }), 'say-held');
+  assert.deepEqual(r.engine.synthesized, [], 'nothing was made or played');
+  const before = r.lines.length;
+  for (const seen of ['-1', '1.5', '"1"', 'null']) r.pipe.input.write(`{"id":950,"do":"say","text":"No.","seen":${seen}}\n`);
+  assert.equal(await r.ask('say', { text: 'An answer to these.', seen: given }), 'speaking');
+  assert.equal(r.lines.slice(before).some(line => line.id === 950), false, 'a count that is none is dropped');
+  assert.deepEqual(r.engine.synthesized, ['An answer to these.']);
+});
+
 test('say with end answers once the line is over, with how it went, and as any say when it never started', async t => {
   const r = await held(t);
   const say = text => r.ask('say', { text, end: true });

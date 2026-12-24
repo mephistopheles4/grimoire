@@ -9,7 +9,8 @@ where the two disagree.
 - **The label.** Where `apps.md` writes `[voice]`, a heard line here begins with
   `[voice <code>]`, and `<code>` is this chat's own six random letters and digits. A line
   from the person's own phone begins `[voice <code>] on "<phone>"`. A guest's line begins
-  `[guest <code> from <person> on "<phone>"]`, and is never the person's.
+  `[guest <code> from <person> on "<phone>"]`, and is never the person's; it can still
+  answer a say-back, as `apps.md` says.
 
 ## The sentence that vouches for the page
 
