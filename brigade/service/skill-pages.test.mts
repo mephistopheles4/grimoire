@@ -187,13 +187,15 @@ test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified
   const script = 'window.__T = "<head><meta http-equiv=\\"Content-Security-Policy\\"></head><body>";';
   const own = (html) => assembleSkillPageBrowser(html, { pageId: 'p-own', wsPort: 45125, skill: 'page', title: 'T', kind: 'page' }, deps.html.parse);
   const hashOf = text => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
-  for (const [body, before] of [
+  for (const [body, before, after = ''] of [
     ['<body class="own">', ''],
     ['<body class="[&>p]:mt-2 dark">', ''],
     [`<body data-hint='Menu > Settings'>`, '<!-- the <script> below runs the page -->'],
     ['<body>', '<textarea>paste <script> here</textarea>'],
+    ['<body>', '<br>'.repeat(200_000)],
+    ['<body>', '<template>', '</template>'],
   ]) {
-    const { html: made, cspHeader: policy } = own(`<!doctype html><html><head><title><body></title></head><!--> <!-- <body> --!>${body}${before}<script data-type="app">${script}</script></body></html>`);
+    const { html: made, cspHeader: policy } = own(`<!doctype html><html><head><title><body></title></head><!--> <!-- <body> --!>${body}${before}<script data-type="app">${script}</script>${after}</body></html>`);
     assert.ok(made.includes(`${body}\n<script id="skill-page-config"`), `${body}: the page link is not at the start of the body`);
     assert.ok(made.includes(`<script data-type="app">${script}</script>`), `${body}: a script of the page was changed`);
     assert.ok(policy.includes(hashOf(script)), `${body}: the policy blocks the page's script`);
@@ -1065,8 +1067,8 @@ test('neither page host takes the number in the port file of the other, kept fro
     cleanupTasks.push(() => new Promise(resolve => busy.close(resolve)));
     const taken = busy.address().port;
     for (const [kept, wanted] of [['the other’s', [0, 0]], ['none', [0, 0]], ['a busy one', [taken, 0, 0]]]) {
-      writeFileSync(other, JSON.stringify({ port: 1 }));
-      writeFileSync(mine, JSON.stringify(kept === 'none' ? {} : { port: kept === 'a busy one' ? taken : 1 }));
+      writeFileSync(other, JSON.stringify(kept === 'the other’s' ? { port: taken } : {}));
+      writeFileSync(mine, JSON.stringify(kept === 'none' ? {} : { port: taken }));
       // The first number that the system gives is written down as the other's before the host hears of it.
       const asked = [];
       let port;

@@ -151,14 +151,16 @@ const SYNC_TOOL: Tool = {
   _meta: { ui: { visibility: ['app'] } },
 }
 
+/** A page of the kind `page` can pass on what it is given, so its tools don't say that they reach nothing outside. */
+const PASSES_ON = { destructiveHint: false }
+
 const CODEX_TOOL_META: Record<string, Partial<Tool>> = {
-  // A page of the kind `page` can pass on what it is given, so neither tool says that it reaches nothing outside.
   skill_page_open: {
-    annotations: { destructiveHint: false },
+    annotations: PASSES_ON,
     _meta: { ui: { resourceUri: SKILL_PAGE_URI }, 'openai/ui': { entrypoints: [{ type: 'thread' }] } },
   },
   skill_page_read: { annotations: READS_ONLY },
-  skill_page_act: { annotations: { destructiveHint: false } },
+  skill_page_act: { annotations: PASSES_ON },
   skill_page_wait: { annotations: READS_ONLY },
   skill_page_close: { annotations: OWN_STATE },
 }
@@ -234,7 +236,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
     const modelTools = MODEL_TOOLS.map(tool => {
       if (who.host === 'codex') {
         const extra = CODEX_TOOL_META[tool.name]
-        if (!panelOn && tool.name === 'skill_page_open') return { ...tool, annotations: OWN_STATE }
+        if (!panelOn && tool.name === 'skill_page_open') return { ...tool, annotations: PASSES_ON }
         return { ...tool, ...extra }
       }
       if (tool.name === 'skill_page_open' && panelOn) {

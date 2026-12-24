@@ -93,21 +93,11 @@ function partsOf(html: string, parse: HtmlModule['parse']): PageParts {
       if (node.tagName === 'script' && attr('src') === undefined) parts.scripts.push(node.childNodes.map(child => ('value' in child ? child.value : '')).join(''))
       if (node.tagName === 'meta' && at && attr('http-equiv')?.trim().toLowerCase() === 'content-security-policy') parts.policies.push({ start: at.startOffset, end: at.endOffset })
     }
-    if ('childNodes' in node) left.push(...node.childNodes)
+    // A template's insides are apart from its children, and a page may put a script of theirs to use.
+    if ('content' in node) left.push(node.content)
+    if ('childNodes' in node) for (const child of node.childNodes) left.push(child)
   }
   return parts
-}
-
-/** The page without the policies it brings, since a browser would hold it to both. */
-function withoutPolicies(html: string, parse: HtmlModule['parse']): string {
-  const policies = partsOf(html, parse).policies.sort((one, other) => one.start - other.start)
-  let out = ''
-  let at = 0
-  for (const { start, end } of policies) {
-    out += html.slice(at, start)
-    at = end
-  }
-  return out + html.slice(at)
 }
 
 function findTagOpenEnd(html: string, afterName: number): number {
@@ -223,8 +213,7 @@ export type BrowserAssembleOptions = {
 }
 
 export function assembleSkillPageBrowser(templateHtml: string, options: BrowserAssembleOptions, parse: HtmlModule['parse']): { html: string; cspHeader: string; cspMeta: string } {
-  const cleaned = withoutPolicies(templateHtml, parse)
-  const { headStart, headEnd, bodyStart, top, scripts } = partsOf(cleaned, parse)
+  const { headStart, headEnd, bodyStart, top, scripts, policies } = partsOf(templateHtml, parse)
   const styleTag = `<style id="sp-hosted-style">${HOSTED_BAR_CSS}</style>`
   const configPayload = escapeScriptJson({
     surface: 'browser',
@@ -255,18 +244,20 @@ export function assembleSkillPageBrowser(templateHtml: string, options: BrowserA
   const cspHeader = `${cspMeta}; frame-ancestors 'none'`
   const metaTag = `<meta http-equiv="Content-Security-Policy" content="${cspMeta}">`
 
-  const added = [
-    { at: headStart ?? top, text: `\n${metaTag}` },
-    { at: headEnd ?? top, text: `${styleTag}\n` },
-    { at: bodyStart ?? top, text: `\n${bridgeScripts}` },
-  ].sort((one, other) => one.at - other.at)
+  // The page's own policies go, since a browser would hold it to both.
+  const changes = [
+    { start: headStart ?? top, end: headStart ?? top, text: `\n${metaTag}` },
+    { start: headEnd ?? top, end: headEnd ?? top, text: `${styleTag}\n` },
+    { start: bodyStart ?? top, end: bodyStart ?? top, text: `\n${bridgeScripts}` },
+    ...policies.map(place => ({ ...place, text: '' })),
+  ].sort((one, other) => one.start - other.start)
   let html = ''
   let at = 0
-  for (const one of added) {
-    html += cleaned.slice(at, one.at) + one.text
-    at = one.at
+  for (const { start, end, text } of changes) {
+    html += templateHtml.slice(at, start) + text
+    at = end
   }
-  html += cleaned.slice(at)
+  html += templateHtml.slice(at)
 
   return { html, cspHeader, cspMeta }
 }

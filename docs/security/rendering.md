@@ -228,11 +228,12 @@ page stops them. Until the page is closed they can:
 - take what the page holds, what is typed there and what the agent fills in to any
   website, for example by moving the tab to an address with it. The policy does not
   stop that, and nothing need show it;
-- use up the service's memory;
 - draw over Brigade's bar, so the bar proves nothing there.
 
-It also shares cookies with the other pages on this computer's local address, and
-can stop Brigade's own pages loading until they are cleared.
+It also shares cookies with the other pages on this computer's local address, so it
+may read another local tool's sign-in, and it can stop Brigade's own pages loading
+until they are cleared. Opening it can use up the service's memory, which ends the
+service and every chat's members, and closing the page may not free it.
 
 The owner's words cover the first two, and approving the change that brought the
 kind accepts the rest ([the threat model](threat-model.md#accepted-threat-classes)).
@@ -249,7 +250,8 @@ What holds such a page:
 - It has no open-in-browser icon, and its host ignores `open_in_browser`, which its
   scripts could use to open tabs without end.
 - Brigade writes none of its state to disk.
-- An error over what it sends ends that send or its connection, not the service.
+- An error over what it sends ends that send or its connection, not the
+  service, but for running out of memory.
 
 ## Row 5, measured
 

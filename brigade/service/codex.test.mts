@@ -137,6 +137,8 @@ test("S4.1 and claim 2: a Codex client that shows no page gets the tools and no 
     assert.deepEqual((await lead.ask('initialize', { ...GREETING, capabilities })).capabilities, { tools: { listChanged: true } });
     assert.deepEqual(await lead.tools(), [...TODAY, ...OF_SKILL_PAGE]);
     assert.deepEqual(await hinted(lead), ['read', 'wait', 'status', 'view', 'voice_room', ...LOOKS, ...OF_SKILL_PAGE]);
+    const { tools } = await lead.ask('tools/list');
+    for (const name of ['skill_page_open', 'skill_page_act']) assert.deepEqual(tools.find(tool => tool.name === name).annotations, { destructiveHint: false });
     assert.equal((await lead.ask('resources/list')).error.code, -32601);
     for (const name of [...OF_LEAD, ...OF_PAGE]) assert.equal((await lead.ask('tools/call', { ...ofChat(A), name, arguments: {} })).error.code, -32602, name);
   }
