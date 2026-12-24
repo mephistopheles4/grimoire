@@ -10,6 +10,8 @@
 #   tests.
 # - `windows-mod`: the Brigade mod's tests.
 # - `node24`: the check script on Node 24, the floor.
+# - `terminal-window`: one test that opens a real terminal window, on Linux,
+#   macOS and Windows.
 # - `npm-audit`: `npm audit` over the pinned runtime lockfiles, and OSV-Scanner
 #   over the voice runtime's Python lock files, in both tiers.
 # - `check`: the gate. It runs after the others and passes only when each one
@@ -17,8 +19,8 @@
 #   name a pull request waits on, whichever tier ran.
 #
 # **The two tiers.** The fast tier is `linux`, `linux-mod` and `npm-audit`,
-# about 6 minutes. The full tier adds macOS, Windows and Node 24, about 8. A
-# draft pull request gets the fast tier on each push; a pull request that is
+# about 6 minutes. The full tier adds macOS, Windows, Node 24 and the terminal
+# window, about 8. A draft pull request gets the fast tier on each push; a pull request that is
 # ready for review gets the full tier when it is marked ready and on each push
 # after; `main` and a run by hand always get the full tier. So the `check` that
 # lets a pull request merge always comes from the full tier, on a branch the
