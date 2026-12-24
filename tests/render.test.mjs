@@ -79,10 +79,9 @@ test('--check leads with the brief, then names the chosen verdict', () => {
 });
 
 test('--check writes no page', () => {
-  const page = exampleBox.replace(/\.box\.json$/, '.html');
-  const before = existsSync(page);
-  run(renderer, [exampleBox, '--check']);
-  assert.equal(existsSync(page), before);
+  const src = write('checked.box.json', box());
+  assert.equal(run(renderer, [src, '--check']).code, 0);
+  assert.equal(existsSync(src.replace(/\.box\.json$/, '.local.html')), false);
 });
 
 test('--sel reads a configuration back and reports the conflict it creates', () => {
@@ -619,7 +618,7 @@ test('a box with two chosen options in one row is refused, and no page is writte
   const r = run(renderer, [src]);
   assert.equal(r.code, 1);
   assert.match(r.stderr, /exactly one option must be chosen \(found 2\)/);
-  assert.equal(existsSync(src.replace(/\.box\.json$/, '.html')), false);
+  assert.equal(existsSync(src.replace(/\.box\.json$/, '.local.html')), false);
 });
 
 test('an edge to an option that does not exist is refused', () => {
@@ -669,7 +668,7 @@ test('a box with no problem statement is refused, and no page is written', () =>
   const r = run(renderer, [src]);
   assert.equal(r.code, 1);
   assert.match(r.stderr, /^error: problem: required/m);
-  assert.equal(existsSync(src.replace(/\.box\.json$/, '.html')), false);
+  assert.equal(existsSync(src.replace(/\.box\.json$/, '.local.html')), false);
 });
 
 test('the refusal names the field, and the SKILL.md section it points to exists', () => {

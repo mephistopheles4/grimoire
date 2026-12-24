@@ -448,8 +448,8 @@ in `tests/container/` for offline container builds). `deps.ts` checks
 --omit=optional` into `<data>/deps/<lockSha256_16>/` (a caller that passes
 `canInstall: false`, as the voice server does, only reads that folder and
 refuses when it is missing), and loads modules by
-resolved path so the repository keeps zero root `package.json` and zero bare
-specifiers. `BrigadeTransport` (`wire.ts`) and the pre-dispatch shim in
+resolved path so the root `package.json` holds scripts only, with no dependency, and no
+import that runs is a bare specifier. `BrigadeTransport` (`wire.ts`) and the pre-dispatch shim in
 `tools.ts` delegate MCP JSON-RPC handling to the SDK `Server` while preserving
 `brigade:` control lines, `C51` socket flush commits, pre-`initialize` calls,
 repeated `initialize`, raw `params._meta`, and exact JSON-RPC error codes.

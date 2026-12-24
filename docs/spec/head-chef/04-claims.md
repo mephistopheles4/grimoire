@@ -8,9 +8,9 @@ holds a claim, it says so. The tools' own refusals are claims of
 
 ## The text
 
-**C1.** Every section of `SKILL.md` and its references matches its schedule in the contract word for word. Test: [`tests/contract-schedules.test.mjs`](../../../tests/contract-schedules.test.mjs#L344), "every contract with a schedules part matches its homes (checks 1 to 7)".
+**C1.** Every section of `SKILL.md` and its references matches its schedule in the contract word for word. Test: [`tests/contract-schedules.test.mjs`](../../../tests/contract-schedules.test.mjs), "every contract with a schedules part matches its homes (checks 1 to 7)".
 
-**C2.** The start prompt in `references/desktop.md`, filled in, is the line the start tool sends, with and without a note. Test: [`tests/head-chef-evals.test.mjs`](../../../tests/head-chef-evals.test.mjs#L26), "the start prompt template, filled in, is the line the start tool sends, with…".
+**C2.** The start prompt in `references/desktop.md`, filled in, is the line the start tool sends, with and without a note. Test: [`tests/head-chef-evals.test.mjs`](../../../tests/head-chef-evals.test.mjs), "the start prompt template, filled in, is the line the start tool sends, with…".
 
 ## Starting
 

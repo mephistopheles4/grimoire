@@ -35,10 +35,11 @@ These documents say what each part does today and the intent behind it. See the
 4. `04-claims.md` records behaviours people rely on and names the test that
    holds each claim, or says when no test does. A claim starts at the beginning
    of a line with `**C<n>.**`. Cite it as `<part> C<n>`. Keep a claim's ID for
-   its lifetime and leave a gap when it is removed.
+   its lifetime and leave a gap when it is removed. Link a test by its file, with
+   the test's name beside the link and no line number.
 
-The check fails a citation of a claim that its part does not define, and a claim
-number that a part defines twice.
+The check fails a citation of a claim that its part does not define, a claim
+number that a part defines twice, and a link in these documents to a line of a file.
 
 A change's spec is a document on its Linear item, never a file here: see
 [the issue tracker doc](../agents/issue-tracker.md#a-changes-spec-is-a-document-on-its-item).
