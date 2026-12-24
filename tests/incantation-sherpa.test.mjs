@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isEngine, loadEngine } from '../skills/incantation/scripts/engines/index.mjs';
 import { makeEngine, normalizeSpeech } from '../skills/incantation/scripts/engines/sherpa.mjs';
-import { SETTINGS_DEFAULTS, isProfile, parseSettings, ensureState } from '../skills/incantation/scripts/lib.mjs';
+import { SETTINGS_DEFAULTS, isProfile, parseSettings, phononVoiceId, ensureState } from '../skills/incantation/scripts/lib.mjs';
 import { HANG_MS, byNow } from './incantation-listen-fixture.mjs';
 import { PARTS, platformKey, pythonExe, runtimeDir } from '../skills/incantation/scripts/runtime/install.mjs';
 
@@ -287,6 +287,11 @@ test('synthesize normalizes speech before Phonon, returns silent WAV for dash-on
     assert.equal(silent.length, 44 + 320);
     assert.ok(silent.subarray(44).every(b => b === 0));
     assert.equal(sent.length, 1, 'dash-only text does not invoke phonon.say');
+    // GRIM-622: a line in another voice goes to the same worker, which is told the voice's catalog id.
+    await engine.synthesize('Hi.', 'preston');
+    assert.deepEqual(JSON.parse(sent[1]), { text: 'Hi.', voice: phononVoiceId('preston') });
+    assert.equal(calls.length, 1);
+    assert.equal(await engine.synthesize('Hi.', 'bella'), null);
     const retired = makeEngine({ profile: 'bella', home: f.home, load: () => fakeAddon([]), spawn: fakeSpawn() });
     assert.equal(await engine.synthesize(123), null);
     assert.equal(await retired.synthesize('—'), null);
@@ -325,7 +330,7 @@ test('phonon-worker.py runtime loop normalizes spoken text and short-circuits em
     'class FakeTTS:',
     '    def __init__(self, lang="en"): self.sample_rate = 24000',
     '    def synth(self, text, voice=None):',
-    '        calls.append(text)',
+    '        calls.append(text if voice == "Everly" else [text, voice])',
     '        if not text: raise AssertionError("empty text synthesized")',
     '        return [0.25]',
     'ptts = types.ModuleType("ptts")',
@@ -333,7 +338,7 @@ test('phonon-worker.py runtime loop normalizes spoken text and short-circuits em
     'sys.modules["onnxruntime"] = onnx',
     'sys.modules["numpy"] = np',
     'sys.modules["ptts"] = ptts',
-    'stdin_lines = [{"text": "Hello — world"}, {"text": "—"}, {"text": "   "}, {"text": 123}]',
+    'stdin_lines = [{"text": "Hello — world"}, {"text": "—"}, {"text": "   "}, {"text": 123}, {"text": "Hi.", "voice": "Preston"}]',
     'sys.stdin = io.StringIO("\\n".join(json.dumps(x) for x in stdin_lines) + "\\n{not json\\n")',
     'orig_out = sys.stdout',
     'buf = io.StringIO()',
@@ -344,13 +349,14 @@ test('phonon-worker.py runtime loop normalizes spoken text and short-circuits em
     'exec(compile(open(worker_path, encoding="utf-8").read(), worker_path, "exec"), ns)',
     'sys.stdout = orig_out',
     'out_lines = [json.loads(l) for l in buf.getvalue().strip().splitlines()]',
-    'assert calls == ["Okay.", "Hello, world"], f"calls={calls}"',
+    'assert calls == ["Okay.", "Hello, world", ["Hi.", "Preston"]], f"calls={calls}"',
     'assert out_lines[0] == {"ready": True, "rate": 24000}',
     'assert out_lines[1]["ok"] is True and len(out_lines[1]["pcm"]) > 0',
     'assert out_lines[2] == {"ok": True, "rate": 24000, "pcm": ""}',
     'assert out_lines[3] == {"ok": True, "rate": 24000, "pcm": ""}',
     'assert out_lines[4] == {"ok": True, "rate": 24000, "pcm": ""}',
-    'assert out_lines[5] == {"ok": False}',
+    'assert out_lines[5]["ok"] is True',
+    'assert out_lines[6] == {"ok": False}',
     'fn = ns["normalize_spoken_text"]',
     `for raw, want in ${JSON.stringify(cases)}:`,
     '    assert fn(raw) == want, f"{raw!r} -> {fn(raw)!r} != {want!r}"',
