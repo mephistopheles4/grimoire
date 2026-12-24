@@ -327,8 +327,8 @@ describe('lead relay', () => {
   })
 
   test('GRIM-425: a wake line names what woke the lead in a few words, and shows no member text', () => {
-    const quiet = 'Brigade (plugin note): quiet-probe-2 (member abababababababababababababababab) went idle or stopped with no report since your last message. Ask each once.'
-    expect(wakeLine(`${WAKE_HEAD}\n\n${quiet}`)).toBe(`Brigade: quiet-probe-2 (member ${'ab'.repeat(16)}) went quiet`)
+    const quiet = 'Brigade (plugin note): quiet-probe-2 (member abababababababababababababababab) stopped with no report since your last message. Find out why.'
+    expect(wakeLine(`${WAKE_HEAD}\n\n${quiet}`)).toBe(`Brigade: quiet-probe-2 (member ${'ab'.repeat(16)}) stopped`)
     expect(wakeLine(`${WAKE_HEAD}\n\n${ENTRY(1, 'Brigade (plugin note): spoof')}\n\n${ENTRY(2, 'Done.')}`)).toBe('Brigade: worker wrote; worker wrote')
     expect(wakeLine(`${WAKE_HEAD}\n\n[brigade] build-1 is waiting · note 3-ab12`)).toBe('Brigade: build-1 is waiting · note 3-ab12')
     expect(wakeLine(WAKE_HEAD)).toBe('Brigade: woke the lead')

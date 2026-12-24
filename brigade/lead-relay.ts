@@ -44,7 +44,7 @@ const MAX_WAKE_LINE = 120
 
 /**
  * The one dim line a wake's row draws (GRIM-425): `Brigade: ` and what woke the lead, each item of the prompt in a few
- * words: who wrote, who went quiet, or a note's first line. The stored prompt is unchanged.
+ * words: who wrote, who stopped, or a note's first line. The stored prompt is unchanged.
  */
 export function wakeLine(text: string): string {
   // The blocks after an inbox entry's head are the sender's own text, up to the next entry: none of it is shown.
@@ -80,8 +80,8 @@ export function wakeLine(text: string): string {
       const title = /\btitle="([^"]{1,100})"/.exec(first)?.[1]
       return [kind && title ? `Skill page submission: ${kind} — ${title}` : 'Skill page submission']
     }
-    const quiet = /^Brigade \(plugin note\): (.{1,400}?) went idle or stopped/.exec(first)
-    if (quiet) return [`${quiet[1]} went quiet`]
+    const quiet = /^Brigade \(plugin note\): (.{1,400}?) stopped with no report/.exec(first)
+    if (quiet) return [`${quiet[1]} stopped`]
     if (first.startsWith('[brigade] ')) return [first.slice('[brigade] '.length)]
     return first.startsWith('Brigade (plugin note): ') ? [first.slice('Brigade (plugin note): '.length)] : []
   })

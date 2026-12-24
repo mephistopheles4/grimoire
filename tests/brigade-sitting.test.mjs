@@ -84,7 +84,6 @@ test('C126: the note names checked titles, member ids in their shape, at most te
 // --- the Claude Code mod's seats, from the quiet watch's cards and rows ------
 
 const card = (title, extra = {}) => ({ title, work: 'w', settings: 's', status: 'working', ...extra });
-const member = (id, name, state, stateAt) => ({ id, name, state, stateAt, heartbeat: stateAt, lead: 'l', host: 'codex' });
 
 test('C126: the mod reads a service member\'s own state: a done or failed record is not idle, an unreached one and a stopped card are left out', () => {
   const w = newWatch();
@@ -94,21 +93,17 @@ test('C126: the mod reads a service member\'s own state: a done or failed record
   const id4 = '4'.repeat(32);
   const id5 = '5'.repeat(32);
   const cards = [card('a', { bgId: id1 }), card('b', { bgId: id2 }), card('c', { bgId: id3, status: 'stopped' }), card('d', { status: 'done' }), card('e', { bgId: id4 }), card('f', { bgId: id5 })];
-  // The watch's rows fold done into idle; the record says otherwise.
   const rows = new Map([
     ['a', [{ name: 'a', status: 'idle', updatedAt: 10 }]],
-    ['b', [{ name: 'b', status: 'idle', updatedAt: 20 }]],
+    ['b', [{ name: 'b', status: 'done', updatedAt: 20 }]],
     ['c', [{ name: 'c', status: 'idle', updatedAt: 30 }]],
     ['d', [{ name: 'd', status: 'idle', updatedAt: 40 }]],
-    ['e', [{ name: 'e', status: 'idle', updatedAt: 50 }]],
+    ['e', [{ name: 'e', status: 'failed', updatedAt: 50 }]],
     ['f', [{ name: 'f', status: '?' }]],
   ]);
   w.fromRecord = new Set(['a', 'b', 'c', 'e', 'f']);
   w.ids = new Map([['a', id1], ['b', id2], ['c', id3], ['e', id4], ['f', id5]]);
-  w.sent.set('a', 9); // recordRows' own stamp, just before stateAt
-  const members = [member(id1, 'a', 'idle', 10), member(id2, 'b', 'done', 20), member(id3, 'c', 'idle', 30), member(id4, 'e', 'failed', 50), member(id5, 'f', 'idle', 60)];
-  const seats = cardSeats(w, cards, rows, members, 100);
+  const seats = cardSeats(w, cards, rows);
   assert.deepEqual(seats.map(x => [x.key, x.idle, x.at, x.id]), [['a', true, 10, id1], ['b', false, 20, id2], ['d', true, 40, undefined], ['e', false, 50, id4]]);
-  // The stamp just before stateAt does not end the spell.
   assert.ok(check(newSitting(), seats, 10 + SITTING_MS));
 });

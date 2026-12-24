@@ -1,4 +1,4 @@
-// Automatic idle and PR wake notes for Antigravity leads (brigade-panel C17).
+// Automatic member and PR wake notes for Antigravity leads (brigade-panel C17).
 
 import { after, afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -127,32 +127,34 @@ const run = (who, name, params = ofModel(A), extra = {}) => who.call('start', re
 const noteMarkOf = text => /· note ([1-9][0-9]*-[a-z0-9]{4})$/.exec(text)?.[1];
 const serviceLog = () => (existsSync(join(at.folder, 'service.log')) ? readFileSync(join(at.folder, 'service.log'), 'utf8') : '');
 
-test('C1 & C2: armed Antigravity member and helper transitions emit safe wakes (idle, done, failed); pre-existing ended, waitsOnLead, read/send/stop suppression, cross-lead isolation, and leadGone hold', async () => {
+test('C1 & C2: armed Antigravity member and helper transitions emit safe wakes (done, failed) and none for going idle; pre-existing ended, waitsOnLead, read suppression, cross-lead isolation, and leadGone hold', async () => {
   plant(A, 'roster', { cards: [card({ title: 'paused-card', status: 'idle', waitsOnLead: true })], todos: [] });
   await serve();
   const lead = await app();
   await run(lead, 'paused-card');
-  harness.members.get('paused-card').events.state('idle');
+  harness.members.get('paused-card').events.state('done');
   await run(lead, 'worker');
+  harness.members.get('worker').events.state('idle');
 
-  // Panel polls: waitsOnLead card must NOT wake even when idle!
+  // Panel polls: a waitsOnLead card must NOT wake, and neither does a member that only went idle (GRIM-645)!
   const w1 = await lead.nextWake(A);
   assert.deepEqual(w1.structuredContent, {});
 
-  // Now emit untrusted text and move worker to idle -> wake note fires with safe anchored text + mark (never worktree or output).
-  harness.members.get('worker').events.text('secret-member-output');
-  harness.members.get('worker').events.state('idle');
+  // Now emit untrusted text and end a member's run -> wake note fires with safe anchored text + mark (never worktree or output).
+  await run(lead, 'ender');
+  harness.members.get('ender').events.text('secret-member-output');
+  harness.members.get('ender').events.state('done');
   const w2 = await lead.nextWake(A);
   const wake = w2.structuredContent.wake;
-  assert.ok(wake?.id && wake?.text, 'expected idle wake');
-  assert.match(wake.text, /^\[brigade\] worker \(member [0-9a-f]{32}\) went idle\. [^\n]* · note [1-9][0-9]*-[a-z0-9]{4}$/);
+  assert.ok(wake?.id && wake?.text, 'expected a wake');
+  assert.match(wake.text, /^\[brigade\] ender \(member [0-9a-f]{32}\) finished\. [^\n]* · note [1-9][0-9]*-[a-z0-9]{4}$/);
   assert.doesNotMatch(wake.text, /secret-member-output|gbw-/);
   assert.equal(wake.id, noteMarkOf(wake.text));
   await lead.ackWake(wake.id, 'taken', A);
 
   // Verification twice with status({ note }) — once verified, second already checked.
   const s1 = await lead.call('status', { note: wake.id }, ofModel(A));
-  assert.match(s1.split('\n')[0], new RegExp(`^Wake note ${wake.id}: verified \\(Quiet: .*worker.*went idle\\)\\.`));
+  assert.match(s1.split('\n')[0], new RegExp(`^Wake note ${wake.id}: verified \\(Quiet: .*ender.*finished\\)\\.`));
   const s2 = await lead.call('status', { note: wake.id }, ofModel(A));
   assert.match(s2.split('\n')[0], new RegExp(`^Wake note ${wake.id}: already checked earlier;`));
 
@@ -180,22 +182,9 @@ test('C1 & C2: armed Antigravity member and helper transitions emit safe wakes (
   assert.match(await lead.call('status', { note: failedWake.id }, ofModel(A)), new RegExp(`^Wake note ${failedWake.id}: verified \\(Quiet: worker \\(member [0-9a-f]{32}\\) failed\\)\\.`));
 
   // Lead read suppresses pending wake.
-  await lead.call('send', { member: 'worker', message: 'read-suppress' }, ofModel(A));
-  harness.members.get('worker').events.state('done');
-  await lead.call('read', { member: 'worker' }, ofModel(A));
-  assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
-
-  // Lead stop suppresses pending idle wake.
-  await run(lead, 'worker-stop');
-  harness.members.get('worker-stop').events.state('idle');
-  await lead.call('stop', { member: 'worker-stop' }, ofModel(A));
-  assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
-
-  // Lead send past settle suppresses pending idle wake.
-  await run(lead, 'worker-send');
-  harness.members.get('worker-send').events.state('idle');
-  await pass(45, lead);
-  await lead.call('send', { member: 'worker-send', message: 'continue' }, ofModel(A));
+  await run(lead, 'worker-read');
+  harness.members.get('worker-read').events.state('done');
+  await lead.call('read', { member: 'worker-read' }, ofModel(A));
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
 
   // Cross-lead B isolation: B's wake never fires on A, and A cannot verify B's mark!
@@ -214,7 +203,7 @@ test('C1 & C2: armed Antigravity member and helper transitions emit safe wakes (
   await run(leadTmp, 'gone-worker', ofModel(B));
   harness.members.get('gone-worker').events.state('working');
   await leadTmp.close();
-  harness.members.get('gone-worker').events.state('idle');
+  harness.members.get('gone-worker').events.state('done');
   assert.deepEqual((await lead.nextWake(B)).structuredContent, {});
 });
 
@@ -370,7 +359,7 @@ test('C4: Antigravity model calls & wait() hold wakes, errors_since_edit gates &
   await serve({ wake: { idleDebounceMs: 160, memberSettleMs: 20, nextMs: 70, silentMs: 150, pageGoneMs: 500, retryMs: 20, maxTries: 2, prPollMs: 5000 } });
   const lead = await app();
   await run(lead, 'worker');
-  harness.members.get('worker').events.state('idle');
+  harness.members.get('worker').events.state('done');
   await pass(40, lead);
 
   // Antigravity model call (carries CONVERSATION + ROOT) pings activity!
@@ -397,8 +386,8 @@ test('C4: Antigravity model calls & wait() hold wakes, errors_since_edit gates &
   assert.match(await lead.call('status', { note: got.structuredContent.wake.id }, ofModel(A)), /^Wake note .* verified/);
 
   // Valid hook errors_since_edit for existing A DOES reset cooldown when armed!
-  await lead.call('send', { member: 'worker', message: 'ping-test' }, ofModel(A));
-  harness.members.get('worker').events.state('idle');
+  await run(lead, 'worker-ping');
+  harness.members.get('worker-ping').events.state('done');
   await pass(100, lead);
   await lead.tool('errors_since_edit', { step: 'after', session: A, file: 'x.ts', made: { isNew: true }, ms: 1 }, {});
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {}, 'valid hook ping must hold wake for full idleDebounceMs');
@@ -422,8 +411,8 @@ test('C4: Antigravity model calls & wait() hold wakes, errors_since_edit gates &
   // panel_set_autonomy drop calls autonomyDropped cooldown!
   await lead.call('log_decision', { summary: 'Raise level', decision: 'Go auto' }, ofModel(A));
   await lead.press('panel_set_autonomy', { level: 2 }, A);
-  await lead.call('send', { member: 'worker', message: 'drop-test' }, ofModel(A));
-  harness.members.get('worker').events.state('idle');
+  await run(lead, 'worker-drop');
+  harness.members.get('worker-drop').events.state('done');
   await pass(100, lead);
   await lead.press('panel_set_autonomy', { level: 1 }, A);
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {}, 'autonomyDropped must reset idleDebounceMs');
@@ -432,19 +421,19 @@ test('C4: Antigravity model calls & wait() hold wakes, errors_since_edit gates &
   assert.ok(afterDrop.structuredContent.wake?.id);
   await lead.ackWake(afterDrop.structuredContent.wake.id, 'taken', A);
 
-  // inFlight > 0 (held wait call) holds another member's settled idle wake past idleDebounceMs.
+  // inFlight > 0 (held wait call) holds another member's settled wake past idleDebounceMs.
   await run(lead, 'worker-2');
   const waitP = lead.call('wait', { member: 'worker-2' }, ofModel(A));
   await pass(20, lead);
-  await lead.call('send', { member: 'worker', message: 'inflight' }, ofModel(A));
-  harness.members.get('worker').events.state('idle');
+  await run(lead, 'worker-inflight');
+  harness.members.get('worker-inflight').events.state('done');
   await pass(200, lead);
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {}, 'open wait call (inFlight > 0) must hold wakes');
   harness.members.get('worker-2').events.state('idle');
   await waitP;
   await pass(180, lead);
   const afterInFlight = await lead.nextWake(A);
-  assert.match(afterInFlight.structuredContent.wake?.text ?? '', /worker .*went idle/);
+  assert.match(afterInFlight.structuredContent.wake?.text ?? '', /worker-inflight .*finished/);
   await lead.ackWake(afterInFlight.structuredContent.wake.id, 'taken', A);
 });
 
@@ -566,7 +555,7 @@ test('C2 & C3 edge cases: startup ended records and idle take_over stay unarmed 
 
   await serve({ runs, wake: { idleDebounceMs: 120, memberSettleMs: 20, nextMs: 120, silentMs: 150, pageGoneMs: 500, retryMs: 20, maxTries: 3, prPollMs: 60 } });
   const lead = await app();
-  // Pre-existing ended record and take_over on already-idle record must not trigger an idle wake.
+  // Pre-existing ended record and take_over on already-idle record must not trigger a wake.
   await lead.call('take_over', { member: preId }, ofModel(A));
   const wPre = await lead.nextWake(A);
   assert.deepEqual(wPre.structuredContent, {});
@@ -575,7 +564,7 @@ test('C2 & C3 edge cases: startup ended records and idle take_over stay unarmed 
   assert.match(await run(lead, 'worker'), /^Started /);
   const waitP = lead.call('wait', { member: 'worker' }, ofModel(A));
   await pass(30, lead);
-  harness.members.get('worker').events.state('idle');
+  harness.members.get('worker').events.state('done');
   assert.match(await waitP, /^Changed\./);
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
 
@@ -620,7 +609,7 @@ test('C6 & C7: pageGoneMs < nextMs stays attached during polls & detaches after 
   };
 
   // NOTE pageGoneMs (90) < nextMs (220): open poll stays attached!
-  await serve({ runs, wake: { idleDebounceMs: 30, memberSettleMs: 10, nextMs: 220, silentMs: 70, pageGoneMs: 90, retryMs: 25, maxTries: 2, prPollMs: 140 } });
+  await serve({ runs, wake: { sittingMs: 10, idleDebounceMs: 30, memberSettleMs: 10, nextMs: 220, silentMs: 70, pageGoneMs: 90, retryMs: 25, maxTries: 2, prPollMs: 140 } });
   const lead = await app();
 
   // Hold empty poll 220ms (> pageGoneMs 90ms): status() right after resolves MUST NOT say paused; waiting >90ms with no poll DOES pause!
@@ -636,8 +625,8 @@ test('C6 & C7: pageGoneMs < nextMs stays attached during polls & detaches after 
   assert.match(wPrAttach.structuredContent.wake?.text ?? '', /feat-pr PR 12 has failed checks/);
   await lead.ackWake(wPrAttach.structuredContent.wake.id, 'taken', A);
 
-  await run(lead, 'worker');
-  harness.members.get('worker').events.state('idle');
+  await run(lead, 'ender');
+  harness.members.get('ender').events.state('done');
   const w1 = await lead.nextWake(A);
   assert.ok(w1.structuredContent.wake?.id);
   await lead.ackWake(w1.structuredContent.wake.id, 'refused', A);
@@ -646,11 +635,11 @@ test('C6 & C7: pageGoneMs < nextMs stays attached during polls & detaches after 
   await lead.ackWake(wRetry.structuredContent.wake.id, 'refused', A);
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
 
-  // Peer member calling send() on idle member mid-'refused' retry cancels stale idle wake!
+  // Peer member calling send() on idle member mid-'refused' retry cancels its stale sitting wake!
+  await run(lead, 'worker');
   await run(lead, 'peer');
   const { id: peerId, worktree: peerWt } = harness.members.get('peer');
   const peerConn = await connect(at, { folder: peerWt, member: peerId });
-  await lead.call('send', { member: 'worker', message: 'rearm' }, ofModel(A));
   harness.members.get('worker').events.state('idle');
   const wPeerRace = await lead.nextWake(A);
   assert.ok(wPeerRace.structuredContent.wake?.id);
@@ -661,7 +650,8 @@ test('C6 & C7: pageGoneMs < nextMs stays attached during polls & detaches after 
   await peerConn.close();
 
   // SILENT_MS expiry: wait >70ms without acking -> late ack returns ok {} without double-send.
-  harness.members.get('worker').events.state('idle');
+  await run(lead, 'ender-2');
+  harness.members.get('ender-2').events.state('done');
   const w3 = await lead.nextWake(A);
   const silentId = w3.structuredContent.wake?.id;
   assert.ok(silentId);
@@ -901,13 +891,13 @@ test('GRIM-320 deterministic unit checks: removed PR card mid-retry, PR silent/m
   wakes.activity(E, 'end');
   const fastMember = { id: 'e'.repeat(32), name: 'fast-m', harness: 'stand-in', repository: 'owner/r1', worktree: work, starter: `c5:${E}`, lead: `c5:${E}`, depth: 1, state: 'working', stateAt: Date.now(), heartbeat: Date.now(), answered: [] };
   wakes.onMemberMove(fastMember, undefined, 'working', `c5:${E}`, 'antigravity');
-  fastMember.state = 'idle';
-  wakes.onMemberMove(fastMember, 'working', 'idle', `c5:${E}`, 'antigravity');
+  fastMember.state = 'done';
+  wakes.onMemberMove(fastMember, 'working', 'done', `c5:${E}`, 'antigravity');
   await tickMs(50);
   wakes.ping(E); // resets lastActivityAt BEFORE 100ms debounce, MUST keep recheckPrsOnIdle & still wake fast-m after 100ms (not 60s)!
   await tickMs(150);
   const wFastMember = await peHold;
-  assert.match(wFastMember.wake?.text ?? '', /fast-m \(member e{32}\) went idle/);
+  assert.match(wFastMember.wake?.text ?? '', /fast-m \(member e{32}\) finished/);
   wakes.sent('c5', E, wFastMember.wake.id, 'taken');
   const pePr = wakes.next('c5', E, sigE);
   await tickMs(60_500);
@@ -948,13 +938,13 @@ test('GRIM-320 deterministic unit checks: removed PR card mid-retry, PR silent/m
   await tickMs(80);
   const badMember = { id: 'b'.repeat(32), name: 'bad name <script>', harness: 'stand-in', repository: 'owner/r1', worktree: work, starter: `c2:${B}`, lead: `c2:${B}`, depth: 1, state: 'working', stateAt: Date.now(), heartbeat: Date.now(), answered: [] };
   wakesB.onMemberMove(badMember, undefined, 'working', `c2:${B}`, 'antigravity');
-  badMember.state = 'idle';
-  wakesB.onMemberMove(badMember, 'working', 'idle', `c2:${B}`, 'antigravity');
+  badMember.state = 'done';
+  wakesB.onMemberMove(badMember, 'working', 'done', `c2:${B}`, 'antigravity');
   const pb2 = wakesB.next('c2', B, sig2);
   await tickMs(250);
   const wAfterPrRemoved = await pb2;
   assert.doesNotMatch(wAfterPrRemoved.wake?.text ?? '', /PR 1/, 'removed PR card must drop from retrying wake');
-  assert.match(wAfterPrRemoved.wake?.text ?? '', /^\[brigade\] a member \(member b{32}\) went idle\./, 'unsafe name falls back to "a member"');
+  assert.match(wAfterPrRemoved.wake?.text ?? '', /^\[brigade\] a member \(member b{32}\) finished\./, 'unsafe name falls back to "a member"');
   wakesB.sent('c2', B, wAfterPrRemoved.wake.id, 'taken');
   wakesB.close();
 
@@ -964,8 +954,8 @@ test('GRIM-320 deterministic unit checks: removed PR card mid-retry, PR silent/m
   for (let i = 1; i <= 12; i++) {
     const rec = { id: String(i).padStart(32, '0'), name: `m-${i}`, harness: 'stand-in', repository: 'owner/r1', worktree: work, starter: `c3:${C}`, lead: `c3:${C}`, depth: 1, state: 'working', stateAt: Date.now(), heartbeat: Date.now(), answered: [] };
     wakes.onMemberMove(rec, undefined, 'working', `c3:${C}`, 'antigravity');
-    rec.state = 'idle';
-    wakes.onMemberMove(rec, 'working', 'idle', `c3:${C}`, 'antigravity');
+    rec.state = 'done';
+    wakes.onMemberMove(rec, 'working', 'done', `c3:${C}`, 'antigravity');
   }
   const pc = wakes.next('c3', C, new AbortController().signal);
   await tickMs(150);
@@ -1078,7 +1068,8 @@ test('brigade-panel C43: the Codex page delivers with the code its sentence name
   await codex.close();
 });
 
-test("GRIM-425: an app lead's wake for a member whose turn ended on a routine word waits for a wake note or inbox line that is not routine, or its time; any other wakes at once", async t => {
+test("GRIM-425: an app lead's routine pull request note waits for a member's note or a waking inbox line, or its time", async t => {
+  withGhPath(t);
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_800_000_000_000 });
   const tickMs = async ms => {
     for (let left = ms; left > 0; ) {
@@ -1090,64 +1081,71 @@ test("GRIM-425: an app lead's wake for a member whose turn ended on a routine wo
   };
   const leads = openLeads({ folder: at.folder, prune: () => {} });
   const membersStub = { of: () => [] };
+  const L = '0a1b2c3d-0000-4000-8000-0000000000f1';
+  plant(L, 'roster', { cards: [card({ title: 'pr-l', repo: 'owner/r1', pr: '1' })], todos: [] });
+  let tip = 't0';
   const pulls = openPullRequests({ folder: at.folder, leads, members: membersStub, runs: async () => ({ exitCode: 0, stdout: '[]', isStdoutTruncated: false }) });
   const wakes = openWakes({
     folder: at.folder,
     leads,
     pulls,
-    options: { idleDebounceMs: 100, memberSettleMs: 20, nextMs: 90_000, silentMs: 35_000, pageGoneMs: 120_000, retryMs: 50, maxTries: 2, prPollMs: 600_000, quietMaxMs: 10_000, runs: async () => ({ exitCode: 0, stdout: '[]', isStdoutTruncated: false }) },
+    options: {
+      idleDebounceMs: 100, memberSettleMs: 20, nextMs: 90_000, silentMs: 35_000, pageGoneMs: 120_000, retryMs: 50, maxTries: 2, prPollMs: 10_000, quietMaxMs: 60_000,
+      runs: async () => ({
+        exitCode: 0,
+        stdout: JSON.stringify([{
+          number: 1, url: 'https://github.com/owner/r1/pull/1', isCrossRepository: false, isDraft: false, headRefOid: '111', author: 'a', base: 'main', tip,
+          mergeable: 'MERGEABLE', mergeStateStatus: 'BEHIND', checks: [{ w: 'ci', n: 'test', s: 'IN_PROGRESS', at: '2026-12-07T00:00:00Z' }], reviews: [],
+        }]),
+        isStdoutTruncated: false,
+      }),
+    },
   });
-  const L = '0a1b2c3d-0000-4000-8000-0000000000f1';
-  const ends = (name, letter, isRoutine) => {
-    const now = Date.now();
-    const rec = { id: letter.repeat(32), name, harness: 'stand-in', repository: 'owner/r1', worktree: work, starter: `c9:${L}`, lead: `c9:${L}`, depth: 1, state: 'working', stateAt: now, heartbeat: now, answered: [] };
-    wakes.onMemberMove(rec, undefined, 'working', `c9:${L}`, 'antigravity');
-    Object.assign(rec, { state: 'idle', stateAt: now + 1 }, isRoutine ? { routineEnd: now + 1 } : {});
-    wakes.onMemberMove(rec, 'working', 'idle', `c9:${L}`, 'antigravity');
+  // A poll, and what it came to once it did.
+  const polled = () => {
+    const it = {};
+    void wakes.next('c9', L, new AbortController().signal).then(w => (it.text = w.wake?.text, it.id = w.wake?.id));
+    return it;
   };
-  const next = () => wakes.next('c9', L, new AbortController().signal);
+  const MOVED = /pr-l PR 1/;
 
-  // A routine end alone waits: nothing before its time, then it wakes.
-  let poll = next();
-  ends('calm-1', 'a', true);
-  await tickMs(9_000);
-  let woke;
-  void poll.then(w => (woke = w));
-  await tickMs(0);
-  assert.equal(woke, undefined, 'held');
-  await tickMs(1_500);
-  assert.match(woke?.wake?.text ?? '', /calm-1 \(member a{32}\) went idle/, 'due');
-  wakes.sent('c9', L, woke.wake.id, 'taken');
-
-  // A routine end goes with one that is not routine, at once.
-  poll = next();
-  ends('calm-2', 'b', true);
+  // Its target branch moves: the reminder waits, then wakes the lead at its time.
+  const first = polled();
   await tickMs(1_000);
-  ends('loud-1', 'c', false);
-  let got;
-  void poll.then(w => (got = w));
+  tip = 't1';
+  await tickMs(45_000);
+  assert.equal(first.id, undefined, 'held');
+  await tickMs(40_000);
+  assert.match(first.text ?? '', MOVED, 'due');
+  wakes.sent('c9', L, first.id, 'taken');
+
+  // It goes with a member's note, at once.
+  const second = polled();
+  tip = 't2';
+  await tickMs(45_000);
+  assert.equal(second.id, undefined, 'held before the member ends');
+  const rec = { id: 'c'.repeat(32), name: 'loud-1', harness: 'stand-in', repository: 'owner/r1', worktree: work, starter: `c9:${L}`, lead: `c9:${L}`, depth: 1, state: 'working', stateAt: Date.now(), heartbeat: Date.now(), answered: [] };
+  wakes.onMemberMove(rec, undefined, 'working', `c9:${L}`, 'antigravity');
+  wakes.onMemberMove(Object.assign(rec, { state: 'failed' }), 'working', 'failed', `c9:${L}`, 'antigravity');
   await tickMs(500);
-  const both = got?.wake?.text ?? '';
-  assert.match(both, /calm-2/);
-  assert.match(both, /loud-1/);
-  wakes.sent('c9', L, got.wake.id, 'taken');
+  assert.match(second.text ?? '', /loud-1/);
+  assert.match(second.text ?? '', MOVED);
+  wakes.sent('c9', L, second.id, 'taken');
 
   // A waking line from the lead inbox lets a held one go next.
-  poll = next();
-  ends('calm-3', 'd', true);
-  let third;
-  void poll.then(w => (third = w));
-  await tickMs(1_000);
-  assert.equal(third, undefined, 'held before the inbox line');
+  const third = polled();
+  tip = 't3';
+  await tickMs(45_000);
+  assert.equal(third.id, undefined, 'held before the inbox line');
   wakes.waking(L);
   await tickMs(200);
-  assert.match(third?.wake?.text ?? '', /calm-3/, 'goes with the inbox line');
+  assert.match(third.text ?? '', MOVED, 'goes with the inbox line');
   wakes.close();
   pulls.close();
 });
 
 test('GRIM-556 C127: a member that sits idle past the wait, with no send from the lead, wakes an app lead once each spell', async () => {
-  // Also after its idle wake, on a waitsOnLead card and with no pull request cards; a refused wake offers it again; a send, a move or a stop ends the spell.
+  // It is the only note for a member that goes idle (GRIM-645). Also on a waitsOnLead card and with no pull request cards; a refused wake offers it again; a send, a move or a stop ends the spell.
   plant(A, 'roster', { cards: [card({ title: 'waiter', status: 'idle', waitsOnLead: true })], todos: [] });
   await serve({ wake: { sittingMs: 400 } });
   const lead = await app();
@@ -1158,9 +1156,7 @@ test('GRIM-556 C127: a member that sits idle past the wait, with no send from th
   // Another lead's member, idle as long: never in A's note.
   await run(lead, 'b-sitter', ofModel(B));
   harness.members.get('b-sitter').events.state('idle');
-  const idleWake = (await lead.nextWake(A)).structuredContent.wake;
-  assert.match(idleWake?.text ?? '', /^\[brigade\] worker \(member [0-9a-f]{32}\) went idle\./, 'the C17 idle wake comes first, and not for the waiting card');
-  await lead.ackWake(idleWake.id, 'taken', A);
+  assert.deepEqual((await answered(lead.press('panel_next_wake'), lead)).structuredContent, {}, 'no note as it goes idle');
 
   await pass(500, lead);
   const sat = (await lead.nextWake(A)).structuredContent.wake;
@@ -1185,9 +1181,6 @@ test('GRIM-556 C127: a member that sits idle past the wait, with no send from th
   harness.members.get('worker').events.state('working');
   await pass(10, lead);
   harness.members.get('worker').events.state('idle');
-  const second = (await lead.nextWake(A)).structuredContent.wake;
-  assert.match(second?.text ?? '', /worker \(member [0-9a-f]{32}\) went idle\./);
-  await lead.ackWake(second.id, 'taken', A);
   await pass(500, lead);
   const satAgain = (await lead.nextWake(A)).structuredContent.wake;
   assert.match(satAgain?.text ?? '', new RegExp(`^\\[brigade\\] worker ${SAT.source}\\.`), 'only the new spell, not the waiting card again');
@@ -1199,7 +1192,6 @@ test('GRIM-556 C127: a member that sits idle past the wait, with no send from th
   harness.members.get('worker').events.state('working');
   await pass(10, lead);
   harness.members.get('worker').events.state('idle');
-  await lead.ackWake((await lead.nextWake(A)).structuredContent.wake.id, 'taken', A);
   await lead.call('stop', { member: 'worker' }, ofModel(A));
   await pass(500, lead);
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
@@ -1207,7 +1199,6 @@ test('GRIM-556 C127: a member that sits idle past the wait, with no send from th
   // A send alone ends the spell: the service moves the idle member it delivers to to working.
   await run(lead, 'sent-to');
   harness.members.get('sent-to').events.state('idle');
-  await lead.ackWake((await lead.nextWake(A)).structuredContent.wake.id, 'taken', A);
   await pass(10, lead);
   await lead.call('send', { member: 'sent-to', message: 'next item' }, ofModel(A));
   await pass(500, lead);

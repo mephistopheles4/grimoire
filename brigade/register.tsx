@@ -698,8 +698,8 @@ async function pollLive($: EngineInterface, open: () => boolean) {
     if (openedMember?.id === wanted) openedMember = reread
     await redraw($)
     // The quiet-member watch (brigade-panel C13): the send and receive hooks match
-    // against this poll's rows, and a member idle with no report since the
-    // lead's last message hands the lead one fixed note, not awaited.
+    // against this poll's rows, and a member that vanished or ended with no report since
+    // the lead's last message hands the lead one fixed note, not awaited.
     // A card is noted only once its submit lands with no drop, and only a
     // complete read counts a missing row as a session gone. A Codex or
     // Antigravity member, or a Claude Code one no session file names, has its dispatch record stand
@@ -711,10 +711,10 @@ async function pollLive($: EngineInterface, open: () => boolean) {
         const q = quietCheck(watch, served.cards, served.rows, now)
         if (q !== undefined) {
           // Through the lead relay, the one path of every Brigade line into the chat (lead-relay.ts).
-          leadPost($, q.text, isLanded => (isLanded ? quietLanded(watch, q) : quietReleased(watch, q)), q.routine)
+          leadPost($, q.text, isLanded => (isLanded ? quietLanded(watch, q) : quietReleased(watch, q)))
         }
         // The sitting note (GRIM-556): a member idle 20 minutes with no send from the lead since, once each idle spell.
-        const f = sittingCheck(sitting, cardSeats(watch, served.cards, served.rows, scoped, now), now)
+        const f = sittingCheck(sitting, cardSeats(watch, served.cards, served.rows), now)
         if (f !== undefined) leadPost($, f.text, isLanded => (isLanded ? sittingLanded(sitting, f) : sittingReleased(sitting, f)), false)
       } catch {
         // No note this poll: the next one checks again.

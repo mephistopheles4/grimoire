@@ -86,8 +86,6 @@ export type DispatchRecord = {
   inbox?: true
   request?: Request
   answered: Answered[]
-  /** The `stateAt` of an ended turn whose last message was routine (ROUTINE in members.ts), for the mod's quiet-member watch to hold its note (GRIM-425). */
-  routineEnd?: number
   /** The service removed its worktree when its start failed (docs/adr/0078). A folder of that name made later is another's. */
   isTakenBack?: true
 }
@@ -139,10 +137,10 @@ const isRecord = shape({
   'config?': v => typeof v === 'string' && /^[0-9a-f]{16}$/.test(v),
   'session?': isSession,
   'inbox?': v => v === true,
-  'routineEnd?': count,
   'isTakenBack?': v => v === true,
-  // Nothing reads or writes it now. An earlier version did, and a record that still has it must load (GRIM-449).
+  // Nothing reads or writes these now. An earlier version did, and a record that still has one must load (GRIM-449).
   'isSessionOpen?': v => v === true,
+  'routineEnd?': count,
   // A record saved before GRIM-209 has none of the last four.
   'request?': shape({ id: text, kind: text, title: text, input: text, inputLength: count, options: each(text), 'harness?': text, 'deadline?': count, 'lines?': count, 'digest?': text }),
   answered: each(shape({ id: text, answer: v => v === 'allow' || v === 'deny' || v === 'owner', at: count, who: text, 'surface?': v => v === 'app panel' || v === 'pane', 'reasonLength?': count })),

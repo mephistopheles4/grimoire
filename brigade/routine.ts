@@ -18,13 +18,6 @@ export const ROUTINE = {
   progress: (text: string) => text.startsWith('PROGRESS:'),
 } as const
 
-/** Whether a member's last word in a turn makes that turn's end routine: routine text, or a message to its lead. */
-export const isRoutineWord = (last: string, isSent: boolean): boolean => isSent || ROUTINE.moving(last) || ROUTINE.progress(last)
-
-/** Whether a dispatch record says the turn that ended at its `stateAt` ended on a routine word. */
-export const isRoutineEnd = (record: { routineEnd?: unknown; stateAt: unknown }): boolean =>
-  typeof record.routineEnd === 'number' && record.routineEnd === record.stateAt
-
 /**
  * How long what waits holds before it may wake the lead: 0 when it may now, because one line is not routine (undefined)
  * or a routine one, given by when it came, has waited QUIET_MAX_MS; else the time until the first routine line is due.

@@ -4,10 +4,6 @@ import {
 } from './roster.ts'
 import type { Move } from './roster.ts'
 import { IN_TERMINAL } from './view-model.mjs'
-import {
-  isRoutineEnd,
-// @ts-ignore TS5097: Node needs the extension.
-} from './routine.ts'
 
 // The members the Brigade service started, as the pane draws them: one for each
 // dispatch record in the service's data folder (docs/spec/brigade-service/03-modules.md;
@@ -40,8 +36,6 @@ export type Member = {
   transcript?: { session: string; folder: string }
   /** Its lead's connection has ended: it was left behind (GRIM-292). */
   leadGone?: boolean
-  /** Its last turn, which ended at `stateAt`, ended on routine text (GRIM-425). */
-  isRoutineEnd?: true
 }
 
 type Status = 'working' | 'idle' | 'done' | 'stopped'
@@ -131,7 +125,6 @@ function memberIn(text: string, id: string): Member | undefined {
     ...(chat === undefined ? {} : { chat }),
     ...(transcript === undefined ? {} : { transcript }),
     ...(r.leadGone === true ? { leadGone: true as const } : {}),
-    ...(isRoutineEnd(r) ? { isRoutineEnd: true as const } : {}),
   }
 }
 
