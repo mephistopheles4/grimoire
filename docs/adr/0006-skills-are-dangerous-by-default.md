@@ -57,9 +57,9 @@ install time covered.
 - **Output reaches a person who never made the trust decision.** An example
   is a reviewer who reads a shared groundtrack page. The page says that AI
   drew it.
-- **A choice widens what something new can do.** An example is a
-  skill or agent that a person builds with the contract skill. The skill says
-  plainly that installing it activates it.
+- **A choice widens what something new can do.** An example is
+  installing a skill or agent that a person built with the contract skill. The
+  skill says plainly that installing it activates it.
 
 A proposed warning that fits none of the four triggers is cut.
 

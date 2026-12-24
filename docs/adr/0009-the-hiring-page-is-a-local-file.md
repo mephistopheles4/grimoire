@@ -47,8 +47,8 @@ protects, so encryption would add code and no real protection against the reader
 that matter: other pages opened from disk in the same browser, extensions with
 file access, programs running as the person, and profile backups. The owner chose
 that to keep the page simple. The threat model puts data at rest on the machine
-out of scope, and holds one of those readers, another page opened from disk, as an
-open issue that nobody has accepted. What limits all of them is Reset and the
+out of scope, and lists one of those readers, another page opened from disk, as an
+open issue, not accepted. What limits all of them is Reset and the
 deletes at the hand-back. The script leaves the folder's and the files' modes to
 the system's defaults, so who else can open the scratch folder rests on those.
 [The hiring interview](../security/hiring-interview.md#the-hiring-interview-its-data-and-its-limits)
