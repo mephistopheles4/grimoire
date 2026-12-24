@@ -31,9 +31,10 @@ import { GH_MS, watchPulls } from './pr-watch.ts'
 import { readDecisions } from './log.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { loadRoster, sweepTodos } from './roster-tool.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { shutFooter } from './footer.tsx'
 import {
   COPY_MS, PANE, STARTS_FOLDED, WAITS_MS, askCopy, leaveBrowser, pollWaits, readOpened, reportLead, seatHolds,
-  shutFooter,
 // @ts-ignore TS5097: Node needs the extension.
 } from '../register.tsx'
 

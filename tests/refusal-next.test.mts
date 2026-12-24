@@ -87,9 +87,12 @@ test("the voice server's refusals each end with a next step", () => {
   }
 });
 
-// --- the mod's own tools (brigade/register.tsx, brigade/mod/, brigade/warning.tsx) ----------
+// --- the mod's own tools (brigade/mod/, brigade/register.tsx, brigade/warning.tsx) ----------
 
-const TOOL_FILES = ['brigade/register.tsx', 'brigade/mod/roster-tool.ts', 'brigade/mod/log-tool.ts'];
+const TOOL_FILES = [
+  'brigade/mod/roster-tool.ts', 'brigade/mod/log-tool.ts', 'brigade/mod/level-tool.ts',
+  'brigade/mod/context-tool.ts', 'brigade/mod/start-tool.ts', 'brigade/mod/stop-tool.ts',
+];
 
 /** Where the quote, template or bracket that opens at `at` closes. */
 function closing(text, at) {
@@ -156,7 +159,7 @@ test("every deny of the mod's tools that the mod writes itself holds a NEXT line
   // The send's denies come from brigade/send.ts, whose own test holds them to a next step.
   const FROM_SEND = new Set(['found.deny', 'cold']);
   assert.ok(SHAPE_TAIL.includes(NEXT_LINE));
-  for (const file of [...TOOL_FILES, 'brigade/warning.tsx']) {
+  for (const file of [...TOOL_FILES, 'brigade/register.tsx', 'brigade/warning.tsx']) {
     const text = source(file);
     let denies = 0;
     for (const found of text.matchAll(/\bdeny: /g)) {
