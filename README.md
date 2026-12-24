@@ -67,6 +67,8 @@ A package is added or updated only to a version at least 14 days old, with `npm 
 
 `domutils` is held at 4.1.2 there too: the 3.2.2 that `astro` brings in, through `svgo` and `css-select`, has known flaws that fail the audit. Drop the override when `css-select` asks for 4.1.0 or later.
 
+`css-what` is held at 8.1.0 there too. Drop the override when `svgo` and `css-select` both ask for 8.1.0 or later.
+
 ## Deploying
 
 The site is served at `grimoire.aymandiab.com` by Cloudflare Workers, as static files, with no code running on a request. It has no workers.dev address of its own. Cloudflare's own git connection, Workers Builds, does the deploying with Cloudflare's `cf` tool, which is a release candidate. `cloudflare.config.ts` holds the settings. Connect the Worker only after `cloudflare.config.ts` is on `site`; before it, `cf` would set the Worker up itself.
