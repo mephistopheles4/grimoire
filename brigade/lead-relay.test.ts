@@ -228,12 +228,12 @@ describe('lead relay', () => {
     await begin($, w)
     const landed: boolean[] = []
     w.refuse = 100
-    leadPost($, 'Brigade (plugin note): a fixed note.', ok => landed.push(ok))
+    leadPost($ as any, 'Brigade (plugin note): a fixed note.', ok => landed.push(ok))
     await w.clock.advance(25_000)
     await w.clock.settle()
     expect(landed).toEqual([false])
     w.refuse = 0
-    leadPost($, 'Brigade (plugin note): another.', ok => landed.push(ok))
+    leadPost($ as any, 'Brigade (plugin note): another.', ok => landed.push(ok))
     await w.clock.settle()
     expect(landed).toEqual([false, true])
     // Each went into the chat once: a dropped note is let go at once, for the mod's own watch to send again.

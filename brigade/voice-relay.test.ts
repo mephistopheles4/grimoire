@@ -307,7 +307,7 @@ describe('voice relay', () => {
     await w.clock.advance(25_000)
     await turnStart($)
     expect(await denied()).toBe(PASS_LOST)
-    expect(await denied()).toBe(PASS_LOST, 'a second try too')
+    expect(await denied()).toBe(PASS_LOST) // a second try too
     expect(PASS_LOST).toMatch(/^pass-lost: .+ NEXT: .+/)
     w.refuse = 0
     await turnEnd($)
@@ -665,7 +665,8 @@ describe('permission nudge and progress', () => {
     expect(SAY_HELD).toMatch(/^say-held: .+ NEXT: .+/)
     expect(r.context).toBeUndefined()
     const next: any = await shell($, 'ls')
-    expect(next.context).toEqual(['[voice] Heard: "what about the tests?" · plays 0 (heard while you worked)'], 'the turn is not lost: it rides the next result')
+    // The turn is not lost: it rides the next result.
+    expect(next.context).toEqual(['[voice] Heard: "what about the tests?" · plays 0 (heard while you worked)'])
     await finish($, w)
   })
 
@@ -686,13 +687,14 @@ describe('permission nudge and progress', () => {
       ['Bash', `node "${script}" say 0123abcd; node "${script}" say 89abcdef`],
     ]
     const before = w.calls
-    for (const command of [`node "${script}" pass`, `S="${script}"; node "$S" pass`]) expect(((await shell($, command, { tool: 'Bash' })) as any).deny).toBe(PASS_HELD, command)
+    for (const command of [`node "${script}" pass`, `S="${script}"; node "$S" pass`]) expect([command, ((await shell($, command, { tool: 'Bash' })) as any).deny]).toEqual([command, PASS_HELD])
     expect(PASS_HELD).toMatch(/^pass-held: .+ NEXT: .+/)
-    for (const [tool, command] of forms) expect(((await shell($, command, { tool })) as any).deny).toBe(SAY_HELD, command)
+    for (const [tool, command] of forms) expect([command, ((await shell($, command, { tool })) as any).deny]).toEqual([command, SAY_HELD])
     expect(w.calls).toBe(before)
     await w.clock.settle()
     const one = ['drop', '0123abcd']
-    expect(w.runs.map(argv => argv.slice(2))).toEqual([one, one, one, one, one, one, [...one, '89abcdef']], 'each held line\'s file is removed')
+    // Each held line's file is removed.
+    expect(w.runs.map(argv => argv.slice(2))).toEqual([one, one, one, one, one, one, [...one, '89abcdef']])
     for (const argv of w.runs) expect(argv[1]!.replace(/\\/g, '/')).toMatch(/\/skills\/incantation\/scripts\/nudge\.mjs$/)
     await finish($, w)
     // Each of these is the first call after a heard turn, so a wrong match would hold it.
@@ -702,8 +704,8 @@ describe('permission nudge and progress', () => {
       wait(w, 'Heard: "what about the tests?"\nplays 0\n')
       await w.clock.settle()
       const ran: any = await shell($, command)
-      expect(ran.deny).toBeUndefined(command)
-      expect(ran.context).toEqual(['[voice] Heard: "what about the tests?" · plays 0 (heard while you worked)'], command)
+      expect([command, ran.deny]).toEqual([command, undefined])
+      expect([command, ran.context]).toEqual([command, ['[voice] Heard: "what about the tests?" · plays 0 (heard while you worked)']])
       await finish($, w)
     }
   })
