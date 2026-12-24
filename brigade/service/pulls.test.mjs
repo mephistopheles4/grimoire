@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { quickAction } from '../quick.ts';
 import { GH_ARGV } from '../roster.ts';
-import { prRows } from '../view.ts';
+import { cardPrs, leadRepoOf, prRows, prRowsOf, pullsSaidBy } from '../view.ts';
 import { openLeads } from './leads.ts';
 import { openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
@@ -412,6 +412,34 @@ test("GRIM-443, GRIM-509 C5: a Claude Code lead's card takes its member's reposi
   await settled();
   assert.deepEqual([...new Set(repos())].sort(), ['owner/other', 'owner/repo']);
 });
+
+// GRIM-646: what the pane finds in the snapshot for a card that names no repository, whose member works in another one.
+for (const [elsewhere, age] of [['owner/other', 48 * 60 * MINUTE], ['gitlab.com/g/a', 0]]) {
+  test(`GRIM-646: a card whose member worked in ${elsewhere}, and ended ${age / MINUTE} minutes ago, never takes the lead's pull request of its number`, async t => {
+    const own = [record({ name: 'near' }), record({ id: '2'.repeat(32), name: 'far', repository: elsewhere, state: 'done', stateAt: 1_800_000_000_000 - age })];
+    const { pulls } = opened(t, { 'owner/repo': [pull('owner/repo', 7), pull('owner/repo', 8)], 'owner/other': [] }, () => own);
+    const reports = openReports({ members: { of: () => own, leftovers: () => [], figures: () => undefined, rejoins: () => [], terminal: () => ({}), isInVoiceRoom: () => false }, pullRequests: pulls, repositoryOf: async () => 'owner/repo' });
+    const who = { connection: 'c-claude', isOpen: true, folder: '/srv/harbour' };
+    const given = { near: card('near', { prs: [{ pr: '8' }, { pr: '7' }] }), far: card('far', { pr: '7', status: 'done' }) };
+    const cards = [given.far, given.near];
+    assert.ok(reports.keep(who, JSON.stringify({ session: A, name: 'lead', roster: { cards, todos: [] }, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] } })));
+    const look = () => viewOf({ ...reports.of(who).sources, usage: { plans: () => [] } }, who.connection, A, {}, false);
+    await settled();
+    look();
+    await settled();
+    const view = look();
+    const isFar = row => row.cardTitle === 'far';
+    const served = view.pullRequests.open.find(isFar);
+    const saidOf = pullsSaidBy(view);
+    const drawn = prRowsOf(cards, new Set(), undefined, new Set(), saidOf).open.find(({ detail }) => isFar(detail));
+    assert.equal(served.repo, elsewhere);
+    assert.deepEqual([drawn.detail.repo, drawn.href], [served.repo, served.url]);
+    assert.equal(leadRepoOf(view), 'owner/repo');
+    assert.deepEqual(cardPrs(given.near).map((p, k) => saidOf(given.near, p, k).repo), ['owner/repo', 'owner/repo']);
+    // Merge would name the lead's own #7.
+    assert.equal(view.cards.find(({ title }) => title === 'far').quickAction, undefined);
+  });
+}
 
 test('claim 10: a fork\'s pull request and another repository\'s are never shown', async t => {
   plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })]);

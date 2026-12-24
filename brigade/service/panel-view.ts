@@ -135,8 +135,9 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
   return {
     cards: [
       ...cards.map((card, i): ViewCard => {
-        const quick = quickAction(card, looked.answers, moves)
-        const pulls = shownPulls(rows, card, i)
+        // The looked-up card has its member's repository when the lead named none (GRIM-646).
+        const quick = quickAction(looked.cards[i], looked.answers, moves)
+        const pulls = shownPulls(rows, looked.cards[i], i)
         const member = memberOf(card, own, now)
         return { ...shownCard(card), ...sessionOfCard(card, own, { known, links, moves, reports, now }), ...(pulls.length > 0 ? { pulls } : {}), ...shown(member), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, card.title, quick.line) } } : {}) }
       }),

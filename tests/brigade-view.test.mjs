@@ -4976,6 +4976,14 @@ test("GRIM-287: a member's repository on another host is never taken as the lead
   assert.equal(seen(far), undefined);
 });
 
+test('GRIM-646: a pull request put on a card since the snapshot takes the repository of the card\'s member, and none when the snapshot shows no member', () => {
+  const member = { id: '1', name: 'far', harness: 'codex', repository: 'o/other', state: 'idle', isLive: true, acts: [] };
+  const seen = { cards: [{ title: 'near', pulls: [{ number: '8', state: 'open' }] }, { title: 'far', member }, { title: 'old' }, { title: 'far', member: { ...member, id: '2', repository: 'o/third' } }], pullRequests: { open: [], draft: [], merged: [], closed: [] } };
+  const cards = [prCard('near', 'working', '8'), prCard('far', 'working', '7'), prCard('old', 'working', '6'), prCard('new', 'working', '9')];
+  const rows = view.prRowsOf(cards, new Set(), undefined, new Set(), view.pullsSaidBy(seen, 'o/r')).open;
+  assert.deepEqual(rows.map(r => [r.title, r.href]), [['near', 'https://github.com/o/r/pull/8'], ['far', 'https://github.com/o/other/pull/7'], ['old', undefined], ['new', undefined]]);
+});
+
 // --- read_context's answer (issue 492, spec v3 S2.1) ----------------------------
 
 const { contextLines } = view;

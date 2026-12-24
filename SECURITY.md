@@ -203,8 +203,8 @@ and tokens included. On Windows the engine was measured to run the real `gh`
 from the system path, not a stub in the working folder. On macOS and Linux an
 empty or relative entry on the inherited PATH is not refused, so one can let a
 file in the project folder run in `gh`'s place. For the details of
-the cards that name none, the service takes the `origin` of the lead's folder, and the pane's query uses the first
-one it was told, for the session.
+the cards that name none, the service takes the repository of the card's member, else the `origin` of the lead's
+folder, and the pane's query uses the same, the `origin` as it was first told it, for the session.
 With no service the environment and the working folder's git remotes choose it, and the pane pins the first
 answer's repository for the session. A repository's answer counts only when every pull request
 in it names that repository. A named card's Pull requests row names the

@@ -1321,14 +1321,14 @@ function viewLacks(what: string): string | undefined {
 const pullsLack = () => viewLacks('PR details') ?? (leadView?.pullRequests.unavailable === true ? 'PR details unavailable' : undefined)
 
 // What the pull request watch reads, once a minute while the reads go on: one fixed `gh api graphql` query for the
-// repository of the cards that name none, and the same for the repositories the cards name, taking turns (issue 408),
+// lead's own repository, and the same for the other repositories the cards are in, taking turns (issue 408),
 // with that checked owner/name as GH_REPO in the run's environment, so no roster text, number or title reaches its
 // command line. It asks for other fields than a row has, and for the lead's note alone, so it is the mod's own and
 // goes on with no service. A to-do's pull request link press runs the other fixed list, `gh pr view <number> --web`
 // (issue 560), whose number is the one checked value on its command line; a pill press runs no `gh` (GRIM-204).
 // `gh`'s error text is never read, shown or stored.
 
-// The owner/name that a card naming none means: the first one a snapshot gave, the origin of the lead's folder, for the
+// The lead's own owner/name, which a card means that names none and has no member in another: the first one a snapshot gave, the origin of the lead's folder, for the
 // whole session. Before any snapshot,
 // and after a reload, the one that the first good answer of a run with no GH_REPO named: `gh` then answers for the
 // repository the environment and the working folder's git config choose, which a member session can change; an answer
@@ -1355,25 +1355,35 @@ const prWatch = newPrWatch()
 const leadTurns = { started: 0, running: false }
 
 // The pull requests the shown cards carry, each with its card's title, its repository, which is the
-// empty name for a card that names none, and the state `gh` gave it, when that is known: `closed` also stands for a
+// empty name for the lead's own on a card that names none, and the state `gh` gave it, when that is known: `closed` also stands for a
 // merged one that the watch alone knows has ended. One whose
 // `repo` fails the check is left out. Then the roster's pull requests with no session (GRIM-581): one in the
 // lead's own repository goes under the empty name too, so that repository is read once.
 type ShownPr = { title: string; repo: string; n: number; state: string | undefined }
+// GRIM-646: a card that names none is in its member's repository when the snapshot says so. While the snapshot does not
+// tell, its pull request is left out, so no note tells the lead of another repository's.
+const repoShown = (p: CardPr, said: ReturnType<PullsSaid>, own: string | undefined): string | undefined => {
+  if (p.repo !== undefined) return cardRepo(p)
+  if (said === undefined) return leadView === undefined ? '' : undefined
+  return said.repo === undefined || said.repo.toLowerCase() === own ? '' : cardRepo(said)
+}
+/** The cards, each pull request with the repository it is known to be in, for `loosePulls`. */
+const placedCards = (cards: readonly Card[]) => cards.map(c => ({ prs: cardPrs(c).map((p, k) => ({ ...p, repo: p.repo ?? saidOf(c, p, k)?.repo })) }))
 const shownPrs = (cards: readonly Card[], loose: Roster['prs'], hidden: ReadonlySet<unknown>, moves: Moves): ShownPr[] => {
   const g = groupCards(cards, hidden, moves, waitHiddenOf(cards))
   const shown: ShownPr[] = []
+  const own = watchedRepo?.toLowerCase()
   for (const { c } of [...g.working, ...g.finished]) {
     for (const [k, p] of cardPrs(c).entries()) {
-      const repo = p.repo === undefined ? '' : cardRepo(p)
+      const said = saidOf(c, p, k)
+      const repo = repoShown(p, said, own)
       if (repo === undefined) continue
       const isEnded = (leadView === undefined || viewLack !== undefined) && watchEnded.has(`${repo}#${Number(p.pr)}`)
-      shown.push({ title: c.title, repo, n: Number(p.pr), state: isEnded ? 'closed' : saidOf(c, p, k)?.state })
+      shown.push({ title: c.title, repo, n: Number(p.pr), state: isEnded ? 'closed' : said?.state })
     }
   }
-  const own = watchedRepo?.toLowerCase()
   const isStale = leadView === undefined || viewLack !== undefined
-  for (const { repo: named, number: n } of loosePulls(loose, cards, own)) {
+  for (const { repo: named, number: n } of loosePulls(loose, placedCards(cards), own)) {
     const repo = named === own ? '' : named
     const { state } = looseSaid(leadView, named, n)
     shown.push({ title: noSession(named), repo, n, state: isStale && watchEnded.has(`${repo}#${n}`) ? 'closed' : state })
@@ -5484,7 +5494,7 @@ export const register: Register = on => {
     // A pull request with no session (GRIM-581) is drawn until it is known ended.
     const own = watchedRepo?.toLowerCase()
     const isStale = leadView === undefined || viewLack !== undefined
-    const alone = loosePulls(loose, cards, own).flatMap(({ repo, number }) => {
+    const alone = loosePulls(loose, placedCards(cards), own).flatMap(({ repo, number }) => {
       const said = looseSaid(leadView, repo, number)
       const isOver = said.state === 'merged' || said.state === 'closed' || (isStale && watchEnded.has(`${repo === own ? '' : repo}#${number}`))
       return isOver ? [] : [said]

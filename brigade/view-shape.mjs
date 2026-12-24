@@ -69,7 +69,7 @@ const CARD = {
   word: maybe(TEXT), group: maybe(TEXT),
   since: maybe(NUMBER), waitsOnLead: maybe(FLAG),
   // Its pull requests, in its own order. The rest of each is its row in `pullRequests`, which has the card's title,
-  // this number and, when the card names one, this repository.
+  // this number and, when it is not the lead's own, this repository.
   pulls: maybe(list(shape({ number: TEXT, state: TEXT, repo: maybe(TEXT) }))),
   quickAction: maybe(shape({ action: TEXT, label: TEXT, line: TEXT, quickDigest: TEXT })),
   // `acts` names what the service would take now for this member: `stop`, `take_over`, `open`, `terminal`, `take_back`.
