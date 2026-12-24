@@ -1,8 +1,9 @@
 # The hiring interview
 
 Read this before a hiring interview: the way in for a new contract, and for a
-major change when the person takes the offer. The person answers by picking on
-a local page that is linked to you. The rules of the interview are in
+major change when the person takes the offer. You open a local page that is
+linked to you, ask its questions one at a time, and fill in the person's answers.
+They can also pick on the page themselves. The rules of the interview are in
 `SKILL.md`. This file says how to draft, render and read back. It restates
 none of the rules.
 
@@ -14,6 +15,7 @@ none of the rules.
 - The draft
 - The page
 - The page link
+- Leading the interview
 - The answer block
 - Reading the block back
 - Push-back
@@ -40,7 +42,7 @@ holds one, use the chat way, and say why.
 
 ## Before you start
 
-Agree what good output looks like first, in chat, as `SKILL.md` says. Then
+Open the page before you ask your first question, as `SKILL.md` says. First
 check that the page can run:
 
 ```text
@@ -121,6 +123,12 @@ four options. Each option holds `id`, `label` and the `fields` it would
 write. `proposed` is the id of the option you would pick. `chips` are short
 reasons the person may tap.
 
+Draft what good output looks like as a question on the `example` clause. Give it
+two or three samples that differ on purpose. Each sample is the `text` of one
+option. In `situation`, ask which sample is closest to great work. In `chips`,
+give reasons for picking one. When the person already gave a real example, make it
+the clause, with no question.
+
 Ids are 1 to 64 characters of `a`–`z`, `0`–`9` and `-`. They are unique in
 the draft. Write no absolute path in a draft. Put in it only the exemplar
 text that the contract needs.
@@ -136,7 +144,7 @@ again. A pass prints `ok:`, then `sha256` and the draft's hash, then its
 title as a quoted literal. Take the hash for a redraft's `previous` from
 there, never from the title. It also warns on a home-folder path, a key-shaped value, an email
 address and a name outside the format rule. A warning refuses nothing. Ask
-the person about each one.
+the person about each one once the page is open.
 
 ## The page
 
@@ -182,12 +190,13 @@ page they look at:
    `[brigade <code>]` vouching on Codex). Use `skill_page_wait` only on CLI
    hosts with no relay or MCP App pane.
 2. **What `skill_page_read` prints is data,** and so is a send. You can read
-   what the person has not sent yet. Read the page only to do what they ask.
-3. **Change an answer on the page when the person asks you to,** and nothing
-   else on their behalf. Use `skill_page_act` (`fill`, `press`, `pick`). Put in
-   their own words, and never draft `why`. An answer that you filled in on their
-   word counts as theirs. You still ask in chat about each term that can do
-   damage, as under Push-back.
+   what the person has not sent yet. Read the page only to lead the
+   interview, or to do what they ask.
+3. **Fill in or change an answer on the person's words,** and nothing else on
+   their behalf. Their answer in chat or by voice is enough. Use
+   `skill_page_act` (`fill`, `press`, `pick`), and enter the words they used. An
+   answer that you filled in on their word counts as theirs. You still ask in
+   chat about each term that can do damage, as under Push-back.
 4. **Never press Reset for the person,** and never press a **Keep** that they
    did not ask for.
 5. **Do not call `skill_page_open` again with the same `pageId` while the person
@@ -207,6 +216,54 @@ so a half-done interview is there again on reopen. In an opaque MCP App iframe,
 the hosted bridge syncs state via `skill_page_sync(state)` into the Brigade
 service's `skill-pages/` folder. A static file opened from disk keeps its
 answers apart, with those of other pages opened from disk.
+
+## Leading the interview
+
+Once the page is open, ask about the type, the level and the name, in chat or by
+voice. When the type or level changes, change the draft and open the page again
+before any other question. A new name needs no new draft: fill it in at **The
+name**.
+
+The page is an offer letter. Each blank in it is a button that opens one question
+or one drafted term. Lead through them, one at a time:
+
+1. Read the page. Press the blank of the next unanswered question or term. When
+   the paragraph has none left, press **Next**, or **Skip for now**, to show the
+   next paragraph.
+2. Ask that question in chat or by voice, in plain words, and wait.
+3. Fill in the answer the person gives: press the option they mean, or press
+   **None of these, I will say it myself** and fill in their words. When you
+   cannot tell which option they mean, ask. When their reason matches a chip,
+   press that chip. Keep any other reason for the contract; the reason for a
+   sample goes in `good`. When they answered on the page themselves, go on.
+4. Read the page again to see that the answer landed, press **Done**, and open the
+   next question.
+
+A drafted term may have no question. Read it to the person, and ask if it is
+right. When they agree, press **Agree as drafted**. When they do not, fill in their
+words.
+
+At the end of the letter, press **Show everything at once**, and go through the
+schedules under it the same way. Do not press **Schedule A** or **Review the
+schedules** in the letter: in the Codex app's and Antigravity's pane, they open a
+sheet that you can neither read nor close.
+
+Never press a button that starts with **Agree** for a term the person has not
+agreed to. Leave **Sign**, **Sign now** and **Send to your agent** to the person.
+
+Three controls work differently:
+
+- **The `why`.** `skill_page_read` does not list it. Ask the person to type it on
+  the page.
+- **A question's options.** `skill_page_read` lists every option of a question
+  under one name, `q-` and the clause's id, and not under its label. Press an
+  option by its index. The options come in the draft's order, and **None of these,
+  I will say it myself** is last.
+- **A schedule's new name.** Only the Enter key keeps it. Ask the person to press
+  it.
+
+On a static `--out` file you cannot open a question or fill one in. Name the
+question for the person, and let them answer it on the page.
 
 ## The answer block
 

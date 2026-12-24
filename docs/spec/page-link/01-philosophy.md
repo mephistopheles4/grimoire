@@ -4,7 +4,7 @@ Skills that answer with an interactive page (`eagle-eye`, `contract`, and
 `groundtrack`) link that page to the agent that opened it through the Brigade
 MCP service. The person clicks **Send** once and the agent receives the page's
 structured output without copy-paste; the agent can read the page and work its
-named controls when asked.
+named controls: when asked, or in a contract interview to lead it.
 
 The driver is the owner's: less copying and pasting between a page and a chat,
 one shared host across Claude Code, Antigravity, and Codex, and MCP App panes
@@ -20,7 +20,7 @@ where the host supports them.
   server (`skill-web.ts`). Each skill supplies only a pure non-CLI `page.mjs`
   builder module.
 - **Sending and Reset stay the person's acts.** The agent reads controls and
-  drives inputs/selections when asked, and `skill_page_act` refuses `[data-send]`
+  drives inputs/selections on the person's words, and `skill_page_act` refuses `[data-send]`
   and `Reset`.
 - **What comes back is untrusted data.** Page reads and submissions are wrapped
   in `<skill_page_data untrusted="true">` with control characters and embedded

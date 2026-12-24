@@ -26,9 +26,11 @@ content security policy holds that. The person meets it in one of two ways:
 
 The script checks the block the same way from both.
 
-The agent can read the hosted page, unsent answers too, and change an answer when
-the person asks in chat. Such an answer counts as the person's. It never presses
-**Send** or **Reset**: the service refuses both.
+The agent can read the hosted page, unsent answers too. It leads the interview
+there: it opens a question, and fills in or changes an answer on the person's words
+in chat or by voice. Such an answer counts as the person's. Only the person
+types the reason for the skill. The agent never presses **Send** or **Reset**: the
+service refuses both.
 
 ## Answers kept, and kept unencrypted
 
@@ -87,3 +89,6 @@ not see even when the person is the only user of the machine.
   from disk can read the saved answers. Pull request 602, which the owner approved,
   had listed it as an open issue when it shortened the threat model; it quotes no
   words of the owner's that take the answer back.
+- **2026-12-24.** GRIM-635 made the agent open the page before its first question,
+  lead the interview there, and fill in the answers the person gives in chat or by
+  voice.
