@@ -61,7 +61,19 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
-const waitFor = (fn, what = 'the condition holds') => wait(fn, what);
+// One wait that runs out fails its test, and each later one in this file at once: all tests share one Chrome and one bridge, so a
+// Chrome or a page that never starts would else cost every test its whole deadline and use up the job's.
+let hung;
+async function waitFor(fn, what = 'the condition holds') {
+  if (hung) throw new Error(`an earlier wait ran out: ${hung.message}`, { cause: hung });
+  try {
+    return await wait(fn, what);
+  } catch (error) {
+    throw (hung = error);
+  }
+}
+/** The page's script has run and it has its connection. */
+const goesLive = tab => waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live', 'the page goes live');
 
 /** Runs in each page before its own scripts: it keeps the timers the page has set, for `staysQuiet` to run, and counts its connections. */
 const WATCHED = `(() => {
@@ -223,7 +235,7 @@ async function getBrowser() {
         });
         try {
           await cdp('Page.navigate', { url }, sessionId);
-          await loaded;
+          await comes(loaded, 'Chrome loads the page');
         } finally {
           if (onMsg) socket.off('message', onMsg);
           if (onSocketClose) socket.off('close', onSocketClose);
@@ -436,7 +448,7 @@ test('browser HTTP/WS security invariants: headers, CSP, #secret hash scrub, Hos
   const tab = await openTab(browserUrl);
   cleanups.push(() => tab.close());
 
-  await waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  await goesLive(tab);
   assert.equal(await tab.js(`location.hash`), '', 'bridge scrubbed #secret from location.hash');
   assert.deepEqual(tab.exceptions, [], `unexpected runtime exceptions: ${tab.exceptions.join('; ')}`);
 
@@ -457,7 +469,7 @@ test('eagle-eye browser flow: real Chrome load, read/act, sendProtected, hot rel
   const tab = await openTab(browserUrl);
   cleanups.push(() => tab.close());
 
-  await waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  await goesLive(tab);
   assert.deepEqual(tab.exceptions, [], `eagle-eye Chrome exceptions: ${tab.exceptions.join('; ')}`);
 
   const readRes = await client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId } });
@@ -512,7 +524,7 @@ test('contract browser flow: high-stakes reveal, Reset/Undo protected, send vali
   const tab = await openTab(browserUrl);
   cleanups.push(() => tab.close());
 
-  await waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  await goesLive(tab);
   assert.deepEqual(tab.exceptions, [], `contract Chrome exceptions: ${tab.exceptions.join('; ')}`);
 
   // Both [data-send] and Reset must be protected from skill_page_act
@@ -546,7 +558,7 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
   const tab = await openTab(browserUrl);
   cleanups.push(() => tab.close());
 
-  await waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  await goesLive(tab);
   assert.deepEqual(tab.exceptions, [], `groundtrack Chrome exceptions: ${tab.exceptions.join('; ')}`);
   assert.ok(await tab.js(`Boolean(document.querySelector('[data-send]'))`), 'hosted groundtrack mounts [data-send]');
 
@@ -777,7 +789,7 @@ test('browser mode surfaces rejected submit_ack error instead of lying "Sent to 
   const tab = await openTab(browserUrl);
   cleanups.push(() => tab.close());
 
-  await waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  await goesLive(tab);
 
   const sendResult = await tab.js(`window.pageLink.send('{"bad":"answers"}')`);
   assert.equal(sendResult, false, 'browser window.pageLink.send must resolve false when server submit_ack rejects');
@@ -798,7 +810,7 @@ const openLive = async (client, skill, path) => {
   const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
   const tab = await (await getBrowser())(openRes.structuredContent.url);
   cleanups.push(() => tab.close());
-  await waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  await goesLive(tab);
   return tab;
 };
 
