@@ -1,7 +1,4 @@
 // Every test CI runs has a local route through an athanor command (GRIM-185).
-
-/** The part of athanor.json the rule reads: each command, an argv list or an object with one. */
-type AthanorConfig = { commands?: Record<string, string[] | { argv?: string[] }> } | null | undefined;
 //
 // The guard in scripts/agent-check-guard.mjs refuses a host `node --test`
 // while athanor is on the machine, so a test file CI runs and no athanor
@@ -22,6 +19,9 @@ type AthanorConfig = { commands?: Record<string, string[] | { argv?: string[] }>
 //
 // A path the rule cannot read, one holding `$`, `{`, `*` or a backtick, is a
 // problem, not a skip: a rule that passes what it cannot read passes anything.
+
+/** The part of athanor.json the rule reads: each command, an argv list or an object with one. */
+type AthanorConfig = { commands?: Record<string, string[] | { argv?: string[] }> } | null | undefined;
 
 const STOP = new Set(['|', '||', '&&', ';', '&', '>', '<', '2>&1', ')']);
 // Options of `node --test` whose value is the next word, not a test path.

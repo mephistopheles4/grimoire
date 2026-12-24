@@ -1,6 +1,10 @@
 // The test-hygiene plugin (GRIM-554): ESLint rules for what the pact's no-restricted-* selectors
+// (lint/pact-selectors.mjs) cannot express, because a selector sees neither a name's value nor a string's text. Each rule
+// runs on ESLint's own parse and scope analysis. lint/eslint.config.mts maps each check to its rule here or to a selector.
+//
+// Each message starts `test-hygiene/<family>:`, the family lint/check.mts counts, and ends with its NEXT: step.
 
-/** ESLint's own types are not in this tree (the lint is locked in tests/container/lint/), so its parts keep the shapes read here. */
+// ESLint's own types are not in this tree (the lint is locked in tests/container/lint/), so its parts keep the shapes read here.
 /** A node of the syntax tree. Each kind has its own fields, and the code asks for `type` before it reads one. */
 type AstNode = any;
 /** A name in a scope, with where it is defined and used. */
@@ -17,10 +21,6 @@ export type FileRecord = {
   calls: { line: number; name: string; names: Piece[] }[];
   values: Map<string, Piece[]>;
 };
-// (lint/pact-selectors.mjs) cannot express, because a selector sees neither a name's value nor a string's text. Each rule
-// runs on ESLint's own parse and scope analysis. lint/eslint.config.mts maps each check to its rule here or to a selector.
-//
-// Each message starts `test-hygiene/<family>:`, the family lint/check.mts counts, and ends with its NEXT: step.
 
 /** The least a deadline may be: it ends a hang, and no slow machine meets it. */
 export const LONG_MS = 60_000;
