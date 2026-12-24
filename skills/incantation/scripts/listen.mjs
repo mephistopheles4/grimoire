@@ -49,7 +49,7 @@ import { RefFeed, isEcho, makeAec, wavTo16k } from './echo.mjs';
 import { makeTrace, traceHasWords, wordCount } from './trace.mjs';
 import { makeOutput, makeSpeech, wavSamples } from './stream.mjs';
 import { openLink } from './room-link.mjs';
-import { APPS, LINK_VERSION, Room, backgroundLines, isAddressed } from './room.mjs';
+import { APPS, LINK_VERSION, NO_NAME_NEEDED, Room, backgroundLines, isAddressed } from './room.mjs';
 import { TAG, lineMs, micPath, openPhonePipe, phonePath, shareOf, voicesPath } from './phone.mjs';
 import { TurnHold, makeTurnJudge } from './turn.mjs';
 
@@ -133,7 +133,7 @@ const WAIT_LINE = new RegExp(
     '|mic-fallback "[^"\\\\\\n]{1,64}"',
     '|dropped \\d{1,4}',
     "|name [\\p{L}][\\p{L}\\p{M} '-]{0,23}",
-    '|room: group(?: proactive)?',
+    `|room: group(?: proactive)?|${NO_NAME_NEEDED}`,
     // With a chat in the voice room (room.mjs).
     `|background (?:the owner|[\\p{L}\\p{N} -]{1,32}, a guest|${ONE_NAME})(?:, to ${ONE_NAME}| said): ${QUOTED}`,
     '|background left out \\d{1,5}',
@@ -406,6 +406,7 @@ export async function startListener(options = {}) {
     let lineEndedAt = -Infinity; // the clock time the last line stopped sounding, whoever's it was
     let says = 0; // the session's lines taken, played or not yet
     let isAsking = false; // the session's last line was a question, and nobody has spoken since
+    let heardWholeAt = null; // the clock time the room chat's last line played to its end, until a turn is heard on any mic or a line starts
     let isMakingProgress = false; // the audio of a progress line is being made, or it waits to start
     let voiceMuted = false; // incantation's own voice, apart from the mic: a say counts as played and makes no audio
     let ending = false; // the holder ends the voice: nothing heard and not delivered counts any more
@@ -1037,6 +1038,7 @@ export async function startListener(options = {}) {
         isClosing: isClosing(item.text),
         isWait: isWait(item.text),
         isUnsure: !item.tag && (isOverGuest(item) || (isGroupRoom() && ((item.holdUntil ?? 0) > 0 || item.passes) && (isPhoneBusy() || isOnHeldPhone(item)))),
+        isFirst: item.isFirst === true,
         backchannel: item.backchannel,
         continued: item.continued,
         chain: item.chain,
@@ -1514,6 +1516,7 @@ export async function startListener(options = {}) {
       if (finished || ending) return;
       if (text === null) {
         traceTurn(turn, 'stt-failed');
+        if (!isMutedTurn(turn)) heardWholeAt = null; // someone spoke, whatever they said
         noCue(turn); // nothing was understood
         if (turn.cut) lostChains.add(turn.chain);
         chainNamed.delete(turn.chain);
@@ -1568,6 +1571,10 @@ export async function startListener(options = {}) {
       }
       traceTurn(turn, 'delivered', text);
       if (turn.cut) lostChains.delete(turn.chain);
+      // While a phone hears someone, nobody can tell whose words the PC's mic got, or who spoke first.
+      const isRightAfter = heardWholeAt !== null && turn.openedAt >= heardWholeAt && turn.openedAt - heardWholeAt < knobs.roomQuestionMs;
+      const isFirst = !turn.tag && !chained && !isPhoneBusy() && isRightAfter;
+      heardWholeAt = null;
       if (passes) noCue(turn);
       const hadCurrent = Boolean(current);
       const isNamed = isNameAddressed(text, settings.name ?? DEFAULT_NAME) || (room.chat !== null && isAddressed(text, room.chat.name));
@@ -1615,6 +1622,7 @@ export async function startListener(options = {}) {
         passes,
         tag: turn.tag ?? null,
         afterReply: turn.afterReply,
+        isFirst,
         exempt: turn.firstAfterReply || passes,
         backchannel,
         at: Date.now(),
@@ -1795,6 +1803,7 @@ export async function startListener(options = {}) {
       room.lineStarts(line, clock());
       if (voiceMuted) room.lineEnds(line, clock());
       writeJoined();
+      heardWholeAt = null;
       if (line.by !== 'room') return;
       workingUntil = null;
       isAsking = isQuestion(line.text);
@@ -1848,6 +1857,7 @@ export async function startListener(options = {}) {
       lastPlayEvent = Date.now();
       allGates.playback(0, clock());
       if (outcome === 'failed' && isRooms) notices.set('say-failed', true);
+      if (outcome === 'ended' && isRooms) heardWholeAt = lineEndedAt;
       // A chat that left while its line played has no part in the room any more.
       if (outcome === 'ended' && by && (by === 'room' || link === given.from)) {
         lanes[by].heard.push(text);
