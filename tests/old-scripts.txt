@@ -105,4 +105,5 @@ skills/incantation/scripts/stream.mjs
 skills/incantation/scripts/trace.mjs
 skills/incantation/scripts/turn.mjs
 skills/incantation/scripts/wizard.mjs
+tests/practice-fake.mjs
 video/incantation/make.mjs

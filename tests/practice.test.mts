@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { practice, root, run } from './helpers.mts';
 
-const fake = join(root, 'tests', 'practice-fake.mts');
+const fake = join(root, 'tests', 'practice-fake.mjs');
 const work = mkdtempSync(join(tmpdir(), 'grimoire-practice-'));
 after(() => rmSync(work, { recursive: true, force: true }));
 
@@ -1289,7 +1289,7 @@ const jsFile = join(work, 'fake.js');
 writeFileSync(jsFile, 'process.exit(0)');
 
 for (const [what, value] of [
-  ['a relative path', 'tests/practice-fake.mts'],
+  ['a relative path', 'tests/practice-fake.mjs'],
   ['a .js file', jsFile],
   ['a file that does not exist', join(root, 'nowhere.mjs')],
   ['a file of another kind', join(root, 'README.md')],

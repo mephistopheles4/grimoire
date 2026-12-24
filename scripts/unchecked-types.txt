@@ -148,7 +148,6 @@ tests/incantation-wizard.test.mts
 tests/message-markdown.test.mts
 tests/npm-audit.test.mts
 tests/page-stand-in.mts
-tests/practice-fake.mts
 tests/practice.test.mts
 tests/python-audit.test.mts
 tests/refusal-next.test.mts

@@ -2021,7 +2021,7 @@ test('brigade-service C36: the messages go with the record, 30 days after the en
   assert.deepEqual(files(), [recordOf('ended').id, recordOf('lives').id].map(id => `${id}.json`).sort());
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 31 * DAY });
   await lead.call('status');
-  for (const of of ['messages', 'choices']) assert.deepEqual(files(of), [`${recordOf('lives').id}.json`], of);
+  for (const folder of ['messages', 'choices']) assert.deepEqual(files(folder), [`${recordOf('lives').id}.json`], folder);
 });
 
 test('claim 14: wait returns at once on a change', { timeout: 120_000 }, async () => {
