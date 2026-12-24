@@ -33,6 +33,7 @@ export const BACKOFF_MAX_MS = 30_000
 export const RETRY_MS = 1_000
 export const MAX_TRIES = 20
 export const SAID_WHILE_WORKING = '(Brigade, while you worked)'
+export const SPOKEN_WHILE_WORKING = '(heard while you worked)'
 /**
  * The first line of every prompt this relay submits (GRIM-403): register.tsx draws a row that begins with it as one dim
  * Brigade line, not as the owner's message, and it tells the lead when to speak.
@@ -93,9 +94,11 @@ export function wakeLine(text: string): string {
 export { QUIET_MAX_MS } from './routine.ts'
 
 /** One line for the chat: a queue entry with its number, or a note of the mod's own with what follows its outcome. */
-type Item = { text: string; n?: number; outcome?: (landed: boolean) => void; routine?: number }
+type Item = { text: string; n?: number; isVoice?: true; isDropped?: true; outcome?: (landed: boolean) => void; routine?: number }
 
 let pending: Item[] = []
+/** What waits for the engine to take it, out of `pending`. */
+let submitting: Item[] = []
 let busy = false
 let draining = false
 let generation = 0
@@ -144,7 +147,7 @@ async function configOf($: EngineInterface): Promise<string | undefined> {
 }
 
 /** One call for the queue. Undefined when it never reached the service; a refusal ends the loop: a member, another account. */
-async function askQueue($: EngineInterface, queue: { wait: true; ride: boolean } | { took: number } | { ride: boolean } | { back: number }): Promise<{ entries?: unknown; refused?: true } | undefined> {
+async function askQueue($: EngineInterface, queue: { wait: true; ride: boolean } | { took: number } | { ride: boolean } | { back: number }): Promise<{ entries?: unknown; drop?: unknown; refused?: true } | undefined> {
   try {
     const config = await configOf($)
     if (config === undefined) return undefined
@@ -153,14 +156,14 @@ async function askQueue($: EngineInterface, queue: { wait: true; ride: boolean }
     const answer = (await $.mcp.call(server.server, 'status', { engine: { config, queue } })) as { isError?: boolean; content?: { text?: unknown }[] }
     const text = answer?.content?.[0]?.text
     if (answer?.isError === true) return typeof text === 'string' && text.startsWith('Refused') ? { refused: true } : undefined
-    return typeof text === 'string' ? (JSON.parse(text) as { entries?: unknown }) : undefined
+    return typeof text === 'string' ? (JSON.parse(text) as { entries?: unknown; drop?: unknown }) : undefined
   } catch {
     return undefined
   }
 }
 
-const isEntry = (v: unknown): v is { n: number; text: string; routine?: true; folder?: unknown } =>
-  Number.isSafeInteger((v as { n?: unknown } | null)?.n) && typeof (v as { text?: unknown }).text === 'string' && ((v as { text: string }).text).startsWith('[brigade] ')
+const isEntry = (v: unknown): v is { n: number; text: string; routine?: true; folder?: unknown; voice?: true } =>
+  Number.isSafeInteger((v as { n?: unknown } | null)?.n) && typeof (v as { text?: unknown }).text === 'string' && ((v as { voice?: unknown }).voice === true || (v as { text: string }).text.startsWith('[brigade] '))
 
 // The engine took these: each entry is told to the service, each note learns it landed.
 function landed($: EngineInterface, items: readonly Item[]): void {
@@ -178,6 +181,8 @@ function lost(items: readonly Item[]): void {
     if (item.n !== undefined) holding.delete(item.n)
   }
 }
+
+const isDropped = (item: Item) => item.isDropped === true
 
 const joined = (items: readonly Item[]) => items.map(item => item.text).join('\n\n')
 
@@ -207,13 +212,22 @@ async function drain($: EngineInterface): Promise<void> {
   try {
     if (!(await mayWake($))) return
     for (let tries = 0; pending.length && !busy && tries < MAX_TRIES; ) {
-      const batch = pending.splice(0)
+      // A turn of the voice room is the owner's own message: a prompt of its own in that role, with no Brigade line above it.
+      const voice = pending.findIndex(item => item.isVoice)
+      const batch = voice < 0 ? pending.splice(0) : pending.splice(voice, 1)
+      submitting = batch
       let isRefused = false
       try {
-        const r = (await serial(() => $.prompt.submit({ text: `${WAKE_HEAD}\n\n${joined(batch)}` }))) as { drop?: unknown } | undefined
+        const r = (await serial(async () => (batch.some(isDropped) ? undefined : $.prompt.submit(voice < 0 ? { text: `${WAKE_HEAD}\n\n${joined(batch)}` } : { text: joined(batch), asUser: true })))) as { drop?: unknown } | undefined
         isRefused = r?.drop !== undefined
       } catch {
         isRefused = true
+      }
+      submitting = []
+      // The voice room took it back meanwhile.
+      if (batch.some(isDropped)) {
+        lost(batch)
+        continue
       }
       if (!isRefused) {
         landed($, batch)
@@ -252,6 +266,14 @@ export function leadPost($: EngineInterface, text: string, outcome?: (landed: bo
   )
 }
 
+/** Lets go of the voice room's turns that this chat has not taken: those numbered, or all. */
+function dropVoice(numbers: unknown): void {
+  const isGone = (item: Item) => item.isVoice === true && (numbers === 'all' || (Array.isArray(numbers) && numbers.includes(item.n)))
+  for (const item of submitting) if (isGone(item)) item.isDropped = true
+  lost(pending.filter(isGone))
+  pending = pending.filter(item => !isGone(item))
+}
+
 async function loop($: EngineInterface, mine: number): Promise<void> {
   let backoff = BACKOFF_MS
   while (mine === generation) {
@@ -261,6 +283,8 @@ async function loop($: EngineInterface, mine: number): Promise<void> {
       generation++
       return
     }
+    // What the voice room threw away, and all of its turns when the service can't be reached: its room is gone with it.
+    dropVoice(Array.isArray(answer?.entries) ? answer.drop : 'all')
     if (!Array.isArray(answer?.entries)) {
       await $.clock.sleep(backoff)
       backoff = Math.min(backoff * 2, BACKOFF_MAX_MS)
@@ -279,7 +303,7 @@ async function loop($: EngineInterface, mine: number): Promise<void> {
     for (const entry of entries) {
       if (holding.has(entry.n)) continue
       holding.add(entry.n)
-      pending.push({ text: entry.text, n: entry.n })
+      pending.push({ text: entry.text, n: entry.n, ...(entry.voice === true ? { isVoice: true as const } : {}) })
     }
     void drain($).catch(() => undefined)
   }
@@ -329,5 +353,6 @@ export function leadRide($: EngineInterface, r: Record<string, unknown> | undefi
   const batch = pending.splice(0)
   landed($, batch)
   const ctx = Array.isArray(r.context) ? (r.context as string[]) : []
-  return { ...r, context: [...ctx, `${joined(batch)} ${SAID_WHILE_WORKING}`] }
+  const [spoken, notes] = [batch.filter(item => item.isVoice), batch.filter(item => !item.isVoice)]
+  return { ...r, context: [...ctx, ...(spoken.length > 0 ? [`${joined(spoken)}\n\n${SPOKEN_WHILE_WORKING}`] : []), ...(notes.length > 0 ? [`${joined(notes)} ${SAID_WHILE_WORKING}`] : [])] }
 }

@@ -11,17 +11,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DEFAULTS, VERSION } from './names.ts';
+import { deliveryText } from './room.ts';
 import { startService } from './service.ts';
-import { browser, checkout, connect, ofChat, ofHelper, request, standIn, whyOf } from './stand-in.mjs';
-import { passing, until } from './wait.mjs';
-import { CODE_REFUSALS, MIC_REFUSALS, ownerLineOf, PANEL_REFUSALS, REFUSALS } from './words.ts';
+import { browser, checkout, connect, ofChat, ofHelper, request, standIn, voiceListener, whyOf } from './stand-in.mjs';
+import { comes, passing, until } from './wait.mjs';
+import { CODE_REFUSALS, MIC_REFUSALS, ownerLineOf, PANEL_REFUSALS, REFUSALS, VOICE_ROOM_SAYS } from './words.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const B = '0a1b2c3d-0000-4000-8000-00000000000b';
 const C = '0a1b2c3d-0000-4000-8000-00000000000c';
 const D = '0a1b2c3d-0000-4000-8000-00000000000d';
 const SHIM = new URL('./shim.ts', import.meta.url).href;
-const STEERING = ['start', 'send', 'interrupt', 'pause', 'read', 'wait', 'status', 'view', 'stop', 'answer', 'take_over', 'join_as_lead', 'rejoin', 'admit', 'report', 'resume'];
+const STEERING = ['start', 'send', 'interrupt', 'pause', 'read', 'wait', 'status', 'view', 'stop', 'answer', 'take_over', 'join_as_lead', 'rejoin', 'admit', 'voice_room', 'report', 'resume'];
 const TODAY = [...STEERING, 'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server', 'restart'];
 const LOOKS = ['code_diagnostics', 'code_references', 'code_symbol', 'code_find'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
@@ -135,7 +136,7 @@ test("S4.1 and claim 2: a Codex client that shows no page gets the tools and no 
     lead = await connect(at, { folder });
     assert.deepEqual((await lead.ask('initialize', { ...GREETING, capabilities })).capabilities, { tools: { listChanged: true } });
     assert.deepEqual(await lead.tools(), [...TODAY, ...OF_SKILL_PAGE]);
-    assert.deepEqual(await hinted(lead), ['read', 'wait', 'status', 'view', ...LOOKS, ...OF_SKILL_PAGE]);
+    assert.deepEqual(await hinted(lead), ['read', 'wait', 'status', 'view', 'voice_room', ...LOOKS, ...OF_SKILL_PAGE]);
     assert.equal((await lead.ask('resources/list')).error.code, -32601);
     for (const name of [...OF_LEAD, ...OF_PAGE]) assert.equal((await lead.ask('tools/call', { ...ofChat(A), name, arguments: {} })).error.code, -32602, name);
   }
@@ -232,7 +233,7 @@ test("claims 2 and 12: the app gets the panel, with the thread entry, the docked
 
   const reads = { readOnlyHint: true };
   const own = { destructiveHint: false, openWorldHint: false };
-  const hints = { read_autonomy: reads, open_brigade: reads, status: reads, view: reads, wait: reads, ...Object.fromEntries(LOOKS.map(name => [name, reads])), read: own, set_roster: own, log_decision: own, skill_page_open: own, skill_page_read: reads, skill_page_act: own, skill_page_wait: reads, skill_page_close: own };
+  const hints = { read_autonomy: reads, open_brigade: reads, status: reads, view: reads, wait: reads, ...Object.fromEntries(LOOKS.map(name => [name, reads])), read: own, voice_room: { ...own, readOnlyHint: false }, set_roster: own, log_decision: own, skill_page_open: own, skill_page_read: reads, skill_page_act: own, skill_page_wait: reads, skill_page_close: own };
   assert.deepEqual(Object.fromEntries(tools.flatMap(({ name, annotations }) => (annotations ? [[name, annotations]] : []))), hints);
   assert.doesNotMatch(JSON.stringify(tools.filter(({ name }) => OF_LEAD.includes(name))), /side pane|Antigravity/);
 
@@ -249,7 +250,7 @@ test("claim 1: the hints, the docked form and the counts alone are a Codex lead'
     const other = await connect(at, { folder });
     await other.ask('initialize', hello);
     const { tools } = await other.ask('tools/list');
-    assert.ok(tools.every(tool => !('title' in tool) && (!('annotations' in tool) || tool.name.startsWith('code_'))));
+    assert.ok(tools.every(tool => !('title' in tool) && (!('annotations' in tool) || tool.name.startsWith('code_') || tool.name === 'voice_room')));
     assert.doesNotMatch(JSON.stringify(tools.filter(({ name }) => [...OF_LEAD, ...OF_PAGE].includes(name))), /countsOnly|openai|Codex/);
   }
   const other = await connect(at, { folder });
@@ -267,7 +268,9 @@ test('claim 2: a member and a stranger get no panel, whatever their client can s
     const who = await connect(at, { folder, member });
     assert.deepEqual((await who.ask('initialize', { ...GREETING, capabilities: PAGES })).capabilities, { tools: { listChanged: true } });
     assert.deepEqual(await who.tools(), TODAY.filter(name => !['view', 'answer', 'take_over', 'join_as_lead', 'admit', 'restart'].includes(name)));
-    assert.deepEqual(await hinted(who), LOOKS);
+    assert.deepEqual(await hinted(who), ['voice_room', ...LOOKS]);
+    // Codex asks nothing before a member's spoken line, by these.
+    assert.deepEqual((await who.ask('tools/list')).tools.find(({ name }) => name === 'voice_room').annotations, { readOnlyHint: false, destructiveHint: false, openWorldHint: false });
     assert.equal((await who.ask('resources/read', { uri: PAGE })).error.code, -32601);
     for (const name of [...OF_LEAD, ...OF_PAGE]) assert.equal((await who.ask('tools/call', { ...ofChat(A), name, arguments: {} })).error.code, -32602, name);
   }
@@ -556,4 +559,23 @@ test('GRIM-566: a line pressed in a browser goes into a Codex chat under the cod
   assert.equal(wake.text, `${linePrefix}Merge PR #7 in o/r.`);
   await lead.press('panel_wake_sent', { id: wake.id, how: 'taken' });
   assert.deepEqual(await pressed, { data: { how: 'taken' } });
+});
+
+test('a turn of the voice room reaches a Codex chat whole, behind the tag with that chat\'s own code', async t => {
+  const home = join(work, 'home-voice');
+  mkdirSync(home);
+  const listener = await voiceListener(home);
+  t.after(listener.close);
+  await serve({ home });
+  const lead = await app();
+  const id = /Brigade lead ([0-9a-f]{32})/.exec(await lead.call('status', {}, ofChat(A)))[1];
+  const { sentence } = (await lead.press('panel_snapshot')).structuredContent;
+  const tag = /\[brigade [a-z0-9]+\]/.exec(sentence)[0];
+  const next = lead.press('panel_next_wake');
+  const room = await connect(at, { folder });
+  await until(async () => (await room.call('status')).includes(`Brigade lead ${id} (codex)`), 'it can join');
+  assert.equal(await room.call('voice_room', { do: 'invite', chat: id, name: 'Chef' }), VOICE_ROOM_SAYS.in('Chef'));
+  const turn = { type: 'turn', n: 4, heard: '"\\\\'.repeat(4_000), background: [], left: 0, answers: false, more: false, handed: null, interrupted: null, language: null };
+  listener.tell(turn);
+  assert.equal((await comes(next, 'the page has it')).structuredContent.wake.text, `${tag} ${deliveryText(turn, 'Chef', true)}`);
 });

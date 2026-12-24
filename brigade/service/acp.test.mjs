@@ -7,7 +7,7 @@ import { after, afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -21,12 +21,12 @@ import { npmCi } from './npm.ts';
 import { FAILED as FAILED_TEXT, REFUSALS as REFUSALS_TEXT } from './words.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
-import { connect, request, whyOf } from './stand-in.mjs';
+import { connect, request, voiceListener, whyOf } from './stand-in.mjs';
 import { install, oneAtATime, takeBack } from './worktree.ts';
 import { emptyHooks, MEMBER_GIT, setGitHome, worktreeGitDir } from './member-git.ts';
 import { originRepository } from './checkout.ts';
 import { HANG_MS, cutShort, endLeft, isRunning, sleepsAsked, untilEnded, until as wait } from './wait.mjs';
-import { FIRST_LINES, INBOX_SAYS, KEPT, NOT_RESUMED, ORACLE_SAYS, PAUSE_SAYS, REFUSALS, RESUME_SAYS, refusalText } from './words.ts';
+import { FIRST_LINES, INBOX_SAYS, KEPT, NOT_RESUMED, ORACLE_SAYS, PAUSE_SAYS, REFUSALS, RESUME_SAYS, refusalText, VOICE_ROOM_SAYS } from './words.ts';
 import { HAND_OVER_SHAPE, takeHandOver } from './hand-over.ts';
 
 const WINDOWS = process.platform === 'win32';
@@ -945,7 +945,7 @@ test('S3.5: a shim the agent starts with no id, outside the worktree, is still t
   };
   const call = async (name, args) => whyOf((await own('tools/call', { name, arguments: args })).content[0].text);
   const tools = (await own('tools/list')).tools.map(tool => tool.name);
-  assert.deepEqual([tools.length, tools.includes('answer'), tools.includes('take_over')], [19, false, false]);
+  assert.deepEqual([tools.length, tools.includes('answer'), tools.includes('take_over')], [20, false, false]);
 
   const { id, request: held } = recordOf();
   assert.match(await call('answer', { request: held.id, decision: 'allow' }), /^Refused: only a lead may call this/);
@@ -3686,6 +3686,74 @@ test("brigade-service C31: under the plugin's own install of the adapter, a Clau
   assert.ok(!answers().slice(allowed.length).includes('yes'));
 });
 
+const SPOKEN = 'planted-spoken-line';
+const voiceCall = { kind: 'other', title: 'Run it', rawInput: { do: 'say', line: SPOKEN, after: 4 } };
+/** Starts a member that asks for each `voice_room` call planned, outside the voice room and then in it, and holds each answer. */
+async function asksVoice(t, lead, harness, asks, isIn) {
+  const listener = await voiceListener(home);
+  t.after(() => (rmSync(join(home, '.grimoire', 'incantation'), { recursive: true, force: true }), listener.close()));
+  assert.match(await run(lead, { harness }), /^Started worker/);
+  await becomes('idle');
+  const answers = () => seen().filter(message => message.id === 'p1' && message.result).map(message => message.result.outcome.optionId);
+  const ask = async n => {
+    await becomes('idle');
+    const before = answers().length;
+    await lead.call('send', { member: 'worker', message: `ask ${n}` });
+    // Nobody answers here, so a request that is held never gets its answer.
+    await waitFor(`ask ${n} is answered`, () => answers().length === before + 1);
+    assert.deepEqual([recordOf().request, recordOf().answered ?? []], [undefined, []]);
+    return answers().at(-1);
+  };
+  const { sure, others } = asks;
+  for (const n of [...sure, ...others].keys()) assert.equal(await ask(n), 'no', `outside the room, ask ${n}`);
+  if (!isIn) return;
+  await becomes('idle');
+  // Another member's place in the room is its own.
+  assert.match(await run(lead, { harness, name: 'other' }), /^Started other/);
+  await becomes('idle', 'other');
+  assert.equal(await lead.call('voice_room', { do: 'invite', chat: 'other', name: 'Other' }), VOICE_ROOM_SAYS.in('Other'));
+  assert.equal(await ask(0), 'no', 'while another member is in the room');
+  await becomes('idle');
+  await lead.call('stop', { member: 'other' });
+  assert.equal(await lead.call('voice_room', { do: 'invite', chat: 'worker', name: 'Chef' }), VOICE_ROOM_SAYS.in('Chef'));
+  for (const n of sure.keys()) assert.equal(await ask(n), 'yes', `in the room, ask ${n}`);
+  for (const n of others.keys()) assert.equal(await ask(sure.length + n), 'no', `in the room, a look-alike, ask ${n}`);
+  for (const file of readdirSync(at.folder, { recursive: true }).map(name => join(at.folder, name)).filter(path => statSync(path).isFile())) assert.ok(!readFileSync(file, 'latin1').includes(SPOKEN), file);
+}
+
+test('GRIM-623 claim 17: an Antigravity member in the voice room speaks with no permission request, and any other such call is denied and never held', LIMIT, async t => {
+  trust([folder]);
+  const asked = (name, more) => ({ call: { ...voiceCall, ...more }, options: OPTIONS, request: { name } });
+  const asks = { sure: [asked('mcp_brigade_voice_room')], others: [asked('mcp_other_voice_room'), asked(undefined, { title: 'brigade: voice_room' })] };
+  plan({ asks: [...asks.sure, ...asks.others] });
+  await serve(harnessesOf({}).set('antigravity', antigravity(home, command(), 1)));
+  await asksVoice(t, await connect(at, { folder }), 'antigravity', asks, true);
+});
+
+test("GRIM-623 claim 17: a Claude Code member in the voice room speaks with no permission request, and any other such call is denied and never held", LIMIT, async t => {
+  const asked = request => ({ call: voiceCall, options: OPTIONS, request });
+  const asks = {
+    sure: [asked(codeToolMeta('mcp__brigade__voice_room'))],
+    others: [asked(codeToolMeta('mcp__other__voice_room', { name: 'other', source: 'dynamic' })), asked(codeToolMeta('mcp__brigade__voice_room', { name: 'brigade', source: 'project' })), { call: { ...voiceCall, title: 'mcp__brigade__voice_room' }, options: OPTIONS }],
+  };
+  const npm = await adapterRegistry(t);
+  npm.ship(npm.publish('0.117.1'));
+  const { lead } = await claudeReady(t, { asks: [...asks.sure, ...asks.others] }, { adapters: npm.shipped, ci: npm.ci }, null);
+  await asksVoice(t, lead, 'claude-code', asks, true);
+});
+
+test('GRIM-623 claim 17: a Codex request that names the voice room is denied and never held, since Codex sends none for it', LIMIT, async t => {
+  const { command: codexCommand } = codexSetup(t);
+  codexTrust(entry(folder));
+  const others = [
+    { call: { kind: 'other', title: 'MCP tool call approval', rawInput: { serverName: 'brigade', description: `Allow the brigade MCP server to run tool "voice_room"? ${SPOKEN}` } }, options: OPTIONS },
+    { call: { ...voiceCall, title: 'brigade: voice_room', rawInput: { server: 'brigade', tool: 'voice_room', arguments: voiceCall.rawInput } }, options: OPTIONS },
+  ];
+  plan({ modes: CODEX_MODES, asks: others });
+  await serve(harnessesOf({ codex: codexCommand }));
+  await asksVoice(t, await connect(at, { folder }), 'codex', { sure: [], others }, false);
+});
+
 test("brigade-service C16: with no agents.codex, the first start installs the plugin's lockfile, leaves the optional packages out, runs it on the installed Codex and says so; a later start installs nothing", LIMIT, async t => {
   const { codex } = codexSetup(t);
   codexTrust(entry(folder));
@@ -3705,6 +3773,11 @@ test("brigade-service C16: with no agents.codex, the first start installs the pl
   const again = await run(lead, { harness: 'codex', name: 'second' });
   assert.ok(again.startsWith('Started second: ') && !again.includes(INSTALLED_FIRST), again);
   assert.equal(npm.runs.length, 1);
+
+  // A Codex member on the plugin's own adapter can be in the voice room (C169).
+  const listener = await voiceListener(home);
+  t.after(() => (rmSync(join(home, '.grimoire', 'incantation'), { recursive: true, force: true }), listener.close()));
+  assert.equal(await lead.call('voice_room', { do: 'invite', chat: 'worker', name: 'Chef' }), VOICE_ROOM_SAYS.in('Chef'));
 });
 
 /** A runner that answers `codex --version` with `state.said`, or fails with none. */
