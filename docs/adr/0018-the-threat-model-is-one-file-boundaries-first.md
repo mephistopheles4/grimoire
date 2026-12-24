@@ -28,11 +28,14 @@ edit that weakens a control they name is a removed control.
 **Classes and findings.** A class names only what gets past the controls. A finding that no
 class covers is an open issue for the owner. It gets no row, no rating and no candidate
 entry. The guide the file is read with is the pact's `review.md`, The threat model section.
+This replaces the rule in [ADR 0006](0006-skills-are-dangerous-by-default.md) that a finding
+gets a row and a rating. The class that page calls C1 is now "Text steers a session".
 
 **Scope.** The machine is out: the owner's own computer or a sandbox run on it, with
 everything made there. So are other accounts, shared temp folders and files at rest on it,
-and another installed plugin or any other tool on it. Sync, backup, Remote Control and
-audit-log flows sit under one class on the data boundary.
+and another installed plugin or any other tool on it. Sync, backup and
+audit-log flows sit under one class on the data boundary; a member's Remote Control has a
+class of its own.
 
 **Loss of work with no attacker is not a class.** The checks against it stay: the cleaner's
 checks, the deny and ask rules and the head chef's gates. `AGENTS.md` does not make
@@ -49,9 +52,9 @@ change.
 
 - **2026-11-12.** Issue 596, on the owner's words at the top.
 - **2026-11-22.** GRIM-42 took the rule on loosening those checks out of `AGENTS.md`.
+- **2026-11-26.** GRIM-77 put other installed plugins out of scope. They had sat on the
+  install boundary.
 - **2026-11-29.** GRIM-40 removed a cap of 3,000 words and its test. The owner's words,
   relayed from the lead session's chat: "just nuke the damn cap now".
-- **GRIM-77** put other installed plugins out of scope. They had sat on the install
-  boundary.
 - **2026-12-23.** GRIM-612 rewrote the page to what holds, took in ADR 0020 and renamed the
   file, whose name stated the cap.

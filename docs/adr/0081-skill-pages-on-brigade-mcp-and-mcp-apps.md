@@ -52,8 +52,9 @@ panes.
   Codex MCP Apps, submissions arrive via `ui/message`; in Codex, payloads carry
   the chat's `[brigade <code>]` vouch prefix outside and before
   `<skill_page_data untrusted="true">`.
-- **No page needs commands of its own.** The agent works a page through the names it
-  shows, so a page that nobody changed works too.
+- **The agent works a page through the names it shows.** Press, pick, fill and scroll
+  need no command of the page's own. `set_state` uses the hook each template defines,
+  `window.__skillPageHost`.
 - **Pinned runtime dependencies without bare specifiers (`brigade/deps/`):**
   `@modelcontextprotocol/sdk` (wrapped behind custom `BrigadeTransport` in
   `wire.ts` to preserve `brigade:` control frames, `C51` write-flush commit,
@@ -61,8 +62,8 @@ panes.
   and exact JSON-RPC error codes), `@modelcontextprotocol/ext-apps`, and `ws`
   are pinned in `brigade/deps/deps-package.json` / `deps-package-lock.json`
   (mirrored in `tests/container/` for offline `athanor` runs) and loaded by
-  resolved path in `brigade/service/deps.ts`, preserving the repository's zero
-  root `package.json` and zero bare-specifier invariants.
+  resolved path in `brigade/service/deps.ts`, so the root `package.json` still holds
+  scripts only and nothing loads a package by its bare name at run time.
 
 **What it costs.**
 
@@ -83,6 +84,8 @@ panes.
   be hosted or the person asks for the file.
 - **Keeping per-skill `page-link.mjs` scripts.** Duplicates server logic,
   cannot mount inside MCP App panes, and forces shell `wait` polling.
+- **The Brigade panel's own server.** When this was weighed, it lost its page on a
+  reload, had no stream to the page and no way in for an agent, and took 64 KiB at most.
 - **A separate sibling `pages` MCP server.** Would churn every pinned host
   manifest (`brigade/mcp.json`, `mcp_config.json`, `.codex-plugin/mcp.json`),
   run a second daemon and pipe per install/test copy, and duplicate host

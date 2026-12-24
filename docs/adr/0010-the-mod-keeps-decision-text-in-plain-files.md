@@ -53,7 +53,8 @@ last, but this repository is public, so a decision's text would be published.
   it follows them now.)
 - The tool works only once the mod has offered it to this session since its
   last reload, and since 0.88.0 (spec 402 rev 6.2, #430) with the pane shown, behind
-  another tab or closed alike; the pane reads the files only while it is open.
+  another tab or closed alike; the mod reads the files only while its reads run
+  ([ADR 0019](0019-the-brigade-mod-holds-no-idle-rule.md)).
 - A log is capped at 500 entries and 256 KiB, and a marks file at 2,000 marks
   and 256 KiB ([ADR 0017](0017-the-decisions-tab-draws-only-the-current-leads-log.md)). Past a cap, a log drops only entries the owner has read and not
   flagged, never an unread one, and refuses once nothing can drop. (Superseded on

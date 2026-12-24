@@ -22,12 +22,12 @@ listener's small run files from its first draw in a session. What it reads and w
 - The pane opens on `/brigade` or on a head-chef load (the owner's decision on issue 376).
 - The mod's reads for a lead start when the pane opens or at the first call of a lead tool.
   They stop when the pane closes, unless the session leads or the browser panel holds them.
-  A session that never leads polls nothing.
+  A session that never leads, with no pane or browser panel open, starts none of them.
 - The lead's tools are offered in every session and need no pane.
 
 ## Every session writes its own usage summary
 
-From its first model call, each session with the plugin writes one file of numbers,
+From its first model call, each session with the plugin writes one small file,
 `brigade/usage/<session id>.json` in the plugin's data folder.
 
 **Why the session writes it.** A transcript over 4 MiB is not read, by the engine's limit
@@ -36,8 +36,8 @@ when this was decided and by Brigade's own limit since the Brigade service reads
 the ones that pass it, and their cards went blank. The session itself holds its numbers at
 every size, so it writes them down, and the service draws the card from them.
 
-- **Numbers only,** from one exact list of keys. No cost, rate limit or context breakdown
-  enters the file. The account's limits go to a file of their own, `brigade/plan.json`, at a
+- **Numbers, and one model-family word from a fixed list,** under one exact list of keys.
+  No cost, rate limit or context breakdown enters the file. The account's limits go to a file of their own, `brigade/plan.json`, at a
   turn end (GRIM-126).
 - **No step waits for it.** The writer awaits no engine call on a step's path, and its own
   time on a step stays within the 2 ms at the 95th percentile that the owner approved. It
@@ -57,8 +57,8 @@ Two options were deferred, each with what would reopen it:
 
 ## How this was decided
 
-- **2026-10-17.** Issue 304: the owner chose that every session with the plugin writes a
-  summary file from its first model call.
+- **2026-10-17.** Issue 311 built the summary file, on the owner's choice on issue 304 that
+  every session with the plugin writes one from its first model call.
 - **2026-11-13.** Issue 208, on the owner's words above. It dropped the rule that the mod
   does nothing while idle, to which the writer had been the one exception.
 - **2026-12-09.** GRIM-346: the lead's tools stopped needing the pane.

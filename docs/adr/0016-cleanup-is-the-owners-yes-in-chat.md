@@ -1,7 +1,9 @@
 # Cleanup is the owner's yes in chat
 
 Built in 0.118.0 (issue 516). Brigade has no cleanup command, no cleaner of its own and
-no gate in front of Desktop's archive tool. It removes nothing.
+no gate in front of Desktop's archive tool, and a cleanup makes it remove nothing. (The
+service takes back only the worktree and branch of a start that failed before its first
+prompt, [ADR 0078](0078-a-start-that-fails-before-its-first-prompt-takes-its-worktree-back.md).)
 
 **The yes.** The owner tells the head chef in chat, from the desktop or the phone, which
 sessions to clean up. At Manual and Auto, words that name each session and say to clean it
@@ -17,10 +19,11 @@ the command in chat. With none named, it removes nothing and says what stays. A 
 whose folder it does not know gets no cleaner run.
 
 **The stop.** `stop_background_session` takes one card's title and has the Brigade service
-stop that card's member, by the member and not a job id. It has no window and no binding,
-so it works after a reload. It refuses a subagent's call, a call the owner's rules deny,
-a card with no member of the service, and a call made before the service's records were
-read. Another plugin's call is accepted.
+stop that card's member, by the member's id. A member from before members ran over ACP is
+ended by the job id the service kept. The tool has no window and no binding, so it works
+after a reload. Among others, it refuses a subagent's call, a call the owner's rules deny,
+a card with no member of the service, a member another lead steers, and a call made before
+the service's records were read. Another plugin's call is accepted.
 
 ## What it costs
 
@@ -47,6 +50,9 @@ read. Another plugin's call is accepted.
 The owner's words on 2026-11-04, after seeing that Brigade was to be given the path of a
 cleaner the owner's own setup already knows: "hmmm i think ill get rid of the cleaning
 command and just rely on telling head chef to clean something", and "Remove all three".
+
+One yes covers the whole cleanup. The owner's words, relayed by the lead (decision 367):
+"avoid the double yes at cleanup, and make it less flaky if mistakes happen".
 
 ## Measured
 

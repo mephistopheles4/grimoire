@@ -45,8 +45,8 @@ read stays in History as "Waits for you", and an answer logged later still pairs
 500 marks of one press fit beside the 2,000-mark count: a mark is about 115 to 122 bytes.
 
 **A full log drops entries by this session's own marks alone.** When that marks file is
-missing, dated ahead, over its cap or fails its check, no mark counts and nothing drops, so
-a flag that only that file holds never loses to an older read mark. A mark for this log's
+missing, dated ahead, over its cap or fails its check, no mark counts and nothing drops:
+every entry stays, as unread. A mark for this log's
 entries in another session's file counts for nothing (the lead's decision 120, on the
 owner's direction above).
 
@@ -67,7 +67,7 @@ and does not report leaves no card.
 
 - **2026-11-07.** Issue 509, on the owner's words above. It dropped the entries carried from
   other sessions' logs, with their lines and fold.
-- **2026-11-22.** GRIM-44 took out the lead hand-off, which was to carry an open question to
-  the next lead. It now stays in the log it was asked in.
+- **2026-11-22.** GRIM-44 took out the lead hand-off, which carried an open question to the
+  next lead. The question now stays in the log it was asked in.
 - **2026-12-23.** GRIM-612 rewrote the page to what holds, and took in the card, the marks
   cap and the marks rule from ADR 0011.

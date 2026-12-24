@@ -9,9 +9,10 @@ brigade's members need no wall between them.
 **Decision.** Any session that reaches the service may send to any live
 member but itself, and to any lead by its Brigade id or name. The message's
 first line names the sender. Each member has one inbox, held in the service's
-memory. A member idle for over an hour takes a send only from a lead, and only
-when the first line is `COLD WAKE: <reason>`, so a stale session does not wake
-by accident. Other members' messages wake one member at most 30 times an hour;
+memory. A member idle for over an hour takes another session's send only from a
+lead, and only when the first line is `COLD WAKE: <reason>`, so a stale session
+does not wake by accident. The owner's own message from the Brigade panel wakes
+it with no such line. Other members' messages wake one member at most 30 times an hour;
 past that they wait, and a lead's message goes at once.
 
 A lead has an inbox of its own, with no cold-wake rule
@@ -20,10 +21,11 @@ Past the hourly cap a member's message to its lead still arrives, beside the
 lead's next answer, and only waking is capped
 ([ADR 0090](0090-a-leads-inbox-lets-every-message-reach-it.md)).
 
-A confirmed restart hands the waiting messages to the next service in a file
-that it deletes once read
+A confirmed restart toward a version that can read it hands the waiting messages
+to the next service in a file that is deleted once read
 ([ADR 0089](0089-a-confirmed-restart-hands-the-brigades-state-to-the-next-service.md)).
-Nothing else puts an inbox on disk.
+No other file holds what another session sent and is still waiting. The owner's
+own messages to a member are kept in that member's record.
 
 **A name that lists twice is refused.** This is for Claude Code's own message
 tool, which reaches sessions the service doesn't run. A session with Remote
@@ -57,4 +59,4 @@ and a security review of its own.
 - **2026-12-07.** GRIM-298: the mod stopped changing a message's address.
 - **2026-12-09.** GRIM-374 recorded the decision.
 - **2026-12-23.** GRIM-612 folded in ADRs 0089 and 0090 and what still held of
-  ADR 0013, and corrected who can wake a cold member: a lead only.
+  ADR 0013, and corrected which session can wake a cold member: a lead, never a peer.
