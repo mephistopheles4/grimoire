@@ -165,6 +165,8 @@ test('bad case: a worked-on ticket the body neither closes nor keeps open is ref
     ['', 'GRIM-7, GRIM-8'],
     ['Closes GRIM-7', 'GRIM-8'],
     ['Closes GRIM-7\nPart of GRIM-8, which stays open: <why>', 'GRIM-8'],
+    ['Closes GRIM-7\nPart of GRIM-8', 'GRIM-8'],
+    ['Closes GRIM-7\nPart of GRIM-8, which stays open: ', 'GRIM-8'],
     ['Closes GRIM-7\nThis never closes GRIM-8', 'GRIM-8'],
     ['Closes GRIM-7, GRIM-80', 'GRIM-8'],
   ]) {
@@ -173,9 +175,13 @@ test('bad case: a worked-on ticket the body neither closes nor keeps open is ref
     assert.ok(r.text.includes(`nor keeps open ${left} (checks`), r.text);
     assert.ok(r.text.includes(`NEXT: start a line of the pull request body with "Closes ${left}"`) && r.text.includes(`"Part of ${left}, which stays open: <why>"`), r.text);
   }
-  for (const body of ['Closes GRIM-7 and grim-8.', '- Closes GRIM-8\r\n- Part of GRIM-7, which stays open: one more to come']) assert.equal((await run(body)).code, 0, body);
+  // A ticket later in the title counts too.
+  assert.match((await run('Closes GRIM-7, GRIM-8', { title: 'fix(GRIM-7): two small ones (grim-11)' })).text, /nor keeps open GRIM-11 \(checks/);
+  for (const body of ['Closes GRIM-7 and grim-8.\nFollows GRIM-12.', '- Closes GRIM-8\r\n- Part of GRIM-7, which stays open: one more to come']) assert.equal((await run(body)).code, 0, body);
   const head = { ref: RP, sha: H, repo: { full_name: 'o/r' } };
   for (const pull of [{ draft: true }, { head }, { user: { id: AGENT, login: 'dependabot[bot]' } }]) assert.equal((await run('', pull)).code, 0, JSON.stringify(pull));
+  assert.equal((await run('', { head: { ...head, repo: { full_name: 'fork/r' } } })).code, 1, 'a fork with the release branch name');
+  assert.match((await run('', { draft: true, title: 'two small ones' })).text, /no Conventional Commit subject/, 'a draft still faces the title rule');
 });
 
 test('started by hand, the title command judges each open pull request whose head is the commit, and only those', async t => {
