@@ -21,6 +21,7 @@ import { browser, connect, request, WINDOWS_FOLDER, whyOf } from './stand-in.mjs
 import { endRecorded, runningAs } from './processes.ts';
 import { readTerminals, terminalEnv } from './terminal.ts';
 import { cutShort, endLeft, HANG_MS, isRunning, shortTmp, until, untilEnded } from './wait.mjs';
+import { onLines, parse, send } from './wire.ts';
 import { NEXT_LINE, PANEL_REFUSALS, REFUSALS, TERMINAL_SAYS } from './words.ts';
 
 const LIMIT = { timeout: 120000 };
@@ -85,7 +86,10 @@ const harness = (own = {}) =>
   new Map([['fake', acpAdapter([process.execPath, join(import.meta.dirname, 'fake-agent.mjs'), seat], {
     ...own,
     temps: join(at.folder, 'tmp'),
-    terminal: ({ session }) => ({ program: windows.program ?? process.execPath, args: [join(import.meta.dirname, 'fake-terminal.mjs'), seat, session] }),
+    terminal: ({ session, choices }) => {
+      windows.choices = choices;
+      return { program: windows.program ?? process.execPath, args: [join(import.meta.dirname, 'fake-terminal.mjs'), seat, session] };
+    },
   })]]);
 
 /** Starts the holder of a window's command, as the window would, and keeps its ticket. */
@@ -196,7 +200,7 @@ test('claims 1, 7, 8, 9 and 14: the member ends before its session runs in the t
 
 for (const [what, changed, card, told] of [
   ['takes them', undefined, 'opus, low', undefined],
-  ['has the effort no more', { efforts: { opus: ['medium'] } }, 'opus, medium (started on low)', 'Its harness did not take what it started on: effort low.'],
+  ['has the effort no more', { efforts: { opus: ['medium'] } }, 'opus, medium (started on low)', 'Its harness did not take what was kept for it: effort low.'],
 ])
   test(`GRIM-617: a member back from a terminal is put on the model and effort it started on, and where its harness ${what} its card and its lead's note say how it is`, LIMIT, async () => {
     // A program of the harness starts on its own first model and effort, also when it opens a session again.
@@ -215,6 +219,123 @@ for (const [what, changed, card, told] of [
     if (told) assert.ok(note.includes(told), note);
     else assert.ok(!note.includes('started on'), note);
   });
+
+/** A harness that opens each session on its own first model and effort, and whose sessions end on `turn`, with what it was asked for. */
+const picking = (turn, own) => {
+  const asked = [];
+  return { asked, harnesses: harness({ ...own, lastTurn: async (session, window) => (asked.push({ session, ...window }), turn()) }) };
+};
+const TWO = { efforts: { sonnet: ['medium', 'high'], opus: ['medium', 'low'] } };
+const choicesOf = id => JSON.parse(readFileSync(join(at.folder, 'choices', `${id}.json`), 'utf8'));
+const cardOf = async lead => (await lead.tool('panel_snapshot', {}, OF_PAGE)).structuredContent.cards[0].settings;
+
+test("GRIM-628: the owner's pick in the terminal wins on the way back, its lead is told, and a later resume keeps it", LIMIT, async () => {
+  const { harnesses, asked } = picking(() => ({ model: 'sonnet', effort: 'high' }));
+  const { lead } = await withWorker({ harnesses }, { offers: TWO });
+  const { id } = recordOf();
+  assert.deepEqual(choicesOf(id), { model: 'opus', effort: 'low' });
+  // Its transcript, as Antigravity's hook names it.
+  const hook = net.connect(at.address);
+  const replies = [];
+  onLines(hook, line => replies.push(parse(line)?.brigade));
+  send(hook, { brigade: 'hello', version: '0.0.1', folder, member: id });
+  await until(() => replies.includes('welcome'), 'the hook is let in');
+  send(hook, { brigade: 'burn_path', conversationId: 'session-1', transcriptPath: join(seat, 'session-1', 'transcript.jsonl') });
+  await until(() => replies.includes('ok'), 'the hook is heard');
+  hook.destroy();
+
+  await opened(lead);
+  assert.deepEqual(windows.choices, { model: 'opus', effort: 'low' }, 'the window opens on what the member runs on');
+  const { openedAt } = readTerminals(at.folder)[0];
+  close();
+  await until(() => agents().length === 2 && recordOf().state === 'idle' && readTerminals(at.folder).length === 0, 'it is idle again');
+  assert.deepEqual(asked, [{ session: 'session-1', openedAt, transcripts: [join(seat, 'session-1', 'transcript.jsonl')] }]);
+  assert.equal(await cardOf(lead), 'sonnet, high (started on opus and low)');
+  assert.deepEqual(choicesOf(id), { model: 'sonnet', effort: 'high' });
+  await lead.call('read');
+  const note = lead.heard.join('\n');
+  assert.ok(note.includes("The owner's terminal left it on model sonnet and effort high, and each later resume keeps that."), note);
+
+  await lead.call('stop', { member: 'worker' });
+  assert.match(await lead.call('resume', { member: 'worker' }), /Model sonnet and effort high are set, as kept for it\./);
+  assert.equal(await cardOf(lead), 'sonnet, high');
+  assert.equal(asked.length, 1, 'a resume with no terminal before it looks for no pick');
+});
+
+test('GRIM-628: a member that was stopped before its terminal gets the pick at its next resume', LIMIT, async () => {
+  const { harnesses, asked } = picking(() => ({ model: 'sonnet', effort: 'high' }));
+  const { lead } = await withWorker({ harnesses }, { offers: TWO });
+  await lead.call('stop', { member: 'worker' });
+  await opened(lead);
+  const firstAt = readTerminals(at.folder)[0].openedAt;
+  close();
+  await until(() => readTerminals(at.folder).length === 0, 'its terminal is over');
+  // A second window with no answer in it does not hide the pick of the first.
+  await opened(lead);
+  close();
+  await until(() => readTerminals(at.folder).length === 0, 'its second terminal is over');
+  assert.match(await lead.call('resume', { member: 'worker' }), /The owner's terminal left it on model sonnet and effort high/);
+  assert.equal(asked.length, 1);
+  assert.ok(asked[0].openedAt <= firstAt, 'from when the first window opened');
+});
+
+test('GRIM-628: a stopped member whose harness must close its session gets the pick at once, and its lead is told', LIMIT, async () => {
+  const { harnesses } = picking(() => ({ model: 'sonnet', effort: 'high' }), { closesSession: true });
+  const { lead } = await withWorker({ harnesses }, { offers: TWO, capabilities: { loadSession: true, sessionCapabilities: { resume: {}, close: {} } } });
+  await lead.call('stop', { member: 'worker' });
+  await opened(lead);
+  close();
+  await until(() => readTerminals(at.folder).length === 0 && !isLocked(), 'it is let go');
+  assert.deepEqual([recordOf().state, choicesOf(recordOf().id)], ['stopped', { model: 'sonnet', effort: 'high' }]);
+  await lead.call('read');
+  const note = lead.heard.join('\n');
+  assert.ok(note.includes("It is stopped, as it was before. The owner's terminal left it on model sonnet and effort high"), note);
+});
+
+test('GRIM-628: a pick in a terminal that closed while no service ran is found at the next resume', LIMIT, async () => {
+  const { harnesses } = picking(() => ({ model: 'sonnet', effort: 'high' }));
+  const { lead, service } = await withWorker({ harnesses }, { offers: TWO });
+  const shown = await opened(lead);
+  await service.close();
+  open.length = 0;
+  close();
+  await untilEnded(shown.pid);
+  await serve({ harnesses });
+  const next = await app(cameBack());
+  await until(async () => (await next.view()).state === 'stopped', 'it is known to have ended');
+  assert.match(await next.call('resume', { member: 'worker' }), /The owner's terminal left it on model sonnet and effort high/);
+});
+
+for (const [what, turn, offers, card] of [
+  ['the last answer ran on what the member started on', { model: 'opus', effort: 'low' }, TWO, 'opus, low'],
+  ['the model is not offered', { model: 'other-9', effort: 'high' }, { ...TWO, ids: {} }, 'opus, low'],
+  ['the harness refuses it', { model: 'sonnet' }, { ...TWO, fails: { model: 'error' } }, 'sonnet, medium (started on opus and low)'],
+])
+  test(`GRIM-628: where ${what}, nothing is taken for a pick`, LIMIT, async () => {
+    const { harnesses } = picking(() => turn);
+    const { lead } = await withWorker({ harnesses }, { offers: TWO });
+    await opened(lead);
+    writeFileSync(join(seat, 'plan.json'), JSON.stringify({ capabilities: RESUMES, offers }));
+    close();
+    await until(() => agents().length === 2 && recordOf().state === 'idle' && readTerminals(at.folder).length === 0, 'it is idle again');
+    assert.equal(await cardOf(lead), card);
+    assert.deepEqual(choicesOf(recordOf().id), { model: 'opus', effort: 'low' });
+    await lead.call('read');
+    assert.ok(!lead.heard.join('\n').includes("The owner's terminal left it on"), 'the lead is told of no pick');
+  });
+
+test('GRIM-628: a pick of the effort alone keeps the model, and a pick of the model alone keeps the effort where it can', LIMIT, async () => {
+  const turns = [{ model: 'opus', effort: 'medium' }, { model: 'sonnet' }];
+  const { harnesses } = picking(() => turns.shift());
+  const { lead } = await withWorker({ harnesses }, { offers: { efforts: { sonnet: ['high', 'medium'], opus: ['low', 'medium'] } } });
+  for (const kept of [{ model: 'opus', effort: 'medium' }, { model: 'sonnet', effort: 'medium' }]) {
+    const before = agents().length;
+    await opened(lead);
+    close();
+    await until(() => agents().length === before + 1 && recordOf().state === 'idle' && readTerminals(at.folder).length === 0, 'it is idle again');
+    assert.deepEqual(choicesOf(recordOf().id), kept);
+  }
+});
 
 test('claims 5 and 16: a card offers the terminal only while the service would open one', LIMIT, async () => {
   const { lead } = await withWorker();
@@ -613,6 +734,10 @@ test("claim 3: each harness's own command and variables", LIMIT, async t => {
   assert.deepEqual([agy.program, agy.args], [join(bin, `agy${exe}`), ['--conversation', 'session-1', '--no-server']]);
   assert.deepEqual([claude.program, claude.args, claude.env.CLAUDE_CODE_DISABLE_AGENT_VIEW], [join(bin, `claude${exe}`), ['--resume', 'session-1'], '1']);
   assert.deepEqual([codex.program, codex.args], [join(bin, `codex${exe}`), ['resume', 'session-1', '-c', `mcp_servers.brigade.command=${JSON.stringify(process.execPath)}`, '-c', `mcp_servers.brigade.args=${JSON.stringify([main, `--member=${given.id}`])}`]]);
+  // Each window opens on what its member runs on (GRIM-628).
+  const on = async name => (await harnesses.get(name).terminal({ ...given, choices: { model: 'some-model', effort: 'low' } })).args.slice((await of(name)).args.length);
+  assert.deepEqual([await on('antigravity'), await on('claude-code')], [['--model', 'some-model', '--effort', 'low'], ['--model', 'some-model', '--effort', 'low']]);
+  assert.deepEqual(await on('codex'), ['-m', 'some-model', '-c', 'model_reasoning_effort="low"']);
   // A server that the branch brings and approves itself stays off, as in Brigade.
   writeFileSync(join(folder, '.mcp.json'), JSON.stringify({ mcpServers: { brought: { command: 'x' } } }));
   mkdirSync(join(folder, '.claude'));

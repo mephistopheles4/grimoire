@@ -25,6 +25,8 @@ import type { Choices, Noted } from './files.ts'
 import type { Adapter, Ask, Events, HarnessStatus, Running, Steered } from './members.ts'
 import { CLAUDE_CODE, MEMBER_VARIABLE, SERVER_NAME, VERSION } from './names.ts'
 import type { Settings } from './names.ts'
+import { lastAntigravityTurn, lastClaudeTurn, saysCodexTurn } from './picks.ts'
+import type { LastTurn, LeftWindow } from './picks.ts'
 import type { npmCi } from './npm.ts'
 import { agentPath, codexHome, isFile, PLATFORM, programPath } from './ports.ts'
 import { endGroup, errorsOf, killTree, run, runningAs } from './processes.ts'
@@ -159,7 +161,8 @@ export const antigravity = (home: string, command: readonly string[] = ['agy', '
     writesGit: true,
     promptSteersFrom: AGY_STEERS_SAFELY,
     // By default it attaches to a shared local server, which can outlive the window.
-    terminal: ({ program, session }) => ({ program, args: ['--conversation', session, '--no-server'] }),
+    terminal: ({ program, session, choices }) => ({ program, args: ['--conversation', session, '--no-server', ...modelFlags(choices)] }),
+    lastTurn: (session, window) => lastAntigravityTurn(session, window),
     // Chained shell commands miss the owner's prefix-based allow rules in Antigravity (GRIM-537).
     promptSuffix: 'Run one shell command per call, with no &&, ; or pipes.',
   })
@@ -242,10 +245,11 @@ function codex(home: string, owner: readonly string[], runs: typeof run, temps: 
     },
     // The session was made with a server named `brigade`, and the owner may not have the plugin in Codex. Each value is
     // read as TOML, and a JSON string is a valid TOML string.
-    terminal: ({ session, id, given }) => ({
+    terminal: ({ session, id, given, choices }) => ({
       program: given.CODEX_PATH as string,
-      args: ['resume', session, '-c', `mcp_servers.${BRIGADE}.command=${JSON.stringify(process.execPath)}`, '-c', `mcp_servers.${BRIGADE}.args=${JSON.stringify([MAIN, `--member=${id}`])}`],
+      args: ['resume', session, '-c', `mcp_servers.${BRIGADE}.command=${JSON.stringify(process.execPath)}`, '-c', `mcp_servers.${BRIGADE}.args=${JSON.stringify([MAIN, `--member=${id}`])}`, ...(choices?.model ? ['-m', choices.model] : []), ...(choices?.effort ? ['-c', `model_reasoning_effort=${JSON.stringify(choices.effort)}`] : [])],
     }),
+    lastTurn: async (_session, _window, current) => (saysCodexTurn() ? current : undefined),
     temps,
   })
 }
@@ -366,14 +370,15 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
     },
     // Without the variable, `/background` or an exit prompt can keep the session running after the window closes.
     // A server that the owner has not approved stays off there too, also one that the branch's own settings approve.
-    terminal: ({ session, given, folder, worktree }) => {
+    terminal: ({ session, given, folder, worktree, choices }) => {
       const keptOff = unapprovedServers(folder, worktree, home)
       return {
         program: given.CLAUDE_CODE_EXECUTABLE as string,
-        args: ['--resume', session, ...(keptOff.length > 0 ? ['--settings', JSON.stringify({ disabledMcpjsonServers: keptOff })] : [])],
+        args: ['--resume', session, ...modelFlags(choices), ...(keptOff.length > 0 ? ['--settings', JSON.stringify({ disabledMcpjsonServers: keptOff })] : [])],
         env: { CLAUDE_CODE_DISABLE_AGENT_VIEW: '1' },
       }
     },
+    lastTurn: (session, window) => lastClaudeTurn(process.env.CLAUDE_CONFIG_DIR || join(home, '.claude'), session, window),
     notices: true,
     namesMode: true,
     remoteMs,
@@ -578,7 +583,9 @@ type Own = {
   /** The app that a member of it is in a voice room (docs/spec/brigade-service/03-modules.md). Missing, and it can't join one: an adapter the owner names. */
   voiceApp?: VoiceApp
   /** What the owner's own terminal runs for its session (docs/adr/0094): the program the member runs, its arguments, and variables of its own. */
-  terminal?: (member: { program: string; session: string; id: string; folder: string; worktree: string; given: NodeJS.ProcessEnv }) => { program: string; args: string[]; env?: NodeJS.ProcessEnv }
+  terminal?: (member: { program: string; session: string; id: string; folder: string; worktree: string; given: NodeJS.ProcessEnv; choices?: Choices }) => { program: string; args: string[]; env?: NodeJS.ProcessEnv }
+  /** The model and the effort of the session's last answer in the owner's terminal (./picks.ts). `current` is what the adapter says the session is on. */
+  lastTurn?: (session: string, window: LeftWindow, current: Choices) => Promise<LastTurn | undefined>
   /** Appended to the member's first prompt, on the same line, after a space (GRIM-537). */
   promptSuffix?: string
   /** How long an agent gets to open its session: `OPEN_MS`, but for a test. */
@@ -603,14 +610,14 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
     ...(own.remoteMs !== undefined && { startsRemote: true as const }),
     ...(own.voiceApp && { voiceApp: own.voiceApp }),
     ...(terminal && {
-      async terminal({ id, folder, worktree, session }) {
+      async terminal({ id, folder, worktree, session, choices }) {
         const program = programOf(command, folder)
         if (!program) return undefined
         const given = own.given ? await own.given(folder).catch(() => undefined) : { env: {} }
         if (!given) return undefined
         const temp = own.temps && join(own.temps, id)
         if (temp) mkdirSync(temp, { recursive: true })
-        const run = terminal({ program, session, id, folder, worktree, given: given.env })
+        const run = terminal({ program, session, id, folder, worktree, given: given.env, choices })
         return { program: run.program, args: run.args, cwd: worktree, env: { ...environment(folder, temp), ...given.env, ...envFor(), [MEMBER_VARIABLE]: id, ...run.env } }
       },
       async leaveTerminal({ id, folder }) {
@@ -659,7 +666,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
     },
 
     // Opens the member's own session again, in its own worktree (brigade-service C25).
-    async resume({ id, name, folder, worktree, session, choices, signal }, events) {
+    async resume({ id, name, folder, worktree, session, choices, window, signal }, events) {
       const program = programOf(command, folder)
       if (!program) throw new ResumeFailed('resumeProgram')
       if (!(await lockWorktree(folder, worktree, id))) throw new ResumeFailed('resumeLock')
@@ -675,7 +682,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
         })
         if (temp) mkdirSync(temp, { recursive: true })
         const env = { ...environment(folder, temp), ...given?.env }
-        return await openAgent([program, ...command.slice(1)], { id, name, folder, worktree, signal, own, env, runs: given?.runs, release, resume: session, choices }, events)
+        return await openAgent([program, ...command.slice(1)], { id, name, folder, worktree, signal, own, env, runs: given?.runs, release, resume: session, choices, window }, events)
       } catch (problem) {
         if (!(problem instanceof StartFailed && problem.reason === 'stop')) await release()
         throw problem
@@ -712,6 +719,8 @@ type Started = {
   resume?: string
   /** For a resume, the model and the effort its member started on, when they were kept (GRIM-617). */
   choices?: Choices
+  /** For a resume after the owner's terminal, that window (GRIM-628). */
+  window?: LeftWindow
   name?: string
   /** The owner's folder, which the worktree is of. */
   folder: string
@@ -727,7 +736,7 @@ type Started = {
   onPrompt?(): void
 }
 
-async function openAgent([program, ...args]: string[], { id, input, name = input?.name, alternateModel, resume, choices, folder, worktree, signal, own, env: passed, runs, release, onPrompt }: Started, events: Events): Promise<Running> {
+async function openAgent([program, ...args]: string[], { id, input, name = input?.name, alternateModel, resume, choices, window, folder, worktree, signal, own, env: passed, runs, release, onPrompt }: Started, events: Events): Promise<Running> {
   // Before the program runs, so that packages which can't be loaded leave nothing running.
   const sdk = await acpSdk()
   const env = { ...passed, ...envFor(), [MEMBER_VARIABLE]: id }
@@ -966,8 +975,9 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
       if (resume !== undefined) {
         const { modes: offered, configOptions } = await reopen(agent, capabilities, resume, place)
         modes = offered
+        const pick = window && choices && (await ownersPick(agent, configOptions, choices, own.lastTurn, window, events))
         // A harness opens the session on settings of its own choice, so those of the start are set again (brigade-service C171).
-        restored = await restoreChoices(agent, configOptions, choices, events)
+        restored = await restoreChoices(agent, configOptions, choices, events, pick)
       } else {
         const { sessionId, modes: offered, configOptions } = await agent.ask('session/new', place)
         if (typeof sessionId !== 'string') throw new AgentError('NO_SESSION')
@@ -1003,7 +1013,7 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
     if (resume !== undefined) {
       isIdle = true
       events.state('idle')
-      return { ...running, said: [restored.said, remoteSaid].filter(Boolean).join(' '), ...(restored.isOff ? { offStart: restored.said } : {}) }
+      return { ...running, said: [restored.said, remoteSaid].filter(Boolean).join(' '), ...(restored.isNews ? { offStart: restored.said } : {}) }
     }
     events.state('working')
     onPrompt?.()
@@ -1224,21 +1234,64 @@ async function setChoice(agent: Agent, { id }: Choice, value: string): Promise<u
   return (await Promise.race([answer, sleep(SET_MS, undefined, { ref: false })]))?.configOptions
 }
 
-type Restored = { said?: string; isOff?: true }
+/** `isNews`: the member is not on what it started on, or that is not known. */
+type Restored = { said?: string; isNews?: true }
+
+/** The flags of Claude Code and Antigravity that open a session on a member's model and effort. */
+const modelFlags = ({ model, effort }: Choices = {}): string[] => [...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])]
+
+/**
+ * The model and the effort that the owner picked in the member's terminal, in the adapter's own words, or undefined when
+ * there is no pick (GRIM-628). A session file is no more than a hint: the adapter is asked for what it names, and only what
+ * the adapter offered, and then says is set, is a pick. A member on `default` counts the model that stands for as picked.
+ */
+async function ownersPick(agent: Agent, configOptions: unknown, start: Choices, lastTurn: Own['lastTurn'], window: LeftWindow, events: Events): Promise<Choices | undefined> {
+  const current = { model: currentOf(configOptions, 'model'), effort: currentOf(configOptions, 'thought_level') }
+  // A file on a disk that stalls holds no resume up.
+  const turn = await Promise.race([lastTurn?.(agent.session as string, window, current), sleep(SET_MS, undefined, { ref: false })])
+  if (!turn) return undefined
+  let options = configOptions
+  /** Sets it, and answers the adapter's own word for it. No answer in time is no pick. */
+  const taken = async (category: 'model' | 'thought_level', value: string | undefined): Promise<string | undefined> => {
+    const choice = choiceIn(options, category)
+    if (!choice || value === undefined) return undefined
+    const answer = await setChoice(agent, choice, value)
+    if (answer === undefined) return undefined
+    options = answer
+    const now = currentOf(answer, category)
+    // Claude Code's adapter adds a model that it does not know to its list, and answers that it is set.
+    return now !== undefined && choice.values.includes(now) && (now === value || !choice.values.includes(value)) ? now : undefined
+  }
+  try {
+    const model = await taken('model', turn.model)
+    if (turn.model !== undefined && model === undefined) return undefined
+    const offered = choiceIn(options, 'thought_level')?.values ?? []
+    const effort = await taken('thought_level', [turn.effort, start.effort].find(value => value !== undefined && offered.includes(value)))
+    const pick = { ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
+    const isOther = (model !== undefined && model !== start.model) || (effort !== undefined && effort !== start.effort)
+    return isOther ? pick : undefined
+  } catch (problem) {
+    if (!(problem instanceof AgentError)) throw problem
+    // Without the adapter's own words, which may repeat what the file named.
+    events.logged('choices', new AgentError(problem.code, 'a pick from the terminal was refused'))
+    return undefined
+  }
+}
 
 /**
  * Sets the model and then the effort that a resumed member started on, where its harness still offers them. One that is
  * not taken fails no resume: the answer and the card name it, and the member works on what its harness has (GRIM-617).
+ * The owner's `pick` is set in its place, and kept for the next resume (GRIM-628).
  */
-async function restoreChoices(agent: Agent, configOptions: unknown, choices: Choices | undefined, events: Events): Promise<Restored> {
+async function restoreChoices(agent: Agent, configOptions: unknown, choices: Choices | undefined, events: Events, pick?: Choices): Promise<Restored> {
   let options = configOptions
   if (!choices) {
     const isOffered = choiceIn(options, 'model') !== undefined || choiceIn(options, 'thought_level') !== undefined
     agent.start = isOffered ? 'not kept' : undefined
     showChoices(options, events, agent.start)
-    return isOffered ? { said: CHOICES_SAY.notKept, isOff: true } : {}
+    return isOffered ? { said: CHOICES_SAY.notKept, isNews: true } : {}
   }
-  const { model, effort } = choices
+  const { model, effort } = pick ?? choices
   // The model first: the efforts are those of the model that is set.
   for (const [category, value] of [['model', model], ['thought_level', effort]] as const) {
     const choice = choiceIn(options, category)
@@ -1256,8 +1309,12 @@ async function restoreChoices(agent: Agent, configOptions: unknown, choices: Cho
   const isEffortSet = currentOf(options, 'thought_level') === effort
   const named = (hasModel: boolean, hasEffort: boolean) => [hasModel && model && `model ${model}`, hasEffort && effort && `effort ${effort}`].filter(Boolean).join(' and ')
   const off = named(!isModelSet, !isEffortSet)
-  if (off) return { said: CHOICES_SAY.notTaken(off), isOff: true }
+  if (off) return { said: CHOICES_SAY.notTaken(off), isNews: true }
   const all = named(true, true)
+  if (pick) {
+    events.choices(pick)
+    return { said: CHOICES_SAY.picked(all), isNews: true }
+  }
   return all ? { said: CHOICES_SAY.set(all[0].toUpperCase() + all.slice(1), !(model && effort)) } : {}
 }
 

@@ -6606,7 +6606,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await put({ state: 'in terminal', acts: ['take_back'], inTerminal: w.clock.now() })
     const held = await textOf(m)
     expect([held.includes('in your terminal'), held.includes(command), held.includes('Open in terminal')]).toEqual([true, false, false])
-    expect(held).toContain('It comes back on the model and effort it started on, whatever you pick there.')
+    expect(held).toContain('It keeps a model or effort that you pick there. In Claude Code and Antigravity, the pick counts after one message.')
     expect(held.indexOf('Working and idle 1')).toBeGreaterThan(-1)
     nonce = 'e'.repeat(32)
     answer = 'Refused: the program in the terminal could not be ended.'

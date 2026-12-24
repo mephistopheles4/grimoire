@@ -650,7 +650,8 @@ export const TERMINAL_SAYS = {
   toLead: (name: string): string => `The owner opened ${name} in a terminal. Leave it: what you send it waits, and a note tells you when it is back.`,
   backIdle: (name: string, minutes: number, isPaused: boolean, offStart?: string): string =>
     `${name} is back: the owner had it in a terminal for ${minutesOf(minutes)}. Work it had left running in the background has ended.${offStart ? ` ${offStart}` : ''} ${isPaused ? 'It is still paused, until your next send.' : 'If work of its was cut off, it goes on with it.'}`,
-  backStopped: (name: string, minutes: number): string => `The owner had ${name} in a terminal for ${minutesOf(minutes)}, and has closed it. It is stopped, as it was before.`,
+  backStopped: (name: string, minutes: number, offStart?: string): string =>
+    `The owner had ${name} in a terminal for ${minutesOf(minutes)}, and has closed it. It is stopped, as it was before.${offStart ? ` ${offStart}` : ''}`,
   notBack: (name: string, minutes: number, why: string): string => `The owner had ${name} in a terminal for ${minutesOf(minutes)}, and has closed it. It is stopped, because it could not be resumed: ${why}. Resume it to try again: what was sent to it waits.`,
   endedMeanwhile: (name: string): string => `The owner had ${name} in a terminal, which closed while no Brigade service ran. It is stopped. Resume it to go on: what was sent to it waits.`,
   /** To the member, first of all, once it is back. */
@@ -659,11 +660,13 @@ export const TERMINAL_SAYS = {
 
 const minutesOf = (minutes: number): string => (minutes < 1 ? 'less than a minute' : minutes === 1 ? '1 minute' : `${minutes} minutes`)
 
-/** What a resume says of the model and the effort its member started on (GRIM-617). */
+/** What a resume says of the model and the effort kept for its member: those of its start (GRIM-617), or of the owner's terminal (GRIM-628). */
 export const CHOICES_SAY = {
-  set: (what: string, isOne: boolean): string => `${what} ${isOne ? 'is' : 'are'} set, as at its start.`,
-  notTaken: (what: string): string => `Its harness did not take what it started on: ${what}.`,
+  set: (what: string, isOne: boolean): string => `${what} ${isOne ? 'is' : 'are'} set, as kept for it.`,
+  notTaken: (what: string): string => `Its harness did not take what was kept for it: ${what}.`,
   notKept: 'What it started on was not kept, so it runs on what its harness chose.',
+  /** It names the terminal and no more: a line that something else wrote into the session's file reads the same as the owner's pick. */
+  picked: (what: string): string => `The owner's terminal left it on ${what}, and each later resume keeps that.`,
 } as const
 
 export const RESUME_SAYS = {

@@ -1729,17 +1729,17 @@ for (const harness of ['antigravity', 'codex', 'claude-code'])
     const { lead } = await resumable(t, harness, { offers: TWO });
     const before = got('session/set_config_option').length;
     const answer = await resumeOf(lead);
-    assert.ok(answer.includes('Model opus and effort low are set, as at its start.'), answer);
+    assert.ok(answer.includes('Model opus and effort low are set, as kept for it.'), answer);
     assert.deepEqual(setsSince(before), ['opus', 'low']);
     assert.equal(await settingsOn(lead), 'opus, low');
   });
 
 for (const [what, changed, answered, line] of [
-  ['offers the model no more', { efforts: { sonnet: ['medium', 'low'] } }, 'Its harness did not take what it started on: model opus.', 'sonnet, low (started on opus)'],
-  ['offers the effort no more', { efforts: { sonnet: ['medium'], opus: ['high'] } }, 'Its harness did not take what it started on: effort low.', 'opus, high (started on low)'],
-  ['keeps its own of both', { ...TWO, fails: { model: 'keeps', thought_level: 'keeps' } }, 'Its harness did not take what it started on: model opus and effort low.', 'sonnet, medium (started on opus and low)'],
-  ['answers with an error', { ...TWO, fails: { thought_level: 'error' } }, 'Its harness did not take what it started on: effort low.', 'opus, high (started on low)'],
-  ['offers no settings any more', undefined, 'Its harness did not take what it started on: model opus and effort low.', '(started on opus and low)'],
+  ['offers the model no more', { efforts: { sonnet: ['medium', 'low'] } }, 'Its harness did not take what was kept for it: model opus.', 'sonnet, low (started on opus)'],
+  ['offers the effort no more', { efforts: { sonnet: ['medium'], opus: ['high'] } }, 'Its harness did not take what was kept for it: effort low.', 'opus, high (started on low)'],
+  ['keeps its own of both', { ...TWO, fails: { model: 'keeps', thought_level: 'keeps' } }, 'Its harness did not take what was kept for it: model opus and effort low.', 'sonnet, medium (started on opus and low)'],
+  ['answers with an error', { ...TWO, fails: { thought_level: 'error' } }, 'Its harness did not take what was kept for it: effort low.', 'opus, high (started on low)'],
+  ['offers no settings any more', undefined, 'Its harness did not take what was kept for it: model opus and effort low.', '(started on opus and low)'],
 ])
   test(`GRIM-617: a member whose harness ${what} is resumed all the same, and its answer and its card say so`, LIMIT, async () => {
     const { lead } = await stoppedWorker({ offers: TWO });
@@ -1750,6 +1750,58 @@ for (const [what, changed, answered, line] of [
     assert.ok(!answer.includes('PLANTED'), answer);
     assert.equal(await settingsOn(lead), line);
     assert.equal(recordOf().state, 'idle');
+  });
+
+/** Lines of a session file: each a day in 2099, after any window opened, or in 2020, before it. Every text in them is made up. */
+const jsonl = lines => lines.map(line => (typeof line === 'string' ? line : JSON.stringify(line))).join('\n') + '\n';
+const claudeLine = (requestedModel, effort, more) => ({ type: 'assistant', timestamp: '2099-01-01T00:00:00.000Z', requestedModel, effort, message: { model: 'stood-in' }, ...more });
+const agyLine = (model, more) => ({ type: 'PLANNER_RESPONSE', status: 'DONE', created_at: '2099-01-01T00:00:00Z', model, ...more });
+const prompt = promptId => ({ type: 'user', timestamp: '2099-01-01T00:00:00.000Z', promptId });
+const RAISED = [prompt('1'), { type: 'attachment', timestamp: '2099-01-01T00:00:00.000Z', attachment: { type: 'ultrathink_effort' } }];
+const OLD = '2020-01-01T00:00:00Z';
+const PICKED = { model: 'sonnet', effort: 'medium' };
+const LOW = { model: 'sonnet', effort: 'low' };
+const CLAUDE_IDS = { ...TWO, ids: { 'claude-sonnet-9': 'sonnet', 'claude-opus-9': 'opus' } };
+
+for (const [harness, what, file, offers, kept] of [
+  ['claude-code', 'its last answer', [claudeLine('claude-opus-9', 'low'), claudeLine('claude-sonnet-9', 'medium'), claudeLine('claude-opus-9', 'high', { isSidechain: true }), claudeLine(undefined, undefined, { message: { model: '<synthetic>' }, isApiErrorMessage: true }), { type: 'user', timestamp: '2099-01-01T00:00:01.000Z' }, 'cut sho'], CLAUDE_IDS, PICKED],
+  ['claude-code', 'no answer from before the window', [claudeLine('claude-sonnet-9', 'low', { timestamp: OLD })], CLAUDE_IDS, undefined],
+  ['claude-code', "not a skill's own model and effort", [claudeLine('claude-opus-9', 'high', { attributionSkill: 'any', inPlaceOfModel: 'claude-sonnet-9' })], CLAUDE_IDS, LOW],
+  ['claude-code', 'not the effort of one raised prompt', [...RAISED, { ...prompt('1'), promptId: undefined }, claudeLine('claude-sonnet-9', 'medium')], CLAUDE_IDS, LOW],
+  ['claude-code', 'the answer to the prompt after a raised one', [...RAISED, claudeLine('claude-sonnet-9', 'high'), prompt('2'), claudeLine('claude-sonnet-9', 'medium')], CLAUDE_IDS, PICKED],
+  ['claude-code', 'no older answer where the last model cannot be named', [claudeLine('claude-sonnet-9', 'medium'), claudeLine('claude-sonnet-9[1m]', 'medium')], CLAUDE_IDS, undefined],
+  ['antigravity', 'no older answer where the last model cannot be named', [agyLine('sonnet-medium'), agyLine('Some Model')], TWO, undefined],
+  ['claude-code', 'nothing where a folder is in the place of its file', 'folder', CLAUDE_IDS, undefined],
+  ['claude-code', 'no file', undefined, CLAUDE_IDS, undefined],
+  ['antigravity', 'its last answer', [agyLine('opus-low'), agyLine('sonnet-medium'), agyLine('opus-high', { status: 'RUNNING' }), 'cut sho'], TWO, PICKED],
+  ['antigravity', 'no answer from before the window', [agyLine('sonnet-low', { created_at: OLD })], TWO, undefined],
+  ['antigravity', "no subagent's transcript", [agyLine('sonnet-low')], TWO, undefined],
+  ['codex', 'what its adapter says the session is on', undefined, TWO, PICKED],
+  ['codex', "not the adapter's own setting of a model", undefined, TWO, undefined],
+  ['codex', "not the adapter's own setting of an effort", undefined, TWO, undefined],
+])
+  test(`GRIM-628: a pick in a ${harness} member's terminal is ${what}`, LIMIT, async t => {
+    const setup = harness === 'claude-code' ? claudeSetup(t) : harness === 'codex' ? codexSetup(t) : undefined;
+    const before = process.env.CODEX_CONFIG;
+    t.after(() => (before === undefined ? delete process.env.CODEX_CONFIG : (process.env.CODEX_CONFIG = before)));
+    delete process.env.CODEX_CONFIG;
+    if (what.startsWith('not the adapter')) process.env.CODEX_CONFIG = what.endsWith('model') ? '{"model":"sonnet"}' : '{"model_reasoning_effort":"medium"}';
+    plan({ capabilities: RESUMES, modes: { 'claude-code': claudeModes(), codex: CODEX_MODES }[harness] ?? OFFERED, offers });
+    // A subagent's transcript is in another folder than its session's.
+    const place = harness === 'claude-code' ? join(home, '.claude', 'projects', 'any') : join(seat, what.includes('subagent') ? 'session-2' : 'session-1');
+    const path = join(place, harness === 'claude-code' ? 'session-1.jsonl' : 'transcript.jsonl');
+    mkdirSync(place, { recursive: true });
+    if (file === 'folder') mkdirSync(path);
+    else if (file) writeFileSync(path, jsonl(file));
+    const adapter = harness === 'claude-code' ? setup.harnesses().get(harness) : harness === 'codex' ? harnessesOf({ codex: setup.command }).get(harness) : antigravity(home, command(), 1);
+    const saved = [];
+    const logged = [];
+    const events = new Proxy({}, { get: (_, name) => (name === 'choices' ? choices => saved.push(choices) : name === 'logged' ? (...what) => logged.push(what) : () => {}) });
+    const worktree = join(seat, 'picked');
+    git(folder, 'worktree', 'add', '--quiet', '-b', 'picked', worktree);
+    const running = await adapter.resume({ id: 'f'.repeat(32), name: 'worker', folder, worktree, session: 'session-1', choices: { model: 'opus', effort: 'low' }, window: { openedAt: Date.now(), transcripts: file ? [path] : [] }, signal: new AbortController().signal }, events);
+    await running.stop();
+    assert.deepEqual([saved, logged], [kept ? [kept] : [], []]);
   });
 
 test('GRIM-617: a card goes on saying what its member started on when the harness tells its settings again', LIMIT, async () => {
@@ -1796,7 +1848,7 @@ test('GRIM-617: a member is back on its model and effort after a restart of the 
   await back.call('take_over', { member: 'worker' });
   assert.equal(await settingsOn(back), 'opus, low');
   await back.call('stop', { member: 'worker' });
-  assert.match(await resumeOf(back), /Model opus and effort low are set, as at its start\./);
+  assert.match(await resumeOf(back), /Model opus and effort low are set, as kept for it\./);
   assert.equal(await settingsOn(back), 'opus, low');
 });
 
@@ -1846,7 +1898,7 @@ test('GRIM-617: after a restart the lead is told of a member whose harness did n
   const back = await connect(at, { folder });
   const { content } = await back.ask('tools/call', { name: 'take_over', arguments: { member: 'worker' } });
   const told = content.map(({ text }) => text).join('\n');
-  assert.ok(told.includes('worker was resumed after the restart and is idle. Its harness did not take what it started on: model opus and effort low. Send it a message to go on.'), told);
+  assert.ok(told.includes('worker was resumed after the restart and is idle. Its harness did not take what was kept for it: model opus and effort low. Send it a message to go on.'), told);
 });
 
 test('an agent that only loads replays the session, and the replay reaches no read, no message file and no lead', LIMIT, async () => {
