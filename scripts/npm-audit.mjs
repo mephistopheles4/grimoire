@@ -7,9 +7,10 @@
 // advisory that scripts/npm-audit-ignore.json does not name. CI's `npm-audit` job
 // in check.yml runs it; it asks the npm registry, so the check script does not.
 //
-// The lockfiles carry their own names (`deps-package-lock.json`,
+// All but one of the lockfiles carry their own names (`deps-package-lock.json`,
 // `adapter-package-lock.json`) so that npm never treats their folders as
-// projects. The script copies each pair under npm's names into a folder of its
+// projects. `pact/deps` keeps npm's names, because it is an unchanged copy of
+// the pact's folder. The script copies each pair under npm's names into a folder of its
 // own outside the checkout, and audits that.
 //
 // **Its result can change without the code changing.** An advisory
@@ -33,16 +34,18 @@ import { pathToFileURL } from 'node:url';
 
 const root = join(import.meta.dirname, '..');
 
-// Each pinned lockfile, with the prefix of its two files. tests/container's
+// Each pinned lockfile, with what comes before npm's name in its two files. tests/container's
 // pair is byte-for-byte brigade/deps's (brigade-service C101); it is audited
 // anyway, since it costs one request and a divergence would otherwise go unaudited.
 export const LOCKFILES = [
-  ['brigade/deps', 'deps'],
-  ['brigade/adapters/claude-code', 'adapter'],
-  ['brigade/adapters/codex', 'adapter'],
-  ['tests/container', 'deps'],
+  ['brigade/deps', 'deps-'],
+  ['brigade/adapters/claude-code', 'adapter-'],
+  ['brigade/adapters/codex', 'adapter-'],
+  ['tests/container', 'deps-'],
   // The test-hygiene lint (GRIM-554): run in athanor's image and in CI, never on a user's machine.
-  ['tests/container/lint', 'deps'],
+  ['tests/container/lint', 'deps-'],
+  // What scripts/toc.mjs loads (GRIM-633): run in CI and by contributors, never on a user's machine.
+  ['pact/deps', ''],
 ];
 
 const BLOCKING = new Set(['high', 'critical']);
@@ -89,8 +92,8 @@ export function verdict(report, ignores, today) {
 function auditOne(dir, prefix, work) {
   const at = join(work, dir);
   mkdirSync(at, { recursive: true });
-  copyFileSync(join(root, dir, `${prefix}-package.json`), join(at, 'package.json'));
-  copyFileSync(join(root, dir, `${prefix}-package-lock.json`), join(at, 'package-lock.json'));
+  copyFileSync(join(root, dir, `${prefix}package.json`), join(at, 'package.json'));
+  copyFileSync(join(root, dir, `${prefix}package-lock.json`), join(at, 'package-lock.json'));
   // npm exits 1 whenever it finds an advisory at any level, so the exit code
   // is not the verdict; the report is. A fixed argument list, no user input.
   // Windows runs npm.cmd only through a shell, so there it is one fixed string.
@@ -139,7 +142,7 @@ function main() {
   const expired = ignores.filter(e => e.until < today);
   for (const e of expired) console.error(`FAILED: npm-audit-ignore.json: ${e.ghsa} was ignored until ${e.until}, which has passed`);
   if (bad || expired.length > 0) {
-    console.error('NEXT: move the package to a version outside the advisory\'s range in its lockfile; if no fixed version exists, add the advisory to scripts/npm-audit-ignore.json with a reason and an until date, or renew an expired entry with a new reason.');
+    console.error('NEXT: move the package to a version outside the advisory\'s range in its lockfile; if no fixed version exists, add the advisory to scripts/npm-audit-ignore.json with a reason and an until date, or renew an expired entry with a new reason. pact/deps is an unchanged copy: fix it in the-pact, then copy both files again.');
     return 1;
   }
   return 0;
