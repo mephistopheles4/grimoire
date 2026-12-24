@@ -317,7 +317,7 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .raw { direction: ltr; unicode-bidi: isolate-override; }
 .hidden-char { display: inline-block; margin: 0 1px; padding: 0 3px; border-radius: 4px; background: var(--bad); color: var(--ground); font: 600 12px/1.4 var(--mono); unicode-bidi: isolate; }
 .cut { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--edge); color: var(--soft); font-family: var(--sans); }
-.request .small.bad { margin: -2px 0 10px; }
+.request .small.bad, .request .small.warn { margin: -2px 0 10px; }
 .request .row + .small { margin-top: 8px; }
 
 /* Decisions */

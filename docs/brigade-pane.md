@@ -43,7 +43,9 @@ on you, Working, and Done and stopped, which starts folded and counts the report
 its sessions sent since you opened the pane. Waiting on you holds your to-dos,
 and the permission requests of the lead's Brigade members that wait on you: those
 still held, and those the lead passed to you or nobody answered in time, which
-were denied and stay for 24 hours, or until their member ends. Each shows its
+were denied and stay for 24 hours, or until their member ends. A session that asks
+to rejoin as a member that ended is there too, with **Admit** and **Refuse**, for 10
+minutes at most. Each shows its
 member, title, the lead's note and line count; a denied one starts with Timed out
 or Passed to you, and one from before the service started again says its title
 was not kept. **Show input** draws the whole input, every hidden character as a
@@ -268,7 +270,7 @@ look at another conversation it goes out of sight but keeps asking the service, 
 
 - **Sessions** shows what waits on you, then the sessions. A permission request has **Allow once** and **Deny**. They
   work after they stood still for half a second. A long request has a button that loads all of it, and can be allowed
-  only then. **Ask lead** asks the lead in its chat what a session needs from you, on one press. Merge and Clean up show
+  only then. A session that asks to rejoin has **Admit** and **Refuse**. **Ask lead** asks the lead in its chat what a session needs from you, on one press. Merge and Clean up show
   the line they send, and send it to the chat on a second press. **Open in Codex**
   on a Codex session opens its chat in the Codex app, and the line above it says what you can do there.
 - **Decisions** shows what the lead decided, one at a time: read it, flag it or skip it.

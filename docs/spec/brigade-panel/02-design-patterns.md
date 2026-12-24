@@ -64,7 +64,8 @@ owner's press: in an app's panel through the page's own tools, in a browser
 page, and in the Claude Code pane with an HMAC from the pane's key. A model can
 drive a browser page; whether a lead presses Allow there is left to its
 judgment and the owner's auto mode, with no rule of the panel's. The same goes
-for what the owner writes to a member and presses for the lead (GRIM-566).
+for what the owner writes to a member and presses for the lead (GRIM-566), and
+for Admit and Refuse on a request to rejoin.
 [Owner allows](../../adr/0036-only-the-owner-allows-a-members-request.md) ·
 [Pane key](../../adr/0045-a-pane-key-comes-back-only-by-the-shims-proof.md)
 

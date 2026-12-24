@@ -129,6 +129,7 @@ export const APP_TOOLS: Tool[] = [
   appOnly('panel_toggle_todo', 'Ticks a to-do, or undoes its tick. With isTicked, sets it so.', { id: text }, { isTicked: { type: 'boolean' } }),
   appOnly('panel_answer_request', 'Allows or denies one permission request, once.', { request: text, decision: { type: 'string', enum: ['allow', 'deny'] } }),
   appOnly('panel_answer_entry', "Allows an entry on the owner's list with a one-time pass for its member, or leaves it.", { entry: text, decision: { type: 'string', enum: ['allow', 'leave'] } }),
+  appOnly('panel_answer_rejoin', "Admits or refuses a session's request to rejoin as one of the lead's members.", { request: text, decision: { type: 'string', enum: ['allow', 'refuse'] } }),
   appOnly('panel_stop_member', 'Ends one member.', { member: text }),
   appOnly('panel_take_over', 'Makes this lead the lead of a member it had before the app or the service restarted.', { member: text }),
   appOnly('panel_open_member', "Opens a Codex member's chat in the Codex app.", { member: text }),

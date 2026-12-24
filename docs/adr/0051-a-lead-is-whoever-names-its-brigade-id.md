@@ -18,7 +18,9 @@ is refused. The id is for addressing and messages; it turns no tool on or off.
 **What it costs.** Any local session that names a lead's id gets that lead's
 powers, its members' steering and `take_over` included. The owner accepted
 that on 2026-12-09, and the threat model records it as a residual on text into
-a session.
+a session. A lead's powers include `admit`: it may let a session back in as an ended
+member it started or took over last (brigade-service C34). The threat model
+lists that with the forged asker, under its open issues.
 
 **Alternatives.** A check that the caller is the session that made the lead
 was rejected on the owner's words: no guards against the owner's own agents.

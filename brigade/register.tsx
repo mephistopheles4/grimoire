@@ -272,9 +272,9 @@ import { OTHER_VERSION } from './view-shape.mjs'
 import type { View as LeadView, ViewCard, ViewEntry, ViewMember } from './view-shape.mjs'
 import type { CardPr, ContextOutlook, MemberRow, PrRow, PullsSaid, Spark } from './view.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { allowOf, factsOf, headOf, keyStepSays, lookOf, noViewSays, parseWaitKey, shownOf, signLook, signOpen, signPress, signRenew, signReport, signSend, signView, waitKey, waitsOf } from './owner-waits.ts'
+import { allowOf, factsOf, headOf, keyStepSays, lookOf, noOf, noViewSays, parseWaitKey, rejoinOf, shownOf, signLook, signOpen, signPress, signRenew, signReport, signSend, signView, waitKey, waitsOf } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import type { KeyLack, Shown, Waiting } from './owner-waits.ts'
+import type { KeyLack, Shown, Waiting, WaitPress } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { drawnInput, hmacSha256Hex, inputDigest, keyOf, keyTagOf, nextRenewSecret, phoneMessage, renewSecretOf } from './pane-key.ts'
 import {
@@ -3783,8 +3783,8 @@ async function showWait($: EngineInterface, id: string): Promise<Shown | undefin
   return shown
 }
 
-/** A press on an item's button. Allow, Deny and Leave need the pane placed, as a raise of the level does, and each signs the input the pane drew. */
-async function pressWait($: EngineInterface, act: 'show' | 'hide' | 'allow' | 'deny' | 'leave', id: string) {
+/** A press on an item's button. Allow, Deny, Leave, Admit and Refuse need the pane placed, as a raise of the level does, and each signs the item's input as the service gave it; for Admit and Refuse that is the request's facts. */
+async function pressWait($: EngineInterface, act: WaitPress['act'], id: string) {
   const item = ownerWaits.find(w => w.id === id)
   if (item === undefined) return
   if (act === 'hide') {
@@ -3796,9 +3796,16 @@ async function pressWait($: EngineInterface, act: 'show' | 'hide' | 'allow' | 'd
     return redraw($)
   }
   if (!(await placedWithin($, async () => (await paneListed($).catch(() => undefined))?.isPlaced === true))) return
-  if ((act === 'deny' && item.is !== 'request') || (act === 'leave' && item.is !== 'entry')) return
-  const shown = act === 'allow' ? shownInputs.get(id) : (shownInputs.get(id) ?? (await showWait($, id)))
+  if (act !== 'allow' && act !== noOf[item.is]) return
+  // A request to rejoin has its facts drawn already, so its Admit asks for the nonce itself.
+  const shown = act === 'allow' && item.is !== 'rejoin' ? shownInputs.get(id) : (shownInputs.get(id) ?? (await showWait($, id)))
   if (act === 'allow' && !allowOf(item, shown, keyLack, isCopyOff()).canAllow) return
+  if (item.is === 'rejoin' && paneKey !== undefined && shown?.nonce === undefined) {
+    waitSaid.delete(id)
+    shownInputs.delete(id)
+    waitNote = 'Nothing changed: the Brigade service did not take the press. If the request is still here, press again.'
+    return redraw($)
+  }
   if (paneKey === undefined || shown?.nonce === undefined) {
     waitNote = 'Nothing changed: this pane holds no key, so the service counts none of its presses.'
     return redraw($)
@@ -6254,9 +6261,42 @@ export const register: Register = on => {
               )}
         </Text>
       ))
+    // A request to rejoin: its facts, what is not known of them, and Admit and Refuse.
+    const rejoinRow = (w: Waiting) => {
+      const says = rejoinOf(w, ownerWaits.filter(one => one.is === 'rejoin' && one.member === w.member && one.id !== w.id).length)
+      const allow = allowOf(w, undefined, keyLack, isCopyOff())
+      return (
+        <Box key={`wait-${w.id}`} flexDirection="column" paddingX={terminal ? 0 : 'md'}>
+          {whole(says.title, `wt-${w.id}`)}
+          {whole(says.facts, `wf-${w.id}`, true)}
+          <Text color="warning" wrap="wrap">
+            {says.warning}
+          </Text>
+          {says.more !== undefined && (
+            <Text color="warning" wrap="wrap">
+              {says.more}
+            </Text>
+          )}
+          <Text dimColor wrap="wrap">
+            {allow.canAllow ? says.effect : allow.why}
+          </Text>
+          {allow.canAllow && (
+            <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
+              <Button key={waitKey('allow', w.id)} variant="primary" onPress={noop}>
+                Admit
+              </Button>
+              <Button key={waitKey('refuse', w.id)} onPress={noop}>
+                Refuse
+              </Button>
+            </Box>
+          )}
+        </Box>
+      )
+    }
     // A held request or a list entry under Waiting on you: who and what, the lead's note, the
     // facts, then the input on Show input, and Allow once that input has been shown.
     const waitRow = (w: Waiting) => {
+      if (w.is === 'rejoin') return rejoinRow(w)
       const shown = shownInputs.get(w.id)
       const allow = allowOf(w, shown, keyLack, isCopyOff())
       const hidden = shown === undefined ? 0 : drawnInput(shown.input).hidden

@@ -228,6 +228,33 @@ test('claim 17: a press with a valid HMAC over the service\'s nonce and the SHA-
   assert.equal(await one.pane({ press: { id, decision: 'allow', nonce: shown.nonce, mac: signed } }), refused(PANE_KEY_REFUSALS.nonce), 'a used nonce');
 });
 
+test("brigade-service C152: a request to rejoin is listed with its facts, and only a press the pane's key signed admits or refuses it", async () => {
+  await serve();
+  const one = await lead();
+  const { key } = await one.pane({ key: true });
+  await one.call('start', request({ folder, name: 'worker' }));
+  await one.call('stop', { member: 'worker' });
+  const ask = async () => /request ([0-9a-f]{32})/.exec(await (await connect(at, { folder })).call('rejoin', { member: 'worker' }))[1];
+  const [first, second] = [await ask(), await ask()];
+  const listed = async () => (await one.pane({ waiting: true })).items.map(({ id, is, name, app, conversation, inWorktree }) => [id, is, name, app, conversation, inWorktree]);
+  assert.deepEqual(await listed(), [first, second].map(id => [id, 'rejoin', 'worker', '', false, false]));
+  const press = async (id, decision, by = key) => {
+    const { nonce, input } = await one.view(id);
+    const { app, conversation, inWorktree } = JSON.parse(input);
+    assert.deepEqual([app, conversation, inWorktree], ['', false, false], 'the press signs the facts');
+    return one.pane({ press: { id, decision, nonce, mac: mac(by, nonce, input, decision) } });
+  };
+  assert.equal(await press(first, 'allow', '00'.repeat(32)), refused(PANE_KEY_REFUSALS.mac));
+  assert.equal(await press(first, 'deny'), refused(PANE_KEY_REFUSALS.decision));
+  assert.equal((await listed()).length, 2);
+  // The lead's own admit may not choose between two, so this one is the owner's.
+  assert.match((await press(second, 'allow')).said, /^Admitted the session that asked as worker/);
+  assert.deepEqual(await listed(), []);
+  await one.call('stop', { member: 'worker' });
+  assert.match((await press(await ask(), 'refuse')).said, /^Refused the request/);
+  assert.deepEqual(await listed(), []);
+});
+
 test('claim 17: no key, a wrong key, a used nonce, another input\'s SHA-256, or a key or nonce of another connection allows nothing and makes no pass', async () => {
   await serve();
   const one = await lead();

@@ -24,14 +24,14 @@ const decision = (n, fields) => ({ id: String(n), at: NOW + n, level: 2, source:
 const request = n => ({ id: `r${n}`, member: String(n).padStart(32, '0'), name: `session-${n}`, kind: 'execute', title: `Run the tests ${n}`, options: ['Allow once', 'Reject'], input: words(200, n), fullLength: 200, canAllow: true });
 
 /** What ./panel-view.ts makes of a lead's own state. */
-function gathered({ cards = [], todos = [], done = [], records = [], entries = [], plans = [], requests = [], ownerList = [], figures, rows = new Map(), isDown = false, left = [] } = {}, wanted = {}) {
+function gathered({ cards = [], todos = [], done = [], records = [], entries = [], plans = [], requests = [], ownerList = [], figures, rows = new Map(), isDown = false, left = [], rejoins = [] } = {}, wanted = {}) {
   const logs = [{ sid: LEAD, writer: '', log: { entries } }];
   const sources = {
     leads: {
       roster: () => ({ value: { cards, todos } }), ticks: () => ({ value: { ticking: [], done } }),
       review: () => ({ value: { logs, states: withLeadFlags(new Map(), logs, LEAD) } }), autonomy: () => ({ level: 2, setAt: NOW }),
     },
-    members: { of: () => records, leftovers: () => left, figures: () => figures },
+    members: { of: () => records, leftovers: () => left, figures: () => figures, rejoins: () => rejoins },
     pullRequests: { look: () => ({ cards, answers: { base: rows, pinned: 'owner/repository' }, isDown }) },
     usage: { plans: () => plans },
   };
@@ -189,8 +189,8 @@ test('C80: worktrees left behind are named without a path, the newest 50 of them
 });
 
 test('C80: a snapshot with no such section passes the check, and one of another form is told of', () => {
-  const { leftovers, ...older } = sealed({});
-  assert.deepEqual([leftovers, checkView(older)], [[], { view: older, failed: [] }]);
+  const { leftovers, rejoins, ...older } = sealed({});
+  assert.deepEqual([leftovers, rejoins, checkView(older)], [[], [], { view: older, failed: [] }]);
   const { view, failed } = checkView({ ...older, leftovers: [{ member: 7 }] });
   assert.deepEqual([view.leftovers, failed], [[], ['leftovers[0].member']]);
   assert.match(view.header.errors.sessions, /^leftovers/);
@@ -225,7 +225,7 @@ test('C65: a repository that gives no answer is told of, with how many rows had 
 
 // --- C66: one section for the lead ---
 
-const SECTIONS = ['cards', 'todos', 'requests', 'ownerList', 'pullRequests', 'decisions', 'usage', 'leftovers'];
+const SECTIONS = ['cards', 'todos', 'requests', 'ownerList', 'pullRequests', 'decisions', 'usage', 'leftovers', 'rejoins'];
 const partOf = (state, section, wanted) => openSnapshots(assert.fail).part(ID, section, gathered(state, wanted), 100);
 
 test('C65: more flagged decisions than the cap holds lose their oldest, and leave what waits for a review and the rest of their section', () => {
@@ -290,6 +290,7 @@ test("C66: the lead's form stays under its cap whatever its lists hold, and name
     'members with no card': { ...full, records: Array.from({ length: 100 }, (_, n) => record(n + 1, { state: n < 60 ? 'working' : 'done' })) },
     'to-dos with long links, half of them done': { todos: [...links.todos, ...links.todos].map((todo, n) => ({ ...todo, id: `t${n}` })), done: Array.from({ length: 50 }, (_, n) => `t${n * 2}`) },
     'worktrees in repositories with long names': { left: Array.from({ length: 50 }, (_, n) => record(n + 1, { state: 'stopped', repository: `owner/${'r'.repeat(600)}` })) },
+    'two hundred requests to rejoin': { rejoins: Array.from({ length: 200 }, (_, n) => ({ id: String(n).padStart(32, '0'), member: ID, name: words(60, n), openedAt: NOW, expiresAt: NOW + 1, app: '港'.repeat(40), conversation: true, inWorktree: true })) },
     'two hundred requests': { requests: Array.from({ length: 200 }, (_, n) => ({ ...request(n + 1), title: words(60, n) })) },
     'a text of three bytes a character': { ...full, ...links, cards: full.cards.map(one => ({ ...one, title: `${one.title} ${'港'.repeat(40)}`, work: '港'.repeat(200) })) },
   };
@@ -300,7 +301,7 @@ test("C66: the lead's form stays under its cap whatever its lists hold, and name
     const all = gathered(state);
     for (const view of [sealed(state, 'lead'), ...SECTIONS.map(section => partOf(state, section))]) {
       assert.ok(bytes(view) <= VIEW_CAPS.lead, `${name}: ${bytes(view)} bytes of ${Object.keys(view)}`);
-      for (const at of ['cards', 'todos', 'requests', 'ownerList', 'leftovers']) if (view[at] !== undefined && view[at].length !== all[at].length) {
+      for (const at of ['cards', 'todos', 'requests', 'ownerList', 'leftovers', 'rejoins']) if (view[at] !== undefined && view[at].length !== all[at].length) {
         const { kept, total } = cutOf(view, at);
         assert.deepEqual([kept, total], [view[at].length, all[at].length], `${name}: ${at}`);
       }

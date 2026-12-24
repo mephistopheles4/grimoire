@@ -78,8 +78,8 @@ type Held = {
 /** How long the shim gets to answer a renewal's check (brigade-service C30). */
 const CHECK_MS = 5000
 
-/** One request or entry as the pane lists it, with no input. */
-type Listed = { id: string; is: 'request' | 'entry'; member: string; name: string; kind: string; title: string; lines: number; length: number; isCut: boolean; isKept: boolean; note?: string; why?: Entry['why'] }
+/** One request, entry or request to rejoin as the pane lists it, with no input. Only a request to rejoin has the last three, its asker's own word. */
+type Listed = { id: string; is: 'request' | 'entry' | 'rejoin'; member: string; name: string; kind: string; title: string; lines: number; length: number; isCut: boolean; isKept: boolean; note?: string; why?: Entry['why']; app?: string; conversation?: boolean; inWorktree?: boolean }
 
 const NONCE_BYTES = 16
 /** The longest ask for a snapshot: what it last drew, its page's name and the members it reads. */
@@ -88,7 +88,7 @@ const HEX = /^[0-9a-f]+$/
 const MAC_HEX = /^[0-9a-f]{64}$/
 const object = (v: unknown) => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v : undefined) as Args | undefined
 
-export function openPaneKeys({ folder, members, reports, look, open, tell = () => false }: { folder: string; members: Pick<Members, 'of' | 'ownerEntries' | 'call'>; reports: Reports; look: Panel['lookOfPane']; open: Panel['openOfPane']; tell?: (who: Caller, line: Control) => boolean }): PaneKeys {
+export function openPaneKeys({ folder, members, reports, look, open, tell = () => false }: { folder: string; members: Pick<Members, 'of' | 'ownerEntries' | 'rejoins' | 'call'>; reports: Reports; look: Panel['lookOfPane']; open: Panel['openOfPane']; tell?: (who: Caller, line: Control) => boolean }): PaneKeys {
   const held = new WeakMap<Caller, Held>()
   const files = openFiles(folder)
   const of = (who: Caller): Held => held.get(who) ?? (held.set(who, { isAsked: false, nonces: new Map(), views: new Map() }).get(who) as Held)
@@ -99,7 +99,7 @@ export function openPaneKeys({ folder, members, reports, look, open, tell = () =
     return sent.length === expected.length && timingSafeEqual(sent, expected)
   }
 
-  /** The held requests and the list's entries of this connection's own members, each with its input as the service holds it. */
+  /** The held requests, the list's entries and the requests to rejoin of this connection's own members, each with its input as the service holds it. A request to rejoin has its facts as its input, so a press signs them. */
   function waiting(who: Caller): (Listed & { input: string | undefined })[] {
     const own: DispatchRecord[] = members.of(who.connection)
     const requests = requestsOf(own).map(({ member, request: { id, kind, title, lines, input, inputLength } }) => ({
@@ -108,7 +108,11 @@ export function openPaneKeys({ folder, members, reports, look, open, tell = () =
     const entries = members.ownerEntries().filter(entry => own.some(({ id }) => id === entry.member)).map(({ id, member, name, kind, title, lines, isCut, input, note, why }) => ({
       id, is: 'entry' as const, member, name, kind, title, lines, length: input?.length ?? 0, isCut, isKept: input !== undefined, input, ...(note ? { note } : {}), why,
     }))
-    return [...requests, ...entries]
+    const rejoins = members.rejoins(own).map(({ id, member, name, app, conversation, inWorktree }) => {
+      const input = JSON.stringify({ id, member, app, conversation, inWorktree })
+      return { id, is: 'rejoin' as const, member, name, kind: '', title: '', lines: 0, length: input.length, isCut: false, isKept: true, input, app, conversation, inWorktree }
+    })
+    return [...requests, ...entries, ...rejoins]
   }
 
   function list(who: Caller) {
@@ -170,9 +174,10 @@ export function openPaneKeys({ folder, members, reports, look, open, tell = () =
     if (meant === undefined || meant !== id) return { refused: PANE_KEY_REFUSALS.nonce }
     const item = waiting(who).find(one => one.id === id)
     if (!item) return { refused: PANE_KEY_REFUSALS.item }
-    const decisions = item.is === 'request' ? ['allow', 'deny'] : ['allow', 'leave']
+    const decisions = ['allow', { request: 'deny', entry: 'leave', rejoin: 'refuse' }[item.is]]
     if (typeof decision !== 'string' || !decisions.includes(decision)) return { refused: PANE_KEY_REFUSALS.decision }
     if (!holds(own.key, pressMessage(nonce, digestOf(item.input ?? ''), decision), mac)) return { refused: PANE_KEY_REFUSALS.mac }
+    if (item.is === 'rejoin') return members.call('admit', who, { request: item.id, decision }, signal, meta, 'owner')
     return item.is === 'request'
       ? members.call('answer', who, { request: item.id, decision, surface: 'pane' }, signal, meta, 'owner')
       : members.call(OWNER_ENTRY, who, { entry: item.id, decision, surface: 'pane' }, signal, meta, 'owner')

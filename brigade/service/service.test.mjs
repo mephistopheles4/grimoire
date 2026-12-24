@@ -595,8 +595,14 @@ test('GRIM-222: a lead learns what a restart now would end, and restarts the wai
   assert.equal(await member.call('restart', { confirm: 'yes' }), `Refused: ${REFUSALS.leadOnly}.`);
   assert.ok(!(await member.tools()).includes('restart'));
 
+  // brigade-service C153: an open request to rejoin is lost too.
+  await lead.call('start', request({ folder: checkout(join(work, 'left')), name: 'gone' }));
+  await lead.call('stop', { member: 'gone' });
+  assert.match(await (await connect(at, { folder: work })).call('rejoin', { member: 'gone' }), /^Asked to rejoin/);
+
   const asked = await lead.call('restart');
   assert.match(asked, /^The Brigade service is version 0\.0\.2, and version .+ is installed\. Nothing restarts until you call restart again with confirm yes\. It ends these members: keeper\./);
+  assert.match(asked, /A request to rejoin is open; it is lost, and its session has to ask again\./);
   assert.ok(await serves(at), 'nothing restarts without confirm');
   assert.ok(!lead.told.includes('bye'), 'nobody is told that it ends');
 

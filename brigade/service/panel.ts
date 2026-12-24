@@ -88,7 +88,7 @@ export const panelTools = (who: Caller): Tool[] =>  hasPanel(who) ? TOOLS_FOR[wh
 const MARKS = { read: 'read', flag: 'flagged', unflag: 'unflagged' } as const
 
 /** All that a page in a browser may call. A new tool of the panel is not in it by itself. */
-const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member', 'panel_open_plan']
+const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member', 'panel_open_plan']
 /** What the owner calls each app in the list of leads. A Claude Code lead has a seat. */
 const APP_NAMES: Record<Host, string> = { antigravity: 'Antigravity', codex: 'Codex' }
 const SEAT_NAME = 'Claude Code'
@@ -97,7 +97,7 @@ const PRESSED = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo
 
 /** The presses that stay the owner's: a model's call of one is refused. */
 const isOwnersPress = (tool: string, args: Args) =>
-  tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || tool === 'panel_send_member' || (tool === 'panel_answer_request' && args.decision === 'allow') ||
+  tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || tool === 'panel_answer_rejoin' || tool === 'panel_send_member' || (tool === 'panel_answer_request' && args.decision === 'allow') ||
   (tool === 'panel_open_plan' && args.harness === AUTONOMY)
 
 /** One line for the lead's chat: the longest quick action's fits with room to spare. */
@@ -467,6 +467,9 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
         if (!entry) return { refused: REFUSALS.entry }
         return steer(OWNER_ENTRY, { entry: args.entry, decision: args.decision })
       }
+      case 'panel_answer_rejoin':
+        if (!members.rejoins(own).some(({ id }) => id === args.request)) return { refused: REFUSALS.admitRequest }
+        return steer('admit', { request: args.request, decision: args.decision })
       default: {
         const waits = requestsOf(own).find(({ request }) => request.id === args.request)?.request
         if (!waits) return { refused: REFUSALS.request }

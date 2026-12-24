@@ -11,6 +11,7 @@ import type { LiveActivity } from '../activity.ts'
 import { asOfRun, keepOwner, keepPiece } from '../messages.ts'
 import { isRoutineWord, QUIET_MAX_MS, ROUTINE } from '../routine.ts'
 import type { Kept, Message, Surface as MessageSurface } from '../messages.ts'
+import type { ViewRejoin } from '../view-shape.mjs'
 import { oneLine } from '../roster.ts'
 import { coldRefusal } from '../send.ts'
 import { checkInputs, folderSpelling, goodName, nameKnown, NOTE_REASONS, noteNames, repositoryPlace, turnedSlashes, worktreeFolder } from '../start.ts'
@@ -276,8 +277,6 @@ type Member = {
   /** Set while not all of that is in its file. */
   keeping?: NodeJS.Timeout
   watchers: Set<() => void>
-  /** The lead that steered it when it ended, by its key: the one lead that may allow a request to rejoin it (brigade-service C34). */
-  endedLead?: string
   /** The session admitted to rejoin as it, in memory alone (docs/spec/brigade-service/02-design-patterns.md). */
   tie?: Tie
   /** What the sessions admitted as it reported, unread: one block a tie, the newest last. */
@@ -425,6 +424,10 @@ export type Members = {
   held(): number
   /** The members `held` counts that have a name yet, whether each wrote what its lead has not read, and whether a confirmed restart resumes it (brigade-service C98). */
   holding(): { name: string; hasUnread: boolean; resumes: boolean }[]
+  /** The open requests to rejoin as one of these members, for the owner to decide (brigade-service C152). Each fact is the asker's own word. */
+  rejoins(own: readonly DispatchRecord[]): ViewRejoin[]
+  /** What a restart loses of the sessions that ask to rejoin or have: how many requests are open, and by member's name the ties and the report text no lead has read (brigade-service C153). */
+  rejoining(): { open: number; tied: string[]; unread: string[] }
   /**
    * Before a confirmed restart ends them: keeps which members the next service resumes (brigade-service C98). Once they
    * have ended, `close` writes the hand-over file when the copy that starts next reads it, else today's list alone (GRIM-559 D4).
@@ -940,8 +943,6 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       member.paused = false
       clearTimeout(member.waking)
       ownerList.ended(record.id)
-      // The lead that steers it now is the one that may let a session rejoin as it (brigade-service C34).
-      member.endedLead = record.takenBy ?? (record.depth === 1 ? record.starter : undefined)
     }
     save(member)
     if (member.keeping) keep(member)
@@ -2573,10 +2574,11 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       const oldLead = leadOfKey(before)
       record.takenBy = who.leadKey
       awaiting.delete(member)
-      // A new lead starts from the member as its record has it (brigade-service C35).
+      // A new lead starts from the member as its record has it (brigade-service C35). An open request stays,
+      // for the new lead or the owner to decide.
       if (!isOwn) {
         untie(member)
-        for (const asked of openRejoins(member)) decide(asked, 'ended')
+        delete member.rejoinToldAt // The new lead hears of an open request too.
         member.reports = []
       }
       // The helpers below it keep the lead at the top of their chain.
@@ -2619,9 +2621,9 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   const isWaiting = (request: Rejoin) => request.outcome === 'waiting'
 
   /** Closes a request with its outcome, in the start log by ids and fixed words alone. */
-  function decide(request: Rejoin, outcome: Exclude<Rejoin['outcome'], 'waiting'>, decider?: Acting): void {
+  function decide(request: Rejoin, outcome: Exclude<Rejoin['outcome'], 'waiting'>, decider?: Acting, as: Tie['by'] = 'lead'): void {
     request.outcome = outcome
-    const by = decider ? { decider: decider.connection, inConversation: decider.leadKey !== decider.connection, by: 'lead' as const } : {}
+    const by = decider ? { decider: decider.connection, inConversation: decider.leadKey !== decider.connection, by: as } : {}
     files.started({ act: 'rejoin', connection: request.connection, member: request.member.record.id, request: request.id, outcome, ...by })
   }
 
@@ -2704,7 +2706,13 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     return { text: `Asked to rejoin as ${name}: request ${request.id}. It waits for the lead or the owner, for 10 minutes at most. Call rejoin again to learn the answer.` }
   }
 
-  function admit(who: Acting, { request: id, decision }: Args): Answer {
+  /** The one lead that may allow a request to rejoin as the member: the last to take it over, else the one that started it. None while its lead has gone (brigade-service C34). */
+  const admitsAs = ({ record }: Member): string | undefined =>
+    record.leadGone ? undefined : (record.takenBy ?? (record.depth === 1 ? record.starter : undefined))
+
+  /** The owner's own press may allow what the lead may not, such as one of several requests (brigade-service C152). */
+  function admit(who: Acting, { request: id, decision }: Args, whoOverride?: 'owner'): Answer {
+    const by = whoOverride ?? 'lead'
     if (decision !== 'allow' && decision !== 'refuse') return { refused: REFUSALS.admitDecision }
     openRejoins()
     const request = rejoins.find(r => r.id === id && (isWaiting(r) || (decision === 'refuse' && r.member.tie?.request === r)))
@@ -2712,21 +2720,23 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const { member } = request
     const { name } = member.record
     if (!steers(who, member)) return { refused: REFUSALS.notYours }
-    if (request.connection === who.connection) return { refused: REFUSALS.admitAsker }
+    if (by === 'lead' && request.connection === who.connection) return { refused: REFUSALS.admitAsker }
     if (decision === 'refuse') {
       // A refusal of the request that made the tie undoes the admission.
       if (!isWaiting(request)) {
         untie(member)
         return { text: `Ended the tie of ${name}. ${ENDED_TIE}` }
       }
-      decide(request, 'refused', who)
+      decide(request, 'refused', who, by)
       return { text: `Refused the request ${request.id} to rejoin as ${name}.` }
     }
-    if (member.endedLead !== who.leadKey || openRejoins(member).length !== 1) return { refused: REFUSALS.admitAllow }
-    decide(request, 'admitted', who)
+    const others = openRejoins(member).filter(other => other !== request)
+    if (by === 'lead' && (admitsAs(member) !== who.leadKey || others.length > 0)) return { refused: REFUSALS.admitAllow }
+    for (const other of others) decide(other, 'refused', who, by)
+    decide(request, 'admitted', who, by)
     const at = Date.now()
-    member.tie = { request, at, by: 'lead', held: [] }
-    member.reports.push({ at, by: 'lead', text: '', isCut: false })
+    member.tie = { request, at, by, held: [] }
+    member.reports.push({ at, by, text: '', isCut: false })
     return { text: `Admitted the session that asked as ${name}: request ${request.id}. Its reports come to your read of ${name}, under a heading of the service's. ${name} stays ${member.record.state}.` }
   }
 
@@ -2799,6 +2809,21 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
           }
         : {}),
       ...(tie ? { rejoined: { at: new Date(tie.at).toISOString(), by: tie.by, request: tie.request.id } } : {}),
+    }
+  }
+
+  /** The open requests to rejoin as one of these members. Those of a member left behind wait until a lead takes it over. */
+  const rejoinsOf: Members['rejoins'] = own =>
+    openRejoins()
+      .filter(({ member }) => !member.record.leadGone && own.some(({ id }) => id === member.record.id))
+      .map(({ id, member: { record }, openedAt, app, conversation, inWorktree }) => ({ id, member: record.id, name: record.name, openedAt, expiresAt: openedAt + REJOIN_MS, app, conversation, inWorktree }))
+
+  function rejoining(): ReturnType<Members['rejoining']> {
+    const all = [...members.values()]
+    return {
+      open: openRejoins().length,
+      tied: all.filter(({ tie }) => tie).map(({ record }) => record.name),
+      unread: all.filter(({ reports }) => reports.some(({ text }) => text !== '')).map(({ record }) => record.name),
     }
   }
 
@@ -3238,7 +3263,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (tool === 'rejoin') return rejoin(who, args.member)
     if (tool === 'report') return report(who, args.text)
     if (hasEnded(who)) return { refused: REFUSALS.callerEnded }
-    if (tool === 'admit') return admit(who, args)
+    if (tool === 'admit') return admit(who, args, whoOverride)
     if (tool === 'start') return start(who, args, signal)
     if (tool === 'answer') return answer(who, args, whoOverride)
     if (tool === OWNER_ENTRY) return whoOverride === 'owner' ? ownerEntry(who, args) : { refused: REFUSALS.ownerOnly }
@@ -3446,6 +3471,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     reachOf,
     reset: who => reset(who),
     rejoinNotes,
+    rejoins: rejoinsOf,
+    rejoining,
     inbox,
     deliverable,
     onQueue,

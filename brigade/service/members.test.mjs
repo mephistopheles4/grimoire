@@ -3079,7 +3079,7 @@ test("the steering lead is told once in 10 minutes, by the record's name", async
   assert.equal((await texts()).length, 1);
 });
 
-test("brigade-service C34: admit is the steering lead's, never the asker's, and allow only by the lead that steered it when it ended, with one request", async () => {
+test("brigade-service C34: admit is the steering lead's, never the asker's, and allow only by the lead that has it, with one request", async () => {
   await serve();
   const [lead, other] = [await asLead(), await asLead()];
   await stopped(lead);
@@ -3093,20 +3093,107 @@ test("brigade-service C34: admit is the steering lead's, never the asker's, and 
   // The lead's own connection asks, under a conversation of its own.
   const own = await asked(lead, 'worker', CONV(1));
   const second = await asked(await asLead());
-  assert.match(await admit(lead, id), /^Refused: only the lead that steered that member when it ended may allow/);
+  assert.match(await admit(lead, id), /^Refused: only the lead that started that member, or took it over last, may allow/);
   await admit(lead, id, 'refuse');
   await admit(lead, second, 'refuse');
   assert.match(await admit(lead, own), /^Refused: the connection that asked to rejoin cannot decide it/);
   await admit(lead, own, 'refuse');
 
-  // A lead that took the member over after it ended may only refuse.
+  // A lead that took the member over after it ended allows as the old one could, and one that did not may not.
   await lead.close();
   await waitFor(() => recordOf('worker').leadGone);
   const next = await asLead();
-  assert.match(await next.call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
   const late = await asked(await asLead());
-  assert.match(await admit(next, late), /^Refused: only the lead that steered that member when it ended may allow/);
-  assert.match(await admit(next, late, 'refuse'), /^Refused the request/);
+  assert.match(await admit(next, late), /^Refused: /);
+  assert.match(await next.call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
+  assert.match(await admit(await asLead(), late), /^Refused: /, 'another lead');
+  assert.match(await admit(next, late), /^Admitted the session that asked as worker/);
+
+  // One that takes the lead's id back has its ended members with no take-over.
+  await next.call('stop', { member: 'worker' });
+  const leadId = idOf(await next.call('status'));
+  await next.close();
+  await waitFor(() => recordOf('worker').leadGone);
+  const back = await asLead();
+  await back.call('join_as_lead', { id: leadId });
+  assert.match(await admit(back, await asked(await asLead())), /^Admitted the session that asked as worker/);
+});
+
+test("brigade-service C152: the owner's press admits where the lead may not, refuses the member's other requests, and keeps `by: owner`", async () => {
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
+  const signal = new AbortController().signal;
+  const call = (who, tool, args, by) => members.call(tool, who, args, signal, undefined, by);
+  const caller = () => members.caller({ folder: work });
+  const ask = async (who = caller()) => [who, REQUEST.exec((await call(who, 'rejoin', { member: 'worker' })).text)?.[1]];
+  const first = members.caller({ folder });
+  await call(first, 'start', request({ folder, name: 'worker' }));
+  await call(first, 'stop', { member: 'worker' });
+  // The lead that may allow is gone, and the next one took the member over after its end.
+  members.left(first);
+  const lead = caller();
+  // One asks before the take-over: its request waits through it.
+  const [one, chosen] = await ask();
+  assert.equal(members.rejoinNotes(first, undefined).length, 1, 'the first lead was told');
+  const shown = () => members.rejoins([{ id: recordOf('worker').id }]).map(({ id }) => id);
+  assert.deepEqual(shown(), [], 'no lead has the member yet');
+  assert.match((await call(lead, 'take_over', { member: 'worker' })).text, /^You are now the lead of worker/);
+  assert.deepEqual(shown(), [chosen]);
+  assert.deepEqual(members.rejoinNotes(lead, undefined), ['A session asks to rejoin as worker. See status.'], 'the new lead hears of it too');
+  const [two, other] = await ask();
+  assert.equal((await call(lead, 'admit', { request: chosen, decision: 'allow' })).refused, REFUSALS.admitAllow);
+  assert.equal((await call(caller(), 'admit', { request: chosen, decision: 'allow' }, 'owner')).refused, REFUSALS.notYours, "another lead's page");
+  assert.match((await call(lead, 'admit', { request: chosen, decision: 'allow' }, 'owner')).text, /^Admitted the session that asked as worker/);
+  assert.match((await call(one, 'rejoin', { member: 'worker' })).text, /^admitted: /);
+  assert.match((await call(two, 'rejoin', { member: 'worker' })).text, /^refused: /);
+  assert.match((await call(lead, 'status', {})).text, /"by": ?"owner"/);
+  await call(one, 'report', { text: 'back' });
+  assert.match((await call(lead, 'read', { member: 'worker' })).text, /^From the session admitted at \S+ by owner\./m);
+  assert.deepEqual(rejoinLines().filter(line => line.by).map(line => [line.request, line.outcome, line.by]), [[other, 'refused', 'owner'], [chosen, 'admitted', 'owner']]);
+  assert.equal((await call(lead, 'admit', { request: chosen, decision: 'allow' }, 'owner')).refused, REFUSALS.admitRequest, 'a press counts once');
+
+  await call(lead, 'stop', { member: 'worker' });
+  const [, third] = await ask();
+  assert.match((await call(lead, 'admit', { request: third, decision: 'refuse' }, 'owner')).text, /^Refused the request/);
+  assert.equal(rejoinLines().at(-1).by, 'owner');
+  // The lead's connection may ask too, and the press is still the owner's.
+  const [, own] = await ask(lead);
+  assert.match((await call(lead, 'admit', { request: own, decision: 'allow' }, 'owner')).text, /^Admitted the session/);
+});
+
+test('brigade-service C153: the restart preview counts open requests and names tied members and those with unread report text, with no text or fact of an asker', async () => {
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
+  const call = (who, tool, args) => members.call(tool, who, args, new AbortController().signal);
+  const lead = members.caller({ folder });
+  for (const name of ['worker', 'other']) {
+    await call(lead, 'start', request({ folder, name }));
+    await call(lead, 'stop', { member: name });
+  }
+  const says = () => RESTART_SAYS.ends([], 0, 0, false, true, members.rejoining());
+  assert.doesNotMatch(says(), /rejoin/);
+  const ask = async member => {
+    const who = Object.assign(members.caller({ folder: work }), { client: 'odd-client' });
+    return [who, REQUEST.exec((await call(who, 'rejoin', { member })).text)[1]];
+  };
+  const [asker, id] = await ask('worker');
+  await ask('other');
+  await ask('other');
+  assert.match((await call(lead, 'status', {})).text, /odd-client/);
+  assert.doesNotMatch(says(), /odd-client/);
+  assert.match(says(), /3 requests to rejoin are open; each is lost, and its session has to ask again\./);
+  await call(lead, 'admit', { request: id, decision: 'allow' });
+  assert.doesNotMatch(says(), /odd-client/);
+  assert.match(says(), /2 requests to rejoin are open/);
+  assert.match(says(), /These have a rejoined session, whose tie ends: worker\./);
+  assert.doesNotMatch(says(), /reported/);
+  await call(asker, 'report', { text: SECRET });
+  assert.match(says(), /What a rejoined session reported that no lead has read is lost: worker\./);
+  assert.ok(!says().includes(SECRET));
+  // The text outlives its tie until the lead reads it.
+  await call(lead, 'stop', { member: 'worker' });
+  assert.doesNotMatch(says(), /tie ends/);
+  assert.match(says(), /is lost: worker\./);
+  await call(lead, 'read', { member: 'worker' });
+  assert.doesNotMatch(says(), /worker/);
 });
 
 test("an admitted session reports to its lead under the heading, apart from earlier text, and the lead's send waits on the switch", async () => {
@@ -3223,14 +3310,14 @@ test("brigade-service C35: a tie ends with its connection, the lead's stop or re
   assert.match(await asker.call('report', {}), /^Refused: Your tie to worker ended/);
   assert.match(await lead.call('read', { member: 'worker' }), /has written nothing since the last read/);
 
-  // Nothing of a tie is kept, so a new service has none, and no lead of it may allow.
+  // Nothing of a tie is kept, so a new service has none, and a lead that takes the member over may allow.
   await service.close();
   await serve();
   const back = await asLead();
   assert.match(await back.call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
   const fresh = await asked(await asLead());
   assert.ok(fresh, 'the member has no tie');
-  assert.match(await admit(back, fresh), /^Refused: only the lead that steered that member when it ended may allow/);
+  assert.match(await admit(back, fresh), /^Admitted the session that asked as worker/);
 });
 
 test('brigade-service C38: the start log holds ids and fixed words, and no typed input, client name, report or message reaches a log', async () => {

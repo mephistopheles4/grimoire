@@ -176,10 +176,11 @@ const WORD_CUTS: readonly Cut[] = [
 ]
 
 /** Takes rows off whichever of these lists is the longest, the ones that matter least first. */
-const cutLongest: Cut = ({ header, cards, todos, requests, ownerList }, over) => {
-  const [longest] = [cards, todos, requests, ownerList].sort((a, b) => bytesOf(b) - bytesOf(a))
+const cutLongest: Cut = ({ header, cards, todos, requests, ownerList, rejoins = [] }, over) => {
+  const [longest] = [cards, todos, requests, ownerList, rejoins].sort((a, b) => bytesOf(b) - bytesOf(a))
   if (longest === todos) trim(header.omitted, 'todos', todos, over)
   else if (longest === requests) trim(header.omitted, 'requests', requests, over)
+  else if (longest === rejoins) trim(header.omitted, 'rejoins', rejoins, over)
   else if (longest === ownerList) trimOldest(header.omitted, 'ownerList', ownerList, over)
   else {
     const isFinished = ({ group }: View['cards'][number]) => group === 'finished'
@@ -190,11 +191,11 @@ const cutLongest: Cut = ({ header, cards, todos, requests, ownerList }, over) =>
 
 /**
  * Last, for the lead alone, so that its cap holds whatever its lists hold. A page is never cut here, as the owner
- * answers from it. The longest list goes once for each of the four there are.
+ * answers from it. The longest list goes once for each of the five there are.
  */
 const LEAD_CUTS: readonly Cut[] = [
   ({ header, cards }) => strip(header.omitted, 'cards.pulls', 'cap', cards, 'pulls'),
-  ...Array<Cut>(4).fill(cutLongest),
+  ...Array<Cut>(5).fill(cutLongest),
 ]
 
 /** `trim`, for a list that has its oldest first. */
@@ -249,7 +250,7 @@ function only(section: Section, { autonomy, errors, omitted, ...sections }: Gath
     ...(empty as Omit<ViewSections, 'autonomy'>),
     autonomy,
     // These come from the members, so a roster that is not there leaves nothing out of them.
-    errors: errors[tab] === undefined || ['requests', 'ownerList', 'leftovers'].includes(section) ? {} : { [tab]: errors[tab] },
+    errors: errors[tab] === undefined || ['requests', 'ownerList', 'leftovers', 'rejoins'].includes(section) ? {} : { [tab]: errors[tab] },
     omitted: omitted.filter(({ at }) => at === 'autonomy' || at === section || at.startsWith(`${section}.`)),
   }
 }

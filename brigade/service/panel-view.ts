@@ -60,7 +60,7 @@ export const entryFields = (entries: readonly Entry[], own: readonly DispatchRec
   }))
 
 /** Where one lead's panel comes from. */
-export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'autonomy'>; members: Pick<Members, 'of' | 'leftovers' | 'figures'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'plans'>
+export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'autonomy'>; members: Pick<Members, 'of' | 'leftovers' | 'figures' | 'rejoins'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'plans'>
   /** For a Claude Code lead: what the engine's own files say of its cards' sessions, and the last reports in its chat. */
   sessions?: { look(): ReturnType<Sessions['look']> }
   reports?: readonly Said[] }
@@ -143,6 +143,7 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
     autonomy: { level, setAt, ...(goal === undefined ? {} : { goal }) },
     usage: usage.plans(),
     leftovers: left.slice(0, MAX_LEFTOVERS).map(shownLeftover),
+    rejoins: members.rejoins(own),
     errors,
     omitted,
   }

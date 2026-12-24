@@ -128,9 +128,9 @@ const STEERING: Tool[] = [
   ),
   tool(
     'view',
-    "Answers what your Brigade pane or panel shows of your own brigade, as one JSON snapshot: cards with each member's state and context, to-dos, waiting requests, the owner's list, pull requests, decisions, usage, the worktrees that ended members left behind, and the level. It is at most 24 KiB. header.omitted names each thing left out and header.errors each part that could not be read. Use section for one part with more of its rows. For a Claude Code lead whose Brigade mod has reported nothing yet it has no roster, to-dos, pull requests, decisions or level, and says so there. It never has a pull request's title or a request's input. Take the level to act by from read_autonomy, not from here.",
+    "Answers what your Brigade pane or panel shows of your own brigade, as one JSON snapshot: cards with each member's state and context, to-dos, waiting requests, the owner's list, open requests to rejoin, pull requests, decisions, usage, the worktrees that ended members left behind, and the level. It is at most 24 KiB. header.omitted names each thing left out and header.errors each part that could not be read. Use section for one part with more of its rows. For a Claude Code lead whose Brigade mod has reported nothing yet it has no roster, to-dos, pull requests, decisions or level, and says so there. It never has a pull request's title or a request's input. Take the level to act by from read_autonomy, not from here.",
     {},
-    { section: 'One part alone: cards, todos, requests, ownerList, pullRequests, decisions, usage or leftovers.' },
+    { section: 'One part alone: cards, todos, requests, ownerList, rejoins, pullRequests, decisions, usage or leftovers.' },
   ),
   tool('stop', 'Ends one member you steer.', MEMBER),
   tool(
@@ -161,7 +161,7 @@ const STEERING: Tool[] = [
   ),
   tool(
     'admit',
-    "Allows or refuses a session's request to rejoin as a member you steer, which status shows under rejoin. The request is unverified: its facts are the asker's own word. You may allow only a member you steered when it ended, while one request is open; otherwise refuse, or leave it to the owner. Refusing the request of a rejoined member ends its tie.",
+    "Allows or refuses a session's request to rejoin as a member you steer, which status shows under rejoin. The request is unverified: its facts are the asker's own word. You may allow only for a member you started or took over, while one request is open; otherwise refuse, or leave it to the owner. Refusing the request of a rejoined member ends its tie.",
     { request: "The request's id.", decision: 'allow or refuse.' },
   ),
   tool('report', "If you rejoined a brigade, sends your report to your lead and answers your lead's messages. Without text it only collects them.", {}, { text: 'Your report, at most 20,000 characters.' }),
@@ -176,7 +176,7 @@ const STEERING: Tool[] = [
 /** A lead's alone (brigade-service C4 and C5). It has no Codex hint, so Codex asks the owner before each call too. */
 const RESTART: Tool = tool(
   'restart',
-  "Restarts the Brigade service as the newer version a plugin update installed, which otherwise waits until no member is live, or from this chat's copy when that is another build of the same version. Without confirm it changes nothing and says what restarting now would end: live members, what they wrote that you have not read, and calls not answered yet. Call it with confirm only on the owner's own words, after they have seen that.",
+  "Restarts the Brigade service as the newer version a plugin update installed, which otherwise waits until no member is live, or from this chat's copy when that is another build of the same version. Without confirm it changes nothing and says what restarting now would end: live members, what they wrote that you have not read, requests to rejoin and rejoined sessions, and calls not answered yet. Call it with confirm only on the owner's own words, after they have seen that.",
   {},
   { confirm: "yes, to restart now. Only on the owner's own words." },
 )
@@ -623,7 +623,7 @@ function restart(who: Caller, from: { lead?: string } | { refused: string }, con
   const ending = members.holding()
   // Toward a copy of this version or newer the next service takes the hand-over file (GRIM-559 D4); toward an older one, today's list alone.
   const handsOver = restart.newer === undefined || !isNewer(version, restart.newer)
-  const ends = RESTART_SAYS.ends(ending, members.held() - ending.length, restart.open(), oracle === 'other', handsOver)
+  const ends = RESTART_SAYS.ends(ending, members.held() - ending.length, restart.open(), oracle === 'other', handsOver, members.rejoining())
   // A restart asked for goes as it would. With none, the caller's own copy starts the next service (GRIM-300).
   if (confirm !== 'yes') return { text: restart.waits ? RESTART_SAYS.ask(version, restart.newer, ends) : RESTART_SAYS.askBuild(version, ends) }
   const wasWaiting = restart.waits

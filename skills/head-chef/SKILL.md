@@ -155,7 +155,8 @@ idle and from a fresh read, so a minute or more after your turn.
   Turbo, decide how to proceed yourself, then log it.
 - After a restart, take back your members with `take_over`. Tell the owner
   once if a member runs in Bypass or has no Remote Control.
-- When `status` shows a `rejoin` request, read `references/rejoin.md`.
+- When `status` or `view` shows a request to rejoin, read
+  `references/rejoin.md`.
 - Answer a session's question yourself when the owner's direction already
   covers it, and tell the owner in one line.
 - Label each decision you send. The rule: it says whether an answer is the owner's words or its own pick. A finding the member's rules keep for the owner goes to the owner. What a member takes from a lead's message is its own rules' call.
@@ -277,7 +278,7 @@ When `open_brigade` is among your tools, read `references/other-apps.md` first.
 - `references/other-apps.md`: leading from the Antigravity or the Codex app.
   Read first when `open_brigade` is among your tools.
 - `references/rejoin.md`: a session that asks to rejoin as a member. Read when
-  `status` shows a `rejoin` request.
+  `status` shows a `rejoin` request, or `view` one under `rejoins`.
 - `references/roster.md`: the shape of a `set_roster` call, its caps, and
   what each refusal means. Read before your first `set_roster` call in a
   session.
