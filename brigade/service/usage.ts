@@ -60,7 +60,6 @@ export const PLAN_KEYS: readonly string[] = [CLAUDE, ...AGY_GROUPS.map(({ key })
 /** The Autonomy part, which is open at first, so its name in the file says that it is closed. */
 export const AUTONOMY = 'autonomy'
 const AUTONOMY_SHUT = 'autonomy-shut'
-const AGY_REFRESH_MS = 5 * 60000
 const AGY_TIMEOUT_MS = 10000
 const AGY_MAX_BYTES = 64 * 1024
 
@@ -110,7 +109,6 @@ function agyPlans(raw: string, readAt: number): AgyPlan[] | undefined {
 const CODEX_WINDOWS: Readonly<Record<number, 'hours' | 'week'>> = { 300: 'hours', 10080: 'week' }
 /** The app server's fixed arguments: a read-only sandbox that asks for nothing. It starts no thread. */
 const CODEX_ARGS = ['-s', 'read-only', '-a', 'never', 'app-server']
-const CODEX_REFRESH_MS = 5 * 60000
 const CODEX_TIMEOUT_MS = 15000
 const CODEX_MAX_BYTES = 256 * 1024
 /** A first read can come back empty; the second one waits this long. */
@@ -190,6 +188,21 @@ export function readCodexUsage(folder: string, command?: readonly string[]): Rea
   }
 }
 
+// --- when Codex and Antigravity are read again (GRIM-615) ---
+
+const REFRESH_MS = 30 * 60000
+/** The pace past `NEAR_PERCENT`, and after a read that failed or gave no limit. */
+const SOON_MS = 5 * 60000
+const NEAR_PERCENT = 80
+
+/** How long after `now`, when the read began, the next one is due: sooner when a limit is near, or resets before then. */
+function waitAfter(limits: readonly (ShownLimit | undefined)[], now: number): number {
+  const known = limits.filter(limit => limit !== undefined)
+  if (known.length === 0 || known.some(({ percent }) => percent > NEAR_PERCENT)) return SOON_MS
+  const resets = known.map(({ resetsAt }) => (resetsAt ?? Infinity) - now)
+  return Math.max(SOON_MS, Math.min(REFRESH_MS, ...resets))
+}
+
 /** How far a file's time may lie ahead of the clock. */
 const AHEAD_MS = 2 * 60000
 
@@ -229,11 +242,14 @@ export function openUsage({ folder, readAgy, readCodex }: { folder: string; read
 
   async function refreshCodex(now: number) {
     if (!readCodex || isReadingCodex || now < codexNext) return
-    codexNext = now + CODEX_REFRESH_MS
+    codexNext = now + SOON_MS
     isReadingCodex = true
     try {
       const read = await readCodex()
-      if (read) codex = read
+      if (read) {
+        codex = read
+        codexNext = now + waitAfter([read.hours, read.week], now)
+      }
     } catch {
       // As for Antigravity: a failed read leaves the last figures to age and expire on their own.
     } finally {
@@ -243,12 +259,15 @@ export function openUsage({ folder, readAgy, readCodex }: { folder: string; read
 
   async function refreshAgy(now: number) {
     if (!readAgy || isReadingAgy || now < agyNext) return
-    agyNext = now + AGY_REFRESH_MS
+    agyNext = now + SOON_MS
     isReadingAgy = true
     try {
       const raw = await readAgy()
       const read = raw === undefined ? undefined : agyPlans(raw, Date.now())
-      if (read) agy = read
+      if (read) {
+        agy = read
+        agyNext = now + waitAfter(read.flatMap(({ hours, week }) => [hours, week]), now)
+      }
     } catch {
       // A failed read leaves the last figures to age and expire on their own.
     } finally {
