@@ -2005,11 +2005,14 @@ test('brigade-service C36: the messages go with the record, 30 days after the en
   for (const name of ['ended', 'lives']) harness.members.get(name).events.text('Said.');
   harness.members.get('ended').events.failed('ended', 'why');
   harness.members.get('lives').events.state('idle');
-  const files = () => readdirSync(join(at.folder, 'messages')).sort();
+  // What each started on goes with it too, and so does one whose record an older copy removed (brigade-service C171).
+  for (const name of ['ended', 'lives']) harness.members.get(name).events.choices({ model: 'opus' });
+  writeFileSync(join(at.folder, 'choices', `${'f'.repeat(32)}.json`), '{}');
+  const files = (of = 'messages') => readdirSync(join(at.folder, of)).sort();
   assert.deepEqual(files(), [recordOf('ended').id, recordOf('lives').id].map(id => `${id}.json`).sort());
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 31 * DAY });
   await lead.call('status');
-  assert.deepEqual(files(), [`${recordOf('lives').id}.json`]);
+  for (const of of ['messages', 'choices']) assert.deepEqual(files(of), [`${recordOf('lives').id}.json`], of);
 });
 
 test('claim 14: wait returns at once on a change', { timeout: 120_000 }, async () => {

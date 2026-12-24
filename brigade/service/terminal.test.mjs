@@ -194,18 +194,27 @@ test('claims 1, 7, 8, 9 and 14: the member ends before its session runs in the t
   for (const told of ['The owner opened worker in a terminal', 'worker is back:']) assert.equal(lead.heard.join('\n').split(told).length, 2, `its lead is told once: ${told}`);
 });
 
-test('a member that comes back on another model or effort than it had says so on its card and to its lead', LIMIT, async () => {
-  // A program of the harness starts on its own first model and effort, also when it opens a session again.
-  const { lead } = await withWorker({}, { offers: { efforts: { opus: ['medium', 'low'] } } });
-  const settings = async () => (await lead.tool('panel_snapshot', {}, OF_PAGE)).structuredContent.cards[0].settings;
-  assert.equal(await settings(), 'opus, low');
-  await opened(lead);
-  close();
-  await until(() => agents().length === 2 && recordOf().state === 'idle' && readTerminals(at.folder).length === 0, 'it is idle again');
-  assert.equal(await settings(), 'opus, medium');
-  await lead.call('read');
-  assert.match(lead.heard.join('\n'), /worker is back:.* it may be on another model or effort than before/);
-});
+for (const [what, changed, card, told] of [
+  ['takes them', undefined, 'opus, low', undefined],
+  ['has the effort no more', { efforts: { opus: ['medium'] } }, 'opus, medium (started on low)', 'Its harness did not take what it started on: effort low.'],
+])
+  test(`GRIM-617: a member back from a terminal is put on the model and effort it started on, and where its harness ${what} its card and its lead's note say how it is`, LIMIT, async () => {
+    // A program of the harness starts on its own first model and effort, also when it opens a session again.
+    const offers = { efforts: { opus: ['medium', 'low'] } };
+    const { lead } = await withWorker({}, { offers });
+    const settings = async () => (await lead.tool('panel_snapshot', {}, OF_PAGE)).structuredContent.cards[0].settings;
+    assert.equal(await settings(), 'opus, low');
+    await opened(lead);
+    writeFileSync(join(seat, 'plan.json'), JSON.stringify({ capabilities: RESUMES, offers: changed ?? offers }));
+    close();
+    await until(() => agents().length === 2 && recordOf().state === 'idle' && readTerminals(at.folder).length === 0, 'it is idle again');
+    assert.equal(await settings(), card);
+    await lead.call('read');
+    const note = lead.heard.join('\n');
+    assert.match(note, /worker is back:/);
+    if (told) assert.ok(note.includes(told), note);
+    else assert.ok(!note.includes('started on'), note);
+  });
 
 test('claims 5 and 16: a card offers the terminal only while the service would open one', LIMIT, async () => {
   const { lead } = await withWorker();

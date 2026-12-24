@@ -28,7 +28,7 @@ import { checkoutRefusal, holdingWorktree, isInside } from './checkout.ts'
 import { isPrint, memberCopyIsOld, olderCopy } from './copies.ts'
 import type { OlderCopy } from './copies.ts'
 import { isLive, isSession, JOB, MAX_INPUT, openFiles } from './files.ts'
-import type { Answered, DispatchRecord, Request, State } from './files.ts'
+import type { Answered, Choices, DispatchRecord, Request, State } from './files.ts'
 import { conversationOf, isCodexLead, leadOfTool } from './hosts.ts'
 import { openLeadIds } from './lead-ids.ts'
 import type { LeadIdRecord } from './lead-ids.ts'
@@ -82,6 +82,8 @@ export type Events = {
   /** The id of its session, which a resume opens again. Told before the first prompt. */
   session(id: string): void
   settings(value: string): void
+  /** The model and the effort its harness confirmed at the start, for a resume to set again (GRIM-617). */
+  choices(choices: Choices): void
   context(used: number, full: number): void
   burned(tokens: number, at?: number, source?: Exclude<BurnSource, 'none'>): void
   /** Atomically drops prior turn-end burn buckets when switching to a file-backed reader. */
@@ -118,6 +120,8 @@ export type Running = {
   child?: DispatchRecord['child']
   /** Fixed words the start's answer ends with. */
   said?: string
+  /** After a resume, the sentence that says it is not on what it started on, when that is so (GRIM-617). */
+  offStart?: string
   /** Hands it one message, under the first line that names its sender: its lead's when none is given. The service calls this only while the member is idle. Missing for one that takes none from here. */
   send?(message: string, firstLine?: string): Promise<void>
   /** Puts one message into the turn under way, at its next tool call (brigade-service C21). Missing, or `none`, for a harness that takes none mid-work. */
@@ -148,9 +152,10 @@ export type Adapter = {
   start(member: { id: string; input: Inputs; worktree: string; signal: AbortSignal; session?: string; alternateModel?: string }, events: Events): Promise<Running>
   /**
    * Opens a stopped member's own session again, in its own worktree, and leaves it idle (brigade-service C25).
+   * It sets `choices` again, and one its harness does not take fails no resume (GRIM-617).
    * Throws a `ResumeFailed` that says why, or a `StartFailed` for a mode it did not take or a program it could not end.
    */
-  resume?(member: { id: string; name: string; folder: string; worktree: string; session: string; signal: AbortSignal }, events: Events): Promise<Running>
+  resume?(member: { id: string; name: string; folder: string; worktree: string; session: string; choices?: Choices; signal: AbortSignal }, events: Events): Promise<Running>
   /** What the owner's own terminal runs for a member's session, or undefined when its program is not found. Missing for a harness whose command is not known (docs/adr/0094). */
   terminal?(member: { id: string; folder: string; worktree: string; session: string }): Promise<TerminalRun | undefined>
   /** Gives back the worktree lock and the temp folder of a member that stays stopped after its terminal. */
@@ -1497,6 +1502,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       member.figures ??= {}
       member.figures.settings = settings
     },
+    choices: choices => files.saveChoices(member.record.id, choices),
     context: (used, full) => {
       member.figures ??= {}
       member.figures.context = { used, full }
@@ -3250,7 +3256,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     let reason: string = NOT_RESUMED.program
     member.starting = (async () => {
       try {
-        const running = await adapter.resume({ id: record.id, name: record.name, folder: folderOf(record), worktree: record.worktree, session: record.session as string, signal: member.givenUp.signal }, events(member))
+        const running = await adapter.resume({ id: record.id, name: record.name, folder: folderOf(record), worktree: record.worktree, session: record.session as string, choices: files.choices(record.id), signal: member.givenUp.signal }, events(member))
         if (isLive(record)) events(member).runs(running)
         deliver(member)
         return running
@@ -3521,10 +3527,17 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     for (const member of resuming) {
       // Stopped by its lead while it waited its turn, or the service is ending.
       if (!member.resuming || isClosing) continue
-      const answer = await resume(member)
+      const answer = await resume(member).catch((problem): Answer => {
+        files.error('resume', problem, member.record.id)
+        member.resuming = false
+        member.notResumed = NOT_RESUMED.program
+        tellHeld(member)
+        changed()
+        return { refused: REFUSALS.resumeRefused }
+      })
       // Its lead stopped it meanwhile, and knows.
       if ('refused' in answer && answer.refused === REFUSALS.ended) continue
-      member.resumeNote = 'refused' in answer ? RESUME_SAYS.notResumed(member.record.name, answer.refused) : RESUME_SAYS.resumed(member.record.name)
+      member.resumeNote = 'refused' in answer ? RESUME_SAYS.notResumed(member.record.name, answer.refused) : RESUME_SAYS.resumed(member.record.name, member.running?.offStart)
     }
   }
 
@@ -3789,7 +3802,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     // This note is the one that wakes the lead: the wake tracker's own for the resume would be a second.
     const conversation = parseLeadKey(ownerLeadKey(member) ?? record.lead).conversation
     if (conversation !== undefined && record.state !== 'working') wakes?.onMemberAck('stop', conversation, record.id, record.state, record.stateAt)
-    tellLead(member, terminal.was === 'stopped' ? TERMINAL_SAYS.backStopped(record.name, minutes) : why === undefined ? TERMINAL_SAYS.backIdle(record.name, minutes, isPaused) : TERMINAL_SAYS.notBack(record.name, minutes, why))
+    tellLead(member, terminal.was === 'stopped' ? TERMINAL_SAYS.backStopped(record.name, minutes) : why === undefined ? TERMINAL_SAYS.backIdle(record.name, minutes, isPaused, member.running?.offStart) : TERMINAL_SAYS.notBack(record.name, minutes, why))
     wake(member)
     changed()
   }

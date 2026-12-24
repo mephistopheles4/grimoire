@@ -1605,6 +1605,153 @@ test('brigade-service C25: a stopped member is resumed from its session, idle, a
   );
 });
 
+/** Two models, the harness's own first, each with the effort it opens on first. A member starts on opus and low. */
+const TWO = { efforts: { sonnet: ['medium', 'low'], opus: ['high', 'low'] } };
+/** A member on this harness that started, was idle and was stopped, with its lead. */
+async function resumable(t, harness, planned) {
+  const all = { capabilities: RESUMES, ...planned };
+  let lead;
+  if (harness === 'claude-code') ({ lead } = await claudeReady(t, all));
+  else if (harness === 'codex') {
+    const { command: codexCommand } = codexSetup(t);
+    codexTrust(entry(folder));
+    plan({ modes: CODEX_MODES, ...all });
+    await serve(harnessesOf({ codex: codexCommand }));
+    lead = await connect(at, { folder });
+  } else lead = await ready({ modes: OFFERED, ...all });
+  assert.match(await run(lead, { harness }), /^Started worker/);
+  await becomes('idle');
+  await lead.call('stop', { member: 'worker' });
+  return { lead };
+}
+const setsSince = count => got('session/set_config_option').slice(count).map(({ params }) => params.value);
+const settingsOn = async lead => JSON.parse((await lead.call('view')).split('\n').at(-1)).cards[0].settings;
+
+for (const harness of ['antigravity', 'codex', 'claude-code'])
+  test(`GRIM-617: a resumed ${harness} member is put back on the model and effort it started on`, LIMIT, async t => {
+    const { lead } = await resumable(t, harness, { offers: TWO });
+    const before = got('session/set_config_option').length;
+    const answer = await resumeOf(lead);
+    assert.ok(answer.includes('Model opus and effort low are set, as at its start.'), answer);
+    assert.deepEqual(setsSince(before), ['opus', 'low']);
+    assert.equal(await settingsOn(lead), 'opus, low');
+  });
+
+for (const [what, changed, answered, line] of [
+  ['offers the model no more', { efforts: { sonnet: ['medium', 'low'] } }, 'Its harness did not take what it started on: model opus.', 'sonnet, low (started on opus)'],
+  ['offers the effort no more', { efforts: { sonnet: ['medium'], opus: ['high'] } }, 'Its harness did not take what it started on: effort low.', 'opus, high (started on low)'],
+  ['keeps its own of both', { ...TWO, fails: { model: 'keeps', thought_level: 'keeps' } }, 'Its harness did not take what it started on: model opus and effort low.', 'sonnet, medium (started on opus and low)'],
+  ['answers with an error', { ...TWO, fails: { thought_level: 'error' } }, 'Its harness did not take what it started on: effort low.', 'opus, high (started on low)'],
+  ['offers no settings any more', undefined, 'Its harness did not take what it started on: model opus and effort low.', '(started on opus and low)'],
+])
+  test(`GRIM-617: a member whose harness ${what} is resumed all the same, and its answer and its card say so`, LIMIT, async () => {
+    const { lead } = await stoppedWorker({ offers: TWO });
+    plan({ capabilities: RESUMES, offers: changed });
+    const answer = await resumeOf(lead);
+    assert.match(answer, /^Resumed worker/);
+    assert.ok(answer.includes(answered), answer);
+    assert.ok(!answer.includes('PLANTED'), answer);
+    assert.equal(await settingsOn(lead), line);
+    assert.equal(recordOf().state, 'idle');
+  });
+
+test('GRIM-617: a card goes on saying what its member started on when the harness tells its settings again', LIMIT, async () => {
+  const { lead } = await stoppedWorker({ offers: TWO });
+  plan({ capabilities: RESUMES, offers: { efforts: { sonnet: ['medium'], opus: ['high'] } } });
+  await resumeOf(lead);
+  await lead.call('send', { member: 'worker', message: 'say ready' });
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'tellSettings' });
+  await readUntil(lead, 'Told.');
+  assert.equal(await settingsOn(lead), 'opus, high (started on low)');
+});
+
+test('GRIM-617: a member from before its settings were kept says so when it is resumed, and an old copy of the service still reads its record', LIMIT, async () => {
+  const { lead } = await stoppedWorker({ offers: TWO });
+  const { id } = recordOf();
+  const file = join(at.folder, 'choices', `${id}.json`);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { model: 'opus', effort: 'low' });
+  assert.deepEqual(Object.keys(recordOf()).filter(key => ['model', 'effort', 'choices'].includes(key)), [], 'an older copy drops a record with a key it does not know');
+  for (const kept of [undefined, '{', '[]', '{"model":"opus","more":1}', '{"model":"not a model"}']) {
+    if (kept === undefined) rmSync(file);
+    else writeFileSync(file, kept);
+    const answer = await resumeOf(lead);
+    assert.ok(answer.includes('What it started on was not kept, so it runs on what its harness chose.'), answer);
+    assert.equal(await settingsOn(lead), 'sonnet, medium (started on: not kept)');
+    await lead.call('stop', { member: 'worker' });
+  }
+});
+
+test('GRIM-617: a member is back on its model and effort after a restart of the service and after a take over', LIMIT, async () => {
+  plan({ capabilities: RESUMES, offers: TWO });
+  const service = await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  const newer = await connect(at, { folder, version: '9.9.9' });
+  newer.restart();
+  await waitFor('a restart waits', async () => /resumes these from their sessions/.test(await lead.call('restart')));
+  await lead.call('restart', { confirm: 'yes' });
+  assert.equal(await service.done, 'restart');
+  await serve();
+  await waitFor('it was resumed', () => got('session/resume').length === 1 && recordOf().state === 'idle');
+  const back = await connect(at, { folder });
+  await back.call('take_over', { member: 'worker' });
+  assert.equal(await settingsOn(back), 'opus, low');
+  await back.call('stop', { member: 'worker' });
+  assert.match(await resumeOf(back), /Model opus and effort low are set, as at its start\./);
+  assert.equal(await settingsOn(back), 'opus, low');
+});
+
+test('GRIM-617: after a confirmed restart, members whose resumes fail hold back none of the others', LIMIT, async () => {
+  plan({ capabilities: RESUMES, offers: TWO });
+  const service = await serve();
+  const lead = await connect(at, { folder });
+  for (const name of ['refused', 'broken', 'worker']) {
+    await run(lead, { name });
+    await becomes('idle', name);
+  }
+  const newer = await connect(at, { folder, version: '9.9.9' });
+  newer.restart();
+  await waitFor('a restart waits', async () => /resumes these from their sessions/.test(await lead.call('restart')));
+  await lead.call('restart', { confirm: 'yes' });
+  assert.equal(await service.done, 'restart');
+  // One is refused, as its folder is gone. The system throws at the path of the other.
+  for (const [name, worktree] of [['refused', join(folder, 'gone')], ['broken', `${folder}\0`]]) {
+    keep({ ...recordOf(name), worktree });
+  }
+  await serve();
+  await waitFor('the last was resumed', () => got('session/resume').length === 1 && recordOf('worker').state === 'idle');
+  const back = await connect(at, { folder });
+  for (const name of ['refused', 'broken']) {
+    const { content } = await back.ask('tools/call', { name: 'take_over', arguments: { member: name } });
+    const told = content.map(({ text }) => text).join('\n');
+    assert.ok(told.includes(`${name} could not be resumed after the restart`), told);
+    assert.doesNotMatch(await back.call('resume', { member: name }), /is live|under way/);
+    assert.equal(recordOf(name).state, 'stopped');
+  }
+});
+
+test('GRIM-617: after a restart the lead is told of a member whose harness did not take what it started on', LIMIT, async () => {
+  plan({ capabilities: RESUMES, offers: TWO });
+  const service = await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  const newer = await connect(at, { folder, version: '9.9.9' });
+  newer.restart();
+  await waitFor('a restart waits', async () => /resumes these from their sessions/.test(await lead.call('restart')));
+  plan({ capabilities: RESUMES, offers: { efforts: { sonnet: ['medium'] } } });
+  await lead.call('restart', { confirm: 'yes' });
+  assert.equal(await service.done, 'restart');
+  await serve();
+  await waitFor('it was resumed', () => got('session/resume').length === 1 && recordOf().state === 'idle');
+  const back = await connect(at, { folder });
+  const { content } = await back.ask('tools/call', { name: 'take_over', arguments: { member: 'worker' } });
+  const told = content.map(({ text }) => text).join('\n');
+  assert.ok(told.includes('worker was resumed after the restart and is idle. Its harness did not take what it started on: model opus and effort low. Send it a message to go on.'), told);
+});
+
 test('an agent that only loads replays the session, and the replay reaches no read, no message file and no lead', LIMIT, async () => {
   const { lead } = await stoppedWorker({ capabilities: { loadSession: true }, replay: ['an old line'], replayAsks: true });
   assert.match(await resumeOf(lead), RESUMED);

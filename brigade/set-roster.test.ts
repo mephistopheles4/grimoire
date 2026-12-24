@@ -826,7 +826,7 @@ function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 'run', 
   }
   const memory = newCardMemory()
   const records = new Map()
-  const liveExtras = new Map<string, { now?: { label: string; since: number }; stage?: string; acts?: ViewMember['acts']; inTerminal?: number }>()
+  const liveExtras = new Map<string, { now?: { label: string; since: number }; stage?: string; acts?: ViewMember['acts']; inTerminal?: number; settings?: string }>()
   let own: Member[] = []
   let readAt = -Infinity
   const readSessionsNow = async () => {
@@ -839,7 +839,7 @@ function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 'run', 
       for (const m of own) {
         try {
           const parsed = JSON.parse(await files.read(`${folder}${SEP}${m.id}.json`))
-          liveExtras.set(m.id, { now: parsed?.now, stage: parsed?.stage, acts: parsed?.acts, inTerminal: parsed?.inTerminal })
+          liveExtras.set(m.id, { now: parsed?.now, stage: parsed?.stage, acts: parsed?.acts, inTerminal: parsed?.inTerminal, settings: parsed?.settings })
         } catch {
           // Ignore unreadable or missing stand-in record files.
         }
@@ -877,6 +877,7 @@ function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 'run', 
     const named = namedMember(m, now)
     const extra = liveExtras.get(m.id)
     return {
+      ...(extra?.settings !== undefined ? { settings: extra.settings } : {}),
       member: {
         ...named,
         acts: extra?.acts ?? (m.chat === undefined ? [] : ['open' as const]),
@@ -945,7 +946,7 @@ function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 'run', 
   /** The snapshot, numbered by what it holds. */
   const snapshot = ({ epoch, version: _, ...wanted }: any) => {
     // Ages are told by the minute, so one made in this minute from the same answers still holds.
-    const from = JSON.stringify([stateText, Math.floor(w.clock.now() / 60000), w.ghOut, w.ghOutBy, w.ghOneBy, w.ghExit, w.leadRepo, w.isCold, w.viewSchema, wanted, [...memory.found], [...memory.links], own])
+    const from = JSON.stringify([stateText, Math.floor(w.clock.now() / 60000), w.ghOut, w.ghOutBy, w.ghOneBy, w.ghExit, w.leadRepo, w.isCold, w.viewSchema, wanted, [...memory.found], [...memory.links], own, [...liveExtras]])
     if (from === madeFrom) return made
     madeFrom = from
     made = newSnapshot(wanted)
@@ -6602,6 +6603,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await put({ state: 'in terminal', acts: ['take_back'], inTerminal: w.clock.now() })
     const held = await textOf(m)
     expect([held.includes('in your terminal'), held.includes(command), held.includes('Open in terminal')]).toEqual([true, false, false])
+    expect(held).toContain('It comes back on the model and effort it started on, whatever you pick there.')
     expect(held.indexOf('Working and idle 1')).toBeGreaterThan(-1)
     nonce = 'e'.repeat(32)
     answer = 'Refused: the program in the terminal could not be ended.'
@@ -6685,6 +6687,39 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await put(held)
     const again = await textOf(m)
     expect([again.includes('Take worker back?'), again.includes('Take back')]).toEqual([false, true])
+  })
+}
+
+for (const surface of SURFACES) {
+  test(`GRIM-617 C162, ${surface}: a live member that is not on what it started on shows the service's settings line, and any other shows the lead's`, async ($, on) => {
+    const w = world(on, w => {
+      w.dirs(BRIGADE)
+      w.dirs(SERVICE_RECORDS)
+      w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('worker', { settings: 'Opus, high' })], todos: [] }) } })
+    })
+    const [leads, services] = surface === 'desktop' ? ['O·H', 'S·M!'] : ['Opus, high', 'sonnet, medium (started on low)']
+    const put = (over: Record<string, unknown>) => putRecord(w, 2, { name: 'worker', harness: 'codex', state: 'idle', ...over })
+    const drawn = async (m: any) => {
+      const text = await textOf(m)
+      return [text.includes(leads as string), text.includes(services as string)]
+    }
+    put({ settings: 'sonnet, medium (started on low)' })
+    await start($)
+    await brigade($)
+    await w.clock.settle()
+    const m = await mountOn($, surface)
+    expect(await drawn(m)).toEqual([false, true])
+    // Back on what it started on, the lead's own line stands.
+    put({ settings: 'sonnet, medium' })
+    await w.clock.advance(10000)
+    await w.clock.settle()
+    expect(await drawn(m)).toEqual([true, false])
+    // One that has ended runs on nothing.
+    put({ settings: 'sonnet, medium (started on low)', state: 'stopped' })
+    await w.clock.advance(10000)
+    await w.clock.settle()
+    await m.press({ key: 'grp-finished' })
+    expect(await drawn(m)).toEqual([true, false])
   })
 }
 
