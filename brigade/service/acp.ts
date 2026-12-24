@@ -22,7 +22,7 @@ import { isNewer } from './copies.ts'
 import { loadBrigadeDeps } from './deps.ts'
 import { openFiles } from './files.ts'
 import type { Choices, Noted } from './files.ts'
-import type { Adapter, Ask, Events, HarnessStatus, Running, Steered } from './members.ts'
+import type { Adapter, Ask, Events, HarnessStatus, Running, Steered, StopWhy } from './members.ts'
 import { CLAUDE_CODE, MEMBER_VARIABLE, SERVER_NAME, VERSION } from './names.ts'
 import type { Settings } from './names.ts'
 import { lastAntigravityTurn, lastClaudeTurn, saysCodexTurn } from './picks.ts'
@@ -76,6 +76,8 @@ const MAX_LINE = 64 * 1024 * 1024
 const NOT_SIGNED_IN = -32000
 /** How long Claude Code's adapter gets to start Remote Control (docs/security/brigade.md, "Claude Code members"). */
 const REMOTE_MS = 30000
+/** How long it gets to turn Remote Control off before the member's program is ended all the same (brigade-service C173). */
+const REMOTE_OFF_MS = 5000
 /** How long `claude --version` or `codex --version` may take. */
 const VERSION_MS = 15000
 
@@ -770,17 +772,21 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
   let idleWordAt: number | undefined
   /** Its program has ended, and what it wrote last may still be read. */
   let isExiting = false
+  /** The adapter said that it started Remote Control. */
+  let isRemoteOn = false
 
   const agent = talk(sdk, child, ended, events, own.maxLine ?? MAX_LINE, (kind, fields) => {
     if (own.namesMode && kind === 'current_mode_update' && typeof fields.currentModeId === 'string') events.bypass(fields.currentModeId === BYPASS)
     if (kind === SESSION_STATE) idleWordAt = fields.state === 'idle' ? Date.now() : undefined
     else if (SIGNS_OF_WORK.has(kind)) idleWordAt = undefined
-    if (!own.peerTurns || !isOpen || isStopped || isPrompted || agent.isReplaying) return
+    // A stop waits for the end of a turn under way, and no other begins.
+    if (!own.peerTurns || !isOpen || (isStopped && !isOwnTurn) || isPrompted || agent.isReplaying) return
     const endOwnTurn = () => {
       isOwnTurn = false
       isIdle = true
       agent.clearNow()
-      events.state('idle')
+      // One that is being stopped takes nothing more.
+      if (!isStopped) events.state('idle')
       toIdle()
     }
     // Claude Code says itself that its session is idle, as the plugin's own idle check reads it. What the adapter runs
@@ -793,7 +799,7 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
     if (!SETTING.has(kind) && !QUIET.has(kind)) {
       // A compaction is the adapter's doing. What the member does after it in the same turn is its own.
       const isCompaction = object(object(fields._meta).claudeCode).toolName === 'compact'
-      if (isOwnTurn && (isCompaction || !isCompacting)) return
+      if (isOwnTurn && (isStopped || isCompaction || !isCompacting)) return
       isCompacting = isCompaction
       isOwnTurn = true
       isIdle = false
@@ -804,12 +810,19 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
     }
   }, toolOf)
 
-  async function stop(isKept = false): Promise<void> {
+  async function stop(why?: StopWhy): Promise<void> {
     isStopped = true
     if (child.pid !== undefined && !(await endsWithin(0))) {
       if (own.closesSession && agent.session) await close(agent.session)
-      // The SDK writes in turn: the cancel goes out before the input ends.
-      else if (agent.session) await agent.notify('session/cancel', { sessionId: agent.session })
+      else if (agent.session) {
+        if (why === 'lead' && isRemoteOn) {
+          // The adapter refuses it while Claude works.
+          await endTurn(agent.session)
+          await remoteControlOff(agent, events)
+        }
+        // The SDK writes in turn: the cancel goes out before the input ends.
+        await agent.notify('session/cancel', { sessionId: agent.session })
+      }
       child.stdin.end()
       if (!(await endsWithin(END_MS))) {
         events.logged('killed', new Error('it did not exit once its input was closed'))
@@ -818,17 +831,20 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
       }
     }
     // The owner's terminal takes the session over, and with it the worktree's lock and the temp folder.
-    if (!isKept) await release()
+    if (why !== 'terminal') await release()
   }
   const endsWithin = (ms: number) => Promise.race([ended.then(() => true), sleep(ms, false)])
-  /** Ends the turn, waits for its answer, and closes the session, each for a limited time. */
+  /** Cancels the turn under way, when there is one, and waits a limited time for its end. */
+  async function endTurn(sessionId: string): Promise<void> {
+    if (!isPrompted && !isOwnTurn) return
+    const idle = new Promise<void>(done => idled.push(done))
+    void agent.notify('session/cancel', { sessionId })
+    agent.cancelAsks()
+    await Promise.race([idle, ended, sleep(CANCEL_MS, undefined, { ref: false })])
+  }
+  /** Ends the turn, and closes the session, each for a limited time. */
   async function close(sessionId: string): Promise<void> {
-    if (isPrompted || isOwnTurn) {
-      const idle = new Promise<void>(done => idled.push(done))
-      void agent.notify('session/cancel', { sessionId })
-      agent.cancelAsks()
-      await Promise.race([idle, ended, sleep(CANCEL_MS, undefined, { ref: false })])
-    }
+    await endTurn(sessionId)
     const answered = agent.ask('session/close', { sessionId }).catch(() => {})
     await Promise.race([answered, ended, sleep(CLOSE_MS, undefined, { ref: false })])
   }
@@ -1003,7 +1019,7 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
     let remoteSaid: string | undefined
     if (own.remoteMs !== undefined && name !== undefined) {
       onPrompt?.()
-      const isOn = await remoteControl(agent, name, own.remoteMs, signal, events)
+      const isOn = await remoteControl(agent, name, own.remoteMs, signal, { ...events, remote: isOn => ((isRemoteOn = isOn), events.remote(isOn)) })
       remoteSaid = isOn ? 'Remote Control started.' : 'Remote Control did not start.'
       said = `${said} ${remoteSaid}`
       signal.throwIfAborted()
@@ -1142,6 +1158,30 @@ async function remoteControl(agent: Agent, name: string, ms: number, signal: Abo
   capture.end = () => void finish(false)
   const settled = answered.then(finish)
   return Promise.race([settled, sleep(ms, false, { signal, ref: false }).catch(() => false)])
+}
+
+/** The fixed first words of the adapter's own answer to `/remote-control off`. */
+const REMOTE_OFF = 'Remote Control is off.'
+
+/**
+ * Sends `/remote-control off`, which takes the session off the owner's Remote Control list; without it the entry stays there
+ * as offline (GRIM-669). It never rejects: with an error, another answer or none in `REMOTE_OFF_MS`, the service log says so.
+ * After no answer in time the capture stays, so one that comes before the program ends is not told as the member's own.
+ */
+async function remoteControlOff(agent: Agent, events: Events): Promise<void> {
+  const capture: Capture = { text: '', isOther: false, held: [] }
+  agent.capture = capture
+  const answered = agent.ask('session/prompt', { sessionId: agent.session, prompt: [{ type: 'text', text: '/remote-control off' }] }).then(
+    () => (capture.text.startsWith(REMOTE_OFF) ? undefined : new AgentError('REMOTE_STAYS', 'the adapter did not say that it is off')),
+    problem => problem,
+  )
+  const late = new AgentError('REMOTE_STAYS', 'no answer in time')
+  const problem = await Promise.race([answered, sleep(REMOTE_OFF_MS, late, { ref: false })])
+  if (problem !== undefined) events.logged('remote control off', problem)
+  if (problem === late) return
+  agent.capture = undefined
+  if (problem === undefined) return
+  for (const apply of capture.held) apply()
 }
 
 /** Runs `work`, and gives up on it when the time is up or the signal comes. */
