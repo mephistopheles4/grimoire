@@ -5,12 +5,6 @@ hand it a turn, and when a delivery names a chat under `in the room:`. The chat 
 brought in is the joined chat. Commands below are the listener's; with the Incantation
 page, `apps.md` says what takes their place.
 
-## Not open yet
-
-In this version no chat can join: `voice_room` with `do: invite` answers `closed`. Never
-offer it. When the person asks for it, say in one line that it isn't there yet, and make
-no say-back. The rest of this file is for a version where it is open.
-
 ## Bringing a chat in
 
 1. Read the Brigade's `status`. It lists the chats that can join, each with its app, and

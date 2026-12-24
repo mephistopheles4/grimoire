@@ -93,7 +93,9 @@ install, and [the Brigade pane's guide](docs/brigade-pane.md) for the pane it op
 **A familiar at your shoulder. Think out loud together.**
 
 Talk with your session out loud, like a familiar on your shoulder, and let friends
-join from their phones. Joining from phones is experimental on macOS and Linux: nobody
+join from their phones. You can also
+[bring a second chat into the talk](skills/incantation/README.md#a-second-chat-in-the-room),
+with a voice of its own. Joining from phones is experimental on macOS and Linux: nobody
 has tried it there with a real phone yet. Reports are welcome as a
 [GitHub issue](https://github.com/mephistopheles4/grimoire/issues). Setup is in
 [its README](skills/incantation). If you installed the older
@@ -482,7 +484,8 @@ sends or writes:
 - When friends join from their phones, each phone's mic audio comes over your local
   network to your PC and is transcribed there, the same as yours.
 - Nothing it hears leaves your machine until the listener hands the transcribed words
-  to Claude, or in the Antigravity and Codex apps to the provider of that chat's model.
+  to Claude, or in the Antigravity and Codex apps to the provider of that chat's model. A second
+  chat that you bring in hands them to its own provider too.
 
 </details>
 

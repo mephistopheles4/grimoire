@@ -1124,13 +1124,6 @@ export async function startListener(options = {}) {
 
     // Why a chat may not join now, or null.
     const refusal = name => {
-      let isOpen = false;
-      try {
-        isOpen = readSettings(home).voiceRoom === true;
-      } catch {
-        // Settings that can't be read open nothing.
-      }
-      if (!isOpen) return 'closed';
       if (finished || ending || !isWarm) return 'voice-off';
       if (link || isInviting) return 'full';
       const key = text => text.normalize('NFC').toLowerCase();

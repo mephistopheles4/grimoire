@@ -123,8 +123,7 @@ a "wait", ask what the person wants before you go on.
 
 ## A second chat in the room
 
-`room.md` beside this file holds the rules, and says first whether this version lets a chat
-in. Its say-back, its clear yes and what each notice means hold here. In place of its
+`room.md` beside this file holds the rules. Its say-back, its clear yes and what each notice means hold here. In place of its
 commands:
 
 | In `room.md` | Here |

@@ -376,7 +376,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 ## The voice room
 
-Joining is closed in this version: Incantation's listener does not know the room yet and closes the link, which the service answers as `version`, and the listener that knows it answers each invite with `closed` until the change that opens joining. The tests open it with a stand-in listener.
+Joining is open. A listener of an older version lets nobody in: it closes the link, which the service answers as `version`, or answers `closed`. The service's own tests run against a stand-in listener.
 
 **C170.** A turn goes to an idle member at once and by no timer, and past the hourly cap on wakes. A working chat gets it at its next tool call, or when it is idle where its harness takes nothing mid-work. A lead gets it from its queue, or from its page in the Antigravity and Codex apps, ahead of the messages that wait. Test: [`brigade/service/voice-room.test.mjs`](../../../brigade/service/voice-room.test.mjs), "claims 5 and 20: a turn goes to an idle member at once…", "a working member takes a turn at its next tool call…", "a Claude Code lead gets a turn from its queue…" and "an Antigravity lead gets a turn from its page…".
 

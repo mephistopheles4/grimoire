@@ -36,8 +36,9 @@ and it refuses a line or an act of the joined chat that goes by an old number.
   further in pitch from the room chat's voice. The pitch of each kept voice was
   measured once and is a table in the code. A voice that is not on the computer
   refuses the join, and nothing is downloaded.
-- **Joining is closed.** An invite answers `closed` unless `voiceRoom` is
-  `true` in the settings file, which only the tests write.
+- **Joining is open to all.** No setting turns it on or off. It was closed until
+  the owner had tried it (GRIM-626). An invite needs the owner's yes, which the
+  skill's text holds.
 
 **Trade-offs.** Fixed rules can be tested and cost no turn, but misread some
 sentences that a model would not: "Chef merged it" and "Chef, merge it" differ
