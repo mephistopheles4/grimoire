@@ -1,6 +1,6 @@
 # The snapshot's shape lives in code, and changes by major
 
-Built in GRIM-426.
+Decided in GRIM-426, and built in GRIM-437.
 
 **The need.** The snapshot is read by the mod, by a page and by the lead's model, and the
 service can be a version behind the mod. A newer mod talks to an older service while members
@@ -22,10 +22,10 @@ There is one major today, `brigade.view/1`, and `checkView` reads that one alone
   that every reader must have.
 - **When versions differ:** an adapter that gets a major it does not read draws one fixed
   line, that the service is another version and restarts when no member is live, and no lead
-  data. The change that brings a second major also has the service answer in the newest one
-  both know, and keep the previous major's builder for one release. None of that is built.
+  data. Still to build, in the change that brings a second major: the service answers in the
+  newest one both know, and keeps the previous major's builder for one release.
 
-**What it costs.** The service will carry two builders for one release after a change of
+**What it costs.** The service would carry two builders for one release after a change of
 major.
 
 **Alternatives.** A JSON Schema file would be a second source of truth beside the code. An
@@ -33,7 +33,7 @@ unversioned shape leaves a mod and an older service to misread each other in sil
 
 ## How this was decided
 
-- **GRIM-426.** The shape and the rule.
-- **2026-12-23.** GRIM-613 rewrote the page to what holds. It dropped a second reason against
-  a JSON Schema file, that the repository adds no dependency, which
-  [ADR 0088](0088-packages-are-the-default.md) ended, and says that no second major exists.
+- **GRIM-426.** The shape and the rule. GRIM-437 built the shape.
+- **2026-12-23.** GRIM-613 rewrote the page to what holds. It dropped a second reason
+  against a JSON Schema file, that the repository adds no dependency, which [ADR
+  0088](0088-packages-are-the-default.md) ended, and says that no second major exists.

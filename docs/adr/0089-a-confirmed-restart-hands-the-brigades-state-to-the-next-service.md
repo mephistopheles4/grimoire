@@ -66,4 +66,4 @@ before any member resumes.
 
 - **GRIM-559, GRIM-562.** The hand-over file (decision D4).
 - **GRIM-558.** The two counts per lead.
-- **2026-12-23.** GRIM-613 marked the page as built. The owner has still to rule on it.
+- **2026-12-23.** GRIM-613 moved what it changes in ADRs 0052 and 0085 into those pages.

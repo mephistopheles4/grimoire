@@ -43,4 +43,3 @@ covers them.
 ## How this was decided
 
 - **GRIM-460.** The start through WMI.
-- **2026-12-23.** GRIM-613 marked the page as built.

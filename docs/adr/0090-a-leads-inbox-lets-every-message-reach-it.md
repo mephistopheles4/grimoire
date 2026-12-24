@@ -24,4 +24,3 @@ the oracle in the shared room lets members crowd out the owner's helper.
 ## How this was decided
 
 - **GRIM-558.** The rooms, the counts and `read` with no member.
-- **2026-12-23.** GRIM-613 reworded the opening: ADR 0052 now says this too.

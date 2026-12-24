@@ -134,7 +134,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C18.** Any session sends to any live member, and the message's first line names the sender; a send to oneself, an empty or long message, or an ended member is refused. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1736), "any session sends to any live member, whose first line names the sender…".
 
-**C19.** Messages to a working member are held in order, the 21st is refused, and a member idle for an hour takes a send only from a lead with the cold-wake line (a peer member's `COLD WAKE:` is refused) or the owner's own message from the Brigade panel. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1690), "messages to a working member are held in order, the 21st is refused, and an idle…" · [`tests/brigade-send.test.mjs`](../../../tests/brigade-send.test.mjs).
+**C19.** Messages to a working member are held in order, the 21st is refused, and a member idle for an hour takes a send only from a lead with the cold-wake line (a peer member's `COLD WAKE:` is refused) or the owner's own message from the Brigade panel or pane. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1690), "messages to a working member are held in order, the 21st is refused, and an idle…" · [`tests/brigade-send.test.mjs`](../../../tests/brigade-send.test.mjs).
 
 **C20.** Past the hourly wake cap another member's message waits and its sender is told, while a lead's goes at once. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1761), "past the cap another member's message waits and its sender is told, a lead's…".
 

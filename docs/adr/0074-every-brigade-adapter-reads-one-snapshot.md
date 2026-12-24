@@ -1,6 +1,6 @@
 # Every Brigade adapter reads one snapshot the service gathers
 
-Built in GRIM-426.
+Decided in GRIM-426, and built in GRIM-437 to GRIM-444.
 
 **The need.** Each surface gathered a lead's data its own way. The Brigade pane
 read the roster, records, transcripts and decision files and ran `gh` itself.
@@ -10,10 +10,10 @@ and group were decided in six places, which disagreed: a failed member with no
 roster card showed under Done and stopped in the pane, but as failed under
 Working in the panel.
 
-**Decision.** The Brigade service gathers what a lead's view needs once, into
-one snapshot of a written shape, `brigade.view/<major>`. The Brigade pane, the
-Brigade panel in an app or a browser, and the lead's `view` tool only read it,
-and draw it through `view-model.mjs`. The rules behind the snapshot stay in the service:
+**Decision.** The Brigade service gathers what a lead's view needs once, into one
+snapshot of a written shape, `brigade.view/<major>`. The Brigade pane, the Brigade
+panel in an app or a browser, and the lead's `view` tool only read it, and draw it
+through `view-model.mjs`. The rules behind the snapshot stay in the service:
 
 - **The look:** the service decides each card's final word and group with the
   shared `cardLook`, and no adapter works one out from a raw state.
@@ -31,7 +31,9 @@ its gathering names one harness or one operating system.
 **What it costs.** The whole snapshot is built again for a change in any part
 of it, and [ADR 0075](0075-an-adapter-learns-of-a-change-by-a-held-call.md) says
 when. A Claude Code lead's reported state stays in the service's memory while its
-host is connected, not only while a browser page is open.
+host is connected, not only while a browser page is open. The mod still runs a
+`gh` watch of its own for the pull requests on the lead's cards, which feeds the
+lead's notes and draws nothing.
 
 **Alternatives.** Each surface gathering its own data drifted. Moving a
 Claude Code lead's level, log and roster into the service's store was
@@ -39,12 +41,13 @@ rejected: a file planted there would undo the mod's press-time check
 (GRIM-191). Sending differences in place of whole snapshots was left out: a
 lost answer would then leave an adapter wrong.
 
-See [ADR 0048](0048-the-pane-and-the-panel-share-one-view.md), whose shared
-rules this keeps, and ADRs [0075](0075-an-adapter-learns-of-a-change-by-a-held-call.md),
+See [ADR 0048](0048-the-pane-and-the-panel-share-one-view.md), whose shared rules
+this keeps, and ADRs [0075](0075-an-adapter-learns-of-a-change-by-a-held-call.md),
 [0076](0076-a-snapshot-is-capped-and-names-what-it-left-out.md) and
 [0077](0077-the-snapshot-shape-lives-in-code-and-changes-by-major.md).
 
 ## How this was decided
 
-- **GRIM-426.** The snapshot and its adapters.
-- **2026-12-23.** GRIM-613 marked the page as built.
+- **GRIM-426.** The decision. GRIM-437, GRIM-438, GRIM-440, GRIM-441, GRIM-443 and
+  GRIM-444 built it.
+- **2026-12-23.** GRIM-613 added the watch that the mod still runs itself.

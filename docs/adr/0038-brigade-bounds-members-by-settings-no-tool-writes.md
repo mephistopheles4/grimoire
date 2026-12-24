@@ -3,7 +3,8 @@
 Recorded in GRIM-374 from specs 0017 and 0042.
 
 **The need.** Members start helpers and message each other. Without bounds a loop of
-messages, or a chain of members that start members, could run on.
+messages, or a chain of members that start members, could run until the machine or the
+account gives out.
 
 **Decision.** The service holds these limits:
 
@@ -14,9 +15,10 @@ messages, or a chain of members that start members, could run on.
 | Other members' wakes of one member or lead in an hour | 30 | `maxWakesPerHour` |
 | Idle minutes before the service exits | 10 | `idleExitMinutes` |
 
-The owner can change each in the data folder's `settings.json`. No tool writes that file, so
-no session can raise its own limits. Nothing limits how many members are live
-([ADR 0093](0093-nothing-limits-how-many-members-are-live.md)).
+The owner can change each in the data folder's `settings.json`, which the service reads when
+it starts. No Brigade tool writes that file, so no session can raise a limit through
+Brigade. Nothing limits how many members are live ([ADR
+0093](0093-nothing-limits-how-many-members-are-live.md)).
 
 **What it costs.** Work that needs a deeper tree waits for the owner to edit the file.
 

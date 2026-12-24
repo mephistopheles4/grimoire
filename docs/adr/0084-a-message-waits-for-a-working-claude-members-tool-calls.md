@@ -42,4 +42,3 @@ in a container with no network and a stand-in for the model's API.
 ## How this was decided
 
 - **GRIM-489.** The adapter version and the rule for older ones.
-- **2026-12-23.** GRIM-613 reworded the opening: ADR 0047 now says this too.
