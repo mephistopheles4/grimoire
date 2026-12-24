@@ -28,7 +28,7 @@ RUN apt-get update \
       git=1:2.47.3-0+deb13u1 \
       ca-certificates=20250419+deb13u1 \
       python3-venv=3.13.5-1 \
-      chromium=156.0.8078.129-1~deb13u1 \
+      chromium=156.0.8078.159-1~deb13u1 \
  && rm -rf /var/lib/apt/lists/*
 
 # Claude Code, for the `validate` and `plugin-test` commands: the same pinned
