@@ -69,6 +69,14 @@ helper and checks at the source what its advice rests on. It works on its own or
 beside a `head-chef` brigade, and sends the lead a short note only when work
 drifts or gets stuck. More in [its README](skills/oracle).
 
+### [mirari](skills/mirari)
+
+**Mirror, Mirror on the Wall**
+
+See how you think. Ask for it, and it reads the chat back to you: where you said
+something sharp and how you got there, and where a question was skipped. It keeps
+them in a private file on your computer. More in [its README](skills/mirari).
+
 ## The whole grimoire, for power users
 
 For people who want to run their own AI team.
@@ -122,10 +130,10 @@ npx skills@latest add mephistopheles4/grimoire
 [`skills`](https://github.com/vercel-labs/skills) is Vercel's installer. It asks
 which skills you want and which agents to put them in, then copies each skill's
 whole folder, scripts included. For the light half, pick contract, eagle-eye,
-groundtrack and oracle, or name them up front:
+groundtrack, oracle and mirari, or name them up front:
 
 ```bash
-npx skills@latest add mephistopheles4/grimoire --skill contract --skill eagle-eye --skill groundtrack --skill oracle
+npx skills@latest add mephistopheles4/grimoire --skill contract --skill eagle-eye --skill groundtrack --skill oracle --skill mirari
 ```
 
 head-chef and incantation install this way too, but only as skill folders: you get
@@ -144,6 +152,7 @@ cp -r grimoire/skills/contract ~/.claude/skills/
 cp -r grimoire/skills/eagle-eye ~/.claude/skills/
 cp -r grimoire/skills/groundtrack ~/.claude/skills/
 cp -r grimoire/skills/oracle ~/.claude/skills/
+cp -r grimoire/skills/mirari ~/.claude/skills/
 ```
 
 **Pinned to one commit**, if you want a copy that changes only when you choose.
@@ -161,7 +170,7 @@ plugin install, and a copy made by `skills`.
 
 Every route gives you each skill's folder, with its `SKILL.md` and its scripts.
 Each skill has its own README, and that is where it is documented. head-chef,
-contract, eagle-eye and oracle also carry the `CONTRACT.md` their `SKILL.md` is generated
+contract, eagle-eye, oracle and mirari also carry the `CONTRACT.md` their `SKILL.md` is generated
 from.
 
 ### Install the whole grimoire

@@ -1,0 +1,24 @@
+# SkillSpector baseline for this skill.
+#
+# You are reading this because you scanned this directory before installing
+# what is in it, which is the right thing to do with a skill. One of
+# SkillSpector's rules fires on the files here, and it is a false positive:
+#
+# P2, Hidden Instructions, fires on the begin and end comment lines that fence
+# each generated part of SKILL.md (the contract skill's part fences). A fence
+# names its part and nothing else; the text between two fences is the skill's
+# ordinary, visible instructions. Review holds SKILL.md for P2.
+#
+# Nothing here was reworded to satisfy a pattern matcher.
+#
+# The repository this skill comes from carries the same rule at its root,
+# rule-wide, for a scan of the whole repository. `node scripts/check.mjs` holds
+# each repeated entry to the root's exact reason and allows a narrower scope.
+
+version: 2
+fingerprints: []
+
+rules:
+  - rule_id: "P2"
+    file: "SKILL.md"
+    reason: "False positive, two kinds. The rule reads get inside any HTML comment with no word boundary, so the word together in a page-template comment about two buttons wrapping as one group matches it; those comments are notes on layout for a maintainer, and no agent reads the rendered page as instructions. And the contract skill's part fences: one begin and one end comment line around each generated part of a SKILL.md, naming the part so an amendment can regenerate it alone. The fence holds a part's name and nothing else, and the text between two fences is the skill's ordinary, visible instructions."

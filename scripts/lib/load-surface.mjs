@@ -104,6 +104,8 @@ const CODEX_VALUES = { skills: './skills/', mcpServers: `./${CODEX_MCP}`, hooks:
 const CODEX_KEYS = new Set(['name', 'version', 'description', 'author', 'homepage', 'repository', 'license', 'keywords', 'interface', ...Object.keys(CODEX_VALUES)]);
 const CODEX_INTERFACE = ['displayName', 'shortDescription', 'longDescription', 'developerName', 'category', 'capabilities', 'composerIcon', 'logo'];
 const CODEX_TEXT = '{ "mcpServers": { "brigade-lead": { "command": "node", "args": ["./brigade/service/main.ts", "--host=codex"], "cwd": ".", "env_vars": ["GRIMOIRE_BRIGADE_MEMBER", "GRIMOIRE_LINEAR_SLUG", "CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR"], "startup_timeout_sec": 30, "tool_timeout_sec": 600 }, "incantation": { "command": "node", "args": ["./brigade/voice/main.ts", "--host=codex"], "cwd": ".", "env_vars": ["GRIMOIRE_BRIGADE_MEMBER"], "tool_timeout_sec": 300 } } }';
+// The whole text a skill's agents/openai.yaml may hold (GRIM-5). It stops Codex starting the skill on its own, and names no server.
+const CODEX_POLICY = 'policy:\n  allow_implicit_invocation: false\n';
 
 // The same for each plugin under plugins/<name>/ (S5 of the Incantation spec):
 // the engine loads the same default places at its root, and its manifest keys
@@ -182,8 +184,12 @@ export function loadSurfaceProblems(root, files = walk(root).files, { mkt, plugi
   // Codex also reads agents/openai.yaml in a skill's own folder, which can name an
   // MCP server to install in the person's global settings, with nobody asked where
   // Codex approves by itself (core/src/mcp_skill_dependencies.rs at 8e5955eb).
-  for (const f of files.map(f => relRaw(f))) {
-    if (/^(plugins\/[^/]+\/)?skills\/(.*\/)?agents\/openai\.yaml$/i.test(f)) fail(`${shown(f)} is a file Codex reads with the skill, and it can name a server to install — no rule here reads it. Remove it.`);
+  // One whole text is let through, CODEX_POLICY, which names no server.
+  for (const abs of files) {
+    const f = relRaw(abs);
+    if (!/^(plugins\/[^/]+\/)?skills\/(.*\/)?agents\/openai\.yaml$/i.test(f)) continue;
+    if (/^skills\/[^/]+\/agents\/openai\.yaml$/.test(f) && readFileSync(abs, 'utf8').replaceAll('\r\n', '\n') === CODEX_POLICY) continue;
+    fail(`${shown(f)} is a file Codex reads with the skill, and it can name a server to install — no rule here reads it. Remove it, or give it the one text allowed at skills/<name>/agents/openai.yaml, CODEX_POLICY in scripts/lib/load-surface.mjs.`);
   }
   // Antigravity reads a repository's hooks from .agents/hooks.json (GRIM-410). A
   // root .agents folder that holds that one file and nothing else is rule 6d's,

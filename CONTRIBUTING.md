@@ -925,7 +925,9 @@ others', on a key outside its short list, on any other place for skills, servers
 hooks, when `mcp.json` is not the one line rule 6c holds, and on a third file in
 `.codex-plugin/`. That line registers the same two servers as Antigravity's. `LOAD_ROOTS` also refuses a root `.app.json`, which Codex loads, and
 `.agents/`, where Codex would find another marketplace before ours, unless it holds `hooks.json` alone, Antigravity's agent guard. A skill's
-`agents/openai.yaml` fails too, because it can name a server for Codex to install.
+`agents/openai.yaml` fails too, because it can name a server for Codex to install, unless it sits at
+`skills/<name>/agents/openai.yaml` and its whole text is `CODEX_POLICY` in `scripts/lib/load-surface.mjs`: the two lines
+that stop Codex starting the skill without being asked.
 The portable root `plugin.json` is no way in for Codex: it cannot pass `env_vars`, and
 without `GRIMOIRE_BRIGADE_MEMBER` a member's shim would pass for a lead's.
 Never delete the manifest. To take Codex support back, ship it with
