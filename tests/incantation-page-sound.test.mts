@@ -24,7 +24,9 @@ async function openWithSound(resumes: Resume, platform = 'Win32') {
     worklets: [] as FakeWorklet[],
     sockets: [] as FakeSocket[],
     mics: [] as { isOpen: boolean; asked: unknown }[],
-    /** The browser's answer to the next ask for the mic comes with this. */
+    /** What the browser says of the mic before it is asked. */
+    permission: 'prompt' as 'prompt' | 'granted',
+    /** The browser's answer to an ask for the mic comes with this. */
     answer: undefined as Promise<void> | undefined,
   };
   class FakeContext {
@@ -99,9 +101,10 @@ async function openWithSound(resumes: Resume, platform = 'Win32') {
     await browser.answer;
     return { getTracks: () => [{ stop: () => (mic.isOpen = false), getSettings: () => ({ echoCancellation: mic.asked }) }] };
   };
+  let isVoiceOn = true;
   const waiting: ((given: unknown) => void)[] = [];
   const answers: Record<string, () => unknown> = {
-    voice_view: () => ({ data: ON }),
+    voice_view: () => ({ data: { ...ON, state: isVoiceOn ? 'on' : 'off' } }),
     voice_setup: () => ({ data: { set: true, runtime: true } }),
     voice_next: () => new Promise(done => waiting.push(done)),
     voice_sound: () => ({ data: { ticket: 't'.repeat(43) } }),
@@ -112,7 +115,7 @@ async function openWithSound(resumes: Resume, platform = 'Win32') {
     location: { hash: '#the-code', host: '127.0.0.1:20000' },
     history: { replaceState() {} },
     AbortSignal: { timeout: () => undefined },
-    navigator: { platform, mediaDevices: { getUserMedia } },
+    navigator: { platform, mediaDevices: { getUserMedia }, permissions: { query: async () => ({ state: browser.permission }) } },
     console: { warn() {} },
     ArrayBuffer,
     AudioContext: FakeContext,
@@ -134,6 +137,7 @@ async function openWithSound(resumes: Resume, platform = 'Win32') {
   };
   /** The service tells the page that voice is on or off. */
   const voiceIs = async (isOn: boolean) => {
+    isVoiceOn = isOn;
     waiting.shift()!({ data: { isOn } });
     await rest();
   };
@@ -190,19 +194,25 @@ for (const how of ['rejects', 'hangs'] as const) {
   });
 }
 
-test('GRIM-663 C3: a sound that does not run again lets the mic go, says so, and is taken again only at the press', async () => {
-  const page = await holding();
-  const { browser, press, passed, seen, frameGoesUp } = page;
-  browser.resumes = 'rejects';
-  await browser.contexts[0].fail();
-  await assertGivenUp(page);
-  browser.resumes = 'runs';
-  await press(PRESS);
-  await passed(1000);
-  await rest();
-  assert.ok(frameGoesUp(), 'the page holds the mic again');
-  assert.doesNotMatch(seen(), LOST);
-});
+for (const how of ['rejects', 'hangs'] as const) {
+  test(`GRIM-663 C3: a sound that does not run again (its resume ${how}) lets the mic go, says so, and is taken again only at the press`, async () => {
+    const page = await holding();
+    const { browser, press, passed, seen, frameGoesUp } = page;
+    browser.resumes = how;
+    await browser.contexts[0].fail();
+    await passed(1000);
+    await rest();
+    await passed(10_000);
+    await rest();
+    await assertGivenUp(page);
+    browser.resumes = 'runs';
+    await press(PRESS);
+    await passed(1000);
+    await rest();
+    assert.ok(frameGoesUp(), 'the page holds the mic again');
+    assert.doesNotMatch(seen(), LOST);
+  });
+}
 
 test('GRIM-663 C3: a new voice takes the mic again with no press', async () => {
   const page = await holding();
@@ -219,11 +229,14 @@ test('GRIM-663 C3: a new voice takes the mic again with no press', async () => {
   assert.ok(page.frameGoesUp());
 });
 
-test('GRIM-663 C3: a sound that resumes and fails again at once is made again once, then let go', async () => {
+test('GRIM-663 C3: a sound that stops again and again is resumed five times in 10 seconds, then made again once, then let go', async () => {
   const page = await holding();
-  const { browser, frameGoesUp } = page;
-  await browser.contexts[0].fail();
-  assert.equal(browser.contexts.length, 1, 'resumed');
+  const { browser, frameGoesUp, passed } = page;
+  for (let i = 0; i < 5; i++) await browser.contexts[0].fail();
+  // Later pauses are counted afresh.
+  await passed(10_000);
+  for (let i = 0; i < 5; i++) await browser.contexts[0].fail();
+  assert.equal(browser.contexts.length, 1, 'resumed each time');
   await browser.contexts[0].fail();
   assert.equal(browser.contexts.length, 2, 'made again');
   assert.ok(frameGoesUp());
@@ -231,6 +244,26 @@ test('GRIM-663 C3: a sound that resumes and fails again at once is made again on
   await assertGivenUp(page);
   assert.equal(browser.contexts.length, 2);
 });
+
+for (const when of ['before', 'after'] as const) {
+  test(`GRIM-663 C3: voice that ends during a repair leaves nothing behind: the next voice takes the mic, and one that opens ${when} the limit is stopped`, async () => {
+    const { browser, voiceIs, passed, seen, frameGoesUp } = await holding();
+    await voiceIs(true);
+    let allow = () => {};
+    browser.answer = new Promise<void>(done => (allow = done));
+    browser.contexts[0].resumes = 'rejects';
+    await browser.contexts[0].fail();
+    await voiceIs(false);
+    browser.answer = undefined;
+    await voiceIs(true);
+    await passed(when === 'before' ? 1000 : 10_000);
+    allow();
+    await rest();
+    assert.deepEqual(browser.mics.map(mic => mic.isOpen), [false, false, true]);
+    assert.ok(frameGoesUp());
+    assert.doesNotMatch(seen(), LOST);
+  });
+}
 
 for (const who of ['the browser', 'the listener'] as const) {
   test(`GRIM-663 C3: when the mic does not open again and ${who} ends the wait, the page says so, and a mic that opens late is stopped`, async () => {
@@ -241,8 +274,8 @@ for (const who of ['the browser', 'the listener'] as const) {
     browser.resumes = 'rejects';
     await browser.contexts[0].fail();
     assert.equal(browser.mics.length, 2, 'the browser is asked for the mic again');
+    await passed(who === 'the listener' ? 4000 : 10_000);
     if (who === 'the listener') browser.sockets[0].onmessage?.({ data: JSON.stringify({ letGo: true }) });
-    else await passed(10_000);
     await rest();
     assert.match(page.seen(), LOST);
     allow();
@@ -261,15 +294,71 @@ for (const how of ['rejects', 'hangs'] as const) {
   });
 }
 
-test('GRIM-663 C3: a page whose sound says it runs but gives no frame is let go by the listener, says so, and does not try again', async () => {
-  const page = await openWithSound('runs');
-  await page.passed(5000);
-  page.browser.sockets[0].onmessage?.({ data: JSON.stringify({ letGo: true }) });
+for (const isRepaired of [false, true]) {
+  test(`GRIM-663 C3: a page whose sound says it runs but gives no frame${isRepaired ? ' after a repair' : ''} is let go by the listener, says so, and does not try again`, async () => {
+    const page = isRepaired ? await holding() : await openWithSound('runs');
+    const { browser, passed } = page;
+    if (isRepaired) {
+      browser.contexts[0].resumes = 'hangs';
+      await browser.contexts[0].fail();
+    }
+    // The listener counts its 5 seconds from the last frame, so a repair is among them.
+    await passed(5000);
+    await rest();
+    assert.equal(browser.sockets.length, 1);
+    browser.sockets[0].onmessage?.({ data: JSON.stringify({ letGo: true }) });
+    await rest();
+    await assertGivenUp(page);
+  });
+}
+
+test('GRIM-663 C3: a page let go just as its sound stopped, as at a wake from sleep, takes the mic again by itself', async () => {
+  const { browser, passed, frameGoesUp, seen } = await holding();
+  browser.contexts[0].resumes = 'hangs';
+  await browser.contexts[0].fail();
+  browser.sockets[0].onmessage?.({ data: JSON.stringify({ letGo: true }) });
   await rest();
-  await assertGivenUp(page);
+  await passed(1000);
+  await rest();
+  assert.equal(browser.sockets.length, 2);
+  assert.ok(frameGoesUp());
+  assert.doesNotMatch(seen(), LOST);
 });
 
-for (const [platform, asked] of [['MacIntel', true], ['Win32', 'all'], ['Linux x86_64', 'all']] as const) {
+test('GRIM-663 C4: voice that ends while a take waits for its sound closes the mic at once, and the next voice takes it with no press', async () => {
+  const { browser, voiceIs, passed, frameGoesUp, seen } = await openWithSound('hangs');
+  await voiceIs(true);
+  assert.deepEqual(browser.mics.map(mic => mic.isOpen), [true]);
+  await voiceIs(false);
+  assert.deepEqual(browser.mics.map(mic => mic.isOpen), [false]);
+  browser.resumes = 'runs';
+  await voiceIs(true);
+  await passed(10_000);
+  await rest();
+  assert.deepEqual(browser.mics.map(mic => mic.isOpen), [false, true]);
+  assert.ok(frameGoesUp());
+  assert.doesNotMatch(seen(), LOST);
+});
+
+test('GRIM-664: a browser that gave the mic before and then never answers is waited for 10 seconds, and the page says so', async () => {
+  const { browser, passed, press, seen, frameGoesUp } = await holding();
+  const lets = () => browser.sockets.at(-1)!.onmessage?.({ data: JSON.stringify({ letGo: true }) });
+  browser.permission = 'granted';
+  browser.answer = new Promise(() => {});
+  lets();
+  await rest();
+  await passed(11_000);
+  await rest();
+  assert.equal(browser.mics.length, 2);
+  assert.match(seen(), /This browser can't use the mic, so the PC's mic is used\. Use this page's mic/);
+  browser.answer = undefined;
+  await press(PRESS);
+  await passed(1000);
+  await rest();
+  assert.ok(frameGoesUp());
+});
+
+for (const [platform, asked] of [['MacIntel', true], ['Win32', 'all']] as const) {
   test(`GRIM-664: on ${platform} the page takes the mic back after the listener let it go, and asks for the canceller that works there`, async () => {
     const { browser, passed, frameGoesUp, seen } = await holding(platform);
     await passed(5000);

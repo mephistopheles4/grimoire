@@ -28,7 +28,7 @@ function createPageMic(given) {
   /** The mic while this page holds it: the audio graph, the stream, its worklet, the socket, and the lines playing. */
   const sound = { ctx: undefined, stream: undefined, mic: undefined, socket: undefined, plays: new Map(), voices: new Map() };
   let isOn = false; // voice is on, as the page last heard
-  let isBusy = false; // a take is under way
+  let taking; // the take under way: its stream, sound and socket. Voice that ends drops it, and the next voice starts its own
   let isHolding = false; // the socket is open: the listener hears this page
   let why; // why this page does not hold the mic, for as long as this voice lasts: a refusal and its next step, a stopped sound and its button, or `{}` in the Browser pane, which is told nothing (GRIM-589, the owner)
   let isOffKeptPort = false;
@@ -40,15 +40,15 @@ function createPageMic(given) {
   let heldAt = 0;
   let isSilentSince = 0; // when the page was ready to send, while no frame has come from its mic since; or 0
 
-  function sendUp({ port }, socket) {
-    isSilentSince = Date.now();
+  function sendUp({ port }, socket, since = Date.now()) {
+    isSilentSince = since;
     port.onmessage = ({ data }) => {
       isSilentSince = 0;
       if (socket.readyState === WebSocket.OPEN) socket.send(data);
     };
   }
   const SOUND_LOST = { text: SAYS.soundLost, again: SAYS.again };
-  const { keep, mend, isMending } = parts.keeper(sound, { samples: SAMPLES, hasMic: () => isHolding, send: mic => sendUp(mic, sound.socket), lost: () => letGo(SOUND_LOST) });
+  const { keep, mend, mendingSince } = parts.keeper(sound, { samples: SAMPLES, hasMic: () => isHolding, send: (mic, since) => sendUp(mic, sound.socket, since), lost: () => letGo(SOUND_LOST) });
 
   /** Lets go of all of it: every track, the socket and what plays. Answers nothing; the page is drawn again. */
   function letGo(because) {
@@ -65,8 +65,8 @@ function createPageMic(given) {
     if (isOn) void look();
   }
 
-  /** Whether the browser already says no to the mic. One that can't tell is asked for the mic itself. */
-  const isMicDenied = async () => (await navigator.permissions?.query({ name: 'microphone' }).catch(() => undefined))?.state === 'denied';
+  /** What the browser says of the mic before it is asked: `granted`, `denied` or `prompt`, or undefined from one that can't tell. */
+  const micPermission = async () => (await navigator.permissions?.query({ name: 'microphone' }).catch(() => undefined))?.state;
 
   const tell = value => sound.socket?.readyState === WebSocket.OPEN && sound.socket.send(JSON.stringify(value));
 
@@ -91,9 +91,10 @@ function createPageMic(given) {
       calmUntil = Date.now() + calmMs;
     }
     // Voice ended, the listener refused the take or let go after 5 seconds, or a phone took the mic (S4.4 to S4.6).
-    // Let go during a repair, or after seconds with no frame at all: a browser may say that a sound runs that does not (GRIM-664).
+    // Let go after seconds of a repair, or of a mic with no frame at all: a browser may say that a sound runs that does not (GRIM-664).
     // Another take would only fail the same way. A page that sent frames and then fell silent, as in the computer's sleep, takes the mic again.
-    const isSoundLost = isMending() || (isSilentSince > 0 && Date.now() - isSilentSince >= 4 * SECOND);
+    const since = mendingSince() ?? isSilentSince;
+    const isSoundLost = since > 0 && Date.now() - since >= 4 * SECOND;
     if (said?.ended === true || said?.letGo === true) letGo(said.letGo === true && isSoundLost ? SOUND_LOST : undefined);
   }
 
@@ -103,52 +104,59 @@ function createPageMic(given) {
    * Claude Desktop refuses its Browser pane the mic (GRIM-218), so a page there that is told so asks for none.
    */
   async function take() {
-    isBusy = true;
-    let stream;
-    let ctx;
-    let socket;
+    const mine = (taking = {});
+    const isDropped = () => taking !== mine;
     try {
       const { data, refused, next } = await call('voice_sound', {});
-      if (!isOn) return;
+      if (isDropped()) return;
       if (typeof data?.ticket !== 'string') {
         why = typeof refused === 'string' ? { text: refused, next } : { text: SAYS.lost };
         return;
       }
+      let stream;
       try {
-        if (isInPane && (await isMicDenied())) throw new Error('denied');
-        stream = await parts.askMic();
+        const permission = await micPermission();
+        if (isInPane && permission === 'denied') throw new Error('denied');
+        // With the permission given there is no question to wait for, and an answer that never comes is a failure (GRIM-664).
+        stream = await parts.askMic(permission === 'granted' ? 10 * SECOND : undefined);
       } catch {
-        why = isInPane ? {} : { text: SAYS.cannot };
+        if (!isDropped()) why = isInPane ? {} : { text: SAYS.cannot };
         return;
       }
-      ctx = new AudioContext();
+      if (isDropped()) return parts.close({ stream });
+      if (!stream) {
+        why = { text: SAYS.cannot, again: SAYS.again };
+        return;
+      }
+      mine.stream = stream;
+      const ctx = (mine.ctx = new AudioContext());
       const mic = await parts.hear(ctx, stream, SAMPLES);
       // With a mic stream held, the browser lets the page play with no press (GRIM-266).
       const isRunning = await parts.starts(ctx);
-      if (!isOn) return parts.close({ stream, ctx });
+      if (isDropped()) return;
       if (!isRunning) {
-        parts.close({ stream, ctx });
+        parts.close(mine);
         why = SOUND_LOST;
         return;
       }
       // The person may take longer over the browser's question than a ticket lasts, so the socket gets a new one (GRIM-218).
       const fresh = await call('voice_sound', {});
-      if (!isOn) return parts.close({ stream, ctx });
+      if (isDropped()) return;
       if (typeof fresh.data?.ticket !== 'string') {
-        parts.close({ stream, ctx });
+        parts.close(mine);
         // What changed meanwhile, such as a phone that took the mic, may change back: the next look asks from the start.
         if (typeof fresh.refused !== 'string') why = { text: SAYS.lost };
         return;
       }
       // The ticket goes as the socket's protocol, never in its address (S6.2).
-      socket = new WebSocket(`ws://${location.host}/sound`, [fresh.data.ticket]);
+      const socket = (mine.socket = new WebSocket(`ws://${location.host}/sound`, [fresh.data.ticket]));
       socket.binaryType = 'arraybuffer';
       await new Promise((done, failed) => {
         socket.onopen = done;
         socket.onerror = failed;
         socket.onclose = failed;
       });
-      if (!isOn) return parts.close({ stream, socket, ctx });
+      if (isDropped()) return;
       Object.assign(sound, { ctx, stream, mic, socket });
       isHolding = true;
       heldAt = Date.now();
@@ -159,15 +167,18 @@ function createPageMic(given) {
       keep(ctx);
       // It may have stopped before it was watched.
       void mend(ctx);
-      changed();
     } catch (problem) {
+      // What closes under a dropped take is no failure.
+      if (isDropped()) return;
       // Its kind and words alone, for the browser's console: never a frame, a ticket or a token.
       console.warn('Incantation page mic:', problem?.name ?? 'Error', problem?.message ?? '');
-      parts.close({ stream, socket, ctx });
+      parts.close(mine);
       why = { text: SAYS.lost };
     } finally {
-      isBusy = false;
-      changed();
+      if (!isDropped()) {
+        taking = undefined;
+        changed();
+      }
     }
   }
 
@@ -181,7 +192,7 @@ function createPageMic(given) {
     isOn = true;
     // A phone holds the mic, or it left and the PC's mic stays closed (S4.4): the page lets go.
     if (isHolding && (view.micFrom === 'phone' || view.micFrom === 'none')) letGo();
-    if (view.state === 'on' && view.micFrom === 'pc' && !isHolding && !isBusy && why === undefined && Date.now() >= calmUntil) void take();
+    if (view.state === 'on' && view.micFrom === 'pc' && !isHolding && !taking && why === undefined && Date.now() >= calmUntil) void take();
   }
 
   /** Looks for itself while voice is on and it does not hold the mic, as a hidden page does not look (S4.2). */
@@ -202,6 +213,9 @@ function createPageMic(given) {
     isOn = on;
     if (on) return void look();
     // Voice ended: the mic goes within 2 seconds (S4.6), and the next voice tries again.
+    // A take under way goes with it, whatever it waits for.
+    if (taking) parts.close(taking);
+    taking = undefined;
     why = undefined;
     [calmUntil, calmMs] = [0, 0];
     letGo();
