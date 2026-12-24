@@ -47,6 +47,7 @@
 //    7b. The SkillSpector allowance is well formed and names files that exist.
 //    7c. A citation of a part's claim names a defined ID, and a part defines
 //        each ID once.
+//    7d. No link in docs/spec/ names a line of a file.
 // 8. The test suite passes. `node --test` ships with Node, so the tests cost no
 //    dependency and this stays one command.
 
@@ -557,6 +558,15 @@ if (parts.length && trackedFiles.size) {
       const claimsPath = shown(`docs/spec/${part}/04-claims.md`);
       fail(`${shown(path)}:${line} cites ${shown(cited)}, which is undefined.\nNEXT: Cite a claim that exists in ${claimsPath}, or drop the citation.`);
     }
+  }
+}
+
+// 7d. A line number goes stale when the file changes, and a merge that moves a
+// test then conflicts with every open change to the same claims (GRIM-456).
+for (const path of trackedFiles) {
+  if (!path.startsWith('docs/spec/') || !path.endsWith('.md')) continue;
+  for (const [index, text] of readFileSync(join(root, path), 'utf8').split('\n').entries()) {
+    if (/\]\([^)\s]*#L\d/.test(text)) fail(`${shown(path)}:${index + 1} links to a line of a file.\nNEXT: Drop the #L and its number from the link, and name the test beside it.`);
   }
 }
 

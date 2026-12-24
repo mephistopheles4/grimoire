@@ -67,3 +67,16 @@ test('a claim number defined twice in one part fails and names each line; the sa
   writeFileSync(definitions, '**C7.** The first claim.\r\n\r\n**C8.** Another.\r\n\r\n**C7.** A second claim.\r\n\r\n**C7.** A third.\r\n');
   assertFails(dir, /voice-fixture\/04-claims\.md defines C7 more than once, on lines 1, 5 and 7\.\nNEXT: [^\n]*highest number is C8\b/);
 });
+
+test('a spec link to a line of a file fails, and the same link without the line passes', () => {
+  const dir = tree();
+  const text = link => `# Claims\r\n\r\n**C7.** A claim. Test: [\`a.test.mjs\`](../../../${link}), "it holds".\r\n`;
+  const definitions = modFile(dir, claims, text('a.test.mjs'));
+  modFile(dir, 'a.test.mjs', 'export const ready = true;\n');
+  modFile(dir, 'note.md', 'Outside the specs, [a line](a.test.mjs#L1) is no concern of this rule.\n');
+  repo(dir);
+  assertPasses(dir);
+
+  writeFileSync(definitions, text('a.test.mjs#L12'));
+  assertFails(dir, /voice-fixture\/04-claims\.md:3 links to a line of a file\.\nNEXT: Drop the #L/);
+});
