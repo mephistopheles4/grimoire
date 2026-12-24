@@ -142,7 +142,7 @@ function main() {
   const expired = ignores.filter(e => e.until < today);
   for (const e of expired) console.error(`FAILED: npm-audit-ignore.json: ${e.ghsa} was ignored until ${e.until}, which has passed`);
   if (bad || expired.length > 0) {
-    console.error('NEXT: move the package to a version outside the advisory\'s range in its lockfile; if no fixed version exists, add the advisory to scripts/npm-audit-ignore.json with a reason and an until date, or renew an expired entry with a new reason.');
+    console.error('NEXT: move the package to a version outside the advisory\'s range in its lockfile; if no fixed version exists, add the advisory to scripts/npm-audit-ignore.json with a reason and an until date, or renew an expired entry with a new reason. pact/deps is an unchanged copy: fix it in the-pact, then copy both files again.');
     return 1;
   }
   return 0;

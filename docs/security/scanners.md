@@ -635,7 +635,7 @@ version can disagree with CI.
 The `npm-audit` job in `check.yml` runs `node scripts/npm-audit.mjs`, which runs
 `npm audit` over each pinned lockfile: `brigade/deps`, the Claude Code adapter,
 `tests/container` (GRIM-522), the test-hygiene lint's `tests/container/lint` (GRIM-554)
-and `pact/deps`, which `scripts/toc.mjs` loads (GRIM-633). A high or critical advisory fails the job,
+and `pact/deps`, which `scripts/toc.mjs` loads. A high or critical advisory fails the job,
 and the `check` gate with it, in both tiers. A moderate one does not. It runs on
 Linux alone, since `npm audit` reads the whole lockfile on any OS. A test fails
 when git tracks a lockfile the script does not audit.
@@ -677,10 +677,10 @@ advisory. While that issue is open, a later failure opens no other.
   because a skill runs from its folder with no install, and the tests run on
   `node --test`. The Brigade service's pinned packages are audited above.
   `scripts/check.mjs` fails on a
-  lockfile, on any `package.json` other than a scripts-only root `package.json`
+  `package.json` without its `package-lock.json` beside it, other than a scripts-only root `package.json`
   (`private: true`, no dependencies and no lifecycle scripts), and on a `.npmrc` or `.yarnrc.yml`. The root `athanor.json`, whose image
-  build folder is held to `tests/container/`, is athanor's configuration. The
-  one package CI fetches is Claude Code, for
+  build folder is held to `tests/container/`, is athanor's configuration. CI
+  also fetches Claude Code, for
   the plugin validator and the mod's tests, and only on the runner; athanor's
   image fetches the same pinned package when it is built, for `validate`, and
   installs SkillSpector there, for `scan`.
