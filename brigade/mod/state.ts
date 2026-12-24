@@ -29,7 +29,9 @@ import type { TerminalAct } from '../pane-key.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { OnLead } from '../reminder.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import type { Held, PaneWait, ResetWhy, Seat, TabRead } from '../register.tsx'
+import type { Held, TabRead } from './log.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import type { PaneWait, ResetWhy, Seat } from '../register.tsx'
 
 const decisionsSeen = atom({ plugin: 'grimoire', key: 'decisionsSeen' } as const, 0)
 

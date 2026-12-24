@@ -27,9 +27,13 @@ import { where } from './host.ts'
 import { startFollowing } from './lead-view.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { GH_MS, watchPulls } from './pr-watch.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { readDecisions } from './log.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { loadRoster, sweepTodos } from './roster-tool.ts'
 import {
-  COPY_MS, PANE, STARTS_FOLDED, WAITS_MS, askCopy, leaveBrowser, loadRoster, pollWaits, readDecisions, readOpened,
-  reportLead, seatHolds, shutFooter, sweepTodos,
+  COPY_MS, PANE, STARTS_FOLDED, WAITS_MS, askCopy, leaveBrowser, pollWaits, readOpened, reportLead, seatHolds,
+  shutFooter,
 // @ts-ignore TS5097: Node needs the extension.
 } from '../register.tsx'
 
