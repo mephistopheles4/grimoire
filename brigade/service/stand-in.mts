@@ -11,7 +11,8 @@ import net from 'node:net';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { systemFolder } from './opener.ts';
-import { HANG_MS, comes, until } from './wait.mts';
+import { runningAs } from './processes.ts';
+import { HANG_MS, comes, endLeft, until } from './wait.mts';
 import { NEXT_LINE, NEXT_UNNAMED } from './words.ts';
 
 /** The server's side of each connection to a server in this process, until it has closed: { socket, address, port, from }. `address` is a pipe's path. */
@@ -147,6 +148,20 @@ export function browser(platform = 'win32') {
     return { lead, origin, call, snapshot: async inputs => (await call('panel_snapshot', inputs)).data, leave: () => post('/sign-out', {}, token) };
   };
   return { links, signIn, web: { platform, start, windowsFolder: WINDOWS_FOLDER } };
+}
+
+/**
+ * Ends what still runs of the programs these lines name, each with its `pid` and the time the line was written, `at`.
+ * Windows soon gives an ended program's id to another one, which can be of a test that runs beside this one (GRIM-666), so
+ * an id is ended only while its program started before the line that names it.
+ */
+export async function endNoted(lines) {
+  for (const { pid, at } of lines) {
+    if (!pid || !at) continue;
+    const now = await runningAs(pid);
+    // Off Windows the start may be up to two seconds late: see SAME_START_MS in processes.ts.
+    if (now.startedAt <= at + (process.platform === 'win32' ? 0 : 2000)) endLeft(pid);
+  }
 }
 
 /** A main checkout of `owner/repo`, with no commit in it. */

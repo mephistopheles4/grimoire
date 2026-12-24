@@ -17,10 +17,10 @@ import { LINUX_TERMINALS, makeOpener, pasted, unixEnv, windowsEnv } from './open
 import { ownConfig } from './ports.ts';
 import { hmacSha256Hex, keyOf, terminalMessage } from '../pane-key.ts';
 import { startService } from './service.ts';
-import { browser, connect, request, WINDOWS_FOLDER, whyOf } from './stand-in.mts';
+import { browser, connect, endNoted, request, WINDOWS_FOLDER, whyOf } from './stand-in.mts';
 import { endRecorded, runningAs } from './processes.ts';
 import { readTerminals, terminalEnv } from './terminal.ts';
-import { cutShort, endLeft, HANG_MS, isRunning, shortTmp, until, untilEnded } from './wait.mts';
+import { cutShort, HANG_MS, isRunning, shortTmp, until, untilEnded } from './wait.mts';
 import { onLines, parse, send } from './wire.ts';
 import { NEXT_LINE, PANEL_REFUSALS, REFUSALS, TERMINAL_SAYS } from './words.ts';
 
@@ -62,13 +62,8 @@ afterEach(async () => {
   await Promise.all(open.splice(0).map(service => service.close()));
   for (const program of programs) program.kill('SIGKILL');
   programs.clear();
-  // What a failed test left. Windows soon gives an ended program's id to another one, which can be of a test that runs beside
-  // this one, so an id is ended only while its program started before the line that names it.
-  for (const { pid, at } of [...linesOf('seen.jsonl'), ...linesOf('terminal.jsonl')]) {
-    if (!pid || !at || !isRunning(pid)) continue;
-    const now = await runningAs(pid);
-    if (now.startedAt <= at + (WINDOWS ? 0 : 2000)) endLeft(pid);
-  }
+  // What a failed test left.
+  await endNoted([...linesOf('seen.jsonl'), ...linesOf('terminal.jsonl')]);
 });
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
@@ -653,6 +648,22 @@ test('a recorded program that is ending already is known to have ended', LIMIT, 
     program.kill('SIGKILL');
     assert.equal(await endRecorded(recorded), true);
   }
+});
+
+test('GRIM-666: the clean-up after a test ends the program a line names, and no later one with its id', LIMIT, async t => {
+  const program = spawn(process.execPath, ['-e', "setInterval(() => {}, 1000); console.log('runs')"], { stdio: ['ignore', 'pipe', 'ignore'], timeout: HANG_MS });
+  t.after(() => program.kill('SIGKILL'));
+  const ended = once(program, 'exit');
+  await once(program.stdout, 'data');
+  const { pid, startedAt } = await runningAs(program.pid);
+  const { mock } = t.mock.method(process, 'kill');
+  const killed = () => mock.calls.map(call => call.arguments).filter(([, signal]) => signal === 'SIGKILL');
+  // As when the line's own program ended long ago and this one got its id.
+  await endNoted([{ pid, at: startedAt - 60_000 }]);
+  assert.deepEqual(killed(), []);
+  await endNoted([{ pid, at: Date.now() }]);
+  assert.deepEqual(killed(), [[pid, 'SIGKILL']]);
+  await ended;
 });
 
 test('the owner takes a member back whose lead has gone, and nobody takes it over meanwhile', LIMIT, async () => {
