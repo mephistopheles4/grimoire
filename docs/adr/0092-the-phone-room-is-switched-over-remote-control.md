@@ -1,9 +1,7 @@
 # The phone room is switched over Remote Control, and a new phone gets a one-time link
 
-Recorded in GRIM-589, from the GRIM-575 spec, revision 2. It amends
-[ADR 0023](0023-multiplayer-voice-everyone-steers-talks-and-hears.md), under
-which the owner turns multiplayer on or off, and disconnects or erases, at this
-computer. The lead approved the spec on its own picks (decisions 874 and 875),
+Recorded in GRIM-589, from the GRIM-575 spec, revision 2. It adds to
+[ADR 0023](0023-multiplayer-voice-everyone-steers-talks-and-hears.md). The lead approved the spec on its own picks (decisions 874 and 875),
 for the owner to review.
 
 **The need.** A person away from the computer turns the phone room on and joins
@@ -29,3 +27,9 @@ is accepted (the lead's decision 919, for the owner to review).
 computer unable to open the room.
 
 Codex and Antigravity are unchanged.
+
+## How this was decided
+
+- **2026-12-22.** GRIM-589. Before it, the owner switched the room only at the
+  computer.
+- **2026-12-23.** GRIM-614 reworded the line on ADR 0023, which says this itself now.

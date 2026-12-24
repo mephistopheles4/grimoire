@@ -3,14 +3,14 @@
 `fold` in `skills/groundtrack/scripts/groundtrack.js` replays a recorded run
 into one state per cursor position. The page steps through those states, and
 `--text` and `--check` read them. Each state used to carry its own copy of the
-ledger, the nodes visited, the edges taken, the error path and three tables.
-So a move cost as much as every move before it. A long run folded in time that
+ledger, the nodes visited, the edges taken, the error path and three tables,
+so a move cost as much as every move before it. A long run folded in time that
 grew with the square of its length, a run of 80,000 moves ran out of memory,
 and a crafted file could stall the renderer for minutes (#144, #145).
 
-Now each of those is kept once, in a form a later move can only add to, and a
-state builds its view of each when something reads it. Output did not change
-by a byte.
+Each of those is kept once, in a form a later move can only add to, and a
+state builds its view of each when something reads it. The change moved no byte of
+the output.
 
 ## The rules a change must keep
 
@@ -69,7 +69,7 @@ means a test is missing: add it before merging.
 
 ## Considered Options
 
-**Copying each state, as before, was rejected.** It was the simplest code, and
+**Copying each state was rejected.** It was the simplest code, and
 it made cost and memory grow with the square of a run's length.
 
 **Capping moves and nesting instead was rejected.** A cap tight enough to bound
@@ -91,8 +91,12 @@ a state read again after that returns a fresh object. A caller that kept the
 earlier view still holds it, writes and all, but the state's next read does
 not see those writes. No reader relies on either.
 
-`fold` no longer copies the open frames on each move (#147). A state holds
-the top cell of the shared stack, and the tree view reads `fold`'s call
-sites directly through `siteTree`. Building `frames` on read costs the page
-more when it reads every state's frames in turn; see the threat model's
-"Row 5, measured".
+The tree view reads `fold`'s call sites directly through `siteTree`. Building
+`frames` on read costs the page more when it reads every state's frames in
+turn: see ["Row 5, measured"](../security/rendering.md#row-5-measured).
+
+## How this was decided
+
+- **2026-09-26.** Pull request 149, from #144 and #145. #147 then made the open
+  frames a shared stack, where each move had copied them.
+- **2026-12-23.** GRIM-614 pointed the measurements at `rendering.md`, where they are.

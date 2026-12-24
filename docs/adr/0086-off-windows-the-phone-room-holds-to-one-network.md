@@ -1,11 +1,11 @@
 # Off Windows the phone room holds to one network
 
-Changes [ADR 0029](0029-incantation-admits-phones-on-a-private-network.md) for
-macOS and Linux. On Windows ADR 0029 stands as it is.
+This is the phone room on macOS and Linux. On Windows it is
+[ADR 0029](0029-incantation-admits-phones-on-a-private-network.md).
 
-**The need.** The phone room opens only on a network that Windows marks as
-Private. macOS and Linux have no such mark, so the **Multiplayer voice** switch
-was off there. The owner wants it to work on all three systems.
+**The need.** On Windows the phone room opens only on a network that Windows marks
+as Private. macOS and Linux have no such mark. The owner wants the room to work on
+all three systems.
 
 **Decision.** On macOS and Linux the room works on the network the computer was
 on when the owner turned it on, and on no other.
@@ -24,8 +24,9 @@ on when the owner turned it on, and on no other.
   and Linux may let a device on a second link or a VPN reach the address.
 - **The switch, the network, the certificate and its key are in memory alone.**
   A restart ends the room, and it never opens by itself.
-- **Node makes the certificate, and a new one each time the owner turns the room
-  on.** It holds the address and no computer name.
+- **The certificate is new each time the owner turns the room on or renews it.** A
+  pinned package, `@peculiar/x509`, makes it with Node's own cryptography. It holds
+  the address and no computer name.
 - **The system is asked, not the network.** macOS answers through
   `/usr/sbin/scutil`, Linux through files in `/proc` and `/sys`. No packet is
   sent, so macOS needs no Local Network permission for it.
@@ -40,8 +41,6 @@ on when the owner turned it on, and on no other.
   turned on. A person who always sees the warning won't notice the one that
   means an impostor.
 
-The owner chose this with those costs written out (GRIM-279, 2026-12-14).
-
 **What was not chosen:**
 
 - **A list of trusted networks.** It needs a button, a file of networks and more
@@ -49,6 +48,13 @@ The owner chose this with those costs written out (GRIM-279, 2026-12-14).
   pressing the switch. It can be added on top later.
 - **`arp` for the router's hardware address on macOS.** Two projects report that
   on macOS 27 it shows nothing to a program that an app started.
-- **`openssl` or a package for the certificate.** Not every Linux computer has
-  the first, and the second is new code to trust.
+- **`openssl` for the certificate.** Not every Linux computer has it.
 - **This rule on Windows too.** It would replace a reviewed check that works.
+
+## How this was decided
+
+- **2026-12-14.** The owner chose this with those costs written out (GRIM-279), and
+  GRIM-502 built it.
+- **2026-12-23.** GRIM-614 rewrote what had changed since: a package makes the
+  certificate, which this page had turned down as new code to trust, and a renewal
+  makes a new one too.
