@@ -8,6 +8,7 @@
 // only, for that chat's own page (incantation C48). No heard word
 // goes to a file, a log, an error or any answer but that page's `voice_view`: never to a phone's.
 
+import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import { SESSION_ID } from '../roster.ts'
 import type { BrowserAnswer, VoiceInput } from '../start-run.ts'
@@ -196,6 +197,9 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   let holder: Chat | undefined
   /** Who asked for the page that is open now. */
   let pageOpener: Chat | undefined
+  /** What the mod that opened the page was given for it. A chat's id is no secret, and its connection changes when its app
+   *  reconnects, so a new connection gets the page's list by this key alone (incantation C48). */
+  let pageKey: string | undefined
   /** What was said in this voice, the newest last, and the spoken lines as last read. */
   let lines: Line[] = []
   let spokenSeen: string[] = []
@@ -363,7 +367,8 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
         if (isPhone || caller === undefined || !isInPaneNow || pageOpener === undefined) return { refused: VOICE_PAGE_SAYS.tool }
         // After this answer has gone: the new page ends this one, and its server with it.
         const opener = pageOpener
-        setTimeout(() => void openInTurn(false, opener), POP_OUT_MS)
+        const key = pageKey
+        setTimeout(() => void openInTurn(false, opener, false, key), POP_OUT_MS)
         return { data: { said: POP_OUT_SAYS } }
       }
       case 'voice_setup':
@@ -411,7 +416,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
 
   // --- the mod's calls (S5) ---
 
-  async function open(isInPane: boolean, asker: Chat, setup: boolean): Promise<BrowserAnswer> {
+  async function open(isInPane: boolean, asker: Chat, setup: boolean, key: string | undefined): Promise<BrowserAnswer> {
     let link: string | undefined
     takeLink = isInPane ? given => void (link = given) : undefined
     isInPaneNow = isInPane
@@ -419,14 +424,15 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     const opened = await web.open('')
     // Each open ends the page before, so the new one is the asker's.
     pageOpener = asker
+    pageKey = key
     if (opened === 'opened') seenAt = Date.now()
     return link === undefined ? { said: VOICE_PAGE_SAYS[opened] } : { link }
   }
 
   // One after another, as the link of one could else go where the other's belongs.
   let opening: Promise<unknown> = Promise.resolve()
-  function openInTurn(isInPane: boolean, asker: Chat, setup = false): Promise<BrowserAnswer> {
-    const mine = opening.then(() => open(isInPane, asker, setup))
+  function openInTurn(isInPane: boolean, asker: Chat, setup: boolean, key: string | undefined): Promise<BrowserAnswer> {
+    const mine = opening.then(() => open(isInPane, asker, setup, key))
     opening = mine.catch(() => {})
     return mine
   }
@@ -470,11 +476,16 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     if (started) {
       // A new holder, or a new voice of the same chat: the list starts empty (incantation C48).
       holder = asker
+      // The page that this chat opened on an earlier connection is still its own.
+      if (pageOpener?.chat === session && pageKey !== undefined && started.pageKey === pageKey) pageOpener = asker
       isOver = false
       forget()
       sound?.syncRoom()
     }
-    if (wanted) return openInTurn(wanted.isInPane === true, asker, wanted.setup === true)
+    if (wanted) {
+      const key = randomBytes(32).toString('hex')
+      return { ...(await openInTurn(wanted.isInPane === true, asker, wanted.setup === true, key)), pageKey: key }
+    }
     return { isThere: web.isOpen() && Date.now() - seenAt < THERE_MS, ...(!readPageMic(home) && { isPageMicOff: true }) }
   }
 

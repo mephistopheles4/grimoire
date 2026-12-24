@@ -245,6 +245,8 @@ let isHeardNext = false
 let telling: Promise<unknown> = Promise.resolve()
 // What voice-page.ts's `started` atom holds, read the way `read` reads it.
 const startKey = { plugin: 'grimoire', key: 'start' } as const
+// The key of the page this chat opened last, kept over a reload, which gives the chat a new connection.
+const pageKeyAt = { plugin: 'grimoire', key: 'voicePageKey' } as const
 
 /**
  * The service's refusal of a heard line while no chat holds voice, as after it started again
@@ -259,6 +261,18 @@ export type Told = string | true | undefined
 export const toldOf = (answer: { refused: string } | object | undefined): Told =>
   answer === undefined ? undefined : 'refused' in answer ? (answer as { refused: string }).refused : true
 
+/** Keeps the key that the service gave with the page this session opened. Unkept, the page needs opening again after a reload. */
+export async function keepPageKey($: EngineInterface, session: string, pageKey: string): Promise<void> {
+  await $.state.set(pageKeyAt, { session, pageKey }).catch(() => undefined)
+}
+
+/** What tells the service that voice started in this session, with the key of the page it opened (incantation C48). */
+export async function startedInput($: EngineInterface, session: string): Promise<VoiceInput> {
+  const { value } = await $.state.get(pageKeyAt).catch(() => ({ value: undefined }))
+  const own = value as { session?: unknown; pageKey?: unknown } | undefined
+  return { started: { session, ...(own?.session === session && typeof own.pageKey === 'string' && { pageKey: own.pageKey }) } }
+}
+
 // One call for this chat. Answers whether it was taken, or the service's refusal; an error is dropped unread.
 async function tellService($: EngineInterface, ask: { text: string } | { ended: true } | 'started'): Promise<Told> {
   const session = await $.session.id()
@@ -266,7 +280,7 @@ async function tellService($: EngineInterface, ask: { text: string } | { ended: 
   const start = (value ?? { sessionId: '', transcript: '' }) as { sessionId: string; transcript: string }
   const { config } = dataPlace($.plugin.root, $.plugin.name, start)
   if (config === undefined || !SESSION_ID.test(session)) return undefined
-  const voice: VoiceInput = ask === 'started' ? { started: { session } } : { heard: { session, ...ask } }
+  const voice: VoiceInput = ask === 'started' ? await startedInput($, session) : { heard: { session, ...ask } }
   return toldOf(await askPage($, { config, voice }))
 }
 

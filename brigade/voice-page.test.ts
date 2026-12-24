@@ -44,6 +44,7 @@ function world(on: On, { hasPane = false } = {}) {
     isThere: false, // the service knows of a page
     isPageMicOff: false, // the person turned the page's mic off
     said: OPENED,
+    pageKey: undefined as undefined | string, // what the service gives with a page it opened
     isOld: false, // the service is an older one
     asked: [] as Record<string, unknown>[], // what the service was asked, without the config folder
     called: [] as Record<string, unknown>[], // what the app's tools were called with
@@ -128,7 +129,7 @@ function world(on: On, { hasPane = false } = {}) {
       if (w.startRefused) return { value: { content: [{ type: 'text', text: JSON.stringify({ refused: 'session: not an id' }) }], isError: false } } as any
       if (w.taking) w.holds = 'this chat'
     }
-    const given = w.isOld ? { members: [] } : (voice.started ?? voice.isThere) ? { isThere: w.isThere, ...(w.isPageMicOff && { isPageMicOff: true }) } : voice.open.isInPane ? { link: LINK } : { said: w.said }
+    const given = w.isOld ? { members: [] } : (voice.started ?? voice.isThere) ? { isThere: w.isThere, ...(w.isPageMicOff && { isPageMicOff: true }) } : { ...(voice.open.isInPane ? { link: LINK } : { said: w.said }), ...(w.pageKey && { pageKey: w.pageKey }) }
     return { value: { content: [{ type: 'text', text: JSON.stringify(given) }], isError: false } } as any
   })
   on('command.run', { command: 'grimoire:incantation' }, (_$, e: any) => {
@@ -204,6 +205,31 @@ describe('the Incantation page', () => {
     w.isThere = true
     await startVoice($, w)
     expect(w.asked.slice(2)).toEqual([{ started: { session: w.sid } }])
+    await stopVoice(w)
+    await finish($, w, band)
+  })
+
+  test('GRIM-619: voice that starts again, and voice that a reload takes up, name the page by the key the service gave with it', async ($, on) => {
+    const w = world(on)
+    w.pageKey = 'a'.repeat(64)
+    const band = await chat($, w)
+    await startVoice($, w)
+    expect(w.asked).toEqual([{ started: { session: w.sid } }, { open: { session: w.sid } }])
+    await stopVoice(w)
+    w.isThere = true
+    await startVoice($, w)
+    expect(w.asked.slice(2)).toEqual([{ started: { session: w.sid, pageKey: w.pageKey } }])
+    // The band's beat sees the module bare before the binding is back, as a fresh module's first beat does.
+    const end = w.end
+    const sid = w.sid
+    w.sid = '0b8f2c1e-0000-4000-8000-777777777777'
+    await $.session.start({ cwd: HOME, surface: null, isInteractive: false } as any)
+    await pass(w, 2250)
+    w.sid = sid
+    await $.session.start({ cwd: HOME, surface: null, isInteractive: false } as any)
+    await pass(w, 2250)
+    end?.()
+    expect(w.asked.slice(3)).toEqual([{ started: { session: w.sid, pageKey: w.pageKey } }])
     await stopVoice(w)
     await finish($, w, band)
   })

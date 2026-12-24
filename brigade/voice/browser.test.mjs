@@ -82,7 +82,7 @@ const LOOK_MS = 250;
 
 test('claim 1: the page gets what the listener\'s files say, and nothing with no listener', async () => {
   const { mod, signIn, run, on, off } = await serve();
-  assert.deepEqual(await mod({ open: { session: CHAT } }), { said: VOICE_PAGE_SAYS.opened });
+  assert.equal((await mod({ open: { session: CHAT } })).said, VOICE_PAGE_SAYS.opened);
   const { call } = await signIn();
   const ready1 = await call('voice_view');
   assert.equal(ready1.data.state, 'ready');
@@ -185,11 +185,12 @@ test('claim 4: a page that has not asked for ten seconds has gone', async t => {
 
 test('claim 5: for the Browser pane the mod gets the link and no browser opens, and else no answer holds one', async () => {
   const { mod, links } = await serve();
-  const { link, ...more } = await mod({ open: { session: CHAT, isInPane: true } });
+  const { link, pageKey, ...more } = await mod({ open: { session: CHAT, isInPane: true } });
+  assert.match(pageKey, /^[0-9a-f]{64}$/);
   assert.match(link, /^http:\/\/127\.0\.0\.1:\d+\/#[\w-]{43}$/);
   assert.deepEqual([more, links], [{}, []]);
   const [first, second] = await Promise.all([mod({ open: { session: CHAT, isInPane: true } }), mod({ open: { session: CHAT } })]);
-  assert.deepEqual([Object.keys(first), second, links.length], [['link'], { said: VOICE_PAGE_SAYS.opened }, 1]);
+  assert.deepEqual([Object.keys(first), Object.keys(second), second.said, links.length], [['link', 'pageKey'], ['said', 'pageKey'], VOICE_PAGE_SAYS.opened, 1]);
   assert.notEqual(first.link, links[0].href);
 });
 
@@ -213,7 +214,7 @@ test('on macOS and Linux the page opens through its opener by full path, with a 
   for (const [platform, program] of [['darwin', '/usr/bin/open'], ['linux', '/usr/bin/xdg-open']]) {
     const { started, start } = noted();
     const { mod } = await serve({ platform, web: { start, serviceEnv: STEERED } });
-    assert.deepEqual(await mod({ open: { session: CHAT } }), { said: VOICE_PAGE_SAYS.opened }, platform);
+    assert.equal((await mod({ open: { session: CHAT } })).said, VOICE_PAGE_SAYS.opened, platform);
     const [{ program: ran, args, options }] = started;
     assert.equal(ran, program, platform);
     assert.match(args[0], /^http:\/\/127\.0\.0\.1:\d+\/#[\w-]{43}$/);
@@ -489,7 +490,7 @@ test('incantation C48, the restart check: a real service restarts on its address
   };
   const relay = text => sendHeard(ask, text, () => true);
   assert.equal(await ask('started'), true);
-  assert.deepEqual(await served.mod({ open: { session: CHAT } }), { said: VOICE_PAGE_SAYS.opened });
+  assert.equal((await served.mod({ open: { session: CHAT } })).said, VOICE_PAGE_SAYS.opened);
   const before = await signIn();
   await relay('[voice] before the restart');
   assert.deepEqual((await before.call('voice_view')).data.lines, [micLine('before the restart')]);
@@ -506,7 +507,7 @@ test('incantation C48, the restart check: a real service restarts on its address
   await relay('[voice] after the restart');
   assert.deepEqual(order, ['heard [voice] after the restart', 'started', 'heard [voice] after the restart']);
   // The owner opens the page again from the chat.
-  assert.deepEqual(JSON.parse(await who.call('status', { engine: { config: work, voice: { open: { session: CHAT } } } })), { said: VOICE_PAGE_SAYS.opened });
+  assert.equal(JSON.parse(await who.call('status', { engine: { config: work, voice: { open: { session: CHAT } } } })).said, VOICE_PAGE_SAYS.opened);
   const again = await signIn();
   assert.deepEqual((await again.call('voice_view')).data.lines, [micLine('after the restart')], 'lines from before the restart are gone with its memory');
   order.length = 0;
@@ -542,6 +543,45 @@ test('a page that another chat opened gets no lines, and one the holder opens ag
   await mod({ open: { session: CHAT } });
   const mine = await signIn();
   assert.deepEqual((await mine.call('voice_view')).data.lines, [micLine('words')]);
+});
+
+test('GRIM-619: a page left open shows the words again once its chat, on a new connection, starts voice with the page\'s key', async () => {
+  const { mod, signIn, on, place, who } = await serve();
+  on();
+  await mod({ started: { session: CHAT } });
+  const { pageKey } = await mod({ open: { session: CHAT } });
+  const page = await signIn();
+  const again = await connect(place, { folder: work });
+  open.push(() => again.close?.());
+  who.close?.();
+  const renewed = async voice => JSON.parse(await again.call('status', { engine: { config: work, voice } }));
+  const said = async text => {
+    assert.deepEqual(await renewed({ heard: { session: CHAT, text: `[voice] ${text}` } }), {});
+    return (await page.call('voice_view')).data.lines;
+  };
+  // A chat's id is no secret: without the key, or with another, the page stays the old connection's.
+  for (const wrong of [{}, { pageKey: '0'.repeat(64) }]) {
+    await renewed({ started: { session: CHAT, ...wrong } });
+    assert.equal(await said('hidden'), undefined);
+  }
+  assert.deepEqual(await renewed({ started: { session: CHAT, pageKey } }), { isThere: true });
+  assert.deepEqual(await said('still here'), [micLine('still here')]);
+});
+
+test('GRIM-619: a page that another chat opened in the holder\'s name stays without lines when the holder starts voice with its own page\'s key', async () => {
+  const { mod, signIn, heard, stranger } = await holding();
+  const { pageKey } = await mod({ open: { session: CHAT } });
+  const other = await stranger();
+  const theirs = (await other({ open: { session: CHAT } })).pageKey;
+  assert.notEqual(theirs, pageKey);
+  const named = await signIn();
+  await mod({ started: { session: CHAT, pageKey } });
+  await heard('[voice] words');
+  assert.equal((await named.call('voice_view')).data.lines, undefined);
+  // Nor does a key carry a page over to a chat of another id.
+  await other({ started: { session: OTHER, pageKey: theirs } });
+  await other({ heard: { session: OTHER, text: '[voice] others' } });
+  assert.equal((await named.call('voice_view')).data.lines, undefined);
 });
 
 test('the list is empty after ended, after a new start in the same chat, and when no listener is found', async () => {
@@ -1508,8 +1548,8 @@ test('browser voice_settings writes in the Browser pane and the default browser,
 });
 
 test('incantation C28, GRIM-326: the page in the Browser pane shows the pop-out button, and its press opens the default browser and ends the pane\'s copy', async () => {
-  const { mod, links } = await serve();
-  const { link } = await mod({ open: { session: CHAT, isInPane: true } });
+  const { mod, links, on, place } = await serve();
+  const { link, pageKey } = await mod({ open: { session: CHAT, isInPane: true } });
   const { origin, hash } = new URL(link);
   const post = async (path, body, token) => (await fetch(origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })).json();
   const { token } = await post('/sign-in', { code: hash.slice(1) });
@@ -1529,6 +1569,13 @@ test('incantation C28, GRIM-326: the page in the Browser pane shows the pop-out 
   assert.ok(view.wisp, "the host page has the owner's settings");
   assert.equal(view.host, undefined, "and is no phone's page, which names whose session it is");
   assert.equal(view.inPane, undefined, 'and is out of the pane');
+  // The popped-out page is still the chat's when it comes back on a new connection (GRIM-619).
+  on();
+  const again = await connect(place, { folder: work });
+  open.push(() => again.close?.());
+  for (const voice of [{ started: { session: CHAT, pageKey } }, { heard: { session: CHAT, text: '[voice] popped out' } }]) await again.call('status', { engine: { config: work, voice } });
+  const later = (await (await fetch(`${opened.origin}/call`, { method: 'POST', body: JSON.stringify({ tool: 'voice_view' }), headers: { Origin: opened.origin, 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` } })).json()).data;
+  assert.deepEqual(later.lines, [micLine('popped out')]);
 });
 
 test('GRIM-326: a page outside the pane has no pop-out button, and its press is refused', async () => {

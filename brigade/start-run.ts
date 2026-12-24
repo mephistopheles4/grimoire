@@ -59,12 +59,13 @@ export type BrowserInput =
  * (incantation C27): to open one, where `isInPane` asks for its link
  * in place of a browser, or whether one is there. `started` also makes this chat the one that
  * **Start listening** asks, as voice has started in it. `isThere` changes nothing. Both are answered with
- * `isPageMicOff` too, when the person turned the page's mic off (incantation C28).
+ * `isPageMicOff` too, when the person turned the page's mic off (incantation C28). The answer to `open` holds a
+ * `pageKey`, and `started` gives it back: by it a chat on a new connection takes its open page over (incantation C48).
  */
 export type VoiceInput = {
   /** `setup` opens the page on the setup's summary, for `/incantation install` (incantation C64). */
   open?: { session: string; isInPane?: boolean; setup?: boolean }
-  started?: { session: string }
+  started?: { session: string; pageKey?: string }
   isThere?: { session: string }
   /** One heard line of the chat that holds voice, or the end of its voice (incantation C48). */
   heard?: { session: string; text?: string; ended?: true }
@@ -105,13 +106,13 @@ export type Press = PressAct & { id: string }
 /** What came of a press. Nothing changed but when it is `done`, or `waiting`: a line for the chat that goes in once the step that runs has ended. */
 export type PressResult = { id: string; result: 'done' | 'waiting' | 'changed' | 'no room' | 'unwritten' | 'refused' }
 
-/** What the service answers the mod, as JSON. `said` is for the owner, and `isOver` ends the seat. `link` and `isThere` are the Incantation page's. */
-export type BrowserAnswer = { said?: string; seat?: string; isOver?: true; presses?: unknown[]; link?: string; isThere?: boolean; isPageMicOff?: true }
+/** What the service answers the mod, as JSON. `said` is for the owner, and `isOver` ends the seat. `link`, `isThere` and `pageKey` are the Incantation page's. */
+export type BrowserAnswer = { said?: string; seat?: string; isOver?: true; presses?: unknown[]; link?: string; isThere?: boolean; isPageMicOff?: true; pageKey?: string }
 
 /** What one answer of the service tells the mod of a page: an empty one is an older service's, and undefined a failure. */
 export function browserAnswer(answer: ServiceAnswer): BrowserAnswer | { refused: string } | undefined {
   if ('failed' in answer) return answer.failed !== 'unparsed' ? answer : answer.isOlder ? {} : undefined
-  const { said, seat, isOver, presses, link, isThere, isPageMicOff } = answer.data
+  const { said, seat, isOver, presses, link, isThere, isPageMicOff, pageKey } = answer.data
   return {
     ...(typeof said === 'string' ? { said } : {}),
     ...(typeof seat === 'string' ? { seat } : {}),
@@ -120,6 +121,7 @@ export function browserAnswer(answer: ServiceAnswer): BrowserAnswer | { refused:
     ...(typeof link === 'string' ? { link } : {}),
     ...(typeof isThere === 'boolean' ? { isThere } : {}),
     ...(isPageMicOff === true ? { isPageMicOff } : {}),
+    ...(typeof pageKey === 'string' ? { pageKey } : {}),
   }
 }
 

@@ -214,6 +214,8 @@ declare module 'claude-code' {
       /** The session that started the voice listener and when, so that a
        *  reload goes on with it; an empty id for none. Nothing that was said. */
       voiceBound: { session: string; at: number }
+      /** The key of the Incantation page that a session opened last, which outlives a reload (incantation C48). */
+      voicePageKey: { session: string; pageKey: string }
     }
   }
 }
