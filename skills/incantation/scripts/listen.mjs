@@ -1124,13 +1124,6 @@ export async function startListener(options = {}) {
 
     // Why a chat may not join now, or null.
     const refusal = name => {
-      let isOpen = false;
-      try {
-        isOpen = readSettings(home).voiceRoom === true;
-      } catch {
-        // Settings that can't be read open nothing.
-      }
-      if (!isOpen) return 'closed';
       if (finished || ending || !isWarm) return 'voice-off';
       if (link || isInviting) return 'full';
       const key = text => text.normalize('NFC').toLowerCase();
@@ -1154,7 +1147,7 @@ export async function startListener(options = {}) {
       goneChat = null;
       writeJoined();
       from.answer(id, 'in');
-      sayOwn(`Hi, ${room.chat.name} here.`, () => link !== from, voice);
+      sayOwn(`${room.chat.name} here.`, () => link !== from, voice);
       makeCues('joined', voice).catch(() => {});
     };
     const takeJoinedSay = (from, { id, text: raw, ask: isAsk, after }) => {

@@ -5,12 +5,6 @@ hand it a turn, and when a delivery names a chat under `in the room:`. The chat 
 brought in is the joined chat. Commands below are the listener's; with the Incantation
 page, `apps.md` says what takes their place.
 
-## Not open yet
-
-In this version no chat can join: `voice_room` with `do: invite` answers `closed`. Never
-offer it. When the person asks for it, say in one line that it isn't there yet, and make
-no say-back. The rest of this file is for a version where it is open.
-
 ## Bringing a chat in
 
 1. Read the Brigade's `status`. It lists the chats that can join, each with its app, and
@@ -22,7 +16,8 @@ no say-back. The rest of this file is for a version where it is open.
    - Codex: "Bring Chef in? It's a Codex chat, so OpenAI, or the
      provider you set there, gets what we say here."
    - Antigravity: "Bring Chef in? It's an Antigravity chat, so Google, or
-     the provider of the model you picked there, gets what we say here."
+     the provider of the model you picked there, gets what we say here, and maybe
+     browsers signed in to your Google account."
    - Claude Code, Remote Control `off`: "Bring Chef in? It's a Claude Code chat, so
      Anthropic, or the provider you set there, gets what we say here."
    - Claude Code, `on`: the same, ending "gets what we say here, and so do your

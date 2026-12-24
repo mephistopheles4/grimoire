@@ -1,4 +1,4 @@
-// What the voice room's test files share (GRIM-622, GRIM-625): a listener with the room open over the rig's fakes, and the test
+// What the voice room's test files share (GRIM-622, GRIM-625): a listener over the rig's fakes, and the test
 // as the Brigade service on its link. Tones and silence only.
 
 import assert from 'node:assert/strict';
@@ -62,10 +62,10 @@ export function voicedEngine({ voices = Object.keys(VOICES), ...options } = {}) 
   return engine;
 }
 
-/** A listener with the room open, warmed up; `says` has the owner say each text as a turn of its own. */
+/** A listener, warmed up; `says` has the owner say each text as a turn of its own. */
 export async function roomRig(t, { settings, engineOptions, make = rig, ...options } = {}) {
   const words = [];
-  const r = make({ settings: { voiceRoom: true, ...settings }, engine: voicedEngine({ text: () => words.shift(), ...engineOptions }), ...options, knobs: { perMinute: 1000, ...options.knobs } });
+  const r = make({ settings, engine: voicedEngine({ text: () => words.shift(), ...engineOptions }), ...options, knobs: { perMinute: 1000, ...options.knobs } });
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
@@ -90,7 +90,7 @@ export async function roomRig(t, { settings, engineOptions, make = rig, ...optio
     const s = openRoom(r.home);
     t.after(() => s.socket.destroy());
     assert.equal(await s.asks({ ...CHEF, ...more }), 'in');
-    await r.plays(`preston: Hi, ${more.name ?? 'Chef'} here.`);
+    await r.plays(`preston: ${more.name ?? 'Chef'} here.`);
     await r.ends();
     return s;
   };

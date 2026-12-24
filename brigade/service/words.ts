@@ -290,7 +290,7 @@ export const VOICE_ROOM_REFUSALS = {
   'name-taken': 'name-taken: somebody in the voice room goes by that name',
   'no-voice': 'no-voice: there is no second voice on this computer yet',
   'voice-off': 'voice-off: voice is not running',
-  closed: 'closed: the voice room takes no other chat in this version yet',
+  closed: 'closed: the voice that runs is of an older version, where no other chat can join',
   version: 'version: the voice that runs is of another version than the Brigade service, and does not know the room',
 } as const
 
@@ -1130,7 +1130,7 @@ export const VOICE_ROOM_REFUSAL_NEXTS = {
   'name-taken': 'Pick another name, one that sounds unlike yours.',
   'no-voice': 'Ask the owner to fetch it in Wisp settings, on the Incantation page.',
   'voice-off': 'Start voice first, then invite again.',
-  closed: 'Tell the owner that it is not there yet, and go on with one chat.',
+  closed: 'Ask the owner to update grimoire in the app that runs voice, stop voice and start it again.',
   version: 'Ask the owner to update grimoire, stop voice and start it again.',
 } as const satisfies Nexts<typeof VOICE_ROOM_REFUSALS>
 

@@ -302,8 +302,8 @@ export const SETTINGS_KEYS = {
   proactiveGroup: v => typeof v === 'boolean',
   // Debug mode (GRIM-429 S3.3): the turn trace keeps the words heard. Written only when it is true.
   debugTrace: v => typeof v === 'boolean',
-  // May a second chat join the voice room (GRIM-622)? Absent is no: only the tests write it until GRIM-626.
-  voiceRoom: v => v === true,
+  // A switch from before every install had the voice room (GRIM-626). Nothing reads it: a file that still holds it is a good one.
+  voiceRoom: () => true,
   // The hearing model (incantation C59). Written only when it is Cohere: no key is Parakeet,
   // so a settings file without it reads the same on an older grimoire.
   hearing: v => v === 'cohere',

@@ -125,7 +125,7 @@ for (const [app, open] of Object.entries(ROOMS)) {
       ...chat, service, items, outs,
       async invites() {
         assert.equal(await service.invite(CHEF), 'in');
-        await r.plays('preston: Hi, Chef here.');
+        await r.plays('preston: Chef here.');
         await r.ends();
       },
       /** The next delivery to Chef, taken, with its number. */

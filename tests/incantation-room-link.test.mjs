@@ -8,7 +8,7 @@ import { existsSync, readFileSync, readdirSync, utimesSync, writeFileSync } from
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { SPINNERS, ask, readChannel, say, waitLines } from '../skills/incantation/scripts/listen.mjs';
-import { VOICES, joinedVoice, observeDir, runDir, tracePath } from '../skills/incantation/scripts/lib.mjs';
+import { VOICES, joinedVoice, observeDir, runDir, settingsPath, tracePath } from '../skills/incantation/scripts/lib.mjs';
 import { messageOf, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
 import { openRoom as openServiceRoom } from '../brigade/service/room.ts';
 import { HANG_MS, LISTEN, asked, byNow, cli, comes, heldRig, joinPipe, quiet, rig, until, wait } from './incantation-listen-fixture.mjs';
@@ -37,16 +37,32 @@ test('the link opens with the listener\'s version, and one of another version, w
   assert.deepEqual(long.sent, [SHARED.fromListener.room]);
 });
 
-test('an invite is refused, and the link closed, while the setting is off, before the voice is warm, for a taken name and for a voice that is not here', async t => {
+test('a second chat joins on the settings that setup writes, with nothing else turned on', async t => {
+  const r = await roomRig(t);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(settingsPath(r.home), 'utf8'))).sort(), ['device', 'endOfSpeechMs', 'engine', 'profile', 'recorder']);
+  assert.equal(await openRoom(r.home).asks(CHEF), 'in');
+});
+
+test('voice starts with a setting left over from the closed room, and a second chat joins', async t => {
+  const r = await roomRig(t, { settings: { voiceRoom: true } });
+  assert.equal(await openRoom(r.home).asks(CHEF), 'in');
+});
+
+test('a "Hi, Chef." right after the hello reaches Chef, though the mic may still hear the line', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Hi, Chef.');
+  assert.equal((await s.turn(1)).heard, 'Hi, Chef.');
+});
+
+test('an invite is refused, and the link closed, before the voice is warm, for a taken name and for a voice that is not here', async t => {
   const refused = async (r, more = {}) => {
     const s = openRoom(r.home);
     const word = await s.asks({ ...CHEF, ...more });
     await s.closes();
     return word;
   };
-  const shut = await roomRig(t, { settings: { voiceRoom: undefined } });
-  assert.equal(await refused(shut), 'closed');
-  const cold = rig({ settings: { voiceRoom: true }, engine: voicedEngine({ warm: () => new Promise(() => {}) }) });
+  const cold = rig({ engine: voicedEngine({ warm: () => new Promise(() => {}) }) });
   t.after(cold.cleanup);
   const l = await cold.start();
   t.after(() => l.stop());
@@ -197,7 +213,7 @@ test('claim 8: a number that is old or was never Chef\'s plays nothing and allow
   await r.says('Chef, two.');
   await s.turn(2);
   assert.deepEqual([await s.say('Old.', 1), await s.working(1), await s.say('Made up.', 9), await s.working(9), await s.working(2)], ['held', 'held', 'unknown', 'unknown', 'go on']);
-  assert.deepEqual(r.played(), ['preston: Hi, Chef here.']);
+  assert.deepEqual(r.played(), ['preston: Chef here.']);
 });
 
 test('may Chef go on? The answer waits until words that are being heard are placed', async t => {
@@ -684,7 +700,7 @@ test('the Brigade service\'s own link and this listener run a room together, fro
     return items[count - 1];
   };
   assert.equal(await service.invite(CHEF), 'in');
-  await r.plays('preston: Hi, Chef here.');
+  await r.plays('preston: Chef here.');
   await r.ends();
   await r.says('Kit O\'Neil, what is next?');
   await wait(r.home);
@@ -715,14 +731,6 @@ test('the Brigade service\'s own link and this listener run a room together, fro
   await until(() => outs.length > 0, 'the service hears of it');
   assert.equal(service.chat(), undefined);
   assert.equal(await service.say(chat, { line: 'Still here.', after: 4 }), 'out');
-});
-
-test('the Brigade service hears that the room is closed, and that a listener has ended', async t => {
-  const shut = await roomRig(t, { settings: { voiceRoom: undefined } });
-  const ports = { put: () => {}, clear: () => {}, out: () => {} };
-  assert.equal(await openServiceRoom({ home: shut.home, ...ports }).invite(CHEF), 'closed');
-  await shut.listener.stop('stopped');
-  assert.equal(await openServiceRoom({ home: shut.home, ...ports }).invite(CHEF), 'voice-off');
 });
 
 // --- another app's room ---

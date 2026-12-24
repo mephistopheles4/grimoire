@@ -322,9 +322,8 @@ Brigade mod can match it to a session it tracks by file.
 
 A second chat can be in the voice room with the chat that runs voice.
 Incantation's listener decides who answers. The service only carries: turns to
-the joined chat, and its lines back. Until the version that opens joining, no
-invite succeeds: a listener that does not know the room closes the link, and one
-that does answers `closed`.
+the joined chat, and its lines back. A listener of an older version lets nobody in:
+it closes the link, or answers `closed`.
 
 - **One link, from the service's side.** On `voice_room` with `do: invite` the
   service connects to the listener's loopback channel, with the token from
