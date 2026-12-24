@@ -41,7 +41,7 @@ import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, wr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compareRecordings } from './lib/recording.mjs';
+import { compareRecordings, recordingText } from './lib/recording.mjs';
 
 const root = join(fileURLToPath(import.meta.url), '..', '..');
 const OUT = join(root, 'brigade', 'recorded-stats.ts');
@@ -189,17 +189,7 @@ record: try {
   const list = { fields: [...fieldSets][0].split(','), entries };
 
   const recording = { engine: version, platform: process.platform, stats, rejections, list };
-  output = `// Written by scripts/record-brigade-stats.mjs: what Claude Code's own
-// \`$.fs.stat(path, { resolve: true })\` answered about each kind of real link,
-// built for real in a temporary folder. \`realPath\` says where the answer's
-// real path landed: the path itself, the link's target, or nowhere (absent).
-// A rejection is its message, with the path and the plugin's name taken out.
-// \`list\` is what \`$.fs.list\` answered for the folder holding them: the
-// fields each entry carried, and each entry's kind and isLink by its name.
-// Do not edit by hand; run the script with --write.
-
-export const RECORDED = ${JSON.stringify(recording, null, 2).replace(/"([A-Za-z]+)":/g, '$1:')} as const
-`;
+  output = recordingText(recording);
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

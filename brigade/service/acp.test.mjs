@@ -3709,14 +3709,14 @@ test("brigade-service C16: with no agents.codex, the first start installs the pl
 
 /** A runner that answers `codex --version` with `state.said`, or fails with none. */
 const codexSays = state => async argv => {
-  assert.deepEqual(argv.slice(1), ['--version']);
+  state.asked = argv;
   if (state.said === undefined) throw new Error('spawn failed');
   return { exitCode: state.exitCode ?? 0, stdout: state.said, isStdoutTruncated: false };
 };
 const TOO_OLD = 'Refused: harness: Codex is 0.165.9, and its adapter needs 0.166.0 or newer.';
 
 test('GRIM-616: a Codex older than the minimum in the package.json of the adapter the owner named is refused before anything is made, and any other starts', LIMIT, async t => {
-  codexSetup(t);
+  const { codex } = codexSetup(t);
   codexTrust(entry(folder));
   plan({ modes: CODEX_MODES });
   const adapter = join(seat, 'own', 'dist', 'index.js');
@@ -3731,6 +3731,7 @@ test('GRIM-616: a Codex older than the minimum in the package.json of the adapte
   state.said = 'codex-cli 0.165.9\n';
   const { content } = await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'codex', name: 'old', folder }) });
   assert.equal(content[0].text, `${TOO_OLD}\nNEXT: Ask the owner to update Codex to 0.166.0 or newer, then start it again.`);
+  assert.deepEqual(state.asked, [codex, '--version']);
   assert.deepEqual([seen(), records(), existsSync(join(folder, '.claude', 'worktrees', 'old'))], [[], [], false]);
 
   let count = 0;
