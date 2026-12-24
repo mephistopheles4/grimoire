@@ -81,9 +81,7 @@ boundaries first.
   the others say it stays open. CI fails a ready pull request when a ticket in
   its title, or in a commit subject's scope such as `fix(GRIM-1): ...`, has
   neither line. A ticket named anywhere else is background and needs none.
-- **A ticket is `Done` when its work merges.** A real try that is left gets its
-  own small ticket, saying who does it and what to look at. Nobody reopens the
-  first ticket for it.
+- **A ticket is `Done` when its work merges.**
 - **Sign what you post** with your session's short label, such as `build-12`,
   never a path, a session id or a link.
 
