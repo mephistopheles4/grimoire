@@ -150,11 +150,22 @@ Each stop is fixed. Tell the person, and wait:
 **A new contract always gets the hiring page.** Do not first ask which way the
 person wants. A skill or agent that has no contract yet gets a new one. Read
 `references/hiring.md` first. Run the interview script's version check, then
-draft, render the page from its template, and open it.
+draft from what the person already said, render the page from its template, and
+open it. **Open the page before you ask your first question.** Ask nothing and
+show no samples in chat before it, except when:
 
-Then walk the person through it. Say where to start, answer their questions in
-chat while they pick, and take the push-back one question at a time. Never
-hand over a finished contract to approve in place of the walk.
+- the person has not said what they want made: ask that first;
+- the name they gave is unsafe, as stop 7 says;
+- the scratch folder needs another parent folder;
+- a chat case below applies.
+
+Then walk the person through it, and lead. Ask about the type, the level and the
+name first: a change of type or level needs a new draft. Then open one question
+on the page. Ask it in chat or by voice. Fill in the answer the person gives, and
+open the next question. The person can also answer on the page themselves. On a
+static file you cannot fill in: name the question, and let them answer it there.
+Answer their questions as they go, and take the push-back one question at a time.
+Never hand over a finished contract to approve in place of the walk.
 
 **A change to a contract that exists is a quick question in chat.** Ask about
 the change in plain words, and wait for the answer. Never show a list to
@@ -291,10 +302,11 @@ parts alone. They install the built file, or they do not.
 
 Before building, at every level, agree with the person what good output looks
 like: their real example, or two or three drafted samples that differ on
-purpose, shown together, with one question: which is closest, and why? The
-samples are text in the conversation. They never run, install or send
-anything. Record the winner and their reason in the contract's `good`. Amend
-mode skips this step.
+purpose, shown together, with one question: which is closest, and why? In a
+hiring interview, this is a question on the page, asked once the page is open.
+On the chat way, ask it in chat. The samples are text only. They never run,
+install or send anything. Record the winner and their reason in the contract's
+`good`. Amend mode skips this step.
 <!-- contract:end good -->
 
 <!-- contract:begin tools -->
@@ -409,12 +421,15 @@ it. It needs Node.js 24 or later, and nothing else.
 Open the hosted page with `skill_page_open` (`skill: 'contract'`,
 `path: '<folder>/draft.interview.json'`), and take the block from the
 submission (Claude Code relay, MCP App `ui/message`, or `skill_page_wait`), as
-`references/hiring.md` says. When the person asks you in chat to change an
-answer on the page, do that with `skill_page_act`, and nothing else on their
-behalf: it needs no further yes, and it counts as their answer. You cannot
-press **Send to your agent** or **Reset**. Give the static `--out` file, with
-copy and paste, when Brigade MCP skill-page tools are unavailable,
-`skill_page_open` cannot open a browser, or the person asks for the file.
+`references/hiring.md` says. Use `skill_page_act` to open a question on the page,
+and to fill in or change an answer there. The person's answer in chat or by
+voice is enough: you need no further yes, and it counts as theirs. Fill in only
+what they answered, and do nothing else on their behalf. Never fill in the `why`:
+the person types it on the page. You cannot press **Send to your agent**
+or **Reset**, and never press a **Keep** they did not ask for. Give the static
+`--out` file, with copy and paste, when Brigade MCP skill-page tools are
+unavailable, `skill_page_open` cannot open a browser, or the person asks for the
+file.
 
 These writes need no notice and no yes:
 
@@ -433,6 +448,9 @@ only on the person's confirmation.
 
 - Never let a required step be argued away.
 - Show validator errors as printed. A summary can hide a failure.
+- Open the page before the first question of a new contract, as "The way in"
+  says.
+- On the page, fill in only what the person answered. Never fill in the `why`.
 - Ask about a change as a question, and wait for the answer. Never show a list
   to approve in its place.
 - In amend mode, regenerate only the fenced parts a change touches, and keep

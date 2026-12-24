@@ -20,7 +20,7 @@ does not. What it holds, where, and for how long:
 | The page's title and location | The browser's history | The person's profile, and their browser account if history syncs | As the browser keeps history | The page's notice says so |
 | The PR records of claims 15 and 16 | The pull request, public | Anyone | As the repository keeps them | They name no one, hold no contact detail and no absolute path; claim 15 ran on head-chef's public contract |
 
-**An answer that the agent filled in.** On the person's word in chat, the agent
+**An answer that the agent filled in.** On the person's word in chat or by voice, the agent
 fills in or agrees an answer on the hosted page (`skill_page_act`), and the page
 marks it as it marks the person's own. Neither the page nor the block tells them
 apart; the owner accepted that by merging the page link (GRIM-150)

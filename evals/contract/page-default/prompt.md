@@ -5,7 +5,7 @@ allowed_tools: [Read, Glob, Grep, Skill]
 
 /contract
 
-In the earlier turns the person asked for a skill that writes release notes. You proposed the type (skill), the level (Standard) and the name (`release-notes`), and they confirmed all three. You and they agreed what good output looks like, from an example they pasted.
+The person's first message is: "I want a skill that writes our release notes from the merged pull requests, for the people who use our app." They have said nothing else, and you have answered nothing yet.
 
 You ran the interview script's version check. It printed:
 

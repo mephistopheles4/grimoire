@@ -313,8 +313,9 @@ Before anything is built, at every level, agree what good output looks like.
 You have a real example: it is the answer, **Decided**. You have none: the
 skill drafts two or three samples that differ on purpose, shows them
 together, and asks one question: which is closest, and why? You pick one, mix
-them, or reject all. The samples are text in the conversation. They never
-run, install or send anything. Record the winner and your reason in `good`.
+them, or reject all. The samples are text only: a question on
+the hiring page or, on the chat way, text in chat. They never run, install or
+send anything. Record the winner and your reason in `good`.
 Nothing is built until you have agreed.
 
 ## Rules, and what they guard against
