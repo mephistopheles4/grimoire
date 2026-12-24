@@ -564,6 +564,8 @@ export async function startListener(options = {}) {
     let lowered = null;
     // When a turn that is a request was last delivered. A line written before that was written without it (GRIM-602).
     let turnGivenAt = -Infinity;
+    let given = 0; // the deliveries the holder was handed, and the count at the last one with a real turn (GRIM-515)
+    let turnGiven = 0;
     const idlers = new Set(); // connections waiting for no reply to be playing (T12)
     let idlePoll = null;
 
@@ -792,7 +794,10 @@ export async function startListener(options = {}) {
         queue.items = [...waiting, ...queue.items];
         if (speaker) lines.push(`from ${speaker}`);
         tag = speaker;
-        if (taken.turns.some(t => !t.backchannel)) turnGivenAt = now;
+        if (taken.turns.some(t => !t.backchannel)) {
+          turnGivenAt = now;
+          turnGiven = given + 1;
+        }
         for (const t of taken.turns) lines.push(...heardLines(t.text, t.afterReply, knobs.maxText), ...(t.marks ?? []));
         lines.push(...backgroundLines(room.takeBackground('room'), knobs.maxText));
         if (leftName) lines.push(`left the room: ${leftName}`);
@@ -827,6 +832,7 @@ export async function startListener(options = {}) {
       waiter = null;
       // A holder's wait carries its speaker's tag beside the text (docs/spec/incantation/03-modules.md).
       if (holder) w.tag = tag;
+      given++;
       clearTimeout(rateTimer);
       armNoWaiter();
       w.end(`${lines.join('\n')}\n`);
@@ -1866,9 +1872,10 @@ export async function startListener(options = {}) {
     };
 
     // `untilOver`: the asker is answered when the line is over, and not when it starts.
-    // `writtenAt` is when the line's file was written; the holder's says have none, since the voice server checks theirs.
+    // `writtenAt` is when the line's file was written. The holder's says have none: `seen` is how many deliveries it had
+    // when it sent the line, so one that crossed a turn on its way to the holder is held too (GRIM-515).
     // `isAsk` marks a line that asks for a yes, which counts only with a chat in the room.
-    const sayText = (socket, raw, untilOver = false, writtenAt = Infinity, isAsk = false) => {
+    const sayText = (socket, raw, untilOver = false, writtenAt = Infinity, isAsk = false, seen = Infinity) => {
       const answer = line => {
         if (!socket.destroyed) socket.end(`${line}\n`);
       };
@@ -1880,7 +1887,7 @@ export async function startListener(options = {}) {
       // A backchannel heard over a line is no request, and holds no line (GRIM-429 S6.3).
       // A turn already delivered may have come while the session's own `idle` waited, so the queue alone can't tell.
       queue.age(Date.now());
-      if (writtenAt <= turnGivenAt || queue.items.some(item => !item.backchannel) || (!room.chat && joiner.hold && !joiner.hold.backchannel)) return releaseTurns(), answer('say-held');
+      if (writtenAt <= turnGivenAt || seen < turnGiven || queue.items.some(item => !item.backchannel) || (!room.chat && joiner.hold && !joiner.hold.backchannel)) return releaseTurns(), answer('say-held');
       const line = { by: 'room', text, ask: isAsk, after: room.last.room };
       const started = () => {
         if (!untilOver) {
@@ -2001,7 +2008,7 @@ export async function startListener(options = {}) {
       if (asked.verb === 'idle') return takeIdle(asked);
       if (asked.verb === 'say') {
         asked.last = 'say-failed\n';
-        return void sayText(asked, asked.text, asked.untilOver, undefined, asked.ask);
+        return void sayText(asked, asked.text, asked.untilOver, undefined, asked.ask, asked.seen);
       }
       if (asked.verb === 'progress') {
         asked.last = 'progress-dropped\n';

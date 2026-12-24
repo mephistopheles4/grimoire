@@ -1155,24 +1155,42 @@ test('no line holds turns of two speakers', async () => {
   for (const text of texts) assert.equal((text.match(/\[(?:voice|guest)/g) ?? []).length, 1, text);
 });
 
-test('after a say-back a guest\'s turn leaves it waiting until the next plain say; the owner\'s phone and mic still answer it', async () => {
-  for (const owner of [null, MINE]) {
-    const { model, listener, last } = await voiceOn();
-    await listener.hears('delete the branch');
-    await model.say('Delete the branch, yes?', last().id, { ask: true });
-    await listener.hears('yes', { plays: 1, mark: ' (after reply)', from: GUEST });
-    assert.equal(await model.working(last().id), 'waiting', 'a guest\'s yes ends no wait');
-    await listener.hears('yes', { plays: 0, mark: ' (after reply)', from: GUEST });
-    assert.equal(await model.working(last().id), 'waiting');
-    await listener.hears('yes', { plays: 0, mark: ' (after reply)', from: owner });
-    assert.equal(await model.working(last().id), 'working', `the owner's ${owner ? 'phone' : 'mic'} does`);
+test('GRIM-507: after a say-back a turn of anyone on the call answers it: a guest\'s, the owner\'s phone\'s or the mic\'s', async () => {
+  for (const app of ['antigravity', 'codex']) {
+    for (const from of [GUEST, MINE, null]) {
+      const { model, listener, last } = await voiceOn({ app });
+      await listener.hears('delete the branch');
+      const asked = last().id;
+      await model.say('Shall I delete the branch?', asked, { ask: true });
+      assert.equal(await model.working(asked), 'waiting', 'nobody has answered yet');
+      await listener.hears('Wisp, yes', { plays: 1, mark: ' (after reply)', from });
+      assert.equal(await model.working(last().id), 'working', `${app}: ${from ?? 'the mic'}`);
+    }
   }
+});
+
+test('GRIM-507: a guest\'s turn heard before the say-back does not answer it', async () => {
+  let hold = false;
+  const { model, listener, last } = await voiceOn({ take: () => (hold ? new Promise(() => {}) : 'taken') });
+  hold = true;
+  await listener.hears('delete the branch', { from: GUEST });
+  // The model's say gives the mark of that line, so the line is read before the say-back goes out.
+  await model.say('Shall I delete the branch?', last().id, { ask: true });
+  assert.equal(await model.working(last().id), 'waiting');
+});
+
+test('GRIM-515: each say tells the listener how many deliveries came before it, so one that crosses a heard turn is held', async () => {
   const { model, listener, last } = await voiceOn();
-  await listener.hears('delete the branch');
-  await model.say('Delete the branch, yes?', last().id, { ask: true });
-  await listener.hears('yes', { from: GUEST });
-  await model.say('Waiting for you.', last().id);
-  assert.equal(await model.working(last().id), 'working', 'the hold lasts until the model\'s next plain say');
+  const seen = () => listener.asked.filter(ask => ask.do === 'say').at(-1).seen;
+  await model.say('One.', last().id);
+  const before = seen();
+  assert.ok(Number.isSafeInteger(before));
+  await listener.hears('two', { from: GUEST });
+  await listener.hears('three');
+  await model.say('Four.', last().id);
+  assert.equal(seen(), before + 2);
+  listener.answers.say = 'say-held';
+  assert.equal(await model.say('Five.', last().id), 'held');
 });
 
 test('a guest\'s closing phrase is an ordinary line; the owner\'s phone\'s ends voice', async () => {
