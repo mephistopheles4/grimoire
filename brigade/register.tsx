@@ -103,9 +103,9 @@ import { messageSent, serviceSent } from './mod/sends.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { pressed } from './mod/press.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { CHECK_CELLS_DESKTOP, CHECK_CELLS_TERMINAL, UNTICKED_TERMINAL, cardParts } from './mod/draw-cards.tsx'
+import { cardParts } from './mod/draw-cards.tsx'
 // @ts-ignore TS5097: Node needs the extension.
-import { CLEAR_INK, DARK_FILLS, PRESS_CELLS, keyFor, noop, sharedParts, surfaceOf } from './mod/draw.tsx'
+import { CHECK_CELLS_DESKTOP, CHECK_CELLS_TERMINAL, CLEAR_INK, DARK_FILLS, PRESS_CELLS, UNTICKED_TERMINAL, keyFor, noop, sharedParts, surfaceOf } from './mod/draw.tsx'
 
 // The Brigade pane: one compact row per session a lead session started, in
 // three foldable groups (Waiting on you, Working, Done and stopped) behind a
@@ -329,6 +329,7 @@ export const register: Register = on => {
     // The clock moves the warmth line and the ages too: the roster timer's
     // redraws every 5 s move their countdowns.
     const now = await $.clock.now()
+    // The render only reads the stored reading: it fetches none.
     const metered = usageView(await read($, usage), surface, now, SVG_MAX, await read($, samples))
     const error = await read($, rosterError)
     const { cards, todos, prs: loose } = await read($, roster)
@@ -472,8 +473,6 @@ export const register: Register = on => {
 
     const { opens, card } = cardParts(drawnOn, parts, { now, said, nameOf, last, tabChoices, picks, popped, popLive })
 
-    // A to-do: its checkbox (its own key), its text and, for one that names a
-    // session the pane can open, Open.
     // A text of a member's, its input above all, drawn whole (brigade-panel C28): every character,
     // no cut or collapse, each hidden one as an escape in the error colour, a line per line feed.
     const whole = (raw: string, key: string, dim = false) =>
@@ -576,6 +575,8 @@ export const register: Register = on => {
         </Box>
       )
     }
+    // A to-do: its checkbox (its own key), its text and, for one that names a
+    // session the pane can open, Open.
     const todoRow = ({ t, i }: { t: (typeof todos)[number]; i: number }) => {
       const isTicked = crossed.has(t.id)
       // A to-do's link (issue 560), parsed again at each draw from the roster as read: what is

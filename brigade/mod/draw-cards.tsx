@@ -26,11 +26,12 @@ import {
 import type { ContextOutlook, MemberRow, Spark } from '../view.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { shared } from './state.ts'
+// @ts-ignore TS5097: Node needs the extension.
 import type { Surface, Parts } from './draw.tsx'
 // @ts-ignore TS5097: Node needs the extension.
 import { doing, popoverOf, quickOf } from './cards.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { CLEAR_INK, PRESS_CELLS, keyFor, noop } from './draw.tsx'
+import { CHECK_CELLS_DESKTOP, CHECK_CELLS_TERMINAL, CLEAR_INK, PRESS_CELLS, UNTICKED_TERMINAL, keyFor, noop } from './draw.tsx'
 // @ts-ignore TS5097: Node needs the extension.
 import { canOpenSaid, saidOf } from './lead-view.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -53,15 +54,6 @@ const VIEW_ICONS: ReadonlyMap<string, string> = new Map([
   ['burn', '↯'],
   ['trend', '∿'],
 ])
-// A to-do's checkbox on the terminal: one plain space at rest, in a slot as
-// wide as `[ ✓ ]`. A desktop gives a native button a minimum width the label
-// no longer sets (#396), so there a to-do's box is a plain ○ that a press
-// turns into ✓, and a card is selected by pressing its status dot, drawn
-// the same way in its status colour. Each sits in a slot CHECK_CELLS_DESKTOP
-// wide, so the text beside it never moves when it is ticked.
-export const UNTICKED_TERMINAL = ' '
-export const CHECK_CELLS_TERMINAL = 5
-export const CHECK_CELLS_DESKTOP = 3
 
 /** What the cards draw from, as the pane read it for this draw. */
 type CardsNow = {

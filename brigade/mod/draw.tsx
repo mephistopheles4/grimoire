@@ -37,13 +37,22 @@ export const DARK_FILLS = {
   tip: '#3a3a38',
 } as const
 
+// A to-do's checkbox on the terminal: one plain space at rest, in a slot as
+// wide as `[ ✓ ]`. A desktop gives a native button a minimum width the label
+// no longer sets (#396), so there a to-do's box is a plain ○ that a press
+// turns into ✓, and a card is selected by pressing its status dot, drawn
+// the same way in its status colour. Each sits in a slot CHECK_CELLS_DESKTOP
+// wide, so the text beside it never moves when it is ticked.
+export const UNTICKED_TERMINAL = ' '
+export const CHECK_CELLS_TERMINAL = 5
+export const CHECK_CELLS_DESKTOP = 3
+
 /** What the surface that draws the pane gives and can show. */
 export function surfaceOf($: EngineInterface, e: Args<'ui.render'>) {
   const table = $.ui.resolve(e)
   const { Box, Text, Button, Link } = table
-  // The render only reads the stored reading: it fetches none.
   const Svg = 'Svg' in table ? table.Svg : undefined
-  // Where images draw: any surface with an Svg but the terminal. The usage
+  // Where images draw: any surface with an Svg but the terminal. The pane's usage
   // section reads this too, and falls back to text bars when its image is
   // over the engine's cap; the strip, the to-do bar and the hairline are a
   // few rects each and need no fallback.
@@ -117,7 +126,7 @@ export function sharedParts({ Box, Text, Button, Link, Image, terminal, pointer 
     </Text>
   )
   // Desktop's pill press (issue 513, S1; the approved prototype): an absolute press layer past
-  // the pill's right edge inside a clipping Box, a plain Button of 600 clear spaces. Drawn only
+  // the pill's right edge inside a clipping Box, a plain Button of PRESS_CELLS clear spaces. Drawn only
   // for a pill with a link; the key carries the card's place and title.
   const pillLayer = (key: string, n: string, state: string, review?: ReviewMark) => (
     <Box position="relative">
@@ -195,6 +204,6 @@ export function sharedParts({ Box, Text, Button, Link, Image, terminal, pointer 
     )
   }
   const rows = (list: (JSX.Element | null)[], key: string) => list.flatMap((row, k) => (k === 0 ? [row] : [between(`${key}-${k}`), row]))
-  return { hoverFill, roundFill, tip, pill, linkedNumber, pillLayer, linkArrow, hint, groupHead, between, rows }
+  return { hoverFill, roundFill, tip, pill, linkedNumber, pillLayer, linkArrow, hint, groupHead, rows }
 }
 export type Parts = ReturnType<typeof sharedParts>
