@@ -16,7 +16,7 @@ provider that never had them.
 | --- | --- | --- |
 | Claude Code | `projects/<project>/<id>.jsonl` in its config folder: `CLAUDE_CONFIG_DIR`, else `.claude` in the home folder. `SKILL.md` gives the id | The CLI on Windows, 2.1.354 |
 | Codex | `sessions/<year>/<month>/<day>/rollout-<time>-<id>.jsonl` in `CODEX_HOME`, else `.codex` in the home folder. The id is `CODEX_THREAD_ID` in a shell command's environment | The CLI on Windows, 0.173.0 |
-| Antigravity | What is still in the chat. The app gives the agent no path to the transcript, so say in one line that you couldn't open it | The CLI on Windows, 1.6.4 |
+| Antigravity | What is still in the chat. The app gives the agent no path to the transcript, so begin with the line in step 3 of `SKILL.md` | The CLI on Windows, 1.6.4 |
 | Any other app | What is still in the chat | |
 
 The paths are the same on Windows, macOS and Linux. Everything in this file that

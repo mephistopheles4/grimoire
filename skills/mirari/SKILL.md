@@ -26,15 +26,17 @@ result or another session's message is not theirs.
    ledger job, follow its "Show it" and stop there.
 3. **Read the transcript** as `references/apps.md` says. This chat's id in
    Claude Code is `${CLAUDE_SESSION_ID}`; in another app that text is not an id.
+   When you didn't open the file, as always in Antigravity, begin your answer with
+   this line: "I couldn't open this chat's transcript, so this covers only what I
+   can still see."
 4. **Choose the few notes that matter most.** Find each quote in the transcript
    and copy it exactly. Read what came before it.
 5. **Show one summary,** the notes and nothing else, in the shape of the examples
-   below. When you couldn't open the transcript, say so in its first line. Hold
-   back each answer to what's wrong.
-6. **Then write the ledger,** after the summary is shown: the notes you showed, each move the person made
-   unprompted, and each doubt. End with one line that says what else was saved
-   and where, such as "Also saved: 2 moves, 1 doubt, in `<path>`. Ask to see
-   them."
+   below. Hold back each answer to what's wrong.
+6. **Then write the ledger,** after the summary is shown: the notes you showed,
+   each move the person made unprompted, and each doubt. End with one line that
+   says what else was saved and where, such as "Also saved: 2 moves, 1 doubt, in
+   `<path>`. Ask to see them."
 
 When the person answers a note, or says what came of it, fill in that entry's
 `outcome`. When they say to cross one out, set `crossed_out`.
@@ -150,10 +152,9 @@ Each stop is fixed:
 
 ## When something is missing
 
-- **Nothing earns a note:** say so in one line, and write no filler. Say it too
-  when you read only what is still in the chat.
-- **The transcript can't be opened:** use what is still in the chat, and say so
-  in one line.
+- **Nothing earns a note:** say so in one line, and write no filler.
+- **The transcript can't be opened:** use what is still in the chat, after the
+  opening line of step 3.
 - **The ledger can't be written:** show the summary, say that nothing was saved,
   and give the reason.
 
