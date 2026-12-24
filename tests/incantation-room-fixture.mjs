@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { SPINNERS, readChannel } from '../skills/incantation/scripts/listen.mjs';
 import { VOICES } from '../skills/incantation/scripts/lib.mjs';
-import { fakeEngine, quiet, rig, until, wait, written } from './incantation-listen-fixture.mjs';
+import { fakeEngine, rig, statusOf, until, wait, written } from './incantation-listen-fixture.mjs';
 
 export const SHARED = JSON.parse(readFileSync(new URL('./voice-room-messages.json', import.meta.url), 'utf8'));
 export const CHEF = SHARED.fromService.invite;
@@ -82,9 +82,12 @@ export async function roomRig(t, { settings, engineOptions, make = rig, ...optio
     await until(() => r.played().at(-1) === line, `"${line}" plays`);
     return r.player.plays.at(-1);
   };
+  // A line that waited can start in the same moment, so the next play also shows that this one is over: `quiet` alone could
+  // miss the gap between them, and then wait for a line that nobody ends (GRIM-648).
   r.ends = async () => {
+    const plays = r.player.plays.length;
     r.player.plays.at(-1).end();
-    await quiet(r);
+    await until(() => r.player.plays.length > plays || statusOf(r.home) !== 'speaking', 'the listener hears that the line is over');
   };
   r.join = async (more = {}) => {
     const s = openRoom(r.home);
