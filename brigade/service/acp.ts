@@ -32,7 +32,7 @@ import type { RunOptions } from './processes.ts'
 import type { AnyMessage, RequestPermissionResponse, Stream } from '@agentclientprotocol/sdk'
 import type { AcpModule } from './mcp-types.ts'
 import { codexProjects, isTrusted, projectFolders, trustedWorkspaces } from './trust.ts'
-import { FIRST_LINES, REFUSALS, ResumeFailed, StartFailed } from './words.ts'
+import { codexOld, FIRST_LINES, REFUSALS, ResumeFailed, StartFailed } from './words.ts'
 import { install, lockWorktree, makeWorktree, nameRefusal, takeBack, unlockWorktree } from './worktree.ts'
 
 const PROTOCOL = 1
@@ -69,7 +69,7 @@ const MAX_LINE = 64 * 1024 * 1024
 const NOT_SIGNED_IN = -32000
 /** How long Claude Code's adapter gets to start Remote Control (docs/security/brigade.md, "Claude Code members"). */
 const REMOTE_MS = 30000
-/** How long `claude --version` may take. */
+/** How long `claude --version` or `codex --version` may take. */
 const VERSION_MS = 15000
 
 const MAIN = join(import.meta.dirname, 'main.ts')
@@ -112,7 +112,7 @@ export const envFor = (session?: string): RunOptions['env'] => ({
 })
 
 /**
- * What a test gives in place of the machine's: the runner of `claude --version`, how long Remote Control may take to
+ * What a test gives in place of the machine's: the runner of `claude --version` and `codex --version`, how long Remote Control may take to
  * start, the folder the plugin's adapter files are in, and how long their install may take and how it runs.
  */
 export type AcpOptions = { runs?: typeof run; remoteMs?: number; adapters?: string; installMs?: number; ci?: typeof npmCi }
@@ -134,7 +134,7 @@ export function acpHarnesses({ agents }: Settings, data: string, home = homedir(
   const close = () => closing.abort()
   return new Map([
     ['antigravity', antigravity(home)],
-    ['codex', { ...codex(home, command, join(data, 'tmp'), installOf('codex', CODEX_ADAPTER)), close }],
+    ['codex', { ...codex(home, command, runs, join(data, 'tmp'), installOf('codex', CODEX_ADAPTER)), close }],
     [CLAUDE_CODE, { ...claudeCode(home, claudeCommand, runs, remoteMs, installOf(CLAUDE_CODE, CLAUDE_ADAPTER)), close }],
     ...named,
   ])
@@ -179,7 +179,7 @@ function leadsTo(entry: string, folder: string): boolean {
 const installedCommand = (plugins: AdapterInstall): string[] => [process.execPath, plugins.entry]
 
 /** What a start on the plugin's own install of an adapter does last, and what its answer says first when that ran an install. */
-function installsFirst(plugins: AdapterInstall, failed: string, fileRefused: (folder: string) => string | undefined): Pick<Own, 'prepare' | 'said'> {
+function installsFirst(plugins: AdapterInstall, failed: string, fileRefused: (folder: string) => Promise<string | undefined> | string | undefined): Pick<Own, 'prepare' | 'said'> {
   /** The inputs of each start whose `prepare` ran an install. */
   const installedFor = new WeakSet<Inputs>()
   return {
@@ -212,12 +212,16 @@ function fileRefusal(command: readonly string[], folder: string, says: FileRefus
 const OF_A_CHAT = /^CODEX_(THREAD_ID|SESSION_ID|TOOL_CALL_ID|CI|SHELL|INTERNAL_ORIGINATOR_OVERRIDE|PERMISSION_PROFILE|SANDBOX.*|NETWORK_.*)$/i
 
 /** `owner` is the owner's command for the adapter, and empty when they named none: then it is the plugin's own install, as Claude Code's is. */
-function codex(home: string, owner: readonly string[], temps: string, plugins: AdapterInstall): Adapter {
+function codex(home: string, owner: readonly string[], runs: typeof run, temps: string, plugins: AdapterInstall): Adapter {
   const command = owner.length > 0 ? owner : installedCommand(plugins)
   return acpAdapter(command, {
     folderRefusal: folder => codexTrustRefusal(folder, home),
-    commandRefusal: folder => (owner.length > 0 ? fileRefusal(command, folder, CODEX_FILE) : undefined) ?? codexProgramRefusal(folder),
-    ...(owner.length > 0 ? {} : installsFirst(plugins, REFUSALS.codexInstall, folder => fileRefusal(command, folder, CODEX_FILE))),
+    commandRefusal: async folder =>
+      owner.length > 0
+        ? (fileRefusal(command, folder, CODEX_FILE) ?? codexProgramRefusal(folder) ?? (await codexOldRefusal(command[1], folder, runs)))
+        : codexProgramRefusal(folder),
+    // The plugin's own adapter says which Codex it needs only once it is installed.
+    ...(owner.length > 0 ? {} : installsFirst(plugins, REFUSALS.codexInstall, async folder => fileRefusal(command, folder, CODEX_FILE) ?? (await codexOldRefusal(command[1], folder, runs)))),
     mode: 'agent',
     needsMode: true,
     withheld: OF_A_CHAT,
@@ -258,6 +262,38 @@ export function gitFolders(worktree: string): string[] {
 function codexProgramRefusal(folder: string): string | undefined {
   if (programOf(['codex'], folder)) return undefined
   return isShimOnly('codex', folder) ? REFUSALS.codexShim : REFUSALS.codexProgram
+}
+
+/** The first three numbers of a version, or undefined. */
+const versionOf = (text: unknown, form: RegExp): number[] | undefined => {
+  const [, ...parts] = (typeof text === 'string' && form.exec(text)) || []
+  return parts.length === 3 ? parts.map(Number) : undefined
+}
+
+/**
+ * Whether the Codex it would run is older than the minimum in the adapter's own package.json, which the adapter
+ * itself never checks (GRIM-616). Only a version known to be too old is refused: an adapter that names no minimum, and
+ * a Codex whose version can't be read, start.
+ */
+async function codexOldRefusal(file: string, folder: string, runs: typeof run): Promise<string | undefined> {
+  const program = programOf(['codex'], folder)
+  const needed = versionOf(adapterMinimum(file), /^(\d+)\.(\d+)\.(\d+)$/)
+  if (!program || !needed) return undefined
+  const ran = await runs([program, '--version'], { timeoutMs: VERSION_MS, env: envFor() }).catch(() => undefined)
+  const found = ran?.exitCode === 0 ? versionOf(ran.stdout, /^\s*codex(?:-cli)?\s+(\d+)\.(\d+)\.(\d+)(?![\d.])/) : undefined
+  // A Codex built from its source calls itself 0.0.0, which says nothing of its age.
+  if (!found || found.every(part => part === 0)) return undefined
+  const order = found.map((part, i) => part - needed[i]).find(difference => difference !== 0) ?? 0
+  return order < 0 ? codexOld(found.join('.'), needed.join('.')) : undefined
+}
+
+/** `minimumCodexVersion` in the package.json of the adapter whose `dist/index.js` this is, as the adapter gives it. */
+function adapterMinimum(file: string): unknown {
+  try {
+    return object(JSON.parse(readFileSync(join(dirname(realpathSync.native(file)), '..', 'package.json'), 'utf8'))).minimumCodexVersion
+  } catch {
+    return undefined
+  }
 }
 
 // The protocol has no trust step, and the adapter marks every folder as trusted, so

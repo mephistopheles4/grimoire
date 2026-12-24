@@ -798,6 +798,8 @@ function shownLook(c: unknown, hidden: ReadonlySet<unknown>, moves?: Moves, wait
   // `waitHidden`, which the pane keeps in its own memory for one wait (issue
   // 513, S9), hides an idle card.
   if (look === IDLE_LOOK) return waitHidden?.has(c.title) === true ? undefined : look
+  // Nor is one whose member is in the owner's terminal: Take back is on it (GRIM-620).
+  if (look === MEMBER_LOOKS.get(IN_TERMINAL)) return look
   return hidden.has(c.title) ? undefined : look
 }
 

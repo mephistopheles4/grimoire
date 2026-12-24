@@ -6,6 +6,9 @@
 //   node scripts/record-brigade-stats.mjs           compare with the recording
 //   node scripts/record-brigade-stats.mjs --write   write a new recording
 //
+// The comparison is of the answers: another Claude Code version that gives the
+// same ones passes, and the line it prints names both versions (GRIM-611).
+//
 // The mod's set_roster tool decides from `stat` answers alone whether it may
 // write the roster file, and `claude plugin test` gives a plugin no file
 // system: its tests answer `stat` themselves. Those answers are only as good
@@ -38,6 +41,7 @@ import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, wr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compareRecordings, recordingText } from './lib/recording.mjs';
 
 const root = join(fileURLToPath(import.meta.url), '..', '..');
 const OUT = join(root, 'brigade', 'recorded-stats.ts');
@@ -185,17 +189,7 @@ record: try {
   const list = { fields: [...fieldSets][0].split(','), entries };
 
   const recording = { engine: version, platform: process.platform, stats, rejections, list };
-  output = `// Written by scripts/record-brigade-stats.mjs: what Claude Code's own
-// \`$.fs.stat(path, { resolve: true })\` answered about each kind of real link,
-// built for real in a temporary folder. \`realPath\` says where the answer's
-// real path landed: the path itself, the link's target, or nowhere (absent).
-// A rejection is its message, with the path and the plugin's name taken out.
-// \`list\` is what \`$.fs.list\` answered for the folder holding them: the
-// fields each entry carried, and each entry's kind and isLink by its name.
-// Do not edit by hand; run the script with --write.
-
-export const RECORDED = ${JSON.stringify(recording, null, 2).replace(/"([A-Za-z]+)":/g, '$1:')} as const
-`;
+  output = recordingText(recording);
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }
@@ -209,10 +203,11 @@ if (write) {
   try {
     kept = readFileSync(OUT, 'utf8');
   } catch {}
-  if (kept.replace(/\r\n/g, '\n') !== output) {
+  const { isSame, recordedOn, answeredBy } = compareRecordings(kept, output);
+  if (!isSame) {
     console.error(`brigade/recorded-stats.ts differs from what the engine answers now. Recorded now:\n${output}`);
     console.error('Run the script with --write, then rerun `claude plugin test .`.');
     process.exit(1);
   }
-  console.log('ok    brigade/recorded-stats.ts matches what the engine answers');
+  console.log(`ok    brigade/recorded-stats.ts matches what the engine answers${recordedOn === answeredBy ? '' : ` (recorded on ${recordedOn}, and this is ${answeredBy})`}`);
 }
