@@ -176,7 +176,7 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
   const buttons = () => root.querySelectorAll('button, a, input, textarea').filter(node => !node.closest('[hidden]'));
   const find = label => buttons().find(node => node.textContent === label || node.getAttribute('aria-label') === label || node.getAttribute('id') === label);
   const event = (more = {}) => ({ detail: 1, preventDefault() {}, ...more });
-  const press = async (label, more) => {
+  const press = async (label, more?) => {
     const node = find(label);
     assert.ok(node, `no "${label}" in: ${seen()}`);
     node.focus();
