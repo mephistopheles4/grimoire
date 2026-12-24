@@ -188,7 +188,9 @@ const OUTSIDE_PAGE: SkillBuilderModule = {
     if (sourcePath === undefined || !isAbsolute(sourcePath) || !/\.html?$/i.test(sourcePath)) return refused
     let html: string
     try {
-      html = readFileSync(sourcePath, 'utf8')
+      const bytes = readFileSync(sourcePath)
+      const mark = bytes.subarray(0, 2).toString('hex')
+      html = new TextDecoder(mark === 'fffe' ? 'utf-16le' : mark === 'feff' ? 'utf-16be' : 'utf-8').decode(bytes)
     } catch {
       return refused
     }
@@ -198,7 +200,7 @@ const OUTSIDE_PAGE: SkillBuilderModule = {
       title: title?.trim() || 'Page',
       data: null,
       summary: 'A self-contained page, open in the browser.',
-      templateHtml: html.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'),
+      templateHtml: html.replace(/\r\n?/g, '\n'),
       stateKey: '',
     }
   },
@@ -812,7 +814,7 @@ export function openSkillPages(options: SkillPagesOptions) {
           summary: session.summary,
           data: session.data,
           extra: session.extra,
-          savedState: session.savedState,
+          savedState: session.skill === 'page' ? null : session.savedState,
           poppedOut: session.poppedOut,
           epoch: session.epoch,
           version: session.version,

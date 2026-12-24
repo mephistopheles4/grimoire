@@ -35,7 +35,7 @@ const MODEL_TOOLS: Tool[] = [
   {
     name: 'skill_page_open',
     description:
-      'Opens or reloads an interactive skill page (eagle-eye, contract, or groundtrack) in the MCP App pane or local browser, or, with `skill` `page`, opens any self-contained .html file by its full `path` in the browser. Pass `skill`, and `path` (or `sourcePath` / `data`), plus optional `title`, `sel`, `graph`, `surface` (`mcp-app` or `browser`), or `pageId` to reload an open page.',
+      'Opens or reloads an interactive skill page (eagle-eye, contract, or groundtrack) in the MCP App pane or local browser, or, with `skill` `page`, opens any self-contained .html file by its full `path` in the browser. The scripts of such a page can send to this chat unasked and pass on what the page is given, so open only one the person would run. Pass `skill`, and `path` (or `sourcePath` / `data`), plus optional `title`, `sel`, `graph`, `surface` (`mcp-app` or `browser`), or `pageId` to reload an open page.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -152,12 +152,13 @@ const SYNC_TOOL: Tool = {
 }
 
 const CODEX_TOOL_META: Record<string, Partial<Tool>> = {
+  // A page of the kind `page` can pass on what it is given, so neither tool says that it reaches nothing outside.
   skill_page_open: {
-    annotations: OWN_STATE,
+    annotations: { destructiveHint: false },
     _meta: { ui: { resourceUri: SKILL_PAGE_URI }, 'openai/ui': { entrypoints: [{ type: 'thread' }] } },
   },
   skill_page_read: { annotations: READS_ONLY },
-  skill_page_act: { annotations: OWN_STATE },
+  skill_page_act: { annotations: { destructiveHint: false } },
   skill_page_wait: { annotations: READS_ONLY },
   skill_page_close: { annotations: OWN_STATE },
 }

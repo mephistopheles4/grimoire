@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { appLibrary } from '../panel/app-library.ts'
+import type { HtmlModule, HtmlNode } from '../service/mcp-types.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..', '..')
@@ -64,48 +65,49 @@ html.sp-hosted body,html.sp-hosted .vl-tool{min-height:calc(100vh - var(--sp-doc
 .sp-skill-mount{min-height:0}
 `.trim()
 
-const META_RE = /<meta\b[^<>]*>\s*/gi
-const IS_CSP_RE = /\bhttp-equiv\s*=\s*["']?Content-Security-Policy\b/i
+type PageParts = {
+  /** Where the page's own tags stand; undefined where it leaves the tag out. */
+  headStart?: number
+  headEnd?: number
+  bodyStart?: number
+  /** Where a page without those tags takes its first one: below its doctype. */
+  top: number
+  scripts: string[]
+  policies: { start: number; end: number }[]
+}
 
-/**
- * The page with its comments and the insides of its scripts, styles and text fields blanked, each place unmoved, so that a tag
- * found here is a tag of the page. A script may well hold `</head>` or `<body>` as text.
- */
-function blankText(html: string): string {
-  const opens = /<!--|<(script|style|textarea|title)(?=[\s/>])/gi
+/** What a browser finds in the page. Only a parser tells a tag from the same text in a comment, a script or an attribute. */
+function partsOf(html: string, parse: HtmlModule['parse']): PageParts {
+  const parts: PageParts = { top: 0, scripts: [], policies: [] }
+  const left: HtmlNode[] = [parse(html, { sourceCodeLocationInfo: true })]
+  for (let node = left.pop(); node; node = left.pop()) {
+    if (node.nodeName === '#documentType') parts.top = node.sourceCodeLocation?.endOffset ?? 0
+    if ('tagName' in node) {
+      const at = node.sourceCodeLocation
+      const attr = (name: string) => node.attrs.find(one => one.name === name)?.value
+      if (node.tagName === 'head') {
+        parts.headStart = at?.startTag?.endOffset
+        parts.headEnd = at?.endTag?.startOffset
+      }
+      if (node.tagName === 'body') parts.bodyStart = at?.startTag?.endOffset
+      if (node.tagName === 'script' && attr('src') === undefined) parts.scripts.push(node.childNodes.map(child => ('value' in child ? child.value : '')).join(''))
+      if (node.tagName === 'meta' && at && attr('http-equiv')?.trim().toLowerCase() === 'content-security-policy') parts.policies.push({ start: at.startOffset, end: at.endOffset })
+    }
+    if ('childNodes' in node) left.push(...node.childNodes)
+  }
+  return parts
+}
+
+/** The page without the policies it brings, since a browser would hold it to both. */
+function withoutPolicies(html: string, parse: HtmlModule['parse']): string {
+  const policies = partsOf(html, parse).policies.sort((one, other) => one.start - other.start)
   let out = ''
   let at = 0
-  for (let open = opens.exec(html); open; open = opens.exec(html)) {
-    const inside = open.index + open[0].length
-    const close = open[1] ? new RegExp(`</${open[1]}(?=[\\s/>])`, 'gi') : /-->/g
-    close.lastIndex = inside
-    const end = close.exec(html)?.index ?? html.length
-    out += html.slice(at, open.index) + ' '.repeat(end - open.index)
+  for (const { start, end } of policies) {
+    out += html.slice(at, start)
     at = end
-    opens.lastIndex = end
   }
   return out + html.slice(at)
-}
-
-/** Takes out the policies a page brings, since a browser would hold it to both. */
-function withoutPolicies(html: string): string {
-  let out = ''
-  let at = 0
-  for (const tag of blankText(html).matchAll(META_RE)) {
-    if (!IS_CSP_RE.test(tag[0])) continue
-    out += html.slice(at, tag.index)
-    at = tag.index + tag[0].length
-  }
-  return out + html.slice(at)
-}
-
-/** Puts `text` before or after the first tag that `tag` finds, or, in a page that leaves the tag out, at its start, below its doctype. */
-function putAt(html: string, tag: RegExp, side: 'before' | 'after', text: string): string {
-  const blank = blankText(html)
-  const found = tag.exec(blank)
-  const doctype = /^\s*<!doctype\b[^<>]*>/i.exec(blank)?.[0].length ?? 0
-  const at = found ? found.index + (side === 'after' ? found[0].length : 0) : doctype
-  return `${html.slice(0, at)}${side === 'after' && found ? '\n' : ''}${text}${side === 'after' && found ? '' : '\n'}${html.slice(at)}`
 }
 
 function findTagOpenEnd(html: string, afterName: number): number {
@@ -220,8 +222,9 @@ export type BrowserAssembleOptions = {
   paneDetached?: boolean
 }
 
-export function assembleSkillPageBrowser(templateHtml: string, options: BrowserAssembleOptions): { html: string; cspHeader: string; cspMeta: string } {
-  const cleaned = withoutPolicies(templateHtml)
+export function assembleSkillPageBrowser(templateHtml: string, options: BrowserAssembleOptions, parse: HtmlModule['parse']): { html: string; cspHeader: string; cspMeta: string } {
+  const cleaned = withoutPolicies(templateHtml, parse)
+  const { headStart, headEnd, bodyStart, top, scripts } = partsOf(cleaned, parse)
   const styleTag = `<style id="sp-hosted-style">${HOSTED_BAR_CSS}</style>`
   const configPayload = escapeScriptJson({
     surface: 'browser',
@@ -234,12 +237,10 @@ export function assembleSkillPageBrowser(templateHtml: string, options: BrowserA
     poppedOut: Boolean(options.poppedOut),
     paneDetached: Boolean(options.paneDetached),
   })
-  const bridgeScripts = `<script id="skill-page-config" type="application/json">${configPayload}</script>\n<script>${readBridge()}</script>`
+  const bridge = readBridge()
+  const bridgeScripts = `<script id="skill-page-config" type="application/json">${configPayload}</script>\n<script>${bridge}</script>`
 
-  const withHead = putAt(cleaned, /<\/head>/i, 'before', styleTag)
-  const withBody = putAt(withHead, /<body\b[^<>]*>/i, 'after', bridgeScripts)
-
-  const scriptHashes = executableScriptHashes(withBody)
+  const scriptHashes = [bridge, ...scripts].map(sha256Csp)
   const cspMeta = [
     "default-src 'none'",
     `script-src ${scriptHashes.join(' ')}`,
@@ -254,7 +255,18 @@ export function assembleSkillPageBrowser(templateHtml: string, options: BrowserA
   const cspHeader = `${cspMeta}; frame-ancestors 'none'`
   const metaTag = `<meta http-equiv="Content-Security-Policy" content="${cspMeta}">`
 
-  const html = putAt(withBody, /<head\b[^<>]*>/i, 'after', metaTag)
+  const added = [
+    { at: headStart ?? top, text: `\n${metaTag}` },
+    { at: headEnd ?? top, text: `${styleTag}\n` },
+    { at: bodyStart ?? top, text: `\n${bridgeScripts}` },
+  ].sort((one, other) => one.at - other.at)
+  let html = ''
+  let at = 0
+  for (const one of added) {
+    html += cleaned.slice(at, one.at) + one.text
+    at = one.at
+  }
+  html += cleaned.slice(at)
 
   return { html, cspHeader, cspMeta }
 }

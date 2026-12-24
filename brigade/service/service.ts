@@ -564,8 +564,8 @@ export async function startService({ place, version, settings, harnesses = new M
   panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes })
   const skillPort = join(place.folder, 'skill-pages-port.json')
   const outsidePort = join(place.folder, 'outside-pages-port.json')
-  skillWeb = openSkillWeb({ portFile: skillPort, apartFrom: outsidePort, ws: deps.ws })
-  outsideWeb = openSkillWeb({ portFile: outsidePort, apartFrom: skillPort, ws: deps.ws })
+  skillWeb = openSkillWeb({ portFile: skillPort, apartFrom: outsidePort, ws: deps.ws, parseHtml: deps.html.parse })
+  outsideWeb = openSkillWeb({ portFile: outsidePort, apartFrom: skillPort, ws: deps.ws, parseHtml: deps.html.parse })
   skillPageExt = openSkillPageTools({
     dataDir: place.folder,
     depsDir: deps.dir,

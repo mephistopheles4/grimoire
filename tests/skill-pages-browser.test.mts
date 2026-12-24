@@ -1033,7 +1033,9 @@ const OWN_PAGE = `<!doctype html>
 <script>
 window.__inHead = '<head></head><body>'.length;
 </script></head>
-<body><h1>Setup</h1>
+<body class="[&>h1]:mt-2 dark"><h1>Setup</h1>
+<!-- the <script> below runs the page -->
+<textarea aria-label="Notes">paste <script> here</textarea>
 <label for="name">Name</label><input id="name">
 <button id="more" aria-pressed="false">More</button>
 <button id="send" data-send>Send it</button>
@@ -1069,10 +1071,10 @@ test('a self-contained page of 760 KB runs whole in the browser: read, act and a
   assert.equal(await tab.js(`getComputedStyle(document.getElementById('more')).color`), 'rgb(1, 2, 3)');
   assert.equal(await tab.js(`document.querySelector('#sp-hosted-bar [aria-label="Open in your browser"]')`), null);
 
-  assert.match((await ask('skill_page_read')).content[0].text, /textbox "Name"\n\[1\] button "More"\n\[2\] button "Send it" \[only for the person\]/);
+  assert.match((await ask('skill_page_read')).content[0].text, /textbox "Name"\n\[2\] button "More"\n\[3\] button "Send it" \[only for the person\]/);
   assert.equal((await ask('skill_page_act', { op: 'fill', label: 'Name', value: 'Ada' })).isError, undefined);
   assert.equal((await ask('skill_page_act', { op: 'press', label: 'More' })).isError, undefined);
-  assert.match((await ask('skill_page_read')).content[0].text, /value="Ada"\]\n\[1\] button "More" \[selected\]/);
+  assert.match((await ask('skill_page_read')).content[0].text, /value="Ada"\]\n\[2\] button "More" \[selected\]/);
   assert.match((await ask('skill_page_act', { op: 'press', label: 'Send it' })).content[0].text, /NEXT: Ask the person to press that button themselves\.$/);
   assert.match((await ask('skill_page_act', { op: 'fill', label: 'More', value: 'x' })).content[0].text, /^Refused: That control is not a text input\.\nNEXT: /);
 

@@ -233,7 +233,7 @@ test("claims 2 and 12: the app gets the panel, with the thread entry, the docked
 
   const reads = { readOnlyHint: true };
   const own = { destructiveHint: false, openWorldHint: false };
-  const hints = { read_autonomy: reads, open_brigade: reads, status: reads, view: reads, wait: reads, ...Object.fromEntries(LOOKS.map(name => [name, reads])), read: own, voice_room: { ...own, readOnlyHint: false }, set_roster: own, log_decision: own, skill_page_open: own, skill_page_read: reads, skill_page_act: own, skill_page_wait: reads, skill_page_close: own };
+  const hints = { read_autonomy: reads, open_brigade: reads, status: reads, view: reads, wait: reads, ...Object.fromEntries(LOOKS.map(name => [name, reads])), read: own, voice_room: { ...own, readOnlyHint: false }, set_roster: own, log_decision: own, skill_page_open: { destructiveHint: false }, skill_page_read: reads, skill_page_act: { destructiveHint: false }, skill_page_wait: reads, skill_page_close: own };
   assert.deepEqual(Object.fromEntries(tools.flatMap(({ name, annotations }) => (annotations ? [[name, annotations]] : []))), hints);
   assert.doesNotMatch(JSON.stringify(tools.filter(({ name }) => OF_LEAD.includes(name))), /side pane|Antigravity/);
 

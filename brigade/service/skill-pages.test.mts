@@ -8,7 +8,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { after, afterEach, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { WAKE_HEAD, wakeLine } from '../lead-relay.ts';
@@ -90,7 +90,7 @@ function makeMockLoaders(overrides = {}) {
   };
 }
 
-const outsideHost = dir => openSkillWeb({ portFile: join(dir, 'outside-pages-port.json'), apartFrom: join(dir, 'skill-pages-port.json'), ws: deps.ws, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
+const outsideHost = dir => openSkillWeb({ portFile: join(dir, 'outside-pages-port.json'), apartFrom: join(dir, 'skill-pages-port.json'), ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
 
 function httpGet(port, path, headers = {}) {
   return new Promise((resolve, reject) => {
@@ -143,7 +143,7 @@ test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified
     title: 'Box </script><script>alert(1)',
     kind: 'eagle-eye',
     savedState: { picked: 'a</script>' },
-  });
+  }, deps.html.parse);
   assert.ok(cspHeader.includes("frame-ancestors 'none'"));
   assert.ok(!cspMeta.includes('frame-ancestors'));
   assert.ok(cspMeta.includes("connect-src 'self' ws://127.0.0.1:45123"));
@@ -182,16 +182,23 @@ test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified
     skill: 'eagle-eye',
     title: 'İ Unicode Title',
     kind: 'eagle-eye',
-  });
-  // A page's scripts may hold tags as text, and a page may leave out its head and body tags.
+  }, deps.html.parse);
+  // A page may hold a tag as text wherever HTML lets it, and may leave out its head and body tags.
   const script = 'window.__T = "<head><meta http-equiv=\\"Content-Security-Policy\\"></head><body>";';
-  const inText = assembleSkillPageBrowser(`<!doctype html><html><head><script>${script}</script></head><body class="own"><p>x</p></body></html>`, {
-    pageId: 'p-text', wsPort: 45125, skill: 'page', title: 'T', kind: 'page',
-  });
-  assert.ok(inText.html.includes(`<script>${script}</script>`), 'a script of the page was changed');
-  assert.ok(inText.html.indexOf('id="skill-page-config"') > inText.html.indexOf('<body class="own">'));
-  const bare = assembleSkillPageBrowser('<!doctype html>\n<title>B</title><p>x</p>', { pageId: 'p-bare', wsPort: 45126, skill: 'page', title: 'B', kind: 'page' });
-  assert.match(bare.html, /^<!doctype html><meta http-equiv="Content-Security-Policy"/);
+  const own = (html) => assembleSkillPageBrowser(html, { pageId: 'p-own', wsPort: 45125, skill: 'page', title: 'T', kind: 'page' }, deps.html.parse);
+  const hashOf = text => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
+  for (const [body, before] of [
+    ['<body class="own">', ''],
+    ['<body class="[&>p]:mt-2 dark">', ''],
+    [`<body data-hint='Menu > Settings'>`, '<!-- the <script> below runs the page -->'],
+    ['<body>', '<textarea>paste <script> here</textarea>'],
+  ]) {
+    const { html: made, cspHeader: policy } = own(`<!doctype html><html><head><title><body></title></head><!--> <!-- <body> --!>${body}${before}<script data-type="app">${script}</script></body></html>`);
+    assert.ok(made.includes(`${body}\n<script id="skill-page-config"`), `${body}: the page link is not at the start of the body`);
+    assert.ok(made.includes(`<script data-type="app">${script}</script>`), `${body}: a script of the page was changed`);
+    assert.ok(policy.includes(hashOf(script)), `${body}: the policy blocks the page's script`);
+  }
+  assert.match(own('<!doctype html>\n<title>B</title><p>x</p>').html, /^<!doctype html>\n<meta http-equiv="Content-Security-Policy"/);
 
   const expectedUniHash = `'sha256-${createHash('sha256').update('window.__UNICODE=1;', 'utf8').digest('base64')}'`;
   assert.ok(uni.cspMeta.includes(expectedUniHash), 'İ before <script> must not shift CSP hash offsets');
@@ -201,7 +208,7 @@ test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified
 test('skill-web.ts starts lazily, keeps port across reopens, falls back on EADDRINUSE, enforces Host/Origin/CSP/auth/maxPayload', async () => {
   const dir = nextDir();
   const portFile = join(dir, 'skill-pages-port.json');
-  const web = openSkillWeb({ portFile, ws: deps.ws, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
+  const web = openSkillWeb({ portFile, ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
   cleanupTasks.push(() => web.close());
 
   assert.equal(web.port(), undefined);
@@ -333,7 +340,7 @@ test('skill-web.ts starts lazily, keeps port across reopens, falls back on EADDR
 
 test('skill-web.ts closes a connection that says no hello in its time with 4401', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const web = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws, authTimeoutMs: 1000 });
+  const web = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: 1000 });
   cleanupTasks.push(() => web.close());
   const { port } = await web.openPage({
     pageId: 'page-silent-1', skill: 'contract', title: 'S', kind: 'contract', getHtml: () => '<html></html>',
@@ -351,7 +358,7 @@ test('skill-web.ts closes a connection that says no hello in its time with 4401'
 
 test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pane_detached, escaping, Codex vouching, and isolation', async () => {
   const dir = nextDir();
-  const web = openSkillWeb({ portFile: join(dir, 'skill-pages-port.json'), ws: deps.ws, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
+  const web = openSkillWeb({ portFile: join(dir, 'skill-pages-port.json'), ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
   const notices = [];
   const openedUrls = [];
   const membersStub = {
@@ -569,6 +576,12 @@ test('service.ts wires skill-page extension end-to-end: resource read, held app 
   const pipe = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-skill-pages-${process.pid}-${seq}` : join(dir, 'service.sock');
   const harness = standIn();
   const opened = [];
+  // One number in both port files, as after a restart by chance: a page of the kind page must not open on it.
+  const free = net.createServer();
+  await new Promise(resolve => free.listen(0, '127.0.0.1', resolve));
+  const { port } = free.address();
+  await new Promise(resolve => free.close(resolve));
+  for (const name of ['skill-pages-port.json', 'outside-pages-port.json']) writeFileSync(join(dir, name), JSON.stringify({ port }));
   const service = await startService({
     place: { folder: dir, address: pipe },
     version: '1.0.0',
@@ -603,6 +616,8 @@ test('service.ts wires skill-page extension end-to-end: resource read, held app 
   });
   const pageId = openedRes.structuredContent.pageId;
   assert.ok(pageId);
+  const own = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'page', path: writePage(dir) } });
+  assert.notEqual(Number(new URL(own.structuredContent.url).port), port);
 
   // Start a held app poll; restart must release it immediately rather than hanging
   const heldPoll = client.ask('tools/call', {
@@ -631,7 +646,7 @@ test('skill-pages.ts passes scratchFolder to validateContractAnswers so hosted c
   const validBlock = JSON.stringify({ format: 1, draft: draftSha, kinds: kindsSha, answers: [], edits: [] });
 
   const notices = [];
-  const skillWeb = openSkillWeb({ portFile: join(dir, 'port.json'), ws: deps.ws });
+  const skillWeb = openSkillWeb({ portFile: join(dir, 'port.json'), ws: deps.ws, parseHtml: deps.html.parse });
   cleanupTasks.push(() => skillWeb.close());
   const pages = openSkillPages({
     dataDir: dir,
@@ -664,7 +679,7 @@ test('skill-pages.ts passes scratchFolder to validateContractAnswers so hosted c
 
 test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap, browser enqueueLeadNotice, and opener throw refusal', async () => {
   const dir = nextDir();
-  const skillWeb = openSkillWeb({ portFile: join(dir, 'port.json'), ws: deps.ws });
+  const skillWeb = openSkillWeb({ portFile: join(dir, 'port.json'), ws: deps.ws, parseHtml: deps.html.parse });
   cleanupTasks.push(() => skillWeb.close());
   const notices = [];
   let failOpener = false;
@@ -731,7 +746,7 @@ test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap
 });
 
 test('skill-web.ts gives a page to one copy: a load takes it, and a copy that reconnects by itself does not', async () => {
-  const web = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws });
+  const web = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws, parseHtml: deps.html.parse });
   cleanupTasks.push(() => web.close());
   const { url, port, pageId } = await web.openPage({
     pageId: 'page-copies-1', skill: 'eagle-eye', title: 'T', kind: 'eagle-eye', getHtml: () => '<html></html>', getState: () => null,
@@ -763,7 +778,7 @@ test('skill-web.ts gives a page to one copy: a load takes it, and a copy that re
 
 test('skill-web.ts opens a page in the browser at a press: one at a time, from the copy that has the page, and says when it did not open', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const web = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws, openWaitMs: 200 });
+  const web = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws, parseHtml: deps.html.parse, openWaitMs: 200 });
   cleanupTasks.push(() => web.close());
   let presses = 0;
   let answer = async () => true;
@@ -820,7 +835,7 @@ function pageTools() {
   const dir = nextDir();
   const notices = [];
   const openedUrls = [];
-  const skillWeb = openSkillWeb({ portFile: join(dir, 'skill-pages-port.json'), apartFrom: join(dir, 'outside-pages-port.json'), ws: deps.ws, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
+  const skillWeb = openSkillWeb({ portFile: join(dir, 'skill-pages-port.json'), apartFrom: join(dir, 'outside-pages-port.json'), ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
   const outsideWeb = outsideHost(dir);
   const ext = openSkillPageTools({
     dataDir: dir,
@@ -890,6 +905,42 @@ test('a page of the kind page opens popped out beside a pane, and a send reaches
   assert.deepEqual(commands.map(({ kind }) => kind), ['wake']);
   assert.match(commands[0].wakeText, /\nsecond\n<\/skill_page_data>$/);
   assert.equal(notices.length, 1);
+
+  // The host takes the messages in order, so the answer to the ping comes after it is done with the press.
+  const pong = nextMessage(ws);
+  ws.send(JSON.stringify({ type: 'open_in_browser' }));
+  ws.send(JSON.stringify({ type: 'ping' }));
+  assert.deepEqual(await pong, { type: 'pong' });
+  assert.deepEqual(openedUrls, [url]);
+
+  const closed = waitClose(ws);
+  await codex('skill_page_close', { pageId });
+  await closed;
+
+  const inBrowser = (await codex('skill_page_open', { skill: 'page', path: writePage(dir), surface: 'browser' })).structuredContent;
+  assert.deepEqual([inBrowser.surface, inBrowser.poppedOut], ['browser', true]);
+});
+
+test('a message or a state that the service cannot write out ends no more than that send or that connection', async () => {
+  const { dir, claude } = pageTools();
+  const { url } = (await claude('skill_page_open', { skill: 'page', path: writePage(dir) })).structuredContent;
+  // Keys that are numbers keep every Node version on the path that calls itself for each level.
+  const deep = `${'{"0":'.repeat(100_000)}0${'}'.repeat(100_000)}`;
+  const { ws } = await signIn(url);
+  const ack = nextMessage(ws);
+  ws.send(`{"type":"submit","text":"x","payload":${deep}}`);
+  assert.deepEqual(await ack, { type: 'submit_ack', ok: false, error: SKILL_PAGE_REFUSALS.sendFailed, next: SKILL_PAGE_REFUSAL_NEXTS.sendFailed });
+
+  const pong = nextMessage(ws);
+  ws.send(`{"type":"state","state":${deep}}`);
+  ws.send(JSON.stringify({ type: 'ping' }));
+  await pong;
+  const { origin, host, pathname, hash, port } = new URL(url);
+  assert.equal((await httpGet(Number(port), pathname, { Host: host })).status, 500);
+  const again = await openWs(`ws://${host}/ws`, { Origin: origin });
+  const closed = waitClose(again);
+  again.send(JSON.stringify({ type: 'hello', pageId: pathname.split('/').at(-1), secret: hash.slice(1) }));
+  assert.equal((await closed).code, 1011);
 });
 
 test('skill_page_read, skill_page_act and skill_page_wait answer alike for every kind of page', async () => {
@@ -897,15 +948,16 @@ test('skill_page_read, skill_page_act and skill_page_wait answer alike for every
   const envelope = /^(?:Skill page submission: [^\n]*\n)?<skill_page_data untrusted="true"[^>]*>\n[^]*\n<\/skill_page_data>$/;
   const isKept = (res, what) => {
     assert.match(res.content[0].text, envelope, what);
+    assert.ok(!res.content[0].text.split('<skill_page_data')[0].includes('Words of'), `${what}: the page's text is above the envelope`);
     assert.ok(res.content[0].text.includes('More of its words.'), `${what}: the page's text is not in the envelope`);
-    assert.ok(!JSON.stringify(res.structuredContent).includes('its words'), `${what}: the page's text is outside the envelope`);
+    assert.ok(!/Words of|its words/.test(JSON.stringify(res.structuredContent)), `${what}: the page's text is outside the envelope`);
   };
   const refusals = [
     [{ error: PAGE_TEXT, next: PAGE_TEXT }, 'pageFailed'],
     [{ code: PAGE_TEXT }, 'pageFailed'],
     [{ code: 'constructor' }, 'pageFailed'],
     [{ code: 'sendProtected', error: PAGE_TEXT, next: PAGE_TEXT }, 'sendProtected'],
-    [{ code: 'optionNotFound' }, 'optionNotFound'],
+    ...['resetProtected', 'controlNotFound', 'controlDisabled', 'optionNotFound', 'notTextInput', 'readOnlyInput', 'unknownAct', 'pageDisconnected', 'actTimeout', 'closed'].map(code => [{ code }, code]),
   ];
   const inBrowser = async args => {
     const { pageId, url } = (await claude('skill_page_open', args)).structuredContent;
@@ -1008,23 +1060,30 @@ test('neither page host takes the number in the port file of the other, kept fro
   const page = { pageId: 'page-apart-1', skill: 'page', title: 'T', kind: 'page', getHtml: () => '', getState: () => null, poppedOut: false, paneDetached: false, onSubmit: () => ({ ok: true }), onState: () => {} };
   const { listen } = net.Server.prototype;
   for (const [mine, other] of [files, [...files].reverse()]) {
-    const free = net.createServer();
-    await new Promise(resolve => free.listen(0, '127.0.0.1', resolve));
-    const { port } = free.address();
-    await new Promise(resolve => free.close(resolve));
-    writeFileSync(other, JSON.stringify({ port }));
-    for (const kept of [{ port }, {}]) {
-      writeFileSync(mine, JSON.stringify(kept));
-      // The system offers the other's number first.
+    const busy = net.createServer();
+    await new Promise(resolve => busy.listen(0, '127.0.0.1', resolve));
+    cleanupTasks.push(() => new Promise(resolve => busy.close(resolve)));
+    const taken = busy.address().port;
+    for (const [kept, wanted] of [['the other’s', [0, 0]], ['none', [0, 0]], ['a busy one', [taken, 0, 0]]]) {
+      writeFileSync(other, JSON.stringify({ port: 1 }));
+      writeFileSync(mine, JSON.stringify(kept === 'none' ? {} : { port: kept === 'a busy one' ? taken : 1 }));
+      // The first number that the system gives is written down as the other's before the host hears of it.
       const asked = [];
+      let port;
       const offers = t.mock.method(net.Server.prototype, 'listen', function (at, ...rest) {
         asked.push(at);
-        return listen.call(this, asked.length === 1 && at === 0 ? port : at, ...rest);
+        if (at === 0 && port === undefined) {
+          this.prependOnceListener('listening', () => {
+            port = this.address().port;
+            writeFileSync(other, JSON.stringify({ port }));
+          });
+        }
+        return listen.call(this, at, ...rest);
       });
-      const web = openSkillWeb({ portFile: mine, apartFrom: other, ws: deps.ws });
+      const web = openSkillWeb({ portFile: mine, apartFrom: other, ws: deps.ws, parseHtml: deps.html.parse });
       const opened = await web.openPage(page);
       offers.mock.restore();
-      assert.deepEqual(asked, [0, 0], 'the number of the other host was asked for, or taken');
+      assert.deepEqual(asked, wanted, `kept ${kept}: the number of the other host was asked for, or taken`);
       assert.notEqual(opened.port, port);
       assert.deepEqual(JSON.parse(readFileSync(mine, 'utf8')), { port: opened.port });
       assert.equal((await httpGet(opened.port, '/p/page-apart-1', { Host: `127.0.0.1:${opened.port}` })).status, 200);
@@ -1037,10 +1096,13 @@ test('a path that is missing, short, unreadable or no .html file is refused with
   const { dir, claude, openedUrls } = pageTools();
   const text = writePage(dir, 'notes.txt');
   mkdirSync(join(dir, 'folder.html'));
-  for (const path of [undefined, 'own.html', text, join(dir, 'none.html'), join(dir, 'folder.html')]) {
+  for (const path of [undefined, relative(process.cwd(), join(import.meta.dirname, '..', '..', 'skills', 'eagle-eye', 'lib', 'template.html')), text, join(dir, 'none.html'), join(dir, 'folder.html')]) {
     const res = await claude('skill_page_open', { skill: 'page', path });
     assert.deepEqual([res.isError, res.content[0].text], [true, `Refused: ${SKILL_PAGE_REFUSALS.badFile}\nNEXT: ${SKILL_PAGE_REFUSAL_NEXTS.badFile}`], String(path));
   }
   assert.deepEqual(openedUrls, []);
   assert.equal((await claude('skill_page_open', { skill: 'page', path: writePage(dir, 'OWN.HTM') })).isError, undefined);
+  const wide = (await claude('skill_page_open', { skill: 'page', path: writePage(dir, 'wide.html', Buffer.from('\uFEFF<!doctype html><p>wide</p>', 'utf16le')) })).structuredContent;
+  const { host, pathname, port } = new URL(wide.url);
+  assert.match((await httpGet(Number(port), pathname, { Host: host })).body, /<p>wide<\/p>/);
 });

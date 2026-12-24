@@ -226,25 +226,30 @@ page stops them. Until the page is closed they can:
 
 - send text into the chat that opened it, with no press and as often as they like;
 - take what the page holds, what is typed there and what the agent fills in to any
-  website, by moving the tab to an address with it. The policy blocks background
-  connections, not that;
+  website, for example by moving the tab to an address with it. The policy does not
+  stop that, and nothing need show it;
+- use up the service's memory;
 - draw over Brigade's bar, so the bar proves nothing there.
 
-The owner accepted the first two
-([the threat model](threat-model.md#accepted-threat-classes)). What holds such a
-page:
+It also shares cookies with the other pages on this computer's local address, and
+can stop Brigade's own pages loading until they are cleared.
+
+The owner's words cover the first two, and approving the change that brought the
+kind accepts the rest ([the threat model](threat-model.md#accepted-threat-classes)).
+What holds such a page:
 
 - Everything it sends or answers arrives in the envelope above, as data. The
   marks tell the model to treat it so, and enforce nothing. The title outside it is the call's, never the page's.
 - It has an origin of its own, on the port in `<data>/outside-pages-port.json`, so
   it can't read what grimoire's own pages keep in the browser. Neither host takes
-  the number in the other's file. All pages of this kind share that one origin and
+  the number that is in the other's file at the time. All pages of this kind share that one origin and
   its storage.
 - Its policy lets it load no outside code and connect to no other port, and it can
   call no tool of Brigade's.
 - It has no open-in-browser icon, and its host ignores `open_in_browser`, which its
   scripts could use to open tabs without end.
 - Brigade writes none of its state to disk.
+- An error over what it sends ends that send or its connection, not the service.
 
 ## Row 5, measured
 
