@@ -19,6 +19,7 @@
 // from 0.117.0 on and before it (ADR 0084), seen in a turn of `calls`. `cancels` ends a turn under way at `session/cancel`.
 // `promptSteers` takes a second prompt as Antigravity does (ADR 0047): it answers the one before at once and works on under
 // the new one, or refuses the new one while a permission request waits.
+// `'late'` does so only once the test makes `calls-end`, in a turn of `calls`.
 
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, writeSync, watch } from 'node:fs';
@@ -408,9 +409,13 @@ function onLine(line) {
     if (plan.promptSteers && isInTurn) {
       if (isAsking) return write({ id, error: { code: -32603, message: "Can't add this prompt: the running prompt is waiting for a permission answer" } });
       const steered = () => say(`steered ${params.prompt[0].text.split('\n').at(-1)}`);
-      endTurn();
-      turn = id;
-      isInTurn = true;
+      const takeOver = () => {
+        endTurn();
+        turn = id;
+        isInTurn = true;
+      };
+      if (plan.promptSteers === 'late') return void afterCalls.push(takeOver, steered);
+      takeOver();
       return areCallsOpen ? void afterCalls.push(steered) : steered();
     }
     turn = id;

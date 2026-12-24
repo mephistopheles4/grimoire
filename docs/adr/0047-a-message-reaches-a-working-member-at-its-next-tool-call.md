@@ -26,7 +26,9 @@ it. Both keep the member's session.
 
 **What it costs.** A member reads a message mid-task, so a careless one can derail good
 work. `agy` refuses a second prompt while a permission request waits, so a message sent then
-is held until the member is idle.
+is held until the member is idle. A second prompt that `agy` neither takes nor refuses in 5
+seconds counts as delivered, so that it never goes out twice. One refused later than that
+would be lost; in the trials `agy` answered in about 0.1 seconds.
 
 **Alternatives.** Holding every message to the turn's end kept members on a wrong path.
 Letting any session interrupt would let members stop each other.
@@ -36,7 +38,8 @@ Letting any session interrupt would let members stop each other.
 - **GRIM-489.** Claude Code members are steered only through adapter 0.117.0 or later (ADR
   0084).
 - **2026-12-23.** GRIM-613 took that into this page.
-- **GRIM-629.** Antigravity members take a message mid-work. It was tried on `agy` 1.6.3 on
-  Windows: during a shell command, between commands and while it wrote. Release notes after
+- **GRIM-629.** Antigravity members take a message mid-work. It was tried on Windows
+  with `agy` 1.6.3, during a shell command, between commands and while it wrote, and with
+  1.6.4, during a shell command and while a permission request waited. Release notes after
   1.5.0 fix faults in cancelled and steered turns, so the service does not steer the versions
   between.
