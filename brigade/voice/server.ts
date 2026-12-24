@@ -205,7 +205,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
     if (mark === undefined ? mine !== undefined : !(typeof mark === 'string' && REF.test(mark) && typeof mine === 'boolean')) return refused(REFUSED.input)
     if (!voice?.isOn()) return refused(REFUSED.roomOff)
     room ??= makeRoom()
-    const change = { ...(isOn !== undefined && { isOn: isOn as boolean }), ...(owner !== undefined && { owner: owner as string }), ...(remove !== undefined && { remove: remove as string }), ...(renew === true && { renew }), ...(erase === true && { erase }), ...(mark !== undefined && { mark: mark as string, mine: mine as boolean }) }
+    const change: RoomChange = { ...(isOn !== undefined && { isOn: isOn as boolean }), ...(owner !== undefined && { owner: owner as string }), ...(remove !== undefined && { remove: remove as string }), ...(renew === true && { renew }), ...(erase === true && { erase }), ...(mark !== undefined && { mark: mark as string, mine: mine as boolean }) }
     const answer = await room.multiplayer(change, isPopOut)
     return 'refused' in answer ? refused(answer.refused) : done(answer)
   }
