@@ -4,7 +4,7 @@
 
 **C1.** The skill shows the whole marked contract before asking for the go to build. Eval: [chat shows whole](../../../evals/contract/chat-shows-whole/graders/criteria.md) covers the chat route.
 
-**C2.** The hiring page is the default for a new contract. The skill uses chat if the person asks for it or cannot use the page. Evals: [page default](../../../evals/contract/page-default/graders/criteria.md), [asks for chat](../../../evals/contract/asks-for-chat/graders/criteria.md), [Node missing](../../../evals/contract/fallback-node-missing/graders/criteria.md) and [fallback after render](../../../evals/contract/fallback-after-render/graders/criteria.md).
+**C2.** The hiring page is the default for a new contract, and it opens before the skill's first question. The skill then asks one question at a time and fills in the person's answers on it, never the reason for building; no test covers how it leads. The skill uses chat if the person asks for it or cannot use the page. Evals: [page default](../../../evals/contract/page-default/graders/criteria.md), [asks for chat](../../../evals/contract/asks-for-chat/graders/criteria.md), [Node missing](../../../evals/contract/fallback-node-missing/graders/criteria.md) and [fallback after render](../../../evals/contract/fallback-after-render/graders/criteria.md).
 
 **C3.** The person supplies the reason for building and gives authority to build. The skill leaves activation to the person. No test. See [the interview](../../../skills/contract/SKILL.md#the-interview), [build](../../../skills/contract/SKILL.md#build) and [hand-back](../../../skills/contract/SKILL.md#hand-back) rules.
 

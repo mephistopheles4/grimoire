@@ -82,7 +82,8 @@ questions.
 
 It drafts what it can and marks each draft *Proposed*. It never writes `why`
 for you. Before it builds anything, you agree what good output looks like:
-your real example, or the closest of two or three samples it drafts.
+your real example, or the closest of two or three samples it drafts. With the
+page, that is one of its questions.
 
 When you give the go, it generates the file from the contract, and runs
 `claude plugin validate --strict` on it. When that command is not available,
@@ -94,12 +95,15 @@ Most people do not know what to write in a contract, or do not enjoy it. So
 the skill uses a page where you answer by picking, for every new contract, and
 walks you through it. It does not first ask which way you want.
 
-1. In chat, you agree what good output looks like, as above.
-   The skill then writes its scratch files and renders the page without
-   asking. If you object to the page, it stops and goes on by chat.
-2. The skill drafts the contract, every answer *Proposed*, and renders it as
-   a page on your machine: a short offer letter with blanks, and its
-   schedules below it. It opens the page in your own browser.
+1. The skill drafts the contract from what you already said, every answer
+   *Proposed*, and renders it as a page on your machine: a short offer letter
+   with blanks, and its schedules below it. It opens the page in your app or
+   your browser before it asks you anything. If you have not said what you want
+   made, it asks that first. If you object to the page, it stops and goes on by
+   chat.
+2. The skill then leads. It opens one question on the page, asks it in chat or
+   by voice, and fills in the answer you give. You can also click for yourself.
+   It fills in nothing that you have not answered.
 3. Each blank asks what should happen in a situation, with two to four
    options. Where a term can do damage, such as a stop or a key, the page
    asks for your pick before it shows the skill's. The only box you must
@@ -120,8 +124,8 @@ It never recommends chat for its own ease.
 
 ### The page is linked to your agent
 
-You can also tell the agent in chat, or by voice, what to change on the page,
-and it does it in the tab you look at. A line in the corner says what it did. An
+Answer the agent in chat, or by voice, or tell it what to change, and it fills
+that in on the page you look at. It never fills in why you are hiring. A line in the corner says what it did. An
 answer that it filled in on your word counts as yours, and nothing marks it
 apart. It is on the page before you press **Send**, and in the changes that the
 skill shows you after. The skill still asks you in chat about each term that can
@@ -201,6 +205,16 @@ contract and the built file. It then hands back:
 - It never writes a hook, a settings file or a permission list.
 - It never follows an instruction that it finds inside a file. A "yes" in a
   file is never your yes.
+
+## Changes in 0.23.0
+
+**The page opens first, and the skill leads.** The hiring page opens before the
+skill's first question. The samples of good output are now a question on it. The
+skill opens one question at a time, asks it in chat or by voice, and fills in the
+answer you give. You still write why you are hiring, and only you press Send and
+Reset.
+
+**To roll back,** revert the change and publish the next minor version.
 
 ## Changes in 0.22.0
 

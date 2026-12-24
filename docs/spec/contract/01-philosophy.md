@@ -22,8 +22,9 @@ from the contract. The skill itself follows this arrangement in its
   whole contract before the go to build. Installation is a separate act
   because it activates the file in later sessions.
 - **Convenience and privacy.** The hiring page lets people answer by
-  picking options. The link lets the agent read and work the page on
-  request. The person can use a file and paste the answer block, or use
+  picking options. The link lets the agent lead the interview on the
+  page and fill in the answers the person gives in chat or by
+  voice. The person can use a file and paste the answer block, or use
   chat when the page cannot be used or they ask for chat. The browser
   and scratch files keep work unencrypted, so hand-back includes Reset
   and cleanup. See the [hiring data and limits](../../security/hiring-interview.md).
