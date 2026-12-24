@@ -22,7 +22,9 @@ import { watchPulls } from './pr-watch.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { generation, timers } from './reads.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { askPane, askPaneKey, isCopyOff, isKeyRefusal, keyGone, paneKey, queryFrom, reportLead } from '../register.tsx'
+import { queryFrom } from './log.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { askPane, askPaneKey, isCopyOff, isKeyRefusal, keyGone, paneKey, reportLead } from '../register.tsx'
 
 const query = atom({ plugin: 'grimoire', key: 'query' } as const, '')
 

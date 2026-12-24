@@ -23,3 +23,6 @@ export const AGAIN_NEXT = 'Call again, and tell the owner when it fails again.'
 export const NO_INPUT_NEXT = 'Call it with no input.'
 export const OWNER_NEXT = 'Tell the owner.'
 export const TELL_OWNER_NEXT = 'Tell the owner what was refused.'
+
+// Whether a tool's hook answered with no refusal.
+export const landed = (r: unknown) => !(typeof r === 'object' && r !== null && 'deny' in r)
