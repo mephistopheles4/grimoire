@@ -191,14 +191,14 @@ export function readCodexUsage(folder: string, command?: readonly string[]): Rea
 // --- when Codex and Antigravity are read again (GRIM-615) ---
 
 const REFRESH_MS = 30 * 60000
-/** The pace past `NEAR_PERCENT`, and after a read that failed or gave no limit. */
+/** The pace while a 5-hour limit is past `NEAR_PERCENT`, and after a read that failed or gave no limit. */
 const SOON_MS = 5 * 60000
 const NEAR_PERCENT = 80
 
-/** How long after `now`, when the read began, the next one is due: sooner when a limit is near, or resets before then. */
-function waitAfter(limits: readonly (ShownLimit | undefined)[], now: number): number {
-  const known = limits.filter(limit => limit !== undefined)
-  if (known.length === 0 || known.some(({ percent }) => percent > NEAR_PERCENT)) return SOON_MS
+/** How long after `now`, when the read began, the next one is due: sooner when a 5-hour limit is near, or any limit resets before then. */
+function waitAfter(plans: readonly { hours?: ShownLimit; week?: ShownLimit }[], now: number): number {
+  const known = plans.flatMap(({ hours, week }) => [hours, week]).filter(limit => limit !== undefined)
+  if (known.length === 0 || plans.some(({ hours }) => hours && hours.percent > NEAR_PERCENT)) return SOON_MS
   const resets = known.map(({ resetsAt }) => (resetsAt ?? Infinity) - now)
   return Math.max(SOON_MS, Math.min(REFRESH_MS, ...resets))
 }
@@ -248,7 +248,7 @@ export function openUsage({ folder, readAgy, readCodex }: { folder: string; read
       const read = await readCodex()
       if (read) {
         codex = read
-        codexNext = now + waitAfter([read.hours, read.week], now)
+        codexNext = now + waitAfter([read], now)
       }
     } catch {
       // As for Antigravity: a failed read leaves the last figures to age and expire on their own.
@@ -266,7 +266,7 @@ export function openUsage({ folder, readAgy, readCodex }: { folder: string; read
       const read = raw === undefined ? undefined : agyPlans(raw, Date.now())
       if (read) {
         agy = read
-        agyNext = now + waitAfter(read.flatMap(({ hours, week }) => [hours, week]), now)
+        agyNext = now + waitAfter(read, now)
       }
     } catch {
       // A failed read leaves the last figures to age and expire on their own.

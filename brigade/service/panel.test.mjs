@@ -1160,21 +1160,24 @@ test('GRIM-250: the Codex plan stands beside the others, is read once for all, a
   assert.deepEqual(codex(), []);
 });
 
-test('GRIM-615: Codex and Antigravity are read every 30 minutes, and every 5 past 80%, after a failed read, or at a reset', async t => {
+test('GRIM-615: Codex and Antigravity are read every 30 minutes, and every 5 past 80% of the 5 hours, after a failed read, or at a reset', async t => {
   const start = Date.parse('2026-12-06T12:00:00Z');
   t.mock.timers.enable({ apis: ['Date'], now: start });
-  const agyRaw = (percent, resetsAt) => JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups: [
-    { buckets: [{ id: 'gemini-5h', window: '5h', remaining_fraction: 1 - percent / 100, reset_time: new Date(resetsAt).toISOString() }] },
+  const agyRaw = (percent, resetsAt, weekly) => JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups: [
+    { buckets: [
+      { id: 'gemini-5h', window: '5h', remaining_fraction: 1 - percent / 100, reset_time: new Date(resetsAt).toISOString() },
+      { id: 'gemini-weekly', window: 'weekly', remaining_fraction: 1 - weekly.percent / 100, reset_time: new Date(weekly.resetsAt).toISOString() },
+    ] },
   ] } } });
   const apps = {
-    codex: answer => ({ readCodex: async () => answer(({ percent, resetsAt }) => ({ readAt: Date.now(), hours: { percent, resetsAt } })) }),
-    antigravity: answer => ({ readAgy: async () => answer(({ percent, resetsAt }) => agyRaw(percent, resetsAt)) }),
+    codex: answer => ({ readCodex: async () => answer(({ percent, resetsAt }, week) => ({ readAt: Date.now(), hours: { percent, resetsAt }, week })) }),
+    antigravity: answer => ({ readAgy: async () => answer(({ percent, resetsAt }, week) => agyRaw(percent, resetsAt, week)) }),
   };
   /** The minutes from a read with this result to the next one. */
   async function waitAfterRead(app, result) {
     const begun = Date.now();
     let reads = 0;
-    const { plans } = openUsage({ folder: at.folder, ...apps[app](made => (++reads, result && made({ ...result, resetsAt: begun + result.resetsIn * MINUTE }))) });
+    const { plans } = openUsage({ folder: at.folder, ...apps[app](made => (++reads, result && made({ ...result, resetsAt: begun + result.resetsIn * MINUTE }, { percent: result.week ?? 10, resetsAt: begun + (result.weekResetsIn ?? 5000) * MINUTE }))) });
     plans();
     await new Promise(setImmediate);
     for (let minutes = 1; minutes <= 60; minutes++) {
@@ -1186,7 +1189,9 @@ test('GRIM-615: Codex and Antigravity are read every 30 minutes, and every 5 pas
   }
   for (const app of Object.keys(apps)) {
     assert.equal(await waitAfterRead(app, { percent: 75, resetsIn: 200 }), 30, `${app}: no limit is near`);
-    assert.equal(await waitAfterRead(app, { percent: 87.5, resetsIn: 200 }), 5, `${app}: past 80%`);
+    assert.equal(await waitAfterRead(app, { percent: 87.5, resetsIn: 200 }), 5, `${app}: past 80% of the 5 hours`);
+    assert.equal(await waitAfterRead(app, { percent: 50, resetsIn: 200, week: 95 }), 30, `${app}: past 80% of the week alone`);
+    assert.equal(await waitAfterRead(app, { percent: 50, resetsIn: 200, week: 95, weekResetsIn: 12 }), 12, `${app}: the week resets inside the 30 minutes`);
     assert.equal(await waitAfterRead(app, undefined), 5, `${app}: a failed read`);
     assert.equal(await waitAfterRead(app, { percent: 50, resetsIn: 12 }), 12, `${app}: a reset inside the 30 minutes`);
     assert.equal(await waitAfterRead(app, { percent: 50, resetsIn: 2 }), 5, `${app}: never sooner than 5 minutes`);
