@@ -1,10 +1,9 @@
 # Nothing limits how many members are live
 
-Recorded in GRIM-233, from its spec. It amends
-[ADR 0038](0038-brigade-bounds-members-by-settings-no-tool-writes.md): the
-limit on live members goes, and the others stay.
+Built in GRIM-233, from its spec. The limits that do hold are in
+[ADR 0038](0038-brigade-bounds-members-by-settings-no-tool-writes.md).
 
-**The need.** The service refused a start or a resume once 8 members were live.
+**The need.** The service once refused a start or a resume once 8 members were live.
 A lead that orchestrates needs as many members as the work has parts, and the
 limit was one for the whole service, so a single session could fill it and
 block every other lead.
@@ -37,3 +36,8 @@ resumes the members it ends, so it is no way out.
 **Alternatives.** An opt-in would keep the setting, both checks, the refusal
 and their tests for a limit nobody asked to have. A higher default only moves
 the point where it refuses.
+
+## How this was decided
+
+- **GRIM-233.** The limit of 8 went.
+- **2026-12-23.** GRIM-613 reworded the opening: ADR 0038 no longer names the limit.

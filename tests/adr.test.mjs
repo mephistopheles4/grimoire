@@ -16,9 +16,7 @@ const README = 'docs/adr/README.md';
 const RULE = `The rule is "When a decision changes" in ${README}.`;
 
 /** Pages that still carry a mark, by the item that rewrites them. A rewrite takes its page off; nothing is ever added. */
-const TO_REWRITE = {
-  'GRIM-613': ['0010', '0038', '0052', '0077', '0085'],
-};
+const TO_REWRITE = {};
 
 /** Numbers that no page on the main branch ever had. */
 const NEVER_USED = ['0057', '0058', '0059', '0063', '0064', '0069'];

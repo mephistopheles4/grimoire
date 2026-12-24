@@ -1,6 +1,6 @@
 # An adapter learns of a change by a held call
 
-Proposed in GRIM-426; in force when its code merges.
+Built in GRIM-426.
 
 **The need.** The panel's page asked for the whole snapshot every 2.5
 seconds, and the pane ran five timers of its own. Each adapter asking on a
@@ -18,8 +18,10 @@ call is open per adapter, and a held call holds up no restart.
 While a call is held, and only then, the service builds the snapshot again
 twice a second and compares. It reads its own memory and files for that. Its
 reads of what changes outside it keep their own pace, once for all adapters:
-`gh` every minute for a repository while a lead is looked at, and usage every
-five minutes.
+`gh` every minute for a repository while a lead is looked at, and Codex's and
+Antigravity's usage every 30 minutes. That read comes after five minutes when a
+5-hour limit is above 80 percent or the last read gave no limit, and sooner than
+30 when a limit resets before then.
 
 **What it costs.** Each open adapter keeps one call waiting, and two builds a
 second with it. A build of a full lead, 50 cards and 500 decisions, took 8 ms on
@@ -42,3 +44,9 @@ a second.
   not server pushes.
 - **Why 20 seconds:** it sits under the page's 30-second patience, as the wake
   queue's hold does.
+
+## How this was decided
+
+- **GRIM-426.** The held call.
+- **GRIM-615.** Usage is read every 30 minutes, where it was every five.
+- **2026-12-23.** GRIM-613 marked the page as built and took in the pace of the usage reads.

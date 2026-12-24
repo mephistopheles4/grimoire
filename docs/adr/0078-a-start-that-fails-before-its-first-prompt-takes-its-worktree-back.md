@@ -1,6 +1,6 @@
 # A start that fails before its first prompt takes its worktree back
 
-Proposed in GRIM-358; in force when its code merges.
+Built in GRIM-358.
 
 **The need.** A harness says which models and efforts it offers only once its
 agent's session is open, and the session opens in the member's worktree. So a
@@ -41,3 +41,8 @@ there, a refused start still leaves its worktree and needs another name.
 second agent session, in another folder, at every start, and the project's own
 settings can change the answer. Adding force, or following links, would remove
 more leftovers and could delete what the start did not make.
+
+## How this was decided
+
+- **GRIM-358.** The removal and its limits.
+- **2026-12-23.** GRIM-613 marked the page as built.

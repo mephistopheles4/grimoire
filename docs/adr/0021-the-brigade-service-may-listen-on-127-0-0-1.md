@@ -1,78 +1,71 @@
-# The Brigade service may listen on 127.0.0.1 for one page that the owner opens
+# The Brigade service may listen on 127.0.0.1 for pages that the owner opens
 
-Accepted when the owner merges it, from GRIM-120 and
-[spec 0021](https://github.com/mephistopheles4/grimoire/blob/e43976a9/docs/spec/0021-brigade-panel-browser.md), S9. The owner approved that
-spec with its answers as drafted. It narrows the line "Never: open a localhost
-HTTP port" in [spec 0020](https://github.com/mephistopheles4/grimoire/blob/e43976a9/docs/spec/0020-brigade-panel-antigravity.md), S9, which
-now stands for the panel inside the Antigravity app only.
+Built in GRIM-120, from
+[spec 0021](https://github.com/mephistopheles4/grimoire/blob/e43976a9/docs/spec/0021-brigade-panel-browser.md).
 
-**What held before.** The service answered on a local pipe and never on a
-network port. `docs/security/threat-model.md` and `SECURITY.md` both said so.
-A website that the owner visits could not send it anything, because a browser
-cannot reach a pipe.
+Sessions reach the service on a local pipe, which no website can reach. For the Brigade
+panel in a browser it may also listen on `127.0.0.1`, on a port the system picks for each
+page. This page is about that panel. Two other pages have a port on this machine under
+decisions of their own: Incantation's (below) and a skill's page
+([ADR 0081](0081-skill-pages-on-brigade-mcp-and-mcp-apps.md)). The phone room, which
+listens on a private network, is [ADR 0029](0029-incantation-admits-phones-on-a-private-network.md).
 
-**What changes.** The service may listen on `127.0.0.1`, on a port the system
-picks, from the owner's press until the page is signed out, and 12 hours at
-most. It serves the Brigade panel to one page at a time, in the owner's
-ordinary browser. Only on Windows, because on macOS and Linux another account
-could read the link from the command line of the program that opens it.
+**When it listens.** From the moment a page is opened until it is signed out, its link goes
+unused for 60 seconds, another page takes its place, or the service ends. A page has no age
+limit. It opens in the default browser on Windows, macOS and Linux, through the system's own
+opener, by its full path and with a fixed environment, or in Claude Desktop's Browser pane.
 
-**What holds in place of the pipe.** A link that works once, for 60 seconds,
-and that the service itself hands to the browser, so that no model and no
-transcript has it. A token in the page's memory alone, sent in a header, and no
-cookie. Exact checks of `Host` and `Origin`, and no answer that lets another
-site read it. [The Brigade page](../security/brigade.md#the-brigade-panel-in-a-browser)
+**How many.** At most 8 pages, signed in or waiting on their link, one for each chat. A new
+page is never refused: the same chat opening again ends its own earlier page, and a ninth
+page ends the signed-in one used longest ago. Each has its own port, sign-in and
+connections. No page says that others are open or can end them, since the owner wants no such
+line or button.
+
+**What holds in place of the pipe.** A link works once, for 60 seconds. The service hands it
+to the default browser itself, so there no model and no transcript has it; for Claude
+Desktop's Browser pane it passes through the mod. The page's token is kept for its tab and
+sent in a header, with no cookie. `Host` and `Origin` are checked exactly, and no answer
+lets another site read it. [The Brigade page](../security/brigade.md#the-brigade-panel-in-a-browser)
 has each with what it stops.
 
-**What the page may not do.** It cannot raise an autonomy level, set a goal,
-write into a lead's chat or switch the microphone. Raising a level is what no
-model can do, and a model that drives the owner's browser could do it there.
-Most of the rest a lead can do with its own tools already. A member cannot: the
-service refuses it an answer to its own permission request, and through the
-owner's browser it could give one.
+**What the page may do.** It acts as the panel in an app does: it sets the autonomy level
+and the goal, marks decisions, allows and denies a member's request
+([ADR 0036](0036-only-the-owner-allows-a-members-request.md)), stops or takes over a member,
+writes to one, and puts a line in the lead's chat. It cannot switch the microphone.
 
-**Why a port at all.** A browser reaches nothing else. The other ways were a
-window of Claude Desktop, which shows one lead's pane and no other app's, and a
-hosted page, which would send what the panel shows off the machine.
+**Incantation's page** for a Claude Code chat has a port and a sign-in of its own. It can
+switch the microphone, and only one is open at a time. Its link passes through the mod when
+it opens beside the chat.
 
-## Consequences
+**Why a port at all.** A browser reaches nothing else. The other ways were a window of
+Claude Desktop, which shows one lead's pane and no other app's, and a hosted page, which
+would send what the panel shows off the machine.
 
-Whoever can act in the owner's browser can read and press in the page, for
-every live lead, while it is signed in: an extension with access to every site,
-and a model that drives the browser. No accepted class of the threat model
-covers that. The owner approved the spec with this risk as drafted (S14, question
-4; PR #763), and it is an open issue there until the merge.
+## What it costs
 
-Anything else that wants a page of its own on this machine needs the owner's
-word for its own port, and can take `brigade/service/web.ts`, which knows
-nothing of the panel.
+Whoever can act in the owner's browser can read and press in a signed-in page: an extension
+with access to every site, and a model that drives the browser. A program, an account or an
+extension on the owner's machine is outside the
+[threat model](../security/threat-model.md)'s scope.
 
-## Changed since
+A new link ends no other chat's page, so an old sign-in lasts until one of the ends above.
 
-The owner approved rows 2 to 6 of the audit on GRIM-164 on 2026-12-04, and
-GRIM-165 built them. The end after 12 hours is gone, the token is kept for the
-tab so that a page goes on when it is loaded again, and the page sets a level
-and a goal as the panel in the Antigravity app does. That another account could
-read the link is no longer the reason for Windows alone: on the other systems it
-has not been built and tried yet. GRIM-269 then built the opener for macOS and
-Linux, each by its full path with a fixed environment, so the panel now opens
-in a browser on Windows, macOS and Linux. A program, an account or an extension on the owner's machine is
-outside the threat model's scope, so the consequence above is no open issue.
-The checks on a website stay as they were.
+Anything else that wants a page of its own on this machine needs the owner's word for its
+own port, and can take `brigade/service/web.ts`, which knows nothing of the panel.
 
-The owner asked for a second page in GRIM-176 and said yes to
-[spec 0028](https://github.com/mephistopheles4/grimoire/blob/90aed2d0/docs/spec/0028-voice-page-in-a-browser.md) as drafted: Incantation's
-page for a Claude Code chat, with a port and a sign-in of its own. That page can
-switch the microphone, and its link passes through the mod when it opens beside
-the chat. What this record says of both then holds for the Brigade panel alone.
+## How this was decided
 
-GRIM-479 lets several pages of the panel be signed in at once, one for each chat
-and at most 8, because the owner leads from several chats and each new page
-ended the last. One page had been the rule for two reasons: it was simpler, and
-a new link ended the old page, so whoever held that could not keep the new one
-out. The second still holds another way. Each page has its own port, sign-in and
-connections, and a new one is never refused. No page says that others are open
-or can end them, since the owner wants no such line or button. What is lost is
-that a new link ended the sign-ins of other chats by itself. The owner accepted
-that on 2026-12-14, through the oracle session (GRIM-479).
-The Incantation page stays one at a time.
+- **GRIM-120.** The owner approved spec 0021 as drafted: one page at a time, 12 hours at
+  most, on Windows alone, and no level or goal set from it.
+- **2026-12-04.** The owner approved rows 2 to 6 of the audit on GRIM-164, and GRIM-165
+  built them: no end after 12 hours, a token kept for the tab so that a reload goes on, and
+  the level and goal set from the page.
+- **GRIM-176.** The owner asked for Incantation's page and said yes to
+  [spec 0028](https://github.com/mephistopheles4/grimoire/blob/90aed2d0/docs/spec/0028-voice-page-in-a-browser.md)
+  as drafted.
+- **GRIM-269.** The opener for macOS and Linux.
+- **2026-12-14.** GRIM-479 let several pages be signed in at once, because the owner leads
+  from several chats and each new page ended the last. The owner accepted, through the
+  oracle session, that a new link no longer ends other chats' sign-ins.
+- **2026-12-23.** GRIM-613 rewrote the page to what holds, and added what later work lets the
+  page do: allow (GRIM-369), write to a member (GRIM-538) and to the lead's chat (GRIM-566).

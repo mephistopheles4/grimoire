@@ -1,6 +1,6 @@
 # Every Brigade adapter reads one snapshot the service gathers
 
-Proposed in GRIM-426; in force when its code merges.
+Built in GRIM-426.
 
 **The need.** Each surface gathered a lead's data its own way. The Brigade pane
 read the roster, records, transcripts and decision files and ran `gh` itself.
@@ -43,3 +43,8 @@ See [ADR 0048](0048-the-pane-and-the-panel-share-one-view.md), whose shared
 rules this keeps, and ADRs [0075](0075-an-adapter-learns-of-a-change-by-a-held-call.md),
 [0076](0076-a-snapshot-is-capped-and-names-what-it-left-out.md) and
 [0077](0077-the-snapshot-shape-lives-in-code-and-changes-by-major.md).
+
+## How this was decided
+
+- **GRIM-426.** The snapshot and its adapters.
+- **2026-12-23.** GRIM-613 marked the page as built.

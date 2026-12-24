@@ -1,6 +1,6 @@
 # A snapshot is capped, and names what it left out
 
-Proposed in GRIM-426; in force when its code merges.
+Built in GRIM-426.
 
 **The need.** The snapshot also lands in the lead's context, through its
 `view` tool, so it must stay small there. Each list already had its own cap,
@@ -28,7 +28,8 @@ whether anything waits for the owner, but for the last step below.
 
 When that is not enough, the last cuts take from what is said of them, and
 leave each card, request and open to-do in its place: the other cards' member
-figures, the cards' settings, their members' repositories, the labels of
+figures, the cards' settings, their members' repositories, then those members'
+current step and stage, the labels of
 to-dos whose link has an address, and last a card's work, the title of a request
 or of an entry on the owner's list, and a to-do's text, each past 60 characters,
 then the notes on the owner's list, and for a page the inputs of what waits, past
@@ -50,8 +51,10 @@ kept and how many there were, and why (`cap`, `page`, `audience` or
 
 The `lead` audience also leaves out outside text that no lead tool gave
 before, which today is each pull request's title from GitHub, and lists it as
-omitted for that audience. So are the input of what waits, the burn of each
-session and a card's quick action, which only a drawing needs. A request's
+omitted for that audience. So are the input of what waits, and what only a
+drawing needs: the burn of each session, a card's quick action, status, session,
+model, cache, meter, report and whether it can open, and its member's current
+step and stage. A request's
 whole input and a member's messages stay reads of their own. A Claude Code
 lead's pane gets the page's snapshot, less the input of what waits, listed the
 same way: there an input comes only on Show input, for a proof used once.
@@ -69,3 +72,10 @@ asks by section for more.
 starve the page. Giving the lead pull request titles would open a new route for
 outside text into its session, which the threat model's accepted classes do
 not cover.
+
+## How this was decided
+
+- **GRIM-426.** The two caps and the order of the cuts. GRIM-437, GRIM-440, GRIM-441,
+  GRIM-444 and GRIM-598 changed the cuts, as marked above.
+- **2026-12-23.** GRIM-613 marked the page as built, and added the member's step and stage
+  to the cuts and the card's fields that the lead's snapshot leaves out.
