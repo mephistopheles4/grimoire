@@ -1338,7 +1338,8 @@ async function openWithMic({ guest = false, answers = {}, joined = true, applied
   const online = [];
   const kept = new Map([...(joined ? [['key', 'k'.repeat(22)]] : []), ...(guest ? [['guest', 'yes']] : [])]);
   // `log` holds each ask and each stop in order, and `heard` the stream the page last listened to.
-  const mic = { asked: [], stopped: 0, log: [], heard: undefined };
+  // `open` holds each mic still open, and an ask is answered once `answer` is in.
+  const mic = { asked: [], stopped: 0, log: [], heard: undefined, open: new Set(), answer: undefined };
   const audio = { contexts: [], modules: [], sources: [], gains: [], closed: 0, resumed: 0, resumes: true, skew: 0 };
   const sockets = [];
   class FakeSocket {
@@ -1362,7 +1363,7 @@ async function openWithMic({ guest = false, answers = {}, joined = true, applied
     async resume() {
       audio.resumed++;
       if (audio.resumes === 'reject') throw new Error('the device is gone');
-      if (audio.resumes) {
+      if (await audio.resumes) {
         this.state = 'running';
         this.onstatechange?.({});
       }
@@ -1420,7 +1421,13 @@ async function openWithMic({ guest = false, answers = {}, joined = true, applied
     location: { hash: '', pathname: '/', search: '', host: '192.168.1.23:47613' },
     history: { replaceState() {} },
     AbortSignal: { timeout: () => undefined },
-    navigator: { platform: 'Linux', wakeLock: { request: async type => { const lock = { type, released: false, release: async () => void (lock.released = true) }; locks.push(lock); return lock; } }, mediaDevices: { getUserMedia: async constraints => (mic.asked.push(constraints), mic.log.push(`ask ${constraints.audio.echoCancellation}`), { of: constraints.audio.echoCancellation, getTracks: () => [{ stop: () => (mic.log.push('stop'), mic.stopped++), getSettings: () => ({ echoCancellation: applied(constraints.audio.echoCancellation) }) }] }) } },
+    navigator: { platform: 'Linux', wakeLock: { request: async type => { const lock = { type, released: false, release: async () => void (lock.released = true) }; locks.push(lock); return lock; } }, mediaDevices: { getUserMedia: async constraints => {
+      const one = mic.asked.push(constraints);
+      mic.log.push(`ask ${constraints.audio.echoCancellation}`);
+      mic.open.add(one);
+      await mic.answer;
+      return { of: constraints.audio.echoCancellation, getTracks: () => [{ stop: () => (mic.log.push('stop'), mic.open.delete(one), mic.stopped++), getSettings: () => ({ echoCancellation: applied(constraints.audio.echoCancellation) }) }] };
+    } } },
     AudioContext: FakeContext,
     AudioWorkletNode: FakeWorklet,
     Date: shifted(window.Date),
@@ -1753,6 +1760,34 @@ test('GRIM-327: a context the audio device dropped is made again with the mic, t
   assert.match(page.bar().textContent, /This phone's sound stopped again\. Press Use this phone to try again\./);
   assert.ok(page.button('Use this phone'));
 });
+
+for (const waits of ['mic', 'sound']) {
+  test(`GRIM-663: a phone dropped while its repair waits for its ${waits}, and pressed again, leaves no mic open once voice ends`, async () => {
+    const page = await openWithMic();
+    const rest = async () => { for (let i = 0; i < 8; i++) await settle(); };
+    await page.click('Use this phone');
+    let allow;
+    const held = new Promise(done => (allow = () => done(true)));
+    page.audio.resumes = 'reject';
+    if (waits === 'mic') page.mic.answer = held;
+    page.audio.contexts[0].fail();
+    // The old sound is given up at once, and the new one starts only when it is let.
+    page.audio.resumes = waits === 'sound' ? held : true;
+    await rest();
+    assert.equal(page.mic.asked.length, 2, 'the repair asks for the mic');
+    page.sockets[0].onmessage({ data: JSON.stringify({ dropped: true }) });
+    await rest();
+    if (waits === 'sound') assert.equal(page.mic.open.size, 0, 'the drop closes the mic of the repair');
+    page.mic.answer = undefined;
+    await page.click('Use this phone');
+    allow();
+    await rest();
+    assert.deepEqual([...page.mic.open], [3], 'only the mic of the press is open');
+    page.sockets.at(-1).onmessage({ data: JSON.stringify({ ended: true }) });
+    await rest();
+    assert.equal(page.mic.open.size, 0);
+  });
+}
 
 test('GRIM-327: a page that only listens gets a new sound when its own drops, with no mic', async () => {
   const page = await openWithMic();
