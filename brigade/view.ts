@@ -888,7 +888,7 @@ const EFFORT_MARKS: ReadonlyMap<string, string> = new Map([
  *  for the tooltip. */
 export function compactSettings(settings: unknown): { text: string; full: string } {
   const line = typeof settings === 'string' ? settings : ''
-  const words = oneLine(line.split(STARTED_ON)[0], 80).split(/[\s,]+/).filter(w => w !== '')
+  const words = oneLine(line.split(STARTED_ON)[0] ?? '', 80).split(/[\s,]+/).filter(w => w !== '')
   const model = [...(words[0] ?? '')][0]?.toUpperCase() ?? ''
   const effortWord = words.slice(1).find(w => EFFORT_MARKS.has(w.toLowerCase()))
   const effort = effortWord === undefined ? '' : (EFFORT_MARKS.get(effortWord.toLowerCase()) ?? '')
