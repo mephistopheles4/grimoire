@@ -1,5 +1,6 @@
 // The voice room's rules (GRIM-622; docs/spec/incantation/04-claims.md), driven as pure calls: which chat a turn is for,
 // whose question is open, who may speak, and what each chat is told. The listener's half is in incantation-room-link.test.mjs.
+// Claim and S numbers in the test names are GRIM-622's own; the lasting claims are C104 to C112 of that page.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -342,7 +343,46 @@ test('S11: a turn that is lost goes back for the room chat once, answers nothing
   assert.deepEqual([item.text, item.marks], ['Yes.', ['not here: Chef']]);
   assert.equal(room.floor, 'room');
   assert.deepEqual(room.lost(2), []);
-  assert.equal(room.workingWord(1), 'waiting', 'Chef never heard the yes');
+  assert.equal(room.workingWord(1), 'held', 'Chef never heard the yes');
+});
+
+test('claim 8: once a correction is lost, the older turn allows nothing, and a question that it closed is open for Chef again', () => {
+  const { room, says, plays } = makeRoom();
+  says('Chef, delete the branch.');
+  says('Chef, no, keep it.');
+  room.lost(2);
+  assert.deepEqual([room.workingWord(1), room.sayWord(1)], ['held', 'held']);
+  says('Chef, now merge it.');
+  plays('joined', { ask: true });
+  says('Wait.', { isWait: true });
+  assert.deepEqual(room.lost(4), [], 'both got it');
+  assert.equal(room.workingWord(3), 'held');
+  assert.equal(room.waiting.joined, true, 'no answer reached Chef');
+});
+
+test('S6: words that a guest may have said go to the room chat alone, and answer nothing of Chef\'s', () => {
+  const { room, says, plays } = makeRoom();
+  says('Chef, merge it.');
+  plays('joined', { ask: true });
+  const placed = says('Chef, yes, do it.', { isUnsure: true });
+  assert.deepEqual([placed.to, placed.rule, placed.answers, placed.turn], ['room', 'unsure', false, undefined]);
+  assert.equal(room.workingWord(1), 'waiting');
+  const wait = says('Wait.', { isWait: true, isUnsure: true });
+  assert.deepEqual([wait.to, wait.answers, wait.turn.answers], ['both', false, false], 'a wait stops both, and is no yes');
+  assert.equal(room.workingWord(wait.n), 'waiting');
+  assert.deepEqual(wait.turn.background, []);
+  room.delivered([{ text: 'Chef, yes, do it.', guest: null, isUnsure: true }]);
+  assert.equal(room.pass(0).word, 'refused', 'and can\'t be handed over');
+  const yes = says('Chef, yes.');
+  assert.equal(yes.answers, true, 'the question stayed open for the owner');
+});
+
+test('S7: a turn or a line that began before Chef came in is not for Chef', () => {
+  const { room, says } = makeRoom();
+  room.join({ id: 'c2', name: 'Chef', app: 'codex' }, 1000);
+  assert.deepEqual([says('Chef is a good name.', { from: 900, now: 1100 }).to, says('Chef, hello.', { from: 900, now: 1100 }).to], ['room', 'room']);
+  room.lineEnds({ by: 'room', ask: false, text: 'Said before.' }, 1200);
+  assert.deepEqual(says('Chef, hello.', { from: 1300, now: 1400 }).turn.background, []);
 });
 
 test('claim 16: a link that drops gives back what Chef had not taken, and a leave throws every word away', () => {
@@ -363,15 +403,15 @@ test('claim 16: a link that drops gives back what Chef had not taken, and a leav
 test('S9: a turn that waits 4 s for the chat\'s work is said once', () => {
   const { room, says } = makeRoom();
   const { n } = says('Chef, one.', { now: 0 });
-  assert.equal(room.isBusyDue(9000), false, 'it may be on its way');
+  assert.equal(room.takeBusyDue(9000), false, 'it may be on its way');
   room.waits(n);
-  assert.equal(room.isBusyDue(3999), false);
-  assert.equal(room.isBusyDue(4000), true);
-  assert.equal(room.isBusyDue(5000), false);
+  assert.equal(room.takeBusyDue(3999), false);
+  assert.equal(room.takeBusyDue(4000), true);
+  assert.equal(room.takeBusyDue(5000), false);
   const next = says('Chef, two.', { now: 5000 }).n;
   room.waits(next);
   room.took(next);
-  assert.equal(room.isBusyDue(20_000), false, 'taken');
+  assert.equal(room.takeBusyDue(20_000), false, 'taken');
 });
 
 // --- the shared message file ---

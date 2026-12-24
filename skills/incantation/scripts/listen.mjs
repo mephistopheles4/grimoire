@@ -951,7 +951,7 @@ export async function startListener(options = {}) {
 
     // The session is told that turns wait for it, and these go to it now: held back by the limit of deliveries, they would
     // hold every line of its for up to a minute (GRIM-335).
-    const owesTurns = () => {
+    const releaseTurns = () => {
       queue.owe();
       serve();
     };
@@ -968,7 +968,7 @@ export async function startListener(options = {}) {
     };
     // The same, said by the mod for the session: never over words that wait, nor while a question waits for its answer.
     const workOn = () => {
-      if (hasWords()) return owesTurns(), 'held\n';
+      if (hasWords()) return releaseTurns(), 'held\n';
       if (room.chat ? room.waiting.room : isAsking) return 'waiting\n';
       setWorking();
       return 'working\n';
@@ -1008,6 +1008,7 @@ export async function startListener(options = {}) {
         from: item.from,
         isClosing: isClosing(item.text),
         isWait: isWait(item.text),
+        isUnsure: !item.tag && isGroupRoom() && ((item.holdUntil ?? 0) > 0 || item.passes) && (isPhoneBusy() || isOnHeldPhone(item)),
         backchannel: item.backchannel,
         continued: item.continued,
         chain: item.chain,
@@ -1040,7 +1041,8 @@ export async function startListener(options = {}) {
     };
     const toRoom = (item, said, marks) => {
       overtake('room', item.backchannel);
-      queue.push({ ...item, holdUntil: 0, said, marks });
+      // With no chat in the room, the queue itself waits for a copy from a phone.
+      queue.push({ ...item, holdUntil: room.chat ? 0 : item.holdUntil, said, marks });
     };
     const toJoined = turn => {
       overtake('joined');
@@ -1051,7 +1053,7 @@ export async function startListener(options = {}) {
 
     // The room chat hands over the last turn it was given.
     const pass = () => {
-      if (room.chat && hasWords()) return owesTurns(), 'held\n';
+      if (room.chat && hasWords()) return releaseTurns(), 'held\n';
       const { word, turn } = room.pass(clock());
       if (turn) {
         traceRoom({ kind: 'turn', n: turn.n, for: 'joined', rule: 'handed', waitMs: 0 });
@@ -1082,7 +1084,7 @@ export async function startListener(options = {}) {
       return 'out\n';
     };
 
-    // Why a chat may not join now, or null. The rules' own order (docs/spec/incantation/03-modules.md).
+    // Why a chat may not join now, or null.
     const refusal = name => {
       let isOpen = false;
       try {
@@ -1135,7 +1137,7 @@ export async function startListener(options = {}) {
       from.answer(id, link !== from ? 'off' : isHearing() ? 'held' : room.workingWord(after));
     };
     const takeState = ({ turn: n, is }) => {
-      traceRoom({ kind: 'taken', n, is });
+      traceRoom({ kind: 'state', n, is });
       if (is === 'taken') room.took(n);
       else if (is === 'waits') room.waits(n);
       else {
@@ -1166,7 +1168,7 @@ export async function startListener(options = {}) {
     const tickRoom = () => {
       if (!room.chat) return;
       room.tick(clock());
-      if (room.isBusyDue(clock())) sayOwn(`${room.chat.name} is busy, and gets this next.`, () => !room.isBusy);
+      if (room.takeBusyDue(clock())) sayOwn(`${room.chat.name} is busy, and gets this next.`, () => !room.isBusy);
     };
 
     // The four mute words, from the channel or the holder, and what each answers.
@@ -1419,10 +1421,16 @@ export async function startListener(options = {}) {
       const others = kept.filter(o => o.tag !== (turn.tag ?? null) && overlaps(o, turn) && sameWords(o.text, text));
       if (others.some(o => !turn.tag || o.tag)) return true;
       // The PC's turns not yet delivered give way to the phone's, which may hold several of them in one.
-      const isOther = item => others.some(o => o.src === item?.src);
-      queue.items = queue.items.filter(item => !isOther(item));
-      incoming = incoming.filter(item => !isOther(item));
-      if (isOther(joiner.hold)) joiner.take();
+      // Of one that was joined from several, the parts that the phone did not hear stay.
+      const isLeft = item => {
+        if (!item?.parts) return true;
+        const parts = item.parts.filter(part => !others.some(o => o.src === part.src));
+        if (parts.length < item.parts.length) Object.assign(item, { parts, text: parts.map(part => part.text).join(' ') });
+        return parts.length > 0;
+      };
+      queue.items = queue.items.filter(isLeft);
+      incoming = incoming.filter(isLeft);
+      if (!isLeft(joiner.hold)) joiner.take();
       return false;
     };
     const keep = (turn, text, src) => {
@@ -1549,7 +1557,7 @@ export async function startListener(options = {}) {
       const src = ++keptCount;
       keep(turn, text, src);
       const item = {
-        src,
+        parts: [{ src, text }],
         // A PC turn waits while a phone may be hearing the same words (S8.3), up to twiceMs.
         holdUntil: !turn.tag && isPhoneBusy() ? Date.now() + knobs.twiceMs : 0,
         text,
@@ -1846,7 +1854,7 @@ export async function startListener(options = {}) {
       // A backchannel heard over a line is no request, and holds no line (GRIM-429 S6.3).
       // A turn already delivered may have come while the session's own `idle` waited, so the queue alone can't tell.
       queue.age(Date.now());
-      if (writtenAt <= turnGivenAt || queue.items.some(item => !item.backchannel) || (!room.chat && joiner.hold && !joiner.hold.backchannel)) return owesTurns(), answer('say-held');
+      if (writtenAt <= turnGivenAt || queue.items.some(item => !item.backchannel) || (!room.chat && joiner.hold && !joiner.hold.backchannel)) return releaseTurns(), answer('say-held');
       const line = { by: 'room', text, ask: isAsk, after: room.last.room };
       if (voiceMuted) {
         // A muted voice: the line counts as said (the play count and the reply mark
@@ -1970,7 +1978,7 @@ export async function startListener(options = {}) {
         return void takeProgress(asked, asked);
       }
       if (asked.verb === 'working') {
-        if (hasWords()) return owesTurns(), void asked.end('held\n');
+        if (hasWords()) return releaseTurns(), void asked.end('held\n');
         if (room.waiting.room) return void asked.end('waiting\n');
         setWorking();
         return void asked.end('working\n');
@@ -2611,7 +2619,7 @@ async function main(argv, home = homedir()) {
   // shell ever sees it. One fixed line comes back.
   if (command === 'say' || command === 'ask') {
     const hex = argv[3];
-    if (argv.length !== 4 || !/^[0-9a-f]{8}$/.test(hex)) return say(`usage: listen.mjs ${command} <8 hex>`), 2;
+    if (argv.length !== 4 || !/^[0-9a-f]{8}$/.test(hex)) return say(`usage: listen.mjs ${command} <8 hex>\nNEXT: Write the line to say-<8 hex>.txt in the observe folder, then run this with the same 8 hex digits.`), 2;
     // The session's own words, in a file it wrote with its file tool: read once,
     // then deleted whatever the result. A link, a folder or a file over the cap is refused.
     const path = join(observeDir(home), `say-${hex}.txt`);
@@ -2642,7 +2650,7 @@ async function main(argv, home = homedir()) {
   if (Object.hasOwn(NEWER, command)) {
     const channel = readChannel(home);
     const out = ((await ask(channel, command, 5000)) ?? '').trim();
-    if (NEWER[command].includes(out)) return say(out), 0;
+    if (NEWER[command].includes(out)) return say(command === 'pass' && out === 'refused' ? `${out}\nNEXT: Answer the turn yourself: only the newest turn of the owner's, once, goes to a chat that is in the room.` : out), 0;
     const alive = (await ask(channel, 'ping', 2000)) === 'alive\n';
     return say(alive ? 'listener: restart needed for this command' : 'listener: not running'), 0;
   }

@@ -543,8 +543,8 @@ export class Joiner {
     if (this.hold && ((this.hold.tag ?? null) !== (item.tag ?? null) || this.hold.muteAt !== item.muteAt)) return [this.take(), ...this.offer(item, now)];
     const chained = !!item.continued && !!this.hold?.cut;
     if (!chained && !item.cut && (item.exempt || item.afterReply)) return [...(this.hold ? [this.take()] : []), item];
-    // A joined turn keeps the languages of both its parts (incantation C61).
-    const merged = this.hold ? { ...this.hold, text: `${this.hold.text} ${item.text}`, joins: this.hold.joins + 1, at: item.at, waitMs: item.waitMs, cut: !!item.cut, chain: item.chain ?? this.hold.chain, langs: [...new Set([...(this.hold.langs ?? []), ...(item.langs ?? [])])], backchannel: !!this.hold.backchannel && !!item.backchannel } : { ...item, joins: 0, cut: !!item.cut };
+    // A joined turn keeps the languages of both its parts (incantation C61), and the later wait for a copy from a phone.
+    const merged = this.hold ? { ...this.hold, to: item.to, holdUntil: Math.max(this.hold.holdUntil ?? 0, item.holdUntil ?? 0), parts: [...(this.hold.parts ?? []), ...(item.parts ?? [])], text: `${this.hold.text} ${item.text}`, joins: this.hold.joins + 1, at: item.at, waitMs: item.waitMs, cut: !!item.cut, chain: item.chain ?? this.hold.chain, langs: [...new Set([...(this.hold.langs ?? []), ...(item.langs ?? [])])], backchannel: !!this.hold.backchannel && !!item.backchannel } : { ...item, joins: 0, cut: !!item.cut };
     if (item.cut && merged.joins < MAX_CUT_JOINS) {
       this.hold = merged;
       this.deadline = now + this.k.cutJoinMs;

@@ -6,29 +6,34 @@ Recorded in GRIM-622, from its spec. It builds on
 still hold.
 
 **The need.** The owner wants to bring a second chat into a running voice
-chat, on any supported app, and talk to either by name. Each turn may wake one
+chat, on any supported app, and talk to either by name. A request may wake one
 chat only, and a yes may count for one chat only. Two chats that each guess
 whether a turn is theirs would both answer, or neither.
 
 **Decision.** The listener that hears the turns also places them. For each kept
-turn it picks one chat by fixed rules, in code: a guest's turn and a closing
-phrase go to the chat that runs voice, a name that opens the turn or closes it
-goes to that chat, and any other turn goes to the chat that has the floor. It
-keeps the floor, the one open question and the turn numbers, and it refuses a
-line or an act of the joined chat that goes by an old number.
+turn it picks who gets it by fixed rules, in code. A guest's turn and a closing
+phrase go to the room chat, the one that runs voice. A whole turn of "wait" goes
+to both. The rest of a turn cut for length follows its first part. A turn that a
+name opens or closes goes to that chat. In a group, any other goes to the room
+chat, and else to the chat that has the floor. Sounds of listening, such as "mm-hm",
+wake neither. It keeps the floor, the one open question and the turn numbers,
+and it refuses a line or an act of the joined chat that goes by an old number.
 
 - **One link.** The Brigade service connects to the listener's token channel
-  and carries the joined chat's turns and lines. The chat that runs voice keeps
-  the route it has. When the link closes, the chat is out, and nothing
+  and carries the joined chat's turns and lines. The room chat keeps the route
+  it has. When the link closes, the chat is out, and nothing
   reconnects by itself.
 - **The other chat hears later.** What it was not woken for goes in with its
   next turn, up to the newest 12,000 characters, so listening costs no model
   turn.
-- **Words wait until they are placed.** A turn that a phone may have heard too
-  waits up to 1.5 seconds, since words that a chat got cannot be taken back,
-  and a guest's words must not reach a second chat as the owner's.
+- **Words wait until they are placed.** Words that a chat got cannot be taken
+  back, and a guest's must not reach the joined chat as the owner's. So a turn
+  that a phone may have heard too waits for the phone's copy. When a guest's
+  phone is still busy after 1.5 seconds, the turn goes to the room chat alone,
+  which can't hand it over. A "wait" goes to both at once all the same,
+  but answers nothing of the joined chat's.
 - **Two voices.** The joined chat speaks with Everly or Preston, whichever is
-  further in pitch from the first chat's voice. The pitch of each kept voice was
+  further in pitch from the room chat's voice. The pitch of each kept voice was
   measured once and is a table in the code. A voice that is not on the computer
   refuses the join, and nothing is downloaded.
 - **Joining is closed.** An invite answers `closed` unless `voiceRoom` is
@@ -36,8 +41,9 @@ line or an act of the joined chat that goes by an old number.
 
 **Trade-offs.** Fixed rules can be tested and cost no turn, but misread some
 sentences that a model would not: "Chef merged it" and "Chef, merge it" differ
-by an ending. A misheard name goes to the chat with the floor, which can hand
-the turn over.
+by an ending. A misheard name goes to the chat with the floor. While a
+guest talks into a phone, the owner's words for the joined chat can go to the
+room chat.
 
 **What was dropped.** A model that decides who is meant: it costs a turn and a
 wait each time. Waking both chats: two answers to one question. A mark guessed

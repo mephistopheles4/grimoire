@@ -32,11 +32,11 @@ across apps.
 ## The listener places each turn in a voice room
 
 A second chat can join a running voice chat, but joining is still closed. While one
-is in, the listener picks one chat for each kept turn, and the other reads it
-with its own next one. It also keeps the floor and the one open question, so no
+is in, the listener picks one chat for each kept turn, or both for a whole turn
+of "wait", and the other reads it with its own next one. It also keeps the floor and the one open question, so no
 model decides whom a turn or a yes was for. The joined chat goes by the number
 of its newest turn when it speaks or acts, and an old number does nothing.
-With nobody joined, nothing that the chat gets or says is different.
+Until a chat has joined, the room changes nothing that the chat gets or says.
 [Room decision](../../adr/0095-the-listener-decides-who-answers-in-a-voice-room.md)
 
 ## The page sets voice up
