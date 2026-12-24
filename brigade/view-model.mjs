@@ -1,4 +1,4 @@
-// What a lead's view shows, decided once for the Brigade pane (register.tsx,
+// What a lead's view shows, decided once for the Brigade pane (mod/draw-pane.tsx,
 // view.ts) and the Brigade panel (panel/panel.js, service/panel-view.ts):
 // which cards show and in which group, their words, when one may be dismissed
 // and when it comes back, the level's words, an age and a reset time

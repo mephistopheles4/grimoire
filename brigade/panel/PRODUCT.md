@@ -24,7 +24,7 @@ One person can lead sessions in several agent apps from one view. Every app read
 
 ## Operating Context
 
-- **The Brigade pane** in Claude Code, which the Brigade mod draws (`brigade/register.tsx`) on Desktop and in the terminal.
+- **The Brigade pane** in Claude Code, which the Brigade mod draws (`brigade/mod/draw-pane.tsx`) on Desktop and in the terminal.
 - **The Brigade panel** in the Antigravity and Codex apps, a page that the Brigade service serves beside the chat (`brigade/panel/`).
 - **The browser page**, the same panel opened in an ordinary browser on this machine or in Claude Desktop's Browser pane ([the security notes](../../docs/security/brigade.md#the-brigade-panel-in-a-browser)).
 - It shows one lead at a time, and only that lead's own members and decision log.

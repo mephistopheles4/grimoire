@@ -2,7 +2,7 @@
 // the marks' writes, and what a press in the Decisions tab does.
 
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface } from 'claude-code'
+import type { Args, EngineInterface } from 'claude-code'
 // @ts-ignore TS5097: Node needs the extension.
 import { AHEAD_MS, placeArchive, placeDecisions, placeMarks } from '../roster.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -477,4 +477,11 @@ export async function readOwnLog($: EngineInterface, at: Where): Promise<Decisio
   } catch {
     return undefined
   }
+}
+
+/** What the owner types in the tab's search box. */
+export async function searchTyped<E extends Args<'ui.input'>, R>($: EngineInterface, e: E, next: (e: E) => R): Promise<Awaited<R>> {
+  await update($, query, () => queryFrom(e.value))
+  void drawAnew($).catch(() => undefined)
+  return await next(e)
 }

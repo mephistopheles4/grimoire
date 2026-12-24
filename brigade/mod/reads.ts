@@ -42,7 +42,7 @@ import { WAITS_MS, pollWaits } from './waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { readOpened } from './members.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { COPY_MS, PANE, STARTS_FOLDED } from '../register.tsx'
+import { PANE } from '../register.tsx'
 
 const armed = atom({ plugin: 'grimoire', key: 'armed' } as const, false)
 const usage = atom({ plugin: 'grimoire', key: 'usage' } as const, EMPTY_USAGE)
@@ -53,6 +53,10 @@ const folded = atom({ plugin: 'grimoire', key: 'folded' } as const, [])
 const ROSTER_MS = 5000
 // The live poll reads the engine's session files this often (#347).
 const LIVE_MS = 10000
+// Whether this chat's copy of the plugin is an old one is asked this often.
+const COPY_MS = 60000
+// The groups that start folded each time the pane opens.
+const STARTS_FOLDED = ['finished', 'd-flagged', 'd-history']
 
 // The mod's own timers. A reload starts the module over and the engine
 // drops the old timers with it.
@@ -209,7 +213,7 @@ export async function measureUsage($: EngineInterface) {
 // The timers are taken before the first await, so two arms that overlap
 // cannot both pass the check. Each arm carries its generation, and a close
 // moves the generation on, so neither its first reads nor a tick already
-// queued run after the pane closed. STARTS_FOLDED says which groups start folded at each arm.
+// queued run after the pane closed.
 export let generation = 0
 export async function arm($: EngineInterface) {
   if (timers.length === 0) {
