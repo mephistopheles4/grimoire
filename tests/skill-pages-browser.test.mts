@@ -882,6 +882,8 @@ test('browser mode surfaces rejected submit_ack error instead of lying "Sent to 
 const WINDOWS = [[400, 800], [471, 800], [1200, 800]];
 const resizeTo = (tab: Tab, width: number, height: number) =>
   tab.cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, tab.sessionId);
+/** A reader's system setting. CI's Windows and macOS machines ask for less motion and the Linux container does not, so a test that cares sets it. */
+const motionIs = (tab: Tab, value: 'reduce' | 'no-preference') => tab.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] }, tab.sessionId);
 const openLive = async (client: Client, skill: string, path: string) => {
   const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
   const tab = await (await getBrowser())(openRes.structuredContent.url);
@@ -910,6 +912,7 @@ test('the hosted bar stays at the bottom edge of every skill page, and the page 
     ['groundtrack', EXAMPLE_FLIGHTPATH, '#zones'],
   ]) {
     const tab = await openLive(client, skill, path);
+    await motionIs(tab, 'reduce');
     // The second pass has the detached banner up, which makes the dock taller.
     for (const banner of [false, true]) {
       await tab.js(`document.getElementById('sp-detached-banner').hidden = ${!banner}`);
@@ -934,6 +937,23 @@ test('the hosted bar stays at the bottom edge of every skill page, and the page 
         }
       }
     }
+  }
+});
+
+test('with reduced motion, a new size is on every skill page at once, and not a frame later', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CONTRACT], ['groundtrack', EXAMPLE_FLIGHTPATH]]) {
+    const tab = await openLive(client, skill, path);
+    await motionIs(tab, 'reduce');
+    // Changed and read in one go, so no frame can pass between them.
+    const late = await tab.js(`(() => {
+      const all = [...document.body.querySelectorAll('*')].filter(el => el.getClientRects().length && !el.closest('svg'));
+      all.forEach(el => getComputedStyle(el).paddingLeft);
+      for (const el of all) el.style.setProperty('padding-left', '37px', 'important');
+      return { of: all.length, late: all.filter(el => getComputedStyle(el).paddingLeft !== '37px').map(el => el.id || el.className || el.tagName) };
+    })()`);
+    assert.ok(late.of > 20, `${skill}: only ${late.of} elements looked at`);
+    assert.deepEqual(late.late.slice(0, 5), [], `${skill}: ${late.late.length} of ${late.of} elements still have their old size`);
   }
 });
 

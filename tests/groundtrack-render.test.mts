@@ -2399,8 +2399,8 @@ test('the emitted page holds zero external references', () => {
 // copy every file again, and change the commit in assets/VELLUM.md and the
 // hashes here in the same change.
 const VELLUM = {
-  commit: '51a4ce7c75e641c30a5ee1749cf0fe67d570bd6c',
-  'vellum.bundle.css': '5240ef8cea6f2e399aaa30ed67638047c1100028584511138f7c158143b0c3f4',
+  commit: '2250e8a29a6d6b01e8d0f727865de06c99d240ef',
+  'vellum.bundle.css': '89671e3c803dbd3544200de71754ee1b5a23b06532eb5b5b5de35f39d9b8d7c0',
   'vellum.behaviours.js': '8a49eef56d3f496b4fa8729935e6280d4c46940d5a071e8034e73017374d248e',
   'archivo-latin.woff2': '7150c0ec5ad356453013d11affec1fbab95de0dd2dcecb043b4f1cb7f87c4ba4',
   'chivo-mono-latin.woff2': 'aa138151dbaaf3a008469af5fd30d1e917b67d2b645dec435586f5a144082d1b',
