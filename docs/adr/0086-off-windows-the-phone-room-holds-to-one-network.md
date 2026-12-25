@@ -39,8 +39,9 @@ reaches the computer there, as on Windows.
   beside the switch, or in the reply to the typed command, is the warning, and
   the join code is what stands before the chat.
 - Any device with a way to this computer's address on that network reaches the join
-  page: over a VPN, from a second link or a neighbouring range, or from the internet
-  where the network gives out public addresses and no firewall stops it. The join
+  page: over a VPN, this computer's own included, from a second link or a neighbouring
+  range, or from the internet, where the network gives out public addresses and no
+  firewall stops it, or where the router forwards the port to this computer. The join
   code stands before the chat, and the limits on connections and wrong codes count by
   address.
 - A network built to copy the one it was turned on for is taken for it.

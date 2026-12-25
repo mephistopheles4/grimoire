@@ -306,12 +306,12 @@ or Linux by hand.
 
 **Multiplayer voice** lets phones join your voice chat from a browser. Press the
 QR button on the Incantation page and turn the switch on, or in Claude Code type
-`/incantation phone on`. Then scan the QR code with a phone on the same Wi-Fi, go
+`/incantation phone on`. Then scan the QR code with a phone on the same Wi-Fi or its VPN, go
 past the certificate warning and press **Join**; the names are optional. The same link stands
 under the QR code, with **Copy** beside it on a page in a browser.
 
-**Anyone who joins can do everything you can.** Whoever has the link and is on that
-network can join while the room is on. They talk to Claude, which can run commands on your
+**Anyone who joins can do everything you can.** Whoever has the link and can reach
+your computer can join while the room is on. They talk to Claude, which can run commands on your
 computer, their yes counts as yours, and in Claude Code they steer every lead and member on the Brigade
 page. The names say who is who, and limit nobody. A joined phone has the same popup as your
 own page: it lets others in, removes a phone, renews and erases, and turns the room off.
@@ -332,14 +332,16 @@ the phone then starts voice in that chat.
 
 | | Windows | macOS and Linux |
 |---|---|---|
-| Where it works | on a network that Windows marks as Private | on the network you turned it on for, and no other |
+| Where the room opens | on a network that Windows marks as Private | on the network you turned it on for, and no other |
 | When you change networks | it stops on one that is not marked Private | it stops, and goes on when you are back on the first one |
 | After a restart or an update of Grimoire | in Claude Code the switch stays as you left it | it is off until you turn it on |
 | After the room was off | each phone that joined comes back, for up to 90 days unused | each phone joins again |
 | The certificate warning on a phone | about once a week | after each time you turn it on |
 
 macOS and Linux don't mark a network as private, so Grimoire can't refuse a
-café's Wi-Fi there. Turn it on only on a network you trust.
+café's Wi-Fi there. Turn it on only on a network you trust. On one that gives out
+public addresses, or through a router that forwards the port, people on the internet
+can reach the join page too. They still need the join code.
 
 **Multiplayer is experimental on macOS and Linux.** It has been tried with a real
 phone on Windows only; on macOS and Linux only automated tests have run. If you try
@@ -356,9 +358,9 @@ firewall.
   while multiplayer is off. To take that back, open System Settings, Network,
   Firewall, Options, select `node` and press the minus button.
 - **Linux** asks nothing. If your firewall blocks the phone, open TCP port 47613
-  in it, for the addresses of your home network only, such as `192.168.1.0/24`.
-  Close it again when you no longer use this. The port is `phonePort` in the
-  Brigade service's settings.
+  in it, only for the addresses of your home network, such as `192.168.1.0/24`, and
+  of its VPN if you use one. Close it again when you no longer use this. The port
+  is `phonePort` in the Brigade service's settings.
 
 ## Install in a terminal
 

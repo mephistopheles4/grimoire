@@ -33,12 +33,11 @@ const numberOf = (address: string): number => address.split('.').reduce((sum, pa
 export const samePlace = (a: Place | undefined, b: Place | undefined): boolean =>
   a !== undefined && b !== undefined && a.interface === b.interface && a.address === b.address && a.prefix === b.prefix && a.router === b.router && a.hardware === b.hardware
 
-/** Whether a connection's remote address is in this network's range. One that does not parse is not. */
-export function isWithin(remote: string | undefined, { address, prefix }: Pick<Place, 'address' | 'prefix'>): boolean {
-  const plain = (remote ?? '').replace(/^::ffff:/i, '')
-  if (!IPV4.test(plain) || !IPV4.test(address) || !Number.isInteger(prefix) || prefix < 0 || prefix > 32) return false
+/** Whether an address is in this network's range. One that does not parse is not. */
+export function isWithin(other: string, { address, prefix }: Pick<Place, 'address' | 'prefix'>): boolean {
+  if (!IPV4.test(other) || !IPV4.test(address) || !Number.isInteger(prefix) || prefix < 0 || prefix > 32) return false
   const size = 2 ** (32 - prefix)
-  return Math.floor(numberOf(plain) / size) === Math.floor(numberOf(address) / size)
+  return Math.floor(numberOf(other) / size) === Math.floor(numberOf(address) / size)
 }
 
 /** The router's hardware address in one form, or undefined for a placeholder. */
