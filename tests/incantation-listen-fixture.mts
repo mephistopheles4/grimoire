@@ -89,7 +89,7 @@ export function fakeEngine({ text = 'hello there', warm = async () => 42, health
     spun: 0, // spinner words asked for; they are kept out of `synthesized`
     synthesized: [] as string[],
     wav: Buffer.from('RIFF-made-up-audio'),
-    // The ten spinner words are made once after ready (S5.2); each is its own small buffer, and none is a reply.
+    // The spinner words are made once after ready (S5.2); each is its own small buffer, and none is a reply.
     synthesize: async (text: string) => {
       if (SPINNERS.includes(text)) {
         engine.spun++;

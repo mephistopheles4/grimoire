@@ -43,7 +43,7 @@ the PC's mic and on every phone, to `~/.grimoire/incantation/run/trace.jsonl`
   is on.
 - Turning debug mode off deletes the files on this computer, not a copy that a
   backup or sync of the home folder already took.
-- A turn's words heard while this computer's mic is muted are never written,
+- The words that this computer's own mic hears while it is muted are never written,
   debug mode or not: the person muted the mic for them.
 - `delivered` means the listener kept the turn. A PC turn kept first and then
   given up for a phone's copy of the same words still reads `delivered`, and

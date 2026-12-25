@@ -42,7 +42,9 @@ export function makePhones(voice, parts) {
     phone.gate.silenceMs = parts.mic.endWait();
     const events = phone.gate.frame(frame, clock(), null, isSpeech);
     parts.hear.noteGuest(phone, events);
-    voiceOut(phone, phone.n, frame, phone.speech ? isSpeech : phone.gate.hearing);
+    const isSounded = phone.speech ? isSpeech : phone.gate.hearing;
+    if (isSounded) parts.hear.noteSound(phone);
+    voiceOut(phone, phone.n, frame, isSounded);
     for (const e of events) {
       // Each gate counts its own chains: a phone's are kept apart from the PC's and from each other's.
       if (e.chain !== undefined) e.chain = `${phone.n}.${e.chain}`;

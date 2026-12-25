@@ -22,11 +22,12 @@
 // which it plays itself through a player it owns (so it knows when a reply
 // starts and ends, and can kill it), and transcribe() for each turn, in
 // memory, on 127.0.0.1. The mic is never muted by the session: only the person
-// mutes it, by voice or through the channel (T11). It writes no audio and no
-// heard text to any file or log. Its status file holds one fixed word. The lines
-// it speaks itself, but for progress lines, are kept in run/spoken for the band,
-// the newest 20, until the listener ends. Every line it prints is fixed text, or
-// the heard text a waiter asked for.
+// mutes it, by voice or through the channel (T11). It writes no heard audio.
+// It writes heard text to the turn trace only, run/trace.jsonl and the one it
+// rolled over from, and only while Debug mode is on; never what this computer's mic hears while muted. Its status file holds one fixed word. The
+// lines it speaks itself, but for progress lines, are kept in run/spoken for the
+// band, the newest 20, until the listener ends. Every line it prints is fixed
+// text, or the heard text a waiter asked for.
 
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';

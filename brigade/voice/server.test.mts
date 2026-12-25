@@ -1872,7 +1872,7 @@ test('GRIM-625: the page shows a turn for the joined chat and that chat\'s own l
   assert.equal(relayed.lines.length, before);
 });
 
-/** Who the listener says is in the room, as its file has it (skills/incantation/scripts/listen.mjs). */
+/** Who the listener says is in the room, as its file has it (skills/incantation/scripts/listener/show.mjs). */
 function joinedHome() {
   const home = mkdtempSync(join(tmpdir(), 'gvs-'));
   const run = join(home, '.grimoire', 'incantation', 'run');
