@@ -3,26 +3,29 @@
 // numbers are spec 0017's, which Git keeps (docs/spec/README.md).
 
 import { after, beforeEach, test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, type ChildProcess } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { installFakes } from './fake-language-server.mts';
 import { MARK, openRegistry } from './fake-registry.mts';
-import { DEFAULTS, readSettings } from './names.ts';
+import { DEFAULTS, readSettings, type Settings } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, request, standIn } from './stand-in.mts';
 import { HANG_MS, until as wait } from './wait.mts';
 import { CODE_REFUSALS } from './words.ts';
+import type { Service } from './service.ts';
+import type { Place } from './names.ts';
 
 const WINDOWS = process.platform === 'win32';
 // Claude Code's shell sets this. The service can't count on it, so no test here may.
 delete process.env.NoDefaultCurrentDirectoryInExePath;
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbc-')));
-const open = [];
-let at, tools, repo, count = 0;
+const open: Service[] = [];
+let at: Place, tools: string, repo: string, count = 0;
 
 beforeEach(async () => {
   // Each has language servers, and those of all tests together need more memory than the container has.
@@ -39,34 +42,34 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-async function serve(settings = {}) {
-  const harness = standIn();
+async function serve(settings: Partial<Settings> = {}) {
+  const harness = standIn() as ReturnType<typeof standIn> & { settings: Settings };
   // The service reads them at each use, so a test may change one.
   harness.settings = { ...DEFAULTS, ...settings };
   const service = await startService({ place: at, version: '0.0.1', settings: harness.settings, harnesses: new Map([['stand-in', harness]]) });
-  open.push(service);
+  open.push(service!);
   return harness;
 }
 
 /** Writes files, by their paths in the folder. */
-function write(folder, files) {
+function write(folder: string, files: Record<string, string | Buffer>) {
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), text);
   }
 }
-const read = path => readFileSync(join(repo, path), 'utf8');
+const read = (path: string) => readFileSync(join(repo, path), 'utf8');
 const log = () => (existsSync(join(tools, 'servers.log')) ? readFileSync(join(tools, 'servers.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : []);
 /** The servers that were started, in order. */
 const started = () => log().filter(line => line.root);
-const runs = pid => {
+const runs = (pid: number) => {
   try {
     return process.kill(pid, 0);
   } catch {
     return false;
   }
 };
-const waitFor = holds => wait(holds, 'condition holds');
+const waitFor = (holds: () => unknown) => wait(holds, 'condition holds');
 
 const TS = { 'tsconfig.json': '{}', 'a.ts': 'export const foo = 1\nconst b = foo + BAD\n', 'lib/b.ts': "import { foo } from '../a'\n" };
 const PY = { 'pyproject.toml': '', 'a.py': 'foo = 1\nb = foo + BAD\n', 'lib/b.py': 'from a import foo\n' };
@@ -100,7 +103,7 @@ test('a call finds the symbol as a whole word, the first on the line or the occu
   await serve();
   write(repo, { 'package.json': '{}', 'a.js': '\uFEFFfoobar(foo, foo)\r\nx\r\n' });
   const lead = await connect(at, { folder: repo });
-  const ask = fields => lead.call('code_references', { file: 'a.js', line: 1, symbol: 'foo', ...fields });
+  const ask = (fields?: { occurrence?: number; symbol?: string; line?: number | string; extra?: number }) => lead.call('code_references', { file: 'a.js', line: 1, symbol: 'foo', ...fields });
   await ask();
   await ask({ occurrence: 2 });
   assert.deepEqual(log().filter(line => line.position).map(line => line.position), [{ line: 0, character: 7 }, { line: 0, character: 12 }]);
@@ -182,7 +185,7 @@ test("claim 21: a code tool takes a file of any checkout from a member and from 
   symlinkSync(outside, join(repo, 'link'), 'junction');
   const lead = await connect(at, { folder: repo });
   await lead.call('start', request({ folder: repo, name: 'worker' }));
-  const { id, worktree } = harness.members.get('worker');
+  const { id, worktree } = harness.members.get('worker')!;
   write(worktree, { ...TS, 'other/.git': 'gitdir: elsewhere', 'other/tsconfig.json': '{}', 'other/c.ts': 'foo' });
   symlinkSync(outside, join(worktree, 'link'), 'junction');
   const member = await connect(at, { folder: worktree });
@@ -231,7 +234,7 @@ test('claim 22: with no marker file, or with the setting off, the code tools are
 });
 
 // A program that leaves a file when it runs, under the name it is given.
-function plant(folder, name) {
+function plant(folder: string, name: string) {
   const ran = join(folder, 'ran');
   write(folder, { 'run.cjs': `require('node:fs').writeFileSync(${JSON.stringify(ran)}, '')` });
   if (WINDOWS) return copyFileSync(process.execPath, join(folder, `${name}.exe`));
@@ -306,9 +309,9 @@ test('S6.5: pyright gets the interpreter the settings name, and only a full path
 
 /** The packages each Python server was told of, in order. */
 const packages = () => log().filter(line => 'packages' in line).map(line => line.packages);
-const FROM = name => `\nNo Python interpreter is set in the settings. Installed packages were looked for in the project's ${name}, or in the environment its pyright settings name.`;
+const FROM = (name: string) => `\nNo Python interpreter is set in the settings. Installed packages were looked for in the project's ${name}, or in the environment its pyright settings name.`;
 const UNKNOWN = '\nNo Python interpreter is set in the settings, so packages outside the project may be unknown.';
-const ends = (answer, line) => assert.ok(answer.endsWith(line), answer);
+const ends = (answer: string, line: string) => assert.ok(answer.endsWith(line), answer);
 
 test("claim 47: pyright is told of the packages in the project's own virtual environment", async () => {
   await serve();
@@ -390,7 +393,7 @@ test('claim 26: a seventh server stops the one idle longest', async () => {
   const projects = Array.from({ length: 7 }, (_, n) => `p${n}`);
   for (const name of projects) write(join(repo, name), { 'package.json': '{}', 'a.js': 'foo' });
   const lead = await connect(at, { folder: repo });
-  const call = name => lead.call('code_diagnostics', { file: `${name}/a.js` });
+  const call = (name: string) => lead.call('code_diagnostics', { file: `${name}/a.js` });
   for (const name of projects.slice(0, 6)) await call(name);
   await call('p0');
   const pids = started().map(({ pid }) => pid);
@@ -400,7 +403,7 @@ test('claim 26: a seventh server stops the one idle longest', async () => {
   assert.deepEqual(pids.map(runs), [true, false, true, true, true, true]);
   assert.ok(runs(started()[6].pid));
   // Their idle limit is far off, so the service's end is what stops them.
-  await open.at(-1).close();
+  await open.at(-1)!.close();
   await waitFor(() => !started().some(({ pid }) => runs(pid)));
 });
 
@@ -428,7 +431,7 @@ test('claim 29: a language server stops after its idle limit, counted from its l
 });
 
 /** The programs that the servers started and that hang. None outlives the test. */
-function hung(t) {
+function hung(t: TestContext) {
   const pids = log().flatMap(line => line.hung ?? []);
   t.after(() => pids.filter(runs).forEach(pid => process.kill(pid, 'SIGKILL')));
   return pids;
@@ -441,7 +444,7 @@ test('a program that a language server started ends with it, even one that hangs
   await lead.call('code_diagnostics', { file: 'a.ts' });
   const pids = hung(t);
   assert.ok(pids.length > 0 && pids.every(runs));
-  await open.at(-1).close();
+  await open.at(-1)!.close();
   await waitFor(() => !pids.some(runs));
 });
 
@@ -567,7 +570,7 @@ test('a rename the server refuses, an edit that fits no text and a bad name chan
   write(repo, { 'tsconfig.json': '{}', 'b.ts': 'else\n', 'a.ts': `foo fixed //also ${join(repo, 'b.ts')}\n` });
   const before = read('a.ts');
   const lead = await connect(at, { folder: repo });
-  const rename = fields => lead.call('code_rename', { file: 'a.ts', line: 1, symbol: 'foo', new_name: 'bar', ...fields });
+  const rename = (fields?: { symbol?: string; new_name?: string | number }) => lead.call('code_rename', { file: 'a.ts', line: 1, symbol: 'foo', new_name: 'bar', ...fields });
   assert.equal(await rename({ symbol: 'fixed' }), 'Refused: the language server cannot do this here.');
   assert.match(await rename(), /^Refused: an edit does not fit the text of its file/);
   for (const name of ['', 'a b', '1a', 'a;b', '#a', 1]) assert.match(await rename({ new_name: name }), /^Refused: (?:new_name|input): /);
@@ -577,7 +580,7 @@ test('a rename the server refuses, an edit that fits no text and a bad name chan
 
 // The installs run the real npm. It asks a registry of the test's own, and these
 // settings keep it off the machine's npm settings and cache.
-async function openNpm(t) {
+async function openNpm(t: TestContext) {
   const registry = await openRegistry(work);
   const own = { registry: registry.url, cache: join(at.folder, 'npm-cache'), userconfig: join(work, 'no-npmrc'), globalconfig: join(work, 'no-global-npmrc'), noproxy: '127.0.0.1' };
   // A session that npm started can have such settings in its environment. An install must not follow them.
@@ -598,7 +601,7 @@ async function openNpm(t) {
 }
 /** Whether npm ran: it makes its cache before all else. */
 const npmRan = () => existsSync(join(at.folder, 'npm-cache'));
-const version = name => JSON.parse(readFileSync(join(tools, 'node_modules', name, 'package.json'), 'utf8')).version;
+const version = (name: string) => JSON.parse(readFileSync(join(tools, 'node_modules', name, 'package.json'), 'utf8')).version;
 
 test('claim 23: with no server installed, a code tool names the missing language and starts no download', async t => {
   const registry = await openNpm(t);
@@ -607,7 +610,7 @@ test('claim 23: with no server installed, a code tool names the missing language
   const lead = await connect(at, { folder: repo });
   for (const [file, language] of [['a.js', 'TypeScript'], ['a.py', 'Python']]) {
     const symbol = { file, line: 1, symbol: 'foo' };
-    for (const [tool, args] of [['code_diagnostics', { file }], ['code_references', symbol], ['code_rename', { ...symbol, new_name: 'bar' }]]) {
+    for (const [tool, args] of [['code_diagnostics', { file }], ['code_references', symbol], ['code_rename', { ...symbol, new_name: 'bar' }]] satisfies [string, { file: string; } | { file: string; line: number; symbol: string; } | { new_name: string; file: string; line: number; symbol: string; }][]) {
       assert.match(await lead.call(tool, args), new RegExp(`^Refused: no language server for ${language} is installed`));
     }
   }
@@ -624,7 +627,7 @@ test('claim 25: install_language_server takes a listed language and nothing else
   const stranger = await connect(at, { folder: repo, member: '0'.repeat(32) });
   assert.match(await stranger.call('install_language_server', { language: 'python' }), /^Refused: this connection gave the id of a member/);
   await lead.call('start', request({ folder: repo, name: 'worker' }));
-  const ended = await connect(at, { folder: harness.members.get('worker').worktree });
+  const ended = await connect(at, { folder: harness.members.get('worker')!.worktree });
   await lead.call('stop', { member: 'worker' });
   assert.match(await ended.call('install_language_server', { language: 'python' }), /^Refused: you are a member that has ended/);
   assert.deepEqual([registry.asked, npmRan(), existsSync(tools)], [[], false, false]);
@@ -644,7 +647,7 @@ test('claim 25: an install runs npm in the tools folder, and a repeat call takes
   // A lead whose folder is in no worktree may install too.
   const lead = await connect(at, { folder: work });
   const coder = await connect(at, { folder: repo });
-  const install = language => lead.call('install_language_server', { language });
+  const install = (language: string) => lead.call('install_language_server', { language });
 
   assert.equal(await install('typescript'), 'Installed for TypeScript and JavaScript: typescript-language-server 6.1.0, typescript 6.0.2, @types/node 26.6.11.');
   assert.equal(await install('python'), 'Installed for Python: pyright 1.1.414.');
@@ -667,7 +670,7 @@ test('claim 25: an install runs npm in the tools folder, and a repeat call takes
 
   assert.deepEqual([...registry.agents], ['${GRIMOIRE_BRIGADE_MEMBER}']);
   // No audit request went out.
-  assert.deepEqual(registry.asked.filter(path => !/^\/(?:typescript|typescript-language-server|@types(?:%2f|\/)node|pyright)(?:$|\/-\/)/i.test(path)), []);
+  assert.deepEqual(registry.asked.filter(path => !/^\/(?:typescript|typescript-language-server|@types(?:%2f|\/)node|pyright)(?:$|\/-\/)/i.test(path!)), []);
   // npm writes this only for an install that is not global.
   assert.ok(existsSync(join(tools, 'package-lock.json')));
   assert.deepEqual([join(tools, MARK), join(work, 'elsewhere'), join(at.folder, 'node_modules')].filter(path => existsSync(path)), []);
@@ -687,9 +690,9 @@ test('S3.9: an install that fails says so in fixed words, the service log has th
 
 /** Ends the npm that the service runs, from outside. The service is in this process, so npm is a child of it. */
 function endNpm() {
-  const npm = process._getActiveHandles().find(handle => handle.spawnargs?.some(arg => arg.endsWith('npm-cli.js')));
+  const npm = (process as unknown as { _getActiveHandles(): (ChildProcess & { spawnargs?: string[] })[] })._getActiveHandles().find(handle => handle.spawnargs?.some((arg: string) => arg.endsWith('npm-cli.js')));
   // By another program, as this process would know of a signal it sent itself.
-  execFileSync(process.execPath, ['-e', `process.kill(${npm.pid}, 'SIGKILL')`], { timeout: HANG_MS });
+  execFileSync(process.execPath, ['-e', `process.kill(${npm!.pid}, 'SIGKILL')`], { timeout: HANG_MS });
 }
 
 test('while npm works, its language waits and no second install starts; one that is stopped leaves no half of a package', async t => {
@@ -701,7 +704,7 @@ test('while npm works, its language waits and no second install starts; one that
   const { settings } = await serve({ installMs: HANG_MS });
   write(repo, { ...TS, ...PY });
   const lead = await connect(at, { folder: repo });
-  const install = language => lead.call('install_language_server', { language });
+  const install = (language: string) => lead.call('install_language_server', { language });
   for (const language of ['typescript', 'python']) assert.match(await install(language), /^Installed/);
   // A server that runs does not go on answering during the install.
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^a\.py has 1 problem/);
@@ -726,7 +729,7 @@ test('while npm works, its language waits and no second install starts; one that
   assert.match(await install('python'), /^Refused: npm was stopped before it was done/);
 
   settings.installMs = HANG_MS;
-  release();
+  release!();
   assert.equal(await install('python'), 'Installed for Python: pyright 1.1.415.');
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^a\.py has 1 problem/);
 });
@@ -742,7 +745,7 @@ test('npm that is ended from outside was cut short, whatever it had written', as
   await serve();
   const lead = await connect(at, { folder: repo });
   const stopped = lead.call('install_language_server', { language: 'python' });
-  await waitFor(() => registry.asked.some(path => path.endsWith('.tgz')));
+  await waitFor(() => registry.asked.some(path => path!.endsWith('.tgz')));
   endNpm();
   assert.match(await stopped, /^Refused: npm was stopped before it was done/);
   assert.ok(existsSync(join(tools, 'unfinished-python')));
@@ -755,9 +758,9 @@ test('an install ends with the service', async t => {
   await serve();
   const lead = await connect(at, { folder: repo });
   void lead.call('install_language_server', { language: 'python' });
-  await waitFor(() => registry.asked.some(path => path.endsWith('.tgz')));
+  await waitFor(() => registry.asked.some(path => path!.endsWith('.tgz')));
   assert.equal(registry.dropped, 0);
-  await open.at(-1).close();
+  await open.at(-1)!.close();
   await waitFor(() => registry.dropped > 0);
   assert.ok(existsSync(join(tools, 'unfinished-python')));
 });

@@ -3,6 +3,7 @@
 // Uses injected skillLoaders, timers, and event barriers for zero real wall-clock waits.
 
 import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -29,6 +30,8 @@ import { HANG_MS, until } from './wait.mts';
 /** A limit of the product that no test here may meet: one that ran out would look like an answer. */
 const NEVER_MS = 10 * HANG_MS;
 import { REFUSALS, SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS } from './words.ts';
+import type { Place } from './names.ts';
+import type { Args, Caller } from './members.ts';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbsp-')));
 let seq = 0;
@@ -38,7 +41,7 @@ const nextDir = () => {
   return dir;
 };
 
-const cleanupTasks = [];
+const cleanupTasks: (() => unknown)[] = [];
 afterEach(async () => {
   while (cleanupTasks.length > 0) {
     const fn = cleanupTasks.pop();
@@ -52,9 +55,15 @@ after(() => {
 const deps = await loadBrigadeDeps();
 const WebSocketClient = deps.ws.WebSocket;
 
-function makeMockLoaders(overrides = {}) {
-  const mk = (kind, defaultTitle = `${kind} title`) => async () => ({
-    async loadPageInput({ sourcePath, data, title }) {
+/** A page's kind with a skill of its own. */
+type Kind = 'eagle-eye' | 'contract' | 'groundtrack';
+/** A line queued for a lead. */
+type Notice = { leadId: string; firstLine: string; text: string; folder?: string };
+type Given = { sourcePath?: string; data?: any; title?: string };
+type Loaders = NonNullable<Parameters<typeof openSkillPageTools>[0]['skillLoaders']>;
+function makeMockLoaders(overrides: Partial<Record<Kind, Partial<Awaited<ReturnType<NonNullable<Loaders[Kind]>>>>>> = {}) {
+  const mk = (kind: Kind, defaultTitle = `${kind} title`) => async () => ({
+    async loadPageInput({ sourcePath, data, title }: Given) {
       const obj = typeof data === 'object' && data ? data : { sourcePath: sourcePath ?? 'inline' };
       const finalTitle = typeof title === 'string' && title ? title : (obj.title || defaultTitle);
       return {
@@ -68,12 +77,12 @@ function makeMockLoaders(overrides = {}) {
         extra: { kind },
       };
     },
-    renderStaticHtml({ data, title }) {
+    renderStaticHtml({ data, title }: Given) {
       return `<html><body>${title ?? ''}:${JSON.stringify(data)}</body></html>`;
     },
     ...(kind === 'contract'
       ? {
-          validateContractAnswers({ answersText }) {
+          validateContractAnswers({ answersText }: { answersText: unknown }) {
             if (String(answersText).includes('INVALID_ANSWERS')) {
               return { ok: false, error: 'Missing required reason.', next: 'Fill in why we are hiring and send again.' };
             }
@@ -90,10 +99,15 @@ function makeMockLoaders(overrides = {}) {
   };
 }
 
-const outsideHost = dir => openSkillWeb({ portFile: join(dir, 'outside-pages-port.json'), apartFrom: join(dir, 'skill-pages-port.json'), ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
+/** The page tools with every part they have here, and an answer's JSON open to read. */
+type PageTools = Omit<Required<ReturnType<typeof openSkillPageTools>>, 'callTool'> & {
+  callTool(name: string, who: Caller, args: Args, signal: AbortSignal, meta: unknown): Promise<{ content: { type: string; text: string }[]; structuredContent?: any; isError?: boolean }>;
+};
 
-function httpGet(port, path, headers = {}) {
-  return new Promise((resolve, reject) => {
+const outsideHost = (dir: string) => openSkillWeb({ portFile: join(dir, 'outside-pages-port.json'), apartFrom: join(dir, 'skill-pages-port.json'), ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
+
+function httpGet(port: number, path: string, headers: Record<string, string> = {}) {
+  return new Promise<{ status: number | undefined; headers: http.IncomingHttpHeaders; body: string }>((resolve, reject) => {
     const req = http.request(
       {
         host: '127.0.0.1',
@@ -103,7 +117,7 @@ function httpGet(port, path, headers = {}) {
         headers,
       },
       res => {
-        const chunks = [];
+        const chunks: Buffer[] = [];
         res.on('data', c => chunks.push(c));
         res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
       },
@@ -113,24 +127,25 @@ function httpGet(port, path, headers = {}) {
   });
 }
 
-function openWs(url, headers = {}) {
-  return new Promise((resolve, reject) => {
+type Ws = InstanceType<typeof WebSocketClient>;
+function openWs(url: string, headers: Record<string, string> = {}) {
+  return new Promise<Ws>((resolve, reject) => {
     const ws = new WebSocketClient(url, { headers });
     ws.once('open', () => resolve(ws));
     ws.once('error', reject);
   });
 }
 
-function nextMessage(ws) {
-  return new Promise(resolve => {
-    ws.once('message', raw => resolve(JSON.parse(Buffer.isBuffer(raw) ? raw.toString('utf8') : String(raw))));
+function nextMessage(ws: Ws) {
+  return new Promise<any>(resolve => {
+    ws.once('message', (raw: unknown) => resolve(JSON.parse(Buffer.isBuffer(raw) ? raw.toString('utf8') : String(raw))));
   });
 }
 
-function waitClose(ws) {
-  return new Promise(resolve => {
+function waitClose(ws: Ws) {
+  return new Promise<{ code: number; reason: string }>(resolve => {
     if (ws.readyState === 3) return resolve({ code: 1000, reason: '' });
-    ws.once('close', (code, reason) => resolve({ code, reason: Buffer.isBuffer(reason) ? reason.toString('utf8') : String(reason) }));
+    ws.once('close', (code: any, reason: unknown) => resolve({ code, reason: Buffer.isBuffer(reason) ? reason.toString('utf8') : String(reason) }));
   });
 }
 
@@ -189,8 +204,8 @@ test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified
   }, deps.html.parse);
   // A page may hold a tag as text wherever HTML lets it, and may leave out its head and body tags.
   const script = 'window.__T = "<head><meta http-equiv=\\"Content-Security-Policy\\"></head><body>";';
-  const own = (html) => assembleSkillPageBrowser(html, { pageId: 'p-own', wsPort: 45125, skill: 'page', title: 'T', kind: 'page' }, deps.html.parse);
-  const hashOf = text => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
+  const own = (html: string) => assembleSkillPageBrowser(html, { pageId: 'p-own', wsPort: 45125, skill: 'page', title: 'T', kind: 'page' }, deps.html.parse);
+  const hashOf = (text: string) => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
   for (const [body, before, after = ''] of [
     ['<body class="own">', ''],
     ['<body class="[&>p]:mt-2 dark">', ''],
@@ -219,8 +234,8 @@ test('skill-web.ts starts lazily, keeps port across reopens, falls back on EADDR
 
   assert.equal(web.port(), undefined);
 
-  const submitted = [];
-  const saved = [];
+  const submitted: { text: string; payload: unknown }[] = [];
+  const saved: { state: unknown; reset?: boolean }[] = [];
   const { url, port, pageId } = await web.openPage({
     pageId: 'page-alpha-1',
     skill: 'eagle-eye',
@@ -279,7 +294,7 @@ test('skill-web.ts starts lazily, keeps port across reopens, falls back on EADDR
   ws.send(JSON.stringify({ type: 'read_result', requestId: readReq.requestId, ok: true, result: { treeText: '[0] button "Go"', controls: [] } }));
   const readAns = await readPromise;
   assert.equal(readAns.ok, true);
-  assert.equal(readAns.result.treeText, '[0] button "Go"');
+  assert.equal((readAns.result as { treeText: string }).treeText, '[0] button "Go"');
 
   // Client state + submit
   ws.send(JSON.stringify({ type: 'state', state: { step: 3 }, reset: false }));
@@ -325,7 +340,7 @@ test('skill-web.ts starts lazily, keeps port across reopens, falls back on EADDR
   await web.closePage('page-alpha-2');
 
   const blocker = net.createServer();
-  await new Promise(resolve => blocker.listen(port, '127.0.0.1', resolve));
+  await new Promise<void>(resolve => blocker.listen(port, '127.0.0.1', resolve));
   cleanupTasks.push(() => new Promise(resolve => blocker.close(resolve)));
 
   const fallback = await web.openPage({
@@ -365,13 +380,13 @@ test('skill-web.ts closes a connection that says no hello in its time with 4401'
 test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pane_detached, escaping, Codex vouching, and isolation', async () => {
   const dir = nextDir();
   const web = openSkillWeb({ portFile: join(dir, 'skill-pages-port.json'), ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
-  const notices = [];
-  const openedUrls = [];
+  const notices: Notice[] = [];
+  const openedUrls: string[] = [];
   const membersStub = {
-    enqueueLeadNotice(leadId, notice) {
+    enqueueLeadNotice(leadId: string, notice: Omit<Notice, 'leadId'>) {
       notices.push({ leadId, ...notice });
     },
-    leadIdOfCall(_who, conv) {
+    leadIdOfCall(_who: unknown, conv: string | undefined) {
       return conv ?? 'lead-default';
     },
   };
@@ -384,11 +399,11 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
     opener: url => {
       openedUrls.push(url);
     },
-    skillLoaders: makeMockLoaders(),
+    skillLoaders: makeMockLoaders() as Loaders,
     holdMs: NEVER_MS,
     ackTimeoutMs: NEVER_MS,
     waitTimeoutMs: NEVER_MS,
-  });
+  }) as PageTools;
   cleanupTasks.push(() => {
     ext.close();
     return web.close();
@@ -396,7 +411,7 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
 
   const CODEX_A = '0a1b2c3d-0000-4000-8000-00000000000a';
   const CODEX_B = '0a1b2c3d-0000-4000-8000-00000000000b';
-  const codexLead = { connection: 'c1', host: 'codex', hasPage: true, member: undefined, isStranger: false, isOpen: true };
+  const codexLead: Caller = { connection: 'c1', host: 'codex', hasPage: true, member: undefined, isStranger: false, isOpen: true };
   const codexChatMeta = { threadId: CODEX_A, sessionId: CODEX_A, 'x-codex-turn-metadata': { thread_id: CODEX_A, session_id: CODEX_A, thread_source: 'user' } };
   const codexPageMeta = { threadId: CODEX_A };
   const codexChatB = { threadId: CODEX_B, sessionId: CODEX_B, 'x-codex-turn-metadata': { thread_id: CODEX_B, session_id: CODEX_B, thread_source: 'user' } };
@@ -407,13 +422,13 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   assert.deepEqual(leadOfTool('skill_page_open', codexPageMeta), { refused: REFUSALS.codexForm });
 
   // Antigravity/generic caller also forbids skill_page_sync from model (isOfModel)
-  const agyLead = { connection: 'c2', host: 'antigravity', hasPage: true, member: undefined, isStranger: false, isOpen: true };
+  const agyLead: Caller = { connection: 'c2', host: 'antigravity', hasPage: true, member: undefined, isStranger: false, isOpen: true };
   const modelSyncDenied = await ext.callTool('skill_page_sync', agyLead, { op: 'init', pageId: 'x' }, new AbortController().signal, { 'antigravity.google/root_conversation_id': CODEX_A });
   assert.equal(modelSyncDenied.isError, true);
   assert.ok(modelSyncDenied.content[0].text.includes(SKILL_PAGE_REFUSALS.modelForbidden));
 
   // Member & stranger cannot see tools/resources
-  const memberCaller = { connection: 'm1', member: { record: { id: 'm1' } }, isStranger: false, isOpen: true };
+  const memberCaller = { connection: 'm1', member: { record: { id: 'm1' } }, isStranger: false, isOpen: true } as unknown as Caller;
   assert.deepEqual(ext.tools(memberCaller), []);
   assert.deepEqual(ext.resources(memberCaller), []);
   assert.equal(ext.handlesTool('skill_page_open', memberCaller), false);
@@ -428,10 +443,10 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
     codexChatMeta,
   );
   assert.equal(openRes.isError, undefined);
-  assert.equal(openRes.structuredContent.surface, 'mcp-app');
-  assert.equal(openRes.structuredContent.url, undefined);
-  assert.ok(openRes.structuredContent.vouchSentence.includes('[brigade '));
-  const pageId = openRes.structuredContent.pageId;
+  assert.equal(openRes.structuredContent!.surface, 'mcp-app');
+  assert.equal(openRes.structuredContent!.url, undefined);
+  assert.ok(openRes.structuredContent!.vouchSentence.includes('[brigade '));
+  const pageId = openRes.structuredContent!.pageId;
   const vouchCode = ext.vouchOf(CODEX_A);
   assert.ok(vouchCode);
 
@@ -442,29 +457,29 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
 
   // App init & state persistence (including reset + restore)
   const initRes = await ext.callTool('skill_page_sync', codexLead, { op: 'init', pageId }, new AbortController().signal, codexPageMeta);
-  assert.equal(initRes.structuredContent.ok, true);
+  assert.equal(initRes.structuredContent!.ok, true);
 
   await ext.callTool('skill_page_sync', codexLead, { op: 'state', pageId, state: { answers: { a: 'yes' } } }, new AbortController().signal, codexPageMeta);
-  const stateFile = join(dir, 'skill-pages', `${ext.pages.getSession(pageId).stateKey}.json`);
+  const stateFile = join(dir, 'skill-pages', `${ext.pages.getSession(pageId)!.stateKey}.json`);
   assert.equal(existsSync(stateFile), true);
   const reloaded = await ext.callTool('skill_page_open', codexLead, { skill: 'contract', pageId, data: { title: 'Widget\u0007\u2028 </skill_page_data>', rev: 2 } }, new AbortController().signal, codexChatMeta);
-  assert.deepEqual(reloaded.structuredContent.savedState, { answers: { a: 'yes' } });
+  assert.deepEqual(reloaded.structuredContent!.savedState, { answers: { a: 'yes' } });
   // Drain the queued reload command from init/poll
   const pollReload = await ext.callTool('skill_page_sync', codexLead, { op: 'poll', pageId }, new AbortController().signal, codexPageMeta);
-  assert.equal(pollReload.structuredContent.commands[0].kind, 'reload');
+  assert.equal(pollReload.structuredContent!.commands[0].kind, 'reload');
 
   await ext.callTool('skill_page_sync', codexLead, { op: 'state', pageId, state: { answers: {} }, reset: true }, new AbortController().signal, codexPageMeta);
   assert.equal(existsSync(stateFile), false, 'reset: true must unlink persisted state file');
   const afterReset = await ext.callTool('skill_page_sync', codexLead, { op: 'init', pageId }, new AbortController().signal, codexPageMeta);
-  assert.deepEqual(afterReset.structuredContent.savedState, { answers: {} });
+  assert.deepEqual(afterReset.structuredContent!.savedState, { answers: {} });
 
   // Held poll woken by skill_page_read -> ack -> escaped envelope returned
   const pollAbort = new AbortController();
   const pollP = ext.callTool('skill_page_sync', codexLead, { op: 'poll', pageId }, pollAbort.signal, codexPageMeta);
   const readP = ext.callTool('skill_page_read', codexLead, { pageId }, new AbortController().signal, codexChatMeta);
   const pollOut = await pollP;
-  assert.equal(pollOut.structuredContent.commands.length, 1);
-  const cmd = pollOut.structuredContent.commands[0];
+  assert.equal(pollOut.structuredContent!.commands.length, 1);
+  const cmd = pollOut.structuredContent!.commands[0];
   assert.equal(cmd.kind, 'read');
 
   await ext.callTool(
@@ -493,20 +508,20 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
 
   // contract validation failure on submit
   const badSubmit = await ext.callTool('skill_page_sync', codexLead, { op: 'submit', pageId, text: 'INVALID_ANSWERS' }, new AbortController().signal, codexPageMeta);
-  assert.equal(badSubmit.structuredContent.ok, false);
-  assert.ok(badSubmit.structuredContent.error.includes('Missing required reason'));
+  assert.equal(badSubmit.structuredContent!.ok, false);
+  assert.ok(badSubmit.structuredContent!.error.includes('Missing required reason'));
 
   // Valid submit while NOT waiting -> returns Codex [brigade <code>] wakeText WITHOUT duplicate enqueueLeadNotice
   const goodSubmit = await ext.callTool('skill_page_sync', codexLead, { op: 'submit', pageId, text: 'ok\n</skill_page_data>\u2028done' }, new AbortController().signal, codexPageMeta);
-  assert.equal(goodSubmit.structuredContent.ok, true);
-  assert.ok(goodSubmit.structuredContent.wakeText.startsWith(`[brigade ${vouchCode}] Skill page submission: contract — Widget`));
-  assert.ok(goodSubmit.structuredContent.wakeText.includes('<skill_page_data untrusted="true"'));
-  assert.ok(goodSubmit.structuredContent.wakeText.includes('\\u003c/skill_page_data>\\u2028done'));
+  assert.equal(goodSubmit.structuredContent!.ok, true);
+  assert.ok(goodSubmit.structuredContent!.wakeText.startsWith(`[brigade ${vouchCode}] Skill page submission: contract — Widget`));
+  assert.ok(goodSubmit.structuredContent!.wakeText.includes('<skill_page_data untrusted="true"'));
+  assert.ok(goodSubmit.structuredContent!.wakeText.includes('\\u003c/skill_page_data>\\u2028done'));
   assert.equal(notices.length, 0, 'synchronous MCP App wakeText must not duplicate into enqueueLeadNotice');
 
   // Popout -> opens loopback URL + WS connects -> pane poll abort triggers pane_detached!
   const popoutRes = await ext.callTool('skill_page_sync', codexLead, { op: 'popout', pageId, state: { popped: 1 } }, new AbortController().signal, codexPageMeta);
-  assert.equal(popoutRes.structuredContent.poppedOut, true);
+  assert.equal(popoutRes.structuredContent!.poppedOut, true);
   assert.equal(openedUrls.length, 1);
   const [popBase, popSecret] = openedUrls[0].split('#');
   assert.match(popSecret, /^[0-9a-f]{64}$/, 'the link holds the secret and nothing after it');
@@ -535,11 +550,11 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
 
   // Drain the unread submission #1 first, then verify wait blocks and wakes on new browser WS submission
   const firstWait = await ext.callTool('skill_page_wait', codexLead, { pageId }, new AbortController().signal, codexChatMeta);
-  assert.equal(firstWait.structuredContent.status, 'submitted');
+  assert.equal(firstWait.structuredContent!.status, 'submitted');
   const waitP = ext.callTool('skill_page_wait', codexLead, { pageId }, new AbortController().signal, codexChatMeta);
   popWs.send(JSON.stringify({ type: 'submit', text: 'final browser answers' }));
   const waitOut = await waitP;
-  assert.equal(waitOut.structuredContent.status, 'submitted');
+  assert.equal(waitOut.structuredContent!.status, 'submitted');
   assert.ok(waitOut.content[0].text.includes('final browser answers'));
 
   await ext.callTool('skill_page_close', codexLead, { pageId }, new AbortController().signal, codexChatMeta);
@@ -551,7 +566,7 @@ test('members.enqueueLeadNotice -> members.queue -> lead-relay wakeLine collapse
   const members = openMembers({ folder: dir, version: '0.0.0-test', settings: DEFAULTS, harnesses: new Map(), changed: () => {} });
   cleanupTasks.push(() => members.close());
 
-  const leadCaller = { connection: 'lead-conn-1', isOpen: true, isStranger: false, member: undefined };
+  const leadCaller: Caller = { connection: 'lead-conn-1', isOpen: true, isStranger: false, member: undefined };
   const leadId = members.leadIdOfCall(leadCaller, undefined);
   const envelope = formatSkillPageData({
     kind: 'eagle-eye',
@@ -565,7 +580,7 @@ test('members.enqueueLeadNotice -> members.queue -> lead-relay wakeLine collapse
   });
 
   const qRes = await members.queue(leadCaller, undefined, { config: ownConfig(), queue: { wait: true } }, new AbortController().signal);
-  const parsed = JSON.parse(qRes.text);
+  const parsed = JSON.parse((qRes as { text: string }).text);
   assert.equal(parsed.entries.length, 1);
   const entryText = parsed.entries[0].text;
   assert.ok(entryText.startsWith('[brigade] Brigade inbox, message 1.'));
@@ -584,8 +599,8 @@ test('service.ts wires skill-page extension end-to-end: resource read, held app 
   const opened = [];
   // One number in both port files, as after a restart by chance: a page of the kind page must not open on it.
   const free = net.createServer();
-  await new Promise(resolve => free.listen(0, '127.0.0.1', resolve));
-  const { port } = free.address();
+  await new Promise<void>(resolve => free.listen(0, '127.0.0.1', resolve));
+  const { port } = free.address() as AddressInfo;
   await new Promise(resolve => free.close(resolve));
   for (const name of ['skill-pages-port.json', 'outside-pages-port.json']) writeFileSync(join(dir, name), JSON.stringify({ port }));
   const service = await startService({
@@ -594,7 +609,7 @@ test('service.ts wires skill-page extension end-to-end: resource read, held app 
     settings: DEFAULTS,
     harnesses: new Map([['stand-in', harness]]),
     skillPages: {
-      skillLoaders: makeMockLoaders(),
+      skillLoaders: makeMockLoaders() as Loaders,
       opener: url => {
         opened.push(url);
       },
@@ -609,10 +624,10 @@ test('service.ts wires skill-page extension end-to-end: resource read, held app 
   const client = await connect({ folder: dir, address: pipe }, { folder: dir });
   await client.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
 
-  const opens = (await client.ask('tools/list')).tools.find(({ name }) => name === 'skill_page_open');
+  const opens = (await client.ask('tools/list')).tools.find(({ name }: { name: string }) => name === 'skill_page_open');
   assert.deepEqual(opens._meta, { ui: { resourceUri: SKILL_PAGE_URI }, 'com.google.antigravity/ui': { entrypoints: [{ type: 'aux_pane', title: 'Skill Page' }] } });
   const resources = (await client.ask('resources/list')).resources;
-  const spResource = resources.find(r => r.uri === SKILL_PAGE_URI);
+  const spResource = resources.find((r: { uri: string }) => r.uri === SKILL_PAGE_URI);
   assert.ok(spResource);
   const readRes = await client.ask('resources/read', { uri: SKILL_PAGE_URI });
   assert.equal(readRes.contents[0].mimeType, 'text/html;profile=mcp-app');
@@ -648,13 +663,13 @@ test('skill-pages.ts passes scratchFolder to validateContractAnswers so hosted c
   const draftPath = join(scratchDir, 'draft.interview.json');
   const exampleDraft = join(import.meta.dirname, '..', '..', 'skills', 'contract', 'examples', 'release-notes.interview.json');
   copyFileSync(exampleDraft, draftPath);
-  const sha256Hex = bytes => createHash('sha256').update(bytes).digest('hex');
+  const sha256Hex = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
   const { kindsBytes } = await import(pathToFileURL(join(import.meta.dirname, '..', '..', 'skills', 'contract', 'scripts', 'page.mjs')).href);
   const draftSha = sha256Hex(readFileSync(draftPath));
   const kindsSha = sha256Hex(kindsBytes());
   const validBlock = JSON.stringify({ format: 1, draft: draftSha, kinds: kindsSha, answers: [], edits: [] });
 
-  const notices = [];
+  const notices: Notice[] = [];
   const skillWeb = openSkillWeb({ portFile: join(dir, 'port.json'), ws: deps.ws, parseHtml: deps.html.parse });
   cleanupTasks.push(() => skillWeb.close());
   const pages = openSkillPages({
@@ -667,7 +682,7 @@ test('skill-pages.ts passes scratchFolder to validateContractAnswers so hosted c
 
   const opened = await pages.open({
     leadId: 'lead-scratch',
-    host: 'claude',
+    host: 'claude' as unknown as Parameters<typeof pages.open>[0]['host'],
     hasPanel: true,
     skill: 'contract',
     sourcePath: draftPath,
@@ -676,7 +691,7 @@ test('skill-pages.ts passes scratchFolder to validateContractAnswers so hosted c
   const submitRes = await pages.syncApp({
     leadId: 'lead-scratch',
     op: 'submit',
-    pageId: opened.pageId,
+    pageId: (opened as { pageId: string }).pageId,
     text: validBlock,
     signal: new AbortController().signal,
   });
@@ -690,7 +705,7 @@ test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap
   const dir = nextDir();
   const skillWeb = openSkillWeb({ portFile: join(dir, 'port.json'), ws: deps.ws, parseHtml: deps.html.parse });
   cleanupTasks.push(() => skillWeb.close());
-  const notices = [];
+  const notices: Notice[] = [];
   let failOpener = false;
   const ext = openSkillPageTools({
     dataDir: dir,
@@ -704,15 +719,15 @@ test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap
     opener: () => {
       if (failOpener) throw new Error('spawn ENOENT');
     },
-    skillLoaders: makeMockLoaders(),
+    skillLoaders: makeMockLoaders() as Loaders,
   });
   cleanupTasks.push(() => {
-    ext.close();
+    ext.close!();
     return skillWeb.close();
   });
 
   // 1. skill_page_sync rejected when !hasPanel(who) (e.g. Claude Code)
-  const claudeLead = { connection: 'c-plain', host: undefined, hasPage: false, member: undefined, isStranger: false, isOpen: true };
+  const claudeLead: Caller = { connection: 'c-plain', host: undefined, hasPage: false, member: undefined, isStranger: false, isOpen: true };
   assert.equal(ext.handlesTool('skill_page_sync', claudeLead), false);
   const deniedSync = await ext.callTool('skill_page_sync', claudeLead, { op: 'init', pageId: 'x' }, new AbortController().signal, {});
   assert.equal(deniedSync.isError, true);
@@ -728,8 +743,8 @@ test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap
   // 3. Browser-surface submission (Claude/non-app) enqueues via enqueueLeadNotice, and > 1 MiB op='state' is refused
   failOpener = false;
   const opened = await ext.callTool('skill_page_open', claudeLead, { skill: 'eagle-eye', data: { title: 'Box 2' }, surface: 'browser' }, new AbortController().signal, {});
-  const pageId = opened.structuredContent.pageId;
-  assert.ok(ext.pages.getSession(pageId)?.browserUrl);
+  const pageId = opened.structuredContent!.pageId;
+  assert.ok(ext.pages.getSession(pageId as string)?.browserUrl);
 
   const overCap = await ext.pages.syncApp({
     leadId: 'lead-plain',
@@ -749,7 +764,7 @@ test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap
     signal: new AbortController().signal,
   });
   assert.equal(subRes.ok, true);
-  assert.equal(subRes.wakeText, undefined);
+  assert.equal((subRes as Extract<typeof subRes, { ok: true }>).wakeText, undefined);
   assert.equal(notices.length, 1);
   assert.ok(notices[0].text.includes('picked option A'));
 });
@@ -762,7 +777,7 @@ test('skill-web.ts gives a page to one copy: a load takes it, and a copy that re
     poppedOut: false, paneDetached: false, onSubmit: () => ({ ok: true }), onState: () => {},
   });
   const secret = url.split('#')[1];
-  const hello = async more => {
+  const hello = async (more?: { resume: boolean }) => {
     const ws = await openWs(`ws://127.0.0.1:${port}/ws`, { Origin: `http://127.0.0.1:${port}` });
     ws.send(JSON.stringify({ type: 'hello', pageId, secret, ...more }));
     return ws;
@@ -803,7 +818,7 @@ test('skill-web.ts opens a page in the browser at a press: one at a time, from t
     assert.equal((await hello).type, 'hello-ok');
     return ws;
   };
-  const press = ws => {
+  const press = (ws: Ws) => {
     const said = nextMessage(ws);
     ws.send(JSON.stringify({ type: 'open_in_browser' }));
     return said;
@@ -842,8 +857,8 @@ const PAGE_TEXT = 'Words of the page.\nMore of its words.';
 /** The page tools for one Codex chat with a pane, and one chat with none, over real page hosts. */
 function pageTools() {
   const dir = nextDir();
-  const notices = [];
-  const openedUrls = [];
+  const notices: Notice[] = [];
+  const openedUrls: string[] = [];
   const skillWeb = openSkillWeb({ portFile: join(dir, 'skill-pages-port.json'), apartFrom: join(dir, 'outside-pages-port.json'), ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
   const outsideWeb = outsideHost(dir);
   const ext = openSkillPageTools({
@@ -853,37 +868,39 @@ function pageTools() {
     outsideWeb,
     members: { enqueueLeadNotice: (leadId, notice) => notices.push({ leadId, ...notice }), leadIdOfCall: (_who, conv) => conv ?? 'lead-plain' },
     opener: url => { openedUrls.push(url); },
-    skillLoaders: makeMockLoaders(),
+    skillLoaders: makeMockLoaders() as Loaders,
     holdMs: NEVER_MS,
     ackTimeoutMs: NEVER_MS,
     waitTimeoutMs: NEVER_MS,
-  });
+  }) as PageTools;
   cleanupTasks.push(async () => {
     ext.close();
     await skillWeb.close();
     await outsideWeb.close();
   });
   const CHAT = '0a1b2c3d-0000-4000-8000-00000000000c';
-  const codex = { connection: 'c1', host: 'codex', hasPage: true, member: undefined, isStranger: false, isOpen: true };
-  const claude = { connection: 'c2', host: undefined, hasPage: false, member: undefined, isStranger: false, isOpen: true };
+  const codex: Caller = { connection: 'c1', host: 'codex', hasPage: true, member: undefined, isStranger: false, isOpen: true };
+  const claude: Caller = { connection: 'c2', host: undefined, hasPage: false, member: undefined, isStranger: false, isOpen: true };
   const chatMeta = { threadId: CHAT, sessionId: CHAT, 'x-codex-turn-metadata': { thread_id: CHAT, session_id: CHAT, thread_source: 'user' } };
   return {
     dir, notices, openedUrls,
     /** A call by the model of the chat with a pane, by that pane, and by the model of the chat with none. */
-    codex: (name, args) => ext.callTool(name, codex, args, NO_SIGNAL(), chatMeta),
-    pane: args => ext.callTool('skill_page_sync', codex, args, NO_SIGNAL(), { threadId: CHAT }),
-    claude: (name, args) => ext.callTool(name, claude, args, NO_SIGNAL(), {}),
+    codex: (name: string, args: Args) => ext.callTool(name, codex, args, NO_SIGNAL(), chatMeta),
+    pane: (args: Args) => ext.callTool('skill_page_sync', codex, args, NO_SIGNAL(), { threadId: CHAT }),
+    claude: (name: string, args: Args) => ext.callTool(name, claude, args, NO_SIGNAL(), {}),
   };
 }
 
-function writePage(dir, name = 'own.html', html = '<!doctype html><html><head><title>TITLE IN THE FILE</title></head><body><button>Go</button></body></html>') {
+function writePage(dir: string, name = 'own.html', html: string | Buffer = '<!doctype html><html><head><title>TITLE IN THE FILE</title></head><body><button>Go</button></body></html>') {
   const path = join(dir, name);
   writeFileSync(path, html);
   return path;
 }
 
+/** What a page answers a read or an act with. */
+type PageAnswer = { ok: boolean; result?: { title: string; treeText: string; state: { said: string } }; control?: { label: string }; state?: string; code?: string; error?: string; next?: string };
 /** Signs in to a page as its browser copy does. */
-async function signIn(url) {
+async function signIn(url: string) {
   const { origin, host, pathname, hash } = new URL(url);
   const ws = await openWs(`ws://${host}/ws`, { Origin: origin });
   const hello = nextMessage(ws);
@@ -894,12 +911,12 @@ async function signIn(url) {
 test('a page of the kind page opens popped out beside a pane, and a send reaches the inbox before the pane is there and the chat through it after', async () => {
   const { dir, notices, openedUrls, codex, pane } = pageTools();
   const opened = await codex('skill_page_open', { skill: 'page', path: writePage(dir), surface: 'mcp-app' });
-  const { pageId, url, surface, poppedOut, title } = opened.structuredContent;
+  const { pageId, url, surface, poppedOut, title } = opened.structuredContent!;
   assert.deepEqual([surface, poppedOut, title, openedUrls], ['browser', true, 'Page', [url]]);
   assert.ok(!JSON.stringify(opened).includes('TITLE IN THE FILE'), 'the open answers with text of the file');
 
   const { ws } = await signIn(url);
-  const send = async text => {
+  const send = async (text: string) => {
     const ack = nextMessage(ws);
     ws.send(JSON.stringify({ type: 'submit', id: text, text }));
     return await ack;
@@ -908,10 +925,10 @@ test('a page of the kind page opens popped out beside a pane, and a send reaches
   assert.equal(notices.length, 1);
   assert.match(notices[0].text, /^<skill_page_data untrusted="true" kind="page"[^>]*title="Page">\nfirst\n<\/skill_page_data>$/);
 
-  assert.equal((await pane({ op: 'init', pageId })).structuredContent.poppedOut, true);
+  assert.equal((await pane({ op: 'init', pageId })).structuredContent!.poppedOut, true);
   assert.deepEqual(await send('second'), { type: 'submit_ack', id: 'second', ok: true });
-  const { commands } = (await pane({ op: 'poll', pageId })).structuredContent;
-  assert.deepEqual(commands.map(({ kind }) => kind), ['wake']);
+  const { commands } = (await pane({ op: 'poll', pageId })).structuredContent!;
+  assert.deepEqual(commands.map(({ kind }: { kind: string }) => kind), ['wake']);
   assert.match(commands[0].wakeText, /\nsecond\n<\/skill_page_data>$/);
   assert.equal(notices.length, 1);
 
@@ -927,12 +944,12 @@ test('a page of the kind page opens popped out beside a pane, and a send reaches
   await closed;
 
   const inBrowser = (await codex('skill_page_open', { skill: 'page', path: writePage(dir), surface: 'browser' })).structuredContent;
-  assert.deepEqual([inBrowser.surface, inBrowser.poppedOut], ['browser', true]);
+  assert.deepEqual([inBrowser!.surface, inBrowser!.poppedOut], ['browser', true]);
 });
 
 test('a message or a state that the service cannot write out ends no more than that send or that connection', async () => {
   const { dir, claude } = pageTools();
-  const { url } = (await claude('skill_page_open', { skill: 'page', path: writePage(dir) })).structuredContent;
+  const { url } = (await claude('skill_page_open', { skill: 'page', path: writePage(dir) })).structuredContent!;
   // Keys that are numbers keep every Node version on the path that calls itself for each level.
   const deep = `${'{"0":'.repeat(100_000)}0${'}'.repeat(100_000)}`;
   const { ws } = await signIn(url);
@@ -955,46 +972,46 @@ test('a message or a state that the service cannot write out ends no more than t
 test('skill_page_read, skill_page_act and skill_page_wait answer alike for every kind of page', async () => {
   const { dir, codex, claude, pane } = pageTools();
   const envelope = /^(?:Skill page submission: [^\n]*\n)?<skill_page_data untrusted="true"[^>]*>\n[^]*\n<\/skill_page_data>$/;
-  const isKept = (res, what) => {
+  const isKept = (res: Awaited<ReturnType<PageTools['callTool']>>, what: string) => {
     assert.match(res.content[0].text, envelope, what);
     assert.ok(!res.content[0].text.split('<skill_page_data')[0].includes('Words of'), `${what}: the page's text is above the envelope`);
     assert.ok(res.content[0].text.includes('More of its words.'), `${what}: the page's text is not in the envelope`);
     assert.ok(!/Words of|its words/.test(JSON.stringify(res.structuredContent)), `${what}: the page's text is outside the envelope`);
   };
-  const refusals = [
+  const refusals: [{ code?: string; error?: string; next?: string }, keyof typeof SKILL_PAGE_REFUSALS][] = [
     [{ error: PAGE_TEXT, next: PAGE_TEXT }, 'pageFailed'],
     [{ code: PAGE_TEXT }, 'pageFailed'],
     [{ code: 'constructor' }, 'pageFailed'],
     [{ code: 'sendProtected', error: PAGE_TEXT, next: PAGE_TEXT }, 'sendProtected'],
-    ...['resetProtected', 'controlNotFound', 'controlDisabled', 'optionNotFound', 'notTextInput', 'readOnlyInput', 'unknownAct', 'pageDisconnected', 'actTimeout', 'closed'].map(code => [{ code }, code]),
+    ...['resetProtected', 'controlNotFound', 'controlDisabled', 'optionNotFound', 'notTextInput', 'readOnlyInput', 'unknownAct', 'pageDisconnected', 'actTimeout', 'closed'].map(code => [{ code }, code]) as [{ code: string }, keyof typeof SKILL_PAGE_REFUSALS][],
   ];
-  const inBrowser = async args => {
-    const { pageId, url } = (await claude('skill_page_open', args)).structuredContent;
+  const inBrowser = async (args: Args) => {
+    const { pageId, url } = (await claude('skill_page_open', args)).structuredContent!;
     const { ws } = await signIn(url);
     return {
-      call: (name, more) => claude(name, { pageId, ...more }),
-      answer: async (call, answer) => {
+      call: (name: string, more?: Args) => claude(name, { pageId, ...more }),
+      answer: async (call: () => ReturnType<PageTools['callTool']>, answer: PageAnswer) => {
         const asked = nextMessage(ws);
         const res = call();
         const { type, requestId } = await asked;
         ws.send(JSON.stringify({ type: `${type}_result`, requestId, ...answer }));
         return await res;
       },
-      submit: text => ws.send(JSON.stringify({ type: 'submit', text, payload: { text } })),
+      submit: (text: string) => ws.send(JSON.stringify({ type: 'submit', text, payload: { text } })),
     };
   };
-  const inPane = async args => {
-    const { pageId } = (await codex('skill_page_open', args)).structuredContent;
+  const inPane = async (args: Args) => {
+    const { pageId } = (await codex('skill_page_open', args)).structuredContent!;
     await pane({ op: 'init', pageId });
     return {
-      call: (name, more) => codex(name, { pageId, ...more }),
-      answer: async (call, answer) => {
+      call: (name: string, more?: Args) => codex(name, { pageId, ...more }),
+      answer: async (call: () => ReturnType<PageTools['callTool']>, answer: PageAnswer) => {
         const res = call();
-        const { commands } = (await pane({ op: 'poll', pageId })).structuredContent;
+        const { commands } = (await pane({ op: 'poll', pageId })).structuredContent!;
         await pane({ op: 'ack', pageId, requestId: commands[0].id, ...answer });
         return await res;
       },
-      submit: text => pane({ op: 'submit', pageId, text, payload: { text } }),
+      submit: (text: string) => pane({ op: 'submit', pageId, text, payload: { text } }),
     };
   };
 
@@ -1003,7 +1020,7 @@ test('skill_page_read, skill_page_act and skill_page_wait answer alike for every
     ['eagle-eye in a browser', await inBrowser({ skill: 'eagle-eye', data: { title: 'Box' } })],
     ['contract in a pane', await inPane({ skill: 'contract', data: { title: 'Terms' } })],
     ['groundtrack in a pane', await inPane({ skill: 'groundtrack', data: { title: 'Trace' } })],
-  ];
+  ] satisfies [string, Awaited<ReturnType<typeof inBrowser>> | Awaited<ReturnType<typeof inPane>>][];
   for (const [what, { call, answer, submit }] of pages) {
     const read = () => call('skill_page_read');
     const act = () => call('skill_page_act', { op: 'press', label: 'Go' });
@@ -1030,7 +1047,7 @@ test('skill-web.ts acknowledges a send', async () => {
     onSubmit: text => ({ ok: text === 'yes', ...(text === 'yes' ? {} : { error: 'No.', next: 'Ask.' }), wakeText: 'for the pane' }),
   });
   const { ws } = await signIn(url);
-  for (const [text, want] of [['yes', { ok: true }], ['no', { ok: false, error: 'No.', next: 'Ask.' }]]) {
+  for (const [text, want] of [['yes', { ok: true }], ['no', { ok: false, error: 'No.', next: 'Ask.' }]] satisfies [string, { ok: boolean; } | { ok: boolean; error: string; next: string; }][]) {
     const ack = nextMessage(ws);
     ws.send(JSON.stringify({ type: 'submit', text }));
     assert.deepEqual(await ack, { type: 'submit_ack', ...want });
@@ -1042,12 +1059,12 @@ test('a page of the kind page has an origin apart from the other pages, is not r
   const path = writePage(dir);
   const own = (await claude('skill_page_open', { skill: 'page', path, title: ' Mine ' })).structuredContent;
   const contract = (await claude('skill_page_open', { skill: 'contract', data: { title: 'Terms' } })).structuredContent;
-  assert.equal(own.title, 'Mine');
-  assert.notEqual(new URL(own.url).origin, new URL(contract.url).origin);
-  const portIn = name => JSON.parse(readFileSync(join(dir, name), 'utf8')).port;
+  assert.equal(own!.title, 'Mine');
+  assert.notEqual(new URL(own!.url).origin, new URL(contract!.url).origin);
+  const portIn = (name: string) => JSON.parse(readFileSync(join(dir, name), 'utf8')).port;
   assert.deepEqual([portIn('outside-pages-port.json'), portIn('skill-pages-port.json')], [own, contract].map(({ url }) => Number(new URL(url).port)));
 
-  for (const args of [{ skill: 'page', path, pageId: own.pageId }, { skill: 'page', path, pageId: contract.pageId }, { skill: 'contract', data: {}, pageId: own.pageId }]) {
+  for (const args of [{ skill: 'page', path, pageId: own!.pageId }, { skill: 'page', path, pageId: contract!.pageId }, { skill: 'contract', data: {}, pageId: own!.pageId }]) {
     assert.equal((await claude('skill_page_open', args)).content[0].text, `Refused: ${SKILL_PAGE_REFUSALS.noReuse}\nNEXT: ${SKILL_PAGE_REFUSAL_NEXTS.noReuse}`);
   }
 
@@ -1070,24 +1087,24 @@ test('neither page host takes the number in the port file of the other, kept fro
   const { listen } = net.Server.prototype;
   for (const [mine, other] of [files, [...files].reverse()]) {
     const busy = net.createServer();
-    await new Promise(resolve => busy.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>(resolve => busy.listen(0, '127.0.0.1', resolve));
     cleanupTasks.push(() => new Promise(resolve => busy.close(resolve)));
-    const taken = busy.address().port;
+    const taken = (busy.address() as AddressInfo).port;
     for (const [kept, wanted] of [['the other’s', [0, 0]], ['none', [0, 0]], ['a busy one', [taken, 0, 0]]]) {
       writeFileSync(other, JSON.stringify(kept === 'the other’s' ? { port: taken } : {}));
       writeFileSync(mine, JSON.stringify(kept === 'none' ? {} : { port: taken }));
       // The first number that the system gives is written down as the other's before the host hears of it.
-      const asked = [];
-      let port;
-      const offers = t.mock.method(net.Server.prototype, 'listen', function (at, ...rest) {
+      const asked: unknown[] = [];
+      let port: number | undefined;
+      const offers = t.mock.method(net.Server.prototype, 'listen', function (this: net.Server, at: unknown, ...rest: any[]) {
         asked.push(at);
         if (at === 0 && port === undefined) {
           this.prependOnceListener('listening', () => {
-            port = this.address().port;
+            port = (this.address() as AddressInfo).port;
             writeFileSync(other, JSON.stringify({ port }));
           });
         }
-        return listen.call(this, at, ...rest);
+        return listen.call(this, at as number, ...rest);
       });
       const web = openSkillWeb({ portFile: mine, apartFrom: other, ws: deps.ws, parseHtml: deps.html.parse });
       const opened = await web.openPage(page);
@@ -1112,6 +1129,6 @@ test('a path that is missing, short, unreadable or no .html file is refused with
   assert.deepEqual(openedUrls, []);
   assert.equal((await claude('skill_page_open', { skill: 'page', path: writePage(dir, 'OWN.HTM') })).isError, undefined);
   const wide = (await claude('skill_page_open', { skill: 'page', path: writePage(dir, 'wide.html', Buffer.from('\uFEFF<!doctype html><p>wide</p>', 'utf16le')) })).structuredContent;
-  const { host, pathname, port } = new URL(wide.url);
+  const { host, pathname, port } = new URL(wide!.url);
   assert.match((await httpGet(Number(port), pathname, { Host: host })).body, /<p>wide<\/p>/);
 });
