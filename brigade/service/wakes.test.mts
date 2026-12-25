@@ -1103,7 +1103,7 @@ test('GRIM-655 C2: a Codex connection that shows no page has its wakes tracked a
   assert.match(line, /^Wake note \S+: verified \(.*Automatic wake notes are paused while the Brigade panel is closed\.$/);
 });
 
-test("GRIM-655 C8: lowering the level in Codex leaves the idle timer as it runs, where Antigravity's starts again", async () => {
+test('GRIM-659: lowering the level starts the idle timer again in Codex, as in Antigravity', async () => {
   await serve({ wake: { idleDebounceMs: 160, memberSettleMs: 20, nextMs: 70, pageGoneMs: 500, prPollMs: 5000 } });
   const waking = async (lead, model, page) => {
     const press = (name, args = {}) => lead.ask('tools/call', { name, arguments: args, ...page });
@@ -1113,12 +1113,15 @@ test("GRIM-655 C8: lowering the level in Codex leaves the idle timer as it runs,
     harness.members.get('worker').events.state('done');
     await pass(100, lead);
     assert.equal((await press('panel_set_autonomy', { level: 1 })).structuredContent.previousLevel, 2);
-    return (await answered(press('panel_next_wake'), lead)).structuredContent.wake?.text;
+    const next = async () => (await answered(press('panel_next_wake'), lead)).structuredContent.wake?.text;
+    assert.equal(await next(), undefined);
+    await pass(110, lead);
+    assert.match((await next()) ?? '', /worker .*finished/);
   };
   const codex = await connect(at, { folder });
   await codex.ask('initialize', CODEX);
-  assert.match((await waking(codex, ofChat(C), { _meta: { thread_id: C, threadId: C } })) ?? '', /worker/);
-  assert.equal(await waking(await app(), ofModel(A), ofPanel(A)), undefined);
+  await waking(codex, ofChat(C), { _meta: { thread_id: C, threadId: C } });
+  await waking(await app(), ofModel(A), ofPanel(A));
 });
 
 test("GRIM-425: an app lead's routine pull request note waits for a member's note or a waking inbox line, or its time", async t => {
