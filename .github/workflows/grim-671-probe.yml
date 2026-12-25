@@ -10,12 +10,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [told, old, fixed]
-        copy: [1, 2]
+        variant: [old, fixed]
+        copy: [1, 2, 3]
     runs-on: windows-2025
-    timeout-minutes: 8
-    env:
-      VARIANT: ${{ matrix.variant }}
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,8 +24,10 @@ jobs:
       - name: Take the fix
         if: matrix.variant == 'fixed'
         run: Copy-Item probe/hang-watch.fixed.mts scripts/lib/hang-watch.mts
-      - name: The new test
-        continue-on-error: true
-        run: node --test --test-name-pattern="started before the file" tests/hang-watch.test.mts
-      - name: Reach
-        run: node probe/reach.mjs
+      - name: The number is given
+        run: node probe/find.mjs
+      - name: The watch ends the file
+        run: |
+          Start-Sleep 60
+          Get-Content said.txt
+          Get-Process Runner.*, hosted-compute-agent | Format-Table Id, ProcessName
