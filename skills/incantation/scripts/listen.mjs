@@ -515,7 +515,7 @@ export async function startListener(options = {}) {
     // The line lowered by voice over it (GRIM-429 S6.1), and how much of it had played then: the cut point
     // if a turn stops it (S4.3). Null while no line is lowered.
     let lowered = null;
-    let given = 0; // the deliveries the holder was handed, and the count at the last one with a real turn (GRIM-515)
+    let given = 0; // the deliveries the holder was handed (GRIM-515)
     const idlers = new Set(); // connections waiting for no reply to be playing (T12)
 
     // Is the session acting now (`working`), and has the status word not lapsed?
@@ -2203,11 +2203,6 @@ export async function startListener(options = {}) {
     let anySound = false;
     let micProved = false; // once any recorder has given sound, never reset: S4.1 asks this of the first start only
     let carry = Buffer.alloc(0);
-    // Frames reach the gate in order, through the echo canceller while it runs
-    // (`clean` is the cleaned frame, `raw` the one the mic gave). A phone's frames
-    // pass no canceller: its browser has its own (docs/spec/incantation/03-modules.md). Nor do the
-    // PC's page's: the browser that plays the lines cancels them (incantation C28).
-
     // A frame with no mic in it (the phone's own mute sends silence, and no mic at all while the
     // phone has left): the player and the reference go on, and the gate is not fed, so the room's
     // level it keeps is not dragged down to nothing.
@@ -2220,6 +2215,10 @@ export async function startListener(options = {}) {
       raiseWhenDecided();
       writeStatus();
     };
+    // Frames reach the gate in order, through the echo canceller while it runs
+    // (`clean` is the cleaned frame, `raw` the one the mic gave). A phone's frames
+    // pass no canceller: its browser has its own (docs/spec/incantation/03-modules.md). Nor do the
+    // PC's page's: the browser that plays the lines cancels them (incantation C28).
     const onFrame = (clean, raw, tag = null, cancelled = false, at = frameAt) => {
       if (state.finished) return;
       if (state.lateFrames > 0) {

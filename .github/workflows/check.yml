@@ -156,7 +156,8 @@ jobs:
       # **Incantation's runtime, only when a change touches it.** The install
       # downloads about 1.2 GB from the hosts the plan names, so it runs by
       # hand, or when the change touches the runtime's pins, the scripts that
-      # start its parts, its live dip test, or this file. A diff that cannot
+      # start its parts, the listener's own files, its live dip test, or this
+      # file. A diff that cannot
       # be read counts as a touch. The same rule sits in the `macos` job; change both together.
       - name: Does the change touch Incantation's runtime?
         id: runtime

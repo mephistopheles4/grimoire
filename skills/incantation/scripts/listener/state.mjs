@@ -30,7 +30,7 @@ export function makeState() {
     joinTimer: null,
     // When a turn that is a request was last delivered. A line written before that was written without it (GRIM-602).
     turnGivenAt: -Infinity,
-    turnGiven: 0,
+    turnGiven: 0, // the count of deliveries at the last one with a real turn (GRIM-515)
     // --- mutes: this computer's mute ---
     userMuted: false, // the person's mute, by voice or through the channel, and nobody else's (T11)
     lateFrames: 0, // the frames still to drop after an unmute
@@ -72,10 +72,10 @@ export function makeState() {
     phoneQuiet: null, // the PC's page as its mic that sends nothing this long is let go
     // The PC's own mic (docs/spec/incantation/03-modules.md): `pc`, the recorder, or `page`, the PC's own Incantation page
     // (incantation C28), whose lines play there. Both are the owner's words, with no tag. Every phone's mic
-    // is heard beside it, each under its own tag, in `phones` by its number on the pipe (S8.2).
+    // is heard beside it, each under its own tag, in `phones` (listen.mjs) by its number on the pipe (S8.2).
     micFrom: 'pc',
     arrivedAt: -Infinity, // when this computer's last frame came in
-    aecChain: Promise.resolve(),
+    aecChain: Promise.resolve(), // this computer's frames on their way through the echo canceller, in order
     aecPending: 0,
     // --- the start and the end ---
     finished: false,
