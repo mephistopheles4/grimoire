@@ -10,8 +10,9 @@
 // connection, so none outlives the run.
 
 import { after, test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
@@ -33,6 +34,8 @@ import { createHmac } from 'node:crypto';
 import { keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf } from '../pane-key.ts';
 import { checkout, connect, request, standIn, whyOf } from './stand-in.mts';
 import { INBOX_SAYS, nextOf, REFUSALS } from './words.ts';
+import type { Place } from './names.ts';
+import type { StartFields } from './stand-in.mts';
 
 const HERE = import.meta.dirname;
 // A lead's status with no members names its Brigade id first (brigade-service C47).
@@ -53,11 +56,11 @@ const IDLE_MS = 2 * 60_000;
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbs-')));
 // The home folder of the copies of the plugin below. Its path is short, because a socket's is at most 103 bytes on macOS.
 const home = realpathSync.native(mkdtempSync(join(shortTmp(), 'gbh-')));
-const homePlaces = [];
-const shims = new Set();
+const homePlaces: Place[] = [];
+const shims = new Set<ChildProcess>();
 let places = 0;
 
-const waitFor = (what, holds) => wait(holds, what);
+const waitFor = (what: string, holds: () => unknown) => wait(holds, what);
 
 function place() {
   const folder = join(work, String(places++));
@@ -67,7 +70,7 @@ function place() {
   return { folder, address };
 }
 
-const answers = ({ address }) =>
+const answers = ({ address }: Pick<Place, 'address'>) =>
   new Promise(done => {
     const socket = net.connect(address, () => done(true));
     socket.on('connect', () => socket.destroy());
@@ -75,7 +78,7 @@ const answers = ({ address }) =>
   });
 
 /** Whether the service there takes a connection and answers a call on it. A pipe alone can take one for a program that was just killed. */
-async function serves(at) {
+async function serves(at: Place) {
   const client = await connect(at, { folder: work });
   const tools = await client.tools();
   await client.close();
@@ -83,7 +86,7 @@ async function serves(at) {
 }
 
 /** Ends the service there, if one is, as a newer copy does. */
-async function endService(at, what) {
+async function endService(at: Pick<Place, 'address'>, what: string) {
   if (!(await answers(at))) return;
   (await connect(at, { folder: work, version: '9999.0.0' })).restart();
   await waitFor(what, async () => !(await answers(at)));
@@ -99,13 +102,13 @@ function processLines() {
 }
 
 /** The lines of the Brigade processes of that folder, by their role: each launcher and each service. */
-function processesOf({ folder }, roles = 'service', lines = processLines()) {
+function processesOf({ folder }: Pick<Place, 'folder'>, roles = 'service', lines = processLines()) {
   const role = new RegExp(`main\\.ts"?\\s+"?(?:${roles})\\b`);
   return lines.filter(line => role.test(line) && line.includes(folder));
 }
 
 /** The pid of the service process of that folder, as the system lists it. */
-function pidOf(at) {
+function pidOf(at: Place) {
   const [found, ...more] = processesOf(at);
   assert.ok(found && more.length === 0, `one service runs for ${at.folder}: ${[found, ...more].join('; ')}`);
   return Number(found.trim().split(/\s+/)[0]);
@@ -121,26 +124,30 @@ const STARTS_APART = SCRIPT.split('\n').find(line => line.includes('Win32_Proces
  * and may end before the service exists, and that PowerShell names no folder, so any start still in PowerShell is a
  * launch that has not settled.
  */
-const settled = (at, what) =>
+const settled = (at: Place, what: string) =>
   waitFor(what, () => {
     const lines = processLines();
-    return processesOf(at, 'service|launch', lines).length === 1 && !lines.some(line => line.includes(STARTS_APART));
+    return processesOf(at, 'service|launch', lines).length === 1 && !lines.some(line => line.includes(STARTS_APART!));
   });
 
 // A shim in a process of its own, as a harness runs one, and off Windows in a
 // process group of its own, so that a test can kill the group.
-function shim(at, options = {}, env = process.env) {
+function shim(at: Place, options: Partial<Parameters<typeof runShim>[0]> = {}, env = process.env) {
   const given = { place: at, ...options };
   const code = `import { runShim } from ${JSON.stringify(SHIM)}; await runShim(${JSON.stringify(given)}); process.exit(0);`;
   return shimOf(['--input-type=module', '-e', code], env);
 }
 
-function shimOf(args, env, cwd = work) {
+/** What a pane asks the service for, beside the status. */
+type PaneAsk = { key?: true; waiting?: true; renew?: { nonce: string; mac: string } };
+type Client = Awaited<ReturnType<typeof connect>>;
+type Shim = ReturnType<typeof shimOf>;
+function shimOf(args: string[], env: NodeJS.ProcessEnv, cwd = work) {
   const child = spawn(process.execPath, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'], detached: !WINDOWS });
   shims.add(child);
-  const waiting = new Map();
+  const waiting = new Map<number, (message: any) => void>();
   /** Every line the shim wrote to the harness, and what it wrote to standard error. */
-  const out = [];
+  const out: string[] = [];
   let err = '';
   child.stderr.on('data', chunk => {
     err += chunk;
@@ -153,9 +160,9 @@ function shimOf(args, env, cwd = work) {
     waiting.get(message.id)?.(message);
     waiting.delete(message.id);
   });
-  const ask = (method, params = {}) => {
+  const ask = (method: string, params: object = {}) => {
     const mine = ++id;
-    const answer = new Promise(done => waiting.set(mine, done));
+    const answer = new Promise<any>(done => waiting.set(mine, done));
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: mine, method, params })}\n`);
     return comes(answer, `the answer to ${method}`);
   };
@@ -192,7 +199,7 @@ test('claim 1: a shim with no service running starts one, and a lead lists twent
   assert.equal(await answers(at), true);
 
   const listed = await lead.ask('tools/list');
-  assert.deepEqual(listed.result.tools.map(t => t.name), TOOLS);
+  assert.deepEqual(listed.result.tools.map((t: { name: string }) => t.name), TOOLS);
   assert.ok((await lead.ask('tools/call', { name: 'other', arguments: {} })).error);
   // The service as it ships starts Claude Code members: this start gets as far as its folder.
   const start = await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'claude-code', folder: work }) });
@@ -214,18 +221,18 @@ test('claim 2: two shims at once both reach a service, and of services started a
     const holders = started.filter(Boolean);
     assert.equal(holders.length, 1);
     assert.equal(await answers(at), true);
-    await holders[0].close();
+    await holders[0]!.close();
   }
 });
 
-function leaveStaleSocket(address) {
+function leaveStaleSocket(address: string) {
   const code = `require('node:net').createServer().listen(${JSON.stringify(address)}, () => process.kill(process.pid, 'SIGKILL'))`;
   spawnSync(process.execPath, ['-e', code], { timeout: 60_000 });
   assert.equal(existsSync(address), true);
 }
 
 // A copy of the plugin's code, as an app or a person keeps one. `git` is what its root has under that name.
-function copyOf(root, git) {
+function copyOf(root: string, git?: 'folder' | 'file') {
   const own = join(import.meta.dirname, '..', '..');
   for (const part of ['brigade', '.claude-plugin', '.codex-plugin']) cpSync(join(own, part), join(root, part), { recursive: true });
   if (git === 'folder') mkdirSync(join(root, '.git'));
@@ -244,7 +251,7 @@ test('claim 2: every installed copy starts and shares one service, and each test
   };
   // A home folder kept in git makes no copy a test copy.
   mkdirSync(join(home, '.git'));
-  const owners = ['desktop', 'checkout', 'worktree'].map(name => ownPlace(copies[name], home));
+  const owners = ['desktop', 'checkout', 'worktree'].map(name => ownPlace(copies[name as keyof typeof copies], home));
   assert.equal(owners[0].folder, join(home, '.grimoire', 'brigade-service'));
   for (const { folder } of owners) {
     mkdirSync(folder, { recursive: true });
@@ -254,7 +261,7 @@ test('claim 2: every installed copy starts and shares one service, and each test
 
   // Each copy's own entry file, all at once. The service that takes the call logs it in its data folder.
   // No copy is a member's: another test file of the same process can have set an id.
-  const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: undefined, CODEX_HOME: undefined, GRIMOIRE_BRIGADE_MEMBER: undefined };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: undefined, CODEX_HOME: undefined, GRIMOIRE_BRIGADE_MEMBER: undefined };
   await Promise.all(Object.entries(copies).map(async ([name, root]) => {
     const lead = shimOf([join(root, 'brigade', 'service', 'main.ts')], env);
     assert.equal((await lead.open()).result?.serverInfo.version, VERSION, name);
@@ -262,7 +269,7 @@ test('claim 2: every installed copy starts and shares one service, and each test
     assert.equal(whyOf(result?.content[0].text), `Refused: ${NOT_MAIN}.`, name);
     await lead.close();
   }));
-  const callers = ({ folder }) => [...readFileSync(join(folder, 'start.log'), 'utf8').matchAll(/from-(\w+)/g)].map(found => found[1]).sort();
+  const callers = ({ folder }: Place) => [...readFileSync(join(folder, 'start.log'), 'utf8').matchAll(/from-(\w+)/g)].map(found => found[1]).sort();
   assert.deepEqual(owners.map(callers), [['antigravity', 'cli', 'codex', 'desktop'], ['checkout'], ['worktree']]);
 
   // As Codex starts it, with no service running: by its registration, in the plugin's folder, with a short environment.
@@ -271,7 +278,7 @@ test('claim 2: every installed copy starts and shares one service, and each test
   await endService(owners[0], 'the shared service has ended');
   const { command, args, cwd, env_vars: passed } = JSON.parse(readFileSync(join(copies.codex, '.codex-plugin', 'mcp.json'), 'utf8')).mcpServers['brigade-lead'];
   assert.deepEqual([command, passed.includes('GRIMOIRE_BRIGADE_MEMBER')], ['node', true]);
-  const short = Object.fromEntries(['PATH', 'SystemRoot', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', ...(env.GRIMOIRE_DEPS_DIR ? ['GRIMOIRE_DEPS_DIR'] : []), ...passed].map(name => [name, env[name] ?? (name === 'GRIMOIRE_BRIGADE_MEMBER' ? undefined : process.env[name])]));
+  const short = Object.fromEntries(['PATH', 'SystemRoot', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', ...(env.GRIMOIRE_DEPS_DIR ? ['GRIMOIRE_DEPS_DIR'] : []), ...passed].map((name: string) => [name, env[name] ?? (name === 'GRIMOIRE_BRIGADE_MEMBER' ? undefined : process.env[name])]));
   const chat = shimOf(args, short, join(copies.codex, cwd));
   assert.equal((await chat.open()).result?.serverInfo.version, VERSION);
   // A call with none of Codex's marks is refused, so the registration made it Codex's.
@@ -287,12 +294,12 @@ test('S3.2: a test copy has one place by whichever link it is reached, and the p
   const installed = ownPlace(join(work, 'none'), home);
   assert.deepEqual(ownPlace(join(work, 'link'), home), own);
   assert.notEqual(own.address, installed.address);
-  const records = testRoot => recordsFolder(join(home, '.claude'), { profile: home, home }, testRoot);
+  const records = (testRoot?: string) => recordsFolder(join(home, '.claude'), { profile: home, home }, testRoot);
   assert.deepEqual([records(root), records()], [join(own.folder, 'records'), join(installed.folder, 'records')]);
 });
 
 test('brigade-service C2: a copy with a .git at its root, outside the folders where Antigravity and Codex install plugins, is a test copy', () => {
-  const at = (...path) => join(work, 'copies-0039', ...path);
+  const at = (...path: string[]) => join(work, 'copies-0039', ...path);
   const copies = {
     // Claude Code's installed copy keeps no .git; Antigravity's and Codex's do.
     cli: [at('home', '.claude', 'plugins', 'cache', 'm', 'grimoire', '1'), false, false],
@@ -301,20 +308,20 @@ test('brigade-service C2: a copy with a .git at its root, outside the folders wh
     unpacked: [at('home', 'unpacked'), false, false],
     checkout: [at('home', 'src', 'grimoire'), true, true],
     worktree: [at('home', 'src', 'grimoire', '.claude', 'worktrees', 'w'), true, true],
-  };
+  } satisfies Record<string, [string, boolean, boolean]>;
   for (const [root, git] of Object.values(copies)) mkdirSync(git ? join(root, '.git') : root, { recursive: true });
   for (const [name, [root, , isTest]] of Object.entries(copies)) assert.equal(isTestCopy(root, at('home')), isTest, name);
 });
 
 test('S3.3 and S3.5: the entry file takes the member id from its flag, and with none from its environment', () => {
-  const member = (args, given) => ownOptions(args, { GRIMOIRE_BRIGADE_MEMBER: given }).member;
+  const member = (args: string[], given?: string) => ownOptions(args, { GRIMOIRE_BRIGADE_MEMBER: given }).member;
   assert.deepEqual([member([]), member(['--member=a1=b'])], [undefined, 'a1=b']);
   assert.deepEqual([member([], 'a1'), member(['--member=a1'], 'b2')], ['a1', 'a1']);
 });
 
 test('S3.3: the shim sends its launch folder and member id once, then each message as it came, and answers for a service that is cut off', async () => {
   const at = place();
-  const seen = [];
+  const seen: string[] = [];
   const server = net.createServer(socket => {
     socket.on('error', () => {});
     createInterface({ input: socket }).on('line', line => {
@@ -324,7 +331,7 @@ test('S3.3: the shim sends its launch folder and member id once, then each messa
       socket.write(`${JSON.stringify(brigade ? { brigade: 'welcome', version: VERSION } : { jsonrpc: '2.0', id, result: {} })}\n`);
     });
   });
-  await new Promise(done => server.listen(at.address, done));
+  await new Promise<void>(done => server.listen(at.address, done));
   const member = shim(at, { member: 'abc123' });
   await member.ask('tools/list', { odd: 'é' });
   await member.ask('ping');
@@ -355,7 +362,7 @@ test('S3.12: the service outlives the shim that started it, when the whole proce
   const pid = pidOf(at);
   const gone = new Promise(done => lead.child.once('exit', done));
   if (WINDOWS) execFileSync('taskkill', ['/PID', String(lead.child.pid), '/T', '/F'], { stdio: 'ignore', timeout: HANG_MS });
-  else process.kill(-lead.child.pid, 'SIGKILL');
+  else process.kill(-lead.child.pid!, 'SIGKILL');
   await gone;
   // It answers, stays, and answers again.
   assert.equal(await serves(at), true);
@@ -382,8 +389,8 @@ test('claim 29: the service exits when idle, and a connection or a live member k
   // Before the service starts: a mocked clearTimeout leaves a real timer set, and the idle one would keep this program for ten minutes.
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const service = await startService({ place: at, version: VERSION, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]) });
-  let ended;
-  service.done.then(why => (ended = why));
+  let ended: unknown;
+  service!.done.then(why => (ended = why));
 
   const idle = () => t.mock.timers.tick(DEFAULTS.idleExitMs);
 
@@ -401,7 +408,7 @@ test('claim 29: the service exits when idle, and a connection or a live member k
   }
   assert.equal(ended, undefined, 'a live member keeps it');
 
-  harness.members.get('idler').events.state('done');
+  harness.members.get('idler')!.events.state('done');
   // Its time starts once the last connection's end has reached it.
   await waitFor('the service ends', () => (idle(), ended));
   assert.equal(ended, 'idle');
@@ -431,10 +438,10 @@ test('claim 30: a newer shim gets a restarted service of its version when no mem
 
   const newer = shim(at);
   assert.equal((await newer.open()).result.serverInfo.version, VERSION);
-  assert.equal(await old.done, 'restart');
+  assert.equal(await old!.done, 'restart');
 
   // The older shim was cut off by the restart. Its next call reaches the new service.
-  assert.deepEqual((await older.ask('tools/list')).result.tools.map(t => t.name), TOOLS);
+  assert.deepEqual((await older.ask('tools/list')).result.tools.map((t: { name: string }) => t.name), TOOLS);
   assert.equal((await older.open()).result.serverInfo.version, VERSION);
   await Promise.all([older.close(), newer.close()]);
 });
@@ -464,7 +471,7 @@ test('GRIM-273: a service whose own copy changed on disk at the same version say
   // The looks run on the test's own clock, set before the service starts (GRIM-529).
   t.mock.timers.enable({ apis: ['setInterval'] });
   const LOOK_MS = 1000;
-  const look = times => {
+  const look = (times: number) => {
     for (let n = 0; n < times; n++) t.mock.timers.tick(LOOK_MS);
   };
   const at = place();
@@ -498,7 +505,7 @@ test('GRIM-273: a service whose own copy changed on disk at the same version say
   const same = shim(at, { version: '0.0.2' });
   assert.match((await same.open()).result.instructions, /A newer copy of the Brigade service is installed, and this one, 0\.0\.2, goes on serving: its restart waits until no member is live\./);
   await lead.call('stop', { member: 'keeper' });
-  assert.equal(await old.done, 'copy');
+  assert.equal(await old!.done, 'copy');
   assert.ok(lead.told.includes('bye'), 'its connections are told it ends for a restart');
   await same.close();
 });
@@ -508,7 +515,7 @@ test('GRIM-300: a lead whose copy is another build of the running version restar
   const running = 'a'.repeat(64);
   const other = 'b'.repeat(64);
   const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS, copy: { print: () => running } });
-  const restart = async (session, args = {}) => whyOf((await session.ask('tools/call', { name: 'restart', arguments: args })).result.content[0].text);
+  const restart = async (session: Shim, args: { confirm?: string } = {}): Promise<string> => whyOf((await session.ask('tools/call', { name: 'restart', arguments: args })).result.content[0].text) as string;
   const nothing = 'The Brigade service is version 0.0.2, and no newer copy of the plugin has asked it to restart. Nothing to restart.';
   // The same build, a build of an older version and a build that is no print restart nothing.
   const same = shim(at, { version: '0.0.2', build: running });
@@ -533,7 +540,7 @@ test('GRIM-300: a lead whose copy is another build of the running version restar
   const confirmed = await restart(lead, { confirm: 'yes' });
   assert.match(confirmed, /^The Brigade service restarts now from this chat's copy, or from a newer one that is installed\. It ends no member\./);
   assert.match(confirmed, stays);
-  assert.equal(await old.done, 'restart');
+  assert.equal(await old!.done, 'restart');
   await waitFor('the other connections are told it ends', () => older.told.includes('bye') && odd.told.includes('bye'));
   assert.ok([...older.controls, ...odd.controls].every(said => said.start === undefined), 'only the lead that confirmed starts the next service');
   // The lead's shim starts the next service at once, from its own copy, before any call of its own.
@@ -550,11 +557,11 @@ test('an app that can show the Brigade panel still gets it from the service that
   await app.open({ extensions: { 'com.google.antigravity/ui': {} } });
   const other = shim(at);
   await other.open();
-  assert.equal(await old.done, 'restart');
+  assert.equal(await old!.done, 'restart');
   // The app greets only once. Its shim tells the new service what it said.
   const page = await app.ask('resources/read', { uri: 'ui://brigade/panel.html' });
   assert.equal(page.result?.contents.length, 1);
-  assert.deepEqual((await other.ask('tools/list')).result.tools.map(t => t.name), TOOLS);
+  assert.deepEqual((await other.ask('tools/list')).result.tools.map((t: { name: string }) => t.name), TOOLS);
   await Promise.all([app.close(), other.close()]);
 });
 
@@ -573,7 +580,7 @@ test('claim 30: with a live member the older service stays and says a restart wa
   const [waited, stopped] = await Promise.all([lead.call('wait', { member: 'keeper' }), lead.call('stop', { member: 'keeper' })]);
   assert.match(waited, /^Changed./);
   assert.match(stopped, /keeper is stopped/);
-  assert.equal(await old.done, 'restart');
+  assert.equal(await old!.done, 'restart');
   await waitFor('the new service answers', () => answers(at));
   assert.equal((await newer.open()).result.serverInfo.version, VERSION);
   await newer.close();
@@ -591,7 +598,7 @@ test('GRIM-222: a lead learns what a restart now would end, and restarts the wai
   assert.equal(result.serverInfo.version, '0.0.2');
   assert.match(result.instructions, new RegExp(`A newer version of the Brigade service, ${VERSION.replaceAll('.', '\\.')}, is installed, and this one, 0\\.0\\.2, goes on serving`));
 
-  const member = await connect(at, { folder: work, member: harness.members.get('keeper').id });
+  const member = await connect(at, { folder: work, member: harness.members.get('keeper')!.id });
   assert.equal(await member.call('restart', { confirm: 'yes' }), `Refused: ${REFUSALS.leadOnly}.`);
   assert.ok(!(await member.tools()).includes('restart'));
 
@@ -607,14 +614,14 @@ test('GRIM-222: a lead learns what a restart now would end, and restarts the wai
   assert.ok(!lead.told.includes('bye'), 'nobody is told that it ends');
 
   assert.match(await lead.call('restart', { confirm: 'yes' }), /^The Brigade service restarts now as version .+\. It ends these members: keeper\./);
-  assert.equal(await old.done, 'restart');
+  assert.equal(await old!.done, 'restart');
   await waitFor('the new service answers', () => answers(at));
   assert.equal((await newer.open()).result.serverInfo.version, VERSION);
   await newer.close();
 });
 
 /** A lead with a working member, and a send to it that stays under way until `release` is called. */
-async function underWay(name) {
+async function underWay(name: string) {
   const at = place();
   const harness = standIn();
   harness.midWork = true;
@@ -622,13 +629,13 @@ async function underWay(name) {
   const lead = await connect(at, { folder: work });
   await lead.call('start', request({ folder: checkout(join(work, name)), name: 'busy' }));
   const member = harness.members.get('busy');
-  member.events.state('working');
-  let release;
-  member.steerHold = new Promise(done => (release = done));
+  member!.events.state('working');
+  let release!: () => void;
+  member!.steerHold = new Promise<void>(done => (release = done));
   const caller = shim(at, { version: '0.0.2' });
   await caller.open();
   const answer = caller.ask('tools/call', { name: 'send', arguments: { member: 'busy', message: 'mid-work' } });
-  await waitFor('the send is under way', () => member.steerCalls === 1);
+  await waitFor('the send is under way', () => member!.steerCalls === 1);
   const newer = shim(at);
   await newer.open();
   return { old, lead, caller, newer, answer, release, at, harness };
@@ -645,7 +652,7 @@ test('brigade-service C142 (GRIM-563 C9): at a confirmed restart a held wait ans
   assert.equal(queued, '{"entries":[]}');
   release();
   assert.match((await answer).result.content[0].text, /^delivered mid-work/);
-  assert.equal(await old.done, 'restart');
+  assert.equal(await old!.done, 'restart');
   await Promise.all([caller.close(), newer.close()]);
 });
 
@@ -654,7 +661,7 @@ test('brigade-service C142: a call that does not end within 10 seconds gets the 
   await lead.call('restart', { confirm: 'yes' });
   const { error } = await answer;
   assert.match(error.message, /^The Brigade service ended before it answered\. .*\nNEXT: /);
-  assert.equal(await old.done, 'restart');
+  assert.equal(await old!.done, 'restart');
   await Promise.all([caller.close(), newer.close()]);
 });
 
@@ -671,10 +678,10 @@ test('brigade-service C142: during those seconds a wait answers at once, and the
   release();
   await answer;
   assert.equal(await queued, '{"entries":[]}');
-  assert.equal(await old.done, 'restart');
+  assert.equal(await old!.done, 'restart');
   // Read at once: the next service deletes it.
-  const carried = JSON.parse(readFileSync(join(at.folder, 'hand-over.json'), 'utf8')).members.map(({ id }) => id);
-  assert.deepEqual(carried.sort(), ['busy', 'late'].map(name => harness.members.get(name).id).sort());
+  const carried = JSON.parse(readFileSync(join(at.folder, 'hand-over.json'), 'utf8')).members.map(({ id }: { id: string }) => id);
+  assert.deepEqual(carried.sort(), ['busy', 'late'].map(name => harness.members.get(name)!.id).sort());
   await Promise.all([caller.close(), newer.close()]);
 });
 
@@ -687,16 +694,16 @@ test('GRIM-224: the service says its tools can change, and tells a session that 
   const again = await connect(at, { folder: work, again: true });
   await again.ask('tools/list');
   assert.deepEqual([first.notified, again.notified], [[], ['notifications/tools/list_changed']]);
-  await service.close();
+  await service!.close();
 });
 
 const OLD = /This session's grimoire plugin is version 0\.9\.0, older than the Brigade service's 0\.10\.0\./;
-const updates = text => ['claude plugin update', 'agy plugin install', 'codex plugin marketplace upgrade'].filter(command => text.includes(command));
+const updates = (text: string) => ['claude plugin update', 'agy plugin install', 'codex plugin marketplace upgrade'].filter(command => text.includes(command));
 
 test('GRIM-123: a session on an older copy is told once, with its app\'s update command, and one on the same or a newer copy is not', LIMIT, async () => {
   const at = place();
   const service = await startService({ place: at, version: '0.10.0', settings: DEFAULTS });
-  const greet = async (version, name) => (await (await connect(at, { folder: work, version })).ask('initialize', { clientInfo: { name } })).instructions;
+  const greet = async (version: string, name: string) => (await (await connect(at, { folder: work, version })).ask('initialize', { clientInfo: { name } })).instructions;
 
   const claude = await greet('0.9.0', 'claude-code');
   assert.match(claude, OLD);
@@ -724,7 +731,7 @@ test('GRIM-123: a session on an older copy is told once, with its app\'s update 
   const told = await connect(at, { folder: work, version: '0.9.0' });
   await told.ask('initialize');
   assert.equal((await told.ask('tools/call', { name: 'status' })).content.length, 1);
-  await service.close();
+  await service!.close();
 });
 
 test('GRIM-123: a session that initialized with a service since replaced is told once, beside its first answer', LIMIT, async () => {
@@ -734,9 +741,9 @@ test('GRIM-123: a session that initialized with a service since replaced is told
   assert.equal((await session.open()).result.instructions, undefined);
   const codex = shim(at, { version: '0.9.0', host: 'codex' });
   assert.equal((await codex.open()).result.instructions, undefined);
-  await first.close();
+  await first!.close();
   const second = await startService({ place: at, version: '0.10.0', settings: DEFAULTS });
-  const status = async () => (await session.ask('tools/call', { name: 'status', arguments: {} })).result.content.map(c => c.text);
+  const status = async () => (await session.ask('tools/call', { name: 'status', arguments: {} })).result.content.map((c: { text: string }) => c.text);
   // The mod's own call, whose answer reaches no model, does not use the warning up.
   assert.equal((await session.ask('tools/call', { name: 'start', arguments: { engine: { config: 'x' } } })).result.content.length, 1);
   const [answer, warning] = await status();
@@ -755,7 +762,7 @@ test('GRIM-123: a session that initialized with a service since replaced is told
   assert.deepEqual(updates(content[1].text), ['codex plugin marketplace upgrade']);
   await codex.close();
   await session.close();
-  await second.close();
+  await second!.close();
 });
 
 test('GRIM-123: a version that is none reaches no text', LIMIT, async () => {
@@ -767,7 +774,7 @@ test('GRIM-123: a version that is none reaches no text', LIMIT, async () => {
     assert.equal((await session.ask('tools/call', { name: 'status' })).content.length, 1, JSON.stringify(version));
     assert.equal((await session.ask('initialize')).instructions, undefined, JSON.stringify(version));
   }
-  await service.close();
+  await service!.close();
 });
 
 test('claim 30: versions compare by number, and one that is not a version is never newer', () => {
@@ -781,7 +788,7 @@ test('claim 30: versions compare by number, and one that is not a version is nev
 });
 
 test('S3.1: the pipe is named for the account and the data folder on Windows and is a file in that folder elsewhere', () => {
-  const pipe = (folder, account = 'ada') => pipeAddress(folder, account, 'win32');
+  const pipe = (folder: string, account = 'ada') => pipeAddress(folder, account, 'win32');
   assert.match(pipe('C:\\data'), /^\\\\\.\\pipe\\grimoire-brigade-ada-[0-9a-f]{16}$/);
   assert.equal(pipe('C:\\data'), pipe('c:\\Data\\'));
   assert.equal(new Set([pipe('C:\\data'), pipe('C:\\data2'), pipe('C:\\atad'), pipe('C:\\data', 'bob')]).size, 4);
@@ -791,11 +798,11 @@ test('S3.1: the pipe is named for the account and the data folder on Windows and
 // Moved from claude.test.mjs, whose adapter is gone (ADR 0041): they hold for every harness.
 
 test('brigade-service C6: a signal, an uncaught error and an unhandled rejection each write a line before the service ends', () => {
-  const handlers = new Map();
-  const lines = [];
-  const exits = [];
+  const handlers = new Map<string, any>();
+  const lines: [string, string][] = [];
+  const exits: unknown[] = [];
   let closes = 0;
-  logEnds({ on: (name, handler) => handlers.set(name, handler), exit: code => exits.push(code) }, (what, problem) => lines.push([what, problem.message]), () => closes++);
+  logEnds({ on: (name: string, handler: unknown) => handlers.set(name, handler), exit: (code: unknown) => exits.push(code) } as unknown as NodeJS.Process, (what, problem) => lines.push([what, (problem as Error).message]), () => closes++);
   handlers.get('SIGTERM')();
   handlers.get('SIGHUP')();
   handlers.get('uncaughtException')(new Error('boom'));
@@ -808,11 +815,11 @@ test('brigade-service C6: a signal, an uncaught error and an unhandled rejection
 
 test("claim 17: a program runs in its folder, and the install's own gives its exit code and ends at its time limit or when the call is interrupted", LIMIT, async () => {
   const folder = checkout(join(work, 'programs'));
-  const program = code => [process.execPath, '-e', code];
-  const { stdout } = await run(program('process.stdout.write(process.cwd())'), { timeoutMs: HANG_MS, cwd: folder });
+  const program = (code: string) => [process.execPath, '-e', code];
+  const { stdout } = (await run(program('process.stdout.write(process.cwd())'), { timeoutMs: HANG_MS, cwd: folder }))!;
   assert.equal(realpathSync.native(stdout), folder);
 
-  const spawned = (code, capMs, signal = new AbortController().signal) => nodePorts(folder, signal).spawn(program(code), { cwd: folder }, capMs);
+  const spawned = (code: string, capMs: number, signal = new AbortController().signal) => nodePorts(folder, signal).spawn(program(code), { cwd: folder }, capMs);
   const up = join(folder, 'up');
   const hangs = `fs.writeFileSync(${JSON.stringify(up)}, ''); setInterval(() => {}, 1000)`;
   assert.equal(await spawned("process.exit(fs.existsSync('.git') ? 7 : 1)", HANG_MS), 7);
@@ -834,7 +841,7 @@ test('C96: a program that ends while the system is asked about it counts as ende
   t.after(() => child.kill('SIGKILL'));
   await new Promise(done => child.once('spawn', done));
   const ended = new Promise(done => child.once('exit', done));
-  const asked = runningAs(child.pid);
+  const asked = runningAs(child.pid!);
   child.kill('SIGKILL');
   await ended;
   // Linux answers at once, so there it was still running. macOS may say either.
@@ -851,11 +858,11 @@ test('S3.7: a member whose program the service runs cannot pass for the mod', LI
   const lead = await connect(at, { folder: work });
   const folder = checkout(join(work, 'mod'));
   await lead.call('start', request({ harness: 'claude-code', folder, name: 'inner' }));
-  const member = await connect(at, { member: harness.members.get('inner').id });
-  const engine = { config: ownConfig(), session: '11111111-2222-3333-4444-555555555555', titles: [], sessionNames: [], tried: [], isComplete: true, leadId: /You are Brigade lead ([0-9a-f]{32})/.exec(await lead.call('status'))[1] };
+  const member = await connect(at, { member: harness.members.get('inner')!.id });
+  const engine = { config: ownConfig(), session: '11111111-2222-3333-4444-555555555555', titles: [], sessionNames: [], tried: [], isComplete: true, leadId: /You are Brigade lead ([0-9a-f]{32})/.exec(await lead.call('status'))![1] };
   assert.match(await member.call('start', request({ harness: 'claude-code', folder, name: 'outer', engine })), /^Refused: input: /);
   assert.equal(harness.members.size, 1);
-  await service.close();
+  await service!.close();
 });
 
 test("brigade-service C12, brigade-panel C47: a mod start is refused a name on a card, of a live session or of a member, or tried before, and an incomplete read of the session files; a fresh one starts, and its note may name a card or a session", LIMIT, async () => {
@@ -868,8 +875,8 @@ test("brigade-service C12, brigade-panel C47: a mod start is refused a name on a
   const { leadId } = JSON.parse(await lead.call('status', { engine: { lead: true } }));
   await lead.call('join_as_lead', { name: 'head-chef' });
   const facts = { config: ownConfig(), session: '11111111-2222-3333-4444-555555555555', titles: ['Carded'], sessionNames: ['Other-1'], tried: ['tried-1'], isComplete: true, leadId };
-  const modStart = async (fields, more = {}) => JSON.parse(await lead.call('start', request({ harness: 'claude-code', folder, ...fields, engine: { ...facts, ...more } })));
-  const refusedAs = why => ({ refused: why, next: nextOf(why) });
+  const modStart = async (fields: StartFields & { name: string; note?: string }, more: { isComplete?: boolean } = {}) => JSON.parse(await lead.call('start', request({ harness: 'claude-code', folder, ...fields, engine: { ...facts, ...more } })));
+  const refusedAs = (why: string) => ({ refused: why, next: nextOf(why) });
   assert.deepEqual(await modStart({ name: 'carded' }), refusedAs(NAME_REASONS.card));
   assert.deepEqual(await modStart({ name: 'OTHER-1' }), refusedAs(NAME_REASONS.session));
   assert.deepEqual(await modStart({ name: 'Tried-1' }), refusedAs(NAME_REASONS.attempted));
@@ -879,16 +886,16 @@ test("brigade-service C12, brigade-panel C47: a mod start is refused a name on a
   // A live member's name is the service's own refusal.
   assert.deepEqual(await modStart({ name: 'FRESH' }), refusedAs(REFUSALS.name));
   assert.equal(harness.members.size, 1);
-  await service.close();
+  await service!.close();
 });
 
 test('brigade-service C30: the shim takes a secret on its first connection only, checks a proof once a connection, moves its secret on after a yes, and passes none of it on', async () => {
   const at = place();
-  const sockets = [];
-  const hellos = [];
+  const sockets: { socket: net.Socket; lines: any[] }[] = [];
+  const hellos: any[] = [];
   const server = net.createServer(socket => {
     socket.on('error', () => {});
-    const own = { socket, lines: [] };
+    const own: { socket: net.Socket; lines: any[] } = { socket, lines: [] };
     sockets.push(own);
     createInterface({ input: socket }).on('line', line => {
       const message = JSON.parse(line);
@@ -900,23 +907,23 @@ test('brigade-service C30: the shim takes a secret on its first connection only,
 `);
     });
   });
-  await new Promise(done => server.listen(at.address, done));
+  await new Promise<void>(done => server.listen(at.address, done));
   const lead = shim(at);
-  const tell = line => sockets.at(-1).socket.write(`${JSON.stringify(line)}
+  const tell = (line: { brigade: 'renew'; secret: string | null } | { brigade: 'check'; nonce: string; mac: string }) => sockets.at(-1)!.socket.write(`${JSON.stringify(line)}
 `);
-  const mac = (secret, nonce) => createHmac('sha256', Buffer.from(secret, 'hex')).update(renewMessage(nonce)).digest('hex');
+  const mac = (secret: string, nonce: string) => createHmac('sha256', Buffer.from(secret, 'hex')).update(renewMessage(nonce)).digest('hex');
   /** The shim's answer to one check on the newest connection. */
-  const check = async (nonce, signed) => {
+  const check = async (nonce: string, signed: string) => {
     const own = sockets.at(-1);
-    const before = own.lines.filter(line => line.brigade === 'checked').length;
+    const before = own!.lines.filter((line: any) => line.brigade === 'checked').length;
     tell({ brigade: 'check', nonce, mac: signed });
-    await waitFor('the shim answers the check', () => own.lines.filter(line => line.brigade === 'checked').length > before);
-    return own.lines.filter(line => line.brigade === 'checked').at(-1).ok;
+    await waitFor('the shim answers the check', () => own!.lines.filter((line: any) => line.brigade === 'checked').length > before);
+    return own!.lines.filter((line: any) => line.brigade === 'checked').at(-1).ok;
   };
   /** The service goes, as at a restart, and the next message reaches a new connection. */
   const reconnect = async () => {
     const before = sockets.length;
-    sockets.at(-1).socket.destroy();
+    sockets.at(-1)!.socket.destroy();
     await waitFor('shim reconnects', async () => {
       await lead.ask('ping').catch(() => {});
       return sockets.length > before;
@@ -968,43 +975,43 @@ test('brigade-service C30, a real shim and service: the mod renews its key throu
   const lead = shim(at, { version: VERSION });
   await lead.open();
   /** The mod's own call for its pane, as mod/key.ts sends it. */
-  const pane = async given => {
+  const pane = async (given: PaneAsk) => {
     const { result } = await lead.ask('tools/call', { name: 'status', arguments: { engine: { config: ownConfig(), pane: given } } });
     const text = result.content[0].text;
     return result.isError ? { refused: text } : JSON.parse(text);
   };
-  const mac = (secret, nonce) => createHmac('sha256', Buffer.from(secret, 'hex')).update(renewMessage(nonce)).digest('hex');
+  const mac = (secret: string, nonce: string) => createHmac('sha256', Buffer.from(secret, 'hex')).update(renewMessage(nonce)).digest('hex');
   const { key } = await pane({ key: true });
   assert.match(key, /^[0-9a-f]{64}$/);
-  assert.equal((await pane({ waiting: true })).keyTag, keyTagOf(keyOf(key)));
+  assert.equal((await pane({ waiting: true })).keyTag, keyTagOf(keyOf(key)!));
   /** The service starts again, and the shim's next connection lists a nonce. */
   const restart = async () => {
-    await service.close();
+    await service!.close();
     service = await serve();
     let listed;
     await waitFor('the shim has reached the new service', async () => {
       listed = await pane({ waiting: true }).catch(() => undefined);
       return listed?.hasKey === false;
     });
-    assert.match(listed.renewNonce, /^[0-9a-f]{32}$/);
-    return listed.renewNonce;
+    assert.match(listed!.renewNonce, /^[0-9a-f]{32}$/);
+    return listed!.renewNonce;
   };
-  let secret = renewSecretOf(keyOf(key));
+  let secret = renewSecretOf(keyOf(key)!);
   const keys = [key];
   for (let round = 0; round < 2; round++) {
     const nonce = await restart();
     const renewed = await pane({ key: true, renew: { nonce, mac: mac(secret, nonce) } });
     assert.match(renewed.key ?? renewed.refused, /^[0-9a-f]{64}$/);
-    assert.equal((await pane({ waiting: true })).keyTag, keyTagOf(keyOf(renewed.key)));
+    assert.equal((await pane({ waiting: true })).keyTag, keyTagOf(keyOf(renewed.key)!));
     keys.push(renewed.key);
     secret = nextRenewSecret(secret, nonce);
   }
   // The first secret proves nothing after a renewal moved it on.
   const nonce = await restart();
-  assert.match((await pane({ key: true, renew: { nonce, mac: mac(renewSecretOf(keyOf(key)), nonce) } })).refused, /renew/i);
-  for (const line of lead.out) for (const value of [renewSecretOf(keyOf(key)), secret]) assert.equal(line.includes(value), false);
+  assert.match((await pane({ key: true, renew: { nonce, mac: mac(renewSecretOf(keyOf(key)!), nonce) } })).refused, /renew/i);
+  for (const line of lead.out) for (const value of [renewSecretOf(keyOf(key)!), secret]) assert.equal(line.includes(value), false);
   await lead.close();
-  await service.close();
+  await service!.close();
 });
 
 // GRIM-561 C10, the reproduction of S2.3 kept as its regression test (it passes on main), with a real service and real shims: a restart, a renewal,
@@ -1016,25 +1023,25 @@ for (let round = 1; round <= 3; round++) {
     let service = await serve();
     const lead = shim(at, { version: VERSION });
     await lead.open();
-    const paneOf = one => async given => {
+    const paneOf = (one: Shim | Client) => async (given: PaneAsk) => {
       const { result } = await one.ask('tools/call', { name: 'status', arguments: { engine: { config: ownConfig(), pane: given } } });
       const text = result.content[0].text;
       return result.isError ? { refused: text } : JSON.parse(text);
     };
     const pane = paneOf(lead);
-    const mac = (secret, nonce) => createHmac('sha256', Buffer.from(secret, 'hex')).update(renewMessage(nonce)).digest('hex');
+    const mac = (secret: string, nonce: string) => createHmac('sha256', Buffer.from(secret, 'hex')).update(renewMessage(nonce)).digest('hex');
     const { key } = await pane({ key: true });
-    await service.close();
+    await service!.close();
     service = await serve();
     let listed;
     await waitFor('the shim has reached the new service', async () => {
       listed = await pane({ waiting: true }).catch(() => undefined);
       return listed?.hasKey === false;
     });
-    const renewed = await pane({ key: true, renew: { nonce: listed.renewNonce, mac: mac(renewSecretOf(keyOf(key)), listed.renewNonce) } });
+    const renewed = await pane({ key: true, renew: { nonce: listed!.renewNonce, mac: mac(renewSecretOf(keyOf(key)!), listed!.renewNonce) } });
     assert.match(renewed.key ?? renewed.refused, /^[0-9a-f]{64}$/);
     // A reload that keeps the shim: the list shows the renewed key's tag, which the mod's take-back keeps.
-    assert.equal((await pane({ waiting: true })).keyTag, keyTagOf(keyOf(renewed.key)));
+    assert.equal((await pane({ waiting: true })).keyTag, keyTagOf(keyOf(renewed.key)!));
     // A reload that starts a new shim: its first connection gives a key on the first ask.
     const next = shim(at, { version: VERSION });
     await next.open();
@@ -1042,13 +1049,13 @@ for (let round = 1; round <= 3; round++) {
     assert.match(given.key ?? given.refused, /^[0-9a-f]{64}$/);
     await next.close();
     await lead.close();
-    await service.close();
+    await service!.close();
     // C16's key part: none of the keys, the renewal secrets, their tags or the renewal's nonce is in any file of the service's
     // folder, its logs included.
-    const secrets = [key, renewed.key, given.key, renewSecretOf(keyOf(key)), renewSecretOf(keyOf(given.key)), nextRenewSecret(renewSecretOf(keyOf(key)), listed.renewNonce), keyTagOf(keyOf(key)), keyTagOf(keyOf(renewed.key)), listed.renewNonce];
-    const filesIn = folder => readdirSync(folder, { withFileTypes: true }).flatMap(entry => (entry.isDirectory() ? filesIn(join(folder, entry.name)) : entry.isFile() ? [join(folder, entry.name)] : []));
+    const secrets = [key, renewed.key, given.key, renewSecretOf(keyOf(key)!), renewSecretOf(keyOf(given.key)!), nextRenewSecret(renewSecretOf(keyOf(key)!), listed!.renewNonce), keyTagOf(keyOf(key)!), keyTagOf(keyOf(renewed.key)!), listed!.renewNonce];
+    const filesIn = (folder: string): string[] => readdirSync(folder, { withFileTypes: true }).flatMap(entry => (entry.isDirectory() ? filesIn(join(folder, entry.name)) : entry.isFile() ? [join(folder, entry.name)] : []));
     const files = filesIn(at.folder);
-    assert.ok(files.some(file => file.endsWith('settings.json')), 'the service folder was read');
+    assert.ok(files.some((file: string) => file.endsWith('settings.json')), 'the service folder was read');
     for (const file of files) assert.deepEqual(secrets.filter(secret => readFileSync(file, 'latin1').includes(secret)), [], file);
   });
 }
@@ -1061,7 +1068,7 @@ test('GRIM-561 C13: while a newer copy waits on an older service with a live mem
   const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]) });
   const lead = await connect(at, { folder: work });
   await lead.call('start', request({ folder: checkout(join(work, 'waits-561')), name: 'keeper' }));
-  const paneOf = one => async given => {
+  const paneOf = (one: Shim | Client) => async (given: PaneAsk) => {
     const { result } = await one.ask('tools/call', { name: 'status', arguments: { engine: { config: ownConfig(), pane: given } } });
     const text = result.content[0].text;
     return result.isError ? { refused: text } : JSON.parse(text);
@@ -1077,18 +1084,18 @@ test('GRIM-561 C13: while a newer copy waits on an older service with a live mem
   const fromOlder = await paneOf(older)({ key: true });
   assert.match(fromOlder.key ?? fromOlder.refused, /^[0-9a-f]{64}$/);
   await lead.call('stop', { member: 'keeper' });
-  assert.equal(await old.done, 'restart');
+  assert.equal(await old!.done, 'restart');
   await Promise.all([newer.close(), older.close()]);
 });
 
 // The same copy with another version in its manifest, as an app installs one release or the next.
-function versioned(root, version, git) {
+function versioned(root: string, version: string, git?: 'folder' | 'file') {
   const manifest = join(copyOf(root, git), '.claude-plugin', 'plugin.json');
   writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')), version }));
   return root;
 }
 
-function listForClaudeCode(at, ...roots) {
+function listForClaudeCode(at: string, ...roots: string[]) {
   const plugins = join(at, '.claude', 'plugins');
   mkdirSync(plugins, { recursive: true });
   writeFileSync(join(plugins, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'grimoire@mephistopheles4': roots.map(installPath => ({ scope: 'user', installPath })) } }));
@@ -1104,7 +1111,7 @@ test('GRIM-227: an older copy starts the newest installed copy\'s service, its o
   listForClaudeCode(at, newest);
   const checkout = versioned(join(at, 'src'), '0.0.2', 'folder');
   const env = { ...process.env, HOME: at, USERPROFILE: at, CLAUDE_CONFIG_DIR: undefined, CODEX_HOME: undefined, GRIMOIRE_BRIGADE_MEMBER: undefined };
-  const served = async (root, args = [join(root, 'brigade', 'service', 'main.ts')]) => {
+  const served = async (root: string, args = [join(root, 'brigade', 'service', 'main.ts')]) => {
     const own = ownPlace(root, at);
     mkdirSync(own.folder, { recursive: true });
     writeFileSync(join(own.folder, 'settings.json'), JSON.stringify({ idleExitMinutes: IDLE_MS / 60000 }));
@@ -1126,17 +1133,17 @@ test('GRIM-227: an older copy starts the newest installed copy\'s service, its o
   const order = join(at, 'started.json');
   const patient = "import { writeFileSync } from 'node:fs'; const [, shimAt, order] = process.argv; const { launch, runShim } = await import(shimAt); const started = new Set(); await runShim({ startAgainMs: 0, launch: (place, main) => started.has(main) || (started.add(main), writeFileSync(order, JSON.stringify([...started])), launch(place, main)) }); process.exit(0);";
   assert.equal(await served(older, ['--input-type=module', '-e', patient, shimAt, order]), '0.0.1');
-  const main = root => realpathSync(join(root, 'brigade', 'service', 'main.ts'));
-  assert.deepEqual(JSON.parse(readFileSync(order, 'utf8')).map(started => realpathSync(started)), [main(newest), main(older)], 'the newest copy\'s service first, then its own');
+  const main = (root: string) => realpathSync(join(root, 'brigade', 'service', 'main.ts'));
+  assert.deepEqual(JSON.parse(readFileSync(order, 'utf8')).map((started: string) => realpathSync(started)), [main(newest), main(older)], 'the newest copy\'s service first, then its own');
 });
 
 test('GRIM-227: the newest installed copy is found in each app\'s own place, and a folder that holds no whole copy counts for none', t => {
-  const kept = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME'].map(name => [name, process.env[name]]);
+  const kept = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME'].map(name => [name, process.env[name]] as const);
   for (const [name] of kept) delete process.env[name];
   t.after(() => kept.forEach(([name, value]) => value !== undefined && (process.env[name] = value)));
   const at = join(work, 'apps');
   // A copy's manifest and the entry file of its service are all that is read.
-  const put = (root, version, name = 'grimoire', hasMain = true) => {
+  const put = (root: string, version: string, name = 'grimoire', hasMain = true) => {
     mkdirSync(join(root, '.claude-plugin'), { recursive: true });
     mkdirSync(join(root, 'brigade', 'service'), { recursive: true });
     writeFileSync(join(root, '.claude-plugin', 'plugin.json'), JSON.stringify({ name, version }));
@@ -1144,7 +1151,7 @@ test('GRIM-227: the newest installed copy is found in each app\'s own place, and
     return root;
   };
   assert.equal(newerCopy('0.0.1', at), undefined, 'no app has a copy');
-  const desktop = (...base) => join(at, ...base, 'Claude', 'rpm', 'a', 'b');
+  const desktop = (...base: string[]) => join(at, ...base, 'Claude', 'rpm', 'a', 'b');
   const places = [
     join(at, '.claude', 'plugins', 'cache', 'mephistopheles4', 'grimoire', '0.1.0'),
     join(at, '.codex', 'plugins', 'cache', 'mephistopheles4', 'grimoire', '0.2.0'),
@@ -1162,27 +1169,29 @@ test('GRIM-227: the newest installed copy is found in each app\'s own place, and
   put(join(desktop('.config'), 'plugin_3'), '0.9.0', 'grimoire', false);
   put(join(desktop('.config'), 'plugin_4'), '0.9.0-next');
   mkdirSync(join(desktop('.config'), 'plugin_5'));
-  assert.equal(newerCopy('0.5.9', at).version, '0.6.0');
+  assert.equal(newerCopy('0.5.9', at)!.version, '0.6.0');
   assert.equal(newerCopy('0.6.0', at), undefined, 'an equal copy is not newer');
-  assert.equal(newerCopy(undefined, at).version, '0.6.0', 'a copy its app has removed is older than any');
+  assert.equal(newerCopy(undefined, at)!.version, '0.6.0', 'a copy its app has removed is older than any');
   put(places[0], '0.7.0');
-  assert.equal(newerCopy('0.0.1', at).version, '0.7.0', 'the newest wins, not the last found');
+  assert.equal(newerCopy('0.0.1', at)!.version, '0.7.0', 'the newest wins, not the last found');
   const checkout = put(join(at, 'src'), '0.8.0');
   mkdirSync(join(checkout, '.git'));
   listForClaudeCode(at, places[0], checkout);
-  assert.equal(newerCopy('0.0.1', at).version, '0.7.0', 'a test copy is no installed one');
+  assert.equal(newerCopy('0.0.1', at)!.version, '0.7.0', 'a test copy is no installed one');
 });
 
 // brigade-service C109 to C114, in order: how the service starts outside the app's job on Windows.
 const ONLY_WINDOWS = { ...LIMIT, skip: !WINDOWS && 'jobs and WMI are on Windows only' };
 const POWERSHELL = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const MAIN = join(HERE, 'main.ts');
-const fellBack = ({ folder }) => {
+const fellBack = ({ folder }: Place) => {
   const log = join(folder, 'service.log');
   return existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)).filter(({ what }) => what === 'started inside its app').map(({ message }) => message) : [];
 };
 // In place of PowerShell: a node program that does the one thing said.
-const shellOf = code => ({ shell: process.execPath, args: ['-e', code] });
+/** How a launch runs its shell. */
+type Shell = Parameters<typeof startApart>[1];
+const shellOf = (code: string) => ({ shell: process.execPath, args: ['-e', code] });
 const HANGS = 'setInterval(() => {}, 1000)';
 
 // Puts itself in a job that ends all it holds when its last handle closes, which is when this helper ends, then runs the given program.
@@ -1250,14 +1259,14 @@ test('GRIM-460: a service that Windows starts has the environment and folder it 
     T_QUOTES: `a "b" 'c' \`d\``, T_SIGNS: '%PATH% $env:PATH $(1) & | ^ ;', T_SLASH: 'C:\\x\\', T_ACCENT: 'é ü ñ', T_EMOJI: '🧙', T_LINES: 'one\r\ntwo\n', T_EMPTY: '', T_LONG: 'x'.repeat(30000),
   };
   assert.deepEqual(await startApart({ main, ...at }, { env, limitMs: 10 * HANG_MS }), { isApart: true });
-  const said = await new Promise((done, failed) => {
+  const said = await new Promise<{ env: NodeJS.ProcessEnv; cwd: string; args: string[] }>((done, failed) => {
     let text = '';
     const socket = net.connect(at.address, () => socket.write('say'));
     socket.on('data', part => (text += part)).on('end', () => done(JSON.parse(text))).on('error', failed).setEncoding('utf8');
   });
   // Compared by name first, so that a failure prints no value of the runner's environment.
   assert.deepEqual(Object.keys(said.env).sort(), Object.keys(env).sort());
-  assert.deepEqual(Object.keys(env).filter(name => said.env[name] !== env[name]), []);
+  assert.deepEqual(Object.keys(env).filter(name => said.env[name] !== (env as NodeJS.ProcessEnv)[name]), []);
   assert.deepEqual([said.cwd, said.args], [at.folder, ['service', at.folder, at.address]]);
 });
 
@@ -1274,17 +1283,17 @@ test('GRIM-460: when Windows does not start the service, it starts as a plain ch
     'exits with its input unread': [{ ...shellOf('process.exit(7)'), env: large }, '7'],
     'hangs': [{ ...shellOf(`${writesPid}; ${HANGS}`), limitMs: 60_000 }, 'timeout'],
     'says 0 and starts nothing': [{ ...shellOf(`${writesPid}; process.stdin.resume().on('end', () => process.exit(0))`), limitMs: 60_000 }, 'no answer'],
-  };
-  for (const [name, [options, why]] of Object.entries(cases)) {
+  } satisfies Record<string, [Shell, string]>;
+  for (const [name, [options, why]] of Object.entries<[Shell, string]>(cases)) {
     const at = place();
     rmSync(pidFile, { force: true });
     // Its limit runs out only once the shell has done its part: it hangs, or it has ended. The launcher's sleep is an import
     // that the mocked clock does not reach, so the one is cut short; the other counts the limit by the date.
-    if (why === 'timeout') cutShort(t, options.limitMs, pid, 'the shell that hangs wrote its pid');
+    if (why === 'timeout') cutShort(t, options!.limitMs!, pid, 'the shell that hangs wrote its pid');
     const started = startApart({ main: MAIN, ...at }, options);
     if (why === 'no answer') {
       await untilEnded(await wait(pid, 'the shell that says 0 wrote its pid'), 'the shell that says 0 has ended');
-      t.mock.timers.tick(options.limitMs);
+      t.mock.timers.tick(options!.limitMs!);
     }
     assert.deepEqual(await comes(started, `the start when the shell ${name}`), { isApart: false, why }, name);
     if (why === 'timeout') await untilEnded(pid(), 'the shell that hung was ended');
@@ -1298,10 +1307,10 @@ test('GRIM-460: a shim whose Windows start hangs is answered before it starts a 
   const at = place();
   const input = new PassThrough();
   const output = new PassThrough();
-  const starts = [];
-  const launch = (to, main) => starts.push(startApart({ main, ...to }, shellOf(HANGS)));
+  const starts: ReturnType<typeof startApart>[] = [];
+  const launch = (to: Place, main: string) => starts.push(startApart({ main, ...to }, shellOf(HANGS)));
   const served = runShim({ place: at, input, output, launch });
-  const answer = new Promise(done => createInterface({ input: output }).once('line', done));
+  const answer = new Promise<string>(done => createInterface({ input: output }).once('line', done));
   input.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } } })}\n`);
   assert.equal(JSON.parse(await answer).result?.serverInfo.version, VERSION);
   assert.equal(starts.length, 1);
@@ -1366,10 +1375,10 @@ test('GRIM-460: no value of the environment reaches a file of the data folder or
     // Out of time once the script has read its whole input.
     [place(), { args: ['-NoProfile', '-NonInteractive', '-Command', SCRIPT.replace('if (', 'Wait-Event\nif (')] }, { isApart: false, why: 'timeout' }],
     [place(), { limitMs: 10 * HANG_MS, shell: process.execPath, args: [cut] }, { isApart: false, why: '201' }],
-  ];
+  ] satisfies [{ folder: string; address: string; }, { limitMs: number; } | { args: string[]; } | { limitMs: number; shell: string; args: string[]; }, { isApart: boolean; } | { isApart: boolean; why: string; }][];
   for (const [at, options, expected] of cases) {
     const { isApart, why } = await startApart({ main: MAIN, ...at }, { env, ...options });
-    const isWindowsCode = /^\d+$/.test(why) && !['0', '201', '202'].includes(why);
+    const isWindowsCode = /^\d+$/.test(why!) && !['0', '201', '202'].includes(why!);
     assert.deepEqual({ isApart, ...(why === undefined ? {} : { why: isWindowsCode ? 'refused' : why }) }, expected);
     if (at !== missing) await waitFor('the service answers', () => answers(at));
     const files = readdirSync(at.folder, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(({ parentPath, name }) => join(parentPath, name));
@@ -1379,7 +1388,7 @@ test('GRIM-460: no value of the environment reaches a file of the data folder or
   // PowerShell logs its own command line, and WMI a query that fails, so once both hold this text they hold what came
   // before it. The other three logs have no such mark: they are only known to be on and read.
   const control = `control${process.pid}x${Date.now()}`;
-  const ps = (script, more) => spawnSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', script], { env: { ...process.env, ...more }, encoding: 'utf8', timeout: 90_000, windowsHide: true });
+  const ps = (script: string, more?: NodeJS.ProcessEnv) => spawnSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', script], { env: { ...process.env, ...more }, encoding: 'utf8', timeout: 90_000, windowsHide: true });
   ps(`Get-CimInstance -Query 'select * from ${control}'`);
   const said = await wait(() => {
     const { stdout, stderr } = ps(READ_LOGS, { TEST_SINCE: String(since), TEST_HALF_A: halves[0], TEST_HALF_B: halves[1], TEST_CONTROL: control });

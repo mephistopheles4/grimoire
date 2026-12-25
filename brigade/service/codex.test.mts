@@ -10,12 +10,13 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { DEFAULTS, VERSION } from './names.ts';
+import { DEFAULTS, VERSION, type Place } from './names.ts';
 import { deliveryText } from './room.ts';
-import { startService } from './service.ts';
+import { startService, type Service } from './service.ts';
 import { browser, checkout, connect, ofChat, ofHelper, request, standIn, voiceListener, whyOf } from './stand-in.mts';
 import { comes, passing, until } from './wait.mts';
 import { CODE_REFUSALS, MIC_REFUSALS, ownerLineOf, PANEL_REFUSALS, REFUSALS, VOICE_ROOM_SAYS } from './words.ts';
+import type { Turn } from './room.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const B = '0a1b2c3d-0000-4000-8000-00000000000b';
@@ -36,9 +37,11 @@ const ANTIGRAVITY = { extensions: { 'com.google.antigravity/ui': {} } };
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbx-')));
 const folder = checkout(join(work, 'repo'));
-const open = [];
-const shims = [];
-let at, harness, count = 0;
+/** A connection to the service, as `connect` opens it. */
+type Client = Awaited<ReturnType<typeof connect>>;
+const open: Pick<Service, 'close'>[] = [];
+const shims: ReturnType<typeof spawn>[] = [];
+let at: Place, harness: ReturnType<typeof standIn>, count = 0;
 
 beforeEach(() => {
   const data = join(work, `data-${count++}`);
@@ -55,41 +58,42 @@ after(async () => {
 });
 
 /** Of the version the shims have, so that none asks it to make way for a real one. */
-async function serve(more = {}) {
+async function serve(more: Partial<Parameters<typeof startService>[0]> = {}) {
   const service = await startService({ place: at, version: VERSION, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), ...more });
-  open.push(service);
+  open.push(service!);
   return service;
 }
 
 /** The tools that tell Codex something of themselves. */
-const hinted = async who => (await who.ask('tools/list')).tools.filter(tool => tool.annotations).map(({ name }) => name);
+const hinted = async (who: Client) => (await who.ask('tools/list')).tools.filter((tool: any) => tool.annotations).map(({ name }: { name: string }) => name);
 
 /** What it sends with a call of its page in that chat. */
-const ofPage = (id, beside = {}) => ({ _meta: { thread_id: id, threadId: id, ...beside } });
+const ofPage = (id: string | string[], beside: object = {}) => ({ _meta: { thread_id: id, threadId: id, ...beside } });
 
 /** The Codex app, which can show the panel. `press` calls a tool of the panel as its page in a chat does. */
-async function app(hello = { folder }) {
+async function app(hello: { folder: string; member?: string } = { folder }) {
   const client = await connect(at, hello);
   const greeted = await client.ask('initialize', { ...GREETING, capabilities: PAGES });
   const page = async () => (await client.ask('resources/read', { uri: PAGE })).contents[0];
-  const tool = (name, args, params) => client.ask('tools/call', { ...params, name, arguments: args });
-  return { ...client, greeted, page, tool, press: (name, args = {}, params = ofPage(A)) => tool(name, args, params) };
+  const tool = (name: string, args: object, params: { _meta?: object }) => client.ask('tools/call', { ...params, name, arguments: args });
+  return { ...client, greeted, page, tool, press: (name: string, args: object = {}, params: { _meta?: object } = ofPage(A)) => tool(name, args, params) };
 }
 
-async function codex(hello = { folder }) {
+type App = Awaited<ReturnType<typeof app>>;
+async function codex(hello: { folder: string; member?: string } = { folder }) {
   const client = await connect(at, hello);
   await client.ask('initialize', GREETING);
   return client;
 }
-const recordOf = name => readdirSync(join(at.folder, 'records')).map(file => JSON.parse(readFileSync(join(at.folder, 'records', file), 'utf8'))).find(record => record.name === name);
-const run = (who, name, params) => who.call('start', request({ folder, name }), params);
-const waitsOn = name => {
-  harness.members.get(name).events.asks({ kind: 'execute', title: 'Run', input: 'npm test', options: ['Allow once', 'Reject'], answer: () => true });
+const recordOf = (name: string) => readdirSync(join(at.folder, 'records')).map(file => JSON.parse(readFileSync(join(at.folder, 'records', file), 'utf8'))).find(record => record.name === name);
+const run = (who: Pick<Client, 'call'>, name: string, params: { _meta: object }) => who.call('start', request({ folder, name }), params);
+const waitsOn = (name: string) => {
+  harness.members.get(name)!.events.asks({ kind: 'execute', title: 'Run', input: 'npm test', options: ['Allow once', 'Reject'], answer: () => true });
   return recordOf(name).request.id;
 };
 
 /** A shim as a harness starts it, with the entry file's arguments. */
-function shim(args, env = {}) {
+function shim(args: string[], env: NodeJS.ProcessEnv = {}) {
   const code = `import { ownOptions, runShim } from ${JSON.stringify(SHIM)}; await runShim({ ...ownOptions(${JSON.stringify(args)}, process.env), place: ${JSON.stringify(at)} }); process.exit(0);`;
   const child = spawn(process.execPath, ['--input-type=module', '-e', code], { cwd: work, env: { ...process.env, GRIMOIRE_BRIGADE_MEMBER: undefined, ...env }, stdio: ['pipe', 'pipe', 'inherit'] });
   shims.push(child);
@@ -99,16 +103,16 @@ function shim(args, env = {}) {
     const message = JSON.parse(line);
     waiting.get(message.id)?.(message);
   });
-  const ask = (method, params = {}) =>
-    new Promise(done => {
+  const ask = (method: string, params = {}) =>
+    new Promise<any>(done => {
       waiting.set(++id, done);
       child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
     });
-  return { ask, call: async (name, args = {}, params = {}) => whyOf((await ask('tools/call', { ...params, name, arguments: args })).result.content[0].text) };
+  return { ask, call: async (name: string, args = {}, params = {}) => whyOf((await ask('tools/call', { ...params, name, arguments: args })).result.content[0].text) };
 }
 
 /** Settles once a shim has reached the service that is there now. Its first message can still go to one that has ended, and gets an error then. */
-async function reachesNext(client) {
+async function reachesNext(client: { ask(method: string): Promise<any> }) {
   for (let i = 0; i < 5; i++) if (!(await client.ask('ping')).error) return;
   assert.fail('the shim reached no service');
 }
@@ -138,13 +142,13 @@ test("S4.1 and claim 2: a Codex client that shows no page gets the tools and no 
     assert.deepEqual(await lead.tools(), [...TODAY, ...OF_SKILL_PAGE]);
     assert.deepEqual(await hinted(lead), ['read', 'wait', 'status', 'view', 'voice_room', ...LOOKS, ...OF_SKILL_PAGE]);
     const { tools } = await lead.ask('tools/list');
-    for (const name of ['skill_page_open', 'skill_page_act']) assert.deepEqual(tools.find(tool => tool.name === name).annotations, { destructiveHint: false });
+    for (const name of ['skill_page_open', 'skill_page_act']) assert.deepEqual(tools.find((tool: any) => tool.name === name).annotations, { destructiveHint: false });
     assert.equal((await lead.ask('resources/list')).error.code, -32601);
     for (const name of [...OF_LEAD, ...OF_PAGE]) assert.equal((await lead.ask('tools/call', { ...ofChat(A), name, arguments: {} })).error.code, -32602, name);
   }
-  await lead.ask('initialize', { capabilities: ANTIGRAVITY, clientInfo: { name: 'other' } });
-  assert.deepEqual(await lead.tools(), [...TODAY, ...OF_SKILL_PAGE]);
-  assert.equal(await lead.call('status'), `Refused: ${REFUSALS.codexForm}.`);
+  await lead!.ask('initialize', { capabilities: ANTIGRAVITY, clientInfo: { name: 'other' } });
+  assert.deepEqual(await lead!.tools(), [...TODAY, ...OF_SKILL_PAGE]);
+  assert.equal(await lead!.call('status'), `Refused: ${REFUSALS.codexForm}.`);
 });
 
 // --- whose call it is ---
@@ -186,7 +190,7 @@ test("claim 4: a call that lacks one mark of the chat's model, or has one of som
   const args = { start: request({ folder, name: 'second' }), answer: { request: waiting, decision: 'deny', reason: 'Go another way.' }, install_language_server: { language: 'typescript' } };
   for (const [calls, why] of [[BROKEN, REFUSALS.codexForm], [OF_HELPER, REFUSALS.subagent]]) {
     for (const [what, params] of Object.entries(calls)) {
-      for (const tool of TODAY.filter(name => !name.startsWith('code_'))) assert.equal(await lead.call(tool, args[tool] ?? { member: 'worker', message: 'x' }, params), `Refused: ${why}.`, `${tool} with ${what}`);
+      for (const tool of TODAY.filter(name => !name.startsWith('code_'))) assert.equal(await lead.call(tool, args[tool as keyof typeof args] ?? { member: 'worker', message: 'x' }, params), `Refused: ${why}.`, `${tool} with ${what}`);
     }
   }
   // The mod's own inputs are no way round it.
@@ -205,10 +209,10 @@ test('claim 7: two chats on one connection, and two on two, see and steer their 
   assert.deepEqual([recordOf('ofa').lead, recordOf('ofa').starter, recordOf('ofb').lead], [`${connection}:${A}`, `${connection}:${A}`, `${connection}:${B}`]);
 
   const waiting = waitsOn('ofa');
-  for (const [who, id, own] of [[one, B, 'ofb'], [two, C, 'ofc']]) {
-    const lines = (await who.call('status', {}, ofChat(id))).split('\n').slice(1).map(line => JSON.parse(line));
-    assert.deepEqual(lines.filter(line => line.starter === 'you').map(line => line.name), [own]);
-    assert.deepEqual(lines.find(line => line.name === 'ofa'), { name: 'ofa', harness: 'stand-in', repository: 'owner/repo', issue: 'GRIM-92', state: 'waiting', leadGone: false });
+  for (const [who, id, own] of [[one, B, 'ofb'], [two, C, 'ofc']] satisfies [Client, string, string][]) {
+    const lines = (await who.call('status', {}, ofChat(id))).split('\n').slice(1).map((line: string) => JSON.parse(line));
+    assert.deepEqual(lines.filter((line: any) => line.starter === 'you').map((line: any) => line.name), [own]);
+    assert.deepEqual(lines.find((line: any) => line.name === 'ofa'), { name: 'ofa', harness: 'stand-in', repository: 'owner/repo', issue: 'GRIM-92', state: 'waiting', leadGone: false });
     assert.equal(await who.call('answer', { request: waiting, decision: 'deny', reason: 'Go another way.' }, ofChat(id)), `Refused: ${REFUSALS.notYours}.`);
     assert.equal(await who.call('status', { request: waiting }, ofChat(id)), `Refused: ${REFUSALS.request}.`);
     // ADR 0040: send is any session's.
@@ -228,17 +232,17 @@ test("claims 2 and 12: the app gets the panel, with the thread entry, the docked
   const lead = await app();
   assert.deepEqual(lead.greeted.capabilities, { tools: { listChanged: true }, resources: {} });
   const { tools } = await lead.ask('tools/list');
-  assert.deepEqual(tools.map(({ name }) => name), [...TODAY, ...OF_LEAD, ...OF_PANEL, ...OF_SKILL_PAGE, 'skill_page_sync']);
-  const { title, inputSchema, _meta } = tools.find(({ name }) => name === 'open_brigade');
+  assert.deepEqual(tools.map(({ name }: { name: string }) => name), [...TODAY, ...OF_LEAD, ...OF_PANEL, ...OF_SKILL_PAGE, 'skill_page_sync']);
+  const { title, inputSchema, _meta } = tools.find(({ name }: { name: string }) => name === 'open_brigade');
   assert.deepEqual([title, inputSchema.properties, _meta], ['Brigade', {}, { ui: { resourceUri: PAGE }, 'openai/ui': { entrypoints: [{ type: 'thread' }] } }]);
-  assert.deepEqual(tools.find(({ name }) => name === 'skill_page_open')._meta, { ui: { resourceUri: 'ui://brigade/pages/skill-page.html' }, 'openai/ui': { entrypoints: [{ type: 'thread' }] } });
-  for (const name of [...OF_PANEL, 'skill_page_sync']) assert.deepEqual(tools.find(tool => tool.name === name)._meta, { ui: { visibility: ['app'] } });
+  assert.deepEqual(tools.find(({ name }: { name: string }) => name === 'skill_page_open')._meta, { ui: { resourceUri: 'ui://brigade/pages/skill-page.html' }, 'openai/ui': { entrypoints: [{ type: 'thread' }] } });
+  for (const name of [...OF_PANEL, 'skill_page_sync']) assert.deepEqual(tools.find((tool: any) => tool.name === name)._meta, { ui: { visibility: ['app'] } });
 
   const reads = { readOnlyHint: true };
   const own = { destructiveHint: false, openWorldHint: false };
   const hints = { read_autonomy: reads, open_brigade: reads, status: reads, view: reads, wait: reads, ...Object.fromEntries(LOOKS.map(name => [name, reads])), read: own, voice_room: { ...own, readOnlyHint: false }, set_roster: own, log_decision: own, skill_page_open: { destructiveHint: false }, skill_page_read: reads, skill_page_act: { destructiveHint: false }, skill_page_wait: reads, skill_page_close: own };
-  assert.deepEqual(Object.fromEntries(tools.flatMap(({ name, annotations }) => (annotations ? [[name, annotations]] : []))), hints);
-  assert.doesNotMatch(JSON.stringify(tools.filter(({ name }) => OF_LEAD.includes(name))), /side pane|Antigravity/);
+  assert.deepEqual(Object.fromEntries(tools.flatMap(({ name, annotations }: { name: string; annotations?: object }) => (annotations ? [[name, annotations]] : []))), hints);
+  assert.doesNotMatch(JSON.stringify(tools.filter(({ name }: { name: string }) => OF_LEAD.includes(name))), /side pane|Antigravity/);
 
   const look = { ui: { prefersBorder: false }, 'openai/ui': { availableDisplayModes: ['inline', 'fullscreen'], preferredDisplayMode: 'fullscreen' } };
   const page = await lead.page();
@@ -253,8 +257,8 @@ test("claim 1: the hints, the docked form and the counts alone are a Codex lead'
     const other = await connect(at, { folder });
     await other.ask('initialize', hello);
     const { tools } = await other.ask('tools/list');
-    assert.ok(tools.every(tool => !('title' in tool) && (!('annotations' in tool) || tool.name.startsWith('code_') || tool.name === 'voice_room')));
-    assert.doesNotMatch(JSON.stringify(tools.filter(({ name }) => [...OF_LEAD, ...OF_PAGE].includes(name))), /countsOnly|openai|Codex/);
+    assert.ok(tools.every((tool: any) => !('title' in tool) && (!('annotations' in tool) || tool.name.startsWith('code_') || tool.name === 'voice_room')));
+    assert.doesNotMatch(JSON.stringify(tools.filter(({ name }: { name: string }) => [...OF_LEAD, ...OF_PAGE].includes(name))), /countsOnly|openai|Codex/);
   }
   const other = await connect(at, { folder });
   await other.ask('initialize', { capabilities: ANTIGRAVITY });
@@ -267,13 +271,13 @@ test('claim 2: a member and a stranger get no panel, whatever their client can s
   await serve();
   const lead = await codex();
   await run(lead, 'worker', ofChat(C));
-  for (const member of [harness.members.get('worker').id, 'nobody']) {
+  for (const member of [harness.members.get('worker')!.id, 'nobody']) {
     const who = await connect(at, { folder, member });
     assert.deepEqual((await who.ask('initialize', { ...GREETING, capabilities: PAGES })).capabilities, { tools: { listChanged: true } });
     assert.deepEqual(await who.tools(), TODAY.filter(name => !['view', 'answer', 'take_over', 'join_as_lead', 'admit', 'restart'].includes(name)));
     assert.deepEqual(await hinted(who), ['voice_room', ...LOOKS]);
     // Codex asks nothing before a member's spoken line, by these.
-    assert.deepEqual((await who.ask('tools/list')).tools.find(({ name }) => name === 'voice_room').annotations, { readOnlyHint: false, destructiveHint: false, openWorldHint: false });
+    assert.deepEqual((await who.ask('tools/list')).tools.find(({ name }: { name: string }) => name === 'voice_room').annotations, { readOnlyHint: false, destructiveHint: false, openWorldHint: false });
     assert.equal((await who.ask('resources/read', { uri: PAGE })).error.code, -32601);
     for (const name of [...OF_LEAD, ...OF_PAGE]) assert.equal((await who.ask('tools/call', { ...ofChat(A), name, arguments: {} })).error.code, -32602, name);
   }
@@ -283,9 +287,9 @@ test('claim 2: the shim tells the service that replaces its own that the app can
   const first = await serve();
   const lead = shim(['--host=codex']);
   await lead.ask('initialize', { capabilities: PAGES, clientInfo: { name: 'renamed' } });
-  const names = async () => (await lead.ask('tools/list')).result.tools.map(tool => tool.name);
+  const names = async () => (await lead.ask('tools/list')).result.tools.map((tool: any) => tool.name);
   assert.deepEqual(await names(), [...TODAY, ...OF_LEAD, ...OF_PANEL, ...OF_SKILL_PAGE, 'skill_page_sync']);
-  await first.close();
+  await first!.close();
   await serve();
   await reachesNext(lead);
   assert.deepEqual(await names(), [...TODAY, ...OF_LEAD, ...OF_PANEL, ...OF_SKILL_PAGE, 'skill_page_sync']);
@@ -297,7 +301,7 @@ test("claim 5: the roster, the log and the level take the chat's model alone", a
   const lead = await app();
   for (const [calls, why] of [[BROKEN, REFUSALS.codexForm], [OF_HELPER, REFUSALS.subagent]]) {
     for (const [what, params] of Object.entries(calls)) {
-      for (const [tool, args] of [['set_roster', ROSTER], ['log_decision', PICK], ['read_autonomy', {}]]) assert.equal(await lead.call(tool, args, params), `Refused: ${why}.`, `${tool} with ${what}`);
+      for (const [tool, args] of [['set_roster', ROSTER], ['log_decision', PICK], ['read_autonomy', {}]] satisfies [string, object][]) assert.equal(await lead.call(tool, args, params), `Refused: ${why}.`, `${tool} with ${what}`);
     }
   }
   assert.deepEqual(readdirSync(join(at.folder, 'leads')), []);
@@ -316,8 +320,8 @@ test("claim 6: a page's tool takes the chat's model and the page, refuses the mo
       for (const [what, params] of Object.entries(calls)) assert.equal(whyOf((await lead.press(tool, {}, params)).content[0].text), `Refused: ${why}.`, `${tool} with ${what}`);
     }
     for (const params of [ofChat(A), ofChat(A, {}, { thread_id: A })]) {
-      const said = whyOf((await passing(t.mock, lead.press(tool, OWNERS[tool] ?? {}, params), `${tool} is answered`)).content[0].text);
-      if (OWNERS[tool]) assert.equal(said, `Refused: ${PANEL_REFUSALS.ownerOnly}.`, tool);
+      const said = whyOf((await passing(t.mock, lead.press(tool, OWNERS[tool as keyof typeof OWNERS] ?? {}, params), `${tool} is answered`)).content[0].text);
+      if (OWNERS[tool as keyof typeof OWNERS]) assert.equal(said, `Refused: ${PANEL_REFUSALS.ownerOnly}.`, tool);
       else assert.notEqual(said, `Refused: ${PANEL_REFUSALS.ownerOnly}.`, tool);
     }
   }
@@ -333,25 +337,25 @@ test("claim 8: two chats have their own roster, log, level and requests", async 
   await run(one, 'ofa', ofChat(A));
   const waiting = waitsOn('ofa');
   setLevel(A, 2, { goal: 'GRIM-1' });
-  const shown = async (who, id) => (await who.press('panel_snapshot', {}, ofPage(id))).structuredContent;
+  const shown = async (who: App, id: string) => (await who.press('panel_snapshot', {}, ofPage(id))).structuredContent;
 
   const own = await shown(one, A);
   assert.deepEqual([own.fallbackMode, own.activeLead, own.leads], [false, A, undefined]);
-  assert.deepEqual([own.cards.map(({ title }) => title), own.todos.map(({ id }) => id), own.decisions.counts.history, own.requests.map(({ input }) => input), own.autonomy.level], [['build-1', 'ofa'], ['t1'], 1, ['npm test'], 2]);
+  assert.deepEqual([own.cards.map(({ title }: { title: string }) => title), own.todos.map(({ id }: { id: string }) => id), own.decisions.counts.history, own.requests.map(({ input }: { input: string }) => input), own.autonomy.level], [['build-1', 'ofa'], ['t1'], 1, ['npm test'], 2]);
   assert.equal((await one.press('panel_request_detail', { request: waiting })).structuredContent.input, 'npm test');
-  for (const [who, id] of [[one, B], [two, B]]) {
+  for (const [who, id] of [[one, B], [two, B]] satisfies [App, string][]) {
     const other = await shown(who, id);
     assert.deepEqual([other.activeLead, other.cards, other.todos, other.decisions.counts.history, other.requests, other.autonomy.level, other.autonomy.goal], [id, [], [], 0, [], 1, undefined]);
     assert.equal(await who.call('read_autonomy', {}, ofChat(id)), 'Autonomy level: Manual.');
     assert.equal(whyOf((await who.press('panel_request_detail', { request: waiting }, ofPage(id))).content[0].text), `Refused: ${REFUSALS.request}.`);
   }
 
-  harness.members.get('ofa').events.session(D);
+  harness.members.get('ofa')!.events.session(D);
   assert.ok(!JSON.stringify(await shown(one, A)).includes(D));
 });
 
 /** Writes a level's file as a press would leave it. */
-function setLevel(lead, level, more = {}) {
+function setLevel(lead: string, level: number, more: { goal?: string; setAt?: number; source?: string } = {}) {
   const path = join(at.folder, 'leads', lead, 'autonomy.json');
   writeFileSync(path, JSON.stringify({ kind: 'autonomy', v: 1, level, setAt: Date.now(), source: 'owner', ...more }));
   return () => JSON.parse(readFileSync(path, 'utf8')).level;
@@ -360,7 +364,7 @@ function setLevel(lead, level, more = {}) {
 test("claim 11: the lead's tools answer in text alone, and read_autonomy's has the level, the goal and the words around it", async () => {
   await serve();
   const lead = await app();
-  for (const [tool, args] of [['open_brigade', {}], ['set_roster', ROSTER], ['log_decision', PICK], ['read_autonomy', {}]]) {
+  for (const [tool, args] of [['open_brigade', {}], ['set_roster', ROSTER], ['log_decision', PICK], ['read_autonomy', {}]] satisfies [string, object][]) {
     assert.deepEqual(Object.keys(await lead.tool(tool, args, ofChat(A))), ['content'], tool);
   }
   assert.equal(await lead.call('read_autonomy', {}, ofChat(A)), 'Autonomy level: Manual.');
@@ -376,7 +380,7 @@ test("a Codex chat is in no other app's list of leads to pick from, and can't be
   await lead.call('set_roster', ROSTER, ofChat(A));
   await lead.call('log_decision', PICK, ofChat(B));
   // What the first service knew of its connections is gone.
-  await service.close();
+  await service!.close();
   // A file as an older service wrote it.
   const older = B.replace(/b$/, 'f');
   mkdirSync(join(at.folder, 'leads', older), { recursive: true });
@@ -389,8 +393,8 @@ test("a Codex chat is in no other app's list of leads to pick from, and can't be
   const early = await app();
   await early.call('read_autonomy', {}, ofChat(B.replace(/b$/, 'e')));
   assert.equal(await said(early.press('panel_set_autonomy', { level: 2 }, ofPage(B.replace(/b$/, 'e')))), 'ok');
-  const unnamed = async args => other.ask('tools/call', { name: 'panel_snapshot', arguments: args });
-  assert.deepEqual((await unnamed({})).structuredContent.leads.map(one => one.lead), [C]);
+  const unnamed = async (args: object) => other.ask('tools/call', { name: 'panel_snapshot', arguments: args });
+  assert.deepEqual((await unnamed({})).structuredContent.leads.map((one: any) => one.lead), [C]);
   assert.equal(whyOf((await unnamed({ lead: A })).content[0].text), `Refused: ${PANEL_REFUSALS.lead}.`);
 });
 
@@ -422,16 +426,16 @@ test('claims 12 and 14: open_brigade counts for a call that names its chat and g
 
 // --- what the owner presses ---
 
-const said = async given => whyOf((await given).content[0].text);
+const said = async (given: Promise<any>) => whyOf((await given).content[0].text);
 /** A worker of chat A that waits for a permission. */
-async function withMembers(lead) {
+async function withMembers(lead: Pick<Client, 'call'>) {
   await lead.call('set_roster', ROSTER, ofChat(A));
   await run(lead, 'worker', ofChat(A));
   return waitsOn('worker');
 }
 
 /** A press for each act, with its answer. The last four pass too, and are then refused for what they ask. */
-const presses = request => [
+const presses = (request: string): [string, object, string][] => [
   ['panel_set_autonomy', { level: 3, goal: 'GRIM-1' }, 'ok'],
   ['panel_toggle_todo', { id: 't1' }, 'ok'],
   ['panel_answer_request', { request, decision: 'allow' }, 'ok'],
@@ -461,7 +465,7 @@ test("claim 9: a member's own connection is that member's, whatever Codex sends 
   await serve();
   const lead = await codex();
   await run(lead, 'worker', ofChat(C));
-  const { id, events } = harness.members.get('worker');
+  const { id, events } = harness.members.get('worker')!;
   events.session(A);
   const member = await codex({ folder, member: id });
   for (const params of [ofChat(A), {}]) {
@@ -478,14 +482,14 @@ test("claim 4: the shim's --host=codex makes a client of any name Codex's, also 
   const first = await serve();
   const lead = shim(['--host=codex']);
   const isCodex = async () => {
-    assert.deepEqual((await lead.ask('tools/list')).result.tools.map(tool => tool.name), [...TODAY, ...OF_SKILL_PAGE]);
-    assert.match(await lead.call('status', {}, ofChat(A)), /^You are Brigade lead [0-9a-f]{32}\.(?: Other live leads: [^\n]*\.)? No members\.$/);
+    assert.deepEqual((await lead.ask('tools/list')).result.tools.map((tool: any) => tool.name), [...TODAY, ...OF_SKILL_PAGE]);
+    assert.match(await lead.call('status', {}, ofChat(A)) as string, /^You are Brigade lead [0-9a-f]{32}\.(?: Other live leads: [^\n]*\.)? No members\.$/);
     assert.equal(await lead.call('status', {}, ofHelper(A, B)), `Refused: ${REFUSALS.subagent}.`);
     assert.equal(await lead.call('status'), `Refused: ${REFUSALS.codexForm}.`);
   };
   await lead.ask('initialize', { capabilities: ANTIGRAVITY, clientInfo: { name: 'renamed' } });
   await isCodex();
-  await first.close();
+  await first!.close();
   await serve();
   await reachesNext(lead);
   await isCodex();
@@ -496,9 +500,9 @@ test("claim 20: a shim with a member's id in its environment and --host=codex is
   const lead = await codex();
   await run(lead, 'worker', ofChat(C));
   const waiting = waitsOn('worker');
-  const member = shim(['--host=codex'], { GRIMOIRE_BRIGADE_MEMBER: harness.members.get('worker').id });
+  const member = shim(['--host=codex'], { GRIMOIRE_BRIGADE_MEMBER: harness.members.get('worker')!.id });
   await member.ask('initialize', GREETING);
-  assert.deepEqual((await member.ask('tools/list')).result.tools.map(tool => tool.name), TODAY.filter(name => !['view', 'answer', 'take_over', 'join_as_lead', 'admit', 'restart'].includes(name)));
+  assert.deepEqual((await member.ask('tools/list')).result.tools.map((tool: any) => tool.name), TODAY.filter(name => !['view', 'answer', 'take_over', 'join_as_lead', 'admit', 'restart'].includes(name)));
   assert.equal(await member.call('answer', { request: waiting, decision: 'allow' }, ofChat(A)), `Refused: ${REFUSALS.leadOnly}.`);
   assert.equal(await member.call('take_over', { member: 'worker' }, ofChat(A)), `Refused: ${REFUSALS.leadOnly}.`);
   assert.equal(recordOf('worker').state, 'waiting');
@@ -506,8 +510,8 @@ test("claim 20: a shim with a member's id in its environment and --host=codex is
 
 /** A service of a version from before Codex. It only greets, stays when it is asked to make way, and answers each request with its method's name. */
 async function pretend() {
-  const seen = [];
-  const sockets = [];
+  const seen: { brigade?: string }[] = [];
+  const sockets: net.Socket[] = [];
   const server = net.createServer(socket => {
     sockets.push(socket);
     socket.on('error', () => {});
@@ -519,8 +523,8 @@ async function pretend() {
       if (message.id) socket.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: message.method }] } })}\n`);
     });
   });
-  await new Promise(done => server.listen(at.address, done));
-  open.push({ close: () => new Promise(done => (server.close(done), sockets.forEach(socket => socket.destroy()))) });
+  await new Promise<void>(done => server.listen(at.address, done));
+  open.push({ close: () => new Promise<any>(done => (server.close(done), sockets.forEach(socket => socket.destroy()))) });
   return seen;
 }
 
@@ -528,7 +532,7 @@ test('claim 3: a shim for Codex offers an older service no client that shows pag
   const seen = await pretend();
   // An empty id is none: the service is sent none, and takes the connection for a lead.
   const [flagged, named, empty, other, member] = [shim(['--host=codex']), shim([]), shim(['--host=codex'], { GRIMOIRE_BRIGADE_MEMBER: '' }), shim([]), shim(['--host=codex', '--member=abc'])];
-  for (const [client, params] of [[flagged, { capabilities: PAGES, clientInfo: { name: 'renamed' } }], [named, GREETING], [empty, GREETING], [other, { capabilities: ANTIGRAVITY }], [member, GREETING]]) await client.ask('initialize', params);
+  for (const [client, params] of [[flagged, { capabilities: PAGES, clientInfo: { name: 'renamed' } }], [named, GREETING], [empty, GREETING], [other, { capabilities: ANTIGRAVITY }], [member, GREETING]] satisfies [ReturnType<typeof shim>, object][]) await client.ask('initialize', params);
   // With `ui` true an older service would offer a panel.
   assert.deepEqual(seen.filter(({ brigade }) => brigade === 'client'), [
     { brigade: 'client', ui: false, host: 'codex', page: true },
@@ -543,11 +547,11 @@ test('claim 3: a shim for Codex offers an older service no client that shows pag
 test('GRIM-566: a line pressed in a browser goes into a Codex chat under the code and the words that its sentence vouches for as the owner\'s', async t => {
   const { signIn, web } = browser();
   const service = await serve({ web });
-  t.after(() => service.close());
+  t.after(() => service!.close());
   const lead = await app();
   await lead.call('read_autonomy', {}, ofChat(A));
   const { sentence, linePrefix } = (await lead.press('panel_snapshot')).structuredContent;
-  const code = /\[brigade ([a-z0-9]+)\]/.exec(sentence)[1];
+  const code = /\[brigade ([a-z0-9]+)\]/.exec(sentence)![1];
   assert.equal(linePrefix, ownerLineOf(code));
   assert.ok(sentence.includes(`"${linePrefix.slice(linePrefix.indexOf('] ') + 2, linePrefix.indexOf(','))}" is my own message`), sentence);
   // The code speaks as the owner, so another chat has its own.
@@ -575,14 +579,14 @@ test('a turn of the voice room reaches a Codex chat whole, behind the tag with t
   t.after(listener.close);
   await serve({ home });
   const lead = await app();
-  const id = /Brigade lead ([0-9a-f]{32})/.exec(await lead.call('status', {}, ofChat(A)))[1];
+  const id = /Brigade lead ([0-9a-f]{32})/.exec(await lead.call('status', {}, ofChat(A)))![1];
   const { sentence } = (await lead.press('panel_snapshot')).structuredContent;
-  const tag = /\[brigade [a-z0-9]+\]/.exec(sentence)[0];
+  const tag = /\[brigade [a-z0-9]+\]/.exec(sentence)![0];
   const next = lead.press('panel_next_wake');
   const room = await connect(at, { folder });
   await until(async () => (await room.call('status')).includes(`Brigade lead ${id} (codex)`), 'it can join');
   assert.equal(await room.call('voice_room', { do: 'invite', chat: id, name: 'Chef' }), VOICE_ROOM_SAYS.in('Chef'));
-  const turn = { type: 'turn', n: 4, heard: '"\\\\'.repeat(4_000), background: [], left: 0, answers: false, more: false, handed: null, interrupted: null, language: null };
+  const turn = { type: 'turn', n: 4, heard: '"\\\\'.repeat(4_000), background: [], left: 0, answers: false, more: false, handed: null, interrupted: null, language: null } as unknown as Turn;
   listener.tell(turn);
   assert.equal((await comes(next, 'the page has it')).structuredContent.wake.text, `${tag} ${deliveryText(turn, 'Chef', true)}`);
 });
@@ -591,13 +595,13 @@ test("GRIM-655 C4: the code of a skill page is not the panel's, so vouching for 
   // Its opener starts no browser here.
   const service = await serve({ skillPages: { opener: () => true } });
   // It holds a port, and web.test.mts counts those of the process they share in the check.
-  t.after(() => service.close());
+  t.after(() => service!.close());
   const lead = await app();
   const page = join(work, 'page.html');
   writeFileSync(page, '<!doctype html><title>Page</title>');
   const opened = await lead.tool('skill_page_open', { skill: 'page', path: page }, ofChat(A));
   const { sentence } = (await lead.press('panel_snapshot')).structuredContent;
-  const codeIn = text => /\[brigade ([a-z0-9]{6})\]/.exec(text)?.[1];
+  const codeIn = (text: string) => /\[brigade ([a-z0-9]{6})\]/.exec(text)?.[1];
   const [ofSkillPage, ofPanel] = [codeIn(opened.structuredContent.vouchSentence), codeIn(sentence)];
   assert.ok(ofSkillPage && ofPanel);
   assert.notEqual(ofSkillPage, ofPanel);
