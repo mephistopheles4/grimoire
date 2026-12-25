@@ -497,7 +497,7 @@ function spyRoom() {
     on: {
       ...opts.on,
       room: peers => { opts.on.room(peers); state.peers = peers; },
-      lost: () => { opts.on.lost(); state.peers = 0; state.lost++; },
+      lost: () => { opts.on.lost(); state.lost++; },
     },
   });
   return { state, source };
@@ -580,8 +580,17 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   assert.match(await wait(preR.home), /^ready /m);
   preShared.syncRoom();
   await until(() => preSpy.state.peers === 1, 'C10: syncRoom pushes pre-joined peer count once listener starts');
+  // What the listener tells the chat is the evidence: a turn is marked while the guest is counted, and not after the pipe goes.
+  preR.t += 5000;
+  preR.turn();
+  assert.match(await wait(preR.home), /^room: group$/m);
   preShared.close();
-  await until(() => preSpy.state.lost >= 1 && preSpy.state.peers === 0, 'C10: pipe lost resets roomPeers to 0');
+  await until(() => preSpy.state.lost >= 1, 'the listener lost the pipe');
+  preR.t += 5000;
+  preR.turn();
+  const alone = await wait(preR.home);
+  assert.match(alone, /^Heard: /m);
+  assert.doesNotMatch(alone, /^room: group/m, 'C10: the lost pipe takes the guest count with it');
 
   // C10 & C13 & C14 & C15: live listener with room: 1 pipe, SharedSound room/syncRoom, name-gated cues, and room: group*.
   const mainSpy = spyRoom();
