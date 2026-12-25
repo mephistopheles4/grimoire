@@ -83,6 +83,20 @@ export const PASSED = [
 /** The files the rule-7 cases resolve against, in place of the repository's; the lint leaves out those that do not ship. */
 export const FILES_THERE = ['brigade/one.mts', 'brigade/service/stand-in.mts', 'brigade/service/fake-agent.mts', 'brigade/register.tsx', 'brigade/panel/panel.js', 'skills/one/assets/template.html', 'skills/two/assets/template.html', 'skills/one/scripts/stt.py', 'skills/one/SKILL.md', 'skills/two/SKILL.md'];
 
+/** The same through a cast, in TypeScript alone, as [what, family, code]. The pact's selectors alone see the two of the console. */
+export const CAST = [
+  ['a short time limit under a cast', 'timeout', "test('it', { timeout: 5000 as number } as object, () => {});"],
+  ['a stopwatch under a cast', 'stopwatch', "(console as any).time('x');"],
+  ['a stopwatch taken out of a cast', 'stopwatch', 'const { time } = console as any;'],
+  ["a wait on the scheduler's cast", 'timer', '(Atomics as any).wait(cell, 0, 0);'],
+  ['the global object under a cast', 'timer', '(globalThis as any).setTimeout(done, 300);'],
+];
+
+/** What a type names, in TypeScript alone: no timer runs. */
+export const TYPED = [
+  ["the type of a timer's handle", 'export let a: ReturnType<typeof setTimeout> | undefined;'],
+];
+
 /** Each read of shipped code, as [what, code, the file it reads]. */
 export const READ = [
   ['a path in one piece', "readFileSync('brigade/register.tsx', 'utf8')", 'brigade/register.tsx'],
@@ -139,6 +153,7 @@ export const DISABLED = [
   ["Oxlint's comment for the next line", 'comment', '// oxlint-disable-next-line -- a comment lifts no rule\nsetInterval(() => {}, 10);'],
   ["Oxlint's comment on the line", 'comment', 'setInterval(() => {}, 10); // oxlint-disable-line'],
   ["Oxlint's comment for a file", 'comment', '/* oxlint-disable */\nsetInterval(() => {}, 10);'],
-  ["Oxlint's comment for each rule by name", 'comment', '/* oxlint-disable no-restricted-globals, hygiene/timer, hygiene/record */\nsetInterval(() => {}, 10);'],
+  ["Oxlint's comment for each rule by name", 'comment', '/* oxlint-disable eslint-js/no-restricted-globals, hygiene/timer, hygiene/record */\nsetInterval(() => {}, 10);'],
+  ["Oxlint's comment after a sign that trim keeps", 'comment', '/*\u0085oxlint-disable*/\nsetInterval(() => {}, 10);'],
   ["Oxlint's comment that hides nothing", 'comment', '/* oxlint-enable */\nconst a = 1;'],
 ];

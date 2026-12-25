@@ -416,7 +416,7 @@ GRIMOIRE_LINT_DIR="$D" node lint/check.mts
 ```
 
 `lint/pact-selectors.mjs` is a vendored copy of the pact's selectors. To update it, copy the lists from the pact's
-`eslint/eslint.config.mjs` and set that commit in its Source line.
+`gates/testlint/oxlint.config.mts` and set that commit in its Source line.
 
 **Test at the seam a reader uses.** The renderer's seam is its command line, and
 the check's seam is its exit code and its output. A test that reaches inside

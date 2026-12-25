@@ -23,7 +23,7 @@ export type FileRecord = {
   imports: Map<string, { from: string; imported: string }>;
   calls: { line: number; name: string; names: Piece[] }[];
   values: Map<string, Piece[]>;
-  /** The comments that try to set a rule, for the linter or for ESLint. */
+  /** The comments that try to set a rule, for Oxlint or for ESLint. */
   directives: { line: number; text: string }[];
 };
 
@@ -417,8 +417,9 @@ function valueOf(id: AstNode, scopeOf: ScopeOf, seen: Set<Variable>): Piece[] {
 // The comments ESLint takes as directives, and the ones Oxlint obeys. A line comment sets nothing in ESLint but for one line.
 const BLOCK_DIRECTIVE = /^(?:eslint(?:-env|-enable|-disable(?:(?:-next)?-line)?)?|exported|globals?)(?:\s|$)/;
 const LINE_DIRECTIVE = /^eslint-disable-(?:next-)?line(?:\s|$)/;
-const OXLINT_DIRECTIVE = /^oxlint-(?:disable|enable)/;
-const isDirective = ({ type, value }: AstNode) => type !== 'Shebang' && (OXLINT_DIRECTIVE.test(value.trim()) || (type === 'Line' ? LINE_DIRECTIVE : BLOCK_DIRECTIVE).test(value.trim()));
+// Oxlint passes over white space that `trim` keeps, such as U+0085, so any sign may stand before its word.
+const OXLINT_DIRECTIVE = /^\W*oxlint-(?:disable|enable)/;
+const isDirective = ({ type, value }: AstNode) => type !== 'Shebang' && (OXLINT_DIRECTIVE.test(value) || (type === 'Line' ? LINE_DIRECTIVE : BLOCK_DIRECTIVE).test(value.trim()));
 
 /** The records a run wrote, by file, each path from the folder the run was started in. */
 export function recordsIn(text: string): Map<string, FileRecord> {
@@ -492,7 +493,7 @@ const record = rule((context: Context) => {
         if (isRead(node) || helpers.has(callee)) kept.reads.push({ line, names: given.flatMap((a: AstNode) => piecesOf(a, scopeOf)) });
         else if (callee && kept.imports.has(callee)) kept.calls.push({ line, name: callee, names: args.flatMap((a: AstNode) => piecesOf(a, scopeOf)) });
       }
-      for (const c of context.sourceCode.getAllComments().filter(isDirective)) kept.directives.push({ line: c.loc.start.line, text: c.value.trim() });
+      for (const c of context.sourceCode.getAllComments().filter(isDirective)) kept.directives.push({ line: c.loc.start.line, text: c.value.trim().split('\n')[0].slice(0, 80) });
       appendFileSync(context.options[0].to, `${JSON.stringify({ rel, ...kept, helpers: [...kept.helpers], imports: [...kept.imports], values: [...kept.values] })}\n`);
     },
   };

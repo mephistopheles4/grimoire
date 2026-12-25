@@ -10,7 +10,8 @@
 //
 // Oxlint is run by its command line, as it has no library. Each run writes its config into a temporary folder, reads the
 // findings from Oxlint's JSON, and reads what the recorder in lint/hygiene.mts noted from a file beside the config. Every
-// file must have such a record, since Oxlint says nothing of a file that no glob of the config matches.
+// file must have such a record, since Oxlint says nothing of a file it passes over. Oxlint obeys a suppressions file in the
+// folder it runs in, and has no setting against it, so the check refuses one.
 //
 // It first lints the canary (lint/canary.mts), each case in a file of its own under a second temporary folder, and refuses
 // unless each case reports what it should: each way to wait by the clock caught in its family, each clean case let by,
@@ -18,18 +19,18 @@
 // refuses on any message, a warning included, on a read of shipped code that lint/reads-source.mts does not pair with its
 // test, and on a pair there that no test reads any more.
 import { spawnSync } from 'node:child_process';
-import { globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configFor, FILES } from './oxlint.config.mts';
+import { configFor, isTestFile, MUST_READ } from './oxlint.config.mts';
 import { recordsIn, say, type FileRecord, type Piece } from './hygiene.mts';
-import { CAUGHT, DISABLED, FILES_THERE, NOT_READ, PASSED, READ, READ_THROUGH } from './canary.mts';
+import { CAST, CAUGHT, DISABLED, FILES_THERE, NOT_READ, PASSED, READ, READ_THROUGH, TYPED } from './canary.mts';
 import { isShippedCode, READS_SOURCE, SEEN_FILE, shippedCode } from './reads-source.mts';
 
-/** What the lint reads of Oxlint's JSON. Some of its own rules put their words in `message` and ours in `help`. */
-type Diagnostic = { filename?: string; message: string; help?: string; code?: string; labels: { span: { line: number } }[] };
+/** What the lint reads of Oxlint's JSON. */
+type Diagnostic = { filename?: string; message: string; code?: string; labels: { span: { line: number } }[] };
 /** The two parts of the locked lint, by path. */
 type Lint = { oxlint: string; eslintRules: string; why?: undefined };
 /** A read of our own file as text, by a test. */
@@ -38,6 +39,8 @@ type Finding = Read & { family: string; text: string };
 /** What one run found, and what the recorder noted, by file. */
 type Ran = { found: Finding[]; records: Map<string, FileRecord> };
 
+/** Oxlint's own list of findings to keep quiet about. */
+const SUPPRESSIONS = 'oxlint-suppressions.json';
 const REPO = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
 
 export const NEXT = {
@@ -47,7 +50,8 @@ export const NEXT = {
   findings: 'NEXT: Fix each finding above as its own NEXT says; no comment lifts a rule. If nothing else can show the claim, stop and bring the test to the owner.',
   source: "NEXT: Run the code and check what comes of it (CONTRIBUTING.md, \"Test what the code does\"); if only the text can show the rule, ask the owner for a yes to this pair by name before you add it to lint/reads-source.mts.",
   stale: 'NEXT: Take the pair out of READS_SOURCE in lint/reads-source.mts.',
-  unread: 'NEXT: Put the file back under FILES in lint/oxlint.config.mts, and out of .gitignore; the lint must cover it.',
+  unread: 'NEXT: Put the file back under FILES in lint/oxlint.config.mts, or find why Oxlint passed over it; where it was moved or removed, name another of its kind in MUST_READ there.',
+  suppressions: `NEXT: Delete ${SUPPRESSIONS} and fix each finding it held; no file lifts a rule.`,
   broken: 'NEXT: Read the lines above. Install tests/container/lint/ again if a package is damaged; after a bump, fit lint/check.mts to what Oxlint prints now.',
 };
 
@@ -62,17 +66,17 @@ export function findLint(dir = process.env.GRIMOIRE_LINT_DIR?.trim()): Lint | { 
   }
 }
 
-const familyOf = (m: Diagnostic) => /test-hygiene\/(\w+):/.exec(`${m.message} ${m.help ?? ''}`)?.[1] ?? m.code ?? 'parse';
+const familyOf = (m: Diagnostic) => /test-hygiene\/(\w+):/.exec(m.message)?.[1] ?? m.code ?? 'parse';
 
-/** One run of Oxlint over the tests under `root`, its findings unique by file, line and family; or why its output cannot be trusted. */
-function run({ oxlint, eslintRules }: Lint, root: string): Ran | { broken: string } {
+/** One run of Oxlint in `root` over `files`, whatever an ignore file or a config beside them says; its findings unique by file, line and family; or why its output cannot be trusted. */
+function run({ oxlint, eslintRules }: Lint, root: string, files: string[]): Ran | { broken: string } {
   const folder = mkdtempSync(join(tmpdir(), 'grimoire-lint-'));
   try {
     const config = join(folder, 'oxlint.json');
     const records = join(folder, 'records.jsonl');
     writeFileSync(config, JSON.stringify(configFor({ root, eslintRules, records })));
     writeFileSync(records, '');
-    const r = spawnSync(process.execPath, [oxlint, '--config', config, '--disable-nested-config', '--format', 'json', 'tests', 'brigade'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28, timeout: 300_000, windowsHide: true });
+    const r = spawnSync(process.execPath, [oxlint, '--config', config, '--disable-nested-config', '--format', 'json', '--no-ignore', ...files], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28, timeout: 300_000, windowsHide: true });
     const said = `${r.error?.message ?? r.signal ?? `exit ${r.status}`}\n${r.stderr}${r.stdout}`.trim().slice(0, 4000);
     if (r.status !== 0 && r.status !== 1) return { broken: said };
     try {
@@ -86,9 +90,7 @@ function run({ oxlint, eslintRules }: Lint, root: string): Ran | { broken: strin
       for (const m of diagnostics) {
         const file = (m.filename ?? '').split(/[\\/]/).join('/');
         const line = m.labels[0]?.span.line ?? 1;
-        // Our words last, as they end with the next step.
-        const words = [m.message, m.help ?? ''].filter(Boolean).sort((a, b) => Number(a.includes('test-hygiene/')) - Number(b.includes('test-hygiene/')));
-        add({ file, line, family: familyOf(m), text: `${file}:${line} ${words.join(' ')}` });
+        add({ file, line, family: familyOf(m), text: `${file}:${line} ${m.message}` });
       }
       for (const [file, { directives }] of noted) for (const { line, text } of directives) add({ file, line, family: 'comment', text: `${file}:${line} ${say('comment', `a comment that sets a rule: ${text}`)}` });
       // An exit that says "failed" with nothing found is no result to trust.
@@ -160,14 +162,19 @@ export function readsOf(records: Map<string, FileRecord>, shipped: string[]) {
 }
 
 /** The canary's problems: each case that does not report what it should. Each case is a file, linted in one run. */
-function canaryProblems(lint: Lint): string[] {
+function canaryProblems(lint: Lint): string[] | { broken: string } {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'grimoire-canary-')));
   try {
+    const files: string[] = [];
     const checks: ((ran: Ran) => string | undefined)[] = [];
     const write = (rel: string, code: string) => {
       mkdirSync(join(root, dirname(rel)), { recursive: true });
       writeFileSync(join(root, rel), code);
+      if (isTestFile(rel)) files.push(rel);
     };
+    // A config and an ignore file beside the tests that would let every case by: neither may count.
+    write('tests/.oxlintrc.json', JSON.stringify({ ignorePatterns: ['**'], rules: {} }));
+    for (const name of ['.gitignore', '.eslintignore']) write(name, '*\n');
     let count = 0;
     /** Writes one case, and keeps its check for after the run. A case with no record was not linted, so it shows nothing. */
     const plant = (end: string, what: string, code: string, check: (found: Finding[], reads: string) => string | undefined, { helper, at }: { helper?: string; at?: string } = {}) => {
@@ -187,7 +194,8 @@ function canaryProblems(lint: Lint): string[] {
       // One finding, on one line, of its family: a rule that reports twice or on another line fails too.
       const one = (family: string) => (found: Finding[]) => (found.length === 1 && found[0].family === family ? undefined : `expected one [${family}], got [${found.map(f => `${f.line} ${f.family}`).join(', ')}]`);
       for (const [what, family, code] of CAUGHT) plant(end, what, code, one(family));
-      for (const [what, code] of PASSED) plant(end, what, code, found => (found.length ? `expected nothing, got [${families(found)}]` : undefined));
+      if (end === 'mts') for (const [what, family, code] of CAST) plant(end, what, code, one(family));
+      for (const [what, code] of [...PASSED, ...(end === 'mts' ? TYPED : [])]) plant(end, what, code, found => (found.length ? `expected nothing, got [${families(found)}]` : undefined));
       const read = (file: string) => (_: Finding[], got: string) => (got === file ? undefined : `expected a read of ${file}, got [${got}]`);
       for (const [what, code, file] of READ) plant(end, what, code, read(file));
       for (const [what, code, helper, file] of READ_THROUGH) plant(end, what, code, read(file), { helper });
@@ -196,8 +204,8 @@ function canaryProblems(lint: Lint): string[] {
       for (const at of [`brigade/service/a.test.${end}`, `brigade/service/a.${end}`]) plant(end, at, CAUGHT[0][2], one(CAUGHT[0][1]), { at });
       for (const [what, expected, code] of DISABLED) plant(end, what, code, found => (families(found) === expected ? undefined : `expected [${expected}], got [${families(found)}]`));
     }
-    const ran = run(lint, root);
-    if ('broken' in ran) return [`canary: Oxlint gave no result: ${ran.broken}`];
+    const ran = run(lint, root, files);
+    if ('broken' in ran) return ran;
     return checks.map(check => check(ran)).filter(one => one !== undefined);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -211,15 +219,19 @@ export async function check(args: string[] = [], env: NodeJS.ProcessEnv = proces
   if (args.length) return fail([`REFUSED lint/argument: this check takes no argument (got ${args.join(' ')})`], 'argument');
   const lint = findLint(env.GRIMOIRE_LINT_DIR?.trim());
   if (lint.why !== undefined) return fail([`REFUSED lint/missing: ${lint.why}`], 'missing');
+  if (existsSync(join(REPO, SUPPRESSIONS))) return fail([`REFUSED lint/suppressions: ${SUPPRESSIONS} hides findings from this check`], 'suppressions');
+  const broken = (why: string) => fail([why, 'REFUSED lint/broken: Oxlint gave no result that can be read'], 'broken');
   const canary = canaryProblems(lint);
+  if ('broken' in canary) return broken(canary.broken);
   if (canary.length) return fail([...canary, 'REFUSED lint/canary: the canary did not report what it should'], 'canary');
 
-  const ran = run(lint, REPO);
-  if ('broken' in ran) return fail([ran.broken, 'REFUSED lint/broken: Oxlint gave no result that can be read'], 'broken');
+  const files = ['tests', 'brigade'].flatMap(folder => readdirSync(join(REPO, folder), { recursive: true, encoding: 'utf8' }).map(rel => `${folder}/${rel.split(/[\\/]/).join('/')}`)).filter(isTestFile);
+  const ran = run(lint, REPO, files);
+  if ('broken' in ran) return broken(ran.broken);
   const { found, records } = ran;
   // Findings first: a file that does not parse has a finding and no record.
   if (found.length) return fail([...found.map(f => f.text), `REFUSED lint/findings: ${found.length} finding(s)`], 'findings');
-  const unread = globSync(FILES, { cwd: REPO }).map(file => file.split(/[\\/]/).join('/')).filter(rel => !rel.includes('node_modules/') && !records.has(rel));
+  const unread = [...new Set([...files, ...MUST_READ])].filter(rel => !records.has(rel));
   if (unread.length) return fail([`REFUSED lint/unread: not linted: ${unread.join(', ')}`], 'unread');
 
   const reads = readsOf(records, shippedCode());

@@ -47,7 +47,7 @@ After a heading change in a doc that has a table of contents, run `npm run toc`,
 
 ## The test-hygiene lint
 
-`lint/check.mts` holds the tests to waiting for events and to running the code, with Oxlint pinned in `tests/container/lint/`; `tests/test-hygiene.test.mts` runs it. Read changes to `lint/pact-selectors.mjs` closely: it is a vendored copy, and to update it, copy the lists from `eslint/eslint.config.mjs` in `mephistopheles4/the-pact` and set that commit in its Source line. A new pair in `lint/reads-source.mts` needs the owner's yes to it by name.
+`lint/check.mts` holds the tests to waiting for events and to running the code, with Oxlint pinned in `tests/container/lint/`; `tests/test-hygiene.test.mts` runs it. Read changes to `lint/pact-selectors.mjs` closely: it is a vendored copy, and to update it, copy the lists from `gates/testlint/oxlint.config.mts` in `mephistopheles4/the-pact` and set that commit in its Source line. A new pair in `lint/reads-source.mts` needs the owner's yes to it by name.
 
 ## Refusals
 

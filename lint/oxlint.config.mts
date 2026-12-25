@@ -39,24 +39,27 @@
 //     program; a search over a page built from our source; a match on prompt text that a module exports; and a new check
 //     of a phrase in a test file already paired with that file.
 import { fileURLToPath } from 'node:url';
-import { copySyntax, limitSyntax, stopwatchProps, timeoutSyntax, timerGlobals, timerImports, timerProps, timerSyntax } from './pact-selectors.mjs';
+import { castSyntax, copySyntax, limitSyntax, stopwatchProps, timeoutSyntax, timerGlobals, timerImports, timerProps, timerSyntax } from './pact-selectors.mjs';
 
+const SCRIPT = String.raw`\.(?:mjs|js|cjs|mts|cts|ts|tsx)$`;
 /** The files the tests are made of: in tests/ every script, and in brigade/ the test files and the plain modules. */
-export const FILES = ['tests/**/*.{mjs,js,cjs,mts,cts,ts,tsx}', 'brigade/**/*.test.{mjs,js,cjs,mts,cts,ts,tsx}', 'brigade/**/*.{mjs,cjs,mts,cts}', 'brigade/test-kit.ts'];
-export const WAITS = 'brigade/service/wait.mts';
+const FILES = [new RegExp(`^tests/.*${SCRIPT}`), new RegExp(`^brigade/.*\\.test${SCRIPT}`), /^brigade\/.*\.(?:mjs|cjs|mts|cts)$/, /^brigade\/test-kit\.ts$/];
+export const isTestFile = (rel: string) => FILES.some(one => one.test(rel)) && !rel.includes('node_modules/');
+/** One file of each kind that FILES must take in, so a kind that falls out of it is refused. */
+export const MUST_READ = ['tests/old-scripts.test.mts', 'tests/incantation-listen-fixture.mts', 'brigade/service/fake-agent.mts', 'brigade/set-roster.test.ts', 'brigade/warning.test.tsx', 'brigade/test-kit.ts'];
+const WAITS = 'brigade/service/wait.mts';
 
 /**
- * The config for one run over the files under `root`, with the path of the package that holds ESLint's own rules and the
- * file the recorder adds its records to. Globs start at `root`, as a relative one would start at the config's own folder.
+ * The config for one run in `root`, with the path of the package that holds ESLint's own rules and the file the recorder
+ * adds its records to. Every rule holds in every file the run names. The rules ESLint has too are ESLint's: Oxlint has no
+ * no-restricted-syntax of its own, and its own versions of the others put our message in another field.
  */
 export function configFor({ root, eslintRules, records }: { root: string; eslintRules: string; records: string }) {
-  const under = (glob: string) => `${root.replaceAll('\\', '/')}/${glob}`;
-  const all = ({ timers = true } = {}) => ({
-    'no-restricted-globals': timers ? ['error', ...timerGlobals] : 'off',
-    'no-restricted-imports': timers ? ['error', { paths: timerImports }] : 'off',
-    'no-restricted-properties': timers ? ['error', ...timerProps, ...stopwatchProps] : 'off',
-    // Oxlint has no rule of its own for selectors, so this one is ESLint's.
-    'eslint-js/no-restricted-syntax': ['error', ...(timers ? [...timerSyntax, ...copySyntax, ...limitSyntax] : []), ...timeoutSyntax],
+  const rules = ({ timers = true } = {}) => ({
+    'eslint-js/no-restricted-globals': timers ? ['error', ...timerGlobals] : 'off',
+    'eslint-js/no-restricted-imports': timers ? ['error', { paths: timerImports }] : 'off',
+    'eslint-js/no-restricted-properties': timers ? ['error', ...timerProps, ...stopwatchProps] : 'off',
+    'eslint-js/no-restricted-syntax': ['error', ...(timers ? [...castSyntax, ...timerSyntax, ...copySyntax, ...limitSyntax] : []), ...timeoutSyntax],
     'hygiene/timer': timers ? 'error' : 'off',
     'hygiene/stopwatch': timers ? 'error' : 'off',
     'hygiene/limit': timers ? 'error' : 'off',
@@ -65,6 +68,8 @@ export function configFor({ root, eslintRules, records }: { root: string; eslint
     'hygiene/timeout': 'error',
     'hygiene/record': ['error', { to: records }],
   });
+  // A folder's own name may hold a sign that means something in a glob, such as a bracket.
+  const folder = root.replaceAll('\\', '/').replace(/[[\]{}*?!]/g, one => `\\${one}`);
   return {
     plugins: [],
     categories: { correctness: 'off' },
@@ -73,10 +78,8 @@ export function configFor({ root, eslintRules, records }: { root: string; eslint
       { name: 'hygiene', specifier: fileURLToPath(new URL('./hygiene.mts', import.meta.url)) },
       { name: 'eslint-js', specifier: eslintRules },
     ],
-    overrides: [
-      { files: FILES.map(under), rules: all() },
-      // The shared wait may name a timer, read the clock and write the wait; it keeps the deadline and timeout rules.
-      { files: [under(WAITS)], rules: all({ timers: false }) },
-    ],
+    rules: rules(),
+    // The shared wait may name a timer, read the clock and write the wait; it keeps the deadline and timeout rules.
+    overrides: [{ files: [`${folder}/${WAITS}`], rules: rules({ timers: false }) }],
   };
 }
