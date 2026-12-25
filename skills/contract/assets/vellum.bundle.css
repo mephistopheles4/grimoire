@@ -434,7 +434,8 @@
   .vl-paper *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* 0s, for any other time makes every property of every element move for a frame. */
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 }
