@@ -52,7 +52,8 @@ export function makeHome(overrides = {}) {
 
 export function fakeEngine({ text = 'hello there', warm = async () => 42, health = true, synth } = {}) {
   const engine = {
-    calls: 0,
+    calls: 0, // turns it was asked for
+    answered: 0, // and those it has answered, or failed
     spun: 0, // spinner words asked for; they are kept out of `synthesized`
     synthesized: [],
     wav: Buffer.from('RIFF-made-up-audio'),
@@ -70,7 +71,11 @@ export function fakeEngine({ text = 'hello there', warm = async () => 42, health
     warm,
     transcribe: async () => {
       engine.calls++;
-      return typeof text === 'function' ? text() : text;
+      try {
+        return await (typeof text === 'function' ? text() : text);
+      } finally {
+        engine.answered++;
+      }
     },
   };
   return engine;
@@ -215,9 +220,12 @@ export async function asked(home, count = 1) {
   return open();
 }
 
-/** Waits until the engine has written out `count` turns and the listener has acted on the last: it answers a later ask. */
+/**
+ * Waits until the engine has written out `count` turns and the listener has acted on the last: it answers a later ask.
+ * The turn may still wait for its second half then, so a `wait` that must bring it comes after one that took the ready line.
+ */
 export async function written(r, count) {
-  await until(() => r.engine.calls >= count, `turn ${count} is written out`);
+  await until(() => r.engine.answered >= count, `turn ${count} is written out`);
   if ((await cli(r.home, 'ping')) !== 'alive\n') throw new Error('the listener is not there');
 }
 

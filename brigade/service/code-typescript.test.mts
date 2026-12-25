@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { installFakes, plantTypescript, PROGRAM } from './fake-language-server.mts';
+import { installFakes, plantTypescript, PROGRAM, serversEnded } from './fake-language-server.mts';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, ofChat, request, standIn } from './stand-in.mts';
@@ -46,6 +46,7 @@ const test = (name, run) =>
       await Promise.all(open.splice(0).map(service => service.close()));
       if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR;
       else process.env.CLAUDE_CONFIG_DIR = before;
+      await serversEnded(join(at.folder, 'tools'));
     }
   });
 

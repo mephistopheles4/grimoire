@@ -44,7 +44,7 @@ import { createRequire } from 'node:module';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { types } from 'node:util';
-import { until } from './wait.mts';
+import { until, untilEnded } from './wait.mts';
 
 const LOG = 'servers.log';
 const addressOf = path => (path.startsWith('file:') ? path : pathToFileURL(path).href);
@@ -64,6 +64,17 @@ export function installFakes(tools) {
   file('@types/node/index.d.ts', 'declare const process: unknown\n');
   file('pyright/package.json', JSON.stringify({ version: '1.1.414', bin: { 'pyright-langserver': 'langserver.index.js' } }));
   file('pyright/langserver.index.js', run('python'));
+}
+
+/**
+ * Waits until each server started from this tools folder has ended. A test calls it once its service is closed. On
+ * Windows, TypeScript 7's program runs under a starter, and closing the service ends the starter alone. The program ends
+ * once its input closes, which needs this process's event loop, and `rmSync` blocks that loop through all its tries (GRIM-672).
+ */
+export async function serversEnded(tools: string) {
+  if (!existsSync(join(tools, LOG))) return;
+  const lines = readFileSync(join(tools, LOG), 'utf8').split('\n').filter(Boolean);
+  await untilEnded(lines.map(line => JSON.parse(line).pid), 'the language servers have ended');
 }
 
 const WINDOWS = process.platform === 'win32';

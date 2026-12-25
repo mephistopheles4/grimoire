@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { loadBrigadeDeps } from './deps.ts';
-import { installFakes, plantTypescript } from './fake-language-server.mts';
+import { installFakes, plantTypescript, serversEnded } from './fake-language-server.mts';
 import { openLanguageServers } from './language-servers.ts';
 import { DEFAULTS } from './names.ts';
 import { problemsOf } from './problems.ts';
@@ -41,6 +41,7 @@ const test = (name, run) =>
       // Each has language servers, and together they need more memory than the container has.
       await service.close();
       if (before !== undefined) process.env.CLAUDE_CONFIG_DIR = before;
+      await serversEnded(join(at.folder, 'tools'));
     }
   });
 

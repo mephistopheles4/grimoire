@@ -707,6 +707,7 @@ test('GRIM-317 claims 7 and 11: a line is dropped when someone begins to speak o
   made(Buffer.from('RIFF-made-up-audio'));
   assert.equal(await spokenOver.answer, 'progress-dropped', 'someone began to speak');
   r.push(1000, 15); // a fragment
+  await written(r, 1);
   assert.equal(r.player.plays.length, 0);
   const overtaken = await start();
   assert.equal(await spoken(r, 'Done.'), 'speaking\n');
