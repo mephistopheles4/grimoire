@@ -62,7 +62,7 @@ type Held = {
 export type ServiceLine = Held
 
 /** The chat's deliverer of a lead's queue: its connection, when it last called, and the waits it has open (brigade-service C54). */
-type Deliverer = { connection: string; at: number; waiting: number; leave?: () => void; ride?: boolean }
+type Deliverer = { connection: string; at: number; waiting: number; leave?: () => void; isWorking?: boolean }
 
 /** One turn of the voice room on its way to a lead: its number in the queue, its failed tries, and the connection that holds it out. */
 type LeadVoice = VoiceItem & { n: number; tries: number; out?: string; timer?: NodeJS.Timeout }
@@ -172,14 +172,14 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
   const rides = (held: Held, free: ReadonlySet<Held>) => held.rides === true || !free.has(held)
 
   /** Whether a chat's deliverer waits on this queue now: from its call until a minute after its last, on an open connection. */
-  function hasDeliverer({ deliverer: d }: Box): boolean {
+  function hasDelivererIn({ deliverer: d }: Box): boolean {
     return d !== undefined && isOpen(d.connection) && (d.waiting > 0 || Date.now() - d.at < DELIVERER_MS)
   }
 
   /** What the pull may hand out: everything that may go while no deliverer waits, else what failed three tries. */
   function pullable(box: Box): Held[] {
     const going = box.held.filter(held => held.pulledBy === undefined)
-    if (!hasDeliverer(box)) return going
+    if (!hasDelivererIn(box)) return going
     // Past the cap, or riding, an entry goes beside the next answer even with a deliverer attached (GRIM-558, D2).
     const free = new Set(takable(box))
     return going.filter(held => held.toPull || (!held.out && rides(held, free)))
@@ -196,7 +196,7 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
    */
   function forChat(box: Box): Held[] {
     // Past the cap, a member's message rides with what goes, and never wakes the lead itself (GRIM-558, D2).
-    if (box.deliverer?.ride === true) return box.held
+    if (box.deliverer?.isWorking === true) return box.held
     const free = new Set(takable(box))
     // Only a waking message not yet out counts, so one out to the chat lets no routine message through as a wake of its
     // own; and it goes first, so a page that takes one at a time (panel.ts) wakes for it and not for a routine one.
@@ -260,7 +260,7 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
   }
 
   /** After an oracle message came to its own room: a full room drops its oldest, and it wakes at most once a minute (GRIM-558, D3). */
-  function settleOracle(box: Box, held: Held): void {
+  function admitOracle(box: Box, held: Held): void {
     const room = box.held.filter(one => one.kind === 'oracle' && !isHandedOut(one))
     const over = room.slice(0, Math.max(0, room.length - MAX_ORACLE_HELD))
     if (over.length > 0) {
@@ -305,8 +305,8 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
     }
     const held = add(box, entry)
     if (held.kind === 'oracle') {
-      settleOracle(box, held)
-      return hasDeliverer(box) || !held.rides ? 'delivered' : 'waiting'
+      admitOracle(box, held)
+      return hasDelivererIn(box) || !held.rides ? 'delivered' : 'waiting'
     }
     if (held.kind === 'member' && isRoutine(box, held.from, said)) quiet(box, held)
     if (box.noteArmed && roomOf(box) >= Math.ceil((settings.maxHeld * 3) / 4)) {
@@ -320,7 +320,7 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
     }
     const isAwaited = box.waits.size > 0
     wakeAll(box)
-    return isAwaited || hasDeliverer(box) ? 'delivered' : 'waiting'
+    return isAwaited || hasDelivererIn(box) ? 'delivered' : 'waiting'
   }
 
   /** The copy of the owner's message to a member, which waits as a routine message does (GRIM-538). `onSeen` is called once the lead has it. */
@@ -367,6 +367,12 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
     box.held = box.held.filter(held => !held.isDropped || isHandedOut(held))
   }
 
+  /** Takes out every entry with that text that is not out to the chat. */
+  function forget(id: string, text: string): void {
+    const box = boxes.get(id)
+    if (box) box.held = box.held.filter(held => held.text !== text || held.out !== undefined)
+  }
+
   /** That lead is the oracle now: its entries that a hand-over carried as a lead's go back to the oracle's room (GRIM-558 D7). */
   function nameOracle(lead: string): void {
     for (const box of boxes.values()) for (const held of box.held) if (held.kind === 'lead' && held.fromLead === lead) held.kind = 'oracle'
@@ -392,12 +398,6 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
     wakeAll(box)
   }
 
-  /** Takes out every entry with that text that is not out to the chat. */
-  function forget(id: string, text: string): void {
-    const box = boxes.get(id)
-    if (box) box.held = box.held.filter(held => held.text !== text || held.out !== undefined)
-  }
-
   /** Takes a turn out of the queue: its chat took it. */
   function removeVoice(box: Box, voice: LeadVoice): void {
     clearTimeout(voice.timer)
@@ -414,7 +414,7 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
   function watchVoice(box: Box, voice: LeadVoice): void {
     clearTimeout(voice.timer)
     voice.timer = setTimeout(() => {
-      if (voice.out !== undefined && box.deliverer?.ride === true && hasDeliverer(box)) watchVoice(box, voice)
+      if (voice.out !== undefined && box.deliverer?.isWorking === true && hasDelivererIn(box)) watchVoice(box, voice)
       else failVoice(box, voice)
     }, OUT_MS)
     voice.timer.unref()
@@ -447,11 +447,11 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
 
   /**
    * The entries that a deliverer may take out to the chat now, at most `max`, each held out until its outcome or 30 seconds.
-   * `ride`, when given, says first whether the lead works, as `ride` does.
+   * `isWorking`, when given, first records whether the lead works, as `setWorking` does.
    */
-  function take(id: string, connection: string, max: number, ride?: boolean): Delivery[] {
+  function take(id: string, connection: string, max: number, isWorking?: boolean): Delivery[] {
     const { box, deliverer } = attach(id, connection)
-    if (ride !== undefined) deliverer.ride = ride
+    if (isWorking !== undefined) deliverer.isWorking = isWorking
     // The owner's turns in the voice room go first.
     const spoken = box.voice.filter(({ out }) => out === undefined).slice(0, Math.max(0, max))
     for (const voice of spoken) {
@@ -491,9 +491,9 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
   }
 
   /** Whether the lead works: while it does, routine messages may go to ride its tool results (GRIM-403). */
-  function ride(id: string, connection: string, isWorking: boolean): void {
+  function setWorking(id: string, connection: string, isWorking: boolean): void {
     const { box, deliverer } = attach(id, connection)
-    deliverer.ride = isWorking
+    deliverer.isWorking = isWorking
     wakeAll(box)
   }
 
@@ -561,20 +561,20 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
   // What it hands out leaves once the answer that carries it is written (`written`), so a write that fails loses none. The
   // answer, not the connection, holds it: another answer on the same connection settles none of it.
 
-  function carry(going: readonly Held[], answer: AbortSignal): string[] {
+  function holdFor(going: readonly Held[], answer: AbortSignal): string[] {
     for (const held of going) held.pulledBy = answer
     return going.map(entryOf)
   }
 
   /** Takes what may go by pull, as the texts to go beside an answer. */
-  const pull = (id: string, answer: AbortSignal): string[] => carry(pullable(boxOf(id)), answer)
+  const pull = (id: string, answer: AbortSignal): string[] => holdFor(pullable(boxOf(id)), answer)
 
   /** Every entry that waits, oldest first, but one already on its way (GRIM-558, D1). */
   function readAll(id: string, answer: AbortSignal): string[] {
     const box = boxOf(id)
     // The counts reset only once this answer is written, so a failed write keeps them.
     box.readBy.add(answer)
-    return carry(box.held.filter(held => !isHandedOut(held)), answer)
+    return holdFor(box.held.filter(held => !isHandedOut(held)), answer)
   }
 
   /** That answer was written, or could not be: the entries it carried by pull leave, or stay. */
@@ -603,7 +603,7 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
     }
   }
 
-  /** How many messages wait, how many sends were refused, and every entry with the note. */
+  /** How many messages wait, how many sends were refused, and `entries`: the messages and the note together. */
   function counts(id: string): { waiting: number; refused: number; entries: number } {
     const box = boxes.get(id)
     return box ? { waiting: waitingOf(box), refused: refusedOf(box), entries: box.held.length } : { waiting: 0, refused: 0, entries: 0 }
@@ -703,16 +703,16 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
   }
 
   /** Whether the lead's chat has a deliverer now. */
-  const isDelivered = (id: string): boolean => {
+  const hasDeliverer = (id: string): boolean => {
     const box = boxes.get(id)
-    return box !== undefined && hasDeliverer(box)
+    return box !== undefined && hasDelivererIn(box)
   }
 
   return {
     put, send, copy,
-    stateOf, replace, withdraw, nameOracle,
-    speak, hush, forget, isDelivered,
-    take, onQueue, ride, takeDropped, hasDropped, settle,
+    stateOf, replace, withdraw, forget, nameOracle,
+    speak, hush, hasDeliverer,
+    take, onQueue, setWorking, takeDropped, hasDropped, settle,
     pull, readAll, written, watch, counts,
     merge, move, carried, takeOn,
   }

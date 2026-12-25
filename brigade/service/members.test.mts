@@ -19,7 +19,7 @@ import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.mts';
 import { until as wait } from './wait.mts';
-import { COLD_PEER_NEXT, FIRST_LINES, INBOX_SAYS, LEAD_REFUSALS, REFUSAL_NEXTS, ORACLE_SAYS, PANE_KEY_REFUSALS, PANEL_REFUSALS, PAUSE_SAYS, REFUSALS, RESTART_SAYS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
+import { COLD_PEER_NEXT, FIRST_LINES, INBOX_SAYS, LEAD_REFUSALS, ORACLE_SAYS, PANE_KEY_REFUSALS, PANEL_REFUSALS, PAUSE_SAYS, REFUSALS, RESTART_SAYS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -995,32 +995,6 @@ test("GRIM-403: a member's message of another kind, or another lead's, wakes the
   }
 });
 
-test("GRIM-403: a member's message the same as one it sent this lead in the last hour waits; one past the hour wakes", { timeout: 120_000 }, async t => {
-  const { members, lead, id, say, going } = await leadAndWorker();
-  await say('Done: PR 12.');
-  const [first] = members.deliverable(lead, undefined, 20);
-  assert.ok(first, 'the first one wakes');
-  members.delivered(lead, undefined, first.n, 'taken');
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
-  await say('Done: PR 12.');
-  assert.deepEqual(going(), [], 'a repeat waits');
-  await say('Done: PR 13.');
-  assert.deepEqual(going(), ['Done: PR 13.', 'Done: PR 12.'], 'a new one wakes, and the repeat goes with it');
-  for (const n of [2, 3]) members.delivered(lead, undefined, n, 'taken');
-  t.mock.timers.tick(HOUR + 1000);
-  await say('Done: PR 13.');
-  assert.deepEqual(going(), ['Done: PR 13.'], 'past the hour it is news again');
-  members.delivered(lead, undefined, 4, 'taken');
-  // A copy sent before the first went out is no repeat, and another member's same words are its own.
-  await say('Once more.');
-  await say('Once more.');
-  assert.deepEqual(going(), ['Once more.', 'Once more.']);
-  await members.call('start', lead, request({ folder, name: 'peer' }));
-  const peer = members.caller({ folder, member: harness.members.get('peer').id });
-  await members.call('send', peer, { member: id, message: 'Done: PR 13.' });
-  assert.deepEqual(going(), ['Done: PR 13.'], "another member's");
-});
-
 // --- the monitor (brigade-service C94 and C105 to C108) ---
 
 const MINUTE = 60 * 1000;
@@ -1626,20 +1600,6 @@ test('C120: with no oracle registered, the monitor wakes no lead but the one tha
   assert.equal(members.oracleTo(oracle.who), undefined);
 });
 
-test('GRIM-403: a routine message no turn takes wakes the lead after 15 minutes, and a wait hears it then', async t => {
-  const { members, lead, say, going } = await leadAndWorker();
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
-  await say('moving');
-  let heard = 0;
-  members.onQueue(lead, undefined, () => heard++);
-  t.mock.timers.tick(15 * 60 * 1000 - 1000);
-  assert.deepEqual(going(), [], 'not before');
-  assert.equal(heard, 0);
-  t.mock.timers.tick(2000);
-  assert.equal(heard, 1, 'the wait is told');
-  assert.deepEqual(going(), ['moving']);
-});
-
 test("GRIM-403: the lead's turn end stops the ride, and a ride call takes a boolean alone", { timeout: 120_000 }, async () => {
   await serve();
   const lead = await asLead();
@@ -1659,26 +1619,6 @@ test("GRIM-403: the lead's turn end stops the ride, and a ride call takes a bool
   assert.deepEqual(await queueOf(lead, { back: first.n }), { back: true });
   assert.deepEqual((await queueOf(lead, { wait: true, ride: true })).entries.map(({ n }) => n), [first.n]);
   for (const ride of [{ ride: 'yes' }, { ride: true, took: 1 }, { wait: true, ride: 1 }, { back: 0 }, { back: 1, wait: true }]) assert.equal(await queueOf(lead, ride), `Refused: ${REFUSALS.input}.`, JSON.stringify(ride));
-});
-
-test("a lead that waits on its inbox is woken when a member's message the cap held frees as the hour turns", { timeout: 120_000 }, async t => {
-  const members = openMembers({ folder: at.folder, settings: { ...DEFAULTS, maxWakesPerHour: 1 }, harnesses, home, changed: () => {} });
-  const lead = members.caller({ folder });
-  const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)[1];
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
-  const sender = members.caller({ folder });
-  await members.call('start', sender, request({ folder, name: 'worker' }));
-  const member = members.caller({ folder, member: harness.members.get('worker').id });
-  await members.call('send', member, { member: id, message: 'm1' });
-  const carried = new AbortController().signal;
-  members.inbox(lead, undefined, carried);
-  members.written(carried, true);
-  assert.equal((await members.call('send', member, { member: id, message: 'm2' })).text, INBOX_SAYS.leadCapped(id));
-  t.mock.timers.tick(HOUR - 10_000);
-  const waited = members.call('wait', lead, {});
-  await Promise.resolve();
-  t.mock.timers.tick(10_100);
-  assert.equal((await waited).text, INBOX_SAYS.came, 'before its 50 seconds ran out');
 });
 
 test('claim 11: status shows a lead its own members in full, others barely, and a member itself and its helpers', async () => {
@@ -3593,29 +3533,6 @@ test('GRIM-558 C1: a lead\'s read with no member returns every entry once, cappe
   assert.equal((await members.call('read', workers[0], {})).refused, REFUSALS.leadOnly);
 });
 
-test('GRIM-558 C2: past the hourly cap a member\'s message rides the next answer and wakes nobody, and the wakes of the hour stay as they were', async t => {
-  const { members, workers, say, going, take, attach, pull } = await busyLead(2, { maxWakesPerHour: 2 });
-  await attach();
-  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
-  for (const message of ['a', 'b']) {
-    await say(workers[0], message);
-    const got = going();
-    assert.deepEqual(got.map(({ body }) => body), [message]);
-    await take(got);
-  }
-  await say(workers[1], 'c, past the cap');
-  await say(workers[0], 'd, past the cap');
-  assert.deepEqual(going(), [], 'no wake while the cap is spent');
-  t.mock.timers.tick(30 * 60000);
-  const answer = new AbortController().signal;
-  assert.deepEqual(pull(answer), ['c, past the cap', 'd, past the cap'], 'they ride the next answer');
-  members.written(answer, true);
-  // Once a and b leave the hour, riders that had counted as wakes would still hold the cap.
-  t.mock.timers.tick(30 * 60000 + 10);
-  await say(workers[1], 'e');
-  assert.deepEqual(going().map(({ body }) => body), ['e'], 'the riders spent no wake of the hour');
-});
-
 test('GRIM-558 C3: the oracle\'s messages are never refused, wake the lead at most once a minute, and a full room drops its oldest and says how many', async t => {
   const busy = await busyLead(0, { maxHeld: 3 });
   const { members, other, id, going, take, attach } = busy;
@@ -3704,35 +3621,4 @@ test('GRIM-558: a lead with a deliverer and 12 members goes through the cap, a r
   assert.deepEqual(sent.filter(message => !got.includes(message)), [], 'every message the room took reached the lead');
   assert.ok(got.some(body => /refused because it was full, from w\d+ \(\d+\)/.test(body)), 'a note named the refused senders');
   assert.deepEqual(bodiesOf((await readAll()).answer.text), [], 'read took everything that waited');
-});
-
-test('GRIM-558 C4: a merge and a take-over keep one note, the receiving lead\'s, rewritten with the sum', async () => {
-  await serve({ maxHeld: 2 });
-  const [lead, other] = [await asLead(), await asLead()];
-  await run(lead, 'before');
-  const id = idOf(await lead.call('status'));
-  await lead.close();
-  await waitFor(() => recordOf('before').leadGone);
-  const next = await asLead();
-  const newer = idOf(await next.call('status'));
-  // Each id's room of 2 fills, and one send to each is refused: each inbox holds a note.
-  for (const to of [id, newer]) for (const m of ['x1', 'x2']) await other.call('send', { member: to, message: m });
-  // The refused sender's own answer says its lead was told (C5).
-  for (const to of [id, newer]) assert.ok((await texts(other, 'send', { member: to, message: 'x3' })).join('\n').includes(REFUSAL_NEXTS.leadInboxFull));
-  const notes = all => entries(all).filter(([, line]) => line === FIRST_LINES.serviceToLead).map(([, , text]) => text);
-  const joined = notes(await texts(next, 'join_as_lead', { id }));
-  assert.equal(joined.length, 1, 'one note after the merge');
-  assert.match(joined[0], /\(2\); each sender/, 'rewritten with the sum of both refusals');
-
-  // A take-over moves the gone lead's note into the taker's inbox as one note.
-  const taker = await asLead();
-  await taker.call('status');
-  await next.close();
-  await waitFor(() => recordOf('before').leadGone);
-  for (const m of ['y1', 'y2', 'y3']) await other.call('send', { member: id, message: m });
-  const all = await texts(taker, 'take_over', { member: 'before' });
-  const taken = notes(all);
-  assert.equal(taken.length, 1, 'one note after the take-over');
-  assert.match(taken[0], /\(1\); each sender/);
-  assert.deepEqual(entries(all).filter(([, line]) => line !== FIRST_LINES.serviceToLead).map(([, , text]) => text), ['y1', 'y2'], 'the whole room moves beside the note');
 });

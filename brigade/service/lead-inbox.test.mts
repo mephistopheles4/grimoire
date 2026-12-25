@@ -63,7 +63,7 @@ test('a full room refuses a member and a lead, and the oracle, the note and the 
 });
 
 test("past the hour's cap a member's message rides the next answer, spends no wake, and wakes a lead that waits once the hour turns", t => {
-  const { inboxes, fromMember, fromLead, taken, read, waiting } = open(t, { maxWakesPerHour: 2 });
+  const { inboxes, fromMember, fromLead, taken, waiting } = open(t, { maxWakesPerHour: 2 });
   taken(LEAD);
   for (const text of ['a', 'b']) {
     assert.equal(fromMember(LEAD, text), 'delivered');
@@ -72,9 +72,13 @@ test("past the hour's cap a member's message rides the next answer, spends no wa
   const wait = waiting(LEAD);
   assert.equal(fromMember(LEAD, 'c'), 'capped');
   assert.deepEqual([wait.woken, taken(LEAD)], [0, []]);
-  assert.deepEqual(read(LEAD), ['c'], 'it rides');
+  t.mock.timers.tick(30 * MINUTE);
+  assert.deepEqual(taken(LEAD), [], 'its chat still asks, and gets nothing');
+  const answer = new AbortController().signal;
+  assert.deepEqual(inboxes.pull(LEAD, answer).map(text => text.split('\n\n').at(-1)), ['c'], 'it rides');
+  inboxes.written(answer, true);
   assert.equal(fromMember(LEAD, 'd'), 'capped');
-  t.mock.timers.tick(HOUR);
+  t.mock.timers.tick(30 * MINUTE);
   assert.equal(wait.woken, 0, 'not before the first leaves the hour');
   t.mock.timers.tick(10);
   assert.ok(wait.woken > 0, 'the wait is told');
@@ -85,7 +89,7 @@ test("past the hour's cap a member's message rides the next answer, spends no wa
 });
 
 test("a member's message the same as one that went out in the last hour waits, and wakes past the hour", t => {
-  const { fromMember, taken } = open(t);
+  const { inboxes, fromMember, taken } = open(t);
   fromMember(LEAD, 'Done: PR 12.');
   assert.deepEqual(taken(LEAD), ['Done: PR 12.']);
   fromMember(LEAD, 'Done: PR 12.');
@@ -99,7 +103,9 @@ test("a member's message the same as one that went out in the last hour waits, a
   assert.deepEqual(taken(LEAD), ['Done: PR 13.'], 'past the hour it is news again');
   // A copy sent before the first went out is no repeat.
   for (const text of ['Once more.', 'Once more.']) fromMember(LEAD, text);
-  assert.deepEqual(taken(LEAD), ['Once more.', 'Once more.']);
+  const [first] = inboxes.take(LEAD, CHAT, 1);
+  inboxes.settle(LEAD, CHAT, first.n, 'taken');
+  assert.deepEqual(taken(LEAD), ['Once more.']);
 });
 
 test('a routine message that no turn takes wakes the lead after 15 minutes', t => {
@@ -119,10 +125,10 @@ test('a merge moves every message once and in order after those that wait, with 
   taken(LEAD);
   fromLead(NEXT, 'n1');
   for (const text of ['l1', 'l2', 'l3']) fromLead(LEAD, text);
-  // One is out to the old chat, and one is in an answer on its way: both go over whole, and neither outcome takes a second one out.
+  // One is out to the old chat, and two are in an answer on its way: all three move, and neither outcome takes one out of the new inbox.
   const [out] = inboxes.take(LEAD, CHAT, 1);
   const answer = new AbortController().signal;
-  inboxes.pull(LEAD, answer);
+  assert.equal(inboxes.readAll(LEAD, answer).length, 2);
   const wait = waiting(NEXT);
   inboxes.merge(LEAD, NEXT);
   assert.ok(wait.woken > 0, 'a wait there is told');
@@ -134,7 +140,7 @@ test('a merge moves every message once and in order after those that wait, with 
   assert.deepEqual(read(NEXT), []);
   t.mock.timers.tick(HOUR - 1);
   fromMember(NEXT, 'went out');
-  assert.deepEqual(taken(NEXT), [], 'and the same words again are a repeat there');
+  assert.deepEqual(inboxes.take(NEXT, CHAT, 50, true).map(({ routine }) => routine), [true], 'and the same words again are a repeat there');
 });
 
 test('a wait that is open when its inbox is merged away is told, and still finds that something waits', t => {
@@ -168,14 +174,15 @@ test("a merge and a take-over keep one note, the receiving lead's, rewritten wit
     const { inboxes, fromLead, read } = open(t, { maxHeld: 2 });
     for (const text of ['x1', 'x2', 'x3']) fromLead(LEAD, text, 'first');
     fromLead(NEXT, 'y1');
-    if (how === 'merge') for (const text of ['y2', 'y3']) fromLead(NEXT, text, 'second');
+    if (how === 'merge') for (const text of ['y2', 'y3']) fromLead(NEXT, text, 'first');
     inboxes[how](LEAD, NEXT);
     const refused = how === 'merge' ? 2 : 1;
     assert.equal(inboxes.counts(NEXT).refused, refused, how);
     const notes = read(NEXT).filter(text => text?.includes('refused'));
     assert.equal(notes.length, 1, how);
-    assert.match(notes[0] ?? '', how === 'merge' ? /second \(1\), first \(1\)/ : /first \(1\)/);
-    assert.equal(inboxes.counts(LEAD).refused, 0, how);
+    assert.match(notes[0] ?? '', how === 'merge' ? /first \(2\)/ : /first \(1\)/);
+    // The take-over's room left one message behind, and no note with it.
+    assert.deepEqual(inboxes.counts(LEAD), { waiting: how === 'merge' ? 0 : 1, refused: 0, entries: how === 'merge' ? 0 : 1 }, how);
     t.mock.timers.reset();
   }
 });
@@ -199,5 +206,5 @@ test("a restart carries the members' and leads' messages with their numbers and 
   next.inboxes.nameOracle('oracle');
   assert.notEqual(next.fromLead(LEAD, 'l1'), 'full');
   assert.equal(next.fromLead(LEAD, 'l2'), 'full');
-  assert.deepEqual(next.inboxes.take(LEAD, CHAT, 50).map(({ n }) => n).toSorted(), [3, 4, 5, 6], 'each keeps its number, and a new one goes on from there');
+  assert.deepEqual(next.inboxes.take(LEAD, CHAT, 50).map(({ n }) => n), [3, 4, 6, 5], 'each keeps its number, a new one goes on from there, and the note rides last');
 });

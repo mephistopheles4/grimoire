@@ -1872,8 +1872,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   }
 
   // --- the voice room's turns (docs/spec/brigade-service/03-modules.md) ---
-  // A lead's wait in its inbox, and a member's in a list of its own, in memory alone, so nothing that keeps, counts, copies,
-  // moves or hands over a held message reaches one.
+  // A lead's turns are queued in ./lead-inbox.ts. A member's wait in `member.voice`, in memory alone and apart from
+  // `member.held`, so nothing that keeps, counts, copies, moves or hands over a held message reaches one.
 
   function putVoice(chat: string, item: VoiceItem): void {
     const member = members.get(chat)
@@ -1923,7 +1923,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       const app = harnesses.get(chat.record.harness)?.voiceApp
       return app === undefined ? { refused: 'adapter' } : unreachable(chat) ? { refused: 'unreachable' } : { app }
     }
-    return inboxes.isDelivered(chat.id) ? { app: keyCallers.get(chat.keys.at(-1) as string)?.host ?? CLAUDE_CODE } : { refused: 'leadAway' }
+    return inboxes.hasDeliverer(chat.id) ? { app: keyCallers.get(chat.keys.at(-1) as string)?.host ?? CLAUDE_CODE } : { refused: 'leadAway' }
   }
 
   /** Each chat that can join, its app, and who else hears a Claude Code one: a line for a lead's status, while voice runs. */
@@ -2051,7 +2051,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (ride !== undefined && typeof ride !== 'boolean') return { refused: REFUSALS.input }
     if (ride !== undefined && Object.keys(asked as object).length === 1) {
       const id = queueOf(caller, lead)
-      if (id !== undefined) inboxes.ride(id, caller.connection, ride)
+      if (id !== undefined) inboxes.setWorking(id, caller.connection, ride)
       return { text: JSON.stringify({ ride }) }
     }
     // A routine message the mod got as the lead's turn ended goes back with no try spent, to wait for the next one.
