@@ -175,7 +175,14 @@ export const relayResumed = (): boolean => resumed
 export const nudgeScript = (root: string): string => flat(root).replace(/\/+$/, '') + NUDGE_TAIL
 export const listenScript = (root: string): string => flat(root).replace(/\/+$/, '') + SCRIPT_TAIL
 
-type Call = { agentId?: string; tool?: string; command?: unknown; description?: unknown; file_path?: unknown }
+type Call = { agentId?: string; tool?: string; tool_use_id?: unknown; command?: unknown; description?: unknown; file_path?: unknown }
+
+/**
+ * Whether a page open in the chat made this call, any plugin's page: its answer goes to the page alone. The engine tells
+ * such a call by nothing but its id, and no test here would see the engine change that form: at each bump of the pinned
+ * Claude Code, look for it in the program with `grep -a toolu_mcp_call_` (seen in 2.1.354).
+ */
+const isPageCall = (e: Call): boolean => typeof e.tool_use_id === 'string' && e.tool_use_id.startsWith('toolu_mcp_call_')
 
 /** The refusal of a hand-over to the joined chat while a heard turn is unread (GRIM-624). */
 export const PASS_HELD =
@@ -670,6 +677,8 @@ export function registerRelay(on: On): void {
   on('tool.call', async ($, e: Call, next) => {
     // A subagent's tool result never carries heard text, and a subagent never binds.
     if (e.agentId !== undefined) return next(e as never)
+    // Nor does a page's: the model reads none of it, and it is no work of the session's (GRIM-723).
+    if (isPageCall(e)) return next(e as never)
     // A line written before a heard turn was read never plays ahead of it; the turn rides the next result.
     if (hasUnread() && isSay(e)) {
       dropSayFile($, e)

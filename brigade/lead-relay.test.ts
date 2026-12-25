@@ -141,6 +141,28 @@ describe('lead relay', () => {
     await finish($, w)
   })
 
+  test("GRIM-723: a page's own call takes nothing that waits: the lead's next call does, and with none the turn's end", async ($, on) => {
+    const w = world(on)
+    await begin($, w)
+    await turnStart($)
+    offer(w, { n: 1, text: ENTRY(1, 'Mid-turn.') })
+    await w.clock.settle()
+    const page = () => $.tool.call({ tool: 'mcp__any_plugin__read_page', tool_use_id: 'toolu_mcp_call_1' } as any) as any
+    expect((await page()).context ?? []).toEqual([])
+    await w.clock.settle()
+    expect(tooks(w)).toEqual([])
+    const r = (await $.tool.call({ tool: 'Bash', command: 'ls', tool_use_id: 'toolu_01' } as any)) as any
+    expect(r.context).toEqual([`${ENTRY(1, 'Mid-turn.')} ${SAID_WHILE_WORKING}`])
+    offer(w, { n: 2, text: ENTRY(2, 'Later.') })
+    await w.clock.settle()
+    expect((await page()).context ?? []).toEqual([])
+    await turnEnd($)
+    await w.clock.settle()
+    expect(w.submits.map(s => s.text)).toEqual([`${WAKE_HEAD}\n\n${ENTRY(2, 'Later.')}`])
+    expect(tooks(w)).toEqual([1, 2])
+    await finish($, w)
+  })
+
   test("GRIM-623: a turn of the voice room goes in as the owner's own message, alone and ahead of a Brigade entry", async ($, on) => {
     const w = world(on)
     await begin($, w)
