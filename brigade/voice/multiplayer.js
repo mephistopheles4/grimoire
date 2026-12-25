@@ -62,7 +62,8 @@ function createMultiplayer(given) {
   let isErasing = false; // Erase was pressed once, and asks once more
   let done = ''; // what the last renew or erase did
   let marking = ''; // the handle of the phone whose This is me was pressed once, and asks once more
-  let copied = false;
+  let copied = ''; // which Copy just worked: 'address' or 'link'
+  let handLink = ''; // a one-time link that the clipboard did not take, to select by hand
   let qrFor = '';
   let qr = { size: 0, path: '' };
 
@@ -184,20 +185,39 @@ function createMultiplayer(given) {
   /** The address with the join code after '#', which the phone's page reads and no request carries. */
   const joinLink = () => (state.code ? `${address()}#join=${state.code}` : address());
 
-  async function copy() {
-    if (!state.link) return;
+  /** Whether the clipboard took `text`; its button says so for two seconds. */
+  async function copy(what, text) {
     try {
-      // The address alone: a clipboard can be synced off this computer, so the code stays out of it (S10).
-      await navigator.clipboard.writeText(address());
-      copied = true;
-      redraw();
-      setTimeout(() => {
-        copied = false;
-        redraw();
-      }, 2000);
+      await navigator.clipboard.writeText(text);
     } catch {
-      // The address is there to select.
+      return false;
     }
+    copied = what;
+    redraw();
+    setTimeout(() => {
+      copied = '';
+      redraw();
+    }, 2000);
+    return true;
+  }
+  // The address alone: a clipboard can be synced off this computer, so the join code, which lasts as long as the room, stays out of it (S10).
+  const copyAddress = () => state.link && copy('address', address());
+
+  /** A new one-time link into the clipboard, for a message to a person (GRIM-712): it joins one phone, once, within 10 minutes. */
+  async function copyLink() {
+    if (busy) return;
+    busy = true;
+    said = '';
+    handLink = '';
+    redraw();
+    const { data, refused } = await call('voice_multiplayer', { link: true });
+    busy = false;
+    const isTaken = take(data);
+    if (isTaken && state.link && /^[A-Za-z0-9_-]{22}$/.test(data.once)) {
+      const link = `${address()}#once=${data.once}`;
+      if (!(await copy('link', link))) handLink = link;
+    } else if (!isTaken) said = typeof refused === 'string' ? refused : 'No answer came. Press Copy join link again.';
+    redraw();
   }
 
   /** In an app's frame (S6.2): the address to select, and the page in the browser for the QR code and the join code. */
@@ -220,8 +240,11 @@ function createMultiplayer(given) {
       qr.size > 0 && h('svg', { key: 'qr', viewBox: `0 0 ${qr.size} ${qr.size}`, role: 'img', 'aria-label': 'QR code of the address below', 'shape-rendering': 'crispEdges' }, h('path', { d: qr.path, fill: '#000' })),
       h('div', { class: 'address' },
         h('span', { class: 'line' }, link),
-        h('button', { key: 'copy', type: 'button', class: 'text-button', onclick: copy }, copied ? 'Copied' : 'Copy')),
+        h('button', { key: 'copy', type: 'button', class: 'text-button', onclick: copyAddress }, copied === 'address' ? 'Copied' : 'Copy')),
       state.code && h('p', { key: 'join-code', class: 'join-code' }, 'Code ', h('span', { class: 'line' }, state.code)),
+      h('button', { key: 'copy-link', type: 'button', class: 'button', 'aria-disabled': busy ? 'true' : undefined, onclick: copyLink }, copied === 'link' ? 'Copied' : 'Copy join link'),
+      handLink && h('div', { key: 'hand', class: 'address' }, h('span', { class: 'line any' }, handLink)),
+      h('p', { key: 'link-says', class: 'small soft' }, 'The join link lets one phone in, once, for 10 minutes. A new one ends the one before.'),
       h('p', { class: 'small soft' }, "Scan it with the phone's camera: the code comes with it. Or open the address and type the code. " + (state.oneNetwork
         ? 'The phone warns about the certificate each time multiplayer is turned on: go past it to join.'
         : 'The phone warns about the certificate about once a week: go past it to join.')));
@@ -393,6 +416,7 @@ function createMultiplayer(given) {
       isErasing = false;
       marking = '';
       done = '';
+      handLink = '';
       redraw();
       look();
     }

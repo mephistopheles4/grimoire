@@ -2080,16 +2080,13 @@
   /** The sign where no lead bar is: at the top right of the page. */
   const popOutLine = () => snap?.inPane === true && h('div', { key: 'popout-line', class: 'popout-line' }, popOut(), noteAt('popout'));
 
-  /** Where the page has signed in, it can sign out (B5). */
-  /** The phone room, on this computer's page in a browser alone: a pane and an app's page say where it is. */
+  /** The phone room, on every page of this computer (GRIM-712). */
   const room = typeof createMultiplayer === 'function'
     ? createMultiplayer({ h, fill, call: host.call, render: () => {}, room: { tool: 'panel_room', title: 'Phone room', path: 'brigade' } })
     : undefined;
-  const phoneRoom = () => snap?.inPane !== true ? room?.button() : button('Phone room', () => {
-    note('popout', 'To let phones in, open this page in your browser.');
-    render();
-  }, { look: 'text-button' });
+  const phoneRoom = () => room?.button();
 
+  /** Where the page has signed in, it can sign out (B5). */
   const signOut = () => {
     const leave = () => {
       host.leave();

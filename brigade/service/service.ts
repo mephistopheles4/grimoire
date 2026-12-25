@@ -48,6 +48,7 @@ import type { ReadAgyUsage, ReadCodexUsage } from './usage.ts'
 import { openWeb } from './web.ts'
 import type { Web, WebOptions } from './web.ts'
 import { openVoiceBrowser, roomChange } from '../voice/browser.ts'
+import type { PageRoomChange } from '../voice/browser.ts'
 import { homedir } from 'node:os'
 import { phoneVoicePage } from '../voice/page.ts'
 import { openPhoneAccess } from './phone.ts'
@@ -471,7 +472,7 @@ export async function startService({ place, version, settings, harnesses = new M
   members.setWakes?.(wakes)
   // The phone room's switch (docs/spec/incantation/03-modules.md), for the Incantation page and the Brigade page of this
   // computer: names and a handle alone go to them, and the join code, which they alone get.
-  const phoneRoom = async ({ isOn, owner, remove }: { isOn?: boolean; owner?: string; remove?: string }): Promise<Multiplayer | { refused: string }> => {
+  const phoneRoom = async ({ isOn, owner, remove, link }: PageRoomChange): Promise<Multiplayer | { refused: string }> => {
     // Another process hosts the phone room (docs/spec/incantation/03-modules.md).
     const elsewhere = phone.elsewhere()
     if (elsewhere) return { refused: elsewhere }
@@ -481,7 +482,7 @@ export async function startService({ place, version, settings, harnesses = new M
     // Remove (S4.6, revision 16): the phone with that handle is disconnected, as `/incantation phone disconnect` does; an unknown handle removes nothing.
     const removed = remove === undefined ? undefined : [...phoneRefs].find(([, ref]) => ref === remove)?.[0]
     if (removed !== undefined) { phone.disconnect(removed); phoneRefs.delete(removed) }
-    const status = isOn === undefined ? phone.status() : isOn ? await phone.on() : await phone.off()
+    const status = link ? await phone.link() : isOn === undefined ? phone.status() : isOn ? await phone.on() : await phone.off()
     const code = phone.joinCode()
     return {
       isOn: status.isOn,
@@ -489,6 +490,7 @@ export async function startService({ place, version, settings, harnesses = new M
       ...(status.oneNetwork ? { oneNetwork: status.oneNetwork } : {}),
       ...(status.link ? { link: status.link } : {}),
       ...(status.link && code ? { code } : {}),
+      ...(status.once ? { once: status.once } : {}),
       ...(status.why ? { why: status.why } : {}),
       ...(phone.ownerName() ? { owner: phone.ownerName() } : {}),
       joined: shownPhones(status, phone.ownerName()).map((shown, i) => ({ ...shown, ref: refOf(status.phones[i].id), mark: status.phones[i].mark })),
@@ -497,14 +499,14 @@ export async function startService({ place, version, settings, harnesses = new M
   // On the Brigade page it is a call of its own: no tool, no part of the snapshot, and never a phone's (./phone-brigade.ts).
   /** A phone is joined to the open room, so its page can look at any time. */
   const hasPhone = () => phone.status().isOn && phone.status().phones.length > 0
-  const roomCall = async (inputs: unknown, page: object) => {
+  const roomCall = async (inputs: unknown) => {
     const change = roomChange(inputs)
-    if (!change || web.isInPane(page)) return { refused: PHONE_BRIGADE_SAYS.room }
+    if (!change) return { refused: PHONE_BRIGADE_SAYS.room }
     const answer = await phoneRoom(change)
     return 'refused' in answer ? answer : { data: answer }
   }
   // The panel opens on every system with an opener, each with its fixed environment (ADR 0021).
-  web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], mostPages: MOST_PAGES, page: browserPanelPage(deps.dir), answer: (body, page) => (body as { tool?: unknown } | null)?.tool === ROOM_TOOL ? roomCall((body as { inputs?: unknown }).inputs, page) : panel.callInBrowser(body, page, { presser: 'owner' }), answered: endOrWait, ended: () => { if (!hasPhone()) seats.over() }, failed: openFiles(place.folder).error, ...webOptions })
+  web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], mostPages: MOST_PAGES, page: browserPanelPage(deps.dir), answer: (body, page) => (body as { tool?: unknown } | null)?.tool === ROOM_TOOL ? roomCall((body as { inputs?: unknown }).inputs) : panel.callInBrowser(body, page, { presser: 'owner' }), answered: endOrWait, ended: () => { if (!hasPhone()) seats.over() }, failed: openFiles(place.folder).error, ...webOptions })
   sessions = openSessions()
   const reports = openReports({ members, pullRequests, sessions })
   seats = openSeats({

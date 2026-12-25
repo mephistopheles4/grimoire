@@ -112,7 +112,7 @@ export const browserPanelPage = (depsDir: string) =>
 /** The same for a phone that joined the room: it joins in place of the sign-in of a link, and has a way to the voice page. */
 export const phonePanelPage = (depsDir: string) =>
   assembleBrowserPage(
-    panelStyle() + slim(read('phone-bridge.css'), 'style'),
-    markdownLibrary(depsDir) + panelScript(read('browser.js') + read('phone-bridge.js') + read('draw.js')),
+    panelStyle() + slim(read('phone-bridge.css') + voicePart('share.css'), 'style'),
+    markdownLibrary(depsDir) + `${qrPackage(depsDir)}\n` + panelScript(voicePart('qr.js') + voicePart('share.js') + read('browser.js') + read('phone-bridge.js') + read('draw.js')),
     read('browser.html').replace('<div id="panel">', `<nav class="room-ways" aria-label="Views"><p class="small soft">What you write and press here goes to the lead, its members and their AI providers, with your name and this phone's.</p><a href="/">Voice</a></nav>\n<div id="panel">`),
   )

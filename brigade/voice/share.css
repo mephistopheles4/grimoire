@@ -1,0 +1,5 @@
+/* Sharing the room from a joined phone: the QR code and the code, in the box the PC's popup draws them in (S6.1). */
+.phone-share { display: grid; justify-items: center; gap: 8px; padding: 14px 12px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--raised); text-align: center; }
+.phone-share svg { display: block; width: min(184px, 30vh); height: min(184px, 30vh); border-radius: 4px; background: #fff; }
+.phone-share p { margin: 0; }
+.phone-share .join-code .line { font-weight: 600; letter-spacing: 0.08em; }

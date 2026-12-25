@@ -278,7 +278,7 @@ export const VOICE_ROOM_SAYS = {
 /** What a phone's Brigade page is refused. */
 export const PHONE_BRIGADE_SAYS = {
   call: 'The Brigade page has no such call on a phone.\nNEXT: Load the page again.',
-  room: 'The phone room is switched from the page in the computer\'s own browser.\nNEXT: Open the Brigade page in the browser, and press Phone room there.',
+  room: 'The phone room takes one change at a time, and this was none it knows.\nNEXT: Load the page again, and press Phone room there.',
   here: 'That is for the computer alone.\nNEXT: Press it on the page at the computer.',
   voiceOnly: 'This room is for voice alone, because an app on the computer opened it. To see Brigade here, turn the room off there and open it from the Brigade page on the computer.',
   noWindow: 'No terminal window opened on the computer, and the member works on.\nNEXT: Press it on the page at the computer, which shows a command to paste.',

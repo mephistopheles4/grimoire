@@ -893,7 +893,11 @@ test("GRIM-680: a joined phone's presses reach the lead under its guest's name, 
     const pc = await inBrowser.signIn();
     assert.deepEqual((await pc.call('panel_room')).data, { isOn: false, steers: true, joined: [] });
     assert.deepEqual((await pc.call('panel_room', { isOn: true })).data, { isOn: true, steers: true, link: `https://${ADDRESS}:${port}/`, code: CODE, joined: [] });
-    assert.match((await pc.call('panel_room', { isOn: true, owner: 'Sam' })).refused, /^The phone room is switched from/, 'one press changes one thing');
+    assert.equal((await pc.call('panel_room', { isOn: true, owner: 'Sam' })).refused, PHONE_BRIGADE_SAYS.room, 'one press changes one thing');
+    const { once } = (await pc.call('panel_room', { link: true })).data;
+    assert.match(once, /^[A-Za-z0-9_-]{22}$/);
+    assert.equal((await pc.call('panel_room')).data.once, undefined, 'the press that asked alone has it');
+    assert.ok(!JSON.stringify(await pc.snapshot()).includes(once));
     assert.ok(!JSON.stringify(await pc.snapshot()).includes(CODE));
     assert.notEqual((await inChat('panel_room')).error, undefined, 'no tool of the service');
 
