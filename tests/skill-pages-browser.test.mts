@@ -1032,8 +1032,9 @@ test('contract: a double-click on Reset clears the answers, and only the person 
     await resizeTo(tab, width, 900);
     await tab.js(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Agree').click()`);
     assert.equal(await answers(), 1);
-    // Both clicks land on one point of the screen, as a person's do.
-    const at = await tab.js(`(() => { const r = ${button('reset')}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    // Both clicks land on one point of the screen, as a person's do, with Reset scrolled into view under it.
+    const { on, ...at } = await tab.js(`(() => { const b = ${button('reset')}; scrollTo({ top: 0, behavior: 'instant' }); const r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return { x, y, on: b.contains(document.elementFromPoint(x, y)) }; })()`);
+    assert.ok(on, `at ${width}px Reset is not under the pointer`);
     for (const clickCount of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) {
       await tab.cdp('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount }, tab.sessionId);
     }
