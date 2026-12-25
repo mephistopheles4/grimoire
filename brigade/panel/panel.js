@@ -815,6 +815,9 @@
     other: `${ring}M5.3 8.2l1.9 1.9l3.6-3.9`,
     changes: 'M3 2.75h7l3 3v7.5h-10zM8 5.5v4M6 7.5h4M6 11h4',
     commented: 'M2.75 3.25h10.5v7.5h-6.25l-3 2.5v-2.5h-1.25z',
+    ask: `${ring}M6.2 6.4a1.8 1.8 0 1 1 2.6 1.6c-.6.3-.8.6-.8 1.2M8 11.3v.1`,
+    back: 'M5.5 3l-3 3l3 3M2.5 6h7.25a3.5 3.5 0 0 1 0 7h-4.25',
+    clean: 'M3 4.5h10M6.25 4.5v-2h3.5v2M4.25 4.5l.6 9h6.3l.6-9M6.9 7v4M9.1 7v4',
   };
   const icon = (name, look = '') => h('svg', { class: `icon ${look}`, viewBox: '0 0 16 16', 'aria-hidden': 'true' },
     Array.isArray(ICONS[name]) ? ICONS[name].map(([d, part]) => h('path', { d, class: part })) : h('path', { d: ICONS[name] }));
@@ -830,6 +833,14 @@
         if (!off && !(firm && detail > 1)) act();
       },
     }, label);
+  /** What a card's act looks like. */
+  const ACT_ICONS = { chat: 'commented', ask: 'ask', merge: 'merged', cleanup: 'clean', open: 'popout', terminal: IN_TERMINAL, take_back: 'back', take_over: 'flag', stop: 'stopped', dismiss: 'cross' };
+  /** The one or two words under an act's icon on a touch screen. Each stands in the act's full words. */
+  const underIcon = words => ({ 'Ask lead': 'Ask', 'Open in terminal': 'Terminal' })[words] ?? words.replace(/^Open in .*/, 'Open');
+  /** An act of an opened card: its icon, and its words as the tooltip. Where nothing hovers, its short words stand under the icon (panel.css, .act). While the press is on its way, `doing` says so in the same place, so the row stays as it is. */
+  const actButton = (sign, words, act, { doing, look = 'button', key = sign, ...props }) =>
+    button([icon(ACT_ICONS[sign]), h('span', { key: 'tip', class: doing ? 'doing' : 'tip' }, doing ?? (document.body.classList.contains('touch') ? underIcon(words) : words))], act,
+      { key, 'aria-label': doing ?? words, ...props, look: `${look} act` });
   const noteAt = place => {
     const one = ui.notes.get(place);
     return one && h('p', { key: `note ${place}`, class: `note small any ${one.tone}` }, one.text);
@@ -1218,7 +1229,8 @@
     const isOpen = ui.openCards.has(uid);
     const asked = ui.question?.uid === uid ? ui.question : undefined;
     const doing = ui.busy.get(place)?.word;
-    const label = (text, word) => (doing === word ? word : text);
+    const doingNow = word => (doing === word ? word : undefined);
+    const label = (text, word) => doingNow(word) ?? text;
     /** Whether the service would take this act now for the card's member. */
     const canDo = act => member?.acts.includes(act) === true;
     // The focus stays on whichever opener was pressed: the name or the chip.
@@ -1305,18 +1317,18 @@
           !(asked && ASKS.includes(asked.kind)) && canDo('open') && small(member.isLive
             ? `In ${member.harness} you can read along. Branch chat there starts a second chat that works in the same folder.`
             : `In ${member.harness} you can write in this chat again. It then works in the same folder, and Brigade does not see it.`),
-          !(asked && ASKS.includes(asked.kind)) && h('div', { key: 'acts', class: 'row' },
+          !(asked && ASKS.includes(asked.kind)) && h('div', { key: 'acts', class: 'card-acts' },
             // Chat opens the member's whole conversation (C17, M1). It is a view, so no act of the member's. The card of the open chat has none.
-            member && !isChatted && button('Chat', () => openChatOf(member.id), { key: 'chat', id: `chat-open-${uid}`, firm: true, look: 'button main', 'aria-label': `Chat with ${title}` }),
-            quick && !asked && !box && button(quick.label, quick.action === 'ask' ? askLead : askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
+            member && !isChatted && actButton('chat', 'Chat', () => openChatOf(member.id), { id: `chat-open-${uid}`, firm: true, look: 'button main', 'aria-label': `Chat with ${title}` }),
+            quick && !asked && !box && actButton(quick.action, quick.label, quick.action === 'ask' ? askLead : askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
             // Pressing Ask lead takes it away and the next button slides into its place, where the second half of a double click would press it.
-            canDo('open') && button(label(`Open in ${member.harness}`, 'Opening'), openInHarness, { key: 'harness', off: isWaiting(place), firm: true }),
-            canOpen && !canDo('open') && button(label('Open in Claude', 'Opening'), openInClaude, { key: 'claude', off: isWaiting(place), firm: true }),
-            canDo('terminal') && button('Open in terminal', askTerminal, { id: `terminal-${uid}`, off: isWaiting(place), firm: true }),
-            canDo('take_back') && button('Take back', () => ask({ kind: 'take_back', uid, opener: `take-back-${uid}`, member: member.id }), { id: `take-back-${uid}`, off: isWaiting(place), firm: true }),
-            canDo('take_over') && button(label('Take over', 'Taking over'), takeOver, { key: 'take', off: isWaiting(place), firm: true }),
-            canDo('stop') && button('Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), firm: true, look: 'button stop' }),
-            canDismiss(look.word) && button('Dismiss', () => dismiss([uid], look.group, index), { firm: true }))),
+            canDo('open') && actButton('open', `Open in ${member.harness}`, openInHarness, { key: 'harness', doing: doingNow('Opening'), off: isWaiting(place), firm: true }),
+            canOpen && !canDo('open') && actButton('open', 'Open in Claude', openInClaude, { key: 'claude', doing: doingNow('Opening'), off: isWaiting(place), firm: true }),
+            canDo('terminal') && actButton('terminal', 'Open in terminal', askTerminal, { id: `terminal-${uid}`, off: isWaiting(place), firm: true }),
+            canDo('take_back') && actButton('take_back', 'Take back', () => ask({ kind: 'take_back', uid, opener: `take-back-${uid}`, member: member.id }), { id: `take-back-${uid}`, off: isWaiting(place), firm: true }),
+            canDo('take_over') && actButton('take_over', 'Take over', takeOver, { doing: doingNow('Taking over'), off: isWaiting(place), firm: true }),
+            canDo('stop') && actButton('stop', 'Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), firm: true, look: 'button stop' }),
+            canDismiss(look.word) && actButton('dismiss', 'Dismiss', () => dismiss([uid], look.group, index), { firm: true }))),
         asked?.kind === 'stop' && h('div', { key: 'stop', id: `question-${uid}`, class: 'question danger', tabindex: '-1' },
           h('p', { class: 'any' }, `Stop ${title}? It ends at once, even in the middle of a step.`),
           h('div', { class: 'row' },
@@ -2195,6 +2207,7 @@
     // A key held down would press again what it has just opened.
     if (event.repeat && event.key === 'Enter' && event.target.tagName === 'BUTTON') return event.preventDefault();
     if (event.key !== 'Escape') return;
+    document.body.classList.add('quiet');
     const asked = ui.question;
     if (ui.chatStop) {
       if (!isBusy(`chat ${ui.chat}`)) {
@@ -2217,6 +2230,8 @@
       render();
     }
   });
+  // Esc hides a tooltip until the pointer or the focus moves on.
+  for (const moves of ['pointerover', 'focusin']) document.addEventListener(moves, () => document.body.classList.remove('quiet'));
   window.addEventListener('resize', render);
   render();
   (async () => {

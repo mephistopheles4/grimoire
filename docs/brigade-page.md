@@ -61,7 +61,8 @@ asks to rejoin as a member that ended is there too, with **Admit** and **Refuse*
 pull request. A member the Brigade service started that the lead has put on no row has one of its own, while it lives and
 for a day after it ended by itself. One whose service stopped without ending it says `not answering`, and one that failed
 says `failed`. Press a row to open it. It then has its context, cache and burn, its model, its last report, and the buttons
-that fit:
+that fit. Each is an icon: point at it, or move to it with the keyboard, to read what it does. On a phone a short word stands
+under each:
 
 - **Chat** opens the member's whole conversation, with a box to write to it. Your lead sees what you write there too.
 - **Ask lead** asks the lead what an idle session needs from you, on one press. **Merge**, on a done row whose pull request
