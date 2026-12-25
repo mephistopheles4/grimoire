@@ -49,9 +49,9 @@
   /* The tab's own history entry keeps the secret, where a reload finds it and the address does not show it (GRIM-658). */
   var KEPT = 'skillPageSecret';
 
-  /* The secret in the address, and not a link to a part of the page. */
+  /* The secret in the address, and not a link to a part of the page. A link copied with a full stop after it counts. */
   function secretInAddress() {
-    var found = /^#(?:secret=)?([0-9a-f]{64})$/.exec(window.location.hash);
+    var found = /^#(?:secret=)?([0-9a-f]{64})/.exec(window.location.hash);
     return found ? found[1] : '';
   }
 
