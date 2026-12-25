@@ -64,12 +64,13 @@ a:hover { text-decoration-color: currentColor; }
 /* The gap between the button and its words belongs to them, so the pointer can cross it. */
 .act .tip::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 8px; }
 .act:hover .tip, .act:focus-visible .tip { visibility: visible; }
-/* One at a time: the pointer comes before the focus. */
-.quiet .act .tip, .card-acts:has(.doing) .tip, .card-acts:has(.act:hover) .act:not(:hover) .tip { visibility: hidden; }
+/* One at a time on the whole page: the pointer comes before the focus. Not on a touch screen, where a tapped button keeps :hover. */
+.quiet .act .tip, .card-acts:has(.doing) .tip, body:not(.touch):has(.act:hover) .act:not(:hover) .tip { visibility: hidden; }
 /* One quiet bar over the card's whole width, the sign's 44 px too. Chat alone keeps its box. */
 body.touch .card-acts { flex-wrap: wrap; gap: 0; margin: 10px 0 0 -44px; padding-top: 6px; border-top: 1px solid var(--line); }
 body.touch .act { flex: 1 1 0; flex-direction: column; gap: 3px; min-width: max-content; min-height: 48px; padding: 5px 2px 4px; border-color: transparent; }
 body.touch .act:not(.main, .stop) { color: var(--soft); }
+body.touch .act[aria-disabled] { border-color: var(--edge); }
 body.touch .act :is(.tip, .doing) { position: static; padding: 0; background: none; color: inherit; font-size: 11px; font-weight: 500; line-height: 14px; visibility: visible; }
 body.touch .act .tip::after { content: none; }
 /* Six on a page under 340 px stand three and three, as a wide font would push the last one down alone. */

@@ -3939,3 +3939,34 @@ test('GRIM-744: in Chrome on a touch screen each act has a short word under its 
     assert.deepEqual(measured, Object.fromEntries(Object.entries(rows).map(([width, row]) => [width, { words, names, rows: row, isLow: false, isChatWider: false, isOver: false }])));
   }
 });
+
+test('GRIM-744: in Chrome the button under the pointer is the only one on the page to show its tooltip, and on a touch screen a tapped button leaves the others their words and one that is off keeps its dashed line', NEEDS_CHROME, async t => {
+  const cards = [FIVE_ACTS, card('quay-lights', { member: member('quay-lights', { acts: ['open', 'stop'] }) })];
+  const probe = async () => {
+    // No pointer moves here, so a class stands in for :hover in the page's own rules.
+    for (const sheet of document.styleSheets) {
+      [...sheet.cssRules].forEach((rule, at) => {
+        if (!rule.cssText.includes('.act:hover')) return;
+        sheet.deleteRule(at);
+        sheet.insertRule(rule.cssText.replaceAll(':hover', '.pointed'), at);
+      });
+    }
+    for (const name of document.querySelectorAll<HTMLElement>('.card .name')) name.click();
+    await rest();
+    const rows = [...document.querySelectorAll('.card-acts')].map(row => [...row.querySelectorAll<HTMLElement>('button')]);
+    const shown = () => rows.map(row => row.flatMap(act => [...act.querySelectorAll('span')]).filter(words => getComputedStyle(words).visibility === 'visible').map(words => words.textContent));
+    rows[0][0].focus({ focusVisible: true } as FocusOptions);
+    const focused = shown();
+    rows[1][1].classList.add('pointed');
+    const pointed = shown();
+    rows[1][1].click();
+    const off = rows[1].filter(act => act.hasAttribute('aria-disabled')).map(act => getComputedStyle(act));
+    return { focused, pointed, hasOff: off.length > 0, isOffPlain: off.some(({ borderTopStyle, borderTopColor }) => borderTopStyle !== 'dashed' || borderTopColor === 'rgba(0, 0, 0, 0)') };
+  };
+  const off = { hasOff: true, isOffPlain: false };
+  const mouse = await measure(t, snapshotOf({ cards }), [420], '.card .name', probe);
+  assert.deepEqual(mouse, { 420: { focused: [['Chat'], []], pointed: [[], ['Open in Codex']], ...off } });
+  const words = [['Chat', 'Ask', 'Terminal', 'Stop', 'Dismiss'], ['Chat', 'Open', 'Stop', 'Dismiss']];
+  const touch = await measure(t, snapshotOf({ cards }), [390], 'body.touch .card .name', probe, [], { deviceCapabilities: { touch: true } });
+  assert.deepEqual(touch, { 390: { focused: words, pointed: words, ...off } });
+});
