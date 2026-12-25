@@ -273,9 +273,8 @@ seconds.
 
 ### Partial reads
 
-Under 2.13.0 the scanner reads some files in `eagle-eye`, `groundtrack`,
-`head-chef` and `contract` only in part, and the gate accepts each one by
-name. In plain words, the two reasons are:
+Under 2.13.0 the scanner reads some files only in part, and the gate accepts
+each one by name. In plain words, the two reasons are:
 
 - **The command parser gave up** (`static_parse_limit`). A long expression ran
   past the span the destructive-command check follows. Every other check read
