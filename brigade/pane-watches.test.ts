@@ -77,6 +77,30 @@ test('GRIM-415 C54: a card with several pull requests gets a note for each of th
   expect(prNotes(seen).map(e => e.text)).toContain(`Brigade (plugin note): pull requests can't be read for alpha. Keep a timer, ${PR_SAYS}`)
 })
 
+test("GRIM-733: a dismissed card's pull request gives no note, nor does a read of it that fails, until the card shows again", async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, w => {
+    w.dismissed = ['alpha']
+    w.watchOut[''] = JSON.stringify([watchedPr(341)])
+  })
+  await w.clock.advance(120000)
+  expect(prNotes(seen)).toEqual([])
+  w.isWatchDown = true
+  await w.clock.advance(181000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): pull requests can't be read for beta. Keep a timer, ${PR_SAYS}`])
+  w.isWatchDown = false
+  w.dismissed = []
+  await w.clock.advance(120000)
+  expect(prNotes(seen).slice(1).map(e => e.text)).toEqual([`Brigade (plugin note): alpha PR 341 is ready to merge. Act ${PR_SAYS}`])
+})
+
+test('GRIM-733: a service that stopped answering names no dismissed card', async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, w => { w.dismissed = ['alpha'] })
+  await w.clock.advance(60000)
+  w.lookSays = UNREACHED
+  await w.clock.advance(300000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): pull requests can't be read for beta. Keep a timer, ${PR_SAYS}`])
+})
+
 test('no note goes when no shown pull request is open', async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => {
     w.ghOut = JSON.stringify([ghPr(341, { state: 'CLOSED' }), ghPr(342)])

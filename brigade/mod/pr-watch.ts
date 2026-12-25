@@ -38,7 +38,7 @@ const covered = new Set<string>()
 
 // The pull requests the shown cards carry, each with its card's title, its repository, which is the
 // empty name for the lead's own on a card that names none, and the state `gh` gave it, or its card, when that is known. One whose
-// `repo` fails the check is left out. Then the roster's pull requests with no session (GRIM-581): one in the
+// `repo` fails the check is left out, and so is a card the owner dismissed on the Brigade page (GRIM-733). Then the roster's pull requests with no session (GRIM-581): one in the
 // lead's own repository goes under the empty name too, so that repository is read once.
 type ShownPr = { title: string; repo: string; n: number; state: string | undefined }
 // GRIM-646: a card that names none is in its member's repository when the snapshot says so. While the snapshot does not
@@ -53,7 +53,9 @@ export const placedCards = (cards: readonly Card[]) => cards.map(c => ({ prs: ca
 const shownPrs = (cards: readonly Card[], loose: Roster['prs'], own: string | undefined): ShownPr[] => {
   const g = groupCards(cards, movesOf(cards))
   const shown: ShownPr[] = []
+  const dismissed = new Set(leadView?.watch?.dismissed)
   for (const { c } of [...g.working, ...g.finished]) {
+    if (dismissed.has(c.title)) continue
     for (const [k, p] of cardPrs(c).entries()) {
       const said = saidOf(c, p, k)
       const repo = repoShown(p, said, own)

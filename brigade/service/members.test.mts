@@ -2974,6 +2974,19 @@ test("GRIM-442: an ask for the snapshot that the pane's key did not sign, or tha
   assert.equal((await lead.pane({ look: good })).header.schema, 'brigade.view/1');
 });
 
+test("GRIM-733: the mod's snapshot names the cards its lead's page dismissed, until they show again", { timeout: 120_000 }, async t => {
+  const web = await serveWeb(t);
+  const mod = await seated(web, ONE, { roster: { cards: [{ ...card({ title: 'worker' }), status: 'done' }, card({ title: 'other' })], todos: [] } });
+  const page = await web.signIn();
+  const named = async () => (await mod.lead.look({ page: 'pane' })).watch.dismissed;
+  assert.deepEqual(await named(), []);
+  const press = (isDismissed: boolean) => page.call('panel_dismiss', { lead: ONE, cards: [{ title: 'worker' }], isDismissed });
+  assert.deepEqual((await press(true)).data, { isDismissed: true });
+  assert.deepEqual(await named(), ['worker']);
+  await press(false);
+  assert.deepEqual(await named(), []);
+});
+
 test('two seats that each have a held call hold up no restart', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const [first, second] = [await seated(web, ONE), await seated(web, TWO)];
