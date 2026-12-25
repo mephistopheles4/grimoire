@@ -53,7 +53,7 @@ function end(answered: boolean) {
     ...children.map(c => `  ${c.pid} (parent ${c.parent}) ${c.command.slice(0, 300)}`),
     'NEXT: find what the last test, or the code after it, waits on or leaves open, and end it in the test; a process listed above was still running',
   ];
-  // From here on the file cannot finish by itself as passed.
+  // From here on, a file that finishes by itself fails (hang-watch.mts).
   Atomics.store(cells, CELL.ending, 1);
   writeSync(2, `${lines.join('\n')}\n`);
   for (const pid of [...children.map(c => c.pid).reverse(), process.pid]) {

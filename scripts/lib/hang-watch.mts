@@ -29,7 +29,10 @@ export const CELL = { events: 0, name: 1, open: 2, ending: 3 };
 export const CELLS_BYTES = 16;
 export const TEXT_BYTES = 400;
 
-/** How long a file that the thread is ending waits for its own end. The thread only has its report to print and its kills to make. */
+/**
+ * How long a file that the thread is ending waits for its own end. The thread only has its report to print and its kills to
+ * make. Past it the file still fails, by its exit code, but a child not ended by then is left.
+ */
 const END_MS = 60_000;
 
 /** Starts the thread that watches this file, and tells it of each test's start and end. */
@@ -53,6 +56,7 @@ async function watchFile(file: string) {
   afterEach(t => tick('ended', t.name));
   // The thread ends the file's children before the file. Without the child that held it open, the file could then finish by
   // itself, counted as passed, and take the thread with it before the rest is ended (GRIM-677). So it fails, and waits here.
+  // Not covered: a file whose own 'exit' handlers were already running, or end the process before this one runs.
   process.on('exit', () => {
     if (!Atomics.load(cells, CELL.ending)) return;
     process.exitCode = 1;
