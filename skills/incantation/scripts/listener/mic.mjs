@@ -72,8 +72,8 @@ export function makeMic(voice, parts) {
   let anySound = false;
   let micProved = false; // once any recorder has given sound, never reset: S4.1 asks this of the first start only
   let carry = Buffer.alloc(0);
-  // A frame with no mic in it (a page whose mic is muted sends silence): the player and the reference
-  // go on, and the gate is not fed, so the room's level it keeps is not dragged down to nothing.
+  // A frame of pure silence from the page. This computer's own mute does not make one: the page goes on sending
+  // sound. The player and the reference go on, and the gate is not fed, so the room's level it keeps is not dragged down to nothing.
   const quietFrame = () => {
     if (state.finished) return;
     beat();
@@ -137,10 +137,10 @@ export function makeMic(voice, parts) {
       if (state.lateFrames > 0) state.lateFrames--;
       return void quietFrame();
     }
-    // Without a canceller the frame goes straight on, in the same turn of the loop, as before.
     // A long talk is cut at its next lull and sent, so a click made before that lull is read first.
     if (gate.turn && gate.turn.frames.length * knobs.frameMs >= knobs.softTurnMs) parts.channel.pollCommand();
     const at = (state.arrivedAt = clock());
+    // Without a canceller the frame goes straight on, in the same turn of the loop.
     if (!cancel && state.aecPending === 0) return void onFrame(frame, frame, tag, false, at);
     state.aecPending++;
     state.aecChain = state.aecChain
@@ -222,7 +222,7 @@ export function makeMic(voice, parts) {
   const pageTakes = () => {
     if (state.finished || state.settings.pageMic === false || state.micFrom !== 'pc') return false;
     // Until a recorder has once given sound it may be no mic at all (a remote host): the listener
-    // ends there, as before, and no page takes its place (S4.1). A reopened ffmpeg need not prove it again.
+    // ends there, and no page takes its place (S4.1). A reopened ffmpeg need not prove it again.
     if (!micProved) return false;
     endTurn({ keepFloor: true });
     closeRecorder();
@@ -250,5 +250,5 @@ export function makeMic(voice, parts) {
     parts.show.writeStatus(true);
   };
 
-  return { openWith, gates, allGates, endWait, finishedWait, anyHearing, beat, onFrame, feed, openRecorder, armPageQuiet, pageTakes, pageGone };
+  return { gates, allGates, endWait, finishedWait, anyHearing, beat, onFrame, feed, openRecorder, armPageQuiet, pageTakes, pageGone };
 }

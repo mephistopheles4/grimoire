@@ -1,4 +1,5 @@
-// This computer's mute, by voice, click or ask, with the lines it draws in time, and the mute of the listener's own voice.
+// This computer's mute, by voice, click or ask, and the mute of the listener's own voice. A line here is the moment that a
+// mute or an unmute counts from.
 
 // `voice` holds what is never replaced, so it may be taken apart; `state` in it may not. `parts` is not full yet when this
 // runs: write `parts.<part>.<function>()` where it is used, and never take one out up here.
@@ -15,7 +16,7 @@ export function makeMutes(voice, parts) {
   // The moment of the click is the line (GRIM-599): words said before it are delivered, words said after a
   // mute never are, and after an unmute they are again. `agoMs` is how long ago the click was. It draws its line
   // when the mute already says the same too, for a spoken word may be on its way that says otherwise.
-  // No phone mutes or unmutes it (docs/spec/incantation/03-modules.md and claim 7).
+  // No phone mutes or unmutes it (docs/spec/incantation/03-modules.md).
   const setMuted = (muted, { agoMs = 0 } = {}) => {
     const isNews = muted !== state.userMuted;
     // The click's time is worked out now: by the time the canceller has caught up, the clock has moved on.
