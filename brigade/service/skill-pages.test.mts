@@ -132,7 +132,11 @@ type Ws = InstanceType<typeof WebSocketClient>;
 function openWs(url: string, headers: Record<string, string> = {}) {
   return new Promise<Ws>((resolve, reject) => {
     const ws = new WebSocketClient(url, { headers });
-    ws.once('open', () => resolve(ws));
+    ws.once('open', () => {
+      // A client whose close is not answered waits up to 30 s for that, and holds this file open: on macOS it did.
+      cleanupTasks.push(() => ws.terminate());
+      resolve(ws);
+    });
     ws.once('error', reject);
   });
 }
