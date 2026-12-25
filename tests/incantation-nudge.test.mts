@@ -121,6 +121,5 @@ test('run from the command line with no listener it exits 0 and touches nothing,
   for (const args of [[], ['progress'], ['hello'], ['progress', 'extra']]) {
     execFileSync(process.execPath, [SCRIPT, ...args], { env, stdio: 'ignore', timeout: HANG_MS });
   }
-  assert.equal(existsSync(join(runDir(h), MARKER)), false);
-  assert.deepEqual(readdirSync(observeDir(h)), [], 'no say file');
+  assert.deepEqual([readdirSync(runDir(h)), readdirSync(observeDir(h))], [[], []]);
 });

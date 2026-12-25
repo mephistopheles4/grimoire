@@ -122,7 +122,7 @@ test('brigade-service C127: a hand-over file with a message number out of range 
   const largest = body(MAX_CARRIED_N);
   writeFileSync(file(folder), JSON.stringify(largest));
   assert.deepEqual(takeHandOver(folder), { handOver: largest });
-  for (const n of [0, MAX_CARRIED_N + 1, Number.MAX_SAFE_INTEGER]) {
+  for (const n of [0, MAX_CARRIED_N + 1, Number.MAX_SAFE_INTEGER - 1_000_000, Number.MAX_SAFE_INTEGER]) {
     writeFileSync(file(folder), JSON.stringify(body(n)));
     assert.deepEqual(takeHandOver(folder), { unusable: 'shape', shape: HAND_OVER_SHAPE, ids: [ID] }, String(n));
   }

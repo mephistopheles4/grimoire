@@ -20,7 +20,7 @@ export const HAND_OVER_MS = 10 * 60 * 1000
  * that starts as the owner's, which may lengthen it.
  */
 export const MAX_CARRIED_TEXT = 40000
-/** The largest number a carried entry may have. The entries after it number on from there, and must stay safe integers. */
+/** The largest number a carried entry may have. */
 export const MAX_CARRIED_N = 2 ** 52
 const MAX_FILE_BYTES = 32 * 1024 * 1024
 const MAX_ITEMS = 1000

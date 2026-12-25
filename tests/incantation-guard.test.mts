@@ -144,8 +144,10 @@ test('never reads Claude Code\'s own config', async t => {
   });
   for (const f of fixtures) assert.equal(await guard(f), 'ok');
   const read = watched.flatMap(({ mock }) => mock.calls.map(call => String(call.arguments[0])));
-  for (const f of fixtures) assert.ok(read.includes(settingsPath(f.home)), 'the watch sees the reads that the guard does make');
-  assert.deepEqual(read.filter(path => path.includes('.claude')), []);
+  for (const f of fixtures) {
+    assert.ok(read.includes(settingsPath(f.home)), 'the watch sees the reads that the guard does make');
+    assert.deepEqual(read.filter(path => path.startsWith(join(f.home, '.claude')) || path === join(f.projectDir, '.mcp.json')), []);
+  }
   assert.equal((LINES as Record<string, string>).mcp, undefined);
 });
 
