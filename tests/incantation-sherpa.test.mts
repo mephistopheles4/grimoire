@@ -19,15 +19,17 @@ import { PARTS, platformKey, pythonExe, runtimeDir } from '../skills/incantation
 
 const KEY = platformKey(process.platform, process.arch);
 
+type FakeWorker = EventEmitter & { stdin: PassThrough; stdout: PassThrough; exitCode: number | null; kill: () => unknown };
+
 // A fake addon that records what it is asked, and returns fixed answers.
-function fakeAddon(log) {
+function fakeAddon(log: any[]) {
   return {
     OfflineRecognizer: class {
-      constructor(cfg) {
+      constructor(cfg: unknown) {
         log.push(['asr', cfg]);
       }
       createStream() {
-        return { acceptWaveform: a => log.push(['wave', a.samples.length]) };
+        return { acceptWaveform: (a: any) => log.push(['wave', a.samples.length]) };
       }
       decode() {
         log.push(['decode']);
@@ -39,16 +41,16 @@ function fakeAddon(log) {
   };
 }
 
-function fakeSpawn(calls = [], sent = []) {
-  return (file, args, opts) => {
+function fakeSpawn(calls: any[] = [], sent: string[] = []): (...asked: any[]) => any {
+  return (file: string, args: any, opts: any) => {
     calls.push({ file, args, opts });
-    const child = new EventEmitter();
+    const child = new EventEmitter() as FakeWorker;
     child.stdout = new PassThrough();
     child.stdin = new PassThrough();
     child.exitCode = null;
     child.kill = () => {};
     const pcm = Buffer.alloc(4);
-    child.stdin.on('data', chunk => {
+    child.stdin.on('data', (chunk: Buffer) => {
       sent.push(chunk.toString('utf8'));
       child.stdout.write(`${JSON.stringify({ ok: true, rate: 24000, pcm: pcm.toString('base64') })}\n`);
     });
@@ -61,14 +63,14 @@ function fakeSpawn(calls = [], sent = []) {
 // a fixture can write every file at its pinned size.
 const PINS = {
   ARCHIVES: [{ name: 'win', url: '/w', platform: KEY, dest: 'node_modules/w', size: 1, sha256: '0'.repeat(64), sha512: '', files: [['a.node', 3, '0'.repeat(64)]] }],
-  FILES: ['hearing', 'detector', 'turn', 'phonon'].map(part => ({ part, src: 'hf', base: '/o/r/resolve/abc/', dest: `${part}/`, files: [['f.bin', 4, '0'.repeat(64)]] })),
+  FILES: ['hearing', 'detector', 'turn', 'phonon'].map(part => ({ part, src: 'hf', base: '/o/r/resolve/abc/', dest: `${part}/`, files: [['f.bin', 4, '0'.repeat(64)]] as (string | number | boolean)[][] })),
   LOCKS: { [KEY]: 'lock-test.txt' },
 };
 // Phonon's voices as the real table holds them: Everly's file required, another voice's optional (GRIM-388).
-PINS.FILES.find(g => g.part === 'phonon').files.push(['voices/vjFyp2BcCyTlUmYb.safetensors', 4, '0'.repeat(64)], ['voices/GXaSqMEmOg12OIYb.safetensors', 4, '0'.repeat(64), true]);
+PINS.FILES.find(g => g.part === 'phonon')!.files.push(['voices/vjFyp2BcCyTlUmYb.safetensors', 4, '0'.repeat(64)], ['voices/GXaSqMEmOg12OIYb.safetensors', 4, '0'.repeat(64), true]);
 
-function installFake(home, parts, platform = process.platform) {
-  const put = (rel, size) => {
+function installFake(home: string, parts: readonly string[], platform = process.platform) {
+  const put = (rel: string, size: number) => {
     const p = join(runtimeDir(home), ...rel.split('/'));
     mkdirSync(join(p, '..'), { recursive: true });
     writeFileSync(p, Buffer.alloc(size));
@@ -79,7 +81,7 @@ function installFake(home, parts, platform = process.platform) {
     put(`py/${py}`, 0);
     writeFileSync(join(runtimeDir(home), 'py.manifest.json'), JSON.stringify({ files: [[py, 0]] }));
   }
-  for (const part of parts.filter(p => p !== 'addon' && p !== 'python')) put(`${part}/f.bin`, 4);
+  for (const part of parts.filter((p: any) => p !== 'addon' && p !== 'python')) put(`${part}/f.bin`, 4);
   if (parts.includes('phonon')) put('phonon/voices/vjFyp2BcCyTlUmYb.safetensors', 4);
 }
 
@@ -92,9 +94,9 @@ const fixture = () => {
 test('claim 16: warm loads Parakeet and the Phonon worker once; transcribe and synthesize return text and a WAV', async () => {
   const f = fixture();
   try {
-    const log = [];
-    const calls = [];
-    const engine = makeEngine({ profile: 'everly', home: f.home, load: () => fakeAddon(log), spawn: fakeSpawn(calls) });
+    const log: any[] = [];
+    const calls: any[] = [];
+    const engine = makeEngine({ profile: 'everly', home: f.home, load: () => fakeAddon(log), spawn: fakeSpawn(calls) } as object);
     const ms = await engine.warm();
     assert.ok(Number.isInteger(ms));
     // One recognizer in each of the two workers, each warmed once (docs/spec/incantation/03-modules.md).
@@ -103,8 +105,8 @@ test('claim 16: warm loads Parakeet and the Phonon worker once; transcribe and s
     assert.equal(calls.length, 1);
     assert.equal(await engine.transcribe(Buffer.alloc(3200)), 'hello there');
     const wav = await engine.synthesize('Okay.');
-    assert.equal(wav.toString('latin1', 0, 4), 'RIFF');
-    assert.equal(wav.readUInt32LE(24), 24000);
+    assert.equal(wav!.toString('latin1', 0, 4), 'RIFF');
+    assert.equal(wav!.readUInt32LE(24), 24000);
     assert.equal(calls.length, 1, 'the worker was started once');
     assert.equal(await engine.synthesize(''), null);
   } finally {
@@ -116,8 +118,8 @@ test('claim 16: no provider but cpu is ever passed, and no PATH is changed', asy
   const f = fixture();
   const before = process.env.PATH;
   try {
-    const log = [];
-    const engine = makeEngine({ profile: 'everly', home: f.home, load: () => fakeAddon(log), spawn: fakeSpawn() });
+    const log: any[] = [];
+    const engine = makeEngine({ profile: 'everly', home: f.home, load: () => fakeAddon(log), spawn: fakeSpawn() } as object);
     await engine.warm();
     const providers = JSON.stringify(log.filter(l => l[0] === 'asr'), (k, v) => v);
     assert.deepEqual([...providers.matchAll(/"provider":"([a-z]+)"/g)].map(m => m[1]), ['cpu', 'cpu'], 'one recognizer in each worker');
@@ -131,12 +133,12 @@ test('claim 16: no provider but cpu is ever passed, and no PATH is changed', asy
 test('claim 16: a Phonon voice runs in a worker started with no shell, -I, the runtime interpreter, the state folder and a named environment', async () => {
   const f = fixture();
   try {
-    const calls = [];
+    const calls: any[] = [];
     const env = { PATH: 'p', HF_TOKEN: 'secret', UV_INDEX_URL: 'x', SystemRoot: 'r' };
-    const engine = makeEngine({ profile: 'everly', home: f.home, load: () => fakeAddon([]), spawn: fakeSpawn(calls), env, platform: 'win32', pins: PINS });
+    const engine = makeEngine({ profile: 'everly', home: f.home, load: () => fakeAddon([]), spawn: fakeSpawn(calls), env, platform: 'win32', pins: PINS } as object);
     await engine.warm();
     const wav = await engine.synthesize('Hello.');
-    assert.equal(wav.toString('latin1', 0, 4), 'RIFF');
+    assert.equal(wav!.toString('latin1', 0, 4), 'RIFF');
     const [{ file, args, opts }] = calls;
     assert.ok(file.startsWith(runtimeDir(f.home)) && /python/i.test(file));
     assert.equal(args[0], '-I');
@@ -155,7 +157,7 @@ test('claim 16: a Phonon voice runs in a worker started with no shell, -I, the r
 test('claim 16 and incantation C65: health and profiles require all six runtime parts, the runtime interpreter and the voice\'s own file', async () => {
   const f = fixture();
   try {
-    const engine = (exists = () => true) => makeEngine({ profile: 'everly', home: f.home, pins: PINS, exists });
+    const engine = (exists = () => true) => makeEngine({ profile: 'everly', home: f.home, pins: PINS, exists } as object);
     assert.equal(await engine().health(), false);
     assert.deepEqual(await engine().profiles(), []);
     installFake(f.home, ['addon', 'hearing', 'detector', 'python', 'turn']);
@@ -184,7 +186,7 @@ test('claim 16: missing any single runtime part fails health', async () => {
     const f = fixture();
     try {
       installFake(f.home, PARTS.filter(p => p !== missing));
-      const engine = makeEngine({ profile: 'everly', home: f.home, pins: PINS, exists: () => true });
+      const engine = makeEngine({ profile: 'everly', home: f.home, pins: PINS, exists: () => true } as object);
       assert.equal(await engine.health(), false, `runtime needs ${missing}`);
     } finally {
       f.remove();
@@ -199,8 +201,8 @@ test('claim 16: health asks for the runtime interpreter of the platform it runs 
     const key = platformKey(other, process.arch);
     const pins = { ...PINS, ARCHIVES: PINS.ARCHIVES.map(a => ({ ...a, platform: key })), LOCKS: { [key]: 'lock-test.txt' } };
     installFake(f.home, PARTS, other);
-    const asked = [];
-    const engine = makeEngine({ profile: 'everly', home: f.home, platform: other, pins, exists: p => (asked.push(p), true) });
+    const asked: any[] = [];
+    const engine = makeEngine({ profile: 'everly', home: f.home, platform: other, pins, exists: (p: string) => (asked.push(p), true) } as object);
     assert.equal(await engine.health(), true);
     assert.deepEqual(asked, [pythonExe(f.home, other)]);
   } finally {
@@ -216,7 +218,7 @@ test('claim 16: retired or prototype profiles (bella, toString) never load or sy
     assert.equal(isProfile('toString'), false);
     for (const profile of ['bella', 'toString', undefined]) {
       const spawned = [];
-      const engine = makeEngine({ profile, home: f.home, load: () => fakeAddon([]), spawn: (...a) => spawned.push(a) });
+      const engine = makeEngine({ profile, home: f.home, load: () => fakeAddon([]), spawn: (...a: unknown[]) => spawned.push(a) } as object);
       await assert.rejects(engine.warm(), /profile/);
       assert.equal(await engine.synthesize('Okay.'), null);
       assert.equal(spawned.length, 0);
@@ -240,12 +242,12 @@ test('claim 17: parseSettings requires engine, profile (Phonon), device, and rec
   assert.deepEqual(SETTINGS_DEFAULTS, { endOfSpeechMs: 1500 });
   const rec = process.platform === 'win32' ? 'C:\\bin\\ffmpeg.exe' : '/bin/ffmpeg';
   const base = { engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: '0123456789abcdef' }, recorder: rec };
-  assert.equal(parseSettings(JSON.stringify(base)).engine, 'sherpa');
+  assert.equal((parseSettings(JSON.stringify(base)) as Record<string, any>).engine, 'sherpa');
   // Pre-retirement files: missing engine, unknown key port, Kokoro profile bella.
   assert.throws(() => parseSettings(JSON.stringify({ profile: 'everly', device: base.device, recorder: rec })), /settings/);
   assert.throws(() => parseSettings(JSON.stringify({ ...base, port: 17493 })), /settings/);
   assert.throws(() => parseSettings(JSON.stringify({ ...base, profile: 'bella' })), /settings/);
-  assert.equal(parseSettings(JSON.stringify({ ...base, engine: 'voicebox' })).engine, 'voicebox');
+  assert.equal((parseSettings(JSON.stringify({ ...base, engine: 'voicebox' })) as Record<string, any>).engine, 'voicebox');
 });
 
 const SPEECH_CASES = [
@@ -274,25 +276,25 @@ test('normalizeSpeech replaces em dashes, horizontal bars, and spaced en dashes 
 test('synthesize normalizes speech before Phonon, returns silent WAV for dash-only input, and keeps retired profiles null', async () => {
   const f = fixture();
   try {
-    const calls = [];
-    const sent = [];
-    const engine = makeEngine({ profile: 'everly', home: f.home, load: () => fakeAddon([]), spawn: fakeSpawn(calls, sent) });
+    const calls: any[] = [];
+    const sent: any[] = [];
+    const engine = makeEngine({ profile: 'everly', home: f.home, load: () => fakeAddon([]), spawn: fakeSpawn(calls, sent) } as object);
     await engine.warm();
     const wav = await engine.synthesize('Ready — let us go.');
-    assert.equal(wav.toString('latin1', 0, 4), 'RIFF');
+    assert.equal(wav!.toString('latin1', 0, 4), 'RIFF');
     assert.deepEqual(sent.map(s => JSON.parse(s).text), ['Ready, let us go.']);
     const silent = await engine.synthesize('—');
-    assert.equal(silent.toString('latin1', 0, 4), 'RIFF');
-    assert.equal(silent.readUInt32LE(24), 16000);
-    assert.equal(silent.length, 44 + 320);
-    assert.ok(silent.subarray(44).every(b => b === 0));
+    assert.equal(silent!.toString('latin1', 0, 4), 'RIFF');
+    assert.equal(silent!.readUInt32LE(24), 16000);
+    assert.equal(silent!.length, 44 + 320);
+    assert.ok(silent!.subarray(44).every(b => b === 0));
     assert.equal(sent.length, 1, 'dash-only text does not invoke phonon.say');
     // GRIM-622: a line in another voice goes to the same worker, which is told the voice's catalog id.
     await engine.synthesize('Hi.', 'preston');
     assert.deepEqual(JSON.parse(sent[1]), { text: 'Hi.', voice: phononVoiceId('preston') });
     assert.equal(calls.length, 1);
     assert.equal(await engine.synthesize('Hi.', 'bella'), null);
-    const retired = makeEngine({ profile: 'bella', home: f.home, load: () => fakeAddon([]), spawn: fakeSpawn() });
+    const retired = makeEngine({ profile: 'bella', home: f.home, load: () => fakeAddon([]), spawn: fakeSpawn() } as object);
     assert.equal(await engine.synthesize(123), null);
     assert.equal(await retired.synthesize('—'), null);
   } finally {
@@ -373,10 +375,10 @@ test('makeEngine({ ttsOnly: true }) skips ASR addon load and close() closes phon
     let addonLoaded = false;
     let stdinEnded = false;
     let killed = false;
-    const spawn = (...args) => {
+    const spawn = (...args: any) => {
       const child = fakeSpawn()(...args);
       const origEnd = child.stdin.end.bind(child.stdin);
-      child.stdin.end = (...a) => {
+      child.stdin.end = (...a: any) => {
         stdinEnded = true;
         return origEnd(...a);
       };
@@ -396,9 +398,9 @@ test('makeEngine({ ttsOnly: true }) skips ASR addon load and close() closes phon
         return fakeAddon([]);
       },
       spawn,
-    });
+    } as object);
     const wav = await engine.synthesize('One sec.');
-    assert.equal(wav.toString('latin1', 0, 4), 'RIFF');
+    assert.equal(wav!.toString('latin1', 0, 4), 'RIFF');
     assert.equal(addonLoaded, false, 'ttsOnly does not load sherpa-onnx ASR addon');
     engine.close();
     assert.equal(stdinEnded, true, 'close() ends phonon worker stdin');
@@ -412,16 +414,16 @@ test('makeEngine({ ttsOnly: true }) skips ASR addon load and close() closes phon
 
 // A fake spawn for both workers: Phonon answers a line of sound, Cohere the reply `answer` gives
 // (null: no reply, the worker dies). `ready` false: Cohere never says it is ready.
-function twoWorkers({ calls = [], sent = [], answer = () => ({ ok: true, text: 'bonjour', lang: 'fr' }), ready = true } = {}) {
-  return (file, args, opts) => {
+function twoWorkers({ calls = [], sent = [], answer = () => ({ ok: true, text: 'bonjour', lang: 'fr' }), ready = true }: { calls?: any[]; sent?: string[]; answer?: (asked: any) => unknown; ready?: boolean } = {}): (...asked: any[]) => any {
+  return (file: string, args: any, opts: any) => {
     calls.push({ file, args, opts });
     const cohere = String(args[1]).endsWith('cohere-worker.py');
-    const child = new EventEmitter();
+    const child = new EventEmitter() as FakeWorker;
     child.stdout = new PassThrough();
     child.stdin = new PassThrough();
     child.exitCode = null;
     child.kill = () => {};
-    child.stdin.on('data', chunk => {
+    child.stdin.on('data', (chunk: Buffer) => {
       const line = chunk.toString('utf8');
       if (!cohere) return void child.stdout.write(`${JSON.stringify({ ok: true, rate: 24000, pcm: Buffer.alloc(4).toString('base64') })}\n`);
       sent.push(line);
@@ -440,11 +442,11 @@ function twoWorkers({ calls = [], sent = [], answer = () => ({ ok: true, text: '
 test('incantation C60: with Cohere, the worker starts with no shell, -I, the runtime interpreter, its model folder, the state folder and a named environment', async () => {
   const f = fixture();
   try {
-    const calls = [];
-    const sent = [];
+    const calls: any[] = [];
+    const sent: any[] = [];
     let loaded = 0;
     const env = { PATH: 'p', HF_TOKEN: 'secret', SystemRoot: 'r' };
-    const engine = makeEngine({ profile: 'everly', hearing: 'cohere', home: f.home, load: () => (loaded++, fakeAddon([])), spawn: twoWorkers({ calls, sent }), env, platform: 'win32' });
+    const engine = makeEngine({ profile: 'everly', hearing: 'cohere', home: f.home, load: () => (loaded++, fakeAddon([])), spawn: twoWorkers({ calls, sent }), env, platform: 'win32' } as object);
     await engine.warm();
     const cohere = calls.find(c => String(c.args[1]).endsWith('cohere-worker.py'));
     assert.ok(cohere, 'the Cohere worker was started');
@@ -471,7 +473,7 @@ test('incantation C60: with Cohere, the worker starts with no shell, -I, the run
 test('incantation C60: a failed turn or a dead worker resolves to null, warm waits for a worker never ready, and a language out of shape is dropped', async () => {
   const f = fixture();
   try {
-    const make = o => makeEngine({ profile: 'everly', hearing: 'cohere', home: f.home, spawn: twoWorkers(o) });
+    const make = (o: any) => makeEngine({ profile: 'everly', hearing: 'cohere', home: f.home, spawn: twoWorkers(o) } as object);
     const answers = [{ ok: true, text: 'hello', lang: 'EN!' }, { ok: false }, null];
     const engine = make({ answer: () => answers.shift() });
     assert.deepEqual(await engine.transcribe(Buffer.alloc(3200)), { text: 'hello' });
@@ -493,7 +495,7 @@ test('incantation C59: health with Cohere checks Cohere\'s files, not Parakeet\'
   const f = fixture();
   try {
     const pins = { ...PINS, FILES: [...PINS.FILES.map(g => (g.part === 'hearing' ? { ...g, model: 'parakeet' } : g)), { part: 'hearing', model: 'cohere', src: 'hf', base: '/o/c/resolve/abc/', dest: 'cohere-nano/', files: [['c.bin', 4, '0'.repeat(64)]] }] };
-    const engine = hearing => makeEngine({ profile: 'everly', hearing, home: f.home, pins, exists: () => true });
+    const engine = (hearing: string|undefined) => makeEngine({ profile: 'everly', hearing, home: f.home, pins, exists: () => true } as object);
     installFake(f.home, ['addon', 'detector', 'python', 'turn', 'phonon']);
     mkdirSync(join(runtimeDir(f.home), 'cohere-nano'), { recursive: true });
     writeFileSync(join(runtimeDir(f.home), 'cohere-nano', 'c.bin'), Buffer.alloc(4));
@@ -508,7 +510,7 @@ test('incantation C59: health with Cohere checks Cohere\'s files, not Parakeet\'
 const python = ['python3', 'python'].find(p => spawnSync(p, ['-I', '-c', 'import sys; sys.exit(sys.version_info < (3, 10))'], { timeout: HANG_MS }).status === 0);
 test('incantation C61: the worker\'s decode loop takes the language from the slot, feeds it, and decodes to the end', { skip: python ? false : 'no Python 3.10 or later here' }, () => {
   const worker = fileURLToPath(new URL('../skills/incantation/scripts/engines/cohere-worker.py', import.meta.url));
-  const r = spawnSync(python, ['-I', fileURLToPath(new URL('./incantation-cohere-worker.py', import.meta.url)), worker], { encoding: 'utf8', timeout: 60_000 });
+  const r = spawnSync(python!, ['-I', fileURLToPath(new URL('./incantation-cohere-worker.py', import.meta.url)), worker], { encoding: 'utf8', timeout: 60_000 });
   assert.equal(r.status, 0, `${r.error ?? ''}${r.stdout}${r.stderr}`);
   assert.ok(Number(/^Ran (\d+) tests/m.exec(r.stderr)?.[1]) >= 3, r.stderr);
 });

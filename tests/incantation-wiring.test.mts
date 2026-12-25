@@ -4,6 +4,7 @@
 // echo and keeps a stop word; the turn hold joins and never loses a turn.
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -22,22 +23,22 @@ const LISTINGS = {
   linux: 'Auto-detected sources for pulse:\n* made_up_source.analog [Desk Mic One]\n',
 };
 const PARSED = { win32: [{ name: 'Desk Mic One', id: '@device_cm_{MADEUP}\\wave_{0001}' }], darwin: [{ name: 'Desk Mic One', id: ':0' }], linux: [{ name: 'Desk Mic One', id: 'made_up_source.analog' }] };
-const listing = LISTINGS[process.platform] ?? LISTINGS.linux;
-const STAMP = stampOf(PARSED[process.platform] ?? PARSED.linux);
+const listing = (LISTINGS as Record<string, string>)[process.platform] ?? LISTINGS.linux;
+const STAMP = stampOf((PARSED as Record<string, typeof PARSED.linux>)[process.platform] ?? PARSED.linux);
 
-const frame = amp => {
+const frame = (amp: number) => {
   const b = Buffer.alloc(960);
   for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
   return b;
 };
 /** Whether the listener still holds the one wait it was asked, once it has acted on every frame pushed so far. */
-const isHeld = async (home, ear) => {
+const isHeld = async (home: string, ear: any) => {
   assert.equal(await ask(readChannel(home), 'ping', HANG_MS), 'alive\n');
   return !ear.writableEnded;
 };
-const wait = home => ask(readChannel(home), 'wait', HANG_MS);
+const wait = (home: string) => ask(readChannel(home), 'wait', HANG_MS);
 
-async function rig(t, { text = 'hello there', ...layers } = {}) {
+async function rig(t: TestContext, { text = 'hello there', ...layers }: { text?: string | ((n: number) => string); aec?: object; turnJudge?: unknown } = {}): Promise<any> {
   const home = mkdtempSync(join(tmpdir(), 'incantation-wiring-'));
   ensureState(home);
   writeWhole(settingsPath(home), JSON.stringify({ engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: STAMP }, recorder: RECORDER, endOfSpeechMs: 300 }));
@@ -57,23 +58,23 @@ async function rig(t, { text = 'hello there', ...layers } = {}) {
       }
     },
   };
-  const child = new EventEmitter();
+  const child = new EventEmitter() as EventEmitter & { stdout: PassThrough; kill: () => unknown };
   child.stdout = new PassThrough();
   child.kill = () => setImmediate(() => child.emit('exit', 0));
   const recorder = { path: RECORDER, list: async () => listing, spawn: () => child };
-  const plays = [];
+  const plays: any[] = [];
   const player = {
     available: true,
-    play: wav => {
-      let end;
+    play: (wav: Buffer) => {
+      let end!: (how: string) => void;
       const done = new Promise(r => (end = r));
-      const h = { done, end: o => end(o ?? 'ended'), stop: () => end('killed') };
+      const h = { done, end: (o: any) => end(o ?? 'ended'), stop: () => end('killed') };
       if (!String(wav).startsWith('RIFF-spin-')) plays.push(h);
       return h;
     },
   };
-  const r = { home, engine, plays, t: 0 };
-  r.push = (amp, n = 1) => {
+  const r: any = { home, engine, plays, t: 0 };
+  r.push = (amp: number, n = 1) => {
     for (let i = 0; i < n; i++) {
       child.stdout.write(frame(amp));
       r.t += 30;
@@ -89,7 +90,7 @@ async function rig(t, { text = 'hello there', ...layers } = {}) {
 };
 
 test('claim 9: a turn that starts over a line just spoken and repeats its words is dropped; a stop word over it is kept', async t => {
-  const r = await rig(t, { text: n => (n === 1 ? 'I will run the tests now and tell you what they say' : 'stop') });
+  const r = await rig(t, { text: (n: number) => (n === 1 ? 'I will run the tests now and tell you what they say' : 'stop') });
   r.push(1000, 34);
   assert.equal(await say(readChannel(r.home), 'I will run the tests now and tell you what they say.', HANG_MS), 'speaking\n');
   r.push(3163, 15); // voice over the line: its echo
@@ -106,7 +107,7 @@ test('claim 9: a turn that starts over a line just spoken and repeats its words 
 
 test('claim 9: a canceller that is active cleans the frames the gate hears; one that fails passes them through', async t => {
   let calls = 0;
-  const silent = { active: true, close() {}, process: async frame => (calls++, Buffer.alloc(frame.length)) };
+  const silent = { active: true, close() {}, process: async (frame: Buffer) => (calls++, Buffer.alloc(frame.length)) };
   const a = await rig(t, { aec: silent });
   a.push(1000, 34);
   a.push(3163, 15);

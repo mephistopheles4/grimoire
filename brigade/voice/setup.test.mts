@@ -4,35 +4,39 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openSetup, LEVEL_IDLE_MS, LEVEL_WAIT_MS, LISTED_MS, SETUP_INPUTS } from './setup.ts';
+import type { StartSetup } from './setup.ts';
 import { OPENED, PAGE_TOOLS, REFUSED } from './tools.ts';
 import { connection } from './stand-in.mts';
 import { passing, until } from '../service/wait.mts';
+
+/** An answer of the setup that is no refusal. */
+type Answered = { data: any };
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const STAMP = '0123456789abcdef';
 const MICS = { stamp: STAMP, mics: [{ index: 0, name: 'Desk Mic One' }, { index: 1, name: 'Headset Mic Two' }], kept: 1 };
 
 /** setup.mjs as a fake: each act's answer, and every run it was asked for. */
-function fakeSetup(answers = {}) {
-  const runs = [];
-  const starts = [];
-  const run = async args => {
+function fakeSetup(answers: Record<string, any> = {}) {
+  const runs: string[][] = [];
+  const starts: any[] = [];
+  const run = async (args: any) => {
     runs.push(args);
     const key = args.slice(0, 2).join(' ');
     const got = answers[key] ?? { code: 0, stdout: '{}\n' };
     return typeof got === 'function' ? got(args) : got;
   };
-  const start = (args, line, ended) => {
+  const start: StartSetup = (args, line, ended) => {
     const it = { args, line, ended, written: '', stdinEnded: false, stopped: false };
     starts.push(it);
-    return { stdin: { write: text => (it.written += text), end: () => (it.stdinEnded = true) }, stop: () => (it.stopped = true) };
+    return { stdin: { write: (text: string) => (it.written += text), end: () => (it.stdinEnded = true) }, stop: () => (it.stopped = true) } as unknown as ReturnType<StartSetup>;
   };
   return { runs, starts, run, start };
 }
 
 test('incantation C62: voice_setup is the page\'s alone, and no answer\'s text holds a mic\'s name', async () => {
   const fake = fakeSetup({ 'wizard devices': { code: 0, stdout: `${JSON.stringify(MICS)}\n` } });
-  for (const app of ['antigravity', 'codex']) {
+  for (const app of ['antigravity', 'codex'] as const) {
     const it = await connection({ app, setupRun: fake.run, setupStart: fake.start });
     const page = await it.page(A);
     assert.deepEqual(await page.setup({ act: 'devices' }), MICS);
@@ -46,7 +50,7 @@ test('incantation C62: voice_setup is the page\'s alone, and no answer\'s text h
     for (const voice of ['-everly', 'the--thing', 'Everly', 'a'.repeat(33)]) assert.equal(await page.setup({ act: 'play', voice }), REFUSED.input, voice);
     await it.close();
   }
-  assert.ok(fake.runs.every(args => args.every(a => !a.includes('Desk'))), 'no name on a command line');
+  assert.ok(fake.runs.every(args => args.every((a: any) => !a.includes('Desk'))), 'no name on a command line');
 });
 
 test('incantation C62: a refusal comes with setup.mjs\'s own next step', async () => {
@@ -75,7 +79,7 @@ test('incantation C67: install starts one runtime install with the model named, 
   run.line('phonon ok');
   run.line('hearing failed onnx/encoder_model_q4.onnx_data');
   assert.deepEqual(await setup.answer({ act: 'progress' }), { data: { running: true, hearing: 'cohere', done: { addon: 'ok', phonon: 'ok', hearing: 'failed' } } });
-  assert.equal((await setup.answer({ act: 'state' })).data.installing, true);
+  assert.equal(((await setup.answer({ act: 'state' })) as Answered).data.installing, true);
   run.ended(1);
   assert.deepEqual(await setup.answer({ act: 'progress' }), { data: { running: false, hearing: 'cohere', done: { addon: 'ok', phonon: 'ok', hearing: 'failed' }, ended: true, ok: false } });
   // Try again: a new install, which fetches only what is not ok.
@@ -122,8 +126,8 @@ test('incantation C62: while voice is on, level, hear and play are refused, and 
   setup.close();
   // The voice server asks its own mic: voice on in another chat holds it too.
   const served = fakeSetup();
-  for (const app of ['antigravity', 'codex']) {
-    const it = await connection({ app, readMic: () => ({ voice: 'on' }), setupRun: served.run, setupStart: served.start });
+  for (const app of ['antigravity', 'codex'] as const) {
+    const it = await connection({ app, readMic: () => ({ voice: 'on' }) as any, setupRun: served.run, setupStart: served.start });
     const page = await it.page(A);
     assert.equal(await page.setup({ act: 'level', mic: '0', stamp: STAMP }), REFUSED.setupVoiceOn, app);
     await it.close();
@@ -143,11 +147,11 @@ test('incantation C57: choose runs setup.mjs choose with the mic, the voice and 
 });
 
 test('incantation C64: open_voice with setup opens the page on the setup, until an open without it; held while voice is on', async () => {
-  for (const app of ['antigravity', 'codex']) {
-    let mic = null;
+  for (const app of ['antigravity', 'codex'] as const) {
+    let mic: any = null;
     const it = await connection({ app, readMic: () => mic });
     const page = await it.page(A);
-    const open = inputs => it.text(it.call('open_voice', inputs, it.marks.model(A)));
+    const open = (inputs: object) => it.text(it.call('open_voice', inputs, it.marks.model(A)));
     assert.equal((await page.view()).setup, undefined, 'a page nobody asked setup of');
     assert.equal(await open({ setup: true }), OPENED.setup[app]);
     assert.equal((await page.view()).setup, true);
@@ -168,7 +172,7 @@ test('GRIM-386: level with after answers the moment the capture measures a newer
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const fake = fakeSetup();
   const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start });
-  const ask = after => setup.answer({ act: 'level', mic: '1', stamp: STAMP, after });
+  const ask = (after: string) => setup.answer({ act: 'level', mic: '1', stamp: STAMP, after });
   // Before the first digit the mic is still opening: the ask waits, then says it is not live.
   let early;
   const first = ask('0').then(got => (early = got));
@@ -194,7 +198,7 @@ test('GRIM-386: level with after answers the moment the capture measures a newer
   // The capture ending wakes the ask that waits.
   const last = ask('2');
   fake.starts[0].ended(0);
-  assert.equal((await last).data.seq, 2);
+  assert.equal(((await last) as Answered).data.seq, 2);
   assert.deepEqual(await setup.answer({ act: 'level', mic: '1', stamp: STAMP, after: 'x' }), { refused: REFUSED.input });
   assert.deepEqual(await setup.answer({ act: 'devices', after: '1' }), { refused: REFUSED.input }, 'after belongs to level alone');
   setup.close();
@@ -202,7 +206,7 @@ test('GRIM-386: level with after answers the moment the capture measures a newer
 
 test('GRIM-422: the page\'s voice_setup takes level\'s after, and its schema names every input setup.ts reads', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const props = Object.keys(PAGE_TOOLS.find(t => t.name === 'voice_setup').inputSchema.properties).filter(k => k !== 'key' && k !== 'act');
+  const props = Object.keys(PAGE_TOOLS.find(t => t.name === 'voice_setup')!.inputSchema.properties).filter(k => k !== 'key' && k !== 'act');
   assert.deepEqual(props.sort(), [...SETUP_INPUTS].sort());
   const fake = fakeSetup();
   const it = await connection({ app: 'codex', setupRun: fake.run, setupStart: fake.start });
@@ -221,7 +225,7 @@ test('GRIM-386: the mic list devices made goes to the next level capture on its 
   await setup.answer({ act: 'level', mic: '1', stamp: STAMP });
   assert.deepEqual(fake.starts[0].args, ['wizard', 'level', '1', STAMP, 'listed']);
   assert.deepEqual(JSON.parse(fake.starts[0].written), LISTING, 'the list, on stdin');
-  assert.ok(fake.starts[0].written.endsWith('\n') && !fake.starts[0].args.some(a => a.includes('desk-one')), 'never on a command line');
+  assert.ok(fake.starts[0].written.endsWith('\n') && !fake.starts[0].args.some((a: any) => a.includes('desk-one')), 'never on a command line');
   // Another stamp lists the mics again.
   await setup.answer({ act: 'level', mic: '1', stamp: 'fedcba9876543210' });
   assert.deepEqual([fake.starts[1].args, fake.starts[1].written], [['wizard', 'level', '1', 'fedcba9876543210'], '']);

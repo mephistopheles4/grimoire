@@ -3,6 +3,7 @@
 // the Node side, with a fake worker, and the listener with a fake dip.
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
@@ -20,7 +21,7 @@ import { HANG_MS, asked, cli, passing, rig, spoken, texts, until, wait } from '.
 
 const python = ['python3', 'python'].find(p => spawnSync(p, ['-I', '-c', 'import sys; sys.exit(sys.version_info < (3, 10))'], { timeout: HANG_MS }).status === 0);
 test('the worker lowers once, keeps what the person moved, repairs after a kill, and follows the rules for what is lowered', { skip: python ? false : 'no Python 3.10 or later here' }, () => {
-  const r = spawnSync(python, ['-I', fileURLToPath(new URL('./incantation-dip-worker.py', import.meta.url)), DIP_WORKER], { encoding: 'utf8', timeout: 60_000 });
+  const r = spawnSync(python!, ['-I', fileURLToPath(new URL('./incantation-dip-worker.py', import.meta.url)), DIP_WORKER], { encoding: 'utf8', timeout: 60_000 });
   assert.equal(r.status, 0, `${r.error ?? ''}${r.stdout}${r.stderr}`);
   assert.ok(Number(/^Ran (\d+) tests/m.exec(r.stderr)?.[1]) >= 25, r.stderr);
 });
@@ -28,18 +29,20 @@ test('the worker lowers once, keeps what the person moved, repairs after a kill,
 const HOME = join('fake', 'home');
 const ENV = { PATH: 'p', HF_TOKEN: 'secret', XDG_RUNTIME_DIR: '/run/user/1', PULSE_SERVER: 'unix:/x', PULSE_COOKIE: '/c', DISPLAY: ':0' };
 
+type FakeWorker = EventEmitter & { stdin: PassThrough; stdout: PassThrough; kills: string[]; kill: (signal: string) => unknown };
+
 // A worker the test answers for: the words it was sent are in `sent`.
 function fakeWorker(options = {}) {
-  const child = new EventEmitter();
+  const child = new EventEmitter() as FakeWorker;
   child.stdin = new PassThrough();
   child.stdout = new PassThrough();
   child.kills = [];
   child.kill = signal => child.kills.push(signal);
-  const sent = [];
-  child.stdin.on('data', d => sent.push(...d.toString().trim().split('\n')));
-  const calls = [];
-  const dip = makeDip({ home: HOME, platform: 'linux', env: ENV, dB: 6, python: 'PY', worker: 'D.py', exists: () => true, makeKey() {}, spawn: (file, args, opts) => (calls.push({ file, args, opts }), child), ...options });
-  return { dip, child, sent, calls, say: line => child.stdout.write(`${line}\n`) };
+  const sent: any[] = [];
+  child.stdin.on('data', (d: any) => sent.push(...d.toString().trim().split('\n')));
+  const calls: any[] = [];
+  const dip = makeDip({ home: HOME, platform: 'linux', env: ENV, dB: 6, python: 'PY', worker: 'D.py', exists: () => true, makeKey() {}, spawn: (file: string, args: string[], opts: object) => (calls.push({ file, args, opts }), child), ...options } as object);
+  return { dip, child, sent, calls, say: (line: string) => child.stdout.write(`${line}\n`) };
 }
 
 test('the worker starts as the others do, and on Linux also with what finds the sound server', () => {
@@ -131,7 +134,7 @@ test('a worker that says none, exits or cannot start is missing, and holds up no
   }
 });
 
-const wav = samples => {
+const wav = (samples: number[]) => {
   const b = Buffer.alloc(44 + samples.length * 2);
   b.write('RIFF', 0, 'latin1');
   b.write('WAVE', 8, 'latin1');
@@ -139,13 +142,13 @@ const wav = samples => {
   b.writeUInt16LE(1, 22);
   b.writeUInt32LE(OUT_RATE, 24);
   b.writeUInt16LE(16, 34);
-  samples.forEach((s, i) => b.writeInt16LE(s, 44 + i * 2));
+  samples.forEach((s: any, i: number) => b.writeInt16LE(s, 44 + i * 2));
   return b;
 };
 
 test('the lift is exact below the knee and never reaches past full scale', () => {
   const plain = [0, 1000, -1000, 13000, -13000, 16000, 24000, -24000, 32767, -32768];
-  const got = [...wavSamples(liftWav(wav(plain), 6)).samples];
+  const got = [...wavSamples(liftWav(wav(plain), 6))!.samples];
   const gain = 10 ** (6 / 20);
   for (const i of [0, 1, 2, 3, 4]) assert.equal(got[i], Math.round(plain[i] * gain));
   assert.ok(got[5] < 31500 && got[5] > 0.8 * 32768, 'above the knee it bends');
@@ -157,17 +160,17 @@ test('the lift is exact below the knee and never reaches past full scale', () =>
 });
 
 test('the steady player plays the lifted line, and the canceller gets the plain one', () => {
-  const written = [];
-  const reference = [];
-  const child = new EventEmitter();
+  const written: Buffer[] = [];
+  const reference: number[] = [];
+  const child = new EventEmitter() as EventEmitter & { stdin: PassThrough; stderr: PassThrough; kill: () => void };
   child.stdin = new PassThrough();
-  child.stdin.on('data', d => written.push(d));
+  child.stdin.on('data', (d: any) => written.push(d));
   child.stderr = new PassThrough();
   child.kill = () => {};
-  const player = makeStreamPlayer({ ffplay: 'f', exists: () => true, spawn: () => child, timers: false, leadMs: 300, onWrite: s => reference.push(...s) });
+  const player = makeStreamPlayer({ ffplay: 'f', exists: () => true, spawn: () => child, timers: false, leadMs: 300, onWrite: (s: Int16Array) => reference.push(...s) } as object);
   const plain = wav(new Array(2400).fill(1000));
-  player.play(plain, liftWav(plain, 6));
-  for (let i = 0; i < 20; i++) player.pump(30);
+  player!.play(plain, liftWav(plain, 6));
+  for (let i = 0; i < 20; i++) player!.pump(30);
   const out = Buffer.concat(written);
   const heard = [];
   for (let i = 0; i < out.length; i += 2) if (out.readInt16LE(i)) heard.push(out.readInt16LE(i));
@@ -175,12 +178,12 @@ test('the steady player plays the lifted line, and the canceller gets the plain 
   assert.equal(heard.length, 2400);
   assert.equal(reference.filter(s => s === 1000).length, 1600, 'the same 100 ms, at 16 kHz');
   assert.ok(reference.every(s => s <= 1000));
-  player.close();
+  player!.close();
 });
 
 // The dip a listener test drives: what was asked of it, in order.
-function fakeDip({ lift = 0, missing = false, hold = () => {} } = {}) {
-  const log = [];
+function fakeDip({ lift = 0, missing = false, hold = () => {} }: { lift?: number; missing?: boolean; hold?: (n: number) => unknown } = {}) {
+  const log: any[] = [];
   return {
     log,
     missing,
@@ -193,7 +196,7 @@ function fakeDip({ lift = 0, missing = false, hold = () => {} } = {}) {
     close: async () => log.push('close'),
   };
 }
-const started = async (t, options) => {
+const started = async (t: TestContext, options: any) => {
   const r = rig(options);
   const listener = await r.start();
   const { port } = readChannel(r.home);
@@ -249,7 +252,7 @@ test('a stop closes the dip after the player', async t => {
   const { r, listener } = await started(t, { dip });
   await spoken(r, 'A line.');
   let stops;
-  dip.close = async () => {
+  (dip as { close: () => Promise<unknown> }).close = async () => {
     stops = r.player.stops;
     dip.log.push('close');
   };
@@ -259,9 +262,9 @@ test('a stop closes the dip after the player', async t => {
 });
 
 test('a person who starts to speak while the sound goes down is not spoken over', async t => {
-  let release;
+  let release!: (value?: unknown) => void;
   const held = new Promise(r => (release = r));
-  const dip = fakeDip({ hold: n => (n === 1 ? held : undefined) });
+  const dip = fakeDip({ hold: (n: number) => (n === 1 ? held : undefined) });
   const { r } = await started(t, { dip, engineOptions: { text: texts('you') } }); // a fragment: dropped, so the line goes on
   r.push(1000, 34);
   const answer = spoken(r, 'A line.');
@@ -292,7 +295,7 @@ test('a spinner word and a muted voice make no dip', async t => {
 test('without the steady player the fallback gets the lifted line, and the canceller the plain one', async t => {
   const plain = wav(new Array(24_000).fill(1000));
   let top = 0;
-  const aec = { active: true, close() {}, process: async (mic, ref) => ((top = Math.max(top, ref.readInt16LE(0))), mic) };
+  const aec = { active: true, close() {}, process: async (mic: Buffer, ref: Buffer) => ((top = Math.max(top, ref.readInt16LE(0))), mic) };
   const { r } = await started(t, { dip: fakeDip({ lift: 6 }), engineOptions: { synth: plain }, aec });
   await spoken(r, 'A line.');
   assert.deepEqual(r.player.plays[0].wav, liftWav(plain, 6));
@@ -301,10 +304,10 @@ test('without the steady player the fallback gets the lifted line, and the cance
   assert.equal(top, 1000);
 });
 
-const said = async (home, command) => {
-  const out = [];
+const said = async (home: string, command: string) => {
+  const out: any = [];
   const write = process.stdout.write;
-  process.stdout.write = (text, ...rest) => (typeof text === 'string' ? (out.push(text), true) : write.call(process.stdout, text, ...rest));
+  process.stdout.write = (text: any, ...rest: any[]) => (typeof text === 'string' ? (out.push(text), true) : write.call(process.stdout, text, ...rest));
   try {
     await main(['node', 'listen.mjs', command], home);
   } finally {
@@ -325,7 +328,7 @@ test('dip-off and dip-on hold from the next line, and leave no key in the file w
   };
   const before = JSON.parse(readFileSync(settingsPath(r.home), 'utf8'));
   assert.equal(await said(r.home, 'dip-off'), 'dip-off\n');
-  assert.equal(readSettings(r.home).dip, false);
+  assert.equal((readSettings(r.home) as { dip?: boolean }).dip, false);
   await line();
   assert.deepEqual(dip.log, []);
   assert.equal(await said(r.home, 'dip-on'), 'dip-on\n');
@@ -345,11 +348,11 @@ test('with no settings the commands say so and write nothing', async t => {
 test('dip-none comes once, with another delivery, and never with the dip off', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   assert.equal(waitLines('dip-none\n'), 'dip-none\n');
-  const hear = async r => {
+  const hear = async (r: any) => {
     r.turn();
     return passing(t.mock, wait(r.home), 'the turn is delivered', 50);
   };
-  const line = async r => {
+  const line = async (r: any) => {
     await spoken(r, 'A line.');
     r.player.plays.at(-1).end();
     await passing(t.mock, cli(r.home, 'idle'), 'the listener is idle', 50);

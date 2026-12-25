@@ -6,6 +6,7 @@
 // run times close.
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -16,22 +17,24 @@ import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { LINE as NUDGE } from '../skills/incantation/scripts/nudge.mjs';
 import { FAMILIAR_PRESETS, deviceDigest, ensureKey, observeDir, runDir, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
 import { LISTEN, RECORDER, PARSED, byNow, fakePlayer, makeHome, rig, HANG_MS, asked, heldBack, passing, quiet, wait, until, written, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mts';
+import type { AddressInfo } from 'node:net';
+import type { RigOptions } from './incantation-listen-fixture.mts';
 
 // ---- GRIM-36 ticket 2 (S5.1 to S5.7): the listener the prototype proved ----
 
-const voiceOf = home => readFileSync(join(runDir(home), 'voice'), 'utf8').trim();
+const voiceOf = (home: string) => readFileSync(join(runDir(home), 'voice'), 'utf8').trim();
 // The listener makes the active Wisp preset cues after ready; until then no turn gets one.
-const wordsMade = r => until(() => r.engine.spun === FAMILIAR_PRESETS.wisp.cues.length, 'the default Wisp cues are made');
+const wordsMade = (r: any) => until(() => r.engine.spun === FAMILIAR_PRESETS.wisp.cues.length, 'the default Wisp cues are made');
 // The listener plays the cue in the same turn of the event loop as the frame that makes cueMs of quiet. So one turn of the
 // loop after the frames, the cue is there on any machine, and one put behind a timer or the transcript is not (GRIM-488).
 const loopTurn = () => new Promise(done => setImmediate(done));
 /** The rest of the quiet after a turn, past the time a cue plays (GRIM-599). */
-const quietForCue = async r => {
+const quietForCue = async (r: any) => {
   await loopTurn();
   r.push(1000, Math.ceil(KNOBS.cueMs / 30));
   await loopTurn();
 };
-const live = async (t, options) => {
+const live = async (t: TestContext, options?: RigOptions) => {
   const r = rig(options);
   t.after(r.cleanup);
   const l = await r.start();
@@ -99,10 +102,10 @@ test('claim 3: a listener older than a command closes the connection, and the cl
       socket.destroy(); // a command this older listener does not know
     });
   });
-  await new Promise(res => server.listen(0, '127.0.0.1', res));
+  await new Promise<void>(res => server.listen(0, '127.0.0.1', res));
   t.after(() => server.close());
-  writeWhole(join(runDir(home), 'listen.json'), JSON.stringify({ port: server.address().port, token }));
-  const run = (h, command) =>
+  writeWhole(join(runDir(home), 'listen.json'), JSON.stringify({ port: (server.address() as AddressInfo).port, token }));
+  const run = (h: any, command: string) =>
     new Promise(res => execFile(process.execPath, [LISTEN, command], { env: { ...process.env, HOME: h, USERPROFILE: h }, encoding: 'utf8', timeout: HANG_MS }, (e, stdout) => res(stdout)));
   for (const command of ['working', 'mute-voice', 'unmute-voice']) assert.equal(await run(home, command), 'listener: restart needed for this command\n', command);
   const none = makeHome();
@@ -138,7 +141,7 @@ test('claim 4: a kept turn plays one spinner word after 2 s of quiet, never the 
 });
 
 test('follow-up 1: the spinner word waits for the quiet, not for a slow transcript', async t => {
-  let transcribed;
+  let transcribed!: (text: string) => void;
   const r = await live(t, { engineOptions: { text: () => new Promise(done => (transcribed = done)) } });
   await wordsMade(r);
   r.turn();
@@ -157,7 +160,7 @@ test('follow-up 1: the spinner word waits for the quiet, not for a slow transcri
 test('follow-up 1: a cue that turns out to be for a stop word, a mute word or a fragment is cut short; none for a muted mic or a muted voice, and one for a turn over a line', async t => {
   // Each text comes only when this test gives it, after the quiet in which a cue plays.
   // A cue here ends only when it is stopped, so one that is not cut short still plays.
-  let give;
+  let give!: ((text: string) => void) | null;
   const r = await live(t, { player: fakePlayer({ spins: 'held' }), engineOptions: { text: () => new Promise(done => (give = done)) } });
   await wordsMade(r);
   const turn = async () => {
@@ -167,37 +170,37 @@ test('follow-up 1: a cue that turns out to be for a stop word, a mute word or a 
     await quietForCue(r);
     await until(() => give, 'the engine has the turn');
   };
-  const stopped = (i, why) => until(() => r.player.spinners[i].stopped, why);
+  const stopped = (i: number, why: string) => until(() => r.player.spinners[i].stopped, why);
   await turn();
   assert.equal(r.player.spinners.length, 1);
   assert.equal(r.player.spinners[0].stopped, false);
-  give('stop');
+  give!('stop');
   await stopped(0, 'a stop word: the stray cue is stopped as soon as the text says so');
   assert.match(await wait(r.home), /"stop"/);
   await turn();
   assert.equal(r.player.spinners.length, 2);
-  give('Mute.');
+  give!('Mute.');
   await stopped(1, 'a mute word: stopped');
   await until(() => statusOf(r.home) === 'muted', 'the mic is muted');
   await turn(); // unmute, said while the mic is muted: heard for that word only, so no cue
   assert.equal(r.player.spinners.length, 2, 'none while the mic is muted');
-  give('Unmute.');
+  give!('Unmute.');
   await until(() => statusOf(r.home) !== 'muted', 'the mic is open again');
   await turn();
   assert.equal(r.player.spinners.length, 3);
-  give('you');
+  give!('you');
   await stopped(2, 'a fragment: stopped');
   // A person who talks over a line still gets the cue.
   assert.equal(await spoken(r, 'First line.'), 'speaking\n');
   await turn();
   assert.equal(r.player.spinners.length, 4, 'a cue over a line');
-  give('Run the tests.');
+  give!('Run the tests.');
   assert.match(await wait(r.home), /Run the tests/);
   // A muted voice plays nothing.
   assert.equal(await cli(r.home, 'mute-voice'), 'voice-muted\n');
   await turn();
   assert.equal(r.player.spinners.length, 4, 'none while the voice is muted');
-  give('Run them again.');
+  give!('Run them again.');
 });
 
 test('follow-up 1: a quick turn inside the echo window still gets a cue, and our own sound heard back is stopped and not delivered', async t => {
@@ -268,7 +271,7 @@ test('claim 4: the 150 ms of silence in front of a spinner word keeps the WAV va
   assert.equal(led.length, whole.length + pad);
   assert.equal(led.readUInt32LE(40), data.length + pad);
   assert.equal(led.readUInt32LE(4), 36 + data.length + pad);
-  assert.ok(led.subarray(44, 44 + pad).every(b => b === 0), 'silence first');
+  assert.ok(led.subarray(44, 44 + pad).every((b: any) => b === 0), 'silence first');
   assert.ok(led.subarray(44 + pad).equals(data), 'then the word');
   const odd = Buffer.from('RIFF-made-up-audio');
   assert.equal(leadSilence(odd), odd);
@@ -545,7 +548,7 @@ test('bug b: a line waits at most holdSayMs for the person to finish, then fails
   assert.ok(await heldBack(r, 'Too late.'), 'held at first');
   const [{ socket: asks }] = await asked(r.home);
   // Each step lets the listener look once: it answers an ask of its own in between.
-  const steps = async n => {
+  const steps = async (n: number) => {
     for (let i = 0; i < n; i++) {
       t.mock.timers.tick(50);
       assert.equal(await cli(r.home, 'ping'), 'alive\n');
@@ -582,15 +585,15 @@ test('GRIM-67: with the mic muted the progress beat still runs, through talk at 
 // ---- GRIM-317: the progress line ----
 
 const LINE = { text: "I'm reading the issue.", plain: "I'm still working on it." };
-const progress = (r, given = LINE) => sendProgress(readChannel(r.home), given, HANG_MS);
+const progress = (r: any, given: any = LINE) => sendProgress(readChannel(r.home), given, HANG_MS);
 /** Quiet work: the room's level is known, the session works, and progressMs have gone by. */
-const quietWork = async r => {
+const quietWork = async (r: any) => {
   r.push(1000, 34);
   assert.equal(await cli(r.home, 'working'), 'working\n');
   r.push(1000, 401);
 };
 /** That many frames of quiet with a wait open: whether a progress-due ended it. */
-const dueIn = async (r, frames) => {
+const dueIn = async (r: any, frames: number) => {
   const pending = wait(r.home);
   const [{ socket }] = await asked(r.home);
   r.push(1000, frames);
@@ -689,8 +692,8 @@ test('GRIM-317 claim 7: a progress line plays nothing when the session does not 
 });
 
 test('GRIM-317 claims 7 and 11: a line is dropped when someone begins to speak or a say comes while its audio is made, and when that fails; none leaves a notice', async t => {
-  let made;
-  const r = await live(t, { engineOptions: { synth: text => (text === LINE.text ? new Promise(done => (made = done)) : Buffer.from('RIFF-made-up-audio')), text: 'you' } });
+  let made: any;
+  const r = await live(t, { engineOptions: { synth: (text: string) => (text === LINE.text ? new Promise(done => (made = done)) : Buffer.from('RIFF-made-up-audio')), text: 'you' } });
   const start = async () => {
     made = undefined;
     const answer = progress(r);
@@ -721,8 +724,8 @@ test('GRIM-317 claims 7 and 11: a line is dropped when someone begins to speak o
 });
 
 test('GRIM-317 claim 7: a progress line is dropped while a cue plays, and when someone begins to speak in the last moment before it, as other sound goes down', async t => {
-  let lowered;
-  const dips = [];
+  let lowered!: () => void;
+  const dips: string[] = [];
   const dip = { missing: false, down: () => (dips.push('down'), new Promise(done => (lowered = () => done(0)))), up: () => dips.push('up'), close: async () => {} };
   const r = await live(t, { player: fakePlayer({ spins: 'held' }), dip });
   await wordsMade(r);
@@ -736,7 +739,7 @@ test('GRIM-317 claim 7: a progress line is dropped while a cue plays, and when s
   r.player.spinners[0].end();
   await loopTurn();
   dips.length = 0;
-  lowered = undefined;
+  lowered = undefined!;
   const late = progress(r);
   await until(() => lowered, 'other sound goes down');
   r.push(3163, 5);
@@ -779,7 +782,7 @@ test('GRIM-317: a progress line needs both versions, each of at most 200 charact
   assert.equal(await progress(r, { ...LINE, text: long.slice(1) }), 'speaking');
 });
 
-const longTurn = r => {
+const longTurn = (r: any) => {
   r.push(1000, 34);
   r.push(3163, 1010); // more than 30 s: cut at the limit, the rest goes on as the next turn
   r.push(1000, 15);
@@ -871,9 +874,9 @@ test('bug a: a long heard text is split into several lines at word ends and none
   r.turn();
   await until(() => r.engine.calls === 1, 'the turn is transcribed');
   const out = await wait(r.home);
-  const lines = out.split('\n').filter(l => l.startsWith('Heard'));
+  const lines = out.split('\n').filter((l: string) => l.startsWith('Heard'));
   assert.ok(lines.length >= 3);
-  assert.equal(lines.map(l => l.replace(/^Heard(?: \(after reply\))?: "/, '').replace(/"$/, '')).join(' '), words);
+  assert.equal(lines.map((l: string) => l.replace(/^Heard(?: \(after reply\))?: "/, '').replace(/"$/, '')).join(' '), words);
 });
 
 test('S5.6: the voice file reads on or muted while a listener runs, and goes with it', async t => {
@@ -887,8 +890,8 @@ test('S5.6: the voice file reads on or muted while a listener runs, and goes wit
   assert.equal(existsSync(join(runDir(r.home), 'voice')), false);
 });
 
-const shownFile = home => (existsSync(join(runDir(home), 'spoken')) ? JSON.parse(readFileSync(join(runDir(home), 'spoken'), 'utf8')) : { from: 0, lines: [] });
-const shownOf = home => shownFile(home).lines;
+const shownFile = (home: string) => (existsSync(join(runDir(home), 'spoken')) ? JSON.parse(readFileSync(join(runDir(home), 'spoken'), 'utf8')) : { from: 0, lines: [] });
+const shownOf = (home: string) => shownFile(home).lines;
 
 test('GRIM-103: each line said is kept for the band in order, from when it starts, with the voice muted too, and goes with the listener', async t => {
   const home = makeHome();
@@ -909,7 +912,7 @@ test('GRIM-103: each line said is kept for the band in order, from when it start
 });
 
 test('GRIM-103: a line that is refused, held, not made or failed by the player is not kept', async t => {
-  const r = await live(t, { engineOptions: { synth: text => (text === 'No audio.' ? null : Buffer.from('RIFF-made-up-audio')) } });
+  const r = await live(t, { engineOptions: { synth: (text: string) => (text === 'No audio.' ? null : Buffer.from('RIFF-made-up-audio')) } });
   assert.equal(await say(readChannel(r.home), 'x'.repeat(801), HANG_MS), 'say-refused\n');
   assert.equal(await spoken(r, 'No audio.'), 'say-failed\n');
   assert.equal(await spoken(r, 'The player fails.'), 'speaking\n');
@@ -996,7 +999,7 @@ test('GRIM-53: a line already waiting when a kept turn lands is held, and a held
 });
 
 test('GRIM-53: a line whose audio is still being made when a kept turn lands is held, and nothing plays', async t => {
-  let made;
+  let made: any;
   const slow = () => new Promise(res => (made = () => res(Buffer.from('RIFF-slow-audio'))));
   const r = await live(t, { engineOptions: { text: 'Wait, not that one.', synth: slow } });
   const line = say(readChannel(r.home), 'Deleting it now.', HANG_MS);
@@ -1034,8 +1037,8 @@ test('GRIM-53: the say command prints say-held for a held line, and deletes its 
 
 // GRIM-57: on macOS, `listen.mjs stop` left the avfoundation recorder running
 // with parent PID 1. It ignored SIGTERM and ended on SIGINT.
-const stubbornRecorder = endsOn => {
-  const child = new EventEmitter();
+const stubbornRecorder = (endsOn: string|string[]) => {
+  const child = new EventEmitter() as EventEmitter & { signals: string[]; kill: (signal?: string) => boolean };
   child.signals = [];
   child.kill = (signal = 'SIGTERM') => {
     child.signals.push(signal);

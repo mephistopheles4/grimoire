@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Gate, KNOBS } from '../skills/incantation/scripts/gate.mjs';
 
-const frame = amp => {
+const frame = (amp: number) => {
   const b = Buffer.alloc(960);
   for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
   return b;
@@ -16,12 +16,17 @@ const QUIET = 1000;
 const VOICE = 3163; // 10 dB over QUIET: voice, but under the 16 dB a canceller-era barge-in needs
 const LOUD = 7000; // 16.9 dB over QUIET
 
+type Rig = {
+  gate: Gate; t: number; barges: number; turns: any[]; events: any[];
+  feed: (amp: number, n: number, raw?: number | null, speech?: boolean) => void;
+};
+
 function rig() {
   const gate = new Gate({ silenceMs: 300 });
-  const r = { gate, t: 0, barges: 0, turns: [] };
-  r.feed = (amp, n, raw = null, speech = true) => {
+  const r = { gate, t: 0, barges: 0, turns: [] } as unknown as Rig;
+  r.feed = (amp: number, n: number, raw: number | null = null, speech = true) => {
     for (let i = 0; i < n; i++) {
-      for (const e of gate.frame(frame(amp), r.t, raw === null ? null : frame(raw), speech)) {
+      for (const e of gate.frame(frame(amp), r.t, raw === null ? null : frame(raw) as any, speech)) {
         if (e.type === 'barge') r.barges++;
         if (e.type === 'turn') r.turns.push(e);
       }
@@ -93,9 +98,9 @@ test('claim 9: a frame the speech detector says is no voice is not voice, so a c
 function eventRig() {
   const r = rig();
   r.events = [];
-  r.feed = (amp, n, raw = null) => {
+  r.feed = (amp: number, n: number, raw: number | null = null) => {
     for (let i = 0; i < n; i++) {
-      const events = r.gate.frame(frame(amp), r.t, raw === null ? null : frame(raw), true);
+      const events = r.gate.frame(frame(amp), r.t, raw === null ? null : frame(raw) as any, true);
       r.events.push(...events);
       r.turns.push(...events.filter(e => e.type === 'turn'));
       r.t += 30;
@@ -103,7 +108,7 @@ function eventRig() {
   };
   return r;
 }
-const stopsOf = r => r.events.filter(e => e.type === 'stop-over').length;
+const stopsOf = (r: any) => r.events.filter((e: any) => e.type === 'stop-over').length;
 
 test('GRIM-510 claim 3: with the canceller, only frames that pass the person test count toward the 2 s talk-over stop; frames it mostly removed never do', () => {
   const echo = eventRig();
@@ -126,10 +131,10 @@ test('GRIM-510 S3 (gate): a turn says how much of it passed the person test when
   r.feed(QUIET, 110);
   r.feed(LOUD, 4, LOUD * 2); // 4 frames of the person
   r.feed(QUIET, 12, QUIET);
-  assert.equal(r.turns.at(-1).personMs, 120);
+  assert.equal(r.turns.at(-1)!.personMs, 120);
   const plain = eventRig();
   plain.gate.playback(1, plain.t);
   plain.feed(VOICE, 6);
   plain.feed(QUIET, 12);
-  assert.equal(plain.turns.at(-1).personMs, null, 'no canceller: no acoustic evidence either way');
+  assert.equal(plain.turns.at(-1)!.personMs, null, 'no canceller: no acoustic evidence either way');
 });
