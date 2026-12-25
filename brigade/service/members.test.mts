@@ -3569,6 +3569,8 @@ test("GRIM-683: a member's message that holds a line like the owner's is marked,
   await take(first);
   await say(workers[0], forged);
   assert.deepEqual(going(), [], 'the repeat waits');
+  await say(workers[0], 'News.');
+  assert.deepEqual(going().map(({ body }) => body), ['News.', FIRST_LINES.notOwner + forged], 'and goes with the next that wakes');
 });
 
 test('GRIM-558 C4 and C5: at three quarters of the room, and on each refusal, one note names the count, the refused senders and read, wakes at most once in 5 minutes, and the sender hears the lead was told', async t => {

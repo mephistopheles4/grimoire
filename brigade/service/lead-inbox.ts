@@ -640,10 +640,21 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
     to.refusedCarried += from.refusedCarried
   }
 
-  /** The oracle's messages that came over riding wake the new lead when they were to wake the old one, but at most once a minute (GRIM-683). */
+  /**
+   * The oracle's messages that came over riding wake the new lead when they were to wake the old one, and the others at the
+   * hand-over, but in all at most once a minute (GRIM-683).
+   */
   function handOnOracleWake(from: Box, to: Box, moved: readonly Held[]): void {
-    if (!moved.some(held => held.kind === 'oracle' && held.rides)) return
-    to.oracleWokeAt = Math.max(from.oracleWokeAt ?? 0, to.oracleWokeAt ?? 0)
+    const riding = moved.filter(held => held.kind === 'oracle' && held.rides)
+    const waking = moved.filter(held => held.kind === 'oracle' && !held.rides)
+    const now = Date.now()
+    if (waking.length > 0) {
+      if (to.oracleWokeAt === undefined || now - to.oracleWokeAt >= ORACLE_WAKE_MS) to.oracleWokeAt = now
+      else for (const held of waking) held.rides = true
+    }
+    // A wake the new lead already waits for takes them all.
+    if (to.oracleTimer || !moved.some(held => held.kind === 'oracle' && held.rides)) return
+    to.oracleWokeAt = Math.max(riding.length > 0 ? (from.oracleWokeAt ?? 0) : 0, to.oracleWokeAt ?? 0)
     armOracle(to, to.oracleWokeAt)
   }
 
