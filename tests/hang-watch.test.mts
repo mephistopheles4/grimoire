@@ -76,6 +76,7 @@ const STAYS_IN_BODY = inThread("import { writeFileSync } from 'node:fs'; globalT
 
 test('a file that ends while its thread is still starting passes', async t => {
   // Node 24 crashes when a thread is stopped in the body of a module that imports one with a top-level await (GRIM-752).
+  // Node 26 does not, so only CI's node24 job can fail here. The test can go once the oldest Node we run has the fix.
   const { code, out, dir } = await watched(
     t,
     { 'short.test.mjs': "import { existsSync } from 'node:fs';\ntest('is short', async () => { while (!existsSync('in-body')) await new Promise(r => setTimeout(r, 20)); });" },
