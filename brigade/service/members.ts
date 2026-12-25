@@ -1003,7 +1003,8 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
 
   // --- a restart that waits for turns (GRIM-741) ---
 
-  const isMidTurn = (member: Member) => member.isStarting === true || (isInTurn(member) && !isWithOwner(member) && member.running !== undefined)
+  // A member stays `starting` from the end of its start to its first turn.
+  const isMidTurn = (member: Member) => member.isStarting === true || ((isInTurn(member) || member.record.state === 'starting') && !isWithOwner(member) && member.running !== undefined)
   const busyNames = () => {
     const names = [...members.values()].filter(isMidTurn).map(({ record }) => record.name)
     return names.length === 0 && begun > 0 ? [RESTART_SAYS.aStart] : names
