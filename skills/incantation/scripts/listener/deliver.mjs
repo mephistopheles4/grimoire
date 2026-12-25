@@ -1,4 +1,6 @@
-// Words to the chat: the queue, the joined parts of a turn, the wait that takes them, and the beat of the progress lines.
+// Words to the chat: what a delivery holds and when it goes, the wait that takes it, and the held part of a cut turn
+// (`gate.mjs` has the queue and the joiner). Also whether a turn is being heard, the working state, the beat of the progress
+// lines, and the timers that end a listener that nobody speaks to or waits on.
 import { heardLines } from '../gate.mjs';
 import { spokenLine } from '../lib.mjs';
 import { backgroundLines } from '../room.mjs';
@@ -10,7 +12,7 @@ export function makeDeliver(voice, parts) {
 
   let lastDeliveryAt = startedAt;
   let progressFrom = 0; // the clock time the progress beat counts from, unless a line ended later
-  let given = 0; // the deliveries the holder was handed (GRIM-515)
+  let given = 0; // the deliveries so far; a holder's say names how many it had (GRIM-515)
 
   // Is the session acting now (`working`), and has the status word not lapsed?
   const isWorking = () => state.workingUntil !== null && clock() < state.workingUntil;
@@ -27,7 +29,7 @@ export function makeDeliver(voice, parts) {
     const now = Date.now();
     // A PC turn a phone may have heard too waits, and the turns after it with it, so their order holds (S8.3).
     queue.age(now); // so a command word that is too old to go is not counted on below
-    // The hold's end asks again. A command word goes past them.
+    // When the phone's hold ends, hear.mjs calls `serve` again. A command word goes past them.
     const waiting = queue.items.filter(item => !item.passes && parts.hear.isOnHeldPhone(item));
     if (waiting.length && !queue.items.some(item => item.passes)) return;
     const twiceUntil = Math.max(0, ...queue.items.map(item => item.holdUntil ?? 0));
@@ -37,9 +39,9 @@ export function makeDeliver(voice, parts) {
       return;
     }
     // A wait ends only on a real heard turn, the first ready line, a stop or an
-    // error (T14), and on two notices: a progress line that is due, which the
-    // mod or the voice server says, and a turn lost out of a cut one (nothing the person said
-    // goes missing unsaid). Every other notice, a quiet stretch and a dropped
+    // error (T14), and on three notices: a progress line that is due, which the
+    // mod or the voice server says, a turn lost out of a cut one (nothing the person said
+    // goes missing unsaid), and a changed name. Every other notice, a quiet stretch and a dropped
     // count included, rides in the next such delivery, so silence costs the
     // session no turn.
     if (!queue.ready(now) && !notices.has('ready') && !notices.has('progress-due') && !notices.has('name') && notices.get('stt-dropped') !== 'urgent') {
