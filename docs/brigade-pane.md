@@ -37,7 +37,10 @@ you install. Not for work in the same session.
 
 ## The Brigade pane
 
-`/brigade` opens the Brigade pane, and so does loading the head-chef skill from the plugin or from your own skills folder: one compact row per session the lead
+`/brigade`, typed at the prompt on the computer, opens the [Brigade page in your browser](#in-a-browser), offers the lead
+its tools and asks it for the roster. Loading the head-chef skill, from the plugin or from your own skills folder, offers the
+tools too, and opens nothing. The Brigade pane beside the chat is on its way out: `/brigade pane` still opens it, with what
+this section says. It has one compact row per session the lead
 started. A switch at the top shows Sessions, Pull requests or Decisions, and
 the pane opens on Sessions each time. Sessions keeps three foldable groups: Waiting
 on you, Working, and Done and stopped, which starts folded and counts the reports
@@ -132,7 +135,7 @@ service, or than a copy that was installed since. `/reload-plugins` does
 not change that. When a newer copy is installed already, restart Claude first, and update only when the line stays. Claude Desktop updates its copy when it restarts. In a terminal,
 run `claude plugin marketplace update mephistopheles4`, then
 `claude plugin update grimoire@mephistopheles4`, and start a new session.
-When the service is the newer one, `/brigade browser` adds the same sentence after its own answer; the pane's
+When the service is the newer one, `/brigade` and `/brigade browser` add the same sentence after their own answer; the pane's
 Open in browser leaves it out of its answer, since the pane already shows it.
 
 The lead logs each decision it takes or relays with the `log_decision` tool,
@@ -277,8 +280,11 @@ look at another conversation it goes out of sight but keeps asking the service, 
   work after they stood still for half a second. A long request has a button that loads all of it, and can be allowed
   only then. A session that asks to rejoin has **Admit** and **Refuse**. **Ask lead** asks the lead in its chat what a session needs from you, on one press. Merge and Clean up show
   the line they send, and send it to the chat on a second press. **Open in Codex**
-  on a Codex session opens its chat in the Codex app, and the line above it says what you can do there.
-- **Decisions** shows what the lead decided, one at a time: read it, flag it or skip it.
+  on a Codex session opens its chat in the Codex app, and the line above it says what you can do there. **Open in Claude**
+  on a Claude Code lead's card opens its session in the Claude app, where the card or the session's Remote Control names one.
+  An opened card has its context, cache and burn, and its session's last report.
+- **Decisions** shows what the lead decided, one at a time: read it, flag it or skip it. It says how many archived ones
+  are left out until you review older ones.
 - **Pull requests** groups those on the lead's cards, and those it listed with no session, by state.
 - **Autonomy** stands at the bottom of each view. At Turbo you can write a goal. A restart of the app or of the Brigade
   service puts it back to Manual.
@@ -309,9 +315,9 @@ it loads head-chef. It belongs to the chat it stands beside, and the Codex comma
 
 On Windows, macOS and Linux you can have the Brigade panel in your ordinary browser, as wide as you like, for the Antigravity app, the
 Codex app and Claude Code. In the Antigravity app press **Open in browser** at the end of **Sessions**. In a Claude Code
-lead press **Open in browser** at the end of the pane's **Sessions**, or type `/brigade browser` at the prompt, on that
-computer. The command opens the panel alone: no Brigade pane opens beside the chat, and plain `/brigade` opens it when you
-want it. The button answers in the pane with the command's words. The Codex app opens none, but its chats are in the list. The
+lead type `/brigade` or `/brigade browser` at the prompt, or press **Open in browser** at the end of the pane's **Sessions**, on that
+computer. No Brigade pane opens beside the chat. Plain `/brigade` also gives the lead a turn to send its roster, once a minute
+at most; `/brigade browser` wakes nobody. From a phone neither opens anything. The button answers in the pane with the command's words. The Codex app opens none, but its chats are in the list. The
 page starts on the lead that opened it, and **Change** lists the others.
 
 Each chat can have its own page open beside the others, up to eight pages in all. Opening the panel again from the same chat ends
@@ -323,8 +329,7 @@ the other, and **Sign out** ends only the one you press it on. Pressing the arro
 of the one it opened before.
 Outside Claude Desktop, or when the Browser pane does not take the page, it opens in your default browser.
 
-An Antigravity conversation or a Codex chat is in the list while it is open. A Claude Code lead joins when you press its pane's **Open in browser** or type `/brigade browser` in
-it, and is there as long as the page is signed in, with its Brigade pane open or closed. The lead's Brigade tools work
+An Antigravity conversation or a Codex chat is in the list while it is open. A Claude Code lead joins when you type `/brigade` in it or press its pane's **Open in browser**, and is there as long as the page is signed in, with its Brigade pane open or closed. The lead's Brigade tools work
 with no pane or page open; the pane and the page only show what they keep. The page shows what that pane shows of its
 cards, to-dos, level, decisions and pull requests, up to 15 seconds later. The other sessions there are the lead's own, and one that another lead left behind when a card
 is about it. A Claude Code session's own permission prompt is not there: answer it in that session.

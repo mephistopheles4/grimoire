@@ -1055,7 +1055,7 @@
   // --- a session's dial and figures (C13 to C16) ---
 
   const APPS = { 'Claude Code': 'of-claude', Codex: 'of-codex', Antigravity: 'of-antigravity' };
-  const appOf = ({ member }) => APPS[member.harness];
+  const appOf = ({ member }) => APPS[member?.harness ?? 'Claude Code']; // a card with figures and no member is a Claude Code session
   const NEARLY = 90; // From this percent on, a context or a limit is amber.
   const percentOf = ({ used, full }) => Math.round((100 * used) / full);
   /** Whether a session's program said its context. A graph may hold only when its cache goes cold (GRIM-531). */
@@ -1194,7 +1194,7 @@
     h('span', { class: 'any' }, ui.undo.said), button('Undo', undoDismiss, { id: 'undo', look: 'text-button inline' }));
 
   function card(one, index, boxFor) {
-    const { uid, title, work, settings, since, look, member, quickAction: quick, pulls } = one;
+    const { uid, title, work, settings, since, look, member, quickAction: quick, pulls, model, report, canOpen } = one;
     const place = `card ${uid}`;
     const box = boxFor?.(uid, title);
     const isOpen = ui.openCards.has(uid);
@@ -1240,6 +1240,7 @@
     if (member?.inTerminal !== undefined) ui.commands.delete(member.id);
     const byHand = member && canDo('terminal') ? ui.commands.get(member.id) : undefined;
     const isByHand = byHand !== undefined && isAhead(byHand.until);
+    const openInClaude = () => press(place, 'Opening', 'panel_open_member', { card: title }, () => note(place, `Opening ${title} in Claude.`));
     const openInHarness = () => press(place, 'Opening', 'panel_open_member', { member: member.id }, () => note(place, `Opening ${title} in ${member.harness}.`));
 
     const dialLook = one.graph ? `dial-box ${appOf(one)}` : 'dial-box';
@@ -1278,7 +1279,7 @@
               h('div', { class: 'small pull-facts' }, reviewMark(pull.review, true) ?? h('span', { class: 'soft' }, 'no review'), h('span', { class: 'soft' }, `#${pull.number}`)),
               noteAt(`${place} ${pull.repo}#${pull.number}`))))),
           figures(one),
-          h('dl', { class: 'details small' }, [['Settings', settings], ['Repository', member?.repository], ['Issue', member?.issue]].filter(([, text]) => text).map(([name, text]) => [h('dt', { class: 'soft' }, name), h('dd', { class: 'any' }, text)])),
+          h('dl', { class: 'details small' }, [['Settings', settings], ['Model', !settings && model], ['Last report', report && `${report.at} ${report.line}`], ['Repository', member?.repository], ['Issue', member?.issue]].filter(([, text]) => text).map(([name, text]) => [h('dt', { class: 'soft' }, name), h('dd', { class: 'any' }, text)])),
           member?.isLive && member.leadGone && small(`This session lost its lead when the app or the service restarted. What it waits for shows once you take it over.`),
           member?.inTerminal !== undefined && small(canDo('take_back')
             ? 'You have it open in a terminal. Close it there, or press Take back. If you start another conversation in that window, Brigade takes back this one. It keeps a model or effort that you pick there. In Claude Code and Antigravity, the pick counts after one message.'
@@ -1292,6 +1293,7 @@
             quick && !asked && !box && button(quick.label, quick.action === 'ask' ? askLead : askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
             // Pressing Ask lead takes it away and the next button slides into its place, where the second half of a double click would press it.
             canDo('open') && button(label(`Open in ${member.harness}`, 'Opening'), openInHarness, { key: 'harness', off: isWaiting(place), firm: true }),
+            canOpen && !canDo('open') && button(label('Open in Claude', 'Opening'), openInClaude, { key: 'claude', off: isWaiting(place), firm: true }),
             canDo('terminal') && button('Open in terminal', askTerminal, { id: `terminal-${uid}`, off: isWaiting(place), firm: true }),
             canDo('take_back') && button('Take back', () => ask({ kind: 'take_back', uid, opener: `take-back-${uid}`, member: member.id }), { id: `take-back-${uid}`, off: isWaiting(place), firm: true }),
             canDo('take_over') && button(label('Take over', 'Taking over'), takeOver, { key: 'take', off: isWaiting(place), firm: true }),
@@ -1788,7 +1790,9 @@
     const { flagged, history, counts, hasMoreHistory } = snap.decisions;
     const isSearching = isSearchOn();
     const isCut = part => snap.header.omitted.some(({ at, why }) => at === part && why === 'cap');
-    if (counts.history === 0 && !isSearching) return [h('p', { class: 'empty alone' }, 'No decisions yet. The lead logs each one it takes, and you review them here.')];
+    const archive = snap.header.omitted.find(({ at }) => at === 'decisions.archive');
+    const older = archive && h('p', { key: 'older', class: 'empty' }, `${archive.total - archive.kept} archived ${archive.total - archive.kept === 1 ? 'decision is' : 'decisions are'} left out until you review older ones.`);
+    if (counts.history === 0 && !isSearching && !older) return [h('p', { class: 'empty alone' }, 'No decisions yet. The lead logs each one it takes, and you review them here.')];
     const loaded = [...history, ...flagged];
     const none = h('p', { class: 'empty' }, isSearching ? 'Nothing matches.' : 'None.');
     const unflag = (ids, close) => press('flagged', undefined, 'panel_mark_decision', { action: 'unflag', ids }, () => {
@@ -1818,7 +1822,8 @@
       group('history', 'History', counts.history, { folds: true },
         history.length > 0 ? h('ul', { class: 'rows' }, history.map(entry => entryRow('history', entry, loaded))) : none,
         // Older rows that were cut for room come with no press: asking for more pages gives the same.
-        isCut('decisions.history') ? h('p', { class: 'empty' }, 'Older decisions are left out. Search to find them.') : hasMoreHistory && button('Show 50 more', showMore, { off: isWaiting('history') })),
+        isCut('decisions.history') ? h('p', { class: 'empty' }, 'Older decisions are left out. Search to find them.') : hasMoreHistory && button('Show 50 more', showMore, { off: isWaiting('history') }),
+        older),
     ];
   }
 

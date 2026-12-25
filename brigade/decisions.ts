@@ -1247,7 +1247,7 @@ export const LEVEL_REPLIES = {
   notLogged: 'Not set: the decision log could not be written',
   overtaken: 'Not set: the level changed while the command was logged',
   failed: 'Not set: the mode command failed',
-  notOffered: ' The lead cannot read it until the Brigade pane opens: type /brigade.',
+  notOffered: ' The lead cannot read it until its tools are offered: type /brigade.',
 } as const
 
 /** The words that set a mode, as the owner types them. */

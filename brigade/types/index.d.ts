@@ -106,6 +106,8 @@ declare module 'claude-code' {
       /** True while the pane is open. Nothing in the mod gates on it: the
        *  hooks read the open pane from the module's own timers. */
       armed: boolean
+      /** True while the mod's reads run, with a view or without one. A reload of the plugin starts them again by it (GRIM-678). */
+      reading: boolean
       /** What a reload of the plugin takes back (GRIM-523): the pane's key and renewal secret, each 64 hex characters or
        *  null, the browser seat's key and session id, and the id of the load that wrote it. Never written with `lasts`;
        *  only the mod's own writes land, and it is read only through its shape check. */

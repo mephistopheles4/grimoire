@@ -1,7 +1,7 @@
 // What a session's start does, a clear, a resume and a compaction included, and the
 // offer of the permission warning's tool.
 
-import { atom, update } from 'claude-code'
+import { atom, read, update } from 'claude-code'
 import type { Args, EngineInterface, Next, Timer } from 'claude-code'
 import {
   DESCRIPTION as WARNING_DESCRIPTION, SCHEMA as WARNING_SCHEMA, STORE_KEY as WARNING_KEY, TOOL as WARNING_TOOL, ackFrom,
@@ -34,8 +34,9 @@ import { reportLead, seatHolds } from './browser.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { askPaneKey, keyReached, startKeyOver, syncHold } from './key.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { offerTool, paneOpen } from './seat.ts'
+import { leads, offerTool, paneOpen } from './seat.ts'
 
+const reading = atom({ plugin: 'grimoire', key: 'reading' } as const, false)
 // The engine's record of a session's start, the last one raised; writer.ts reads the same key.
 const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId: '', transcript: '' })
 
@@ -102,7 +103,7 @@ export async function sessionStarted($: EngineInterface, e: Args<'session.start'
   await $.command.register({
     name: 'brigade',
     description:
-      'Show the Brigade pane: the sessions this lead session started. /brigade manual, /brigade auto [goal] or /brigade turbo <goal> sets the autonomy mode. /brigade browser opens the Brigade panel in a browser on this computer.',
+      'Open the Brigade panel in a browser on this computer: the sessions this lead session started. /brigade manual, /brigade auto [goal] or /brigade turbo <goal> sets the autonomy mode.',
     argumentHint: HINT,
   })
   // The permission warning's tool, offered in every session: the head chef
@@ -130,10 +131,11 @@ export async function sessionStarted($: EngineInterface, e: Args<'session.start'
   // reset counts it as a level above 1, so its Owner entry is followed by a Pane one.
   await restoreLevel($).catch(() => undefined)
   shared.raising.clear()
-  // A reload of the module while the pane stays up finds it in the engine's
-  // record, and the reads start again. The lead's tools are offered in every
-  // session, pane or not (GRIM-346); the reads wait for a lead tool's call.
+  // Reads that ran before a reload of the module start again, with a view or
+  // without one (GRIM-678). The lead's tools are offered in every session
+  // (GRIM-346); in one that never led, the reads wait for a lead tool's call.
   if (await paneOpen($)) await arm($)
+  if (await read($, reading)) leads($)
   try {
     await offerTool($)
   } catch {

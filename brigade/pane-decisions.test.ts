@@ -7,12 +7,12 @@ import { expect } from 'claude-code/testing'
 import { recordsFolder } from './dispatch.ts'
 import { hmacSha256Hex, inputDigest, keyOf, keyTagOf, sendMessage, terminalMessage } from './pane-key.ts'
 import {
-  act, added, ALL, ALREADY_OPEN, ARCHIVE, ARCHIVE_1, asked, BG_ID, boxAround, bridge, BRIGADE, brigade, call, callAt,
+  act, added, ALL, ARCHIVE, ARCHIVE_1, asked, BG_ID, boxAround, bridge, BRIGADE, brigade, call, callAt,
   card, CONFIG, decide, DECISIONS, decisionsPane, DESKTOP, drawnOf, ENTRY, explorer, FILE, flagMark, flagPane, FULL,
   ghPr, GOOD, grouped, groupsOf, groupText, has, HOME, idRow, imageBy, kept, LAUNCH, liveRows, load, loads, LOG,
-  logText, macos, markAllKeys, MARKS, marksText, MID, MINUTE, mounted, mountOn, NEW_SID, nodes, NOT_SHOWN, OWN_MARKS,
+  logText, macos, markAllKeys, MARKS, marksText, MID, MINUTE, mounted, mountOn, NEW_SID, nodes, NOT_OFFERED, OWN_MARKS,
   ownMarks, pane, PANE_KEY, PANE_PROPS, parsed, PEER, PEER_MARKS, poll, press, PRS, putRecord, readsOf, READY,
-  READY_UNLISTED, rosterOffers, S1, seed, SEEDED, SEP, SERVICE_RECORDS, SESSIONS, setMounted, shows, SID, SKILL_TEXT,
+  rosterOffers, S1, seed, SEEDED, SEP, SERVICE_RECORDS, SESSIONS, setMounted, shows, SID, SKILL_TEXT,
   spoken, start, SURFACES, switchTo, textOf, texts, TRANSCRIPT, turn, UNIX_HOME, UNREACHED, world, writesTo,
 } from './set-roster-kit.ts'
 import type { Drawn, World } from './set-roster-kit.ts'
@@ -1401,16 +1401,17 @@ test('a background card is found by its job id and shows the session\'s name, li
   expect(lastLive(w)).toEqual([{ name: 'gamma', value: 'idle', shown: 'a bg job', move: 'idle' }])
 })
 
-// --- the pane opens when the head-chef skill loads (#376) ----------------------
+// --- the session leads when the head-chef skill loads (#376, GRIM-678) ----------
 //
 // A skill.prompt event is raised as the engine raises it: the skill's name (`skill`), its
 // text, its frontmatter, its source, the plugin's name for a plugin's skill and
 // the file's path. The hook's answer is the text the model reads.
-const NOT_OFFERED = 'The Brigade pane is open, but `set_roster` could not be offered; keep no roster.'
-const NO_READS = 'The Brigade pane opened without its reads, so `set_roster` is not ready. Ask the owner to type /brigade.'
-
-for (const name of ['head-chef', 'grimoire:head-chef']) {
-  test(`C1: the plugin's own head-chef load (named ${name}) opens the pane, starts the reads, offers the tool and appends the ready line`, async ($, on) => {
+for (const [who, over] of [
+  ["the plugin's own copy", {}],
+  ["the plugin's own copy by its full name", { skill: 'grimoire:head-chef' }],
+  ["the owner's own copy", { source: 'userSettings', pluginName: undefined }],
+] as const) {
+  test(`GRIM-678 line 6: a head-chef load of ${who} opens no view, starts the reads, offers the tools and says how the owner opens the page`, async ($, on) => {
     const w = world(on, w => {
       w.dirs(BRIGADE)
       w.put(FILE, { type: 'file', data: { text: JSON.stringify(GOOD) } })
@@ -1418,29 +1419,15 @@ for (const name of ['head-chef', 'grimoire:head-chef']) {
     await start($)
     // Every session is offered the lead's tools at its start (GRIM-346); this test counts the offers after it.
     w.registered.length = 0
-    const r = await load($, { skill: name })
-    expect(w.open).toBe(true)
+    expect(added(await load($, over))).toBe(READY)
     expect(rosterOffers(w)).toEqual(['set_roster'])
-    expect(added(r)).toBe(READY)
     await w.clock.settle()
+    expect(w.open).toBe(false)
     expect(w.files.at(-1)).toBe(FILE)
     expect(w.roster.some(x => JSON.stringify(x).includes('alpha'))).toBe(true)
     expect(w.usageCalls).toBeGreaterThan(0)
   })
 }
-
-test("C2: the owner's own copy (source userSettings, no plugin name) opens the pane the same way", async ($, on) => {
-  const w = world(on)
-  await start($)
-  // Every session is offered the lead's tools at its start (GRIM-346); this test counts the offers after it.
-  w.registered.length = 0
-  const r = await load($, { source: 'userSettings', pluginName: undefined })
-  expect(w.open).toBe(true)
-  expect(rosterOffers(w)).toEqual(['set_roster'])
-  expect(added(r)).toBe(READY)
-  await w.clock.settle()
-  expect(w.files.at(-1)).toBe(FILE)
-})
 
 const NOT_OURS: [string, Record<string, unknown>][] = [
   ['projectSettings', { source: 'projectSettings', pluginName: undefined }],
@@ -1455,7 +1442,7 @@ const NOT_OURS: [string, Record<string, unknown>][] = [
   ['a grimoire skill named other than head-chef', { skill: 'groundtrack' }],
   ['a user skill named other than head-chef', { skill: 'head-chef-2', source: 'userSettings', pluginName: undefined }],
 ]
-test('C3: a head-chef from anywhere else, or another skill, opens no pane, offers no tool and returns the text unchanged', async ($, on) => {
+test('C3: a head-chef from anywhere else, or another skill, starts no reads, offers no tool and returns the text unchanged', async ($, on) => {
   const w = world(on)
   await start($)
   // Every session is offered the lead's tools at its start (GRIM-346); this test counts the offers after it.
@@ -1473,44 +1460,26 @@ test('C3: a head-chef from anywhere else, or another skill, opens no pane, offer
   expect(w.panesCalls).toBe(asked)
 })
 
-// The expected value changed in #380 (spec rev 3, S2.3): a second load with
-// the pane open used to add no line and offer nothing, so a lead that loaded
-// the skill again kept no tool. It still resets nothing.
-test('C4: a second load with the pane open resets nothing, offers the tool again and says the pane was already open', async ($, on) => {
+test('C4: a second load, with the pane open beside it, resets nothing and offers the tools again', async ($, on) => {
   const w = world(on, w => {
     w.dirs(BRIGADE)
     w.put(FILE, { type: 'file', data: { text: JSON.stringify(SEEDED) } })
   })
-  on('session.receive', (_: any, e: any) => e)
   await start($)
   await brigade($)
   await w.clock.settle()
   const m = await $.ui.mount({ plugin: 'grimoire', surface: 'desktop', component: 'Pane', requestId: 'brigade', props: PANE_PROPS })
   await m.press({ key: 'pick-0-alpha' })
-  await act(m, 'desktop', 'dismiss-1-beta')
   await m.press({ key: 'view-prs' })
-  await $.session.receive({ origin: { kind: 'peer' }, text: '<cross-session-message from="alpha">\nfinished\n</cross-session-message>' })
-  const mine = (key: string) => w.states.filter(([k]) => k === key)
-  const keys = ['view', 'picked', 'dismissed', 'reports']
-  const before = keys.map(k => mine(k).length)
-  expect(mine('view').at(-1)?.[1]).toBe('"prs"')
-  expect(mine('picked').at(-1)?.[1]).toContain('alpha')
-  expect(mine('dismissed').at(-1)?.[1]).toContain('beta')
-  expect(mine('reports').at(-1)?.[1]).toContain('finished')
+  const kept = () => ['view', 'picked', 'dismissed', 'reports'].map(key => w.states.filter(([k]) => k === key).length)
+  const before = kept()
   const offers = rosterOffers(w).length
-  const r = await load($)
-  expect(added(r)).toBe(ALREADY_OPEN)
-  expect(keys.map(k => mine(k).length)).toEqual(before)
+  expect(added(await load($))).toBe(READY)
+  expect(kept()).toEqual(before)
   expect(rosterOffers(w).length).toBe(offers + 1)
-  // The pane closes: the next load opens it clean.
-  w.open = false
-  const again = await load($)
-  expect(added(again)).toBe(READY)
-  expect(mine('view').at(-1)?.[1]).toBe('"sessions"')
-  for (const k of ['picked', 'dismissed', 'reports']) expect(mine(k).at(-1)?.[1]).toBe('[]')
 })
 
-test('C5: the load returns while the first roster read is unanswered, and the pane shows the roster once it is', async ($, on) => {
+test('C5: the load returns while the first roster read is unanswered, and the roster is there once it is', async ($, on) => {
   const w = world(on, w => {
     w.dirs(BRIGADE)
     w.put(FILE, { type: 'file', data: { text: JSON.stringify(GOOD) } })
@@ -1526,75 +1495,14 @@ test('C5: the load returns while the first roster read is unanswered, and the pa
   expect(w.roster.some(x => JSON.stringify(x).includes('alpha'))).toBe(true)
 })
 
-// The expected values changed in #380 (spec rev 3, S2.5 and S2.2): a throw
-// after the open used to leave the text unchanged, with a toast alone that
-// nobody may see, and an unlisted pane used to add nothing.
-test('C6: when the tool cannot be offered the line says so with no error text; when the listed check throws after the open, a line and a toast say so', async ($, on) => {
+test('GRIM-678 line 7: when the tool cannot be offered the line says so, with no error text', async ($, on) => {
   const w = world(on)
-  w.failRegister = true
   await start($)
+  w.failRegister = true
   const r = await load($)
   expect(added(r)).toBe(NOT_OFFERED)
   expect(r.text).not.toContain('forced register failure')
   expect(w.toasts).toEqual([])
-
-  // The pane closes, and the next load opens it but cannot list it.
-  w.failRegister = false
-  w.open = false
-  w.failPanes = true
-  const q = await load($)
-  expect(added(q)).toBe(NO_READS)
-  expect(q.text).not.toContain('forced panes failure')
-  expect(w.toasts).toEqual(['The Brigade pane opened without its reads. Type /brigade to start them.'])
-  expect(rosterOffers(w)).toEqual([])
-
-  // A throw before the open says nothing and opens nothing.
-  w.failPanes = false
-  w.open = false
-  w.failPanesClosed = true
-  const early = await load($)
-  expect(early.text).toBe(SKILL_TEXT)
-  expect(w.toasts.length).toBe(1)
-  expect(w.open).toBe(false)
-
-  // A pane the engine does not list yet is offered the tool all the same, with
-  // the ready line's not-listed form. The expected value changed in #380 (spec
-  // rev 3, S2.2): it used to add no line and offer no tool, which left the
-  // field test of 2026-10-24 with no roster tool and nothing said.
-  w.failPanesClosed = false
-  w.unlisted = true
-  const unlisted = await load($)
-  expect(added(unlisted)).toBe(READY_UNLISTED)
-  expect(rosterOffers(w)).toEqual(['set_roster'])
-  await w.clock.settle()
-})
-
-// The owner's q5 (a) on #380: a placed pane the engine does not list yet is
-// offered the tool, but its reads wait until a turn finds it listed; that turn
-// starts them and adds one note that the tool now works, and offers the tool
-// no second time.
-test('S2.2: a placed pane the engine does not list starts no reads until a turn finds it listed, which says the tool is ready', async ($, on) => {
-  const w = world(on, w => {
-    w.dirs(BRIGADE)
-    w.put(FILE, { type: 'file', data: { text: JSON.stringify(GOOD) } })
-  })
-  await start($)
-  // Every session is offered the lead's tools at its start (GRIM-346); this test counts the offers after it.
-  w.registered.length = 0
-  w.unlisted = true
-  expect(added(await load($))).toBe(READY_UNLISTED)
-  expect(rosterOffers(w)).toEqual(['set_roster'])
-  await w.clock.settle()
-  expect(w.usageCalls).toBe(0)
-  expect(w.files).toEqual([])
-  expect(w.ghCalls).toEqual([])
-  w.unlisted = false
-  await $.turn.start({ text: 'go on', turnId: 's22' })
-  await w.clock.settle()
-  expect(w.usageCalls).toBeGreaterThan(0)
-  expect(w.files.at(-1)).toBe(FILE)
-  expect(rosterOffers(w)).toEqual(['set_roster'])
-  expect(w.notes).toEqual([LATE])
 })
 
 test('C7: /brigade when the engine opens the pane but never lists it replies that it opened, and offers no tool', async ($, on) => {
@@ -1608,196 +1516,19 @@ test('C7: /brigade when the engine opens the pane but never lists it replies tha
   expect(rosterOffers(w)).toEqual([])
 })
 
-// The expected values changed in #380 (spec rev 3, S2.4): a load that is not
-// placed used to leave the skill text unchanged, with a toast alone, which a
-// session started from the phone never shows anyone.
-test('C9: when the open answers that the pane is not placed, a skill load starts no reads, offers no tool, says so in a line and toasts /brigade; /brigade then starts them', async ($, on) => {
-  const w = world(on, w => {
-    w.dirs(BRIGADE)
-    w.put(FILE, { type: 'file', data: { text: JSON.stringify(GOOD) } })
-  })
-  w.unplaced = true
-  await start($)
-  // Every session is offered the lead's tools at its start (GRIM-346); this test counts the offers after it.
-  w.registered.length = 0
-  const r = await load($)
-  expect(added(r)).toBe(NOT_SHOWN)
-  await w.clock.settle()
-  expect(w.open).toBe(true)
-  expect(rosterOffers(w)).toEqual([])
-  expect(w.usageCalls).toBe(0)
-  expect(w.files).toEqual([])
-  expect(w.toasts).toEqual(['The Brigade pane opened but is not shown, so its reads did not start. Type /brigade to show it.'])
-  // A second load, with the pane listed but still not placed, says so again and does nothing more.
-  const again = await load($)
-  expect(added(again)).toBe(NOT_SHOWN)
-  expect(w.toasts.length).toBe(1)
-  await w.clock.settle()
-  expect(w.usageCalls).toBe(0)
-  expect(w.files).toEqual([])
-  expect(rosterOffers(w)).toEqual([])
-  // /brigade, as ever, opens afresh, starts the reads and offers the tool; the engine still
-  // answers not placed, so its reply says the pane is open but not shown.
-  const reply = await brigade($)
-  expect(reply.text).toBe('Brigade pane is open but not shown: the pane is too narrow. `set_roster` is ready: call it with the full roster.')
-  await w.clock.settle()
-  expect(rosterOffers(w)).toEqual(['set_roster'])
-  expect(w.files.at(-1)).toBe(FILE)
-})
-
-// --- a load that is not shown is offered the tool once it is (#380) -----------
-//
-// spec rev 3 on #380, S2.7: a head-chef load whose pane is open but not shown,
-// as when a session's first turn comes from the phone over Remote Control,
-// leaves a flag. Each turn while it is set looks at the pane once; the turn
-// that finds it shown starts the reads, offers the tool and stores one note.
-
-const LATE = 'Brigade (plugin note): The Brigade pane is now shown. `set_roster` is ready: call it with the full roster.'
-
-test('S2.7: a load that is not placed is offered the tool, with one note, at the first turn that finds the pane shown', async ($, on) => {
-  const w = world(on, w => {
-    w.dirs(BRIGADE)
-    w.put(FILE, { type: 'file', data: { text: JSON.stringify(GOOD) } })
-  })
-  w.unplaced = true
-  await start($)
-  // Every session is offered the lead's tools at its start (GRIM-346); this test counts the offers after it.
-  w.registered.length = 0
-  expect(added(await load($))).toBe(NOT_SHOWN)
-  // Still not shown: the turn looks, and nothing more.
-  await turn($)
-  await w.clock.settle()
-  expect(rosterOffers(w)).toEqual([])
-  expect(w.notes).toEqual([])
-  // The pane is shown now: this turn starts the reads, offers the tool and says so once.
-  w.unplaced = false
-  await turn($)
-  await w.clock.settle()
-  expect(rosterOffers(w)).toEqual(['set_roster'])
-  expect(w.notes).toEqual([LATE])
-  expect(w.files.at(-1)).toBe(FILE)
-  // The flag is clear: a later turn asks the engine nothing.
-  const asked = w.panesCalls
-  await turn($)
-  expect(w.panesCalls).toBe(asked)
-  expect(w.notes).toEqual([LATE])
-})
-
-test('S2.7: a subagent\'s turn, and any turn with no load waiting, asks the engine nothing', async ($, on) => {
-  const w = world(on)
-  await start($)
-  // Every session is offered the lead's tools at its start (GRIM-346); this test counts the offers after it.
-  w.registered.length = 0
-  const asked = w.panesCalls
-  await turn($)
-  expect(w.panesCalls).toBe(asked)
-  w.unplaced = true
-  await load($)
-  const after = w.panesCalls
-  w.unplaced = false
-  await turn($, { agentId: 'a1' })
-  expect(w.panesCalls).toBe(after)
-  expect(rosterOffers(w)).toEqual([])
-  expect(w.notes).toEqual([])
-})
-
-test('S2.7: a load whose reads failed to start is offered the tool at the next turn that finds the pane shown', async ($, on) => {
-  const w = world(on)
-  await start($)
-  // Every session is offered the lead's tools at its start (GRIM-346); this test counts the offers after it.
-  w.registered.length = 0
-  w.failPanes = true
-  expect(added(await load($))).toBe(NO_READS)
-  w.failPanes = false
-  await turn($)
-  await w.clock.settle()
-  expect(rosterOffers(w)).toEqual(['set_roster'])
-  expect(w.notes).toEqual([LATE])
-})
-
-test('S2.7: /brigade, or a turn that finds the pane closed, clears the flag, so no later turn offers the tool or adds a note', async ($, on) => {
-  const w = world(on)
-  await start($)
-  // Every session is offered the lead's tools at its start (GRIM-346); this test counts the offers after it.
-  w.registered.length = 0
-  w.unplaced = true
-  await load($)
-  await brigade($)
-  w.unplaced = false
-  const asked = w.panesCalls
-  await turn($)
-  expect(w.panesCalls).toBe(asked)
-  expect(w.notes).toEqual([])
-
-  // The engine no longer lists the pane: one look clears the flag, and the
-  // next turn asks nothing.
-  w.open = false
-  w.unplaced = true
-  await load($)
-  w.open = false
-  w.unplaced = false
-  await turn($)
-  const closed = w.panesCalls
-  await turn($)
-  expect(w.panesCalls).toBe(closed)
-  expect(rosterOffers(w)).toEqual(['set_roster'])
-  expect(w.notes).toEqual([])
-})
-
-test('S2.7: a later load that finds the pane shown clears the flag, so no turn adds the late note', async ($, on) => {
-  const w = world(on)
-  await start($)
-  w.unplaced = true
-  await load($)
-  w.unplaced = false
-  expect(added(await load($))).toBe(ALREADY_OPEN)
-  await turn($)
-  expect(w.notes).toEqual([])
-})
-
-test('S2.7: a late look that throws leaves the turn to go on and the next turn looks again; a failed offer is tried again', async ($, on) => {
-  const w = world(on)
-  await start($)
-  // Every session is offered the lead's tools at its start (GRIM-346); this test counts the offers after it.
-  w.registered.length = 0
-  w.unplaced = true
-  await load($)
-  w.unplaced = false
-  w.failPanes = true
-  expect((await turn($)).turnId).toBeDefined()
-  w.failPanes = false
-  w.failRegister = true
-  await turn($)
-  expect(rosterOffers(w)).toEqual([])
-  expect(w.notes).toEqual([])
-  w.failRegister = false
-  await turn($)
-  await w.clock.settle()
-  expect(rosterOffers(w)).toEqual(['set_roster'])
-  expect(w.notes).toEqual([LATE])
-})
-
-test('S2.3: a load that finds the pane open but cannot offer the tool says so', async ($, on) => {
-  const w = world(on)
-  await start($)
-  await brigade($)
-  w.failRegister = true
-  expect(added(await load($))).toBe(NOT_OFFERED)
-})
-
 // --- where the security default is seated (#380) -----------------------------
 //
 // spec rev 3 on #380, S3, as the owner settled it there (q5 and q6): where the
 // security default is seated, a user plugin's skill.prompt hook never runs, so
 // a head-chef load is seen through the call around it. Each wrapper returns
 // the load's own answer. A model's Skill load that ran, with the skill hook
-// skipped, opens nothing and stores one fixed note asking for /brigade. Only a
-// typed load core answered opens the pane, after the local skill listing
+// skipped, starts nothing and stores one fixed note asking for /brigade. Only a
+// typed load core answered makes the session a lead, after the local skill listing
 // confirms the copy (tests/brigade-roster-rules.test.mts tests the listing
 // check and the two "ran" checks directly).
 
 const NOTE = 'Brigade (plugin note): '
-const MODEL_LOAD = `${NOTE}The Brigade pane was not opened, so \`set_roster\` is not ready: in this session a head-chef load the owner did not type opens no pane. Ask the owner to type /brigade.`
+const MODEL_LOAD = `${NOTE}Brigade started nothing for this head-chef load: in this session only a load that the owner typed starts it. Ask the owner to type /brigade.`
 const listing = (skills: Record<string, unknown>[], total = skills.length) => ({
   context: { breakdown: { skills: { totalSkills: total, includedSkills: skills.length, tokens: 0, skillFrontmatter: skills.map(s => ({ tokens: 1, ...s })) } } },
 })
@@ -1905,7 +1636,7 @@ test('S4: seated, with no classic.SessionStart, the warning, the roster tool aft
   expect((await call($, GOOD)).text).toBe(`set_roster refused: path: ${gap(NEW)}. The roster file is unchanged.`)
 })
 
-test('S3: not seated, a wrapped load opens once through the skill hook and stores no note; a project copy opens nothing', async ($, on) => {
+test('S3: not seated, a wrapped load goes through the skill hook alone and stores no note; a project copy offers nothing', async ($, on) => {
   const w = loads(on, $)
   w.usage = listing([PLUGIN_COPY])
   await start($)
@@ -1914,17 +1645,12 @@ test('S3: not seated, a wrapped load opens once through the skill hook and store
   await skillCall($, 'grimoire:head-chef')
   await typed($, 'grimoire:head-chef')
   await w.clock.settle()
-  expect(w.open).toBe(true)
-  // The first load opened it; the second found it open and offered the tool again.
   expect(rosterOffers(w)).toEqual(['set_roster', 'set_roster'])
-  expect(w.notes).toEqual([])
-
-  w.open = false
   w.loadedAs = { source: 'projectSettings', pluginName: undefined }
   await skillCall($, 'head-chef')
   await w.clock.settle()
-  expect(w.open).toBe(false)
   expect(rosterOffers(w)).toEqual(['set_roster', 'set_roster'])
+  expect(w.open).toBe(false)
   expect(w.notes).toEqual([])
 })
 
@@ -2636,7 +2362,7 @@ test('claim 13: a flood of files in the marks folder does not stop the pane read
   expect(await shows(/over 5,000 entries/)).toBe(false)
 })
 
-test('log_decision, read_autonomy, stop_background_session and read_context are offered on a reload, a head-chef load and the late offer too', async ($, on) => {
+test('log_decision, read_autonomy, stop_background_session and read_context are offered on a reload and a head-chef load too', async ($, on) => {
   const w = loads(on, $)
   const count = (name: string) => w.registered.filter(n => n === name).length
   // Each is offered at each site, so the counts move together.
@@ -2650,22 +2376,12 @@ test('log_decision, read_autonomy, stop_background_session and read_context are 
   await start($)
   // The session start offers each (GRIM-346).
   expect(offers()).toBe(1)
-  // A head-chef load whose pane is not placed offers nothing more yet; the late offer does.
-  w.unplaced = true
   await skillCall($, 'grimoire:head-chef')
-  await w.clock.settle()
-  expect(offers()).toBe(1)
-  w.unplaced = false
-  await ($ as any).turn.start({ turnId: 't1' })
   await w.clock.settle()
   expect(offers()).toBe(2)
-  // A head-chef load that finds the pane open offers it again.
-  await skillCall($, 'grimoire:head-chef')
-  await w.clock.settle()
-  expect(offers()).toBe(3)
   // And so does a reload.
   await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
-  expect(offers()).toBe(4)
+  expect(offers()).toBe(3)
 })
 
 test('claim 6: the card draws the entry\'s own level and id', async ($, on) => {

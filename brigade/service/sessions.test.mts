@@ -136,14 +136,14 @@ test('C97: a transcript that is a link, or lies under one, is not read', { skip:
 
 const figures = { session: { state: 'busy', name: 'own name' }, model: 'opus', cache: { kind: 'call', at: 5, tokens: 10 }, meter: { at: 6, window: 200_000, burn: [1, 2], context: [3, 4] } };
 /** The view of a lead whose mod reported these cards and lines, over what its sessions are said to be. */
-function viewed(cards, reports, found) {
+function viewed(cards, reports, found, { canOpenCards = true, more = {} } = {}) {
   const members = { of: () => [], leftovers: () => [], figures: () => undefined, rejoins: () => [], terminal: () => ({}), isInVoiceRoom: () => false };
   const pullRequests = { look: () => ({ cards: [], answers: { base: new Map() }, isDown: false }) };
   const opened = openReports({ members, pullRequests, sessions: { look: (_lead, given) => ({ found: new Map(given.flatMap(({ title }) => (found[title] ? [[title, found[title]]] : []))), links: new Map([['one', 'https://claude.ai/code/session_01SECRETLINK']]) }) } });
   const who = { connection: 'c1' };
-  const state = { session: LEAD, name: 'lead', roster: { cards, todos: [] }, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] }, reports };
+  const state = { session: LEAD, name: 'lead', roster: { cards, todos: [] }, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] }, reports, ...more };
   assert.ok(opened.keep(who, JSON.stringify(state)));
-  const gathered = viewOf({ usage: { plans: () => [] }, ...opened.of(who).sources }, 'c1', LEAD, {}, false);
+  const gathered = viewOf({ usage: { plans: () => [] }, ...opened.of(who).sources }, 'c1', LEAD, {}, true, canOpenCards);
   return audience => openSnapshots((what, problem) => assert.fail(problem)).seal(LEAD, audience, { ...structuredClone(gathered), requests: [], ownerList: [] });
 }
 
@@ -160,6 +160,34 @@ test("C97: a page's snapshot has a card's session figures and its last report, a
     assert.equal(lead.cards[0][field], undefined, field);
     assert.deepEqual(lead.header.omitted.find(({ at }) => at === `cards.${field}`), { at: `cards.${field}`, kept: 0, total: 1, why: 'audience' });
   }
+});
+
+test('GRIM-678 line 10: a card with no member has the context, cache time and burn of its own session, and the lead is told that they are left out', () => {
+  const at = Date.now() - 2 * MINUTE;
+  const its = { cache: { kind: 'call', at, tokens: 100_000, windowMs: 60 * MINUTE }, meter: { at: Date.now(), window: 1_000_000, burn: Array(30).fill(3000), context: [90_000, 100_000], compactAt: 400_000 } };
+  const seal = viewed([card('one'), card('two'), card('three')], [], { one: its, two: { cache: { kind: 'too-large' } } });
+  const [one, two, three] = seal('page').cards;
+  assert.deepEqual([one.graph.used, one.graph.full, one.graph.warmUntil, one.graph.burn.length], [100_000, 400_000, at + 60 * MINUTE, 30]);
+  assert.deepEqual([two.graph, three.graph], [undefined, undefined]);
+  const lead = seal('lead');
+  assert.equal(lead.cards[0].graph, undefined);
+  assert.deepEqual(lead.header.omitted.find(({ at: field }) => field === 'cards.graph'), { at: 'cards.graph', kept: 0, total: 1, why: 'audience' });
+});
+
+test("GRIM-678 line 12: a card can be opened by its own id or link in its whole form alone, and only where this computer has an opener", () => {
+  const web = 'https://claude.ai/code/session_01Abc';
+  const local = 'local_0a1b2c3d-0000-4000-8000-000000000001';
+  const opens = (more, options) => viewed([card('two', more)], [], {}, options)('page').cards[0]?.canOpen;
+  for (const more of [{ url: web }, { desktopId: local }]) assert.deepEqual([opens(more), opens(more, { canOpenCards: false })], [true, undefined], JSON.stringify(more));
+  for (const extra of ['/more', '?a=b', '#x', '%2F..', '\n', ' ']) {
+    for (const more of [{ url: web + extra }, { desktopId: local + extra }]) assert.equal(opens(more), undefined, JSON.stringify(more));
+  }
+});
+
+test('GRIM-678 line 13: the snapshot says how many archived decisions the report left out, and nothing of a count that is none', () => {
+  const omitted = archiveLeft => viewed([card('one')], [], {}, { more: { archiveLeft } })('page').header.omitted.filter(({ at }) => at === 'decisions.archive');
+  assert.deepEqual(omitted(12), [{ at: 'decisions.archive', kept: 0, total: 12, why: 'cap' }]);
+  for (const none of [undefined, 0, -1, 1.5, '12', null]) assert.deepEqual(omitted(none), [], String(none));
 });
 
 test('C97: a report of a lead from an older mod, or with lines of another form, has its cards all the same', () => {

@@ -72,6 +72,8 @@ function forLead(view: View): void {
   for (const row of rows) if ('stack' in row) delete row.title
   strip(omitted, 'pullRequests.title', 'audience', rows, 'title')
   leaveOutInputs({ ...view, omitted })
+  // Of its own sessions alone it has figures: `read_context` gives the lead those of the others.
+  strip(omitted, 'cards.graph', 'audience', view.cards, 'graph', ({ member }) => member === undefined)
   const graphs = view.cards.flatMap(({ graph }) => (graph ? [graph] : []))
   for (const field of ['burn', 'burnByTurn', 'burnExcludesSubagents'] as const) strip(omitted, `cards.graph.${field}`, 'audience', graphs, field)
   strip(omitted, 'cards.quickAction', 'audience', view.cards, 'quickAction')

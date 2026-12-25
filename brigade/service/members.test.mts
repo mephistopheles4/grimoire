@@ -2231,6 +2231,27 @@ async function serveWeb(t) {
   t.after(() => service.close());
   return { links, signIn, service, opener };
 }
+test("GRIM-678 line 12: Open on a Claude Code lead's card opens the link that the service makes of that card's own id, for that lead's cards alone", async t => {
+  const web = await serveWeb(t);
+  const local = 'local_0a1b2c3d-0000-4000-8000-000000000001';
+  const cards = [card({ title: 'desk', desktopId: local }), card({ title: 'remote', url: 'https://claude.ai/code/session_01Abc' }), card({ title: 'none' })];
+  await seated(web, ONE, { roster: { cards, todos: [] } });
+  await seated(web, TWO, { roster: { cards: [card({ title: 'theirs', desktopId: local })], todos: [] } });
+  const page = await web.signIn();
+  const drawn = (await page.call('panel_snapshot', { lead: ONE })).data;
+  assert.deepEqual(drawn.cards.map(({ canOpen }) => canOpen), [true, true, undefined]);
+  assert.doesNotMatch(JSON.stringify(drawn), /claude:|session_01Abc|local_0a1b/);
+  const before = web.links.length;
+  const press = more => page.call('panel_open_member', { lead: ONE, ...more });
+  for (const given of ['theirs', 'none', local, `claude://claude.ai/epitaxy/${local}`, 7]) assert.match((await press({ card: given })).refused, new RegExp(PANEL_REFUSALS.noLink), String(given));
+  assert.match((await press({ card: 'desk', member: 'f'.repeat(32) })).refused, new RegExp(PANEL_REFUSALS.input));
+  assert.equal(web.links.length, before);
+  for (const title of ['desk', 'remote']) assert.deepEqual(await press({ card: title }), { data: {} });
+  assert.deepEqual(web.links.slice(before).map(String), [`claude://claude.ai/epitaxy/${local}`, 'claude://claude.ai/code/session_01Abc']);
+  web.opener.isBroken = true;
+  assert.match((await press({ card: 'desk' })).refused, new RegExp(PANEL_REFUSALS.unopenedLink));
+});
+
 /** A lead with a seat and a page of its own. */
 async function seated(web, session = ONE, fields = {}) {
   const lead = await claude();

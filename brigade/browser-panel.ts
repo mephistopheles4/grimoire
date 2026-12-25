@@ -29,14 +29,14 @@ import {
 import type { BrowserAnswer, BrowserInput, LeadState, Press, VoiceInput } from './start-run.ts'
 import type { Pair, Report, Roster } from './types'
 
-/** What `/brigade browser` answers the owner, beside the service's own words. */
+/** What `/brigade` and `/brigade browser` answer the owner, beside the service's own words. */
 export const BROWSER_SAYS = {
   elsewhere: 'Type it on the computer: it opens a browser there.',
   noFolder: "No browser was opened: this session's Claude config folder was not found.",
   updating: 'The Brigade service is being updated. Try again when no member is running.',
   tooLarge: "No browser was opened: this lead's roster, log and pull requests are over the panel's 1 MiB.\nNEXT: Ask the lead to take finished cards off its roster, then try again.",
   noAnswer: 'The Brigade service did not answer, so a browser may or may not have opened. Try again.',
-  failed: '/brigade browser failed. Try again.',
+  failed: 'The Brigade panel did not open. Try again.',
 } as const
 
 /** What `/brigade browser` answers when this pane holds no key: the step that brings it back in that state (GRIM-561, C11). */
@@ -117,6 +117,8 @@ export type PaneNow = {
   log: DecisionLog | null | undefined
   /** The archived entries it draws beside them. */
   archive?: Omit<ArchivePart, 'kind'>
+  /** How many more there are, left out until the owner reviews older ones. */
+  archiveLeft?: number
   marks: readonly MarksFile[]
   /** What came into the lead's chat from other sessions, the newest last. */
   reports: Report[]
@@ -135,6 +137,7 @@ export function stateOf(pane: PaneNow): LeadState {
     level: { level: level.level, setAt: isWhole(level.at) && level.at >= 0 ? level.at : 0, ...(level.goal === undefined ? {} : { goal: level.goal }) },
     ...(log === undefined ? {} : { log: log && { ...log, project: null } }),
     ...(archive === undefined ? {} : { archive: { kind: 'archive', v: 1, next: archive.next, project: null, entries: archive.entries } }),
+    ...(pane.archiveLeft ? { archiveLeft: pane.archiveLeft } : {}),
     marks: { kind: 'marks', v: 1, marks: pane.marks.flatMap(file => file.marks).filter(mark => entries.has(markKey(mark.log, mark.id, mark.entryAt))) },
     reports: pane.reports,
   }

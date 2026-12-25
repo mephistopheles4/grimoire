@@ -1036,7 +1036,8 @@ export function serviceStandIn(w: World, onStat: (_: unknown, e: any) => Promise
 export const OFFERED_WITH = ['show_permission_warning', 'log_decision', 'read_autonomy', 'stop_background_session', 'start_background_session', 'read_context']
 export const rosterOffers = (w: { registered: string[] }) => w.registered.filter(name => !OFFERED_WITH.includes(name))
 export const start = ($: any) => $.classic.SessionStart({ source: 'startup', session_id: SID, transcript_path: TRANSCRIPT })
-export const brigade = ($: any) => $.command.run({ command: 'brigade', args: '' })
+/** Opens the pane: a `/brigade` with no words opens the page (GRIM-678). */
+export const brigade = ($: any) => $.command.run({ command: 'brigade', args: 'pane' })
 // Every refusal of a tool says what failed, then its next step on a line of its own (AGENTS.md,
 // "Every refusal names its way out"). A deny is checked for that line and cut there, so a test pins
 // what failed; the step is kept in lastNext for a test that pins it too.
@@ -1352,10 +1353,8 @@ export const groupText = async (m: any, group: string) => {
 }
 
 export const SKILL_TEXT = 'THE HEAD-CHEF SKILL TEXT'
-export const READY = 'The Brigade pane is open. `set_roster` is ready: call it with the full roster on your next turn.'
-export const ALREADY_OPEN = 'The Brigade pane was already open. `set_roster` is ready: call it with the full roster on your next turn.'
-export const NOT_SHOWN = 'The Brigade pane is open but not shown, so `set_roster` is not ready yet. It is offered once the pane is shown; if it does not come, ask the owner to type /brigade.'
-export const READY_UNLISTED = 'The Brigade pane is opening but not ready yet, so a `set_roster` call is refused for now. Wait for a Brigade note saying it is ready, then call it with the full roster.'
+export const READY = "`set_roster` is ready: call it with the full roster on your next turn. This load opens no view: the owner's /brigade opens the Brigade panel in a browser."
+export const NOT_OFFERED = '`set_roster` could not be offered; keep no roster. Ask the owner to type /brigade, which offers it again.'
 export const load = ($: any, over: Record<string, unknown> = {}): Promise<{ text: string }> =>
   $.skill.prompt({ skill: 'head-chef', text: SKILL_TEXT, frontmatter: {}, source: 'plugin', pluginName: 'grimoire', path: 'C:\\skills\\head-chef\\SKILL.md', ...over })
 // What follows the skill's own text.

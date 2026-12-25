@@ -52,7 +52,7 @@ import { registerStopTool } from './mod/stop-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { SEND_KEY, phoneTyped, sendOwner } from './mod/members.ts'
 import {
-  brigadeFailed, brigadeTyped, headChefCall, headChefPrompt, lateTurn, paneShut, reportHeard, seatedLoad, wrapLoad,
+  brigadeFailed, brigadeTyped, headChefCall, headChefPrompt, paneShut, reportHeard, seatedLoad, wrapLoad,
 // @ts-ignore TS5097: Node needs the extension.
 } from './mod/seat.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -173,10 +173,7 @@ export const register: Register = on => {
     })
   }
 
-  // A head-chef load whose pane was not shown, not yet listed, or opened
-  // without its reads: each turn of the lead's own looks once, until the pane
-  // is shown and listed, or gone. With no load waiting, or on a subagent's
-  // turn, it asks the engine nothing. The level-3 note follows it (below).
+  // The start of a turn: the marks of a lead's turn, then the notes that go before its first request.
   on('turn.start', async ($, e, next) => {
     // The Incantation relay's flag for a lead turn that runs (voice-relay.ts); it cannot throw.
     relayTurnStart($, e)
@@ -184,15 +181,7 @@ export const register: Register = on => {
       shared.leadTurns.started++
       shared.leadTurns.running = true
     }
-    if (shared.lateOffer && e.agentId === undefined) {
-      try {
-        await lateTurn($)
-      } catch {
-        // No tool this turn: the next one looks again, and /brigade still works.
-      }
-    }
-    // The level-3 note, after the late-offer work and before the turn goes on,
-    // so its row is stored before the turn's first request (issue 610).
+    // The level-3 note, before the turn goes on, so its row is stored before the turn's first request (issue 610).
     if (e.agentId === undefined) {
       try {
         await levelNoteTurn($)

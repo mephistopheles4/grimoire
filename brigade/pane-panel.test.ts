@@ -14,7 +14,7 @@ import {
   FILE, ghPr, GOAL, GOOD, grouped, isShown, itemKeys, kept, keyService, L3_FORMS, LAUNCH, layerRows, leaky, level3,
   LEVEL_1, LEVEL_2, levelNotes, liveRows, LOG, logText, markAllKeys, marksText, MENU_CARDS, MID, MINUTE, mounted,
   mountOn, moved, NEW_SID, nodes, NOT_CHANGED, ON_WINDOWS, otherPr, OWN_MARKS, ownEntries, pane, PANE_PROPS, parsed,
-  PEER, press, PRESSED_3, putRecord, readLevel, reminders, reminderWorld, RENEW_NONCE, RENEWED_AGAIN, RENEWED_KEY,
+  PEER, press, PRESSED_3, putRecord, readLevel, reloadMod, reminders, reminderWorld, RENEW_NONCE, RENEWED_AGAIN, RENEWED_KEY,
   rewritten, roster, S1, seed, sendingWorld, sendTo, sent, SEP, SERVICE_RECORDS, shows, SID, start, submits,
   switchTo, textOf, toolAnswer, TRANSCRIPT, turn, turnEnd, typedBrowser, typedLevel, UNREACHED, WAITING, world,
   worldPath, writesTo,
@@ -49,6 +49,78 @@ test('/brigade browser opens a browser alone for the owner at the prompt, with n
   // A second one sends the key, and gets a new page on the same seat.
   expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
   expect(s.opens[1]).toEqual({ open: { session: SID }, seat: 'seat-key' })
+})
+
+const WAKE = 'The owner typed /brigade. Call set_roster now with the full roster of the sessions you lead.'
+test('GRIM-678 line 1: bare /brigade at the computer opens the page and no pane, offers the tools and gives the lead one turn', async ($, on) => {
+  const w = world(on)
+  const seen = submits(on)
+  const s = browserService(w, $)
+  await start($)
+  w.registered.length = 0
+  expect((await typedLevel($, '')).text).toBe(BROWSER_OPENED)
+  expect(s.opens).toEqual([{ open: { session: SID } }])
+  expect(w.open).toBe(false)
+  expect(w.registered).toContain('set_roster')
+  await sent(w)
+  expect(seen.map(({ text }) => text)).toEqual([WAKE])
+  // A second one within the minute opens a page again, and gives no second turn.
+  expect((await typedLevel($, ' ')).text).toBe(BROWSER_OPENED)
+  await sent(w)
+  expect(seen.length).toBe(1)
+})
+
+test('GRIM-678 line 2: where the page cannot open, /brigade says why, and offers the tools and gives the turn all the same', async ($, on) => {
+  const w = world(on)
+  const seen = submits(on)
+  const s = browserService(w, $)
+  s.isOld = true
+  await start($)
+  w.registered.length = 0
+  expect((await typedLevel($, '')).text).toBe('The Brigade service is being updated. Try again when no member is running.')
+  expect(w.registered).toContain('set_roster')
+  await sent(w)
+  expect(seen.length).toBe(1)
+  // With no tool to call, the owner reads so and the lead gets no turn.
+  await w.clock.advance(60_000)
+  w.failRegister = true
+  expect((await typedLevel($, '')).text).toMatch(/^`set_roster` could not be offered \(.*\), so the lead keeps no roster\.\nThe Brigade service is being updated\./)
+  await sent(w)
+  expect(seen.length).toBe(1)
+  expect(w.open).toBe(false)
+})
+
+test('GRIM-678 line 3: bare /brigade typed anywhere but at the computer answers as /brigade browser does, opens nothing and gives no turn', async ($, on) => {
+  const w = world(on)
+  const seen = submits(on)
+  const s = browserService(w, $)
+  await start($)
+  w.registered.length = 0
+  for (const kind of ['bridge', 'model', 'plugin', 'sdk', null]) expect((await typedLevel($, '', kind)).text).toBe((await typedBrowser($, kind)).text)
+  await sent(w)
+  expect([w.open, s.calls, seen, w.registered]).toEqual([false, 0, [], []])
+})
+
+test('GRIM-678 line 9: after a reload the reads of a lead with no view start again, and a session that never led starts none', async ($, on) => {
+  const w = world(on)
+  await start($)
+  await reloadMod($, w)
+  await w.clock.advance(30_000)
+  await w.clock.settle()
+  const quiet = reads(w)
+  await w.clock.advance(30_000)
+  await w.clock.settle()
+  expect(reads(w)).toBe(quiet)
+  expect(w.states.filter(([key]) => key === 'reading')).toEqual([])
+  expect((await call($, GOOD)).ok).toBe(true)
+  await w.clock.settle()
+  expect(w.states.filter(([key]) => key === 'reading').at(-1)?.[1]).toBe('true')
+  await reloadMod($, w)
+  const after = reads(w)
+  await w.clock.advance(10_000)
+  await w.clock.settle()
+  expect(reads(w)).toBeGreaterThan(after)
+  expect(w.open).toBe(false)
 })
 
 test('in Claude Desktop the panel opens in the Browser pane, and in the default browser where the pane refuses or is not there', async ($, on) => {

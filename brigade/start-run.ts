@@ -85,6 +85,8 @@ export type LeadState = {
   log?: DecisionLog | null
   /** The entries of its archive that the pane draws, none when it has none. A mod from before GRIM-444 sends none. */
   archive?: ArchivePart
+  /** How many archived entries that report leaves out for its size (GRIM-678). A mod from before then sends none. */
+  archiveLeft?: number
   marks: MarksFile
   /** The last reports that came into the lead's chat, the newest last: who sent each, its line and its time. A mod from before GRIM-442 sends none. */
   reports?: Report[]

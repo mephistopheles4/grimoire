@@ -96,7 +96,7 @@ One chat leads a crew of sessions working in parallel, and you decide how far it
 go without asking you. A session can't tell a forged sender from the lead, and the lead
 can act on your own words in its chat: merge, close, edit or label an issue or a pull
 request, file an issue, post a comment. Read [its README](skills/head-chef) before you
-install, and [the Brigade pane's guide](docs/brigade-pane.md) for the pane it opens.
+install, and [the Brigade pane's guide](docs/brigade-pane.md) for its page and its pane.
 
 ### <img src="docs/brand/incantation/incantation-mark-solid.svg" width="32" align="absmiddle" alt=""> [incantation](skills/incantation)
 
@@ -193,7 +193,7 @@ claude plugin install grimoire@mephistopheles4
 
 Inside a session, `/plugin marketplace add mephistopheles4/grimoire` and
 `/plugin install grimoire@mephistopheles4` do the same. This is the only route that
-gives you the Brigade pane (`/brigade`) and the mic band. Plugin skills carry the
+gives a Claude Code chat the Brigade page (`/brigade`) and the mic band. Plugin skills carry the
 plugin's name, so you type `/grimoire:head-chef` where the installer route has
 `/head-chef`.
 
@@ -227,7 +227,7 @@ sessions, the decisions, the pull requests, the autonomy level, and a line that 
 so while voice is on. Open it from the side pane's **+** menu, under Plugins
 ([more](docs/brigade-pane.md#in-the-antigravity-app)). The panel also opens
 [in your browser](docs/brigade-pane.md#in-a-browser), where a Claude Code lead joins
-with `/brigade browser`.
+with `/brigade`.
 
 To talk with a chat by voice, type `/incantation` in it
 ([more](skills/incantation/README.md#in-the-antigravity-app)). To update, run the
@@ -703,13 +703,13 @@ A deny rule for a name stops that call.
 | --- | --- |
 | `session.start`, `classic.SessionStart` | Registers `/brigade`, notes the session's id and transcript path to find the plugin's data folder, and offers `show_permission_warning`. While the pane is open it also offers `set_roster`, `log_decision`, `read_autonomy`, `start_background_session`, `stop_background_session` and `read_context`, again after a reload, a clear or a resume. Its `session.start` hook (not `classic.SessionStart`) also deletes an old `startFolders` key, only when one is there. A reload keeps the autonomy level, with its time and a mode command's goal; a stored level that fails its check is set back to Manual and logged, pane open or not. A start after a compaction keeps the level; a clear or a resume forgets any other session's level. It changes nothing in the event and passes it on. |
 | `session.compact` | After a compaction of the lead's own conversation that went ahead, keeps the autonomy level and shows the Turbo line of the band again if it was dismissed. It reads only who is compacting, the trigger (a `precompute`, which the engine runs ahead of time and which installs nothing, resets nothing) and whether it was skipped. It never reads the conversation, the instructions or the summary, and returns the compaction unchanged. |
-| `command.run` for `/brigade` | Opens the pane, and answers only `/brigade`. `/brigade manual`, `/brigade auto [goal]` and `/brigade turbo <goal>` set the autonomy level instead, only when you typed the command or sent it from your phone; `/brigade level` is refused with a line that names them. `/brigade browser`, typed at the prompt, opens the pane and has the Brigade service open its panel in your browser. While that page is signed in, the plugin takes a level with its goal, marks and ticks from it. What the pane shows goes to the service with or without a page, whenever it changed, and stays in its memory until the chat's connection ends. `/brigade done`, `/brigade cleaner` and `/brigade folders` are gone and open the pane like any other arguments. To upgrade, open `claude` once in each main checkout and accept the trust prompt: the start tool relies on the harness's folder trust. |
+| `command.run` for `/brigade` | Opens the Brigade page in your browser, offers the lead its tools and gives it one turn to send its roster, only when you typed it at the prompt; with other words it opens the pane. It answers only `/brigade`. `/brigade manual`, `/brigade auto [goal]` and `/brigade turbo <goal>` set the autonomy level instead, only when you typed the command or sent it from your phone; `/brigade level` is refused with a line that names them. `/brigade browser`, typed at the prompt, opens the page alone. While that page is signed in, the plugin takes a level with its goal, marks and ticks from it. What the pane shows goes to the service with or without a page, whenever it changed, and stays in its memory until the chat's connection ends. `/brigade done`, `/brigade cleaner` and `/brigade folders` are gone and open the pane like any other arguments. To upgrade, open `claude` once in each main checkout and accept the trust prompt: the start tool relies on the harness's folder trust. |
 | `command.run` for `/grimoire:incantation` | Answers `/incantation browser`, `browser default`, `browser off` and `browser on`. The first two open the Incantation page, only when you typed them on this computer, and keep, in the plugin's store, where it opens from then on: `browser` in Claude Desktop's Browser pane, where there is one, and `browser default` in your default browser. The other two keep there whether that page opens by itself when voice starts. Anything else goes on to the skill unchanged. |
 | `prompt.autocomplete`, while you type a word of letters | Offers `manual`, `auto`, `turbo` and `browser` under the prompt box while you type the first word after `/brigade`. Taking one only writes the word; you still send the command. The hook is given your unsent text, checks whether it starts with `/brigade`, and keeps and sends nothing. |
-| `skill.prompt` | Opens the pane when the head-chef skill loads from grimoire or your own skills folder, or finds it open, and adds one line to that skill's text saying whether `set_roster` is ready, or why not. Every other skill load passes on unchanged. |
+| `skill.prompt` | When the head-chef skill loads from grimoire or your own skills folder, offers `set_roster` and the lead's other tools, starts the reads behind them, and adds one line to that skill's text saying whether `set_roster` is ready. It opens nothing. Every other skill load passes on unchanged. |
 | `tool.call` for `Skill`, and `command.run` for `/head-chef` and `/grimoire:head-chef` | Watch a head-chef load for the case where `skill.prompt` never reached the plugin (see the next table). Each reads the skill's or command's name and the load's answer, and returns that answer unchanged; where `skill.prompt` was skipped, a typed load also reads the session's local skill list once. Any other skill, and a subagent's load, passes on with no other work. |
 | `tool.call` for `set_roster`, `log_decision`, `read_autonomy`, `start_background_session`, `stop_background_session`, `read_context` and `show_permission_warning` | Answers for the mod's own seven tools, which have no other code behind them. |
-| `turn.start` | Only after a head-chef load whose pane was open but not shown, not yet listed, or opened without its reads: looks at the pane once a turn, and once it's shown and listed, starts the pane's reads, offers `set_roster` if it wasn't offered yet, and adds one note saying it's ready. At Turbo, and once after it ends, it also adds one Turbo note (fixed text that, after a level command, ends with a copy of the owner's goal). With the pane open, it also adds one note naming, one line each, the cards the lead's last `set_roster` call marked as waiting on it. Otherwise, and on a subagent's turn, it passes on with no other work. It reads no text of the prompt. |
+| `turn.start` | At Turbo, and once after it ends, adds one Turbo note (fixed text that, after a level command, ends with a copy of the owner's goal). With the pane open, it also adds one note naming, one line each, the cards the lead's last `set_roster` call marked as waiting on it. Otherwise, and on a subagent's turn, it passes on with no other work. It reads no text of the prompt. |
 | `turn.step`, `turn.complete` | Counts each model call's token numbers for the usage summary file. At the end of a turn that called the model, it also asks Claude Code how much of your 5-hour and weekly limits is used, and writes those numbers to `brigade/plan.json` for the Brigade panel. It reads no text of the conversation and passes every step on unchanged. |
 | `prompt.submit` | With voice on in this session, notes that you sent a message, so Claude's next spoken line starts a new group in the mic band. It reads where the message came from, never its text, and passes it on unchanged. |
 | `session.measure`, `session.receive` | While the pane is open, refreshes the usage numbers and keeps the first line of each report another session sends. |
@@ -726,9 +726,8 @@ or Enterprise account, keeps the plugins you install from seeing `skill.prompt` 
 
 | | Without the security default | With it |
 | --- | --- | --- |
-| A typed `/head-chef` | `skill.prompt` opens the pane, with one line in the skill's text | after the load, the pane opens if the session's local skill list shows the loaded copy is grimoire's or yours and no other copy of that name is listed, with one note; otherwise a note asks for `/brigade` |
-| The model loading head-chef itself | the same as typed | no pane: one note asks for `/brigade` |
-| A pane opened but not shown, or not yet listed | its reads, and `set_roster` with one note if it wasn't offered yet, start at the first turn that finds it shown and listed | the same |
+| A typed `/head-chef` | `skill.prompt` offers the lead's tools, with one line in the skill's text | after the load, the tools are offered if the session's local skill list shows the loaded copy is grimoire's or yours and no other copy of that name is listed, with one note; otherwise a note asks for `/brigade` |
+| The model loading head-chef itself | the same as typed | nothing starts: one note asks for `/brigade` |
 | A refused or failed load | nothing | nothing |
 | `/brigade` | as before | as before |
 | The session id, `set_roster` after a resume, `show_permission_warning` | as before | from `session.start` and the id read live |

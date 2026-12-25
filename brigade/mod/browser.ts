@@ -36,7 +36,7 @@ import { levelState } from './level-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { commandLevel, levelSid, levelTurn, pressLevel } from './level.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { marksTurn, tabView, writeMarksNow } from './log.ts'
+import { heldLogs, marksTurn, tabView, writeMarksNow } from './log.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { isCopyOff } from './service.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -107,6 +107,7 @@ async function paneNow($: EngineInterface, sid: string) {
     level: { level, at: at ?? command?.at, goal: command?.goal },
     log: log ?? (isOwn && shared.tabRead.skipped > 0 ? undefined : null),
     archive,
+    archiveLeft: isOwn ? heldLogs().left : 0,
     marks: isOwn ? shared.tabRead.marks.map(m => m.file) : [],
     reports: said,
   }

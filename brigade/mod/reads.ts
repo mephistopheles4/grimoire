@@ -44,6 +44,8 @@ import { readOpened } from './members.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { PANE } from '../register.tsx'
 
+// Whether the reads run, which a reload of the plugin takes back (GRIM-678).
+const reading = atom({ plugin: 'grimoire', key: 'reading' } as const, false)
 const armed = atom({ plugin: 'grimoire', key: 'armed' } as const, false)
 const usage = atom({ plugin: 'grimoire', key: 'usage' } as const, EMPTY_USAGE)
 const samples = atom({ plugin: 'grimoire', key: 'samples' } as const, [])
@@ -227,6 +229,7 @@ export async function arm($: EngineInterface) {
       $.clock.every(WAITS_MS, () => void (live() && pollWaits($, live))),
     ]
     await update($, armed, () => true)
+    await update($, reading, () => true)
     await update($, folded, () => STARTS_FOLDED)
     if (live()) await readUsage($)
     if (live()) await loadRoster($)
@@ -266,6 +269,7 @@ async function rosterTick($: EngineInterface, live: () => boolean) {
       disarm()
       leaveBrowser($)
       await update($, armed, () => false)
+      await update($, reading, () => false)
       return
     }
   } catch {
