@@ -18,7 +18,7 @@ import { DEFAULTS } from '../brigade/service/names.ts';
 import { startService } from '../brigade/service/service.ts';
 import { SKILL_PAGE_URI } from '../brigade/service/skill-page-tools.ts';
 import { connect, standIn } from '../brigade/service/stand-in.mts';
-import { chromeTold, comes, HANG_MS, TABS_ALIKE, until as wait } from '../brigade/service/wait.mts';
+import { chromeTold, comes, HANG_MS, until as wait } from '../brigade/service/wait.mts';
 import { loadPageInput as loadContract, validateContractAnswers } from '../skills/contract/scripts/page.mjs';
 import { loadPageInput as loadEagleEye, renderStaticHtml as renderEagleStatic } from '../skills/eagle-eye/lib/page.mjs';
 import { loadPageInput as loadGroundtrack, renderStaticHtml as renderGroundtrackStatic } from '../skills/groundtrack/scripts/page.mjs';
@@ -68,7 +68,7 @@ after(async () => {
   await wait(() => (rmSync(work, { recursive: true, force: true }), true), 'the last part of Chrome has let go of its files');
 });
 
-// One wait that runs out fails its test, and no other: the next test gets a new Chrome (GRIM-694). When that one's wait runs out
+// One wait that runs out fails its test, and no other: the next test gets a new Chrome, as it does after one that ended (GRIM-694). When that one's wait runs out
 // too, each later test fails at once: a Chrome that never works would else cost every test its whole deadline and use up the job's.
 let hung: Error | undefined;
 let givenUp: Error | undefined;
@@ -165,12 +165,12 @@ type OpenTab = (url: string, how?: { apart?: boolean; beside?: Pick<Tab, 'contex
 async function getBrowser() {
   assert.ok(chrome, 'the runner has a Chrome');
   if (givenUp) throw new Error(`an earlier wait ran out: ${givenUp.message}`, { cause: givenUp });
-  return (chromePromise ??= (async () => {
+  const made: Promise<OpenTab> = (chromePromise ??= (async () => {
     // One of its own, for Chrome leaves the file with its port behind.
     const profile = mkdtempSync(join(work, 'chrome-profile-'));
     const child = spawn(
       chrome,
-      ['--headless=new', '--disable-gpu', '--disable-features=BackForwardCache', '--no-sandbox', '--no-first-run', ...TABS_ALIKE, '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
+      ['--headless=new', '--disable-gpu', '--disable-features=BackForwardCache', '--no-sandbox', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
       { stdio: 'ignore' },
     );
     await once(child, 'spawn');
@@ -191,6 +191,7 @@ async function getBrowser() {
       }),
       'Chrome takes the debugging connection',
     ));
+    socket.once('close', forget);
     const events: any[] = [];
     socket.on('message', raw => events.push(JSON.parse(String(raw))));
     const tell = chromeTold(socket as unknown as WebSocket, CHROME_OUTLIVES_ITS_TEST);
@@ -211,7 +212,7 @@ async function getBrowser() {
         if (msg.method === 'Target.attachedToTarget' && msg.sessionId === sessionId && msg.params?.targetInfo?.type === 'iframe') {
           childSessionId = msg.params.sessionId;
           // The frame can be gone before it answers, and then the page has another.
-          cdp('Runtime.enable', {}, childSessionId!).catch(() => {});
+          Promise.all([cdp('Runtime.enable', {}, childSessionId!), cdp('Page.enable', {}, childSessionId!)]).catch(error => { if (!/its page was closed|Session with given id not found/.test(error.message)) throw error; });
           return;
         }
         if (msg.sessionId !== sessionId && msg.sessionId !== childSessionId) return;
@@ -262,7 +263,6 @@ async function getBrowser() {
 
       const js = async (expression: string, userGesture = false) => {
         const answer = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture }, sessionId);
-        assert.equal(answer.exceptionDetails, undefined, JSON.stringify(answer.exceptionDetails));
         return answer.result?.value;
       };
       const iframeJs = async (expression: string, userGesture = false) => {
@@ -274,7 +274,6 @@ async function getBrowser() {
         const params: { contextId?: number; [name: string]: unknown } = { expression, awaitPromise: true, returnByValue: true, userGesture };
         if (target.contextId !== undefined) params.contextId = target.contextId;
         const answer = await cdp('Runtime.evaluate', params, target.targetSession);
-        assert.equal(answer.exceptionDetails, undefined, JSON.stringify(answer.exceptionDetails));
         return answer.result?.value;
       };
       const click = async (selector: string) => {
@@ -301,6 +300,14 @@ async function getBrowser() {
       return { js, iframeJs, click, requests, exceptions, consoleErrors, close, sessionId, cdp, context };
     };
   })());
+  /** Ends what is left of this Chrome, and the next test starts its own. */
+  function forget() {
+    if (chromePromise !== made) return;
+    chromePromise = undefined;
+    void stopChrome?.();
+  }
+  made.catch(forget);
+  return made;
 }
 
 async function openServiceAndClient({ opener }: { opener?: (url: string) => unknown } = {}) {

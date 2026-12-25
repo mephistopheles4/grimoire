@@ -57,11 +57,60 @@ for (const [event, why] of [
     await assert.rejects(tell('Runtime.evaluate', {}, 'one'), why);
     says({ id: 2, result: { value: 2 } });
     assert.deepEqual(await beside, { value: 2 });
+    const later = tell('Runtime.evaluate', {}, 'two');
+    says({ id: 3, result: { value: 3 } });
+    assert.deepEqual(await later, { value: 3 });
   });
 }
 
+for (const [ends, command, back] of [
+  ['Page.javascriptDialogOpening', 'Page.handleJavaScriptDialog', 'Page.javascriptDialogClosed'],
+  ['Inspector.targetCrashed', 'Page.reload', 'Inspector.targetReloadedAfterCrash'],
+] as const) {
+  test(`a page takes ${command} after ${ends}, and then every command again (GRIM-694)`, async t => {
+    const socket = Object.assign(new EventTarget(), { send: (_command: string) => {} });
+    const says = (message: object) => socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
+    const tell = waits.chromeTold(socket as unknown as WebSocket, t);
+    says({ method: ends, params: {}, sessionId: 'one' });
+    const comesBack = tell(command, {}, 'one');
+    says({ method: back, params: {}, sessionId: 'one' });
+    says({ id: 1, result: {} });
+    await comesBack;
+    const asked = tell('Runtime.evaluate', {}, 'one');
+    says({ id: 2, result: { value: 2 } });
+    assert.deepEqual(await asked, { value: 2 });
+  });
+}
+
+test('a command with no answer says whether Chrome and its page still answer and what the page last told, and not the address it is at (GRIM-694)', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  // A copy of its own: wait.mts takes its timers as it loads, so this one waits on the mocked clock.
+  const copy = '../brigade/service/wait.mts?mocked';
+  const mocked: typeof waits = await import(copy);
+  const says = (message: object) => socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
+  let asksAfter: () => void;
+  const bothAsked = new Promise<void>(done => (asksAfter = done));
+  const socket = Object.assign(new EventTarget(), {
+    send(command: string) {
+      const { id, method } = JSON.parse(command);
+      if (method === 'Browser.getVersion') queueMicrotask(() => (says({ id, result: {} }), asksAfter()));
+    },
+  });
+  const tell = mocked.chromeTold(socket as unknown as WebSocket, t);
+  const failed = assert.rejects(tell('Runtime.evaluate', { expression: 'document.title' }, 'one'), (error: Error) => {
+    assert.match(error.message, /Runtime\.evaluate.*; Chrome still answers, its page answers nothing and last told of Page\.frameStartedNavigating$/);
+    assert.doesNotMatch(error.message, /secret/);
+    return true;
+  });
+  says({ method: 'Page.frameStartedNavigating', params: { url: 'http://127.0.0.1/#secret' }, sessionId: 'one' });
+  t.mock.timers.tick(waits.HANG_MS);
+  await bothAsked;
+  t.mock.timers.tick(waits.HANG_MS);
+  await failed;
+});
+
 test('the shared waits take no time from their caller, and nothing else there can wait (GRIM-491)', async () => {
-  assert.deepEqual(Object.keys(waits).sort(), ['HANG_MS', 'TABS_ALIKE', 'chromeTold', 'comes', 'cutShort', 'endLeft', 'hurry', 'isRunning', 'onMockedClock', 'passing', 'shortTmp', 'sleepsAsked', 'stayOpen', 'until', 'untilEnded']);
+  assert.deepEqual(Object.keys(waits).sort(), ['HANG_MS', 'chromeTold', 'comes', 'cutShort', 'endLeft', 'hurry', 'isRunning', 'onMockedClock', 'passing', 'shortTmp', 'sleepsAsked', 'stayOpen', 'until', 'untilEnded']);
   assert.ok(waits.HANG_MS >= LONG_MS);
   await assert.rejects(waits.until(() => true, 'it', 70 as never), /takes no time of its own/);
   await assert.rejects(waits.comes(Promise.resolve(), 'it', 70 as never), /takes no time of its own/);
