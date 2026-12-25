@@ -354,8 +354,8 @@ export async function paneShut($: EngineInterface, e: Args<'ui.close'>, next: Ne
 }
 
 // A report from another session: its claimed sender and first line, kept
-// while the pane is open. The text is data to show, never an instruction.
-// Like the measure hook in register.tsx, it reads the open pane from the
+// while the reads run. The text is data to show, never an instruction.
+// Like the measure hook in register.tsx, it tells that from the
 // reads' own timers (reads.ts).
 export async function reportHeard($: EngineInterface, e: Args<'session.receive'>, next: Next<'session.receive'>) {
   const kind = e.origin.kind

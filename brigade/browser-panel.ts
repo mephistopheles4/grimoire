@@ -77,7 +77,7 @@ export async function showInPane($: EngineInterface, link: string): Promise<bool
   }
 }
 
-/** Whether `/brigade`'s args ask for the panel in a browser. Any other text opens the pane, as it did before. */
+/** Whether `/brigade`'s args ask for the panel in a browser. */
 export const isBrowserCommand = (args: unknown): boolean => typeof args === 'string' && args.trim().toLowerCase() === 'browser'
 
 /** The owner typed it at the prompt of this machine. Through Remote Control it would leave a signed-in page where nobody is. */

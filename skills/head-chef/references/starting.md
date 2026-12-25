@@ -63,7 +63,7 @@ A start whose route the owner's words did not name is a background session: a me
    Remote Control for a Claude Code member alone, its model and effort plainly, the answer's fetch, base and
    install sentences word for word, its mode when it is Bypass and that Remote
    Control did not start when a Claude Code member's did not, where the owner opens it
-   (its card in the Brigade pane, or, for a Claude Code member, the claude.ai session list on the
+   (its card on the Brigade page, or, for a Claude Code member, the claude.ai session list on the
    phone), what the owner must do, and the 5-hour and weekly usage, read with
    Desktop's usage tool. Usage figures go in this chat only.
 7. **Update the Brigade pane** in the same step, as "The Brigade pane" in

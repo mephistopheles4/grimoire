@@ -47,15 +47,16 @@ to-do, request or entry of the owner's list, as the owner answers from it.
 
 Each cut adds one entry to the header's `omitted`: where (`at`), how many were
 kept and how many there were, and why (`cap`, `page`, `audience` or
-`unavailable`). Nothing is cut without an entry.
+`unavailable`). Nothing is cut without an entry, but for one count that the
+`lead` audience never gets, named below.
 
 The `lead` audience also leaves out outside text that no lead tool gave
 before, which today is each pull request's title from GitHub, and lists it as
 omitted for that audience. So are the input of what waits, and what only a
-drawing needs: the burn of each session, all figures of a card's session that is no member, how many
-archived decisions a report left out, a card's quick action, status, session,
+drawing needs: the burn of each session, all figures of a card's session that is no member, a card's quick action, status, session,
 model, cache, meter, report and whether it can open, and its member's current
-step and stage. A request's
+step and stage. How many archived decisions a report left out goes from the
+lead's snapshot with no entry, since only the page draws it. A request's
 whole input and a member's messages stay reads of their own. A Claude Code
 lead's pane gets the page's snapshot, less the input of what waits, listed the
 same way: there an input comes only on Show input, for a proof used once.
@@ -81,8 +82,8 @@ not cover.
   GRIM-441, GRIM-444 and GRIM-598 changed the cuts, as marked above. GRIM-443 gave
   the pane the snapshot without the inputs, and GRIM-252 put the requests to
   rejoin in the last cuts.
-- **2026-12-24.** GRIM-678 added the figures of a session that is no member, and the count of
-  archived decisions, to what the lead's snapshot leaves out.
 - **2026-12-23.** GRIM-613 added the member's step and stage to the cuts, the
   card's fields that the lead's snapshot leaves out, and the two lists that stop
   at 50.
+- **2026-12-25.** GRIM-678 added the figures of a session that is no member, and the count of
+  archived decisions, to what the lead's snapshot leaves out.

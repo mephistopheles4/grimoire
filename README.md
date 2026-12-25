@@ -534,7 +534,7 @@ page keeps your answers in the browser's storage until you press Reset.
 <details>
 <summary><strong>The Brigade pane reads GitHub through your own <code>gh</code>, and keeps plain-text files</strong></summary>
 
-**GitHub.** While the pane is open, the Brigade service runs `gh pr list` for the pull
+**GitHub.** While the mod's reads run ([what starts them](docs/security/brigade.md#row-15)), the Brigade service runs `gh pr list` for the pull
 requests on its rows: once a minute for each repository, at most six runs a minute for
 all leads together, taking turns. The pane draws what the service tells it. While one of
 those pull requests is open, the pane itself runs a fixed read-only `gh api graphql`
@@ -580,7 +580,7 @@ deletes:
 
 The files are named by session id. The log holds a plain SHA-256 digest of the working
 folder's transcript-folder name, never the name itself, and that digest links one
-folder's sessions. While the pane is open it reads this session's decision log and
+folder's sessions. While the mod's reads run it reads this session's decision log and
 marks file ([ADR 0010](docs/adr/0010-the-mod-keeps-decision-text-in-plain-files.md)).
 
 **The autonomy level** lives in the lead session's plugin state, with that session's
@@ -709,7 +709,7 @@ A deny rule for a name stops that call.
 | `skill.prompt` | When the head-chef skill loads from grimoire or your own skills folder, offers `set_roster` and the lead's other tools, starts the reads behind them, and adds one line to that skill's text saying whether `set_roster` is ready. It opens nothing. Every other skill load passes on unchanged. |
 | `tool.call` for `Skill`, and `command.run` for `/head-chef` and `/grimoire:head-chef` | Watch a head-chef load for the case where `skill.prompt` never reached the plugin (see the next table). Each reads the skill's or command's name and the load's answer, and returns that answer unchanged; where `skill.prompt` was skipped, a typed load also reads the session's local skill list once. Any other skill, and a subagent's load, passes on with no other work. |
 | `tool.call` for `set_roster`, `log_decision`, `read_autonomy`, `start_background_session`, `stop_background_session`, `read_context` and `show_permission_warning` | Answers for the mod's own seven tools, which have no other code behind them. |
-| `turn.start` | At Turbo, and once after it ends, adds one Turbo note (fixed text that, after a level command, ends with a copy of the owner's goal). With the pane open, it also adds one note naming, one line each, the cards the lead's last `set_roster` call marked as waiting on it. Otherwise, and on a subagent's turn, it passes on with no other work. It reads no text of the prompt. |
+| `turn.start` | At Turbo, and once after it ends, adds one Turbo note (fixed text that, after a level command, ends with a copy of the owner's goal). While the mod's reads run, it also adds one note naming, one line each, the cards the lead's last `set_roster` call marked as waiting on it. Otherwise, and on a subagent's turn, it passes on with no other work. It reads no text of the prompt. |
 | `turn.step`, `turn.complete` | Counts each model call's token numbers for the usage summary file. At the end of a turn that called the model, it also asks Claude Code how much of your 5-hour and weekly limits is used, and writes those numbers to `brigade/plan.json` for the Brigade panel. It reads no text of the conversation and passes every step on unchanged. |
 | `prompt.submit` | With voice on in this session, notes that you sent a message, so Claude's next spoken line starts a new group in the mic band. It reads where the message came from, never its text, and passes it on unchanged. |
 | `session.measure`, `session.receive` | While the reads for a lead run, refreshes the usage numbers and keeps the first line of each report another session sends. |

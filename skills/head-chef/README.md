@@ -71,7 +71,7 @@ page in your browser. Loading the skill opens nothing.
   come from your words or your own process. Its start prompt is one sentence
   pair: the issue, which holds the brief, and the lead's Brigade id, to send
   questions and reports to with the Brigade service's `send`. It may add one short note from the head chef, labelled as the
-  head chef's words and not yours. You open it from its card in the Brigade pane, or, for one on Claude Code, from the
+  head chef's words and not yours. You open it from its card on the Brigade page, or, for one on Claude Code, from the
   claude.ai session list on the phone.
 - **Starts a Desktop session only on your words.** Say "as a Desktop
   session", and the head chef uses Desktop's start tool and setters, as it did
@@ -129,7 +129,7 @@ page in your browser. Loading the skill opens nothing.
   timer for those (since 2.25.0), when the branch it targets moves (since
   2.28.0), when the pull request's head has had no CI run for 5 minutes or more
   (since 2.70.0), and when it is approved and green but still a draft or
-  blocked (since 2.67.0); it goes back to a timer when the pane is closed or can't
+  blocked (since 2.67.0); it goes back to a timer when the mod's reads do not run or can't
   read the pull requests.
   By default it sends nothing to a session idle for over an hour, because the
   message would make it re-read its whole context at full price; for new work

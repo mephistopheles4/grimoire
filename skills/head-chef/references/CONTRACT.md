@@ -68,7 +68,7 @@ Desktop, the Codex app or Antigravity.
 **The example to aim at** (**Confirmed**):
 
 > Started **rewrite-296** for issue 296: a background session with Remote Control, Opus at high.
-> - Open it from its card in the Brigade pane, or from the claude.ai session list on your phone.
+> - Open it from its card on the Brigade page, or from the claude.ai session list on your phone.
 > - It reports to me only when it stops for you, posts the spec, pushes the build, and finishes.
 > - Weekly usage is 88%, and resets in about a day.
 
@@ -332,7 +332,7 @@ Home: `SKILL.md`, the section "What a good report looks like". Carries out: "The
 A start report, in the form to aim at:
 
 > Started **rewrite-296** for issue 296: a background session with Remote Control, Opus at high.
-> - Open it from its card in the Brigade pane, or from the claude.ai session list on your phone.
+> - Open it from its card on the Brigade page, or from the claude.ai session list on your phone.
 > - It reports to me only when it stops for you, posts the spec, pushes the build, and finishes.
 > - Weekly usage is 88%, and resets in about a day.
 
@@ -715,7 +715,7 @@ A start whose route the owner's words did not name is a background session: a me
    Remote Control for a Claude Code member alone, its model and effort plainly, the answer's fetch, base and
    install sentences word for word, its mode when it is Bypass and that Remote
    Control did not start when a Claude Code member's did not, where the owner opens it
-   (its card in the Brigade pane, or, for a Claude Code member, the claude.ai session list on the
+   (its card on the Brigade page, or, for a Claude Code member, the claude.ai session list on the
    phone), what the owner must do, and the 5-hour and weekly usage, read with
    Desktop's usage tool. Usage figures go in this chat only.
 7. **Update the Brigade pane** in the same step, as "The Brigade pane" in
