@@ -1349,10 +1349,18 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   const began = Date.now();
   let now = began;
   t.mock.method(Date, 'now', () => now);
-  const waitOn = (check, what) => waitFor(async () => {
+  // Ends the page's held waits before each look. What one of them throws fails the wait, though a later look may go well.
+  const passing = async (check, what) => {
+    let threw;
+    await waitFor(async () => {
+      await tab.run('window.pass()').catch(problem => { threw ??= problem; });
+      return check();
+    }, what).catch(problem => { throw threw ?? problem; });
+    if (threw) throw threw;
+  };
+  const waitOn = (check, what) => passing(() => {
     now = began + 20 * pipe.heard.samples.length;
     on();
-    await tab.run('window.pass()');
     return check();
   }, what);
   const openTab = await chromeWithMic(t);
@@ -1409,7 +1417,7 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   assert.equal(pipe.takes(), 2, 'it asks once');
   await waitOn(async () => (await tracks()).at(-1) === 'live', 'a new live track');
   off();
-  await waitFor(async () => (await tab.run('window.pass()'), (await tracks()).every(state => state === 'ended')), 'every track stopped after voice ended');
+  await passing(async () => (await tracks()).every(state => state === 'ended'), 'every track stopped after voice ended');
   await waitFor(() => pipe.heard.types.at(-1) === 'l', 'the page left');
   await tab.close();
 });

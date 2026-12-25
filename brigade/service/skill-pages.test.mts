@@ -146,7 +146,7 @@ test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified
   }, deps.html.parse);
   assert.ok(cspHeader.includes("frame-ancestors 'none'"));
   assert.ok(!cspMeta.includes('frame-ancestors'));
-  assert.ok(cspMeta.includes("connect-src 'self' ws://127.0.0.1:45123"));
+  assert.ok(cspMeta.includes("connect-src 'self' ws://127.0.0.1:45123;"));
   assert.ok(cspMeta.includes("require-trusted-types-for 'script'"));
   assert.ok(!cspMeta.includes("'unsafe-eval'"));
   assert.ok(!/script-src[^;]*'unsafe-inline'/.test(cspMeta));

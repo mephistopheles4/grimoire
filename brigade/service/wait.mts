@@ -62,7 +62,8 @@ export async function comes<T>(promise: Promise<T>, what: string, ...more: never
  * How a test tells a Chrome something over its debugging `socket`: the function sends one command and gives its result. It
  * fails with the command's name when no answer comes by the deadline or the connection closes. Each command after that fails
  * with the same words at once, so that a wait that asks again and again ends too. When `t`'s own limit comes first, the log
- * names the commands still unanswered (GRIM-661).
+ * names the commands still unanswered (GRIM-661). A command that Chrome refuses, or whose script throws in the page, fails
+ * alone, with Chrome's words (GRIM-684).
  */
 export function chromeTold(socket: WebSocket, t: Pick<TestContext, 'signal' | 'diagnostic'>) {
   let last = 0;
@@ -72,9 +73,13 @@ export function chromeTold(socket: WebSocket, t: Pick<TestContext, 'signal' | 'd
     for (const { what } of asked.values()) t.diagnostic(`still unanswered: ${what}`);
   });
   socket.addEventListener('message', ({ data }) => {
-    const { id, result } = JSON.parse(data);
-    asked.get(id)?.done(result ?? {});
+    const { id, result, error } = JSON.parse(data);
+    const one = asked.get(id);
     asked.delete(id);
+    const thrown = result?.exceptionDetails;
+    if (error) one?.failed(new Error(`${one.what}, and it refused: ${error.message}`));
+    else if (thrown) one?.failed(new Error(`${one.what}, and the script threw: ${thrown.exception?.description ?? thrown.exception?.value ?? thrown.text}`));
+    else one?.done(result ?? {});
   });
   socket.addEventListener('close', () => {
     for (const { what, failed } of asked.values()) failed(new Error(`the connection to Chrome closed before ${what}`));
@@ -89,9 +94,9 @@ export function chromeTold(socket: WebSocket, t: Pick<TestContext, 'signal' | 'd
     try {
       return await comes(answer, what);
     } catch (error) {
-      throw (broken = error);
-    } finally {
-      asked.delete(id);
+      // One that Chrome answered is off the list already, and says nothing of the next command.
+      if (asked.delete(id)) broken = error;
+      throw error;
     }
   };
 }

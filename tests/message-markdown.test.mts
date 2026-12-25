@@ -91,5 +91,7 @@ test('C131: the page\'s lexer is the same one as the service\'s', () => {
   assert.doesNotMatch(library, /<!--|<\/(script|style)|sourceMappingURL/i);
   const page = runInNewContext(`${library}; Markdown`);
   assert.deepEqual(Object.keys(page), ['lexer', 'Tokenizer']);
-  assert.deepEqual(JSON.stringify(readMessage(page, text, () => 0)), JSON.stringify(read(text)));
+  const parts = read(text);
+  assert.ok(parts, 'the service reads the text');
+  assert.deepEqual(JSON.stringify(readMessage(page, text, () => 0)), JSON.stringify(parts));
 });

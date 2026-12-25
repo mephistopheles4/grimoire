@@ -294,7 +294,9 @@ test('an environment read is written exactly as the skill wrote it for each shel
     const id = start(sb, ['--variant', variant, '--value', 'EAGLE_EYE_LOG=eagle-eye-log.jsonl', '--rule', '$EAGLE_EYE_LOG', '--rule', '$HOME']);
     assert.equal(cli(sb, ['send', id], 'one').code, 0);
     assert.equal(cli(sb, ['send', id], 'two').code, 0);
-    for (const allow of allowsPerSend(sb)) {
+    const sends = allowsPerSend(sb);
+    assert.equal(sends.length, 2, variant);
+    for (const allow of sends) {
       for (const r of ['Bash(echo "$EAGLE_EYE_LOG")', 'PowerShell($env:EAGLE_EYE_LOG)', 'Bash(echo "$HOME")', 'PowerShell($HOME)']) {
         assert.ok(allow.includes(r), `${variant}: no ${r} in:\n${allow.join('\n')}`);
       }
@@ -314,7 +316,9 @@ test('an append to a test value\'s path is written for PowerShell only, at that 
     assert.equal(cli(sb, ['send', id], 'two').code, 0);
     const abs = join(workDir(sb, id), 'logs', 'eagle-eye-log.jsonl');
     const paths = [...new Set(['logs/eagle-eye-log.jsonl', join('logs', 'eagle-eye-log.jsonl'), fwd(abs), abs])];
-    for (const allow of allowsPerSend(sb)) {
+    const sends = allowsPerSend(sb);
+    assert.equal(sends.length, 2, variant);
+    for (const allow of sends) {
       const appends = allow.filter(r => r.includes('eagle-eye-log'));
       const want = paths.flatMap(p => [p, `'${p}'`, `"${p}"`]).map(p => `PowerShell(Add-Content -Path ${p} -Value *)`);
       assert.deepEqual([...appends].sort(), [...want].sort(), `${variant}:\n${appends.join('\n')}`);

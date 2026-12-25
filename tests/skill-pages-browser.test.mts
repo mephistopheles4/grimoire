@@ -414,12 +414,13 @@ test('browser HTTP/WS security invariants: headers, CSP, #secret hash scrub, Hos
 
   // WS checks: bad Origin -> rejected; bad secret -> 4401; >1 MiB payload -> 1009
   const wsUrl = `ws://127.0.0.1:${u.port}/ws`;
-  const badOriginErr = await new Promise(resolveWs => {
+  const badOrigin = await new Promise(resolveWs => {
     const ws = new WebSocketClient(wsUrl, { headers: { Origin: 'https://evil.example' } });
     ws.once('unexpected-response', (_req, res) => resolveWs(res.statusCode));
-    ws.once('error', () => resolveWs(403));
+    ws.once('open', () => { ws.close(); resolveWs('let in'); });
+    ws.once('error', error => resolveWs(`no answer: ${error.message}`));
   });
-  assert.equal(badOriginErr, 403);
+  assert.equal(badOrigin, 403);
 
   const badSecretCode = await new Promise(resolveWs => {
     const ws = new WebSocketClient(wsUrl, { headers: { Origin: u.origin } });
@@ -453,9 +454,15 @@ test('browser HTTP/WS security invariants: headers, CSP, #secret hash scrub, Hos
   assert.equal(await tab.js(`location.hash`), '', 'bridge scrubbed #secret from location.hash');
   assert.deepEqual(tab.exceptions, [], `unexpected runtime exceptions: ${tab.exceptions.join('; ')}`);
 
-  const fetchBlocked = await tab.js(`fetch('https://example.com/').then(() => false, () => true)`);
-  assert.equal(fetchBlocked, true, 'CSP connect-src blocks external fetch');
+  // It answers every page that asks, so only the page's own policy can stop the fetch.
+  let reached = 0;
+  const outside = http.createServer((_req, res) => { reached++; res.writeHead(200, { 'Access-Control-Allow-Origin': '*' }).end('outside'); });
+  await new Promise(resolveListen => outside.listen(0, '127.0.0.1', resolveListen));
+  cleanups.push(() => new Promise(r => outside.close(() => r())));
+  const fetched = await tab.js(`fetch('http://127.0.0.1:${outside.address().port}/').then(() => 'let through', () => 'blocked')`);
+  assert.deepEqual([fetched, reached], ['blocked', 0], 'CSP connect-src blocks a fetch to another origin');
   const reqs = tab.requests().filter(r => !r.startsWith('data:') && !r.startsWith('blob:'));
+  assert.ok(reqs.length > 0, 'the requests of the page were seen');
   assert.ok(reqs.every(r => r.startsWith(u.origin)), `unexpected external requests: ${reqs.join(', ')}`);
 });
 
@@ -797,8 +804,8 @@ test('browser mode surfaces rejected submit_ack error instead of lying "Sent to 
 
   await waitFor(async () => {
     const notice = await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-notice')?.textContent?.trim() || ''`);
-    return notice.length > 0 && notice !== 'Sent to chat.';
-  }, 2_000).catch(() => {});
+    return notice.length > 0;
+  }, 'the page says what became of its send');
   const finalNotice = await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-notice')?.textContent?.trim() || ''`);
   assert.notEqual(finalNotice, 'Sent to chat.', 'browser hosted bar must not claim "Sent to chat." when server rejects submission');
   assert.match(finalNotice, /block:|refus|invalid|copy/i);
