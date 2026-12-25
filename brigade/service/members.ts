@@ -50,12 +50,12 @@ import { readTerminals, TICKET_MS, WINDOW_MS, writeTerminals } from './terminal.
 import type { HolderEnd, HolderLink, KeptTerminal, TerminalRun } from './terminal.ts'
 import type { LeftWindow } from './picks.ts'
 import type { Opener } from './opener.ts'
-import { COLD_PEER_NEXT, FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, NOT_RESUMED, ORACLE_SAYS, PAUSE_SAYS, nextOf, POLICY_SAYS, PRESSED_BY_OWNER, REFUSALS, RESTART_SAYS, RESUME_SAYS, ResumeFailed, StartFailed, startNext, TERMINAL_SAYS, VOICE_ROOM_REFUSALS, VOICE_ROOM_SAYS } from './words.ts'
+import { COLD_PEER_NEXT, FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, NOT_RESUMED, ORACLE_SAYS, PAUSE_SAYS, nextOf, POLICY_SAYS, PRESSED_BY_OWNER, REFUSALS, RESTART_SAYS, RESUME_SAYS, ResumeFailed, StartFailed, startNext, TERMINAL_SAYS, VOICE_ROOM_REFUSAL_NEXTS, VOICE_ROOM_REFUSALS, VOICE_ROOM_SAYS } from './words.ts'
 import type { FailedReason, KeptReason, OracleBrigade, ProblemKind } from './words.ts'
 import { leftoversOf, mayStillRun } from './leftovers.ts'
 import { readChannel } from './mic.ts'
 import type { Presser } from './phone-store.ts'
-import { HIDDEN as UNSEEN, MAX_SAID, openRoom, VOICE_ROOM } from './room.ts'
+import { HIDDEN as UNSEEN, MAX_SAID, nameIn, openRoom, VOICE_ROOM } from './room.ts'
 import type { RoomPorts, VoiceApp, VoiceItem } from './room.ts'
 import { lockWorktree, unlockWorktree } from './worktree.ts'
 import type { Wakes } from './wakes.ts'
@@ -850,8 +850,10 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     gone.isOpen = false
     reset(gone, true)
     // A lead whose chat has closed leaves the voice room, so the room chat gets what waited and another can come in.
-    const spoken = leadIds.byId(room.chat() ?? '')
-    if (spoken && !isLiveLead(spoken)) room.gone(spoken.id)
+    for (const chat of room.chats()) {
+      const spoken = leadIds.byId(chat)
+      if (spoken && !isLiveLead(spoken)) room.gone(chat)
+    }
     for (const member of members.values()) {
       const { lead, leadGone } = member.record
       if (leadGone || !isOnConnection(lead, gone.connection)) continue
@@ -1497,7 +1499,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       member.isRemote = isOn
       wake(member)
     },
-    isInVoiceRoom: () => room.chat() === member.record.id,
+    isInVoiceRoom: () => room.has(member.record.id),
     logged: (what, problem) => files.error(what, problem, member.record.id),
     leftover: kept => {
       member.leftover = { kept }
@@ -2011,11 +2013,16 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     return [VOICE_ROOM_SAYS.canJoin(chats)]
   }
 
-  /** The tool of the voice room: a lead brings a chat in, and the chat that is in speaks, asks whether it may act, and leaves. */
+  /** The tool of the voice room: a lead brings chats in, and a chat that is in speaks, asks whether it may act, and leaves. */
   async function voiceRoom(who: Acting, { do: what, chat, name, line, after, ask }: Args): Promise<Answer> {
     type Why = keyof typeof VOICE_ROOM_REFUSALS
     /** A refusal by its word. The listener's word may be one this service does not know: `otherwise` stands for it. */
     const refuse = (why: string, otherwise: Why = 'off'): Answer => ({ refused: VOICE_ROOM_REFUSALS[Object.hasOwn(VOICE_ROOM_REFUSALS, why) ? (why as Why) : otherwise] })
+    /** `no-voice` comes with the names of the room's voices that are missing. */
+    const noVoice = (word: string): Answer | undefined => {
+      const [why, ...voices] = word.split(' ')
+      return why === 'no-voice' && voices.length > 0 && voices.every(voice => /^\p{L}{1,24}$/u.test(voice)) ? { refused: VOICE_ROOM_SAYS.noVoice(voices), next: VOICE_ROOM_REFUSAL_NEXTS['no-voice'] } : undefined
+    }
     const own = who.member?.record.id ?? (who.leadId as string)
     if (what === 'invite') {
       if (who.member) return refuse('inviteMember')
@@ -2028,13 +2035,14 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       const found = voiceAppOf(wanted)
       if ('refused' in found) return refuse(found.refused)
       const word = await room.invite({ chat: id, name, app: found.app })
-      if (word === 'in') {
+      const called = nameIn(word)
+      if (called !== undefined) {
         // A word that it is out, which it has not read yet, is no longer true.
         if ('record' in wanted) wanted.owesOutNotice = false
         else inboxes.forget(id, VOICE_ROOM_SAYS.out)
-        return { text: VOICE_ROOM_SAYS.in(name) }
+        return { text: VOICE_ROOM_SAYS.in(called) }
       }
-      return refuse(word, 'version')
+      return noVoice(word) ?? refuse(word, 'version')
     }
     if (what !== 'say' && what !== 'working' && what !== 'leave') return refuse('do')
     // This answer tells it that it is out, so its next message need not.
@@ -2042,7 +2050,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       if (who.member) who.member.owesOutNotice = false
       return refuse('out')
     }
-    if (room.chat() !== own) return outside()
+    if (!room.has(own)) return outside()
     if (what === 'leave') return (await room.leave(own)) === 'left' ? { text: VOICE_ROOM_SAYS.left } : outside()
     if (!Number.isSafeInteger(after) || (after as number) < 1) return refuse('after')
     if (what === 'working') {
@@ -2249,7 +2257,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       ...(!isLive(record) && !member.resuming && member.notResumed !== undefined ? { notResumed: member.notResumed } : {}),
       ...(member.olderCopy ? { olderCopy: memberCopyIsOld(member.olderCopy, record.harness) } : {}),
       heldMessages: member.held.length,
-      ...(room.chat() === record.id ? { inVoiceRoom: true } : {}),
+      ...(room.has(record.id) ? { inVoiceRoom: true } : {}),
       ...(member.paused && (isLive(record) || isWithOwner(member)) ? { paused: true } : {}),
       ...(asked ? { request: who.member ? { id: asked.id } : asked } : {}),
       ...(listed.length > 0 ? { ownerList: listed.map(({ id, kind, title, note, why, at }) => ({ id, kind, title, ...(note ? { note } : {}), why, at: new Date(at).toISOString() })) } : {}),
@@ -3709,7 +3717,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       return true
     },
     untold,
-    isInVoiceRoom: id => room.chat() === id,
+    isInVoiceRoom: id => room.has(id),
     prune,
     async call(tool, who, args, signal, meta, presser) {
       try {

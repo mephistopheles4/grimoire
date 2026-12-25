@@ -113,14 +113,19 @@ test('the newest lines said are read, and a file that is absent, too long or not
   }
 });
 
-test('the chat that is in the room is read, and a file that is absent, old or not in its one shape names nobody', () => {
+test('the chats that are in the room are read, and a file that is absent, old or not in its one shape names nobody', () => {
   const path = join(run, 'joined');
-  assert.equal(readJoined(home, NOW), undefined);
-  const chat = { stamp: NOW, name: 'Chef', app: 'codex', is: null };
-  const read = (fields?: Partial<Record<keyof typeof chat, unknown>>) => (writeFileSync(path, JSON.stringify({ ...chat, ...fields })), readJoined(home, NOW));
-  assert.deepEqual(read(), { name: 'Chef', app: 'codex' });
-  for (const is of ['answering', 'busy', 'gone']) assert.deepEqual(read({ is }), { name: 'Chef', app: 'codex', is });
-  for (const bad of [{ stamp: NOW - 60_000 }, { stamp: 'now' }, { app: 'vim' }, { app: 'toString' }, { name: 'Chef: "yes"' }, { name: 'x'.repeat(25) }, { more: 'x'.repeat(600) }]) assert.equal(read(bad), undefined, JSON.stringify(bad));
+  assert.deepEqual(readJoined(home, NOW), []);
+  const kept = { chat: 'a'.repeat(32), name: 'Chef', app: 'codex' };
+  const read = (file: object) => (writeFileSync(path, JSON.stringify({ stamp: NOW, ...file })), readJoined(home, NOW));
+  assert.deepEqual(read({ chats: [{ ...kept, is: null }] }), [kept]);
+  for (const is of ['answering', 'busy', 'gone']) assert.deepEqual(read({ chats: [{ ...kept, is }] }), [{ ...kept, is }]);
+  const scout = { chat: 'b'.repeat(32), name: 'Scout', app: 'antigravity' };
+  for (const bad of [{ app: 'vim' }, { app: 'toString' }, { name: 'Chef: "yes"' }, { name: 'x'.repeat(25) }, { chat: 7 }]) assert.deepEqual(read({ chats: [{ ...kept, ...bad }, scout] }), [scout], JSON.stringify(bad));
+  for (const bad of [{ stamp: NOW - 60_000 }, { stamp: 'now' }, { chats: 'Chef' }, { chats: undefined }, { more: 'x'.repeat(1100) }]) assert.deepEqual(read({ chats: [scout], ...bad }), [], JSON.stringify(bad));
+  // The largest file the listener writes: three chats, each with the longest id, and a name of 24 letters of three bytes.
+  const longest = ['a', 'b', 'c'].map(one => ({ chat: one.repeat(64), name: 'न'.repeat(24), app: 'antigravity', is: 'answering' }));
+  assert.deepEqual(read({ chats: longest }), longest);
   rmSync(path);
 });
 

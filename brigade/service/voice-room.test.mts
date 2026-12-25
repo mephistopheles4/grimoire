@@ -160,7 +160,7 @@ test('claim 12: an invite is refused from a member, for itself, for a bad name, 
   for (const name of ['', 'Chef 2', 'x'.repeat(25), undefined]) assert.equal(await invite(lead, 'worker', { name }), refused('name'));
   assert.equal(await invite(lead, 'nobody'), refused('not-found'));
   await start(lead, 'other');
-  assert.equal(await invite(lead, 'other'), refused('full'));
+  assert.equal(await invite(lead, 'worker'), refused('in-already'));
   await start(lead, 'named', { harness: 'named' });
   assert.equal(await invite(lead, 'named'), refused('adapter'));
   harness.members.get('other')!.events.state('idle');
@@ -184,6 +184,38 @@ test('claim 12: with no listener an invite says that voice does not run, and the
   ends.push(listener.close);
   assert.equal(await invite(lead, 'worker'), refused('closed'));
   assert.equal(await (await asMember('worker')).call('voice_room', { do: 'say', line: 'Hi.', after: 1 }), refused('out'));
+});
+
+test('GRIM-749: voices that are not on the computer are named in the refusal, and a word that is not a voice never is', async () => {
+  const lead = await serve({}, { invite: 'no-voice Preston Pippa' });
+  await start(lead, 'worker');
+  harness.members.get('worker')!.events.state('idle');
+  assert.equal(await invite(lead, 'worker'), `Refused: ${VOICE_ROOM_SAYS.noVoice(['Preston', 'Pippa'])}.`);
+  listener.onInvite = ({ id }) => listener.answer(id, 'no-voice Preston; and-more');
+  assert.equal(await invite(lead, 'worker'), refused('version'));
+});
+
+test('GRIM-749: a second chat comes in beside the first, status says it of each, and one that leaves leaves the other in', async () => {
+  const { lead, chat, id } = await joined();
+  await start(lead, 'second');
+  harness.members.get('second')!.events.state('idle');
+  assert.equal(await invite(lead, 'second', { name: 'Scout' }), VOICE_ROOM_SAYS.in('Scout'));
+  /** The members that the page's view shows in the room. */
+  const inRoom = async () => {
+    const names: string[] = [];
+    JSON.parse((await lead.call('view', {})).split('\n')[1], (_key, value) => (value?.inVoiceRoom && names.push(value.name), value));
+    return names.sort();
+  };
+  assert.deepEqual(await inRoom(), ['second', 'worker']);
+  const left = (await asMember('second')).call('voice_room', { do: 'leave' });
+  const asked = await until(() => listener.got.find(({ type }: { type: string }) => type === 'leave'), 'it asks');
+  listener.answer(asked.id, 'out', 'Scout');
+  assert.equal(await left, VOICE_ROOM_SAYS.left);
+  assert.deepEqual(await inRoom(), ['worker']);
+  listener.tell(turn, 'Chef');
+  await until(() => harness.members.get('worker')!.sent.length === 1, 'the first still gets its turns');
+  assert.equal(await chat.call('voice_room', { do: 'say', line: 'Hi.', after: 3 }), refused('unknown'));
+  assert.equal(recordOf('worker').id, id);
 });
 
 test('status names each chat that can join, its app and its Remote Control, and says who is in the room; a member is told neither', async () => {
@@ -534,10 +566,10 @@ test('claim 15: a chat invited back is not told that it is out, and one that wor
 });
 
 test('claim 15: a lead whose chat closes leaves the room, and another can come in', async () => {
-  const { room, lead } = await leadIn();
+  const { room, lead, id } = await leadIn();
   await start(room, 'worker');
   harness.members.get('worker')!.events.state('idle');
-  assert.equal(await invite(room, 'worker'), refused('full'));
+  assert.equal(await invite(room, id), refused('in-already'));
   await lead.close();
   await until(() => listener.isClosed, 'the listener finds the link closed');
   assert.equal(await invite(room, 'worker'), VOICE_ROOM_SAYS.in('Chef'));
