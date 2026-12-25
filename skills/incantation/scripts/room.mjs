@@ -108,12 +108,11 @@ export class Room {
 
   empty() {
     this.chat = null;
-    this.floor = 'room';
     this.at = 0; // the last turn or line
     this.joinedAt = -Infinity;
     this.playing = null; // the chat whose line began while both were in
     this.owes = { room: null, joined: null }; // the turn that each has still to answer
-    this.last = { room: 0, joined: 0 }; // the latest turn for each
+    this.last = { room: 0, joined: 0 }; // the latest turn that each was to answer; the joined chat's goes back to 0 after `roomAnswerMs` with no turn and no line
     this.given = new Set(); // the numbers that the joined chat was given
     this.newest = 0; // and the highest of them, a lost one included: no older one is good again
     this.pending = new Map(); // and those it has not taken yet
@@ -161,9 +160,9 @@ export class Room {
 
   tick(now) {
     if (this.question && now - this.question.at >= this.k.roomQuestionMs) this.question = null;
-    if (now - this.at < this.k.roomFloorMs) return;
-    this.floor = 'room';
+    if (now - this.at < this.k.roomAnswerMs) return;
     this.owes = { room: null, joined: null };
+    this.last.joined = 0;
   }
 
   // ---- turns ----
@@ -184,7 +183,8 @@ export class Room {
     const said = names.filter(([, name]) => isAddressed(turn.text, name));
     if (said.length) return [this.#opener(turn.text, said), 'name'];
     if (this.#goneName(turn)) return ['room', 'gone'];
-    return isGroup ? ['room', 'group'] : [this.floor, 'floor'];
+    if (isGroup) return ['room', 'group'];
+    return this.#asker(turn.from) === 'joined' ? ['joined', 'answer'] : ['room', 'no-name'];
   }
 
   // The chat that this turn names, when it has left.
@@ -224,11 +224,10 @@ export class Room {
     if (isUnsure && isAddressed(turn.text, this.chat.name)) this.waiting.joined = true;
     const isNobodys = rule === 'group' || (isUnsure && !isAddressed(turn.text, this.roomName()));
     if (turn.more) this.chains.set(turn.chain, { to, rule: isNobodys ? 'group' : rule });
-    if (rule === 'name') this.floor = to;
 
     // One that is kept back can answer the room chat alone, and leaves the joined chat's question open.
     const isTheirs = (this.question ?? this.cutAsk)?.by === 'joined';
-    const asker = isKeptBack && isTheirs ? null : this.#answers(to, isOwner, turn.from, now);
+    const asker = isKeptBack && isTheirs ? null : this.#answers(to, isOwner, turn.from);
     const isAnswer = isNameless && asker === 'room';
     if (isAnswer) marks.push(NO_NAME_NEEDED);
     const isCounted = isAnswer || (!isNobodys && rule !== 'gone'); // may it answer a question?
@@ -247,14 +246,16 @@ export class Room {
     return to === 'room' ? placed : { ...placed, turn: this.#give(n, turn, { now, answers: answered === 'joined', isBoth: to === 'both', wasWaiting }) };
   }
 
+  // The chat whose question a turn of the owner's, begun at `from`, can answer. One that began after a question was cut does not answer it.
+  #asker(from) {
+    return this.cutAsk && !(from > this.cutAsk.at) ? this.cutAsk.by : this.question?.by;
+  }
+
   // The chat whose open question the owner's turn answers, or null. One turn of theirs closes it, whoever it is for.
-  // A turn that began after a question was cut did not cut it, and answers nothing.
-  #answers(to, isOwner, from, now) {
-    const cut = this.cutAsk;
+  #answers(to, isOwner, from) {
+    const by = this.#asker(from);
     this.cutAsk = null;
     if (!isOwner) return null;
-    if (cut && !(from > cut.at)) this.question = { by: cut.by, at: now };
-    const by = this.question?.by;
     this.question = null;
     return by !== undefined && (to === by || to === 'both') ? by : null;
   }
@@ -284,7 +285,6 @@ export class Room {
     this.passable = null;
     this.at = now;
     const n = ++this.numbers;
-    this.floor = 'joined';
     this.owes = { room: null, joined: n };
     this.last.joined = n;
     this.#unhear('joined', turn.text);
@@ -330,11 +330,11 @@ export class Room {
       else this.waiting.joined ||= was.wasWaiting;
     }
     // After a lost "wait" the joined chat can't answer an older turn either.
-    if (was.isBoth) return (this.owes.joined = null), [];
-    if (this.owes.joined === n) {
-      this.floor = 'room';
+    if (was.isBoth || this.owes.joined === n) {
       this.owes.joined = null;
+      this.last.joined = 0; // nor say more of an answer by the number of a later "wait"
     }
+    if (was.isBoth) return [];
     this.#unhear('room', was.turn.text); // it comes as a turn now
     return [{ ...was.turn, marks: [`not here: ${this.chat.name}`] }];
   }
@@ -385,7 +385,6 @@ export class Room {
     if (!this.chat) return;
     this.at = now;
     this.playing = by;
-    if (this.owes[by] !== null) this.floor = by;
     this.owes[by] = null;
     this.cutAsk = null;
     if (ask) this.waiting[by] = true;
@@ -412,9 +411,12 @@ export class Room {
     return after < this.newest ? 'held' : null;
   }
 
-  /** Why the joined chat may not say a line now, or null. */
+  /**
+   * Why the joined chat may not say a line now, or null. It may say the answer it owes, and more lines of that answer until the
+   * room chat has a newer turn to answer. `no-floor` is the link's word for a chat with no answer to give.
+   */
   sayWord(after) {
-    return this.#numberWord(after) ?? (this.floor === 'joined' || this.owes.joined !== null ? null : 'no-floor');
+    return this.#numberWord(after) ?? (this.owes.joined !== null || this.last.joined > this.last.room ? null : 'no-floor');
   }
 
   /** May the joined chat act on this turn? */

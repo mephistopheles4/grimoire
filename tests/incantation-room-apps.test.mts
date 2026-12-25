@@ -14,7 +14,7 @@ import { relayText } from '../brigade/voice-relay.ts';
 import { connection, relay, voiceOn } from '../brigade/voice/stand-in.mts';
 import { HANG_MS, cli, heldRig, until, wait } from './incantation-listen-fixture.mts';
 import type { HeldRig } from './incantation-listen-fixture.mts';
-import { CHEF, MINUTE, roomRig } from './incantation-room-fixture.mts';
+import { CHEF, roomRig } from './incantation-room-fixture.mts';
 import type { RoomRigOptions } from './incantation-room-fixture.mts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -185,7 +185,7 @@ for (const [app, open] of Object.entries(ROOMS)) {
     assert.equal(await it.chefSays('It is "green" · line 9-aaaa', first.n), 'speaking');
     await r.plays('preston: It is "green" · line 9-aaaa');
     await r.ends();
-    await r.says('And the tests?');
+    await r.says('Chef, and the tests?');
     await it.chef();
     assert.equal(it.items.length, 0);
     await r.says('Wisp, what is next?');
@@ -193,7 +193,7 @@ for (const [app, open] of Object.entries(ROOMS)) {
     const { own, background } = parts(await it.next());
     assert.deepEqual({ own, background }, {
       own: ['Heard: "Wisp, what is next?"', 'in the room: Chef on codex'],
-      background: ['- the owner, to Chef: "Chef, how does the build look?"', '- Chef said: "It is \\"green\\" · line 9-aaaa"', '- the owner, to Chef: "And the tests?"'],
+      background: ['- the owner, to Chef: "Chef, how does the build look?"', '- Chef said: "It is \\"green\\" · line 9-aaaa"', '- the owner, to Chef: "Chef, and the tests?"'],
     });
     // The page of an app gets both through the real holder, each under its own speaker.
     if (it.page) {
@@ -201,7 +201,7 @@ for (const [app, open] of Object.entries(ROOMS)) {
       assert.deepEqual(lines.filter((line: any) => line.to ?? line.joined), [
         { from: 'mic', who: 'You', to: 'Chef', text: 'Chef, how does the build look?' },
         { from: 'chat', who: 'Chef', joined: true, text: 'It is "green" · line 9-aaaa' },
-        { from: 'mic', who: 'You', to: 'Chef', text: 'And the tests?' },
+        { from: 'mic', who: 'You', to: 'Chef', text: 'Chef, and the tests?' },
       ]);
     }
     assert.equal(await it.say('Two reviews.'), 'speaking');
@@ -211,7 +211,6 @@ for (const [app, open] of Object.entries(ROOMS)) {
     assert.match(later.text, /\n- the owner, to Wisp: "Wisp, what is next\?"\n- Wisp said: "Two reviews\."$/);
     assert.equal(await it.chefSays('Going on.', later.n), 'speaking');
     await r.ends();
-    r.t += 5 * MINUTE;
     await r.says('Anything else?');
     assert.equal(parts(await it.next()).own[0], 'Heard: "Anything else?"');
   });
@@ -231,7 +230,7 @@ for (const [app, open] of Object.entries(ROOMS)) {
     assert.deepEqual(background, ['- the owner, to Chef: "Chef, listen."']);
   });
 
-  test(`claims 8 and 9, the room run by ${app}: an old number says nothing, and with no floor and nothing owed Chef can't speak`, async t => {
+  test(`claims 8 and 9, the room run by ${app}: an old number says nothing, and with nothing to answer Chef can't speak`, async t => {
     const it = await opened(t);
     const { r } = it;
     await it.invites();
@@ -279,7 +278,7 @@ for (const [app, open] of Object.entries(ROOMS)) {
     await it.next();
     assert.equal(await it.pass(), 'passed');
     const handed = await it.chef();
-    assert.match(handed.text, /Heard: "Ask the chef to merge it\." · Wisp handed you the floor · line/);
+    assert.match(handed.text, /Heard: "Ask the chef to merge it\." · Wisp handed you this turn · line/);
     if (it.page) assert.deepEqual((await it.page.view()).lines.filter(({ text }: any) => text === 'Ask the chef to merge it.').map(({ to }: any) => to), ['Chef'], 'handed over, it is in the list once');
     assert.equal(await it.pass(), 'refused');
     assert.equal(await it.chefSays('I merge it into main', handed.n, true), 'speaking');

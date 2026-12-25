@@ -71,7 +71,7 @@ export const KNOBS = {
   dipDb: 6, // other sound goes this much lower while a line plays (incantation C24)
   traceBytes: 2_000_000, // the turn trace rolls over to trace.1.jsonl at this size (GRIM-429 S3.2)
   // The voice room (GRIM-622; room.mjs).
-  roomFloorMs: 5 * 60_000, // with no turn and no line this long, the floor goes back to the chat that runs voice
+  roomAnswerMs: 5 * 60_000, // with no turn and no line this long, no chat has an answer to give any more
   roomQuestionMs: 5 * 60_000, // a question nobody answered closes after this long
   roomBackgroundChars: 12_000, // what the other chat hears later keeps its newest this many characters
   roomBusyMs: 4000, // a turn that waits this long for the chat's work: the listener says that it is busy

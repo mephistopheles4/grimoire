@@ -107,8 +107,3 @@ _Avoid_: first chat, host
 **Joined chat**:
 The chat that was brought into a voice room, beside the room chat.
 _Avoid_: guest, which is a person; second Wisp
-
-**Floor**:
-Which chat of a voice room answers the owner's turn that names neither. In a
-group the room chat does.
-_Avoid_: focus, active chat, turn

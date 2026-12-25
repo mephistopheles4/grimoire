@@ -59,7 +59,7 @@
   "notices": {
     "about": "What stands outside the quotes in a delivery to the joined chat, for the fields above.",
     "answers": "answers your question",
-    "handed": "Wispy handed you the floor",
+    "handed": "Wispy handed you this turn",
     "interrupted": "interrupted heard \"The build is …\"",
     "interruptedNothing": "interrupted heard nothing",
     "language": "spoken fr answer en",

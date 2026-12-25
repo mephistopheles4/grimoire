@@ -258,11 +258,12 @@ macOS or Linux.
 ## A second chat in the room
 
 You can bring one more of your chats into the talk: say "bring the chef in". It needs
-[Brigade](../head-chef). Your first chat names the chat, its app and who will hear, and waits for
-your yes. The new chat then says hello in a voice of its own. Both follow all that is said,
-and one answers: the one you name, or else the one you were just talking with. A yes counts
-for the chat that asked. With a guest on a phone, a turn or a yes with no name goes to the first
-chat, so say the second chat's name: "Chef, yes". To send the second chat away, say so or press **Remove** on the page.
+[Brigade](../head-chef). The chat that runs voice asks "Bring Chef in?" and waits for
+your yes. When the two chats are known to use different providers, it also names the app and who will hear. The new chat then says hello in a voice of its own. Both follow all that is said,
+and one answers. With no name, that is the chat that runs voice. The second one answers when you name it at
+the start or the end, "Chef, how is the build?", so say its name again for each follow-up. When it
+has just asked you something, your next words go to it with no name, and a yes counts for the chat
+that asked. With a guest on a phone, say its name in that answer too: "Chef, yes". To send the second chat away, say so or press **Remove** on the page.
 
 | Chat | Can run the room | Can join | When it gets a turn | How its speaking is allowed |
 |---|---|---|---|---|

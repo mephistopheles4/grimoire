@@ -87,7 +87,7 @@ test('claim 11: each of the 37 voices gets Everly or Preston beside it, and neve
 
 // --- a conversation ---
 
-test('claims 3, 4, 5 and 11: a turn for Chef goes to Chef alone, Chef answers in its own voice and keeps the floor, and Wisp reads it all with its next turn', async t => {
+test('claims 3, 5 and 11: a turn for Chef goes to Chef alone, Chef answers in its own voice, and Wisp reads it all with its next turn', async t => {
   const r = await roomRig(t);
   const s = await r.join();
   const waiting = wait(r.home);
@@ -97,15 +97,15 @@ test('claims 3, 4, 5 and 11: a turn for Chef goes to Chef alone, Chef answers in
   assert.equal(await s.say('It is green.', 1), 'speaking');
   await r.plays('preston: It is green.');
   await r.ends();
-  await r.says('And the tests?');
-  assert.equal((await s.turn(2)).heard, 'And the tests?', 'no name: Chef has the floor');
+  await r.says('Chef, and the tests?');
+  await s.turn(2);
   assert.equal(await byNow(waiting), 'pending', 'Wisp is not woken');
   await r.says('Wisp, what is next?');
   assert.deepEqual(lines(waitLines(await waiting)), [
     'Heard (after reply): "Wisp, what is next?"',
     'background the owner, to Chef: "Chef, how does the build look?"',
     'background Chef said: "It is green."',
-    'background the owner, to Chef: "And the tests?"',
+    'background the owner, to Chef: "Chef, and the tests?"',
     'in the room: Chef on codex',
   ]);
   assert.equal(await say(readChannel(r.home), 'Two reviews.', HANG_MS), 'speaking\n');
@@ -118,15 +118,43 @@ test('claims 3, 4, 5 and 11: a turn for Chef goes to Chef alone, Chef answers in
   ]);
 });
 
-test('claim 4: after 5 quiet minutes the owner\'s unnamed turn is for Wisp again', async t => {
+test('claim 9: after 5 quiet minutes Chef has nothing to answer any more', async t => {
   const r = await roomRig(t);
   const s = await r.join();
   await r.says('Chef, look at it.');
   await s.turn(1);
   r.t += 5 * MINUTE;
-  await r.says('What is next?');
-  assert.match(await wait(r.home), /^Heard.*"What is next\?"$/m);
+  r.push(1000, 1);
   assert.equal(await s.say('Done.', 1), 'no-floor');
+});
+
+test('GRIM-688: after a talk with Chef, the owner\'s words with no name go to Wisp, also when Wisp\'s late answer came last', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('What is on today?');
+  assert.match(await wait(r.home), /What is on today/);
+  await r.says('Hey, Chef, what are you up to?');
+  await s.turn(1);
+  const late = say(readChannel(r.home), 'Two reviews.', HANG_MS);
+  assert.equal(await s.say('I look at the build.', 2), 'speaking');
+  await r.plays('preston: I look at the build.');
+  await r.ends();
+  assert.equal(await late, 'speaking\n');
+  await r.plays('everly: Two reviews.');
+  await r.ends();
+  await r.says('And how long will that take?');
+  assert.match(await wait(r.home), /^Heard.*"And how long will that take\?"$/m);
+  await r.says('Why is that?');
+  assert.match(await wait(r.home), /^Heard.*"Why is that\?"$/m);
+  await r.says('Chef, go on.');
+  const { n } = await s.turn(2);
+  assert.equal(await s.say('I go on.', n), 'speaking');
+  await r.plays('preston: I go on.');
+  await r.ends();
+  await r.says('What is next?');
+  assert.match(await wait(r.home), /^Heard.*"What is next\?"$/m, 'and when Chef spoke last');
+  await s.read();
+  assert.equal(s.of('turn').length, 2);
 });
 
 test('the room chat\'s lines pass wait\'s own grammar, and one that is only like them does not', () => {
@@ -138,7 +166,7 @@ test('the room chat\'s lines pass wait\'s own grammar, and one that is only like
 
 // --- who may speak ---
 
-test('claim 9: Chef\'s owed line waits for Wisp\'s answer to a later turn, and with no floor and nothing owed Chef can\'t speak', async t => {
+test('claim 9: Chef\'s owed line waits for Wisp\'s answer to a later turn, and with nothing to answer Chef can\'t speak', async t => {
   const r = await roomRig(t);
   const s = await r.join();
   await r.says('Chef, count the files.');
@@ -295,7 +323,7 @@ test('claim 10: Wisp asks with the command `ask`, and the owner\'s next yes answ
   assert.match(await run(r.home, 'pass'), /^refused\nNEXT: [A-Z][^\n]*\.\n$/);
 });
 
-test('claim 3: with Chef on the floor a closing phrase is for Wisp, and a turn in another language says which', async t => {
+test('claim 3: after a turn for Chef a closing phrase is for Wisp, and a turn in another language says which', async t => {
   const said = [{ text: 'Chef, o\u00f9 en est-on ?', lang: 'fr' }, 'That\'s all.'];
   const r = await roomRig(t, { engineOptions: { text: () => said.shift() } });
   const s = await r.join();
@@ -331,12 +359,23 @@ test('a line of Chef\'s that is talked over stops, and Chef alone is told what w
   await s.say('The build is green and all is well.', 1);
   const line = await r.plays('preston: The build is green and all is well.');
   line.played = () => 0.5;
-  await r.says('Hold on, which one?');
+  await r.says('Chef, hold on, which one?');
   const turn = await s.turn(2);
   assert.equal(line.stopped, true);
   assert.equal(turn.interrupted, 'The build is …');
   await r.says('Wisp, are you there?');
   assert.doesNotMatch(await wait(r.home), /^interrupted/m);
+  await r.says('Chef, say it again.');
+  const again = await s.turn(3);
+  await s.say('The build is green and all is well.', again.n);
+  await until(() => r.player.plays.at(-1) !== line, 'Chef says it again');
+  const second = r.player.plays.at(-1)!;
+  second.played = () => 0.5;
+  await r.says('Hold on, which one?');
+  assert.doesNotMatch(await wait(r.home), /^interrupted/m, 'with no name Wisp gets the turn');
+  assert.equal(second.stopped, true);
+  await r.says('Chef, go on.');
+  assert.equal((await s.turn(4)).interrupted, 'The build is …', 'and Chef is told with its next turn');
 });
 
 test('"Wait." goes to both, and Chef can\'t answer the turn before it any more', async t => {
