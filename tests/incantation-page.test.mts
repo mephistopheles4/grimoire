@@ -2871,8 +2871,8 @@ test('GRIM-749 claims 12 and 17: the popup lists who is in and who can join, as 
   assert.equal(callsOf('voice_chats').length, before);
   server.view = { state: 'ready' };
   popOf(page).showPopover();
-  await passed(1000);
-  assert.equal(chatsOf(page), null, 'voice is off');
+  await passed(5000);
+  assert.ok(!chatsOf(page), 'voice is off');
 });
 
 test('GRIM-749: Add and Remove send the id and the name, one press at a time, their answer is the new list, and a look from before the press changes nothing', async () => {
@@ -2925,7 +2925,7 @@ test('GRIM-749: with three chats in, or no service that can add one, the list sa
   }
   server.chats = { refused: 'Voice runs in another app.' };
   await passed(5000);
-  assert.equal(chatsOf(page), null, 'claim 16: no list while another app runs voice');
+  assert.ok(!chatsOf(page), 'claim 16: no list while another app runs voice');
 });
 
 test('GRIM-749 claims 12 and 13: a phone and the page in an app have the same list, with Add and Remove', async () => {

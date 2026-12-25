@@ -118,8 +118,7 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
     // A frame is a timer 16 ms on, on the same clock: the setup wizard's mic meter draws on frames (GRIM-386).
     requestAnimationFrame: (act: (...given: any[]) => unknown) => window.setTimeout(() => act(clock.now), 16),
     cancelAnimationFrame: (id: any) => clock.timers.delete(id),
-    // No page here repeats on its own but multiplayer.js's look, which a test does by opening the popup.
-    // Off unless a test asks for it: what a page looks at again and again.
+    // No page here repeats on its own but multiplayer.js's looks, which a test does by opening the popup, or by asking for them.
     setInterval: (act: () => unknown, ms: number) => {
       if (!hasIntervals) return 0;
       const again = () => window.setTimeout(() => (again(), act()), ms);
