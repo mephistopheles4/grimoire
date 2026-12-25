@@ -3,7 +3,7 @@ import type { On } from 'claude-code'
 
 import { test } from './test-kit.ts'
 import { PHONE_COMMAND_SAYS, mayCommand, phoneCommand } from './phone-commands.ts'
-import { PHONE_WHY_SAYS } from './mic-view.ts'
+import { CERTIFICATE_SAYS, PHONE_WHY_SAYS } from './mic-view.ts'
 import { hmacSha256Hex, keyOf, keyTagOf, phoneMessage, renewMessage, renewSecretOf } from './pane-key.ts'
 
 // Phone access as the owner switches it at the PC (docs/spec/incantation/03-modules.md):
@@ -169,7 +169,8 @@ describe('phone access at the PC', () => {
     w.status = { ...w.status, oneNetwork: true }
     const here = (await typed($, 'phone link', 'bridge')).text
     expect(here).toContain(PHONE_COMMAND_SAYS.awayOneNetwork)
-    expect(here).not.toContain('VPN')
+    expect(here).toContain('on this Wi-Fi or your home network\'s VPN')
+    expect(PHONE_COMMAND_SAYS.awayOneNetwork).toBe(PHONE_COMMAND_SAYS.away.replace(CERTIFICATE_SAYS.usual, CERTIFICATE_SAYS.oneNetwork))
   })
 
   test('GRIM-575 S3.3: after a restart of the service the mod renews its key, and signs the command with the new one', async ($, on) => {

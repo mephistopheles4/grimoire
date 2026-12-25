@@ -40,7 +40,7 @@ import type { PhoneProvenAct } from './pane-key.ts'
 /** What the service answers of phone access. */
 export type PhoneStatus = {
   isOn: boolean
-  /** The room works on the network it was turned on for and no other (docs/adr/0086). */
+  /** The room opens on the network it was turned on for and no other (docs/adr/0086). */
   oneNetwork?: true
   link?: string
   /** The join code, in the answer to `on` and `link` alone. */
@@ -91,8 +91,8 @@ function offSays({ phones: { length } }: PhoneStatus): string {
 
 export const PHONE_COMMAND_SAYS = {
   elsewhere: 'Multiplayer is switched only by what you type, at this computer or over Remote Control. Nothing was changed.',
-  away: `Be on your home network or its VPN before you open this.\n${CERTIFICATE_SAYS.usual} ${CERTIFICATE_SAYS.compare}`,
-  awayOneNetwork: `Be on the same network as this computer before you open this.\n${CERTIFICATE_SAYS.oneNetwork} ${CERTIFICATE_SAYS.compare}`,
+  away: `Be on your home network or its VPN before you open this.\n${CERTIFICATE_SAYS.usual} ${CERTIFICATE_SAYS.goPast} ${CERTIFICATE_SAYS.compare}`,
+  awayOneNetwork: `Be on your home network or its VPN before you open this.\n${CERTIFICATE_SAYS.oneNetwork} ${CERTIFICATE_SAYS.goPast} ${CERTIFICATE_SAYS.compare}`,
   mic: "This computer's mic is on: people near it are heard on the phones.",
   noLink: 'Multiplayer is off, so there is no link. Type /incantation phone on first.',
   noPage: 'The phone room is off, so there is no link to the page.\nNEXT: Type /incantation phone on, then /brigade again.',
@@ -104,14 +104,14 @@ export const PHONE_COMMAND_SAYS = {
   everyone: 'Anyone who joins can do everything you can, here and on the Brigade page.',
   linkAt: 'Type /incantation phone link for the link that joins.',
   listLost: 'The list of joined phones could not be read, so it starts empty.\nNEXT: Join again on each phone, with a link from /incantation phone link.',
-  oneNetwork: 'Use it only on a network you trust. It works on this network alone, and stops when this computer leaves it or Grimoire restarts. Type /incantation phone off if this is not your network.',
+  oneNetwork: 'Use it only on a network you trust. It stops when this computer leaves this network or Grimoire restarts. Type /incantation phone off if this is not your network.',
 } as const
 
 
 /** The address with the room's code after '#', which the phone's page reads and no request carries: opening it is enough to join. */
 const joinLink = ({ link, code }: PhoneStatus, path = ''): string | undefined => (link && code ? `${link}${path}#join=${code}` : undefined)
 
-const linkLine = (link: string, oneNetwork?: boolean): string => `Open this on each phone that should join, on this Wi-Fi${oneNetwork ? '' : " or your home network's VPN"}: ${link}\n${PHONE_COMMAND_SAYS.everyone} The link works until multiplayer is off or you disconnect a phone.`
+const linkLine = (link: string): string => `Open this on each phone that should join, on this Wi-Fi or your home network's VPN: ${link}\n${PHONE_COMMAND_SAYS.everyone} The link works until multiplayer is off or you disconnect a phone.`
 
 /** That multiplayer is on, with the link where the answer has it (S4.6), or why nothing listens. */
 export function onSays(status: PhoneStatus, now: number): string {
@@ -119,7 +119,7 @@ export function onSays(status: PhoneStatus, now: number): string {
   if (status.why || !status.link) return `Multiplayer is on. ${PHONE_WHY_SAYS[status.why ?? 'unread']}`
   const link = joinLink(status)
   const ends = status.endsAt !== undefined && status.endsAt - now < RENEW_MS ? ` The phone certificate ends on ${new Date(status.endsAt).toISOString().slice(0, 10)}. Type /incantation phone renew.` : ''
-  return `Multiplayer is on. ${link ? linkLine(link, status.oneNetwork) : PHONE_COMMAND_SAYS.linkAt} Type /incantation phone off to stop it.${ends}`
+  return `Multiplayer is on. ${link ? linkLine(link) : PHONE_COMMAND_SAYS.linkAt} Type /incantation phone off to stop it.${ends}`
 }
 
 const shaSays = (status: PhoneStatus): string => (status.sha256 ? `\n\nCertificate SHA-256: ${status.sha256.toUpperCase().match(/.{2}/g)?.join(':')}` : '')
@@ -128,7 +128,7 @@ const shaSays = (status: PhoneStatus): string => (status.sha256 ? `\n\nCertifica
 export function linkSays(status: PhoneStatus, now: number, path = ''): string {
   if (!status.isOn) return path === '' ? PHONE_COMMAND_SAYS.noLink : PHONE_COMMAND_SAYS.noPage
   const link = joinLink(status, path)
-  return link ? `${linkLine(link, status.oneNetwork)}${shaSays(status)}` : onSays(status, now)
+  return link ? `${linkLine(link)}${shaSays(status)}` : onSays(status, now)
 }
 
 /** `/incantation phones`: each joined phone with its number, person, name and when it was last seen. No address: the reply goes to the model's provider. */

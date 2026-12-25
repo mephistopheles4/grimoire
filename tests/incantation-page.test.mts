@@ -1043,7 +1043,7 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   assert.equal(code.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=ABCD-EFGH')), 'S6.1: the QR code carries the code after #');
   await pressIn(pop, 'Copy');
   assert.equal(server.copied, 'https://192.168.1.23:47613/#join=ABCD-EFGH', 'GRIM-724: the link that joins');
-  const scan = `Scan it with a phone's camera, or open this link there. ${CERTIFICATE_SAYS.usual}`;
+  const scan = `Scan it with a phone's camera, or open this link there. ${CERTIFICATE_SAYS.usual} ${CERTIFICATE_SAYS.goPast}`;
   assert.ok(pop.textContent.includes(`${scan}Copied`), 'no word of the SHA-256 where no command gives it');
   assert.match(pop.textContent, /CopiedCode, to type it: ABCD-EFGH.*JoinedNobody yet\./);
   server.multi = { ...server.multi, steers: true };
@@ -1181,7 +1181,7 @@ test('M9: where the room holds to one network the popup warns before the press, 
   const { server, page, press } = await openInBrowser(listening());
   const pop = popOf(page);
   const toggle = () => pop.all().find((node: any) => node.getAttribute('role') === 'switch');
-  const warning = /Turn it on only on a network you trust, such as your home Wi-Fi\. It works on that network alone, and stops when this computer leaves it or Grimoire restarts\./;
+  const warning = /Turn it on only on a network you trust, such as your home Wi-Fi\. It stops when this computer leaves that network or Grimoire restarts\./;
   const reopen = async (multi: object) => {
     if (pop.isOpen) await press('Multiplayer voice');
     server.multi = multi;
@@ -1199,7 +1199,7 @@ test('M9: where the room holds to one network the popup warns before the press, 
   await pressIn(pop, 'switch');
   assert.doesNotMatch(pop.textContent, warning, 'once it is on');
   assert.equal(toggle().getAttribute('aria-describedby'), 'multiplayer-caution');
-  assert.ok(pop.textContent.includes(CERTIFICATE_SAYS.oneNetwork));
+  assert.ok(pop.textContent.includes(`${CERTIFICATE_SAYS.oneNetwork} ${CERTIFICATE_SAYS.goPast}`));
   await reopen({ isOn: true, oneNetwork: true, why: 'moved', joined: [] });
   assert.match(pop.textContent, /not on the network you turned the room on for, so nothing listens\. Go back to that network, or turn the room off and on to use it here\./);
 });

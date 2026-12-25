@@ -70,7 +70,7 @@ its own gate and speech detector, and the recognizer is shared.
   mics comes in once, under the phone's tag. A voice played back late can still
   garble a turn. Each phone's **Sound** switch and each device's mute are what
   is left.
-- Whoever has the link and is on the network can do everything the owner can, for as
+- Whoever has the link and can reach this computer can do everything the owner can, for as
   long as the room is on. The popup and the reply to `on` say so in one line.
 - The threat model's boundary "A device on the local network" carries these flows.
 

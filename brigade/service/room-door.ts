@@ -1,4 +1,4 @@
-// The door of the phone room: HTTPS on one interface, for phones on the same network, while the owner's switch is on
+// The door of the phone room: HTTPS on one interface, for phones that can reach it, while the owner's switch is on
 // (docs/spec/incantation/03-modules.md): on Windows that of a Private network, and elsewhere that of the one network the
 // switch was turned on for (docs/adr/0086).
 // It holds the switch, the network, the certificate, the joined phones and every check of a request. What a phone
@@ -16,7 +16,7 @@ import type { Duplex } from 'node:stream'
 import { finished } from 'node:stream/promises'
 import { foldName, markOf, nameOf, openPhoneStore, tagOf, UNUSED_MS } from './phone-store.ts'
 import type { Phone, PhoneStore } from './phone-store.ts'
-import { isWithin, samePlace } from './phone-place.ts'
+import { samePlace } from './phone-place.ts'
 import type { Place } from './phone-place.ts'
 import { isUpgradeKey } from './sound-socket.ts'
 import { OWNER_NAME_SAYS, PHONE_HOST_SAYS, PHONE_SAYS } from './words.ts'
@@ -702,7 +702,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   looks.unref()
   if (isOn) void recheck()
 
-  async function listen({ address, place }: { address: string; place?: Place }, tls: Tls): Promise<https.Server> {
+  async function listen({ address }: { address: string }, tls: Tls): Promise<https.Server> {
     const { handshakeMs = HANDSHAKE_MS, headersMs = HEADERS_MS, perAddress: maxPerAddress = MAX_PER_ADDRESS, socketsPerAddress: maxSockets = MAX_SOCKETS_PER_ADDRESS } = options.limits ?? {}
     const made = https.createServer({ ...tls, handshakeTimeout: handshakeMs, requestTimeout: CALL_MS, headersTimeout: headersMs, requireHostHeader: true, connectionsCheckingInterval: 500 })
     made.maxConnections = MAX_CONNECTIONS
@@ -718,14 +718,11 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     const begun = sleeps
     made.on('connection', (socket: Socket) => {
       const from = socket.remoteAddress ?? ''
-      // Before TLS, and before it counts: after a sleep nothing is let in until the network is read again, and this
-      // address may be reached from a second link or a VPN, whose devices are not on this network.
-      if (oneNetwork) {
-        const isLate = hasSlept() || sleeps !== begun
-        if (isLate || place === undefined || !isWithin(from, place)) {
-          counted(isLate ? 'refused: sleep' : 'refused: network')
-          return void socket.destroy()
-        }
+      // Before TLS, and before it counts: after a sleep nothing is let in until the network is read again. Where the
+      // phone comes from is no test, so that one on a VPN joins (docs/adr/0086).
+      if (oneNetwork && (hasSlept() || sleeps !== begun)) {
+        counted('refused: sleep')
+        return void socket.destroy()
       }
       const count = (perAddress.get(from) ?? 0) + 1
       if (count > maxPerAddress || connections.size >= MAX_CONNECTIONS) {

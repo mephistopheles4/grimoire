@@ -60,7 +60,7 @@ press on the Brigade page, or with the `/brigade manual`, `/brigade auto` or `/b
 _Avoid_: auto mode, autonomy switch
 
 **Phone room**:
-The one place on this computer that phones join over the local network, for voice, the Brigade page or both.
+The one place on this computer that phones join, over the home network or its VPN, for voice, the Brigade page or both.
 Joining is its only gate: whoever joined can do everything the owner can.
 _Avoid_: multiplayer session, lobby
 

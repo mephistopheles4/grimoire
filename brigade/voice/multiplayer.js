@@ -212,7 +212,7 @@ function createMultiplayer(given) {
     return h('div', { key: 'code', class: 'code' },
       qr.size > 0 && h('svg', { key: 'qr', viewBox: `0 0 ${qr.size} ${qr.size}`, role: 'img', 'aria-label': 'QR code of the link below', 'shape-rendering': 'crispEdges' }, h('path', { d: qr.path, fill: '#000' })),
       // The warning's words are CERTIFICATE_SAYS in ../mic-view.ts. The last sentence is for the Brigade service's room alone (`steers`): no command gives the SHA-256 of a room that Codex or Antigravity hosts.
-      h('p', { class: 'small' }, "Scan it with a phone's camera, or open this link there. The phone's browser shows a certificate warning the first time, and again " + (state.oneNetwork ? 'each time the room is turned on. Go past it only on the same network as this computer.' : 'about once a week. Go past it only on your home network or its VPN.') + (state.steers ? ' To be sure, compare its SHA-256 with the one /incantation phones gives in a Claude Code chat.' : '')),
+      h('p', { class: 'small' }, "Scan it with a phone's camera, or open this link there. The phone's browser shows a certificate warning the first time, and again " + (state.oneNetwork ? 'each time the room is turned on' : 'about once a week') + '. Go past it only on your home network or its VPN.' + (state.steers ? ' To be sure, compare its SHA-256 with the one /incantation phones gives in a Claude Code chat.' : '')),
       h('div', { class: 'address' },
         h('input', {
           key: 'link', class: 'find', type: 'text', readonly: true, autocomplete: 'off', value: link, translate: 'no', 'aria-label': 'The link that joins',
@@ -333,7 +333,7 @@ function createMultiplayer(given) {
         state.isListLost && h('p', { key: 'lost', class: 'blocked' }, 'The list of joined phones could not be read, so it starts empty. Join again on each phone, with the link.'),
         // Where no system marks a network Private, this line is the warning, before the press (docs/adr/0086).
         !isOn && !isPhone && oneNetwork && h('p', { key: 'one-network', id: 'multiplayer-network', class: 'why' },
-          'Turn it on only on a network you trust, such as your home Wi-Fi. It works on that network alone, and stops when this computer leaves it or Grimoire restarts.'),
+          'Turn it on only on a network you trust, such as your home Wi-Fi. It stops when this computer leaves that network or Grimoire restarts.'),
         !isOn && !isPhone && h('p', { key: 'why', class: 'why' }, 'Turn it on to talk to the chat from your phone in another room, or to work on it together with people in the same place.'),
         isOn && why && h('p', { key: 'blocked', class: 'blocked' }, (state.controls && WHY_HERE[why]) || WHY[why]),
         // On a phone the link comes first: that is what someone there opens this for.

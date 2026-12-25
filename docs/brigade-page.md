@@ -253,7 +253,7 @@ A phone on your home network, or on its VPN, can have the page too.
 
 **Whoever joins can do everything you can**, under their own name: allow, set the level, write to a lead or a member, and
 use the phone room's popup to let others in, remove a phone or turn the room off. The link lets in anyone who has it and
-is on the network while the room is on. **Remove**, and turning the room on, make a new one. When the phone loses the network the page says that nothing
+can reach your computer while the room is on. **Remove**, and turning the room on, make a new one. When the phone loses the network the page says that nothing
 answers, and goes on by itself once it is back.
 
 ## The skill's own pages
