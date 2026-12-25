@@ -1,16 +1,19 @@
-// The test-hygiene plugin (GRIM-554): ESLint rules for what the pact's no-restricted-* selectors
-// (lint/pact-selectors.mjs) cannot express, because a selector sees neither a name's value nor a string's text. Each rule
-// runs on ESLint's own parse and scope analysis. lint/eslint.config.mts maps each check to its rule here or to a selector.
+// The test-hygiene plugin (GRIM-554): rules in ESLint's shape, which Oxlint loads as a JS plugin (GRIM-686), for what the
+// pact's no-restricted-* selectors (lint/pact-selectors.mjs) cannot express, because a selector sees neither a name's value nor a string's text. Each rule
+// runs on Oxlint's parse and scope analysis. lint/oxlint.config.mts maps each check to its rule here or to a selector.
+//
+// Oxlint runs this file in a process of its own, so what the recorder finds goes to a file that lint/check.mts reads.
 //
 // Each message starts `test-hygiene/<family>:`, the family lint/check.mts counts, and ends with its NEXT: step.
+import { appendFileSync } from 'node:fs';
 
-// ESLint's own types are not in this tree (the lint is locked in tests/container/lint/), so its parts keep the shapes read here.
+// Oxlint's own types are not in this tree (the lint is locked in tests/container/lint/), so its parts keep the shapes read here.
 /** A node of the syntax tree. Each kind has its own fields, and the code asks for `type` before it reads one. */
 type AstNode = any;
 /** A name in a scope, with where it is defined and used. */
 type Variable = any;
 type ScopeOf = (node: AstNode) => any;
-type Context = { report: (finding: { node: AstNode; message: string }) => void; sourceCode: any; filename: string; cwd: string };
+type Context = { report: (finding: { node: AstNode; message: string }) => void; sourceCode: any; filename: string; cwd: string; options: any[] };
 /** A piece of a path: its text, `null` for a folder the test made, text that only starts a path, or a name another file exports. */
 export type Piece = string | null | { start: string; from?: undefined; name?: undefined } | { start?: undefined; from: string; name: string };
 /** What one linted file reads, and what it gives and takes that another file's reads go through. */
@@ -20,6 +23,8 @@ export type FileRecord = {
   imports: Map<string, { from: string; imported: string }>;
   calls: { line: number; name: string; names: Piece[] }[];
   values: Map<string, Piece[]>;
+  /** The comments that try to set a rule, for Oxlint or for ESLint. */
+  directives: { line: number; text: string }[];
 };
 
 /** The least a deadline may be: it ends a hang, and no slow machine meets it. */
@@ -32,6 +37,7 @@ export const NEXT = {
   deadline: `Give the shared wait no time of its own, and an answer at least ${LONG_MS} ms; a hang is ended by HANG_MS.`,
   timeout: `Drop the timeout, or give one of at least ${LONG_MS} ms that only ends a hang; a child run with spawnSync, execFileSync or execSync takes such a timeout.`,
   copy: 'Import the helper from brigade/service/wait.mts instead of writing a copy.',
+  comment: 'Take the comment out and fix what it hides; no comment lifts a rule.',
   source: "Run the code and check what comes of it (CONTRIBUTING.md, \"Test what the code does\"); if only the text can show the rule, ask the owner for a yes to this pair by name before adding it to lint/reads-source.mts.",
 };
 export const say = (family: keyof typeof NEXT, what: string) => `test-hygiene/${family}: ${what}. NEXT: ${NEXT[family]}`;
@@ -408,73 +414,89 @@ function valueOf(id: AstNode, scopeOf: ScopeOf, seen: Set<Variable>): Piece[] {
   return piecesOf(last.value, scopeOf, next);
 }
 
+// The comments ESLint takes as directives, and the ones Oxlint obeys. A line comment sets nothing in ESLint but for one line.
+const BLOCK_DIRECTIVE = /^(?:eslint(?:-env|-enable|-disable(?:(?:-next)?-line)?)?|exported|globals?)(?:\s|$)/;
+const LINE_DIRECTIVE = /^eslint-disable-(?:next-)?line(?:\s|$)/;
+// Oxlint passes over white space that `trim` keeps, such as U+0085, so any sign may stand before its word.
+const OXLINT_DIRECTIVE = /^\W*oxlint-(?:disable|enable)/;
+const isDirective = ({ type, value }: AstNode) => type !== 'Shebang' && (OXLINT_DIRECTIVE.test(value) || (type === 'Line' ? LINE_DIRECTIVE : BLOCK_DIRECTIVE).test(value.trim()));
+
+/** The records a run wrote, by file, each path from the folder the run was started in. */
+export function recordsIn(text: string): Map<string, FileRecord> {
+  return new Map(text.split('\n').filter(Boolean).map(line => {
+    const { rel, helpers, imports, values, ...rest } = JSON.parse(line);
+    return [rel, { ...rest, helpers: new Set(helpers), imports: new Map(imports), values: new Map(values) }];
+  }));
+}
+
 /**
  * A rule that reports nothing: for each file it records the reads of files there (with the names their paths are made of),
  * the helpers it exports that read a path they are given, and the calls of helpers it imports. lint/check.mts resolves
- * them against the shipped files and READS_SOURCE.
+ * them against the shipped files and READS_SOURCE. It records the comments that try to set a rule as well: Oxlint obeys
+ * `oxlint-disable`, so a rule that reported one could be silenced by it, and a record cannot. Each record is a line of
+ * JSON added to the file the rule's option names; a file with no record was not linted.
  */
-export function makeRecorder(records: Map<string, FileRecord>) {
-  return rule((context: Context) => {
-    const rel = context.filename.slice(context.cwd.length + 1).split(/[\\/]/).join('/');
-    const scopeOf = (node: AstNode) => context.sourceCode.getScope(node);
-    const record: FileRecord = { reads: [], helpers: new Set(), imports: new Map(), calls: [], values: new Map() };
-    records.set(rel, record);
-    const reads = new Set(READS);
-    const isRead = (node: AstNode) => reads.has(nameOf(node.callee)) || READS.has(propOf(node.callee));
-    const helpers = new Map();
-    const found: AstNode[] = [];
-    return {
-      ImportDeclaration(node: AstNode) {
-        const from = node.source.value;
-        for (const s of node.specifiers) {
-          const imported = s.type === 'ImportSpecifier' ? (s.imported.name ?? s.imported.value) : s.type === 'ImportDefaultSpecifier' ? 'default' : '*';
-          if (READS.has(imported)) reads.add(s.local.name);
-          if (from.startsWith('.')) record.imports.set(s.local.name, { from, imported });
-        }
-      },
-      VariableDeclarator(node: AstNode) {
-        const init = bare(node.init);
-        if (nameOf(node.id) && init && (READS.has(nameOf(init)) || READS.has(propOf(init)))) reads.add(node.id.name);
-        if (node.id.type === 'ObjectPattern') for (const p of node.id.properties) if (p.type === 'Property' && READS.has(nameOf(p.key)) && nameOf(p.value)) reads.add(p.value.name);
-      },
-      CallExpression(node: AstNode) {
-        found.push(node);
-      },
-      'Program:exit'() {
-        // A helper around a read is a read: a function whose read takes its path from the function's own parameters.
-        visit(context.sourceCode.ast, (n: AstNode) => {
-          const fn = n.type === 'FunctionDeclaration' ? n : n.type === 'VariableDeclarator' && isFunction(n.init) ? bare(n.init) : null;
-          const name = n.type === 'FunctionDeclaration' ? nameOf(n.id) : nameOf(n.id);
-          if (!fn || !name) return;
-          const params = new Set(fn.params.flatMap((p: AstNode) => (nameOf(p) ? [p.name] : nameOf(p.left) ? [p.left.name] : [])));
-          let wraps = false;
-          visit(fn.body, (inner: AstNode) => {
-            if (inner.type === 'CallExpression' && isRead(inner)) visit({ type: 'X', a: inner.arguments }, (a: AstNode) => {
-              if (a.type === 'Identifier' && params.has(a.name)) wraps = true;
-            });
+const record = rule((context: Context) => {
+  const rel = context.filename.slice(context.cwd.length + 1).split(/[\\/]/).join('/');
+  const scopeOf = (node: AstNode) => context.sourceCode.getScope(node);
+  const kept: FileRecord = { reads: [], helpers: new Set(), imports: new Map(), calls: [], values: new Map(), directives: [] };
+  const reads = new Set(READS);
+  const isRead = (node: AstNode) => reads.has(nameOf(node.callee)) || READS.has(propOf(node.callee));
+  const helpers = new Map();
+  const found: AstNode[] = [];
+  return {
+    ImportDeclaration(node: AstNode) {
+      const from = node.source.value;
+      for (const s of node.specifiers) {
+        const imported = s.type === 'ImportSpecifier' ? (s.imported.name ?? s.imported.value) : s.type === 'ImportDefaultSpecifier' ? 'default' : '*';
+        if (READS.has(imported)) reads.add(s.local.name);
+        if (from.startsWith('.')) kept.imports.set(s.local.name, { from, imported });
+      }
+    },
+    VariableDeclarator(node: AstNode) {
+      const init = bare(node.init);
+      if (nameOf(node.id) && init && (READS.has(nameOf(init)) || READS.has(propOf(init)))) reads.add(node.id.name);
+      if (node.id.type === 'ObjectPattern') for (const p of node.id.properties) if (p.type === 'Property' && READS.has(nameOf(p.key)) && nameOf(p.value)) reads.add(p.value.name);
+    },
+    CallExpression(node: AstNode) {
+      found.push(node);
+    },
+    'Program:exit'() {
+      // A helper around a read is a read: a function whose read takes its path from the function's own parameters.
+      visit(context.sourceCode.ast, (n: AstNode) => {
+        const fn = n.type === 'FunctionDeclaration' ? n : n.type === 'VariableDeclarator' && isFunction(n.init) ? bare(n.init) : null;
+        const name = n.type === 'FunctionDeclaration' ? nameOf(n.id) : nameOf(n.id);
+        if (!fn || !name) return;
+        const params = new Set(fn.params.flatMap((p: AstNode) => (nameOf(p) ? [p.name] : nameOf(p.left) ? [p.left.name] : [])));
+        let wraps = false;
+        visit(fn.body, (inner: AstNode) => {
+          if (inner.type === 'CallExpression' && isRead(inner)) visit({ type: 'X', a: inner.arguments }, (a: AstNode) => {
+            if (a.type === 'Identifier' && params.has(a.name)) wraps = true;
           });
-          if (wraps) helpers.set(name, fn);
         });
-        for (const name of helpers.keys()) record.helpers.add(name);
-        // What each top-level name of the module holds, for a test that imports it.
-        for (const statement of context.sourceCode.ast.body) {
-          const declaration = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
-          if (declaration?.type !== 'VariableDeclaration') continue;
-          for (const d of declaration.declarations) if (nameOf(d.id)) record.values.set(d.id.name, valueOf(d.id, scopeOf, new Set()));
-        }
-        for (const node of found) {
-          const callee = nameOf(node.callee);
-          const line = node.loc.start.line;
-          const args = node.arguments.filter((a: AstNode) => !isFunction(a));
-          // What a function handed to the call says is no part of the path.
-          const cut = node.arguments.findIndex(isFunction);
-          const given = cut < 0 ? node.arguments : node.arguments.slice(0, cut);
-          if (isRead(node) || helpers.has(callee)) record.reads.push({ line, names: given.flatMap((a: AstNode) => piecesOf(a, scopeOf)) });
-          else if (callee && record.imports.has(callee)) record.calls.push({ line, name: callee, names: args.flatMap((a: AstNode) => piecesOf(a, scopeOf)) });
-        }
-      },
-    };
-  }, 'Records the reads of files, for lint/check.mts.');
-}
+        if (wraps) helpers.set(name, fn);
+      });
+      for (const name of helpers.keys()) kept.helpers.add(name);
+      // What each top-level name of the module holds, for a test that imports it.
+      for (const statement of context.sourceCode.ast.body) {
+        const declaration = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
+        if (declaration?.type !== 'VariableDeclaration') continue;
+        for (const d of declaration.declarations) if (nameOf(d.id)) kept.values.set(d.id.name, valueOf(d.id, scopeOf, new Set()));
+      }
+      for (const node of found) {
+        const callee = nameOf(node.callee);
+        const line = node.loc.start.line;
+        const args = node.arguments.filter((a: AstNode) => !isFunction(a));
+        // What a function handed to the call says is no part of the path.
+        const cut = node.arguments.findIndex(isFunction);
+        const given = cut < 0 ? node.arguments : node.arguments.slice(0, cut);
+        if (isRead(node) || helpers.has(callee)) kept.reads.push({ line, names: given.flatMap((a: AstNode) => piecesOf(a, scopeOf)) });
+        else if (callee && kept.imports.has(callee)) kept.calls.push({ line, name: callee, names: args.flatMap((a: AstNode) => piecesOf(a, scopeOf)) });
+      }
+      for (const c of context.sourceCode.getAllComments().filter(isDirective)) kept.directives.push({ line: c.loc.start.line, text: c.value.trim().split('\n')[0].slice(0, 80) });
+      appendFileSync(context.options[0].to, `${JSON.stringify({ rel, ...kept, helpers: [...kept.helpers], imports: [...kept.imports], values: [...kept.values] })}\n`);
+    },
+  };
+}, 'Records the reads of files and the comments that set a rule, for lint/check.mts.');
 
-export const rules = { timer, stopwatch, limit, deadline, timeout, copy };
+export default { meta: { name: 'hygiene' }, rules: { timer, stopwatch, limit, deadline, timeout, copy, record } };

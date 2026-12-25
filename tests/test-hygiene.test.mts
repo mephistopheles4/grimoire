@@ -1,9 +1,9 @@
-// The test-hygiene guard (GRIM-301, GRIM-468, GRIM-488, GRIM-491, GRIM-492; on ESLint since GRIM-554). No test may pass or
+// The test-hygiene guard (GRIM-301, GRIM-468, GRIM-488, GRIM-491, GRIM-492; on Oxlint since GRIM-686). No test may pass or
 // fail by how busy the machine is, and a test runs the code rather than reading it. See CONTRIBUTING.md ("Wait for the
 // event, not for a time").
 //
-// The rules are lint/eslint.config.mts's, which maps each check to the rule that keeps it and names what none sees. This
-// test runs lint/check.mts with the locked ESLint in the folder GRIMOIRE_LINT_DIR names, so an athanor run and CI both
+// The rules are lint/oxlint.config.mts's, which maps each check to the rule that keeps it and names what none sees. This
+// test runs lint/check.mts with the locked Oxlint in the folder GRIMOIRE_LINT_DIR names, so an athanor run and CI both
 // hold the tests to it; the canary of every planted case runs first. On a host with neither GRIMOIRE_LINT_DIR nor CI set
 // the lint is skipped, as scripts/check.mjs runs with nothing installed; under CI it never is.
 //

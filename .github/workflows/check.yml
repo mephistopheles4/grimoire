@@ -136,7 +136,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/grimoire-lint"
           cp tests/container/lint/deps-package.json "$RUNNER_TEMP/grimoire-lint/package.json"
           cp tests/container/lint/deps-package-lock.json "$RUNNER_TEMP/grimoire-lint/package-lock.json"
-          npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-lint"
+          # Oxlint's program for each system is an optional package, so none is left out.
+          npm ci --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-lint"
           rm -f "$RUNNER_TEMP/grimoire-lint/package.json" "$RUNNER_TEMP/grimoire-lint/package-lock.json"
           echo "GRIMOIRE_LINT_DIR=$RUNNER_TEMP/grimoire-lint" >> "$GITHUB_ENV"
       - run: node scripts/check.mjs
@@ -411,8 +412,8 @@ jobs:
           T="$RUNNER_TEMP/typecheck"
           mkdir -p "$T/tsc" "$T/node_modules/@types/node" "$T/node_modules/undici-types"
           cd "$T"
-          npm pack --ignore-scripts --pack-destination "$T" "@typescript/typescript-linux-x64@7.0.2" "@types/node@24.19.2" "undici-types@7.24.6"
-          tar -xzf "$T/typescript-typescript-linux-x64-7.0.2.tgz" --strip-components=1 -C "$T/tsc"
+          npm pack --ignore-scripts --pack-destination "$T" "@typescript/typescript-linux-x64@7.1.2" "@types/node@24.19.2" "undici-types@7.24.6"
+          tar -xzf "$T/typescript-typescript-linux-x64-7.1.2.tgz" --strip-components=1 -C "$T/tsc"
           tar -xzf "$T/types-node-24.19.2.tgz" --strip-components=1 -C "$T/node_modules/@types/node"
           tar -xzf "$T/undici-types-7.24.6.tgz" --strip-components=1 -C "$T/node_modules/undici-types"
           cd "$GITHUB_WORKSPACE"
@@ -750,7 +751,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/grimoire-lint"
           cp tests/container/lint/deps-package.json "$RUNNER_TEMP/grimoire-lint/package.json"
           cp tests/container/lint/deps-package-lock.json "$RUNNER_TEMP/grimoire-lint/package-lock.json"
-          npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-lint"
+          # Oxlint's program for each system is an optional package, so none is left out.
+          npm ci --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-lint"
           rm -f "$RUNNER_TEMP/grimoire-lint/package.json" "$RUNNER_TEMP/grimoire-lint/package-lock.json"
           echo "GRIMOIRE_LINT_DIR=$RUNNER_TEMP/grimoire-lint" >> "$GITHUB_ENV"
       - run: node scripts/check.mjs

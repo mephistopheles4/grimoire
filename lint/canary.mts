@@ -1,6 +1,6 @@
 // The canary lint/check.mts lints before the tests (GRIM-554): each case the guard before it held, moved here unchanged,
 // so a package bump or a config edit that stops a rule from seeing one fails the check. Never imported by a test, never run.
-// A case is linted alone, as tests/a.test.mjs and again as tests/a.test.mts; the first of CAUGHT also under brigade/.
+// Each case is a file of its own, as tests/a.test.mjs and again as tests/a.test.mts; the first of CAUGHT also under brigade/.
 
 /** Each way to wait by the clock, as [what, family, code]: each must give one finding, of that family. */
 export const CAUGHT = [
@@ -83,6 +83,25 @@ export const PASSED = [
 /** The files the rule-7 cases resolve against, in place of the repository's; the lint leaves out those that do not ship. */
 export const FILES_THERE = ['brigade/one.mts', 'brigade/service/stand-in.mts', 'brigade/service/fake-agent.mts', 'brigade/register.tsx', 'brigade/panel/panel.js', 'skills/one/assets/template.html', 'skills/two/assets/template.html', 'skills/one/scripts/stt.py', 'skills/one/SKILL.md', 'skills/two/SKILL.md'];
 
+/** The same through a cast, in TypeScript alone, as [what, family, code]. The pact's selectors alone see those of the console. */
+export const CAST = [
+  ['a short time limit under a cast', 'timeout', "test('it', { timeout: 5000 as number } as object, () => {});"],
+  ['a stopwatch under a cast', 'stopwatch', "(console as any).time('x');"],
+  ['a stopwatch taken out of a cast', 'stopwatch', 'const { time } = console as any;'],
+  ["a wait on the scheduler's cast", 'timer', '(Atomics as any).wait(cell, 0, 0);'],
+  ['the global object under a cast', 'timer', '(globalThis as any).setTimeout(done, 300);'],
+  ["a stopwatch's name under a cast", 'stopwatch', "console['time' as string]('x');"],
+  ["a type that takes a timer's name", 'timer', 'declare const setTimeout: (done: () => void, ms: number) => void;'],
+  ["an imported type that takes a timer's name", 'timer', "import type { setInterval } from './fake.mts';"],
+  ["a timer's name taken out of a type", 'timer', 'declare const { setTimeout }: { setTimeout: () => void };'],
+  ["a timer's name given to a type by an import with an equals sign", 'timer', "import type setInterval = require('./fake');"],
+];
+
+/** What a type names, in TypeScript alone: no timer runs. */
+export const TYPED = [
+  ["the type of a timer's handle", 'export let a: ReturnType<typeof setTimeout> | undefined;'],
+];
+
 /** Each read of shipped code, as [what, code, the file it reads]. */
 export const READ = [
   ['a path in one piece', "readFileSync('brigade/register.tsx', 'utf8')", 'brigade/register.tsx'],
@@ -127,5 +146,19 @@ export const NOT_READ = [
   ['text', `const line = "readFileSync('brigade/register.tsx')";`],
 ];
 
-/** A comment that tries to lift a rule: it must be reported, and the rule must still hold. */
-export const DISABLED = '// eslint-disable-next-line no-restricted-globals -- a comment lifts no rule\nsetInterval(() => {}, 10);';
+/**
+ * Comments that try to set a rule, as [what, the families reported, code]. Each is refused. ESLint's leave the rule holding;
+ * Oxlint's silence it, and the comment itself is what fails.
+ */
+export const DISABLED = [
+  ["ESLint's comment for the next line", 'comment, timer', '// eslint-disable-next-line no-restricted-globals -- a comment lifts no rule\nsetInterval(() => {}, 10);'],
+  ["ESLint's comment for a file", 'comment, timer', '/* eslint-disable */\nsetInterval(() => {}, 10);'],
+  ["ESLint's comment that sets a rule", 'comment, timer', '/* eslint no-restricted-globals: "off" */\nsetInterval(() => {}, 10);'],
+  ["ESLint's comment that names a global", 'comment, timer', '/* global setInterval */\nsetInterval(() => {}, 10);'],
+  ["Oxlint's comment for the next line", 'comment', '// oxlint-disable-next-line -- a comment lifts no rule\nsetInterval(() => {}, 10);'],
+  ["Oxlint's comment on the line", 'comment', 'setInterval(() => {}, 10); // oxlint-disable-line'],
+  ["Oxlint's comment for a file", 'comment', '/* oxlint-disable */\nsetInterval(() => {}, 10);'],
+  ["Oxlint's comment for each rule by name", 'comment', '/* oxlint-disable eslint-js/no-restricted-globals, hygiene/timer, hygiene/record */\nsetInterval(() => {}, 10);'],
+  ["Oxlint's comment after a sign that trim keeps", 'comment', '/*\u0085oxlint-disable*/\nsetInterval(() => {}, 10);'],
+  ["Oxlint's comment that hides nothing", 'comment', '/* oxlint-enable */\nconst a = 1;'],
+];
