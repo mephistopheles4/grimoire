@@ -1,11 +1,17 @@
 // The leads' inboxes (./lead-inbox.ts) on a clock the test moves, with no service: the limits, the waits and the hand-overs.
-// What a session sees of them through the service is in members.test.mts, wakes.test.mts and acp.test.mts.
+// One test opens the member rules, which tell the inboxes whose connection is open. What a session sees of them through
+// the service is in members.test.mts, wakes.test.mts and acp.test.mts.
 
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { openLeadInboxes } from './lead-inbox.ts';
 import type { Sent, TakenOn } from './lead-inbox.ts';
+import { openMembers } from './members.ts';
+import { DEFAULTS } from './names.ts';
 import { FIRST_LINES, INBOX_SAYS } from './words.ts';
 
 const MINUTE = 60 * 1000;
@@ -294,4 +300,24 @@ test("a restart carries the members' and leads' messages with their numbers and 
   assert.notEqual(next.fromLead(LEAD, 'l1'), 'full');
   assert.equal(next.fromLead(LEAD, 'l2'), 'full');
   assert.deepEqual(next.inboxes.take(LEAD, CHAT, 50).map(({ n }) => n), [3, 4, 6, 5], 'each keeps its number, a new one goes on from there, and the note rides last');
+});
+
+test("a connection that has closed is no deliverer any more, so the lead's next connection gets what waits at once", async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
+  const folder = mkdtempSync(join(tmpdir(), 'gli-'));
+  const members = openMembers({ folder, version: '0.0.0-test', settings: DEFAULTS, harnesses: new Map(), changed: () => {} });
+  t.after(async () => {
+    await members.close();
+    rmSync(folder, { recursive: true, force: true });
+  });
+  const conversation = '0a1b2c3d-0000-4000-8000-00000000000a';
+  const [closing, next, other] = [members.caller({ folder }), members.caller({ folder }), members.caller({ folder })];
+  const pulled = (who: typeof next) => members.inbox(who, conversation, new AbortController().signal).map(text => text.split('\n\n').at(-1));
+  const member = members.leadIdOfCall(closing, conversation);
+  members.deliverable(closing, conversation, 20);
+  assert.deepEqual(await members.call('send', other, { member, message: 'Hello.' }, new AbortController().signal), { text: 'delivered' });
+  assert.deepEqual(pulled(closing), [], 'while its connection is open, the message is left to the deliverer');
+  members.left(closing);
+  assert.equal(members.leadIdOfCall(next, conversation), member, 'the same lead');
+  assert.deepEqual(pulled(next), ['Hello.']);
 });

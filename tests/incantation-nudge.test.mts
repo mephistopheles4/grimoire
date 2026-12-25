@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,6 +57,7 @@ test('no listener, no nudge: a missing status file and one older than 10 s speak
   assert.equal(nudge(h, (hex: string) => heard.push(hex)), 'no-listener');
   assert.deepEqual(heard, []);
   assert.equal(existsSync(join(runDir(h), MARKER)), false);
+  assert.deepEqual(readdirSync(observeDir(h)), [], 'no say file');
 });
 
 test('a nudge speaks at most once every 20 s; the second within the window is silent, one after it speaks', t => {
@@ -121,4 +122,5 @@ test('run from the command line with no listener it exits 0 and touches nothing,
     execFileSync(process.execPath, [SCRIPT, ...args], { env, stdio: 'ignore', timeout: HANG_MS });
   }
   assert.equal(existsSync(join(runDir(h), MARKER)), false);
+  assert.deepEqual(readdirSync(observeDir(h)), [], 'no say file');
 });

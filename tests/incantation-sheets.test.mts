@@ -37,7 +37,9 @@ test('the timeline uses the Aviation zone border, réseau crosses, and text cont
   for (const label of ['1', '2', '3', '4', '5', '6', 'A', 'B', 'C', 'D']) {
     assert.match(svg, new RegExp(`>${label}<`), `zone label ${label}`);
   }
-  for (const m of svg.matchAll(/<text[^>]*fill="rgba\(34,38,43,([0-9.]+)\)"/g)) {
+  const faded = [...svg.matchAll(/<text[^>]*fill="rgba\(34,38,43,([0-9.]+)\)"/g)];
+  assert.ok(faded.length > 0, 'no see-through text found');
+  for (const m of faded) {
     assert.ok(Number(m[1]) >= 0.7, `text alpha ${m[1]} below Aviation floor 0.7`);
   }
 });
@@ -81,11 +83,15 @@ test('all rect and text elements stay inside the sheet bounds', () => {
   assert.ok(vb, 'viewBox present');
   const W = Number(vb[1]);
   const H = Number(vb[2]);
-  for (const m of svg.matchAll(/<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/g)) {
+  const rects = [...svg.matchAll(/<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/g)];
+  assert.ok(rects.length > 0, 'no rect found');
+  for (const m of rects) {
     const [, rx, ry, rw, rh] = m.map(Number);
     assert.ok(rx >= 0 && ry >= 0 && rx + rw <= W && ry + rh <= H, `rect out of bounds: ${m[0]}`);
   }
-  for (const m of svg.matchAll(/<text x="([^"]+)" y="([^"]+)"/g)) {
+  const texts = [...svg.matchAll(/<text x="([^"]+)" y="([^"]+)"/g)];
+  assert.ok(texts.length > 0, 'no text found');
+  for (const m of texts) {
     const [, tx, ty] = m.map(Number);
     assert.ok(tx >= 0 && tx <= W && ty >= 0 && ty <= H, `text out of bounds: ${m[0]}`);
   }
