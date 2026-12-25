@@ -19,6 +19,7 @@ import { startService } from '../brigade/service/service.ts';
 import { SKILL_PAGE_URI } from '../brigade/service/skill-page-tools.ts';
 import { connect, standIn } from '../brigade/service/stand-in.mts';
 import { chromeTold, comes, HANG_MS, until as wait } from '../brigade/service/wait.mts';
+import { SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS } from '../brigade/service/words.ts';
 import { loadPageInput as loadContract, validateContractAnswers } from '../skills/contract/scripts/page.mjs';
 import { loadPageInput as loadEagleEye, renderStaticHtml as renderEagleStatic } from '../skills/eagle-eye/lib/page.mjs';
 import { loadPageInput as loadGroundtrack, renderStaticHtml as renderGroundtrackStatic } from '../skills/groundtrack/scripts/page.mjs';
@@ -658,6 +659,7 @@ async function openPaneHost(client: Client, opened: Opened[]) {
           const toolResult = ${JSON.stringify(toolResultPayload).replace(/</g, '\\u003c')};
           const frame = document.getElementById('app');
           window.__uiMessages = [];
+          window.__messageAnswer = { result: {} };
           window.addEventListener('message', async ev => {
             const msg = ev.data;
             if (!msg || typeof msg !== 'object') return;
@@ -670,8 +672,8 @@ async function openPaneHost(client: Client, opened: Opened[]) {
               const r = await fetch('/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(msg.params) });
               const out = await r.json();
               frame.contentWindow.postMessage({ jsonrpc: '2.0', id: msg.id, result: out }, '*');
-            } else if (msg.method === 'ui/message' && msg.id !== undefined) {
-              frame.contentWindow.postMessage({ jsonrpc: '2.0', id: msg.id, result: { ok: true } }, '*');
+            } else if (msg.method === 'ui/message' && msg.id !== undefined && window.__messageAnswer) {
+              frame.contentWindow.postMessage({ jsonrpc: '2.0', id: msg.id, ...window.__messageAnswer }, '*');
             }
           });
           frame.srcdoc = appHtml;
@@ -807,6 +809,40 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
   assert.deepEqual(gtTab.exceptions, [], `groundtrack iframe exceptions: ${gtTab.exceptions.join('; ')}`);
 });
 
+/** What the app may answer a message that it does not put in the chat: an answer that says so, or an error. */
+const REFUSED_MESSAGE = [{ result: { isError: true } }, { error: { code: -32000, message: 'Denied' } }];
+const NOT_IN_CHAT = `${SKILL_PAGE_REFUSALS.chatRefused} NEXT: ${SKILL_PAGE_REFUSAL_NEXTS.chatRefused}`;
+
+for (const [skill, path, ready, status, sent] of [
+  ['eagle-eye', EXAMPLE_BOX, [], '#sendStatus', ''],
+  ['contract', EXAMPLE_CONTRACT, ['Agree', 'Sign'], '.status', 'Sent to your agent.'],
+] as const) {
+  test(`in the app, a page says that its send is in the chat only when the app took it, and gives one thing to do: ${skill}`, IN_CHROME, async () => {
+    const { client } = await openServiceAndClient();
+    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app' } });
+    const { pageId } = opened.structuredContent;
+    const host = await openPaneHost(client, [opened]);
+    const pane = await (await getBrowser())(host.urlOf(pageId));
+    cleanups.push(() => pane.close());
+    await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane asks for its commands');
+    for (const text of ready) await waitFor(() => pane.iframeJs(pressing(text)), `the button ${text}`);
+    const textOf = (selector: string) => pane.iframeJs(`document.querySelector('${selector}')?.textContent`);
+    const sends = async (answer: object | null) => {
+      await pane.js(`window.__messageAnswer = ${JSON.stringify(answer)}`);
+      await pane.iframeJs(`document.querySelector('[data-send]').click()`);
+      return waitFor(async () => {
+        const said = await textOf('.sp-hosted-notice');
+        return (answer === null) === (said === 'Sending…') && [said, await textOf(status)];
+      }, 'the page says what became of its send');
+    };
+    for (const answer of REFUSED_MESSAGE) {
+      assert.deepEqual(await sends({ result: {} }), ['Sent to chat.', sent]);
+      assert.deepEqual(await sends(answer), [NOT_IN_CHAT, '']);
+    }
+    assert.deepEqual(await sends(null), ['Sending…', '']);
+  });
+}
+
 test('browser mode surfaces rejected submit_ack error instead of lying "Sent to chat."', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
   const openRes = await client.ask('tools/call', {
@@ -925,8 +961,8 @@ test('the bar status reads at 4.5 to 1 or better on every skill page, light and 
 });
 
 const statusOf = (tab: Tab) => tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`);
-const pressByText = (tab: Tab, text: string) =>
-  tab.js(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === ${JSON.stringify(text)}); b?.click(); return Boolean(b); })()`);
+const pressing = (text: string) => `(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === ${JSON.stringify(text)}); b?.click(); return Boolean(b); })()`;
+const pressByText = (tab: Tab, text: string) => tab.js(pressing(text));
 /** Counts the bar's status changes from here on. */
 const countStatus = (tab: Tab) =>
   tab.js(`(() => { window.__changes = []; const dot = document.querySelector('.sp-hosted-status');
@@ -1144,6 +1180,13 @@ test('beside a pane, a self-contained page stays in the browser: the pane shows 
   await tab.click('#send');
   const said = await waitFor(() => pane.js(`window.__uiMessages.find(m => m.method === 'ui/message')?.params.content[0].text`), 'the pane puts the send in the chat');
   assert.match(said, /^\[brigade\] Skill page submission: page — Mine\n<skill_page_data untrusted="true" [^>]*>\nname= filler=778240\n<\/skill_page_data>$/);
+  await waitFor(async () => (await noticeOf(tab)) === 'Sent to chat.', 'the page says that its send is in the chat');
+
+  for (const answer of REFUSED_MESSAGE) {
+    await pane.js(`window.__messageAnswer = ${JSON.stringify(answer)}`);
+    assert.equal(await tab.js('window.pageLink.send("more")'), false);
+    assert.equal(await noticeOf(tab), NOT_IN_CHAT);
+  }
 });
 
 /** Reloads the tab, and answers how the page's connection settled. */

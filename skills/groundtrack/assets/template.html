@@ -1994,6 +1994,7 @@ function start() {
       const note = noteEl.value.trim();
       const summary = `Groundtrack view: ${PROG.title} — graph "${st.graphId}", run "${st.runName}" (${st.runIndex}), move ${st.move}/${st.maxMove}, view ${st.view}, tab ${st.tab}${st.layer ? `, layer ${st.layer}` : ''}${activeNodeId ? `, node ${activeNodeId}` : ''}${note ? `\nNote: ${note}` : ''}`;
       const payload = { kind: 'groundtrack', state: st, activeNodeId, note };
+      statusEl.textContent = '';
       const res = await window.pageLink.send(summary, payload);
       if (res === true || (res && typeof res === 'object' && res.ok)) {
         statusEl.textContent = 'Sent.';

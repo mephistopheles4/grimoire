@@ -31,6 +31,9 @@ const parseJson = (raw: string): Record<string, unknown> | undefined => {
   }
 }
 
+/** What became of a send. `isKept`: the app did not take it, or has not said so, and the agent can still read it. */
+type SubmitAnswer = { ok: boolean; error?: string; next?: string; isKept?: true }
+
 export type BrowserPageRegistration = {
   pageId: string
   skill: string
@@ -40,7 +43,7 @@ export type BrowserPageRegistration = {
   getState: () => unknown
   poppedOut: boolean
   paneDetached: boolean
-  onSubmit: (text: string, payload: unknown) => Promise<{ ok: boolean; error?: string; next?: string }> | { ok: boolean; error?: string; next?: string }
+  onSubmit: (text: string, payload: unknown) => Promise<SubmitAnswer> | SubmitAnswer
   onState: (state: unknown, reset: boolean) => void
   onConnectionChange?: (connected: boolean) => void
   /** Opens this page's link in the default browser. False when this computer can't open one. A page without it can't ask. */
@@ -336,9 +339,9 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
       if (msg.type === 'submit') {
         const submitText = typeof msg.text === 'string' ? msg.text : ''
         const submitId = typeof msg.id === 'string' ? msg.id : undefined
-        const acknowledge = ({ ok, error, next }: { ok: boolean; error?: string; next?: string }) => {
+        const acknowledge = ({ ok, error, next, isKept }: SubmitAnswer) => {
           if (ws.readyState === 1) {
-            ws.send(JSON.stringify({ type: 'submit_ack', ...(submitId !== undefined ? { id: submitId } : {}), ok, error, next }))
+            ws.send(JSON.stringify({ type: 'submit_ack', ...(submitId !== undefined ? { id: submitId } : {}), ok, error, next, isKept }))
           }
         }
         void Promise.resolve(authedEntry.onSubmit(submitText, msg.payload)).then(acknowledge, () =>

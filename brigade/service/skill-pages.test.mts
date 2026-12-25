@@ -855,7 +855,7 @@ const NO_SIGNAL = () => new AbortController().signal;
 const PAGE_TEXT = 'Words of the page.\nMore of its words.';
 
 /** The page tools for one Codex chat with a pane, and one chat with none, over real page hosts. */
-function pageTools() {
+function pageTools({ ackTimeoutMs = NEVER_MS } = {}) {
   const dir = nextDir();
   const notices: Notice[] = [];
   const openedUrls: string[] = [];
@@ -870,7 +870,7 @@ function pageTools() {
     opener: url => { openedUrls.push(url); },
     skillLoaders: makeMockLoaders() as Loaders,
     holdMs: NEVER_MS,
-    ackTimeoutMs: NEVER_MS,
+    ackTimeoutMs,
     waitTimeoutMs: NEVER_MS,
   }) as PageTools;
   cleanupTasks.push(async () => {
@@ -926,10 +926,12 @@ test('a page of the kind page opens popped out beside a pane, and a send reaches
   assert.match(notices[0].text, /^<skill_page_data untrusted="true" kind="page"[^>]*title="Page">\nfirst\n<\/skill_page_data>$/);
 
   assert.equal((await pane({ op: 'init', pageId })).structuredContent!.poppedOut, true);
-  assert.deepEqual(await send('second'), { type: 'submit_ack', id: 'second', ok: true });
+  const second = send('second');
   const { commands } = (await pane({ op: 'poll', pageId })).structuredContent!;
   assert.deepEqual(commands.map(({ kind }: { kind: string }) => kind), ['wake']);
   assert.match(commands[0].wakeText, /\nsecond\n<\/skill_page_data>$/);
+  await pane({ op: 'ack', pageId, requestId: commands[0].id, ok: true });
+  assert.deepEqual(await second, { type: 'submit_ack', id: 'second', ok: true });
   assert.equal(notices.length, 1);
 
   // The host takes the messages in order, so the answer to the ping comes after it is done with the press.
@@ -946,6 +948,27 @@ test('a page of the kind page opens popped out beside a pane, and a send reaches
   const inBrowser = (await codex('skill_page_open', { skill: 'page', path: writePage(dir), surface: 'browser' })).structuredContent;
   assert.deepEqual([inBrowser!.surface, inBrowser!.poppedOut], ['browser', true]);
 });
+
+for (const [how, ackTimeoutMs, said] of [
+  ['refuses', NEVER_MS, 'chatRefused'],
+  ['never answers for', 1, 'chatSilent'],
+] as const) {
+  test(`a send that the app ${how} is not told as sent, says what to do, and is kept for the agent`, async () => {
+    const { dir, codex, pane } = pageTools({ ackTimeoutMs });
+    const { pageId, url } = (await codex('skill_page_open', { skill: 'page', path: writePage(dir), surface: 'mcp-app' })).structuredContent!;
+    const { ws } = await signIn(url);
+    await pane({ op: 'init', pageId });
+    const ack = nextMessage(ws);
+    ws.send(JSON.stringify({ type: 'submit', id: 'one', text: 'kept words' }));
+    if (said === 'chatRefused') {
+      const { commands } = (await pane({ op: 'poll', pageId })).structuredContent!;
+      await pane({ op: 'ack', pageId, requestId: commands[0].id, ok: false });
+    }
+    assert.deepEqual(await ack, { type: 'submit_ack', id: 'one', ok: false, error: SKILL_PAGE_REFUSALS[said], next: SKILL_PAGE_REFUSAL_NEXTS[said], isKept: true });
+    const kept = await codex('skill_page_wait', { pageId });
+    assert.match(kept.content[0].text, /kept words/);
+  });
+}
 
 test('a message or a state that the service cannot write out ends no more than that send or that connection', async () => {
   const { dir, claude } = pageTools();
