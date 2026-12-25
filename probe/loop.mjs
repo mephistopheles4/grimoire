@@ -1,0 +1,18 @@
+// GRIM-694, throwaway: runs one browser test again and again, a few at a time, and prints what the first failures said.
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+const until = Date.now() + 14 * 60000;
+let runs = 0, failed = 0;
+const times = [];
+await Promise.all(Array.from({ length: Number(process.env.LANES) }, async () => {
+  while (Date.now() < until && failed < 4) {
+    const t0 = Date.now();
+    const c = spawn(process.execPath, ['--test', '--test-reporter=spec', '--test-name-pattern=Open in your browser', 'tests/skill-pages-browser.test.mts'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = ''; c.stdout.on('data', d => (out += d)); c.stderr.on('data', d => (out += d));
+    const [code] = await once(c, 'close');
+    runs++; times.push(Date.now() - t0);
+    if (code || out.includes('PROBE')) { failed++; console.log(`==== run ${runs} ended with ${code} after ${Date.now() - t0} ms\n${out}`); }
+  }
+}));
+times.sort((a, b) => a - b);
+console.log(`TOTAL ${runs} runs, ${failed} failed, median ${times[times.length >> 1]} ms, longest ${times.at(-1)} ms, lanes ${process.env.LANES}`);
