@@ -17,7 +17,7 @@ FROM node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da
 # headless with --no-sandbox, as a container's user needs.
 # Each package is pinned to the version trixie's archive had when the base image's
 # digest was last moved (GRIM-340), so a rebuild cannot swap in a new Chromium with
-# no change here; hadolint's DL3008 in .github/workflows/hadolint.yml fails a
+# no change here; hadolint's DL3008 in .github/workflows/check.yml fails a
 # package left unpinned. Debian's archive keeps only a version or two per package:
 # when it drops a pinned one, this build fails at `apt-get install` with "Version
 # ... was not found". The fix is to bump the pin: run `apt-cache policy <package>`

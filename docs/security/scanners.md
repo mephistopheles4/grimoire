@@ -645,7 +645,7 @@ version can disagree with CI.
 
 ## npm audit: the pinned runtime packages
 
-The `npm-audit` job in `check.yml` runs `node scripts/npm-audit.mts`, which runs
+The `linux-mod` job in `check.yml` runs `node scripts/npm-audit.mts`, which runs
 `npm audit` over each pinned lockfile: `brigade/deps`, the Claude Code adapter,
 `tests/container` (GRIM-522), the test-hygiene lint's `tests/container/lint` (GRIM-554)
 and `scripts/toc`, which holds doctoc for the docs' tables of contents. A high or critical advisory fails the job,

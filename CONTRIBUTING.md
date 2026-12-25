@@ -55,9 +55,9 @@ runs it as a required check called `check`. `main` takes no direct pushes.
 
 **How a pull request lands.** CI runs in two tiers (`.github/workflows/check.yml`
 says how). While a pull request is a draft, each push gets the fast tier, on
-Linux and Node 26 only, in about 6 minutes; its gate reads `check (fast)`, which satisfies
+Linux and Node 26 only, in about 8 minutes; its gate reads `check (fast)`, which satisfies
 no rule, so keep a pull request a draft while you work on it. Marking it ready
-for review starts the full tier, which adds macOS, Windows, Node 24 and a real terminal window, in about 8 minutes,
+for review starts the full tier, which adds macOS, Windows, Node 24 and a real terminal window, in about 10 to 13 minutes,
 and so does each push after. Only the full tier's gate is named `check`, so a
 pull request can merge only once the full tier passed on its head, and on a
 branch up to date with `main`, which the ruleset requires. A new push to a pull

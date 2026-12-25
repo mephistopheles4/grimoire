@@ -816,7 +816,7 @@ test("the harness gets its member's environment, with what its terminal set", ()
   assert.deepEqual(terminalEnv({ PATH: 'p', TERM: 'dumb', WT_SESSION: 'service' }, { TERM: 'xterm-256color', COLORTERM: 'truecolor', PATH: 'other', SECRET: 's' }), { PATH: 'p', TERM: 'xterm-256color', COLORTERM: 'truecolor' });
 });
 
-// --- a real window, in CI's `terminal-window` job alone ---
+// --- a real window, in CI's window steps alone (.github/workflows/check.yml) ---
 
 const CLOSE_WINDOW = `param([string]$title)
 Add-Type @'

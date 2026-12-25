@@ -1,4 +1,4 @@
-# Actions and one Docker base image. No npm lockfile is listed: the npm-audit job
+# Actions and one Docker base image. No npm lockfile is listed: check.yml's linux-mod job
 # reads them for advisories.
 #
 # Every `uses:` line in .github/workflows/ is pinned to a commit SHA with a

@@ -1,4 +1,4 @@
-# The dependency audits of check.yml's `npm-audit` job, once a week on `main`
+# The dependency audits of check.yml's `linux-mod` job, once a week on `main`
 # (GRIM-572). An advisory can be published in a week with no push and no pull
 # request, and check.yml would not see it until the next one.
 #
