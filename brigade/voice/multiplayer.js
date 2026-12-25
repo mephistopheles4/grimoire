@@ -6,11 +6,11 @@
 //   inFrame   it is in an app's frame: it looks only while it is open, and has no Copy, as the frame's clipboard is refused.
 //   popOut    in that frame, opens the page in the browser, which alone renews and erases (GRIM-514).
 //   isPhone   it is on a phone of the room, so off, renew and erase end this page's own line too.
-//   isVoiceOn and appName   the voice page's, for the list of chats: whether voice is on, and an app's name.
+//   chatList  on the voice page: makes the popup's second list, of the chats in the voice room (chat-list.js).
 //   room      the Brigade page's words for it, and its own call.
 function createMultiplayer(given) {
   'use strict';
-  const { h, fill, render, onOpen, wisp, onWisp, popOut, isLive, isVoiceOn, appName, inFrame = false, isPhone = false, room } = given;
+  const { h, fill, render, onOpen, wisp, onWisp, popOut, isLive, inFrame = false, isPhone = false, room } = given;
   // On the Brigade page (`room`, GRIM-680) it is the same room under the page's own words: another call, and no group rules.
   const call = (tool, inputs, isPoll) => given.call(room && tool === 'voice_multiplayer' ? room.tool : tool, inputs, isPoll);
   const TITLE = room?.title ?? 'Multiplayer voice';
@@ -63,10 +63,6 @@ function createMultiplayer(given) {
   let isErasing = false; // Erase was pressed once, and asks once more
   let done = ''; // what the last renew or erase did
   let hasCopied = false; // Copy just worked
-  let chats; // the newest list of chats, or none: voice is off or another page's
-  let chatAsks = 0; // the asks for that list so far: only the newest one's answer counts
-  let chatPress = ''; // the press on Add or Remove that has no answer yet
-  let chatSaid = ''; // why the last one changed nothing
   let qrFor = '';
   let qr = { size: 0, path: '' };
 
@@ -79,6 +75,7 @@ function createMultiplayer(given) {
   document.body.append(pop);
 
   const isOpen = () => pop.matches(':popover-open');
+  const chatList = given.chatList?.({ call, isOpen, redraw });
   // A press on its own button closes it (GRIM-326): light dismiss closes it at pointerdown, so the click must not reopen it.
   let wasOpen = false;
   const toggle = () => {
@@ -102,49 +99,6 @@ function createMultiplayer(given) {
   async function look() {
     const { data } = await call('voice_multiplayer', {}, true);
     if (take(data)) redraw();
-  }
-
-  const NO_ANSWER = 'No answer came. It may have worked: look at the list in a moment.';
-
-  /** Takes a list of chats, keeping only what the popup draws. */
-  function takeChats(data) {
-    if (!Array.isArray(data?.chats) || !Array.isArray(data.canJoin)) return false;
-    const isText = value => typeof value === 'string';
-    chats = {
-      here: data.chats.filter(one => isText(one?.name)),
-      canJoin: data.canJoin.filter(one => isText(one?.id) && isText(one.what)),
-      why: Object.hasOwn(NO_ADD, data.why ?? '') ? data.why : undefined,
-    };
-    return true;
-  }
-
-  /** Looks at the chats, only while the popup is open and voice is on. A press under way brings the list itself. */
-  async function lookChats() {
-    if (room || !isOpen() || chatPress) return;
-    if (!isVoiceOn?.()) return void (chats && ((chats = undefined), redraw()));
-    const ask = ++chatAsks;
-    const { data, refused } = await call('voice_chats', {}, true);
-    if (ask !== chatAsks) return;
-    if (!takeChats(data)) {
-      if (typeof refused !== 'string') return;
-      chats = undefined;
-    }
-    redraw();
-  }
-
-  /** **Add** or **Remove** on a chat: one at a time. The answer is the new list. */
-  async function pressChat(key, inputs) {
-    if (chatPress) return;
-    chatPress = key;
-    chatSaid = '';
-    chatAsks++;
-    redraw();
-    const { data, refused } = await call('voice_chats', inputs);
-    chatPress = '';
-    const isTaken = takeChats(data);
-    if (!isTaken) chatSaid = typeof refused === 'string' ? refused.replace(/^Refused: /, '').replace('\nNEXT: ', ' ') : NO_ANSWER;
-    redraw();
-    if (!isTaken) lookChats();
   }
 
   /** A phone's line ends with the room, so from there nothing turns it on again. */
@@ -299,53 +253,6 @@ function createMultiplayer(given) {
       joined.length > 0 && !state.oneNetwork && h('p', { key: 'stay', class: 'small soft' }, 'They stay paired while the room is off, for up to 90 days unused, until you press Remove.'));
   }
 
-  // Why nobody can be added, as `why` of voice_chats says it.
-  const NO_ADD = {
-    'no-service': 'Brigade is not running, so no chat can be added.',
-    version: 'The Brigade service that runs is of another version, so no chat can be added. Restart Brigade.',
-    late: 'Brigade did not answer, so who can join is not known. This looks again by itself.',
-  };
-  const CHAT_IS = { answering: 'answering', busy: 'busy', gone: 'can’t be reached' };
-  /** The room has a voice for this many chats, the room chat among them. */
-  const MAX_CHATS = 4;
-
-  /** One chat on a row: its name, what it is, and the button that brings it in or sends it out. */
-  function chatRow({ key, name, says, act, going, label, inputs }) {
-    const isGoing = chatPress === key;
-    return h('li', { key, class: isGoing ? 'going' : '' },
-      h('div', { class: 'grow' },
-        h('p', { class: 'who' }, h('span', { dir: 'auto' }, name)),
-        h('p', { class: 'small soft device', dir: 'auto' }, says.filter(Boolean).join(' · '))),
-      act && h('button', {
-        key: 'act', type: 'button', class: `text-button${act === 'Remove' ? ' remove' : ''}`, 'aria-label': label,
-        'aria-disabled': chatPress || !inputs ? 'true' : undefined, onclick: () => inputs && pressChat(key, inputs),
-      }, isGoing ? going : act));
-  }
-
-  /** Who is in the voice room and who can join (incantation C124). */
-  function chatList() {
-    const { here, canJoin, why } = chats;
-    const isFull = here.filter(one => one.is !== 'gone').length >= MAX_CHATS;
-    const app = one => appName?.(one.app) ?? 'another app';
-    return h('section', { key: 'chats', class: 'joined chats', 'aria-labelledby': 'chats-title' },
-      h('h3', { id: 'chats-title' }, 'Chats', h('span', { class: 'count' }, String(here.length))),
-      h('ul', { key: 'here', role: 'list' }, here.map((one, n) => chatRow({
-        key: `in ${one.name}`, name: one.name, says: [one.what, app(one), Object.hasOwn(CHAT_IS, one.is ?? '') && CHAT_IS[one.is]],
-        ...(n > 0 && one.is !== 'gone' && { act: 'Remove', going: 'Removing', label: `Remove ${one.name} from the voice room`, inputs: { remove: one.name } }),
-      }))),
-      h('p', { key: 'who-hears', class: 'small soft' }, "What is said here goes to each chat's AI provider, and may also reach devices and browsers signed in to that account."),
-      h('h3', { key: 'can-title', id: 'can-join-title', class: 'can-join' }, 'Can join'),
-      why
-        ? h('p', { key: 'why', class: 'none small soft' }, NO_ADD[why])
-        : canJoin.length === 0
-          ? h('p', { key: 'nobody', class: 'none small soft' }, 'No other chat can join now.')
-          : h('ul', { key: 'can', role: 'list', 'aria-labelledby': 'can-join-title' }, canJoin.map(one => chatRow({
-            key: `can ${one.id}`, name: one.what, says: [app(one)], act: 'Add', going: 'Adding', label: `Add ${one.what} to the voice room`, inputs: isFull ? undefined : { add: one.id },
-          }))),
-      isFull && canJoin.length > 0 && h('p', { key: 'full', class: 'small soft' }, 'Three chats are in. Remove one to add another.'),
-      chatSaid && h('p', { key: 'chat-said', class: 'note small any warn', role: 'alert' }, chatSaid));
-  }
-
   const currentWisp = () => wisp?.() ?? localWisp;
 
   async function flipGroup(key, nextValue) {
@@ -436,7 +343,7 @@ function createMultiplayer(given) {
         isOn && !why && link && code(),
         // A phone stays paired with the room off or blocked, so it can be removed there too.
         ((isOn && !why) || joined.length > 0) && joinedList(joined),
-        !room && chats && isVoiceOn?.() && chatList(),
+        chatList?.draw(),
         isPhone && isOn && ownerName(),
         !room && groupRules(w),
         state.controls && keptData(),
@@ -474,15 +381,15 @@ function createMultiplayer(given) {
       onOpen?.();
       isErasing = false;
       done = '';
-      chatSaid = '';
+      chatList?.opened();
       redraw();
       look();
-      lookChats();
+      chatList?.look();
     }
   });
   addEventListener('resize', () => isOpen() && place());
   setInterval(() => document.hidden || (looksOpenOnly && !isOpen()) || look(), LOOK_MS);
-  setInterval(() => document.hidden || lookChats(), LOOK_MS);
+  if (chatList) setInterval(() => document.hidden || chatList.look(), LOOK_MS);
   if (!looksOpenOnly) look();
 
   return {

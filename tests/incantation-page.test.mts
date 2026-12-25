@@ -22,6 +22,7 @@ import { browserVoicePage, KEY_MARK, phoneVoicePage, qrLibrary, voicePage } from
 import { connection } from '../brigade/voice/stand-in.mts';
 import { comes } from '../brigade/service/wait.mts';
 import { REFUSED, VOICE_ROOM } from '../brigade/voice/tools.ts';
+import { ROOM_VOICES } from '../skills/incantation/scripts/lib.mjs';
 import { openDocument, settle } from './page-stand-in.mts';
 
 /** The folder of the pinned packages: the pages' QR code comes from there. */
@@ -2912,13 +2913,24 @@ test('GRIM-749: with three chats in, or no service that can add one, the list sa
   server.chats = { data: { chats: [WISPY, ...three], canJoin: [WORKER] } };
   await press('Multiplayer voice');
   await settle();
+  // One name twice, as a listener could report it: each look draws each chat once.
+  const others = server.chats;
+  server.chats = { data: { chats: [WISPY, CHEF, { ...CHEF, is: 'gone' }], canJoin: [] } };
+  for (let looks = 0; looks < 3; looks++) await passed(5000);
+  assert.equal(chatsOf(page).textContent.match(/Chef/g).length, 2);
+  server.chats = others;
+  await passed(5000);
   assert.match(chatsOf(page).textContent, /AddThree chats are in\. Remove one to add another\.$/);
   const add = buttonIn(page, 'Add build-12 to the voice room');
   assert.equal(add.getAttribute('aria-disabled'), 'true');
   add.onclick({ detail: 1 });
   await settle();
   assert.ok(callsOf('voice_chats').every(({ add: id }: any) => id === undefined));
-  for (const [why, says] of [['no-service', /Can joinBrigade is not running, so no chat can be added\.$/], ['version', /Restart Brigade\.$/], ['late', /looks again by itself\.$/]] satisfies [string, RegExp][]) {
+  // One that can't be reached leaves its place free. The page has room for as many as there are voices.
+  server.chats = { data: { chats: [WISPY, ...ROOM_VOICES.slice(1).map((name, n) => ({ name, app: 'codex', ...(n === 0 && { is: 'gone' }) }))], canJoin: [WORKER] } };
+  await passed(5000);
+  assert.equal(buttonIn(page, 'Add build-12 to the voice room').getAttribute('aria-disabled'), null);
+  for (const [why, says] of [['no-service', /Can joinBrigade is not running, so no chat can be added\. Open a chat that has the grimoire plugin\.$/], ['version', /Restart Brigade: ask for it in a chat that has the grimoire plugin\.$/], ['late', /looks again by itself\.$/]] satisfies [string, RegExp][]) {
     server.chats = { data: { chats: [WISPY], canJoin: [], why } };
     await passed(5000);
     assert.match(chatsOf(page).textContent, says);

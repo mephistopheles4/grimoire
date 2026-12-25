@@ -63,7 +63,8 @@
 .in-room ul { margin: 0; padding: 0; list-style: none; }
 .in-room li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; padding: 2px 0; }
 .in-room .name { min-height: 0; font-weight: 600; overflow-wrap: anywhere; }
-.in-room .text-button { margin-left: auto; }
+/* The popup's list of chats (chat-list.js). */
+.joined .can-join { margin-top: 12px; }
 /* The gap between the button and its words belongs to them, so the pointer can cross it. */
 .tip::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 8px; }
 .icon-button:hover .tip, .icon-button:focus-visible .tip { visibility: visible; }

@@ -30,8 +30,6 @@
 .blocked { padding: 9px 10px; border-radius: 6px; background: var(--raised); }
 .code .join-code { margin: 0; }
 .code .join-code .line { font-weight: 600; letter-spacing: 0.08em; }
-/* The chats of the voice room, on the voice page alone. */
-.joined .can-join { margin-top: 12px; }
 /* Renew and erase, on every page but an app's frame (GRIM-514, GRIM-724). */
 .kept { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
 .kept h3 { font-size: 12px; font-weight: 600; }

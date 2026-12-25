@@ -492,7 +492,7 @@ export type Members = {
   /** Whether this member is in the voice room. */
   isInVoiceRoom(id: string): boolean
   /** Who can join the voice room, for the voice page's list, and brings the chat with the id `add` in when it is one of those. Undefined with no voice. */
-  voiceChats(at: RoomChatAt, add?: unknown): Promise<RoomList | undefined>
+  roomList(at: RoomChatAt, add?: unknown): Promise<RoomList | undefined>
   /** Drops old records and log lines, once a day at most. */
   prune(): void
   /** Ends every member whose program the service runs. Settles once each has ended or could not be. */
@@ -2042,20 +2042,21 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   }
 
   /** The voice page's list (incantation C124). No answer without a listener. */
-  async function voiceChats({ connection, conversation }: RoomChatAt, add?: unknown): Promise<RoomList | undefined> {
+  async function roomList({ connection, conversation }: RoomChatAt, add?: unknown): Promise<RoomList | undefined> {
     if (!readChannel(home)) return undefined
     const isRoomChat = (lead: LeadIdRecord) =>
       (conversation !== undefined && lead.conversation === conversation) || (connection !== undefined && isOnConnection(lead.keys.at(-1) as string, connection))
     const idOf = (chat: Member | LeadIdRecord) => ('record' in chat ? chat.record.id : chat.id)
-    const whatIs = (chat: Member | LeadIdRecord) => ('record' in chat ? chat.record.name : `lead ${chat.name ?? chat.id.slice(0, 8)}`)
+    const plainly = (chat: Member | LeadIdRecord) => ('record' in chat ? chat.record.name : `lead ${chat.name ?? chat.id.slice(0, 8)}`)
     const canJoin = () => voiceChatsNow(leadIds.all().find(lead => isLiveLead(lead) && isRoomChat(lead))?.id).filter(({ chat }) => !room.has(idOf(chat)))
-    const list = (): RoomList => ({
-      canJoin: canJoin().map(({ chat, app }) => ({ id: idOf(chat), what: whatIs(chat), app })),
-      what: Object.fromEntries(room.chats().flatMap(id => {
-        const chat = members.get(id) ?? leadIds.byId(id)
-        return chat ? [[id, whatIs(chat)]] : []
-      })),
-    })
+    const list = (): RoomList => {
+      const free = canJoin()
+      const inside = room.chats().flatMap(id => members.get(id) ?? leadIds.byId(id) ?? [])
+      const all = [...free.map(({ chat }) => chat), ...inside].map(plainly)
+      // Two of one name, which a lead that came back by its id can bring, show the start of their ids too.
+      const whatIs = (chat: Member | LeadIdRecord) => (all.filter(what => what === plainly(chat)).length > 1 ? `${plainly(chat)} (${idOf(chat).slice(0, 8)})` : plainly(chat))
+      return { canJoin: free.map(({ chat, app }) => ({ id: idOf(chat), what: whatIs(chat), app })), what: Object.fromEntries(inside.map(chat => [idOf(chat), whatIs(chat)])) }
+    }
     if (add === undefined) return list()
     const wanted = canJoin().find(({ chat }) => idOf(chat) === add)
     if (!wanted) return { ...list(), refused: voiceListRefusal('not-listed') }
@@ -3767,7 +3768,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     },
     untold,
     isInVoiceRoom: id => room.has(id),
-    voiceChats,
+    roomList,
     prune,
     async call(tool, who, args, signal, meta, presser) {
       try {

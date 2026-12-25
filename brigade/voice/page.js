@@ -34,9 +34,12 @@
   const wisp = typeof createWispSettings === 'function'
     ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed, isPhone: host.hasDoor === true, setup: () => setup, blocked: () => changeBlock(), stopVoice: () => stopForChange() })
     : undefined;
+  const CHAT_IS = { answering: 'answering', busy: 'busy', gone: 'can’t be reached' };
+  /** What a chat of the voice room does, in words. */
+  const chatIs = is => Object.hasOwn(CHAT_IS, is ?? '') && CHAT_IS[is];
   // Multiplayer voice: on every page whose script has it, a phone's included (docs/spec/incantation/03-modules.md).
   multi = typeof createMultiplayer === 'function'
-    ? createMultiplayer({ h, fill, call: host.call, render: () => render(), onOpen: () => wisp?.close(), wisp: () => view?.wisp, onWisp: next => { if (view && next) view = { ...view, wisp: next }; wisp?.sync(next); }, isPhone: !!host.hasDoor, isVoiceOn: () => view?.state === 'on', appName: app => apps.nameOf(app), ...(!isBrowser && { inFrame: true, popOut: () => popOutOfFrame(), isLive: () => view?.multiplayer === true }) })
+    ? createMultiplayer({ h, fill, call: host.call, render: () => render(), onOpen: () => wisp?.close(), wisp: () => view?.wisp, onWisp: next => { if (view && next) view = { ...view, wisp: next }; wisp?.sync(next); }, isPhone: !!host.hasDoor, chatList: popup => createChatList({ ...popup, h, isVoiceOn: () => view?.state === 'on', appName: app => apps.nameOf(app), chatIs }), ...(!isBrowser && { inFrame: true, popOut: () => popOutOfFrame(), isLive: () => view?.multiplayer === true }) })
     : undefined;
   // The setup wizard (incantation C57): on every PC page whose script has it, never on a phone's.
   const setup = typeof createSetupWizard === 'function'
@@ -506,14 +509,13 @@
 
   // --- who is in the room (GRIM-624): there only while another chat is, or was until its link dropped ---
 
-  const CHAT_IS = { answering: 'answering', busy: 'busy', gone: 'can’t be reached' };
   /** Each chat with its app and what it does. */
   function roomNow() {
     const chats = Array.isArray(view.inRoom) ? view.inRoom : [];
     return chats.length > 0 && h('section', { key: 'room', class: 'in-room', 'aria-label': 'In the room' },
       h('ul', { role: 'list' }, chats.map((chat, n) => h('li', { key: `chat ${n}`, class: 'small' },
         h('span', { class: 'name' }, chat.name),
-        h('span', { class: 'soft' }, ` · ${apps.nameOf(chat.app) ?? 'another app'}${Object.hasOwn(CHAT_IS, chat.is ?? '') ? ` · ${CHAT_IS[chat.is]}` : ''}`)))));
+        h('span', { class: 'soft' }, ` · ${apps.nameOf(chat.app) ?? 'another app'}${chatIs(chat.is) ? ` · ${chatIs(chat.is)}` : ''}`)))));
   }
 
   function band() {

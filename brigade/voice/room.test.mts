@@ -249,7 +249,7 @@ test('GRIM-625: a phone\'s view says who is in the voice room, and names each sp
   const run = join(home, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });
   writeFileSync(join(run, 'joined'), JSON.stringify({ stamp: Date.now(), chats: [{ chat: 'a'.repeat(32), name: 'Chef', app: 'antigravity', is: 'answering' }] }));
-  assert.deepEqual((await view()).inRoom, [{ name: 'Wisp', app: 'codex' }, { name: 'Chef', app: 'antigravity', is: 'answering', isJoined: true }]);
+  assert.deepEqual((await view()).inRoom, [{ name: 'Wisp', app: 'codex' }, { name: 'Chef', app: 'antigravity', is: 'answering' }]);
   assert.deepEqual((await view()).lines.map(({ who, to }: Line) => [who, to]), [['(host)', 'Chef'], ['Chef', undefined], ['Wisp', undefined]]);
 });
 

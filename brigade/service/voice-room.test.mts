@@ -1,7 +1,7 @@
 // The voice room through the Brigade service (GRIM-623): the tool, the routes to leads and members, status, and what fails.
 // The harness and Incantation's listener are stand-ins. The link and the text of a delivery are in room.test.mts.
 
-import { after, beforeEach, test } from 'node:test';
+import { after, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
@@ -300,6 +300,30 @@ test('GRIM-749 claim 14: a lead whose name Chef is taken comes in by its voice, 
   assert.match((await chats({ add: id })).refused, /missing: Pippa, Trevor\.\nNEXT: /);
   words = ['name-taken', 'in Preston'];
   assert.deepEqual((await chats({ add: id })).data.canJoin, []);
+  const oracle = await reachable(roomChat);
+  await oracle.lead.call('join_as_lead', { name: 'owl', oracle: 'on' });
+  words = ['in Oracle'];
+  assert.deepEqual((await chats({ add: oracle.id })).data.canJoin, []);
+  assert.equal(invited.at(-1), 'Oracle');
+});
+
+test('GRIM-749 claim 12: two leads of one name show the start of their ids too', async () => {
+  const roomChat = await serve();
+  const first = await reachable(roomChat);
+  await first.lead.call('join_as_lead', { name: 'owl' });
+  await first.lead.close();
+  const second = await reachable(roomChat);
+  await until(async () => /^You are/.test(await second.lead.call('join_as_lead', { name: 'owl' })), 'the name is free again');
+  // The first comes back by its id, and its name with it.
+  const back = await connect(at, { folder });
+  await back.call('join_as_lead', { id: first.id });
+  void queueOf(back, { wait: true });
+  const ids = [first.id, second.id];
+  const listed = await until(async () => {
+    const all = (await askService(at, A)() as RoomList).canJoin.filter(({ id }) => ids.includes(id));
+    return all.length === 2 && all;
+  }, 'both can join');
+  assert.deepEqual(listed.map(({ id, what }) => [id, what]).sort(), ids.map(id => [id, `lead owl (${id.slice(0, 8)})`]).sort());
 });
 
 test('GRIM-749 claims 13 and 15: the pipe call lists and adds for the conversation it names, and is refused to a member, an unknown member id and a model', async () => {
@@ -325,7 +349,7 @@ test('GRIM-749 claims 13 and 15: the pipe call lists and adds for the conversati
   assert.ok(!(await roomChat.tools()).includes(VOICE_CHATS), 'in no list');
 });
 
-test('GRIM-749 claim 15: with no service, one that does not know the call, one that does not answer and no voice, the asker is told which, and nothing starts', async () => {
+test('GRIM-749 claim 15: with no service, one that does not know the call, one that does not answer and no voice, the asker is told which', async () => {
   const none = { address: `${at.address}-none` };
   assert.deepEqual(await askService(none, A)(), { why: 'no-service' });
   /** A service of another version, which answers a call as `answer` says. */
@@ -345,7 +369,22 @@ test('GRIM-749 claim 15: with no service, one that does not know the call, one t
   };
   assert.deepEqual(await askService(await older(id => ({ id, error: { code: -32602, message: 'The Brigade service has no such tool.' } })), A)(), { why: 'version' });
   assert.deepEqual(await askService(await older(id => ({ id, result: { content: [{ type: 'text', text: '{}' }] } })), A)(), { why: 'version' });
-  assert.deepEqual(await askService(await older(() => undefined), A, 200)(), { why: 'late' });
+  // The limits are the product's own: a look ends after 3 seconds, and an Add only after 55.
+  const silent = await older(() => undefined);
+  for (const [add, seconds] of [[undefined, 3], ['a'.repeat(32), 55]] as const) {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      let answer: unknown;
+      const asked = askService(silent, A)(add).then(one => (answer = one));
+      mock.timers.tick(seconds * 1000 - 1);
+      await new Promise(setImmediate);
+      assert.equal(answer, undefined, `${seconds} seconds are not over`);
+      mock.timers.tick(1);
+      assert.deepEqual(await asked, { why: 'late' });
+    } finally {
+      mock.timers.reset();
+    }
+  }
   await serve({}, { listens: false });
   assert.equal(await askService(at, A)(), undefined, 'no voice runs');
 });

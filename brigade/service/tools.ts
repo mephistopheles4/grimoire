@@ -328,10 +328,11 @@ async function callToolFor(
     }
     return { result: { content: (await service.edits.call(who, rawArgs, rawMeta)).map(text => ({ type: 'text', text })) } }
   }
-  // So does the voice page's list, from the voice server of Codex or Antigravity. A model has `voice_room`.
+  // The voice page's list, from the voice server of Codex or Antigravity, acts for no lead either. Any other caller falls
+  // through to `no such tool`. A model has `voice_room`.
   if (toolName === VOICE_CHATS && !who.member && !who.isStranger && !isOfModel(rawMeta)) {
     const { conversation, add } = (rawArgs ?? {}) as Args
-    const list = await service.members.voiceChats({ ...(typeof conversation === 'string' && { conversation }) }, add)
+    const list = await service.members.roomList({ ...(typeof conversation === 'string' && { conversation }) }, add)
     return { result: { content: list ? [{ type: 'text', text: JSON.stringify(list) }] : [] } }
   }
   const isCode = CODE_TOOLS.some(({ name }) => name === toolName)

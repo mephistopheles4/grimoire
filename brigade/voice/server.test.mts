@@ -1386,13 +1386,17 @@ test('GRIM-724: a joined phone changes the Wisp settings and stops voice, which 
   const { ask, joined, roomOptions: phone } = await import('../service/phone-kit.mts');
   const { folder, room } = await roomOptions();
   const applySettings: ConnectionOptions['applySettings'] = async (_home, patch) => ({ ok: true, wisp: { installed: true, name: patch.name, preset: 'wisp', cues: [], customCues: [], nameGatedCues: true, proactiveGroup: false, debugTrace: false } as any });
-  const { app, page } = await voiceOn({ hasRoom: true, applySettings, room: { ...room, phone: { ...room.phone, ...phone } } });
+  const { app, page, listener } = await voiceOn({ hasRoom: true, applySettings, room: { ...room, phone: { ...room.phone, ...phone } } });
   try {
     assert.equal((await page.multiplayer({ isOn: true })).isOn, true);
     const { key, cookie } = await joined(room.port!);
     const call = async (tool: string, inputs = {}) => (await ask(room.port!, '/call', { key, cookie, body: JSON.stringify({ tool, inputs }) })).json;
     const changed = await call('voice_settings', { name: 'Wren' });
     assert.deepEqual([Object.keys(changed), changed.data.wisp.name], [['data'], 'Wren']);
+    // The list of chats is the phone's too, with Remove (GRIM-749). No Brigade service runs in this home.
+    assert.equal((await call('voice_chats')).data.why, 'no-service');
+    assert.equal((await call('voice_chats', { remove: 'Chef' })).data.why, 'no-service');
+    assert.deepEqual(listener.asked.filter(one => one.do === 'remove').map(one => one.chat), ['Chef']);
     assert.deepEqual(await call('voice_stop'), { data: {} });
     await until(() => !existsSync(join(folder, 'phone-host.lock')), 'voice stopping closed the room and let the lock go');
   } finally {
@@ -1904,7 +1908,7 @@ for (const name of APPS) {
     try {
       assert.equal((await page.view()).inRoom, undefined, 'nobody joined');
       joined.write({ name: 'Chef', app: 'claude-code', is: 'busy' });
-      const shown = [{ name: 'Wisp', app: name }, { name: 'Chef', app: 'claude-code', is: 'busy', isJoined: true }];
+      const shown = [{ name: 'Wisp', app: name }, { name: 'Chef', app: 'claude-code', is: 'busy' }];
       assert.deepEqual((await page.view()).inRoom, shown);
       await page.popout();
       const popped = await signIn(opener.links[0]);
@@ -1927,8 +1931,8 @@ for (const name of APPS) {
       }
       assert.deepEqual(listener.asked.filter(ask => ask.do === 'remove').map(ask => ask.chat), Array(4).fill('Chef'));
       listener.answers.remove = 'failed';
-      assert.equal(await app.text(remove()), VOICE_PAGE_SAYS.unremoved);
-      assert.deepEqual(await popped.call('voice_chats', { remove: 'Chef' }), { refused: VOICE_PAGE_SAYS.unremoved });
+      assert.equal(await app.text(remove()), voiceListRefusal('unremoved'));
+      assert.deepEqual(await popped.call('voice_chats', { remove: 'Chef' }), { refused: voiceListRefusal('unremoved') });
       joined.clear();
       assert.equal((await page.view()).inRoom, undefined);
     } finally {

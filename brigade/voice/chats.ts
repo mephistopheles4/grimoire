@@ -10,7 +10,7 @@ import { VOICE_CHATS } from '../service/names.ts'
 import type { Place } from '../service/names.ts'
 import { callOnce } from '../service/once.ts'
 import { parse } from '../service/wire.ts'
-import { VOICE_PAGE_SAYS, voiceListRefusal } from '../service/words.ts'
+import { voiceListRefusal } from '../service/words.ts'
 import { readWispSettings } from './settings.ts'
 
 /** How long one look may take, and one **Add**: the chat's own link has 55 seconds (../service/room.ts). */
@@ -37,13 +37,14 @@ type Voice = {
   remove(name: unknown): Promise<boolean>
 }
 
+/** The refusal of an **Add** for each. `version` among the refusals is another fault: the listener and the service differ. */
 const REFUSED_WHY = { 'no-service': 'no-service', version: 'old', late: 'late' } as const
 
 /** One call of the page's: a look, or a press on **Add** or **Remove** and then a look. */
 export async function voiceChats({ home, app, ask, remove }: Voice, inputs: unknown): Promise<{ data: ChatList } | { refused: string }> {
   const { add, remove: name } = (inputs ?? {}) as { add?: unknown; remove?: unknown }
   if (add !== undefined && (typeof add !== 'string' || name !== undefined)) return { refused: voiceListRefusal('not-listed') }
-  if (name !== undefined && !(await remove(name))) return { refused: VOICE_PAGE_SAYS.unremoved }
+  if (name !== undefined && !(await remove(name))) return { refused: voiceListRefusal('unremoved') }
   const answer = await ask(add as string | undefined)
   if (add !== undefined) {
     if (!answer) return { refused: voiceListRefusal('voice-off') }
@@ -69,9 +70,9 @@ function readList(text: string): RoomList | undefined {
 }
 
 /** Asks the running service over its own pipe, for the voice server, which has no other line to it. It starts none. */
-export function askService(place: Pick<Place, 'address'>, conversation: string, lookMs = LOOK_MS): AskChats {
+export function askService(place: Pick<Place, 'address'>, conversation: string): AskChats {
   return async add => {
-    const answer = await callOnce(place, { name: VOICE_CHATS, args: () => ({ conversation, ...(add !== undefined && { add }) }), ms: add === undefined ? lookMs : ADD_MS })
+    const answer = await callOnce(place, { name: VOICE_CHATS, args: () => ({ conversation, ...(add !== undefined && { add }) }), ms: add === undefined ? LOOK_MS : ADD_MS })
     if ('text' in answer) return answer.text === '' ? undefined : (readList(answer.text) ?? { why: 'version' })
     return { why: answer.why === 'none' ? 'no-service' : answer.why === 'late' ? 'late' : 'version' }
   }

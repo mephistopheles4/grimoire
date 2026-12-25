@@ -241,6 +241,7 @@ export async function startService({ place, version, settings, harnesses = new M
       }
       if (who) {
         members.left(who)
+        voice.left(who.connection)
         seats.release(who)
         paneKeys.release(who)
       }
@@ -520,7 +521,7 @@ export async function startService({ place, version, settings, harnesses = new M
     counted: what => openFiles(place.folder).noted({ what: `page sound ${what}` }),
     multiplayer: (change, after) => pressRoom(change, { hasControls: true, after }),
     ownerName: () => phone.ownerName(),
-    chats: (connection, add) => members.voiceChats({ connection }, add),
+    chats: (connection, add) => members.roomList({ connection }, add),
     // A paired phone is not joined while the room is off.
     joined: () => (phone.status().isOn ? phone.status().phones.length : 0),
   })

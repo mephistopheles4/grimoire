@@ -15,6 +15,7 @@ brigade/panel/panel.js
 brigade/panel/phone-bridge.js
 brigade/view-model.mjs
 brigade/view-shape.mjs
+brigade/voice/chat-list.js
 brigade/voice/creature.js
 brigade/voice/mic-sound.js
 brigade/voice/multiplayer.js

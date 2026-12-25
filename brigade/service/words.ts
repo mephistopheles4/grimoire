@@ -336,6 +336,7 @@ export const VOICE_LIST_REFUSALS = {
   late: 'Brigade did not answer in time, and the chat may still come in',
   elsewhere: 'Voice runs in another app',
   failed: 'The chat was not brought in',
+  unremoved: 'That chat may still be in the room',
 } as const
 
 /** What the lead is told of a pause (brigade-service C22). */
@@ -433,7 +434,6 @@ export const VOICE_PAGE_SAYS = {
   noChat: 'The computer does not know which chat to start voice in. Type /incantation in that chat, at the computer or over Remote Control.',
   unmuted: 'That could not be passed on. Use the mic band in the chat.',
   unstopped: 'Incantation did not answer, so the mic may still be open. Look in the chat.',
-  unremoved: 'That chat may still be in the room. Ask for it in the chat, or stop voice.',
   tool: 'The Incantation page has no such tool here.',
 } as const
 
@@ -1237,6 +1237,7 @@ export const VOICE_LIST_REFUSAL_NEXTS = {
   late: 'Look at the list again in a moment.',
   elsewhere: 'Use the Incantation page of that app.',
   failed: 'Try again, or ask for it by voice.',
+  unremoved: 'Ask for it in the chat, or stop voice.',
 } as const satisfies Nexts<typeof VOICE_LIST_REFUSALS>
 
 /** Every table of refusals with its next steps, for refusalText and for the test that holds each to one. */

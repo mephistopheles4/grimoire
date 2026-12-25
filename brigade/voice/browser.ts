@@ -49,6 +49,8 @@ export type VoiceBrowser = {
   /** A turn that went to a joined chat of a voice room, for the page's list, and one that did not get there after all (GRIM-624). */
   heardForJoined(turn: ShownTurn): void
   lostForJoined(n: number): void
+  /** A connection closed: the list of chats (incantation C124) is off if it held voice, until that chat starts voice again. */
+  left(connection: string): void
   /** How many lines the list holds. Here for the tests. */
   heardCount(): number
 }
@@ -128,11 +130,11 @@ export type Line = {
   joined?: true
 }
 /** One chat of the voice room, the one that runs voice first (GRIM-624). */
-export type RoomChat = { name: string; app: RoomApp; isJoined?: true; is?: JoinedChat['is'] }
+export type RoomChat = { name: string; app: RoomApp; is?: JoinedChat['is'] }
 /** Who is in the room that `app` runs, or nothing with nobody joined. */
 export function inRoom(app: RoomApp, home = homedir()): { inRoom?: RoomChat[] } {
   // Each one's name, app and state, and never its Brigade id: a phone reads this.
-  const chats = readJoined(home).map(({ name, app, is }): RoomChat => ({ name, app, ...(is && { is }), isJoined: true }))
+  const chats = readJoined(home).map(({ name, app, is }): RoomChat => ({ name, app, ...(is && { is }) }))
   return chats.length > 0 ? { inRoom: [{ name: readWispSettings(home).name, app }, ...chats] } : {}
 }
 
@@ -255,6 +257,8 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   const toJoined = new Map<number, Line[]>()
   /** The holder's voice has ended: a heard line that comes after its `ended` is kept nowhere until the next `started`. */
   let isOver = false
+  /** The holder's connection closed with no word that its voice ended, so the voice that runs may be another app's. */
+  let hasLeft = false
   /** Serializes Wisp settings writes and previews. */
   let settingsTurn: Promise<unknown> = Promise.resolve()
   let isPreviewing = false
@@ -444,7 +448,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       case 'voice_chats': {
         const at = holder?.connection
         // A listener that Codex or Antigravity holds has its own page, and another chat's page shows nobody.
-        if (at === undefined || isOver || !(isPhone || isSame(pageOpener, holder))) return { refused: voiceListRefusal(isOnNow() ? 'elsewhere' : 'voice-off') }
+        if (at === undefined || isOver || hasLeft || !(isPhone || isSame(pageOpener, holder))) return { refused: voiceListRefusal(isOnNow() ? 'elsewhere' : 'voice-off') }
         return voiceChats({ home: home ?? homedir(), app: 'claude-code', ask: async add => chats?.(at, add), remove: name => removeJoined(name, home) }, inputs)
       }
       case 'voice_start':
@@ -541,7 +545,8 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   function hear(asker: Chat, heard: NonNullable<VoiceInput['heard']>): object {
     if (!isSame(asker, holder)) {
       // One fixed line each, naming neither the chat nor a word (incantation C48).
-      const why = holder === undefined ? SEAT_REFUSALS.noHolder : SEAT_REFUSALS.holder
+      // One whose connection closed starts again on its new one, as after a restart of the service: its mod does that at this word.
+      const why = holder === undefined || hasLeft ? SEAT_REFUSALS.noHolder : SEAT_REFUSALS.holder
       failed('voice heard', `refused: ${why}`)
       return { refused: why }
     }
@@ -587,6 +592,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       // The page that this chat opened on an earlier connection is still its own.
       if (pageOpener?.chat === session && pageKey !== undefined && started.pageKey === pageKey) pageOpener = asker
       isOver = false
+      hasLeft = false
       forget()
       sound?.syncRoom()
     }
@@ -613,6 +619,9 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       emptyLines()
       pageSound.close()
       web.close()
+    },
+    left(connection) {
+      if (holder?.connection === connection) hasLeft = true
     },
     heardCount: () => lines.length,
     heardForJoined,
