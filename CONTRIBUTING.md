@@ -491,6 +491,7 @@ into a throwaway data folder, with an npm cache of its own, and call `code_diagn
 `brigade/service/pulls.test.mts` gives `openPullRequests` a runner in place of `gh` and a fake clock, and starts a service whose `gh` is Node itself.
 `brigade/service/panel.test.mts` calls the Brigade panel's tools through the pipe, as the Antigravity app does for its model and for the panel's page (`codex.test.mts` has what differs in Codex), and compares two of the words a lead gets with the mod's own in `brigade/tool-words.ts`. Its last part signs in as a page in a browser does, over the service's own web server.
 `brigade/voice/server.test.mts` calls the voice server as an app, its model and its page do, with a clock of its own and the listener in `brigade/voice/stand-in.mts`, which speaks the holder-pipe protocol (`docs/spec/incantation/03-modules.md`). Some tests there start `brigade/voice/main.ts` and the skill's listener with an empty home folder, where the listener ends at its settings. `tests/brigade-voice.test.mts` brings them into the check, runs the server with the skill's own listener on the made-up mic of `tests/incantation-listen-fixture.mts`, where the Brigade service's mute and stop reach it too, and starts it by the line in `mcp_config.json` and by the one in `.codex-plugin/mcp.json`. No test opens a microphone.
+`tests/brigade-apps.test.mts` calls `brigade/apps.mjs`, the table of what each app can do, which the mod and the service share.
 `tests/brigade-progress.test.mts` calls `brigade/progress.ts`, the words of a progress line, which the mod and the voice server share.
 `tests/brigade-panel.test.mts` runs the panel's page on a stand-in document with a fake clock, and reads what it draws and
 sends, for the page in the app and the one in a browser. One of its tests runs the page in headless Chrome, to see its policy stop markup from a string and an added script.
@@ -652,12 +653,14 @@ properties. The code the mod and the Brigade service load stays `.ts`. A Node te
 
 `tests/old-scripts.txt` lists every tracked `.mjs`, `.cjs` and `.js`, and
 `tests/old-scripts.test.mts` fails on a script that is not on it and on a line whose script is
-gone. So the list only shrinks, but for two kinds of new file, whose pull request gives the
+gone. So the list only shrinks, but for three kinds of new file, whose pull request gives the
 reason for each line it adds:
 
 - a script under `skills/` stays `.mjs`, so that a skill keeps one ending and ships nothing
   untested;
-- a page's script stays `.js`, since a browser runs it as it is.
+- a page's script stays `.js`, since a browser runs it as it is;
+- a module that a page shares with the mod and the service, as `brigade/apps.mjs`, stays `.mjs`,
+  since the page gets its text as it is.
 
 The same test fails on a relative import that leads to no file, which a rename can leave
 behind. It reads each import on one line that names a script's ending, and each

@@ -13,6 +13,9 @@
 // path of the plugin and runs no process: it only reads and writes those
 // files in the person's own folder.
 
+import { APPS, nameOf } from './apps.mjs'
+import type { App } from './apps.mjs'
+
 export type MicWord = 'listening' | 'hearing' | 'thinking' | 'working' | 'speaking' | 'muted'
 export type MicFrame = { stamp: number; word: MicWord; digits: string }
 
@@ -166,8 +169,7 @@ export const isTyped = (e: { origin?: { kind?: string }; isMeta?: boolean }): bo
 /** Who was brought into the voice room: the listener's word on that chat, with nothing that was said (GRIM-624). */
 export const joinedFile = (home: string): string => runFile(home, 'joined')
 
-export const APP_NAMES = { 'claude-code': 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' } as const
-export type RoomApp = keyof typeof APP_NAMES
+export type RoomApp = App
 /** `gone` is a chat whose link dropped: it is out, and shown so that the person sees why it does not answer. */
 export type JoinedChat = { name: string; app: RoomApp; is?: 'answering' | 'busy' | 'gone' }
 const JOINED_IS = ['answering', 'busy', 'gone'] as const
@@ -177,7 +179,7 @@ export function parseJoined(text: unknown, now: number): JoinedChat | undefined 
   try {
     const { stamp, name, app, is } = JSON.parse(String(text)) as Record<string, unknown>
     if (typeof stamp !== 'number' || Math.abs(now - stamp) > FRESH_MS) return undefined
-    if (typeof name !== 'string' || !/^[\p{L}\p{M}]{1,24}$/u.test(name) || typeof app !== 'string' || !Object.hasOwn(APP_NAMES, app)) return undefined
+    if (typeof name !== 'string' || !/^[\p{L}\p{M}]{1,24}$/u.test(name) || nameOf(app) === undefined) return undefined
     const state = JOINED_IS.find(one => one === is)
     return { name, app: app as RoomApp, ...(state && { is: state }) }
   } catch {
@@ -189,8 +191,8 @@ export function parseJoined(text: unknown, now: number): JoinedChat | undefined 
 export function roomLine(joined: JoinedChat | undefined): string | undefined {
   if (!joined) return undefined
   const { name, app, is } = joined
-  if (is === 'gone') return `${name} · ${APP_NAMES[app]} can't be reached, and is out of the room`
-  return `In the room: ${name} · ${APP_NAMES[app]}${is ? ` · ${is}` : ''}`
+  if (is === 'gone') return `${name} · ${APPS[app].name} can't be reached, and is out of the room`
+  return `In the room: ${name} · ${APPS[app].name}${is ? ` · ${is}` : ''}`
 }
 
 /** The lines said, and the index of the first one said after the person's last message. Once the joined chat spoke,

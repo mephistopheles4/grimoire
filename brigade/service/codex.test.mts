@@ -231,6 +231,7 @@ test("claims 2 and 12: the app gets the panel, with the thread entry, the docked
   assert.deepEqual(tools.map(({ name }) => name), [...TODAY, ...OF_LEAD, ...OF_PANEL, ...OF_SKILL_PAGE, 'skill_page_sync']);
   const { title, inputSchema, _meta } = tools.find(({ name }) => name === 'open_brigade');
   assert.deepEqual([title, inputSchema.properties, _meta], ['Brigade', {}, { ui: { resourceUri: PAGE }, 'openai/ui': { entrypoints: [{ type: 'thread' }] } }]);
+  assert.deepEqual(tools.find(({ name }) => name === 'skill_page_open')._meta, { ui: { resourceUri: 'ui://brigade/pages/skill-page.html' }, 'openai/ui': { entrypoints: [{ type: 'thread' }] } });
   for (const name of [...OF_PANEL, 'skill_page_sync']) assert.deepEqual(tools.find(tool => tool.name === name)._meta, { ui: { visibility: ['app'] } });
 
   const reads = { readOnlyHint: true };
@@ -376,6 +377,10 @@ test("a Codex chat is in no other app's list of leads to pick from, and can't be
   await lead.call('log_decision', PICK, ofChat(B));
   // What the first service knew of its connections is gone.
   await service.close();
+  // A file as an older service wrote it.
+  const older = B.replace(/b$/, 'f');
+  mkdirSync(join(at.folder, 'leads', older), { recursive: true });
+  writeFileSync(join(at.folder, 'leads', older, 'meta.json'), JSON.stringify({ id: older, host: 'codex', createdAt: 1, updatedAt: 1 }));
   await serve();
   const other = await connect(at, { folder });
   await other.ask('initialize', { capabilities: ANTIGRAVITY });
@@ -580,4 +585,20 @@ test('a turn of the voice room reaches a Codex chat whole, behind the tag with t
   const turn = { type: 'turn', n: 4, heard: '"\\\\'.repeat(4_000), background: [], left: 0, answers: false, more: false, handed: null, interrupted: null, language: null };
   listener.tell(turn);
   assert.equal((await comes(next, 'the page has it')).structuredContent.wake.text, `${tag} ${deliveryText(turn, 'Chef', true)}`);
+});
+
+test("GRIM-655 C4: the code of a skill page is not the panel's, so vouching for one vouches for no other", async t => {
+  // Its opener starts no browser here.
+  const service = await serve({ skillPages: { opener: () => true } });
+  // It holds a port, and web.test.mts counts those of the process they share in the check.
+  t.after(() => service.close());
+  const lead = await app();
+  const page = join(work, 'page.html');
+  writeFileSync(page, '<!doctype html><title>Page</title>');
+  const opened = await lead.tool('skill_page_open', { skill: 'page', path: page }, ofChat(A));
+  const { sentence } = (await lead.press('panel_snapshot')).structuredContent;
+  const codeIn = text => /\[brigade ([a-z0-9]{6})\]/.exec(text)?.[1];
+  const [ofSkillPage, ofPanel] = [codeIn(opened.structuredContent.vouchSentence), codeIn(sentence)];
+  assert.ok(ofSkillPage && ofPanel);
+  assert.notEqual(ofSkillPage, ofPanel);
 });
