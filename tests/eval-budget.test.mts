@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 // Skill folder -> its budget. See the header before changing a number.
-const BUDGET = { contract: 6, groundtrack: 4, 'head-chef': 10, incantation: 10 };
+const BUDGET = { contract: 6, 'eagle-eye': 7, groundtrack: 4, 'head-chef': 10, incantation: 10 };
 
 // The case count of each skill under an evals folder.
 function counts(evalsDir: string) {
