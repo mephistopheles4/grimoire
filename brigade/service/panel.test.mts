@@ -1370,13 +1370,13 @@ test('claim 8: a page in a browser lists the live leads, and a call for any othe
   assert.equal((await page.snapshot({ lead: B })).activeLead, B);
 });
 
-test('claim 8: a page in a browser has the seventeen tools, with their inputs checked, and no other', async t => {
+test('claim 8: a page in a browser has the seventeen tools and the room\'s switch, with their inputs checked, and no other', async t => {
   const web = await serveWeb(t);
   const lead = await app();
   await run(lead, 'worker');
   const page = await inBrowser(web, lead);
   const allowed = OF_PAGE.filter(name => !['panel_open_browser', 'panel_room', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'].includes(name));
-  // The room's switch is no tool of the panel there: the service answers it (GRIM-680).
+  // The service answers the room's switch itself: phone.test.mts, "GRIM-680: a joined phone's presses reach the lead…".
   for (const name of [...TODAY, ...OF_LEAD, ...OF_PAGE, 'toString', undefined].filter(one => one !== 'panel_room' && !allowed.includes(one as string))) says(await page.call(name, { lead: A }), PANEL_REFUSALS.notInBrowser);
   assert.equal(allowed.length, 17);
   for (const name of allowed) says(await page.call(name, { lead: A, more: 1 }), PANEL_REFUSALS.input);

@@ -87,7 +87,7 @@ test('GRIM-678 line 2: where the call to the service throws, /brigade says that 
   expect(seen.length).toBe(1)
 })
 
-test('GRIM-678 line 3: bare /brigade typed anywhere but at the computer answers as /brigade browser does, opens nothing and gives no turn', async ($, on) => {
+test('GRIM-678 line 3: bare /brigade from any origin but the computer and Remote Control answers as /brigade browser does, opens nothing and gives no turn', async ($, on) => {
   const w = world(on)
   const seen = submits(on)
   const s = browserService(w, $)
@@ -104,8 +104,13 @@ test('GRIM-712: /brigade over Remote Control answers with a one-time link to the
   const s = browserService(w, $)
   await start($)
   // Off: the way to turn it on, and no seat.
-  for (const words of ['', 'browser']) expect((await typedLevel($, words, 'bridge')).text).toBe(PHONE_COMMAND_SAYS.noLink)
+  for (const words of ['', 'browser']) expect((await typedLevel($, words, 'bridge')).text).toBe(PHONE_COMMAND_SAYS.noPage)
   expect(s.sits).toEqual([])
+  const wakes = () => seen.filter(one => JSON.stringify(one).includes(WAKE)).length
+  await sent(w)
+  expect(wakes()).toBe(1)
+  await w.clock.advance(60_000)
+  w.registered.length = 0
   const once = 'Ab3_'.repeat(5) + 'xy'
   s.phone = { isOn: true, link: 'https://192.168.1.23:47613/', once, phones: [] }
   const { text } = await typedLevel($, '', 'bridge')
@@ -114,17 +119,21 @@ test('GRIM-712: /brigade over Remote Control answers with a one-time link to the
   expect(text).toContain(PHONE_COMMAND_SAYS.away)
   expect(s.phones.at(-1)).toEqual({ link: {}, proof: { nonce: PHONE_NONCE, mac: hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, phoneMessage(PHONE_NONCE, 'link')) } })
   expect(s.sits).toEqual([{ sit: { session: SID } }])
+  // The lead gets its tools and its turn as at the computer, so the page on the phone has a roster.
+  expect(w.registered).toContain('set_roster')
+  await sent(w)
+  expect(wakes()).toBe(2)
   // What the owner presses on the phone comes to this lead.
   s.presses.push({ id: pressIdOf(1), act: 'level', level: 2 })
   for (let i = 0; i < 20 && s.results.length === 0; i++) await w.clock.advance(1000)
   expect(s.results).toEqual([{ id: pressIdOf(1), result: 'done' }])
-  // A second one keeps the seat.
+  // A second one keeps the seat, and `/brigade browser` wakes nobody.
+  await w.clock.advance(60_000)
   await typedLevel($, 'browser', 'bridge')
   expect(s.sits.at(-1)).toEqual({ sit: { session: SID }, seat: PAGE_SEAT })
   await sent(w)
   expect([w.open, s.opens]).toEqual([false, []])
-  // The lead gets its turn as at the computer, once a minute at most, so the page on the phone has a roster.
-  expect(seen.filter(one => JSON.stringify(one).includes(WAKE)).length).toBe(1)
+  expect(wakes()).toBe(2)
 })
 
 test('GRIM-678 line 9: after a reload a session that never led starts no reads, and one that leads keeps the word that it does', async ($, on) => {

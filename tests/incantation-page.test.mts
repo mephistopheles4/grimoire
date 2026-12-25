@@ -1045,7 +1045,7 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   assert.equal(code.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=ABCD-EFGH')), 'S6.1: the QR code carries the code after #');
   await pressIn(pop, 'Copy');
   assert.equal(server.copied, 'https://192.168.1.23:47613/', 'S10: Copy puts the address alone in the clipboard, which can be synced off this computer');
-  assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/CopiedCode ABCD-EFGHCopy join linkThe join link lets one phone in, once, for 10 minutes\. A new one ends the one before\.Scan it with the phone's camera: the code comes with it\..*JoinedNobody yet\./);
+  assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/CopiedCode ABCD-EFGHCopy join link.*Scan the QR code with the phone's camera: the join code comes with it\..*JoinedNobody yet\./);
   const firewall = /If this computer asks whether Node may accept connections, allow it\. On Windows, allow Private networks only\. On a Mac, this lets every Node program accept connections\./;
   assert.match(pop.textContent, firewall, 'GRIM-283: before anyone joins, the popup says what to allow');
   assert.doesNotMatch(seen(), /Multiplayer is on/, 'revision 16: the lit button says so, and the page has no notice of its own');

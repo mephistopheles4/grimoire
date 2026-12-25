@@ -471,7 +471,7 @@ export async function startService({ place, version, settings, harnesses = new M
   wakes = openWakes({ leads, pulls: pullRequests, options: wake })
   members.setWakes?.(wakes)
   // The phone room's switch (docs/spec/incantation/03-modules.md), for the Incantation page and the Brigade page of this
-  // computer: names and a handle alone go to them, and the join code, which they alone get.
+  // computer: names and a handle alone go to them, and the join code or a one-time link. In an app ./panel.ts takes those two out.
   const phoneRoom = async ({ isOn, owner, remove, link }: PageRoomChange): Promise<Multiplayer | { refused: string }> => {
     // Another process hosts the phone room (docs/spec/incantation/03-modules.md).
     const elsewhere = phone.elsewhere()
@@ -496,9 +496,9 @@ export async function startService({ place, version, settings, harnesses = new M
       joined: shownPhones(status, phone.ownerName()).map((shown, i) => ({ ...shown, ref: refOf(status.phones[i].id), mark: status.phones[i].mark })),
     }
   }
-  // On the Brigade page it is a call of its own: no tool, no part of the snapshot, and never a phone's (./phone-brigade.ts).
   /** A phone is joined to the open room, or a one-time link waits for one, so its page can look at any time. */
   const hasPhone = () => phone.status().isOn && (phone.status().phones.length > 0 || phone.hasLink())
+  // A page in a browser makes this call as its own, and an app's page through the tool `panel_room`. It is in no snapshot, and never a phone's (./phone-brigade.ts).
   const roomCall = async (inputs: unknown) => {
     const change = roomChange(inputs)
     if (!change) return { refused: PHONE_BRIGADE_SAYS.room }

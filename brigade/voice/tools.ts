@@ -183,7 +183,7 @@ export const REFUSED = {
   form: 'Refused: the app did not say which chat this call comes from, or whether it is a helper agent of it.\nNEXT: Tell the owner that grimoire may have to be updated.',
   page: 'Refused: only the Incantation page may call this.\nNEXT: Leave this call to the Incantation page.',
   starter: 'Refused: only the page that started voice may call this.\nNEXT: Use the Incantation page where voice was started.',
-  popoutOnly: 'Refused: renewing the certificate, erasing multiplayer and marking a phone work only on this page in the browser.\nNEXT: Press Open in your browser on this page, open Multiplayer voice there, and press it there.',
+  popoutOnly: 'Refused: renewing the certificate, erasing multiplayer, marking a phone and making a join link work only on this page in the browser.\nNEXT: Press Open in your browser on this page, open Multiplayer voice there, and press it there.',
   roomOff: 'Refused: multiplayer works only while voice is on in this chat.\nNEXT: Press Start listening first, then turn multiplayer on.',
   unremoved: 'Refused: that chat may still be in the room.\nNEXT: Ask for it in the chat, or press Stop voice.',
   failed: 'Refused: the voice server failed.\nNEXT: Try again, and tell the owner when it fails again.',

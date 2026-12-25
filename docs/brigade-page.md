@@ -251,7 +251,7 @@ A phone on your home network, or on its VPN, can have the page too.
   claude.ai and your model's provider get it.
 - **From a phone that is in:** press **Share this room** to let another one scan the code.
 
-Whoever joins can press what you can, under their own name. When the phone loses the network the page says that nothing
+Whoever joins can press what you can, but for the phone room's own switch and list, under their own name. When the phone loses the network the page says that nothing
 answers, and goes on by itself once it is back.
 
 ## The skill's own pages

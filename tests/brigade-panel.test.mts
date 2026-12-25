@@ -2270,7 +2270,7 @@ test('GRIM-712: a page in the Browser pane switches the room as one in the brows
 test("GRIM-712: the app's page switches the room, shows the address alone, and sends the owner to the browser for the code", async () => {
   for (const host of ['antigravity', 'codex']) {
     const { page, press, callsOf, seen } = await openPage({ canOpenBrowser: true }, { host, context: { displayMode: 'fullscreen' }, tools: {
-      panel_room: ({ isOn = false }: { isOn?: boolean }) => ({ isOn, steers: true, joined: [], ...(isOn ? { link: 'https://192.168.1.23:47613/' } : {}) }),
+      panel_room: ({ isOn = false }: { isOn?: boolean }) => ({ isOn, steers: true, joined: [], ...(isOn ? { link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' } : {}) }),
       panel_open_browser: () => ({ isOpen: true, said: WEB_SAYS.opened }),
     } });
     assert.equal(callsOf('panel_room').length, 0, 'nothing is asked before the popup opens');
@@ -2369,9 +2369,13 @@ test('GRIM-680: a phone whose room closed ends, says so and keeps its key', asyn
   let isOff = false;
   const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: () => (isOff ? { status: 403 } : undefined) });
   assert.match(phone.seen(), /harbour/);
+  const { addresses } = phone.app;
+  const before = addresses.length;
   isOff = true;
   await phone.passed(10_000);
   assert.match(phone.seen(), OUT);
+  assert.deepEqual(addresses.slice(before), ['/brigade'], 'no lead or member stays in the tab');
+  assert.doesNotMatch(phone.seen(), /Share this room/);
   assert.match(phone.seen(), /The room is off/);
   assert.doesNotMatch(phone.seen(), /harbour/);
   assert.equal(phone.form(), undefined, 'no Join: the key may still be good');
@@ -3816,7 +3820,7 @@ test('C10b: a dismiss from Done and stopped shows Undo under the last group, and
 
 test('C10b: in Chrome dismissing a failed row far down a long list leaves the page where it was', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
-  const cards = [...Array.from({ length: 16 }, (_, n) => card(`tide-${n}`)), failedCard('berth-planner'), failedCard('quay-lights')];
+  const cards = [...Array.from({ length: 16 }, (_, n) => card(`tide-${n}`)), failedCard('berth-planner'), ...Array.from({ length: 12 }, (_, n) => failedCard(`quay-${n}`))];
   const { 420: { before, after, focused, most } } = await measure(t, snapshotOf({ cards }), [420], '.quit', () => {
     const sign = document.querySelector<HTMLElement>('.quit');
     sign!.scrollIntoView({ block: 'center' });
@@ -3825,8 +3829,8 @@ test('C10b: in Chrome dismissing a failed row far down a long list leaves the pa
     return { before, after: scrollY, focused: document.activeElement!.id, most: document.documentElement.scrollHeight - innerHeight };
   });
   assert.ok(before > 300, `the row is far down: ${before}`);
-  // Undo is lower than the row was, so a page that stood at its end cannot stay further down than its new end.
-  assert.deepEqual([after, focused], [Math.min(before, most), 'undo']);
+  assert.ok(before < most, 'the page goes on below, so its end moves nothing');
+  assert.deepEqual([after, focused], [before, 'undo']);
 });
 
 test('GRIM-390: in Working, Select boxes the idle and failed rows alone, picks the failed in one press, and dismisses them with their count', async () => {

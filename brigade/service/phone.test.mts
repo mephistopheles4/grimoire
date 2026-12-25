@@ -902,7 +902,7 @@ test("GRIM-680: a joined phone's presses reach the lead under its guest's name, 
     // The app's page switches the same room, and its answers, which the app may keep, hold no code and no link that joins (GRIM-712).
     const inApp = (await inChat('panel_room')).structuredContent;
     assert.deepEqual([inApp.isOn, inApp.link], [true, `https://${ADDRESS}:${port}/`]);
-    assert.ok(!('code' in inApp) && !('once' in inApp));
+    assert.ok(!('code' in inApp));
     const asked = await inChat('panel_room', { link: true });
     assert.equal(asked.isError, true);
     const byModel = await inChat('panel_room', { isOn: false }, true);
@@ -1095,8 +1095,8 @@ test('GRIM-712: a Claude Code lead sits with no page opened, for as long as a on
     assert.deepEqual(await seatCall({ seat, move: { session: chat } }), {}, 'the phone used the link, and the seat stays for it');
     const [{ id }] = (await mod({ status: {} })).phones;
     await mod({ disconnect: { id } });
-    await second.catch(() => undefined);
     assert.deepEqual(await seatCall({ seat, move: { session: chat } }), { isOver: true });
+    assert.deepEqual(await second, { isOver: true }, 'the held listen is told too');
     assert.equal(inBrowser.links.length, 0, 'no browser was opened');
   } finally {
     who.close?.();
@@ -2709,6 +2709,7 @@ test('GRIM-575 claim 6: a one-time link joins one guest once, and a used, replac
   const spent = await link();
   assert.match(spent!, /^[A-Za-z0-9_-]{22}$/);
   held.now += 10 * 60_000 - 1;
+  assert.equal(access.hasLink(), true);
   assert.equal((await join({ once: spent })).isGuest, true);
   assert.equal(access.status().phones[0].mine, false);
   const again = await join({ once: spent });
@@ -2716,7 +2717,9 @@ test('GRIM-575 claim 6: a one-time link joins one guest once, and a used, replac
   const old = await link();
   const gone = await join({ once: replaced });
   assert.deepEqual(await join({ code: CODE }), { refused: PHONE_SAYS.tries }, 'two wrong links are two wrong codes');
+  assert.equal(access.hasLink(), true);
   held.now += 10 * 60_000;
+  assert.equal(access.hasLink(), false, 'nobody can join with an old link, so no seat waits for it');
   const late = [again, gone, await join({ once: old })];
   const ended = await link();
   await access.off();

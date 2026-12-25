@@ -26,7 +26,7 @@ Voice need not be on, and the page asks for no mic.
   owner's own yes still waits.
 - **The room stays the owner's**, as ADR 0023 lists it. Its switch and the list of who
   joined are on every Brigade page of the computer: in the browser, in Claude Desktop's
-  Browser pane and in the Codex and Antigravity apps (GRIM-712). No phone and no
+  Browser pane and in the Codex and Antigravity apps. No phone and no
   model can call it. The app's page shows the plain address alone, as the app may keep
   what a call answers, and sends the owner to the browser for the QR code and the code.
 - **Whoever is in can bring in another.** A joined phone shows the QR code and the code
@@ -37,7 +37,9 @@ Voice need not be on, and the page asks for no mic.
   opens nothing on the computer. The lead's chat is in the page for as long as the link waits
   or a phone is in the room.
 - **A phone's page outlasts a lost network.** It says that nothing answers, keeps trying
-  and goes on by itself. Only a room that is off ends it.
+  and goes on by itself. Only the answer that the room is off ends it, so a phone out of
+  reach when the room goes off shows what it last had until its page is closed or the
+  computer answers again.
 - **What a phone may call is a list.** A new call of the page reaches no phone until
   it is on it. Left out are the switch, the pop-out and the opening of a link on the computer,
   and the one-time command that opens a member's terminal. A guest opens no
@@ -60,3 +62,10 @@ belongs to the Brigade service. `/brigade` says so there.
 certificate to keep right. A page for phones that only shows gave up what the owner
 asked for. A relay outside the network was not built: it would put the page on a
 server of somebody else's.
+
+## How this was decided
+
+- **2026-12-25.** GRIM-712. Before it, the switch and the QR code were in the computer's own
+  browser alone, a phone could share the room from its voice page alone, and its Brigade page
+  ended after about a minute with no answer. The owner: "We should just allow joins from
+  anywhere."

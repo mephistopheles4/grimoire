@@ -245,7 +245,7 @@ function createMultiplayer(given) {
       h('button', { key: 'copy-link', type: 'button', class: 'button', 'aria-disabled': busy ? 'true' : undefined, onclick: copyLink }, copied === 'link' ? 'Copied' : 'Copy join link'),
       handLink && h('div', { key: 'hand', class: 'address' }, h('span', { class: 'line any' }, handLink)),
       h('p', { key: 'link-says', class: 'small soft' }, 'The join link lets one phone in, once, for 10 minutes. A new one ends the one before.'),
-      h('p', { class: 'small soft' }, "Scan it with the phone's camera: the code comes with it. Or open the address and type the code. " + (state.oneNetwork
+      h('p', { class: 'small soft' }, "Scan the QR code with the phone's camera: the join code comes with it. Or open the address and type the code. " + (state.oneNetwork
         ? 'The phone warns about the certificate each time multiplayer is turned on: go past it to join.'
         : 'The phone warns about the certificate about once a week: go past it to join.')));
   }

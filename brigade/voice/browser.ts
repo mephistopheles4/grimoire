@@ -141,8 +141,8 @@ export const NO_OWNER_NAME = 'the owner'
 /** A coarse cap on what the page passes on, room for spaces around a name; `nameOf` in the service holds S6.1's 32. */
 const MAX_OWNER = 64
 
-/** One press of the phone room's switch, as this page and the Brigade page send it: at most one change, or undefined for anything else. */
 export type PageRoomChange = { isOn?: boolean; owner?: string; remove?: string; link?: true }
+/** One press of the phone room's switch, as this page and the Brigade page send it: at most one change, or undefined for anything else. */
 export function roomChange(inputs: unknown): PageRoomChange | undefined {
   const { isOn, owner, remove, link } = (inputs ?? {}) as Args
   // The name alone, the switch alone, one Remove or one new link alone: one press changes one thing (S6.8.1, S4.6).
