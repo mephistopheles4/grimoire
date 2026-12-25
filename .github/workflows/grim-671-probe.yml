@@ -6,9 +6,16 @@ on:
 permissions:
   contents: read
 jobs:
-  facts:
+  reach:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [told, old, fixed]
+        copy: [1, 2]
     runs-on: windows-2025
-    timeout-minutes: 10
+    timeout-minutes: 8
+    env:
+      VARIANT: ${{ matrix.variant }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -16,28 +23,11 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
-      - run: node probe/facts.mjs
-  signature:
-    strategy:
-      fail-fast: false
-      matrix:
-        ends: [listener, worker, both, network]
-    runs-on: windows-2025
-    timeout-minutes: 3
-    steps:
-      - name: A step that ends well
-        run: echo before
-      - name: End it, then wait
-        shell: pwsh
-        env:
-          ENDS: ${{ matrix.ends }}
-        run: |
-          Get-Process Runner.* | Format-Table Id, ProcessName, StartTime
-          Start-Sleep 5
-          switch ($env:ENDS) {
-            'listener' { Stop-Process -Force -Name Runner.Listener }
-            'worker'   { Stop-Process -Force -Name Runner.Worker }
-            'both'     { Stop-Process -Force -Name Runner.Listener, Runner.Worker }
-            'network'  { Get-NetAdapter | Disable-NetAdapter -Confirm:$false }
-          }
-          Start-Sleep 900
+      - name: Take the fix
+        if: matrix.variant == 'fixed'
+        run: Copy-Item probe/hang-watch.fixed.mts scripts/lib/hang-watch.mts
+      - name: The new test
+        continue-on-error: true
+        run: node --test --test-name-pattern="started before the file" tests/hang-watch.test.mts
+      - name: Reach
+        run: node probe/reach.mjs

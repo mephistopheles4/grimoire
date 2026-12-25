@@ -35,6 +35,23 @@ export const TEXT_BYTES = 400;
  */
 const END_MS = 60_000;
 
+/** One process of the system's list, with the one that started it. `startedAt` is in milliseconds, and only Windows gives it. */
+export type Row = { pid: number; parent: number; startedAt?: number; command: string };
+
+/** Every process of `rows` under `root`, parents first. One whose parent has ended is not found. */
+export function under(rows: Row[], root: number) {
+  const found: Row[] = [];
+  const parents = rows.filter(row => row.pid === root);
+  for (const parent of parents) {
+    for (const row of rows) {
+      if (row.parent !== parent.pid || parents.includes(row)) continue;
+      found.push(row);
+      parents.push(row);
+    }
+  }
+  return found;
+}
+
 /** Starts the thread that watches this file, and tells it of each test's start and end. */
 async function watchFile(file: string) {
   const { afterEach, beforeEach } = await import('node:test');
