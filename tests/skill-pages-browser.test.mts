@@ -1069,11 +1069,11 @@ test('eagle-eye: Escape closes the code panel, a phone says there is more to the
   assert.ok(Math.abs(stuck) < 1, `the decision scrolled away: ${stuck}`);
 
   // Going back along a row, the option with the focus comes out from under the decision.
-  const under = await tab.js(`(async () => { const g = document.querySelector('.grid'); const row = [...g.querySelectorAll('button.cell')].slice(0, 3); const pin = g.querySelector('.dim');
-    row[2].focus(); g.scrollLeft = g.scrollWidth; const out = [];
-    for (const c of [row[1], row[0]]) { c.focus(); await new Promise(r => setTimeout(r, 600)); out.push(Math.round(c.getBoundingClientRect().left - pin.getBoundingClientRect().right)); }
-    return out; })()`);
-  assert.ok(under.every((x: number) => x >= 0), `the focused option lies under the decision: ${under}`);
+  await tab.js(`(() => { document.querySelectorAll('.grid button.cell')[2].focus(); const g = document.querySelector('.grid'); g.scrollLeft = g.scrollWidth; })()`);
+  for (const at of [1, 0]) {
+    await tab.js(`document.querySelectorAll('.grid button.cell')[${at}].focus()`);
+    await waitFor(() => tab.js(`document.activeElement.getBoundingClientRect().left >= document.querySelector('.grid .dim').getBoundingClientRect().right`), 'the focused option lies under the decision');
+  }
 
   await tab.js(`document.querySelector('.grid button.straw').click()`);
   await tab.js(`document.querySelector('.grid button.dim').focus()`);
