@@ -913,9 +913,9 @@ Why a skill may name the tools it targets:
 [`docs/adr/0005-skills-name-their-targets.md`](docs/adr/0005-skills-name-their-targets.md).
 
 **A skill with a `CONTRACT.md`, beside its `SKILL.md` or in its `references/`, is generated from it.**
-Today that is every skill. `skills/groundtrack/SKILL.md` is older than its
-contract and has not been generated from it yet, so it has no part fences: there,
-change the contract first, then only the lines it touches. Do not edit any other such
+Today that is every skill but `skills/groundtrack/`, whose `SKILL.md` is older than
+its contract. There, change the contract and raise its `Version:` line, edit only the
+lines of `SKILL.md` that the change touches, then validate as below. Do not edit any other such
 `SKILL.md` by hand. Change the contract and raise its `Version:` line,
 generate the `SKILL.md` again, then validate the skills folder:
 

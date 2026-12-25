@@ -52,8 +52,8 @@ It works on a plan already made or work already done. It does not work on a
 conversation, because nothing durable exists to check the graph against. It says
 so, and offers to draw the plan once it is written.
 
-When it finds more than one graph, it lists them all, says which it would start
-with and why, as its own opinion, and waits for your pick.
+When it finds more than one graph, it lists them all. It says which it would
+start with and why, as its own opinion. Then it waits for your pick.
 
 ## The three channels
 

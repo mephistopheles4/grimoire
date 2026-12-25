@@ -137,8 +137,8 @@ function main(argv) {
   }
 
   if (wantText) {
-    /* Nothing ranks the graphs and nothing suggests one. A change with two
-     * entry points has two starting points and no reason to prefer either, so
+    /* This command ranks no graph and suggests none. A change with two entry
+     * points has two starting points, and the file says of neither that it is first, so
      * the command says what there is and stops rather than picking. An opinion
      * on where to start is the agent's to give, and the skill asks for it. */
     if (prog.graphs.length > 1 && graphArg === undefined) {
