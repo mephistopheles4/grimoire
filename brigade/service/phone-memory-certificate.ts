@@ -2,7 +2,7 @@
 // pinned @peculiar/x509 (./x509.ts) and kept in memory alone. The key is never in a file, a log, an answer or a command line. Both hosts of the room use it there.
 
 import { X509Certificate, createPrivateKey } from 'node:crypto'
-import type { Certificate } from './phone.ts'
+import type { Certificate } from './room-door.ts'
 import { makeCertificate } from './x509.ts'
 import type { Made } from './x509.ts'
 

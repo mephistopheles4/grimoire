@@ -33,7 +33,7 @@ under `brigade/service/` unless they say otherwise.
 The Brigade panel's modules that run in this process (`panel*.ts`,
 `snapshot.ts`, `leads.ts`, `reports.ts`, `sessions.ts`, `seats.ts`, `pulls.ts`, `wakes.ts`, `usage.ts`) belong to
 [`brigade-panel`](../brigade-panel/03-modules.md). Incantation's
-(`mic.ts`, `phone*.ts`, `sound-socket.ts` and the voice parts of `opener.ts`
+(`mic.ts`, `room-door.ts`, `phone*.ts`, `sound-socket.ts` and the voice parts of `opener.ts`
 and `words.ts`) belong to [`incantation`](../incantation/03-modules.md).
 
 ## Boundaries
