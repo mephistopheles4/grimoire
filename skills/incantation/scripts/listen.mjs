@@ -48,6 +48,7 @@ import { makeDeliver } from './listener/deliver.mjs';
 import { makeHear } from './listener/hear.mjs';
 import { makeJoined } from './listener/joined.mjs';
 import { makeMic, openWith, stopRecorder } from './listener/mic.mjs';
+import { makeMutes } from './listener/mutes.mjs';
 import { makePhones } from './listener/phones.mjs';
 import { makeShow } from './listener/show.mjs';
 import { makeLane, makeSpeak } from './listener/speak.mjs';
@@ -344,9 +345,6 @@ export async function startListener(options = {}) {
     const turnJudge = options.turnJudge ?? (own ? { ...off, done: () => Promise.resolve(null) } : makeTurnJudge({ home, platform }));
     const phones = new Map(); // n -> { n, tag, gate, hold, speech, carry, quiet }
     const leftHolds = new Set(); // the holds of phones that left with a turn still in them
-    // Each mute is one device's (docs/spec/incantation/03-modules.md): `userMuted` is this computer's, its mic or its page's,
-    // and a phone's mute is that phone's own, which sends silence. A phone is heard whatever this computer's mute says.
-    const silenced = () => state.userMuted;
     // Other sound goes down while a line plays (incantation C24).
     const dip = options.dip ?? (own ? null : makeDip({ home, platform, dB: knobs.dipDb }));
     const lanes = { room: makeLane(), joined: makeLane(), own: makeLane() };
@@ -407,99 +405,6 @@ export async function startListener(options = {}) {
       state.resolveDone(reason);
     };
 
-    // The person's mute, and nobody else's (T11). The mic stays open either way:
-    // while muted a turn is still transcribed here, on this machine, only to
-    // catch "unmute", and nothing else reaches the session.
-    // The moment of the click is the line (GRIM-599): words said before it are delivered, words said after a
-    // mute never are, and after an unmute they are again. `agoMs` is how long ago the click was. It draws its line
-    // when the mute already says the same too, for a spoken word may be on its way that says otherwise.
-    // No phone mutes or unmutes it (docs/spec/incantation/03-modules.md and claim 7).
-    const setMuted = (muted, { agoMs = 0 } = {}) => {
-      const isNews = muted !== state.userMuted;
-      // The click's time is worked out now: by the time the canceller has caught up, the clock has moved on.
-      const now = clock();
-      const at = (lastClickAt = Math.max(lastClickAt, Math.min(state.arrivedAt, now - agoMs)));
-      const line = { at: Infinity, muted }; // after all that was heard so far, until the canceller has handed that on
-      drawLine(line);
-      followLines();
-      const end = () => {
-        if (state.finished) return;
-        muteLines.splice(muteLines.indexOf(line), 1);
-        drawLine(Object.assign(line, { at }));
-        // A spoken "mute" whose text is still to come makes any unmute a change.
-        if (muted || isNews || state.pcUnheard > 0 || parts.hear.pcHold.turns.length > 0) cutHere(muted, agoMs, now);
-        followLines();
-      };
-      if (state.aecPending === 0) end();
-      else state.aecChain = state.aecChain.then(end);
-    };
-    // A turn that was only "mute" or "unmute": its line is at the end of the word.
-    const saidMute = (muted, turn) => {
-      drawLine({ at: turn.lastVoiceAt, muted });
-      followLines();
-    };
-    // The mute is what the last line says.
-    const followLines = () => {
-      // An unmute waits for the canceller: what it still holds was said while muted.
-      const { muted } = muteLines.findLast(line => line.muted || line.at !== Infinity);
-      if (muted === state.userMuted) return;
-      state.userMuted = muted;
-      notices.delete(muted ? 'mic-unmuted' : 'mic-muted');
-      notices.set(muted ? 'mic-muted' : 'mic-unmuted', true);
-      // The PC's page that holds the mic is told whether anyone hears it (incantation C28); a phone is heard either way.
-      if (state.micFrom === 'page') state.phonePipe?.muted(muted);
-      parts.deliver.armIdle();
-      parts.show.writeStatus();
-      parts.deliver.serve();
-    };
-
-    // The listener's own voice, apart from the mic (S5.1): while muted a say
-    // counts as played and makes and plays no audio.
-    const setVoiceMuted = muted => {
-      state.voiceMuted = muted;
-      if (muted) {
-        state.spinner?.stop();
-        state.spinner = null;
-      }
-      parts.show.writeStatus(true);
-    };
-
-    // The lines that this computer's mutes draw, in the order of their times on the clock of its frames. A click's time is
-    // when it was made. A spoken word's is its last voice, and is known only when its text is: so its line goes in where
-    // it belongs, and a click made after the word has the last word.
-    const muteLines = [{ at: -Infinity, muted: false }];
-    let lastClickAt = -Infinity;
-    const drawLine = line => {
-      muteLines.push(line);
-      muteLines.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
-      if (muteLines.length > 64) muteLines.shift();
-    };
-    // The line that a turn was said behind. Words this computer heard while it was muted never reach the session,
-    // whatever the mute says by the time their text is there.
-    const lineOf = turn => muteLines.findLast(line => line.at < turn.openedAt) ?? muteLines[0];
-    const isMutedTurn = turn => !turn.tag && lineOf(turn).muted;
-    // Ends the turn that a gate has open, with silence. That silence is not the room, so the gate keeps its floor.
-    const endOpenTurn = (open, feedSilence) => {
-      const { floor } = open;
-      for (let i = 0; open.hearing && i < Math.ceil(parts.mic.endWait() / knobs.frameMs) + 2; i++) feedSilence();
-      if (floor !== null) open.floor = floor;
-    };
-    // A click ends the turn open now, and nothing said after it joins what was said before.
-    const cutHere = (muted, agoMs, now) => {
-      state.lateFrames = 0;
-      const since = gate.takeBack(agoMs, now);
-      endOpenTurn(gate, () => parts.mic.onFrame(zero, zero));
-      gate.roll = muted || agoMs > knobs.lateClickMs ? [] : since;
-      // The first frames after an unmute still hold sound from before it.
-      if (!muted) {
-        state.lateFrames = Math.ceil(knobs.captureMs / knobs.frameMs);
-        state.lateFrames -= gate.roll.splice(0, state.lateFrames).length;
-      }
-      const chain = gate.endCut();
-      if (chain !== null) parts.deliver.endChain(chain, null);
-      parts.hear.pcHold.flush();
-    };
-
     // The cut chains whose last cut part was lost or was only noise: nothing to cue.
     const lostChains = new Set();
     // The cut chains whose earlier chunk(s) directly addressed the familiar name (incantation C56).
@@ -521,19 +426,10 @@ export async function startListener(options = {}) {
     parts.hear = makeHear(voice, parts);
     parts.joined = makeJoined(voice, parts);
     parts.mic = makeMic(voice, parts);
+    parts.mutes = makeMutes(voice, parts);
     parts.phones = makePhones(voice, parts);
     parts.show = makeShow(voice, parts);
     parts.speak = makeSpeak(voice, parts);
-    // These parts are still in this function. Some of their functions are declared further down, so each is reached when it is called.
-    parts.mutes = {
-      endOpenTurn: (...given) => endOpenTurn(...given),
-      isMutedTurn: (...given) => isMutedTurn(...given),
-      lineOf: (...given) => lineOf(...given),
-      saidMute: (...given) => saidMute(...given),
-      setMuted: (...given) => setMuted(...given),
-      setVoiceMuted: (...given) => setVoiceMuted(...given),
-      silenced: (...given) => silenced(...given),
-    };
     // --- the parts are connected ---
 
     state.server = createServer(parts.channel.takeSocket);
