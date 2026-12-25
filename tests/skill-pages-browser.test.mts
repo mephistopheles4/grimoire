@@ -51,6 +51,11 @@ const nextDir = () => {
 };
 
 const cleanups: (() => unknown)[] = [];
+/** Closes a test's own server. Chrome can hold a connection open that it sent nothing on, and Node 24 waits for that one, for minutes (GRIM-739). */
+const closed = (server: http.Server) => new Promise<void>(done => {
+  server.close(() => done());
+  server.closeAllConnections();
+});
 let stopChrome: (() => unknown) | null = null;
 afterEach(async () => {
   try {
@@ -488,7 +493,7 @@ test('browser HTTP/WS security invariants: headers, CSP, #secret hash scrub, Hos
   let reached = 0;
   const outside = http.createServer((_req, res) => { reached++; res.writeHead(200, { 'Access-Control-Allow-Origin': '*' }).end('outside'); });
   await new Promise<void>(resolveListen => outside.listen(0, '127.0.0.1', resolveListen));
-  cleanups.push(() => new Promise<void>(r => outside.close(() => r())));
+  cleanups.push(() => closed(outside));
   const fetched = await tab.js(`fetch('http://127.0.0.1:${(outside.address() as AddressInfo).port}/').then(() => 'let through', () => 'blocked')`);
   assert.deepEqual([fetched, reached], ['blocked', 0], 'CSP connect-src blocks a fetch to another origin');
   const reqs = tab.requests().filter((r: string) => !r.startsWith('data:') && !r.startsWith('blob:'));
@@ -709,7 +714,7 @@ async function openPaneHost(client: Client, opened: Opened[], hostContext: objec
     res.writeHead(404).end();
   });
   await new Promise<void>(resolveListen => bridgeServer.listen(0, '127.0.0.1', resolveListen));
-  cleanups.push(() => new Promise<void>(r => bridgeServer.close(() => r())));
+  cleanups.push(() => closed(bridgeServer));
   const { port } = bridgeServer.address() as AddressInfo;
   host.urlOf = pageId => `http://127.0.0.1:${port}/host?pageId=${encodeURIComponent(pageId)}`;
   return host;
