@@ -48,6 +48,7 @@ The first command prints the deleting commit and the page's text.
 
 | Number | Old title | Replaced by | Deleted |
 | --- | --- | --- | --- |
+| 0007 | Practice tests run on a clean baseline; a conflict is a named variant | [0098](0098-a-skills-behaviour-is-tested-by-evals.md) | 2026-12-25 |
 | 0008 | The Brigade mod is no longer idle by default | [0019](0019-the-brigade-mod-holds-no-idle-rule.md) | 2026-12-23 |
 | 0011 | The Decisions tab draws one lead's log | [0017](0017-the-decisions-tab-draws-only-the-current-leads-log.md) | 2026-12-23 |
 | 0012 | The cleanup gate keeps its window in module memory, and fails closed | [0016](0016-cleanup-is-the-owners-yes-in-chat.md) | 2026-12-23 |

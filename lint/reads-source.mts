@@ -34,7 +34,7 @@ export const READS_SOURCE: Record<string, Record<string, string>> = {
   'tests/brigade-roster-rules.test.mts': { 'skills/head-chef/references/roster.md': DOCUMENT },
   'tests/brigade-test-kit.test.mts': { 'brigade/test-kit.ts': TEXT_ALONE },
   'tests/check-format.test.mts': { 'skills/eagle-eye/render.mjs': RUN },
-  'tests/contract-interview.test.mts': { 'scripts/practice.mts': TWO_COPIES, 'skills/contract/references/template.md': DOCUMENT },
+  'tests/contract-interview.test.mts': { 'skills/contract/references/template.md': DOCUMENT },
   'tests/contract-page.test.mts': {
     'skills/contract/assets/template.html': TEXT_ALONE,
     'skills/contract/assets/vellum.behaviours.js': TWO_COPIES,
@@ -64,7 +64,6 @@ export const READS_SOURCE: Record<string, Record<string, string>> = {
     'skills/incantation/references/apps.md': NAMES,
     'skills/incantation/references/codex.md': TWO_COPIES,
   },
-  'tests/practice.test.mts': { 'scripts/practice.mts': RUN },
   'tests/refusal-next.test.mts': {
     'brigade/mod/context-tool.ts': TEXT_ALONE,
     'brigade/mod/level-tool.ts': TEXT_ALONE,

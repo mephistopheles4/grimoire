@@ -68,15 +68,15 @@ stated spec is a separate class, and the triggers do not apply to it.
 
 ## Considered Options
 
-The four options were weighed for the practice runner, `scripts/practice.mjs`,
-a script of this repository that starts an agent session. For
+The four options were weighed for the practice runner, a script of this
+repository that started an agent session until GRIM-714 removed it. For
 an installed skill, the first three options are not grimoire's to choose. The
 user's agent runs the skill, and grimoire never starts that agent.
 
 **A container was rejected for now.** It would confine reads, writes and the
 network, but only for grimoire's own tools. The agent inside it needs its own
-install and its own login. The runner uses the owner's plan login and
-no new token. No practice case so far needs confined reads or a confined
+install and its own login. The runner used the owner's plan login and
+no new token. No practice case needed confined reads or a confined
 network. A later issue can revisit it.
 
 **A separate Windows user was rejected for now, for the same reasons.** A
@@ -112,8 +112,9 @@ does about what a skill can do. A warning from one of the four triggers is
 skill prose. So it is still held to 0005's dependency test and the
 per-sentence test.
 
-**The practice runner is held as hygiene.** The threat model names what it does
-as a control and says that it is not a boundary.
+**An eval run is held as hygiene too.** Claude Code isolates the agent under test, not
+the plugin's own code. The threat model says what that stops and what it does not
+([0098](0098-a-skills-behaviour-is-tested-by-evals.md)).
 
 **Some gaps stay open by design.** A reader who wants a boundary around a
 skill does not find one here. They find what gets past the controls, and they
@@ -131,3 +132,4 @@ decide whether to trust the skill.
 - **2026-12-23.** GRIM-614 rewrote the page to what holds. A finding gets no row
   and no rating (0018), and the references to rows and gaps, which the threat
   model no longer has, are gone.
+- **2026-12-25.** GRIM-714 removed the practice runner. Evals took its place.

@@ -1,6 +1,6 @@
 # Contract: eagle-eye
 
-Version: 0.8.0
+Version: 0.8.1
 
 - **Type:** skill
 - **Level:** Thorough
@@ -119,9 +119,7 @@ The history is in `contract.changelog.md` beside this file.
 
 ## 12. Practice test
 
-**Confirmed** (the 16-session plan). In its own file, outside the skill's folder: `docs/practice-tests/eagle-eye.md`. 3 step-in cases, 3 stay-quiet cases, 3 cases for the Promised stops, 1 problem and 1 decoy. Run 1: all 8 sessions. Runs 2 and 3: only the 4 sessions where luck matters most. 16 sessions in all. Any false alarm fails the run. Expected answers are written before any run. Not sealed. Each session runs on the clean baseline, through the repository's practice runner (`docs/practice-tests/procedure.md`).
-
-**Deviation from Thorough.** The template asks for 3 full runs. This test runs 16 sessions, to hold token cost. The renderer already flags two problem cases (hidden chain, missing strawman), so the test has none for them. It merges two look-alike quiet cases.
+*Proposed.* Its cases are evals, outside the skill's folder: `evals/eagle-eye/` in the repository. Seven cases: it offers a box when nobody asked, stays out twice, builds at once when asked by name, says a pasted set back, waits before the audit, and tells a menu of positions from a row. Any false alarm fails its case. Expected answers are written before any run. CI runs none of them, since each run costs money.
 
 ## 14. How hard should it think?
 
