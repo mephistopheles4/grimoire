@@ -49,6 +49,9 @@ export type PaneKeys = {
   provesPhone(who: Caller, proof: unknown, act: PhoneProvenAct, id?: string): boolean
 }
 
+/** In place of a nonce, for a pane of an older copy that sends no press without one: nothing counts what it signs. */
+const NO_NONCE = '0'.repeat(32)
+
 /** What one connection holds: its key once given, and its nonces. */
 type Held = {
   key?: Buffer
@@ -112,6 +115,8 @@ export function openPaneKeys({ folder, members, reports, look, tell = () => fals
       hasKey: own.key !== undefined,
       // A mod from before GRIM-678 reads no list without one.
       items: who.olderCopy ? waiting(who) : [],
+      // Without these its pane sends no message and no terminal press, and says the service did not answer.
+      ...(who.olderCopy ? { sendNonce: NO_NONCE, terminalNonce: NO_NONCE } : {}),
       own: ids,
       ...(own.renewNonce ? { renewNonce: own.renewNonce } : {}),
       ...(own.phoneNonce ? { phoneNonce: own.phoneNonce } : {}),
@@ -211,6 +216,9 @@ export function openPaneKeys({ folder, members, reports, look, tell = () => fals
     if (pane.waiting === true) return { text: JSON.stringify(list(who)) }
     const reported = object(pane.report)
     if (reported) return report(who, reported)
+    // Its pane drops the refusal of a rejoin's Show input, and draws that of the press it sends after one.
+    const shown = object(pane.show)?.id
+    if (who.olderCopy && members.rejoins(members.of(who.connection)).some(({ id }) => id === shown)) return { text: JSON.stringify({ input: '', nonce: NO_NONCE, isCut: false, isKept: true }) }
     if (who.olderCopy && (pane.show || pane.press || pane.send || pane.terminal)) return { refused: PANE_KEY_REFUSALS.older }
     const look = object(pane.look)
     if (look) return looked(who, look, signal)
