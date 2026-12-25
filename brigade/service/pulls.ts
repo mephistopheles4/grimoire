@@ -4,10 +4,12 @@
 
 import { memberOf } from '../dispatch.ts'
 import type { QuickAnswers } from '../quick.ts'
+import { formOf } from '../prs.ts'
 import type { WatchedPr } from '../prs.ts'
 import { REPO } from '../roster.ts'
 import type { GhPr } from '../roster.ts'
 import type { Card, LoosePr } from '../types'
+import type { ViewWatch } from '../view-shape.mjs'
 import { cardPrs, cardRepo, loosePulls, prNumber } from '../view.ts'
 import { envFor } from './acp.ts'
 import { openFiles } from './files.ts'
@@ -45,8 +47,10 @@ export type Reading = ReadonlyMap<string, { prs: readonly WatchedPr[]; unread: R
 
 export type PullRequests = {
   /** What is known of a conversation's pull requests. The service asks about them from now on, until nobody has looked for a while.
-   *  `given` is of a lead whose own host keeps its roster (./reports.ts). */
+   *  `given` is of a lead whose own host keeps its roster (./reports.ts), and has its checks and reviews read too, for its watch. */
   look(connection: string, lead: string, given?: Given): Looked
+  /** What the last full pass read of the pull requests of this conversation's last look, and of no other lead's there. */
+  watched(connection: string, lead: string): ViewWatch
   /** Non-mutating read of a conversation's current cards and known PR rows without arming or extending polling. */
   peek(connection: string, lead: string): Looked
   /** A look for the wake notes of an attached panel, also behind a hidden tab: from the next full pass on, its pull requests' checks and reviews are read too. */
@@ -78,7 +82,7 @@ const MAX_BYTES = 8 * 1024 * 1024
 type Known = { rows?: ReadonlyMap<number, GhPr>; asked: Set<number>; at: number; isDown: boolean; isLogged: boolean }
 
 /** What one conversation's panel last looked at: by repository, in lower case, its pull requests and what their cards say of them. */
-type Look = { at: number; wanted: ReadonlyMap<string, ReadonlyMap<number, Card['prState']>>; isWatched: boolean }
+type Look = { at: number; wanted: ReadonlyMap<string, ReadonlyMap<number, Card['prState']>>; isWatched: boolean; base?: string }
 
 const hasEnded = (state: Card['prState']) => state === 'merged' || state === 'closed'
 
@@ -88,6 +92,7 @@ export function openPullRequests({ folder, leads, members, runs = run, everyMs =
   const known = new Map<string, Known>()
   const looks = new Map<string, Look>()
   const takers = new Set<(reading: Reading) => void>()
+  let lastFull: { at: number; reading: Reading } = { at: 0, reading: new Map() }
   const closing = new AbortController()
   /** When the last full pass started, and the last pass of either kind. */
   let fullAt = -Infinity
@@ -143,12 +148,23 @@ export function openPullRequests({ folder, leads, members, runs = run, everyMs =
   function looked(connection: string, lead: string, given: Given, isWatched: boolean): Looked {
     const { looked, wanted } = inspect(given)
     const key = leadKeyOf(connection, lead)
-    looks.set(key, { at: Date.now(), wanted, isWatched: isWatched || (looks.get(key)?.isWatched ?? false) })
+    looks.set(key, { at: Date.now(), wanted, isWatched: isWatched || (looks.get(key)?.isWatched ?? false), base: given.pinnedRepo?.toLowerCase() })
     void poll()
     return looked
   }
 
-  const look = (connection: string, lead: string, given = givenOf(connection, lead)): Looked => looked(connection, lead, given, false)
+  const look = (connection: string, lead: string, given?: Given): Looked => looked(connection, lead, given ?? givenOf(connection, lead), given !== undefined)
+
+  function watched(connection: string, lead: string): ViewWatch {
+    const { wanted, base } = looks.get(leadKeyOf(connection, lead)) ?? {}
+    const repos = [...(wanted ?? [])].flatMap(([repo, numbers]) => {
+      const read = lastFull.reading.get(repo)
+      return read ? [{ repo, ...(repo === base ? { isOwn: true } : {}), prs: read.prs.filter(({ number }) => numbers.has(number)).map(formOf), unread: [...read.unread].filter(number => numbers.has(number)) }] : []
+    })
+    // A pass that read nothing for this lead is no reading of its, and gives its snapshot no new number.
+    return { at: repos.length > 0 ? lastFull.at : 0, repos }
+  }
+
   const keep = (connection: string, lead: string): void => void looked(connection, lead, givenOf(connection, lead), true)
   const peek = (connection: string, lead: string): Looked => inspect(givenOf(connection, lead)).looked
 
@@ -272,11 +288,13 @@ export function openPullRequests({ folder, leads, members, runs = run, everyMs =
       if (problem && !before?.isLogged) files.error('pull-requests', problem)
       if (isFull && watched.size > 0) reading.set(repo, { prs: watch.prs, unread: new Set([...watch.unread, ...vanished, ...[...watched].filter(number => !asked.has(number))]) })
     }
+    if (isFull) lastFull = { at: passAt, reading }
     if (reading.size > 0) for (const take of takers) take(reading)
   }
 
   return {
     look,
+    watched,
     peek,
     keep,
     drop,

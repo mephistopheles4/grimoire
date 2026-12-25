@@ -94,8 +94,18 @@ const cutFlagged: Cut = ({ header, decisions }, over) => {
   if (decisions) trimOldest(header.omitted, 'decisions.flagged', decisions.flagged, over)
 }
 
+/** How many reviews of each pull request a mod's watch keeps when its snapshot is over its cap: the newest. */
+const FEW_REVIEWS = 5
+
 /** The cuts, in their order (0076): first the rows that matter least. */
 const ROW_CUTS: readonly Cut[] = [
+  ({ header, watch }) => {
+    const prs = watch?.repos.flatMap(({ prs }) => prs) ?? []
+    const total = prs.reduce((sum, { reviews }) => sum + reviews.length, 0)
+    for (const pr of prs) pr.reviews = pr.reviews.slice(-FEW_REVIEWS)
+    const kept = prs.reduce((sum, { reviews }) => sum + reviews.length, 0)
+    if (kept < total) note(header.omitted, { at: 'watch.reviews', kept, total, why: 'cap' })
+  },
   ({ header, decisions }, over) => {
     if (decisions && trim(header.omitted, 'decisions.history', decisions.history, over, decisions.counts.history)) decisions.hasMoreHistory = true
   },

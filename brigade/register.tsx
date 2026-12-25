@@ -62,9 +62,11 @@ export const register: Register = on => {
   // event from a module, so the relay's turn start and turn end ride the hooks below.
   registerRelay(on)
   // Every session's own usage summary, written from its steps and turn ends.
-  registerWriter(on, e => {
+  registerWriter(on, (e, at) => {
     if (e.agentId !== undefined) return undefined
     shared.leadTurns.running = false
+    // Not awaited: no turn end waits on an engine call. Without an answer the watch goes by whether a turn runs.
+    at.then(now => { shared.leadTurns.endedAt = now }, () => {})
     // With no reads running nothing is added.
     if (timers.length === 0) {
       endTurn(shared.owedRoster)
@@ -138,7 +140,6 @@ export const register: Register = on => {
     // The Incantation relay's flag for a lead turn that runs (voice-relay.ts); it cannot throw.
     relayTurnStart($, e)
     if (e.agentId === undefined) {
-      shared.leadTurns.started++
       shared.leadTurns.running = true
     }
     // The level-3 note, before the turn goes on, so its row is stored before the turn's first request (issue 610).

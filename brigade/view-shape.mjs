@@ -22,11 +22,11 @@ export const VIEW_CAPS = { page: 256 * 1024, lead: 24 * 1024 }
 export const OTHER_VERSION = 'The Brigade service is another version, so its view is not shown here. It restarts when no member is live: open this view again after that.'
 
 /** Which tab tells of a section that cannot be shown. */
-export const SECTION_TABS = { cards: 'sessions', todos: 'sessions', requests: 'sessions', ownerList: 'sessions', pullRequests: 'pullRequests', decisions: 'decisions', usage: 'usage', leftovers: 'sessions', rejoins: 'sessions' }
+export const SECTION_TABS = { cards: 'sessions', todos: 'sessions', requests: 'sessions', ownerList: 'sessions', pullRequests: 'pullRequests', decisions: 'decisions', usage: 'usage', leftovers: 'sessions', rejoins: 'sessions', watch: 'pullRequests' }
 
 /** A section with nothing in it, as it stands in for one that cannot be shown.
  *  @param {string} section */
-export const emptySection = section => (section === 'decisions' ? null : section === 'pullRequests' ? { open: [], draft: [], merged: [], closed: [] } : [])
+export const emptySection = section => (section === 'decisions' ? null : section === 'watch' ? undefined : section === 'pullRequests' ? { open: [], draft: [], merged: [], closed: [] } : [])
 
 // --- what a field may be. Each check hands back what it keeps, or throws the field's place. ---
 
@@ -102,6 +102,11 @@ const ENTRY = {
 }
 /** A worktree that a member of this lead left when it ended. `branch` is the one its start made. */
 const LEFTOVER = { member: TEXT, name: TEXT, repository: TEXT, branch: TEXT, state: TEXT, endedAt: NUMBER }
+/** An open pull request as the watch's rules read it: `formOf` in prs.ts makes it. It has no title, login or review text. */
+const WATCHED = {
+  number: NUMBER, head: TEXT, base: maybe(shape({ name: TEXT, tip: TEXT })), behind: FLAG,
+  stands: list(TEXT), unknown: list(TEXT), reviews: list(shape({ id: TEXT, kind: TEXT })),
+}
 /** An open request to rejoin as a member that ended (brigade-service C33). `app`, `conversation` and `inWorktree` are the asker's own word. */
 const REJOIN = { id: TEXT, member: TEXT, name: TEXT, openedAt: NUMBER, expiresAt: NUMBER, app: TEXT, conversation: FLAG, inWorktree: FLAG }
 const LIMIT = { percent: NUMBER, resetsAt: maybe(NUMBER) }
@@ -123,6 +128,10 @@ const SECTIONS = {
   leftovers: maybe(list(shape(LEFTOVER))),
   // Added within the major too (GRIM-252).
   rejoins: maybe(list(shape(REJOIN))),
+  // Added within the major too, for the mod of a Claude Code lead alone (GRIM-691): what the service's last full pass read of
+  // this lead's open pull requests. `at` is when that pass started, and 0 while none has. `isOwn` marks the repository of the
+  // lead's folder, and `unread` has the numbers that could not be read whole.
+  watch: maybe(shape({ at: NUMBER, repos: list(shape({ repo: TEXT, isOwn: maybe(FLAG), prs: list(shape(WATCHED)), unread: list(NUMBER) })) })),
 }
 
 /** What every snapshot has and no reader can do without. */

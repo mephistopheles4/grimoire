@@ -566,43 +566,6 @@ const MAX_GH_TITLE = 1000
 const MAX_COUNT = 100000000
 const MAX_PR = 9999999
 
-/** At most this many open pull requests that the watch's list lacks are read one by one in a repository's turn (GRIM-419). */
-export const MAX_ONE_READS = 5
-
-/** A `gh` run of the pane: a fixed argument list and its options, the 15-second limit
- *  and, for a card's repository, that owner/name as GH_REPO, the only
- *  variable set. */
-export type GhRun = { argv: readonly string[]; init: { timeoutMs: number; env?: { GH_REPO?: string; GH_CONFIG_DIR?: string } } }
-
-/** The owner's own `gh` folder (GRIM-204): the one `gh` itself picks with
- *  GH_CONFIG_DIR unset, in `gh`'s own order: XDG_CONFIG_HOME's `gh`, then, on
- *  Windows, AppData's `GitHub CLI`, then the home folder's `.config/gh`. An
- *  empty value counts as unset, as `gh` counts it. A set value that is not an
- *  absolute path on its host, or holds a control character, is no folder, and
- *  nothing below it stands in: the pane then builds no run. Claude Code hands its
- *  own environment to the mod's runs, and a GH_CONFIG_DIR there may name another
- *  identity's folder, which a run never reaches past its own shell shim; the
- *  pane's reads are the owner's own (the owner's accepted risk, GRIM-204). */
-export function ownGhConfig(at: { windows: boolean; xdg: unknown; appData: unknown; home: unknown }): string | undefined {
-  const sep = at.windows ? '\\' : '/'
-  const isSet = (v: unknown) => v !== undefined && v !== ''
-  const absolute = (v: unknown): v is string =>
-    typeof v === 'string' && !/[\u0000-\u001f\u007f]/.test(v) && (at.windows ? /^(?:[A-Za-z]:[\\/]|\\\\)/.test(v) : v.startsWith('/'))
-  const under = (base: unknown, ...parts: string[]) => (absolute(base) ? [base.replace(/[\\/]+$/, ''), ...parts].join(sep) : undefined)
-  if (isSet(at.xdg)) return under(at.xdg, 'gh')
-  if (at.windows && isSet(at.appData)) return under(at.appData, 'GitHub CLI')
-  if (isSet(at.home)) return under(at.home, '.config', 'gh')
-  return undefined
-}
-
-/** A `gh` run with the owner's own folder set as GH_CONFIG_DIR over its other
- *  variables, its argument list and limit unchanged (GRIM-204). No run, or no
- *  folder, is no run. */
-export function withGhConfig(run: GhRun | undefined, dir: string | undefined): GhRun | undefined {
-  if (run === undefined || dir === undefined) return undefined
-  return { argv: run.argv, init: { ...run.init, env: { ...run.init.env, GH_CONFIG_DIR: dir } } }
-}
-
 /** One PR `gh` answered for, after its checks. `updatedAt` is epoch ms. */
 /** A pull request's review mark (GRIM-415): changes asked, approved by the repository's owner, approved by another, or commented. */
 export type ReviewMark = 'changes' | 'owner' | 'other' | 'commented'
@@ -714,16 +677,6 @@ export function answerFor(repo: string, found: ReadonlyMap<number, GhPr>): Reado
   const want = repo.toLowerCase()
   for (const a of found.values()) if (a.repo.toLowerCase() !== want) return undefined
   return found
-}
-
-/** The named repositories that run this minute: at most `max` of them, in
- *  sorted order, starting after `last`, the last one run, and wrapping round.
- *  A `last` no card names any more starts at the next name after it. */
-export function rotate(repos: readonly string[], last: string | undefined, max: number): string[] {
-  const sorted = [...new Set(repos)].sort()
-  const from = last === undefined ? 0 : sorted.findIndex(r => r > last)
-  const start = from === -1 ? 0 : from
-  return [...sorted.slice(start), ...sorted.slice(0, start)].slice(0, max)
 }
 
 // --- the roster path ---------------------------------------------------------

@@ -4,7 +4,7 @@
 import { expect } from 'claude-code/testing'
 import { LEVEL3_ENDED_NOTE } from './reminder.ts'
 import {
-  added, ALPHA, ARCHIVE, ARCHIVE_1, asked, band, BAND_3, bandTexts, BETA, BRIGADE, brigade, BROWSER_OPENED, browserService, call, card, command3, COMMAND_NOTE, compactNow, compactStart, CONFIG, decide, DECISIONS, decisionsPane, ENTRY, FILE, FILE_RULE, ghPr, GOAL, grouped, hhmm, kept, level3, LEVEL_1, LEVEL_2, levelNotes, listRuns, load, LOG, logText, macos, MARKS, marksText, MINUTE, namedPane, NEW_SID, NO_SUCH_WORDS, otherPr, OWN_GH, OWN_MARKS, ownEntries, pageLevel, parsed, PRESSED_3, readLevel, readsOf, READY, reloadMod, repoOf, rewritten, seed, sent, SEP, SET_3, SID, start, submits, switchTo, TRANSCRIPT, turn, turnEnd, typedBrigade, typedLevel, WAIT, world,
+  added, ARCHIVE, ARCHIVE_1, band, BAND_3, bandTexts, BRIGADE, brigade, BROWSER_OPENED, browserService, call, card, command3, COMMAND_NOTE, compactNow, compactStart, CONFIG, decide, DECISIONS, decisionsPane, ENTRY, FILE, FILE_RULE, GOAL, grouped, hhmm, kept, level3, LEVEL_1, LEVEL_2, levelNotes, load, LOG, logText, MARKS, marksText, MINUTE, NEW_SID, NO_SUCH_WORDS, OWN_MARKS, ownEntries, pageLevel, parsed, PRESSED_3, readLevel, readsOf, READY, reloadMod, rewritten, seed, sent, SEP, SET_3, SID, start, submits, switchTo, TRANSCRIPT, turn, turnEnd, typedBrigade, typedLevel, WAIT, world,
 } from './set-roster-kit.ts'
 import type { World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
@@ -871,85 +871,10 @@ for (const repo of ['o/r/x', '-o/r', 'github.com/o', 'o/..']) {
   test(`claim 17: the mod refuses a roster file whose card names the repo ${repo}`, async ($, on) => {
     const w = await grouped(on, $, { cards: [card('a', { pr: '7', repo })], todos: [] })
     expect(w.errors.at(-1)).toBe('Roster not shown: card 1 repo is not owner/name or host/path')
-    expect(asked(w)).toBe(0)
+    expect(w.passes).toEqual([])
   })
 }
 
-test('claim 17: a repository is one however it is spelled: one run, and an answer in another case counts', async ($, on) => {
-  const w = await namedPane(on, $, [card('beta', { status: 'working', pr: '7', repo: 'Other/Proj' }), card('gamma', { status: 'working', pr: '8', repo: 'other/PROJ' })], w => {
-    w.ghOutBy['other/proj'] = JSON.stringify([ghPr(7, { url: 'https://github.com/OTHER/proj/pull/7' }), ghPr(8, { url: 'https://github.com/OTHER/proj/pull/8' })])
-  })
-  expect(asked(w)).toBe(1)
-  expect(listRuns(w)[0]?.init).toEqual({ timeoutMs: 15000, env: { GH_REPO: 'other/proj', ...OWN_GH } })
-})
-
-test("claim 17: #n in one repository never takes another's state, and a repository stops being asked only once its own PRs are merged", async ($, on) => {
-  const w = await namedPane(on, $, [card('alpha', { status: 'working', pr: '7' }), BETA], w => {
-    w.ghOut = JSON.stringify([ghPr(7, { state: 'MERGED', title: 'Base seven' })])
-    w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7, { title: 'Other seven' })])
-  })
-  // The base repository's #7 is merged: only the named one is asked.
-  await w.clock.advance(60000)
-  expect(listRuns(w).map((_, i) => repoOf(w, i))).toEqual(['other/proj', 'other/proj'])
-  w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7, { state: 'MERGED' })])
-  await w.clock.advance(30000)
-  await w.clock.advance(120000)
-  expect(asked(w)).toBe(2)
-})
-
-test('claim 17: a merged named #7 never stops the base run for an open base #7', async ($, on) => {
-  const w = await namedPane(on, $, [card('alpha', { status: 'working', pr: '7' }), BETA], w => {
-    w.ghOut = JSON.stringify([ghPr(7, { title: 'Base seven' })])
-    w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7, { state: 'MERGED', title: 'Other seven' })])
-  })
-  // The named repository's #7 is merged: only the base run is asked.
-  await w.clock.advance(60000)
-  expect(listRuns(w).map((_, i) => repoOf(w, i))).toEqual(['o/r', 'o/r'])
-})
-
-const listRepos = (w: World) => listRuns(w).map((_, i) => repoOf(w, i))
-const SEVEN = [1, 2, 3, 4, 5, 6, 7].map(k => card(`c${k}`, { status: 'working', pr: String(k), repo: `r${k}/p` }))
-
-test('claim 17: named runs take turns, at most 5 a minute besides the base run, from where the last minute stopped, each with the 15 s limit', async ($, on) => {
-  const w = await namedPane(on, $, [ALPHA, ...SEVEN])
-  expect(listRepos(w)).toEqual(['o/r', 'r1/p', 'r2/p', 'r3/p', 'r4/p', 'r5/p'])
-  await w.clock.advance(60000)
-  expect(listRepos(w).slice(6)).toEqual(['o/r', 'r6/p', 'r7/p', 'r1/p', 'r2/p', 'r3/p'])
-  expect(w.watchCalls.every(c => c.init.timeoutMs === 15000)).toBe(true)
-  for (const { argv } of listRuns(w)) expect(argv).toEqual(w.watchCalls[0]?.argv)
-})
-
-test('claim 17: one run at a time, and a minute whose runs overrun waits for the next', async ($, on) => {
-  const w = await namedPane(on, $, SEVEN, w => {
-    w.holdWatch = true
-  })
-  expect(asked(w)).toBe(1)
-  await w.clock.advance(60000)
-  expect(asked(w)).toBe(1)
-  w.holdWatch = false
-  w.releaseWatch()
-  await w.clock.settle()
-  expect(listRepos(w)).toEqual(['r1/p', 'r2/p', 'r3/p', 'r4/p', 'r5/p'])
-  await w.clock.advance(60000)
-  expect(listRepos(w).slice(5)).toEqual(['r6/p', 'r7/p', 'r1/p', 'r2/p', 'r3/p'])
-})
-
-test('claim 17: each named run passes the host check: a host the mod cannot tell mid-minute runs no more', async ($, on) => {
-  const w = await namedPane(on, $, SEVEN.slice(0, 3), w => {
-    macos(w)
-    w.holdWatch = true
-  })
-  expect(asked(w)).toBe(1)
-  w.probes = {}
-  w.holdWatch = false
-  w.releaseWatch()
-  await w.clock.settle()
-  expect(asked(w)).toBe(1)
-  // The turn moves past both repositories the check stopped.
-  macos(w)
-  await w.clock.advance(60000)
-  expect(listRepos(w).slice(1)).toEqual(['r1/p', 'r2/p', 'r3/p'])
-})
 
 // --- issue 464, spec v5: the level command, the command 3 and the level-3 name ---------------------
 // One test group per claim of spec v5's S7. The pure rules beneath them are

@@ -41,8 +41,9 @@ import type { GhPr } from './roster.ts'
 import { folderRefusal, originRefusal } from './start-run.ts'
 import { nameKnown, resolveProgram, worktreeFolder } from './start.ts'
 import { cardLook } from './view-model.mjs'
+import { formOf, watchedOf } from './prs.ts'
 import { VIEW_SCHEMA } from './view-shape.mjs'
-import type { ViewMember } from './view-shape.mjs'
+import type { ViewMember, ViewWatch } from './view-shape.mjs'
 import { cardPrs, cardRepo, loosePulls, prRows, readCompactWindow, shownPulls, shownRows } from './view.ts'
 
 export const TOOL = 'mcp__grimoire__set_roster'
@@ -187,10 +188,7 @@ export function makeFs() {
 export const ENOENT = RECORDED.rejections.missing.replace(/^.*\) /, '')
 
 export const WINDOWS = { OS: 'Windows_NT', SystemRoot: 'C:\\Windows', windir: 'C:\\Windows' }
-// GRIM-204: every gh run the mod starts names the owner's own gh folder, the one gh picks
-// on Windows with GH_CONFIG_DIR unset, over whatever folder Claude Code's environment names.
 export const FAKE_APPDATA = 'C:\\fake\\AppData\\Roaming'
-export const OWN_GH = { GH_CONFIG_DIR: 'C:\\fake\\AppData\\Roaming\\GitHub CLI' }
 export const MAC_PROBE = '/System/Library/CoreServices/SystemVersion.plist'
 export const LINUX_PROBE = '/usr/bin/xdg-open'
 export const PROBES = [MAC_PROBE, LINUX_PROBE]
@@ -305,6 +303,9 @@ export type World = ReturnType<typeof makeFs> & {
   isCold: boolean
   holdLook: boolean
   releaseLook: () => void
+  /** While true, the answer with a new reading waits for `releaseAnswer`. */
+  holdAnswer: boolean
+  releaseAnswer: () => void
   /** What the fake `gh` answers for a run whose environment names a repository
    *  as GH_REPO, by that value; a value it does not hold answers `ghOut`, as a
    *  host that ignored the environment would. */
@@ -313,17 +314,16 @@ export type World = ReturnType<typeof makeFs> & {
   ghOneBy: Record<string, string>
   /** Every `gh` start, its argv, and what it was started with. */
   ghCalls: string[][]
-  /** The pull request watch's own run (brigade-panel C14), kept apart from the
-   *  pane's list: its runs, with what each was started with, its exit code, and its
-   *  answer by `GH_REPO`, the base repository's, `o/r`, under the empty name. */
-  watchCalls: { argv: string[]; init: any }[]
-  watchExit: number
-  /** While true, one of its runs waits for `releaseWatch`. */
+  /** The stand-in service's readings for the watch (GRIM-691): one a minute, each with the repositories it read. */
+  passes: { at: number; repos: string[] }[]
+  /** While true, a pass can read no pull request. */
+  isWatchDown: boolean
+  /** While true, no pass starts. */
   holdWatch: boolean
-  releaseWatch: () => void
+  /** The service is from before the readings, and its snapshot has none. */
+  isWatchless: boolean
+  /** What GitHub says of the open pull requests, by repository, the lead's own, `o/r`, under the empty name: entries as `watchedOf` takes them. */
   watchOut: Record<string, string>
-  /** The watch's read of one pull request by its number (GRIM-419), by that number; none answers an empty list. */
-  watchOneBy: Record<string, string>
   /** A test's own answer for a process, asked after the run is recorded: a value
    *  answers it, undefined leaves it to the answers below. */
   procHook?: (e: any) => unknown | Promise<unknown>
@@ -414,18 +414,19 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     leadRepo: 'o/r',
     isCold: false,
     holdLook: false,
+    holdAnswer: false,
+    releaseAnswer: () => {},
     releaseLook: () => {},
     ghOutBy: {} as Record<string, string>,
     ghOneBy: {} as Record<string, string>,
     ghCalls: [] as string[][],
-    watchCalls: [] as { argv: string[]; init: any }[],
-    watchExit: 0,
+    passes: [] as { at: number; repos: string[] }[],
+    isWatchDown: false,
+    isWatchless: false,
     copy: {},
     paneCalls: [],
     holdWatch: false,
-    releaseWatch: () => {},
     watchOut: {} as Record<string, string>,
-    watchOneBy: {} as Record<string, string>,
     notes: [] as string[],
     rowsAtTurn: [] as string[][],
     onAppend: undefined,
@@ -666,16 +667,6 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     w.procs.push([...e.argv])
     const answered = await w.procHook?.(e)
     if (answered !== undefined) return { value: answered } as any
-    if (e.argv[0] === 'gh' && e.argv[1] === 'api') {
-      w.watchCalls.push({ argv: [...e.argv], init: e.init })
-      const repo = e.init?.env?.GH_REPO === 'o/r' ? undefined : e.init?.env?.GH_REPO
-      // Unless a test says otherwise, what the mod's own list gave, with nothing to note.
-      const same = () => JSON.stringify(JSON.parse(repo === undefined ? w.ghOut : (w.ghOutBy[repo] ?? w.ghOut)).map((p: any) => watchedPr(p.number, 'o/r', { url: p.url, isDraft: p.isDraft === true, mergeStateStatus: 'BLOCKED' })))
-      const one = e.argv.find((a: string) => a.startsWith('pr='))
-      const stdout = one !== undefined ? (w.watchOneBy[one.slice(3)] ?? '[]') : (w.watchOut[repo ?? ''] ?? same())
-      if (w.holdWatch) await new Promise<void>(res => { w.releaseWatch = res })
-      return { value: { exitCode: w.watchExit, stdout, stderr: w.ghErr, isStdoutTruncated: false, isStderrTruncated: false } }
-    }
     if (e.argv[0] === 'gh') {
       w.ghCalls.push([...e.argv])
             return { value: { exitCode: w.ghExit, stdout: '', stderr: w.ghErr, isStdoutTruncated: false, isStderrTruncated: false } }
@@ -798,6 +789,27 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
     const logs = withArchive(state.session, state.name, state.log ?? undefined, state.archive ? [{ n: 1, part: state.archive }] : [])
     return shownDecisions({ logs, states: withLeadFlags(mergeMarks([state.marks], now), logs, state.session) }, state.session, wanted)
   }
+  /** The last pass's reading. What the service reads, and for whom, is tested in brigade/service/pulls.test.mts. */
+  let reading: ViewWatch = { at: 0, repos: [] }
+  let passAt = -Infinity
+  const isPassDue = () => !w.isWatchless && !w.holdWatch && !w.isCold && w.clock.now() >= passAt + 60000
+  const readPass = (now: number, wanted: ReadonlyMap<string, number[]>) => {
+    const own = w.leadRepo.toLowerCase()
+    const repos = [...wanted].flatMap(([repo, all]) => {
+      const rows = known.get(repo)
+      const numbers = all.filter(n => !['merged', 'closed'].includes(rows?.get(n)?.state ?? ''))
+      if (numbers.length === 0) return []
+      // Unless a test says otherwise, what the rows are of, with nothing to note.
+      const said: any[] = JSON.parse(w.watchOut[repo === own ? '' : repo] ?? JSON.stringify([...(rows?.values() ?? [])].map(p => watchedPr(p.number, p.repo, { isDraft: p.state === 'draft', mergeStateStatus: 'BLOCKED' })))).filter((p: any) => numbers.includes(p.number))
+      const prs = w.isWatchDown ? [] : watchedOf(said).filter(p => p.repo === repo)
+      const unread = w.isWatchDown ? numbers : said.map(p => p.number).filter(n => !prs.some(p => p.number === n))
+      return [{ repo, ...(repo === own ? { isOwn: true } : {}), prs: prs.map(formOf), unread }]
+    })
+    if (repos.length === 0) return
+    // The mock clock starts at 0, which stands for no pass.
+    ;[passAt, reading] = [now, { at: now || 1, repos }]
+    w.passes.push({ at: now, repos: repos.map(({ repo }) => repo) })
+  }
   const sectionsOf = (now: number, chosen: any) => {
     // As the service does, a card that names no repository takes its member's (GRIM-509).
     const cards: any[] = (state.roster?.cards ?? []).map((c: any) => {
@@ -813,6 +825,7 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
     for (const { repo, number } of loose) wanted.set(repo, [...(wanted.get(repo) ?? []), number])
     // The service answers its first look from what it knows, and asks `gh` after it.
     const isDown = !w.isCold && [...wanted].map(([repo, numbers]) => lookedUp(repo, numbers)).includes(false)
+    if (isPassDue()) readPass(now, wanted)
     const [base, pinned, moves] = [known.get(w.leadRepo.toLowerCase()) ?? new Map<number, GhPr>(), [...(known.get(w.leadRepo.toLowerCase())?.values() ?? [])][0]?.repo ?? w.leadRepo, movesOf(cards, own, memory.found, now)]
     const groups = prRows(cards, base, now, moves, known, pinned, loose)
     const rows = [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed].flatMap(r => r.stack ?? [r])
@@ -824,13 +837,14 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
       }), ...memberCards(cards, own, now).map(({ member, status }) => ({ title: member.name, work: member.issue ?? '', ...cardLook({ status, state: memberWord(member, now), isCard: false }), since: member.stateAt, ...shownMember(member, now) }))],
       pullRequests: { ...shownRows(groups), ...(isDown ? { unavailable: true } : {}) },
       decisions: decisionsOf(chosen, now) ?? null,
+      ...(w.isWatchless ? {} : { watch: reading }),
     }
   }
   /** The snapshot, numbered by what it holds. */
   const snapshot = ({ epoch, version: _, ...wanted }: any) => {
     // Ages are told by the minute, so one made in this minute from the same answers still holds.
     const from = JSON.stringify([stateText, Math.floor(w.clock.now() / 60000), w.ghOut, w.ghOutBy, w.ghOneBy, w.ghExit, w.leadRepo, w.isCold, wanted, [...memory.found], [...memory.links], own, [...liveExtras]])
-    if (from === madeFrom) return made
+    if (from === madeFrom && !isPassDue()) return made
     madeFrom = from
     made = newSnapshot(wanted)
     return made
@@ -860,6 +874,7 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
     const wanted = JSON.parse(asked.look.asked)
     await readSessionsNow()
     const view = snapshot(wanted)
+    if (w.holdAnswer && w.passes.at(-1)?.at === w.clock.now()) await new Promise<void>(res => { w.releaseAnswer = res })
     if (w.lookSays !== undefined) return w.lookSays
     w.lastView = view
     // The service holds this one until something changes. A held call slows the mock clock's every step, so it is answered here.
@@ -1093,10 +1108,6 @@ export const PRS = {
   ],
   todos: [],
 }
-// The list runs; a read of one pull request by its number (GRIM-419) is counted apart.
-// The watch's runs of a repository's list; a read of one pull request by its number (GRIM-419) left out.
-export const listRuns = (w: World) => w.watchCalls.filter(c => !c.argv.some(a => a.startsWith('pr=')))
-export const asked = (w: World) => listRuns(w).length
 
 export const S1 = 'aaaaaaaa-1111-4222-8333-444444444444'
 
@@ -1279,7 +1290,6 @@ export async function namedPane(on: On, $: any, cards: unknown[], setup: (w: Wor
   await w.clock.settle()
   return w
 }
-export const repoOf = (w: World, i: number) => listRuns(w)[i]?.init?.env?.GH_REPO
 export const ALPHA = card('alpha', { status: 'working', pr: '341' })
 export const BETA = card('beta', { status: 'working', pr: '7', repo: 'other/proj' })
 

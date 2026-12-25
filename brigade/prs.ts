@@ -21,7 +21,7 @@ import {
   MAX_GH_BYTES, PR_NUMBER, REPO,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
-import type { Checked, GhRun } from './roster.ts'
+import type { Checked } from './roster.ts'
 
 /** The failed reads in a row before the lead is told. */
 const MAX_FAILS = 3
@@ -41,66 +41,17 @@ const MOVE_WAIT = 3
  *  first two can be almost together, so seven prove 5 minutes and six don't. */
 const NO_RUN_READS = 7
 
-// A query, and not `gh pr list`, whose base commit is not where the target branch
-// is now. It is read-only, and asks for no title, body or review text.
-// The parts are exported for the service's one query (service/pulls-query.ts), which asks for the further pages too.
+// The fields of the service's one query (service/pulls-query.ts) that these rules read. They hold no title, body or review text.
 export const HEAD_FIELDS = 'headRefOid mergeable mergeStateStatus reviewDecision author{login} baseRefName baseRef{target{oid}}'
 export const REVIEW_FIELDS = 'id state authorAssociation author{login} commit{oid}'
 export const CHECK_FIELDS =
   '...on CheckRun{name conclusion startedAt checkSuite{app{slug} workflowRun{event workflow{name}}}} ' +
   '...on StatusContext{context state createdAt}'
-const FIELDS =
-  `number url isDraft isCrossRepository ${HEAD_FIELDS} ` +
-  `reviews(last:100){nodes{${REVIEW_FIELDS}}} ` +
-  `statusCheckRollup{contexts(first:100){nodes{${CHECK_FIELDS}}}}`
 // What the checks of the 5 most recently updated merged pull requests came from, which says whether this
 // repository runs CI on pull requests (GRIM-565).
 export const MERGED =
   'merged:pullRequests(states:MERGED,first:5,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{statusCheckRollup{contexts(first:100){nodes{' +
   '...on CheckRun{checkSuite{app{slug} workflowRun{event}}} ...on StatusContext{context}}}}}}'
-const QUERY =
-  'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){' +
-  `pullRequests(states:OPEN,first:100,orderBy:{field:CREATED_AT,direction:DESC}){nodes{${FIELDS}}} ${MERGED}}}`
-/** The same fields for one pull request by its number (GRIM-419), for a card's open
- *  one past the 100 newest open. */
-const ONE_QUERY = `query($owner:String!,$name:String!,$pr:Int!){repository(owner:$owner,name:$name){pullRequest(number:$pr){state ${FIELDS}} ${MERGED}}}`
-
-// GitHub also gives the owner their own review before they submit it, under the
-// same id: the filter drops it.
-const ENTRY =
-  '{number,url,isDraft,isCrossRepository,headRefOid,mergeable,mergeStateStatus,reviewDecision,' +
-  'author:(.author.login // ""),base:.baseRefName,tip:.baseRef.target.oid,' +
-  'checks:[.statusCheckRollup.contexts.nodes[]?|{n:(.name // .context),w:.checkSuite.workflowRun.workflow.name,e:.checkSuite.workflowRun.event,a:.checkSuite.app.slug,at:(.startedAt // .createdAt),s:(.conclusion // .state)}],' +
-  'reviews:[.reviews.nodes[]?|select(.state != "PENDING")|{id,state,as:.authorAssociation,by:.author.login,oid:.commit.oid}],merged:$merged}'
-// Each distinct event and app of the merged pull requests' checks, copied onto every entry.
-const WITH_MERGED = '.data.repository|([.merged.nodes[].statusCheckRollup.contexts.nodes[]?|{e:.checkSuite.workflowRun.event,a:.checkSuite.app.slug}]|unique) as $merged|'
-const FILTER = `${WITH_MERGED}[.pullRequests.nodes[]|${ENTRY}]`
-// One pull request that is still open, as a list of one; one that has ended, or none, is an empty list.
-const ONE_FILTER = `${WITH_MERGED}[.pullRequest|select(. != null and .state == "OPEN")|${ENTRY}]`
-
-/** The watch's run: the open pull requests alone, since GitHub takes many
- *  seconds to work out the checks and reviews of the pane's hundred. `gh` fills
- *  the two placeholders from GH_REPO. */
-const WATCH_ARGV: readonly string[] = ['gh', 'api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-f', `query=${QUERY}`, '--jq', FILTER]
-
-/** The watch's read of one pull request (GRIM-419): its checked number is the one
- *  variable argument, as a typed GraphQL variable; the repository is GH_REPO. */
-export function watchOneRun(repo: unknown, number: unknown): GhRun | undefined {
-  if (typeof repo !== 'string' || !REPO.test(repo)) return undefined
-  if (typeof number !== 'string' || !PR_NUMBER.test(number)) return undefined
-  const argv = ['gh', 'api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-F', `pr=${number}`, '-f', `query=${ONE_QUERY}`, '--jq', ONE_FILTER]
-  return { argv, init: { timeoutMs: 15000, env: { GH_REPO: repo } } }
-}
-
-/** The watch's run for a checked owner/name, its GH_REPO. */
-export function watchRun(repo: unknown): GhRun | undefined {
-  if (typeof repo !== 'string' || !REPO.test(repo)) return undefined
-  return { argv: WATCH_ARGV, init: { timeoutMs: 15000, env: { GH_REPO: repo } } }
-}
-
-/** The same run for the repository `gh` finds in its own folder and environment: no card named one, and no answer has yet. */
-export const watchHereRun = (): GhRun => ({ argv: WATCH_ARGV, init: { timeoutMs: 15000 } })
-
 const CONFLICT = 'has a conflict'
 const BEHIND = 'is green but behind its base'
 const READY = 'is ready to merge'
@@ -193,17 +144,14 @@ function lacksRun(checks: readonly unknown[], merged: unknown): boolean {
   return usual.some(c => c.e === 'pull_request') ? !ran.some(c => c.e === 'pull_request' || c.e === 'workflow_dispatch') : ran.length === 0
 }
 
-/** Whether a run that went well printed no entry at all: a pull request read by its number is then open no more. */
-export const isNone = (stdout: string): boolean => stdout.trim() === '[]'
-
 const at = (v: unknown, ...path: readonly string[]): unknown => path.reduce<unknown>((o, key) => (isRecord(o) ? o[key] : undefined), v)
 const nodesOf = (v: unknown): unknown[] => (Array.isArray(at(v, 'nodes')) ? (at(v, 'nodes') as unknown[]) : [])
 
-/** The event and app of each check of a repository's `MERGED` answer, as `WITH_MERGED` gives them. */
+/** The event and app of each check of a repository's `MERGED` answer. */
 export const mergedOf = (merged: unknown): { e: unknown; a: unknown }[] =>
   nodesOf(merged).flatMap(pr => nodesOf(at(pr, 'statusCheckRollup', 'contexts'))).map(c => ({ e: at(c, 'checkSuite', 'workflowRun', 'event'), a: at(c, 'checkSuite', 'app', 'slug') }))
 
-/** One pull request as GitHub's answer holds it, in the shape `ENTRY` gives it, for an answer that no `--jq` went over. */
+/** One pull request of GitHub's answer, in the shape `watchedOf` reads. */
 export const entryOf = (pr: Record<string, unknown>, merged: readonly unknown[]): Record<string, unknown> => ({
   number: pr.number, url: pr.url, isDraft: pr.isDraft, isCrossRepository: pr.isCrossRepository, headRefOid: pr.headRefOid,
   mergeable: pr.mergeable, mergeStateStatus: pr.mergeStateStatus, reviewDecision: pr.reviewDecision,
@@ -219,19 +167,7 @@ export const entryOf = (pr: Record<string, unknown>, merged: readonly unknown[])
   merged,
 })
 
-/** The open pull requests the watch's list printed. An error's words carry none of the output. */
-export function parseWatch(stdout: string): Checked<WatchedPr[]> {
-  if (new TextEncoder().encode(stdout).length > MAX_GH_BYTES) return { error: 'gh printed more than the pane reads' }
-  let list: unknown
-  try {
-    list = JSON.parse(stdout)
-  } catch {
-    return { error: 'gh printed no JSON' }
-  }
-  return Array.isArray(list) ? { value: watchedOf(list) } : { error: 'gh printed no list' }
-}
-
-/** The open pull requests of a list in `ENTRY`'s shape. A fork's, and an entry of another shape, is left out. */
+/** The open pull requests of a list in `entryOf`'s shape. A fork's, and an entry of another shape, is left out. */
 export function watchedOf(list: readonly unknown[]): WatchedPr[] {
   const out: WatchedPr[] = []
   for (const e of list.slice(0, MAX_ENTRIES)) {
@@ -295,6 +231,38 @@ export function watchedOf(list: readonly unknown[]): WatchedPr[] {
 /** One whose older reviews were not all read: whether it stands approved is then not known. */
 export const withoutApproval = (pr: WatchedPr): WatchedPr => ({
   ...pr, standing: new Map([...pr.standing].map(([event, stands]) => [event, event === HELD_DRAFT || event === HELD_BLOCKED ? undefined : stands])),
+})
+
+const STANDINGS = ['has failed checks', CONFLICT, NO_RUN, BEHIND, READY, HELD_DRAFT, HELD_BLOCKED] as const
+/** What the form below calls each of `REVIEW_WORDS`, in their order. */
+const REVIEW_KINDS = ['owner', 'other', 'new'] as const
+/** The most reviews of one pull request the form carries: the newest. */
+const MAX_FORM_REVIEWS = 30
+
+/** One open pull request as JSON, for the snapshot that takes it to a lead's mod (view-shape.mjs). */
+export type WatchForm = {
+  number: number
+  head: string
+  base?: { name: string; tip: string }
+  behind: boolean
+  /** The standings that hold, and those GitHub does not know yet. */
+  stands: string[]
+  unknown: string[]
+  reviews: { id: string; kind: string }[]
+}
+
+export const formOf = ({ number, head, base, behind, standing, reviews }: WatchedPr): WatchForm => ({
+  number, head, ...(base ? { base } : {}), behind,
+  stands: STANDINGS.filter(one => standing.get(one) === true),
+  unknown: STANDINGS.filter(one => standing.has(one) && standing.get(one) === undefined),
+  reviews: reviews.slice(-MAX_FORM_REVIEWS).map(({ id, what }) => ({ id, kind: REVIEW_KINDS[REVIEW_WORDS.indexOf(what)] ?? 'new' })),
+})
+
+/** The pull request of a form. A standing this version does not know is left out, so a note has only words of this file. */
+export const watchedFrom = (repo: string, { number, head, base, behind, stands, unknown, reviews }: WatchForm): WatchedPr => ({
+  number, repo, head, base, behind,
+  standing: new Map(STANDINGS.map(one => [one, stands.includes(one) ? true : unknown.includes(one) ? undefined : false])),
+  reviews: reviews.map(({ id, kind }) => ({ id, what: kind === 'owner' ? REVIEW_WORDS[0] : kind === 'other' ? REVIEW_WORDS[1] : REVIEW_WORDS[2] })),
 })
 
 /** A move of the target branch the lead was not told of: the pull request's head

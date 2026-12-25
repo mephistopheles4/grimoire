@@ -54,17 +54,12 @@ export const shared = {
   marksFull: false,
   /** The session whose report the service last kept: a clear or a resume moves to another. */
   keptSid: undefined as string | undefined,
-  // The lead's own owner/name, which a card means that names none and has no member in another: the first one a snapshot gave, the origin of the lead's folder, for the
-  // whole session. Before any snapshot,
-  // and after a reload, the one that the first good answer of a run with no GH_REPO named: `gh` then answers for the
-  // repository the environment and the working folder's git config choose, which a member session can change; an answer
-  // naming another repository counts as no answer.
+  // The lead's own owner/name, which a card means that names none and has no member in another: the first one a snapshot
+  // gave, the origin of the lead's folder, for the whole session. A member session can change that origin.
   watchedRepo: undefined as string | undefined,
-  isRepoGiven: false,
-  // The lead's own turns, from the turn hooks: how many started,
-  // and whether one runs. The engine queues a prompt submitted while one runs, and a
-  // pull request note could be false by the time it is handed over.
-  leadTurns: { started: 0, running: false },
+  // The lead's own turns, from the turn hooks: whether one runs, and when the last one ended. The engine queues a prompt
+  // submitted while one runs, and a pull request note could be false by the time it is handed over.
+  leadTurns: { running: false, endedAt: 0 },
   // When /brigade last woke the lead with a turn, and when a level command last did.
   lastWake: undefined as number | undefined,
   lastLevelWake: undefined as number | undefined,

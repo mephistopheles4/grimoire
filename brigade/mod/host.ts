@@ -4,7 +4,7 @@
 import { atom, read } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 import {
-  HOST_PROBES, SESSION_ID, dataFolder, dataPlace, ownGhConfig, probeHost, rosterFile, statRejection, windowsEnv,
+  HOST_PROBES, SESSION_ID, dataFolder, dataPlace, probeHost, rosterFile, statRejection, windowsEnv,
 // @ts-ignore TS5097: Node needs the extension.
 } from '../roster.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -62,23 +62,6 @@ export async function hostTold($: EngineInterface): Promise<boolean> {
     return os !== 'next' && os !== undefined
   } catch {
     return false
-  }
-}
-
-// The owner's own `gh` folder for each `gh` run the mod starts (GRIM-204), worked
-// out by `ownGhConfig` from Claude Code's environment as it is now. Claude Code
-// hands that environment to the mod's runs, and its GH_CONFIG_DIR may name an agent
-// identity's folder that only the identity's shell shim can use; the mod's reads
-// are the owner's own, by the owner's accepted risk. Any failed read is no folder,
-// and then the caller builds no run. The value is set in the child's environment
-// alone: it is never kept, shown or logged.
-export async function ownGhConfigNow($: EngineInterface): Promise<string | undefined> {
-  try {
-    const windows = windowsEnv('OS', await $.env.get('OS')) || windowsEnv('SystemRoot', await $.env.get('SystemRoot')) || windowsEnv('windir', await $.env.get('windir'))
-    const home = windows ? await $.env.get('USERPROFILE') : await $.env.get('HOME')
-    return ownGhConfig({ windows, xdg: await $.env.get('XDG_CONFIG_HOME'), appData: await $.env.get('APPDATA'), home })
-  } catch {
-    return undefined
   }
 }
 

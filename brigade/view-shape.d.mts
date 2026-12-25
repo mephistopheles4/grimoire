@@ -2,7 +2,7 @@
 // strict validation, which reads no JavaScript (docs/adr/0077-the-snapshot-shape-lives-in-code-and-changes-by-major.md).
 
 export type Audience = 'page' | 'lead'
-export type Section = 'cards' | 'todos' | 'requests' | 'ownerList' | 'pullRequests' | 'decisions' | 'usage' | 'leftovers' | 'rejoins'
+export type Section = 'cards' | 'todos' | 'requests' | 'ownerList' | 'pullRequests' | 'decisions' | 'usage' | 'leftovers' | 'rejoins' | 'watch'
 export type Tab = 'sessions' | 'pullRequests' | 'decisions' | 'usage'
 export type Omitted = { at: string; kept: number; total: number; why: 'cap' | 'page' | 'audience' | 'unavailable' }
 export type ViewHeader = {
@@ -83,6 +83,8 @@ export type ViewLimit = { percent: number; resetsAt?: number }
 export type ViewPlan = { key?: string; harness: string; name: string; isOpen: boolean; readAt: number; hours?: ViewLimit; week?: ViewLimit }
 export type ViewLeftover = { member: string; name: string; repository: string; branch: string; state: string; endedAt: number }
 export type ViewRejoin = { id: string; member: string; name: string; openedAt: number; expiresAt: number; app: string; conversation: boolean; inWorktree: boolean }
+export type ViewWatched = { number: number; head: string; base?: { name: string; tip: string }; behind: boolean; stands: string[]; unknown: string[]; reviews: { id: string; kind: string }[] }
+export type ViewWatch = { at: number; repos: { repo: string; isOwn?: boolean; prs: ViewWatched[]; unread: number[] }[] }
 export type ViewSections = {
   autonomy: { level: 1 | 2 | 3; setAt: number; goal?: string; /** The guest of the phone room who set it, by name. */ guest?: string }
   cards: ViewCard[]
@@ -94,6 +96,7 @@ export type ViewSections = {
   usage: ViewPlan[]
   leftovers?: ViewLeftover[]
   rejoins?: ViewRejoin[]
+  watch?: ViewWatch
 }
 export type View = { header: ViewHeader } & ViewSections
 

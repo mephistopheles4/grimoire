@@ -11,7 +11,7 @@ import { lookOf, signLook } from '../owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { shared } from './state.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { watchPulls } from './pr-watch.ts'
+import { takeWatch } from './pr-watch.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { generation, timers } from './reads.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -44,8 +44,8 @@ function takeView(view: LeadView | undefined, lack: typeof viewLack) {
   viewSid = shared.keptSid
   const repo = view && leadRepoOf(view)
   // The first one given holds for the session: a member can change the folder's `origin`, and the service reads it again after a restart.
-  if (repo !== undefined && !shared.isRepoGiven) [shared.watchedRepo, shared.isRepoGiven] = [repo, true]
-  saidOf = pullsSaidBy(view, shared.isRepoGiven ? shared.watchedRepo : undefined)
+  shared.watchedRepo ??= repo
+  saidOf = pullsSaidBy(view, shared.watchedRepo)
   viewLack = lack
 }
 
@@ -73,6 +73,8 @@ async function lookOnce($: EngineInterface, live: () => boolean, isNow = false):
     else if (answer === 'unchanged') [viewLack, viewSid] = [undefined, shared.keptSid]
     else if (answer === 'other version') takeView(undefined, answer)
     else takeView(answer, undefined)
+    // Not awaited: the watch holds up no ask. An answer that says nothing new still tells it that the service is there.
+    if (viewLack === undefined && leadView?.watch) void takeWatch($, live, leadView.watch).catch(() => undefined)
     return answer !== undefined && answer !== 'other version'
   }
   if (got !== undefined && isKeyRefusal(got.refused)) {
@@ -107,15 +109,11 @@ async function followLead($: EngineInterface, live: () => boolean) {
   $.clock.after(isHeard ? LOOK_GAP_MS : LOOK_AGAIN_MS, () => void (live() && followLead($, live)))
 }
 
-/** The first ask for the snapshot, once this lead is reported, and then the watch's first read, which goes by what it says. */
+/** The first ask for the snapshot, once this lead is reported. */
 export async function startFollowing($: EngineInterface, live: () => boolean) {
-  try {
-    await askPaneKey($)
-    await reportLead($)
-    if (live()) await followLead($, live)
-  } finally {
-    if (live()) void watchPulls($, live, false).catch(() => undefined)
-  }
+  await askPaneKey($)
+  await reportLead($)
+  if (live()) await followLead($, live)
 }
 
 // Where the snapshot has cards that is not their status (a move to idle or to an
