@@ -14,19 +14,24 @@ const SYSTEM = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
 
 /** `stderr` is the last of what it wrote to its error output, for the service log alone. */
 export type Ran = { exitCode: number; stdout: string; stderr: string; isStdoutTruncated: false }
-/** `env` is added to the service's own environment. A name that is undefined there is taken out of it. */
-export type RunOptions = { timeoutMs: number; cwd?: string; env?: { [name: string]: string | undefined }; signal?: AbortSignal }
+/** `env` is added to the service's own environment. A name that is undefined there is taken out of it.
+ *  `maxBytes` is the most it may print, 1 MiB when it is left out, and `input` is what it reads on its input. */
+export type RunOptions = { timeoutMs: number; maxBytes?: number; input?: string; cwd?: string; env?: { [name: string]: string | undefined }; signal?: AbortSignal }
 
 /** How much of a program's error output is kept, in characters. */
 const MAX_ERRORS = 4000
 
 /** Runs one program to its end. Undefined when it did not exit by itself, ran too long or printed too much. */
-export function run([program, ...args]: readonly string[], { timeoutMs, cwd, env, signal }: RunOptions): Promise<Ran | undefined> {
+export function run([program, ...args]: readonly string[], { timeoutMs, maxBytes = 1024 * 1024, input, cwd, env, signal }: RunOptions): Promise<Ran | undefined> {
   return new Promise(resolve => {
-    execFile(program, args, { timeout: timeoutMs, cwd, windowsHide: true, signal, env: { ...process.env, ...env } }, (problem, stdout, stderr) => {
+    const child = execFile(program, args, { timeout: timeoutMs, maxBuffer: maxBytes, cwd, windowsHide: true, signal, env: { ...process.env, ...env } }, (problem, stdout, stderr) => {
       const exitCode = problem ? problem.code : 0
       resolve(typeof exitCode === 'number' ? { exitCode, stdout, stderr: stderr.slice(-MAX_ERRORS), isStdoutTruncated: false } : undefined)
     })
+    if (input === undefined) return
+    // One that ends before it has read all of it says why by its exit code.
+    child.stdin?.on('error', () => {})
+    child.stdin?.end(input)
   })
 }
 

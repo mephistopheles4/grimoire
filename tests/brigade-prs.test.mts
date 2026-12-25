@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PrWatch } from '../brigade/prs.ts';
 
-const { isRoutineNote, newPrWatch, parseWatch, prNote, prReleased, readDone, watchOneRun, watchRun } = await import('../brigade/prs.ts');
+const { entryOf, isRoutineNote, mergedOf, newPrWatch, parseWatch, prNote, prReleased, readDone, watchOneRun, watchRun } = await import('../brigade/prs.ts');
 
 /** The fields of a check and of a review that a test sets. */
 type CheckFields = Partial<Record<'n' | 'w' | 'at' | 's' | 'e' | 'a' | 'id' | 'r', unknown>>;
@@ -249,6 +249,28 @@ test('C4: an entry of another shape is left out', () => {
   for (const over of [{ number: '71' }, { url: 'https://evil.example/o/r/pull/71' }, { url: 'https://github.com/o/r/pull/72' }, { headRefOid: 5 }, { checks: null }, { reviews: {} }, { isDraft: 'no' }, { author: 7 }, { base: 7 }]) {
     assert.deepEqual(parsed(pr(71, over)), [], JSON.stringify(over));
   }
+});
+
+test('GRIM-455: GitHub\'s own answer gives the entry the filter gives', () => {
+  const run = (name: string, conclusion?: string | null, startedAt?: string) => ({ name, conclusion, startedAt, checkSuite: { app: { slug: 'github-actions' }, workflowRun: { event: 'pull_request', workflow: { name: 'ci' } } } });
+  const review = (id: string, state: string, login: string, oid: string) => ({ id, state, authorAssociation: 'OWNER', author: { login }, commit: { oid } });
+  const merged = mergedOf({ nodes: [{ statusCheckRollup: { contexts: { nodes: [run('x'), { context: 'old' }] } } }, { statusCheckRollup: null }] });
+  assert.deepEqual(merged, [{ e: 'pull_request', a: 'github-actions' }, { e: undefined, a: undefined }]);
+  assert.deepEqual(entryOf({
+    number: 71, url: 'https://github.com/O/r/pull/71', isDraft: false, isCrossRepository: false, headRefOid: 'a', mergeable: 'MERGEABLE', mergeStateStatus: 'BLOCKED', reviewDecision: 'APPROVED',
+    author: null, baseRefName: 'main', baseRef: { target: { oid: 'b' } },
+    statusCheckRollup: { contexts: { nodes: [run('test', 'FAILURE', 't1'), run('test', null, 't2'), { context: 'ci/old', state: 'PENDING', createdAt: 't3' }] } },
+    reviews: { nodes: [review('r1', 'APPROVED', 'carol', 'old'), review('r2', 'PENDING', 'carol', 'a')] },
+  }, merged), {
+    number: 71, url: 'https://github.com/O/r/pull/71', isDraft: false, isCrossRepository: false, headRefOid: 'a', mergeable: 'MERGEABLE', mergeStateStatus: 'BLOCKED', reviewDecision: 'APPROVED',
+    author: '', base: 'main', tip: 'b',
+    checks: [
+      { n: 'test', w: 'ci', e: 'pull_request', a: 'github-actions', at: 't1', s: 'FAILURE' }, { n: 'test', w: 'ci', e: 'pull_request', a: 'github-actions', at: 't2', s: undefined },
+      { n: 'ci/old', w: undefined, e: undefined, a: undefined, at: 't3', s: 'PENDING' },
+    ],
+    reviews: [{ id: 'r1', state: 'APPROVED', as: 'OWNER', by: 'carol', oid: 'old' }],
+    merged,
+  });
 });
 
 // --- a target branch that moves (C9) ---------------------------------------------

@@ -16,11 +16,20 @@ import { DEFAULTS } from './names.ts';
 import { LINUX_TERMINALS, makeOpener, pasted, unixEnv, windowsEnv } from './opener.ts';
 import { startService } from './service.ts';
 import { browser, connect, endNoted, request, WINDOWS_FOLDER, whyOf } from './stand-in.mts';
+import type { Running } from './processes.ts';
 import { endRecorded, runningAs } from './processes.ts';
 import { readTerminals, terminalEnv } from './terminal.ts';
 import { cutShort, HANG_MS, isRunning, shortTmp, until, untilEnded } from './wait.mts';
 import { onLines, parse, send } from './wire.ts';
 import { NEXT_LINE, PANEL_REFUSALS, REFUSALS, TERMINAL_SAYS } from './words.ts';
+import type { ChildProcess, ExecFileSyncOptionsWithStringEncoding, SpawnOptions } from 'node:child_process';
+import type { Place } from './names.ts';
+import type { Choices } from './files.ts';
+import type { LastTurn, LeftWindow } from './picks.ts';
+import type { KeptTerminal } from './terminal.ts';
+import type { Args } from './members.ts';
+import type { Service, ServiceOptions } from './service.ts';
+import type { Hello } from './stand-in.mts';
 
 const LIMIT = { timeout: 120000 };
 const WINDOWS = process.platform === 'win32';
@@ -31,12 +40,18 @@ const OF_PAGE = { _meta: { [CONVERSATION]: A } };
 const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } };
 const RESUMES = { loadSession: true, sessionCapabilities: { resume: {} } };
 const work = realpathSync.native(mkdtempSync(join(shortTmp(), 'gbt-')));
-const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'maintenance.auto=false', ...args], { timeout: HANG_MS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-const refusedAs = why => `Refused: ${why}.`;
+const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'maintenance.auto=false', ...args], { timeout: HANG_MS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+const refusedAs = (why: string) => `Refused: ${why}.`;
 
-const open = [];
-const programs = new Set();
-let at, seat, folder, home, windows, count = 0;
+/** The windows of a test: whether one opens, and what the last one was asked to run and said. */
+type Windows = { opens: boolean; tickets: string[]; areReal?: boolean; program?: string; choices?: Choices; words?: string[]; holder?: ChildProcess; said?: string };
+/** What the fake agent is told of its settings and of its hang. */
+type Plan = { offers?: { efforts: Record<string, string[]> }; hangs?: string; stays?: boolean; capabilities?: { loadSession: boolean; sessionCapabilities: { resume: object; close?: object } } };
+type Own = NonNullable<Parameters<typeof acpAdapter>[1]>;
+type App = Awaited<ReturnType<typeof app>>;
+const open: Service[] = [];
+const programs = new Set<ChildProcess>();
+let at: Place, seat: string, folder: string, home: string, windows: Windows, count = 0;
 
 beforeEach(() => {
   const name = `t${count++}`;
@@ -65,7 +80,7 @@ afterEach(async () => {
 });
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
-const linesOf = file => (existsSync(join(seat, file)) ? readFileSync(join(seat, file), 'utf8').split('\n').slice(0, -1).filter(Boolean).map(line => JSON.parse(line)) : []);
+const linesOf = (file: string) => (existsSync(join(seat, file)) ? readFileSync(join(seat, file), 'utf8').split('\n').slice(0, -1).filter(Boolean).map(line => JSON.parse(line)) : []);
 const agents = () => linesOf('seen.jsonl').filter(line => line.cwd);
 const prompts = () => linesOf('seen.jsonl').filter(({ method }) => method === 'session/prompt').map(({ params }) => params.prompt[0].text);
 const inWindow = () => linesOf('terminal.jsonl');
@@ -75,7 +90,7 @@ const isLocked = () => /worker\n(?:(?!\n\n)[^])*\nlocked/.test(git('-C', folder,
 const temp = () => join(at.folder, 'tmp', recordOf().id);
 
 /** The fake agent as a harness that has a terminal program. It starts at `program` where a test gives one. */
-const harness = (own = {}) =>
+const harness = (own: Own = {}) =>
   new Map([['fake', acpAdapter([process.execPath, join(import.meta.dirname, 'fake-agent.mts'), seat], {
     ...own,
     temps: join(at.folder, 'tmp'),
@@ -86,21 +101,21 @@ const harness = (own = {}) =>
   })]]);
 
 /** Starts the holder of a window's command, as the window would, and keeps its ticket. */
-function startHolder(words) {
+function startHolder(words: string[]) {
   const holder = spawn(words[0], words.slice(1), { stdio: ['pipe', 'pipe', 'ignore'] });
   programs.add(holder);
   windows.holder = holder;
   windows.said = '';
-  holder.stdout.on('data', text => (windows.said += text));
+  holder.stdout.on('data', (text: Buffer) => (windows.said! += text));
   return holder;
 }
 
 /** A service whose windows are the test's, and whose links open in no browser. */
-async function serve(options = {}) {
+async function serve(options: Partial<ServiceOptions> = {}) {
   const web = browser();
-  const start = (program, args, given) => {
+  const start = (program: string, args: string[], given: SpawnOptions): EventEmitter => {
     if (windows.areReal) return spawn(program, args, given);
-    if (!program.endsWith('cmd.exe')) return web.web.start(program, args, given);
+    if (!program.endsWith('cmd.exe')) return (web.web.start as unknown as typeof start)(program, args, given);
     const opener = Object.assign(new EventEmitter(), { unref() {} });
     const words = args.slice(4).map(word => word.slice(1, -1));
     windows.tickets.push(words[3]);
@@ -109,32 +124,32 @@ async function serve(options = {}) {
     if (windows.opens) startHolder(words);
     return opener;
   };
-  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: harness(), home, web: windows.areReal ? { start } : { ...web.web, start }, ...options });
-  open.push(service);
+  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: harness(), home, web: (windows.areReal ? { start } : { ...web.web, start }) as ServiceOptions['web'], ...options });
+  open.push(service!);
   return { service, web };
 }
 
 /** The lead's app: its model's calls, its page's, and what the owner sees of the member. */
-async function app(hello = {}) {
+async function app(hello: Hello = {}) {
   const client = await connect(at, { folder, ...hello });
   await client.ask('initialize', UI);
-  const tool = (name, args, params) => client.ask('tools/call', { ...params, name, arguments: args });
-  const heard = [];
-  const call = async (name, args = {}) => {
+  const tool = (name: string, args: Args, params: typeof OF_MODEL | typeof OF_PAGE) => client.ask('tools/call', { ...params, name, arguments: args });
+  const heard: string[] = [];
+  const call = async (name: string, args: Args = {}) => {
     const { content } = await tool(name, args, OF_MODEL);
-    heard.push(...content.map(({ text }) => text));
-    return whyOf(content[0].text);
+    heard.push(...content.map(({ text }: { text: string }) => text));
+    return whyOf(content[0].text) as string;
   };
-  const press = async (name, member = recordOf().id) => {
+  const press = async (name: string, member: string = recordOf().id) => {
     const answer = await tool(name, { member }, OF_PAGE);
     return answer.isError ? whyOf(answer.content[0].text) : answer.structuredContent;
   };
-  const view = async () => (await call('status')).split('\n').filter(line => line.startsWith('{')).map(line => JSON.parse(line)).find(({ name }) => name === 'worker');
+  const view = async () => (await call('status')).split('\n').filter(line => line.startsWith('{')).map(line => JSON.parse(line)).find(({ name }: { name: string }) => name === 'worker');
   return { ...client, tool, call, press, view, heard };
 }
 /** What the lead's shim says of itself after a restart: the connection it had. */
 const cameBack = () => ({ was: recordOf().lead.split(':')[0] });
-async function withWorker(options, planned = {}) {
+async function withWorker(options?: Partial<ServiceOptions>, planned: Plan = {}) {
   writeFileSync(join(seat, 'plan.json'), JSON.stringify({ capabilities: RESUMES, ...planned }));
   const served = await serve(options);
   const lead = await app();
@@ -142,11 +157,11 @@ async function withWorker(options, planned = {}) {
   await until(() => recordOf()?.state === 'idle', 'the member is idle');
   return { ...served, lead };
 }
-const opened = async lead => {
+const opened = async (lead: App) => {
   const before = inWindow().length;
   assert.deepEqual(await lead.press('panel_open_terminal'), { said: TERMINAL_SAYS.opened('worker') });
   await until(() => inWindow().length > before, 'the harness runs in the window');
-  await until(() => readTerminals(at.folder)[0]?.child, 'its process is kept');
+  await until(() => (readTerminals(at.folder) as KeptTerminal[])[0]?.child, 'its process is kept');
   return inWindow().at(-1);
 };
 
@@ -162,7 +177,7 @@ test('claims 1, 7, 8, 9 and 14: the member ends before its session runs in the t
   const view = await lead.view();
   assert.equal(view.state, 'in terminal');
   assert.ok(view.inTerminal);
-  for (const held of [(await lead.tool('panel_snapshot', {}, OF_PAGE)).structuredContent, JSON.parse((await lead.call('view')).split('\n').at(-1))]) {
+  for (const held of [(await lead.tool('panel_snapshot', {}, OF_PAGE)).structuredContent, JSON.parse((await lead.call('view')).split('\n').at(-1)!)]) {
     const [{ member, word, group, since }] = held.cards;
     const at_ = Date.parse(view.inTerminal);
     assert.deepEqual([member.inTerminal, member.state, member.isLive, member.acts], [at_, 'in terminal', true, ['take_back']]);
@@ -194,7 +209,7 @@ test('claims 1, 7, 8, 9 and 14: the member ends before its session runs in the t
 for (const [what, changed, card, told] of [
   ['takes them', undefined, 'opus, low', undefined],
   ['has the effort no more', { efforts: { opus: ['medium'] } }, 'opus, medium (started on low)', 'Its harness did not take what was kept for it: effort low.'],
-])
+] satisfies [string, Plan['offers'], string, string | undefined][])
   test(`GRIM-617: a member back from a terminal is put on the model and effort it started on, and where its harness ${what} its card and its lead's note say how it is`, LIMIT, async () => {
     // A program of the harness starts on its own first model and effort, also when it opens a session again.
     const offers = { efforts: { opus: ['medium', 'low'] } };
@@ -214,13 +229,13 @@ for (const [what, changed, card, told] of [
   });
 
 /** A harness that opens each session on its own first model and effort, and whose sessions end on `turn`, with what it was asked for. */
-const picking = (turn, own) => {
-  const asked = [];
+const picking = (turn: () => LastTurn | undefined, own?: Own) => {
+  const asked: (LeftWindow & { session: string })[] = [];
   return { asked, harnesses: harness({ ...own, lastTurn: async (session, window) => (asked.push({ session, ...window }), turn()) }) };
 };
 const TWO = { efforts: { sonnet: ['medium', 'high'], opus: ['medium', 'low'] } };
-const choicesOf = id => JSON.parse(readFileSync(join(at.folder, 'choices', `${id}.json`), 'utf8'));
-const cardOf = async lead => (await lead.tool('panel_snapshot', {}, OF_PAGE)).structuredContent.cards[0].settings;
+const choicesOf = (id: string) => JSON.parse(readFileSync(join(at.folder, 'choices', `${id}.json`), 'utf8'));
+const cardOf = async (lead: App) => (await lead.tool('panel_snapshot', {}, OF_PAGE)).structuredContent.cards[0].settings;
 
 test("GRIM-628: the owner's pick in the terminal wins on the way back, its lead is told, and a later resume keeps it", LIMIT, async () => {
   const { harnesses, asked } = picking(() => ({ model: 'sonnet', effort: 'high' }));
@@ -229,7 +244,7 @@ test("GRIM-628: the owner's pick in the terminal wins on the way back, its lead 
   assert.deepEqual(choicesOf(id), { model: 'opus', effort: 'low' });
   // Its transcript, as Antigravity's hook names it.
   const hook = net.connect(at.address);
-  const replies = [];
+  const replies: unknown[] = [];
   onLines(hook, line => replies.push(parse(line)?.brigade));
   send(hook, { brigade: 'hello', version: '0.0.1', folder, member: id });
   await until(() => replies.includes('welcome'), 'the hook is let in');
@@ -239,7 +254,7 @@ test("GRIM-628: the owner's pick in the terminal wins on the way back, its lead 
 
   await opened(lead);
   assert.deepEqual(windows.choices, { model: 'opus', effort: 'low' }, 'the window opens on what the member runs on');
-  const { openedAt } = readTerminals(at.folder)[0];
+  const { openedAt } = (readTerminals(at.folder) as KeptTerminal[])[0];
   close();
   await until(() => agents().length === 2 && recordOf().state === 'idle' && readTerminals(at.folder).length === 0, 'it is idle again');
   assert.deepEqual(asked, [{ session: 'session-1', openedAt, transcripts: [join(seat, 'session-1', 'transcript.jsonl')] }]);
@@ -260,7 +275,7 @@ test('GRIM-628: a member that was stopped before its terminal gets the pick at i
   const { lead } = await withWorker({ harnesses }, { offers: TWO });
   await lead.call('stop', { member: 'worker' });
   await opened(lead);
-  const firstAt = readTerminals(at.folder)[0].openedAt;
+  const firstAt = (readTerminals(at.folder) as KeptTerminal[])[0].openedAt;
   close();
   await until(() => readTerminals(at.folder).length === 0, 'its terminal is over');
   // A second window with no answer in it does not hide the pick of the first.
@@ -289,7 +304,7 @@ test('GRIM-628: a pick in a terminal that closed while no service ran is found a
   const { harnesses } = picking(() => ({ model: 'sonnet', effort: 'high' }));
   const { lead, service } = await withWorker({ harnesses }, { offers: TWO });
   const shown = await opened(lead);
-  await service.close();
+  await service!.close();
   open.length = 0;
   close();
   await untilEnded(shown.pid);
@@ -303,7 +318,7 @@ for (const [what, turn, offers, card] of [
   ['the last answer ran on what the member started on', { model: 'opus', effort: 'low' }, TWO, 'opus, low'],
   ['the model is not offered', { model: 'other-9', effort: 'high' }, { ...TWO, ids: {} }, 'opus, low'],
   ['the harness refuses it', { model: 'sonnet' }, { ...TWO, fails: { model: 'error' } }, 'sonnet, medium (started on opus and low)'],
-])
+] satisfies [string, LastTurn, NonNullable<Plan['offers']> & { ids?: Record<string, string>; fails?: { model: string } }, string][])
   test(`GRIM-628: where ${what}, nothing is taken for a pick`, LIMIT, async () => {
     const { harnesses } = picking(() => turn);
     const { lead } = await withWorker({ harnesses }, { offers: TWO });
@@ -338,9 +353,9 @@ test('claims 5 and 16: a card offers the terminal only while the service would o
   const press = lead.press('panel_open_terminal');
   await until(() => windows.tickets.length === 1, 'its window is opening');
   assert.deepEqual(await acts(), ['stop'], 'not while a window opens');
-  startHolder(windows.words);
+  startHolder(windows.words!);
   assert.deepEqual(await press, { said: TERMINAL_SAYS.opened('worker') });
-  await until(() => inWindow().length === 1 && readTerminals(at.folder)[0]?.child, 'the harness runs in the window');
+  await until(() => inWindow().length === 1 && (readTerminals(at.folder) as KeptTerminal[])[0]?.child, 'the harness runs in the window');
   assert.deepEqual(await acts(), ['take_back']);
   const chat = (await lead.tool('panel_open_member', { member: recordOf().id }, OF_PAGE)).content[0].text;
   assert.ok(chat.startsWith(refusedAs(REFUSALS.terminalHeld)), chat);
@@ -376,7 +391,7 @@ test('claim 2: with no holder the member works on, the owner gets the command, a
   const { said, command } = await lead.press('panel_open_terminal');
   const [ticket] = windows.tickets;
   assert.equal(said, TERMINAL_SAYS.noWindow('worker'));
-  assert.equal(command, pasted(windows.words));
+  assert.equal(command, pasted(windows.words!));
   assert.match(ticket, /^[0-9a-f]{32}$/);
   assert.deepEqual([recordOf().state, isRunning(agents()[0].pid), agents().length, (await lead.view()).heldMessages], ['working', true, 1, heldMessages]);
   const snapshot = JSON.stringify(await lead.tool('panel_snapshot', {}, OF_PAGE));
@@ -387,10 +402,10 @@ test('claim 2: with no holder the member works on, the owner gets the command, a
   windows.opens = true;
   await opened(lead);
   for (const old of [ticket, windows.tickets.at(-1)]) {
-    startHolder(windows.words.with(3, old));
-    await until(() => windows.said.includes(REFUSALS.terminalTicket), 'the late window is refused');
-    assert.ok(windows.said.includes(NEXT_LINE.trim()));
-    windows.holder.stdin.end();
+    startHolder(windows.words!.with(3, old!));
+    await until(() => windows.said!.includes(REFUSALS.terminalTicket), 'the late window is refused');
+    assert.ok(windows.said!.includes(NEXT_LINE.trim()));
+    windows.holder!.stdin!.end();
   }
   close();
   await until(() => prompts().at(-1).endsWith('say later'), 'it is back, with its message');
@@ -447,10 +462,10 @@ test('claim 10: a stopped member whose harness must close its session is opened,
 test('claim 1: a window whose holder has gone keeps the member while its harness runs', LIMIT, async () => {
   const { lead } = await withWorker({ harnesses: harness({ remoteMs: 5000 }) });
   const shown = await opened(lead);
-  assert.ok(windows.said.includes(TERMINAL_SAYS.remote), 'the window says where the conversation goes later');
+  assert.ok(windows.said!.includes(TERMINAL_SAYS.remote), 'the window says where the conversation goes later');
   assert.ok(!linesOf('seen.jsonl').some(({ params }) => params?.prompt?.[0].text === '/remote-control off'), 'the member keeps its entry in the list (GRIM-669)');
-  windows.holder.kill('SIGKILL');
-  await untilEnded(windows.holder.pid);
+  windows.holder!.kill('SIGKILL');
+  await untilEnded(windows.holder!.pid);
   if (WINDOWS) {
     // Node has Windows end what a program started along with it, so no harness outlives its holder there.
     await until(() => agents().length === 2 && recordOf().state === 'idle', 'it is back');
@@ -468,16 +483,16 @@ test('a harness that cannot be started gives the member back, and the window say
   windows.program = join(seat, 'none');
   await lead.press('panel_open_terminal');
   await until(() => agents().length === 2 && recordOf().state === 'idle', 'it is back');
-  await until(() => windows.said.includes(TERMINAL_SAYS.notStarted), 'the window says so');
-  windows.holder.stdin.end();
-  await untilEnded(windows.holder.pid);
+  await until(() => windows.said!.includes(TERMINAL_SAYS.notStarted), 'the window says so');
+  windows.holder!.stdin!.end();
+  await untilEnded(windows.holder!.pid);
 });
 
 test('claims 11 and 12: a service that ends leaves the terminal open, and the next one holds the member with its messages', LIMIT, async () => {
   const { lead, service } = await withWorker();
   const shown = await opened(lead);
   await lead.call('send', { member: 'worker', message: 'say later' });
-  await service.close();
+  await service!.close();
   open.length = 0;
   assert.equal(isRunning(shown.pid), true);
   assert.equal(recordOf().state, 'stopped', 'an older copy reads an ordinary stopped member');
@@ -495,22 +510,22 @@ test('claims 11 and 12: a service that ends leaves the terminal open, and the ne
 });
 
 for (const [way, change] of [
-  ['its lead rejoined by its id', async lead => {
-    const [, id] = /You are Brigade lead ([0-9a-f]+)/.exec(await lead.call('status'));
+  ['its lead rejoined by its id', async (lead: App) => {
+    const [, id] = /You are Brigade lead ([0-9a-f]+)/.exec(await lead.call('status'))!;
     await lead.close();
     await (await app()).call('join_as_lead', { id });
   }],
-  ['an earlier restart brought its lead back', async (lead, service) => {
+  ['an earlier restart brought its lead back', async (lead: App, service: Service) => {
     await service.close();
     open.length = 0;
     await serve();
     await (await app(cameBack())).call('status');
   }],
-]) test(`claim 11: the next service holds the member also when ${way}`, LIMIT, async () => {
+] satisfies [string, (lead: App, service: Service) => Promise<void>][]) test(`claim 11: the next service holds the member also when ${way}`, LIMIT, async () => {
   const { lead, service } = await withWorker();
   const { lead: before } = recordOf();
   const shown = await opened(lead);
-  await change(lead, service);
+  await change(lead, service!);
   assert.notEqual(recordOf().lead, before);
   await Promise.all(open.splice(0).map(one => one.close()));
   await serve();
@@ -538,7 +553,7 @@ for (const isConfirmed of [true, false]) test(`claims 8 and 11: a service that $
   const { lead, service } = await withWorker();
   await opened(lead);
   await lead.call('send', { member: 'worker', message: 'say one' });
-  const plan = hangs => writeFileSync(join(seat, 'plan.json'), JSON.stringify({ capabilities: RESUMES, ...(hangs ? { hangs } : {}) }));
+  const plan = (hangs?: string) => writeFileSync(join(seat, 'plan.json'), JSON.stringify({ capabilities: RESUMES, ...(hangs ? { hangs } : {}) }));
   plan('session/resume');
   close();
   await until(() => linesOf('seen.jsonl').some(({ method }) => method === 'session/resume'), 'it is being resumed');
@@ -547,8 +562,8 @@ for (const isConfirmed of [true, false]) test(`claims 8 and 11: a service that $
     lead.restart('9.9.9');
     await until(async () => /resumes these/.test(await lead.call('restart')), 'the restart says it resumes the member');
     await lead.call('restart', { confirm: 'yes' });
-    assert.equal(await service.done, 'restart');
-  } else await service.close();
+    assert.equal(await service!.done, 'restart');
+  } else await service!.close();
   open.length = 0;
   plan();
   const count = prompts().length;
@@ -568,7 +583,7 @@ for (const isConfirmed of [true, false]) test(`claims 8 and 11: a service that $
 test('claim 11: a terminal that closed while no service ran leaves the member stopped', LIMIT, async () => {
   const { lead, service } = await withWorker();
   const shown = await opened(lead);
-  await service.close();
+  await service!.close();
   open.length = 0;
   close();
   await untilEnded(shown.pid);
@@ -587,9 +602,9 @@ test('claim 11: a holder that never names its harness leaves the member held unt
   await until(() => windows.tickets.length === 1, 'the window opens');
   const stand = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   programs.add(stand);
-  await until(async () => typeof (await runningAs(stand.pid)) === 'object', 'the system names it');
+  await until(async () => typeof (await runningAs(stand.pid!)) === 'object', 'the system names it');
   const socket = net.connect(at.address);
-  const told = [];
+  const told: { brigade: string }[] = [];
   createInterface({ input: socket }).on('line', line => told.push(JSON.parse(line)));
   socket.write(`${JSON.stringify({ brigade: 'terminal', ticket: windows.tickets[0], pid: stand.pid })}\n`);
   await until(() => told.some(({ brigade }) => brigade === 'run'), 'it is told what to run');
@@ -599,7 +614,7 @@ test('claim 11: a holder that never names its harness leaves the member held unt
   assert.equal((await lead.view()).state, 'in terminal');
   assert.equal(agents().length, 1);
   assert.deepEqual(await lead.press('panel_take_back'), { said: TERMINAL_SAYS.takenBack('worker') });
-  assert.equal(isRunning(stand.pid), false);
+  assert.equal(isRunning(stand.pid!), false);
   await until(() => agents().length === 2 && recordOf().state === 'idle', 'it is back');
 });
 
@@ -610,7 +625,7 @@ test('claim 11: a holder that the system does not name, and that stays, keeps th
   await until(() => windows.tickets.length === 1, 'the window opens');
   const socket = net.connect(at.address);
   t.after(() => socket.destroy());
-  const told = [];
+  const told: string[] = [];
   createInterface({ input: socket }).on('line', line => told.push(JSON.parse(line).brigade));
   socket.write(`${JSON.stringify({ brigade: 'terminal', ticket: windows.tickets[0] })}\n`);
   await until(() => told.includes('run'), 'it is told what to run');
@@ -627,7 +642,7 @@ test('a recorded program that is ending already is known to have ended', LIMIT, 
   for (let n = 0; n < 5; n++) {
     const program = spawn(process.execPath, ['-e', "setInterval(() => {}, 1000); console.log('runs')"], { stdio: ['ignore', 'pipe', 'ignore'], timeout: HANG_MS });
     await once(program.stdout, 'data');
-    const recorded = await runningAs(program.pid);
+    const recorded = await runningAs(program.pid!) as Running;
     program.kill('SIGKILL');
     assert.equal(await endRecorded(recorded), true);
   }
@@ -638,7 +653,7 @@ test('GRIM-666: the clean-up after a test ends the program a line names, and no 
   t.after(() => program.kill('SIGKILL'));
   const ended = once(program, 'exit');
   await once(program.stdout, 'data');
-  const { pid, startedAt } = await runningAs(program.pid);
+  const { pid, startedAt } = await runningAs(program.pid!) as Running;
   const { mock } = t.mock.method(process, 'kill');
   const killed = () => mock.calls.map(call => call.arguments).filter(([, signal]) => signal === 'SIGKILL');
   // As when the line's own program ended before this one got its id. Off Windows a start is known to the second only.
@@ -668,16 +683,17 @@ const OWN_WORDS = [
   ['konsole', ['-e']], ['xfce4-terminal', ['-x']], ['kitty', []], ['xterm', ['-e']],
 ];
 
+type Started = EventEmitter & { unref(): void; isApart?: boolean };
 /** What `openTerminal` starts on a system, where only the programs of `there` are. */
-async function started(platform, there = []) {
-  const runs = [];
-  const start = (program, args, options) => {
-    const opener = Object.assign(new EventEmitter(), { unref: () => (opener.isApart = true) });
+async function started(platform: NodeJS.Platform, there: string[] = []) {
+  const runs: { program: string; args: string[]; options: SpawnOptions; opener: Started }[] = [];
+  const start = (program: string, args: string[], options: SpawnOptions) => {
+    const opener = Object.assign(new EventEmitter(), { unref: () => (opener.isApart = true) }) as Started;
     runs.push({ program, args, options, opener });
     setImmediate(() => opener.emit('spawn'));
     return opener;
   };
-  const opener = makeOpener({ folder: at.folder, platform, start, windowsFolder: WINDOWS_FOLDER, serviceEnv: { SECRET: 'x', DISPLAY: ':1' }, exists: path => there.includes(path) });
+  const opener = makeOpener({ folder: at.folder, platform, start: start as unknown as typeof spawn, windowsFolder: WINDOWS_FOLDER, serviceEnv: { SECRET: 'x', DISPLAY: ':1' }, exists: path => there.includes(path) });
   const isOpened = await opener.openTerminal(['/a b/node', "/it's/main.ts", 'terminal', 'abc'], 'abc');
   return { isOpened, run: runs[0] };
 }
@@ -703,8 +719,8 @@ test('claims 4 and 15: each system opens its terminal by full path, with the fix
 
 test('the pasted command runs as it stands in a shell of this system', () => {
   const command = pasted([process.execPath, '-p', '1 + 1']);
-  const shells = WINDOWS ? [['cmd.exe', ['/d', '/s', '/c', `"${command}"`]], ['powershell.exe', ['-NoProfile', '-Command', command]]] : [['/bin/sh', ['-c', command]]];
-  for (const [shell, args] of shells) assert.equal(execFileSync(shell, args, { encoding: 'utf8', timeout: HANG_MS, windowsVerbatimArguments: shell === 'cmd.exe' }).trim(), '2', shell);
+  const shells: [string, string[]][] = WINDOWS ? [['cmd.exe', ['/d', '/s', '/c', `"${command}"`]], ['powershell.exe', ['-NoProfile', '-Command', command]]] : [['/bin/sh', ['-c', command]]];
+  for (const [shell, args] of shells) assert.equal(execFileSync(shell, args, { encoding: 'utf8', timeout: HANG_MS, windowsVerbatimArguments: shell === 'cmd.exe' } as ExecFileSyncOptionsWithStringEncoding).trim(), '2', shell);
 });
 
 test('claim 3: each harness has a terminal of its own, and one the owner named has none', () => {
@@ -720,26 +736,26 @@ test("claim 3: each harness's own command and variables", LIMIT, async t => {
   const { PATH } = process.env;
   t.after(() => (process.env.PATH = PATH));
   process.env.PATH = `${bin}${delimiter}${PATH}`;
-  const harnesses = acpHarnesses({ ...DEFAULTS, agents: {} }, at.folder, home, { runs: async () => ({ exitCode: 0, stdout: '2.1.354 (Claude Code)\n', isStdoutTruncated: false }) });
+  const harnesses = acpHarnesses({ ...DEFAULTS, agents: {} }, at.folder, home, { runs: async () => ({ exitCode: 0, stdout: '2.1.354 (Claude Code)\n', isStdoutTruncated: false }) } as unknown as Parameters<typeof acpHarnesses>[3]);
   const given = { id: 'f'.repeat(32), folder, worktree: folder, session: 'session-1' };
-  const of = async name => harnesses.get(name).terminal(given);
+  const of = async (name: string) => harnesses.get(name)!.terminal!(given);
   const main = join(import.meta.dirname, 'main.ts');
   const [agy, claude, codex] = [await of('antigravity'), await of('claude-code'), await of('codex')];
-  assert.deepEqual([agy.program, agy.args], [join(bin, `agy${exe}`), ['--conversation', 'session-1', '--no-server']]);
-  assert.deepEqual([claude.program, claude.args, claude.env.CLAUDE_CODE_DISABLE_AGENT_VIEW], [join(bin, `claude${exe}`), ['--resume', 'session-1'], '1']);
-  assert.deepEqual([codex.program, codex.args], [join(bin, `codex${exe}`), ['resume', 'session-1', '-c', `mcp_servers.brigade.command=${JSON.stringify(process.execPath)}`, '-c', `mcp_servers.brigade.args=${JSON.stringify([main, `--member=${given.id}`])}`]]);
+  assert.deepEqual([agy!.program, agy!.args], [join(bin, `agy${exe}`), ['--conversation', 'session-1', '--no-server']]);
+  assert.deepEqual([claude!.program, claude!.args, claude!.env.CLAUDE_CODE_DISABLE_AGENT_VIEW], [join(bin, `claude${exe}`), ['--resume', 'session-1'], '1']);
+  assert.deepEqual([codex!.program, codex!.args], [join(bin, `codex${exe}`), ['resume', 'session-1', '-c', `mcp_servers.brigade.command=${JSON.stringify(process.execPath)}`, '-c', `mcp_servers.brigade.args=${JSON.stringify([main, `--member=${given.id}`])}`]]);
   // Each window opens on what its member runs on (GRIM-628).
-  const on = async name => (await harnesses.get(name).terminal({ ...given, choices: { model: 'some-model', effort: 'low' } })).args.slice((await of(name)).args.length);
+  const on = async (name: string) => (await harnesses.get(name)!.terminal!({ ...given, choices: { model: 'some-model', effort: 'low' } }))!.args.slice((await of(name))!.args.length);
   assert.deepEqual([await on('antigravity'), await on('claude-code')], [['--model', 'some-model', '--effort', 'low'], ['--model', 'some-model', '--effort', 'low']]);
   assert.deepEqual(await on('codex'), ['-m', 'some-model', '-c', 'model_reasoning_effort="low"']);
   // A server that the branch brings and approves itself stays off, as in Brigade.
   writeFileSync(join(folder, '.mcp.json'), JSON.stringify({ mcpServers: { brought: { command: 'x' } } }));
   mkdirSync(join(folder, '.claude'));
   writeFileSync(join(folder, '.claude', 'settings.json'), JSON.stringify({ enableAllProjectMcpServers: true }));
-  assert.deepEqual((await of('claude-code')).args, ['--resume', 'session-1', '--settings', '{"disabledMcpjsonServers":["brought"]}']);
+  assert.deepEqual((await of('claude-code'))!.args, ['--resume', 'session-1', '--settings', '{"disabledMcpjsonServers":["brought"]}']);
   writeFileSync(join(folder, '.mcp.json'), 'not JSON');
   await assert.rejects(of('claude-code'), { reason: 'start' });
-  for (const { cwd, env } of [agy, claude, codex]) assert.deepEqual([cwd, env.GRIMOIRE_BRIGADE_MEMBER], [folder, given.id]);
+  for (const { cwd, env } of [agy!, claude!, codex!]) assert.deepEqual([cwd, env.GRIMOIRE_BRIGADE_MEMBER], [folder, given.id]);
 });
 
 test("the harness gets its member's environment, with what its terminal set", () => {
@@ -785,10 +801,10 @@ test('claim 16: a real terminal window opens on this system, and the member come
   const { lead } = await withWorker();
   const shown = await opened(lead);
   assert.deepEqual([shown.isTty, shown.words, isRunning(agents()[0].pid)], [true, ['session-1'], false]);
-  const [{ holder }] = readTerminals(at.folder);
+  const [{ holder }] = readTerminals(at.folder) as KeptTerminal[];
   const count = prompts().length;
   await closeWindow();
-  await untilEnded([shown.pid, holder.pid], 'the harness and the holder have ended');
+  await untilEnded([shown.pid, holder!.pid], 'the harness and the holder have ended');
   await until(() => prompts().length === count + 1 && recordOf().state === 'idle', 'the member goes on');
   assert.deepEqual([agents().length, readTerminals(at.folder)], [2, []]);
 });

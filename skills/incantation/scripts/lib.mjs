@@ -100,6 +100,13 @@ export function writeWhole(path, text) {
   }
 }
 
+// For a file that is removed as the listener ends: one that can't be deleted stays, and the ending goes on (GRIM-692).
+export function removeIfPossible(path) {
+  try {
+    rmSync(path, { force: true });
+  } catch {}
+}
+
 // Phonon's English voices (incantation C65): every voice of the pinned catalog whose language is `en`,
 // as [profile id, name, catalog voice_id], Everly first as the default and the rest in the catalog's order.
 // Kept in lib.mjs so settings validation and setup never create a cycle with engines/ or runtime/; the pins

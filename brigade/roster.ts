@@ -555,7 +555,7 @@ export function stampSince(previous: Roster | undefined, cards: readonly Card[],
 
 // --- the gh answer ---------------------------------------------------------------
 //
-// The pane asks `gh pr list` for the brigade's PRs. The output is text another
+// The Brigade service asks `gh` for the brigade's PRs (service/pulls-query.ts). The output is text another
 // process wrote, so it is read as untrusted: held to a size, a count and a
 // shape per entry, and kept in a Map keyed by number.
 
@@ -566,49 +566,8 @@ const MAX_GH_TITLE = 1000
 const MAX_COUNT = 100000000
 const MAX_PR = 9999999
 
-/** The argument list the Brigade service runs for the pull requests that each lead's
- *  surfaces draw (service/pulls.ts). No roster text reaches it: the checked owner/name
- *  goes as GH_REPO in the run's environment, never on the command line. A to-do pull request link
- *  press (issues 560 and the-pact#580) runs another list in the mod, `gh pr view <number>
- *  --web` (`ghViewRun`), whose one variable argument is the link's checked pull
- *  request number. A pill press runs no `gh` (GRIM-204). */
-export const GH_ARGV: readonly string[] = [
-  'gh',
-  'pr',
-  'list',
-  '--state',
-  'all',
-  '--limit',
-  '100',
-  '--json',
-  'number,title,state,isDraft,additions,deletions,updatedAt,url,isCrossRepository,author,latestReviews,baseRefName,headRefName',
-  // GRIM-415: each review as its state and the reviewer's association alone, with the
-  // author's own dropped, so no review body or login reaches the pane; the branches for a stack.
-  '--jq',
-  '[.[]|. as $p|{number,title,state,isDraft,additions,deletions,updatedAt,url,isCrossRepository,base:.baseRefName,head:.headRefName,reviews:[.latestReviews[]?|select(.author.login != $p.author.login)|{s:.state,as:.authorAssociation}]}]',
-]
-
-/** The read of one pull request by its number (GRIM-419), for a card whose number
- *  the list of the 100 newest lacks: `gh pr view <number>` with the list's own
- *  fields and filter, over the one object, so it prints a list of one that
- *  `parsePrList` reads as it reads the list. */
-export function ghOneArgv(number: string): readonly string[] {
-  const jq = GH_ARGV[GH_ARGV.length - 1] ?? ''
-  return ['gh', 'pr', 'view', number, '--json', GH_ARGV[GH_ARGV.length - 3] ?? '', '--jq', `[.${jq.slice('[.[]'.length)}`]
-}
-
-/** At most this many pull requests a repository's list lacks are read one by one in its turn (GRIM-419). */
+/** At most this many open pull requests that the watch's list lacks are read one by one in a repository's turn (GRIM-419). */
 export const MAX_ONE_READS = 5
-
-/** The numbers to read one by one after a list (GRIM-419): those a card carries
- *  that the list lacks and that are not known ended, at most `MAX_ONE_READS`,
- *  lowest first. */
-export function missingPrs(wanted: Iterable<number>, listed: ReadonlyMap<number, GhPr>, ended: (n: number) => boolean): number[] {
-  return [...new Set(wanted)]
-    .filter(n => wholeBetween(n, 1, MAX_PR) && !listed.has(n) && !ended(n))
-    .sort((a, b) => a - b)
-    .slice(0, MAX_ONE_READS)
-}
 
 /** A `gh` run of the pane: a fixed argument list and its options, the 15-second limit
  *  and, for a card's repository, that owner/name as GH_REPO, the only
@@ -690,7 +649,12 @@ export function parsePrList(stdout: string): Checked<Map<number, GhPr>> {
   } catch {
     return { error: 'gh printed no JSON' }
   }
-  if (!Array.isArray(parsed)) return { error: 'gh printed no list' }
+  return Array.isArray(parsed) ? { value: prsOf(parsed) } : { error: 'gh printed no list' }
+}
+
+/** The PRs of a list, by number, under `parsePrList`'s rules. `open` is the repository's open pull requests with the
+ *  branch of each, for `below`: one that the list lacks can be the layer below one it has. Without it the list's own are taken. */
+export function prsOf(parsed: readonly unknown[], open?: readonly { number: number; head: unknown }[]): Map<number, GhPr> {
   const out = new Map<number, GhPr>()
   // GRIM-415: each kept pull request's branches, for its `below` alone; no name is kept.
   const refs = new Map<number, { base: string; head: string }>()
@@ -730,16 +694,17 @@ export function parsePrList(stdout: string): Checked<Map<number, GhPr>> {
   // it. A merged or closed one's head is no layer's, since its name may be reused. A head two
   // open pull requests share links neither, and none links to itself.
   const heads = new Map<string, number | undefined>()
-  for (const [n, { head }] of refs) {
-    const state = out.get(n)?.state
-    if (state === 'open' || state === 'draft') heads.set(head, heads.has(head) ? undefined : n)
+  const isOpen = (n: number) => ['open', 'draft'].includes(out.get(n)?.state ?? '')
+  for (const { number: n, head: name } of open ?? [...refs].filter(([n]) => isOpen(n)).map(([number, { head }]) => ({ number, head }))) {
+    const head = ref(name)
+    if (head !== undefined) heads.set(head, heads.has(head) ? undefined : n)
   }
   for (const [n, { base }] of refs) {
     const below = heads.get(base)
     const row = out.get(n)
     if (below !== undefined && below !== n && row !== undefined) row.below = below
   }
-  return { value: out }
+  return out
 }
 
 /** The answer for a named repository: the parsed rows when every one's URL

@@ -12,7 +12,7 @@
   const UNDO_FOR = 30_000; // how long a ticked to-do stays
   const MAX_KEPT = 100_000; // the most characters of a request the service keeps
   // The view rules (view-model.mjs; brigade-panel C40).
-  const { LEVEL_NAMES, LEVEL_LINES, ageText, canDismiss, elapsedText, IN_TERMINAL, isBack, isOffStart, openingAsks, rejoinSays, resetsIn, sessionsView, takingBackAsks } = viewModel;
+  const { LEVEL_NAMES, LEVEL_LINES, ageText, canDismiss, elapsedText, IN_TERMINAL, isOffStart, openingAsks, rejoinSays, resetsIn, sessionsView, takingBackAsks } = viewModel;
   // The snapshot's shape, and the line for one this page cannot read (view-shape.mjs; docs/adr/0077).
   const { checkView, OTHER_VERSION } = viewShape;
   const NO_ANSWER = 'No answer came. It may have worked, so look before you press again.';
@@ -32,7 +32,7 @@
   // What the owner opened, chose and typed. It belongs to one lead, and a change of lead drops it, but for what `kept` holds (L4).
   const fresh = () => ({
     view: 'sessions', scroll: {}, folded: new Set(['finished', 'merged', 'closed', 'flagged', 'history', 'leftovers']),
-    openCards: new Set(), openEntries: new Set(), dismissed: new Map(), chosen: {},
+    openCards: new Set(), openEntries: new Set(), dismissed: new Set(), dismissing: { calls: 0, after: 0 }, chosen: {},
     question: undefined, goal: undefined, search: '', pages: 1, skipped: [], reviewed: undefined,
     loaded: new Map(), busy: new Map(), notes: new Map(), left: [], known: [], written: new Map(), bodies: new Map(),
     // The member whose chat is open, what the owner has typed to each, and the highest message drawn of each (DESIGN.md M3, M5).
@@ -55,7 +55,7 @@
   let mic;
   let micEndedAt = 0; // the newest question when Stop was answered
   const untold = new Map(); // by lead: the level before a drop that the lead was not told of (A6)
-  const kept = new Map(); // by lead: the words not sent, what was dismissed and the presses on their way, for when it is shown again (L4)
+  const kept = new Map(); // by lead: the words not sent and the presses on their way, for when it is shown again (L4)
   const unsure = new Map(); // by lead: the level before a press that got no answer or a refusal
   let uids = 0;
 
@@ -296,9 +296,9 @@
     snapAt = Date.now();
 
     for (const [place, { after }] of ui.busy) if (after < mine) ui.busy.delete(place);
-    for (const card of snap.cards) {
-      const was = ui.dismissed.get(card.uid);
-      if (was && isBack(was, { word: card.look.word, since: card.since })) ui.dismissed.delete(card.uid);
+    // The service keeps what is dismissed, for every page of this lead (C48). An answer to a question asked before a press here was kept says nothing of it.
+    if (data.dismissed && ui.dismissing.calls === 0 && ui.dismissing.after < mine) {
+      ui.dismissed = new Set(snap.cards.filter(({ title, member }) => data.dismissed.some(one => one.title === title && one.member === member?.id)).map(({ uid }) => uid));
     }
     const waits = [...snap.requests, ...entries().filter(({ isKept }) => isKept !== false)];
     const ids = new Set([...waits, ...rejoins()].map(({ id }) => id));
@@ -369,8 +369,8 @@
 
   /** Keeps for the lead on the page what waits for it alone. `known` gives its cards the ids that the rest names. */
   function keep() {
-    const { drafts, goal, dismissed, known, busy, notes } = ui;
-    if (lead !== undefined) kept.set(lead, { drafts, goal, dismissed, known, busy, notes });
+    const { drafts, goal, known, busy, notes } = ui;
+    if (lead !== undefined) kept.set(lead, { drafts, goal, known, busy, notes });
   }
 
   // --- the places in a browser's history: a lead, a tab and an open chat (B8) ---
@@ -1168,14 +1168,32 @@
       icon(isOpen ? 'down' : 'right', 'turn'));
   }
 
-  /** Hides cards in this panel alone (C10), and keeps **Undo** for a while at `index`, where the first of them stood in its group. */
+  /** Hides cards of this lead, or shows them again: here at once, and on its other pages from the service (C48). */
+  async function setDismissed(chosen, isDismissed) {
+    const { dismissed, dismissing, notes } = ui;
+    const cards = snap.cards.filter(({ uid }) => chosen.includes(uid)).map(({ title, member }) => (member ? { title, member: member.id } : { title }));
+    for (const uid of chosen) isDismissed ? dismissed.add(uid) : dismissed.delete(uid);
+    dismissing.calls += 1;
+    const { data, refused, hasEnded: isOver } = await host.call('panel_dismiss', { cards, isDismissed, ...(lead === undefined ? {} : { lead }) });
+    dismissing.calls -= 1;
+    dismissing.after = turn;
+    if (isOver) end();
+    if (hasEnded) return;
+    if (!data) {
+      // Also when no answer came: the next one from the service says what it kept.
+      for (const uid of chosen) isDismissed ? dismissed.delete(uid) : dismissed.add(uid);
+      if (isDismissed && ui.undo?.uids === chosen) ui.undo = undefined;
+      note('dismiss', refused ?? NO_ANSWER, { tone: 'warn', notes });
+    }
+    render();
+    refresh();
+  }
+
+  /** Hides cards (C10), and keeps **Undo** for a while at `index`, where the first of them stood in its group. */
   function dismiss(chosen, group, index) {
     const names = [];
-    for (const { uid, title, look, since } of snap.cards) {
-      if (!chosen.includes(uid)) continue;
-      ui.dismissed.set(uid, { word: look.word, since });
-      names.push(title);
-    }
+    for (const { uid, title } of snap.cards) if (chosen.includes(uid)) names.push(title);
+    setDismissed(chosen, true);
     const said = names.length === 1 ? `Dismissed ${names[0]}.` : `Dismissed ${names.length} sessions.`;
     ui.undo = { uids: chosen, group, index, said, until: Date.now() + UNDO_DISMISS };
     speak(`${said} Undo stays for ${UNDO_DISMISS / 1000} seconds.`);
@@ -1184,7 +1202,7 @@
   }
   function undoDismiss() {
     const { uids: back = [] } = ui.undo ?? {};
-    for (const uid of back) ui.dismissed.delete(uid);
+    setDismissed(back, false);
     ui.undo = undefined;
     speak(back.length === 1 ? 'It is back.' : `${back.length} are back.`);
     render();
@@ -1422,8 +1440,8 @@
     return node;
   }
 
-  /** One message: the member's in plain type at the left, the owner's on a fill at the right with where it went under it (M3, M4). */
-  function message({ n, at, text, from, delivery, leadSaw, noLead }, name, member) {
+  /** One message: the member's in plain type at the left, the owner's or a guest's on a fill at the right with where it went under it (M3, M4). */
+  function message({ n, at, text, from, guest, delivery, leadSaw, noLead }, name, member) {
     if (from !== 'owner') {
       return h('li', { key: n, class: 'theirs' },
         h('p', { class: 'by' }, h('span', { class: 'strong any' }, name), h('span', { class: 'small soft' }, when(at))),
@@ -1431,7 +1449,8 @@
     }
     const lead = leadSaw === true ? [' · ', h('span', { class: 'saw' }, icon('eye'), 'lead saw it')] : noLead === true ? ' · lead has not seen it' : '';
     return h('li', { key: n, class: 'mine' },
-      h('div', { class: 'bubble' }, h('span', { class: 'unseen' }, 'You: '), body(member, n, text)),
+      guest !== undefined && h('p', { class: 'by' }, h('span', { class: 'strong any' }, guest)),
+      h('div', { class: 'bubble' }, h('span', { class: 'unseen' }, guest === undefined ? 'You: ' : `${guest}: `), body(member, n, text)),
       h('p', { class: 'small soft' }, when(at), DELIVERY[delivery] ? ` · ${DELIVERY[delivery]}` : '', lead));
   }
 
@@ -1595,7 +1614,7 @@
     const workingList = listed('working', workingRows, uidsOf(working));
     const gone = view.hidden;
     const showAll = () => {
-      ui.dismissed.clear();
+      setDismissed([...ui.dismissed], false);
       render();
     };
     return [
@@ -1610,6 +1629,7 @@
       finished.length > 0 && group('finished', view.groups[2].title, view.groups[2].count, { folds: true, beside: choosing.beside },
         choosing.bar, listed('finished', finished.map((one, index) => card(one, index, choosing.box)), uidsOf(finished))),
       undoLine('finished', 'p'),
+      noteAt('dismiss'),
       (leftovers.length > 0 || someLeft) && group('leftovers', 'Worktrees left behind', someLeft?.total ?? leftovers.length, { folds: true },
         small('These sessions ended in the last 30 days and their folders are still on this computer. To clean one up, ask the lead in its chat.'),
         h('ul', { class: 'rows' }, leftovers.map(({ member, name, repository, branch, state, endedAt }) => h('li', { key: member }, h('div', { class: 'grow' },

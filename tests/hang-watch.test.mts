@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { endLeft, untilEnded } from '../brigade/service/wait.mts';
-import { QUIET_MS } from '../scripts/lib/hang-watch.mts';
+import { QUIET_MS, rowsOf, under } from '../scripts/lib/hang-watch.mts';
 import { checkIn, tree } from './check-fixture.mts';
 import { root, run, runAsync } from './helpers.mts';
 
@@ -81,6 +81,23 @@ test('a file that could finish by itself once the watch ends its first child sti
   assert.match(out, /a kill is held/);
   assert.equal(code, 1, out);
   await untilEnded(readFileSync(join(dir, 'pid'), 'utf8').split(' ').map(Number), 'the children it left');
+});
+
+test('a program that started before the file is not its child, though its own parent once had the file\'s number', () => {
+  // As on GitHub's Windows machine: the parent of wininit has ended, and Windows gives its number to a test file (GRIM-671).
+  const windows = [
+    '820 708 1000 wininit.exe',
+    '720 708 unknown ',
+    '3940 820 2000 Runner.Listener.exe',
+    '708 7204 5000 node left-child.test.mjs',
+    '9000 708 5000 node -e',
+    '9004 9000 6000 cmd',
+    // It started after the file, but before the program that has its parent's number now.
+    '9008 9004 5500 stray.exe',
+  ].join('\r\n');
+  assert.deepEqual(under(rowsOf(windows, 'win32'), 708).map(row => row.command), ['node -e', 'cmd']);
+  // Linux and macOS give an orphan a new parent, and no start is read there.
+  assert.deepEqual(under(rowsOf('    7     1 node\n    8     7 node -e\n', 'linux'), 7).map(row => row.command), ['node -e']);
 });
 
 test('a test file with no child is told what holds it open', async t => {

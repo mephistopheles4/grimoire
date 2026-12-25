@@ -20,12 +20,12 @@ export type Surface = 'app' | 'browser' | 'pane'
 
 /**
  * One message. It may still grow. `n` counts up from 1, and `at` is the time of its first piece in milliseconds.
- * With `from`, the owner wrote it to the member (GRIM-538): `run` names the service's run that took it,
+ * With `from`, it was written to the member on the Brigade page (GRIM-538), by the owner, or by the guest that `guest` names: `run` names the service's run that took it,
  * `leadSaw` says the lead took its copy, and `noLead` that the member had no lead to copy it to.
  */
 export type Message = {
   n: number; at: number; text: string
-  from?: 'owner'; delivery?: Delivery; surface?: Surface; leadSaw?: true; noLead?: true; run?: string
+  from?: 'owner'; delivery?: Delivery; surface?: Surface; leadSaw?: true; noLead?: true; run?: string; guest?: string
 }
 
 /** The last messages of one member, the oldest first. With `isCut` there were older ones, or more of the first. */
@@ -42,9 +42,9 @@ export function keepPiece(kept: Kept, text: string, isNew: boolean, at: number):
   cut(kept)
 }
 
-/** Keeps what the owner wrote to the member as its own message, and hands it back for its delivery to be set. */
-export function keepOwner(kept: Kept, text: string, at: number, run: string, surface: Surface): Message {
-  const message: Message = { n: (kept.messages.at(-1)?.n ?? 0) + 1, at, text, from: 'owner', surface, run }
+/** Keeps what the owner, or the guest named, wrote to the member as its own message, and hands it back for its delivery to be set. */
+export function keepOwner(kept: Kept, text: string, at: number, run: string, surface: Surface, guest?: string): Message {
+  const message: Message = { n: (kept.messages.at(-1)?.n ?? 0) + 1, at, text, from: 'owner', surface, run, ...(guest === undefined ? {} : { guest }) }
   kept.messages.push(message)
   cut(kept)
   return message
@@ -76,6 +76,9 @@ const DELIVERIES: readonly unknown[] = ['delivered', 'mid-work', 'held', 'paused
 const SURFACES: readonly unknown[] = ['app', 'browser', 'pane']
 const isRun = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{16}$/.test(v)
 
+/** A guest of the phone room as the service names one: the name they gave and their phone's (./service/phone-store.ts). */
+const GUEST = /^"[\p{L}\p{N} -]{1,32}" on "[\p{L}\p{N} -]{1,32}"$/u
+
 /** One message rebuilt from the keys the service writes, each in its one shape, or undefined. Other keys are left out. */
 function messageIn(m: Record<string, unknown> | null): Message | undefined {
   if (!isCount(m?.n) || !isCount(m?.at) || typeof m?.text !== 'string') return undefined
@@ -83,6 +86,7 @@ function messageIn(m: Record<string, unknown> | null): Message | undefined {
   const fields: [keyof Message, (v: unknown) => boolean][] = [
     ['from', v => v === 'owner'], ['delivery', v => DELIVERIES.includes(v)], ['surface', v => SURFACES.includes(v)],
     ['leadSaw', v => v === true], ['noLead', v => v === true], ['run', isRun],
+    ['guest', v => typeof v === 'string' && GUEST.test(v)],
   ]
   for (const [key, isShape] of fields) {
     if (!(key in m)) continue

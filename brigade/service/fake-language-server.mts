@@ -47,15 +47,15 @@ import { types } from 'node:util';
 import { until, untilEnded } from './wait.mts';
 
 const LOG = 'servers.log';
-const addressOf = path => (path.startsWith('file:') ? path : pathToFileURL(path).href);
+const addressOf = (path: string) => (path.startsWith('file:') ? path : pathToFileURL(path).href);
 
 /** Installs the fake servers as npm would lay them out. */
-export function installFakes(tools) {
-  const file = (path, text) => {
+export function installFakes(tools: string) {
+  const file = (path: string, text: string) => {
     mkdirSync(join(tools, 'node_modules', path, '..'), { recursive: true });
     writeFileSync(join(tools, 'node_modules', path), text);
   };
-  const run = language => `import(${JSON.stringify(import.meta.url)}).then(fake => fake.serve(${JSON.stringify(language)}));\n`;
+  const run = (language: string) => `import(${JSON.stringify(import.meta.url)}).then(fake => fake.serve(${JSON.stringify(language)}));\n`;
   file('typescript-language-server/package.json', JSON.stringify({ version: '6.1.0', type: 'module', bin: { 'typescript-language-server': 'lib/cli.mjs' } }));
   file('typescript-language-server/lib/cli.mjs', run('typescript'));
   file('typescript/package.json', JSON.stringify({ name: 'typescript', version: '6.0.3' }));
@@ -94,8 +94,8 @@ class Starter { static int Main(string[] given) {
  * Puts a TypeScript of some version into a project's `node_modules`. The file `ran` is there once any
  * of its code has run. A `broken` one ends as it starts. `scratch` is a folder that the tests of one file share.
  */
-export function plantTypescript(modules, version, { ran, scratch, broken = false }) {
-  const file = (path, text) => {
+export function plantTypescript(modules: string, version: string, { ran, scratch, broken = false }: { ran: string; scratch: string; broken?: boolean }) {
+  const file = (path: string, text: string) => {
     mkdirSync(dirname(join(modules, path)), { recursive: true });
     writeFileSync(join(modules, path), text);
   };
@@ -114,46 +114,56 @@ export function plantTypescript(modules, version, { ran, scratch, broken = false
   const starter = join(scratch, 'starter.exe');
   if (!existsSync(starter)) {
     writeFileSync(join(scratch, 'starter.cs'), STARTER);
-    execFileSync(join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['-nologo', `-out:${starter}`, join(scratch, 'starter.cs')], { timeout: 60_000 });
+    execFileSync(join(process.env.SystemRoot!, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['-nologo', `-out:${starter}`, join(scratch, 'starter.cs')], { timeout: 60_000 });
   }
   copyFileSync(starter, join(modules, PROGRAM));
   file(`${PROGRAM}.txt`, [ran, process.execPath, script].join('\n'));
 }
 
+type Position = { line: number; character: number };
+type Span = { start: Position; end: Position };
+type Spot = { uri: string; range: Span };
+type Kind = 'const' | 'function' | 'class' | 'interface' | 'def';
+/** A declaration in an open file, as `declared` finds it. */
+type Declared = Spot & { name: string; kind: Kind; whole: Span };
+/** What each question about a word hands over. */
+type Asked = { textDocument: { uri: string }; position: Position };
+/** One action of a `//fix` or an `//all`: `actionsOf` says what each field does. */
+type Fix = { title: string; put?: string; top?: string[]; at?: Record<string, string>; later?: boolean | 'no'; makes?: string; only?: string; command?: boolean | 'empty' };
 /** Runs the fake server on this process's standard input and output. `native` is the version of a TypeScript that is itself the server. */
-export function serve(language, native) {
-  const log = line => appendFileSync(LOG, `${JSON.stringify({ language, pid: process.pid, ...line })}\n`);
-  const open = new Map();
-  let root;
+export function serve(language: string, native?: string) {
+  const log = (line: object) => appendFileSync(LOG, `${JSON.stringify({ language, pid: process.pid, ...line })}\n`);
+  const open = new Map<string, string>();
+  let root: string;
   let id = 0;
   let rest = Buffer.alloc(0);
-  const asked = new Map();
-  let client;
-  let ofWorkspace;
-  const later = new Map();
-  const first = new Map();
+  const asked = new Map<number, (answer: any) => void>();
+  let client: any;
+  let ofWorkspace: any;
+  const later = new Map<number, unknown>();
+  const first = new Map<string, string>();
   const checked = new Map();
-  let last;
+  let last: string;
   /** Whether it was told that a source file moved. */
   let hasMoved = false;
 
-  const write = message => {
+  const write = (message: object) => {
     const body = JSON.stringify({ jsonrpc: '2.0', ...message });
     process.stdout.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
   };
   /** The answer's result, or with `whole` the answer itself, error and all. */
-  const ask = (method, params, whole = false) => new Promise(done => (asked.set(++id, answer => done(whole ? answer : answer.result)), write({ id, method, params })));
+  const ask = (method: string, params: any, whole = false) => new Promise<any>(done => (asked.set(++id, (answer: any) => done(whole ? answer : answer.result)), write({ id, method, params })));
 
-  const wordAt = ({ textDocument, position }) => {
-    const line = open.get(textDocument.uri).split('\n')[position.line];
-    return [...line.matchAll(/\w+/g)].find(m => m.index <= position.character && position.character < m.index + m[0].length)?.[0];
+  const wordAt = ({ textDocument, position }: Asked) => {
+    const line = open.get(textDocument.uri)!.split('\n')[position.line];
+    return [...line.matchAll(/\w+/g)].find(m => m.index <= position.character && position.character < m.index + m[0].length)?.[0] as string;
   };
   /** TypeScript 6 and older take two more characters for line ends. */
-  const linesOf = text => text.split(language === 'typescript' && !native ? /[\n\u2028\u2029]/ : '\n');
-  const range = (line, start, length) => ({ start: { line, character: start }, end: { line, character: start + length } });
-  const uses = word =>
+  const linesOf = (text: string) => text.split(language === 'typescript' && !native ? /[\n\u2028\u2029]/ : '\n');
+  const range = (line: number, start: number, length: number) => ({ start: { line, character: start }, end: { line, character: start + length } });
+  const uses = (word: string) =>
     [...open].flatMap(([uri, text]) =>
-      text.split('\n').flatMap((line, at) => [
+      text.split('\n').flatMap((line: string, at: number) => [
         ...[...line.matchAll(new RegExp(`\\b${word}\\b`, 'g'))].map(m => ({ uri, range: range(at, m.index, word.length) })),
         ...[...line.matchAll(/\/\/also (.+?)\r?$/g)].map(m => ({ uri: addressOf(m[1]), range: range(0, 0, word.length) })),
       ]),
@@ -162,27 +172,27 @@ export function serve(language, native) {
   /** Each declaration in the open files, with the place of its name and, as `whole`, its line. */
   const declared = () =>
     [...open].flatMap(([uri, text]) =>
-      text.split('\n').flatMap((line, at) => {
+      text.split('\n').flatMap((line: string, at: number) => {
         const [, before, kind, name] = DECLARES.exec(line) ?? [];
-        return name ? [{ uri, name, kind, line, range: range(at, before.length, name.length), whole: range(at, 0, line.length) }] : [];
+        return name ? [{ uri, name, kind: kind as Kind, line, range: range(at, before.length, name.length), whole: range(at, 0, line.length) }] : [];
       }),
     );
-  const named = word => declared().filter(({ name }) => name === word);
-  const lineAt = ({ uri, range }) => open.get(uri)?.split('\n')[range.start.line] ?? '';
+  const named = (word: string) => declared().filter(({ name }) => name === word);
+  const lineAt = ({ uri, range }: Spot) => open.get(uri)?.split('\n')[range.start.line] ?? '';
   /** What a `//also` adds to an answer about a word on its line. */
-  const also = word => [...open.values()].flatMap(text => text.split('\n').filter(line => line.includes(word)).flatMap(line => [...line.matchAll(/\/\/also (.+?)\r?$/g)].map(m => ({ uri: addressOf(m[1]), range: range(0, 0, word.length) }))));
-  const from = (line, word) => [.../\/\/from (.+?)\r?$/.exec(line)?.slice(1) ?? []].map(path => ({ uri: addressOf(path), range: range(0, 13, word.length) }));
+  const also = (word: string) => [...open.values()].flatMap(text => text.split('\n').filter((line: string) => line.includes(word)).flatMap((line: string) => [...line.matchAll(/\/\/also (.+?)\r?$/g)].map(m => ({ uri: addressOf(m[1]), range: range(0, 0, word.length) }))));
+  const from = (line: string, word: string) => [.../\/\/from (.+?)\r?$/.exec(line)?.slice(1) ?? []].map(path => ({ uri: addressOf(path), range: range(0, 13, word.length) }));
   const KINDS = { const: 13, function: 12, def: 12, class: 5, interface: 11 };
-  const isCalled = ({ kind }) => kind !== 'const' && kind !== 'interface';
-  const item = ({ uri, name, kind, range, whole }) => ({ uri, name, kind: KINDS[kind], range: whole, selectionRange: range });
+  const isCalled = ({ kind }: { kind: Kind }) => kind !== 'const' && kind !== 'interface';
+  const item = ({ uri, name, kind, range, whole }: Declared) => ({ uri, name, kind: KINDS[kind], range: whole, selectionRange: range });
   /** The file itself calls what stands in no function. Version 7 names it by its path. */
-  const fileItem = uri => ({ uri, name: native ? fileURLToPath(uri) : basename(fileURLToPath(uri)), kind: 2, range: range(0, 0, 0), selectionRange: range(0, 0, 0) });
-  const callsIn = (line, at) => [...line.matchAll(/\b(\w+)\(/g)].filter(m => !/(?:function|def) $/.test(line.slice(0, m.index))).map(m => ({ name: m[1], range: range(at, m.index, m[1].length) }));
-  const orNothing = found => ((native || language === 'python') && found.length === 0 ? null : found);
+  const fileItem = (uri: string) => ({ uri, name: native ? fileURLToPath(uri) : basename(fileURLToPath(uri)), kind: 2, range: range(0, 0, 0), selectionRange: range(0, 0, 0) });
+  const callsIn = (line: string, at: number) => [...line.matchAll(/\b(\w+)\(/g)].filter(m => !/(?:function|def) $/.test(line.slice(0, m.index))).map(m => ({ name: m[1], range: range(at, m.index, m[1].length) }));
+  const orNothing = <T,>(found: T[]) => ((native || language === 'python') && found.length === 0 ? null : found);
 
   const SEVERITY = { BAD: 1, WORSE: 1, LONG: 2, HINT: 4 };
-  const problems = (uri, word = /\b(?:BAD|LONG|HINT)\b/g) =>
-    linesOf(open.get(uri)).flatMap((line, at) => {
+  const problems = (uri: string, word = /\b(?:BAD|LONG|HINT)\b/g) =>
+    linesOf(open.get(uri)!).flatMap((line: string, at) => {
       if (line.includes('HANG')) log({ hung: spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true }).pid });
       if (line.includes('GARBLE')) process.stdout.write('Garbled: yes\r\n\r\n');
       if (line.includes('CRASH')) {
@@ -194,18 +204,18 @@ export function serve(language, native) {
       return [...line.matchAll(word), ...needed].flatMap(({ 0: found, index }) => {
         const on = range(at, index, found.length);
         const code = /\/\/code (\d+)/.exec(line)?.[1];
-        const one = { message, ...(code && { code: Number(code) }), range: found === 'LONG' ? { start: on.start, end: { line: at + 1, character: 0 } } : on, severity: SEVERITY[found] ?? 1 };
+        const one = { message, ...(code && { code: Number(code) }), range: found === 'LONG' ? { start: on.start, end: { line: at + 1, character: 0 } } : on, severity: SEVERITY[found as keyof typeof SEVERITY] ?? 1 };
         return line.includes('//also-bad') ? [one, { ...one, message: 'Also bad.' }] : [one];
       });
     });
-  const released = async uri => {
+  const released = async (uri: string) => {
     const isHeld = () => open.get(uri)?.includes('SLOW') && !existsSync('go');
     if (!isHeld()) return;
     log({ held: uri });
     await until(() => !isHeld(), 'the test lets the answer go');
   };
 
-  function initialize({ rootUri, initializationOptions: given, capabilities }) {
+  function initialize({ rootUri, initializationOptions: given, capabilities }: any) {
     root = fileURLToPath(rootUri);
     client = capabilities.textDocument;
     ofWorkspace = capabilities.workspace;
@@ -247,14 +257,14 @@ export function serve(language, native) {
   }
 
   /** TypeScript 6's own search, which takes each project there is when it is given no file. */
-  const navto = query => [
+  const navto = (query: string) => [
     ...declared().filter(({ name }) => name.includes(query)).map(({ uri, name, kind, whole }) => ({ name, kind, file: fileURLToPath(uri), start: { line: whole.start.line + 1, offset: 1 }, end: { line: whole.end.line + 1, offset: whole.end.character + 1 } })),
     ...also(query).map(({ uri }) => ({ name: query, kind: 'function', file: fileURLToPath(uri), start: { line: 1, offset: 1 }, end: { line: 1, offset: 1 } })),
   ];
 
   const meanwhile = () => {
     for (const line of [...open.values()].flatMap(text => text.split('\n')))
-      for (const [path, text] of Object.entries(JSON.parse(/\/\/meanwhile (\{.+\})\r?$/.exec(line)?.[1] ?? '{}'))) writeFileSync(path, text);
+      for (const [path, text] of Object.entries<string>(JSON.parse(/\/\/meanwhile (\{.+\})\r?$/.exec(line)?.[1] ?? '{}'))) writeFileSync(path, text);
   };
   const FIRST = range(0, 0, 0);
   /**
@@ -267,8 +277,8 @@ export function serve(language, native) {
    *   only    just for the problem with this message
    * Beside each edit, the server of TypeScript 6 has a command that would do the same.
    */
-  const actionsOf = (uri, text, kind, problem) =>
-    JSON.parse(text).filter(({ only }) => !only || only === problem?.message).map(({ title, put, top = [], at = {}, later: isLater, makes, command }) => {
+  const actionsOf = (uri: string, text: string, kind: string, problem?: any) =>
+    JSON.parse(text).filter(({ only }: Fix) => !only || only === problem?.message).map(({ title, put, top = [], at = {}, later: isLater, makes, command }: Fix) => {
       const own = [...(put === undefined ? [] : [{ range: problem.range, newText: put }]), ...top.map(newText => ({ range: FIRST, newText }))];
       const all = [[uri, own], ...Object.entries(at).map(([path, newText]) => [addressOf(path), [{ range: FIRST, newText }]])].filter(([, edits]) => edits.length > 0);
       const documentChanges = all.map(([uri, edits]) => ({ textDocument: { uri, version: 1 }, edits }));
@@ -281,10 +291,10 @@ export function serve(language, native) {
     });
 
   /** TypeScript's server has edits only for a client that says this. */
-  const commandsOnly = actions => (client.codeAction?.codeActionLiteralSupport ? actions : actions.map(({ title, command }) => ({ title, command })));
+  const commandsOnly = (actions: any[]) => (client.codeAction?.codeActionLiteralSupport ? actions : actions.map(({ title, command }) => ({ title, command })));
 
   const methods = {
-    initialize: params => {
+    initialize: (params: any) => {
       initialize(params);
       const can = language === 'python' ? { workDoneProgress: true } : true;
       const all = { definitionProvider: can, hoverProvider: can, callHierarchyProvider: client.callHierarchy !== undefined, workspaceSymbolProvider: can };
@@ -294,27 +304,27 @@ export function serve(language, native) {
       return { capabilities: { ...all, implementationProvider: true, codeActionProvider: { resolveProvider: true }, workspace: moves } };
     },
     initialized,
-    'textDocument/didOpen': ({ textDocument }) => {
+    'textDocument/didOpen': ({ textDocument }: any) => {
       if (open.has(textDocument.uri)) log({ openedTwice: textDocument.uri });
       open.set(textDocument.uri, textDocument.text);
       first.set(textDocument.uri, textDocument.text);
       last = textDocument.uri;
       if (textDocument.text.includes('ASKS')) void ask('workspace/applyEdit', { edit: { changes: {} } }, true).then(({ result = 'none', error = null }) => log({ applyEdit: result, error }));
     },
-    'textDocument/didChange': ({ textDocument, contentChanges }) => void open.set(textDocument.uri, contentChanges[0].text),
-    'textDocument/didClose': ({ textDocument }) => void open.delete(textDocument.uri),
-    'workspace/didChangeWatchedFiles': ({ changes }) => {
-      const was = kind => changes.some(({ uri, type }) => type === kind && /\.[cm]?[jt]sx?$/i.test(uri));
+    'textDocument/didChange': ({ textDocument, contentChanges }: any) => void open.set(textDocument.uri, contentChanges[0].text),
+    'textDocument/didClose': ({ textDocument }: any) => void open.delete(textDocument.uri),
+    'workspace/didChangeWatchedFiles': ({ changes }: { changes: { uri: string; type: number }[] }) => {
+      const was = (kind: number) => changes.some(({ uri, type }) => type === kind && /\.[cm]?[jt]sx?$/i.test(uri));
       if (was(3) && was(1)) hasMoved = true;
       log({ changes: changes.map(({ uri, type }) => [fileURLToPath(uri), type]) });
     },
-    'textDocument/references': params => (log({ position: params.position }), uses(wordAt(params))),
-    'textDocument/definition': params => {
+    'textDocument/references': (params: Asked) => (log({ position: params.position }), uses(wordAt(params))),
+    'textDocument/definition': (params: Asked) => {
       const word = wordAt(params);
-      const elsewhere = from(open.get(params.textDocument.uri).split('\n')[params.position.line], word);
+      const elsewhere = from(open.get(params.textDocument.uri)!.split('\n')[params.position.line], word);
       return elsewhere.length > 0 ? elsewhere : named(word).map(({ uri, range }) => ({ uri, range }));
     },
-    'textDocument/hover': params => {
+    'textDocument/hover': (params: Asked) => {
       const [one] = named(wordAt(params));
       if (!one) return null;
       const [type, doc] = [`${one.kind} ${one.name}`, /\/\/doc (.+?)\r?$/.exec(one.line)?.[1] ?? ''];
@@ -323,36 +333,36 @@ export function serve(language, native) {
       const value = kind === 'markdown' ? `\n\`\`\`${language}\n${type}\n\`\`\`\n${doc}` : [type, doc].join(native ? '' : '\n\n');
       return { contents: { kind, value } };
     },
-    'textDocument/implementation': params => {
+    'textDocument/implementation': (params: Asked) => {
       const word = wordAt(params);
       // What is no interface implements itself.
       const itself = named(word).filter(({ kind }) => kind !== 'interface');
       return [...itself, ...declared().filter(({ line }) => new RegExp(`\\bimplements ${word}\\b`).test(line)), ...also(word)].map(({ uri, range }) => ({ uri, range }));
     },
-    'textDocument/prepareCallHierarchy': params => {
+    'textDocument/prepareCallHierarchy': (params: Asked) => {
       const { textDocument: { uri }, position: { line } } = params;
       const isImport = language === 'typescript' && open.get(uri)?.split('\n')[line].startsWith('import');
       const found = isImport ? [] : named(wordAt(params)).filter(isCalled);
       const one = found.find(one => one.uri === uri && one.range.start.line === line) ?? found[0];
       return one ? [item(one)] : null;
     },
-    'callHierarchy/incomingCalls': ({ item: { name } }) =>
+    'callHierarchy/incomingCalls': ({ item: { name } }: { item: { name: string } }) =>
       orNothing([...open].flatMap(([uri, text]) => {
-        const lines = text.split('\n').map((line, at) => [declared().find(one => one.uri === uri && one.whole.start.line === at && isCalled(one)), callsIn(line, at).filter(call => call.name === name).map(({ range }) => range)]);
+        const lines = text.split('\n').map((line: string, at: number) => [declared().find(one => one.uri === uri && one.whole.start.line === at && isCalled(one)), callsIn(line, at).filter(call => call.name === name).map(({ range }) => range)] as [Declared | undefined, Span[]]);
         const inFile = lines.filter(([by]) => !by).flatMap(([, ranges]) => ranges);
         return [
-          ...lines.filter(([by, ranges]) => by && ranges.length > 0).map(([by, ranges]) => ({ from: item(by), fromRanges: ranges })),
+          ...lines.filter(([by, ranges]) => by && ranges.length > 0).map(([by, ranges]) => ({ from: item(by!), fromRanges: ranges })),
           ...(inFile.length > 0 ? [{ from: fileItem(uri), fromRanges: inFile }] : []),
         ];
       })),
-    'callHierarchy/outgoingCalls': ({ item: { uri, range } }) => {
+    'callHierarchy/outgoingCalls': ({ item: { uri, range } }: { item: Spot }) => {
       const line = lineAt({ uri, range });
       return orNothing([...Map.groupBy(callsIn(line, range.start.line), call => call.name)].flatMap(([name, calls]) => {
         const elsewhere = from(line, name).map(({ uri, range }) => ({ uri, name, kind: 12, range, selectionRange: range }));
         return [...named(name).filter(isCalled).map(item), ...elsewhere].map(to => ({ to, fromRanges: calls.map(({ range }) => range) }));
       }));
     },
-    'workspace/symbol': ({ query }) => {
+    'workspace/symbol': ({ query }: { query: string }) => {
       // Version 6 looks in the settings of one open file alone, and has the place of the whole declaration.
       const isSix = language === 'typescript' && !native;
       const found = declared().filter(({ uri, name }) => name.includes(query) && (!isSix || dirname(uri) === dirname(last)));
@@ -361,62 +371,62 @@ export function serve(language, native) {
         ...also(query).map(({ uri, range }) => ({ name: query, kind: 12, location: { uri, range } })),
       ].slice(0, native ? 256 : undefined);
     },
-    'textDocument/rename': params => {
+    'textDocument/rename': (params: Asked & { newName: string }) => {
       const word = wordAt(params);
       if (word === 'fixed') throw new Error('You cannot rename this element.');
       const { uri } = params.textDocument;
-      const isImport = open.get(uri).split('\n')[params.position.line].startsWith('import');
+      const isImport = open.get(uri)!.split('\n')[params.position.line].startsWith('import');
       if (isImport) return { changes: { [uri]: uses(word).filter(use => use.uri === uri).map(({ range }) => ({ range, newText: `${word} as ${params.newName}` })) } };
-      const ofRoot = use => {
+      const ofRoot = (use: Spot) => {
         for (let at = dirname(fileURLToPath(use.uri)); ; at = dirname(at)) {
           if (existsSync(join(at, 'tsconfig.json'))) return at === root;
           if (at === dirname(at)) return false;
         }
       };
       const edits = Map.groupBy(uses(word).filter(use => language === 'python' || native || !hasMoved || ofRoot(use)), use => use.uri);
-      const of = uri => edits.get(uri).map(use => ({ range: use.range, newText: params.newName }));
+      const of = (uri: string) => edits.get(uri)!.map(use => ({ range: use.range, newText: params.newName }));
       return language === 'python'
         ? { documentChanges: [...edits.keys()].map(uri => ({ textDocument: { uri, version: null }, edits: of(uri) })) }
         : { changes: Object.fromEntries([...edits.keys()].map(uri => [uri, of(uri)])) };
     },
-    'textDocument/codeAction': ({ textDocument: { uri }, context: { diagnostics, only } }) => {
+    'textDocument/codeAction': ({ textDocument: { uri }, context: { diagnostics, only } }: any) => {
       if (language === 'python') return [];
       meanwhile();
-      const lines = linesOf(open.get(uri));
-      const listed = (line, name) => new RegExp(`//${name} (\\[.+\\])\\r?$`).exec(line)?.[1] ?? '[]';
+      const lines = linesOf(open.get(uri)!);
+      const listed = (line: string, name: string) => new RegExp(`//${name} (\\[.+\\])\\r?$`).exec(line)?.[1] ?? '[]';
       // Until version 6 has checked a file that has changed, it goes by the problems it knew before, whatever it is asked.
-      const old = native || checked.get(uri) === open.get(uri) ? undefined : linesOf(checked.get(uri) ?? '').flatMap(line => actionsOf(uri, listed(line, 'fix'), 'quickfix', { range: FIRST }));
+      const old = native || checked.get(uri) === open.get(uri) ? undefined : linesOf(checked.get(uri) ?? '').flatMap((line: string) => actionsOf(uri, listed(line, 'fix'), 'quickfix', { range: FIRST }));
       checked.set(uri, open.get(uri));
-      if (only.some(kind => kind.startsWith('source'))) {
-        const whole = lines.flatMap(line => actionsOf(uri, listed(line, 'all'), 'source.organizeImports.fake'));
+      if (only.some((kind: string) => kind.startsWith('source'))) {
+        const whole = lines.flatMap((line: string) => actionsOf(uri, listed(line, 'all'), 'source.organizeImports.fake'));
         const fromOld = !native && only.includes('source') ? actionsOf(uri, '[{"title":"From old problems","top":["?"]}]', 'source.fixAll.ts') : [];
         return commandsOnly([...(old ?? []), ...whole, ...fromOld]);
       }
       if (old) return commandsOnly(old);
       // It knows a problem by its place, code and message.
-      const same = (one, { range, code, message }) => JSON.stringify([range, native ? 7 : 1, one.message]) === JSON.stringify([one.range, code, message]);
+      const same = (one: any, { range, code, message }: any) => JSON.stringify([range, native ? 7 : 1, one.message]) === JSON.stringify([one.range, code, message]);
       const known = [...problems(uri), ...problems(uri, /\bWORSE\b/g)];
-      return commandsOnly(diagnostics.flatMap(asked => {
+      return commandsOnly(diagnostics.flatMap((asked: any) => {
         const problem = known.find(one => same(one, asked));
         return problem ? actionsOf(uri, listed(lines[asked.range.start.line], 'fix'), 'quickfix', problem) : [];
       }));
     },
-    'codeAction/resolve': action => {
+    'codeAction/resolve': (action: any) => {
       const edit = later.get(action.data);
       if (!edit) throw new Error('No Project.');
       return { ...action, edit };
     },
-    'workspace/willRenameFiles': ({ files: [{ oldUri, newUri }] }) => {
+    'workspace/willRenameFiles': ({ files: [{ oldUri, newUri }] }: any) => {
       if (language === 'python') throw new Error('Unhandled method workspace/willRenameFiles');
       meanwhile();
       const [from, to] = [oldUri, newUri].map(uri => fileURLToPath(uri));
-      const changes = {};
-      const add = (uri, range, newText) => (changes[uri] ??= []).push({ range, newText });
+      const changes: Record<string, { range: Span; newText: string }[]> = {};
+      const add = (uri: string, range: Span, newText: string) => (changes[uri] ??= []).push({ range, newText });
       for (const [uri, now] of open) {
         // Version 7 knows a file of another project by its first text.
         const text = native && uri !== oldUri ? first.get(uri) : now;
         const path = fileURLToPath(uri);
-        text.split('\n').forEach((line, at) => {
+        text!.split('\n').forEach((line: string, at: number) => {
           const found = /from '(\.[^']*)'/.exec(line);
           if (!found) return;
           const target = `${resolve(dirname(path), found[1])}.ts`;
@@ -426,16 +436,16 @@ export function serve(language, native) {
           add(uri, range(at, found.index + 6, found[1].length), way.startsWith('.') ? way : `./${way}`);
         });
       }
-      for (const [, path] of open.get(oldUri).matchAll(/\/\/edit (.+?)\r?$/gm)) add(addressOf(path), FIRST, '!');
+      for (const [, path] of open.get(oldUri)!.matchAll(/\/\/edit (.+?)\r?$/gm)) add(addressOf(path), FIRST, '!');
       if (!native) return { changes };
       return Object.keys(changes).length > 0 ? { documentChanges: Object.entries(changes).map(([uri, edits]) => ({ textDocument: { uri, version: null }, edits })) } : null;
     },
-    'textDocument/diagnostic': async ({ textDocument }) => {
-      const items = problems(textDocument.uri).map(one => ({ ...one, code: native ? 7 : 'fake' }));
+    'textDocument/diagnostic': async ({ textDocument }: any) => {
+      const items = problems(textDocument.uri).map((one: any) => ({ ...one, code: native ? 7 : 'fake' }));
       await released(textDocument.uri);
       return { kind: 'full', items };
     },
-    'workspace/executeCommand': async ({ command, arguments: [name, { file, searchValue } = {}] }) => {
+    'workspace/executeCommand': async ({ command, arguments: [name, { file, searchValue } = {}] }: any) => {
       if (command === 'fake.run') return log({ command: name });
       const success = !native && command === 'typescript.tsserverRequest';
       if (name === 'navto') return { success, body: navto(searchValue) };
@@ -452,13 +462,13 @@ export function serve(language, native) {
     },
   };
 
-  async function answer(message) {
-    if (!message.method) return asked.get(message.id)(message);
+  async function answer(message: any) {
+    if (!message.method) return asked.get(message.id)!(message);
     try {
-      const result = await methods[message.method]?.(message.params);
+      const result = await (methods as Record<string, ((params: any) => unknown) | undefined>)[message.method]?.(message.params);
       if (message.id !== undefined) write({ id: message.id, result: result ?? null });
     } catch (problem) {
-      write({ id: message.id, error: { code: -32603, message: problem.message } });
+      write({ id: message.id, error: { code: -32603, message: (problem as NodeJS.ErrnoException).message } });
     }
   }
 
@@ -468,7 +478,7 @@ export function serve(language, native) {
     for (;;) {
       const at = rest.indexOf('\r\n\r\n');
       if (at < 0) return;
-      const end = at + 4 + Number(/Content-Length: (\d+)/.exec(rest.subarray(0, at).toString())[1]);
+      const end = at + 4 + Number(/Content-Length: (\d+)/.exec(rest.subarray(0, at).toString())![1]);
       if (rest.length < end) return;
       const message = JSON.parse(rest.subarray(at + 4, end).toString());
       rest = rest.subarray(end);

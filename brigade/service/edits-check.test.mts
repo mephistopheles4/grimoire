@@ -3,6 +3,7 @@
 // the fake language servers. The claim numbers are spec 0027's, which Git keeps (docs/spec/README.md).
 
 import { after, mock, test as nodeTest } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,10 +13,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { newProblems } from './edits-check.ts';
 import { installFakes, plantTypescript, serversEnded } from './fake-language-server.mts';
-import { DEFAULTS, readSettings, VERSION } from './names.ts';
-import { startService } from './service.ts';
+import { DEFAULTS, readSettings, VERSION, type Place } from './names.ts';
+import { startService, type Service } from './service.ts';
 import { checkout, connect, ofChat, request, standIn } from './stand-in.mts';
 import { until } from './wait.mts';
+import type { Settings } from './names.ts';
 
 const WINDOWS = process.platform === 'win32';
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -29,7 +31,9 @@ const HOUR = 60 * 60_000;
 const LATE_MS = 60_000;
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbe-')));
-let at, tools, home, repo, claude, harness, service, count = 0;
+/** A connection to the service, as `connect` opens it. */
+type Client = Awaited<ReturnType<typeof connect>>;
+let at: Place, tools: string, home: string, repo: string, claude: Client, harness: ReturnType<typeof standIn>, service: Service|null, count = 0;
 
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
@@ -37,7 +41,7 @@ after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDe
  * A test with a service, and a chat of Claude Code in a checkout. The check after an edit has an hour here, so a slow
  * machine's answer still counts. A test of a late one sets its own limit, or gives the one call `ms: 1` (GRIM-488).
  */
-const test = (name, run, settings = {}) =>
+const test = (name: string, run: (t: TestContext) => unknown, settings: Partial<Settings> = {}) =>
   nodeTest(name, async t => {
     const before = process.env.CLAUDE_CONFIG_DIR;
     delete process.env.CLAUDE_CONFIG_DIR;
@@ -58,15 +62,15 @@ const test = (name, run, settings = {}) =>
       await run(t);
     } finally {
       // Each has language servers, and together they need more memory than the container has.
-      await service.close();
+      await service!.close();
       mock.timers.reset();
       if (before !== undefined) process.env.CLAUDE_CONFIG_DIR = before;
       await serversEnded(join(at.folder, 'tools'));
     }
   });
 
-const path = file => join(repo, file);
-function write(files) {
+const path = (file: string) => join(repo, file);
+function write(files: Record<string, string>) {
   for (const [file, text] of Object.entries(files)) {
     mkdirSync(dirname(path(file)), { recursive: true });
     writeFileSync(path(file), text);
@@ -75,31 +79,33 @@ function write(files) {
 const log = () => (existsSync(join(tools, 'servers.log')) ? readFileSync(join(tools, 'servers.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : []);
 const release = () => writeFileSync(join(tools, 'go'), '');
 /** What a call answers while the language server is held. The deadline bounds a hang, which is how a call that waits for the server shows. */
-async function unheld(call) {
-  let given;
+async function unheld(call: Promise<any>) {
+  let given: any;
   void call.then(answer => (given = { answer }));
   return (await until(() => given, 'an answer while the language server is held')).answer;
 }
-const hook = async (who, args, params = {}) => (await who.ask('tools/call', { ...params, name: TOOL, arguments: args })).content;
+/** What a hook hands over, in any shape: some tests break it on purpose. */
+type HookArgs = Partial<Record<'step' | 'session' | 'agent' | 'file' | 'cwd' | 'patch' | 'made' | 'ms', unknown>>;
+const hook = async (who: Client, args: HookArgs, params: { _meta?: object } = {}) => (await who.ask('tools/call', { ...params, name: TOOL, arguments: args })).content;
 
 /** The text that an app's hook adds, or undefined for an answer with nothing in it. */
-function told(content) {
+function told(content: { text: string }[]) {
   if (content.length === 0) return undefined;
   assert.equal(content.length, 1);
   const { hookSpecificOutput } = JSON.parse(content[0].text);
   assert.equal(hookSpecificOutput.hookEventName, 'PostToolUse');
   return hookSpecificOutput.additionalContext;
 }
-const before = (file, more = {}) => hook(claude, { step: 'before', session: A, agent: '', file: path(file), ...more });
-const afterwards = async (file, more = {}) => told(await hook(claude, { step: 'after', session: A, agent: '', file: path(file), ...more }));
+const before = (file: string, more: HookArgs = {}) => hook(claude, { step: 'before', session: A, agent: '', file: path(file), ...more });
+const afterwards = async (file: string, more: HookArgs = {}) => told(await hook(claude, { step: 'after', session: A, agent: '', file: path(file), ...more }));
 /** An edit by Claude Code, with its two hooks. */
-async function edit(file, text, more) {
+async function edit(file: string, text: string, more?: HookArgs) {
   assert.deepEqual(await before(file, more), []);
   write({ [file]: text });
   return afterwards(file, more);
 }
-const bad = (file, line, column = 13) => `${file}:${line}:${column} error: This is BAD. (1)`;
-const said = (...lines) => [HEAD, ...lines].join('\n');
+const bad = (file: string, line: number, column = 13) => `${file}:${line}:${column} error: This is BAD. (1)`;
+const said = (...lines: string[]) => [HEAD, ...lines].join('\n');
 
 test('claims 1 and 2: an edit that brings an error answers that one and no other, and one that brings none answers nothing', async () => {
   write({ 'a.ts': OLD });
@@ -138,7 +144,7 @@ test("claim 3: an old error is not told again when its line moved, when its line
 });
 
 nodeTest('claim 4: each old error is paired once, by its line first', () => {
-  const one = (source, text = 'x') => ({ code: 1, text, source });
+  const one = (source: string, text = 'x') => ({ code: 1, text, source });
   const [same, moved, other] = [one('a'), one('b'), one('a', 'y')];
   assert.deepEqual(newProblems([same, moved], [one('a')]), [moved]);
   assert.deepEqual(newProblems([moved, same], [one('a')]), [moved]);
@@ -208,7 +214,7 @@ test('claim 6: what is not checked in time comes with the next edit of the chat,
 }, { errorsAfterEditMs: LATE_MS });
 
 /** In a test whose limit is LATE_MS: what `work` answers when the time is up as soon as the server holds back an answer it needs. The service runs in this process. */
-async function late(work) {
+async function late(work: () => Promise<any>) {
   const held = () => log().filter(line => line.held).length;
   const before = held();
   const answer = work();
@@ -222,10 +228,10 @@ async function codexChat(thread = A, session = A) {
   const codex = await connect(at, { folder: work });
   await codex.ask('initialize', CODEX);
   let token = 0;
-  const call = async (patch, step = 'after') => told(await hook(codex, { step, session, cwd: repo, patch }, { _meta: { threadId: thread, progressToken: ++token } }));
+  const call = async (patch: string, step = 'after') => told(await hook(codex, { step, session, cwd: repo, patch }, { _meta: { threadId: thread, progressToken: ++token } }));
   return Object.assign(call, { codex });
 }
-const shown = file => path(file).replaceAll('\\', '/');
+const shown = (file: string) => path(file).replaceAll('\\', '/');
 
 test('claim 7: the call before an edit does not wait for a language server', async () => {
   write({ 'a.ts': 'SLOW\n' });
@@ -259,10 +265,10 @@ test('claim 8: with no language server, one that ends, a path that is refused or
   assert.deepEqual(await before('', more), []);
   writeFileSync(more.file, 'const x = BAD\nconst y = BAD\n');
   assert.equal(await afterwards('', more), undefined);
-  for (const args of [undefined, {}, { step: 'after' }, { step: 'after', session: A, file: 3 }, { step: 'x', session: A, file: path('a.ts') }, { step: 'after', session: A, patch: 3 }]) assert.deepEqual(await hook(claude, args), [], JSON.stringify(args));
+  for (const args of [undefined, {}, { step: 'after' }, { step: 'after', session: A, file: 3 }, { step: 'x', session: A, file: path('a.ts') }, { step: 'after', session: A, patch: 3 }]) assert.deepEqual(await hook(claude, args as HookArgs), [], JSON.stringify(args));
   rmSync(join(tools, 'node_modules'), { recursive: true });
   // A server that runs goes on without its files.
-  await service.close();
+  await service!.close();
   service = await startService({ place: at, version: VERSION, settings: DEFAULTS, home });
   claude = await connect(at, { folder: repo });
   assert.equal(await edit('a.ts', 'const x = BAD\n'), undefined);
@@ -279,9 +285,9 @@ for (const setting of ['languageServers', 'errorsAfterEdits'])
     writeFileSync(join(off, 'tsconfig.json'), '{}');
     writeFileSync(file, OLD);
     const service = await startService({ place, version: VERSION, settings: readSettings(data), home: join(work, 'none') });
-    const read = [];
+    const read: string[] = [];
     const { readFileSync: real } = fs;
-    fs.readFileSync = (path, ...rest) => (read.push(String(path)), real(path, ...rest));
+    (fs as { readFileSync: unknown }).readFileSync = (path: string, ...rest: []) => (read.push(String(path)), real(path, ...rest));
     syncBuiltinESMExports();
     try {
       const who = await connect(place, { folder: off });
@@ -292,7 +298,7 @@ for (const setting of ['languageServers', 'errorsAfterEdits'])
     } finally {
       fs.readFileSync = real;
       syncBuiltinESMExports();
-      await service.close();
+      await service!.close();
     }
   });
 
@@ -327,7 +333,7 @@ test('claim 10: two chats, and a chat and its subagent, are each told of their o
   assert.equal(await edit('b.ts', 'const ok = 1\n'), said(bad('a.ts', 3)));
   // A helper agent in Codex has its chat's session, and a thread of its own.
   const [chat, helper] = [await codexChat(), await codexChat(B, A)];
-  const patch = file => `*** Update File: ${file}\n`;
+  const patch = (file: string) => `*** Update File: ${file}\n`;
   rmSync(join(tools, 'go'));
   await chat(patch('a.ts'), 'before');
   write({ 'a.ts': 'SLOW\nconst x = BAD\nconst y = BAD\nconst z = BAD\n' });
@@ -344,19 +350,21 @@ test('claim 10: two chats, and a chat and its subagent, are each told of their o
 const MAIN = join(import.meta.dirname, 'main.ts');
 const NAMES = new URL('./edited.ts', import.meta.url).href;
 
+type MadeFields = { result?: string; error?: string };
 /** What Antigravity gives a hook after one of its edits. */
-const made = (name, args, result, more = {}) => ({ hookEventName: 'PostToolUse', conversationId: A, rootConversationId: A, cwd: repo, error: '', result, toolCall: { name, args }, ...more });
-const MADE = n => `Made ${n} replacement${n === 1 ? '' : 's'} in a.ts starting at line 1 (+1/-1 lines).`;
-const replaced = (file, target, replacement, more) => made('edit_file', { Path: path(file), Target: target, Replacement: replacement }, MADE(1), more);
-const written = (file, args = {}, more = {}) => made('write_file', { Path: path(file), Content: 'x', ...args }, 'Created file.', more);
+const made = (name: string, args: object, result: string, more: MadeFields = {}) => ({ hookEventName: 'PostToolUse', conversationId: A, rootConversationId: A, cwd: repo, error: '', result, toolCall: { name, args }, ...more });
+const MADE = (n: number) => `Made ${n} replacement${n === 1 ? '' : 's'} in a.ts starting at line 1 (+1/-1 lines).`;
+const replaced = (file: string, target: string, replacement: string, more?: MadeFields) => made('edit_file', { Path: path(file), Target: target, Replacement: replacement }, MADE(1), more);
+const written = (file: string, args: { Overwrite?: boolean; Append?: boolean } = {}, more: MadeFields = {}) => made('write_file', { Path: path(file), Content: 'x', ...args }, 'Created file.', more);
 
+type Ran = { out: string; code: number | null };
 /** Runs the role as the hook does, against the test's own place. `first` is code that its process runs before it. */
-function edited(input, place = at, env = {}, first = '') {
+function edited(input: string | object, place = at, env: NodeJS.ProcessEnv = {}, first = '') {
   const code = `import { runEdited } from ${JSON.stringify(NAMES)}; ${first} await runEdited({ place: ${JSON.stringify(place)}, env: process.env }); process.exit(0);`;
   return run(['--input-type=module', '-e', code], input, env);
 }
-function run(args, input, env = {}) {
-  return new Promise(done => {
+function run(args: string[], input: string | object, env: NodeJS.ProcessEnv = {}) {
+  return new Promise<Ran>(done => {
     // The minute bounds a hang alone: a program ended by it has no exit code.
     const child = spawn(process.execPath, args, { timeout: 60_000, killSignal: 'SIGKILL', cwd: work, env: { ...process.env, GRIMOIRE_BRIGADE_MEMBER: undefined, ...env }, stdio: ['pipe', 'pipe', 'inherit'] });
     let out = '';
@@ -368,7 +376,7 @@ function run(args, input, env = {}) {
 const NOTHING = '{}';
 /** Puts the role's start an hour ahead, so that its 2.5 seconds are not up on a slow machine. */
 const AHEAD = `performance.now = () => -${HOUR};`;
-async function overwritten(input) {
+async function overwritten(input: { result: string; [more: string]: unknown }) {
   const { out, code } = await edited(input, at, {}, AHEAD);
   assert.equal(code, 0);
   if (out === NOTHING) return undefined;
@@ -394,7 +402,7 @@ test('claims 11 and 12: in Antigravity the old text is undone where that is cert
 });
 
 test('claims 11 and 12: the same with the two lines that the Antigravity app puts before a result', async () => {
-  const app = input => ({ ...input, result: `Created At: 2026-12-04T17:23:57-05:00\nCompleted At: 2026-12-04T17:23:57-05:00\n${input.result}` });
+  const app = <T extends { result: string }>(input: T) => ({ ...input, result: `Created At: 2026-12-04T17:23:57-05:00\nCompleted At: 2026-12-04T17:23:57-05:00\n${input.result}` });
   write({ 'a.ts': `${OLD}const two = BAD\n`, 'b.ts': 'const b = BAD\n' });
   assert.equal(await overwritten(app(replaced('a.ts', 'two = 1', 'two = BAD'))), said(bad(shown('a.ts'), 2)));
   assert.equal(await overwritten(app(written('b.ts'))), said(bad(shown('b.ts'), 1, 11)));
@@ -413,10 +421,10 @@ test('claim 11: an edit in Antigravity that was not made answers nothing', async
 
 test('claim 11: where the old text is not certain, Antigravity gets a comparison with the last check, and with none it gets nothing', async () => {
   const uncertain = {
-    'an edit that takes text away': file => replaced(file, 'gone', ''),
-    'a replacement that is there twice': file => replaced(file, 'x', 'const'),
-    'an overwrite': file => written(file, { Overwrite: true }),
-    'an appended text': file => written(file, { Append: true }),
+    'an edit that takes text away': (file: string) => replaced(file, 'gone', ''),
+    'a replacement that is there twice': (file: string) => replaced(file, 'x', 'const'),
+    'an overwrite': (file: string) => written(file, { Overwrite: true }),
+    'an appended text': (file: string) => written(file, { Append: true }),
   };
   for (const [n, [name, input]] of Object.entries(uncertain).entries()) {
     const file = `f${n}.ts`;
@@ -476,8 +484,8 @@ const STILL = `
 
 nodeTest('claim 12: a service that does not answer is left after 2.5 seconds, and an older one is not asked to restart', async () => {
   const address = WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-mute-${process.pid}` : join(work, 'mute');
-  const lines = [];
-  let answers = message => (message.brigade === 'hello' ? { brigade: 'welcome', version: '0.0.1' } : undefined);
+  const lines: any[] = [];
+  let answers = (message: any): object | undefined => (message.brigade === 'hello' ? { brigade: 'welcome', version: '0.0.1' } : undefined);
   const server = net.createServer(socket => {
     socket.on('error', () => {});
     socket.on('data', chunk => {
@@ -489,11 +497,11 @@ nodeTest('claim 12: a service that does not answer is left after 2.5 seconds, an
       }
     });
   });
-  await new Promise(done => server.listen(address, done));
+  await new Promise<void>(done => server.listen(address, done));
   after(() => server.close());
   repo = work;
   const input = replaced('a.ts', 'x', 'y');
-  let mute;
+  let mute: Ran | undefined;
   void edited(input, { folder: work, address }, { GRIMOIRE_BRIGADE_MEMBER: 'a-member' }, STILL).then(ran => (mute = ran));
   await until(() => lines.length === 3, 'the service is asked');
   // Of the 2.5 seconds 100 ms are gone, and the answer has 200 ms more to get here.
@@ -502,7 +510,7 @@ nodeTest('claim 12: a service that does not answer is left after 2.5 seconds, an
   await until(() => mute, 'the role ends at its limit');
   assert.equal(readFileSync(join(work, 'ended'), 'utf8'), 'at its limit', 'it waits for the answer until then');
   rmSync(join(work, 'up'));
-  assert.deepEqual([mute.out, mute.code], [NOTHING, 0]);
+  assert.deepEqual([mute!.out, mute!.code], [NOTHING, 0]);
   assert.deepEqual(lines.map(({ brigade, method }) => brigade ?? method), ['hello', 'client', 'tools/call']);
   assert.deepEqual([lines[0].member, lines[1].ui], ['a-member', true]);
   assert.equal(lines[2].params.arguments.ms, 2400);
@@ -514,11 +522,11 @@ nodeTest('claim 12: a service that does not answer is left after 2.5 seconds, an
 });
 
 test('claim 13: a network path is not opened by either step', async () => {
-  const asked = [];
+  const asked: string[] = [];
   const real = { ...fs };
-  const names = ['readFileSync', 'openSync', 'statSync', 'lstatSync', 'existsSync', 'realpathSync'];
-  const noted = call => (given, ...rest) => (asked.push(String(given)), call(given, ...rest));
-  for (const name of names) fs[name] = Object.assign(noted(real[name]), real[name].native && { native: noted(real[name].native) });
+  const names = ['readFileSync', 'openSync', 'statSync', 'lstatSync', 'existsSync', 'realpathSync'] as const;
+  const noted = (call: Function) => (given: unknown, ...rest: unknown[]) => (asked.push(String(given)), call(given, ...rest));
+  for (const name of names) (fs as any)[name] = Object.assign(noted(real[name]), (real[name] as any).native && { native: noted((real[name] as any).native) });
   syncBuiltinESMExports();
   try {
     const codex = await codexChat();
@@ -541,16 +549,16 @@ test('claim 13: a network path is not opened by either step', async () => {
 test("claim 14: a Codex hook's call answers a new error and leaves the chat's panel as it was", async () => {
   write({ 'a.ts': OLD });
   const codex = await codexChat();
-  const ask = (name, args, params) => codex.codex.ask('tools/call', { name, arguments: args, ...params });
+  const ask = (name: string, args: object, params: { _meta?: object }) => codex.codex.ask('tools/call', { name, arguments: args, ...params });
   await ask('open_brigade', {}, ofChat(A));
   await ask('start', request({ folder: repo, name: 'worker' }), ofChat(A));
-  const { id } = harness.members.get('worker');
+  const { id } = harness.members.get('worker')!;
   await codex('*** Update File: a.ts\n', 'before');
   write({ 'a.ts': `${OLD}const x = BAD\n` });
   assert.equal(await codex('*** Update File: a.ts\n'), said(bad(shown('a.ts'), 2, 11)));
   const stopped = await ask('panel_stop_member', { member: id }, { _meta: { thread_id: A, threadId: A } });
   assert.ok(!stopped.isError, JSON.stringify(stopped));
-  assert.equal(harness.members.get('worker').stops, 1);
+  assert.equal(harness.members.get('worker')!.stops, 1);
 });
 
 test('claim 15: the tool is in no list', async () => {

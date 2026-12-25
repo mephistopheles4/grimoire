@@ -138,6 +138,7 @@ export const APP_TOOLS: Tool[] = [
   appOnly('panel_open_terminal', 'Opens one member in a terminal window on the computer that runs Brigade, for the owner.', { member: text }),
   appOnly('panel_take_back', 'Ends what runs in the terminal of one member and takes the member back into Brigade.', { member: text }),
   appOnly('panel_open_plan', 'Keeps whether one plan or quota group, or the Autonomy part, is open.', { harness: { type: 'string', enum: [...PLAN_KEYS, AUTONOMY] }, isOpen: { type: 'boolean' } }, {}, false),
+  appOnly('panel_dismiss', 'Hides cards of this lead on every page, or shows them again. It stops nothing and tells nobody.', { cards: { type: 'array', maxItems: MAX_ENTRIES, items: { type: 'object', properties: { title: text, member: text }, required: ['title'], additionalProperties: false } }, isDismissed: { type: 'boolean' } }),
   appOnly('panel_open_browser', 'Opens this panel in the browser.'),
   appOnly('panel_next_wake', "Waits briefly for the next line of this lead's queue: a message to it or a [brigade] wake note.", {}, {}, false),
   appOnly(

@@ -21,6 +21,8 @@ import type { Kept } from '../messages.ts'
 import type { PressAct } from '../start-run.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
+import { openDismissed } from './dismissed.ts'
+import type { Named } from './dismissed.ts'
 import { openHolds } from './holds.ts'
 import { openOwnerLines } from './owner-lines.ts'
 import type { LineOutcome } from './owner-lines.ts'
@@ -37,6 +39,7 @@ import { FILE_RULE, LEAD_TOOLS, PANEL_URI, TOOLS_FOR } from './panel-tools.ts'
 import type { Tool } from './panel-tools.ts'
 import { countsOf, entriesOf, entryFields, ownSlug, requestFields, requestsOf, viewOf } from './panel-view.ts'
 import type { Sources } from './panel-view.ts'
+import type { Presser } from './phone-store.ts'
 import type { PullRequests } from './pulls.ts'
 import type { Reports } from './reports.ts'
 import type { SeatLead, Seats } from './seats.ts'
@@ -82,14 +85,19 @@ export const panelTools = (who: Caller): Tool[] =>  hasPanel(who) ? TOOLS_FOR[wh
 const MARKS = { read: 'read', flag: 'flagged', unflag: 'unflagged' } as const
 
 /** All that a page in a browser may call. A new tool of the panel is not in it by itself. */
-const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan']
+const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss']
 /** What the mod of a Claude Code lead does. The service does the rest, as for any lead. */
 const PRESSED = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo']
 
 /** The presses that stay the owner's: a model's call of one is refused. */
 const isOwnersPress = (tool: string, args: Args) =>
-  tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || tool === 'panel_answer_rejoin' || tool === 'panel_send_member' || tool === 'panel_open_terminal' || tool === 'panel_take_back' || (tool === 'panel_answer_request' && args.decision === 'allow') ||
+  tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || tool === 'panel_answer_rejoin' || tool === 'panel_send_member' || tool === 'panel_open_terminal' || tool === 'panel_take_back' || tool === 'panel_dismiss' || (tool === 'panel_answer_request' && args.decision === 'allow') ||
   (tool === 'panel_open_plan' && args.harness === AUTONOMY)
+
+const isNamed = (v: unknown): v is Named => {
+  const { title, member } = (v ?? {}) as Partial<Record<keyof Named, unknown>>
+  return typeof title === 'string' && title.length <= 80 && (member === undefined || (typeof member === 'string' && member.length <= 64))
+}
 
 /** One line for the lead's chat: the longest quick action's fits with room to spare. */
 const isLine = (v: unknown): v is string => typeof v === 'string' && v.length <= 500 && /\S/.test(v) && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(v)
@@ -133,8 +141,8 @@ export type Asker = {
   press?: SeatLead['press']
   /** The lead's own pane looks. It presses nothing here. */
   isPane?: true
-  /** The chat's model presses, as the lead: what it does is the lead's, not the owner's. */
-  isModel?: boolean
+  /** Who presses: the owner, or a guest on a joined phone. Undefined when the chat's model does, as the lead. */
+  presser: Presser | undefined
   /** The page that asks is in a browser, and not in the app. */
   isBrowser?: true
 }
@@ -148,6 +156,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   const sources = { leads, members, pullRequests, usage }
   const ownerLines = openOwnerLines()
   const snapshots = openSnapshots(files.error)
+  const dismissed = openDismissed()
   const holds = openHolds<PanelAnswer>(markOf, { text: 'ok', data: { unchanged: true } })
   /** What the pages of one connection were shown. */
   const askedInApp = new WeakMap<Caller, Asked>()
@@ -283,7 +292,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     const lead = from.lead ?? (args.lead as string | undefined)
     const asked = askedInApp.get(who) ?? new Map()
     askedInApp.set(who, asked)
-    const asker: Asker | undefined = lead === undefined ? undefined : { lead, who, meta: metaFor(who.host, lead), asked, sources, isModel }
+    const asker: Asker | undefined = lead === undefined ? undefined : { lead, who, meta: metaFor(who.host, lead), asked, sources, presser: isModel ? undefined : 'owner' }
     if (tool === 'panel_next_wake' || tool === 'panel_wake_sent') {
       if (!pageOf(who.host)) return { refused: PANEL_REFUSALS.notInApp }
       if (from.lead === undefined) return { refused: PANEL_REFUSALS.noConversation }
@@ -337,9 +346,9 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     const seat = who ? undefined : seats.of(lead)
     // A page in a browser allows by the owner's word (GRIM-369; brigade-panel C24).
     return who
-      ? { lead, who, meta: metaFor(who.host, lead), asked, sources, isBrowser: true }
+      ? { lead, who, meta: metaFor(who.host, lead), asked, sources, presser: 'owner', isBrowser: true }
       : // Its calls name no conversation, so its members have the connection alone as their lead.
-        seat && { lead, who: seat.who, meta: undefined, asked, sources: { usage, ...seat.sources }, press: seat.press, isBrowser: true }
+        seat && { lead, who: seat.who, meta: undefined, asked, sources: { usage, ...seat.sources }, press: seat.press, presser: 'owner', isBrowser: true }
   }
 
   async function callOfBrowser(tool: string, args: Args, page: object): Promise<PanelAnswer> {
@@ -372,7 +381,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     await reports.settled(who)
     return holds.ask('app', who, args, signal, () => {
       const report = reports.of(who)
-      return report ? snapshot({ lead: report.session, who, meta: undefined, asked, sources: { usage, ...report.sources }, isPane: true }, args, {}) : { refused: PANE_KEY_REFUSALS.noReport }
+      return report ? snapshot({ lead: report.session, who, meta: undefined, asked, sources: { usage, ...report.sources }, presser: undefined, isPane: true }, args, {}) : { refused: PANE_KEY_REFUSALS.noReport }
     })
   }
 
@@ -435,9 +444,9 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   // --- and what is done, for a page of any host ---
 
   async function act(tool: string, asker: Asker, args: Args, signal: AbortSignal): Promise<PanelAnswer> {
-    const { lead, who, meta, sources, press, isModel, isBrowser } = asker
+    const { lead, who, meta, sources, press, presser, isBrowser } = asker
     const steer = async (act: string, given: Args): Promise<PanelAnswer> => {
-      const answer = await members.call(act, who, given, signal, meta, isModel ? undefined : 'owner')
+      const answer = await members.call(act, who, given, signal, meta, presser)
       return 'refused' in answer ? answer : done({ said: answer.text })
     }
     const own = sources.members.of(who.connection, lead)
@@ -449,6 +458,13 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
         return kept(mark(lead, args), () => ({}))
       case 'panel_toggle_todo':
         return kept(leads.toggleTodo(lead, args.id as string, args.isTicked), ({ ticking, done }) => ({ isTicked: ticking.some(({ name }) => name === args.id), isDone: done.includes(args.id as string) }))
+      case 'panel_dismiss': {
+        const { cards, isDismissed } = args
+        if (!Array.isArray(cards) || cards.length > MAX_ENTRIES || !cards.every(isNamed) || typeof isDismissed !== 'boolean') return { refused: PANEL_REFUSALS.input }
+        const gathered = gather(asker, args)
+        dismissed.set(lead, gathered.cards, cards, isDismissed, isRosterRead(gathered))
+        return done({ isDismissed })
+      }
       case 'panel_stop_member':
       case 'panel_take_over':
         // Only what the panel shows, by its id: a name can be another lead's member's.
@@ -457,7 +473,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
       case 'panel_open_terminal':
       case 'panel_take_back': {
         if (!own.some(({ id }) => id === args.member)) return { refused: REFUSALS.member }
-        const answer = await members.call(tool === 'panel_open_terminal' ? OPEN_TERMINAL : TAKE_BACK, who, { member: args.member }, signal, meta, 'owner')
+        const answer = await members.call(tool === 'panel_open_terminal' ? OPEN_TERMINAL : TAKE_BACK, who, { member: args.member }, signal, meta, presser)
         // The command holds the window's one-time ticket: this answer to the press is the one place it goes (docs/adr/0094).
         return 'refused' in answer ? answer : done({ said: answer.text, ...(answer.command === undefined ? {} : { command: answer.command }) })
       }
@@ -485,7 +501,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
         const waits = requestsOf(own).find(({ request }) => request.id === args.request)?.request
         if (!waits) return { refused: REFUSALS.request }
         // The lead's Deny needs a reason, and the panel's has none of its own.
-        return steer('answer', { request: args.request, decision: args.decision, ...(isModel && args.decision === 'deny' ? { reason: POLICY_SAYS.panelDenied } : {}) })
+        return steer('answer', { request: args.request, decision: args.decision, ...(!presser && args.decision === 'deny' ? { reason: POLICY_SAYS.panelDenied } : {}) })
       }
     }
   }
@@ -538,6 +554,10 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     }
   }
 
+  const gather = ({ sources, who, lead }: Asker, args: Args) => viewOf(sources, who.connection, lead, args as Wanted, opener.canOpenApp(), opener.canOpen())
+  /** Whether the roster's cards are all there. Ticks that can't be read are an error of the sessions alone, and take no card away. */
+  const isRosterRead = ({ errors }: Pick<Gathered, 'errors'>) => errors.pullRequests === undefined
+
   /** What the page shows of the asker's lead, or of none, with what stands `beside` it in the answer. */
   function snapshot(asker: Asker | undefined, args: Args, beside: object): PanelAnswer {
     const linearSlug = ownSlug() ?? null
@@ -548,7 +568,9 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     const { lead, who, sources, press, isPane } = asker
     // For the page alone: the lead's own view has it not.
     if (!isPane && usage.isAutonomyShut()) beside = { ...beside, isAutonomyShut: true }
-    const gathered: Gathered = { ...viewOf(sources, who.connection, lead, args as Wanted, opener.canOpenApp(), opener.canOpen()), requests: shownRequests(asker), ownerList: shownEntries(asker) }
+    const gathered: Gathered = { ...gather(asker, args), requests: shownRequests(asker), ownerList: shownEntries(asker) }
+    // For the page alone too (GRIM-679). While the roster can't be read, no card is there to tell which came back.
+    if (!isPane && isRosterRead(gathered)) beside = { ...beside, dismissed: dismissed.of(lead, gathered.cards) }
     // The mod gets no waiting input: it draws none (brigade-panel C24).
     if (isPane) leaveOutInputs(gathered)
     const reading = new Set(Array.isArray(args.reading) ? args.reading.slice(0, MAX_ENTRIES) : [])

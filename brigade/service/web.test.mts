@@ -4,8 +4,10 @@
 // page in a real Chrome.
 
 import { after, afterEach, test } from 'node:test';
+import type { AddressInfo } from 'node:net';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import http from 'node:http';
@@ -17,6 +19,11 @@ import { chromeTold, comes, until } from './wait.mts';
 import { startService } from './service.ts';
 import { connect, quickLimits, sidesAt, WINDOWS_FOLDER } from './stand-in.mts';
 import { WEB_SAYS } from './words.ts';
+import type { Service } from './service.ts';
+import type { WebOptions } from './web.ts';
+import type { Caller } from './members.ts';
+import type { Settings } from './names.ts';
+import type { OpenerOptions } from './opener.ts';
 
 const WINDOWS = process.platform === 'win32';
 /** The connection was refused or cut, so no answer came. */
@@ -27,7 +34,12 @@ const MINUTE = 60000;
 const LEAD = '0b8f2c1e-0000-4000-8000-000000000001';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbw-')));
-const services = [];
+type Answered = { status: number | undefined; text: string };
+/** A start of the opener's program: what it was given, and its child. */
+type Opened = { path: string; args: string[]; options: SpawnOptions; child: ChildProcess };
+/** What one page's link holds. */
+type Link = { port: number; code: string };
+const services: Service[] = [];
 let places = 0;
 
 afterEach(() => Promise.all(services.splice(0).map(service => service.close())));
@@ -36,39 +48,40 @@ after(() => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-const EXITS_1 = [process.execPath, ['-e', 'process.exit(1)']];
+const EXITS_1: [string, string[]?] = [process.execPath, ['-e', 'process.exit(1)']];
 
 /** A service whose opener is `program`, and the links that one was given. With `answer` null its page is answered by the panel. */
-async function serve({ answer = async () => ({}), program = EXITS_1, platform = 'win32', settings = {} } = {}) {
+async function serve({ answer = async () => ({}), program = EXITS_1, platform = 'win32', settings = {} }: { answer?: WebOptions['answer'] | null; program?: [string, string[]?]; platform?: string; settings?: Partial<Settings> } = {}) {
   const folder = join(work, String(places++));
   const at = { folder, address: WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-web-${process.pid}-${places}` : join(folder, 's') };
   mkdirSync(folder);
-  const opened = [];
-  const start = (path, args, options) => {
+  const opened: Opened[] = [];
+  const start = (path: string, args: string[], options: SpawnOptions) => {
     const child = spawn(program[0], program[1] ?? args, options);
     opened.push({ path, args, options, child });
     return child;
   };
-  const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, web: { platform, start, windowsFolder: WINDOWS_FOLDER, ...(answer ? { answer } : {}) } });
-  services.push(service);
-  const open = (lead = LEAD) => service.web.open(lead);
+  const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, web: { platform, start: start as OpenerOptions['start'], windowsFolder: WINDOWS_FOLDER, ...(answer ? { answer } : {}) } });
+  services.push(service!);
+  const open = (lead = LEAD) => service!.web.open(lead);
   return {
     at, service, opened, open,
     /** Makes a link, and answers its port and its code. */
-    async link(lead) {
+    async link(lead?: string) {
       assert.equal(await open(lead), 'opened');
-      return partsOf(opened.at(-1));
+      return partsOf(opened.at(-1)!);
     },
   };
 }
 
-function partsOf({ args }) {
+function partsOf({ args }: { args: string[] }): Link {
   const { port, hash } = new URL(args[0]);
   return { port: Number(port), code: hash.slice(1) };
 }
 
+type Asking = { method?: string; headers?: Record<string, string | number | undefined>; body?: string; token?: string };
 /** One request, as the page makes it but for what is given. A header that is undefined is left out. Each answer has the headers that every answer has. */
-function ask(port, path, { method = 'POST', headers = {}, body = '{}', token } = {}) {
+function ask(port: number, path: string, { method = 'POST', headers = {}, body = '{}', token }: Asking = {}) {
   const all = {
     Host: `127.0.0.1:${port}`,
     Origin: `http://127.0.0.1:${port}`,
@@ -79,7 +92,7 @@ function ask(port, path, { method = 'POST', headers = {}, body = '{}', token } =
     ...headers,
   };
   const given = Object.fromEntries(Object.entries(all).filter(([, value]) => value !== undefined));
-  return new Promise((done, failed) => {
+  return new Promise<Answered>((done, failed) => {
     const request = http.request({ host: '127.0.0.1', port, method, path, headers: given, setHost: false, agent: false }, async response => {
       let text = '';
       try {
@@ -100,33 +113,33 @@ function ask(port, path, { method = 'POST', headers = {}, body = '{}', token } =
   });
 }
 
-async function signIn({ port, code }) {
+async function signIn({ port, code }: Link) {
   const { status, text } = await ask(port, '/sign-in', { body: JSON.stringify({ code }) });
   assert.equal(status, 200);
   return JSON.parse(text);
 }
 
-async function says(status, text, asked) {
+async function says(status: number, text: string, asked: Promise<Answered>) {
   const answer = await asked;
   assert.deepEqual([answer.status, answer.text], [status, text]);
 }
 
-const takes = (port, host = '127.0.0.1') =>
-  new Promise(done => {
+const takes = (port: number, host = '127.0.0.1') =>
+  new Promise<boolean>(done => {
     const socket = net.connect(port, host, () => (socket.destroy(), done(true)));
     socket.on('error', () => done(false));
   });
 
-const closes = port => until(async () => !(await takes(port)), 'the port is still open');
+const closes = (port: number) => until(async () => !(await takes(port)), 'the port is still open');
 
 /** Waits until this process listens on so many network ports. A pipe is none. */
-async function listensOn(ports) {
+async function listensOn(ports: number) {
   const listening = () => process.getActiveResourcesInfo().filter(kind => kind === 'TCPServerWrap').length;
   await until(() => listening() === ports, `listening on ${ports} port(s)`);
 }
 
 /** A connection that sends nothing. `ended` is for its end. */
-async function hold(port) {
+async function hold(port: number) {
   const socket = net.connect(port, '127.0.0.1');
   const ended = new Promise(done => socket.on('close', done));
   socket.on('error', () => {});
@@ -135,7 +148,7 @@ async function hold(port) {
 }
 
 /** Waits until the server has this many connections open, and gives its sides of them. */
-async function hasOpen(port, count) {
+async function hasOpen(port: number, count: number) {
   await until(() => sidesAt(port).length === count, `${count} connections are open`);
   return sidesAt(port);
 }
@@ -166,7 +179,7 @@ test('claim 1: the service listens on 127.0.0.1 alone, from a link until no page
   await signIn(last);
   // A link that was being made as the service ended is none either.
   const late = open();
-  await service.close();
+  await service!.close();
   assert.equal(await late, 'failed');
   assert.equal(await takes(last.port), false, 'the service ended');
   assert.equal(await open(), 'failed');
@@ -220,14 +233,14 @@ test('claim 2: a new link ends the page before it, its connections and its port,
 // --- several pages at once (brigade-panel C106 to C108) ---
 
 /** The id of another chat. */
-const chat = n => LEAD.replace(/1$/, String(n));
+const chat = (n: number) => LEAD.replace(/1$/, String(n));
 /** Opens a page from a chat and signs it in. `works` asks with its token. */
-async function pageOf(link, lead) {
+async function pageOf(link: (lead?: string) => Promise<Link>, lead: string) {
   const made = await link(lead);
   const { token, lead: startsOn } = await signIn(made);
   return { ...made, token, startsOn, works: () => says(200, '{}', ask(made.port, '/call', { token })) };
 }
-const isGone = async ({ port }) => assert.equal(await takes(port), false, 'its port is closed');
+const isGone = async ({ port }: { port: number }) => assert.equal(await takes(port), false, 'its port is closed');
 
 test('GRIM-479: two chats each have a page, on its own port, with its own lead and a token that the other refuses', async () => {
   const { link } = await serve();
@@ -288,10 +301,10 @@ test('GRIM-479: a ninth page ends the signed-in one that was used longest ago, a
 
   // The link was made before the last use of every page, and still it is not the one that ends.
   const waits = await link(chat(9));
-  await isGone(left.shift());
+  await isGone(left.shift()!);
   for (const page of left) await page.works();
   await link('waits-too');
-  await isGone(left.shift());
+  await isGone(left.shift()!);
   for (const page of left) await page.works();
   await signIn(waits);
   // A chat that opens again makes its own room, so no other chat loses its page.
@@ -307,21 +320,21 @@ test('GRIM-479: a ninth page ends the signed-in one that was used longest ago, a
 });
 
 test('GRIM-567: with 8 pages open a pop-out ends the one used longest ago, and never the page it was pressed on', LIMIT, async () => {
-  const callers = [];
-  const answer = async (_body, caller) => (callers.push(caller), {});
+  const callers: Caller[] = [];
+  const answer = async (_body: unknown, caller: Caller) => (callers.push(caller), {});
   const { link, service, opened } = await serve({ answer });
   const popper = await pageOf(link, chat(0));
   await popper.works();
   // The page pressed on is now the one used longest ago.
   const pages = [];
   for (let i = 1; i < 8; i++) pages.push(await pageOf(link, chat(i)));
-  assert.equal(await service.web.popOut(callers[0], chat(0)), 'opened');
+  assert.equal(await service!.web.popOut(callers[0], chat(0)), 'opened');
   await isGone(pages[0]);
   await popper.works();
   for (const page of pages.slice(1)) await page.works();
-  await signIn(partsOf(opened.at(-1)));
+  await signIn(partsOf(opened.at(-1)!));
   await listensOn(8);
-  await service.close();
+  await service!.close();
 
   // Also when it is the one page signed in, and links wait.
   const all = await serve({ answer });
@@ -329,17 +342,17 @@ test('GRIM-567: with 8 pages open a pop-out ends the one used longest ago, and n
   await alone.works();
   const waits = [];
   for (let i = 1; i < 8; i++) waits.push(await all.link(chat(i)));
-  assert.equal(await all.service.web.popOut(callers.at(-1), chat(0)), 'opened');
+  assert.equal(await all.service!.web.popOut(callers.at(-1)!, chat(0)), 'opened');
   await isGone(waits[0]);
   await alone.works();
 });
 
 test('claim 6: a connection carries one request, so none is left waiting behind an answer that nobody takes', LIMIT, async () => {
-  const releases = [];
+  const releases: ((value: any) => void)[] = [];
   const { service, link } = await serve({ answer: () => new Promise(done => releases.push(done)) });
   const { port, code } = await link();
   const { token } = await signIn({ port, code });
-  const request = path => `POST ${path} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://127.0.0.1:${port}\r\nContent-Type: application/json\r\nAuthorization: Bearer ${token}\r\nContent-Length: 2\r\n\r\n{}`;
+  const request = (path: string) => `POST ${path} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://127.0.0.1:${port}\r\nContent-Type: application/json\r\nAuthorization: Bearer ${token}\r\nContent-Length: 2\r\n\r\n{}`;
   const unknown = request('/call').replace('Origin', 'Expect: x\r\nOrigin');
   for (const sent of [request('/call') + request('/call'), request('/call') + request('/sign-out'), unknown]) {
     const { socket, ended } = await hold(port);
@@ -348,7 +361,7 @@ test('claim 6: a connection carries one request, so none is left waiting behind 
     await comes(ended, 'the connection with a second request ends');
   }
   for (const release of releases) release({});
-  await until(() => service.web.answering() === 0, 'in-flight web answers drained');
+  await until(() => service!.web.answering() === 0, 'in-flight web answers drained');
   // The second one was not done.
   assert.equal(await takes(port), true);
 });
@@ -364,22 +377,22 @@ test('S3.3: a request that has not arrived after 10 seconds is cut off', LIMIT, 
 });
 
 /** The name and text of every file in a folder. */
-const filesIn = folder =>
-  readdirSync(folder, { recursive: true }).filter(name => statSync(join(folder, name)).isFile()).map(name => `${name}\n${readFileSync(join(folder, name), 'utf8')}`).join('\n');
+const filesIn = (folder: string) =>
+  (readdirSync(folder, { recursive: true }) as string[]).filter(name => statSync(join(folder, name)).isFile()).map(name => `${name}\n${readFileSync(join(folder, name), 'utf8')}`).join('\n');
 
-function hasNone(text, { port, code }, token = code) {
+function hasNone(text: string, { port, code }: Link, token = code) {
   for (const secret of [code, token, '127.0.0.1']) assert.equal(text.includes(secret), false, secret);
   assert.doesNotMatch(text, new RegExp(`\\b${port}\\b`));
 }
 
 test('claim 3: no code, token, port or address is on the pipe or in a file, over a whole run with failures in it', async () => {
-  const answer = async body => {
+  const answer = async (body: any) => {
     if (body.fails) throw new Error(body.fails);
     return body;
   };
   const { at, opened, link } = await serve({ answer });
   const lead = await connect(at, { folder: work });
-  const heard = [];
+  const heard: string[] = [];
   const listen = async () => {
     heard.push(JSON.stringify([await lead.ask('initialize', { clientInfo: { name: 'test' } }), await lead.ask('tools/list'), await lead.call('status')]), filesIn(at.folder));
   };
@@ -422,7 +435,7 @@ test('claim 3: an opener that exits 1 or still runs has opened it, one that cann
     [EXITS_1, 'linux', opens, 1, 1],
     [EXITS_1, 'darwin', opens, 1, 1],
     [EXITS_1, 'freebsd', 'The browser panel cannot be opened on this system: it opens on Windows, macOS and Linux.', 0, 0],
-  ]) {
+  ] satisfies [[string, string[]?], string, string, number, number][]) {
     const { at, service, opened, open } = await serve({ program, platform });
     assert.deepEqual([WEB_SAYS[await open()], opened.length], [said, links]);
     await listensOn(ports);
@@ -436,7 +449,7 @@ test('claim 3: an opener that exits 1 or still runs has opened it, one that cann
       assert.match(readFileSync(join(at.folder, 'service.log'), 'utf8'), /"what":"browser"/);
       hasNone(filesIn(at.folder), partsOf(opened[0]));
     }
-    await service.close();
+    await service!.close();
   }
 });
 
@@ -446,7 +459,7 @@ test('claim 4: a request that no page of this server makes is refused with an em
   const made = await link();
   const { port } = made;
   const { token } = await signIn(made);
-  const large = length => JSON.stringify({ a: 'a'.repeat(length - 8) });
+  const large = (length: number) => JSON.stringify({ a: 'a'.repeat(length - 8) });
   for (const [status, path, options] of [
     [403, '/call', { headers: { Host: `localhost:${port}` } }],
     [403, '/call', { headers: { Host: `panel.example:${port}` } }],
@@ -473,11 +486,11 @@ test('claim 4: a request that no page of this server makes is refused with an em
     [404, '/other', {}],
     [404, '/call?a=1', {}],
     [404, '/favicon.ico', { method: 'GET' }],
-  ]) {
+  ] satisfies [number, string, Asking][]) {
     const answer = await ask(port, path, { token, ...options });
     assert.deepEqual([answer.status, answer.text], [status, ''], `${path} ${JSON.stringify(options).slice(0, 80)}`);
   }
-  for (const headers of [{}, { Authorization: token }, { Authorization: `Bearer ${made.code}` }, { Authorization: 'Bearer ' }]) {
+  for (const headers of [{}, { Authorization: token }, { Authorization: `Bearer ${made.code}` }, { Authorization: 'Bearer ' }] satisfies { Authorization?: string }[]) {
     await says(401, '', ask(port, '/call', { headers }));
   }
   await says(401, '', ask(port, '/sign-out'));
@@ -518,28 +531,28 @@ test('claim 6: a signed-in page neither keeps the service alive nor holds up a r
   // Its call starts the time over no more than the page itself does.
   await says(200, '{}', ask(made.port, '/call', { token }));
   t.mock.timers.tick(1);
-  assert.equal(await comes(idle.service.done, 'a signed-in page does not keep an idle service alive'), 'idle');
+  assert.equal(await comes(idle.service!.done, 'a signed-in page does not keep an idle service alive'), 'idle');
   t.mock.timers.reset();
 
   const old = await serve();
   await signIn(await old.link());
   const newer = await connect(old.at, { folder: work });
   newer.restart();
-  assert.equal(await old.service.done, 'restart');
+  assert.equal(await old.service!.done, 'restart');
 });
 
 test('claim 6: a call from the page that is being answered holds up a restart, and is answered whole', LIMIT, async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   // Longer than a connection takes at once, so a service that ends too early cuts it.
   const long = 'a'.repeat(5 * 1024 * 1024);
-  let release;
+  let release: (() => void) | undefined;
   const { at, service, link } = await serve({ answer: () => new Promise(done => (release = () => done({ long }))) });
   const made = await link();
   const { token } = await signIn(made);
   const call = ask(made.port, '/call', { token });
   await until(() => Boolean(release), 'handler received /call');
-  let ended;
-  service.done.then(why => (ended = why));
+  let ended: unknown;
+  service!.done.then(why => (ended = why));
   const newer = await connect(at, { folder: work });
   newer.restart();
   await until(() => newer.told.at(-1) === 'waits', 'restart reports waiting for in-flight call');
@@ -547,16 +560,16 @@ test('claim 6: a call from the page that is being answered holds up a restart, a
   t.mock.timers.tick(10 * 60_000);
   await newer.tools();
   assert.equal(ended, undefined);
-  release();
+  release!();
   assert.equal(JSON.parse((await call).text).long, long);
-  assert.equal(await service.done, 'restart');
+  assert.equal(await service!.done, 'restart');
 });
 
 const CHROMES = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'];
 const chrome = CHROMES.find(path => path && existsSync(path));
 
 /** A headless Chrome, driven over its own debugging connection. Answers what opens a tab. */
-async function browser(t) {
+async function browser(t: TestContext) {
   // One of its own, for Chrome leaves the file with its port behind.
   const profile = mkdtempSync(join(work, 'profile-'));
   assert.ok(chrome, 'the runner has a Chrome');
@@ -568,7 +581,7 @@ async function browser(t) {
   const gone = new Promise(done => child.once('exit', done));
   t.after(() => (child.kill('SIGKILL'), comes(gone, 'Chrome has ended')));
   const portFile = join(profile, 'DevToolsActivePort');
-  let lines = [];
+  let lines: string[] = [];
   // Whole only when the port is digits and the path is the browser's: a file read while Chrome writes it has held a
   // part of that, and the socket below then failed with "Invalid URL" on Windows (GRIM-331).
   const whole = () => /^\d+$/.test(lines[0] ?? '') && /^\/devtools\/browser\/[\w-]+$/.test(lines[1] ?? '');
@@ -578,17 +591,17 @@ async function browser(t) {
   const socket = new WebSocket(`ws://127.0.0.1:${lines[0]}${lines[1]}`);
   await comes(new Promise((done, failed) => ((socket.onopen = done), (socket.onerror = failed))), 'Chrome takes the debugging connection');
   const tell = chromeTold(socket, t);
-  return async url => {
+  return async (url: string) => {
     const { targetId } = await tell('Target.createTarget', { url });
     const { sessionId } = await tell('Target.attachToTarget', { targetId, flatten: true });
-    const run = async expression => (await tell('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)).result?.value;
+    const run = async (expression: string) => (await tell('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)).result?.value;
     return {
       run,
       /**
        * Waits until the page starts with these words, on however many lines. A cold Chrome on a
        * Windows runner once drew nothing in 10 s (GRIM-331).
        */
-      async shows(wanted) {
+      async shows(wanted: string) {
         let text = '';
         const read = async () => (text = ((await run('document.getElementById("panel")?.innerText')) ?? '').replace(/\s+/g, ' ').trim()).startsWith(wanted);
         // On a timeout the comparison says what the page showed instead, and what the wait last failed on.
@@ -596,7 +609,7 @@ async function browser(t) {
         assert.equal(text.slice(0, wanted.length), wanted, late && `${late}; it showed: ${text.slice(0, 200)}`);
       },
       /** The addresses of the frames in it that loaded. Chrome keeps one that it refused elsewhere; Debian's Chromium lists it as its error page, which loaded nothing. */
-      frames: async () => ((await tell('Page.getFrameTree', {}, sessionId)).frameTree.childFrames ?? []).map(({ frame }) => frame.url).filter(url => !url.startsWith('chrome-error:')),
+      frames: async () => ((await tell('Page.getFrameTree', {}, sessionId)).frameTree.childFrames ?? []).map(({ frame }: { frame: { url: string } }) => frame.url).filter((url: string) => !url.startsWith('chrome-error:')),
       reload: () => tell('Page.reload', {}, sessionId),
       close: () => tell('Target.closeTarget', { targetId }),
     };
@@ -613,17 +626,17 @@ test('claim 7: in Chrome the page runs no script that is added to it, and a page
   const { link, opened } = await serve({ answer: null });
   const openTab = await browser(t);
   const { port } = await link();
-  const tab = await openTab(opened.at(-1).args[0]);
+  const tab = await openTab(opened.at(-1)!.args[0]);
   await tab.shows(SIGNED_IN);
   const add = "(() => { const added = document.createElement('script'); try { added.append('document.title = 1'); } catch {} document.body.append(added); return document.title; })()";
   assert.equal(await tab.run(add), 'Brigade');
 
   const page = `http://127.0.0.1:${port}/`;
-  const serves = async body => {
+  const serves = async (body: any) => {
     const server = http.createServer((_request, response) => response.end(body));
     t.after(() => (server.close(), server.closeAllConnections()));
-    await new Promise(done => server.listen(0, '127.0.0.1', done));
-    return `http://127.0.0.1:${server.address().port}/`;
+    await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
   };
   const plain = await serves('A page of a third origin, which any page may frame.');
   const origin = await serves(`<!doctype html><div id="panel">other</div><iframe src="${page}"></iframe><iframe src="${plain}"></iframe>`);
@@ -632,7 +645,7 @@ test('claim 7: in Chrome the page runs no script that is added to it, and a page
   assert.equal(await stranger.run(add), '1', 'the control: without the policy it runs');
   await stranger.run("document.readyState === 'complete' || new Promise(done => addEventListener('load', done))");
   assert.deepEqual(await stranger.frames(), [plain]);
-  const read = options => stranger.run(`fetch('${page}', ${JSON.stringify(options)}).then(answer => answer.text(), problem => problem.name)`);
+  const read = (options: { mode?: string; credentials?: string }) => stranger.run(`fetch('${page}', ${JSON.stringify(options)}).then(answer => answer.text(), problem => problem.name)`);
   assert.deepEqual([await read({}), await read({ mode: 'no-cors' })], ['TypeError', 'TypeError']);
   assert.equal(await tab.run("fetch('/').then(answer => answer.status)"), 200, 'the control: it was there to read');
 });
@@ -642,7 +655,7 @@ test('claim 5: in Chrome the page signs in, goes on when its tab is loaded again
   const openTab = await browser(t);
 
   const first = await link();
-  const address = opened.at(-1).args[0];
+  const address = opened.at(-1)!.args[0];
   const tab = await openTab(address);
   await tab.shows(SIGNED_IN);
   assert.equal(await tab.run('location.href'), `http://127.0.0.1:${first.port}/`);

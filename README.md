@@ -533,15 +533,15 @@ page keeps your answers in the browser's storage until you press Reset.
 <details>
 <summary><strong>Brigade reads GitHub through your own <code>gh</code>, and keeps plain-text files</strong></summary>
 
-**GitHub.** While the mod's reads run ([what starts them](docs/security/brigade.md#row-15)), the Brigade service runs `gh pr list` for the pull
-requests on its rows: once a minute for each repository, at most six runs a minute for
-all leads together, taking turns. While one of
+**GitHub.** While the mod's reads run ([what starts them](docs/security/brigade.md#row-15)), the Brigade service asks `gh` for the pull
+requests on the rows of every lead, with one read-only query once a minute, and sooner for one it has
+not read yet. That is one or two runs of `gh` a minute as a rule, and never more than 30. While one of
 those pull requests is open, the mod itself runs a fixed read-only `gh api graphql`
 query once a minute for its repository, at most six runs a minute. It gets the open ones'
 checks, merge state, target branch, and their reviews' authors and states, so the mod
 can tell the lead when one needs something. A pull request on a row that is older than
-the 100 newest (or, for the query, the 100 newest open) is read by its number with
-`gh pr view` or the same query for one pull request: at most five a repository a minute,
+the 100 newest open is read by its number with the same query for one pull request: at
+most five a repository a minute,
 and none again once it is merged or closed.
 
 They use your own `gh` login on purpose, whatever folder Claude Code's environment

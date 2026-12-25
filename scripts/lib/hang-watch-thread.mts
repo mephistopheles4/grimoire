@@ -5,10 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { writeSync } from 'node:fs';
 import { parentPort, workerData } from 'node:worker_threads';
-import { CELL, CELLS_BYTES, TEXT_BYTES } from './hang-watch.mts';
-
-/** One process of the list, with the process that started it. */
-type Row = { pid: number; parent: number; command: string };
+import { CELL, CELLS_BYTES, TEXT_BYTES, rowsOf, under } from './hang-watch.mts';
 
 const { shared, file, quietMs } = workerData;
 const cells = new Int32Array(shared, 0, CELLS_BYTES / 4);
@@ -20,26 +17,13 @@ function ask(command: string, args: string[]) {
   return { pid, text: stdout ?? '' };
 }
 
-/** Every process under `root`, parents first, but the one that lists them. One whose parent has ended is not found. */
+/** Every process under `root`, parents first, but the one that lists them. */
 function descendants(root: number) {
   const { pid: lister, text } =
     process.platform === 'win32'
-      ? ask('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)" }'])
+      ? ask('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $(if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { \'unknown\' }) $($_.CommandLine)" }'])
       : ask('ps', ['-Ao', 'pid=,ppid=,args=']);
-  const rows = text.split('\n').flatMap(line => {
-    const m = /^\s*(\d+)\s+(\d+)\s*(.*?)\s*$/.exec(line);
-    return m ? [{ pid: Number(m[1]), parent: Number(m[2]), command: m[3] }] : [];
-  });
-  const found = [];
-  const parents = [root];
-  for (const parent of parents) {
-    for (const row of rows) {
-      if (row.parent !== parent || row.pid === lister || parents.includes(row.pid)) continue;
-      found.push(row);
-      parents.push(row.pid);
-    }
-  }
-  return found;
+  return under(rowsOf(text).filter(row => row.pid !== lister), root);
 }
 
 /** Names the file and what it left, then ends it. `answered` says whether the file's own thread told what is open. */

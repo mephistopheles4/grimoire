@@ -54,6 +54,7 @@ import { COLD_PEER_NEXT, FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, NOT_R
 import type { FailedReason, KeptReason, OracleBrigade, ProblemKind } from './words.ts'
 import { leftoversOf, mayStillRun } from './leftovers.ts'
 import { readChannel } from './mic.ts'
+import type { Presser } from './phone-store.ts'
 import { HIDDEN as UNSEEN, MAX_SAID, openRoom, VOICE_ROOM } from './room.ts'
 import type { RoomPorts, VoiceApp, VoiceItem } from './room.ts'
 import { lockWorktree, unlockWorktree } from './worktree.ts'
@@ -384,14 +385,14 @@ type Rejoin = {
 }
 
 /** A member's tie to the session admitted to rejoin as it (docs/spec/brigade-service/02-design-patterns.md), and the lead's messages held for that session. */
-type Tie = { request: Rejoin; at: number; by: 'lead' | 'owner'; held: string[] }
+type Tie = { request: Rejoin; at: number; by: 'lead' | 'owner' | 'guest'; held: string[] }
 
 /** The unread report text of one tie, at most its last `MAX_READ` characters. */
 type Reported = { at: number; by: Tie['by']; text: string; isCut: boolean }
 
 /** A message in a member's inbox, with the first line that names who sent it. */
 /** `isUrgent` marks the lead's interrupt and its unpausing send: never steered, and handed ahead of a service notice (brigade-service C22). */
-/** `owner` is the record's entry of a message the owner wrote, whose delivery follows the message (GRIM-538). */
+/** `owner` is the record's entry of a message the owner or a guest wrote on the Brigade page, whose delivery follows the message (GRIM-538). */
 /** `fromMember` is the sending member's id, for a hand-over to name it (GRIM-559 D4). */
 type Held = { text: string; firstLine: string; isPeer: boolean; isUrgent?: boolean; at?: number; owner?: Message; fromMember?: string; fromLead?: string }
 
@@ -440,9 +441,9 @@ export type Members = {
   resumeNotes(caller: Caller, lead: string | undefined): string[]
   /**
    * The signal ends a start or an install of the mod's own start tool, and nothing else.
-   * `meta` is the request's `_meta`. `whoOverride` is for a press in the Brigade panel: the record names the owner for an answer, and a stop reaches every member under the lead. No caller sends it.
+   * `meta` is the request's `_meta`. `presser` is who pressed in the Brigade panel: the record names them for an answer, and a stop reaches every member under the lead. The service says who, and no caller sends it.
    */
-  call(tool: string, caller: Caller, args: Args, signal: AbortSignal, meta?: unknown, whoOverride?: 'owner'): Promise<Answer>
+  call(tool: string, caller: Caller, args: Args, signal: AbortSignal, meta?: unknown, presser?: Presser): Promise<Answer>
   /** The owner's list, every lead's: a caller shows only the entries of its own lead's members. */
   ownerEntries(): Entry[]
   /** The Brigade id of the lead that this caller is, in this conversation when one is given, or '' when there is no such lead. */
@@ -544,12 +545,23 @@ type Pass = { member: string; kind: string; digest: string; until: number }
 /** The longest message a send takes, the owner's from the panel included. */
 export const MAX_READ = 20000
 const HOUR_MS = 60 * 60 * 1000
-/** The start of the owner's line, of the copy's and of a line the owner pressed: no sender but the service writes them (GRIM-538, GRIM-566). */
-const OWNER_LINES = [FIRST_LINES.owner, FIRST_LINES.voice, FIRST_LINES.ownerCopy('', 'app').split(' of what the ')[0], PRESSED_BY_OWNER]
+/** The start of the owner's line, of a guest's, of what a guest denied or allowed, of the copy's and of a line the owner pressed: no sender but the service writes them (GRIM-538, GRIM-566). */
+const OWNER_LINES = [FIRST_LINES.owner, FIRST_LINES.guest('').split(',')[0], POLICY_SAYS.guestDenied('').split(',')[0] + ', "', FIRST_LINES.voice, FIRST_LINES.ownerCopy('', 'app').split(' of what the ')[0], PRESSED_BY_OWNER]
 /** The tag that stands before a pressed line in Codex, whatever its code. */
 const TAG = /^\s*(?:\[brigade[^\]]*\]\s*)?/
-/** Another sender's text with each line that starts as one of those marked as quoted. */
-const markForged = (message: string) => message.replace(LINE, line => OWNER_LINES.some(start => line.replace(UNSEEN, '').replace(TAG, '').startsWith(start)) ? FIRST_LINES.notOwner + line : line)
+/** A line as it reads: no unseen characters, plain letters in one case, and one space for any run of them. */
+const asRead = (line: string) => line.replace(UNSEEN, '').normalize('NFKC').replace(/[\s\p{Zs}]+/gu, ' ').trim().toLowerCase()
+/** Another sender's text with each line that reads as the start of one of those marked as quoted. */
+const markForged = (message: string) => message.replace(LINE, line => {
+  const read = asRead(line).replace(TAG, '')
+  return OWNER_LINES.some(start => read.startsWith(asRead(start))) ? FIRST_LINES.notOwner + line : line
+})
+/** The guest who pressed, by name, or undefined for the owner and for a call that is no press. */
+const guestOf = (presser: Presser | undefined) => (typeof presser === 'object' ? presser.guest : undefined)
+/** The first line of what was written to a member on the Brigade page. */
+const pageLine = (guest: string | undefined) => (guest === undefined ? FIRST_LINES.owner : FIRST_LINES.guest(guest))
+/** What a hand-over knows such a message by. A guest's has their name in it, so an older service, which knows no guests, never hands it on as the owner's. */
+const pageDigest = ({ text, guest }: Message) => digestOf(guest === undefined ? text : `${guest}\n${text}`)
 /** One line of a text, whichever character breaks it. */
 const LINE = /[^\r\n\v\f\u{85}\u{2028}\u{2029}]+/gu
 /** This run of the service, on each message the owner writes: one an earlier run still held reads as lost (GRIM-538). Random, so it names no process, path or time. */
@@ -1255,8 +1267,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
    */
   function copyToLead(lead: LeadIdRecord, member: Member, entry: Message, surface: MessageSurface): void {
     inboxes.copy(lead.id, {
-      text: entry.text,
-      firstLine: FIRST_LINES.ownerCopy(member.record.name, surface),
+      text: entry.guest === undefined ? entry.text : markForged(entry.text),
+      firstLine: entry.guest === undefined ? FIRST_LINES.ownerCopy(member.record.name, surface) : FIRST_LINES.guestCopy(member.record.name, entry.guest),
       from: member.record.id,
       onSeen: () => {
         entry.leadSaw = true
@@ -1696,9 +1708,9 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   // Any session to any live member (brigade-service C18 and C19); a working one takes it at
   // its next tool call where its harness can (brigade-service C21). An interrupt is the lead's:
   // it ends the turn under way and hands the message as the next prompt (brigade-service C22).
-  // With `owner`, the owner wrote it in the Brigade panel (GRIM-538): it goes under the owner's line, wakes a cold member,
+  // With `owner`, the owner wrote it in the Brigade panel (GRIM-538), or the guest named: it goes under a line that says who, wakes a cold member,
   // never counts as the lead's, and is kept in the record with a copy to the lead.
-  async function send(who: Acting, member: Member, message: unknown, isInterrupt = false, owner?: { surface: MessageSurface; copyTo?: LeadIdRecord }): Promise<Answer> {
+  async function send(who: Acting, member: Member, message: unknown, isInterrupt = false, owner?: { surface: MessageSurface; guest?: string; copyTo?: LeadIdRecord }): Promise<Answer> {
     const { record } = member
     if (typeof message !== 'string' || message.trim() === '') return { refused: REFUSALS.message }
     if (message.length > MAX_READ) return { refused: REFUSALS.long }
@@ -1714,19 +1726,19 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (cold) return { refused: REFUSALS.cold, ...(isCallerMember ? { next: COLD_PEER_NEXT } : {}) }
     if (member.held.length >= settings.maxHeld) return { refused: REFUSALS.held }
     const isLead = !owner && (steers(who, member) || leads(who, member))
-    const firstLine = owner ? FIRST_LINES.owner : isLead ? FIRST_LINES.lead : who.member ? FIRST_LINES.member(who.member.record.name, who.member.record.harness) : FIRST_LINES.otherLead
+    const firstLine = owner ? pageLine(owner.guest) : isLead ? FIRST_LINES.lead : who.member ? FIRST_LINES.member(who.member.record.name, who.member.record.harness) : FIRST_LINES.otherLead
     // An interrupt needs a harness that can end a turn; else it would be a plain send that says nothing of it.
     if (isInterrupt && isInTurn(member) && !member.running?.cancel) return { refused: REFUSALS.pauseNone }
     // The lead's message unpauses the member and goes first; so does an interrupt's.
     const isFirst = isInterrupt || (isLead && member.paused === true)
-    const held: Held = { text: owner ? message : markForged(message), firstLine, isPeer: who.member !== undefined && !isLead, ...(isFirst ? { isUrgent: true } : {}), ...(who.member ? { fromMember: who.member.record.id } : {}), ...(!owner && !who.member && who.leadId !== undefined ? { fromLead: who.leadId } : {}) }
+    const held: Held = { text: owner && owner.guest === undefined ? message : markForged(message), firstLine, isPeer: who.member !== undefined && !isLead, ...(isFirst ? { isUrgent: true } : {}), ...(who.member ? { fromMember: who.member.record.id } : {}), ...(!owner && !who.member && who.leadId !== undefined ? { fromLead: who.leadId } : {}) }
     if (isLead) member.paused = false
     held.at = Date.now()
     if (owner) {
-      held.owner = keepOwner(member.kept ??= { messages: [], isCut: false }, message, held.at, RUN, owner.surface)
+      held.owner = keepOwner(member.kept ??= { messages: [], isCut: false }, message, held.at, RUN, owner.surface, owner.guest)
       if (owner.copyTo) copyToLead(owner.copyTo, member, held.owner, owner.surface)
       else held.owner.noLead = true
-      files.noted({ what: 'owner send', surface: owner.surface, member: record.id })
+      files.noted({ what: 'owner send', surface: owner.surface, ...(owner.guest === undefined ? {} : { by: 'guest' }), member: record.id })
     }
     if (isFirst) member.held.unshift(held)
     else member.held.push(held)
@@ -2292,13 +2304,14 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     return reason.length >= 1 ? reason : undefined
   }
 
-  // A tool call never allows: only the owner's press does, with `whoOverride`.
-  async function answer(who: Acting, args: Args, whoOverride?: 'owner'): Promise<Answer> {
+  // A tool call never allows: only a press on the Brigade page does, with `presser`.
+  async function answer(who: Acting, args: Args, presser?: Presser): Promise<Answer> {
     const { decision } = args
-    const isOwner = whoOverride === 'owner'
+    const guest = guestOf(presser)
+    const by = guest === undefined ? 'owner' : `guest ${guest}`
     // Which of the owner's views pressed: the pane's presses come through ./pane-keys.ts.
     const surface: Surface = args.surface === 'pane' ? 'pane' : 'app panel'
-    if (decision === 'allow' && !isOwner) return { refused: REFUSALS.leadAllows }
+    if (decision === 'allow' && !presser) return { refused: REFUSALS.leadAllows }
     if (decision !== 'allow' && decision !== 'deny' && decision !== 'owner') return { refused: REFUSALS.decision }
     const member = [...members.values()].find(m => m.record.request?.id === args.request)
     const asked = member?.asks[0]
@@ -2309,7 +2322,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
     if (decision === 'allow') {
       if (request.inputLength > request.input.length) return { refused: REFUSALS.cut }
-      if (!settle(member, asked, true, { answer: 'allow', who: 'owner', surface })) return { refused: REFUSALS.noOption }
+      if (!settle(member, asked, true, { answer: 'allow', who: by, surface })) return { refused: REFUSALS.noOption }
       return { text: `Allowed request ${request.id} of ${name}, once.` }
     }
 
@@ -2322,16 +2335,20 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       return { text: `Passed request ${request.id} of ${name} to the owner. It was denied at once, so ${name} carries on, and it is on the owner's list. Tell the owner in your next message to them, with the other passed and timed-out requests.` }
     }
 
-    const reason = isOwner && args.reason === undefined ? POLICY_SAYS.ownerDenied : reasonOf(args.reason)
+    const words = args.reason === undefined ? undefined : reasonOf(args.reason)
+    const isUnread = words === undefined && args.reason !== undefined
+    const reason = isUnread ? undefined : guest !== undefined ? POLICY_SAYS.guestDenied(guest, words) : presser ? (words ?? POLICY_SAYS.ownerDenied) : words
     if (reason === undefined) return { refused: args.reason === undefined ? REFUSALS.noReason : REFUSALS.reason }
-    if (!settle(member, asked, false, { answer: 'deny', who: isOwner ? 'owner' : 'lead', ...(isOwner ? { surface } : {}), reasonLength: [...reason].length }, POLICY_SAYS.deniedHere(reason, !isOwner))) return { refused: REFUSALS.noOption }
-    tell(member, POLICY_SAYS.denied(request.title, reason, !isOwner))
+    if (!settle(member, asked, false, { answer: 'deny', who: presser ? by : 'lead', ...(presser ? { surface } : {}), reasonLength: [...(words ?? reason)].length }, POLICY_SAYS.deniedHere(reason, !presser))) return { refused: REFUSALS.noOption }
+    tell(member, POLICY_SAYS.denied(request.title, reason, !presser))
     const how = member.running?.send ? ' The service sends it the reason as its next message.' : ''
     return { text: `Denied request ${request.id} of ${name}.${how}` }
   }
 
-  // The owner's Allow or Leave on an entry of the owner's list.
-  function ownerEntry(who: Acting, { entry: id, decision, surface: from }: Args): Answer {
+  // Allow or Leave, pressed on the Brigade page, on an entry of the owner's list.
+  function ownerEntry(who: Acting, { entry: id, decision, surface: from }: Args, presser: Presser): Answer {
+    const guest = guestOf(presser)
+    const by = guest === undefined ? {} : { by: 'guest' as const }
     const surface: Surface = from === 'pane' ? 'pane' : 'app panel'
     if (decision !== 'allow' && decision !== 'leave') return { refused: REFUSALS.entryDecision }
     const found = ownerList.entries().find(entry => entry.id === id)
@@ -2339,7 +2356,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (!found || !member || !leads(who, member)) return { refused: REFUSALS.entry }
     if (decision === 'leave') {
       ownerList.take(found.id)
-      files.noted({ what: 'leave', surface, member: found.member })
+      files.noted({ what: 'leave', surface, ...by, member: found.member })
       return { text: `Left the entry of ${member.record.name}.` }
     }
     // An entry from before a restart has no input in memory, so nothing can show it whole.
@@ -2350,8 +2367,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     ownerList.take(found.id)
     // Its digest is of the input the owner was shown, worked out now, never read from the file.
     passes = [...passes.filter(pass => pass.until > Date.now()), { member: found.member, kind: found.kind, digest: digestOf(found.input), until: Date.now() + settings.passMs }]
-    files.noted({ what: 'pass', surface, member: found.member })
-    tell(member, POLICY_SAYS.allowed(found.title))
+    files.noted({ what: 'pass', surface, ...by, member: found.member })
+    tell(member, POLICY_SAYS.allowed(found.title, guest))
     return { text: `Made ${member.record.name} a one-time pass for 24 hours.` }
   }
 
@@ -2513,9 +2530,9 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   const admitsAs = ({ record }: Member): string | undefined =>
     record.leadGone ? undefined : (record.takenBy ?? (record.depth === 1 ? record.starter : undefined))
 
-  /** The owner's own press may allow what the lead may not, such as one of several requests (brigade-service C152). */
-  function admit(who: Acting, { request: id, decision }: Args, whoOverride?: 'owner'): Answer {
-    const by = whoOverride ?? 'lead'
+  /** A press on the Brigade page may allow what the lead may not, such as one of several requests (brigade-service C152). */
+  function admit(who: Acting, { request: id, decision }: Args, presser?: Presser): Answer {
+    const by = presser === undefined ? 'lead' : presser === 'owner' ? 'owner' : 'guest'
     if (decision !== 'allow' && decision !== 'refuse') return { refused: REFUSALS.admitDecision }
     openRejoins()
     const request = rejoins.find(r => r.id === id && (isWaiting(r) || (decision === 'refuse' && r.member.tie?.request === r)))
@@ -2823,7 +2840,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   /** A message held for a member, by its sender's kind. The owner's goes as a mark into the member's messages record, never as text. A service notice is not carried. */
   function carriedHeld(held: Held): CarriedHeld[] {
     const urgent = held.isUrgent ? { urgent: true as const } : {}
-    if (held.owner) return [{ kind: 'owner', entry: held.owner.n, digest: digestOf(held.owner.text), ...urgent }]
+    if (held.owner) return [{ kind: 'owner', entry: held.owner.n, digest: pageDigest(held.owner), ...urgent }]
     if (held.text.length > MAX_CARRIED_TEXT) return []
     if (held.firstLine === FIRST_LINES.lead) return [{ kind: 'lead', text: held.text, ...urgent }]
     if (held.firstLine === FIRST_LINES.otherLead) return [{ kind: 'otherLead', text: held.text, ...urgent }]
@@ -2915,10 +2932,10 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const urgent = carried.urgent ? { isUrgent: true } : {}
     if (carried.kind === 'owner') {
       const entry = kept?.messages.find(message => message.n === carried.entry && message.from === 'owner')
-      if (!entry || (entry.delivery !== 'held' && entry.delivery !== 'paused') || digestOf(entry.text) !== carried.digest) return undefined
+      if (!entry || (entry.delivery !== 'held' && entry.delivery !== 'paused') || pageDigest(entry) !== carried.digest) return undefined
       // Taken by this run: it no longer reads as lost (GRIM-538).
       entry.run = RUN
-      return { text: entry.text, firstLine: FIRST_LINES.owner, isPeer: false, at: entry.at, owner: entry, ...urgent }
+      return { text: entry.guest === undefined ? entry.text : markForged(entry.text), firstLine: pageLine(entry.guest), isPeer: false, at: entry.at, owner: entry, ...urgent }
     }
     if (carried.kind === 'peer') {
       const from = members.get(carried.from)
@@ -3298,15 +3315,16 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   // --- one call ---
 
-  function ownerSend(who: Acting, { member: id, message, surface }: Args): Promise<Answer> | Answer {
+  function ownerSend(who: Acting, { member: id, message, surface }: Args, presser: Presser): Promise<Answer> | Answer {
     const member = find(id)
     if (!member || !leads(who, member)) return { refused: REFUSALS.member }
     if (member.tie) return { refused: REFUSALS.ended }
     const copyTo = currentLeadOf(member)
-    return send(who, member, message, false, { surface: surface === 'pane' || surface === 'browser' ? surface : 'app', ...(copyTo ? { copyTo } : {}) })
+    const guest = guestOf(presser)
+    return send(who, member, message, false, { surface: surface === 'pane' || surface === 'browser' ? surface : 'app', ...(guest === undefined ? {} : { guest }), ...(copyTo ? { copyTo } : {}) })
   }
 
-  async function route(tool: string, caller: Caller, args: Args, signal: AbortSignal, meta: unknown, whoOverride?: 'owner'): Promise<Answer> {
+  async function route(tool: string, caller: Caller, args: Args, signal: AbortSignal, meta: unknown, presser?: Presser): Promise<Answer> {
     const from = leadOfCall(caller, meta)
     if ('refused' in from) return from
     // It inherits, so a call under way sees its connection end.
@@ -3321,7 +3339,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (!who.member) asLead(who, leadIds.forCall(who.leadKey, who.leadUuid))
     // The mod's own start tool. A member's program is the service's, and runs no mod.
     const engine = args.engine as Args | null | undefined
-    const isBarred = whoOverride !== 'owner' && isOracle(who)
+    const isBarred = !presser && isOracle(who)
     if (isBarred && NEVER_ORACLES.has(tool)) return engine && tool === 'start' ? toMod({ refused: REFUSALS.oracle, next: nextOf(REFUSALS.oracle) }) : { refused: REFUSALS.oracle }
     if (engine && tool === 'start') {
       if (who.member) return { refused: REFUSALS.input }
@@ -3339,13 +3357,13 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (tool === 'report') return report(who, args.text)
     if (hasEnded(who)) return { refused: REFUSALS.callerEnded }
     if (tool === VOICE_ROOM) return voiceRoom(who, args)
-    if (tool === 'admit') return admit(who, args, whoOverride)
+    if (tool === 'admit') return admit(who, args, presser)
     if (tool === 'start') return start(who, args, signal)
-    if (tool === 'answer') return answer(who, args, whoOverride)
-    if (tool === OWNER_ENTRY) return whoOverride === 'owner' ? ownerEntry(who, args) : { refused: REFUSALS.ownerOnly }
+    if (tool === 'answer') return answer(who, args, presser)
+    if (tool === OWNER_ENTRY) return presser ? ownerEntry(who, args, presser) : { refused: REFUSALS.ownerOnly }
 
     if (tool === OPEN_TERMINAL || tool === TAKE_BACK) {
-      if (whoOverride !== 'owner') return { refused: REFUSALS.terminalOwner }
+      if (!presser) return { refused: REFUSALS.terminalOwner }
       const member = find(args.member)
       // Nobody can take over one whose lead has gone while it is held, and the owner still gets it out of a lost window.
       if (!member || !(leads(who, member) || (tool === TAKE_BACK && member.record.leadGone))) return { refused: REFUSALS.member }
@@ -3356,8 +3374,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (tool === 'wait' && args.member === undefined && !who.member) return waitInbox(who)
     // A lead reads its own inbox whole (GRIM-558, D1).
     if (tool === 'read' && args.member === undefined) return readInbox(who, signal)
-    // The owner's words from the Brigade panel go to that member alone: never to a lead by the name, and never into a tie (GRIM-538).
-    if (tool === 'send' && whoOverride === 'owner') return ownerSend(who, args)
+    // What is written on the Brigade page goes to that member alone: never to a lead by the name, and never into a tie (GRIM-538).
+    if (tool === 'send' && presser) return ownerSend(who, args, presser)
     const member = find(args.member)
     // A send reaches a lead by its id or its name too, a live member's name first (brigade-service C51).
     const lead = tool !== 'send' || (member && (member.resuming || isWithOwner(member) || isLive(member.record))) ? undefined : findLead(args.member)
@@ -3370,8 +3388,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     // A rejoined member's tie takes its steering lead's messages (docs/spec/brigade-service/02-design-patterns.md); any other send goes to the inbox (brigade-service C18).
     if (tool === 'send') return member.tie && steers(who, member) ? sendToTied(member, args.message) : send(who, member, args.message)
     if (tool === 'wait') return steers(who, member) || leads(who, member) ? wait(who, member) : { refused: REFUSALS.notYours }
-    const isOwnersStop = whoOverride === 'owner' && tool === 'stop' && leads(who, member)
-    if (!steers(who, member) && !isOwnersStop) return { refused: REFUSALS.notYours }
+    const isPressedStop = presser !== undefined && tool === 'stop' && leads(who, member)
+    if (!steers(who, member) && !isPressedStop) return { refused: REFUSALS.notYours }
     // Its lead has seen to the loss (brigade-service C117).
     if (tool === 'read' || tool === 'resume' || tool === 'stop') delete member.tellings.lost
     if (tool === 'resume') return resume(member, who)
@@ -3628,10 +3646,15 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     untold,
     isInVoiceRoom: id => room.chat() === id,
     prune,
-    async call(tool, who, args, signal, meta, whoOverride) {
+    async call(tool, who, args, signal, meta, presser) {
       try {
         prune()
-        return await route(tool, who, args, signal, meta, whoOverride)
+        const answer = await route(tool, who, args, signal, meta, presser)
+        // The four presses that no record of theirs names a guest for.
+        if (guestOf(presser) !== undefined && !('refused' in answer) && (tool === 'stop' || tool === 'take_over' || tool === OPEN_TERMINAL || tool === TAKE_BACK)) {
+          files.noted({ what: tool, by: 'guest', member: find(args.member)?.record.id })
+        }
+        return answer
       } catch (problem) {
         files.error(`tool ${tool}`, problem, who.member?.record.id)
         return { refused: REFUSALS.service }

@@ -9,7 +9,7 @@ import { dirname } from 'node:path'
 import { phoneFile } from '../mic-view.ts'
 import type { Answer, Args, Caller } from './members.ts'
 import type { PaneKeys } from './pane-keys.ts'
-import type { PhoneAccess, PhoneStatus } from './phone.ts'
+import type { PhoneAccess, PhoneStatus } from './room-door.ts'
 import { refusalOf } from './seats.ts'
 import { nextOf, PANE_KEY_REFUSALS, PANEL_REFUSALS, REFUSALS } from './words.ts'
 

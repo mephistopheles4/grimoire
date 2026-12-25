@@ -1,29 +1,4 @@
 # Tests that are TypeScript in name and whose types are not written yet (GRIM-652). scripts/typecheck.mts drops their
 # complaints. The list only shrinks: write a file's types, then take its line out. A new test is never added.
-brigade/service/acp.test.mts
-brigade/service/code-typescript.test.mts
-brigade/service/code.test.mts
-brigade/service/codex.test.mts
-brigade/service/edits-check.test.mts
-brigade/service/fake-language-server.mts
-brigade/service/leads.test.mts
-brigade/service/members.test.mts
-brigade/service/pane-keys.test.mts
 brigade/service/panel.test.mts
-brigade/service/phone.test.mts
-brigade/service/pulls.test.mts
-brigade/service/service.test.mts
-brigade/service/skill-pages.test.mts
-brigade/service/terminal.test.mts
-brigade/service/voice-room.test.mts
-brigade/service/wakes.test.mts
-brigade/service/web.test.mts
-tests/brigade-decisions.test.mts
-tests/brigade-messages.test.mts
-tests/brigade-panel.test.mts
-tests/brigade-quick.test.mts
 tests/brigade-roster-rules.test.mts
-tests/brigade-view-model.test.mts
-tests/brigade-view-parity.test.mts
-tests/brigade-view.test.mts
-tests/incantation-page-mic.test.mts

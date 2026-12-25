@@ -179,6 +179,7 @@ async function getBrowser() {
     const sent = new Map<number, any[]>();
     socket.on('message', raw => {
       const msg = JSON.parse(String(raw));
+      if (/targetCrashed|Inspector.detached|javascriptDialogOpening/.test(msg.method ?? '')) console.log('PROBE at once', Date.now() - born, msg.method, msg.sessionId?.slice(0, 6), JSON.stringify(msg.params).slice(0, 200));
       if (!msg.id) seenEvents.push([Date.now() - born, msg.method, msg.sessionId?.slice(0, 6), JSON.stringify(msg.params ?? {}).slice(0, 160)]);
       if (msg.id && pending.has(msg.id)) {
         const p = pending.get(msg.id);
@@ -197,10 +198,10 @@ async function getBrowser() {
       socket.send(JSON.stringify({ id, method, params, sessionId }));
       return Promise.race([answer.then(a => JSON.stringify(a).slice(0, 1500), e => 'refused: ' + e.message), new Promise(done => setTimeout(() => done('NO ANSWER in 4 s'), 4000))]);
     };
-    let told = false;
+    let told = 0;
+    void quick('Target.setDiscoverTargets', { discover: true });
     const tell = async (what: string, sessionId?: string) => {
-      if (told) return;
-      told = true;
+      if (++told > 3) return;
       const say = (...given: unknown[]) => console.log('PROBE', ...given);
       say('unanswered after', Date.now() - born, 'ms, session', sessionId?.slice(0, 6), what);
       say('chrome exit code', child.exitCode, 'signal', child.signalCode, 'socket', socket.readyState);
@@ -212,10 +213,6 @@ async function getBrowser() {
       say('state of the page', await quick('Runtime.evaluate', { expression: 'document.readyState + document.visibilityState + location.pathname' }, sessionId));
       say('metrics', await quick('Performance.getMetrics', {}, sessionId));
       for (const one of new Set([...sent.values()].map(v => v[2]).filter(v => v && v !== sessionId))) say('1 in session', String(one).slice(0, 6), await quick('Runtime.evaluate', { expression: '1' }, one as string));
-      say('bring to front', await quick('Page.bringToFront', {}, sessionId));
-      say('1 after that', await quick('Runtime.evaluate', { expression: '1' }, sessionId));
-      say('terminate', await quick('Runtime.terminateExecution', {}, sessionId));
-      say('1 after that', await quick('Runtime.evaluate', { expression: '1' }, sessionId));
       say('memory', Math.round(freemem() / 1e6), 'MB free');
       for (const e of seenEvents.filter(e => !/^(Network|Runtime\.executionContext)/.test(e[1])).slice(-60)) say('event', ...e);
       for (const v of [...sent.values()].slice(-25)) say('sent', JSON.stringify(v).slice(0, 220));
