@@ -5,6 +5,7 @@ import type { On } from 'claude-code'
 import { expect } from 'claude-code/testing'
 import { QUIET_MAX_MS } from './lead-relay.ts'
 import { keyOf, renewSecretOf } from './pane-key.ts'
+import { PHONE_COMMAND_SAYS } from './phone-commands.ts'
 import {
   BETA, brigade, BRIGADE, BROWSER_OPENED, browserService, call, card, decisionsPane, FILE, ghPr, GOOD, kept, keyService, liveRows, namedPane, otherPr, pageLevel, PANE_KEY, PR_NOTE, PR_SAYS, prNotes, putRecord, readLevel, readsOf, reloadMod, RENEW_NONCE, RENEWED_AGAIN, RENEWED_KEY, roster, SEEDED, sendingWorld, sendTo, SEP, SERVICE_RECORDS, SESSIONS, SID, start, submits, typedBrowser, typedLevel, UNREACHED, watchedPr, watchWorld, world,
 } from './set-roster-kit.ts'
@@ -553,6 +554,7 @@ for (const typed of ['', 'browser']) {
     expect((await typedLevel($, typed)).text).toBe(`${BROWSER_OPENED}\n${COPY_OLD}`)
     s.opened = { said: `${BROWSER_OPENED} ${COPY_OLD}`, seat: SEAT }
     expect((await typedLevel($, typed)).text).toBe(`${BROWSER_OPENED} ${COPY_OLD}`)
+    expect((await typedLevel($, typed, 'bridge')).text).toBe(`${PHONE_COMMAND_SAYS.noPage}\n${COPY_OLD}`)
   })
 }
 

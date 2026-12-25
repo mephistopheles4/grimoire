@@ -263,16 +263,18 @@ test('C3: a panel in a hidden tab gets the notes of its pull requests, none for 
 
 test('GRIM-737: a dismissed card\'s pull request gives no note, by its card or as one with no session, until the card shows again', async t => {
   withGhPath(t);
-  const cards = [card({ title: 'shipped', status: 'done', repo: 'owner/repo-a', pr: '42' }), card({ title: 'open', repo: 'owner/repo-b', pr: '7' })];
-  plant(A, 'roster', { cards, todos: [] });
-  const github: Github = { 'owner/repo-a': [pull('owner/repo-a', 42)], 'owner/repo-b': [pull('owner/repo-b', 7)] };
+  // Two spaces, which the page draws as one, and which a note calls "a member".
+  const cards = [card({ title: 'shipped  it', status: 'done', repo: 'owner/repo-a', pr: '42' }), card({ title: 'open', repo: 'owner/repo-a', pr: '7' })];
+  const roster = { cards, todos: [], prs: [{ repo: 'owner/repo-a', pr: '42' }] };
+  plant(A, 'roster', roster);
+  const github: Github = { 'owner/repo-a': [pull('owner/repo-a', 42), pull('owner/repo-a', 7)] };
   await serve({ runs: fakeGithub(github).runs, wake: { idleDebounceMs: 60, memberSettleMs: 20, nextMs: 400, silentMs: 120, pageGoneMs: 500, retryMs: 25, maxTries: 3, prPollMs: 250 } });
   const lead = await app();
-  const dismiss = async (isDismissed: boolean) => assert.deepEqual((await lead.press('panel_dismiss', { cards: [{ title: 'shipped' }], isDismissed })).structuredContent, { isDismissed });
+  const dismiss = async (isDismissed: boolean) => assert.deepEqual((await lead.press('panel_dismiss', { cards: [{ title: 'shipped it' }], isDismissed })).structuredContent, { isDismissed });
   await dismiss(true);
   const failed = { checks: [{ name: 'test', conclusion: 'FAILURE' }] };
-  github['owner/repo-a'] = [pull('owner/repo-a', 42, failed)];
-  github['owner/repo-b'] = [pull('owner/repo-b', 7, failed)];
+  const both = [pull('owner/repo-a', 42, failed), pull('owner/repo-a', 7, failed)];
+  github['owner/repo-a'] = both;
   const told = async () => {
     const { wake } = (await lead.nextWake(A)).structuredContent;
     if (wake) await lead.ackWake(wake.id, 'taken', A);
@@ -280,10 +282,24 @@ test('GRIM-737: a dismissed card\'s pull request gives no note, by its card or a
   };
   const first = await told();
   assert.match(first, /open PR 7 has failed checks/);
-  assert.doesNotMatch(first, /42/);
+  const ofShipped = /shipped|a member|PR 42/;
+  assert.doesNotMatch(first, ofShipped);
   assert.equal(await told(), '');
+  // Three failed reads give a note of the other card alone.
+  github['owner/repo-a'] = { broken: 'late' };
+  await pass(1200, lead);
+  const down = await told();
+  assert.match(down, /can't be read for open/);
+  assert.doesNotMatch(down, ofShipped);
+  github['owner/repo-a'] = both;
+  // A roster that can't be read for a while brings no dismissed card back.
+  plant(A, 'roster', '{');
+  await pass(300, lead);
+  plant(A, 'roster', roster);
+  await pass(300, lead);
+  assert.doesNotMatch(await told(), ofShipped);
   await dismiss(false);
-  assert.match(await told(), /shipped PR 42 has failed checks/);
+  assert.match(await told(), /a member PR 42 has failed checks/);
   await lead.close();
 });
 
