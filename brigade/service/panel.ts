@@ -21,6 +21,8 @@ import type { Kept } from '../messages.ts'
 import type { PressAct } from '../start-run.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
+import { openDismissed } from './dismissed.ts'
+import type { Named } from './dismissed.ts'
 import { openHolds } from './holds.ts'
 import { openOwnerLines } from './owner-lines.ts'
 import type { LineOutcome } from './owner-lines.ts'
@@ -82,14 +84,19 @@ export const panelTools = (who: Caller): Tool[] =>  hasPanel(who) ? TOOLS_FOR[wh
 const MARKS = { read: 'read', flag: 'flagged', unflag: 'unflagged' } as const
 
 /** All that a page in a browser may call. A new tool of the panel is not in it by itself. */
-const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan']
+const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss']
 /** What the mod of a Claude Code lead does. The service does the rest, as for any lead. */
 const PRESSED = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo']
 
 /** The presses that stay the owner's: a model's call of one is refused. */
 const isOwnersPress = (tool: string, args: Args) =>
-  tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || tool === 'panel_answer_rejoin' || tool === 'panel_send_member' || tool === 'panel_open_terminal' || tool === 'panel_take_back' || (tool === 'panel_answer_request' && args.decision === 'allow') ||
+  tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || tool === 'panel_answer_rejoin' || tool === 'panel_send_member' || tool === 'panel_open_terminal' || tool === 'panel_take_back' || tool === 'panel_dismiss' || (tool === 'panel_answer_request' && args.decision === 'allow') ||
   (tool === 'panel_open_plan' && args.harness === AUTONOMY)
+
+const isNamed = (v: unknown): v is Named => {
+  const { title, member } = (v ?? {}) as Partial<Record<keyof Named, unknown>>
+  return typeof title === 'string' && title.length <= 80 && (member === undefined || (typeof member === 'string' && member.length <= 64))
+}
 
 /** One line for the lead's chat: the longest quick action's fits with room to spare. */
 const isLine = (v: unknown): v is string => typeof v === 'string' && v.length <= 500 && /\S/.test(v) && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(v)
@@ -148,6 +155,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   const sources = { leads, members, pullRequests, usage }
   const ownerLines = openOwnerLines()
   const snapshots = openSnapshots(files.error)
+  const dismissed = openDismissed()
   const holds = openHolds<PanelAnswer>(markOf, { text: 'ok', data: { unchanged: true } })
   /** What the pages of one connection were shown. */
   const askedInApp = new WeakMap<Caller, Asked>()
@@ -449,6 +457,13 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
         return kept(mark(lead, args), () => ({}))
       case 'panel_toggle_todo':
         return kept(leads.toggleTodo(lead, args.id as string, args.isTicked), ({ ticking, done }) => ({ isTicked: ticking.some(({ name }) => name === args.id), isDone: done.includes(args.id as string) }))
+      case 'panel_dismiss': {
+        const { cards, isDismissed } = args
+        if (!Array.isArray(cards) || cards.length > MAX_ENTRIES || !cards.every(isNamed) || typeof isDismissed !== 'boolean') return { refused: PANEL_REFUSALS.input }
+        const gathered = gather(asker, args)
+        dismissed.set(lead, gathered.cards, cards, isDismissed, isRosterRead(gathered))
+        return done({ isDismissed })
+      }
       case 'panel_stop_member':
       case 'panel_take_over':
         // Only what the panel shows, by its id: a name can be another lead's member's.
@@ -538,6 +553,10 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     }
   }
 
+  const gather = ({ sources, who, lead }: Asker, args: Args) => viewOf(sources, who.connection, lead, args as Wanted, opener.canOpenApp(), opener.canOpen())
+  /** Whether the roster's cards are all there. Ticks that can't be read are an error of the sessions alone, and take no card away. */
+  const isRosterRead = ({ errors }: Pick<Gathered, 'errors'>) => errors.pullRequests === undefined
+
   /** What the page shows of the asker's lead, or of none, with what stands `beside` it in the answer. */
   function snapshot(asker: Asker | undefined, args: Args, beside: object): PanelAnswer {
     const linearSlug = ownSlug() ?? null
@@ -548,7 +567,9 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     const { lead, who, sources, press, isPane } = asker
     // For the page alone: the lead's own view has it not.
     if (!isPane && usage.isAutonomyShut()) beside = { ...beside, isAutonomyShut: true }
-    const gathered: Gathered = { ...viewOf(sources, who.connection, lead, args as Wanted, opener.canOpenApp(), opener.canOpen()), requests: shownRequests(asker), ownerList: shownEntries(asker) }
+    const gathered: Gathered = { ...gather(asker, args), requests: shownRequests(asker), ownerList: shownEntries(asker) }
+    // For the page alone too (GRIM-679). While the roster can't be read, no card is there to tell which came back.
+    if (!isPane && isRosterRead(gathered)) beside = { ...beside, dismissed: dismissed.of(lead, gathered.cards) }
     // The mod gets no waiting input: it draws none (brigade-panel C24).
     if (isPane) leaveOutInputs(gathered)
     const reading = new Set(Array.isArray(args.reading) ? args.reading.slice(0, MAX_ENTRIES) : [])

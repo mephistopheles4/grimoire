@@ -28,7 +28,7 @@ const TODAY = [...STEERING, 'code_diagnostics', 'code_references', 'code_symbol'
 const LOOKS = ['code_diagnostics', 'code_references', 'code_symbol', 'code_find'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
 const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages'];
-const OF_PANEL = [...OF_PAGE, 'panel_send_member', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'];
+const OF_PANEL = [...OF_PAGE, 'panel_send_member', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'];
 const OF_SKILL_PAGE = ['skill_page_open', 'skill_page_read', 'skill_page_act', 'skill_page_wait', 'skill_page_close'];
 const PAGE = 'ui://brigade/panel.html';
 const GREETING = { capabilities: {}, clientInfo: { name: 'codex-mcp-client', version: '0.173.0' } };
@@ -314,7 +314,7 @@ test("claim 6: a page's tool takes the chat's model and the page, refuses the mo
   const lead = await app();
   const malformed = { 'a sessionId': ofPage(A, { sessionId: A }), 'a callId': ofPage(A, { callId: 'c' }), 'turn metadata': ofPage(A, { 'x-codex-turn-metadata': {} }) };
   const unnamed = { 'no _meta': {}, 'no threadId': ofPage(A, { threadId: undefined }), 'ids that are no UUID': ofPage('chat-1'), 'ids in a list': ofPage([A]), "Antigravity's form": { _meta: { 'antigravity.google/conversation_id': A } } };
-  const OWNERS = { panel_set_autonomy: { level: 3 }, panel_answer_request: { request: 'r1', decision: 'allow' }, panel_answer_entry: { entry: 'e1', decision: 'leave' }, panel_answer_rejoin: { request: 'j1', decision: 'refuse' }, panel_send_member: { member: 'm1', text: 'hi' }, panel_open_terminal: { member: 'm1' }, panel_take_back: { member: 'm1' } };
+  const OWNERS = { panel_set_autonomy: { level: 3 }, panel_answer_request: { request: 'r1', decision: 'allow' }, panel_answer_entry: { entry: 'e1', decision: 'leave' }, panel_answer_rejoin: { request: 'j1', decision: 'refuse' }, panel_send_member: { member: 'm1', text: 'hi' }, panel_open_terminal: { member: 'm1' }, panel_take_back: { member: 'm1' }, panel_dismiss: { cards: [], isDismissed: true } };
   for (const tool of OF_PANEL) {
     for (const [calls, why] of [[malformed, REFUSALS.codexForm], [unnamed, REFUSALS.codexForm], [{ "a helper's form": ofHelper(A, B) }, REFUSALS.subagent]]) {
       for (const [what, params] of Object.entries(calls)) assert.equal(whyOf((await lead.press(tool, {}, params)).content[0].text), `Refused: ${why}.`, `${tool} with ${what}`);

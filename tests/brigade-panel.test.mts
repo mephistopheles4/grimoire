@@ -81,6 +81,13 @@ const trailOf = () => {
   return trail;
 };
 
+/** Keeps what the page dismissed, and says it from then on, as the service does. */
+function dismissIn(snapshot, { cards, isDismissed }) {
+  const others = (snapshot.dismissed ?? []).filter(one => !cards.some(({ title }) => title === one.title));
+  snapshot.dismissed = isDismissed ? [...others, ...cards] : others;
+  return { isDismissed };
+}
+
 /**
  * The panel, drawn and connected. `snapshot` is what the service answers, and a test changes it.
  * With `answers` it is the page for a browser, whose every request `answers(path)` may answer
@@ -109,7 +116,7 @@ async function openPage(changes = {}, { host = 'antigravity', isSilent = false, 
   };
   const opened = await openDocument({
     script: answers ? browserScript : script, roots: ['panel', 'live'], data: { 'page-host': host }, holds: isSilent ? ['panel_snapshot'] : [], ...(answers ? { around } : {}),
-    tools: { panel_member_messages: () => ({ messages: [], isCut: false }), panel_snapshot: ({ countsOnly, reading }) => (countsOnly ? { counts: ['2 live members', '1 waiting request'] } : asRead(snapshot, reading)), ...tools }, ...options,
+    tools: { panel_dismiss: asked => dismissIn(snapshot, asked), panel_member_messages: () => ({ messages: [], isCut: false }), panel_snapshot: ({ countsOnly, reading }) => (countsOnly ? { counts: ['2 live members', '1 waiting request'] } : asRead(snapshot, reading)), ...tools }, ...options,
   });
   return { ...opened, snapshot, trail, asked: () => opened.callsOf('panel_snapshot').length };
 }
@@ -2475,7 +2482,9 @@ async function measure(t, snapshot, widths, ready, probe, flags = []) {
       const { name, arguments: asked } = data.params ?? {};
       // The service keeps whether the Autonomy part is closed, and says it from then on.
       if (name === 'panel_open_plan') given[at] = { ...given[at], isAutonomyShut: !asked.isOpen };
-      const result = name === 'panel_open_plan' ? { content: [], structuredContent: { isOpen: asked.isOpen } } : data.method === 'ui/initialize' ? { protocolVersion: '2026-01-26', hostInfo: { name: 'stand-in', version: '1' }, hostCapabilities: {}, hostContext: {} } : { content: [], structuredContent: answerOf(given[at], data.params?.arguments) };
+      // And which cards are dismissed.
+      if (name === 'panel_dismiss') given[at] = { ...given[at], dismissed: asked.isDismissed ? asked.cards : [] };
+      const result = name === 'panel_dismiss' ? { content: [], structuredContent: { isDismissed: asked.isDismissed } } : name === 'panel_open_plan' ? { content: [], structuredContent: { isOpen: asked.isOpen } } : data.method === 'ui/initialize' ? { protocolVersion: '2026-01-26', hostInfo: { name: 'stand-in', version: '1' }, hostCapabilities: {}, hostContext: {} } : { content: [], structuredContent: answerOf(given[at], data.params?.arguments) };
       source.postMessage({ jsonrpc: '2.0', id: data.id, result }, '*');
     });
     document.body.append(...frames);
@@ -3292,7 +3301,7 @@ test('brigade-panel C17: silent wake sets a sticky header note cleared only on n
 
 const failedCard = (title, more = {}) => card(title, { word: 'working', member: member(title, { state: 'failed', isLive: false }), ...more });
 
-test('GRIM-390: a failed row\'s sign dismisses it on one press, in this panel alone, and Undo brings it back until its time is up', async () => {
+test('GRIM-390: a failed row\'s sign dismisses it on one press, telling the service alone, and Undo brings it back until its time is up', async () => {
   const { find, press, seen, passed, page, callsOf } = await openPage({ cards: [failedCard('berth-planner'), card('tide-tables')] });
   assert.equal(find('Dismiss tide-tables'), undefined, 'an idle row\'s sign opens it, as before');
   await press('Dismiss berth-planner');
@@ -3300,6 +3309,8 @@ test('GRIM-390: a failed row\'s sign dismisses it on one press, in this panel al
   assert.match(seen(), /Dismissed berth-planner\./);
   assert.equal(page.activeElement, find('Undo'), 'the focus is on Undo');
   assert.deepEqual(callsOf('panel_stop_member'), [], 'a dismiss tells nobody');
+  const cards = [{ title: 'berth-planner', member: member('berth-planner').id }];
+  assert.deepEqual(callsOf('panel_dismiss'), [{ tool: 'panel_dismiss', cards, isDismissed: true }]);
   await press('Undo');
   assert.match(seen(), /berth-planner does its work/);
   assert.equal(find('Undo'), undefined);
@@ -3307,6 +3318,69 @@ test('GRIM-390: a failed row\'s sign dismisses it on one press, in this panel al
   await passed(8_000);
   assert.equal(find('Undo'), undefined, 'Undo goes after 8 seconds');
   assert.match(seen(), /Show 1 dismissed/, 'and Show dismissed still brings it back');
+});
+
+test('C170: what the service keeps dismissed is hidden on a page that opens, and Show dismissed asks it to show each again', async () => {
+  const [gone, twin] = [failedCard('berth-planner'), card('berth-planner', { member: member('twin') })];
+  const { press, seen, callsOf } = await openPage({ cards: [gone, twin, card('tide-tables')], dismissed: [{ title: 'berth-planner', member: gone.member.id }] });
+  assert.match(seen(), /Show 1 dismissed/);
+  assert.equal(seen().match(/berth-planner does its work/g).length, 1, 'a card of the same title with another member stays');
+  await press('Show 1 dismissed');
+  assert.deepEqual(callsOf('panel_dismiss').map(({ cards, isDismissed }) => [cards, isDismissed]), [[[{ title: 'berth-planner', member: gone.member.id }], false]]);
+  assert.equal(seen().match(/berth-planner does its work/g).length, 2);
+});
+
+test('C170: a dismissed card stays hidden until the service has answered, and one it refuses shows again with the reason', async () => {
+  const { app, press, seen, passed } = await openPage({ dismissed: [], cards: [failedCard('berth-planner'), card('tide-tables')] });
+  app.tools.panel_dismiss = () => PANEL_REFUSALS.lead;
+  app.holds.add('panel_dismiss');
+  await press('Dismiss berth-planner');
+  await passed(1_000);
+  assert.doesNotMatch(seen(), /berth-planner does its work/, 'a look that knows nothing of the press brings nothing back');
+  app.held.shift()();
+  await settle();
+  await passed(1_000);
+  assert.match(seen(), /berth-planner does its work/);
+  assert.ok(seen().includes(PANEL_REFUSALS.lead));
+});
+
+test('C170: a dismiss that gets no answer shows the card again without Undo, and says so', async () => {
+  const { app, press, seen, passed } = await openPage({ dismissed: [], cards: [failedCard('berth-planner'), card('tide-tables')] });
+  app.holds.add('panel_dismiss');
+  await press('Dismiss berth-planner');
+  assert.doesNotMatch(seen(), /berth-planner does its work/);
+  await passed(30_000);
+  assert.match(seen(), /berth-planner does its work/);
+  assert.match(seen(), /No answer came\. It may have worked, so look before you press again\./);
+  assert.doesNotMatch(seen(), /Undo/);
+});
+
+test('C170: a look asked for before a dismiss was kept, and answered after it, does not bring the card back', async () => {
+  const { app, press, seen, passed, snapshot, callsOf } = await openPage({ dismissed: [], cards: [failedCard('berth-planner'), card('tide-tables')] });
+  const old = structuredClone(snapshot);
+  const looks = [];
+  app.tools.panel_snapshot = () => new Promise(answer => looks.push(answer));
+  await passed(1_000);
+  assert.equal(looks.length, 1, 'a look is under way');
+  await press('Dismiss berth-planner');
+  assert.equal(callsOf('panel_dismiss').length, 1);
+  looks[0](old);
+  await settle();
+  assert.doesNotMatch(seen(), /berth-planner does its work/);
+});
+
+test('C170: an open page shows a card again once the service no longer has it as dismissed', async () => {
+  const { seen, passed, snapshot } = await openPage({ dismissed: [{ title: 'berth-planner', member: member('berth-planner').id }], cards: [failedCard('berth-planner'), card('tide-tables')] });
+  assert.doesNotMatch(seen(), /berth-planner does its work/);
+  snapshot.dismissed = [];
+  await passed(1_000);
+  assert.match(seen(), /berth-planner does its work/);
+});
+
+test('C170: a page in a browser says which lead it dismisses a card for', async () => {
+  const { press, callsOf } = await openInBrowser({ cards: [failedCard('berth-planner')] });
+  await press('Dismiss berth-planner');
+  assert.deepEqual(callsOf('panel_dismiss').map(({ lead }) => lead), [LEAD]);
 });
 
 test('C10b: Undo stands where the dismissed rows left, between the rows around them', async () => {

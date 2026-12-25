@@ -73,8 +73,8 @@ that fit:
   Meanwhile your lead leaves it alone, and what is sent to it waits. If no window opens, the row shows a command to paste into
   any terminal on that computer.
 - **Stop** ends the session, after it asked.
-- **Dismiss** hides the row on this page: it stops nothing and deletes nothing. The row comes back when its session works
-  again. **Undo** brings it back at once, and **Show N dismissed** brings them all back. **Select** dismisses several.
+- **Dismiss** hides the row on every page of this lead: it stops nothing and deletes nothing. The row stays hidden when you
+  reload the page, and comes back when its session works again or the Brigade service restarts. **Undo** brings it back at once, and **Show N dismissed** brings them all back. **Select** dismisses several.
 
 A terminal window opens on the model and effort the member already runs on, not on your own defaults. The harness's other
 settings hold there, not Brigade's, and Antigravity first asks whether you trust the member's folder. A model or effort that

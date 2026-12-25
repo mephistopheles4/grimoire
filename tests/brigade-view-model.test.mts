@@ -97,6 +97,8 @@ test('C3: a dismissed card shows again when it works or waits again (S3.3, 5)', 
     assert.equal(vm.isBack({ word: was }, { word: was }), false, was);
     assert.equal(vm.isBack({ word: was }, { word: 'working' }), true, was);
     assert.equal(vm.isBack({ word: was }, { word: 'idle' }), true, was);
+    assert.equal(vm.isBack({ word: was, status: was, since: 1 }, { word: was, status: was, since: 2 }), true, `${was} again`);
+    assert.equal(vm.isBack({ word: was, status: 'working', since: 1 }, { word: was, status: was, since: 2 }), false, `${was}, which the lead wrote later`);
   }
 });
 
