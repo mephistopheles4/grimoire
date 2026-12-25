@@ -1160,7 +1160,7 @@ test("in Claude only a call with the page's own mark reaches skill_page_sync, an
     for (const op of ['init', 'state', 'submit', 'popout', 'poll']) {
       const refused = await call('skill_page_sync', { op, pageId, view, card: 'toolu_1', take: true, state: { sel: 'x' }, text: 'x' }, by);
       assert.equal(refused.isError, true, String(by));
-      assert.match(refused.content[0].text, new RegExp(`^Refused: ${SKILL_PAGE_REFUSALS.modelForbidden.replace(/[.()]/g, '\\$&')}\nNEXT: `), String(by));
+      assert.ok(refused.content[0].text.startsWith(`Refused: ${SKILL_PAGE_REFUSALS.modelForbidden}\nNEXT: `), String(by));
     }
   }
   assert.equal(session(), before);
