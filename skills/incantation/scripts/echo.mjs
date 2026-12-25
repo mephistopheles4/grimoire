@@ -42,6 +42,20 @@ export function isEcho(text, spoken, share = 0.7) {
   return heard.filter(w => said.has(w)).length / heard.length >= share;
 }
 
+/** Do `texts` together hold at least 70% of this text's words? Each of their words counts once, so a short text never
+ *  holds a long one that says the same words again. Never on nothing. */
+export function isHeldIn(text, texts, share = 0.7) {
+  const own = words(text);
+  const left = new Map();
+  for (const word of texts.flatMap(words)) left.set(word, (left.get(word) ?? 0) + 1);
+  const held = own.filter(word => {
+    const count = left.get(word) ?? 0;
+    left.set(word, count - 1);
+    return count > 0;
+  });
+  return own.length > 0 && held.length / own.length >= share;
+}
+
 /** A 16-bit mono PCM WAV as 16 kHz samples (linear resampling); empty for
  *  anything else. */
 export function wavTo16k(wav) {

@@ -2,7 +2,7 @@
 // in the trace. Also when the phones heard speech.
 import { isBackchannel, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord } from '../gate.mjs';
 import { DEFAULT_NAME, cleanText, isNameAddressed, readWispSettings, voiceLanguage } from '../lib.mjs';
-import { isEcho } from '../echo.mjs';
+import { isEcho, isHeldIn } from '../echo.mjs';
 import { wordCount } from '../trace.mjs';
 import { isAddressed } from '../room.mjs';
 import { TurnHold } from '../turn.mjs';
@@ -145,30 +145,29 @@ export function makeHear(voice, parts) {
   };
 
   // A turn heard twice (docs/spec/incantation/03-modules.md): a person in the PC's room who talks into their phone is heard by
-  // both mics. Two devices' turns are the same when they overlap in time by more than half of the shorter and `isEcho`
-  // matches their words: the share of the PC's own words, or, between two phones, of either's. One turn of the PC's may
-  // hold what phones sent as several (`isPhones`). Then one is delivered: the
-  // phone's over the PC's, and between two phones the one settled first, whose end was found first. The turns kept lately,
-  // with their clock times; text in memory only.
+  // both mics. A turn repeats another device's when they overlap in time by more than half of the shorter and the other holds
+  // most of its words (`isHeldIn`). So a turn never gives way to one that holds only a part of it. The phone's goes over the
+  // PC's, and one turn of the PC's may hold what phones sent as several (`isPhones`). Between two phones the one settled
+  // first, whose end was found first, is delivered, and the later one too unless the turns of one other phone hold it. The
+  // delivered turns kept lately, with their clock times; text in memory only.
   const kept = [];
   let keptCount = 0;
   const overlaps = (a, b) => Math.min(a.to, b.to) - Math.max(a.from, b.from) > Math.min(a.to - a.from, b.to - b.from) / 2;
-  // The phones' turns over a turn of the PC's hold its words: one of them alone, or together those that are themselves
-  // mostly in it, so that other talk over it never adds up to it. One dropped as another phone's copy counts too, but
-  // only while a phone's turn that was delivered matches the PC's as well (`isSame`): else nothing of it might come.
-  const isSame = (a, b) => isEcho(a, [b]) || isEcho(b, [a]);
+  // Turns hold a text's words: one of them alone, or together those that are themselves mostly in it, so that other talk
+  // over it never adds up to it.
+  const isHeldBy = (text, said) => said.some(one => isHeldIn(text, [one])) || isHeldIn(text, said.filter(one => isHeldIn(one, [text])));
   const isPhones = (pc, ...more) => {
-    const over = [...kept.filter(o => o.tag && overlaps(o, pc)), ...more];
-    const isSent = over.some(o => !o.isCopy && isSame(o.text, pc.text));
-    const said = over.filter(o => isSent || !o.isCopy).map(o => o.text);
-    return said.some(one => isEcho(pc.text, [one])) || isEcho(pc.text, said.filter(one => isEcho(one, [pc.text])));
+    const said = [...kept.filter(o => o.tag && overlaps(o, pc)), ...more].map(o => o.text);
+    return isHeldBy(pc.text, said);
   };
   const isHeardTwice = (turn, text) => {
     if (turn.from === undefined) return false;
     const near = kept.filter(o => o.tag !== turn.tag && overlaps(o, turn));
-    const isCopy = near.some(o => o.tag && !o.isCopy && isSame(o.text, text));
-    const heard = { tag: turn.tag ?? null, from: turn.from, to: turn.to, text, isCopy };
+    const heard = { tag: turn.tag ?? null, from: turn.from, to: turn.to, text };
     if (!turn.tag) return isPhones(heard);
+    // Between phones, only the turns of one phone add up.
+    const phones = near.filter(o => o.tag);
+    if (phones.some(({ tag }) => isHeldBy(text, phones.filter(o => o.tag === tag).map(o => o.text)))) return true;
     const others = near.filter(o => !o.tag && isPhones(o, heard));
     // The PC's turns not yet delivered give way to the phone's, which may hold several of them in one.
     // Of one that was joined from several, the parts that the phone did not hear stay.
@@ -181,11 +180,11 @@ export function makeHear(voice, parts) {
     queue.items = queue.items.filter(isLeft);
     state.incoming = state.incoming.filter(isLeft);
     if (!isLeft(joiner.hold)) joiner.take();
-    return isCopy;
+    return false;
   };
-  const keep = (turn, text, src, isCopy = false) => {
+  const keep = (turn, text, src) => {
     if (turn.from === undefined) return;
-    kept.push({ tag: turn.tag ?? null, from: turn.from, to: turn.to, text, src, isCopy });
+    kept.push({ tag: turn.tag ?? null, from: turn.from, to: turn.to, text, src });
     while (kept.length && clock() - kept[0].to > 60_000) kept.shift();
   };
   // While a phone may still be hearing the same words, a PC turn waits up to twiceMs before it is delivered.
@@ -193,18 +192,21 @@ export function makeHear(voice, parts) {
   // A phone holds a turn that overlaps this one of the PC's: they may be the same words, so the PC's waits for the hold's end.
   const isOnHeldPhone = item => !item.tag && item.from !== undefined && phoneHolds().some(hold => hold.turns.some(turn => overlaps(item, turn)));
   // When guests' phones heard speech. A PC turn over it may be a guest's own words, also when the phone's copy never comes
-  // or reads otherwise, so it is not surely the owner's.
+  // or reads otherwise, so it is not surely the owner's. Kept as long as a joined
+  // talk may last and then wait for its delivery, which says so.
   let guestSpeech = [];
   const noteGuest = (phone, events) => {
     if (guestOf(phone.tag) === null) return;
     const { turn, lastVoiceAt } = phone.gate;
     const last = guestSpeech.findLast(span => span.phone === phone);
     if (turn && last?.from === turn.openedAt) last.to = lastVoiceAt;
-    else if (turn) guestSpeech = [...guestSpeech.filter(span => clock() - span.to < 60_000), { phone, from: turn.openedAt, to: lastVoiceAt }];
+    else if (turn) guestSpeech = [...guestSpeech.filter(span => clock() - span.to < knobs.ageMs + 240_000), { phone, from: turn.openedAt, to: lastVoiceAt }];
     // What its gate dropped as too short was no speech.
     for (const e of events) if (e.type === 'short') guestSpeech = guestSpeech.filter(span => span.phone !== phone || span.from !== e.openedAt);
   };
   const isOverGuest = item => item.parts.some(part => guestSpeech.some(span => overlaps(part, span)));
+  // For the notice any overlap counts, and `phoneTailMs` after it: two devices hear one word at slightly different times.
+  const mayBeGuests = item => !item.tag && item.parts.some(part => guestSpeech.some(span => part.from < span.to + knobs.phoneTailMs && part.to > span.from));
   // When each phone gave speech, by its speech detector: a phone's voice plays here from its first word, before its gate has
   // measured the room. With no detector, while its gate has a turn open, for all of it plays. An unmute that this mic hears
   // then is not taken.
@@ -293,7 +295,6 @@ export function makeHear(voice, parts) {
     }
     if (isHeardTwice(turn, text)) {
       traceTurn(turn, 'heard-twice', text);
-      if (turn.tag) keep(turn, text, null, true);
       parts.cues.dropCue(turn); // the first copy's cue stays
       chainNamed.delete(turn.chain);
       if (turn.continued) parts.deliver.releaseHeld(turn.chain);
@@ -367,6 +368,6 @@ export function makeHear(voice, parts) {
   };
 
   return {
-    isOwnerTag, guestOf, makeHold, offer, isPartDue, pcHold, phonesHolding, tickHolds, traceRecord, traceGate, isPhoneBusy, isOnHeldPhone, noteGuest, noteSound, isOverGuest, liftTwice,
+    isOwnerTag, guestOf, makeHold, offer, isPartDue, pcHold, phonesHolding, tickHolds, traceRecord, traceGate, isPhoneBusy, isOnHeldPhone, noteGuest, noteSound, isOverGuest, mayBeGuests, liftTwice,
   };
 }
