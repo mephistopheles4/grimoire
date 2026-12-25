@@ -66,6 +66,40 @@ for (const [text, texts, isHeld] of [
   assert.equal(isHeldIn(text, texts), isHeld);
 });
 
+// A sentence, one that says all of it and more, and one that says a word of it otherwise.
+for (const [language, one, more, other] of [
+  ['French', 'Ouvre la page et lis le rapport.', 'J’ouvre la page et lis le rapport.', 'Ouvre la page et lis le report.'],
+  ['Chinese', '现在检查新版本，然后通知客户，再更新文档。', '今天现在检查新版本，然后通知客户，再更新文档。', '现在检查新版本，然后通知客户，再更新文件。'],
+  ['Japanese', '今日レポートを読んで、客に連絡して、文書を直して。', 'まだ今日レポートを読んで、客に連絡して、文書を直して。', '今日レポートを読んで、客に連絡して、文章を直して。'],
+  ['Thai', 'ส่งงานให้ลูกค้าที่บริษัทวันนี้', 'ช่วยส่งงานให้ลูกค้าที่บริษัทวันนี้', 'ส่งงานให้ลูกค้าที่บ้านวันนี้'],
+  ['Hindi', 'रिपोर्ट अभी टीम को भेजो', 'रिपोर्ट अभी पूरी टीम को भेजो', 'रिपोर्ट अभी टीम को भेजा'],
+  ['Arabic with English', 'راجع الـ deploy على staging ثم افتح التقرير', 'راجع الـ deploy على staging ثم افتح التقرير اليوم', 'راجع الـ deploy على staging ثم افتح التقارير'],
+  ['Chinese with English', '请检查 deploy 然后打开 staging 的日志', '今天请检查 deploy 然后打开 staging 的日志', '请检查 deploy 然后打开 staging 的日记'],
+  ['Chinese, where the added word joins its neighbour', '这个文件是给客户的', '这个文件也是给客户的', '那个文件是给客户的'],
+  ['Chinese with English, where the added word joins its neighbour', '我同意 deploy 到 staging', '我也同意 deploy 到 staging', '他同意 deploy 到 staging'],
+  ['Japanese, where the added word joins its neighbour', '日本の会社に連絡してください', '今日本の会社に連絡してください', '日本の会社に連絡しください'],
+  ['Japanese in kana, where the added word joins its neighbour', 'ここでみんなとはなします', 'ここでもみんなとはなします', 'ここでみんなとはなしまして'],
+  ['French, with two letters after the apostrophe', 'Il en parle avec le client demain.', 'Il m\'en parle avec le client demain.', 'Il en parle avec le client demande.'],
+]) test(`GRIM-710: in ${language}, a sentence that says more is not held in the shorter one, and one with a word changed is`, () => {
+  assert.equal(isHeldIn(more, [one]), false);
+  assert.equal(isHeldIn(one, [more]), true);
+  assert.equal(isHeldIn(other, [one]), true);
+});
+
+for (const [text, said, isHeld] of [
+  ['don’t we\'re', 'dont were', true],
+  ['five o\'clock', 'three o\'clock', false],
+  ['l’été à Montréal', 'l’été à Montréal'.normalize('NFD'), true],
+  ['We meet at five o clock today.', 'We meet at five o\'clock today.', true],
+  ['We meet at five o\'clock today.', 'We meet at five o clock today.', true],
+  ['他说：明天下午和客户在公司开会', '他说明天下午和客户在公司开会', true],
+  ['run tests', 'run_tests', true],
+  ['दिन दो', 'दान दे', false],
+  ['蜂蜜', '蜜蜂', false],
+] satisfies [string, string, boolean][]) test(`GRIM-710: "${text}" is ${isHeld ? '' : 'not '}held in "${said}"`, () => {
+  assert.equal(isHeldIn(text, [said]), isHeld);
+});
+
 test('claim 9: the reference feed hands out one frame at a time, stays near now, and a clear empties it', () => {
   const feed = new RefFeed();
   assert.equal(feed.empty, true);
