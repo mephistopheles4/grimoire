@@ -760,6 +760,13 @@ const openLive = async (client: Client, skill: string, path: string) => {
   return tab;
 };
 
+test('in a browser, a page whose send is refused says why and what to do, and not that it was sent', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const tab = await openLive(client, 'contract', EXAMPLE_CONTRACT);
+  assert.equal(await tab.js(`window.pageLink.send('{"bad":"answers"}')`), false);
+  assert.match(await tab.js(NOTICE), /^block: [^]+ NEXT: Copy the block again/);
+});
+
 /** The page as the service builds it, from a plain server and with no service behind it: for a test of how a page looks. */
 const openBuilt = async (skill: 'eagle-eye' | 'contract' | 'groundtrack', sourcePath: string) => {
   const load: (input: object) => Promise<{ ok: boolean; title?: string; templateHtml?: string }> = { 'eagle-eye': loadEagleEye, contract: loadContract, groundtrack: loadGroundtrack }[skill];
@@ -1832,19 +1839,22 @@ test("in the app a skill page is in the app's theme and follows it, until the pe
   await isIn('dark');
 });
 
-test("in a browser a skill page is in the system's theme and follows it, until the person presses its button", IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
-  const tab = await openLive(client, 'contract', EXAMPLE_CONTRACT);
-  const isIn = (scheme: string) => waitFor(async () => (await tab.js(SCHEME)) === scheme, `the page is ${scheme}`);
-  await systemIs(tab, 'dark');
-  await isIn('dark');
-  await reload(tab);
-  await isIn('dark');
-  await tab.js(PRESS_SCHEME);
-  await isIn('light');
-  await reload(tab);
-  await isIn('light');
-});
+// On every page, since each has a button and a dark look of its own.
+for (const [skill, path] of SKILL_PAGES) {
+  test(`in a browser a skill page is in the system's theme and follows it, until the person presses its button: ${skill}`, IN_CHROME, async () => {
+    const { client } = await openServiceAndClient();
+    const tab = await openLive(client, skill, path);
+    const isIn = (scheme: string) => waitFor(async () => (await tab.js(SCHEME)) === scheme, `the page is ${scheme}`);
+    await systemIs(tab, 'dark');
+    await isIn('dark');
+    await reload(tab);
+    await isIn('dark');
+    await tab.js(PRESS_SCHEME);
+    await isIn('light');
+    await reload(tab);
+    await isIn('light');
+  });
+}
 
 test('the buttons in the bar are 44 px high for a finger, and stay small for a mouse', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
