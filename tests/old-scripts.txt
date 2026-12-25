@@ -57,6 +57,7 @@ skills/incantation/scripts/lib.mjs
 skills/incantation/scripts/listen.mjs
 skills/incantation/scripts/listener/channel.mjs
 skills/incantation/scripts/listener/cues.mjs
+skills/incantation/scripts/listener/deliver.mjs
 skills/incantation/scripts/listener/hear.mjs
 skills/incantation/scripts/listener/joined.mjs
 skills/incantation/scripts/listener/phones.mjs
