@@ -696,7 +696,7 @@ export async function startListener(options = {}) {
     const makeHold = phone =>
       new TurnHold({
         judge: turnJudge,
-        finishedWaitMs: finishedWait,
+        finishedWaitMs: () => finishedWait(),
         read: async turn => {
           const { text } = textOf(await earlyText(turn).catch(() => null));
           return text !== null && (isPass(text) || isMuteWord(text) || isUnmuteWord(text));
