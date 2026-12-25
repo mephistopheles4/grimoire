@@ -594,6 +594,8 @@ async function browser(t: TestContext) {
   return async (url: string) => {
     const { targetId } = await tell('Target.createTarget', { url });
     const { sessionId } = await tell('Target.attachToTarget', { targetId, flatten: true });
+    // So that the page's crash, its dialog and its last events reach chromeTold.
+    await tell('Page.enable', {}, sessionId);
     const run = async (expression: string) => (await tell('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)).result?.value;
     return {
       run,
