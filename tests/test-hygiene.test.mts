@@ -30,8 +30,8 @@ test('every file of the tests passes the test-hygiene lint, after its canary of 
 test('the shared waits take no time from their caller, and nothing else there can wait (GRIM-491)', async () => {
   assert.deepEqual(Object.keys(waits).sort(), ['HANG_MS', 'chromeTold', 'comes', 'cutShort', 'endLeft', 'hurry', 'isRunning', 'onMockedClock', 'passing', 'shortTmp', 'sleepsAsked', 'stayOpen', 'until', 'untilEnded']);
   assert.ok(waits.HANG_MS >= LONG_MS);
-  await assert.rejects(waits.until(() => true, 'it', 70), /takes no time of its own/);
-  await assert.rejects(waits.comes(Promise.resolve(), 'it', 70), /takes no time of its own/);
+  await assert.rejects(waits.until(() => true, 'it', 70 as never), /takes no time of its own/);
+  await assert.rejects(waits.comes(Promise.resolve(), 'it', 70 as never), /takes no time of its own/);
   assert.throws(() => waits.onMockedClock(5), /needs mock\.timers\.enable/);
   await assert.rejects(waits.passing({} as TestContext['mock'], Promise.resolve(), 'it'), /needs mock\.timers\.enable/);
 });

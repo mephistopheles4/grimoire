@@ -26,8 +26,9 @@ const strip = join(root, 'scripts', 'skillspector-strip-suppressed.mts');
 const work = mkdtempSync(join(tmpdir(), 'grimoire-strip-'));
 after(() => rmSync(work, { recursive: true, force: true }));
 
-/** A result and a report as a test builds them, then breaks. */
+/** One SARIF result, loose so that a test can break it. */
 type Result = Record<string, any>;
+/** A SARIF report, its runs as loose. */
 type Sarif = { version: string; runs: Record<string, any>[] };
 
 let n = 0;
@@ -154,7 +155,7 @@ test('a rule left with no result loses the text it quotes, and a rule with a kep
   const r = assertStrips(sarif(before));
   const rules = r.report.runs[0].tool.driver.rules;
   assert.doesNotMatch(JSON.stringify(rules), new RegExp(marker));
-  assert.deepEqual(rules.map((x: Result) => x.id), ['AR2', 'RP1', 'ZZ9']);
+  assert.deepEqual(rules.map((x: { id: string }) => x.id), ['AR2', 'RP1', 'ZZ9']);
   assert.equal(rules[0].shortDescription.text, 'AR2');
   assert.equal(rules[0].fullDescription.text, 'AR2');
   assert.equal(rules[0].help.text, 'AR2');

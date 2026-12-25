@@ -37,11 +37,13 @@ const SCRIPTS: Record<string, string> = { 'skillspector-gate.mts': 'gate', 'skil
 
 /** One call of the fake `run`, with what kind of program it was for. */
 type Call = { kind: string; program: string; argv: string[]; options: { cwd?: string } };
-type Scanned = ReturnType<typeof scan>;
+/** What a program that the scan ran comes to. */
+type Ran = ReturnType<Parameters<typeof main>[0]['run']>;
+type ScanRun = ReturnType<typeof scan>;
 
 // Runs main with a fake `run`. `answer` gets each call, with `kind` scan, gate,
 // probe-scan or probe, and returns what differs from a clean exit 0.
-function scan(args: string[], answer: (call: Call) => object = () => ({})) {
+function scan(args: string[], answer: (call: Call) => Partial<Ran> = () => ({})) {
   const dir = tree();
   const calls: Call[] = [];
   const lines: string[] = [];
@@ -51,12 +53,12 @@ function scan(args: string[], answer: (call: Call) => object = () => ({})) {
       : SCRIPTS[basename(argv[0])] ?? assert.fail(`the scan ran an unknown script: ${argv[0]}`);
     const call = { kind, program, argv, options };
     calls.push(call);
-    return { status: 0, signal: null, stdout: '', stderr: '', ...answer(call) } as { status: number | null };
+    return { status: 0, signal: null, stdout: '', stderr: '', ...answer(call) };
   };
   const code = main({ args, root: dir, run, log: line => lines.push(String(line)) });
   return { code, calls, dir, out: lines.join('\n') };
 }
-const scanned = (r: Scanned) => r.calls.filter(c => c.kind === 'scan').map(c => c.argv[1]);
+const scanned = (r: ScanRun) => r.calls.filter(c => c.kind === 'scan').map(c => c.argv[1]);
 const flag = (argv: string[], name: string) => argv[argv.indexOf(name) + 1];
 
 test('claim 1: the scanner pin has one home, and the workflow and the image read it', () => {

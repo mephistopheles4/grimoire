@@ -38,7 +38,7 @@ import { walk } from '../scripts/lib/tree.mts';
 /** A rule of the check that only reads the tree: its problems, one text each. */
 type Rule = (dir: string, files: ReturnType<typeof walk>['files']) => string[];
 /** Runs git in a copy, as `repo` gives it. */
-export type Git = (...args: string[]) => Buffer;
+type Git = (...args: string[]) => Buffer;
 
 // The engine writes its own type declarations into .claude-plugin/types/ at
 // every load of the mod from a checkout. They are ignored, not this tree's, and

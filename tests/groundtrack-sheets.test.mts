@@ -41,7 +41,7 @@ test('a file the renderer refuses is refused here too, with the renderer\'s reas
 });
 
 
-const drawn = (file: string, extra = []) => {
+const drawn = (file: string, extra: string[] = []) => {
   const dir = mkdtempSync(join(work, 'draw-'));
   const r = run(sheetsScript, [file, dir, ...extra]);
   const read = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : null);

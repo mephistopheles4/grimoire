@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 /** A parsed flightpath, as a test reads and reshapes it. */
 export type Program = { nodes: Record<string, any>; graphs: any[]; [key: string]: any };
-/** Variables a test sets for a child; null clears one. */
+/** Variables a test sets for a child; null clears one. `undefined` is there because `process.env` can hold it. */
 export type Env = Record<string, string | null | undefined>;
 export type RunOptions = { env?: Env; cwd?: string; timeout?: number; maxBuffer?: number; input?: string | Buffer };
 export type RunResult = { code: number | null; stdout: string; stderr: string };

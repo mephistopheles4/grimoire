@@ -17,9 +17,9 @@ const manifestText = (v: string) => `{\n  "name": "grimoire",\n  "version": "${v
 const base = (rel: string) => (rel === ROOT_MANIFESTS[0] ? manifestText('0.305.0') : null);
 const H = 'h'.repeat(40);
 
-type Fake = { pull?: object; events?: object[]; commits?: object[]; files?: string[]; fileAt?: Record<string, string> };
+type FakeParts = { pull?: object; events?: object[]; commits?: object[]; files?: string[]; fileAt?: Record<string, string> };
 // A fake client: one pull request, its events, commits, files and head files.
-function fakeApi({ pull = {}, events = [], commits = [], files = [], fileAt = {} }: Fake = {}) {
+function fakeApi({ pull = {}, events = [], commits = [], files = [], fileAt = {} }: FakeParts = {}) {
   return {
     pull: async (n: number) => ({ number: n, title: 'fix(GRIM-1): a thing', body: 'Closes GRIM-1, GRIM-5', user: { id: AGENT }, head: { ref: 'fix/1-a-thing', sha: H, repo: { full_name: 'o/r' } }, ...pull }),
     events: async () => events,

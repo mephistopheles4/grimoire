@@ -27,7 +27,7 @@ const pause = (ms: number) => new Promise<void>(done => realSetTimeout(done, ms)
  * At the deadline it calls `check` once more, and only if that is falsy too does it fail with `what` and the last error, if
  * there was one.
  */
-export async function until<T>(check: () => T | Promise<T>, what: string, ...more: unknown[]): Promise<Truthy<T>> {
+export async function until<T>(check: () => T | Promise<T>, what: string, ...more: never[]): Promise<Truthy<T>> {
   if (more.length > 0) throw new Error(`until takes no time of its own: ${what}`);
   const end = performance.now() + HANG_MS;
   let failed: unknown;
@@ -45,7 +45,7 @@ export async function until<T>(check: () => T | Promise<T>, what: string, ...mor
 }
 
 /** What `promise` comes to. Fails with `what` when it is still pending at the deadline. */
-export async function comes<T>(promise: T | Promise<T>, what: string, ...more: unknown[]): Promise<T> {
+export async function comes<T>(promise: Promise<T>, what: string, ...more: never[]): Promise<T> {
   if (more.length > 0) throw new Error(`comes takes no time of its own: ${what}`);
   let timer: NodeJS.Timeout | undefined;
   const hung = new Promise<never>((_, failed) => {
@@ -97,6 +97,8 @@ export function chromeTold(socket: WebSocket, t: Pick<TestContext, 'signal' | 'd
 }
 
 /** Resolves with `value` once the test's own mocked clock has moved on by `ms`. Refused on the real clock, where it would be a sleep. */
+export function onMockedClock(ms: number): Promise<undefined>;
+export function onMockedClock<T>(ms: number, value: T): Promise<T>;
 export function onMockedClock<T>(ms: number, value?: T): Promise<T> {
   if (globalThis.setTimeout === realSetTimeout) throw new Error('onMockedClock needs mock.timers.enable with setTimeout first');
   return new Promise(done => globalThis.setTimeout(done, ms, value));

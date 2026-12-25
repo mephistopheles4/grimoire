@@ -30,6 +30,7 @@ function fenceOf(line: string) {
 }
 
 type Fence = { ch: string; len: number; rest: string };
+/** `text` is the section under it, for levels 1 and 2 only. */
 type Heading = { level: number; heading: string; line: number; text?: string };
 
 // Each heading of a file outside a code fence: its level, its text and its
