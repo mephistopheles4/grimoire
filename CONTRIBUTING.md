@@ -380,6 +380,12 @@ and `*.test.tsx`, share one limit: they import `test` from `brigade/test-kit.ts`
 from `claude-code/testing`, and no test sets its own (GRIM-459);
 `tests/brigade-test-kit.test.mts` holds the import.
 
+**A flaky test is fixed when it is found.** A test that fails now and then is a bug, in the test
+or in the code it runs. Never just start a failed run again: fix the test, or open a ticket that
+names it first. Once a pull request is ready for review, CI runs each test file it adds or changes
+five more times, on each system that runs the file, and one failure fails the check (GRIM-732,
+`scripts/repeat-changed-tests.mts`).
+
 **A test file that never exits is ended.** `--test-timeout` ends a test, not a file. So the
 check, CI's jobs and athanor's commands also load `scripts/lib/hang-watch.mts`, which ends a
 file once no test in it has started or ended for 330 seconds. The log's `HUNG:` lines name

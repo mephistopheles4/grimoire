@@ -22,8 +22,8 @@
 # after; `main` and a run by hand always get the full tier. So the `check` that
 # lets a pull request merge always comes from the full tier, on a branch the
 # ruleset keeps up to date with `main`. The rule is one expression, `FULL`
-# below, in the `if:` of each full-tier job, in that of the terminal window's
-# step in `linux`, and in the gate; change them together.
+# below, in the `if:` of each full-tier job, in those of the full tier's steps
+# in `linux` and `linux-mod`, and in the gate; change them together.
 #
 # **Cancelled when stale.** A new push to a pull request cancels the run before
 # it on that pull request. A run on `main` or by hand is never
@@ -153,6 +153,16 @@ jobs:
           npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-toc"
           mv "$RUNNER_TEMP/grimoire-toc/node_modules" scripts/toc/node_modules
       - run: npm run toc:check
+
+      # **A test that fails now and then is caught on the pull request that
+      # brings it (GRIM-732).** The script says what it runs and for how long. A
+      # run on `main` has no such files. Full tier only, as a draft's tests still
+      # change with each push. The other jobs of the full tier have it too, but
+      # for `node24`. A run by hand does not repeat them, so it is no answer to a
+      # test that failed here.
+      - name: The tests that this pull request adds or changes, five more times
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft }}
+        run: node scripts/repeat-changed-tests.mts linux
 
       # **A real terminal window** (GRIM-427, docs/adr/0094). This step and its twins in `macos` and `windows-service`
       # alone open one and close it, on each system whose member cards offer "Open in terminal". Each runs also when a
@@ -298,9 +308,12 @@ jobs:
       DISABLE_AUTOUPDATER: '1'
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
     steps:
-      # persist-credentials: false. Nothing here runs a git command.
+      # fetch-depth: 2, so the step that repeats changed tests can diff a pull
+      # request's merge commit against its base. persist-credentials: false; git
+      # only reads.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
       # The same Node as `linux`, for the mod's tests that start node.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -462,6 +475,10 @@ jobs:
       # `windows-mod` job runs the junction case (#481).
       - name: Run the mod's tests
         run: claude plugin test .
+      # As in `linux`, for the mod's own tests.
+      - name: The tests that this pull request adds or changes, five more times
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft }}
+        run: node scripts/repeat-changed-tests.mts mod
 
       # **Known vulnerabilities in the pinned runtime packages (GRIM-522).**
       # scripts/npm-audit.mts runs `npm audit` over each pinned lockfile and
@@ -546,6 +563,11 @@ jobs:
       # The pipe is a socket file here, as on Linux.
       - name: The tests of the Brigade service and the voice server
         run: node --import=./scripts/lib/hang-watch.mts --test --test-timeout=300000 tests/hang-watch.test.mts brigade/service/service.test.mts brigade/service/deps.test.mts brigade/service/members.test.mts brigade/service/lead-inbox.test.mts brigade/service/room.test.mts brigade/service/voice-room.test.mts brigade/service/burn-reader.test.mts brigade/service/hook-burn.test.mts brigade/service/codex-burn.test.mts brigade/service/hand-over.test.mts brigade/service/acp.test.mts brigade/service/worktree.test.mts brigade/service/code.test.mts brigade/service/code-change.test.mts brigade/service/code-look.test.mts brigade/service/code-scope.test.mts brigade/service/code-typescript.test.mts brigade/service/edits-check.test.mts brigade/service/local-files.test.mts brigade/service/codex.test.mts brigade/service/leadership.test.mts brigade/service/leads.test.mts brigade/service/snapshot.test.mts brigade/service/holds.test.mts brigade/service/mic.test.mts brigade/service/pulls.test.mts brigade/service/dismissed.test.mts brigade/service/panel.test.mts brigade/service/web.test.mts brigade/service/phone.test.mts brigade/service/phone-brigade.test.mts brigade/service/phone-place.test.mts brigade/service/x509.test.mts brigade/service/free-port.test.mts brigade/service/skill-pages.test.mts brigade/service/terminal.test.mts brigade/service/leftovers.test.mts brigade/service/pact-models.test.mts brigade/service/pane-keys.test.mts brigade/service/phone-voice-host.test.mts brigade/service/policy.test.mts brigade/service/sessions.test.mts brigade/service/wakes.test.mts brigade/voice/server.test.mts brigade/voice/qr.test.mts brigade/voice/browser.test.mts brigade/voice/popover-fit.test.mts brigade/voice/room.test.mts brigade/voice/setup.test.mts brigade/voice/wizard.test.mts tests/brigade-apps.test.mts tests/incantation-room-apps.test.mts tests/skill-pages-browser.test.mts
+
+      # As in `linux`.
+      - name: The tests that this pull request adds or changes, five more times
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: node scripts/repeat-changed-tests.mts macos
 
       # As in `linux`.
       - name: A real terminal window
@@ -716,9 +738,10 @@ jobs:
       run:
         shell: bash
     steps:
-      # persist-credentials: false. Nothing here runs a git command that writes.
+      # fetch-depth and persist-credentials as in `linux-mod`.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -748,6 +771,11 @@ jobs:
         run: node --import=./scripts/lib/hang-watch.mts --test --test-timeout=300000 tests/hang-watch.test.mts brigade/service/service.test.mts brigade/service/deps.test.mts brigade/service/members.test.mts brigade/service/lead-inbox.test.mts brigade/service/room.test.mts brigade/service/voice-room.test.mts brigade/service/burn-reader.test.mts brigade/service/hook-burn.test.mts brigade/service/codex-burn.test.mts brigade/service/hand-over.test.mts brigade/service/acp.test.mts brigade/service/worktree.test.mts brigade/service/code.test.mts brigade/service/code-change.test.mts brigade/service/code-look.test.mts brigade/service/code-scope.test.mts brigade/service/code-typescript.test.mts brigade/service/edits-check.test.mts brigade/service/local-files.test.mts brigade/service/codex.test.mts brigade/service/leadership.test.mts brigade/service/leads.test.mts brigade/service/snapshot.test.mts brigade/service/holds.test.mts brigade/service/mic.test.mts brigade/service/pulls.test.mts brigade/service/dismissed.test.mts brigade/service/panel.test.mts brigade/service/web.test.mts brigade/service/phone.test.mts brigade/service/phone-brigade.test.mts brigade/service/phone-place.test.mts brigade/service/x509.test.mts brigade/service/free-port.test.mts brigade/service/skill-pages.test.mts brigade/service/terminal.test.mts brigade/service/leftovers.test.mts brigade/service/pact-models.test.mts brigade/service/pane-keys.test.mts brigade/service/phone-voice-host.test.mts brigade/service/policy.test.mts brigade/service/sessions.test.mts brigade/service/wakes.test.mts brigade/voice/server.test.mts brigade/voice/qr.test.mts brigade/voice/browser.test.mts brigade/voice/popover-fit.test.mts brigade/voice/room.test.mts brigade/voice/setup.test.mts brigade/voice/wizard.test.mts tests/brigade-apps.test.mts tests/incantation-room-apps.test.mts tests/incantation-recorder.test.mts tests/skill-pages-browser.test.mts
 
       # As in `linux`.
+      - name: The tests that this pull request adds or changes, five more times
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: node scripts/repeat-changed-tests.mts windows-service
+
+      # As in `linux`.
       - name: A real terminal window
         if: ${{ !cancelled() }}
         timeout-minutes: 10
@@ -771,9 +799,10 @@ jobs:
       run:
         shell: bash
     steps:
-      # persist-credentials: false. Nothing here runs a git command.
+      # fetch-depth and persist-credentials as in `linux-mod`.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -807,6 +836,10 @@ jobs:
       # the answers in brigade/recorded-stats.ts were recorded on Windows (#481).
       - name: Run the mod's tests
         run: claude plugin test .
+      # As in `linux`, for the mod's own tests.
+      - name: The tests that this pull request adds or changes, five more times
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: node scripts/repeat-changed-tests.mts mod
 
   # Node 24 is the floor (CONTRIBUTING.md) while the other jobs run Node 26
   # (GRIM-341). This job runs the check script alone on 24, so a break on 24
