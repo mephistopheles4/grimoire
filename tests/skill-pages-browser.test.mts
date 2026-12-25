@@ -331,7 +331,7 @@ async function getBrowser() {
   return made;
 }
 
-async function openServiceAndClient({ opener }: { opener?: (url: string) => unknown } = {}) {
+async function openServiceAndClient({ opener, greeting = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } } }: { opener?: (url: string) => unknown; greeting?: object } = {}) {
   const dir = nextDir();
   const pipe = process.platform === 'win32'
     ? `\\\\.\\pipe\\grimoire-spb-${process.pid}-${seq}`
@@ -355,7 +355,7 @@ async function openServiceAndClient({ opener }: { opener?: (url: string) => unkn
   cleanups.push(() => service!.close());
   const client: Client = await connect({ folder: dir, address: pipe } as { address: string }, { folder: dir });
   cleanups.push(() => client.close());
-  await client.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
+  await client.ask('initialize', greeting);
   return { dir, service, client, openedUrls };
 }
 
@@ -604,11 +604,11 @@ const PICKS_JOB = `(() => {
 })()`;
 
 /** The app with the skill pages in it, whose long timers a test runs itself. The test fails at its end when a page broke one of the app's rules. */
-async function openPaneHost(client: Client, openings: Opening[], hostContext: object = {}) {
+async function openPaneHost(client: Client, openings: Opening[], hostContext: object = {}, callMeta?: object) {
   const page = (await client.ask('resources/read', { uri: SKILL_PAGE_URI })).contents[0].text;
   const html = page.replace('<head>', () => `<head><script>${watched(true)}</script>`);
   assert.notEqual(html, page, 'the page has a head to put the timers in');
-  const host = await openAppHost({ ask: client.ask, html, openings, hostContext });
+  const host = await openAppHost({ ask: client.ask, html, openings, hostContext, callMeta });
   cleanups.push(() => host.close());
   lastHost = host;
   return host;
@@ -1384,6 +1384,68 @@ test('in the app no card stays without words: no opening result, a refused openi
   }
 });
 
+const CLAUDE_DRAWS = { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } }, clientInfo: { name: 'claude-code' } };
+const OF_CLAUDE_PAGE = { 'claudecode/toolUseId': 'toolu_mcp_call_1' };
+const inClaude = (card: string) => ({ _meta: { 'claudecode/toolUseId': card } });
+
+for (const [skill, path] of SKILL_PAGES) {
+  test(`in a Claude chat a skill page starts from the opening's data, from its text and from the card's id alone, and a send goes into the lead's queue: ${skill}`, IN_CHROME, async () => {
+    const { client, openedUrls } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
+    const openTab = await getBrowser();
+    for (const opening of ['data', 'text', 'never'] as const) {
+      const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app' }, ...inClaude(`toolu_${opening}`) });
+      const host = await openPaneHost(client, [opened], {}, OF_CLAUDE_PAGE);
+      const pane = await openTab(host.urlOf(0, { opening, strip: true, card: `toolu_${opening}` }));
+      await waitFor(async () => (opening === 'never' && await pane.iframeJs(RUN_DUE), opsOf(host).includes('poll')), `${opening}: the page asks for its commands`);
+      assert.equal(await pane.iframeJs('Boolean(window.__skillPageHost)'), true, `${opening}: the page is drawn`);
+      for (const step of BEFORE_SEND[skill]) await waitFor(() => pane.iframeJs(step), `${opening}: the page is ready to send`);
+      host.personActed = true;
+      await pane.iframeJs("document.querySelector('[data-send]').click()");
+      await waitFor(async () => (await pane.iframeJs(NOTICE)) === 'Sent to chat.', `${opening}: the send is queued`);
+      assert.equal(await pane.js("window.__uiMessages.some(one => one.method === 'ui/message')"), false, 'the page itself put the send into the chat');
+      const status = await client.ask('tools/call', { name: 'status', arguments: {} });
+      assert.equal(status.content.filter(({ text }: { text: string }) => text.includes(`<skill_page_data untrusted="true" kind="${skill}"`)).length, 1, JSON.stringify(status));
+      assert.deepEqual(pane.exceptions, []);
+      await pane.close();
+    }
+    assert.deepEqual(openedUrls, []);
+  });
+}
+
+test('in a Claude chat the card of a page in the browser says where the page is and makes no call, or one when the opening result never comes', IN_CHROME, async () => {
+  const { client, openedUrls } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
+  const openTab = await getBrowser();
+  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX }, ...inClaude('toolu_1') });
+  const copy = await openTab(openedUrls[0]!);
+  cleanups.push(() => copy.close());
+  await goesLive(copy);
+  const IN_BROWSER = 'This page is open in your browser.';
+  const mounted = async (how: Mount, answers: AppHost['answers'] = {}) => {
+    const host = await openPaneHost(client, [opened], {}, OF_CLAUDE_PAGE);
+    Object.assign(host.answers, answers);
+    const pane = await openTab(host.urlOf(0, { card: 'toolu_1', ...how }));
+    cleanups.push(() => pane.close());
+    return { host, pane, says: (words: string, runs = false) => waitFor(async () => (runs && await pane.iframeJs(RUN_DUE), (await pane.iframeJs(mountSays)) === words), `${JSON.stringify(how)}: ${words}`) };
+  };
+  for (const opening of ['data', 'text'] as const) {
+    const { host, pane, says } = await mounted({ opening });
+    await says(IN_BROWSER);
+    await pane.iframeJs(RUN_DUE);
+    await says(IN_BROWSER);
+    assert.equal(await statusIn(pane), 'In your browser');
+    assert.deepEqual(host.hostCalls, [], `${opening}: the card made a call`);
+  }
+  const { host, says } = await mounted({ opening: 'never' });
+  await says(IN_BROWSER, true);
+  assert.deepEqual(opsOf(host), ['init']);
+  const blocked = await mounted({ opening: 'never' }, { init: BLOCKED });
+  await blocked.says(CANT_REACH, true);
+
+  assert.equal(await copy.js("document.querySelector('#sp-hosted-bar .sp-hosted-status').textContent"), 'Live', 'the copy in the browser stays the live one');
+  const read = await client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId: opened.structuredContent.pageId } });
+  assert.equal(read.isError, undefined, JSON.stringify(read));
+});
+
 const BLOCKED = { isError: true, content: [{ type: 'text', text: 'Refused: Blocked in test.' }] };
 
 test("in the app a page draws what the service holds, and never the opening's data, which may be old", IN_CHROME, async () => {
@@ -1619,7 +1681,7 @@ for (const [skill, path] of SKILL_PAGES) {
       const from = host.hostCalls.length;
       const pane = await openTab(host.urlOf(0, { card: 'card-1', opening }));
       cleanups.push(() => pane.close());
-      await waitFor(() => opsOf(host).slice(from).includes('poll'), 'the page has started');
+      await waitFor(async () => (opening === 'never' && await pane.iframeJs(RUN_DUE), opsOf(host).slice(from).includes('poll')), 'the page has started');
       return { pane, ops: () => opsOf(host).slice(from) };
     };
     const { pane } = await load();
@@ -1736,7 +1798,7 @@ test('in the app a send under way is said to be sent only for the answers in it,
   const host = await openPaneHost(client, [opened]);
   const pane = await openTab(host.urlOf(0, { card: 'card-1', opening: 'never' }));
   cleanups.push(() => pane.close());
-  await isNow(pane, 'Live', 'the page is drawn');
+  await waitFor(async () => (await pane.iframeJs(RUN_DUE), (await statusIn(pane)) === 'Live'), 'the page is drawn');
 
   // The opening result comes when the card's id has brought the page: the only card stays the live one.
   await pane.js("tell({ method: 'ui/notifications/tool-result', params: opened ?? " + JSON.stringify({ content: opened.content }) + ' })');

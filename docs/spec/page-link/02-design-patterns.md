@@ -77,6 +77,12 @@ from the file.
   when the host passes on the text alone. Where the host gives a card id, it can ask
   by that. It then asks the service with `init`, and draws from that answer alone. An answer
   whose data the host took out is read from its text (GRIM-719).
+- **A page in a Claude Code chat (GRIM-719):** where Claude Code says that it draws pages,
+  the same page opens in the chat, when the call names `mcp-app`. Its sends go into the lead's
+  queue as from a browser copy, never by `ui/message`, for which Claude would ask each
+  time. Claude draws a card for each opening, also for one in the browser. So a card with an id
+  waits up to 1 s for the opening's result, and when that says `inBrowser` it asks
+  for nothing.
 - **Pop-out and browser hosts (`claude-code`, CLI hosts):** `skill-web.ts`
   serves `http://127.0.0.1:<keptPort>/p/<pageId>#<secret>` over HTTP and `ws`
   (`maxPayload: 1 MiB`), keeping the port in `<data>/skill-pages-port.json`

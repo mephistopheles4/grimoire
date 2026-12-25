@@ -6,8 +6,8 @@ import { randomBytes } from 'node:crypto'
 import { pageOf } from '../apps.mjs'
 import { RESOURCE_MIME_TYPE } from '../panel/app-library.ts'
 import { assembleSkillPageApp } from '../pages/assemble.ts'
-import { entryOf, isOfModel, leadOfCall, lookOf } from './hosts.ts'
-import { hasPanel } from './leads.ts'
+import { entryOf, isOfModel, leadOfCall, lookOf, madeBy } from './hosts.ts'
+import { drawsInChat, drawsPages, hasPanel } from './leads.ts'
 import type { Args, Caller, Members } from './members.ts'
 import { OWN_STATE, READS_ONLY } from './panel-tools.ts'
 import {
@@ -179,6 +179,11 @@ function cardOf(meta: unknown): string | undefined {
   return typeof id === 'string' && id ? id : undefined
 }
 
+/** An opening's answer without what is on the page: Claude keeps a call's answer in the transcript and with the card. The page asks for the rest itself. */
+function withoutData({ data: _data, extra: _extra, savedState: _savedState, ...rest }: Record<string, unknown>): Record<string, unknown> {
+  return rest
+}
+
 function errorResult(refused: string): ExtraToolCallResult {
   return {
     content: [{ type: 'text', text: refusalText({ refused }) }],
@@ -235,7 +240,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
 
   function toolsForCaller(who: Caller): Tool[] {
     if (who.member || who.isStranger) return []
-    const panelOn = hasPanel(who)
+    const panelOn = drawsPages(who)
     const modelTools = MODEL_TOOLS.map(tool => {
       if (pageOf(who.host)?.needsHints) {
         const extra = CODEX_TOOL_META[tool.name]
@@ -243,16 +248,17 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         return { ...tool, ...extra }
       }
       if (tool.name === 'skill_page_open' && panelOn) {
-        return { ...tool, _meta: ANTIGRAVITY_OPEN_META }
+        return { ...tool, _meta: drawsInChat(who) ? { ui: { resourceUri: SKILL_PAGE_URI } } : ANTIGRAVITY_OPEN_META }
       }
       return tool
     })
     return panelOn ? [...modelTools, SYNC_TOOL] : modelTools
   }
 
-  function resourceMetaForHost(host: Host | undefined) {
+  function resourceMetaFor(who: Caller) {
+    const { host } = who
     return {
-      ui: { csp: { connectDomains: [] as string[], resourceDomains: [] as string[] } },
+      ui: { ...(drawsInChat(who) ? { prefersBorder: false, preferredDisplayMode: 'fullscreen' } : {}), csp: { connectDomains: [] as string[], resourceDomains: [] as string[] } },
       ...(host === 'codex' ? { 'openai/ui': { ...lookOf(host)['openai/ui'], csp: { connect_domains: [] as string[], resource_domains: [] as string[] } } } : {}),
     }
   }
@@ -267,40 +273,40 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
 
     handlesTool(name, who) {
       if (who.member || who.isStranger) return false
-      if (name === 'skill_page_sync') return hasPanel(who)
+      if (name === 'skill_page_sync') return drawsPages(who)
       return (MODEL_TOOL_NAMES as readonly string[]).includes(name)
     },
 
     resources(who): ExtraResource[] {
-      if (who.member || who.isStranger || !hasPanel(who)) return []
+      if (who.member || who.isStranger || !drawsPages(who)) return []
       return [
         {
           uri: SKILL_PAGE_URI,
           name: 'Skill Page',
           description: 'Hosted skill page view for eagle-eye, contract, and groundtrack.',
           mimeType: RESOURCE_MIME_TYPE,
-          _meta: resourceMetaForHost(who.host),
+          _meta: resourceMetaFor(who),
         },
       ]
     },
 
     readResource(who, uri): ExtraResourceContent[] | undefined {
-      if (who.member || who.isStranger || !hasPanel(who) || uri !== SKILL_PAGE_URI) return undefined
+      if (who.member || who.isStranger || !drawsPages(who) || uri !== SKILL_PAGE_URI) return undefined
       const { html } = assembleSkillPageApp(options.depsDir)
       return [
         {
           uri: SKILL_PAGE_URI,
           mimeType: RESOURCE_MIME_TYPE,
           text: html,
-          _meta: resourceMetaForHost(who.host),
+          _meta: resourceMetaFor(who),
         },
       ]
     },
 
     async callTool(name, who, args: Args, signal, meta): Promise<ExtraToolCallResult> {
       if (name === 'skill_page_sync') {
-        if (!hasPanel(who)) return appErrorResult(SKILL_PAGE_REFUSALS.surfaceForbidden)
-        if (isOfModel(meta)) return appErrorResult(SKILL_PAGE_REFUSALS.modelForbidden)
+        if (!drawsPages(who)) return appErrorResult(SKILL_PAGE_REFUSALS.surfaceForbidden)
+        if (drawsInChat(who) ? madeBy(meta) !== 'page' : isOfModel(meta)) return appErrorResult(SKILL_PAGE_REFUSALS.modelForbidden)
         const resolved = resolveLead(name, who, meta)
         if ('refused' in resolved) return appErrorResult(resolved.refused)
         const res = await pages.syncApp({
@@ -344,6 +350,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
           leadId: resolved.leadId,
           host: who.host,
           hasPanel: hasPanel(who),
+          drawsInChat: drawsInChat(who),
           card: cardOf(meta),
           skill: args.skill,
           sourcePath,
@@ -371,12 +378,14 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
           lines.push(`Codex delivery sentence (paste once if not yet vouched): ${vouchSentence}`)
         }
         // The page in the chat reads this line where its app passes on the text alone (GRIM-719).
-        if (hasPanel(who)) lines.push(`page_id: ${res.pageId}`)
+        const isElsewhere = drawsInChat(who) && res.surface === 'browser'
+        if (drawsPages(who)) lines.push(`page_id: ${res.pageId}${isElsewhere ? ' surface=browser' : ''}`)
         return {
           content: [{ type: 'text', text: lines.join('\n') }],
           structuredContent: {
-            ...res.structuredContent,
+            ...(drawsInChat(who) ? withoutData(res.structuredContent) : res.structuredContent),
             surface: res.surface,
+            ...(isElsewhere ? { inBrowser: true } : {}),
             ...(res.url ? { url: res.url } : {}),
             ...(vouchSentence ? { vouchSentence } : {}),
           },

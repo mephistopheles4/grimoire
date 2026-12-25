@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { pageOf } from '../apps.mjs'
+import { pageOf, viewOf } from '../apps.mjs'
 import type { Members } from './members.ts'
 import type { SkillWeb } from './skill-web.ts'
 import type { Host } from './wire.ts'
@@ -539,6 +539,8 @@ export function openSkillPages(options: SkillPagesOptions) {
       leadId: string
       host: Host | undefined
       hasPanel: boolean
+      /** A Claude Code chat that draws pages: a page opens there only when the call asks for `mcp-app` by name. */
+      drawsInChat?: boolean
       skill: unknown
       sourcePath?: unknown
       data?: unknown
@@ -668,7 +670,8 @@ export function openSkillPages(options: SkillPagesOptions) {
 
       // A pane runs no script that was not built into it, so there a page of the kind `page` opens popped out.
       const poppedOut = args.skill === 'page' && args.hasPanel
-      const surface: 'browser' | 'mcp-app' = !poppedOut && (args.surface === 'browser' || !args.hasPanel) ? 'browser' : 'mcp-app'
+      const isInApp = poppedOut || (args.drawsInChat ? args.surface === 'mcp-app' && args.skill !== 'page' : args.hasPanel && args.surface !== 'browser')
+      const surface: 'browser' | 'mcp-app' = isInApp ? 'mcp-app' : 'browser'
       const pageId = randomUUID()
       const savedState = args.skill === 'page' ? null : loadPersistedState(loaded.stateKey)
       const session: SkillPageSession = {
@@ -873,6 +876,8 @@ export function openSkillPages(options: SkillPagesOptions) {
 
       if (op === 'init') {
         if (session.closed) return { closed: true, pageId: session.pageId }
+        // Its copy in the browser stays the live one, and the card says where the page is. The other apps' card relays what is sent there.
+        if (session.surface === 'browser' && !pageOf(session.host)) return { ok: true, pageId: session.pageId, inBrowser: true }
         // An older card that loads again, as it does when the person scrolls back to it, does not take the page.
         const takes = args.take === true || session.newestCard === undefined || card === session.newestCard
         if (takes) {
@@ -894,6 +899,8 @@ export function openSkillPages(options: SkillPagesOptions) {
           epoch: session.epoch,
           version: session.version,
           sentMark: session.sentMark,
+          // Whether what is sent from the browser copy goes into the chat through this card.
+          relays: viewOf(session.host ?? 'claude-code')?.delivers === true,
           ...(takes ? { view: giveView(session) } : { elsewhere: true }),
         }
       }
@@ -1038,7 +1045,8 @@ export function openSkillPages(options: SkillPagesOptions) {
             }
           }
         }
-        return { ok: true, poppedOut: true, url, openedByHost }
+        // A Claude chat may keep the answer, and the link signs its holder in.
+        return { ok: true, poppedOut: true, openedByHost, ...(openedByHost && !pageOf(session.host) ? {} : { url }) }
       }
 
       if (op === 'detach') {

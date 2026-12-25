@@ -17,6 +17,7 @@ import { DEFAULTS } from './names.ts';
 import type { Presser } from './phone-store.ts';
 import { ownConfig } from './ports.ts';
 import { runningAs } from './processes.ts';
+import { APP_TOOLS } from './panel-tools.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.mts';
 import { until as wait } from './wait.mts';
@@ -2264,6 +2265,39 @@ test("GRIM-566: from a Claude Code lead's browser page the owner's send reaches 
     // The next call takes the listener's place, so this one ends with nothing.
     if (how !== 'refused') void listening;
   }
+});
+
+const DRAWS = { ...CLAUDE, capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } } };
+
+test('a Claude Code chat that draws pages keeps its seat, its pane key and its phone and voice calls, is offered no tool of the panel, and keeps its pages when the service restarts (GRIM-719)', { timeout: 120_000 }, async t => {
+  const web = await serveWeb(t, { phonePort: await freePort() }, { phone: roomOptions });
+  const [plain, draws] = [await claude(), await claude({ folder, paneKey: 1 }, DRAWS)];
+  const pageTools = (who: Mod) => who.tools().then(names => names.filter((name: string) => name.startsWith('panel_') || name === 'skill_page_sync'));
+  assert.deepEqual([await pageTools(plain), await pageTools(draws)], [[], ['skill_page_sync']]);
+
+  assert.match((await draws.open(TWO)).seat, /./);
+  assert.equal(web.links.length, 1);
+  assert.match((await draws.pane({ key: true })).key, /^[0-9a-f]{64}$/);
+  for (const engine of [{ phone: { status: true } }, { voice: { status: true } }, { queue: { took: 7 } }]) {
+    const answers = await Promise.all([plain, draws].map(who => who.call('status', { engine: { config: ownConfig(), ...engine } })));
+    assert.equal(answers[1], answers[0], JSON.stringify(engine));
+    assert.ok(!answers[1]!.includes(SEAT_REFUSALS.client), answers[1]);
+  }
+
+  const marks = ['toolu_mcp_call_1', 'toolu_plugin_1', 'toolu_1', 7, undefined];
+  const asksAll = async () => {
+    for (const { name } of APP_TOOLS) for (const id of marks) {
+      const answer = await draws.request('tools/call', { name, arguments: { lead: ONE }, _meta: { 'claudecode/toolUseId': id } });
+      assert.match(answer.error?.message, /The Brigade service has no such tool\.$/, `${name} with ${id}`);
+    }
+  };
+  await asksAll();
+
+  // After a restart the shim tells the next service this line alone, with no `initialize`.
+  const back = await connect(at, { folder });
+  back.client({ ui: false, page: true, name: 'claude-code' });
+  assert.ok((await back.tools()).includes('skill_page_sync'));
+  assert.deepEqual((await back.ask('resources/list')).resources.map(({ uri }: { uri: string }) => uri), ['ui://brigade/pages/skill-page.html']);
 });
 
 test("an app's chat and a member get no seat, and a Claude Code session gets one for an id that can be its own", { timeout: 120_000 }, async t => {

@@ -48,6 +48,8 @@
     asking: false,
     /* The page is being drawn from what the service holds, so a save that the drawing sets off would only send older answers back. */
     starting: false,
+    inBrowser: false,
+    relays: true,
     /* The mark of the answers that the chat took last. */
     sentMark: '',
     submitSeq: 1,
@@ -233,7 +235,7 @@
     refs.badge.textContent = state.skill || 'skill page';
     refs.titleEl.textContent = state.title || '';
     if (state.closed) {
-      refs.dot.textContent = 'Closed';
+      refs.dot.textContent = state.inBrowser ? 'In your browser' : 'Closed';
       refs.dot.className = 'sp-hosted-status sp-status-closed';
     } else if (state.elsewhere) {
       refs.dot.textContent = 'Open elsewhere';
@@ -309,7 +311,7 @@
       card = el('section', 'sp-popout-card');
       card.id = 'sp-popout-card';
       var heading = el('h2', '', 'Popped out to browser');
-      var desc = el('p', '', 'This skill page is open in your browser. Keep this pane open to relay submissions and messages back to the chat.');
+      var desc = el('p', '', 'This skill page is open in your browser. ' + (state.relays ? 'Keep this pane open to relay submissions and messages back to the chat.' : 'What you send there comes into this chat.'));
       var btn = el('button', 'sp-hosted-btn', 'Open in browser again');
       btn.type = 'button';
       btn.addEventListener('click', function () {
@@ -867,6 +869,8 @@
   /* What stands where the page would be, while it is not drawn: a card is never blank (GRIM-719). */
   var CANT_REACH = "This page can't reach grimoire from here. NEXT: Ask in the chat to open it in the browser.";
   var ANSWER_WAIT_MS = 5000;
+  /* How long a card with an id waits for the opening's result, which may say that the page is in the browser. */
+  var OPENING_WAIT_MS = 1000;
   /* For a change that came to the service after the page had moved, and after a newer change in the card that has it. */
   var LOST = 'Your last change here came too late and was not kept. NEXT: ';
   /* The service's words for a page that is not there for this chat: noPage and notForLead in service/words.ts. */
@@ -1153,12 +1157,26 @@
     });
   }
 
+  /* The person works on the page in their browser, so this card asks for nothing and says where the page is. */
+  function endAsInBrowser() {
+    state.closed = true;
+    state.connected = false;
+    state.inBrowser = true;
+    updateBar();
+    sayInPlace('This page is open in your browser.');
+  }
+
   function start(res) {
+    if (res.inBrowser) {
+      endAsInBrowser();
+      return;
+    }
     state.connected = true;
     state.hasSaved = false;
     state.isLost = false;
     state.view = String(res.view || '');
     state.sentMark = String(res.sentMark || '');
+    state.relays = res.relays !== false;
     state.starting = true;
     if (state.activeSkill) {
       /* Back from another card, whose answers and draft are the newer ones. */
@@ -1182,11 +1200,14 @@
 
   /* The page's id, from the opening's data or from the line of its own in its text. */
   function openingOf(result) {
-    if (result.structuredContent && result.structuredContent.pageId) return result.structuredContent;
+    var data = result.structuredContent;
+    if (data && data.pageId) return { pageId: data.pageId, inBrowser: data.inBrowser === true };
     var text = result.content && result.content[0] && result.content[0].text;
     /* The last such line is the service's own: a title above it can hold one too. */
-    var lines = String(text || '').match(/^page_id: \S+$/gm);
-    return lines ? { pageId: lines[lines.length - 1].slice('page_id: '.length) } : null;
+    var lines = String(text || '').match(/^page_id: \S+( surface=browser)?$/gm);
+    if (!lines) return null;
+    var words = lines[lines.length - 1].split(' ');
+    return { pageId: words[1], inBrowser: words.length > 2 };
   }
 
   function startMcpApp() {
@@ -1197,6 +1218,10 @@
     app.addEventListener('toolresult', function (result) {
       var opening = openingOf(result);
       if (opening) {
+        if (opening.inBrowser && !state.connected) {
+          endAsInBrowser();
+          return;
+        }
         /* The card's id may have brought the page already. Asking again would take it from this very copy. */
         if (state.connected) return;
         if (!state.pageId) state.pageId = String(opening.pageId);
@@ -1224,7 +1249,7 @@
       followTheme();
       keepClear(context.safeAreaInsets || {});
       updateBar();
-      askInit();
+      setTimeout(askInit, cardNow() ? OPENING_WAIT_MS : 0);
       if (typeof ResizeObserver === 'function' && document.body) {
         var ro = new ResizeObserver(function () {
           var rect = document.documentElement.getBoundingClientRect();
