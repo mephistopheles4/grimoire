@@ -424,7 +424,7 @@ export type Members = {
   left(caller: Caller): void
   /** How many members need the service: those being started, and the live ones that end with it. */
   held(): number
-  /** The members `held` counts that have a name yet, whether each wrote what its lead has not read, whether a confirmed restart resumes it (brigade-service C98), and whether a turn of it is under way. */
+  /** The members `held` counts that have a name yet, whether each wrote what its lead has not read, whether a confirmed restart resumes it (brigade-service C98), and whether a turn of it is under way or it is starting. */
   holding(): { name: string; hasUnread: boolean; resumes: boolean; isMidTurn: boolean }[]
   /** The open requests to rejoin as one of these members, for the owner to decide (brigade-service C152). Each fact is the asker's own word. */
   rejoins(own: readonly DispatchRecord[]): ViewRejoin[]
@@ -436,8 +436,10 @@ export type Members = {
    */
   forRestart(readsHandOver: boolean): void
   /**
-   * Calls `go` once no member has a turn under way, and holds new messages for members from now on (GRIM-741). Answers the
-   * members it waits for: with none, it does nothing. Past `TURNS_MS` it gives up, and the lead that asked is told who is still mid-turn.
+   * Answers the members that are mid-turn or starting (GRIM-741). With none, it neither holds messages nor calls `go`: the
+   * caller restarts at once. Else it holds new messages for members from now on, and calls `go` once there is none. Past
+   * `TURNS_MS` it gives up, and each lead that asked is told who is left. A second call joins the wait under way: its `go` is
+   * dropped, and the limit stays the first one's.
    */
   afterTurns(caller: Caller, conversation: string | undefined, go: () => void): string[]
   /** Answers every held call at once, and every wait asked for from now, as a restart begins (GRIM-559 D7). */
@@ -754,7 +756,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   /** Set once that restart begins: a wait asked for now is answered at once. */
   let isLettingGo = false
   /** A restart that lets the turns under way end first (GRIM-741). While it is set, messages to members are held. `go` starts the restart, once. */
-  let quieting: { go?: () => void; limit: AbortController } | undefined
+  let quieting: { go?: () => void; limit: AbortController; asked: Set<string> } | undefined
   /** What a confirmed restart ends, and whether the copy that starts next reads the hand-over file (GRIM-559 D4). */
   let restarting: { readsHandOver: boolean } | undefined
   /** The fixed line for the next lead that calls, when the hand-over file an earlier service left could not be used (brigade-service C125). */
@@ -1002,18 +1004,23 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   // --- a restart that waits for turns (GRIM-741) ---
 
   const isMidTurn = (member: Member) => member.isStarting === true || (isInTurn(member) && !isWithOwner(member) && member.running !== undefined)
-  const midTurn = () => [...members.values()].filter(isMidTurn).map(({ record }) => record.name)
+  const busyNames = () => {
+    const names = [...members.values()].filter(isMidTurn).map(({ record }) => record.name)
+    return names.length === 0 && begun > 0 ? [RESTART_SAYS.aStart] : names
+  }
 
   function afterTurns(who: Caller, conversation: string | undefined, go: () => void): string[] {
-    const names = midTurn()
-    // One that waits already goes on, with the limit it began with.
-    if (names.length === 0 || quieting) return names
+    const names = busyNames()
+    if (names.length === 0) return names
     const { leadId } = actingLead(who, conversation)
+    if (leadId !== undefined) quieting?.asked.add(leadId)
+    if (quieting) return names
     const limit = new AbortController()
-    quieting = { go, limit }
+    const asked = new Set(leadId === undefined ? [] : [leadId])
+    quieting = { go, limit, asked }
     const giveUp = () => {
       quieting = undefined
-      if (leadId !== undefined) inboxes.put(leadId, { text: RESTART_SAYS.notQuiet(midTurn(), TURNS_MS / 60000) })
+      for (const lead of asked) inboxes.put(lead, { text: RESTART_SAYS.notQuiet(busyNames(), TURNS_MS / 60000) })
       for (const member of members.values()) if (member.held.length > 0) void steerHeld(member)
     }
     sleep(TURNS_MS, undefined, { signal: limit.signal }).then(giveUp, () => {})
@@ -1022,12 +1029,13 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
 
   function lookAtTurns(): void {
     const go = quieting?.go
-    if (!quieting || !go || isClosing || begun > 0 || midTurn().length > 0) return
+    if (!quieting || !go || isClosing || begun > 0 || busyNames().length > 0) return
     // The messages stay held until the service ends.
     quieting.limit.abort()
     go()
   }
 
+  /** Each change is also where a waiting restart looks whether it can go. */
   function changed(): void {
     lookAtTurns()
     onChanged()
@@ -2845,7 +2853,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   }
 
   function forRestart(readsHandOver: boolean): void {
-    // One confirmed without waiting overtakes one that waits.
+    // One confirmed without waiting overtakes one that waits: its limit must not hand messages out while calls under way finish.
     if (quieting) {
       quieting.limit.abort()
       quieting.go = undefined

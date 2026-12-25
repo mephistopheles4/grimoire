@@ -704,25 +704,28 @@ async function busyAndIdle(name: string) {
   const harness = standIn();
   harness.midWork = true;
   const service = await startService({ place: at, version: '0.0.2', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]) });
-  const lead = await connect(at, { folder: work });
+  // Another build of an older version is no other build of this one, so its shim starts nothing.
+  const lead = await connect(at, { folder: work, version: '0.0.1', build: 'b'.repeat(64) });
   for (const member of ['busy', 'idler']) await lead.call('start', request({ folder: checkout(join(work, `${name}-${member}`)), name: member }));
   const [busy, idler] = ['busy', 'idler'].map(member => harness.members.get(member)!);
   busy.events.state('working');
   idler.events.state('idle');
-  return { service: service!, lead, busy, idler, at };
+  return { service: service!, lead, busy, idler, at, harness };
 }
 
-test('brigade-service C184 (GRIM-741): past 15 minutes nothing restarts, what was held goes out at once, and the lead that asked is told who is mid-turn', LIMIT, async t => {
+test('brigade-service C184 (GRIM-741): past 15 minutes nothing restarts, what was held goes out at once, and each lead that asked is told who is mid-turn', LIMIT, async t => {
   const { service, lead, busy, idler, at } = await busyAndIdle('limit');
   let isOver = false;
   cutShort(t, TURNS_MS, () => isOver, 'the test ends the wait');
-  assert.match(await lead.call('restart', { confirm: 'yes', wait: 'yes' }), /^The Brigade service restarts once these turns have ended: busy\. .* after 15 minutes, nothing restarts/);
+  assert.match(await lead.call('restart', { confirm: 'yes', wait: 'yes' }), /^The Brigade service restarts once these turns have ended: busy\. .* 15 minutes after the first such call, nothing restarts/);
+  const second = await connect(at, { folder: work });
+  assert.match(await second.call('restart', { confirm: 'yes', wait: 'yes' }), /^The Brigade service restarts once these turns have ended: busy\./);
   assert.equal(await lead.call('send', { member: 'busy', message: 'for busy' }), RESTART_SAYS.holding('busy'));
   assert.equal(await lead.call('send', { member: 'idler', message: 'for idler' }), RESTART_SAYS.holding('idler'));
   assert.deepEqual([busy.steered, idler.sent], [[], []]);
   isOver = true;
   await waitFor('what was held goes out', () => busy.steered.length === 1 && idler.sent.length === 1);
-  assert.match(await lead.call('wait', {}), /The Brigade service did not restart: after 15 minutes these are still mid-turn: busy\. What was held for members goes out now\.\nNEXT: /);
+  for (const asked of [lead, second]) assert.match((await asked.ask('tools/call', { name: 'status', arguments: {} })).content.map(({ text }: { text: string }) => text).join('\n'), /The Brigade service did not restart: after 15 minutes these are still mid-turn: busy\. What was held for members goes out now\.\nNEXT: /);
   // The turn that ends later restarts nothing.
   busy.events.state('idle');
   assert.equal(await lead.call('send', { member: 'busy', message: 'later' }), 'delivered');
@@ -732,14 +735,39 @@ test('brigade-service C184 (GRIM-741): past 15 minutes nothing restarts, what wa
 
 test('brigade-service C183: a restart confirmed without waiting overtakes one that waits, and one with no turn under way waits for nothing', LIMIT, async () => {
   const waits = await busyAndIdle('overtaken');
-  await waits.lead.call('restart', { confirm: 'yes', wait: 'yes' });
+  waits.busy.events.asks({ kind: 'execute', title: 'Run', input: 'npm test', options: ['Allow once', 'Reject'], answer: () => true });
+  assert.match(await waits.lead.call('restart', { confirm: 'yes', wait: 'yes' }), /once these turns have ended: busy\./, 'a request within a turn is part of it');
   assert.match(await waits.lead.call('restart', { confirm: 'yes' }), /^The Brigade service restarts now as the same version, 0\.0\.2\./);
   assert.equal(await waits.service.done, 'copy', 'the next service starts from this one\'s copy');
+  await waitFor('the lead is told it ends', () => waits.lead.told.includes('bye'));
+  assert.ok(waits.lead.controls.every(said => said.start === undefined), 'the chat of the lead starts nothing');
 
   const quiet = await busyAndIdle('quiet');
   quiet.busy.events.state('idle');
   assert.match(await quiet.lead.call('restart', { confirm: 'yes', wait: 'yes' }), /^The Brigade service restarts now as the same version/);
   assert.equal(await quiet.service.done, 'copy');
+});
+
+test('brigade-service C183: a restart that waits lets a start under way finish, and the turn it began', LIMIT, async () => {
+  const { service, lead, busy, at, harness } = await busyAndIdle('starting');
+  busy.events.state('idle');
+  const start = harness.start;
+  let isAsked = false;
+  let letStart = () => {};
+  const held = new Promise<void>(done => (letStart = done));
+  harness.start = async function (...given) {
+    isAsked = true;
+    await held;
+    return start.apply(this, given);
+  };
+  const starting = lead.call('start', request({ folder: checkout(join(work, 'starting-late')), name: 'late' }));
+  await waitFor('the harness is asked', () => isAsked);
+  assert.match(await lead.call('restart', { confirm: 'yes', wait: 'yes' }), /^The Brigade service restarts once these turns have ended: late\./);
+  letStart();
+  assert.match(await starting, /^Started late/);
+  assert.ok(await serves(at), 'its first turn is under way');
+  harness.members.get('late')!.events.state('idle');
+  assert.equal(await service.done, 'copy');
 });
 
 test('GRIM-224: the service says its tools can change, and tells a session that reached it again to list them anew', LIMIT, async () => {

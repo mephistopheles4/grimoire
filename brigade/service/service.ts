@@ -358,7 +358,7 @@ export async function startService({ place, version, settings, harnesses = new M
 
   /**
    * A lead confirmed a restart. With none asked for, its shim starts the next service when its build is the other one
-   * (GRIM-300). Else this service does, from its own copy: a shim could start an older one, or pass on its chat's environment (GRIM-741).
+   * (GRIM-300). When its build is the same, this service does, from its own copy: a shim could start an older one, or pass on its chat's environment (GRIM-741).
    */
   function restartFrom(socket: net.Socket, who: Caller | undefined): void {
     if (!restartWanted && hasOtherBuild(who)) starter = socket

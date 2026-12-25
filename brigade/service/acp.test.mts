@@ -2235,10 +2235,21 @@ test('brigade-service C128: the hand-over file holds only what D4 names', LIMIT,
   assert.ok('handOver' in takeHandOver(copy)!, 'the strict reader takes it whole, so it has no field D4 leaves out');
 });
 
-test('brigade-service C183 (GRIM-741): a restart at the same version waits for the turn under way, and each held message goes out once under the next service', LIMIT, async () => {
+test('brigade-service C183 (GRIM-741): a restart at the same version waits for the turn under way, and each held message goes out once under the next service', LIMIT, async t => {
   plan({ capabilities: RESUMES });
   // No shim is here, so only the service itself can start the next one.
   const { lead, gone } = await serveApart();
+  // Nothing of this test holds the next service, so it is ended here, also after a failure.
+  const isOver = () => new Promise<boolean>(done => net.connect(at.address, function (this: net.Socket) { this.destroy(), done(false); }).on('error', () => done(true)));
+  const endNext = async () => {
+    if (await isOver()) return;
+    const last = await connect(at, { folder, version: '9999.0.0' });
+    last.restart();
+    await waitFor('a restart waits, or it has ended', async () => last.told.some(told => told !== 'welcome') || (await isOver()));
+    if (!(await isOver())) void last.call('restart', { confirm: 'yes' });
+    await waitFor('the next service has ended', isOver);
+  };
+  t.after(endNext);
   await run(lead);
   await run(lead, { name: 'second' });
   await Promise.all([becomes('idle'), becomes('idle', 'second')]);
@@ -2246,7 +2257,7 @@ test('brigade-service C183 (GRIM-741): a restart at the same version waits for t
   assert.equal(await lead.call('send', { member: 'worker', message: 'calls' }), 'delivered');
   await becomes('working');
 
-  assert.match(await lead.call('restart'), /^The Brigade service is version .+, and no newer copy of the plugin has asked it to restart\. .*These are mid-turn, and a restart now cuts their turn: worker\./);
+  assert.match(await lead.call('restart'), /^The Brigade service is version .+, and no newer copy of the plugin has asked it to restart\. .*These are mid-turn or starting, and a restart now cuts that short: worker\..* With wait yes beside confirm, turns under way end first\./);
   assert.match(await lead.call('restart', { confirm: 'yes', wait: 'yes' }), /^The Brigade service restarts once these turns have ended: worker\./);
   assert.equal(await lead.call('send', { member: 'worker', message: 'say held for worker' }), RESTART_SAYS.holding('worker'));
   assert.equal(await lead.call('send', { member: 'second', message: 'say held for second' }), RESTART_SAYS.holding('second'), 'an idle member starts no turn meanwhile');
@@ -2257,15 +2268,12 @@ test('brigade-service C183 (GRIM-741): a restart at the same version waits for t
   await waitFor('both are resumed and have their message', () => got('session/resume').length === 2 && ['worker', 'second'].every(name => prompts().some(prompt => prompt.endsWith(`say held for ${name}`))));
   await Promise.all([becomes('idle'), becomes('idle', 'second')]);
   assert.deepEqual(['worker', 'second'].map(name => recordOf(name)).map(({ id, worktree }) => [id, worktree]), before);
-  assert.deepEqual(['worker', 'second'].map(name => prompts().filter(prompt => prompt.endsWith(`say held for ${name}`)).length), [1, 1], 'each once');
   const back = await connect(at, { folder });
   for (const member of ['worker', 'second']) await back.call('take_over', { member });
   assert.ok((await readUntil(back, 'held for worker')).includes('Call 2 ran.'), 'the turn ended by itself');
-
-  // Nothing of this test holds the next service: it is ended here.
   for (const member of ['worker', 'second']) await back.call('stop', { member });
-  (await connect(at, { folder, version: '9999.0.0' })).restart();
-  await waitFor('the next service has ended', () => new Promise(done => net.connect(at.address, function (this: net.Socket) { this.destroy(), done(false); }).on('error', () => done(true))));
+  await endNext();
+  assert.deepEqual(['worker', 'second'].map(name => prompts().filter(prompt => prompt.endsWith(`say held for ${name}`)).length), [1, 1], 'each once');
 });
 
 test('brigade-service C138: a member started with no issue is loaded and resumed after a confirmed restart, as any other is', LIMIT, async () => {

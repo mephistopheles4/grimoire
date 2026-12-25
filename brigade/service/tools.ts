@@ -610,14 +610,19 @@ function restart(who: Caller, from: { lead?: string } | { refused: string }, { c
   const handsOver = restart.newer === undefined || !isNewer(version, restart.newer)
   // An older copy would let a lead's resume put a second program on a session that the owner has in a terminal (docs/adr/0094).
   if (!handsOver && members.terminals() > 0) return { refused: REFUSALS.terminalRestart }
+  // Messages held for that long would be lost there (GRIM-741).
+  if (!handsOver && wait === 'yes') return { refused: REFUSALS.waitOlder }
   const ends = RESTART_SAYS.ends(ending, members.held() - members.terminals() - ending.length, restart.open(), oracle === 'other', handsOver, members.rejoining())
-  // A restart asked for goes as it would. With none, the caller's own copy starts the next service (GRIM-300).
-  if (confirm !== 'yes') return { text: restart.waits ? RESTART_SAYS.ask(version, restart.newer, ends) : restart.otherBuild ? RESTART_SAYS.askBuild(version, ends) : RESTART_SAYS.askSame(version, ends) }
-  // The next service resumes the members this one ends now (brigade-service C98).
-  // Toward a copy older than this one, which does not read the hand-over file, only today's list is written (GRIM-559 D4).
+  // A restart asked for goes as it would. With none, the caller's copy starts the next service when it is another build (GRIM-300), else the service's own does (GRIM-741).
+  if (confirm !== 'yes') {
+    const shown = handsOver && ending.some(({ isMidTurn }) => isMidTurn) ? `${ends} ${RESTART_SAYS.canWait}` : ends
+    return { text: restart.waits ? RESTART_SAYS.ask(version, restart.newer, shown) : restart.otherBuild ? RESTART_SAYS.askBuild(version, shown) : RESTART_SAYS.askSame(version, shown) }
+  }
   // Said as it is now: `restart.now` changes what waits.
   const text = restart.waits ? RESTART_SAYS.now(restart.newer, ends) : restart.otherBuild ? RESTART_SAYS.nowBuild(ends) : RESTART_SAYS.nowSame(version, ends)
   const go = () => {
+    // The next service resumes the members this one ends now (brigade-service C98).
+    // Toward a copy older than this one, which does not read the hand-over file, only today's list is written (GRIM-559 D4).
     members.forRestart(handsOver)
     restart.now()
   }

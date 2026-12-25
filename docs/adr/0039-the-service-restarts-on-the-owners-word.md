@@ -11,11 +11,12 @@ restart now would end, and acts only with `confirm`, given on the owner's own wo
 they have seen that. With the same `confirm`, a lead can also restart into another build of
 the same version, or into the same copy again when nothing newer waits. A member cannot restart the service, nor can the registered oracle.
 
-**What waiting does.** A restart ends the turns under way, and `restart` names the members in one.
-With `wait` beside `confirm`, those turns end first. Meanwhile a message to a member is held, so no
+**What `wait` does.** A restart ends the turns under way, and `restart` names the members in one.
+With `wait` beside `confirm`, those turns, and starts under way, end first. Meanwhile a message to a member is held, so no
 new turn starts from one, and it crosses with the other held messages. Notices of the service and
 what is said in the voice room still go out, since they cannot cross. If a turn is still under way
-after 15 minutes, nothing restarts: what was held goes out, and the lead is told whose turn it was.
+after 15 minutes, nothing restarts: what was held goes out, and each lead that asked is told whose turn it is. Toward an older
+version, which would lose the held messages, `wait` is refused.
 A `confirm` without `wait` restarts at once, also while another restart waits.
 
 **What a confirmed restart does.** Calls under way have 10 seconds to finish. Every member's
@@ -44,6 +45,6 @@ restarting would leave a lead on an old service until every member ends.
   nothing says which build is newer.
 - **GRIM-562.** The state that crosses. Before it, a restart dropped what members wrote that
   nobody had read.
-- **GRIM-741.** A restart at the same version, and one that waits for turns: the owner asked for a
+- **2026-12-25.** GRIM-741: a restart at the same version, and one that waits for turns: the owner asked for a
   way to restart without losing work.
 - **2026-12-23.** GRIM-613 rewrote the page to what holds.
