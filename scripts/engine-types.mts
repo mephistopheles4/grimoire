@@ -41,7 +41,7 @@ export function writeEngineTypes(root = ROOT, start: typeof startClaude = startC
     if (found.length !== 1) {
       return { ok: false, lines: [
         `Claude Code left ${found.length || 'no'} claude-code.d.ts, where one was expected${error ? ` (${error})` : ''}.`,
-        'NEXT: Check that `claude --version` runs. When it does, this version unpacks its plugin-authoring skill elsewhere: find where in CLAUDE_CODE_TMPDIR, and change the pattern in scripts/engine-types.mts. Do not start the skill by hand, as that uses your own sign-in.',
+        'NEXT: Check that `claude --version` runs; on Windows this needs the native claude.exe, as it cannot start npm's claude.cmd. When it does run, this version unpacks its plugin-authoring skill elsewhere: find where in CLAUDE_CODE_TMPDIR, and change the pattern in scripts/engine-types.mts. Do not start the skill by hand, as that uses your own sign-in.',
       ] };
     }
     const target = join(root, ENGINE_TYPES);
