@@ -2,10 +2,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Section } from '../brigade/view-shape.mjs';
 import { runInNewContext } from 'node:vm';
 
 const FILE = new URL('../brigade/view-model.mjs', import.meta.url);
-const vm = await import(FILE);
+const vm: typeof import('../brigade/view-model.mjs') = await import(FILE as unknown as string);
 const { wrapModule, viewModelScript, viewShapeScript } = await import('../brigade/panel/assemble.ts');
 
 const MIN = 60000;
@@ -23,13 +24,13 @@ test('C1: the shared file imports nothing, and the page gets the same rules as N
 
 test('the snapshot\'s shape imports nothing too, and the page checks a snapshot by the same rules as Node (ADR 0077)', async () => {
   const file = new URL('../brigade/view-shape.mjs', import.meta.url);
-  const shape = await import(file);
+  const shape: typeof import('../brigade/view-shape.mjs') = await import(file as unknown as string);
   const page = runInNewContext(`${viewShapeScript()}; viewShape`);
   assert.deepEqual(Object.keys(page).sort(), Object.keys(shape).sort());
   const header = { schema: shape.VIEW_SCHEMA, epoch: 'e', version: 1, lead: 'l', audience: 'page', builtAt: 1, omitted: [], errors: {} };
-  const empty = Object.fromEntries(Object.keys(shape.SECTION_TABS).map(section => [section, shape.emptySection(section)]));
+  const empty = Object.fromEntries(Object.keys(shape.SECTION_TABS).map(section => [section, shape.emptySection(section as Section)]));
   const view = { header, autonomy: { level: 1, setAt: 1 }, ...empty };
-  const plain = value => JSON.parse(JSON.stringify(value));
+  const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
   for (const given of [view, { ...view, later: 1 }]) assert.deepEqual([shape.checkView(given), plain(page.checkView(given))], Array(2).fill({ view, failed: [] }));
   // Another major, no header and no level have no view.
   for (const [given, field] of [[{ ...view, header: { ...header, schema: 'brigade.view/2' } }, 'header.schema'], [{}, 'header'], [null, ''], [{ ...view, autonomy: { level: 9, setAt: 1 } }, 'autonomy.level']]) {
@@ -55,13 +56,13 @@ test('C2: an export in any form but export const or export function at the start
 
 test('C3: a status has one look, and a card of no known status has none (S3.3, 2)', () => {
   assert.deepEqual([...vm.STATUS.keys()], ['working', 'idle', 'done', 'stopped']);
-  assert.equal(vm.statusOf('idle').group, 'working');
-  assert.equal(vm.statusOf('done').group, 'finished');
+  assert.equal(vm.statusOf('idle')!.group, 'working');
+  assert.equal(vm.statusOf('done')!.group, 'finished');
   for (const odd of ['needs-you', 'toString', '', undefined, 3]) assert.equal(vm.statusOf(odd), undefined);
 });
 
 test("C3: a member's state gives a card its word and group (S3.3, 3)", () => {
-  const look = (status, more) => Object.values(vm.cardLook({ status, isCard: true, ...more }));
+  const look = (status: string | undefined, more?: { state?: string; move?: string; isCard?: boolean }) => Object.values(vm.cardLook({ status, isCard: true, ...more }));
   assert.deepEqual(look('working', { state: 'failed' }), ['failed', 'working']);
   assert.deepEqual(look('idle', { state: 'not answering' }), ['not answering', 'working']);
   assert.deepEqual(look('working', { state: 'stopped' }), ['stopped', 'finished']);
@@ -115,7 +116,7 @@ test('C3: a reset as its largest whole unit, never under a minute (S3.3, 7)', ()
   assert.equal(vm.resetsIn(NOW + 125 * MIN, NOW), 'resets in 2h');
   for (const at of [NOW + 10, NOW - 5 * MIN]) assert.equal(vm.resetsIn(at, NOW), 'resets in 1m');
   assert.equal(vm.resetsIn(NOW + (2 * 1440 + 60) * MIN, NOW), 'resets in 2d');
-  for (const bad of [undefined, NaN, '2026-12-05T12:00:00Z']) assert.equal(vm.resetsIn(bad, NOW), undefined);
+  for (const bad of [undefined, NaN, '2026-12-05T12:00:00Z']) assert.equal(vm.resetsIn(bad as number | undefined, NOW), undefined);
 });
 
 test("C3: an age, with its checks (S3.3, 8)", () => {

@@ -2,8 +2,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Kept } from '../brigade/messages.ts';
 
-const kept = (...texts) => ({ messages: texts.map((text, i) => ({ n: i + 1, at: i + 1, text })), isCut: false });
+const kept = (...texts: string[]): Kept => ({ messages: texts.map((text, i) => ({ n: i + 1, at: i + 1, text })), isCut: false });
 
 // What the owner writes to a member (GRIM-538) is kept beside what the member wrote.
 const { keepOwner, keepPiece, keptIn, asOfRun } = await import('../brigade/messages.ts');
@@ -22,7 +23,7 @@ test("the owner's entries count toward the same cap as the member's text", () =>
   keepOwner(record, 'b'.repeat(60000), 2, RUN, 'browser');
   assert.equal(record.isCut, true);
   assert.equal(record.messages.reduce((sum, { text }) => sum + text.length, 0), 100000);
-  assert.equal(record.messages.at(-1).from, 'owner');
+  assert.equal(record.messages.at(-1)!.from, 'owner');
 });
 
 test("a file's new fields are read only in their exact shapes, and a file without them still reads", () => {
@@ -37,7 +38,7 @@ test("a file's new fields are read only in their exact shapes, and a file withou
 });
 
 test('a message still held from an earlier run of the service reads as lost', () => {
-  const record = { messages: [
+  const record: Kept = { messages: [
     { n: 1, at: 1, text: 'a', from: 'owner', delivery: 'held', run: 'ffffffffffffffff' },
     { n: 2, at: 2, text: 'b', from: 'owner', delivery: 'paused', run: 'ffffffffffffffff' },
     { n: 3, at: 3, text: 'c', from: 'owner', delivery: 'held', run: RUN },

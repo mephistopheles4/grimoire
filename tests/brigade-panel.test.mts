@@ -6,6 +6,7 @@
 // real Chrome, because a stand-in cannot show what the page's policy stops.
 
 import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,129 +14,175 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
+import type { Named } from '../brigade/service/dismissed.ts';
 import { pathToFileURL } from 'node:url';
 import { assemblePage, browserPanelPage, panelPage } from '../brigade/panel/assemble.ts';
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { OTHER_VERSION, VIEW_SCHEMA } from '../brigade/view-shape.mjs';
+import type { MemberAct, View, ViewCard, ViewDecisions, ViewGraph, ViewHeader, ViewMember, ViewOwnerEntry, ViewPlan, ViewRejoin, ViewRequest, ViewRow } from '../brigade/view-shape.mjs';
 import { cardLook } from '../brigade/view-model.mjs';
 import { comes, untilEnded } from '../brigade/service/wait.mts';
 import { MIC_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
 import { openDocument, settle } from './page-stand-in.mts';
 
 const LEAD = '1f3c9a2b-1111-4222-8333-444444444444';
-const scriptOf = page => page.split('<script>')[1].split('</script>')[0];
+const scriptOf = (page: string) => page.split('<script>')[1].split('</script>')[0];
 const deps = await loadBrigadeDeps();
 const script = scriptOf(panelPage(deps.dir));
 const browserScript = scriptOf(browserPanelPage(deps.dir).html);
 
-const headerOf = (errors = {}) => ({ schema: VIEW_SCHEMA, epoch: 'e1', version: 1, lead: 'c'.repeat(32), audience: 'page', builtAt: 0, omitted: [], errors });
+/** One of the leads that a browser's page picks from. */
+type Lead = { lead: string; label: string; updatedAt: number; harness?: string };
+/** What the service answers a page: the view, and what it says beside it. */
+type Snapshot = View & {
+  fallbackMode: boolean; activeLead: string | null; linearSlug: string | null; leads?: Lead[]; mic?: Mic | null;
+  isAutonomyShut?: boolean; inPane?: boolean; sentence?: string; linePrefix?: string; canOpenBrowser?: boolean; canWake?: boolean; messages?: Message[]; isCut?: boolean; dismissed?: Named[];
+};
+/** What the page asks a snapshot with: what it has drawn of the last one. */
+type Asked = { page?: unknown; epoch?: unknown; version?: unknown; lead?: string };
+/** What the service says of the PC's mic. */
+type Mic = { isMuted: boolean };
+/** A member's message, or the owner's own in its chat. */
+type Message = { n: number; at: number; text: string; from?: string; guest?: string; run?: string; surface?: string; delivery?: string; leadSaw?: boolean; noLead?: boolean };
+
+const headerOf = (errors: ViewHeader['errors'] = {}): ViewHeader => ({ schema: VIEW_SCHEMA, epoch: 'e1', version: 1, lead: 'c'.repeat(32), audience: 'page', builtAt: 0, omitted: [], errors });
 
 /** A snapshot as the service gives it to a page that reads these members' messages: `wrote` stands on them alone. */
-const asRead = ({ ...view }, reading = []) => ({ ...view, cards: view.cards.map(one => {
+const asRead = ({ ...view }: Snapshot, reading: string[] = []) => ({ ...view, cards: view.cards.map(one => {
   if (one.member?.wrote === undefined || reading.includes(one.member.id)) return one;
   const { wrote, ...rest } = one.member;
   return { ...one, member: rest };
 }) });
 
 /** What the service answers, with a test's changes. */
-const snapshotOf = (changes = {}) => ({
+const snapshotOf = (changes: Partial<Snapshot> = {}): Snapshot => ({
   fallbackMode: false, activeLead: LEAD, linearSlug: null, header: headerOf(), cards: [], todos: [], requests: [], ownerList: [], usage: [],
   pullRequests: { open: [], draft: [], merged: [], closed: [] },
   decisions: { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0 }, markAllDigest: 'd1', markAllCount: 0 },
   autonomy: { level: 2, setAt: Date.parse('2026-12-03T14:20:00Z') }, ...changes,
 });
 
+/** What the page keeps with an entry of the history. */
+type Entry = { place: { view: string; lead?: string } } | null;
+/** The page's own `history`. */
+type PageHistory = {
+  readonly state: Entry;
+  replaceState(state: Entry, _: unknown, address?: string): void;
+  pushState(state: Entry, _: unknown, address?: string): void;
+  go(by: number): unknown;
+  back(): unknown;
+};
+/** A tab's history, with what a test does to it. */
+type Trail = {
+  entries: Entry[]; at: number; hasLeft: boolean;
+  go(by: number): Promise<void>;
+  move(by: number): unknown;
+  on(window: any, app: any): PageHistory;
+};
 /** A tab's history, as a browser keeps it: it outlives a page that is loaded again. `go` is a press on back or forward, and `hasLeft` says that it left the page. */
 const trailOf = () => {
-  const trail = { entries: [null], at: 0, hasLeft: false };
-  trail.go = async by => {
+  const trail = { entries: [null], at: 0, hasLeft: false } as unknown as Trail;
+  trail.go = async (by: number) => {
     trail.move(by);
     await settle();
   };
-  trail.on = (window, app) => {
+  trail.on = (window: any, app: any) => {
     const listen = window.addEventListener;
-    const heard = [];
-    window.addEventListener = (name, act) => (name === 'popstate' ? heard.push(act) : listen(name, act));
-    trail.move = by => setImmediate(() => {
+    const heard: ((event: { state: Entry }) => unknown)[] = [];
+    window.addEventListener = (name: string, act: (event: { state: Entry }) => unknown) => (name === 'popstate' ? heard.push(act) : listen(name, act));
+    trail.move = (by: number) => setImmediate(() => {
       if (trail.at + by < 0) trail.hasLeft = true;
       if (trail.entries[trail.at + by] === undefined) return;
       trail.at += by;
       for (const act of heard) act({ state: structuredClone(trail.entries[trail.at]) });
     });
-    const write = (at, state, address) => {
+    const write = (at: number, state: Entry, address?: string) => {
       trail.at = at;
       trail.entries[at] = structuredClone(state);
       if (address !== undefined) app.addresses.push(address);
     };
     return {
       get state() { return trail.entries[trail.at]; },
-      replaceState: (state, _, address) => write(trail.at, state, address),
-      pushState: (state, _, address) => {
+      replaceState: (state: Entry, _: unknown, address?: string) => write(trail.at, state, address),
+      pushState: (state: Entry, _: unknown, address?: string) => {
         trail.entries.splice(trail.at + 1);
         write(trail.at + 1, state, address);
       },
-      go: by => trail.move(by),
+      go: (by: number) => trail.move(by),
       back: () => trail.move(-1),
     };
   };
   return trail;
 };
 
+/** What the page asks when a card is dismissed, or shown again. */
+type Dismiss = { cards: Named[]; isDismissed: boolean; lead?: string };
 /** Keeps what the page dismissed, and says it from then on, as the service does. */
-function dismissIn(snapshot, { cards, isDismissed }) {
+function dismissIn(snapshot: Snapshot, { cards, isDismissed }: Dismiss) {
   const others = (snapshot.dismissed ?? []).filter(one => !cards.some(({ title }) => title === one.title));
   snapshot.dismissed = isDismissed ? [...others, ...cards] : others;
   return { isDismissed };
 }
+
+/** An answer in the server's place, or none to leave the request to the stand-in. */
+type Answers = (path: string) => { status?: number; body?: unknown } | undefined;
+/** How a test opens the page, beside what the stand-in takes. */
+type PageOptions = Omit<Partial<Parameters<typeof openDocument>[0]>, 'script' | 'roots' | 'data'> & {
+  host?: string; isSilent?: boolean; answers?: Answers; hash?: string; kept?: Map<string, string>; trail?: Trail;
+};
+/** What `panel_next_wake` answers: a note for the chat, why there is none, or the end of them. */
+type Wake = { wake?: { id: string; text: string }; refused?: string; hasEnded?: boolean; drop?: string[] };
+type Page = Awaited<ReturnType<typeof openPage>>;
 
 /**
  * The panel, drawn and connected. `snapshot` is what the service answers, and a test changes it.
  * With `answers` it is the page for a browser, whose every request `answers(path)` may answer
  * with `{ status, body }` in the server's place. `app.posts` then holds what it sent.
  */
-async function openPage(changes = {}, { host = 'antigravity', isSilent = false, tools = {}, answers, hash = '#the-code', kept = new Map(), trail = trailOf(), ...options } = {}) {
+async function openPage(changes: Partial<Snapshot> = {}, { host = 'antigravity', isSilent = false, tools = {}, answers, hash = '#the-code', kept = new Map(), trail = trailOf(), ...options }: PageOptions = {}) {
   const snapshot = snapshotOf(changes);
-  const around = (window, app) => {
-    const call = async ({ tool, inputs }) => {
+  const around = (window: any, app: any) => {
+    const call = async ({ tool, inputs }: { tool: string; inputs: Record<string, unknown> }) => {
       app.calls.push({ tool, ...inputs });
       const given = await app.tools[tool](inputs);
       return typeof given === 'string' ? { refused: `Refused: ${given}.` } : { data: given };
     };
     Object.assign(app, { posts: [], addresses: [] });
     Object.assign(window, {
-      sessionStorage: { getItem: name => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value), clear: () => kept.clear() },
-      location: { hash }, history: trail.on(window, app), AbortSignal: { timeout: patience => ({ patience }) },
-      fetch: async (path, { headers, body, ...options }) => {
+      sessionStorage: { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: string) => kept.set(name, value), clear: () => kept.clear() },
+      location: { hash }, history: trail.on(window, app), AbortSignal: { timeout: (patience: number) => ({ patience }) },
+      fetch: async (path: string, { headers, body, ...options }: { headers: { Authorization?: string }; body: string; keepalive?: boolean; signal: { patience: number } }) => {
         assert.equal(app.addresses[0], '/', 'the code is out of the address before anything is sent');
         app.posts.push({ path, token: headers.Authorization, body: JSON.parse(body), keepalive: options.keepalive });
         if (path === '/call') assert.equal(options.signal.patience, 30_000);
-        const { status = 200, body: given } = answers(path) ?? { body: path === '/sign-in' ? { token: 'the-token', lead: LEAD } : await call(JSON.parse(body)) };
+        const { status = 200, body: given } = answers!(path) ?? { body: path === '/sign-in' ? { token: 'the-token', lead: LEAD } : await call(JSON.parse(body)) };
         return { status, ok: status === 200, json: async () => structuredClone(given), text: async () => given };
       },
     });
   };
   const opened = await openDocument({
     script: answers ? browserScript : script, roots: ['panel', 'live'], data: { 'page-host': host }, holds: isSilent ? ['panel_snapshot'] : [], ...(answers ? { around } : {}),
-    tools: { panel_dismiss: asked => dismissIn(snapshot, asked), panel_member_messages: () => ({ messages: [], isCut: false }), panel_snapshot: ({ countsOnly, reading }) => (countsOnly ? { counts: ['2 live members', '1 waiting request'] } : asRead(snapshot, reading)), ...tools }, ...options,
+    tools: { panel_dismiss: (asked: Dismiss) => dismissIn(snapshot, asked), panel_member_messages: () => ({ messages: [], isCut: false }), panel_snapshot: ({ countsOnly, reading }: { countsOnly?: boolean; reading?: string[] }) => (countsOnly ? { counts: ['2 live members', '1 waiting request'] } : asRead(snapshot, reading)), ...tools }, ...options,
   });
   return { ...opened, snapshot, trail, asked: () => opened.callsOf('panel_snapshot').length };
 }
 
 /** A member as the service gives it, with the acts it would take. */
-const member = (name, { canOpen = false, ...more } = {}) => {
+const member = (name: string, { canOpen = false, ...more }: Partial<ViewMember> & { canOpen?: boolean } = {}): ViewMember => {
   const one = { id: name.padEnd(32, '0'), name, harness: 'Codex', repository: 'acme/harbour', issue: 'HAR-1', state: 'idle', isLive: true, leadGone: false, ...more };
-  return { acts: [...(one.isLive ? [one.leadGone ? 'take_over' : 'stop'] : []), ...(canOpen ? ['open'] : [])], ...one };
+  return { acts: [...(one.isLive ? [one.leadGone ? 'take_over' as const : 'stop' as const] : []), ...(canOpen ? ['open' as const] : [])], ...one };
 };
 /** A card as the service gives it, with its final look. */
-const card = (title, { word = 'idle', ...more } = {}) => {
-  const one = { title, work: `${title} does its work`, settings: 'GPT, high', status: word, since: 0, member: member(title), ...more };
+const card = (title: string, { word = 'idle', ...more }: Partial<ViewCard> = {}): ViewCard => {
+  const one: ViewCard = { title, work: `${title} does its work`, settings: 'GPT, high', status: word, since: 0, member: member(title), ...more };
   return { ...one, ...cardLook({ status: word, state: one.member?.state, isCard: one.settings !== undefined }) };
 };
 /** A card's pull requests, as it names them. The rest of each is in its row. */
-const pullsOf = (...numbers) => numbers.map(number => ({ number: String(number), state: 'open' }));
-const merges = (title, quickDigest = 'q1') => card(title, { quickAction: { action: 'merge', label: 'Merge', line: 'Merge PR #7 in o/r.', quickDigest } });
-const asks = title => card(title, { quickAction: { action: 'ask', label: 'Ask lead', line: `What does "${title}" need from me?`, quickDigest: 'q1' } });
-const request = (input = 'npm test', more = {}) => ({ id: 'r1', member: 'm1', name: 'tide-tables', kind: 'execute', title: 'Run the tests', options: [], input: input.slice(0, 2000), fullLength: input.length, detailLoaded: false, firstSeenAt: 0, canAllow: true, ...more });
+const pullsOf = (...numbers: number[]) => numbers.map(number => ({ number: String(number), state: 'open' }));
+const merges = (title: string, quickDigest = 'q1') => card(title, { quickAction: { action: 'merge', label: 'Merge', line: 'Merge PR #7 in o/r.', quickDigest } });
+const asks = (title: string) => card(title, { quickAction: { action: 'ask', label: 'Ask lead', line: `What does "${title}" need from me?`, quickDigest: 'q1' } });
+const request = (input = 'npm test', more: Partial<ViewRequest> = {}): ViewRequest => ({ id: 'r1', member: 'm1', name: 'tide-tables', kind: 'execute', title: 'Run the tests', options: [], input: input.slice(0, 2000), fullLength: input.length, detailLoaded: false, firstSeenAt: 0, canAllow: true, ...more });
 const HALF = 500;
 
 // --- the snapshot it draws (docs/adr/0077; docs/spec/brigade-panel/04-claims.md, C61 and C62) ---
@@ -149,7 +196,7 @@ test('C61: the page draws the word and group a card comes with, and works none o
 
 test('C75: the page lists the worktrees left behind in a group that starts shut, and none when there are none or an older service names none', async () => {
   const left = { member: 'm'.repeat(32), name: 'tide-tables', repository: 'acme/harbour', branch: 'worktree-tide-tables', state: 'stopped', endedAt: 0 };
-  const header = { ...headerOf(), omitted: [{ at: 'leftovers', kept: 1, total: 4, why: 'cap' }] };
+  const header: ViewHeader = { ...headerOf(), omitted: [{ at: 'leftovers', kept: 1, total: 4, why: 'cap' }] };
   const opened = await openPage({ header, leftovers: [left] });
   assert.match(opened.seen(), /Worktrees left behind4/);
   assert.doesNotMatch(opened.seen(), /worktree-tide-tables/);
@@ -166,7 +213,7 @@ test('C75: the page lists the worktrees left behind in a group that starts shut,
 
 test('C62: a field the page does not know is ignored, and a snapshot of another major draws one line and no lead data', async () => {
   const held = Object.assign(card('tide-tables'), { later: { more: 1 } });
-  const opened = await openPage({ cards: [held], weather: [1] });
+  const opened = await openPage({ cards: [held], weather: [1] } as Partial<Snapshot>);
   assert.match(opened.seen(), /tide-tables/);
   opened.snapshot.header = { ...headerOf(), schema: 'brigade.view/2' };
   await opened.passed(2500);
@@ -177,7 +224,7 @@ test('C62: a field the page does not know is ignored, and a snapshot of another 
 });
 
 test('C62: a section of another form is told of in its tab, and the rest still draws', async () => {
-  const { seen, press } = await openPage({ cards: [card('tide-tables')], todos: [{ id: 7 }], usage: 'none' });
+  const { seen, press } = await openPage({ cards: [card('tide-tables')], todos: [{ id: 7 }], usage: 'none' } as unknown as Partial<Snapshot>);
   assert.match(seen(), /Part of this tab can't be shown: todos\[0\]\.id came in a form that is not known here\./);
   assert.match(seen(), /tide-tables/);
   assert.match(seen(), /Plan usage can't be shown: usage came in a form that is not known here\./);
@@ -187,16 +234,16 @@ test('C62: a section of another form is told of in its tab, and the rest still d
   const { seen: ofService } = await openPage({ header: headerOf({ sessions: 'cards[0].title came in a form that is not known here' }) });
   assert.match(ofService(), /Part of this tab can't be shown: cards\[0\]\.title came in a form that is not known here\./);
   assert.doesNotMatch(ofService(), /Ticks can't be read/);
-  assert.match((await openPage({ leftovers: [{ member: 7 }] })).seen(), /Part of this tab can't be shown: leftovers/);
+  assert.match((await openPage({ leftovers: [{ member: 7 }] } as unknown as Partial<Snapshot>)).seen(), /Part of this tab can't be shown: leftovers/);
 });
 
 test('each button of a card\'s member is one of its acts, beside Chat, and no look at the snapshot takes one', async () => {
-  const buttonsOf = ({ root }) => root.querySelectorAll('.card')[0].querySelectorAll('button').map(({ textContent }) => textContent);
-  for (const [acts, wanted] of [[[], []], [['stop'], ['Stop']], [['take_over'], ['Take over']], [['open', 'stop'], ['Open in Codex', 'Stop']], [['later'], []]]) {
-    const opened = await openPage({ cards: [card('crane-hours', { member: member('crane-hours', { acts }) })] });
+  const buttonsOf = ({ root }: Page) => root.querySelectorAll('.card')[0].querySelectorAll('button').map(({ textContent }: any) => textContent);
+  for (const [acts, wanted] of [[[], []], [['stop'], ['Stop']], [['take_over'], ['Take over']], [['open', 'stop'], ['Open in Codex', 'Stop']], [['later'], []]] satisfies [string[], string[]][]) {
+    const opened = await openPage({ cards: [card('crane-hours', { member: member('crane-hours', { acts: acts as MemberAct[] }) })] });
     await opened.press('crane-hours');
     assert.deepEqual(buttonsOf(opened), ['crane-hours', 'Chat', ...wanted, 'Dismiss']);
-    assert.deepEqual([...new Set(opened.app.calls.map(({ tool }) => tool))].filter(tool => !['panel_snapshot', 'panel_member_messages', 'panel_next_wake'].includes(tool)), []);
+    assert.deepEqual([...new Set<string>(opened.app.calls.map(({ tool }: any) => tool))].filter(tool => !['panel_snapshot', 'panel_member_messages', 'panel_next_wake'].includes(tool)), []);
   }
 });
 
@@ -209,7 +256,7 @@ test('claim 12: the page takes no message but the app\'s, and answers a ping', a
   assert.equal(app.replies.length, 0);
   app.deliver({ jsonrpc: '2.0', id: 'p1', method: 'ping' });
   await settle();
-  assert.deepEqual(app.replies.map(({ id, result }) => [id, { ...result }]), [['p1', {}]]);
+  assert.deepEqual(app.replies.map(({ id, result }: any) => [id, { ...result }]), [['p1', {}]]);
 });
 
 test('claim 12: an answer from another window is not taken for the app\'s', async () => {
@@ -234,7 +281,7 @@ test('claim 12: hostile text stays text', async () => {
 test('claim 12: the app\'s variables pass only with a plain name, and its colours only as a full set', async () => {
   const { page, app } = await openPage({}, { context: { theme: 'dark' } });
   const root = page.documentElement.style;
-  const change = async variables => {
+  const change = async (variables: Record<string, string>) => {
     app.say('ui/notifications/host-context-changed', { styles: { variables } });
     await settle();
   };
@@ -258,7 +305,7 @@ test('claim 12: the app\'s variables pass only with a plain name, and its colour
 });
 
 test('claim 12, brigade-panel C29: a link opens only on a press, through the app, and only to an https address with no userinfo, port or IP host', async () => {
-  const pull = (number, url) => ({ number, state: 'open', title: `PR ${number}`, cardTitle: 'x', url });
+  const pull = (number: string, url: string) => ({ number, state: 'open', title: `PR ${number}`, cardTitle: 'x', url });
   const urls = ['https://github.com/acme/harbour/pull/1', 'https://linear.app/acme/issue/HAR-1', 'https://github.com.evil.example/1', 'https://example.atlassian.net/browse/ABC-12', 'http://github.com/1', 'javascript:alert(1)', 'https://u@jira.example/x', 'https://jira.example:8443/x', 'https://1.2.3.4/x', 'https://jira.example/a/../b', 'https://localhost/x'];
   const { app, find, press } = await openPage({ pullRequests: { open: urls.map((url, index) => pull(String(index + 1), url)), draft: [], merged: [], closed: [] } });
   await press('tab-pulls');
@@ -274,7 +321,7 @@ test('E6: a link that the app does not open shows its address', async () => {
   const url = 'https://linear.app/acme/issue/HAR-1';
   const { press, root, app } = await openPage({ todos: [{ id: 't1', text: 'Look', label: 'HAR-1', url, isDone: false }] }, { abilities: {} });
   await press('HAR-1');
-  assert.deepEqual(root.querySelectorAll('.note').map(node => node.textContent), [url]);
+  assert.deepEqual(root.querySelectorAll('.note').map((node: any) => node.textContent), [url]);
   assert.deepEqual(app.links, []);
 });
 
@@ -302,7 +349,7 @@ test('GRIM-567: a press on a ticked to-do asks to undo its tick', async () => {
   const { app, press, callsOf } = await openPage({ todos: [{ id: 't1', text: 'one', isDone: false, tickedAt: Date.now() }] });
   app.tools.panel_toggle_todo = () => ({ isTicked: false, isDone: false });
   await press('Done: one');
-  assert.deepEqual(callsOf('panel_toggle_todo').map(({ id, isTicked }) => [id, isTicked]), [['t1', false]]);
+  assert.deepEqual(callsOf('panel_toggle_todo').map(({ id, isTicked }: any) => [id, isTicked]), [['t1', false]]);
 });
 
 test('claim 12: a call that the app never answers gives its place back after 30 seconds', async () => {
@@ -326,15 +373,15 @@ test('claim 12: a call that the app never answers gives its place back after 30 
   assert.match(seen(), /No answer came\. It may have worked, so look before you press again\./);
 });
 
-for (const [where, more] of [['an app', {}], ['a browser', { answers: () => undefined }]]) {
+for (const [where, more] of [['an app', {}], ['a browser', { answers: () => undefined }]] satisfies [string, PageOptions][]) {
   test(`C60: in ${where} the page holds one question at a time, draws what comes of it, and keeps no timer of its own`, async () => {
-    const held = [];
+    const held: ((given: unknown) => void)[] = [];
     const { snapshot, asked, callsOf, passed, seen, press, app } = await openPage({ cards: [card('a')] }, more);
-    const isDrawn = ({ page, epoch, version }) => typeof page === 'string' && page !== '' && epoch === snapshot.header.epoch && version === snapshot.header.version;
-    app.tools.panel_snapshot = inputs => (isDrawn(inputs) ? new Promise(done => held.push(done)) : snapshot);
-    const change = (version, cards) => Object.assign(snapshot, { header: { ...headerOf(), version }, cards });
-    const answer = async given => {
-      held.shift()(given);
+    const isDrawn = ({ page, epoch, version }: Asked) => typeof page === 'string' && page !== '' && epoch === snapshot.header.epoch && version === snapshot.header.version;
+    app.tools.panel_snapshot = (inputs: Asked) => (isDrawn(inputs) ? new Promise(done => held.push(done)) : snapshot);
+    const change = (version: number, cards: ViewCard[]) => Object.assign(snapshot, { header: { ...headerOf(), version }, cards });
+    const answer = async (given: unknown) => {
+      held.shift()!(given);
       await settle();
       await passed(500); // The least time between two questions.
     };
@@ -377,7 +424,7 @@ for (const [where, more] of [['an app', {}], ['a browser', { answers: () => unde
 }
 
 test('C60: the times on the page go on while nothing changes, and when two questions in a row fail it says when it last heard from the service', async () => {
-  let given;
+  let given: { unchanged: boolean } | string | Snapshot;
   const { app, passed, seen } = await openPage({ cards: [card('a', { since: Date.parse('2026-12-03T14:20:00Z') })] });
   app.tools.panel_snapshot = () => given;
   given = { unchanged: true };
@@ -387,7 +434,7 @@ test('C60: the times on the page go on while nothing changes, and when two quest
   await passed(2000);
   assert.doesNotMatch(seen(), /Last updated/);
   await passed(60_000);
-  const [, hours, minutes] = /Last updated at (\d\d):(\d\d)\. The service does not answer\. The panel keeps trying\./.exec(seen());
+  const [, hours, minutes] = /Last updated at (\d\d):(\d\d)\. The service does not answer\. The panel keeps trying\./.exec(seen())!;
   const heard = new Date(Date.parse('2026-12-03T14:20:00Z') + 5 * 60_000);
   assert.deepEqual([Number(hours), Number(minutes)], [heard.getHours(), heard.getMinutes()]);
   given = { unchanged: true };
@@ -548,7 +595,7 @@ test('P7: a request whose end nobody has can only be denied', async () => {
   app.tools.panel_answer_request = () => ({ said: 'ok' });
   await passed(HALF + 20);
   await press('Deny');
-  assert.equal(app.calls.findLast(({ tool }) => tool === 'panel_answer_request').decision, 'deny');
+  assert.equal(app.calls.findLast(({ tool }: any) => tool === 'panel_answer_request').decision, 'deny');
 
   const short = await openPage({ requests: [request('x'.repeat(3000))] });
   short.app.tools.panel_request_detail = () => ({ request: 'r1', input: 'x'.repeat(2999), fullLength: 3000, isUntrusted: true });
@@ -559,7 +606,7 @@ test('P7: a request whose end nobody has can only be denied', async () => {
 test('claim 12: each hidden character is drawn, and plain text that looks the same is not', async () => {
   const input = 'a\u202Eb\u200Bc\u00A0d\u0007e\uD800f\u{E0041}g\rh\r\n\ti \\u{202E} \u2028\u3164\u2800';
   const { root, seen } = await openPage({ requests: [request(input, { title: 'Run\u202E it', kind: 'ex\u2066ec' })] });
-  assert.deepEqual(root.querySelectorAll('.hidden-char').map(node => node.textContent), ['202E', '2066', '202E', '200B', 'A0', '7', 'D800', 'E0041', 'D', '2028', '3164', '2800'].map(code => `\\u{${code}}`));
+  assert.deepEqual(root.querySelectorAll('.hidden-char').map((node: any) => node.textContent), ['202E', '2066', '202E', '200B', 'A0', '7', 'D800', 'E0041', 'D', '2028', '3164', '2800'].map(code => `\\u{${code}}`));
   assert.match(seen(), /12 hidden characters, drawn in red where they stand\./);
   assert.doesNotMatch(seen(), /[\u202E\u2066\u200B\u2028]/);
   const cut = await openPage({ requests: [request(`${'x'.repeat(1999)}\u{1F600}${'x'.repeat(9)}`)] });
@@ -569,7 +616,7 @@ test('claim 12: each hidden character is drawn, and plain text that looks the sa
 // --- what the panel asks twice ---
 
 /** Opens the row and presses its action there (Q1). */
-const mergeOn = async ({ press }) => {
+const mergeOn = async ({ press }: Pick<Page, 'press'>) => {
   await press('crane-hours');
   await press('Merge: crane-hours');
 };
@@ -579,7 +626,7 @@ test('Q1: the action follows Chat in the opened row, and a closed row has none',
   assert.equal(find('Merge: crane-hours'), undefined);
   await press('crane-hours');
   const [card] = root.querySelectorAll('.card');
-  assert.deepEqual(card.querySelectorAll('button').map(({ textContent }) => textContent), ['crane-hours', 'Chat', 'Merge', 'Stop', 'Dismiss']);
+  assert.deepEqual(card.querySelectorAll('button').map(({ textContent }: any) => textContent), ['crane-hours', 'Chat', 'Merge', 'Stop', 'Dismiss']);
 });
 
 test('claim 12: a quick action goes out on the second press, word for word', async () => {
@@ -619,7 +666,7 @@ test('claim 12: when the card changes, its question closes and nothing is sent',
 
 test('claim 12: where nothing can be sent, the line is there to copy and there is no Send it', async () => {
   const leads = [{ lead: LEAD, label: 'harbour (1f3c9a2b)', updatedAt: 0 }];
-  for (const [changes, options] of [[{ fallbackMode: true, leads }, {}], [{}, { abilities: {} }]]) {
+  for (const [changes, options] of [[{ fallbackMode: true, leads }, {}], [{}, { abilities: {} }]] satisfies [Partial<Snapshot>, PageOptions][]) {
     const { app, press, seen, find } = await openPage({ cards: [merges('crane-hours')], ...changes }, options);
     await mergeOn({ press });
     assert.match(seen(), /The panel can't send from here\. Copy this into the lead's chat:Merge PR #7 in o\/r\./);
@@ -656,11 +703,11 @@ test('C9: Stop asks in the row, and stops the member that it named', async () =>
   await press('berth-planner');
   await press('Stop');
   await press('Stop it');
-  assert.deepEqual(callsOf('panel_stop_member').map(call => call.member), [member('another').id]);
+  assert.deepEqual(callsOf('panel_stop_member').map((call: any) => call.member), [member('another').id]);
 });
 
 test('GRIM-427 C156: Open in terminal asks first in the row of a member at work, and at once opens one that is idle', async () => {
-  const at = (state, more) => card('berth-planner', { word: 'working', member: { ...member('berth-planner', { state, ...more }), acts: ['stop', 'terminal'] } });
+  const at = (state: string, more?: Partial<ViewMember>) => card('berth-planner', { word: 'working', member: { ...member('berth-planner', { state, ...more }), acts: ['stop', 'terminal'] } });
   const { app, snapshot, press, seen, passed, find, callsOf } = await openPage({ cards: [at('waiting')] });
   app.tools.panel_open_terminal = () => ({ said: 'berth-planner opens in a terminal window on the computer that runs Brigade.' });
   await press('berth-planner');
@@ -679,7 +726,7 @@ test('GRIM-427 C156: Open in terminal asks first in the row of a member at work,
   await press('Open in terminal');
   assert.doesNotMatch(seen(), /permission request is withdrawn/);
   await press('Open it');
-  assert.deepEqual(callsOf('panel_open_terminal').map(call => call.member), [member('berth-planner').id]);
+  assert.deepEqual(callsOf('panel_open_terminal').map((call: any) => call.member), [member('berth-planner').id]);
   assert.match(seen(), /berth-planner opens in a terminal window on the computer that runs Brigade\./);
   snapshot.cards = [at('idle')];
   await passed(2500);
@@ -688,7 +735,7 @@ test('GRIM-427 C156: Open in terminal asks first in the row of a member at work,
 });
 
 test('GRIM-427 C157: with no window the row shows the command to paste, until its ticket is worthless or the member is in a terminal', async () => {
-  const one = (more, acts) => card('berth-planner', { member: { ...member('berth-planner', more), acts } });
+  const one = (more: Partial<ViewMember>, acts: MemberAct[]) => card('berth-planner', { member: { ...member('berth-planner', more), acts } });
   const { app, snapshot, press, seen, passed, find } = await openPage({ cards: [one({}, ['stop', 'terminal'])] });
   const command = "& 'C:/node.exe' 'main.ts' terminal 0123456789abcdef0123456789abcdef";
   app.tools.panel_open_terminal = () => ({ said: 'No terminal window opened.', command });
@@ -724,7 +771,7 @@ test('GRIM-427 C158: a member in a terminal stands with the working ones, says s
   assert.match(seen(), /Take berth-planner back\? This ends the program in its terminal, in the middle of a turn too\./);
   assert.equal(callsOf('panel_take_back').length, 0);
   await press('Take it back');
-  assert.deepEqual(callsOf('panel_take_back').map(call => call.member), [member('berth-planner').id]);
+  assert.deepEqual(callsOf('panel_take_back').map((call: any) => call.member), [member('berth-planner').id]);
   assert.match(seen(), /Took berth-planner back\./);
 });
 
@@ -734,14 +781,14 @@ test('GRIM-617 C162: only a live member that is not on what it started on says t
     [{ settings }, true],
     [{ settings: 'sonnet, medium' }, false],
     [{ settings, member: member('berth-planner', { isLive: false }) }, false],
-  ]) {
+  ] satisfies [Partial<ViewCard>, boolean][]) {
     const { seen } = await openPage({ cards: [card('berth-planner', more)] });
     assert.equal(seen().includes('check its model and effort'), isSaid, JSON.stringify(more));
   }
 });
 
 test('GRIM-159 claim 4: a member with a chat in Codex has Open in Codex on its line of buttons, with what it can do there above it', async () => {
-  const buttonsOf = ({ root }) => root.querySelectorAll('.card')[0].querySelectorAll('button').map(({ textContent }) => textContent);
+  const buttonsOf = ({ root }: Page) => root.querySelectorAll('.card')[0].querySelectorAll('button').map(({ textContent }: any) => textContent);
   const live = /In Codex you can read along\. Branch chat there starts a second chat that works in the same folder\./;
   const ended = /In Codex you can write in this chat again\. It then works in the same folder, and Brigade does not see it\./;
   const one = { word: 'done', group: 'finished' };
@@ -750,7 +797,7 @@ test('GRIM-159 claim 4: a member with a chat in Codex has Open in Codex on its l
     [{}, { canOpen: true, leadGone: true }, ['crane-hours', 'Chat', 'Open in Codex', 'Take over', 'Dismiss'], live],
     [one, { canOpen: true, isLive: false, state: 'done' }, ['crane-hours', 'Chat', 'Open in Codex', 'Dismiss'], ended],
     [{}, {}, ['crane-hours', 'Chat', 'Stop', 'Dismiss'], undefined],
-  ]) {
+  ] satisfies [Partial<ViewCard>, Partial<ViewMember> & { canOpen?: boolean }, string[], RegExp | undefined][]) {
     const opened = await openPage({ cards: [card('crane-hours', { ...more, member: member('crane-hours', member_) })] });
     if (more === one) await opened.press('Done and stopped1');
     await opened.press('crane-hours');
@@ -765,7 +812,7 @@ test('GRIM-159 claim 4: one press of Open in Codex opens it, and a refusal stand
   app.tools.panel_open_member = () => ({});
   await press('crane-hours');
   await press('Open in Codex');
-  assert.deepEqual(callsOf('panel_open_member').map(call => call.member), [member('crane-hours').id]);
+  assert.deepEqual(callsOf('panel_open_member').map((call: any) => call.member), [member('crane-hours').id]);
   assert.match(seen(), /Opening crane-hours in Codex\./);
   await passed(HALF + 10_000);
   app.tools.panel_open_member = () => PANEL_REFUSALS.unopened;
@@ -784,7 +831,7 @@ test('GRIM-678 lines 10 to 12: a Claude Code card with no member shows its figur
   assert.ok(seen().includes(`Last report10:05 ${hostile}`));
   assert.equal(root.querySelectorAll('.card b').length, 0);
   await press('Open in Claude');
-  assert.deepEqual(callsOf('panel_open_member').map(({ card: title, member: id }) => [title, id]), [['dock-plan', undefined]]);
+  assert.deepEqual(callsOf('panel_open_member').map(({ card: title, member: id }: any) => [title, id]), [['dock-plan', undefined]]);
   assert.match(seen(), /Opening dock-plan in Claude\./);
 });
 
@@ -815,15 +862,16 @@ test('C9: one line stands where a card was, and goes after 10 seconds', async ()
 
 // --- the level ---
 
-const levels = (opened, level) => {
-  opened.app.tools.panel_set_autonomy = given => {
+type Level = View['autonomy']['level'];
+const levels = (opened: Page, level: Level) => {
+  opened.app.tools.panel_set_autonomy = (given: { level: Level; goal?: string }) => {
     const previousLevel = opened.snapshot.autonomy.level;
     opened.snapshot.autonomy = { level: given.level, setAt: 1, ...(given.goal ? { goal: given.goal } : {}) };
     return { ...opened.snapshot.autonomy, previousLevel };
   };
   opened.snapshot.autonomy.level = level;
 };
-const isSet = (opened, level) => opened.find(`level-${level}`).getAttribute('aria-checked') === 'true';
+const isSet = (opened: Page, level: number) => opened.find(`level-${level}`).getAttribute('aria-checked') === 'true';
 const LINE = 'Autonomy level is now Manual. Call read_autonomy before continuing.';
 
 test('claim 7: a lower level is told to the lead in one fixed line, and a higher one is not', async () => {
@@ -844,7 +892,7 @@ test('claim 7: a lower level is told to the lead in one fixed line, and a higher
 
 test('claim 7: when the lead could not be told, a warning with the line stays until the owner told it', async () => {
   const leads = [{ lead: LEAD, label: 'harbour (1f3c9a2b)', updatedAt: 0 }];
-  const ways = [[{}, {}, app => (app.takes = () => ({ isError: true }))], [{}, { abilities: {} }, () => {}], [{ fallbackMode: true, leads }, {}, () => {}], [{}, {}, app => app.holds.add('ui/message')]];
+  const ways = [[{}, {}, app => (app.takes = () => ({ isError: true }))], [{}, { abilities: {} }, () => {}], [{ fallbackMode: true, leads }, {}, () => {}], [{}, {}, app => app.holds.add('ui/message')]] satisfies [Partial<Snapshot>, PageOptions, (app: Page['app']) => unknown][];
   for (const [changes, options, spoil] of ways) {
     const opened = await openPage(changes, options);
     levels(opened, 2);
@@ -867,7 +915,7 @@ test('claim 7: nothing is sent while another lead\'s first answer is under way, 
   const opened = await openPage({ fallbackMode: true, leads });
   const { app, root, press } = opened;
   levels(opened, 2);
-  app.tools.panel_snapshot = ({ lead }) => ({ ...opened.snapshot, activeLead: lead ?? null });
+  app.tools.panel_snapshot = ({ lead }: { lead?: string }) => ({ ...opened.snapshot, activeLead: lead ?? null });
   app.holds.add('panel_set_autonomy').add('panel_snapshot');
   await press('level-1');
   await press('Change');
@@ -887,7 +935,7 @@ test('claim 7: nothing is sent while another lead\'s first answer is under way, 
 });
 
 test('claim 7: when no notice gets an answer, only a level that is back where it was needs no warning', async () => {
-  for (const [from, presses, isWarned] of [[2, [1, 2], false], [3, [2, 1, 2], true]]) {
+  for (const [from, presses, isWarned] of [[2, [1, 2], false], [3, [2, 1, 2], true]] satisfies [Level, number[], boolean][]) {
     const opened = await openPage();
     levels(opened, from);
     await opened.passed(2500);
@@ -915,8 +963,8 @@ test('claim 7: the level shown is the service\'s, and a drop that it made withou
 });
 
 /** The service keeps the choice, as `usage.ts` does. */
-const keepsFold = ({ app, snapshot }) => {
-  app.tools.panel_open_plan = ({ harness, isOpen }) => {
+const keepsFold = ({ app, snapshot }: Page) => {
+  app.tools.panel_open_plan = ({ harness, isOpen }: { harness: string; isOpen: boolean }) => {
     assert.equal(harness, 'autonomy');
     snapshot.isAutonomyShut = !isOpen;
     return { isOpen };
@@ -935,7 +983,7 @@ test('C132: a press on its top line closes the Autonomy part to one line that na
   assert.equal(fold(), 'false');
   assert.match(part().textContent, /^Autonomy: Turbosince .*\d\d:\d\dNo goal set$/);
   assert.equal(part().getAttribute('class'), 'autonomy turbo shut');
-  assert.deepEqual(part().querySelectorAll('button').map(node => node.getAttribute('id')), ['autonomy'], 'nothing there changes the level');
+  assert.deepEqual(part().querySelectorAll('button').map((node: any) => node.getAttribute('id')), ['autonomy'], 'nothing there changes the level');
 
   opened.snapshot.autonomy = { level: 3, setAt: 1, goal: 'HAR-1' };
   await opened.passed(2500);
@@ -978,7 +1026,7 @@ test('C132: a warning stands under the closed line, and an open goal box keeps t
 
 test('C132: a page opens with the part closed as it was left, and says when a restart set the level back to Manual', async () => {
   const history = [{ ...LOGGED, source: 'pane' }];
-  const opened = await openInBrowser({ isAutonomyShut: true, autonomy: { level: 1, setAt: 1 }, decisions: { ...snapshotOf().decisions, history } });
+  const opened = await openInBrowser({ isAutonomyShut: true, autonomy: { level: 1, setAt: 1 }, decisions: { ...snapshotOf().decisions!, history } });
   keepsFold(opened);
   assert.match(opened.root.querySelector('.autonomy').textContent, /^Autonomy: Manual.*Set back when the app or the service restarted$/);
   await opened.press('autonomy');
@@ -992,13 +1040,13 @@ test('L1 to L5: without a conversation the owner picks a lead by its whole short
   const other = `77d0be41${LEAD.slice(8)}`;
   const leads = [{ lead: LEAD, label: 'harbour (1f3c9a2b)', updatedAt: 0 }, { lead: other, label: `${'long '.repeat(40)}(77d0be41)`, updatedAt: 0 }];
   const { app, snapshot, root, seen, press, type, passed } = await openPage();
-  app.tools.panel_snapshot = ({ lead }) => {
+  app.tools.panel_snapshot = ({ lead }: { lead?: string }) => {
     if (lead === undefined) return { ...snapshot, fallbackMode: true, leads, activeLead: null, pullRequests: null, decisions: null, autonomy: null };
     return leads.some(one => one.lead === lead) ? { ...snapshot, fallbackMode: true, leads, activeLead: lead } : PANEL_REFUSALS.lead;
   };
   await passed(2500);
   assert.match(seen(), /^Which lead\?/);
-  assert.deepEqual(root.querySelectorAll('.id').map(node => node.textContent), ['1f3c9a2b', '77d0be41']);
+  assert.deepEqual(root.querySelectorAll('.id').map((node: any) => node.textContent), ['1f3c9a2b', '77d0be41']);
   const pick = root.querySelectorAll('.pick')[1];
   pick.onclick({ detail: 1 });
   await settle();
@@ -1041,16 +1089,16 @@ test('C5: Working and idle draws its working cards first and says how many work 
   assert.match(all.seen(), /Working and idle1(?! ·)/, 'no working count when every card works');
 });
 
-const graph = (more = {}) => ({ used: 284000, full: 400000, warmUntil: Date.parse('2026-12-03T15:01:30Z'), burn: [...Array(28).fill(0), 330000, 330000], ...more });
+const graph = (more: Partial<ViewGraph> = {}): ViewGraph => ({ used: 284000, full: 400000, warmUntil: Date.parse('2026-12-03T15:01:30Z'), burn: [...Array(28).fill(0), 330000, 330000], ...more });
 
 test('C13: an idle sign shades from soft toward amber over the last 20 warm minutes, and turns red only once the cache is cold (GRIM-531)', async () => {
   const late = Date.parse('2026-12-03T15:01:30Z') - 37 * 60_000; // 5 minutes left on the page's clock, where graph() leaves 42
   const { root } = await openPage({ cards: [card('fresh', { graph: graph() }), card('late', { graph: graph({ warmUntil: late }) }), card('cold', { graph: graph({ warmUntil: 1 }) }), card('busy', { word: 'working', member: member('busy', { state: 'working' }), graph: graph() })] });
   // The working card draws first (GRIM-530), and its pulse is two signs; the idle moons follow in roster order.
   const signs = root.querySelectorAll('.sign');
-  const moons = signs.filter(sign => !sign.is('.beat') && !sign.is('.trace'));
-  assert.deepEqual(moons.map(sign => [sign.is('.cold'), sign.closest('.dial').style.getPropertyValue('--late-by')]), [[false, '0%'], [false, '75%'], [true, '']]);
-  assert.ok(signs.filter(sign => sign.is('.beat')).every(sign => !sign.is('.cold')), 'a working session is never cold');
+  const moons = signs.filter((sign: any) => !sign.is('.beat') && !sign.is('.trace'));
+  assert.deepEqual(moons.map((sign: any) => [sign.is('.cold'), sign.closest('.dial').style.getPropertyValue('--late-by')]), [[false, '0%'], [false, '75%'], [true, '']]);
+  assert.ok(signs.filter((sign: any) => sign.is('.beat')).every((sign: any) => !sign.is('.cold')), 'a working session is never cold');
 });
 
 test('C13: a session whose program never said its context still has its cache disc and words, with an empty ring (GRIM-531)', async () => {
@@ -1076,9 +1124,9 @@ test('C13 to C16: a closed card says when a context is nearly full and the cache
   assert.doesNotMatch(seen(), /\/min/, 'GRIM-417: a closed card draws no burn rate');
   assert.equal(root.querySelectorAll('.trend').length, 0, 'and no burn bars');
   assert.match(seen(), /gone does its workfailedCodex(?!\d)/);
-  assert.equal(root.querySelectorAll('.arc').filter(arc => arc.is('.low')).length, 2);
-  assert.deepEqual(root.querySelectorAll('.arc').slice(0, 2).map(arc => arc.getAttribute('stroke-dasharray')), ['71 200', '90 200']);
-  assert.deepEqual(root.querySelectorAll('.warm').map(disc => disc.getAttribute('stroke-dasharray')), ['100 200', '70 200', '0 200', '70 200'], 'a disc for each session with a cache');
+  assert.equal(root.querySelectorAll('.arc').filter((arc: any) => arc.is('.low')).length, 2);
+  assert.deepEqual(root.querySelectorAll('.arc').slice(0, 2).map((arc: any) => arc.getAttribute('stroke-dasharray')), ['71 200', '90 200']);
+  assert.deepEqual(root.querySelectorAll('.warm').map((disc: any) => disc.getAttribute('stroke-dasharray')), ['100 200', '70 200', '0 200', '70 200'], 'a disc for each session with a cache');
   await press('rests');
   assert.match(seen(), /Context359k of 400k90%Cachea reply now is cheap42m leftBurna minute, over 30 minutes0/);
   assert.equal(root.querySelectorAll('.trend').length, 0, 'a session that burned nothing has no trend');
@@ -1086,13 +1134,13 @@ test('C13 to C16: a closed card says when a context is nearly full and the cache
   assert.match(seen(), /Cachethe next reply reads it all againcold/);
   await press('busy');
   assert.match(seen(), /Context284k of 400k71%Cacherenewed at each stepwarmBurna minute, over 30 minutes22k30 min agonow/);
-  const bars = root.querySelectorAll('rect').filter(bar => bar.closest('.trend')).slice(0, 30); // busy's, the first card; cold is open too
+  const bars = root.querySelectorAll('rect').filter((bar: any) => bar.closest('.trend')).slice(0, 30); // busy's, the first card; cold is open too
   assert.equal(bars.length, 30, 'GRIM-417: an opened card draws a bar for each of the last 30 minutes');
   assert.equal(root.querySelectorAll('.trend').length, 2, 'cold and busy are open, and each burned');
-  assert.deepEqual(bars.slice(-3).map(bar => bar.getAttribute('height')), ['1', '28', '28'], 'on the session\'s own scale, so it reads as a trend');
+  assert.deepEqual(bars.slice(-3).map((bar: any) => bar.getAttribute('height')), ['1', '28', '28'], 'on the session\'s own scale, so it reads as a trend');
   assert.equal(root.querySelector('.trend-box').is('.of-codex'), true, 'in its app\'s colour');
   await press('uncached');
-  const own = root.querySelectorAll('rect').filter(bar => bar.closest('.trend')).slice(-30);
+  const own = root.querySelectorAll('rect').filter((bar: any) => bar.closest('.trend')).slice(-30);
   assert.equal(own.at(-1).getAttribute('height'), '28', 'a smaller burn than busy\'s still reaches the top of its own trend');
 });
 
@@ -1125,26 +1173,30 @@ test('GRIM-240: context can be shown before any turn has reported its token coun
 
 // --- a member's chat (brigade-panel C71 and C118 to C121; GRIM-538 S2) ---
 
+/** What the page asks a member's messages with. */
+type Asks = { member?: string; from?: number; lead?: string };
+/** A member's messages as the service keeps them, or why it cannot be read. */
+type Kept = { messages: Message[]; isCut: boolean; refusal: string | undefined };
 /** The service's side of one member's messages: `kept` is the file, and `asked` what the page named. */
-function writer(messages, isCut = false) {
-  const kept = { messages, isCut, refusal: undefined };
-  const asked = [];
-  const answer = ({ key, ...inputs }) => {
+function writer(messages: Message[], isCut = false) {
+  const kept: Kept = { messages, isCut, refusal: undefined };
+  const asked: Asks[] = [];
+  const answer = ({ key, ...inputs }: Asks & { key?: string }) => {
     asked.push(inputs);
     return kept.refusal ?? { messages: kept.messages.filter(({ n }) => n >= (inputs.from ?? 1)), isCut: kept.isCut, isUntrusted: true };
   };
   return { kept, asked, tools: { panel_member_messages: answer } };
 }
 const AT = Date.parse('2026-12-03T14:00:00Z');
-const wrote = (...texts) => texts.map((text, index) => ({ n: index + 1, at: AT, text }));
+const wrote = (...texts: string[]): Message[] => texts.map((text, index) => ({ n: index + 1, at: AT, text }));
 /** A card whose member says when there is more to read, as the service says it of a member the page names. */
-const writes = (name, kept, more = {}) => card(name, { member: { ...member(name, more), get wrote() { return JSON.stringify(kept.messages.at(-1) ?? 0); } } });
+const writes = (name: string, kept: Kept, more: Partial<ViewMember> = {}) => card(name, { member: { ...member(name, more), get wrote() { return JSON.stringify(kept.messages.at(-1) ?? 0); } } });
 /** Opens a card and its chat. */
-const chatWith = async ({ press }, name) => {
+const chatWith = async ({ press }: Pick<Page, 'press'>, name: string) => {
   await press(name);
   await press(`Chat with ${name}`);
 };
-const shownOf = root => () => root.querySelectorAll('.written').map(node => node.textContent);
+const shownOf = (root: Page['root']) => () => root.querySelectorAll('.written').map((node: any) => node.textContent);
 
 test('C118: a card press shows details only, and Chat opens the whole conversation, oldest first, in place of the list', async () => {
   const { kept, asked, tools } = writer(wrote(...Array.from({ length: 15 }, (_, i) => `m${i + 1}.`)), true);
@@ -1251,10 +1303,10 @@ test('C131: a message is drawn as its Markdown says, the member\'s and the owner
   const bodies = opened.root.querySelectorAll('.written');
   assert.equal(bodies.length, 2);
   for (const body of bodies) {
-    assert.deepEqual(body.all().map(node => node.tag), ['h4', 'h6', 'p', 'strong', 'code', 'em', 'del', 'ol', 'li', 'li', 'ul', 'li', 'div', 'pre', 'code', 'div', 'table', 'tbody', 'tr', 'th', 'th', 'tr', 'td', 'td', 'blockquote', 'p', 'hr']);
+    assert.deepEqual(body.all().map((node: any) => node.tag), ['h4', 'h6', 'p', 'strong', 'code', 'em', 'del', 'ol', 'li', 'li', 'ul', 'li', 'div', 'pre', 'code', 'div', 'table', 'tbody', 'tr', 'th', 'th', 'tr', 'td', 'td', 'blockquote', 'p', 'hr']);
     assert.equal(body.querySelector('ol').getAttribute('start'), '3');
     assert.match(body.textContent, /Three faults\nin all/);
-    assert.deepEqual(body.querySelectorAll('.wide').map(node => [node.getAttribute('aria-label'), node.getAttribute('tabindex'), node.getAttribute('role')]), [['Code', '0', 'region'], ['Table', '0', 'region']]);
+    assert.deepEqual(body.querySelectorAll('.wide').map((node: any) => [node.getAttribute('aria-label'), node.getAttribute('tabindex'), node.getAttribute('role')]), [['Code', '0', 'region'], ['Table', '0', 'region']]);
   }
 });
 
@@ -1264,7 +1316,7 @@ test('C131: in the Browser pane a link in a message names the message to the ser
   opened.app.tools.panel_open_link = () => ({});
   await chatWith(opened, 'tide-tables');
   assert.equal(opened.root.querySelector('.written').textContent, 'https://good.example evil.example');
-  assert.equal(opened.root.querySelector('.written').all().find(node => node.tag === 'a').getAttribute('title'), 'https://evil.example/a', 'the whole address, which its words leave out');
+  assert.equal(opened.root.querySelector('.written').all().find((node: any) => node.tag === 'a').getAttribute('title'), 'https://evil.example/a', 'the whole address, which its words leave out');
   await opened.press('https://good.example', { preventDefault: () => {} });
   assert.deepEqual(opened.callsOf('panel_open_link'), [{ tool: 'panel_open_link', lead: LEAD, url: 'https://evil.example/a', member: member('tide-tables').id, n: 1 }]);
 });
@@ -1286,14 +1338,14 @@ test('C131: markup in a message is drawn as letters, and one that is too long is
   const short = await openPage({ cards: [writes('tide-tables', read.kept)] }, { tools: read.tools });
   await chatWith(short, 'tide-tables');
   const [body] = short.root.querySelectorAll('.written');
-  assert.deepEqual([body.textContent, body.all().map(node => node.tag)], [markup.replace('\n\n', ''), ['p', 'p']]);
+  assert.deepEqual([body.textContent, body.all().map((node: any) => node.tag)], [markup.replace('\n\n', ''), ['p', 'p']]);
 
   const hostile = `${markup}\n[Allow](https://evil.example)\n# **Bold**${'x'.repeat(20_000)}`;
   const { kept, tools } = writer([...wrote(hostile), { n: 2, at: AT, text: hostile, from: 'owner', delivery: 'delivered' }]);
   const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
   const links = opened.root.querySelectorAll('a').length;
   await chatWith(opened, 'tide-tables');
-  assert.deepEqual(opened.root.querySelectorAll('.written').map(node => [node.textContent, node.all().length]), [[hostile, 1], [hostile, 1]]);
+  assert.deepEqual(opened.root.querySelectorAll('.written').map((node: any) => [node.textContent, node.all().length]), [[hostile, 1], [hostile, 1]]);
   assert.deepEqual([opened.root.querySelectorAll('img, script').length, opened.root.querySelectorAll('a').length], [0, links]);
 });
 
@@ -1327,7 +1379,7 @@ test('C118: a chat whose member leaves the list gives the pane back to the list'
 test('C119: from 900 px the list and the chat sit side by side, a row press switches the chat, and Esc puts the focus on its row', async () => {
   const a = writer(wrote('From tide.'));
   const b = writer(wrote('From crane.'));
-  const tools = { panel_member_messages: inputs => (inputs.member === member('crane-hours').id ? b : a).tools.panel_member_messages(inputs) };
+  const tools = { panel_member_messages: (inputs: Asks) => (inputs.member === member('crane-hours').id ? b : a).tools.panel_member_messages(inputs) };
   const opened = await openPage({ cards: [writes('tide-tables', a.kept), writes('crane-hours', b.kept)] }, { tools });
   const { root, press, seen, resize, keyDown, page } = opened;
   await resize(1200);
@@ -1335,11 +1387,11 @@ test('C119: from 900 px the list and the chat sit side by side, a row press swit
   assert.match(seen(), /crane-hours/, 'the list stays');
   assert.match(seen(), /From tide\./);
   assert.equal(opened.find('All sessions'), undefined);
-  const picked = () => root.querySelectorAll('.picked').map(node => node.querySelector('.name').textContent);
+  const picked = () => root.querySelectorAll('.picked').map((node: any) => node.querySelector('.name').textContent);
   assert.deepEqual(picked(), ['tide-tables']);
   assert.equal(opened.find('Chat with tide-tables'), undefined, 'no Chat on the card whose chat is open');
-  assert.equal(root.querySelectorAll('.view').filter(node => !node.closest('[hidden]')).length, 2, 'Sessions and the chat alone');
-  assert.deepEqual(root.querySelector('.chat-head').querySelectorAll('button').map(node => node.getAttribute('aria-label') ?? node.textContent), ['Stop', 'Close the chat with tide-tables']);
+  assert.equal(root.querySelectorAll('.view').filter((node: any) => !node.closest('[hidden]')).length, 2, 'Sessions and the chat alone');
+  assert.deepEqual(root.querySelector('.chat-head').querySelectorAll('button').map((node: any) => node.getAttribute('aria-label') ?? node.textContent), ['Stop', 'Close the chat with tide-tables']);
   await press('crane-hours');
   assert.match(seen(), /From crane\./);
   assert.doesNotMatch(seen(), /From tide\./);
@@ -1357,7 +1409,7 @@ test('C120: the box sends on Enter, makes a new line on Shift+Enter, is off whil
   const { kept, tools } = writer(wrote('Ready.'));
   const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools: { ...tools, panel_send_member: () => ({ said: 'delivered' }) } });
   const { app, page, press, type, isOff, seen, callsOf } = opened;
-  const sent = () => callsOf('panel_send_member').map(({ tool, ...inputs }) => inputs);
+  const sent = () => callsOf('panel_send_member').map(({ tool, ...inputs }: any) => inputs);
   await chatWith(opened, 'tide-tables');
   assert.match(seen(), /Your lead sees it too\. Enter sends, Shift\+Enter makes a new line\./);
   const box = () => page.getElementById('chat-box');
@@ -1406,11 +1458,11 @@ test('C171: what a guest wrote carries their name, and is not drawn as yours', a
 });
 
 test('C121: what the owner wrote says where it went and whether the lead saw it, and changes as the record does', async () => {
-  const owner = (n, more) => ({ n, at: AT, text: `Owner ${n}.`, from: 'owner', run: 'a'.repeat(16), surface: 'app', ...more });
+  const owner = (n: number, more?: Partial<Message>): Message => ({ n, at: AT, text: `Owner ${n}.`, from: 'owner', run: 'a'.repeat(16), surface: 'app', ...more });
   const { kept, tools } = writer([owner(1, { delivery: 'held' }), owner(2, { delivery: 'paused', noLead: true }), owner(3, { delivery: 'lost' }), owner(4, { delivery: 'mid-work', leadSaw: true })]);
   const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
   await chatWith(opened, 'tide-tables');
-  const heads = () => opened.root.querySelectorAll('.mine').map(node => node.querySelector('.small').textContent.replace(/^14:00 · /, ''));
+  const heads = () => opened.root.querySelectorAll('.mine').map((node: any) => node.querySelector('.small').textContent.replace(/^14:00 · /, ''));
   assert.deepEqual(heads(), ['held until it is idle', 'held while it is paused · lead has not seen it', 'not delivered: the service restarted', 'read at its next step · lead saw it']);
   assert.doesNotMatch(opened.seen(), /aaaa|app/, 'the run and the surface are not drawn');
   assert.equal(opened.root.querySelectorAll('.mine')[3].querySelectorAll('svg').length, 1, 'the eye');
@@ -1440,13 +1492,13 @@ test('C121: where the box stood, a member that has ended has the words why it ta
 test('C121: a permission the member waits on stands between the conversation and the box, with Allow and Deny', async () => {
   const { kept, tools } = writer(wrote('I need to run the tests.'));
   const one = writes('tide-tables', kept);
-  const opened = await openPage({ cards: [one], requests: [request('npm test', { member: one.member.id })] }, { tools });
+  const opened = await openPage({ cards: [one], requests: [request('npm test', { member: one.member!.id })] }, { tools });
   await chatWith(opened, 'tide-tables');
   const chat = opened.root.querySelector('.chat');
   const text = chat.textContent;
   const places = ['I need to run the tests.', 'tide-tables asks for permission', 'Your lead sees it too.'].map(words => text.indexOf(words));
   assert.ok(places[0] >= 0 && places[0] < places[1] && places[1] < places[2], `${places}`);
-  assert.deepEqual(chat.querySelectorAll('button').map(node => node.textContent).filter(word => ['Allow once', 'Deny'].includes(word)), ['Allow once', 'Deny']);
+  assert.deepEqual(chat.querySelectorAll('button').map((node: any) => node.textContent).filter((word: any) => ['Allow once', 'Deny'].includes(word)), ['Allow once', 'Deny']);
   assert.deepEqual([opened.isOff('Allow once'), opened.isOff('Deny')], [true, true], 'a press meant for what stood there does nothing');
   await opened.passed(HALF + 20);
   assert.deepEqual([opened.isOff('Allow once'), opened.isOff('Deny')], [false, false]);
@@ -1480,10 +1532,10 @@ test('GRIM-585 C3, C4 and C6: member chat renders pinned Stage row and live now 
 });
 
 test('C7 and G2: a pull request says its state in its icon and in its name', async () => {
-  const row = (number, state) => ({ number, state, title: `Pull ${number}`, cardTitle: `s${number}`, repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
+  const row = (number: string, state: string) => ({ number, state, title: `Pull ${number}`, cardTitle: `s${number}`, repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
   const states = ['open', 'draft', 'merged', 'closed'];
-  const { root, press } = await openPage({ cards: states.map((state, index) => card(`s${index + 1}`, { pulls: [{ number: String(index + 1), state }] })), pullRequests: Object.fromEntries(states.map((state, index) => [state, [row(String(index + 1), state)]])) });
-  const names = look => root.querySelectorAll(look).map(({ textContent }) => textContent);
+  const { root, press } = await openPage({ cards: states.map((state, index) => card(`s${index + 1}`, { pulls: [{ number: String(index + 1), state }] })), pullRequests: Object.fromEntries(states.map((state, index) => [state, [row(String(index + 1), state)]])) as unknown as View['pullRequests'] });
+  const names = (look: string) => root.querySelectorAll(look).map(({ textContent }: any) => textContent);
   assert.deepEqual(names('.pull'), states.map((state, index) => `${state} pull request #${index + 1}`));
   for (const state of states) assert.equal(root.querySelectorAll(`.pr-${state}`).length, 1, state);
   await press('tab-pulls');
@@ -1491,18 +1543,18 @@ test('C7 and G2: a pull request says its state in its icon and in its name', asy
 });
 
 test('GRIM-415 C54: dismissing a card hides the rows of every pull request it carries, and only its own', async () => {
-  const row = (number, cardTitle) => ({ number, state: 'open', title: `Pull ${number}`, cardTitle, repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
+  const row = (number: string, cardTitle: string) => ({ number, state: 'open', title: `Pull ${number}`, cardTitle, repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
   const failed = card('relaunch', { word: 'working', member: member('relaunch', { state: 'failed', isLive: false }), pulls: pullsOf(994, 999) });
   const { root, press } = await openPage({ cards: [failed, card('tide', { pulls: pullsOf(7) })], pullRequests: { open: [row('994', 'relaunch'), row('999', 'relaunch'), row('7', 'tide')], draft: [], merged: [], closed: [] } });
   await press('Dismiss relaunch');
   await press('tab-pulls');
-  const shown = root.querySelectorAll('.pull-row').map(({ textContent }) => textContent);
-  assert.equal(shown.some(text => text.includes('Pull 994') || text.includes('Pull 999')), false, shown.join(' | '));
-  assert.equal(shown.some(text => text.includes('Pull 7')), true);
+  const shown = root.querySelectorAll('.pull-row').map(({ textContent }: any) => textContent);
+  assert.equal(shown.some((text: any) => text.includes('Pull 994') || text.includes('Pull 999')), false, shown.join(' | '));
+  assert.equal(shown.some((text: any) => text.includes('Pull 7')), true);
 });
 
 test('GRIM-415 C56, C57 and C58: several pull requests draw one chip whose press lists each with its mark, one draws a pill, and Pull requests marks each row', async () => {
-  const row = (number, cardTitle, review, state = 'open') => ({ number, state, title: `Pull ${number}`, url: `https://github.com/acme/harbour/pull/${number}`, review, cardTitle, repo: 'acme/harbour' });
+  const row = (number: string, cardTitle: string, review?: string, state = 'open') => ({ number, state, title: `Pull ${number}`, url: `https://github.com/acme/harbour/pull/${number}`, review, cardTitle, repo: 'acme/harbour' });
   const many = card('relaunch', { pulls: [...pullsOf(994, 999), { number: '1000', state: 'draft' }] });
   const one = card('tide', { pulls: pullsOf(7) });
   const { root, press } = await openPage({ cards: [many, one], pullRequests: { open: [row('994', 'relaunch', 'owner'), row('999', 'relaunch', 'changes'), row('7', 'tide', 'commented'), row('8', 'tide', 'other')], draft: [row('1000', 'relaunch', undefined, 'draft')], merged: [], closed: [] } });
@@ -1514,12 +1566,12 @@ test('GRIM-415 C56, C57 and C58: several pull requests draw one chip whose press
   assert.equal(root.querySelectorAll('.pill').length, 1, 'before the press, only the card with one pull request has a pill');
   assert.match(root.querySelector('.pill').textContent, /#7.*commented/);
   await press(chip.getAttribute('id'));
-  const rows = root.querySelectorAll('.card-pull').map(({ textContent }) => textContent);
-  assert.deepEqual(rows.map(text => text.replace(/\s+/g, ' ').trim()), ['open pull request Pull 994approved by you#994', 'open pull request Pull 999changes asked#999', 'draft pull request Pull 1000no review#1000']);
+  const rows = root.querySelectorAll('.card-pull').map(({ textContent }: any) => textContent);
+  assert.deepEqual(rows.map((text: any) => text.replace(/\s+/g, ' ').trim()), ['open pull request Pull 994approved by you#994', 'open pull request Pull 999changes asked#999', 'draft pull request Pull 1000no review#1000']);
   assert.equal(root.querySelector('.pull-chip').getAttribute('aria-expanded'), 'true');
-  assert.deepEqual(root.querySelectorAll('.card-pull').map(row => row.querySelector('a')?.getAttribute('href')), ['994', '999', '1000'].map(n => `https://github.com/acme/harbour/pull/${n}`));
+  assert.deepEqual(root.querySelectorAll('.card-pull').map((row: any) => row.querySelector('a')?.getAttribute('href')), ['994', '999', '1000'].map(n => `https://github.com/acme/harbour/pull/${n}`));
   await press('tab-pulls');
-  const marks = root.querySelectorAll('.verdict').map(({ textContent }) => textContent);
+  const marks = root.querySelectorAll('.verdict').map(({ textContent }: any) => textContent);
   assert.deepEqual(marks, ['approved by you', 'changes asked', 'commented', 'approved']);
 });
 
@@ -1527,47 +1579,47 @@ test('GRIM-417: a card keeps its title above, its work and facts at the left, an
   const { root } = await openPage({ cards: [card('relaunch', { pulls: pullsOf(1, 2) }), card('tide', { pulls: pullsOf(7) }), card('calm')] });
   const subs = root.querySelectorAll('.sub');
   assert.equal(subs.length, 3, 'every card has the block under its title');
-  assert.deepEqual(subs.map(sub => sub.kids.map(kid => kid.getAttribute('class'))), [['lines', 'pull-chip side'], ['lines', 'pill side'], ['lines']], 'the chip or the pill after the work and facts, and nothing at the right with no pull request');
-  assert.equal(root.querySelectorAll('.top').some(row => row.querySelectorAll('.pill, .pull-chip').length > 0), false, 'never in the title\'s row');
+  assert.deepEqual(subs.map((sub: any) => sub.kids.map((kid: any) => kid.getAttribute('class'))), [['lines', 'pull-chip side'], ['lines', 'pill side'], ['lines']], 'the chip or the pill after the work and facts, and nothing at the right with no pull request');
+  assert.equal(root.querySelectorAll('.top').some((row: any) => row.querySelectorAll('.pill, .pull-chip').length > 0), false, 'never in the title\'s row');
 });
 
 test('GRIM-415 C59: in Pull requests a stack is one entry, its layers from the top down with their marks, and the count holds each', async () => {
-  const layer = (number, review) => ({ number, state: 'open', title: `Pull ${number}`, cardTitle: 'relaunch', repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}`, review });
+  const layer = (number: string, review?: string) => ({ number, state: 'open', title: `Pull ${number}`, cardTitle: 'relaunch', repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}`, review });
   const top = { ...layer('3'), stack: [layer('1'), layer('2', 'owner'), layer('3')] };
   // Its 3 in another repository has a title and an address of its own.
   const elsewhere = { number: '3', state: 'open', title: 'Tide 3', cardTitle: 'relaunch', repo: 'acme/tide', url: 'https://github.com/acme/tide/pull/3' };
   const { root, press } = await openPage({ cards: [card('relaunch', { pulls: [...pullsOf(1, 2).map(one => ({ ...one, repo: 'acme/harbour' })), { number: '3', state: 'open', repo: 'acme/harbour' }, { number: '3', state: 'open', repo: 'Acme/Tide' }] })], pullRequests: { open: [top, layer('9'), elsewhere], draft: [], merged: [], closed: [] } });
   await press(root.querySelector('.pull-chip').getAttribute('id'));
-  assert.deepEqual(root.querySelectorAll('.card-pull').map(row => [row.querySelector('a')?.getAttribute('href'), /Pull \d|Tide \d/.exec(row.textContent)?.[0]]), [...['1', '2', '3'].map(n => [`https://github.com/acme/harbour/pull/${n}`, `Pull ${n}`]), ['https://github.com/acme/tide/pull/3', 'Tide 3']], 'the card finds each, a layer of a stack included');
+  assert.deepEqual(root.querySelectorAll('.card-pull').map((row: any) => [row.querySelector('a')?.getAttribute('href'), /Pull \d|Tide \d/.exec(row.textContent)?.[0]]), [...['1', '2', '3'].map(n => [`https://github.com/acme/harbour/pull/${n}`, `Pull ${n}`]), ['https://github.com/acme/tide/pull/3', 'Tide 3']], 'the card finds each, a layer of a stack included');
   await press('tab-pulls');
   assert.equal(root.querySelectorAll('.pull-row').length, 3);
   assert.equal(root.querySelectorAll('.stack').length, 1);
-  assert.deepEqual(root.querySelectorAll('.stack-layer').map(row => row.querySelector('a')?.getAttribute('href')), ['3', '2', '1'].map(n => `https://github.com/acme/harbour/pull/${n}`));
+  assert.deepEqual(root.querySelectorAll('.stack-layer').map((row: any) => row.querySelector('a')?.getAttribute('href')), ['3', '2', '1'].map(n => `https://github.com/acme/harbour/pull/${n}`));
   assert.match(root.querySelector('.stack').textContent, /Stack of 3/);
   assert.match(root.querySelectorAll('.stack-layer')[1].textContent, /approved by you/);
   assert.match(root.textContent, /Open5/);
 });
 
 test('GRIM-415 C59: a layer on another card names that card, and a dismissed card\'s layer splits its stack where it stood', async () => {
-  const layer = (number, cardTitle, state = 'open') => ({ number, state, title: `Pull ${number}`, cardTitle, repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
+  const layer = (number: string, cardTitle: string, state = 'open') => ({ number, state, title: `Pull ${number}`, cardTitle, repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
   const top = { ...layer('3', 'c'), stack: [layer('1', 'a'), layer('2', 'b', 'draft'), layer('3', 'c', 'draft')] };
   const cards = ['a', 'b', 'c'].map((title, n) => card(title, { pulls: pullsOf(n + 1), ...(title === 'b' ? { word: 'working', member: member(title, { state: 'failed', isLive: false }) } : {}) }));
   const { root, press } = await openPage({ cards, pullRequests: { open: [top], draft: [], merged: [], closed: [] } });
   await press('tab-pulls');
-  const said = root.querySelectorAll('.stack-layer').map(({ textContent }) => textContent);
+  const said = root.querySelectorAll('.stack-layer').map(({ textContent }: any) => textContent);
   assert.deepEqual([said[0].endsWith('#3'), said[2].endsWith('#1a')], [true, true], said.join(' | '));
   await press('tab-sessions');
   await press('Dismiss b');
   await press('tab-pulls');
   // 1 is left alone in Open and 3 alone in Draft: no stack, and the counts hold the two.
   assert.equal(root.querySelectorAll('.stack').length, 0);
-  assert.deepEqual(root.querySelectorAll('.pull-row').map(row => row.querySelector('a')?.getAttribute('href')?.split('/').at(-1)), ['1', '3']);
+  assert.deepEqual(root.querySelectorAll('.pull-row').map((row: any) => row.querySelector('a')?.getAttribute('href')?.split('/').at(-1)), ['1', '3']);
   assert.match(root.textContent, /Open1/);
   assert.match(root.textContent, /Draft1/);
 });
 
 const HOUR = 3_600_000;
-const plan = (more = {}) => {
+const plan = (more: Partial<ViewPlan> = {}): ViewPlan => {
   const now = Date.parse('2026-12-03T14:20:00Z');
   return { harness: 'claude', name: 'Claude', isOpen: false, readAt: now, hours: { percent: 18, resetsAt: now + 3.75 * HOUR }, week: { percent: 32.4, resetsAt: now + 100 * HOUR }, ...more };
 };
@@ -1580,19 +1632,19 @@ test('GRIM-240: the browser opens each Antigravity quota group separately', asyn
   const { root, press, passed, app } = await openPage({ usage }, { answers: () => undefined });
   await press('Claude and GPTweek 32%');
   await passed(2500);
-  assert.deepEqual(root.querySelectorAll('.plan-open').map(node => node.querySelector('button').getAttribute('id')), ['plan-antigravity-claude-gpt']);
-  assert.deepEqual(root.querySelectorAll('.plan').map(node => node.getAttribute('id')), ['plan-antigravity-gemini'], 'an opened one leaves the line of buttons');
+  assert.deepEqual(root.querySelectorAll('.plan-open').map((node: any) => node.querySelector('button').getAttribute('id')), ['plan-antigravity-claude-gpt']);
+  assert.deepEqual(root.querySelectorAll('.plan').map((node: any) => node.getAttribute('id')), ['plan-antigravity-gemini'], 'an opened one leaves the line of buttons');
   assert.match(root.querySelector('.plan-open').textContent, /Weekon pace for 80%32%resets in 4d5 hours0%starts on use$/);
   assert.equal(root.querySelectorAll('.ahead').length, 1);
   assert.equal(root.querySelectorAll('.mark').length, 1, 'a window that starts on use has no time mark');
-  assert.equal(app.posts.some(({ body }) => body.tool === 'panel_open_plan'), false);
+  assert.equal(app.posts.some(({ body }: any) => body.tool === 'panel_open_plan'), false);
 });
 
 test('U1 to U6: the plan usage shows the fuller limit, opens on a press with both and their pace, and is not there without figures', async () => {
   // A lead was picked, and the choice is still of no lead.
   const leads = [LEAD, `77d0be41${LEAD.slice(8)}`].map(lead => ({ lead, label: lead, updatedAt: 0 }));
   const { snapshot, seen, root, page, press, passed, app, callsOf } = await openPage({ usage: [plan()], fallbackMode: true, leads });
-  app.tools.panel_snapshot = ({ lead }) => ({ ...snapshot, activeLead: lead ?? null });
+  app.tools.panel_snapshot = ({ lead }: { lead?: string }) => ({ ...snapshot, activeLead: lead ?? null });
   await press('Change');
   root.querySelectorAll('.pick')[0].onclick({ detail: 1 });
   await settle();
@@ -1600,8 +1652,8 @@ test('U1 to U6: the plan usage shows the fuller limit, opens on a press with bot
   assert.doesNotMatch(seen(), /resets in/);
   assert.equal(root.querySelectorAll('.ahead').length, 0, 'the closed button has no pace');
   assert.equal(root.querySelectorAll('.mark').length, 0, 'the closed button has no time mark');
-  const amber = () => root.querySelector('.usage').querySelectorAll('.warn, .low').map(node => node.getAttribute('class'));
-  app.tools.panel_open_plan = ({ isOpen }) => ({ isOpen: (snapshot.usage[0].isOpen = isOpen) });
+  const amber = () => root.querySelector('.usage').querySelectorAll('.warn, .low').map((node: any) => node.getAttribute('class'));
+  app.tools.panel_open_plan = ({ isOpen }: any) => ({ isOpen: (snapshot.usage[0].isOpen = isOpen) });
   await press('Claudeweek 32%');
   assert.deepEqual(callsOf('panel_open_plan'), [{ tool: 'panel_open_plan', harness: 'claude', isOpen: true }]);
   assert.match(seen(), /ClaudeWeekon pace for 80%32%resets in 4d5 hourson pace for 72%18%resets in 3h/);
@@ -1609,14 +1661,14 @@ test('U1 to U6: the plan usage shows the fuller limit, opens on a press with bot
   assert.equal(root.querySelector('.plan'), null, 'the opened plan takes its button\'s place');
   assert.deepEqual([page.activeElement.textContent, page.activeElement.getAttribute('aria-expanded')], ['Claude', 'true'], 'and the focus is on the button that closes it');
   // How far round each pace's arc runs: 32.4% in 68 of the week's 168 hours, and 18% in a quarter of the 5.
-  const ahead = root.querySelectorAll('.ahead').map(arc => Number(arc.getAttribute('stroke-dasharray').split(' ')[0]).toFixed(1));
+  const ahead = root.querySelectorAll('.ahead').map((arc: any) => Number(arc.getAttribute('stroke-dasharray').split(' ')[0]).toFixed(1));
   assert.deepEqual(ahead, [(32.4 * 168 / 68).toFixed(1), '72.0']);
   // How far round each time mark stands, clockwise from the top: 68 of the week's 168 hours, and a quarter of the 5.
-  const turned = root.querySelectorAll('.mark').map(mark => {
-    const [x, y] = /L(\S+) (\S+)$/.exec(mark.getAttribute('d')).slice(1).map(Number);
+  const turned = root.querySelectorAll('.mark').map((mark: any) => {
+    const [x, y] = /L(\S+) (\S+)$/.exec(mark.getAttribute('d'))!.slice(1).map(Number);
     return (Math.atan2(x - 18, 18 - y) / (2 * Math.PI) + 1) % 1;
   });
-  assert.deepEqual(turned.map(part => part.toFixed(3)), [(68 / 168).toFixed(3), '0.250']);
+  assert.deepEqual(turned.map((part: any) => part.toFixed(3)), [(68 / 168).toFixed(3), '0.250']);
   await press('Claude');
   assert.equal(callsOf('panel_open_plan').at(-1).isOpen, false);
   assert.doesNotMatch(seen(), /resets in/);
@@ -1652,8 +1704,8 @@ test('U4: a limit that runs out before its reset says how early, and a window un
   const usage = [plan({ isOpen: true, hours: { percent: 60, resetsAt: now + 3.75 * HOUR }, week: { percent: 5, resetsAt: now + 158 * HOUR } })];
   const { root } = await openPage({ usage });
   assert.match(root.querySelector('.plan-open').textContent, /Week5%resets in 6d5 hoursruns out about 3h early60%resets in 3h$/);
-  assert.deepEqual(root.querySelectorAll('.pace').map(node => [node.getAttribute('class'), node.textContent]), [['pace soft', ''], ['pace warn', 'runs out about 3h early']]);
-  assert.deepEqual(root.querySelectorAll('.ahead').map(arc => arc.getAttribute('stroke-dasharray')), ['100 200'], 'its arc fills the ring');
+  assert.deepEqual(root.querySelectorAll('.pace').map((node: any) => [node.getAttribute('class'), node.textContent]), [['pace soft', ''], ['pace warn', 'runs out about 3h early']]);
+  assert.deepEqual(root.querySelectorAll('.ahead').map((arc: any) => arc.getAttribute('stroke-dasharray')), ['100 200'], 'its arc fills the ring');
 });
 
 test('X4: requests that come together are all spoken, and so is what a search found', async () => {
@@ -1662,13 +1714,13 @@ test('X4: requests that come together are all spoken, and so is what a search fo
   snapshot.requests = [request(), request('npm run b', { id: 'r2', name: 'crane-hours' })];
   await passed(2600);
   assert.equal(spoken(), 'tide-tables asks for permission, crane-hours asks for permission');
-  snapshot.decisions.counts.history = 2;
+  snapshot.decisions!.counts.history = 2;
   await passed(2500);
   await press('tab-decisions');
   await type('search', 'fee');
   await passed(400);
   assert.equal(spoken(), '2 decisions found.');
-  snapshot.decisions.counts.history = 0;
+  snapshot.decisions!.counts.history = 0;
   await type('search', 'feet');
   await passed(400);
   assert.equal(spoken(), 'Nothing matches.');
@@ -1678,7 +1730,7 @@ test('D10 and D11: clearing a search that found nothing keeps the box, its focus
   const logged = { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 2 }, markAllDigest: 'd1', markAllCount: 0 };
   const empty = { ...logged, counts: { ...logged.counts, history: 0 } };
   let held = logged;
-  const { app, page, seen, passed, press, type } = await openPage({ decisions: logged }, { tools: { panel_snapshot: ({ search }) => snapshotOf({ decisions: search ? empty : held }) } });
+  const { app, page, seen, passed, press, type } = await openPage({ decisions: logged }, { tools: { panel_snapshot: ({ search }: { search?: string }) => snapshotOf({ decisions: search ? empty : held }) } });
   await press('tab-decisions');
   await type('search', 'zzz');
   await passed(400);
@@ -1716,7 +1768,7 @@ test('D7: Read, next marks a question with its answer once, and is off until the
   const answer = { ...entry, key: 'k2', id: '12', source: 'relayed', waiting: false, pick: 'Only theirs', why: 'Hours are personal.', answers: '11' };
   const opened = await openPage();
   const { app, snapshot, press, seen, passed, callsOf, isOff } = opened;
-  Object.assign(snapshot.decisions, { toReview: { entry, answer, place: 1 }, counts: { toReview: 2, toReviewInAll: 2, history: 3 }, markAllCount: 3 });
+  Object.assign(snapshot.decisions!, { toReview: { entry, answer, place: 1 }, counts: { toReview: 2, toReviewInAll: 2, history: 3 }, markAllCount: 3 });
   await passed(2500);
   await press('tab-decisions');
   assert.match(seen(), /1 of 2Your answer, as the lead relayed it.*Only theirs \(your answer\).*Decision 11, answered by decision 12/);
@@ -1726,7 +1778,7 @@ test('D7: Read, next marks a question with its answer once, and is off until the
   assert.equal(opened.find('Marking').getAttribute('aria-disabled'), 'true');
   await press('Marking');
   assert.deepEqual(callsOf('panel_mark_decision'), [{ tool: 'panel_mark_decision', action: 'read', ids: ['k1', 'k2'] }]);
-  snapshot.decisions.toReview = { entry: { ...entry, key: 'k3', question: 'The next one?' }, place: 1 };
+  snapshot.decisions!.toReview = { entry: { ...entry, key: 'k3', question: 'The next one?' }, place: 1 };
   app.release();
   await settle();
   assert.match(seen(), /The next one\?/);
@@ -1740,16 +1792,16 @@ test('D7: Read, next marks a question with its answer once, and is off until the
 const DOCKED = { host: 'codex', context: { displayMode: 'fullscreen' } };
 const LOGGED = { key: 'k1', id: '1', at: 1, level: 1, levelName: 'Manual', source: 'lead', waiting: false, work: 'HAR-33', question: 'Which tide table?', options: ['a', 'b'], pick: 'a', why: 'It is.', undo: '', revisit: '', answers: '' };
 /** A snapshot with something for each act of the panel. */
-const full = () => ({
+const full = (): Partial<Snapshot> => ({
   cards: [merges('tide-tables'), card('berth-planner', { member: member('berth-planner', { leadGone: true, canOpen: true }) })],
   todos: [{ id: 't1', text: 'Merge it', isDone: false }], requests: [request('x'.repeat(2500))], usage: [plan()],
-  mic: { stamp: 1, word: 'hearing', digits: '0'.repeat(24), voice: 'on' },
+  mic: { stamp: 1, word: 'hearing', digits: '0'.repeat(24), voice: 'on' } as unknown as Mic,
   decisions: { toReview: { entry: LOGGED, place: 1 }, flagged: [LOGGED], history: [LOGGED], hasMoreHistory: false, counts: { toReview: 1, toReviewInAll: 1, history: 1 }, markAllDigest: 'd1', markAllCount: 1 },
   autonomy: { level: 2, setAt: 0, goal: 'HAR-33 in acme/harbour' },
 });
 test('GRIM-437 C65: history cut for room says so in the place of Show 50 more', async () => {
   const given = full();
-  const decisions = { ...given.decisions, hasMoreHistory: true };
+  const decisions = { ...given.decisions!, hasMoreHistory: true };
   const { seen, press } = await openPage({ ...given, decisions });
   await press('tab-decisions');
   await press('History1');
@@ -1763,9 +1815,9 @@ test('GRIM-437 C65: history cut for room says so in the place of Show 50 more', 
 
 test('C65: flagged decisions cut for room are counted whole, and a line says that the older ones are left out', async () => {
   const given = full();
-  const decisions = { ...given.decisions, counts: { ...given.decisions.counts, flagged: 399 } };
+  const decisions = { ...given.decisions!, counts: { ...given.decisions!.counts, flagged: 399 } };
   const LINE = /Older flagged decisions are left out until you unflag some\./;
-  for (const [omitted, isTold] of [[[], false], [[{ at: 'decisions.flagged', kept: 1, total: 399, why: 'cap' }], true]]) {
+  for (const [omitted, isTold] of [[[], false], [[{ at: 'decisions.flagged', kept: 1, total: 399, why: 'cap' }], true]] satisfies [ViewHeader['omitted'], boolean][]) {
     const { press, seen } = await openPage({ ...given, decisions, header: { ...headerOf(), omitted } });
     await press('tab-decisions');
     await press('Flagged to revisit399');
@@ -1776,7 +1828,7 @@ test('C65: flagged decisions cut for room are counted whole, and a line says tha
 test('GRIM-678 line 13: Decisions says how many archived ones are left out, also when nothing else is there', async () => {
   const given = full();
   const none = { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0 }, markAllDigest: '', markAllCount: 0 };
-  for (const [decisions, left, line] of [[given.decisions, 12, '12 archived decisions are left out until you review older ones.'], [none, 1, '1 archived decision is left out until you review older ones.']]) {
+  for (const [decisions, left, line] of [[given.decisions!, 12, '12 archived decisions are left out until you review older ones.'], [none, 1, '1 archived decision is left out until you review older ones.']] satisfies [ViewDecisions, number, string][]) {
     const { press, seen } = await openPage({ ...given, decisions, header: { ...headerOf(), omitted: [{ at: 'decisions.archive', kept: 5, total: 5 + left, why: 'cap' }] } });
     await press('tab-decisions');
     assert.ok(seen().includes(line), seen());
@@ -1786,7 +1838,7 @@ test('GRIM-678 line 13: Decisions says how many archived ones are left out, also
 test('claim 16: in Codex every control of the panel can be pressed from the first moment', async () => {
   const { press, passed, root, isOff, seen } = await openPage(full(), DOCKED);
   await passed(HALF);
-  const off = () => root.querySelectorAll('button, input, textarea').filter(node => !node.closest('[hidden]') && node.getAttribute('aria-disabled') === 'true').map(node => node.textContent);
+  const off = () => root.querySelectorAll('button, input, textarea').filter((node: any) => !node.closest('[hidden]') && node.getAttribute('aria-disabled') === 'true').map((node: any) => node.textContent);
   for (const title of ['tide-tables', 'berth-planner']) await press(title);
   assert.deepEqual(off(), [], 'Allow once too, with its input not loaded whole');
   for (const label of ['Done: Merge it', 'Open in Codex', 'Take over', 'Mute', '3 Turbo']) assert.equal(isOff(label), false, label);
@@ -1808,14 +1860,14 @@ test('claim 16: in Codex each quick action and a lowered level show their line t
     assert.deepEqual(app.messages, []);
   }
   const opened = await openPage(full(), DOCKED);
-  opened.app.tools.panel_set_autonomy = ({ level }) => ({ level: (opened.snapshot.autonomy.level = level), previousLevel: 2, setAt: 0 });
+  opened.app.tools.panel_set_autonomy = ({ level }: any) => ({ level: (opened.snapshot.autonomy.level = level), previousLevel: 2, setAt: 0 });
   await opened.press('1 Manual');
   assert.match(opened.seen(), /the lead was not told\. Send this in its chat:Autonomy level is now Manual\./);
   assert.deepEqual(opened.app.messages, []);
 });
 
 test('GRIM-655: in an app that the table of apps does not know, the page sends nothing without the code, and stands beside the chat', async () => {
-  const opened = await openPage({ ...full(), canWake: true }, { host: 'another-app', context: { displayMode: 'inline' }, tools: { panel_next_wake: () => ({ wake: { id: 'm1', text: '[brigade] Done.' } }), panel_set_autonomy: ({ level }) => ({ level, previousLevel: 2, setAt: 0 }) } });
+  const opened = await openPage({ ...full(), canWake: true }, { host: 'another-app', context: { displayMode: 'inline' }, tools: { panel_next_wake: () => ({ wake: { id: 'm1', text: '[brigade] Done.' } }), panel_set_autonomy: ({ level }: any) => ({ level, previousLevel: 2, setAt: 0 }) } });
   await opened.passed(5000);
   assert.match(opened.seen(), /tide-tables asks for permission/, 'it is drawn whole');
   await opened.press('1 Manual');
@@ -1839,11 +1891,11 @@ test('claim 14: in the chat the page asks once, for the counts alone, and has no
 test('claim 14: docked, the page asks for everything and polls, and back in the chat it drops it all and stops', async () => {
   const opened = await openPage(full(), { host: 'codex', context: { displayMode: 'inline' } });
   const { app, page, seen, passed, callsOf, asked, type, press, snapshot } = opened;
-  const turn = async displayMode => {
+  const turn = async (displayMode: string) => {
     app.say('ui/notifications/host-context-changed', { displayMode });
     await settle();
   };
-  const whole = () => callsOf('panel_snapshot').filter(call => !call.countsOnly).length;
+  const whole = () => callsOf('panel_snapshot').filter((call: any) => !call.countsOnly).length;
   await turn('fullscreen');
   assert.equal(whole(), 1);
   assert.match(seen(), /tide-tables asks for permission/);
@@ -1893,7 +1945,7 @@ test('claim 14: what was asked for and not sent yet goes when the page moves, so
   assert.equal(app.calls.length, 4, 'the rest waits for one of these to be answered');
   app.release();
   await settle();
-  assert.deepEqual(app.calls.slice(4).map(({ countsOnly }) => countsOnly), [true]);
+  assert.deepEqual(app.calls.slice(4).map(({ countsOnly }: any) => countsOnly), [true]);
 });
 
 test('claim 14: the page says that it is there though the service never answers, and draws the small form without the counts', async () => {
@@ -1918,12 +1970,12 @@ const LIVE = [
 const ENDED = /^This page has ended\.To go on, open the panel again from your lead\.$/;
 
 /** The page for a browser on its first lead. `answers` may answer a request in the server's place. */
-async function openInBrowser(changes = {}, answers = () => undefined, options = {}) {
+async function openInBrowser(changes: Partial<Snapshot> = {}, answers: Answers = () => undefined, options: PageOptions = {}) {
   const opened = await openPage({ fallbackMode: true, leads: LIVE, ...changes }, { answers, ...options });
   const { app, snapshot } = opened;
-  app.tools.panel_snapshot = ({ lead }) => {
+  app.tools.panel_snapshot = ({ lead }: { lead?: string }) => {
     if (lead === undefined) return { ...snapshot, activeLead: null, pullRequests: null, decisions: null, autonomy: null };
-    return snapshot.leads.some(one => one.lead === lead) ? { ...snapshot, activeLead: lead } : PANEL_REFUSALS.lead;
+    return snapshot.leads!.some(one => one.lead === lead) ? { ...snapshot, activeLead: lead } : PANEL_REFUSALS.lead;
   };
   return opened;
 }
@@ -1942,11 +1994,11 @@ test('Open in browser: the app\'s page has the button where the service can open
 
 test('S4.1 and S4.2: in a browser the page signs in, starts on the lead that asked, and lists the leads with their apps', async () => {
   const { app, root, seen, press } = await openInBrowser();
-  assert.deepEqual(app.posts.slice(0, 2).map(({ path, token, body }) => [path, token, body.code ?? body.inputs.lead]), [['/sign-in', undefined, 'the-code'], ['/call', 'Bearer the-token', LEAD]]);
+  assert.deepEqual(app.posts.slice(0, 2).map(({ path, token, body }: any) => [path, token, body.code ?? body.inputs.lead]), [['/sign-in', undefined, 'the-code'], ['/call', 'Bearer the-token', LEAD]]);
   assert.match(seen(), /^harbourAntigravity1f3c9a2bChangeSign out/);
   await press('Change');
   assert.match(seen(), /^Which lead\?These are open now/);
-  assert.deepEqual(root.querySelectorAll('.pick').map(node => node.textContent), ['harbourAntigravity1f3c9a2b20m', 'No nameCodex77d0be41']);
+  assert.deepEqual(root.querySelectorAll('.pick').map((node: any) => node.textContent), ['harbourAntigravity1f3c9a2b20m', 'No nameCodex77d0be41']);
   root.querySelectorAll('.pick')[1].onclick({ detail: 1 });
   await settle();
   assert.equal(app.calls.at(-1).lead, OTHER);
@@ -1968,7 +2020,7 @@ test('GRIM-566: in a browser a quick action goes to the lead on the second press
   const opened = await openInBrowser({ cards: [merges('tide-tables')] });
   const { app, press, seen, find, callsOf } = opened;
   await press('tide-tables');
-  for (const [how, words] of [['refused', /did not take the message/], ['silent', /did not answer/], ['unheard', /Nothing beside the lead's chat took this/]]) {
+  for (const [how, words] of [['refused', /did not take the message/], ['silent', /did not answer/], ['unheard', /Nothing beside the lead's chat took this/]] satisfies [string, RegExp][]) {
     app.tools.panel_send_line = () => ({ how });
     await press('Merge');
     assert.ok(seen().includes(line));
@@ -2047,7 +2099,7 @@ test('claim 9: in a browser the level goes up and down, with a goal, and a lower
   opened.app.tools.panel_send_line = () => ({ how: 'taken' });
   await opened.press('level-1');
   assert.deepEqual(opened.callsOf('panel_set_autonomy'), [{ tool: 'panel_set_autonomy', level: 3, goal: 'HAR-1 merged', lead: LEAD }, { tool: 'panel_set_autonomy', level: 1, lead: LEAD }]);
-  assert.deepEqual(opened.callsOf('panel_send_line').map(({ line }) => line), ['Autonomy level is now Manual. Call read_autonomy before continuing.']);
+  assert.deepEqual(opened.callsOf('panel_send_line').map(({ line }: any) => line), ['Autonomy level is now Manual. Call read_autonomy before continuing.']);
   assert.doesNotMatch(opened.seen(), /the lead was not told/);
   await opened.press('level-2');
   opened.app.tools.panel_send_line = () => ({ how: 'unheard' });
@@ -2056,24 +2108,24 @@ test('claim 9: in a browser the level goes up and down, with a goal, and a lower
 });
 
 test('S4.1: in a browser a link is the page\'s own, only to an https address with no userinfo, port or IP host, and tells them nothing of the page', async () => {
-  const pull = (number, url) => ({ number, state: 'open', title: `PR ${number}`, cardTitle: 'x', url });
+  const pull = (number: string, url: string) => ({ number, state: 'open', title: `PR ${number}`, cardTitle: 'x', url });
   const urls = ['https://github.com/acme/harbour/pull/1', 'https://linear.app/acme/issue/HAR-1', 'https://github.com.evil.example/1', 'https://example.atlassian.net/browse/ABC-12', 'http://github.com/1', 'javascript:alert(1)', 'https://u@jira.example/x', 'https://jira.example:8443/x', 'https://1.2.3.4/x', 'https://jira.example/a/../b', 'https://localhost/x'];
   const { root, press } = await openInBrowser({ pullRequests: { open: urls.map((url, index) => pull(String(index + 1), url)), draft: [], merged: [], closed: [] } });
   await press('tab-pulls');
-  assert.deepEqual(root.querySelectorAll('a').map(node => ['href', 'target', 'rel'].map(name => node.getAttribute(name))), urls.slice(0, 4).map(url => [url, '_blank', 'noopener noreferrer']));
+  assert.deepEqual(root.querySelectorAll('a').map((node: any) => ['href', 'target', 'rel'].map(name => node.getAttribute(name))), urls.slice(0, 4).map(url => [url, '_blank', 'noopener noreferrer']));
 });
 
 test('GRIM-482: in the Browser pane a press on a link asks the service to open it, says so, and shows the address when it does not', async () => {
   const url = 'https://linear.app/acme/issue/HAR-1';
   const { app, root, press, callsOf } = await openInBrowser({ inPane: true, todos: [{ id: 't1', text: 'Look', label: 'HAR-1', url, isDone: false }, { id: 't2', text: 'No', label: 'odd', url: 'http://github.com/1', isDone: false }] });
   app.tools.panel_open_link = () => ({});
-  const notes = () => root.querySelectorAll('.note').map(node => node.textContent);
+  const notes = () => root.querySelectorAll('.note').map((node: any) => node.textContent);
   let kept = 0;
   await press('HAR-1', { preventDefault: () => kept++ });
   assert.equal(kept, 1, 'the page itself goes nowhere');
   assert.deepEqual(callsOf('panel_open_link'), [{ tool: 'panel_open_link', lead: LEAD, url }]);
   assert.deepEqual(notes(), ['Opened in your browser.'], 'as the browser can stay behind the app (GRIM-574)');
-  assert.deepEqual(root.querySelectorAll('a').map(node => [node.getAttribute('href'), node.getAttribute('target')]), [[url, null]]);
+  assert.deepEqual(root.querySelectorAll('a').map((node: any) => [node.getAttribute('href'), node.getAttribute('target')]), [[url, null]]);
   app.tools.panel_open_link = () => PANEL_REFUSALS.notShown;
   await press('HAR-1');
   assert.deepEqual(notes(), [url]);
@@ -2109,7 +2161,7 @@ test('S4.1: the page ends after twelve failed connections in a row or one 401, a
     { name: 'twelve that took too long', polls: Array(12).fill(() => { throw new DOMException('', 'TimeoutError'); }), ends: false },
   ];
   for (const { name, polls, ends } of ways) {
-    let next;
+    let next: (() => ReturnType<Answers>) | undefined;
     const { app, seen, passed } = await openInBrowser({}, path => (path === '/call' ? next?.() : undefined));
     for (next of polls) await passed(2500);
     next = undefined;
@@ -2121,7 +2173,7 @@ test('S4.1: the page ends after twelve failed connections in a row or one 401, a
 });
 
 test('S3.2: a link that does not sign in ends the page, which sends nothing more', async () => {
-  for (const [hash, sent] of [['#c', 1], ['', 0]]) {
+  for (const [hash, sent] of [['#c', 1], ['', 0]] satisfies [string, number][]) {
     const { app, seen, passed } = await openInBrowser({}, () => ({ status: 401 }), { hash });
     await passed(10_000);
     assert.match(seen(), ENDED);
@@ -2134,7 +2186,7 @@ test('S3.2: a page that is loaded again goes on with its token and its lead, unt
   const first = await openInBrowser({}, undefined, { kept });
   assert.deepEqual([...kept], [['token', 'the-token'], ['lead', LEAD]]);
   const again = await openInBrowser({}, undefined, { kept, hash: '' });
-  assert.deepEqual(again.app.posts.map(({ path, token, body }) => [path, token, body.inputs.lead]), [['/call', 'Bearer the-token', LEAD]]);
+  assert.deepEqual(again.app.posts.map(({ path, token, body }: any) => [path, token, body.inputs.lead]), [['/call', 'Bearer the-token', LEAD]]);
   assert.match(again.seen(), /^harbour/);
   await again.press('Sign out');
   assert.deepEqual(again.app.posts.at(-1), { path: '/sign-out', token: 'Bearer the-token', body: {}, keepalive: true });
@@ -2143,19 +2195,19 @@ test('S3.2: a page that is loaded again goes on with its token and its lead, unt
   assert.match(again.seen(), ENDED);
   assert.equal(again.app.posts.length, sent);
   assert.equal(kept.size, 0);
-  assert.equal(first.app.posts.some(({ path }) => path === '/sign-out'), false);
+  assert.equal(first.app.posts.some(({ path }: any) => path === '/sign-out'), false);
 });
 
 // --- back and forward in a browser (GRIM-598, B8) ---
 
 /** What of the page tells its place: the lead, the tabs that show, and whose chat is open. */
-const placeOf = ({ root, seen }) => {
+const placeOf = ({ root, seen }: Page) => {
   if (/^Which lead\?/.test(seen())) return 'picker';
-  const chat = root.querySelector('#chat-title') ?? root.all().find(node => node.getAttribute('id') === 'chat-title');
-  const tab = root.querySelectorAll('[aria-selected]').find(node => node.getAttribute('aria-selected') === 'true');
+  const chat = root.querySelector('#chat-title') ?? root.all().find((node: any) => node.getAttribute('id') === 'chat-title');
+  const tab = root.querySelectorAll('[aria-selected]').find((node: any) => node.getAttribute('aria-selected') === 'true');
   return [root.querySelector('.id').textContent, chat ? `chat ${chat.textContent}` : tab.getAttribute('id')].join(' ');
 };
-const pickLead = async (opened, index) => {
+const pickLead = async (opened: Page, index: number) => {
   await opened.press('Change');
   opened.root.querySelectorAll('.pick')[index].onclick({ detail: 1 });
   await settle();
@@ -2231,17 +2283,17 @@ test('GRIM-598 C149: back and forward faster than the service answers, also whil
   await press('tab-decisions');
   await press('Change');
   const { panel_snapshot: answer } = app.tools;
-  const held = [];
-  app.tools.panel_snapshot = inputs => new Promise(done => held.push(() => done(answer(inputs))));
+  const held: (() => void)[] = [];
+  app.tools.panel_snapshot = (inputs: Asked) => new Promise(done => held.push(() => done(answer(inputs))));
   for (const by of [-1, 1, -1]) await trail.go(by);
   assert.doesNotMatch(opened.seen(), /No lead is open/);
   app.tools.panel_snapshot = answer;
   for (const give of held) give();
   await settle();
-  assert.deepEqual([placeOf(opened), trail.entries.map(entry => entry.place.view + entry.place.lead?.slice(0, 1))], [`${HOME} tab-decisions`, ['sessions1', 'decisions1', 'sessionsundefined']]);
+  assert.deepEqual([placeOf(opened), trail.entries.map(entry => entry!.place.view + entry!.place.lead?.slice(0, 1))], [`${HOME} tab-decisions`, ['sessions1', 'decisions1', 'sessionsundefined']]);
 
-  const waits = [];
-  const again = await openInBrowser(twoChats(), undefined, { kept, trail, hash: '', tools: { panel_snapshot: inputs => new Promise(done => waits.push(() => done(answer(inputs)))) } });
+  const waits: (() => void)[] = [];
+  const again = await openInBrowser(twoChats(), undefined, { kept, trail, hash: '', tools: { panel_snapshot: (inputs: Asked) => new Promise(done => waits.push(() => done(answer(inputs)))) } });
   await trail.go(-1);
   again.app.tools.panel_snapshot = answer;
   for (const give of waits) give();
@@ -2253,11 +2305,11 @@ test('GRIM-598 C150: back undoes no act, and a fold, an opened card and a search
   const opened = await openInBrowser({ ...twoChats(), usage: [] });
   const { trail, app, press } = opened;
   keepsFold(opened);
-  app.tools.panel_set_autonomy = ({ level }) => {
+  app.tools.panel_set_autonomy = ({ level }: any) => {
     opened.snapshot.autonomy = { level, setAt: 1 };
     return { level, setAt: 1, previousLevel: 2 };
   };
-  opened.snapshot.decisions.counts.history = 2;
+  opened.snapshot.decisions!.counts.history = 2;
   await opened.passed(2500);
   await press('tab-decisions');
   await opened.type('search', 'quay');
@@ -2269,7 +2321,7 @@ test('GRIM-598 C150: back undoes no act, and a fold, an opened card and a search
   await press('tide-tables');
   await press('Dismiss');
   assert.equal(trail.entries.length, length, 'none of them is an entry');
-  const calls = () => app.calls.filter(({ tool }) => !['panel_snapshot', 'panel_member_messages'].includes(tool)).length;
+  const calls = () => app.calls.filter(({ tool }: any) => !['panel_snapshot', 'panel_member_messages'].includes(tool)).length;
   const before = calls();
   await trail.go(-1);
   assert.equal(placeOf(opened), `${HOME} tab-decisions`);
@@ -2304,7 +2356,7 @@ test('GRIM-598 C151: a place that is gone is skipped, and skipping never leaves 
   // The first place is of a lead that has ended.
   const other = await openInBrowser({ leads: [...LIVE] });
   await pickLead(other, 1);
-  other.snapshot.leads.shift();
+  other.snapshot.leads!.shift();
   await other.passed(2500);
   await other.trail.go(-1);
   assert.deepEqual([placeOf(other), other.trail.hasLeft], [`${AWAY} tab-sessions`, false]);
@@ -2334,24 +2386,24 @@ test('GRIM-598 C152: what was typed and not sent is there again after back, for 
   assert.equal(box(), 'Keep the 36 px');
 
   // The answer comes once another lead is on the page.
-  let answer;
+  let answer: (given: unknown) => void;
   app.tools.panel_send_member = () => new Promise(done => (answer = done));
   await press('chat-send');
   await pickLead(opened, 1);
-  answer({ said: 'delivered' });
+  answer!({ said: 'delivered' });
   await settle();
   await trail.go(-1);
   assert.deepEqual([placeOf(opened), box()], [`${HOME} chat tide-tables`, '']);
 
   // The answer comes once the owner is back at the lead.
-  const sent = () => app.calls.filter(({ tool }) => tool === 'panel_send_member').length;
+  const sent = () => app.calls.filter(({ tool }: any) => tool === 'panel_send_member').length;
   await type('chat-box', 'And the foot');
   await press('chat-send');
   const calls = sent();
   await pickLead(opened, 1);
   await trail.go(-1);
   assert.equal(page.getElementById('chat-send').getAttribute('aria-disabled'), 'true', 'what is on its way cannot be sent again');
-  answer({ said: 'delivered' });
+  answer!({ said: 'delivered' });
   await settle();
   assert.deepEqual([box(), sent()], ['', calls]);
 
@@ -2363,7 +2415,7 @@ test('GRIM-598 C152: what was typed and not sent is there again after back, for 
     await press('Set Turbo');
     await pickLead(opened, 1);
     if (isBack) await trail.go(-1);
-    answer({ level: 3, setAt: 1, previousLevel: 2, goal: 'HAR-2' });
+    answer!({ level: 3, setAt: 1, previousLevel: 2, goal: 'HAR-2' });
     await settle();
     if (!isBack) await trail.go(-1);
     assert.equal(page.getElementById('goal') === null, true, 'a goal that was sent is not kept');
@@ -2379,7 +2431,7 @@ test('GRIM-598 C153: a page loaded again is connected and at its place, and back
   await first.press('tab-sessions');
   await chatWith(first, 'tide-tables');
   // Its first question is for the lead of its place.
-  const tools = { panel_snapshot: ({ lead }) => ({ ...snapshotOf({ fallbackMode: true, leads: LIVE, ...twoChats() }), activeLead: lead }) };
+  const tools = { panel_snapshot: ({ lead }: any) => ({ ...snapshotOf({ fallbackMode: true, leads: LIVE, ...twoChats() }), activeLead: lead }) };
   const again = await openInBrowser(twoChats(), undefined, { kept, trail, hash: '', tools });
   assert.equal(placeOf(again), `${AWAY} chat tide-tables`);
   await trail.go(-2);
@@ -2392,7 +2444,7 @@ test('GRIM-598 C153: a page loaded again is connected and at its place, and back
 });
 
 test('GRIM-598 C154: a panel inside an app has no history of its own, and the page in the Browser pane has', async () => {
-  const inApp = await openPage({ fallbackMode: true, leads: LIVE, ...twoChats() }, { around: window => Object.defineProperty(window, 'history', { get() { throw new Error('The page in an app used the history.'); } }) });
+  const inApp = await openPage({ fallbackMode: true, leads: LIVE, ...twoChats() }, { around: (window: object) => Object.defineProperty(window, 'history', { get() { throw new Error('The page in an app used the history.'); } }) });
   await inApp.press('tab-decisions');
   await inApp.press('tab-sessions');
   await chatWith(inApp, 'tide-tables');
@@ -2420,10 +2472,10 @@ test('claim 12: in Chrome the page makes no markup from a string and runs no oth
     try { const other = document.createElement('script'); other.append("document.body.setAttribute('data-other', 'ran')"); document.body.append(other); } catch {}
   `;
   const page = assemblePage(undefined, script + attack);
-  const run = html => {
+  const run = (html: string) => {
     const file = join(folder, 'page.html');
     writeFileSync(file, html);
-    const { stdout } = spawnSync(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', `--user-data-dir=${join(folder, 'profile')}`, '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 60_000 });
+    const { stdout } = spawnSync(chrome!, ['--headless=new', '--disable-gpu', '--no-sandbox', `--user-data-dir=${join(folder, 'profile')}`, '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 60_000 });
     const [body] = /<body[^>]*>/.exec(stdout) ?? [stdout];
     return [/data-markup="(\w+)"/.exec(body)?.[1], /data-other="(\w+)"/.exec(body)?.[1]];
   };
@@ -2431,6 +2483,14 @@ test('claim 12: in Chrome the page makes no markup from a string and runs no oth
   assert.deepEqual(run(page.replace(/<meta http-equiv[^>]*>/, '')), ['made', 'ran'], 'the control: the policy is what stops them');
 });
 
+/** A function that runs in the page. `withValues` gives its text, which `measure` takes as it takes the function. */
+type Probe<Answer> = () => Answer | Promise<Answer>;
+declare function frame(): Promise<number>;
+declare function until(isSo: () => unknown, of?: unknown): Promise<void>;
+declare function moving(): Animation[];
+declare function rest(): Promise<void>;
+declare function give(snapshot: Partial<Snapshot>, isDrawn: () => unknown): Promise<void>;
+declare function ghosts(): number;
 /** What a probe in the page can call: it waits for what it looks for, never for a time. */
 const KIT = `
   const frame = () => new Promise(requestAnimationFrame);
@@ -2455,7 +2515,7 @@ const KIT = `
  * It can call what `KIT` has. `flags` are more of Chrome's own. Chrome runs on the real clock, as its virtual one passes with no frame
  * drawn, and is ended once each width has answered.
  */
-async function measure(t, snapshot, widths, ready, probe, flags = []) {
+async function measure<Answer>(t: TestContext, snapshot: Snapshot, widths: number[], ready: string, probe: Probe<Answer>, flags: string[] = []): Promise<Record<number, Answer>> {
   const folder = mkdtempSync(join(tmpdir(), 'brigade-panel-width-'));
   t.after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const tail = `
@@ -2467,11 +2527,11 @@ async function measure(t, snapshot, widths, ready, probe, flags = []) {
     });
     look.observe(document, { subtree: true, childList: true, attributes: true });`;
   writeFileSync(join(folder, 'page.html'), assemblePage(undefined, script + tail).replace('{{host}}', 'antigravity'));
-  const outer = (snapshot, widths, way) => {
-    const measured = {};
+  const outer = (snapshot: Snapshot, widths: number[], way: string) => {
+    const measured: Record<number, unknown> = {};
     const given = widths.map(() => snapshot);
     // As the service does, it gives the messages from the one asked for on.
-    const answerOf = (snapshot, { from = 0 } = {}) => (snapshot.messages ? { ...snapshot, messages: snapshot.messages.filter(({ n }) => n >= from) } : snapshot);
+    const answerOf = (snapshot: Snapshot, { from = 0 }: { from?: number } = {}) => (snapshot.messages ? { ...snapshot, messages: snapshot.messages.filter(({ n }) => n >= from) } : snapshot);
     const frames = widths.map(width => {
       const frame = document.createElement('iframe');
       // One over the other, as Chrome draws no frames for one that is out of sight.
@@ -2493,11 +2553,11 @@ async function measure(t, snapshot, widths, ready, probe, flags = []) {
       // And which cards are dismissed.
       if (name === 'panel_dismiss') given[at] = { ...given[at], dismissed: asked.isDismissed ? asked.cards : [] };
       const result = name === 'panel_dismiss' ? { content: [], structuredContent: { isDismissed: asked.isDismissed } } : name === 'panel_open_plan' ? { content: [], structuredContent: { isOpen: asked.isOpen } } : data.method === 'ui/initialize' ? { protocolVersion: '2026-01-26', hostInfo: { name: 'stand-in', version: '1' }, hostCapabilities: {}, hostContext: {} } : { content: [], structuredContent: answerOf(given[at], data.params?.arguments) };
-      source.postMessage({ jsonrpc: '2.0', id: data.id, result }, '*');
+      (source as Window).postMessage({ jsonrpc: '2.0', id: data.id, result }, '*');
     });
     document.body.append(...frames);
   };
-  let tell;
+  let tell: (measured: unknown) => void;
   const told = new Promise(done => (tell = done));
   const server = createServer(async (asked, answer) => {
     let body = '';
@@ -2508,11 +2568,11 @@ async function measure(t, snapshot, widths, ready, probe, flags = []) {
   t.after(() => server.close());
   await once(server, 'listening');
   const file = join(folder, 'outer.html');
-  const inScript = value => JSON.stringify(value).replaceAll('<', '\\u003c');
-  writeFileSync(file, `<!doctype html><body><script>(${outer})(${inScript(snapshot)}, ${inScript(widths)}, 'http://127.0.0.1:${server.address().port}/');</script></body>`);
-  const browser = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', `--user-data-dir=${join(folder, 'profile')}`, '--window-size=1500,900', ...flags, pathToFileURL(file).href], { stdio: 'ignore' });
+  const inScript = (value: unknown) => JSON.stringify(value).replaceAll('<', '\\u003c');
+  writeFileSync(file, `<!doctype html><body><script>(${outer})(${inScript(snapshot)}, ${inScript(widths)}, 'http://127.0.0.1:${(server.address() as AddressInfo).port}/');</script></body>`);
+  const browser = spawn(chrome!, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', `--user-data-dir=${join(folder, 'profile')}`, '--window-size=1500,900', ...flags, pathToFileURL(file).href], { stdio: 'ignore' });
   try {
-    return await comes(told, 'the page was drawn and measured at each width');
+    return await comes(told as Promise<Record<number, Answer>>, 'the page was drawn and measured at each width');
   } finally {
     browser.kill();
     await untilEnded(browser.pid);
@@ -2522,11 +2582,11 @@ async function measure(t, snapshot, widths, ready, probe, flags = []) {
 test('F7: in Chrome nothing scrolls sideways from 300 px up with four plans, two of them opened, with and without warnings', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [300, 320, 339, 340, 360, 380, 400, 420, 900, 1440];
-  const one = (key, harness, name, percent, isOpen = false) => ({ key, harness, name, isOpen, readAt: Date.now(), week: { percent, resetsAt: Date.now() + 4 * 24 * HOUR }, hours: { percent: 5, resetsAt: Date.now() + HOUR } });
+  const one = (key: string, harness: string, name: string, percent: number, isOpen = false): ViewPlan => ({ key, harness, name, isOpen, readAt: Date.now(), week: { percent, resetsAt: Date.now() + 4 * 24 * HOUR }, hours: { percent: 5, resetsAt: Date.now() + HOUR } });
   for (const high of [32, 93]) {
     const usage = [one('claude', 'claude', 'Claude', high), one('gemini', 'antigravity', 'Gemini', 41), one('other', 'antigravity', 'Claude and GPT', high, true), one('codex', 'codex', 'Codex', 12, true)];
     const measured = await measure(t, snapshotOf({ usage }), widths, '.plan', () => {
-      const { scrollWidth, clientWidth } = document.scrollingElement;
+      const { scrollWidth, clientWidth } = document.scrollingElement!;
       const ends = [...document.querySelectorAll('.plan, .plan-open')].map(plan => plan.getBoundingClientRect().right);
       return { plans: ends.length, over: Math.max(scrollWidth, ...ends) > clientWidth };
     });
@@ -2538,7 +2598,7 @@ test('GRIM-685 F7: in Chrome the opened plans never scroll sideways and cut no f
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [320, 380, 385, 440, 640, 899, 900, 1300];
   const now = Date.now();
-  const one = (key, harness, name, week, hours) => ({ key, harness, name, isOpen: true, readAt: now - 24 * 60_000, week, hours });
+  const one = (key: string, harness: string, name: string, week: ViewPlan['week'], hours: ViewPlan['hours']): ViewPlan => ({ key, harness, name, isOpen: true, readAt: now - 24 * 60_000, week, hours });
   const late = { percent: 50, resetsAt: now + 95.5 * HOUR };
   const usage = [
     one('claude', 'claude', 'Claude', late, { percent: 97, resetsAt: now + 0.9 * HOUR }),
@@ -2547,15 +2607,15 @@ test('GRIM-685 F7: in Chrome the opened plans never scroll sideways and cut no f
   ];
   const measured = await measure(t, snapshotOf({ usage }), widths, '.plan-open', () => {
     const plans = document.querySelector('.plans');
-    const boxOf = node => node.getBoundingClientRect();
+    const boxOf = (node: Element) => node.getBoundingClientRect();
     const rows = [...document.querySelectorAll('.limit')];
     return {
       rows: rows.length,
-      hasLongest: ['runs out about 23h early', 'read 24m ago', 'starts on use'].every(words => plans.textContent.includes(words)),
-      sideways: plans.scrollWidth - plans.clientWidth,
+      hasLongest: ['runs out about 23h early', 'read 24m ago', 'starts on use'].every(words => plans!.textContent.includes(words)),
+      sideways: plans!.scrollWidth - plans!.clientWidth,
       cut: rows.filter(row => [...row.children].some(part => boxOf(part).right > boxOf(row).right + 0.5)).length,
-      torn: rows.filter(row => boxOf(row.querySelector('.resets')).top >= boxOf(row.querySelector('.limit-name')).bottom).length,
-      isThin: innerWidth >= 900 || getComputedStyle(plans).scrollbarWidth === 'thin',
+      torn: rows.filter(row => boxOf(row.querySelector('.resets')!).top >= boxOf(row.querySelector('.limit-name')!).bottom).length,
+      isThin: innerWidth >= 900 || getComputedStyle(plans!).scrollbarWidth === 'thin',
     };
   });
   const fits = { rows: 6, hasLongest: true, sideways: 0, cut: 0, torn: 0, isThin: true };
@@ -2571,15 +2631,15 @@ test('F5a: in Chrome a to-do\'s ring stands on the middle of its first line, one
     for (const size of [13, 18]) {
       document.body.style.fontSize = `${size}px`;
       for (const row of document.querySelectorAll('.todo')) {
-        const ring = row.querySelector('.box').getBoundingClientRect();
+        const ring = row.querySelector('.box')!.getBoundingClientRect();
         const text = row.querySelector('.text');
         const pen = document.createElement('canvas').getContext('2d');
-        pen.font = `${getComputedStyle(text).fontSize} ${getComputedStyle(text).fontFamily}`;
+        pen!.font = `${getComputedStyle(text!).fontSize} ${getComputedStyle(text!).fontFamily}`;
         const first = document.createRange();
-        first.setStart(text.firstChild, 0);
-        first.setEnd(text.firstChild, 1);
-        const baseline = first.getClientRects()[0].top + pen.measureText('x').fontBoundingBoxAscent;
-        const middle = baseline - 0.35 * pen.measureText('x').actualBoundingBoxAscent - 0.15 * pen.measureText('H').actualBoundingBoxAscent;
+        first.setStart(text!.firstChild!, 0);
+        first.setEnd(text!.firstChild!, 1);
+        const baseline = first.getClientRects()[0].top + pen!.measureText('x').fontBoundingBoxAscent;
+        const middle = baseline - 0.35 * pen!.measureText('x').actualBoundingBoxAscent - 0.15 * pen!.measureText('H').actualBoundingBoxAscent;
         off.push(Math.abs(ring.top + ring.height / 2 - middle) <= 0.75);
       }
     }
@@ -2590,8 +2650,8 @@ test('F5a: in Chrome a to-do\'s ring stands on the middle of its first line, one
 
 test('C13: in Chrome, under the page\'s policy, an idle session\'s sign and disc shade over its cache\'s last minutes', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
-  const cards = [['fresh', 42], ['late', 4.5]].map(([title, minutes]) => card(title, { graph: graph({ warmUntil: Date.now() + minutes * 60_000 }) }));
-  const { 420: [fresh, late] } = await measure(t, snapshotOf({ cards }), [420], '.dial', () => [...document.querySelectorAll('.dial')].map(dial => ({ by: getComputedStyle(dial).getPropertyValue('--late-by'), sign: getComputedStyle(dial.querySelector('.sign')).stroke, disc: getComputedStyle(dial.querySelector('.warm')).stroke })));
+  const cards = ([['fresh', 42], ['late', 4.5]] satisfies [string, number][]).map(([title, minutes]) => card(title, { graph: graph({ warmUntil: Date.now() + minutes * 60_000 }) }));
+  const { 420: [fresh, late] } = await measure(t, snapshotOf({ cards }), [420], '.dial', () => [...document.querySelectorAll('.dial')].map(dial => ({ by: getComputedStyle(dial).getPropertyValue('--late-by'), sign: getComputedStyle(dial.querySelector('.sign')!).stroke, disc: getComputedStyle(dial.querySelector('.warm')!).stroke })));
   assert.equal(fresh.by, '0%');
   assert.ok(late.by && late.by !== '0%', `the late one is shaded: ${late.by}`); // How far depends on when Chrome came to draw it.
   assert.notEqual(late.sign, fresh.sign);
@@ -2604,44 +2664,44 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
   // Its member has a long name and waits on a permission, which stands last over the box.
   const name = 'review-followups-of-the-brigade-panel-look-568-b';
   const one = card(name, { member: member(name, { wrote: 'w1' }) });
-  const snapshot = { ...snapshotOf({ cards: [one], requests: [request('npm test', { member: one.member.id })] }), messages: Array.from({ length: 30 }, (_, i) => ({ n: i + 1, at: AT, text: i > 26 && i < 29 ? `[a](https://a.example)\n\n|${'wide|'.repeat(40)}\n|${'-|'.repeat(40)}\n\n\`\`\`\n${'wide'.repeat(99)}\n\`\`\`` : `Message ${i + 1}. ${'wide'.repeat(40)}`, ...(i % 3 ? {} : { from: 'owner', delivery: 'delivered' }) })), isCut: false };
+  const snapshot = { ...snapshotOf({ cards: [one], requests: [request('npm test', { member: one.member!.id })] }), messages: Array.from({ length: 30 }, (_, i) => ({ n: i + 1, at: AT, text: i > 26 && i < 29 ? `[a](https://a.example)\n\n|${'wide|'.repeat(40)}\n|${'-|'.repeat(40)}\n\n\`\`\`\n${'wide'.repeat(99)}\n\`\`\`` : `Message ${i + 1}. ${'wide'.repeat(40)}`, ...(i % 3 ? {} : { from: 'owner', delivery: 'delivered' }) })), isCut: false };
   const measured = await measure(t, snapshot, widths, '.name', async () => {
-    document.querySelector('.name').click();
-    document.querySelector('[id^=chat-open-]').click();
-    const drawn = async isSo => {
-      if (!isSo()) await new Promise(done => new MutationObserver(() => isSo() && done()).observe(document.body, { subtree: true, childList: true, attributes: true }));
+    document.querySelector<HTMLElement>('.name')!.click();
+    document.querySelector<HTMLElement>('[id^=chat-open-]')!.click();
+    const drawn = async (isSo: () => unknown) => {
+      if (!isSo()) await new Promise<void>(done => new MutationObserver(() => isSo() && done()).observe(document.body, { subtree: true, childList: true, attributes: true }));
     };
     const allow = () => [...document.querySelectorAll('.chat .request button')].find(node => node.textContent === 'Allow once');
     await drawn(() => document.querySelectorAll('.written').length === 30 && allow()?.getAttribute('aria-disabled') === null);
     const column = document.querySelector('.chat-view');
     const scroller = column ?? document.scrollingElement;
-    const scrollTo = top => {
-      scroller.scrollTop = top;
-      (scroller === column ? column : document).dispatchEvent(new Event('scroll'));
+    const scrollTo = (top: number) => {
+      scroller!.scrollTop = top;
+      (scroller === column ? column : document)!.dispatchEvent(new Event('scroll'));
     };
-    const box = document.getElementById('chat-box');
-    const write = text => {
-      box.value = text;
-      box.dispatchEvent(new Event('input'));
+    const box = document.getElementById('chat-box') as HTMLTextAreaElement | null;
+    const write = (text: string) => {
+      box!.value = text;
+      box!.dispatchEvent(new Event('input'));
     };
-    const isOver = () => [document.scrollingElement, scroller].some(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth);
+    const isOver = () => [document.scrollingElement!, scroller!].some(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth);
     const state = document.querySelector('.chat-head .grow');
     const isWideInside = [...document.querySelectorAll('.wide')].map(node => node.scrollWidth > node.clientWidth && getComputedStyle(node).overflowX === 'auto').join() === 'true,true,true,true';
     const isLinkHeld = [...document.querySelectorAll('.linked, .linked > *')].every(node => getComputedStyle(node).unicodeBidi === 'isolate');
-    let over = isOver() || state.scrollWidth > state.clientWidth;
-    const isLastSeen = () => document.querySelector('.chat .request').getBoundingClientRect().bottom <= document.querySelector('.chat-box').getBoundingClientRect().top;
-    const isBoxSeen = () => box.getBoundingClientRect().top > 0 && box.getBoundingClientRect().bottom < document.querySelector('footer').getBoundingClientRect().bottom;
+    let over = isOver() || state!.scrollWidth > state!.clientWidth;
+    const isLastSeen = () => document.querySelector('.chat .request')!.getBoundingClientRect().bottom <= document.querySelector('.chat-box')!.getBoundingClientRect().top;
+    const isBoxSeen = () => box!.getBoundingClientRect().top > 0 && box!.getBoundingClientRect().bottom < document.querySelector('footer')!.getBoundingClientRect().bottom;
     const opened = isLastSeen() && isBoxSeen();
     write('one\ntwo\nthree\nfour');
-    const turnsOff = drawn(() => allow().getAttribute('aria-disabled') === 'true'); // The box moved it, so the next drawing turns it off, for a while.
+    const turnsOff = drawn(() => allow()!.getAttribute('aria-disabled') === 'true'); // The box moved it, so the next drawing turns it off, for a while.
     await rest(); // The messages glide up as the box grows (X6).
     const grown = isLastSeen() && isBoxSeen();
     await turnsOff;
-    const up = scroller.scrollTop - 500;
+    const up = scroller!.scrollTop - 500;
     scrollTo(up);
     write('one\ntwo\nthree\nfour\nfive');
-    const isUp = up > 0 && scroller.scrollTop === up && isBoxSeen();
-    document.getElementById('chat-stop').click();
+    const isUp = up > 0 && scroller!.scrollTop === up && isBoxSeen();
+    document.getElementById('chat-stop')!.click();
     over ||= isOver();
     return { over, isWideInside, isLinkHeld, opened, grown, staysUp: isUp };
   });
@@ -2651,8 +2711,10 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
 // --- the panel's motion and its scroll bar (GRIM-586, X6 and F7a): each needs a real layout ---
 
 const CALM = ['--force-prefers-reduced-motion'];
+/** What a test changes of the panel that `movable` makes. */
+type Moving = Omit<Partial<Snapshot>, 'messages'> & { word?: string; messages?: number; more?: string[]; stage?: string; label?: string; used?: number };
 /** A panel with something of each kind that moves. The first session has a long chat, and the last one is in a group that starts folded. */
-const movable = ({ word = 'idle', messages = 12, more = [], stage, label = 'Reads the tide tables', used = 284_000, ...changes } = {}) => {
+const movable = ({ word = 'idle', messages = 12, more = [], stage, label = 'Reads the tide tables', used = 284_000, ...changes }: Moving = {}) => {
   const figures = graph({ used, warmUntil: Date.now() + 42 * 60_000 });
   const busy = word === 'working' ? { state: 'working', now: { label, since: Date.now() } } : {};
   const cards = [
@@ -2664,35 +2726,35 @@ const movable = ({ word = 'idle', messages = 12, more = [], stage, label = 'Read
   return { ...snapshotOf({ cards, todos: ['t1', 't2'].map(id => ({ id, text: `Approve ${id}`, session: 'berth-planner', isDone: false })), ...changes }), messages: said, isCut: false };
 };
 /** A probe of what stands outside it. */
-const withValues = (probe, ...values) => `() => (${probe})(${values.map(value => JSON.stringify(value).replaceAll('<', '\\u003c')).join(', ')})`;
-const sameAt = (widths, value) => Object.fromEntries(widths.map(width => [width, value]));
+const withValues = <Values extends unknown[], Answer>(probe: (...values: Values) => Answer | Promise<Answer>, ...values: Values) => `() => (${probe})(${values.map(value => JSON.stringify(value).replaceAll('<', '\\u003c')).join(', ')})` as unknown as Probe<Answer>;
+const sameAt = (widths: number[], value: unknown) => Object.fromEntries(widths.map(width => [width, value]));
 
 /**
  * Makes each change that moves to its end, then some of them fast after each other. It answers what each one started, by the time it was
  * given and what it does, and what was left behind. A part that comes or goes fades and travels, and one that is pushed only travels.
  */
-const EVERY_CHANGE = async ({ arrived, busy, ticked, talked, told, rested }) => {
-  const started = {};
-  let step;
-  const note = what => step && (started[step] ??= new Set()).add(what);
-  const does = (properties, fading) => [properties.some(one => fading.test(one)) && 'fades', properties.some(one => /transform|clip|height|dash/i.test(one)) && 'travels'].filter(Boolean).join(' and ');
+const EVERY_CHANGE = async ({ arrived, busy, ticked, talked, told, rested }: Record<'arrived' | 'busy' | 'ticked' | 'talked' | 'told' | 'rested', ReturnType<typeof movable>>) => {
+  const started: Record<string, Set<string>> = {};
+  let step: string | undefined;
+  const note = (what: string) => step && (started[step] ??= new Set()).add(what);
+  const does = (properties: string[], fading: RegExp) => [properties.some(one => fading.test(one)) && 'fades', properties.some(one => /transform|clip|height|dash/i.test(one)) && 'travels'].filter(Boolean).join(' and ');
   const play = Element.prototype.animate;
   Element.prototype.animate = function (frames, timing) {
-    const moved = Object.keys(frames[0]).filter(one => frames.some(frame => (frame[one] ?? 'none') !== 'none'));
-    note(`${this.matches('[data-ghost]') ? 'gone: ' : this.matches('.skin') ? 'fill: ' : ''}${does(moved, /opacity/)}, ${timing.duration}`);
+    const moved = Object.keys((frames as Keyframe[])[0]).filter(one => (frames as Keyframe[]).some(frame => (frame[one] ?? 'none') !== 'none'));
+    note(`${this.matches('[data-ghost]') ? 'gone: ' : this.matches('.skin') ? 'fill: ' : ''}${does(moved, /opacity/)}, ${(timing as KeyframeAnimationOptions).duration}`);
     return play.call(this, frames, timing);
   };
   document.addEventListener('transitionrun', ({ target, pseudoElement, propertyName }) => {
-    if (target.closest('.box, .todo .text, .dial')) note(`style: ${does([propertyName], /color|^stroke$/)}, ${parseFloat(getComputedStyle(target, pseudoElement).transitionDuration) * 1000}`);
+    if ((target as Element).closest('.box, .todo .text, .dial')) note(`style: ${does([propertyName], /color|^stroke$/)}, ${parseFloat(getComputedStyle(target as Element, pseudoElement).transitionDuration) * 1000}`);
   });
-  const change = async (name, make) => {
+  const change = async (name: string, make: () => unknown) => {
     step = name;
     await make();
     await rest();
     step = undefined;
   };
-  const press = selector => () => document.querySelector(selector).click();
-  const count = selector => [...document.querySelectorAll(selector)].filter(node => !node.closest('[data-ghost]')).length;
+  const press = (selector: string) => () => document.querySelector<HTMLElement>(selector)!.click();
+  const count = (selector: string) => [...document.querySelectorAll(selector)].filter(node => !node.closest('[data-ghost]')).length;
   const CHAT_CLOSE = '#chat-close, #chat-back';
   await rest();
   const cards = count('.card');
@@ -2708,14 +2770,14 @@ const EVERY_CHANGE = async ({ arrived, busy, ticked, talked, told, rested }) => 
   await until(() => count('.written') === ticked.messages.length);
   await rest();
   await change('message', () => give(talked, () => count('.written') === talked.messages.length));
-  await change('now', () => give(told, () => document.querySelector('.chat-now-label').textContent.startsWith('Writes')));
+  await change('now', () => give(told, () => document.querySelector('.chat-now-label')!.textContent.startsWith('Writes')));
   await change('now goes', () => give(rested, () => count('.chat-now') === 0));
   await change('chat closes', press(CHAT_CLOSE));
   const gone = { ...rested, cards: rested.cards.filter(({ title }) => title !== 'quay-lights') };
   await change('leaves', () => give(gone, () => count('.card') === cards));
   const after = ghosts();
   // Each next press comes while the last change is on its way, however slow the frames are.
-  const pressMidway = selector => {
+  const pressMidway = (selector: string) => {
     press(selector)();
     for (const one of moving()) one.currentTime = 100;
   };
@@ -2727,7 +2789,7 @@ const EVERY_CHANGE = async ({ arrived, busy, ticked, talked, told, rested }) => 
 };
 const everyChange = () => {
   const more = ['quay-lights'];
-  const busy = { word: 'working', more, stage: 'Build', used: 120_000 };
+  const busy = { word: 'working', more, stage: 'Build', used: 120_000 } satisfies Moving;
   const todos = ['t1', 't2'].map(id => ({ id, text: `Approve ${id}`, session: 'berth-planner', isDone: false, ...(id === 't1' && { tickedAt: Date.now() + 60_000 }) }));
   return withValues(EVERY_CHANGE, { arrived: movable({ more }), busy: movable(busy), ticked: movable({ ...busy, todos }), talked: movable({ ...busy, todos, messages: 13 }), told: movable({ ...busy, todos, messages: 13, stage: 'Test', label: 'Writes the plan' }), rested: movable({ ...busy, word: 'idle', todos, messages: 13, stage: 'Test' }) });
 };
@@ -2770,8 +2832,8 @@ test('GRIM-586 C143: in Chrome nothing travels and nothing is cut where less mot
 
 /** Closes the Autonomy part, opens it, and turns round on the way. Each time it holds the motion at its start, to see that nothing jumped. */
 const FOLDS = async () => {
-  const foot = () => document.querySelector('footer').getBoundingClientRect();
-  const isShut = () => document.querySelector('.autonomy').matches('.shut');
+  const foot = () => document.querySelector('footer')!.getBoundingClientRect();
+  const isShut = () => document.querySelector('.autonomy')!.matches('.shut');
   const line = document.getElementById('autonomy');
   const at = 40;
   await rest();
@@ -2780,21 +2842,21 @@ const FOLDS = async () => {
   const started = new Set();
   const play = Element.prototype.animate;
   Element.prototype.animate = function (frames, timing) {
-    started.add(`${this.matches('[data-ghost]') ? 'gone ' : ''}${this.matches('footer') ? 'foot' : this.matches('h3') ? 'line' : this.closest('footer') ? 'levels' : 'other'}, ${Object.keys(frames[0]).filter(one => frames.some(frame => (frame[one] ?? 'none') !== 'none')).join('+')}, ${timing.duration}`);
+    started.add(`${this.matches('[data-ghost]') ? 'gone ' : ''}${this.matches('footer') ? 'foot' : this.matches('h3') ? 'line' : this.closest('footer') ? 'levels' : 'other'}, ${Object.keys((frames as Keyframe[])[0]).filter(one => (frames as Keyframe[]).some(frame => (frame[one] ?? 'none') !== 'none')).join('+')}, ${(timing as KeyframeAnimationOptions).duration}`);
     const one = play.call(this, frames, timing);
     one.pause();
     return one;
   };
   const turn = async () => {
-    await until(() => line.getAttribute('aria-disabled') === null); // The press before it is drawn (X7).
+    await until(() => line!.getAttribute('aria-disabled') === null); // The press before it is drawn (X7).
     const [before, was] = [foot().top, isShut()];
     started.clear();
-    line.focus();
-    line.click();
+    line!.focus();
+    line!.click();
     await until(() => isShut() !== was);
     const jump = Math.abs(foot().top - before);
-    const under = getComputedStyle(document.querySelector('.autonomy'), '::before');
-    const covered = under.height === `${innerHeight}px` && Math.abs(Number.parseFloat(under.top) - document.querySelector('.autonomy').getBoundingClientRect().height) < 1 && under.backgroundColor === getComputedStyle(document.querySelector('.autonomy')).backgroundColor && under.backgroundColor !== 'rgba(0, 0, 0, 0)';
+    const under = getComputedStyle(document.querySelector('.autonomy')!, '::before');
+    const covered = under.height === `${innerHeight}px` && Math.abs(Number.parseFloat(under.top) - document.querySelector('.autonomy')!.getBoundingClientRect().height) < 1 && under.backgroundColor === getComputedStyle(document.querySelector('.autonomy')!).backgroundColor && under.backgroundColor !== 'rgba(0, 0, 0, 0)';
     return { jumps: jump > 1, covered, started: [...started].sort() };
   };
   const end = async () => {
@@ -2837,7 +2899,7 @@ test('GRIM-586 C142: in Chrome a redraw with no change starts no motion', NEEDS_
   assert.ok(chrome, 'the runner has a Chrome');
   const same = movable({ word: 'working' });
   const { 890: started } = await measure(t, same, [890], '.name', withValues(async (same, next) => {
-    document.querySelector('.name').click();
+    document.querySelector<HTMLElement>('.name')!.click();
     await rest();
     let started = 0;
     const play = Element.prototype.animate;
@@ -2865,26 +2927,26 @@ test('GRIM-586 C144: in Chrome no frame of a chat\'s opening, switch and closing
     let isWatched = true;
     (async () => {
       while (isWatched) {
-        isOver ||= [document.scrollingElement, ...document.querySelectorAll('.chat-view')].some(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth);
+        isOver ||= [document.scrollingElement!, ...document.querySelectorAll('.chat-view')].some(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth);
         await frame();
       }
     })();
     const isAtEnd = () => {
-      const { scrollHeight, clientHeight, scrollTop } = document.querySelector('.chat-view:not([data-ghost])') ?? document.scrollingElement;
+      const { scrollHeight, clientHeight, scrollTop } = document.querySelector('.chat-view:not([data-ghost])') ?? document.scrollingElement!;
       return scrollHeight > clientHeight && scrollHeight - clientHeight - scrollTop < 2;
     };
-    const drawn = count => () => [...document.querySelectorAll('.written')].filter(node => !node.closest('[data-ghost]')).length === count;
+    const drawn = (count: number) => () => [...document.querySelectorAll('.written')].filter(node => !node.closest('[data-ghost]')).length === count;
     const ends = [];
     let hasHeadMoved = false;
-    const names = () => document.querySelectorAll('.name');
+    const names = () => document.querySelectorAll<HTMLElement>('.name');
     names()[0].click();
-    document.querySelector('[id^=chat-open-]').click();
+    document.querySelector<HTMLElement>('[id^=chat-open-]')!.click();
     await until(drawn(12));
     await rest();
     ends.push(isAtEnd());
     // What the chat scrolls by in mid-motion must not stop it from following, and its line and box stand still.
     for (const [at, snapshot] of nexts.entries()) {
-      const stands = () => ['.chat-head', '.chat-box'].map(look => Math.round(document.querySelector(look).getBoundingClientRect().top)).join();
+      const stands = () => ['.chat-head', '.chat-box'].map(look => Math.round(document.querySelector(look)!.getBoundingClientRect().top)).join();
       const before = stands();
       await give(snapshot, drawn(13 + at));
       hasHeadMoved ||= stands() !== before;
@@ -2897,11 +2959,11 @@ test('GRIM-586 C144: in Chrome no frame of a chat\'s opening, switch and closing
     await rest();
     ends.push(isAtEnd());
     const seen = () => {
-      const { top, bottom, left } = document.querySelector('.chat-view, main.talking').getBoundingClientRect();
+      const { top, bottom, left } = document.querySelector('.chat-view, main.talking')!.getBoundingClientRect();
       return [Math.round(Math.max(top, 0)), Math.round(Math.min(bottom, innerHeight)), Math.round(left)].join();
     };
     const before = seen();
-    document.querySelector('#chat-close, #chat-back').click();
+    document.querySelector<HTMLElement>('#chat-close, #chat-back')!.click();
     const isSeenWhereItWas = seen() === before;
     await rest();
     isWatched = false;
@@ -2913,28 +2975,28 @@ test('GRIM-586 C144: in Chrome no frame of a chat\'s opening, switch and closing
 test('GRIM-586 C145: in Chrome the panel\'s edge stays where it is as cards, a plan and a chat open, and the bars take their place from the start', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [890, 1440];
-  const usage = isOpen => [{ key: 'claude', harness: 'claude', name: 'Claude', isOpen, readAt: Date.now(), week: { percent: 32, resetsAt: Date.now() + 96 * HOUR }, hours: { percent: 5, resetsAt: Date.now() + HOUR } }];
-  const quiet = isOpen => movable({ todos: [], messages: 1, usage: usage(isOpen) });
+  const usage = (isOpen: boolean): ViewPlan[] => [{ key: 'claude', harness: 'claude', name: 'Claude', isOpen, readAt: Date.now(), week: { percent: 32, resetsAt: Date.now() + 96 * HOUR }, hours: { percent: 5, resetsAt: Date.now() + HOUR } }];
+  const quiet = (isOpen: boolean) => movable({ todos: [], messages: 1, usage: usage(isOpen) });
   const measured = await measure(t, quiet(false), widths, '.name', withValues(async planOpened => {
-    const edge = () => document.getElementById('panel').getBoundingClientRect().right;
-    const isLong = () => document.scrollingElement.scrollHeight > innerHeight;
-    const barOf = node => node.offsetWidth - node.clientWidth - parseFloat(getComputedStyle(node).borderLeftWidth);
+    const edge = () => document.getElementById('panel')!.getBoundingClientRect().right;
+    const isLong = () => document.scrollingElement!.scrollHeight > innerHeight;
+    const barOf = (node: HTMLElement) => node.offsetWidth - node.clientWidth - parseFloat(getComputedStyle(node).borderLeftWidth);
     const first = edge();
     const wasLong = isLong();
     const hasBar = innerWidth > document.documentElement.clientWidth;
     const edges = [];
-    for (const name of document.querySelectorAll('.name')) name.click();
+    for (const name of document.querySelectorAll<HTMLElement>('.name')) name.click();
     await rest();
     edges.push(edge() - first);
     const isLongNow = isLong();
     await give(planOpened, () => document.querySelector('.plan-open') !== null);
     await rest();
     edges.push(edge() - first);
-    document.querySelector('[id^=chat-open-]').click();
+    document.querySelector<HTMLElement>('[id^=chat-open-]')!.click();
     await until(() => document.querySelectorAll('.written').length === 1);
     await rest();
     edges.push(edge() - first);
-    const column = document.querySelector('.chat-view');
+    const column = document.querySelector<HTMLElement>('.chat-view');
     return { wasLong, isLong: isLongNow, hasBar, edges, hasChatBar: column ? column.scrollHeight === column.clientHeight && barOf(column) > 0 : 'the page has it' };
   }, quiet(true)));
   const same = { wasLong: false, isLong: true, hasBar: true, edges: [0, 0, 0] };
@@ -2947,13 +3009,13 @@ test('GRIM-586 C146: in Chrome one press on Allow answers a request that came wi
   const waits = ['r1', 'r2'].map(id => request('npm test', { id, member: member('crane-hours').id }));
   const measured = await measure(t, movable({ requests: waits.slice(0, 1) }), widths, '.name', withValues(async next => {
     const allow = () => [...document.querySelectorAll('#request-r2 button')].find(node => node.textContent === 'Allow once');
-    const isOff = () => allow().getAttribute('aria-disabled') === 'true';
+    const isOff = () => allow()!.getAttribute('aria-disabled') === 'true';
     // The page's clock stands until the test moves it on, and so do its looks and its half second. Only the motion runs by itself.
     let clock = Date.now();
-    let held;
+    let held: (() => void)[] | undefined;
     Object.assign(window, {
       Date: class extends Date { static now() { return clock; } },
-      setTimeout: (run, ms) => {
+      setTimeout: (run: () => void, ms: number) => {
         if (ms > 100) return 0;
         return held ? held.push(run) : requestAnimationFrame(run);
       },
@@ -2970,7 +3032,7 @@ test('GRIM-586 C146: in Chrome one press on Allow answers a request that came wi
     clock += 500;
     dispatchEvent(new Event('resize'));
     const isOn = !isOff();
-    allow().click();
+    (allow() as HTMLElement).click();
     return { isOffAtFirst, isMoving, isOffStill, isOn, isAnswered: allow() === undefined };
   }, movable({ requests: waits })));
   assert.deepEqual(measured, sameAt(widths, { isOffAtFirst: true, isMoving: true, isOffStill: true, isOn: true, isAnswered: true }));
@@ -2979,32 +3041,32 @@ test('GRIM-586 C146: in Chrome one press on Allow answers a request that came wi
 test('GRIM-586 C147: in Chrome the words, the focus and the caret stay as a message comes, and the focus of a row that leaves goes to its heading', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const measured = await measure(t, movable({ more: ['quay-lights'] }), [1440], '.name', withValues(async (next, last) => {
-    document.querySelector('.name').click();
-    document.querySelector('[id^=chat-open-]').click();
+    document.querySelector<HTMLElement>('.name')!.click();
+    document.querySelector<HTMLElement>('[id^=chat-open-]')!.click();
     await rest();
-    const box = document.getElementById('chat-box');
-    box.focus();
-    box.value = 'hello there';
-    box.setSelectionRange(4, 4);
-    box.dispatchEvent(new Event('input'));
+    const box = document.getElementById('chat-box') as HTMLTextAreaElement | null;
+    box!.focus();
+    box!.value = 'hello there';
+    box!.setSelectionRange(4, 4);
+    box!.dispatchEvent(new Event('input'));
     await give(next, () => document.querySelectorAll('.written').length === 13);
-    const typed = [moving().length > 0, document.activeElement.id, document.activeElement.value, document.activeElement.selectionStart];
+    const typed = [moving().length > 0, document.activeElement!.id, (document.activeElement as HTMLTextAreaElement).value, (document.activeElement as HTMLTextAreaElement).selectionStart];
     await rest();
-    [...document.querySelectorAll('.name')].at(-1).focus();
+    [...document.querySelectorAll<HTMLElement>('.name')].at(-1)!.focus();
     await give(last, () => document.querySelector('.card[data-ghost]') !== null);
-    const ghost = document.querySelector('.card[data-ghost]');
-    return { typed, focus: document.activeElement.tagName, isOutOfReach: ghost.inert && ghost.getAttribute('aria-hidden') === 'true' && ghost.querySelector('[id]') === null };
+    const ghost = document.querySelector<HTMLElement>('.card[data-ghost]');
+    return { typed, focus: document.activeElement!.tagName, isOutOfReach: ghost!.inert && ghost!.getAttribute('aria-hidden') === 'true' && ghost!.querySelector('[id]') === null };
   }, movable({ more: ['quay-lights'], messages: 13 }), movable({ messages: 13 })));
   assert.deepEqual(measured, { 1440: { typed: [true, 'chat-box', 'hello there', 4], focus: 'H3', isOutOfReach: true } });
 });
 
 // --- brigade-service C29: the owner's list under Waiting on you ---
-const entry = (input = 'npm publish', more = {}) => ({
+const entry = (input = 'npm publish', more: Partial<ViewOwnerEntry> = {}): ViewOwnerEntry => ({
   ...request(input, { id: 'e1', title: 'Publish it' }), lines: 1, why: 'passed', note: 'Needs your eye', at: Date.parse('2026-12-06T10:00:00.000Z'), isCut: false, isKept: true, canAllow: true, ...more,
 });
 
 // --- brigade-panel C155: a session that asks to rejoin ---
-const rejoin = (more = {}) => ({ id: 'j1abcdef0123', member: 'm9', name: 'tide-tables', openedAt: 0, expiresAt: 600_000, app: 'Codex', conversation: true, inWorktree: false, ...more });
+const rejoin = (more: Partial<ViewRejoin> = {}): ViewRejoin => ({ id: 'j1abcdef0123', member: 'm9', name: 'tide-tables', openedAt: 0, expiresAt: 600_000, app: 'Codex', conversation: true, inWorktree: false, ...more });
 
 test('C155: a request to rejoin waits on you with its unverified facts, and Admit and Refuse take a press after half a second', async () => {
   const { app, seen, find, press, passed, isOff, callsOf, snapshot } = await openPage({ rejoins: [rejoin()] });
@@ -3026,7 +3088,7 @@ test('C155: a request to rejoin waits on you with its unverified facts, and Admi
   await press('Admit');
   await passed(1000);
   await press('Refuse');
-  assert.deepEqual(callsOf('panel_answer_rejoin').map(({ request: id, decision }) => [id, decision]), [['j1abcdef0123', 'allow'], ['j1abcdef0123', 'refuse']]);
+  assert.deepEqual(callsOf('panel_answer_rejoin').map(({ request: id, decision }: any) => [id, decision]), [['j1abcdef0123', 'allow'], ['j1abcdef0123', 'refuse']]);
   snapshot.rejoins = [];
   await passed(1000);
   assert.equal(find('Admit'), undefined);
@@ -3034,10 +3096,10 @@ test('C155: a request to rejoin waits on you with its unverified facts, and Admi
 });
 
 test('C76: an input that came shorter as the view was over its size has no Allow until the page has read it whole', async () => {
-  for (const [isEntry, at] of [[true, 'ownerList.input'], [false, 'requests.input']]) {
+  for (const [isEntry, at] of [[true, 'ownerList.input'], [false, 'requests.input']] satisfies [boolean, string][]) {
     const input = 'x'.repeat(900);
     const one = { ...(isEntry ? entry(input) : request(input)), input: input.slice(0, 200) };
-    const header = { ...headerOf(), omitted: [{ at, kept: 0, total: 1, why: 'cap' }] };
+    const header: ViewHeader = { ...headerOf(), omitted: [{ at, kept: 0, total: 1, why: 'cap' }] };
     const { find, press, passed } = await openPage({ header, [isEntry ? 'ownerList' : 'requests']: [one] }, { tools: { panel_request_detail: () => ({ request: one.id, input, fullLength: 900, isUntrusted: true }) } });
     const allow = isEntry ? 'Allow with a one-time pass' : 'Allow once';
     await passed(1000);
@@ -3068,9 +3130,9 @@ test('in the app an entry of the owner\'s list waits on you, with Allow after ha
   await passed(HALF + 20);
   app.tools.panel_answer_entry = () => ({ said: 'ok' });
   await press('Allow with a one-time pass');
-  assert.deepEqual(callsOf('panel_answer_entry').map(({ entry: id, decision }) => [id, decision]), [['e1', 'allow']]);
+  assert.deepEqual(callsOf('panel_answer_entry').map(({ entry: id, decision }: any) => [id, decision]), [['e1', 'allow']]);
   await press('Leave');
-  assert.deepEqual(callsOf('panel_answer_entry').map(({ decision }) => decision), ['allow', 'leave']);
+  assert.deepEqual(callsOf('panel_answer_entry').map(({ decision }: any) => decision), ['allow', 'leave']);
 });
 
 test('an entry cut when held, or not kept since a restart, has no Allow and says why', async () => {
@@ -3130,14 +3192,14 @@ test('brigade-panel C43: in Codex the page shows the sentence and delivers nothi
 });
 
 test('brigade-panel C42: in Antigravity an inbox entry goes in with ui/message, and a refusal is reported for the service to try again', async () => {
-  const queue = [];
+  const queue: Wake[] = [];
   const opened = await openPage({ canWake: true }, { tools: { panel_next_wake: () => queue.shift() ?? {}, panel_wake_sent: () => ({}) } });
   let isFirst = true;
   opened.app.takes = () => (isFirst ? ((isFirst = false), { isError: true }) : {});
   for (let i = 0; i < 2; i++) queue.push({ wake: { id: 'm1', text: '[brigade] Brigade inbox, message 1. Done.' } });
   await opened.passed(3000);
   assert.deepEqual(opened.app.messages, ['[brigade] Brigade inbox, message 1. Done.', '[brigade] Brigade inbox, message 1. Done.']);
-  assert.deepEqual(opened.callsOf('panel_wake_sent').map(({ id, how }) => [id, how]), [['m1', 'refused'], ['m1', 'taken']]);
+  assert.deepEqual(opened.callsOf('panel_wake_sent').map(({ id, how }: any) => [id, how]), [['m1', 'refused'], ['m1', 'taken']]);
   assert.doesNotMatch(opened.seen(), /once you send this/, 'Antigravity has no sentence');
 });
 
@@ -3150,11 +3212,11 @@ test('brigade-panel C17: wake loop starts only with canWake, survives document.h
   const onCodex = await openPage({ canWake: true }, { host: 'codex', tools: { panel_next_wake: () => ({}) } });
   await onCodex.passed(5000);
   assert.deepEqual(onCodex.callsOf('panel_next_wake'), []);
-  const onFallback = await openPage({ canWake: true, fallbackMode: true, leads: [{ lead: '0a1b2c3d-0000-4000-8000-00000000000a', name: 'lead' }] }, { tools: { panel_next_wake: () => ({}) } });
+  const onFallback = await openPage({ canWake: true, fallbackMode: true, leads: [{ lead: '0a1b2c3d-0000-4000-8000-00000000000a', name: 'lead' }] as unknown as Lead[] }, { tools: { panel_next_wake: () => ({}) } });
   await onFallback.passed(5000);
   assert.deepEqual(onFallback.callsOf('panel_next_wake'), []);
 
-  const wakeQueue = [];
+  const wakeQueue: Wake[] = [];
   let fallbackAnswer = () => ({});
   t.after(() => { fallbackAnswer = () => ({ refused: 'Refused: done.' }); wakeQueue.length = 0; });
   const opened = await openPage({ canWake: true }, {
@@ -3203,7 +3265,7 @@ test('brigade-panel C17: wake loop starts only with canWake, survives document.h
 });
 
 test('manualSending is separate from wakeSending (tell dispatches without 30s wait; concurrent wake defers)', async t => {
-  const wakeQueue = [];
+  const wakeQueue: Wake[] = [];
   let fallbackAnswer = () => ({});
   t.after(() => { fallbackAnswer = () => ({ refused: 'Refused: done.' }); wakeQueue.length = 0; });
   const opened = await openPage({
@@ -3214,7 +3276,7 @@ test('manualSending is separate from wakeSending (tell dispatches without 30s wa
     tools: {
       panel_next_wake: () => (wakeQueue.length ? wakeQueue.shift() : fallbackAnswer()),
       panel_wake_sent: () => ({}),
-      panel_set_autonomy: ({ level }) => ({ level, previousLevel: 2, setAt: 0 }),
+      panel_set_autonomy: ({ level }: any) => ({ level, previousLevel: 2, setAt: 0 }),
     },
   });
   // A turn of the voice room that waits behind a held one is dropped when the service says so (GRIM-623).
@@ -3229,7 +3291,7 @@ test('manualSending is separate from wakeSending (tell dispatches without 30s wa
 
   // First wake holds on ui/message: manual level-1 click dispatches immediately without waiting 30s.
   opened.app.holds.add('ui/message');
-  opened.app.takes = text => (text.includes('note 1-bbbb') ? { isError: true } : {});
+  opened.app.takes = (text: string) => (text.includes('note 1-bbbb') ? { isError: true } : {});
   wakeQueue.push({ wake: { id: '1-bbbb', text: '[brigade] tide-tables went idle. · note 1-bbbb' } });
   await opened.passed(1000);
   assert.equal(opened.app.messages.length, 1, '1-bbbb wake started');
@@ -3264,7 +3326,7 @@ test('manualSending is separate from wakeSending (tell dispatches without 30s wa
 });
 
 test('brigade-panel C17: silent wake sets a sticky header note cleared only on next taken wake', async t => {
-  const wakeQueue = [];
+  const wakeQueue: Wake[] = [];
   let fallbackAnswer = () => ({});
   t.after(() => { fallbackAnswer = () => ({ refused: 'Refused: done.' }); wakeQueue.length = 0; });
   const opened = await openPage({ canWake: true }, {
@@ -3279,7 +3341,7 @@ test('brigade-panel C17: silent wake sets a sticky header note cleared only on n
   await opened.passed(1000);
   await opened.passed(30_500);
   assert.deepEqual(opened.callsOf('panel_wake_sent').at(-1), { tool: 'panel_wake_sent', id: '2-s222', how: 'silent' });
-  const stickyNotice = () => opened.root.querySelector('header')?.querySelectorAll('.warn').map(n => n.textContent).join('') ?? '';
+  const stickyNotice = () => opened.root.querySelector('header')?.querySelectorAll('.warn').map((n: any) => n.textContent).join('') ?? '';
   assert.match(stickyNotice(), /got no answer/i);
 
   // Stays sticky past SHOWN_FOR (10_000 ms), then clears via lateHow === 'taken' when slow send finishes!
@@ -3307,7 +3369,7 @@ test('brigade-panel C17: silent wake sets a sticky header note cleared only on n
 
 // --- GRIM-390: failed rows are dismissed by their sign or chosen together, a dismiss can be undone, and a working sign moves ---
 
-const failedCard = (title, more = {}) => card(title, { word: 'working', member: member(title, { state: 'failed', isLive: false }), ...more });
+const failedCard = (title: string, more: Partial<ViewCard> = {}) => card(title, { word: 'working', member: member(title, { state: 'failed', isLive: false }), ...more });
 
 test('GRIM-390: a failed row\'s sign dismisses it on one press, telling the service alone, and Undo brings it back until its time is up', async () => {
   const { find, press, seen, passed, page, callsOf } = await openPage({ cards: [failedCard('berth-planner'), card('tide-tables')] });
@@ -3330,11 +3392,11 @@ test('GRIM-390: a failed row\'s sign dismisses it on one press, telling the serv
 
 test('C170: what the service keeps dismissed is hidden on a page that opens, and Show dismissed asks it to show each again', async () => {
   const [gone, twin] = [failedCard('berth-planner'), card('berth-planner', { member: member('twin') })];
-  const { press, seen, callsOf } = await openPage({ cards: [gone, twin, card('tide-tables')], dismissed: [{ title: 'berth-planner', member: gone.member.id }] });
+  const { press, seen, callsOf } = await openPage({ cards: [gone, twin, card('tide-tables')], dismissed: [{ title: 'berth-planner', member: gone.member!.id }] });
   assert.match(seen(), /Show 1 dismissed/);
   assert.equal(seen().match(/berth-planner does its work/g).length, 1, 'a card of the same title with another member stays');
   await press('Show 1 dismissed');
-  assert.deepEqual(callsOf('panel_dismiss').map(({ cards, isDismissed }) => [cards, isDismissed]), [[[{ title: 'berth-planner', member: gone.member.id }], false]]);
+  assert.deepEqual(callsOf('panel_dismiss').map(({ cards, isDismissed }: Dismiss) => [cards, isDismissed]), [[[{ title: 'berth-planner', member: gone.member!.id }], false]]);
   assert.equal(seen().match(/berth-planner does its work/g).length, 2);
 });
 
@@ -3366,8 +3428,8 @@ test('C170: a dismiss that gets no answer shows the card again without Undo, and
 test('C170: a look asked for before a dismiss was kept, and answered after it, does not bring the card back', async () => {
   const { app, press, seen, passed, snapshot, callsOf } = await openPage({ dismissed: [], cards: [failedCard('berth-planner'), card('tide-tables')] });
   const old = structuredClone(snapshot);
-  const looks = [];
-  app.tools.panel_snapshot = () => new Promise(answer => looks.push(answer));
+  const looks: ((snapshot: Snapshot) => void)[] = [];
+  app.tools.panel_snapshot = () => new Promise<Snapshot>(answer => looks.push(answer));
   await passed(1_000);
   assert.equal(looks.length, 1, 'a look is under way');
   await press('Dismiss berth-planner');
@@ -3388,16 +3450,16 @@ test('C170: an open page shows a card again once the service no longer has it as
 test('C170: a page in a browser says which lead it dismisses a card for', async () => {
   const { press, callsOf } = await openInBrowser({ cards: [failedCard('berth-planner')] });
   await press('Dismiss berth-planner');
-  assert.deepEqual(callsOf('panel_dismiss').map(({ lead }) => lead), [LEAD]);
+  assert.deepEqual(callsOf('panel_dismiss').map(({ lead }: Dismiss) => lead), [LEAD]);
 });
 
 test('C10b: Undo stands where the dismissed rows left, between the rows around them', async () => {
   const { root, press } = await openPage({ cards: [card('tide-tables'), card('crane-hours'), failedCard('berth-planner'), failedCard('quay-lights'), card('dock-gates')] });
-  const rows = () => root.querySelectorAll('.card, .undo').map(row => (row.is('.undo') ? 'undo' : row.querySelector('.name').textContent));
+  const rows = () => root.querySelectorAll('.card, .undo').map((row: any) => (row.is('.undo') ? 'undo' : row.querySelector('.name').textContent));
   const before = rows();
-  const without = (...gone) => {
-    const first = before.findIndex(name => gone.includes(name));
-    const left = before.filter(name => !gone.includes(name));
+  const without = (...gone: string[]) => {
+    const first = before.findIndex((name: any) => gone.includes(name));
+    const left = before.filter((name: any) => !gone.includes(name));
     return [...left.slice(0, first), 'undo', ...left.slice(first)];
   };
   assert.ok(before.indexOf('quay-lights') > before.indexOf('berth-planner') && before.indexOf('berth-planner') > 0, 'the failed rows are not the first');
@@ -3421,7 +3483,7 @@ test('C10b: Undo stands where the dismissed rows left, between the rows around t
 
 test('C10b: a dismiss from Done and stopped shows Undo under the last group, and Undo brings the row back', async () => {
   const { root, page, find, press, seen } = await openPage({ cards: [card('tide-tables'), card('berth-planner', { word: 'done' }), card('quay-lights', { word: 'done' })] });
-  await press(root.querySelectorAll('button').find(node => node.textContent.startsWith('Done and stopped')).textContent);
+  await press(root.querySelectorAll('button').find((node: any) => node.textContent.startsWith('Done and stopped')).textContent);
   await press('berth-planner');
   await press('Dismiss');
   assert.doesNotMatch(seen(), /berth-planner does its work/);
@@ -3437,11 +3499,11 @@ test('C10b: in Chrome dismissing a failed row far down a long list leaves the pa
   assert.ok(chrome, 'the runner has a Chrome');
   const cards = [...Array.from({ length: 16 }, (_, n) => card(`tide-${n}`)), failedCard('berth-planner'), failedCard('quay-lights')];
   const { 420: { before, after, focused } } = await measure(t, snapshotOf({ cards }), [420], '.quit', () => {
-    const sign = document.querySelector('.quit');
-    sign.scrollIntoView({ block: 'center' });
+    const sign = document.querySelector<HTMLElement>('.quit');
+    sign!.scrollIntoView({ block: 'center' });
     const before = scrollY;
-    sign.click();
-    return { before, after: scrollY, focused: document.activeElement.id };
+    sign!.click();
+    return { before, after: scrollY, focused: document.activeElement!.id };
   });
   assert.ok(before > 300, `the row is far down: ${before}`);
   assert.deepEqual([after, focused], [before, 'undo']);
@@ -3451,17 +3513,17 @@ test('GRIM-390: in Working, Select boxes the idle and failed rows alone, picks t
   const cards = [card('crane-hours', { word: 'working', member: member('crane-hours', { state: 'working' }) }), card('tide-tables'), failedCard('berth-planner'), failedCard('quay-lights')];
   const { root, find, press, seen } = await openPage({ cards });
   await press('Select');
-  assert.deepEqual(root.querySelectorAll('.box').map(box => box.getAttribute('aria-label')).filter(label => label.startsWith('Choose')), ['Choose tide-tables', 'Choose berth-planner', 'Choose quay-lights'], 'a working row gets no box');
+  assert.deepEqual(root.querySelectorAll('.box').map((box: any) => box.getAttribute('aria-label')).filter((label: any) => label.startsWith('Choose')), ['Choose tide-tables', 'Choose berth-planner', 'Choose quay-lights'], 'a working row gets no box');
   assert.equal(find('Dismiss').getAttribute('aria-disabled'), 'true', 'nothing chosen, nothing to dismiss');
   await press('Choose the failed (2)');
   assert.match(seen(), /2 chosen/);
   assert.equal(find('Choose the failed (2)'), undefined, 'gone once all of them are chosen');
-  assert.equal(root.querySelectorAll('.card').filter(node => node.is('.picked')).length, 2, 'each ticked card has the selected look');
+  assert.equal(root.querySelectorAll('.card').filter((node: any) => node.is('.picked')).length, 2, 'each ticked card has the selected look');
   await press('Dismiss 2');
   assert.doesNotMatch(seen(), /berth-planner does its work|quay-lights does its work/);
   assert.match(seen(), /crane-hours does its work/);
   assert.match(seen(), /Dismissed 2 sessions\./);
-  assert.equal(root.querySelectorAll('.box').filter(box => box.getAttribute('aria-label').startsWith('Choose')).length, 0, 'choosing ends with the dismiss');
+  assert.equal(root.querySelectorAll('.box').filter((box: any) => box.getAttribute('aria-label').startsWith('Choose')).length, 0, 'choosing ends with the dismiss');
   await press('Undo');
   assert.match(seen(), /berth-planner does its work/);
   assert.match(seen(), /quay-lights does its work/);
@@ -3475,7 +3537,7 @@ test('GRIM-390: a working sign has a trace that runs along it, an idle or failed
     card('tide-tables'), card('dial-idle', { member: member('dial-idle', { harness: 'Claude Code' }), graph }), failedCard('berth-planner'),
   ];
   const { root } = await openPage({ cards });
-  const traced = root.querySelectorAll('.card').filter(row => row.querySelector('.trace')).map(row => row.querySelector('.name').textContent);
+  const traced = root.querySelectorAll('.card').filter((row: any) => row.querySelector('.trace')).map((row: any) => row.querySelector('.name').textContent);
   assert.deepEqual(traced, ['crane-hours', 'dial-works']);
   const style = readFileSync(new URL('../brigade/panel/panel.css', import.meta.url), 'utf8');
   const [, moving = ''] = /@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/.exec(style) ?? [];
@@ -3484,10 +3546,10 @@ test('GRIM-390: a working sign has a trace that runs along it, an idle or failed
 });
 
 test('C137 and C138: a pull request with no session is a row under Pull requests, and an ended one is not drawn', async () => {
-  const entry = (number, state) => ({ number, state, title: `Release ${number}`, cardTitle: '', repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
+  const entry = (number: string, state: string) => ({ number, state, title: `Release ${number}`, cardTitle: '', repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
   const { root, press } = await openPage({ cards: [], pullRequests: { open: [entry('7', 'open')], draft: [], merged: [entry('8', 'merged')], closed: [entry('9', 'closed')] } });
   await press('tab-pulls');
   const rows = root.querySelectorAll('.pull-row');
-  assert.deepEqual(rows.map(row => row.querySelector('a')?.getAttribute('href')), ['https://github.com/acme/harbour/pull/7']);
+  assert.deepEqual(rows.map((row: any) => row.querySelector('a')?.getAttribute('href')), ['https://github.com/acme/harbour/pull/7']);
   assert.match(rows[0].textContent, /Release 7/);
 });
