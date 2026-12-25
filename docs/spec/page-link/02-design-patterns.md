@@ -56,7 +56,9 @@ from the file.
 - `window.pageLink.send(text)` answers a promise: `true` once the send was taken,
   `false` when it was not. The limit is 1 MiB.
 - `data-send` on a control keeps the agent from pressing it.
-- A reload ends the page's connection, and it has to be opened again from the chat.
+- A reload connects the page again. The bridge keeps the page's key in
+  `history.state.skillPageSecret`, so a script that replaces that state, or moves
+  to a new entry, loses the key: a reload then finds the page closed.
 - All pages of this kind share one storage: keep nothing private in it.
 
 ## Host-adaptive surface and delivery
@@ -106,6 +108,15 @@ or HTML). `page-bridge.js` scrubs `location.hash` via `history.replaceState` on
 load and presents the secret over WebSocket `hello` within `2000ms`, verified
 by `timingSafeEqual` on SHA-256 digests alongside strict `Host` and `Origin`
 checks ([the page link](../../security/rendering.md#the-page-link)).
+
+A reload finds the secret in the tab's own history entry, where the bridge put it
+(GRIM-658). Session storage would share it with every page of the same origin that
+the tab opens later, and pages of the kind `page` all have one origin. The bridge
+uses it only when the browser says that the load is a reload, and removes it when
+the page is refused or the chat closes it. So a tab that comes back another way,
+such as through the back button, is refused and loses its copy. A page that ends
+in any of these ways says how to open it again. The host stops with its last page,
+and a reload after that shows the browser's own error.
 
 ## One copy at a time
 

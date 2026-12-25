@@ -179,7 +179,7 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
     }
     const entry = pages.get(match[1])
     if (!entry || boundPort === undefined) {
-      writeText(res, 404, SKILL_PAGE_REFUSALS.noPage)
+      writeText(res, 404, `${SKILL_PAGE_REFUSALS.closedForPerson}\nNEXT: ${SKILL_PAGE_REFUSAL_NEXTS.closedForPerson}`)
       return
     }
     const { html, cspHeader } = assembleSkillPageBrowser(entry.getHtml(), {
