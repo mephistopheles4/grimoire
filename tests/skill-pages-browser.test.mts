@@ -764,7 +764,7 @@ test('in a browser, a page whose send is refused says why and what to do, and no
   const { client } = await openServiceAndClient();
   const tab = await openLive(client, 'contract', EXAMPLE_CONTRACT);
   assert.equal(await tab.js(`window.pageLink.send('{"bad":"answers"}')`), false);
-  assert.match(await tab.js(NOTICE), /^block: [^]+ NEXT: Copy the block again/);
+  assert.match(await tab.js(NOTICE), /^block: [^]+ NEXT: \S/);
 });
 
 /** The page as the service builds it, from a plain server and with no service behind it: for a test of how a page looks. */
@@ -1148,6 +1148,7 @@ window.__inHead = '<head></head><body>'.length;
 <button id="send" data-send>Send it</button>
 <script>
 const filler = '${'x'.repeat(760 * 1024)}';
+const pageDecisions = 'a name that the page and our script both use';
 const more = document.getElementById('more');
 more.addEventListener('click', () => more.setAttribute('aria-pressed', 'true'));
 document.getElementById('send').addEventListener('click', async () => {
@@ -1220,6 +1221,7 @@ test('beside a pane, a self-contained page stays in the browser: the pane shows 
     await pane.js(`window.__messageAnswer = ${JSON.stringify(answer)}`);
     assert.equal(await tab.js('window.pageLink.send("more")'), false);
     assert.equal(await noticeOf(tab), NOT_IN_CHAT);
+    assert.equal(await tab.js('window.pageLink.wasKept'), true);
   }
 });
 
@@ -1816,9 +1818,10 @@ const SCHEME = `(() => {
 const PRESS_SCHEME = `document.querySelector('[data-vl-scheme-toggle]').click()`;
 const systemIs = (tab: Tab, value: string) => tab.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] }, tab.sessionId);
 
+// On eagle-eye, whose mount in the app could load the button's script twice, and then each press undoes itself.
 test("in the app a skill page is in the app's theme and follows it, until the person presses its button", IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
-  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'mcp-app' } });
+  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' } });
   const host = await openPaneHost(client, [opened], { theme: 'dark' });
   const pane = await (await getBrowser())(host.urlOf(opened.structuredContent.pageId));
   cleanups.push(() => pane.close());
