@@ -98,7 +98,7 @@ test('GRIM-678 line 3: bare /brigade from any origin but the computer and Remote
   expect([w.open, s.calls, seen, w.registered]).toEqual([false, 0, [], []])
 })
 
-test('GRIM-712: /brigade over Remote Control answers with a one-time link to the page and a seat for this lead, gives it its turn, and opens nothing here', async ($, on) => {
+test('GRIM-712: /brigade over Remote Control answers with the link that joins on the page and a seat for this lead, gives it its turn, and opens nothing here', async ($, on) => {
   const w = world(on)
   const seen = submits(on)
   const s = browserService(w, $)
@@ -111,11 +111,9 @@ test('GRIM-712: /brigade over Remote Control answers with a one-time link to the
   expect(wakes()).toBe(1)
   await w.clock.advance(60_000)
   w.registered.length = 0
-  const once = 'Ab3_'.repeat(5) + 'xy'
-  s.phone = { isOn: true, link: 'https://192.168.1.23:47613/', once, phones: [] }
+  s.phone = { isOn: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', phones: [] }
   const { text } = await typedLevel($, '', 'bridge')
-  expect(text).toContain(`https://192.168.1.23:47613/brigade#once=${once}\n`)
-  expect(text).toContain('A phone that has joined already opens https://192.168.1.23:47613/brigade.')
+  expect(text).toContain(`https://192.168.1.23:47613/brigade#join=ABCD-EFGH\n`)
   expect(text).toContain(PHONE_COMMAND_SAYS.away)
   expect(s.phones.at(-1)).toEqual({ link: {}, proof: { nonce: PHONE_NONCE, mac: hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, phoneMessage(PHONE_NONCE, 'link')) } })
   expect(s.sits).toEqual([{ sit: { session: SID } }])

@@ -8,12 +8,12 @@ import { hmacSha256Hex, keyTagOf, phoneMessage } from '../pane-key.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { Signer } from '../phone-commands.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { mayCommand, needsProof, phoneCommand, refusedSays, replyTo } from '../phone-commands.ts'
+import { mayCommand, needsProof, PHONE_COMMAND_SAYS, phoneCommand, replyTo } from '../phone-commands.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { askPane, askPaneKey, keyGone, listTurn, paneKey, takeKept } from './key.ts'
 
 // The mod's proof for a phone act the owner typed (incantation S3.3): the pane's key over a nonce the service's list
-// gives, the act and, for This is me, the phone's id. With no key there is none, and the service refuses the act.
+// gives and the act. With no key there is none, and the service refuses the act.
 export async function phoneSigner($: EngineInterface): Promise<Signer> {
   const listNow = () => listTurn(async () => {
     const listed = await askPane($, { waiting: true })
@@ -29,7 +29,7 @@ export async function phoneSigner($: EngineInterface): Promise<Signer> {
     }
     const [key, nonce] = [paneKey, list?.phoneNonce]
     if (key === undefined || nonce === undefined) return () => undefined
-    return (act, id = '') => ({ nonce, mac: hmacSha256Hex(key, phoneMessage(nonce, act, id)) })
+    return act => ({ nonce, mac: hmacSha256Hex(key, phoneMessage(nonce, act)) })
   } catch {
     return () => undefined
   }
@@ -40,7 +40,7 @@ export async function phoneSigner($: EngineInterface): Promise<Signer> {
 export async function phoneTyped($: EngineInterface, e: Args<'command.run'>, next: Next<'command.run'>) {
   const asked = phoneCommand(e.args)
   if (asked === undefined) return next(e)
-  if (!mayCommand(e.origin, asked.act)) return { text: refusedSays(e.origin) }
+  if (!mayCommand(e.origin)) return { text: PHONE_COMMAND_SAYS.elsewhere }
   const sign: Signer = needsProof(asked) ? await phoneSigner($) : () => undefined
   return { text: await replyTo($, asked, sign, e.origin?.kind === 'bridge') }
 }

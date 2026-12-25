@@ -2,7 +2,7 @@
 
 The page's design system is Vellum. The files here are copies from its
 repository, `mephistopheles4/vellum`, at commit
-`51a4ce7c75e641c30a5ee1749cf0fe67d570bd6c`:
+`2250e8a29a6d6b01e8d0f727865de06c99d240ef`:
 
 | Here | There | What it holds |
 | --- | --- | --- |

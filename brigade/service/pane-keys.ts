@@ -46,7 +46,7 @@ export type PaneKeys = {
   /** The shim answered the renewal's check (brigade-service C30). */
   checked(who: Caller, ok: boolean): void
   /** Whether this phone act is signed with the connection's key over the nonce a list gave, which it then spends (brigade-service C29). */
-  provesPhone(who: Caller, proof: unknown, act: PhoneProvenAct, id?: string): boolean
+  provesPhone(who: Caller, proof: unknown, act: PhoneProvenAct): boolean
 }
 
 /** In place of a nonce, for a pane of an older copy that sends no press without one: nothing counts what it signs. */
@@ -242,12 +242,12 @@ export function openPaneKeys({ folder, members, reports, look, tell = () => fals
     checked(who, ok) {
       held.get(who)?.checking?.(ok)
     },
-    provesPhone(who, proof, act, id) {
+    provesPhone(who, proof, act) {
       const own = held.get(who)
       const { nonce, mac } = object(proof) ?? {}
       if (!own?.key || typeof nonce !== 'string' || typeof mac !== 'string' || !MAC_HEX.test(mac)) return false
       // A signed act spends it, and a wrong signature does not.
-      if (nonce !== own.phoneNonce || !holds(own.key, phoneMessage(nonce, act, id), mac)) return false
+      if (nonce !== own.phoneNonce || !holds(own.key, phoneMessage(nonce, act), mac)) return false
       own.phoneNonce = undefined
       return true
     },

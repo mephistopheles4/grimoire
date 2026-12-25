@@ -2577,7 +2577,7 @@ test("brigade-service C174: a guest's held message crosses under the guest's lin
   const held = [{ kind: 'owner', entry: 1, digest: sha(unnamed) }, { kind: 'owner', entry: 2, digest: sha(`${guest}\n${words}`) }];
   writeFileSync(HAND_OVER(), JSON.stringify({ shape: HAND_OVER_SHAPE, at: Date.now(), members: [{ id, lead, held }], leads: [] }));
   await serve();
-  await waitFor("the guest's message went out", () => prompts().some(prompt => prompt.startsWith(FIRST_LINES.guest(guest)) && prompt.endsWith(`${FIRST_LINES.notOwner}${words}`)));
+  await waitFor("the guest's message went out", () => prompts().some(prompt => prompt.startsWith(FIRST_LINES.guest(guest)) && prompt.endsWith(words) && !prompt.includes(FIRST_LINES.notOwner)));
   assert.ok(!prompts().some(prompt => prompt.includes(unnamed)));
 });
 

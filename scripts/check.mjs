@@ -626,7 +626,10 @@ if (process.env.GRIMOIRE_IN_TEST) {
       // --test-concurrency: locally (outside CI) cap parallel test files so one check
       // leaves headroom for other sessions and avoids parallel spawnSync futex storms
       // inside Docker/WSL2 containers (GRIM-373, GRIM-468). Override with GRIMOIRE_TEST_CONCURRENCY.
-      // athanor.json's "fast" and "brigade" run node --test themselves, with this watch, this limit and a cap of 4: change them together.
+      // --max-old-space-size: Node sizes a process's heap by the machine, so in a container of 4 GB each test file kept up to
+      // 1.6 GB of garbage it had no reason to collect, and four side by side met the container's limit (GRIM-730). No file
+      // holds more than about 350 MB, so one that ends "heap out of memory" here has a leak, or belongs in two files.
+      // athanor.json's "fast" and "brigade" run node --test themselves, with this watch, these limits and a cap of 4: change them together.
       const envConcurrency = Number(process.env.GRIMOIRE_TEST_CONCURRENCY);
       const testConcurrency =
         Number.isInteger(envConcurrency) && envConcurrency > 0
@@ -638,6 +641,7 @@ if (process.env.GRIMOIRE_IN_TEST) {
         process.execPath,
         [
           '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON',
+          '--max-old-space-size=512',
           `--import=${HANG_WATCH}`,
           '--test',
           '--test-timeout=300000',

@@ -87,7 +87,7 @@ grimoire reaches Antigravity only by running the unmodified `agy` program
 through its supported interfaces — headless CLI, ACP, MCP and hooks (`agy acp`
 in `brigade/service/acp.ts`, `agy usage --json` in `brigade/service/usage.ts`,
 and `.antigravity-plugin/plugin.json`, `mcp_config.json`, `hooks.json`), and,
-on the owner's press, by opening `agy` in a terminal window for them to type into
+on a press by the owner or by whoever joined the phone room, by opening `agy` in a terminal window for a person to type into
 ([ADR 0094](docs/adr/0094-a-terminal-claims-a-member-before-its-program-ends.md)). It
 never reads, copies or sends Antigravity's tokens or credentials, never
 modifies or bypasses the runtime, never uses the harness as a raw model proxy,

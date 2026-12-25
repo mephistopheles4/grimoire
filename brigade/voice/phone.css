@@ -10,12 +10,6 @@
 .join .bad { margin-top: 12px; }
 .join .button { width: 100%; min-height: 44px; margin-top: 20px; }
 .join + #page { display: none; }
-/* The button beside the door, where the PC's page has its QR button (revision 16): lit while this phone is in the room. */
-.mutes .share { margin-left: auto; }
-.mutes .share + .stop { margin-left: 0; }
-#page .icon-button.share.live { border-color: var(--good); color: var(--good); }
-#page .icon-button.share.live::after { content: ''; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 2px var(--ground); }
-.share .tip { left: auto; right: -1px; }
 /* The popover, made for a phone: a sheet at the foot of the screen, over the page, within reach of the thumb. */
 .phone-pop { position: fixed; inset: auto 8px calc(8px + env(safe-area-inset-bottom)) 8px; width: auto; max-width: 560px; max-height: calc(100dvh - 24px); margin: 0 auto; padding: 0; overflow-y: auto; border: 1px solid var(--edge); border-radius: 12px; background: var(--ground); color: var(--text); box-shadow: 0 16px 40px -8px rgb(0 0 0 / .4), 0 2px 8px rgb(0 0 0 / .16); }
 .phone-pop::backdrop { background: rgb(0 0 0 / .32); }
@@ -33,10 +27,8 @@
 .phone-mic .bad:empty, .phone-mic .soft:empty { display: none; }
 .phone-mic [hidden] { display: none; }
 .phone-sound { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
-.phone-share-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
-.phone-share-row a { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; }
-.phone-share-row .share { margin-left: -6px; color: var(--text); font-size: 13px; }
-.phone-share-row .share[aria-expanded='true'] { background: var(--raised); }
+.phone-ways { display: flex; justify-content: flex-end; padding-top: 10px; border-top: 1px solid var(--line); }
+.phone-ways a { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; }
 .phone-pop .pop-foot { display: flex; justify-content: flex-end; padding: 10px 16px; border-top: 1px solid var(--line); }
 .phone-pop .pop-foot .button { min-height: 44px; padding: 4px 16px; }
 /* The page fills the window's visible height (dvh, not a phone's taller vh), and only the lines scroll (GRIM-275). */

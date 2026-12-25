@@ -72,7 +72,10 @@ from the file.
   `ui/message` (with `[brigade <code>]` vouching on Codex). It speaks to the
   host through the `App` class of `@modelcontextprotocol/ext-apps`, whose
   browser build goes inline before it (`brigade/panel/app-library.ts`), and ends
-  its page on the host's `ui/resource-teardown`.
+  its page on the host's `ui/resource-teardown`. A page starts from the data of
+  its opening, or from the line `page_id: <id>` in the opening's text when the
+  host passes on the text alone, and then asks the service with `init`. An answer
+  whose data the host took out is read from its text (GRIM-719).
 - **Pop-out and browser hosts (`claude-code`, CLI hosts):** `skill-web.ts`
   serves `http://127.0.0.1:<keptPort>/p/<pageId>#<secret>` over HTTP and `ws`
   (`maxPayload: 1 MiB`), keeping the port in `<data>/skill-pages-port.json`
@@ -161,7 +164,11 @@ All `skill_page_read` and submission outputs are wrapped in
 embedded `</skill_page_data>` escaped. `[data-send]` controls are tagged
 `[only for the person]`, and `skill_page_act` refuses `[data-send]` and `Reset`.
 Every refusal comes from `SKILL_PAGE_REFUSALS` (or the skill builder) with a
-`NEXT:` line. The bridge words the end of its own connection itself.
+`NEXT:` line. The bridge words the end of its own connection itself, and in an
+app what stands in the card until the page is drawn: that it is opening, that it
+can't reach grimoire, or that it has closed. A refused opening shows the service's
+own words. A page knows that it is gone by the words of two refusals, `noPage` and
+`notForLead`; after any other refusal it asks again (GRIM-719).
 
 A page says "Sent to chat." only once the app took the message (GRIM-716). When the
 app refuses it, or says nothing in time, the page says so and what to do. The

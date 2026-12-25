@@ -55,9 +55,9 @@ runs it as a required check called `check`. `main` takes no direct pushes.
 
 **How a pull request lands.** CI runs in two tiers (`.github/workflows/check.yml`
 says how). While a pull request is a draft, each push gets the fast tier, on
-Linux and Node 26 only, in about 6 minutes; its gate reads `check (fast)`, which satisfies
+Linux and Node 26 only, in about 8 minutes; its gate reads `check (fast)`, which satisfies
 no rule, so keep a pull request a draft while you work on it. Marking it ready
-for review starts the full tier, which adds macOS, Windows, Node 24 and a real terminal window, in about 8 minutes,
+for review starts the full tier, which adds macOS, Windows, Node 24 and a real terminal window, in about 10 to 13 minutes,
 and so does each push after. Only the full tier's gate is named `check`, so a
 pull request can merge only once the full tier passed on its head, and on a
 branch up to date with `main`, which the ruleset requires. A new push to a pull
@@ -380,6 +380,12 @@ and `*.test.tsx`, share one limit: they import `test` from `brigade/test-kit.ts`
 from `claude-code/testing`, and no test sets its own (GRIM-459);
 `tests/brigade-test-kit.test.mts` holds the import.
 
+**A flaky test is fixed when it is found.** A test that fails now and then is a bug, in the test
+or in the code it runs. Never just start a failed run again: fix the test, or open a ticket that
+names it first. Once a pull request is ready for review, CI runs each test file it adds or changes
+five more times, on each system that runs the file, and one failure fails the check (GRIM-732,
+`scripts/repeat-changed-tests.mts`).
+
 **A test file that never exits is ended.** `--test-timeout` ends a test, not a file. So the
 check, CI's jobs and athanor's commands also load `scripts/lib/hang-watch.mts`, which ends a
 file once no test in it has started or ended for 330 seconds. The log's `HUNG:` lines name
@@ -578,6 +584,21 @@ rather than being skipped.
 
 That is also why a `git worktree` needs no setup here. Add one and run the
 check; there is nothing to install, link, or copy first.
+
+**What the pages in Claude's chat rest on** is Claude Code's own behaviour, which an update can change: the id
+on a page's call, which Anthropic does not document, who is asked about it in each mode, and that the chat's model cannot
+make it. Run this after a change to how the mod or the service treats a page's call, and after an update of Claude Code:
+
+```bash
+node scripts/claude-page-check.mts
+```
+
+It starts the `claude` on your machine with this checkout as its plugin, plays the app's part, and takes seconds. A
+stand-in on `127.0.0.1` answers in the model's place, so it costs nothing and needs no sign-in. Its Brigade service has a
+home folder of its own, and downloads Brigade's packages from npm when this machine has none. `tests/claude-page-check.test.mts`
+runs it where there is a Claude Code, so `athanor run check` holds the facts for the version in the image, and a bump of
+that pin that breaks one fails there. CI's check has no Claude Code and skips that test, so run it in athanor before you
+push a bump.
 
 ### The code tools on this repository
 

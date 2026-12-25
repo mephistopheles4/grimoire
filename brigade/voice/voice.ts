@@ -37,9 +37,9 @@ const HEARD = /^Heard(?: \(after reply\))?: "((?:[^"\\]|\\["\\])*)"$/
 const CHAT = "[\\p{L}][\\p{L}\\p{M} '-]{0,23}"
 /** The listener's own notices, which may stand beside the owner's words. Every other line goes into the `[room]` part. */
 const NOTICE = new RegExp(
-  `^(?:plays \\d+|quiet \\d+|dropped \\d+|ready \\d+ voice [\\w-]+|name ${CHAT}|mic-fallback "[^"\\\\]*"|spoken [a-z]{2}(?: [a-z]{2})* answer [a-z]{2}|room: group(?: proactive)?|no name needed|may be a guest's` +
+  `^(?:plays \\d+|quiet \\d+|dropped \\d+|ready \\d+ voice [\\w-]+|name ${CHAT}|mic-fallback "[^"\\\\]*"|spoken [a-z]{2}(?: [a-z]{2})* answer [a-z]{2}|room: group(?: proactive)?|no name needed` +
     `|interrupted heard (?:nothing|"(?:[^"\\\\]|\\\\["\\\\])*")|stt-dropped|say-failed|dip-none|mic-muted|mic-unmuted|progress-due` +
-    `|answers your question|(?:asked for|not here:|left the room:) ${CHAT}|in the room: ${CHAT} on (?:${Object.keys(APPS).join('|')}))$`,
+    `|answers your question|(?:not here:|left the room:) ${CHAT}|in the room: ${CHAT} on (?:${Object.keys(APPS).join('|')}))$`,
   'u',
 )
 const mayStandBesideWords = (line: string) => HEARD.test(line) || NOTICE.test(line)
@@ -91,30 +91,22 @@ type Current = { line: Line; text: string; heard: string[]; dropped: number; ask
 /** A delivery that no line holds yet. `turn` counts the deliveries with heard words, and is 0 for one with none. `tag` is its speaker's (docs/spec/incantation/03-modules.md). */
 export type Pending = { text: string; heard: string[]; turn: number; hasWords: boolean; tag: string | null; background: string[] }
 
-/** Who a delivery's tag names (docs/spec/incantation/03-modules.md): this computer's mic, the phone the owner marked as theirs, or a guest. */
-export type Speaker = { kind: 'pc' } | { kind: 'owner-phone'; phone: string } | { kind: 'guest'; person: string; phone: string }
+/** Who a delivery's tag names (docs/spec/incantation/03-modules.md): a person on a phone, or undefined for this computer's mic. */
+export type Speaker = { person: string; phone: string }
 
 const NAME = '[\\p{L}\\p{N} -]{1,32}'
-const OWNER_TAG = new RegExp(`^\\[voice from the owner on "(${NAME})"\\]$`, 'u')
-const GUEST_TAG = new RegExp(`^\\[voice from (${NAME}) on "(${NAME})"\\]$`, 'u')
+const PHONE_TAG = new RegExp(`^\\[voice from (${NAME}) on "(${NAME})"\\]$`, 'u')
 
-/** A tag is the owner's only in the owner's own form; any other, one that can't be read included, is a guest's. */
-export function speakerOf(tag: string | null): Speaker {
-  if (tag === null) return { kind: 'pc' }
-  const mine = OWNER_TAG.exec(tag)
-  if (mine) return { kind: 'owner-phone', phone: mine[1] as string }
-  const guest = GUEST_TAG.exec(tag)
-  return guest ? { kind: 'guest', person: guest[1] as string, phone: guest[2] as string } : { kind: 'guest', person: 'someone', phone: 'a phone' }
+export function speakerOf(tag: string | null): Speaker | undefined {
+  if (tag === null) return undefined
+  const [, person = 'someone', phone = 'a phone'] = PHONE_TAG.exec(tag) ?? []
+  return { person, phone }
 }
 
-const isOwners = (tag: string | null) => speakerOf(tag).kind !== 'guest'
-
-/** The beginning of a line (S5.2): `label` for the PC's mic, it and the phone for the owner's phone, and `[guest` for a guest, so a guest's never begins as the owner's. */
+/** The beginning of a line (S5.2): the chat's own label, and who said it on which phone. */
 function labelOf(label: string, tag: string | null): string {
   const speaker = speakerOf(tag)
-  if (speaker.kind === 'pc') return label
-  if (speaker.kind === 'owner-phone') return `${label} on "${speaker.phone}"`
-  return `${label.replace(/^\[voice/, '[guest').slice(0, -1)} from ${speaker.person} on "${speaker.phone}"]`
+  return speaker ? `${label} from ${speaker.person} on "${speaker.phone}"` : label
 }
 
 /** The listener's line that names a phone's speaker: the tag beside the delivery says it, so it goes no further. */
@@ -256,8 +248,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
       isWorking = false
       memory = forgetStep(memory)
       if (tag === null) heard = spokenText
-      // "What was said" names each line's speaker as the Claude Code page does (docs/spec/incantation/03-modules.md): the owner's phone
-      // is the owner's, as `You`, and a guest's line goes under the guest's own name, which can never be `You` (docs/spec/incantation/03-modules.md).
+      // "What was said" names each line's speaker as the Claude Code page does (docs/spec/incantation/03-modules.md).
       const line = heardLine(spokenText, tag)
       const newest = newestHeard()
       if (newest?.to !== undefined && isWait(spokenText) && isSameTurn(newest, line)) transcript = transcript.map(one => (one === newest ? line : one))
@@ -276,8 +267,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     } else {
       notices = [...new Set(notices)]
     }
-    // A closing phrase ends voice only from the owner's mic or phone; a guest's is an ordinary line (S5.4).
-    if (isOwners(tag) && words.some(isClosing)) return close(ENDS.phrase)
+    if (words.some(isClosing)) return close(ENDS.phrase)
     offer()
     if (given.includes('progress-due')) void sayProgress()
   }
@@ -285,9 +275,9 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
   function heardLine(text: string, tag: string | null): TranscriptLine {
     const speaker = speakerOf(tag)
     const said = text.slice(0, MAX_LINE_CHARS)
-    return speaker.kind === 'pc'
-      ? { from: 'mic', who: 'You', text: said }
-      : { from: 'phone', who: speaker.kind === 'owner-phone' ? 'You' : speaker.person, phone: speaker.phone, text: said }
+    return speaker
+      ? { from: 'phone', who: speaker.person, phone: speaker.phone, text: said }
+      : { from: 'mic', who: 'You', text: said }
   }
 
   function write(line: TranscriptLine): void {
@@ -356,8 +346,8 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
   function make(isLast: boolean): Current {
     const batch = pending.splice(0, oneSpeaker())
     const tag = batch[0]?.tag ?? null
-    // The closing line goes out once every speaker's words have, and under the owner's label (S5.2).
-    const isFinal = isLast && pending.length === 0 && isOwners(tag)
+    // The closing line goes out once every speaker's words have (S5.2).
+    const isFinal = isLast && pending.length === 0
     const before = asked
     // A turn of anyone on the call answers a say-back (GRIM-507): whether it is a clear yes is the model's to judge.
     if (asked !== undefined && batch.some(({ turn }) => turn > (asked as number))) asked = undefined
@@ -598,7 +588,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
 
   /**
    * One progress line, spoken by the server (GRIM-317): the step, the step again with a note to check the screen, then that
-   * the chat is silent. No fourth comes before the model calls. It goes on no list of the page: a guest reads those.
+   * the chat is silent. No fourth comes before the model calls. It goes on no list of the page: a phone reads those.
    */
   async function sayProgress(): Promise<void> {
     if (!isWorking || isSayingProgress || progress >= MAX_PROGRESS) return

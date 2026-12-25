@@ -6,10 +6,10 @@
 // The claim numbers are spec 0017's, which Git keeps (docs/spec/README.md).
 //
 // Every test has a data folder and a pipe of its own, so none reaches a real
-// service. A service a shim starts here exits three seconds after its last
-// connection, so none outlives the run.
+// service. The service a shim starts outlives the shim, so the end of each test
+// ends its own.
 
-import { after, test } from 'node:test';
+import { after, afterEach, test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
@@ -51,12 +51,14 @@ const TOOLS = [
 // For the tests that wait for a service to end: one that never does fails them.
 // Past HANG_MS, so that a wait that hangs fails by its name before the test is ended.
 const LIMIT = { timeout: 120000 };
-// Far off, so that no slow machine meets it. The end of this file ends each service.
+// Far off, so that no slow machine meets it. The end of each test ends its services.
 const IDLE_MS = 2 * 60_000;
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbs-')));
 // The home folder of the copies of the plugin below. Its path is short, because a socket's is at most 103 bytes on macOS.
 const home = realpathSync.native(mkdtempSync(join(shortTmp(), 'gbh-')));
 const homePlaces: Place[] = [];
+/** The places that the test under way made: no test uses another's. */
+let made: Pick<Place, 'address'>[] = [];
 const shims = new Set<ChildProcess>();
 let places = 0;
 
@@ -67,6 +69,7 @@ function place() {
   const address = WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-test-${process.pid}-${places}` : join(folder, 's');
   mkdirSync(folder);
   writeFileSync(join(folder, 'settings.json'), JSON.stringify({ idleExitMinutes: IDLE_MS / 60000 }));
+  made.push({ address });
   return { folder, address };
 }
 
@@ -176,8 +179,17 @@ function shimOf(args: string[], env: NodeJS.ProcessEnv, cwd = work) {
   };
 }
 
-after(async () => {
+// A service outlives the shim that started it, at about 70 MB each. Left to the end of the file, they held 1 GB together (GRIM-730).
+afterEach(async () => {
+  const ending = made;
+  made = [];
   for (const child of shims) child.kill();
+  shims.clear();
+  for (const at of ending) await endService(at, 'the service of the test has ended');
+});
+
+// Again, for a service that was still starting when its test ended.
+after(async () => {
   for (let i = 0; i < places; i++) {
     const folder = join(work, String(i));
     const address = WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-test-${process.pid}-${i + 1}` : join(folder, 's');
@@ -258,6 +270,7 @@ test('claim 2: every installed copy starts and shares one service, and each test
     writeFileSync(join(folder, 'settings.json'), JSON.stringify({ idleExitMinutes: IDLE_MS / 60000 }));
   }
   homePlaces.push(...owners);
+  made.push(...owners);
 
   // Each copy's own entry file, all at once. The service that takes the call logs it in its data folder.
   // No copy is a member's: another test file of the same process can have set an id.
@@ -1116,6 +1129,7 @@ test('GRIM-227: an older copy starts the newest installed copy\'s service, its o
     mkdirSync(own.folder, { recursive: true });
     writeFileSync(join(own.folder, 'settings.json'), JSON.stringify({ idleExitMinutes: IDLE_MS / 60000 }));
     if (!homePlaces.some(({ address }) => address === own.address)) homePlaces.push(own);
+    made.push(own);
     const chat = shimOf(args, env);
     const { result } = await chat.open();
     await chat.close();

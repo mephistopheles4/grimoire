@@ -120,7 +120,7 @@ test('claim 15: with a phone\'s mic open the PC\'s stays open; the phone\'s word
   assert.equal(await ask(readChannel(r.home), 'ping', HANG_MS), 'alive\n');
 });
 
-test('GRIM-317 claim 8: with only the owner\'s phone the full progress line is said, with a guest\'s the plain one, and a guest who joins while the full one is made never hears it', async t => {
+test('GRIM-317 claim 8: with only the phone of the person at the computer the full progress line is said, with another\'s the plain one, and someone who joins while the full one is made never hears it', async t => {
   const made: any = [];
   const { r, s } = await phoneRig(t, { engineOptions: { synth: (text: string) => new Promise(done => made.push({ text, done: () => done(Buffer.from('RIFF-made-up-audio')) })) } });
   const line = { text: "I'm reading the issue.", plain: "I'm still working on it." };
@@ -133,7 +133,8 @@ test('GRIM-317 claim 8: with only the owner\'s phone the full progress line is s
     await until(() => made.length > before, 'the audio is asked for');
     return { answer, ...made.at(-1) };
   };
-  s.open(1, '[voice from the owner on "Pixel"]');
+  s.send('u', numberOf(0)); // the service counts no other person's phone
+  s.open(1, '[voice from Kit on "Pixel"]');
   await s.heard();
   const alone = await start();
   assert.equal(alone.text, line.text);
@@ -143,6 +144,7 @@ test('GRIM-317 claim 8: with only the owner\'s phone the full progress line is s
   await quiet(r);
   const joined = await start();
   assert.equal(joined.text, line.text);
+  s.send('u', numberOf(1));
   s.open(2, TAG);
   await s.heard();
   joined.done();
@@ -827,7 +829,7 @@ test('GRIM-335: in a group, a line held by turns that the delivery limit keeps b
   assert.equal(await say(channel, 'An answer to all of it.', HANG_MS), 'speaking\n');
 });
 
-test('GRIM-668: in a group, only the first turn after the session\'s line, at the PC\'s own mic, needs no name', async t => {
+test('GRIM-668: in a group, only the first turn after the session\'s line needs no name, at the PC\'s mic or on a phone', async t => {
   const { r, s } = await phoneRig(t, { knobs: { perMinute: 1000 } });
   let turns = 0;
   const asks = async () => {
@@ -848,15 +850,17 @@ test('GRIM-668: in a group, only the first turn after the session\'s line, at th
 
   await asks();
   assert.doesNotMatch(await atPc(), /^no name needed$/m, 'with nobody else in the room there is no such rule');
-  await r.opens(1, '[voice from the owner on "Pixel"]');
+  await r.opens(1, '[voice from Kit on "Pixel"]');
   await r.opens(2, TAG);
   const cases = [
     ['the PC\'s mic', [atPc], true],
-    ['a guest\'s phone', [() => onPhone(2)], false],
-    ['the owner\'s own phone', [() => onPhone(1)], false],
+    ['a phone', [() => onPhone(2)], true],
+    ['another phone', [() => onPhone(1)], true],
+    ['a phone after the PC', [atPc, () => onPhone(2)], false],
+    ['a phone after another phone', [() => onPhone(1), () => onPhone(2)], false],
     ['a second turn at the PC', [atPc, atPc], false],
-    ['the PC after a guest', [() => onPhone(2), atPc], false],
-    ['the PC after the owner\'s phone', [() => onPhone(1), atPc], false],
+    ['the PC after a phone', [() => onPhone(2), atPc], false],
+    ['the PC after the other phone', [() => onPhone(1), atPc], false],
   ] satisfies [string, (() => Promise<string>)[], boolean][];
   for (const [who, said, isNameless] of cases) {
     await asks();
@@ -866,11 +870,31 @@ test('GRIM-668: in a group, only the first turn after the session\'s line, at th
     assert.equal(/^no name needed$/m.test(out), isNameless, who);
     if (isNameless) assert.match(out, NAMELESS, 'the notice stands beside the words');
   }
+});
 
-  await asks();
-  r.phone(3163, 15, 2); // a guest talks, and is not done
-  await s.heard();
-  assert.doesNotMatch(await atPc(), /^no name needed$/m, 'words that may be the guest\'s own');
+test('GRIM-668: in a group, a turn needs the name while another mic hears speech, whichever mic it came from', async t => {
+  const isMarked = async (isBusyWith: 'nobody' | 'the PC' | 'a phone', isOnPhone: boolean) => {
+    const { r, s } = await phoneRig(t);
+    await r.opens(1, '[voice from Kit on "Pixel"]');
+    await r.opens(2, TAG);
+    r.t += 5000;
+    assert.equal(await say(readChannel(r.home), 'I delete the build folder. Go ahead?', HANG_MS), 'speaking\n');
+    r.player.plays[0].end();
+    await quiet(r);
+    // Someone talks on another mic, and is not done.
+    if (isBusyWith === 'a phone') r.phone(3163, 15, 2);
+    if (isBusyWith === 'the PC') r.push(3163, 15);
+    await s.heard();
+    if (isOnPhone) r.phoneTurn(1);
+    else r.turn();
+    await s.heard();
+    await written(r, 1);
+    return /^no name needed$/m.test(await wait(r.home));
+  };
+  assert.equal(await isMarked('nobody', true), true);
+  assert.equal(await isMarked('a phone', false), false);
+  assert.equal(await isMarked('a phone', true), false);
+  assert.equal(await isMarked('the PC', true), false);
 });
 
 test('GRIM-668: in a group, a yes needs the name when the line was not heard whole, was long ago, or someone spoke unheard', async t => {
@@ -915,7 +939,7 @@ test('GRIM-668: in a group, a yes needs the name when the line was not heard who
   await ends();
   said.push(null);
   await speaks(() => r.phoneTurn(2));
-  assert.equal(await isMarked(), false, 'after a guest whose words were not understood');
+  assert.equal(await isMarked(), false, 'after a phone whose words were not understood');
   assert.equal(await cli(r.home, 'mute-voice'), 'voice-muted\n');
   r.t += 5000;
   assert.equal(await say(readChannel(r.home), 'I delete the build folder. Go ahead?', HANG_MS), 'speaking\n');

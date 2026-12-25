@@ -118,6 +118,9 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
     cancelAnimationFrame: (id: any) => clock.timers.delete(id),
     // No page here repeats on its own but multiplayer.js's look, which a test does by opening the popup.
     setInterval: () => 0,
+    // A context's own console is V8's inspector's: it keeps each message with its objects, and so the whole page, for as
+    // long as the process runs. The App class writes one for each message it sends (GRIM-730).
+    console: { debug() {}, info() {}, log() {}, warn() {}, error() {} },
     // The App class (GRIM-518) makes one for each request the app sends, as a browser has it.
     AbortController,
     AbortSignal,

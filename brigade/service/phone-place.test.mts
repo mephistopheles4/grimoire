@@ -502,8 +502,7 @@ test('M8: no file holds the key, the certificate or a detail of the router, thro
   assert.match((await joinPhone(port, certificate)).cookie!, new RegExp(`^${COOKIE}=`));
   assert.ok(textOf(folder).includes('Maya'));
   isClean('a join');
-  // Marked as the owner's: where the room holds to one network, off keeps no pairing even so.
-  access.mark(access.status().phones[0].id, true);
+  // Where the room holds to one network, off keeps no pairing.
   const first = access.status().sha256;
   await access.renew();
   assert.ok(access.listening());
@@ -524,9 +523,8 @@ test('M8: no file holds the key, the certificate or a detail of the router, thro
 test('M8: the end of the room\'s host leaves no joined phone, and neither does its start after a crash, unless another host holds the lock', async () => {
   const { access, port, folder, certificate } = await serve();
   await joinPhone(port, certificate);
-  access.mark(access.status().phones[0].id, true);
   access.close();
-  assert.deepEqual(openPhoneStore(folder).list(), [], 'the owner\'s own phone too');
+  assert.deepEqual(openPhoneStore(folder).list(), []);
   assert.deepEqual(await certificate.load({ address: ADDRESS }), { refused: 'none' });
   // A crash leaves the file; another host's lock keeps it.
   openPhoneStore(folder).join('Sam', 'Pixel', ADDRESS, Date.now());

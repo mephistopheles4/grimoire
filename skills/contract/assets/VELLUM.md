@@ -2,7 +2,7 @@
 
 The hiring page wears the Vellum design system, from
 <https://github.com/mephistopheles4/vellum> at commit
-`51a4ce7c75e641c30a5ee1749cf0fe67d570bd6c`. `scripts/render.mjs` puts these
+`2250e8a29a6d6b01e8d0f727865de06c99d240ef`. `scripts/render.mjs` puts these
 files into the page it writes, so the page makes no network request.
 
 | File here | In Vellum |

@@ -66,6 +66,7 @@ html.sp-hosted body,html.sp-hosted .vl-tool{min-height:calc(100vh - var(--sp-doc
 .sp-popout-card h2{margin:0 0 8px;font-size:16px}
 .sp-popout-card p{margin:0 0 14px;font-size:13px;line-height:1.5;color:var(--vl-ink-70,#57534a)}
 .sp-skill-mount{min-height:0}
+.sp-opening{margin:0;padding:16px;font-family:var(--vl-font-sans,system-ui,sans-serif);font-size:13px;line-height:1.5;color:var(--vl-ink,#1c1b18);white-space:pre-line}
 `.trim()
 
 type PageParts = {
@@ -442,7 +443,7 @@ export function assembleSkillPageApp(depsDir: string, options: { views?: SkillTe
   ].join('\n\n')
 
   const bodySkeleton = [
-    `<main id="skill-mount" class="sp-skill-mount" aria-live="polite"></main>`,
+    `<main id="skill-mount" class="sp-skill-mount" aria-live="polite"><p id="sp-opening" class="sp-opening">Opening the page…</p></main>`,
     templatesMarkup,
     `<script>${appLibrary(depsDir)}</script>`,
     `<script>${readBridge()}</script>`,

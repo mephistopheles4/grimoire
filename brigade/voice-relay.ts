@@ -179,8 +179,7 @@ type Call = { agentId?: string; tool?: string; tool_use_id?: unknown; engine?: u
 
 /**
  * Whether a page open in the chat made this call, any plugin's page: its answer goes to the page alone. The engine tells
- * such a call by nothing but its id, and no test here would see the engine change that form: at each bump of the pinned
- * Claude Code, look for it in the program with `grep -a toolu_mcp_call_` (seen in 2.1.354).
+ * such a call by nothing but its id, and does not document that form: scripts/claude-page-check.mts holds it.
  */
 const isPageCall = (e: Call): boolean => typeof e.tool_use_id === 'string' && e.tool_use_id.startsWith('toolu_mcp_call_')
 

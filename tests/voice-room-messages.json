@@ -9,9 +9,9 @@
     "`chat` is 1 to 64 letters, digits, hyphens and underscores. `name` is 1 to 24 letters.",
     "Texts are raw: whoever prints one escapes it."
   ],
-  "version": 1,
+  "version": 2,
   "lineMax": 262144,
-  "first": "room 0000000000000000000000000000000000000000000000000000000000000000 1",
+  "first": "room 0000000000000000000000000000000000000000000000000000000000000000 2",
   "fromService": {
     "invite": { "type": "invite", "id": "1", "chat": "19cb6a5521bde827b366e6897158c236", "name": "Chef", "app": "codex" },
     "say": { "type": "say", "id": "2", "text": "The build is green. Shall I merge it?", "ask": true, "after": 4 },
@@ -20,15 +20,16 @@
     "leave": { "type": "leave", "id": "4" }
   },
   "fromListener": {
-    "room": { "type": "room", "version": 1 },
+    "room": { "type": "room", "version": 2 },
     "turn": {
       "type": "turn",
       "n": 4,
+      "tag": null,
       "heard": "Chef, how does the \"build\" look?",
       "background": [
         { "speaker": "the owner", "to": "Wispy", "text": "What's on today?" },
         { "speaker": "Wispy", "to": null, "text": "Two reviews and a build." },
-        { "speaker": "Ana, a guest", "to": "Wispy", "text": "Can you say that again?" }
+        { "speaker": "Ana, on a phone", "to": "Wispy", "text": "Can you say that again?" }
       ],
       "left": 0,
       "answers": false,
@@ -42,10 +43,10 @@
   },
   "turns": {
     "about": "The other shapes of `turn`. A background part with a `to` was said by a person to that chat; one with `to` null was said to nobody in particular, or is a chat's spoken line. A chat's own lines are not in its background. `interrupted` is what was heard of this chat's own line, and an empty string when nothing of it was. `language` is the one spoken, then the one to answer in.",
-    "answers": { "type": "turn", "n": 5, "heard": "Yes.", "background": [], "left": 0, "answers": true, "more": false, "handed": null, "interrupted": null, "language": null },
-    "handed": { "type": "turn", "n": 6, "heard": "Ask the chef about it.", "background": [], "left": 3, "answers": false, "more": false, "handed": "Wispy", "interrupted": null, "language": null },
-    "interrupted": { "type": "turn", "n": 7, "heard": "Hold on, which build?", "background": [], "left": 0, "answers": false, "more": false, "handed": null, "interrupted": "The build is …", "language": null },
-    "language": { "type": "turn", "n": 8, "heard": "Chef, où en est-on ?", "background": [], "left": 0, "answers": false, "more": true, "handed": null, "interrupted": null, "language": ["fr", "en"] }
+    "answers": { "type": "turn", "n": 5, "tag": null, "heard": "Yes.", "background": [], "left": 0, "answers": true, "more": false, "handed": null, "interrupted": null, "language": null },
+    "handed": { "type": "turn", "n": 6, "tag": null, "heard": "Ask the chef about it.", "background": [], "left": 3, "answers": false, "more": false, "handed": "Wispy", "interrupted": null, "language": null },
+    "interrupted": { "type": "turn", "n": 7, "tag": null, "heard": "Hold on, which build?", "background": [], "left": 0, "answers": false, "more": false, "handed": null, "interrupted": "The build is …", "language": null },
+    "language": { "type": "turn", "n": 8, "tag": null, "heard": "Chef, où en est-on ?", "background": [], "left": 0, "answers": false, "more": true, "handed": null, "interrupted": null, "language": ["fr", "en"] }
   },
   "words": {
     "app": ["claude-code", "codex", "antigravity"],
@@ -87,7 +88,6 @@
         "background left out 3"
       ],
       "answers": "answers your question",
-      "askedFor": "asked for Chef",
       "notHere": "not here: Chef"
     }
   }
