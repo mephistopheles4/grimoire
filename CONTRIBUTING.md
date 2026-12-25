@@ -645,6 +645,11 @@ complaint: fix each one in the code. The `linux-mod` job in CI runs it. It is no
 `scripts/check.mjs`, because it needs TypeScript and Node's types, and the check runs
 with nothing installed.
 
+`athanor` has no command for it yet. Before you push, run `code_diagnostics` on each file
+you changed: with the engine's types and Brigade's packages in place, as
+[The code tools on this repository](#the-code-tools-on-this-repository) says, it finds the
+same errors.
+
 You pass both in, from a folder outside this tree. CI fetches the same three pins this way;
 change them there and here together:
 

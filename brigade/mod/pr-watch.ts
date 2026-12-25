@@ -93,6 +93,7 @@ function carried(shown: readonly ShownPr[], own: string | undefined) {
 function notePrs($: EngineInterface, { members, cardsOf }: ReturnType<typeof carried>, found: readonly WatchedPr[], idle: boolean) {
   const note = prNote(prWatch, members, found, cardsOf, idle)
   if (note === undefined) return
+  const titles = [...note.prs.map(({ key }) => members.get(key) ?? ''), ...note.down.flatMap(d => d.titles)]
   // Through the lead relay, as every Brigade line (brigade-panel C46).
   leadPost(
     $,
@@ -101,6 +102,7 @@ function notePrs($: EngineInterface, { members, cardsOf }: ReturnType<typeof car
       if (!isLanded) prReleased(prWatch, note)
     },
     isRoutineNote(note),
+    () => titles.some(title => leadView?.watch?.dismissed?.includes(drawnTitle(title))),
   )
 }
 

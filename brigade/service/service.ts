@@ -465,7 +465,7 @@ export async function startService({ place, version, settings, harnesses = new M
   members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait, rejoinSends, home, leadBackMs, voicePage: { shown: turn => voice.heardForJoined(turn), notShown: n => voice.lostForJoined(n) }, ...(opener.canOpen() && { terminals: { open: opener.openTerminal, command: (ticket: string) => [process.execPath, join(import.meta.dirname, 'main.ts'), 'terminal', ticket, ...elsewhere] } }) })
   leads = openLeads({ folder: place.folder, prune: members.prune })
   pullRequests = openPullRequests({ folder: place.folder, leads, members, runs, everyMs: wake?.prPollMs })
-  wakes = openWakes({ leads, pulls: pullRequests, options: wake })
+  wakes = openWakes({ leads, pulls: pullRequests, dismissedOf: (connection, lead) => panel.dismissedOf(connection, lead), options: wake })
   members.setWakes?.(wakes)
   // The phone room's switch, for the Incantation page and the Brigade page, on this computer and on a phone.
   const pressRoom = openRoomSwitch({ access: () => phone, steers: true })
