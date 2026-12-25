@@ -424,8 +424,8 @@ export type Members = {
   left(caller: Caller): void
   /** How many members need the service: those being started, and the live ones that end with it. */
   held(): number
-  /** The members `held` counts that have a name yet, whether each wrote what its lead has not read, and whether a confirmed restart resumes it (brigade-service C98). */
-  holding(): { name: string; hasUnread: boolean; resumes: boolean }[]
+  /** The members `held` counts that have a name yet, whether each wrote what its lead has not read, whether a confirmed restart resumes it (brigade-service C98), and whether a turn of it is under way. */
+  holding(): { name: string; hasUnread: boolean; resumes: boolean; isMidTurn: boolean }[]
   /** The open requests to rejoin as one of these members, for the owner to decide (brigade-service C152). Each fact is the asker's own word. */
   rejoins(own: readonly DispatchRecord[]): ViewRejoin[]
   /** What a restart loses of the sessions that ask to rejoin or have: how many requests are open, and by member's name the ties and the report text no lead has read (brigade-service C153). */
@@ -435,6 +435,11 @@ export type Members = {
    * have ended, `close` writes the hand-over file when the copy that starts next reads it, else today's list alone (GRIM-559 D4).
    */
   forRestart(readsHandOver: boolean): void
+  /**
+   * Calls `go` once no member has a turn under way, and holds new messages for members from now on (GRIM-741). Answers the
+   * members it waits for: with none, it does nothing. Past `TURNS_MS` it gives up, and the lead that asked is told who is still mid-turn.
+   */
+  afterTurns(caller: Caller, conversation: string | undefined, go: () => void): string[]
   /** Answers every held call at once, and every wait asked for from now, as a restart begins (GRIM-559 D7). */
   letGo(): void
   /** The held calls open now: waits and the lead's queue. None of them holds a restart up. */
@@ -3587,7 +3592,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     held: () => begun + new Set([...holds(), ...inTerminals()]).size,
     terminals: () => inTerminals().length,
     claimTerminal,
-    holding: () => holds().map(member => ({ name: member.record.name, hasUnread: member.unread !== '', resumes: member.resuming === true || (member.running !== undefined && canResume(member)) })),
+    holding: () => holds().map(member => ({ name: member.record.name, hasUnread: member.unread !== '', resumes: member.resuming === true || (member.running !== undefined && canResume(member)), isMidTurn: isBusy(member) })),
+    afterTurns,
     forRestart,
     letGo: () => ((isLettingGo = true), [...waiting].forEach(end => end())),
     heldCalls: () => waiting.size,

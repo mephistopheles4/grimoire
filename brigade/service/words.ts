@@ -576,13 +576,16 @@ export const RESTART_SAYS = {
   /** Beside `initialize` while a restart waits. */
   waits: (version: string, newer: string | undefined): string =>
     `A newer ${newer ? `version of the Brigade service, ${newer},` : 'copy of the Brigade service'} is installed, and this one, ${version}, goes on serving: its restart waits until no member is live. The restart tool says what restarting now would end; restart only on the owner's word.`,
-  none: (version: string): string => `The Brigade service is version ${version}, and no newer copy of the plugin has asked it to restart. Nothing to restart.`,
   /** `handsOver`: the next service takes the hand-over file, so the oracle and a resumed member's unread output cross (ADR 0089). */
-  ends: (ending: readonly { name: string; hasUnread: boolean; resumes?: boolean }[], starts: number, open: number, hasOracle: boolean, handsOver = false, rejoining: { open: number; tied: readonly string[]; unread: readonly string[] } = { open: 0, tied: [], unread: [] }): string => {
+  ends: (ending: readonly { name: string; hasUnread: boolean; resumes?: boolean; isMidTurn?: boolean }[], starts: number, open: number, hasOracle: boolean, handsOver = false, rejoining: { open: number; tied: readonly string[]; unread: readonly string[] } = { open: 0, tied: [], unread: [] }): string => {
     const unread = ending.filter(({ hasUnread, resumes }) => hasUnread && !(handsOver && resumes)).map(({ name }) => name)
     const resumed = ending.filter(({ resumes }) => resumes).map(({ name }) => name)
+    const midTurn = ending.filter(({ isMidTurn }) => isMidTurn).map(({ name }) => name)
     return [
       ending.length > 0 ? `It ends these members${handsOver ? '' : ', and each loses its lead'}: ${ending.map(({ name }) => name).join(', ')}.` : 'It ends no member.',
+      // GRIM-741. The service sees no work that a member left running in the background.
+      ...(midTurn.length > 0 ? [`These are mid-turn, and a restart now cuts their turn: ${midTurn.join(', ')}. With wait yes beside confirm, their turns end first.`] : []),
+      ...(ending.length > 0 ? ['Work a member left running in the background, such as a test run, ends either way.'] : []),
       // brigade-service C98.
       ...(resumed.length > 0 ? [`The new service resumes these from their sessions, each idle ${handsOver ? 'and still under its lead until a message comes' : 'until its lead takes it over and sends it a message'}: ${resumed.join(', ')}.`] : []),
       ...(unread.length > 0 ? [`What these wrote that no lead has read is lost: ${unread.join(', ')}.`] : []),
@@ -605,6 +608,17 @@ export const RESTART_SAYS = {
   /** The caller's copy is another build of the running version: nothing says which is newer, so it restarts only on confirm (GRIM-300). */
   askBuild: (version: string, ends: string): string =>
     `The Brigade service is version ${version}, and this chat's copy of the plugin is another build of that version. Nothing restarts until you call restart again with confirm yes. ${ends} Tell the owner this, and confirm only on their own words.`,
+  /** No newer copy waits, and the caller's copy is no other build: the service starts again from its own copy (GRIM-741). */
+  askSame: (version: string, ends: string): string =>
+    `The Brigade service is version ${version}, and no newer copy of the plugin has asked it to restart. A restart starts the same copy again. Nothing restarts until you call restart again with confirm yes. ${ends} Tell the owner this, and confirm only on their own words.`,
+  nowSame: (version: string, ends: string): string => `The Brigade service restarts now as the same version, ${version}. ${ends} Your next call reaches the new service.`,
+  /** A restart that lets turns under way end first (GRIM-741). */
+  waitsForTurns: (names: readonly string[], minutes: number): string =>
+    `The Brigade service restarts once these turns have ended: ${names.join(', ')}. Until then new messages for members are held, and go out after the restart. If a turn is still under way after ${minutes} minutes, nothing restarts and a message here says whose. To restart sooner, on the owner's words, call restart with confirm yes alone.`,
+  notQuiet: (names: readonly string[], minutes: number): string =>
+    `The Brigade service did not restart: after ${minutes} minutes these are still mid-turn: ${names.join(', ')}. What was held for members goes out now.${NEXT_LINE}Tell the owner, and ask whether to wait again, with confirm yes and wait yes, or to restart now, with confirm yes, which cuts those turns.`,
+  /** To a sender, while a restart waits for turns. */
+  holding: (name: string): string => `held: the Brigade service waits to restart. ${name} gets the message after that.`,
   nowBuild: (ends: string): string => `The Brigade service restarts now from this chat's copy, or from a newer one that is installed. ${ends} Your next call reaches the new service.`,
 } as const
 
