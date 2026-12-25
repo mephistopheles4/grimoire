@@ -640,7 +640,8 @@ test('T16: a click file that is anything else is removed and acts on nothing: wr
   const l = await r.start();
   t.after(() => l.stop());
   const click = join(runDir(r.home), 'command');
-  for (const body of ['stop', 'mute now', 'mute'.padEnd(40, ' ') + 'mute', '']) {
+  // The third is `mute` but for its size: 16 bytes are the most that are read.
+  for (const body of ['stop', 'mute now', 'mute'.padEnd(17, ' '), '']) {
     writeFileSync(click, body);
     await polled(t, () => !existsSync(click), `removed: ${JSON.stringify(body.slice(0, 8))}`);
     assert.equal(statusOf(r.home), 'listening');
