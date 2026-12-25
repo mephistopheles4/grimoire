@@ -41,7 +41,9 @@ const on = (more = {}) => ({ state: 'on', mic: mic(), heard: 'rename the file', 
 /** What a test gives the page it opens: the app it is in, and what else `openDocument` takes. */
 type PageOptions = Partial<Parameters<typeof openDocument>[0]> & { app?: string };
 /** The stand-in's side of the page: what `voice_view` answers, and the calls that wait for a line. */
-type FakeServer = { view: any; waiting: ((data?: unknown) => void)[]; give: (data?: unknown) => Promise<void>; multi?: any; poppedOut?: number };
+type FakeServer = { view: any; waiting: ((data?: unknown) => void)[]; give: (data?: unknown) => Promise<void>; multi?: any; chats?: any; poppedOut?: number };
+
+const ALONE = { chats: [{ name: 'Wisp', app: 'codex', what: 'this chat' }], canJoin: [] };
 
 /** The voice page, drawn and connected. A test changes `server.view`, and gives a line with `server.give`. */
 async function openPage(view: any, { app = 'antigravity', context = app === 'codex' ? DOCKED : {}, ...options }: PageOptions = {}) {
@@ -54,6 +56,7 @@ async function openPage(view: any, { app = 'antigravity', context = app === 'cod
     voice_mute: ({ act }: { act: string }) => ({ said: ({ mute: 'mic-muted', unmute: 'mic-unmuted' } as Record<string, string>)[act] ?? 'voice-muted' }),
     voice_stop: () => { server.view = { state: 'over', why: 'button' }; return {}; },
     voice_multiplayer: () => server.multi ?? { isOn: false, joined: [] },
+    voice_chats: () => server.chats ?? ALONE,
     voice_popout: () => (server.poppedOut = (server.poppedOut ?? 0) + 1, { said: 'Opening this page in your browser.' }),
   };
   const opened = await openDocument({ script, roots: ['page', 'live', 'creature'], data: { 'page-key': KEY, 'page-host': app }, tools, context, ...options });
@@ -602,7 +605,7 @@ test('an app that takes no messages gets no Start listening', async () => {
 /** The browser's side of the page: what the Brigade service answers, and what the page left behind. */
 type FakeBrowser = {
   view: any; status: number; waiting: ((answer?: unknown) => void)[]; hear: (isOn?: boolean) => Promise<void>;
-  multi?: any; removing?: () => void; copied?: string; isClipboardShut?: boolean;
+  multi?: any; chats?: any; removing?: () => void; copied?: string; isClipboardShut?: boolean;
 };
 /** The page in a browser, signed in. `server.view` is what the Brigade service answers, and `server.status` the HTTP status it does that with. */
 async function openInBrowser(view: any, options: Partial<Parameters<typeof openDocument>[0]> = {}) {
@@ -615,6 +618,8 @@ async function openInBrowser(view: any, options: Partial<Parameters<typeof openD
     voice_mute: () => ({ data: {} }),
     voice_stop: () => ({ data: {} }),
     voice_start: () => ({ data: {} }),
+    // No list, as with voice in another app, unless a test gives one.
+    voice_chats: () => server.chats ?? { refused: 'Voice runs in another app.' },
     // Multiplayer voice (docs/spec/incantation/03-modules.md): what the service says of phone access, and what a press makes it.
     voice_multiplayer: ({ isOn, owner, remove }) => {
       // Remove (S4.6, revision 16): the phone with that handle goes, and the answer comes when the test says.
@@ -2814,32 +2819,139 @@ test('GRIM-429 claim 18: the PC\'s page in the browser shows the badge too while
   assert.equal(page.getElementById('page').querySelector('.debug-badge').textContent, 'Debug mode');
 });
 
-test('GRIM-624 claim 14: the page shows who is in the room with app and state, each line under its speaker, and Remove, on a phone too', async () => {
+test('GRIM-624 claim 14: the page shows who is in the room with app and state, and each line under its speaker, on a phone too', async () => {
   const inRoom = [{ name: 'Wispy', app: 'claude-code' }, { name: 'Chef', app: 'codex', isJoined: true, is: 'answering' }];
   const lines = [{ from: 'mic', who: 'You', to: 'Chef', text: 'How is the build?' }, { from: 'chat', who: 'Chef', joined: true, text: 'It is green.' }];
   const rows = (page: any) => page.getElementById('page').querySelector('.in-room');
   const plain = await openInBrowser(listening());
   assert.equal(rows(plain.page), null, 'claim 1: nothing with one chat');
-  const { page, app } = await openInBrowser(listening({ inRoom, lines }));
-  assert.match(rows(page).textContent, /^Wispy · Claude CodeChef · Codex · answeringRemove$/);
+  const { page } = await openInBrowser(listening({ inRoom, lines }));
+  assert.match(rows(page).textContent, /^Wispy · Claude CodeChef · Codex · answering$/);
   assert.match(page.getElementById('said').textContent, /You.*to Chef.*How is the build\?.*Chef.*It is green\./);
-  const calls: any[] = [];
-  app.tools.voice_remove = (inputs: any) => (calls.push(inputs), { data: {} });
-  const remove = page.body.all().find((node: any) => node.getAttribute?.('aria-label') === 'Remove Chef from the room');
-  remove.onclick({ detail: 1 });
-  await settle();
-  assert.deepEqual(calls, [{ name: 'Chef' }]);
   const gone = await openInBrowser(listening({ inRoom: [inRoom[0], { ...inRoom[1], is: 'gone' }] }));
   assert.match(rows(gone.page).textContent, /Chef · Codex · can’t be reached$/);
   const busy = await openInBrowser(listening({ inRoom: [inRoom[0], { ...inRoom[1], is: 'busy' }] }));
-  assert.match(rows(busy.page).textContent, /Chef · Codex · busyRemove$/);
+  assert.match(rows(busy.page).textContent, /Chef · Codex · busy$/);
 
   const others = [...inRoom, { name: 'Sous', app: 'antigravity', isJoined: true }, { name: 'Zed', app: 'another-app', isJoined: true }];
   const phone = await openOnPhone('#join=ABCD-EFGH', { ...on({ heard: '', mic: mic('listening') }), host: 'the owner', inRoom: others, lines });
   phone.field('join-person').value = 'Maya';
   await phone.submit();
   await settle();
-  assert.match(rows(phone.page).textContent, /^Wispy · Claude CodeChef · Codex · answeringRemoveSous · AntigravityRemoveZed · another appRemove$/);
+  assert.match(rows(phone.page).textContent, /^Wispy · Claude CodeChef · Codex · answeringSous · AntigravityZed · another app$/);
+});
+
+// --- the list of chats in the popup (GRIM-749) ---
+
+const WISPY = { name: 'Wispy', app: 'claude-code', what: 'this chat' };
+const CHEF = { name: 'Chef', app: 'codex', is: 'busy', what: 'lead <b>docs</b>' };
+const WORKER = { id: 'b'.repeat(32), what: 'build-12', app: 'antigravity' };
+const chatsOf = (page: any) => popOf(page).querySelector('.chats');
+const buttonIn = (page: any, label: string) => popOf(page).all().find((node: any) => node.tag === 'button' && node.getAttribute('aria-label') === label);
+const HEARS = "What is said here goes to each chat's AI provider, and may also reach devices and browsers signed in to that account.";
+
+test('GRIM-749 claims 12 and 17: the popup lists who is in and who can join, as text, whether the phone room is on or off, and asks only while it is open', async () => {
+  const { server, page, press, passed, callsOf } = await openInBrowser(listening());
+  server.chats = { data: { chats: [WISPY, CHEF, { name: 'Pippa', app: 'claude-code', is: 'gone' }], canJoin: [WORKER] } };
+  await passed(11_000);
+  assert.equal(callsOf('voice_chats').length, 0);
+  await press('Multiplayer voice');
+  await settle();
+  const seen = `Chats3Wispythis chat · Claude CodeCheflead <b>docs</b> · Codex · busyRemovePippaClaude Code · can’t be reached${HEARS}Can joinbuild-12AntigravityAdd`;
+  assert.equal(chatsOf(page).textContent, seen);
+  assert.ok(!popOf(page).all().some((node: any) => node.tag === 'b'), 'a name is no markup');
+  assert.equal(callsOf('voice_chats').length, 1);
+  await passed(5000);
+  assert.equal(callsOf('voice_chats').length, 2);
+  await pressIn(popOf(page), 'switch');
+  assert.equal(chatsOf(page).textContent, seen, 'the same with the phone room on');
+  popOf(page).hidePopover();
+  const before = callsOf('voice_chats').length;
+  await passed(11_000);
+  assert.equal(callsOf('voice_chats').length, before);
+  server.view = { state: 'ready' };
+  popOf(page).showPopover();
+  await passed(1000);
+  assert.equal(chatsOf(page), null, 'voice is off');
+});
+
+test('GRIM-749: Add and Remove send the id and the name, one press at a time, their answer is the new list, and a look from before the press changes nothing', async () => {
+  const { server, page, press, passed, callsOf, app } = await openInBrowser(listening());
+  server.chats = { data: { chats: [WISPY], canJoin: [WORKER] } };
+  await press('Multiplayer voice');
+  await settle();
+  const held: { inputs: any; done: (answer: unknown) => void }[] = [];
+  app.tools.voice_chats = (inputs: any) => new Promise(done => held.push({ inputs, done }));
+  await passed(5000);
+  const look = held.shift()!;
+  buttonIn(page, 'Add build-12 to the voice room').onclick({ detail: 1 });
+  await settle();
+  assert.match(chatsOf(page).textContent, /build-12AntigravityAdding$/);
+  buttonIn(page, 'Add build-12 to the voice room').onclick({ detail: 1 });
+  await settle();
+  assert.deepEqual(held.map(one => one.inputs), [{ add: WORKER.id }], 'a second press waits for the first');
+  held.shift()!.done({ data: { chats: [WISPY, CHEF], canJoin: [] } });
+  await settle();
+  look.done({ data: { chats: [WISPY], canJoin: [WORKER] } });
+  await settle();
+  assert.match(chatsOf(page).textContent, /^Chats2.*Can joinNo other chat can join now\.$/);
+  buttonIn(page, 'Remove Chef from the voice room').onclick({ detail: 1 });
+  await settle();
+  assert.match(chatsOf(page).textContent, /busyRemoving/);
+  assert.deepEqual(held[0].inputs, { remove: 'Chef' });
+  held.shift()!.done({ refused: 'Refused: it did not go.\nNEXT: Stop voice.' });
+  await settle();
+  assert.match(chatsOf(page).textContent, /it did not go\. Stop voice\.$/);
+  assert.deepEqual(held.map(one => one.inputs), [{}], 'and it looks again at once');
+  assert.ok(callsOf('voice_chats').length > 0);
+});
+
+test('GRIM-749: with three chats in, or no service that can add one, the list says why and what to do, and Add sends nothing', async () => {
+  const { server, page, press, passed, callsOf } = await openInBrowser(listening());
+  const three = ['Chef', 'Pippa', 'Trevor'].map(name => ({ name, app: 'codex', what: name.toLowerCase() }));
+  server.chats = { data: { chats: [WISPY, ...three], canJoin: [WORKER] } };
+  await press('Multiplayer voice');
+  await settle();
+  assert.match(chatsOf(page).textContent, /AddThree chats are in\. Remove one to add another\.$/);
+  const add = buttonIn(page, 'Add build-12 to the voice room');
+  assert.equal(add.getAttribute('aria-disabled'), 'true');
+  add.onclick({ detail: 1 });
+  await settle();
+  assert.ok(callsOf('voice_chats').every(({ add: id }: any) => id === undefined));
+  for (const [why, says] of [['no-service', /Can joinBrigade is not running, so no chat can be added\.$/], ['version', /Restart Brigade\.$/], ['late', /looks again by itself\.$/]] satisfies [string, RegExp][]) {
+    server.chats = { data: { chats: [WISPY], canJoin: [], why } };
+    await passed(5000);
+    assert.match(chatsOf(page).textContent, says);
+  }
+  server.chats = { refused: 'Voice runs in another app.' };
+  await passed(5000);
+  assert.equal(chatsOf(page), null, 'claim 16: no list while another app runs voice');
+});
+
+test('GRIM-749 claims 12 and 13: a phone and the page in an app have the same list, with Add and Remove', async () => {
+  const list = { chats: [WISPY, CHEF], canJoin: [WORKER] };
+  const phone = await openOnPhone('#join=ABCD-EFGH', { ...on({ heard: '', mic: mic('listening') }), host: 'the owner' }, { voice_multiplayer: { data: { isOn: true, joined: [] } }, voice_chats: { data: list } });
+  phone.field('join-person').value = 'Maya';
+  await phone.submit();
+  await settle();
+  phone.page.getElementById('multiplayer-button').onclick({});
+  await settle();
+  buttonIn(phone.page, 'Add build-12 to the voice room').onclick({ detail: 1 });
+  await settle();
+  buttonIn(phone.page, 'Remove Chef from the voice room').onclick({ detail: 1 });
+  await settle();
+  assert.deepEqual(phone.sent.filter(one => one.body?.tool === 'voice_chats').map(one => one.body.inputs).filter(inputs => Object.keys(inputs).length > 0), [{ add: WORKER.id }, { remove: 'Chef' }]);
+
+  const frame = await started();
+  frame.server.chats = list;
+  await frame.passed(5000);
+  assert.equal(frame.callsOf('voice_chats').length, 0);
+  frame.find('Multiplayer voice').onclick({ detail: 1 });
+  await settle();
+  assert.match(chatsOf(frame.page).textContent, /^Chats2Wispy.*build-12AntigravityAdd$/);
+  buttonIn(frame.page, 'Add build-12 to the voice room').onclick({ detail: 1 });
+  await settle();
+  assert.deepEqual(frame.callsOf('voice_chats').at(-1), { tool: 'voice_chats', key: KEY, add: WORKER.id });
 });
 
 // --- the drops (GRIM-587; the claims are those of the GRIM-575 spec) ---

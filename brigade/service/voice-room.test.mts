@@ -4,15 +4,20 @@
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
 import { deliveryText } from './room.ts';
 import { startService } from './service.ts';
 import { checkout, connect, request, standIn, voiceListener } from './stand-in.mts';
 import { comes, until } from './wait.mts';
-import { FIRST_LINES, VOICE_ROOM_REFUSALS, VOICE_ROOM_SAYS } from './words.ts';
+import { FIRST_LINES, VOICE_ROOM_REFUSALS, VOICE_ROOM_SAYS, voiceListRefusal } from './words.ts';
+import { askService } from '../voice/chats.ts';
+import type { RoomList } from './members.ts';
+import { VOICE_CHATS } from './names.ts';
 import type { Place, Settings } from './names.ts';
 import type { Service } from './service.ts';
 import type { StartFields } from './stand-in.mts';
@@ -239,6 +244,110 @@ test('status names each chat that can join, its app and its Remote Control, and 
   JSON.parse((await lead.call('view', {})).split('\n')[1], (_key, value) => (value?.inVoiceRoom && inRoom.push(value.name), value));
   assert.deepEqual(inRoom, ['worker']);
   await other.close();
+});
+
+/** A listener that shows itself on, and the lead whose chat holds voice, on the voice page. */
+async function holds(lead: Pick<Client, 'call'>) {
+  const run = join(home, '.grimoire', 'incantation', 'run');
+  writeFileSync(join(run, 'levels'), `${Date.now()} listening ${'0'.repeat(24)}\n`);
+  writeFileSync(join(run, 'voice'), 'on\n');
+  await lead.call('status', { engine: { config: ownConfig(), voice: { started: { session: A } } } });
+  return (inputs: object = {}): Promise<any> => service.voice.page({ tool: 'voice_chats', inputs });
+}
+/** A lead beside the room chat that the service can hand a turn to. */
+async function reachable(room: Pick<Client, 'call'>) {
+  const lead = await connect(at, { folder });
+  const id = await idOf(lead);
+  void queueOf(lead, { wait: true });
+  await until(async () => (await room.call('status')).includes(`Brigade lead ${id} (`), 'it can join');
+  return { lead, id };
+}
+
+test('GRIM-749 claims 12, 14 and 16: the page of the chat that holds voice lists who can join, never itself, and Add brings a lead in as Chef and a member by its voice', async () => {
+  const roomChat = await serve();
+  const chats = await holds(roomChat);
+  void queueOf(roomChat, { wait: true });
+  const { id } = await reachable(roomChat);
+  const own = await idOf(roomChat);
+  await start(roomChat, 'worker');
+  harness.members.get('worker')!.events.state('idle');
+  const worker = recordOf('worker').id;
+  const lead = { id, what: `lead ${id.slice(0, 8)}`, app: 'claude-code' };
+  const member = { id: worker, what: 'worker', app: 'claude-code' };
+  const wispy = { name: 'Wisp', app: 'claude-code', what: 'this chat' };
+  assert.deepEqual(await chats(), { data: { chats: [wispy], canJoin: [lead, member] } });
+  for (const add of [own, 'worker', '', 'f'.repeat(32)]) assert.deepEqual(await chats({ add }), { refused: voiceListRefusal('not-listed') }, add);
+  assert.deepEqual(listener.got, [], 'no such press reached the listener');
+  assert.deepEqual((await chats({ add: id })).data.canJoin, [member]);
+  assert.deepEqual((await chats({ add: worker })).data.canJoin, []);
+  assert.deepEqual(listener.got.map(({ type, chat, name, app }: any) => [type, chat, name, app]), [['invite', id, 'Chef', 'claude-code'], ['invite', worker, null, 'claude-code']]);
+  assert.deepEqual(await chats({ add: id }), { refused: voiceListRefusal('not-listed') }, 'one that is in');
+  // The listener writes who is in.
+  writeFileSync(join(home, '.grimoire', 'incantation', 'run', 'joined'), JSON.stringify({ stamp: Date.now(), chats: [{ chat: id, name: 'Chef', app: 'claude-code', is: 'busy' }, { chat: worker, name: 'Preston', app: 'claude-code' }] }));
+  assert.deepEqual(await chats(), { data: { chats: [wispy, { name: 'Chef', app: 'claude-code', is: 'busy', what: lead.what }, { name: 'Preston', app: 'claude-code', what: 'worker' }], canJoin: [] } });
+});
+
+test('GRIM-749 claim 14: a lead whose name Chef is taken comes in by its voice, and a word that refuses it reaches the page with its next step', async () => {
+  const roomChat = await serve();
+  const chats = await holds(roomChat);
+  const { id } = await reachable(roomChat);
+  const invited: (string | null)[] = [];
+  let words = ['name-taken', 'full'];
+  listener.onInvite = (message: any) => (invited.push(message.name), listener.answer(message.id, words.shift()!, message.name ?? undefined));
+  assert.deepEqual(await chats({ add: id }), { refused: voiceListRefusal('full') });
+  assert.deepEqual(invited, ['Chef', null]);
+  words = ['no-voice Pippa Trevor'];
+  assert.match((await chats({ add: id })).refused, /missing: Pippa, Trevor\.\nNEXT: /);
+  words = ['name-taken', 'in Preston'];
+  assert.deepEqual((await chats({ add: id })).data.canJoin, []);
+});
+
+test('GRIM-749 claims 13 and 15: the pipe call lists and adds for the conversation it names, and is refused to a member, an unknown member id and a model', async () => {
+  const roomChat = await serve();
+  await roomChat.ask('initialize', UI);
+  await roomChat.call('status', {}, ofModel);
+  void roomChat.ask('tools/call', { ...ofPanel, name: 'panel_next_wake', arguments: {} });
+  const { lead, id } = await reachable(roomChat);
+  await start(lead, 'worker');
+  const worker = recordOf('worker').id;
+  const ids = (list: unknown) => (list as RoomList).canJoin.map(one => one.id);
+  const other = await until(async () => {
+    const all = ids(await askService(at, 'another-chat')());
+    return all.length === 3 && all;
+  }, 'the room chat can take a turn too');
+  assert.deepEqual(ids(await askService(at, A)()), other.filter(one => [id, worker].includes(one)), 'all but the chat that runs voice');
+  assert.deepEqual(ids(await askService(at, A)(id)), [worker]);
+  const asks = async (who: Client, more = {}) => (await who.ask('tools/call', { ...more, name: VOICE_CHATS, arguments: { conversation: A } })).error?.code;
+  assert.equal(await asks(roomChat), undefined);
+  assert.equal(await asks(roomChat, ofModel), -32602);
+  assert.equal(await asks(await asMember('worker')), -32602);
+  assert.equal(await asks(await connect(at, { folder, member: 'e'.repeat(32) })), -32602);
+  assert.ok(!(await roomChat.tools()).includes(VOICE_CHATS), 'in no list');
+});
+
+test('GRIM-749 claim 15: with no service, one that does not know the call, one that does not answer and no voice, the asker is told which, and nothing starts', async () => {
+  const none = { address: `${at.address}-none` };
+  assert.deepEqual(await askService(none, A)(), { why: 'no-service' });
+  /** A service of another version, which answers a call as `answer` says. */
+  const older = async (answer: (id: number) => object | undefined) => {
+    const place = { address: process.platform === 'win32' ? `${at.address}-older-${count++}` : join(work, `o${count++}`) };
+    const server = net.createServer(socket => {
+      socket.on('error', () => {});
+      createInterface({ input: socket }).on('line', line => {
+        const message = JSON.parse(line);
+        const said = message.brigade === 'hello' ? { brigade: 'welcome', version: '0.0.0' } : message.id === undefined ? undefined : answer(message.id);
+        if (said) socket.write(`${JSON.stringify(said)}\n`);
+      });
+    });
+    await new Promise<void>(done => server.listen(place.address, done));
+    ends.push(() => new Promise(done => server.close(done)));
+    return place;
+  };
+  assert.deepEqual(await askService(await older(id => ({ id, error: { code: -32602, message: 'The Brigade service has no such tool.' } })), A)(), { why: 'version' });
+  assert.deepEqual(await askService(await older(id => ({ id, result: { content: [{ type: 'text', text: '{}' }] } })), A)(), { why: 'version' });
+  assert.deepEqual(await askService(await older(() => undefined), A, 200)(), { why: 'late' });
+  await serve({}, { listens: false });
+  assert.equal(await askService(at, A)(), undefined, 'no voice runs');
 });
 
 test('a Claude Code lead gets a turn from its queue as its own entry, ahead of a message, and no answer or read carries it', async () => {

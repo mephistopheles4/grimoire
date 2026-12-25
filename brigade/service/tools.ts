@@ -17,7 +17,7 @@ import type { Leads } from './leads.ts'
 import type { RequestHandlerExtra, SdkModule } from './mcp-types.ts'
 import { LEAD_ONLY, TURNS_MS } from './members.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
-import { SERVER_NAME } from './names.ts'
+import { ERRORS_SINCE_EDIT, SERVER_NAME, VOICE_CHATS } from './names.ts'
 import { panelResources, panelTools } from './panel.ts'
 import type { Panel } from './panel.ts'
 import { OWN_STATE, READS_ONLY } from './panel-tools.ts'
@@ -30,9 +30,6 @@ import type { Wakes } from './wakes.ts'
 import { BrigadeTransport, clientName, hostOf, offersRoots, protocolOf, showsPages } from './wire.ts'
 import type { Host, Message } from './wire.ts'
 import { leftToTakeBack, refusalText, REFUSALS, RESTART_SAYS } from './words.ts'
-
-/** What the apps' own hooks call, before and after an edit. It is in no list, so no model sees it. */
-export const ERRORS_SINCE_EDIT = 'errors_since_edit'
 
 export type Tool = { name: string; description: string; inputSchema: object; title?: string; annotations?: object; _meta?: object }
 
@@ -330,6 +327,12 @@ async function callToolFor(
       service.wakes.ping(editArgs.session)
     }
     return { result: { content: (await service.edits.call(who, rawArgs, rawMeta)).map(text => ({ type: 'text', text })) } }
+  }
+  // So does the voice page's list, from the voice server of Codex or Antigravity. A model has `voice_room`.
+  if (toolName === VOICE_CHATS && !who.member && !who.isStranger && !isOfModel(rawMeta)) {
+    const { conversation, add } = (rawArgs ?? {}) as Args
+    const list = await service.members.voiceChats({ ...(typeof conversation === 'string' && { conversation }) }, add)
+    return { result: { content: list ? [{ type: 'text', text: JSON.stringify(list) }] : [] } }
   }
   const isCode = CODE_TOOLS.some(({ name }) => name === toolName)
   const isPanel = panelTools(who).some(({ name }) => name === toolName)

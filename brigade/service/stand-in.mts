@@ -324,7 +324,7 @@ export async function voiceListener(home: string, { invite = undefined, greets =
       if (message.type !== 'invite') return;
       links.set(message.name, socket);
       if (listener.onInvite) return listener.onInvite(message);
-      write(socket, { type: 'answer', id: message.id, word: invite ?? `in ${message.name}` });
+      write(socket, { type: 'answer', id: message.id, word: invite ?? `in ${message.name ?? 'Preston'}` });
     }).on('error', () => {});
   });
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done));

@@ -12,7 +12,7 @@ import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import { SESSION_ID } from '../roster.ts'
 import type { BrowserAnswer, VoiceInput } from '../start-run.ts'
-import type { Answer, Args, Caller } from '../service/members.ts'
+import type { Answer, Args, Caller, RoomList } from '../service/members.ts'
 import { TAG_NAME as NAME } from '../mic-view.ts'
 import type { JoinedChat, RoomApp } from '../mic-view.ts'
 import type { After } from '../service/room-door.ts'
@@ -24,7 +24,8 @@ import { knowsPage, versionsDiffer } from '../service/phone-sound.ts'
 import type { SharedSound } from '../service/phone-sound.ts'
 import { refusalOf } from '../service/seats.ts'
 import { openWeb } from '../service/web.ts'
-import { REFUSALS, SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAGE_SAYS } from '../service/words.ts'
+import { REFUSALS, SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAGE_SAYS, voiceListRefusal } from '../service/words.ts'
+import { voiceChats } from './chats.ts'
 import { browserVoicePage } from './page.ts'
 import { keptPagePort } from './page-port.ts'
 import { openPageSound } from './page-sound.ts'
@@ -71,6 +72,8 @@ export type VoiceBrowserOptions = {
    * draws it; or why the name was not saved.
    */
   multiplayer?(change: RoomChange, after?: After): Promise<Multiplayer | { refused: string }>
+  /** Who can join the voice room of the chat on this connection, with the chat of the id `add` brought in first (incantation C122). */
+  chats?(connection: string, add?: string): Promise<RoomList | undefined>
   /** The owner's display name, or undefined for none (docs/spec/incantation/03-modules.md). */
   ownerName?(): string | undefined
   /** How many phones are joined: who is heard goes to the pages only while one is (incantation C55). With none, never. */
@@ -226,7 +229,7 @@ export function speakersOf(tags: readonly string[], owner: string | undefined, m
   })
 }
 
-export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, ownerName = () => undefined, joined = () => 0, folder, sound, counted, setupRun, setupStart }: VoiceBrowserOptions): VoiceBrowser {
+export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, chats, ownerName = () => undefined, joined = () => 0, folder, sound, counted, setupRun, setupStart }: VoiceBrowserOptions): VoiceBrowser {
   /** Where the page's press starts voice: the chat that opened it, or the one that has started voice since. */
   let chat: string | undefined
   /** Where a phone's press does: that chat, or the one that sent a phone here since. */
@@ -438,8 +441,12 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
         return 'refused' in writeMicCommand(act, home) ? { refused: VOICE_PAGE_SAYS.unmuted } : { data: {} }
       case 'voice_stop':
         return 'refused' in (await stopMic(home)) ? { refused: VOICE_PAGE_SAYS.unstopped } : { data: {} }
-      case 'voice_remove':
-        return (await removeJoined((inputs as Args | undefined)?.name, home)) ? { data: {} } : { refused: VOICE_PAGE_SAYS.unremoved }
+      case 'voice_chats': {
+        const at = holder?.connection
+        // A listener that Codex or Antigravity holds has its own page, and another chat's page shows nobody.
+        if (at === undefined || isOver || !(isPhone || isSame(pageOpener, holder))) return { refused: voiceListRefusal(isOnNow() ? 'elsewhere' : 'voice-off') }
+        return voiceChats({ home: home ?? homedir(), app: 'claude-code', ask: async add => chats?.(at, add), remove: name => removeJoined(name, home) }, inputs)
+      }
       case 'voice_start':
         if (isOnNow()) return { data: {} }
         const asked = isPhone ? phoneChat : chat

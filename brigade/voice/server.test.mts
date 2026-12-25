@@ -3,6 +3,7 @@
 // tests/brigade-voice.test.mts has one test with the skill's own. No test opens a microphone.
 
 import https from 'node:https';
+import net from 'node:net';
 import { after, afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -12,7 +13,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
-import { VERSION } from '../service/names.ts';
+import { ownPlace, VERSION, VOICE_CHATS } from '../service/names.ts';
+import { VOICE_PAGE_SAYS, voiceListRefusal } from '../service/words.ts';
 import { onMockedClock, until } from '../service/wait.mts';
 import { LISTEN_ARGS, openListener, runListener } from './listener.ts';
 import { speakerOf } from './voice.ts';
@@ -65,7 +67,7 @@ test('claim 4: only an app that can show pages gets tools and a page, and a memb
     assert.deepEqual(tools.find((tool: any) => tool.name === 'open_voice')._meta, { ui: { resourceUri: 'ui://incantation/page.html' }, ...looks[app].entry });
     assert.deepEqual((await client.ask('resources/list')).resources.map((one: any) => one._meta), [looks[app].page]);
     const ofPage = tools.filter((tool: any) => tool._meta?.ui?.visibility?.join() === 'app').map((tool: any) => tool.name);
-    assert.deepEqual(ofPage, ['voice_start', 'voice_next', 'voice_sent', 'voice_view', 'voice_mute', 'voice_stop', 'voice_remove', 'voice_popout', 'voice_setup', 'voice_settings', 'voice_multiplayer']);
+    assert.deepEqual(ofPage, ['voice_start', 'voice_next', 'voice_sent', 'voice_view', 'voice_mute', 'voice_stop', 'voice_chats', 'voice_popout', 'voice_setup', 'voice_settings', 'voice_multiplayer']);
     assert.deepEqual(tools.map((tool: any) => tool.name).filter((name: string) => !ofPage.includes(name)), ['open_voice', 'say', 'voice_control']);
   }
 });
@@ -1914,21 +1916,68 @@ for (const name of APPS) {
       const both = await page.view();
       assert.deepEqual([both.multiplayer, both.inRoom], [false, shown]);
 
-      const remove = (key = page.key, marks = app.marks.page(A)) => app.call('voice_remove', { key, name: 'Chef' }, marks);
-      for (const marks of [app.marks.model(A), app.marks.helper(A, C), {}, undefined]) assert.equal((await app.call('voice_remove', { key: page.key, name: 'Chef' }, marks)).isError, true);
+      const remove = (key = page.key, marks = app.marks.page(A)) => app.call('voice_chats', { key, remove: 'Chef' }, marks);
+      for (const marks of [app.marks.model(A), app.marks.helper(A, C), {}, undefined]) assert.equal((await app.call('voice_chats', { key: page.key, remove: 'Chef' }, marks)).isError, true);
       assert.equal(await app.text(remove('made-up')), REFUSED.starter);
       assert.equal(listener.verbs().includes('remove'), false);
       for (const word of ['out', 'nobody']) {
         listener.answers.remove = word;
         assert.equal((await remove()).isError, undefined, word);
-        assert.deepEqual(await popped.call('voice_remove', { name: 'Chef' }), { data: {} }, word);
+        assert.equal((await popped.call('voice_chats', { remove: 'Chef' })).data.why, 'no-service', word);
       }
       assert.deepEqual(listener.asked.filter(ask => ask.do === 'remove').map(ask => ask.chat), Array(4).fill('Chef'));
       listener.answers.remove = 'failed';
-      assert.equal(await app.text(remove()), REFUSED.unremoved);
-      assert.deepEqual(await popped.call('voice_remove', { name: 'Chef' }), { refused: REFUSED.unremoved });
+      assert.equal(await app.text(remove()), VOICE_PAGE_SAYS.unremoved);
+      assert.deepEqual(await popped.call('voice_chats', { remove: 'Chef' }), { refused: VOICE_PAGE_SAYS.unremoved });
       joined.clear();
       assert.equal((await page.view()).inRoom, undefined);
+    } finally {
+      await app.close();
+      rmSync(joined.home, { recursive: true, force: true });
+    }
+  });
+
+  test(`GRIM-749 claims 12, 13 and 15: in ${name} the page and the pop-out get the list and Add through the service's pipe, and say when no service runs`, async t => {
+    mock.timers.reset();
+    const opener = keptOpener();
+    const joined = joinedHome();
+    const { app, page } = await voiceOn({ app: name, home: joined.home, opener });
+    try {
+      await page.popout();
+      const popped = await signIn(opener.links[0]);
+      const ofPage = async (inputs = {}) => (await app.call('voice_chats', { key: page.key, ...inputs }, app.marks.page(A)));
+      joined.write({ name: 'Chef', app: 'claude-code' });
+      const wisp = { name: 'Wisp', app: name, what: 'this chat' };
+      const chef = { name: 'Chef', app: 'claude-code' };
+      const id = 'b'.repeat(32);
+      assert.deepEqual(await popped.call('voice_chats'), { data: { chats: [wisp, chef], canJoin: [], why: 'no-service' } });
+      assert.deepEqual(await popped.call('voice_chats', { add: id }), { refused: voiceListRefusal('no-service') });
+      assert.equal(await app.text(ofPage({ add: id })), voiceListRefusal('no-service'));
+
+      // The service, on its own pipe in this home.
+      const place = ownPlace(undefined, joined.home);
+      mkdirSync(place.folder, { recursive: true });
+      const asked: any[] = [];
+      const list = { canJoin: [{ id, what: 'worker', app: 'codex' }, { id, what: 'odd', app: 'no-app' }], what: { ['a'.repeat(32)]: 'lead docs' } };
+      const service = net.createServer(socket => {
+        socket.on('error', () => {});
+        createInterface({ input: socket }).on('line', line => {
+          const message = JSON.parse(line);
+          if (message.brigade === 'hello') socket.write('{"brigade":"welcome"}\n');
+          if (message.id === undefined) return;
+          asked.push(message.params);
+          const said = message.params.arguments.add === 'full' ? { ...list, refused: voiceListRefusal('full') } : list;
+          socket.write(`${JSON.stringify({ id: message.id, result: { content: [{ type: 'text', text: JSON.stringify(said) }] } })}\n`);
+        });
+      });
+      await new Promise<void>(done => service.listen(place.address, done));
+      t.after(() => service.close());
+      const whole = { chats: [wisp, { ...chef, what: 'lead docs' }], canJoin: [list.canJoin[0]] };
+      joined.write({ name: 'Chef', app: 'claude-code' });
+      assert.deepEqual((await ofPage()).structuredContent, whole);
+      assert.deepEqual(await popped.call('voice_chats', { add: id }), { data: whole });
+      assert.deepEqual(await popped.call('voice_chats', { add: 'full' }), { refused: voiceListRefusal('full') });
+      assert.deepEqual(asked, [{ name: VOICE_CHATS, arguments: { conversation: A } }, ...[id, 'full'].map(add => ({ name: VOICE_CHATS, arguments: { conversation: A, add } }))]);
     } finally {
       await app.close();
       rmSync(joined.home, { recursive: true, force: true });

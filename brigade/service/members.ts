@@ -50,7 +50,7 @@ import { readTerminals, TICKET_MS, WINDOW_MS, writeTerminals } from './terminal.
 import type { HolderEnd, HolderLink, KeptTerminal, TerminalRun } from './terminal.ts'
 import type { LeftWindow } from './picks.ts'
 import type { Opener } from './opener.ts'
-import { COLD_PEER_NEXT, FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, NOT_RESUMED, ORACLE_SAYS, PAUSE_SAYS, nextOf, POLICY_SAYS, PRESSED_BY_OWNER, REFUSALS, RESTART_SAYS, RESUME_SAYS, ResumeFailed, StartFailed, startNext, TERMINAL_SAYS, VOICE_ROOM_REFUSAL_NEXTS, VOICE_ROOM_REFUSALS, VOICE_ROOM_SAYS } from './words.ts'
+import { COLD_PEER_NEXT, FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, NOT_RESUMED, ORACLE_SAYS, PAUSE_SAYS, nextOf, POLICY_SAYS, PRESSED_BY_OWNER, REFUSALS, RESTART_SAYS, RESUME_SAYS, ResumeFailed, StartFailed, startNext, TERMINAL_SAYS, VOICE_ROOM_REFUSAL_NEXTS, voiceListRefusal, VOICE_ROOM_REFUSALS, VOICE_ROOM_SAYS } from './words.ts'
 import type { FailedReason, KeptReason, OracleBrigade, ProblemKind } from './words.ts'
 import { leftoversOf, mayStillRun } from './leftovers.ts'
 import { readChannel } from './mic.ts'
@@ -416,6 +416,16 @@ export type Answer = { text: string; command?: string } | { refused: string; mor
 
 export type Args = { [key: string]: unknown }
 
+/** The chat that runs voice: by its connection to the service, or by its conversation. */
+export type RoomChatAt = { connection?: string; conversation?: string }
+export type RoomList = {
+  canJoin: { id: string; what: string; app: VoiceApp }[]
+  /** What each chat that is in is, by its Brigade id: a member's name, or `lead` and its name. */
+  what: { [id: string]: string }
+  /** Why the chat was not brought in. */
+  refused?: string
+}
+
 export type Members = {
   caller(hello: { version?: unknown; folder?: unknown; member?: unknown; build?: unknown }): Caller
   /** Which lead makes a call, by its request's `_meta`. With none the connection itself is the lead. */
@@ -481,6 +491,8 @@ export type Members = {
   claimTerminal(ticket: unknown, pid: unknown, link: HolderLink): HolderEnd | undefined
   /** Whether this member is in the voice room. */
   isInVoiceRoom(id: string): boolean
+  /** Who can join the voice room, for the voice page's list, and brings the chat with the id `add` in when it is one of those. Undefined with no voice. */
+  voiceChats(at: RoomChatAt, add?: unknown): Promise<RoomList | undefined>
   /** Drops old records and log lines, once a day at most. */
   prune(): void
   /** Ends every member whose program the service runs. Settles once each has ended or could not be. */
@@ -1998,19 +2010,61 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     return inboxes.hasDeliverer(chat.id) ? { app: keyCallers.get(chat.keys.at(-1) as string)?.host ?? CLAUDE_CODE } : { refused: 'leadAway' }
   }
 
+  /** Each live chat but the room chat that the service can hand a turn to now, with its app: the leads first. */
+  function voiceChatsNow(roomLead: string | undefined): { chat: Member | LeadIdRecord; app: VoiceApp }[] {
+    const live = [...leadIds.all().filter(lead => lead.id !== roomLead && isLiveLead(lead)), ...[...members.values()].filter(({ record }) => isLive(record))]
+    return live.flatMap(chat => {
+      const found = voiceAppOf(chat)
+      return 'refused' in found ? [] : [{ chat, app: found.app }]
+    })
+  }
+
   /** Each chat that can join, its app, and who else hears a Claude Code one: a line for a lead's status, while voice runs. */
   function voiceLines(who: Acting): string[] {
     if (who.member || !readChannel(home)) return []
     const remote = (isRemote?: boolean) => `Remote Control ${isRemote === undefined ? 'not known' : isRemote ? 'on' : 'off'}`
-    const said = (name: string, chat: Member | LeadIdRecord, isRemote?: boolean) => {
-      const found = voiceAppOf(chat)
-      return 'refused' in found ? [] : [`${name} (${found.app}${found.app === CLAUDE_CODE ? `, ${remote(isRemote)}` : ''})`]
-    }
-    const chats = [
-      ...leadIds.all().filter(lead => lead.id !== who.leadId && isLiveLead(lead)).flatMap(lead => said(`Brigade lead ${lead.id}${nameOfLead(lead)}`, lead)),
-      ...[...members.values()].filter(({ record }) => isLive(record)).flatMap(member => said(`member ${member.record.name}`, member, member.isRemote)),
-    ]
-    return [VOICE_ROOM_SAYS.canJoin(chats)]
+    const said = voiceChatsNow(who.leadId).map(({ chat, app }) => {
+      const [name, isRemote] = 'record' in chat ? [`member ${chat.record.name}`, chat.isRemote] : [`Brigade lead ${chat.id}${nameOfLead(chat)}`]
+      return `${name} (${app}${app === CLAUDE_CODE ? `, ${remote(isRemote)}` : ''})`
+    })
+    return [VOICE_ROOM_SAYS.canJoin(said)]
+  }
+
+  /** Lets a chat into the voice room. `in` and its name, or the word that refuses it. */
+  async function bringIn(chat: Member | LeadIdRecord, name: string | null, app: VoiceApp): Promise<string> {
+    const id = 'record' in chat ? chat.record.id : chat.id
+    const word = await room.invite({ chat: id, name, app })
+    if (nameIn(word) === undefined) return word
+    // A word that it is out, which it has not read yet, is no longer true.
+    if ('record' in chat) chat.owesOutNotice = false
+    else inboxes.forget(id, VOICE_ROOM_SAYS.out)
+    return word
+  }
+
+  /** The voice page's list (incantation C122). No answer without a listener. */
+  async function voiceChats({ connection, conversation }: RoomChatAt, add?: unknown): Promise<RoomList | undefined> {
+    if (!readChannel(home)) return undefined
+    const isRoomChat = (lead: LeadIdRecord) =>
+      (conversation !== undefined && lead.conversation === conversation) || (connection !== undefined && isOnConnection(lead.keys.at(-1) as string, connection))
+    const idOf = (chat: Member | LeadIdRecord) => ('record' in chat ? chat.record.id : chat.id)
+    const whatIs = (chat: Member | LeadIdRecord) => ('record' in chat ? chat.record.name : `lead ${chat.name ?? chat.id.slice(0, 8)}`)
+    const canJoin = () => voiceChatsNow(leadIds.all().find(lead => isLiveLead(lead) && isRoomChat(lead))?.id).filter(({ chat }) => !room.has(idOf(chat)))
+    const list = (): RoomList => ({
+      canJoin: canJoin().map(({ chat, app }) => ({ id: idOf(chat), what: whatIs(chat), app })),
+      what: Object.fromEntries(room.chats().flatMap(id => {
+        const chat = members.get(id) ?? leadIds.byId(id)
+        return chat ? [[id, whatIs(chat)]] : []
+      })),
+    })
+    if (add === undefined) return list()
+    const wanted = canJoin().find(({ chat }) => idOf(chat) === add)
+    if (!wanted) return { ...list(), refused: voiceListRefusal('not-listed') }
+    const { chat, app } = wanted
+    const name = 'record' in chat ? null : oracleOf(chat) ? 'Oracle' : 'Chef'
+    let word = await bringIn(chat, name, app)
+    // Another chat has that name, so this one goes by its voice's.
+    if (word === 'name-taken' && name !== null) word = await bringIn(chat, null, app)
+    return { ...list(), ...(nameIn(word) === undefined && { refused: voiceListRefusal(word) }) }
   }
 
   /** The tool of the voice room: a lead brings chats in, and a chat that is in speaks, asks whether it may act, and leaves. */
@@ -2034,14 +2088,9 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       if (id === own) return refuse('self')
       const found = voiceAppOf(wanted)
       if ('refused' in found) return refuse(found.refused)
-      const word = await room.invite({ chat: id, name, app: found.app })
+      const word = await bringIn(wanted, name, found.app)
       const called = nameIn(word)
-      if (called !== undefined) {
-        // A word that it is out, which it has not read yet, is no longer true.
-        if ('record' in wanted) wanted.owesOutNotice = false
-        else inboxes.forget(id, VOICE_ROOM_SAYS.out)
-        return { text: VOICE_ROOM_SAYS.in(called) }
-      }
+      if (called !== undefined) return { text: VOICE_ROOM_SAYS.in(called) }
       return noVoice(word) ?? refuse(word, 'version')
     }
     if (what !== 'say' && what !== 'working' && what !== 'leave') return refuse('do')
@@ -3718,6 +3767,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     },
     untold,
     isInVoiceRoom: id => room.has(id),
+    voiceChats,
     prune,
     async call(tool, who, args, signal, meta, presser) {
       try {

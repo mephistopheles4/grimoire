@@ -321,6 +321,23 @@ export const VOICE_ROOM_REFUSALS = {
   version: 'version: the voice that runs is of another version than the Brigade service, and does not know the room',
 } as const
 
+/** Why the voice page's **Add** or **Remove** changed nothing (incantation C122), for the person who pressed. Most keys are the listener's words. */
+export const VOICE_LIST_REFUSALS = {
+  'not-listed': 'That chat can not join now',
+  full: 'Three chats are in',
+  'in-already': 'That chat is in, or on its way in',
+  'name-taken': 'Every name that chat could have is taken',
+  'no-voice': 'No other voice is on the computer',
+  'voice-off': 'Voice is off',
+  closed: 'The voice that runs is of an older version, where no other chat can join',
+  version: 'The voice that runs and the Brigade service are of different versions',
+  'no-service': 'Brigade is not running, so no chat can be added',
+  old: 'The Brigade service that runs is of another version, so no chat can be added',
+  late: 'Brigade did not answer in time, and the chat may still come in',
+  elsewhere: 'Voice runs in another app',
+  failed: 'The chat was not brought in',
+} as const
+
 /** What the lead is told of a pause (brigade-service C22). */
 export const PAUSE_SAYS = {
   paused: (name: string) => `paused: ${name}'s turn was ended, and it sits idle with its session and context. It takes no message until your next send.`,
@@ -1206,6 +1223,22 @@ export const VOICE_ROOM_REFUSAL_NEXTS = {
   version: 'Ask the owner to update grimoire, stop voice and start it again.',
 } as const satisfies Nexts<typeof VOICE_ROOM_REFUSALS>
 
+export const VOICE_LIST_REFUSAL_NEXTS = {
+  'not-listed': 'Pick one that the list shows.',
+  full: 'Remove one to add another.',
+  'in-already': 'Say its name to talk with it.',
+  'name-taken': 'Ask for it by voice, with a name of your own for it.',
+  'no-voice': 'Fetch one in Wisp settings on the computer.',
+  'voice-off': 'Press Start listening first.',
+  closed: 'Update grimoire in the app that runs voice, then stop voice and start it again.',
+  version: 'Update grimoire, then stop voice and start it again.',
+  'no-service': 'Open a chat that has the grimoire plugin, then try again.',
+  old: 'Restart Brigade: ask for it in a chat that has the grimoire plugin.',
+  late: 'Look at the list again in a moment.',
+  elsewhere: 'Use the Incantation page of that app.',
+  failed: 'Try again, or ask for it by voice.',
+} as const satisfies Nexts<typeof VOICE_LIST_REFUSALS>
+
 /** Every table of refusals with its next steps, for refusalText and for the test that holds each to one. */
 export const REFUSAL_TABLES: readonly (readonly [string, Readonly<Record<string, string>>, Readonly<Record<string, string>>])[] = [
   ['REFUSALS', REFUSALS, REFUSAL_NEXTS],
@@ -1221,7 +1254,16 @@ export const REFUSAL_TABLES: readonly (readonly [string, Readonly<Record<string,
   ['SOUND_REFUSALS', SOUND_REFUSALS, SOUND_REFUSAL_NEXTS],
   ['SKILL_PAGE_REFUSALS', SKILL_PAGE_REFUSALS, SKILL_PAGE_REFUSAL_NEXTS],
   ['VOICE_ROOM_REFUSALS', VOICE_ROOM_REFUSALS, VOICE_ROOM_REFUSAL_NEXTS],
+  ['VOICE_LIST_REFUSALS', VOICE_LIST_REFUSALS, VOICE_LIST_REFUSAL_NEXTS],
 ]
+
+/** The refusal of the voice page's list for a word, the listener's `no-voice` with the names of the missing voices included. */
+export function voiceListRefusal(word: string): string {
+  const [first, ...voices] = word.split(' ')
+  const why = Object.hasOwn(VOICE_LIST_REFUSALS, first) ? (first as keyof typeof VOICE_LIST_REFUSALS) : 'failed'
+  const names = why === 'no-voice' && voices.length > 0 && voices.every(voice => /^\p{L}{1,24}$/u.test(voice)) ? `. These are missing: ${voices.join(', ')}` : ''
+  return `${VOICE_LIST_REFUSALS[why]}${names}.${NEXT_LINE}${VOICE_LIST_REFUSAL_NEXTS[why]}`
+}
 
 const NEXTS = new Map<string, string>()
 for (const [, whys, nexts] of REFUSAL_TABLES) for (const [key, why] of Object.entries(whys)) if (!NEXTS.has(why)) NEXTS.set(why, nexts[key])

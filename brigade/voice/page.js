@@ -36,7 +36,7 @@
     : undefined;
   // Multiplayer voice: on every page whose script has it, a phone's included (docs/spec/incantation/03-modules.md).
   multi = typeof createMultiplayer === 'function'
-    ? createMultiplayer({ h, fill, call: host.call, render: () => render(), onOpen: () => wisp?.close(), wisp: () => view?.wisp, onWisp: next => { if (view && next) view = { ...view, wisp: next }; wisp?.sync(next); }, isPhone: !!host.hasDoor, ...(!isBrowser && { inFrame: true, popOut: () => popOutOfFrame(), isLive: () => view?.multiplayer === true }) })
+    ? createMultiplayer({ h, fill, call: host.call, render: () => render(), onOpen: () => wisp?.close(), wisp: () => view?.wisp, onWisp: next => { if (view && next) view = { ...view, wisp: next }; wisp?.sync(next); }, isPhone: !!host.hasDoor, isVoiceOn: () => view?.state === 'on', appName: app => apps.nameOf(app), ...(!isBrowser && { inFrame: true, popOut: () => popOutOfFrame(), isLive: () => view?.multiplayer === true }) })
     : undefined;
   // The setup wizard (incantation C57): on every PC page whose script has it, never on a phone's.
   const setup = typeof createSetupWizard === 'function'
@@ -513,10 +513,7 @@
     return chats.length > 0 && h('section', { key: 'room', class: 'in-room', 'aria-label': 'In the room' },
       h('ul', { role: 'list' }, chats.map((chat, n) => h('li', { key: `chat ${n}`, class: 'small' },
         h('span', { class: 'name' }, chat.name),
-        h('span', { class: 'soft' }, ` · ${apps.nameOf(chat.app) ?? 'another app'}${Object.hasOwn(CHAT_IS, chat.is ?? '') ? ` · ${CHAT_IS[chat.is]}` : ''}`),
-        chat.isJoined && chat.is !== 'gone' && button('Remove', () => press('room', 'voice_remove', { name: chat.name }, { taken: () => speak(`${chat.name} is out of the room`) }),
-          { key: 'remove', off: isSilent() || busy.has('room'), look: 'text-button', 'aria-label': `Remove ${chat.name} from the room` })))),
-      noteAt('room'));
+        h('span', { class: 'soft' }, ` · ${apps.nameOf(chat.app) ?? 'another app'}${Object.hasOwn(CHAT_IS, chat.is ?? '') ? ` · ${CHAT_IS[chat.is]}` : ''}`)))));
   }
 
   function band() {

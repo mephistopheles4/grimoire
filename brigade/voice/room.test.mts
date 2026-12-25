@@ -79,7 +79,7 @@ async function room({ make = async () => true, erase = () => {}, voice = voiceOf
     depsDir: DEPS,
     home, folder, port,
     at: () => undefined,
-    voice: () => ({ isOn: () => voice.isOn() && isVoiceOn, view: voice.view, removeJoined: async (name: unknown) => (told.removed.push(name), true),
+    voice: () => ({ isOn: () => voice.isOn() && isVoiceOn, view: voice.view, chats: async (inputs: unknown) => (told.removed.push(inputs), { data: { chats: [], canJoin: [] } }),
       stop: () => { told.stopped++; isVoiceOn = false; },
       settings: async (inputs: object) => (told.settings.push(inputs), { data: { wisp: inputs } }) }) as unknown as RoomVoice,
     app: 'codex',
@@ -146,8 +146,8 @@ test('GRIM-724: a phone presses the popup and takes the second chat out in this 
     await later.pop()!();
     assert.deepEqual([it.isOn(), made], [isOn, act === undefined ? [] : [act]]);
   }
-  assert.deepEqual(await it.phonePage({ tool: 'voice_remove', inputs: { name: 'Chef' } }), { data: {} });
-  assert.deepEqual(told.removed, ['Chef']);
+  assert.deepEqual(await it.phonePage({ tool: 'voice_chats', inputs: { remove: 'Chef' } }), { data: { chats: [], canJoin: [] } });
+  assert.deepEqual(told.removed, [{ remove: 'Chef' }]);
 });
 
 test('GRIM-514: the page in a browser alone renews the certificate and erases', async () => {
@@ -188,7 +188,7 @@ test('while another live process holds the lock the room opens nothing, and its 
     ws: WS,
     depsDir: DEPS,
     home: work, folder, port: await freePort(), at: () => undefined,
-    voice: () => ({ isOn: () => true, view: () => ({}), removeJoined: async () => true, stop: () => {}, settings: async () => ({ data: {} }) }),
+    voice: () => ({ isOn: () => true, view: () => ({}), chats: async () => ({}), stop: () => {}, settings: async () => ({ data: {} }) }),
     app: 'codex',
     chatName: () => 'Wisp', changed: () => {}, failed: () => {},
     phone: { oneNetwork: false, readNetwork: async () => ({ address: ADDRESS, name: NAME }), interfaces: () => 'a', lock: openHostLock(folder, { pid: 802, isAlive: () => true }) },

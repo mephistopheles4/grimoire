@@ -16,7 +16,7 @@ import { openMemoryCertificate } from '../service/phone-memory-certificate.ts'
 import { interfacesNow, readNetwork } from '../service/phone-network.ts'
 import { openSharedSound } from '../service/phone-sound.ts'
 import type { PipeAt, SharedSound } from '../service/phone-sound.ts'
-import { PHONE_HOST_SAYS, VOICE_PAGE_SAYS } from '../service/words.ts'
+import { PHONE_HOST_SAYS, VOICE_PAGE_SAYS, voiceListRefusal } from '../service/words.ts'
 import { inRoom, micOfRoom, namedLines, NO_OWNER_NAME, roomChange, speakersOf } from './browser.ts'
 import type { Line } from './browser.ts'
 import { phoneVoicePage } from './page.ts'
@@ -30,8 +30,8 @@ const LOOK_MS = 250
 /** What the room reads of the voice that hosts it. Nothing here gives a phone a line meant for the chat. */
 export type RoomVoice = {
   isOn(): boolean
-  /** Sends the joined chat of this name out of the voice room. Answers whether it went. */
-  removeJoined(name: unknown): Promise<boolean>
+  /** The page's `voice_chats` (./chats.ts): who is in the voice room, who can join, and a press that changes it. */
+  chats(inputs: unknown): Promise<object>
   /** Ends voice for everyone, and with it this room. */
   stop(): void
   /** Reads, changes or previews the Wisp settings, as the app's page does. */
@@ -181,7 +181,7 @@ export function openRoom({ ws, depsDir, home, folder, port, at, voice, app, chat
     }
     // This room is here only while voice is on.
     if (tool === 'voice_start' && voice()?.isOn()) return { data: {} }
-    if (tool === 'voice_remove') return (await voice()?.removeJoined((inputs as { name?: unknown } | undefined)?.name)) ? { data: {} } : { refused: VOICE_PAGE_SAYS.unremoved }
+    if (tool === 'voice_chats') return (await voice()?.chats(inputs)) ?? { refused: voiceListRefusal('voice-off') }
     return { refused: PHONE_HOST_SAYS.service }
   }
 

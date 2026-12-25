@@ -16,6 +16,11 @@ export const SERVER_NAME = 'grimoire-brigade'
 /** The variable that holds a member's id in the environment of its agent, and so of every program the agent starts. */
 export const MEMBER_VARIABLE = 'GRIMOIRE_BRIGADE_MEMBER'
 
+/** What the apps' own hooks call, before and after an edit. It is in no list, so no model sees it. */
+export const ERRORS_SINCE_EDIT = 'errors_since_edit'
+/** What the voice server of Codex and Antigravity calls for its page's list of chats (incantation C122). It is in no list either. */
+export const VOICE_CHATS = 'voice_chats'
+
 /** The root of the copy of the plugin this code lies in. */
 const ROOT = join(import.meta.dirname, '..', '..')
 
