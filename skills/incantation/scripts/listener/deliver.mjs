@@ -131,14 +131,15 @@ export function makeDeliver(voice, parts) {
     armJoin();
   };
 
-  // The gate says no continuation came for a cut turn: it goes as it is, now or when its text settles.
+  // The gate says no continuation came for a cut turn: it goes as it is, now or when the text of its last part settles.
+  // A text that fails lets the held part go (`settle`, in hear.mjs), and one that never comes does at cutJoinMs.
   const endChain = (chain, phone) => {
     endedChains.add(chain);
     if (endedChains.size > 50) endedChains.delete(endedChains.values().next().value);
     if (chainNamed.delete(chain) && parts.phones.isNameGated() && !state.current && !state.voiceMuted && cues.room.clips.length > 0 && (phone || !parts.mutes.silenced())) {
       parts.cues.armChainCue(chain, phone);
     }
-    releaseHeld(chain);
+    if (!parts.hear.isPartDue(chain)) releaseHeld(chain);
     serve();
   };
 

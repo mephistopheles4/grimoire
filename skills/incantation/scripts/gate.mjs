@@ -522,7 +522,7 @@ const MAX_CUT_JOINS = 6;
 // A turn the gate cut for length (`cut`) is always held for its continuation
 // (`continued`, same `chain`), whatever its punctuation, and the two are one turn
 // when they go: nothing the person said is split off or lost. The held part goes
-// when the gate says the chain is over (`flush`) or at cutJoinMs.
+// when the gate says the chain is over and no text of it is due (`flush`), or at cutJoinMs.
 export class Joiner {
   constructor(knobs = KNOBS) {
     this.k = knobs;

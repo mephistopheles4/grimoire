@@ -52,6 +52,23 @@ export function makeHear(voice, parts) {
     }
   };
 
+  // The parts of each talk cut for length whose text is still on its way, by chain, from the moment the gate ends one (GRIM-676).
+  const partsDue = new Map();
+  const countPart = ({ chain }, by) => {
+    if (chain === undefined) return;
+    const due = (partsDue.get(chain) ?? 0) + by;
+    if (due > 0) partsDue.set(chain, due);
+    else partsDue.delete(chain);
+  };
+  const isPartDue = chain => partsDue.has(chain);
+  // Each turn the gates end comes in here.
+  const offer = (hold, turn) => {
+    countPart(turn, 1);
+    hold.offer(turn, clock());
+  };
+  // Does a later part of this turn's talk still come? Asked while the turn itself settles, so it is counted too.
+  const isMoreDue = turn => !!turn.cut && (!endedChains.has(turn.chain) || partsDue.get(turn.chain) > 1);
+
   // The trace's line for one gate turn (GRIM-429 S3.1), filled in when the turn's outcome is known. `from` is `pc` or
   // `phone <n>`, the phone's number on the pipe: never a person's name.
   const traceRecord = (e, from) => ({
@@ -119,6 +136,7 @@ export function makeHear(voice, parts) {
       .catch(() => {})
       .finally(() => {
         state.unheard--;
+        countPart(turn, -1);
         if (turn.tag) state.phoneUnheard--;
         if (counts) state.pcUnheard--;
         liftTwice();
@@ -290,7 +308,7 @@ export function makeHear(voice, parts) {
     if (passes) parts.cues.noCue(turn);
     const hadCurrent = Boolean(state.current);
     const isNamed = isNameAddressed(text, state.settings.name ?? DEFAULT_NAME) || (room.chat !== null && isAddressed(text, room.chat.name));
-    const stillCut = Boolean(turn.cut && !endedChains.has(turn.chain));
+    const stillCut = isMoreDue(turn);
     const prevNamed = chainNamed.delete(turn.chain);
     if (stillCut) {
       if (prevNamed || isNamed) {
@@ -338,7 +356,7 @@ export function makeHear(voice, parts) {
       exempt: turn.firstAfterReply || passes,
       backchannel,
       at: Date.now(),
-      cut: !!turn.cut && !endedChains.has(turn.chain),
+      cut: stillCut,
       continued: !!turn.continued,
       chain: turn.chain,
     };
@@ -349,6 +367,6 @@ export function makeHear(voice, parts) {
   };
 
   return {
-    isOwnerTag, guestOf, makeHold, pcHold, phonesHolding, tickHolds, traceRecord, traceGate, isPhoneBusy, isOnHeldPhone, noteGuest, noteSound, isOverGuest, liftTwice,
+    isOwnerTag, guestOf, makeHold, offer, isPartDue, pcHold, phonesHolding, tickHolds, traceRecord, traceGate, isPhoneBusy, isOnHeldPhone, noteGuest, noteSound, isOverGuest, liftTwice,
   };
 }
