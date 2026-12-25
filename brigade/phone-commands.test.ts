@@ -4,7 +4,6 @@ import type { On } from 'claude-code'
 import { test } from './test-kit.ts'
 import { PHONE_COMMAND_SAYS, mayCommand, phoneCommand } from './phone-commands.ts'
 import { PHONE_WHY_SAYS } from './mic-view.ts'
-import { onNote } from './phone-note.tsx'
 import { hmacSha256Hex, keyOf, keyTagOf, phoneMessage, renewMessage, renewSecretOf } from './pane-key.ts'
 
 // Phone access as the owner switches it at the PC (docs/spec/incantation/03-modules.md):
@@ -21,7 +20,8 @@ const LINK = 'https://192.168.1.23:47613/'
 const PHONE_ID = '0b8f2c1e-0000-4000-8000-0000000000aa'
 const PANE_KEY = 'ab'.repeat(32)
 const NONCE = 'cd'.repeat(16)
-const ONCE = 'Ab3_'.repeat(5) + 'xy'
+const CODE = 'ABCD-EFGH'
+const JOIN = `${LINK}#join=${CODE}`
 
 let chats = 0
 
@@ -68,9 +68,9 @@ function world(on: On) {
     expect([e.server, e.tool, config]).toEqual([SERVER, 'status', CONFIG])
     w.asked.push(phone)
     if (phone.on) w.status = w.why ? { isOn: true, why: w.why, phones: [] } : { isOn: true, link: LINK, phones: [], endsAt: Date.now() + 300 * 86400000 }
-    if (phone.link) return { value: { content: [{ type: 'text', text: JSON.stringify({ ...w.status, once: ONCE }) }], isError: false } } as any
-    if (phone.off || phone.erase) w.status = { isOn: false, phones: ((w.status.phones ?? []) as { mine?: boolean }[]).filter(one => phone.off && one.mine) }
-    return { value: { content: [{ type: 'text', text: JSON.stringify({ ...w.status, ...w.oneNetwork }) }], isError: false } } as any
+    if (phone.link) return { value: { content: [{ type: 'text', text: JSON.stringify({ ...w.status, code: CODE }) }], isError: false } } as any
+    if (phone.off || phone.erase) w.status = { isOn: false, phones: phone.off ? w.status.phones : [] }
+    return { value: { content: [{ type: 'text', text: JSON.stringify({ ...w.status, ...w.oneNetwork, ...(phone.on && !w.why ? { code: CODE } : {}) }) }], isError: false } } as any
   })
   on('command.run', { command: 'grimoire:incantation' }, (_$, e: any) => {
     w.skills.push({ args: e.args, kind: e.origin?.kind })
@@ -93,27 +93,21 @@ describe('phone access at the PC', () => {
     expect(phoneCommand('phone erase')).toEqual({ act: 'erase' })
     expect(phoneCommand('phone renew')).toEqual({ act: 'renew' })
     expect(phoneCommand('phone disconnect 2')).toEqual({ act: 'disconnect', number: 2 })
-    expect(phoneCommand('phone me 1')).toEqual({ act: 'me', number: 1 })
-    expect(phoneCommand('phone not-me 1')).toEqual({ act: 'not-me', number: 1 })
     for (const other of ['', 'browser', 'phone', 'phone on now', 'phone disconnect 0', 'phone disconnect x', 'please turn the phone on', 7]) expect(phoneCommand(other)).toBe(undefined)
   })
 
-  test('the one gate lets through this computer\'s prompt, and Remote Control for all but me, renew and erase', () => {
-    for (const act of ['on', 'off', 'list', 'link', 'disconnect', 'not-me', 'me', 'renew', 'erase'] as const) {
-      expect(mayCommand({ kind: 'composer' }, act)).toBe(true)
-      expect(mayCommand({ kind: 'bridge' }, act)).toBe(!['me', 'renew', 'erase'].includes(act))
-      for (const origin of [{ kind: 'sdk' }, { kind: 'peer' }, { kind: 'peer-send-message' }, { kind: 'remote' }, {}, undefined, null, 'composer']) expect(mayCommand(origin, act)).toBe(false)
-    }
+  test('GRIM-724: the one gate lets through what a person types, at this computer or over Remote Control, and nothing else', () => {
+    for (const kind of ['composer', 'bridge']) expect(mayCommand({ kind })).toBe(true)
+    for (const origin of [{ kind: 'sdk' }, { kind: 'peer' }, { kind: 'peer-send-message' }, { kind: 'remote' }, {}, undefined, null, 'composer']) expect(mayCommand(origin)).toBe(false)
   })
 
-  test('S4.1, S4.6: typed here, on asks the service and says that multiplayer is on, with the address; the model gets no turn', async ($, on) => {
+  test('S4.1, S4.6: typed here, on asks the service and says that multiplayer is on, with the link that joins; the model gets no turn', async ($, on) => {
     const w = world(on)
     await chat($, w)
     const { text } = await typed($, 'phone on')
     expect(w.asked).toEqual([{ on: {} }])
-    expect(text).toBe(onNote(LINK))
-    expect(text).toContain(LINK)
-    expect(text).not.toMatch(/[A-Z0-9]{4}-[A-Z0-9]{4}/)
+    expect(text).toContain(`${JOIN}\n${PHONE_COMMAND_SAYS.everyone}`)
+    expect((await typed($, 'phones')).text).not.toContain(CODE)
     expect(w.skills).toEqual([])
     expect((await typed($, 'phone off')).text).toBe(PHONE_COMMAND_SAYS.off)
   })
@@ -122,7 +116,7 @@ describe('phone access at the PC', () => {
     const w = world(on)
     await chat($, w)
     for (const kind of ['sdk', 'peer', 'peer-send-message']) {
-      for (const command of ['phone on', 'phone off', 'phone link', 'phone erase', 'phone renew', 'phones', 'phone me 1', 'phone disconnect 1', 'phone not-me 1']) {
+      for (const command of ['phone on', 'phone off', 'phone link', 'phone erase', 'phone renew', 'phones', 'phone disconnect 1']) {
         expect((await typed($, command, kind)).text).toBe(PHONE_COMMAND_SAYS.elsewhere)
       }
     }
@@ -130,19 +124,20 @@ describe('phone access at the PC', () => {
     expect(w.skills).toEqual([])
   })
 
-  test('GRIM-575 claim 1: over Remote Control the commands act as at the computer, but me, renew and erase say to type them there', async ($, on) => {
+  test('GRIM-724: over Remote Control every command acts as at the computer, renew and erase too', async ($, on) => {
     const w = world(on)
     w.paneKey = PANE_KEY
     await chat($, w)
-    for (const command of ['phone me 1', 'phone renew', 'phone erase']) expect((await typed($, command, 'bridge')).text).toBe(PHONE_COMMAND_SAYS.here)
-    expect(w.asked).toEqual([])
-    w.status = { isOn: true, link: LINK, phones: [{ id: PHONE_ID, person: 'Ali', phone: 'Desk', mine: false, address: '192.168.1.40', seenAt: Date.now() }] }
-    const listed = w.status
-    for (const command of ['phone on', 'phone link']) await typed($, command, 'bridge')
-    w.status = listed
-    for (const command of ['phones', 'phone not-me 1', 'phone disconnect 1', 'phone off']) await typed($, command, 'bridge')
-    expect(w.asked.map(one => Object.keys(one)[0])).toEqual(['on', 'link', 'status', 'status', 'mark', 'status', 'disconnect', 'off'])
-    expect(w.asked[1]).toEqual({ link: {}, proof: { nonce: NONCE, mac: hmacSha256Hex(keyOf(PANE_KEY)!, phoneMessage(NONCE, 'link')) } })
+    const listed = { isOn: true, link: LINK, phones: [{ id: PHONE_ID, person: 'Ali', phone: 'Desk', address: '192.168.1.40', seenAt: Date.now() }] }
+    for (const command of ['phone on', 'phone link', 'phone renew', 'phones', 'phone disconnect 1', 'phone off', 'phone erase']) {
+      w.status = listed
+      await typed($, command, 'bridge')
+    }
+    const proof = (act: 'on' | 'link' | 'renew' | 'erase') => ({ nonce: NONCE, mac: hmacSha256Hex(keyOf(PANE_KEY)!, phoneMessage(NONCE, act)) })
+    expect(w.asked).toEqual([
+      { on: {}, proof: proof('on') }, { link: {}, proof: proof('link') }, { renew: {}, proof: proof('renew') },
+      { status: {} }, { status: {} }, { disconnect: { id: PHONE_ID } }, { off: {} }, { erase: {}, proof: proof('erase') },
+    ])
   })
 
   test('GRIM-575 claim 16: over Remote Control on and link say where to be and when to stop, and link and phones give the SHA-256', async ($, on) => {
@@ -157,10 +152,10 @@ describe('phone access at the PC', () => {
       expect((await typed($, command)).text).not.toContain(PHONE_COMMAND_SAYS.away)
     }
     w.status = { isOn: true, link: LINK, sha256, phones: [] }
-    expect((await typed($, 'phones', 'bridge')).text).toContain(shown)
+    for (const command of ['phones', 'phone renew']) expect((await typed($, command, 'bridge')).text).toContain(shown)
     w.mic = 'listening'
     const link = (await typed($, 'phone link', 'bridge')).text
-    expect(link).toContain(`${LINK}#once=${ONCE}`)
+    expect(link).toContain(JOIN)
     expect(link).toContain(shown)
     expect(link).toContain(PHONE_COMMAND_SAYS.mic)
     w.mic = 'muted'
@@ -174,20 +169,6 @@ describe('phone access at the PC', () => {
     expect((await typed($, 'phone on', 'bridge')).text).toContain(PHONE_COMMAND_SAYS.mic)
     w.status = { ...w.status, oneNetwork: true }
     expect((await typed($, 'phone link', 'bridge')).text).toContain(PHONE_COMMAND_SAYS.awayOneNetwork)
-  })
-
-  test('GRIM-575 S3.3: a command that needs the mod\'s proof goes with it, signed with the mod\'s key', async ($, on) => {
-    const w = world(on)
-    w.paneKey = PANE_KEY
-    await chat($, w)
-    w.status = { isOn: true, link: LINK, phones: [{ id: PHONE_ID, person: 'Ali', phone: 'Desk', mine: false, address: '192.168.1.40', seenAt: Date.now() }] }
-    const proof = (act: 'on' | 'me' | 'renew' | 'erase', id?: string) => ({ nonce: NONCE, mac: hmacSha256Hex(keyOf(PANE_KEY)!, phoneMessage(NONCE, act, id)) })
-    await typed($, 'phone me 1')
-    await typed($, 'phone on')
-    await typed($, 'phone renew')
-    await typed($, 'phone off')
-    await typed($, 'phone erase')
-    expect(w.asked).toEqual([{ status: {} }, { mark: { id: PHONE_ID, mine: true }, proof: proof('me', PHONE_ID) }, { on: {}, proof: proof('on') }, { renew: {}, proof: proof('renew') }, { off: {} }, { erase: {}, proof: proof('erase') }])
   })
 
   test('GRIM-575 S3.3: after a restart of the service the mod renews its key, and signs the command with the new one', async ($, on) => {
@@ -204,9 +185,9 @@ describe('phone access at the PC', () => {
   test('GRIM-575 claim 4: the reply to off says how many phones stay paired', async ($, on) => {
     const w = world(on)
     await chat($, w)
-    const one = { id: PHONE_ID, person: 'Ali', phone: 'Desk', mine: true, address: '192.168.1.40', seenAt: Date.now() }
-    w.status = { isOn: true, link: LINK, phones: [one, one, { ...one, mine: false }] }
-    expect((await typed($, 'phone off')).text).toContain('2 phones of yours stay paired.')
+    const one = { id: PHONE_ID, person: 'Ali', phone: 'Desk', address: '192.168.1.40', seenAt: Date.now() }
+    w.status = { isOn: true, link: LINK, phones: [one, one] }
+    expect((await typed($, 'phone off')).text).toContain('2 phones stay paired,')
   })
 
   test('S4.4: when nothing listens, the reply says why', async ($, on) => {
@@ -220,24 +201,29 @@ describe('phone access at the PC', () => {
     const w = world(on)
     await chat($, w)
     w.oneNetwork = { oneNetwork: true }
-    expect((await typed($, 'phone on')).text).toBe(`${onNote(LINK)} ${PHONE_COMMAND_SAYS.oneNetwork}`)
+    expect((await typed($, 'phone on')).text).toContain(` ${PHONE_COMMAND_SAYS.oneNetwork}`)
     for (const command of ['phones', 'phone renew', 'phone off']) expect((await typed($, command)).text).not.toContain(PHONE_COMMAND_SAYS.oneNetwork)
     w.why = 'moved'
     expect((await typed($, 'phone on')).text).toBe(`Multiplayer is on. ${PHONE_WHY_SAYS.moved}`)
   })
 
-  test('S6.2, S9.3: phones lists who joined, and This is me and Disconnect go by its numbers', async ($, on) => {
+  test('S6.2, S9.3: phones lists who joined, and Disconnect goes by its numbers', async ($, on) => {
     const w = world(on)
     await chat($, w)
-    w.status = { isOn: true, link: LINK, phones: [{ id: PHONE_ID, person: 'Maya', phone: 'Pixel 8', mine: false, address: '192.168.1.40', seenAt: Date.now() }] }
+    w.status = { isOn: true, link: LINK, phones: [{ id: PHONE_ID, person: 'Maya', phone: 'Pixel 8', address: '192.168.1.40', seenAt: Date.now() }] }
     const listed = (await typed($, 'phones')).text
     expect(listed).toContain('1. Maya on "Pixel 8", seen now')
     expect(listed).not.toContain('192.168.1.40')
-    expect(listed).toContain('/incantation phone not-me <number>')
-    await typed($, 'phone me 1')
     await typed($, 'phone disconnect 1')
     expect((await typed($, 'phone disconnect 2')).text).toBe(PHONE_COMMAND_SAYS.number)
-    expect(w.asked).toEqual([{ status: {} }, { status: {} }, { mark: { id: PHONE_ID, mine: true } }, { status: {} }, { disconnect: { id: PHONE_ID } }, { status: {} }])
+    expect(w.asked).toEqual([{ status: {} }, { status: {} }, { disconnect: { id: PHONE_ID } }, { status: {} }])
+  })
+
+  test('GRIM-726: phones says when the list could not be read, and what to do', async ($, on) => {
+    const w = world(on)
+    await chat($, w)
+    w.status = { isOn: true, link: LINK, isListLost: true, phones: [] }
+    expect((await typed($, 'phones')).text).toContain(PHONE_COMMAND_SAYS.listLost)
   })
 
   test('S6.5: erase tells the owner to clear each phone\'s site data', async ($, on) => {

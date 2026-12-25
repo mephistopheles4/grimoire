@@ -4,11 +4,10 @@ function connectHost() {
   'use strict';
   const NAME = /^[\p{L}\p{N} -]{0,32}$/u;
   let linked = /^#join=([A-Za-z0-9-]{8,9})$/.exec(location.hash)?.[1];
-  let once = /^#once=([A-Za-z0-9_-]{22})$/.exec(location.hash)?.[1];
   // The part after '#' is taken off the address at once, so the code stays in no bookmark and in no history made after this.
   if (location.hash) history.replaceState(null, '', location.pathname);
   // A second link tapped in the same tab changes only this part, which loads nothing by itself.
-  addEventListener('hashchange', () => /^#(join|once)=/.test(location.hash) && location.reload());
+  addEventListener('hashchange', () => /^#join=/.test(location.hash) && location.reload());
   let key = localStorage.getItem('key') ?? undefined;
 
   /** The Join that every call waits for while this phone has no key. */
@@ -54,10 +53,10 @@ function connectHost() {
 
   /** Draws Join in place of the page, and settles once this phone has joined. */
   const join = () => new Promise(done => {
-    const person = field('join-person', 'Your name', { enterkeyhint: 'next' });
-    const phone = field('join-phone', "This phone's name", { enterkeyhint: 'go' });
+    const person = field('join-person', 'Your name (optional)', { enterkeyhint: 'next' });
+    const phone = field('join-phone', "This phone's name (optional)", { enterkeyhint: 'go' });
     const code = field('join-code', 'The code on the computer', { autocapitalize: 'characters', spellcheck: 'false', maxlength: '9', enterkeyhint: 'go' });
-    code.part.hidden = linked !== undefined || once !== undefined;
+    code.part.hidden = linked !== undefined;
     const said = el('p', { class: 'bad', role: 'alert' });
     const button = el('button', { class: 'button main', type: 'submit' }, 'Join');
     const form = el('form', { class: 'join', 'aria-labelledby': 'join-title' },
@@ -75,13 +74,13 @@ function connectHost() {
       button.setAttribute('aria-disabled', 'true');
       try {
         // Not tried again by itself: it would join twice.
-        const answer = await post('/join', { ...names, ...(!code.part.hidden ? { code: code.input.value.trim() } : once === undefined ? { code: linked } : { once }) });
+        const answer = await post('/join', { ...names, code: code.part.hidden ? linked : code.input.value.trim() });
         const given = answer.ok ? await answer.json() : {};
         if (typeof given.key === 'string') {
           key = given.key;
           localStorage.setItem('key', key);
           // The link has done its work: a later Join asks for the code.
-          linked = once = undefined;
+          linked = undefined;
           if (given.isGuest === true) localStorage.setItem('guest', 'yes');
           form.remove();
           return done();
@@ -95,7 +94,8 @@ function connectHost() {
       button.removeAttribute('aria-disabled');
     });
     document.getElementById('panel').before(form);
-    person.input.focus();
+    // With a link, one press joins: a keyboard over the button would be in its way.
+    (code.part.hidden ? button : person.input).focus();
   });
 
   /** With a link and a key, the key may be one the computer forgot: then this link joins anew. */
@@ -104,21 +104,9 @@ function connectHost() {
     await joining;
   }
 
-  // Sharing the room (GRIM-712), through the voice page's own call for the code, above the page.
-  const why = el('p', { class: 'bad small', role: 'alert' });
-  const share = createShare({ el, path: '/brigade', say: text => { why.textContent = text; }, ask: async () => {
-    try {
-      const answer = await post('/call', { tool: 'phone_share' }, { signal: AbortSignal.timeout(30_000) });
-      if (answer.status !== 401) return answer.ok ? await answer.json() : {};
-    } catch {
-      return {};
-    }
-  } });
-  const sharing = el('section', { class: 'room-share', 'aria-label': 'Share this room' }, share.button, why, share.box);
-  document.getElementById('panel').before(sharing);
-
   return connectPage({
     path: '/brigade/call',
+    isPhone: true,
     // The computer takes three connections from one phone, and the Incantation page's line can be the third.
     maxCalls: 2,
     end: { title: 'This phone is out of the room.', says: ['The room is off. Once it is on, load this page again.'] },
@@ -132,8 +120,7 @@ function connectHost() {
     ended: () => {
       // The place in the page names a lead and a member.
       history.replaceState(null, '', location.pathname);
-      sharing.remove();
     },
-    opened: key === undefined ? join() : linked === undefined && once === undefined ? Promise.resolve() : rejoin(),
+    opened: key === undefined ? join() : linked === undefined ? Promise.resolve() : rejoin(),
   });
 }

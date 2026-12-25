@@ -228,7 +228,7 @@ async function previewCommand(args, o, platform) {
 // session wrote with its file tool, so the person's words never reach a shell.
 // The file is read once and deleted whatever the result; the name is checked,
 // then written, every other key kept.
-// The room's plain address, as the Brigade service writes it in run/network. It holds no code and no one-time link, and
+// The room's plain address, as the Brigade service writes it in run/network. It holds no code, and
 // any other shape is not printed: the line goes into a chat.
 function phoneLinkCommand(args, home) {
   if (args.length) return { lines: [LINES.usage], code: 2 };

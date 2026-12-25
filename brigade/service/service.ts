@@ -4,7 +4,6 @@
 // it holds no member.
 
 import { mkdirSync, openSync, closeSync, rmSync, statSync } from 'node:fs'
-import { randomBytes } from 'node:crypto'
 import net from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -48,7 +47,6 @@ import type { ReadAgyUsage, ReadCodexUsage } from './usage.ts'
 import { openWeb } from './web.ts'
 import type { Web, WebOptions } from './web.ts'
 import { openVoiceBrowser, roomChange } from '../voice/browser.ts'
-import type { PageRoomChange } from '../voice/browser.ts'
 import { homedir } from 'node:os'
 import { phoneVoicePage } from '../voice/page.ts'
 import { openPhoneAccess } from './phone.ts'
@@ -57,7 +55,9 @@ import { openSharedSound } from './phone-sound.ts'
 import type { SharedSound } from './phone-sound.ts'
 import type { PhoneOptions } from './phone.ts'
 import type { PhoneAccess } from './room-door.ts'
-import { openPhoneCalls, shownPhones, writePhoneFile } from './phone-calls.ts'
+import { openRoomSwitch } from './room-switch.ts'
+import type { RoomPress } from './room-switch.ts'
+import { openPhoneCalls, writePhoneFile } from './phone-calls.ts'
 import type { PhoneCalls } from './phone-calls.ts'
 import { openPhoneCertificate } from './phone-certificate.ts'
 import { openMemoryCertificate } from './phone-memory-certificate.ts'
@@ -206,8 +206,6 @@ export async function startService({ place, version, settings, harnesses = new M
   let hasPhoneFile = false
   let phoneCalls: PhoneCalls
   // The popup's handle of each joined phone, for as long as the service runs: random, so no store id reaches the page (docs/spec/incantation/03-modules.md).
-  const phoneRefs = new Map<string, string>()
-  const refOf = (id: string): string => phoneRefs.get(id) ?? (phoneRefs.set(id, randomBytes(8).toString('hex')), phoneRefs.get(id) as string)
   let sound: SharedSound
   let finish: (why: Ended) => void
   const done = new Promise<Ended>(resolve => (finish = resolve))
@@ -470,49 +468,23 @@ export async function startService({ place, version, settings, harnesses = new M
   pullRequests = openPullRequests({ folder: place.folder, leads, members, runs, everyMs: wake?.prPollMs })
   wakes = openWakes({ leads, pulls: pullRequests, options: wake })
   members.setWakes?.(wakes)
-  // The phone room's switch (docs/spec/incantation/03-modules.md), for the Incantation page and the Brigade page of this
-  // computer: names and a handle alone go to them, and the join code or a one-time link. In an app ./panel.ts takes those two out.
-  const phoneRoom = async ({ isOn, owner, remove, link }: PageRoomChange): Promise<Multiplayer | { refused: string }> => {
-    // Another process hosts the phone room (docs/spec/incantation/03-modules.md).
-    const elsewhere = phone.elsewhere()
-    if (elsewhere) return { refused: elsewhere }
-    // The owner's display name, from this page alone.
-    const refused = owner === undefined ? undefined : phone.setOwnerName(owner)
-    if (refused) return refused
-    // Remove (S4.6, revision 16): the phone with that handle is disconnected, as `/incantation phone disconnect` does; an unknown handle removes nothing.
-    const removed = remove === undefined ? undefined : [...phoneRefs].find(([, ref]) => ref === remove)?.[0]
-    if (removed !== undefined) { phone.disconnect(removed); phoneRefs.delete(removed) }
-    const status = link ? await phone.link() : isOn === undefined ? phone.status() : isOn ? await phone.on() : await phone.off()
-    const code = phone.joinCode()
-    return {
-      isOn: status.isOn,
-      steers: true,
-      ...(status.oneNetwork ? { oneNetwork: status.oneNetwork } : {}),
-      ...(status.link ? { link: status.link } : {}),
-      ...(status.link && code ? { code } : {}),
-      ...(status.once ? { once: status.once } : {}),
-      ...(status.why ? { why: status.why } : {}),
-      ...(phone.ownerName() ? { owner: phone.ownerName() } : {}),
-      joined: shownPhones(status, phone.ownerName()).map((shown, i) => ({ ...shown, ref: refOf(status.phones[i].id), mark: status.phones[i].mark })),
-    }
-  }
-  /** A phone is joined to the open room, or a one-time link waits for one, so its page can look at any time. */
-  const hasPhone = () => phone.status().isOn && (phone.status().phones.length > 0 || phone.hasLink())
-  // A page in a browser makes this call as its own, and an app's page through the tool `panel_room`. It is in no snapshot, and never a phone's (./phone-brigade.ts).
-  const roomCall = async (inputs: unknown) => {
+  // The phone room's switch, for the Incantation page and the Brigade page, on this computer and on a phone.
+  const pressRoom = openRoomSwitch({ access: () => phone, steers: true })
+  // A page in a browser makes this call as its own, a phone's too, and an app's page through the tool `panel_room`. It is in no snapshot.
+  const roomCall = async (inputs: unknown, press: RoomPress) => {
     const change = roomChange(inputs)
     if (!change) return { refused: PHONE_BRIGADE_SAYS.room }
-    const answer = await phoneRoom(change)
+    const answer = await pressRoom(change, press)
     return 'refused' in answer ? answer : { data: answer }
   }
   // The panel opens on every system with an opener, each with its fixed environment (ADR 0021).
-  web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], mostPages: MOST_PAGES, page: browserPanelPage(deps.dir), answer: (body, page) => (body as { tool?: unknown } | null)?.tool === ROOM_TOOL ? roomCall((body as { inputs?: unknown }).inputs) : panel.callInBrowser(body, page, { presser: 'owner' }), answered: endOrWait, ended: () => { if (!hasPhone()) seats.over() }, failed: openFiles(place.folder).error, ...webOptions })
+  web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], mostPages: MOST_PAGES, page: browserPanelPage(deps.dir), answer: (body, page) => (body as { tool?: unknown } | null)?.tool === ROOM_TOOL ? roomCall((body as { inputs?: unknown }).inputs, { hasControls: true }) : panel.callInBrowser(body, page, { presser: 'owner' }), answered: endOrWait, ended: () => { if (!phone.status().isOn) seats.over() }, failed: openFiles(place.folder).error, ...webOptions })
   sessions = openSessions()
   const reports = openReports({ members, pullRequests, sessions })
   seats = openSeats({
     folder: place.folder, leads, reports,
-    // A phone of the open room can look at any time, so a Claude Code lead stays for it as for an open page.
-    web: { canOpen: web.canOpen, open: web.open, moved: web.moved, isOpen: () => web.isOpen() || hasPhone() },
+    // Whoever has the link can join and look while the room is on, so a Claude Code lead stays for it as for an open page.
+    web: { canOpen: web.canOpen, open: web.open, moved: web.moved, isOpen: () => web.isOpen() || phone.status().isOn },
   })
   paneKeys = openPaneKeys({
     folder: place.folder,
@@ -533,7 +505,7 @@ export async function startService({ place, version, settings, harnesses = new M
     opener, depsDir: deps.dir, ws: deps.ws, home, answered: endOrWait, failed: openFiles(place.folder).error, folder: place.folder, sound,
     // A refused socket or a malformed frame leaves its reason alone in the log: never an address, a frame's text or sound (incantation C28).
     counted: what => openFiles(place.folder).noted({ what: `page sound ${what}` }),
-    multiplayer: phoneRoom,
+    multiplayer: (change, after) => pressRoom(change, { hasControls: true, after }),
     ownerName: () => phone.ownerName(),
     // A paired phone is not joined while the room is off.
     joined: () => (phone.status().isOn ? phone.status().phones.length : 0),
@@ -556,8 +528,8 @@ export async function startService({ place, version, settings, harnesses = new M
     // The listener's run folder names its pipe there.
     home: home ?? homedir(),
     sound,
-    answerPage: (body, tag) => voice.page(body, tag),
-    brigade: { page: phonePanelPage(deps.dir), answer: (body, caller, from) => panel.callInBrowser(body, caller, from) },
+    answerPage: (body, tag, after) => voice.page(body, tag, after),
+    brigade: { page: phonePanelPage(deps.dir), answer: (body, caller, { after, ...from }) => (body as { tool?: unknown }).tool === ROOM_TOOL ? roomCall((body as { inputs?: unknown }).inputs, { hasControls: true, after }) : panel.callInBrowser(body, caller, from) },
     failed: openFiles(place.folder).error,
     // The chat that holds voice learns from this file that the switch is on.
     changed: () => {
@@ -580,8 +552,8 @@ export async function startService({ place, version, settings, harnesses = new M
       openFiles(place.folder).error('phone file', problem)
     }
   }
-  phoneCalls = openPhoneCalls(phone, (who, proof, act, id) => paneKeys.provesPhone(who, proof, act, id), openFiles(place.folder).error)
-  panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes, room: roomCall })
+  phoneCalls = openPhoneCalls(phone, (who, proof, act) => paneKeys.provesPhone(who, proof, act), openFiles(place.folder).error)
+  panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes, room: inputs => roomCall(inputs, {}) })
   const skillPort = join(place.folder, 'skill-pages-port.json')
   const outsidePort = join(place.folder, 'outside-pages-port.json')
   const shared = { ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: skillPagesOptions?.authTimeoutMs }

@@ -25,13 +25,11 @@
 .blocked { padding: 9px 10px; border-radius: 6px; background: var(--raised); }
 .code .join-code { margin: 0; }
 .code .join-code .line { font-weight: 600; letter-spacing: 0.08em; }
-/* The page Codex or Antigravity opened in the browser: renew and erase (GRIM-514). */
+/* Renew and erase, on every page but an app's frame (GRIM-514, GRIM-724). */
 .kept { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
 .kept h3 { font-size: 12px; font-weight: 600; }
 .kept-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .kept-row p { flex-basis: 100%; }
-.joined li:has(.sure) { flex-wrap: wrap; }
-.joined .sure { flex-basis: 100%; }
 .kept .remove:not([aria-disabled]):hover { background: var(--bad-bg); color: var(--bad); }
 /* Your name: compact row directly above the QR code inside .pop-body (incantation C56). */
 .owner { padding: 12px 0 0; border-top: 1px solid var(--line); }

@@ -23,12 +23,11 @@ export const reportMessage = (digest: string): string => `report\n${digest}`
  *  the mod alone. */
 export const lookMessage = (digest: string): string => `look\n${digest}`
 
-/** What a phone act of the mod's signs (incantation S3.3): the word, a nonce the list gave, the act and, for This is me,
- *  the phone's id. */
-export const phoneMessage = (nonce: string, act: PhoneProvenAct, id = ''): string => `phone\n${nonce}\n${act}\n${id}`
+/** What a phone act of the mod's signs (incantation S3.3): the word, a nonce the list gave and the act. */
+export const phoneMessage = (nonce: string, act: PhoneProvenAct): string => `phone\n${nonce}\n${act}\n`
 
 /** The phone acts the service takes only with the mod's proof. The others only shut the room or take access away. */
-export type PhoneProvenAct = 'on' | 'link' | 'me' | 'renew' | 'erase'
+export type PhoneProvenAct = 'on' | 'link' | 'renew' | 'erase'
 
 /** What a renewal proof signs after a restart of the service (brigade-service C30):
  *  the word and the nonce the list gave. */

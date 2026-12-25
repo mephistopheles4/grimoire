@@ -50,7 +50,7 @@ import type { Usage } from './usage.ts'
 import type { Multiplayer } from '../voice/browser.ts'
 import type { Web } from './web.ts'
 import type { Host } from './wire.ts'
-import { APP_WORDS, guestPressed, LEAD_REFUSALS, PANE_KEY_REFUSALS, ownerLineOf, PANEL_REFUSALS, panelSentenceOf, POLICY_SAYS, refusalText, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, TERMINAL_SAYS, WEB_SAYS } from './words.ts'
+import { APP_WORDS, guestPressed, joinedBy, LEAD_REFUSALS, PANE_KEY_REFUSALS, ownerLineOf, PANEL_REFUSALS, panelSentenceOf, POLICY_SAYS, refusalText, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, TERMINAL_SAYS, WEB_SAYS } from './words.ts'
 import { randomMark } from './wakes.ts'
 import type { View } from '../view-shape.mjs'
 import type { Wake, WakeOutcome, Wakes } from './wakes.ts'
@@ -94,7 +94,7 @@ const PRESSED = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo
 /** What the page in a browser calls beside those, which no app is offered as a tool. */
 export const BROWSER_ALONE = ['panel_send_line', 'panel_popout', 'panel_open_link']
 
-/** What a guest presses that leaves no name in a record or a message. */
+/** What someone who joined presses that leaves no name in a record or a message. */
 const UNNAMED: readonly string[] = ['panel_mark_decision', 'panel_toggle_todo', 'panel_dismiss', 'panel_open_member']
 
 /** The presses that stay the owner's: a model's call of one is refused. */
@@ -274,7 +274,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     const { level, setAt, goal, guest } = leads.autonomy(lead)
     const named = `Autonomy level: ${LEVEL_NAMES[level]}`
     const data = { level, setAt, ...(goal === undefined ? {} : { goal }), ...(guest === undefined ? {} : { guest }) }
-    const setBy = guest === undefined ? 'the owner' : `a guest of the phone room, ${guest},`
+    const setBy = guest === undefined ? 'the owner' : joinedBy(guest, 's')
     if (level === 1) return { text: `${named}.`, data }
     const since = `${named}, set by ${setBy} on the Brigade panel at ${new Date(setAt).toISOString()}.`
     if (goal === undefined) return { text: level === 3 ? `${since} Act at ${LEVEL_NAMES[3]} toward the goal in the owner's words in this chat.` : since, data }
@@ -301,8 +301,9 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     if (tool === 'panel_room') {
       const given = await room(args)
       if ('refused' in given) return given
-      const { code: _code, once: _once, ...shown } = given.data
-      return done(shown)
+      // The page is shown to a person, who joins with the link. A model gets neither its code nor its address.
+      const { code: _code, link: _link, ...ofModelRoom } = given.data
+      return done(isModel ? ofModelRoom : given.data)
     }
     if (tool === 'panel_open_plan') return turnOver(args, [...PLAN_KEYS, AUTONOMY])
     const from = members.leadOf(who, meta, tool)

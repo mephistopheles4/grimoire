@@ -32,10 +32,8 @@ export function markTypedOn(now: number): void {
   typedOnAt = now
 }
 
-/** The conversation's note when multiplayer turns on (S4.6). */
-// The join code is never in it: the note goes to the model's provider (docs/spec/incantation/03-modules.md).
-export const onNote = (link: string): string =>
-  `Multiplayer is on. People on this Wi-Fi who have the code can join this session at ${link} and talk to it. They also see the Brigade page, and can answer and steer its leads and members. The QR code and the code are on this computer's Incantation page. Type /incantation phone off to stop it.`
+/** The conversation's note when multiplayer turns on (S4.6). The file it is drawn from holds no code, so it says where the link is. */
+export const ON_NOTE = 'Multiplayer is on. Anyone on this Wi-Fi with the link can join, and anyone who joins can do everything you can, here and on the Brigade page. The link and its QR code are on the page where it was turned on, and /incantation phone link gives the link here. Type /incantation phone off to stop it.'
 let beat = -Infinity
 let starting = false
 
@@ -52,12 +50,11 @@ async function readSwitch($: EngineInterface, home: string) {
   if (raw === '') isNoted = false
   else if (!hasRead) isNoted = true
   hasRead = true
-  const link = phoneLink(raw)
   // Once for each `on`, when it first listens: a room that closed and listens again, as after a trip, is no news.
-  if (isNoted || link === undefined) return
+  if (isNoted || phoneLink(raw) === undefined) return
   isNoted = true
   if (!relayBound() || Number(await $.clock.now()) - typedOnAt < TYPED_MS) return
-  await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: `Brigade (plugin note): ${onNote(link)}` }] } })
+  await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: `Brigade (plugin note): ${ON_NOTE}` }] } })
 }
 
 // The reads start at the first draw, as the mic band's do, and start again when their beat has gone quiet.

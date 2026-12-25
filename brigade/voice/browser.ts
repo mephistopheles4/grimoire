@@ -15,6 +15,7 @@ import type { BrowserAnswer, VoiceInput } from '../start-run.ts'
 import type { Answer, Args, Caller } from '../service/members.ts'
 import { TAG_NAME as NAME } from '../mic-view.ts'
 import type { JoinedChat, RoomApp } from '../mic-view.ts'
+import type { After } from '../service/room-door.ts'
 import type { ShownTurn } from '../service/room.ts'
 import { askStart, previewMic, readJoined, readMic, readMicFrom, readPageMic, readSpeakers, readSpoken, reloadMic, removeJoined, stopMic, writeMicCommand } from '../service/mic.ts'
 import type { Mic } from '../service/mic.ts'
@@ -42,7 +43,7 @@ export type VoiceBrowser = {
    *  (docs/spec/incantation/03-modules.md): as this computer's page has it, without the
    *  heard lines and without the switch. `tag` is the calling phone's own, which its view marks `me` among those heard
    *  (incantation C55). */
-  page(body: unknown, tag?: string): Promise<object>
+  page(body: unknown, tag?: string, after?: After): Promise<object>
   close(): void
   /** A turn that went to the joined chat of a voice room, for the page's list, and one that did not get there after all (GRIM-624). */
   heardForJoined(turn: ShownTurn): void
@@ -69,7 +70,7 @@ export type VoiceBrowserOptions = {
    * turned on or off, or the owner's display name saved (S6.8.1), or a joined phone removed by its handle (S4.6), as the page
    * draws it; or why the name was not saved.
    */
-  multiplayer?(change: { isOn?: boolean; owner?: string; remove?: string }): Promise<Multiplayer | { refused: string }>
+  multiplayer?(change: RoomChange, after?: After): Promise<Multiplayer | { refused: string }>
   /** The owner's display name, or undefined for none (docs/spec/incantation/03-modules.md). */
   ownerName?(): string | undefined
   /** How many phones are joined: who is heard goes to the pages only while one is (incantation C55). With none, never. */
@@ -87,23 +88,23 @@ export type VoiceBrowserOptions = {
 
 /** What the popup draws of phone access: names and a handle alone, no address, store id or key of a phone. */
 export type Multiplayer = {
-  /** The join code, for this computer's page alone (docs/spec/incantation/03-modules.md). */
+  /** The join code, which makes the address a link that joins. */
   code?: string
   /** The owner's display name, which the popup's field opens with (S6.8.1). */
   owner?: string
   isOn: boolean; link?: string; why?: string
   /** Who joins gets the Brigade page too, and steers there: the service's room alone (GRIM-680). */
   steers?: true
-  /** The page may renew, erase and mark a phone as the owner's: Codex's and Antigravity's pop-out page alone (GRIM-514). */
+  /** The page may renew and erase: not one in an app's frame (GRIM-514). */
   controls?: true
   /** In the answer to a renew: whether the room now has a new certificate. */
   renewed?: boolean
   /** The room works on the network it was turned on for and no other, as on macOS and Linux (docs/adr/0086). */
   oneNetwork?: true
-  /** A new one-time link's token, in the answer to the press that asked for it alone: it joins one phone, once, within 10 minutes. */
-  once?: string
+  /** The list of joined phones could not be read, so each phone joins again. */
+  isListLost?: true
   /** Each joined phone, with the handle **Remove** sends back (S4.6). */
-  joined: { person: string; phone: string; host?: true; mine?: true; ref: string; mark?: string }[] }
+  joined: { person: string; phone: string; ref: string; mark?: string }[] }
 /** A handle of S4.6, as the service makes it. */
 const REF = /^[0-9a-f]{16}$/
 
@@ -141,16 +142,17 @@ export const NO_OWNER_NAME = 'the owner'
 /** A coarse cap on what the page passes on, room for spaces around a name; `nameOf` in the service holds S6.1's 32. */
 const MAX_OWNER = 64
 
-export type PageRoomChange = { isOn?: boolean; owner?: string; remove?: string; link?: true }
+export type RoomChange = { isOn?: boolean; owner?: string; remove?: string; renew?: true; erase?: true }
 /** One press of the phone room's switch, as this page and the Brigade page send it: at most one change, or undefined for anything else. */
-export function roomChange(inputs: unknown): PageRoomChange | undefined {
-  const { isOn, owner, remove, link } = (inputs ?? {}) as Args
-  // The name alone, the switch alone, one Remove or one new link alone: one press changes one thing (S6.8.1, S4.6).
-  if ([isOn, owner, remove, link].filter(one => one !== undefined).length > 1) return undefined
+export function roomChange(inputs: unknown): RoomChange | undefined {
+  const { isOn, owner, remove, renew, erase } = (inputs ?? {}) as Args
+  // One press changes one thing (S6.8.1, S4.6).
+  if ([isOn, owner, remove, renew, erase].filter(one => one !== undefined).length > 1) return undefined
   if (isOn !== undefined) return typeof isOn === 'boolean' ? { isOn } : undefined
   if (owner !== undefined) return typeof owner === 'string' && owner.length <= MAX_OWNER ? { owner } : undefined
   if (remove !== undefined) return typeof remove === 'string' && REF.test(remove) ? { remove } : undefined
-  if (link !== undefined) return link === true ? { link } : undefined
+  if (renew !== undefined) return renew === true ? { renew } : undefined
+  if (erase !== undefined) return erase === true ? { erase } : undefined
   return {}
 }
 
@@ -176,7 +178,6 @@ export function addedTo(before: readonly string[], after: readonly string[]): nu
 
 const TAGS: [RegExp, (m: RegExpExecArray) => Omit<Line, 'text'>][] = [
   [/^\[voice\] ([^]*)$/u, () => ({ from: 'mic', who: 'You' })],
-  [new RegExp(`^\\[voice from the owner on "(${NAME})"\\] ([^]*)$`, 'u'), m => ({ from: 'phone', who: 'You', phone: m[1]! })],
   [new RegExp(`^\\[voice from (${NAME}) on "(${NAME})"\\] ([^]*)$`, 'u'), m => ({ from: 'phone', who: m[1]!, phone: m[2]! })],
 ]
 
@@ -312,24 +313,25 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   const isForBoth = (text: string) => /^\W*wait\W*$/i.test(text)
   const newestHeard = () => lines.findLast(line => line.from !== 'chat')
 
-  /** A turn of the owner's that went to the joined chat, which the mod never hears of. One handed over is in the list already. */
-  function heardForJoined({ n, to, text, isHanded }: ShownTurn): void {
+  /** A turn that went to the joined chat, which the mod never hears of. One handed over is in the list already. */
+  function heardForJoined({ n, to, text, tag, isHanded }: ShownTurn): void {
     if (holder === undefined || isOver || !isOnNow()) return
     const newest = newestHeard()
     if (!isHanded && newest?.text === text && newest.to === undefined && isForBoth(text)) return
-    const handed = isHanded ? linesOf(text) : []
+    const line = { ...heardLine(`${tag ?? '[voice]'} ${text}`), to }
+    line.text = line.text.slice(0, MAX_TEXT)
+    const handed = isHanded ? linesOf(line.who, text) : []
     for (const line of handed) line.to = to
-    const line: Line = { from: 'mic', who: 'You', to, text: text.slice(0, MAX_TEXT) }
     toJoined.set(n, handed.length > 0 ? handed : [line])
     if (toJoined.size > MAX_LINES) toJoined.delete(toJoined.keys().next().value as number)
     if (handed.length === 0) add(line)
   }
 
-  /** The owner's newest lines that hold this turn: a long one came in pieces, and others may have come since. */
-  function linesOf(text: string): Line[] {
+  /** That speaker's newest lines that hold this turn: a long one came in pieces, and others may have come since. */
+  function linesOf(who: string, text: string): Line[] {
     const bare = (words: string) => words.replace(/\s+/g, '')
     const whole = bare(text)
-    const own = lines.filter(line => line.from !== 'chat' && line.who === 'You' && line.to === undefined)
+    const own = lines.filter(line => line.from !== 'chat' && line.who === who && line.to === undefined)
     for (let end = own.length; end > 0; end--) {
       let words = ''
       for (let start = end - 1; start >= 0 && words.length < whole.length; start--) {
@@ -419,7 +421,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   }
 
   /** All that the page may call. Any other name is refused, those of the voice server's own page included. */
-  async function answerPage(body: unknown, isPhone = false, caller?: object, me?: string): Promise<PageAnswer> {
+  async function answerPage(body: unknown, isPhone = false, caller?: object, me?: string, after?: After): Promise<PageAnswer> {
     const { tool, inputs } = (body ?? {}) as Args
     const { act, isOn } = (inputs ?? {}) as Args
     switch (tool) {
@@ -433,8 +435,6 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       case 'voice_stop':
         return 'refused' in (await stopMic(home)) ? { refused: VOICE_PAGE_SAYS.unstopped } : { data: {} }
       case 'voice_remove':
-        // A guest sends nobody away.
-        if (isPhone) return { refused: VOICE_PAGE_SAYS.tool }
         return (await removeJoined(home)) ? { data: {} } : { refused: VOICE_PAGE_SAYS.unremoved }
       case 'voice_start':
         return isOnNow() || (chat !== undefined && askStart(chat, home)) ? { data: {} } : { refused: VOICE_PAGE_SAYS.notSetUp }
@@ -442,11 +442,10 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
         // Only by the page on 127.0.0.1: `page` below, which the phone listener answers with, refuses it.
         return isPhone || caller === undefined ? { refused: VOICE_PAGE_SAYS.tool } : soundTicket(caller)
       case 'voice_multiplayer':
-        // Only by the page on 127.0.0.1: `page` below, which the phone listener answers with, refuses it.
       {
         const change = roomChange(inputs)
         if (!multiplayer || !change) return { refused: VOICE_PAGE_SAYS.tool }
-        const answer = await multiplayer(change)
+        const answer = await multiplayer(change, after)
         return 'refused' in answer ? answer : { data: answer }
       }
       case 'voice_popout': {
@@ -594,7 +593,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       }
     },
     answering: () => web.answering() - waiting.size,
-    page: (body, tag) => (['voice_multiplayer', 'voice_remove', 'voice_sound', 'voice_settings', 'voice_popout', 'voice_setup'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true, undefined, tag)),
+    page: (body, tag, after) => (['voice_sound', 'voice_settings', 'voice_popout', 'voice_setup'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true, undefined, tag, after)),
     close: () => {
       wizard.close()
       emptyLines()

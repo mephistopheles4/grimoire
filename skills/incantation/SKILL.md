@@ -245,7 +245,8 @@ listener needed. Show its line; it holds from the next line.
 
 In Claude Code, asked for the address to open on a phone, give the room's plain address in chat: from
 the last reply or note that holds it, or from `node <skill base>/scripts/setup.mjs phone-link`, which only
-reads. Never ask for or repeat a join code or a one-time link. With multiplayer off, show the line it prints.
+reads. Say that typing `/incantation phone link` gives the link that joins. Never ask for or repeat that link or its
+code. With multiplayer off, show the line it prints.
 
 ## Stop
 

@@ -267,14 +267,14 @@ export async function connect({ address }: Pick<Place, 'address'> & Partial<Plac
 export async function modOf(who: Awaited<ReturnType<typeof connect>>, config: string) {
   const pane = async (given: object) => JSON.parse(await who.call('status', { engine: { config, pane: given } }));
   const { key } = await pane({ key: true });
-  const proofOf = async (act: PhoneProvenAct, id?: string) => {
+  const proofOf = async (act: PhoneProvenAct) => {
     const { phoneNonce: nonce } = await pane({ waiting: true });
-    return { nonce, mac: hmacSha256Hex(keyOf(key)!, phoneMessage(nonce, act, id)) };
+    return { nonce, mac: hmacSha256Hex(keyOf(key)!, phoneMessage(nonce, act)) };
   };
   const send = async (phone: PhoneInput) => JSON.parse(await who.call('status', { engine: { config, phone } }));
   const mod = async (phone: PhoneInput) => {
-    const act = (['on', 'link', 'renew', 'erase'] as const).find(one => phone[one]) ?? (phone.mark?.mine ? 'me' : undefined);
-    return send(act ? { ...phone, proof: await proofOf(act, phone.mark?.id) } : phone);
+    const act = (['on', 'link', 'renew', 'erase'] as const).find(one => phone[one]);
+    return send(act ? { ...phone, proof: await proofOf(act) } : phone);
   };
   return Object.assign(mod, { send, proofOf });
 }

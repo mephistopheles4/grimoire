@@ -91,7 +91,7 @@ show as your messages and are not repeated.
   mod says plain words for the tool instead (`"I'm changing a file."`). For a connected
   service's tool they come from the tool's name (`"I'm updating the comment."`). A name
   can still be spoken when it is in small letters, comes first or is in up to five
-  capitals, and so can a secret made only of letters. With a guest's phone in the room
+  capitals, and so can a secret made only of letters. With a joined phone in the room
   the line never holds a description or a connected service's words. No page lists the
   progress lines, and muting the voice stops them. A waiting permission prompt nudges
   `"I need your OK on screen."` at most once every `20 s`. Voice never answers
@@ -263,7 +263,7 @@ your yes. When the two chats are known to use different providers, it also names
 and one answers. With no name, that is the chat that runs voice. The second one answers when you name it at
 the start or the end, "Chef, how is the build?", so say its name again for each follow-up. When it
 has just asked you something, your next words go to it with no name, and a yes counts for the chat
-that asked. With a guest on a phone, say its name in that answer too: "Chef, yes". To send the second chat away, say so or press **Remove** on the page.
+that asked. With other people in the room, say its name in that answer too: "Chef, yes". To send the second chat away, say so or press **Remove** on the page.
 
 | Chat | Can run the room | Can join | When it gets a turn | How its speaking is allowed |
 |---|---|---|---|---|
@@ -280,7 +280,7 @@ that asked. With a guest on a phone, say its name in that answer too: "Chef, yes
   the app: allow it for the conversation or always, or each line waits for you. Codex asks nothing,
   also when a Codex chat brings another one in.
 - **Whoever is in the room hears it.** What is said goes to the second chat's model provider as
-  text, guests' words too. For a Claude Code chat with Remote Control on, it also goes to
+  text, the words of people who joined too. For a Claude Code chat with Remote Control on, it also goes to
   claude.ai and your signed-in devices. With Antigravity's own Remote Control on, a browser signed
   in to your Google account can read an Antigravity chat. Nobody has checked what the Codex and
   Antigravity apps themselves keep or send of it.
@@ -292,7 +292,7 @@ that asked. With a guest on a phone, say its name in that answer too: "Chef, yes
 - **Handing over sends your words.** When you ask the first chat to pass your question on,
   the second one gets it, and so does its provider.
 - **Whatever this computer's mic hears counts as you** in the second chat too, the far side
-  of a call included. A guest's words go to the first chat, and never to the second one as a request.
+  of a call included, and so do the words of whoever joined by phone.
 - **The second voice is Everly or Preston,** whichever your first chat doesn't sound like. When
   it isn't on your computer, the join is refused. Fetch it in **Wisp settings**.
 - One second chat at a time. When its link drops, it is out, and you bring it in again.
@@ -305,23 +305,30 @@ or Linux by hand.
 **Multiplayer voice** lets phones join your voice chat from a browser. Press the
 QR button on the Incantation page and turn the switch on, or in Claude Code type
 `/incantation phone on`. Then scan the QR code with a phone on the same Wi-Fi, go
-past the certificate warning and join. Anyone on that network who has the code
-can join and talk to Claude, which can run commands on your computer. Everyone who
+past the certificate warning and press **Join**; the names are optional. The same link stands
+under the QR code, with **Copy** beside it on a page in a browser.
+
+**Anyone who joins can do everything you can.** Whoever has the link and is on that
+network can join while the room is on. They talk to Claude, which can run commands on your
+computer, their yes counts as yours, and in Claude Code they steer every lead and member on the Brigade
+page. The names say who is who, and limit nobody. A joined phone has the same popup as your
+own page: it lets others in, removes a phone, renews and erases, and turns the room off.
+**Remove** disconnects a phone and changes the link; so does turning the room on.
+Everyone who
 joins hears the others live and sees what was said, and what they say goes to your
 model's provider as text.
 
 In Claude Code, `/incantation phone on` also works over Remote Control, so you can
 open the room from your phone when you are away from the computer. Be on your home
-network or its VPN to reach it. `/incantation phone link` gives a new phone a link
-that works once, for 10 minutes. The link is in the chat, so claude.ai and your
-model's provider get it. At the computer, **Copy join link** under the QR code copies
-such a link to send to one person.
+network or its VPN to reach it. Its reply and `/incantation phone link` give the link
+that joins. The link is then in the chat, so claude.ai and your model's provider get it.
 
 | | Windows | macOS and Linux |
 |---|---|---|
 | Where it works | on a network that Windows marks as Private | on the network you turned it on for, and no other |
 | When you change networks | it stops on one that is not marked Private | it stops, and goes on when you are back on the first one |
-| After a restart of Grimoire | in Claude Code the switch stays as you left it | it is off until you turn it on |
+| After a restart or an update of Grimoire | in Claude Code the switch stays as you left it | it is off until you turn it on |
+| After the room was off | each phone that joined comes back, for up to 90 days unused | each phone joins again |
 | The certificate warning on a phone | about once a week | after each time you turn it on |
 
 macOS and Linux don't mark a network as private, so Grimoire can't refuse a
@@ -331,7 +338,7 @@ café's Wi-Fi there. Turn it on only on a network you trust.
 phone on Windows only; on macOS and Linux only automated tests have run. If you try
 it there, a report is welcome as a
 [GitHub issue](https://github.com/mephistopheles4/grimoire/issues). Leave out the
-address and the codes.
+address and the link.
 
 **If no phone can connect,** look at the computer's firewall. Grimoire changes no
 firewall.

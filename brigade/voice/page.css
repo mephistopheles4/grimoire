@@ -19,7 +19,7 @@
 .band { padding: 12px var(--side); }
 .band > .row:first-child { align-items: baseline; justify-content: space-between; gap: 0 12px; }
 .state { font-size: 17px; font-weight: 600; line-height: 24px; }
-/* Debug mode is on (GRIM-429 S3.3a): a small badge beside the word, on every page, so a guest knows their words are kept. */
+/* Debug mode is on (GRIM-429 S3.3a): a small badge beside the word, on every page, so everyone in the room knows their words are kept. */
 .debug-badge { margin-right: auto; padding: 1px 7px; border: 1px solid var(--warn-line); border-radius: 9px; background: var(--warn-bg); color: var(--text); font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; }
 /* Where the creature is at full strength. No text is here. */
 .home { height: clamp(120px, 36vh, 264px); margin: 6px 0 10px; }

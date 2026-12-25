@@ -6,14 +6,17 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-/** One joined phone. `mine` is the owner's **This is me**, set only at the PC. */
+/** One joined phone, as `phones.json` keeps it. */
 export type Phone = {
   id: string
   person: string
   /** Whether no name was given, so the page asks `Who's speaking?` again. */
   isGuest: boolean
   phone: string
+  /** Always true: an app's voice server of an older version shares the file, and forgets a phone without it. */
   mine: boolean
+  /** Joined since every phone may do the same, or brought here from a version that marked the owner's own. */
+  isEqual?: true
   /** SHA-256 of both halves of the key, in hex. */
   keyHash: string
   address: string
@@ -38,7 +41,7 @@ const MAX_NAME = 32
 /** Letters, digits, spaces and hyphens only, so a name cannot close the tag or pass as an instruction of its own (S9.1). */
 const NAME = /^[\p{L}\p{N} -]*$/u
 
-/** The names that would make a line's tag read as the owner's, as letters alone, in any case (S9.1). */
+/** The names that would make a line's tag read as nobody's in particular, as letters alone, in any case (S9.1). */
 const RESERVED = new Set(['theowner', 'owner', 'you'])
 /** Latin in one name with a script that has letters like it: the mix a lookalike of "the owner" needs (S9.1). */
 const LATIN = /\p{Script=Latin}/u
@@ -56,7 +59,7 @@ const lettersOf = (name: string) =>
 export const foldName = (name: string): string =>
   [...name.normalize('NFKC').toLowerCase()].map(letter => LOOKS_LATIN[letter] ?? letter).filter(letter => /[\p{L}\p{N}]/u.test(letter)).join('')
 
-/** The label a guest with no name gets, folded: the owner's display name may not be one (S6.8.1). */
+/** The label that someone who gave no name gets, folded: a display name may not be one (S6.8.1). */
 const GUEST_LABEL = /^guest\d*$/
 
 /**
@@ -72,12 +75,10 @@ export function nameOf(typed: unknown): string | null {
   return RESERVED.has(lettersOf(name)) ? null : name
 }
 
-/** What starts each line a phone says (S9.1). Only a phone the owner marked speaks as the owner. */
-export function tagOf({ person, phone, mine }: Pick<Phone, 'person' | 'phone' | 'mine'>): string {
-  return mine ? `[voice from the owner on "${phone}"]` : `[voice from ${person} on "${phone}"]`
-}
+/** What starts each line a phone says (S9.1). */
+export const tagOf = ({ person, phone }: Pick<Phone, 'person' | 'phone'>): string => `[voice from ${person} on "${phone}"]`
 
-/** Who pressed on the Brigade page: the owner, or a guest of the phone room by the name they gave and their phone's. */
+/** Who pressed on the Brigade page: the person at the computer, or one who joined by phone, by the name they gave and their phone's. It says who, and limits nobody. */
 export type Presser = 'owner' | { guest: string }
 
 /** What tells one joined phone from another in a log and in the list of who joined. It opens nothing, and is of a hash, so
@@ -85,13 +86,10 @@ export type Presser = 'owner' | { guest: string }
 export const markOf = (id: string): string => createHash('sha256').update(id).digest('hex').slice(0, 4)
 
 /**
- * Who a press from this phone is by. Only a phone the owner marked **This is me** presses as the owner. Both names passed
- * `nameOf`, so neither closes its quotes or reads as the owner's.
+ * Who a press from this phone is by. Both names passed `nameOf`, so neither closes its quotes.
  * The mark is this phone's own while it is joined, since two people may give the same names.
  */
-export function presserOf({ id, person, phone, mine }: Pick<Phone, 'id' | 'person' | 'phone' | 'mine'>): Presser {
-  return mine ? 'owner' : { guest: `"${person}" on "${phone}" (phone ${markOf(id)})` }
-}
+export const presserOf = ({ id, person, phone }: Pick<Phone, 'id' | 'person' | 'phone'>): Presser => ({ guest: `"${person}" on "${phone}" (phone ${markOf(id)})` })
 
 const hashOf = ({ cookie, header }: Key) => createHash('sha256').update(`${cookie}.${header}`).digest('hex')
 const half = () => randomBytes(16).toString('base64url')
@@ -115,29 +113,24 @@ export type PhoneStore = {
   join(person: string, phone: string, address: string, now: number): { phone: Phone; key: Key } | null
   /** The phone whose key this is, while it is used within 90 days, or undefined. Marks it seen. */
   find(key: Partial<Key>, now: number): Phone | undefined
-  /** Gives a guest their name (S6.1). Undefined for an empty name, or one that is the owner's display name (S6.8.4). */
+  /** Gives a phone's person another name (S6.1). Undefined for an empty one. */
   rename(id: string, person: string): Phone | undefined
   /** The owner's display name, or undefined for none (S6.8). */
   owner(): string | undefined
-  /**
-   * Sets the owner's display name, as `nameOf` gave it; '' clears it. Refused when it is a guest's label, or the
-   * same as the name of a joined phone not marked **This is me** (S6.8.4).
-   */
-  setOwner(name: string): 'set' | 'guest' | 'taken'
+  /** Sets the owner's display name, as `nameOf` gave it; '' clears it. Refused when it is the label of a phone that gave no name. */
+  setOwner(name: string): 'set' | 'guest'
   /** Whether a person's name is the same as the owner's display name (S6.8.4). */
   isOwners(person: string): boolean
-  /** Sets or clears **This is me**. Answers whether that phone is there. */
-  mark(id: string, mine: boolean): boolean
   /** Refuses that phone's key from now on. Answers whether it was there. */
   disconnect(id: string): boolean
   /** Whether a file of joined phones, or one set aside, is there. */
   hasFile(): boolean
+  /** Whether a file that did not read was set aside, so its phones join again. */
+  hasBad(): boolean
   /** Forgets every phone, and keeps the file. */
   clear(): void
-  /** Forgets every phone but the one marked **This is me**: a new room of the voice server's lets in no key of an earlier one (docs/spec/incantation/03-modules.md). */
-  clearGuests(): void
-  /** What `off` keeps (S4.1): the phones marked **This is me** that were used within 90 days. Deletes any `phones.json.bad`. */
-  keepOwners(now: number): void
+  /** What `off` keeps (S4.1): the phones used within 90 days. Deletes any `phones.json.bad`. */
+  keepUsed(now: number): void
   /** Reads both files afresh, as a new holder of the host lock does (docs/spec/incantation/03-modules.md). */
   reload(): void
   /** Deletes `phones.json`, any `phones.json.bad` and `phone-owner.json` (S6.5). */
@@ -147,9 +140,11 @@ export type PhoneStore = {
 /** The store of one state folder. It reads the file once and writes it after each change, in full, by a rename. */
 export function openPhoneStore(folder: string): PhoneStore {
   const file = join(folder, PHONES_FILE)
-  let phones: Phone[] = read()
   const ownerFile = join(folder, OWNER_FILE)
   let owner = readOwner()
+  /** The display name came from a phone that an older version marked, and is in no file yet. */
+  let isOwnerUnsaved = false
+  let phones: Phone[] = brought(read())
   let guests = phones.reduce((most, { person, isGuest }) => (isGuest ? Math.max(most, Number(/\d+$/.exec(person)?.[0] ?? 0)) : most), 0)
 
   function read(): Phone[] {
@@ -161,6 +156,22 @@ export function openPhoneStore(folder: string): PhoneStore {
     // Everyone joins again.
     renameSync(file, join(folder, BAD_FILE))
     return []
+  }
+
+  /**
+   * Once, for what a version kept that marked the owner's own phones: a marked phone went by the computer's display
+   * name, so it takes it. With none set, its own name becomes the computer's. The next write keeps both.
+   */
+  function brought(kept: Phone[]): Phone[] {
+    return kept.map(phone => {
+      if (phone.isEqual) return phone
+      if (phone.mine && owner === undefined && !phone.isGuest && !GUEST_LABEL.test(foldName(phone.person))) {
+        owner = phone.person
+        isOwnerUnsaved = true
+      }
+      const isNamed = phone.mine && owner !== undefined
+      return { ...phone, ...(isNamed ? { person: owner!, isGuest: false } : {}), mine: true, isEqual: true }
+    })
   }
 
   /** A file that does not read counts as no name (S6.8.2). */
@@ -181,6 +192,16 @@ export function openPhoneStore(folder: string): PhoneStore {
     const next = `${file}.${process.pid}.tmp`
     writeFileSync(next, JSON.stringify(phones, null, 1))
     renameSync(next, file)
+    if (isOwnerUnsaved) writeOwner()
+  }
+
+  function writeOwner(): void {
+    isOwnerUnsaved = false
+    if (owner === undefined) return rmSync(ownerFile, { force: true })
+    mkdirSync(folder, { recursive: true })
+    const next = `${ownerFile}.${process.pid}.tmp`
+    writeFileSync(next, JSON.stringify({ name: owner }))
+    renameSync(next, ownerFile)
   }
 
   return {
@@ -189,7 +210,7 @@ export function openPhoneStore(folder: string): PhoneStore {
       if (phones.length >= MAX_PHONES) return null
       const isGuest = person === ''
       const key = { cookie: half(), header: half() }
-      const record: Phone = { id: randomUUID(), person: isGuest ? `Guest ${++guests}` : person, isGuest, phone: phone || 'Phone', mine: false, keyHash: hashOf(key), address, joinedAt: now, seenAt: now }
+      const record: Phone = { id: randomUUID(), person: isGuest ? `Guest ${++guests}` : person, isGuest, phone: phone || 'Phone', mine: true, isEqual: true, keyHash: hashOf(key), address, joinedAt: now, seenAt: now }
       phones.push(record)
       write()
       return { phone: { ...record }, key }
@@ -209,7 +230,7 @@ export function openPhoneStore(folder: string): PhoneStore {
     },
     rename(id, person) {
       const found = phones.find(phone => phone.id === id)
-      if (!found || person === '' || (!found.mine && isOwners(person))) return undefined
+      if (!found || person === '') return undefined
       found.person = person
       found.isGuest = false
       write()
@@ -218,25 +239,14 @@ export function openPhoneStore(folder: string): PhoneStore {
     owner: () => owner,
     setOwner(name) {
       if (name !== '' && GUEST_LABEL.test(foldName(name))) return 'guest'
-      if (name !== '' && phones.some(phone => !phone.mine && foldName(phone.person) === foldName(name))) return 'taken'
-      if (name === '') rmSync(ownerFile, { force: true })
-      else {
-        mkdirSync(folder, { recursive: true })
-        const next = `${ownerFile}.${process.pid}.tmp`
-        writeFileSync(next, JSON.stringify({ name }))
-        renameSync(next, ownerFile)
-      }
+      const wasUnsaved = isOwnerUnsaved
       owner = name === '' ? undefined : name
+      writeOwner()
+      // Else the next start would take the old phone's name again.
+      if (wasUnsaved) write()
       return 'set'
     },
     isOwners,
-    mark(id, mine) {
-      const found = phones.find(phone => phone.id === id)
-      if (!found) return false
-      found.mine = mine
-      write()
-      return true
-    },
     disconnect(id) {
       const before = phones.length
       phones = phones.filter(phone => phone.id !== id)
@@ -245,19 +255,16 @@ export function openPhoneStore(folder: string): PhoneStore {
       return true
     },
     hasFile: () => existsSync(file) || existsSync(join(folder, BAD_FILE)),
-    clearGuests() {
-      if (phones.every(phone => phone.mine)) return
-      phones = phones.filter(phone => phone.mine)
-      write()
-    },
-    keepOwners(now) {
-      phones = phones.filter(phone => phone.mine && now - phone.seenAt <= UNUSED_MS)
+    hasBad: () => existsSync(join(folder, BAD_FILE)),
+    keepUsed(now) {
+      phones = phones.filter(phone => now - phone.seenAt <= UNUSED_MS)
       write()
       rmSync(join(folder, BAD_FILE), { force: true })
     },
     reload() {
-      phones = read()
       owner = readOwner()
+      isOwnerUnsaved = false
+      phones = brought(read())
       guests = phones.reduce((most, { person, isGuest }) => (isGuest ? Math.max(most, Number(/\d+$/.exec(person)?.[0] ?? 0)) : most), 0)
     },
     clear() {
@@ -269,6 +276,7 @@ export function openPhoneStore(folder: string): PhoneStore {
     erase() {
       phones = []
       owner = undefined
+      isOwnerUnsaved = false
       // The owner's name first: should deleting a phones file another program holds open throw, the name is gone already.
       rmSync(ownerFile, { force: true })
       rmSync(file, { force: true })

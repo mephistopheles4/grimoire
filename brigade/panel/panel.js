@@ -2082,9 +2082,9 @@
   /** The sign where no lead bar is: at the top right of the page. */
   const popOutLine = () => snap?.inPane === true && h('div', { key: 'popout-line', class: 'popout-line' }, popOut(), noteAt('popout'));
 
-  /** The phone room, on every page of this computer (GRIM-712). */
+  /** The phone room, on every page (GRIM-712, GRIM-724). */
   const room = typeof createMultiplayer === 'function'
-    ? createMultiplayer({ h, fill, call: host.call, render: () => {}, ...(host.app && { popOut: () => { room.close(); openBrowser(); } }), room: { tool: 'panel_room', title: 'Phone room', path: 'brigade' } })
+    ? createMultiplayer({ h, fill, call: host.call, render: () => {}, inFrame: host.app !== undefined, isPhone: host.isPhone === true, room: { tool: 'panel_room', title: 'Phone room', path: 'brigade' } })
     : undefined;
   const phoneRoom = () => room?.button();
 

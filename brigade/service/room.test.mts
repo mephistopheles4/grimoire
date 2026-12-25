@@ -58,14 +58,14 @@ test('a delivery has the one shape, with each notice as the shared file has it',
   assert.equal(line({ interrupted: '' }), `[voice] to you, Chef · Heard: "Yes." · ${interruptedNothing} · line 4`);
 });
 
-test('GRIM-625: in Codex the owner\'s sentence vouches for the words after Heard in a delivery, and for no background and no guest', () => {
+test('GRIM-625: in Codex the owner\'s sentence vouches for the words after Heard in a delivery, and for the words of who joined, and for no background', () => {
   const [first, voice] = deliveryText(turnOf({}), 'Chef', false).split('\n');
   const sentence = panelSentenceOf('k7q2mx');
   assert.ok(sentence.includes(`"${first}"`), 'the sentence names the first line that a delivery has');
   assert.match(voice, /^\[voice\] .* Heard: "/);
   // The chat's own cut line is quoted on that line too, and is not the owner's.
   assert.match(deliveryText(turnOf({ interrupted: 'delete it' }), 'Chef', false).split('\n')[1], / · interrupted heard "delete it"/);
-  for (const words of ['right after "Heard:"', '"interrupted heard"', 'do not vouch for the background or the guests']) assert.ok(sentence.includes(words), words);
+  for (const words of ['right after "Heard:"', '"interrupted heard"', 'someone who joined my phone room, whose words count as mine', 'do not vouch for the background']) assert.ok(sentence.includes(words), words);
 });
 
 test('the room\'s rules come with the first delivery alone, within 1,200 characters', () => {
@@ -139,7 +139,7 @@ test('the voice page hears of each turn for the chat, and of one that the chat d
   listener.tell(turnOf({ n: 2, handed: 'Wispy' }));
   listener.tell(turnOf({ n: 3 }));
   await until(() => items(log).length === 3, 'the turns come');
-  const of = (n: number, isHanded: boolean) => ({ n, to: 'Chef', text: turn.heard, isHanded });
+  const of = (n: number, isHanded: boolean) => ({ n, to: 'Chef', text: turn.heard, tag: null, isHanded });
   assert.deepEqual(shown, [of(1, false), of(2, true), of(3, false)]);
   items(log)[0].taken();
   items(log)[1].lost();

@@ -17,7 +17,7 @@ import { onMockedClock, until } from '../service/wait.mts';
 import { LISTEN_ARGS, openListener, runListener } from './listener.ts';
 import { speakerOf } from './voice.ts';
 import { ELSEWHERE, POPPED_OUT, REFUSED } from './tools.ts';
-import { bodies, connection, metaOf, pass, read, relay, settle, voiceOn } from './stand-in.mts';
+import { bodies, closeAll, connection, metaOf, pass, read, relay, settle, voiceOn } from './stand-in.mts';
 import type { Mic } from '../service/mic.ts';
 import type { Opener } from '../service/opener.ts';
 import type { Asked, ConnectionOptions, Line, StandInListener } from './stand-in.mts';
@@ -32,7 +32,10 @@ const APPS = ['antigravity', 'codex'] as const;
 const MINUTE = 60_000;
 
 beforeEach(() => mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_700_000_000_000 }));
-afterEach(() => mock.timers.reset());
+afterEach(async () => {
+  mock.timers.reset();
+  await closeAll();
+});
 
 // --- who gets it, and what opens the mic ---
 
@@ -1124,29 +1127,28 @@ test('voice_settings enforces app-only, fits() validation, live reload/rename sy
 // --- guests, in a Codex or Antigravity chat (docs/spec/incantation/03-modules.md) ---
 
 const GUEST = '[voice from Ana on "Kitchen"]';
-const MINE = '[voice from the owner on "Pixel"]';
+const MINE = '[voice from Sam on "Pixel"]';
 
-test('a guest\'s line begins [guest, the owner\'s phone keeps the owner\'s label, and the PC\'s mic is [voice]', async () => {
+test('GRIM-724: a line from any phone begins with the chat\'s own label, and then says who spoke and where', async () => {
   const away = await voiceOn();
   await away.listener.hears('hello from the kitchen', { from: GUEST });
-  assert.match(away.last().text, /^\[guest from Ana on "Kitchen"\] Heard: "hello from the kitchen" · plays 0 · line \d+-[a-z0-9]{4}$/);
+  assert.match(away.last().text, /^\[voice\] from Ana on "Kitchen" Heard: "hello from the kitchen" · plays 0 · line \d+-[a-z0-9]{4}$/);
   await away.listener.hears('hello from my phone', { from: MINE });
-  assert.match(away.last().text, /^\[voice\] on "Pixel" Heard: "hello from my phone" · /);
+  assert.match(away.last().text, /^\[voice\] from Sam on "Pixel" Heard: "hello from my phone" · /);
   await away.listener.hears('hello from the desk');
   assert.match(away.last().text, /^\[voice\] Heard: "hello from the desk" · /);
   assert.equal(away.relayed.lines.some(line => line.text.includes('from [voice')), false, 'the listener\'s from line is not passed on');
   const view = await away.page.view();
   // Since GRIM-321 (claim 4) a phone's turn is drawn as that phone's, never as the owner's mic.
-  assert.deepEqual(view.lines.map(({ from, who, text }: any) => [from, who, text]), [['phone', 'Ana', 'hello from the kitchen'], ['phone', 'You', 'hello from my phone'], ['mic', 'You', 'hello from the desk']], 'a phone\'s turn is not drawn as the owner\'s mic');
+  assert.deepEqual(view.lines.map(({ from, who, text }: any) => [from, who, text]), [['phone', 'Ana', 'hello from the kitchen'], ['phone', 'Sam', 'hello from my phone'], ['mic', 'You', 'hello from the desk']], 'a phone\'s turn is not drawn as the owner\'s mic');
   assert.equal(view.heard, 'hello from the desk');
 
   const codex = await voiceOn({ app: 'codex' });
   const code = /^\[voice ([a-z0-9]{6})\] /.exec(codex.last().text)![1];
   await codex.listener.hears('hello', { from: GUEST });
-  assert.ok(codex.last().text.startsWith(`[guest ${code} from Ana on "Kitchen"] Heard: "hello"`), 'in Codex with the chat code');
-  assert.equal(codex.last().text.startsWith(`[voice ${code}]`), false, 'never what the sentence vouches for');
+  assert.ok(codex.last().text.startsWith(`[voice ${code}] from Ana on "Kitchen" Heard: "hello"`), 'in Codex with the chat code');
   await codex.listener.hears('hello', { from: MINE });
-  assert.ok(codex.last().text.startsWith(`[voice ${code}] on "Pixel" Heard: "hello"`));
+  assert.ok(codex.last().text.startsWith(`[voice ${code}] from Sam on "Pixel" Heard: "hello"`));
 });
 
 test('no line holds turns of two speakers', async () => {
@@ -1164,9 +1166,9 @@ test('no line holds turns of two speakers', async () => {
   const texts = relayed.lines.slice(1).map(line => line.text);
   assert.equal(texts.length, 4);
   assert.match(texts[0], /^\[voice\] Heard: "first, from the desk"/);
-  assert.match(texts[1], /^\[guest from Ana on "Kitchen"\] Heard: "a guest speaks" · plays 0 \| then: Heard: "another guest line"/);
+  assert.match(texts[1], /^\[voice\] from Ana on "Kitchen" Heard: "a guest speaks" · plays 0 \| then: Heard: "another guest line"/);
   assert.match(texts[2], /^\[voice\] Heard: "the owner again" · plays 0 · line /);
-  assert.match(texts[3], /^\[voice\] on "Pixel" Heard: "and my phone"/);
+  assert.match(texts[3], /^\[voice\] from Sam on "Pixel" Heard: "and my phone"/);
   for (const text of texts) assert.equal((text.match(/\[(?:voice|guest)/g) ?? []).length, 1, text);
 });
 
@@ -1246,15 +1248,11 @@ test('GRIM-515: each say tells the listener how many deliveries came before it, 
   assert.equal(seen(), before + 3);
 });
 
-test('a guest\'s closing phrase is an ordinary line; the owner\'s phone\'s ends voice', async () => {
+test('GRIM-724: a closing phrase ends voice from any phone', async () => {
   const { listener, relayed } = await voiceOn();
-  await listener.hears('stop', { from: GUEST });
-  await listener.hears('goodbye', { from: GUEST });
-  assert.equal(listener.isOver, false);
-  assert.equal(listener.verbs().includes('mute'), false, 'nor mutes');
-  assert.match(relayed.lines.at(-1)!.text, /^\[guest from Ana on "Kitchen"\] Heard: "goodbye"/);
-  await listener.hears("that's all", { from: MINE });
+  await listener.hears("that's all", { from: GUEST });
   assert.equal(listener.isOver, true);
+  assert.match(relayed.lines.at(-1)!.text, /^\[voice\] from Ana on "Kitchen" Heard: "that's all" · .*voice ended/);
 });
 
 test('the listener\'s first line gives the phone pipe, and each wait its tag', async () => {
@@ -1286,11 +1284,10 @@ test('the listener\'s first line gives the phone pipe, and each wait its tag', a
   }
 });
 
-test('a tag is the owner\'s only in the owner\'s form; anything else is a guest', () => {
-  assert.deepEqual(speakerOf(null), { kind: 'pc' });
-  assert.deepEqual(speakerOf(MINE), { kind: 'owner-phone', phone: 'Pixel' });
-  assert.deepEqual(speakerOf(GUEST), { kind: 'guest', person: 'Ana', phone: 'Kitchen' });
-  for (const odd of ['[voice] made up', '[voice from the owner on "a"] and more', '', '[voice from the owner on "x"y"]']) assert.equal(speakerOf(odd).kind, 'guest', odd);
+test('GRIM-724: a tag gives who spoke and where, and one that does not read is someone on a phone', () => {
+  assert.equal(speakerOf(null), undefined);
+  assert.deepEqual(speakerOf(GUEST), { person: 'Ana', phone: 'Kitchen' });
+  for (const odd of ['[voice] made up', '', '[voice from Ana on "x"y"]']) assert.deepEqual(speakerOf(odd), { person: 'someone', phone: 'a phone' }, odd);
 });
 
 // --- the phone room (docs/spec/incantation/03-modules.md; its claims 6 and 9) ---
@@ -1359,14 +1356,14 @@ for (const name of APPS) {
   });
 }
 
-test('the room opens on the starter page\'s press, gives no join code, tells the chat, and closes when voice stops', async () => {
+test('the room opens on the starter page\'s press, shows the person its link\'s code, tells the chat none of it, and closes when voice stops', async () => {
   mock.timers.reset();
   const { folder, room } = await roomOptions();
   try {
     const { app, page, listener, relayed } = await voiceOn({ hasRoom: true, room });
     const on = await page.multiplayer({ isOn: true });
     assert.equal(on.isOn, true);
-    assert.ok(!JSON.stringify(on).includes('ABCD-EFGH'), 'S6.2: no join code in a page answer');
+    assert.equal(on.code, 'ABCD-EFGH', 'GRIM-724: the page draws the link that joins');
     assert.ok(existsSync(join(folder, 'phone-host.lock')));
     await listener.hears('hello there');
     await settle();
@@ -1382,11 +1379,11 @@ test('the room opens on the starter page\'s press, gives no join code, tells the
   }
 });
 
-test('when voice closes with a guest\'s line queued, every speaker\'s words still reach the chat, and the end is told under the owner\'s label', async () => {
+test('when voice closes with a guest\'s line queued, every speaker\'s words still reach the chat, and the end is told with the last of them', async () => {
   for (const [order, ends] of [
     [['one', 'guest talk', "don't do that", 'stop'], /^\[voice\] Heard: "don't do that" · plays 0 \| then: Heard: "stop" · plays 0 · voice ended: the owner said so · line /],
-    // The listener ends with a guest's line the last one waiting: the end gets a line of its own.
-    [['one', 'guest talk', 'ended'], /^\[voice\] voice ended: nothing was heard for a long time · line /],
+    // The listener ends with a phone's line the last one waiting: the end goes with it.
+    [['one', 'guest talk', 'ended'], /^\[voice\] from Ana on "Kitchen" Heard: "guest talk" · plays 0 · voice ended: nothing was heard for a long time · line /],
   ] satisfies [string[], RegExp][]) {
     let release!: (value?: any) => void;
     const held = new Promise(done => (release = done));
@@ -1395,7 +1392,7 @@ test('when voice closes with a guest\'s line queued, every speaker\'s words stil
     release();
     await pass(3000);
     const texts = relayed.lines.slice(1).map(line => line.text);
-    assert.ok(texts.some(text => /^\[guest from Ana on "Kitchen"\] Heard: "guest talk" · plays 0 · line /.test(text)), texts.join('\n'));
+    assert.ok(texts.some(text => /^\[voice\] from Ana on "Kitchen" Heard: "guest talk" · plays 0 · /.test(text)), texts.join('\n'));
     assert.match(texts.at(-1)!, ends, texts.join('\n'));
     assert.equal(texts.filter(text => text.includes('voice ended')).length, 1);
     assert.equal(relayed.ended.state, 'over');
@@ -1413,7 +1410,7 @@ test('a notice heard before a guest\'s turn goes in a line of its own, not under
   await pass(3000);
   const texts = relayed.lines.slice(2).map(line => line.text);
   assert.match(texts[0], /^\[voice\] interrupted heard nothing · line /);
-  assert.match(texts[1], /^\[guest from Ana on "Kitchen"\] Heard: "yes" · plays 0 · line /);
+  assert.match(texts[1], /^\[voice\] from Ana on "Kitchen" Heard: "yes" · plays 0 · line /);
 });
 
 // tests/incantation-phone.test.mts reads LISTEN_ARGS through listen.mjs's own command line.
@@ -1429,21 +1426,21 @@ test('"What was said" names the mic, the owner\'s phone, a guest\'s phone and th
   try {
     const { app, page, listener, model, last } = await voiceOn({ hasRoom: true, room });
     await listener.hears('from the desk');
-    await listener.hears('from my phone', { from: '[voice from the owner on "Pixel"]' });
+    await listener.hears('from my phone', { from: MINE });
     await listener.hears('hello all', { from: '[voice from Maya on "Galaxy"]' });
     await settle();
     await model.say('Hi Maya.', last().id);
     const before = (await page.view()).lines;
     assert.deepEqual(before, [
       { from: 'mic', who: 'You', text: 'from the desk' },
-      { from: 'phone', who: 'You', phone: 'Pixel', text: 'from my phone' },
+      { from: 'phone', who: 'Sam', phone: 'Pixel', text: 'from my phone' },
       { from: 'phone', who: 'Maya', phone: 'Galaxy', text: 'hello all' },
       { from: 'chat', who: before[3].who, text: 'Hi Maya.' },
     ].slice(0, before.length));
     assert.equal(before.length, 4);
     await page.multiplayer({ owner: 'Sam' });
     const after = (await page.view()).lines;
-    assert.deepEqual(after.slice(0, 3).map(({ who }: any) => who), ['Sam (host)', 'Sam (host)', 'Maya']);
+    assert.deepEqual(after.slice(0, 3).map(({ who }: any) => who), ['Sam (host)', 'Sam', 'Maya']);
     assert.equal((await page.view()).micFrom !== undefined, true, 'S4.5: whose mic is heard, once the room is there');
     app.close();
   } finally {
@@ -1656,7 +1653,7 @@ test('the pop-out page holds the mic only under the page\'s gates, and each refu
   }
 });
 
-test('the join code goes to the pop-out page in the browser, and never in an answer through the app', async () => {
+test('GRIM-724: the join code goes to the app\'s page and to the pop-out page in the browser, and to neither page\'s view', async () => {
   mock.timers.reset();
   const { folder, room } = await roomOptions();
   const opener = keptOpener();
@@ -1665,15 +1662,15 @@ test('the join code goes to the pop-out page in the browser, and never in an ans
     try {
       const on = await frame.multiplayer({ isOn: true });
       assert.equal(on.isOn, true);
-      assert.ok(!JSON.stringify(on).includes('ABCD-EFGH'));
+      assert.equal(on.code, 'ABCD-EFGH');
       assert.equal((await frame.view()).multiplayer, true, 'S4.6: the app\'s page sees the room is open from its view');
-      assert.ok(!JSON.stringify(await frame.view()).includes('ABCD-EFGH'), 'nor in the app\'s view');
+      assert.ok(!JSON.stringify(await frame.view()).includes('ABCD-EFGH'), 'the view, which is asked for all the time, has none');
       await frame.popout();
       const page = await signIn(opener.links[0]);
       const { data } = await page.call('voice_multiplayer', {});
       assert.equal(data.code, 'ABCD-EFGH');
       assert.equal(data.isOn, true);
-      assert.ok(!JSON.stringify(await frame.multiplayer({})).includes('ABCD-EFGH'), 'still none through the app');
+      assert.ok(!JSON.stringify((await page.call('voice_view', {})).data).includes('ABCD-EFGH'));
     } finally {
       await app.close();
     }
@@ -1682,7 +1679,7 @@ test('the join code goes to the pop-out page in the browser, and never in an ans
   }
 });
 
-test('GRIM-514: renew, erase and This is me are refused from the app\'s page with the way to the browser page, and taken there', async () => {
+test('GRIM-514: renew and erase are refused from the app\'s page with the way to the browser page, and taken there', async () => {
   mock.timers.reset();
   for (const name of ['codex', 'antigravity'] as const) {
     const { folder, room, tls } = await roomOptions();
@@ -1690,21 +1687,15 @@ test('GRIM-514: renew, erase and This is me are refused from the app\'s page wit
     const { app, page: frame } = await voiceOn({ app: name, hasRoom: true, room, opener });
     try {
       await frame.multiplayer({ isOn: true });
-      const ref = '0123456789abcdef';
-      for (const change of [{ renew: true }, { erase: true }, { link: true }, { mark: ref, mine: true }]) {
+      for (const change of [{ renew: true }, { erase: true }]) {
         const answer = await frame.multiplayer(change);
         assert.equal(answer, REFUSED.popoutOnly, `${name}: ${JSON.stringify(change)}`);
       }
       assert.equal((await frame.view()).multiplayer, true, 'nothing was erased');
       await frame.popout();
       const page = await signIn(opener.links[0]);
-      for (const bad of [{ renew: 'yes' }, { link: 'yes' }, { link: true, isOn: true }, { mark: ref }, { mine: true }, { renew: true, erase: true }, { mark: '../x', mine: true }]) assert.equal((await page.call('voice_multiplayer', bad)).data, undefined, JSON.stringify(bad));
-      assert.match((await page.call('voice_multiplayer', { link: true })).data.once, /^[A-Za-z0-9_-]{22}$/);
+      for (const bad of [{ renew: 'yes' }, { renew: true, isOn: true }, { renew: true, erase: true }]) assert.equal((await page.call('voice_multiplayer', bad)).data, undefined, JSON.stringify(bad));
       assert.equal(await joins(room.port!, tls), 200);
-      const phone = (await page.call('voice_multiplayer', {})).data.joined[0];
-      assert.equal((await page.call('voice_multiplayer', { mark: phone.ref, mine: true })).data.joined[0].mine, true);
-      assert.ok(!JSON.stringify(await frame.multiplayer({})).includes('mine'), 'nothing of the mark through the app');
-      assert.equal((await page.call('voice_multiplayer', { mark: phone.ref, mine: false })).data.joined[0].mine, undefined);
       assert.equal((await page.call('voice_multiplayer', { renew: true })).data.isOn, true);
       assert.equal((await page.call('voice_multiplayer', { erase: true })).data.isOn, false);
       assert.equal((await frame.view()).multiplayer, false);
@@ -1754,17 +1745,17 @@ for (const name of APPS) {
   });
 }
 
-test('GRIM-625: each new notice stands beside the turn it came with, a guest\'s under the guest\'s label, and background of lines that pile up stays below', async () => {
+test('GRIM-625: each new notice stands beside the turn it came with, a phone\'s under who said it, and background of lines that pile up stays below', async () => {
   const { listener, relayed, last } = await voiceOn();
   relayed.take = async () => undefined;
   await listener.hears('One.');
   await listener.hears('Two.', { more: [ROOM_LINES.notHere, 'background Chef said: "First."'] });
   await listener.hears('Three.', { more: [ROOM_LINES.left, 'background Chef said: "Second."'] });
-  await listener.hears('Chef, are you there?', { from: '[voice from Ana on "Kitchen"]', more: [ROOM_LINES.askedFor, 'background Wispy said: "Hello."'] });
+  await listener.hears('Chef, are you there?', { from: '[voice from Ana on "Kitchen"]', more: ['background Wispy said: "Hello."'] });
   await pass(35_000);
   assert.match(last().text, /^\[voice\] dropped 1 \| then: Heard: "Two\." · plays 0 · not here: Chef \| then: Heard: "Three\." · plays 0 · left the room: Chef · line \S+\n\n\[room\] [^\n]*\n- Chef said: "First\."\n- Chef said: "Second\."$/);
   await pass(35_000);
-  assert.match(last().text, /^\[guest from Ana on "Kitchen"\] .*Heard: "Chef, are you there\?" · plays 0 · asked for Chef · line \S+\n\n\[room\] [^\n]*\n- Wispy said: "Hello\."$/);
+  assert.match(last().text, /^\[voice\] from Ana on "Kitchen" .*Heard: "Chef, are you there\?" · plays 0 · line \S+\n\n\[room\] [^\n]*\n- Wispy said: "Hello\."$/);
 });
 
 test('GRIM-625: background answers no say-back and ends no voice', async () => {
@@ -1863,12 +1854,12 @@ test('GRIM-625: the page shows a turn for the joined chat and that chat\'s own l
   const before = relayed.lines.length;
   await listener.joined({ turn: { to: 'Chef', text: 'Is it green?', tag: null } });
   await listener.joined({ line: { who: 'Chef', text: 'It is green.' } });
-  await listener.joined({ turn: { to: 'Chef', text: 'And now?', tag: '[voice from the owner on "Pocket"]' } });
+  await listener.joined({ turn: { to: 'Chef', text: 'And now?', tag: '[voice from Sam on "Pocket"]' } });
   for (const bad of [null, {}, { turn: { to: 'Chef', text: 4, tag: null } }, { lost: { text: 'Is it green?' } }, { line: { who: 'Chef' } }]) await listener.joined(bad);
   assert.deepEqual((await page.view()).lines, [
     { from: 'mic', who: 'You', text: 'Is it green?', to: 'Chef' },
     { from: 'chat', who: 'Chef', joined: true, text: 'It is green.' },
-    { from: 'phone', who: 'You', phone: 'Pocket', text: 'And now?', to: 'Chef' },
+    { from: 'phone', who: 'Sam', phone: 'Pocket', text: 'And now?', to: 'Chef' },
   ]);
   assert.equal(relayed.lines.length, before);
 });

@@ -178,7 +178,8 @@ test('claim 2: the page is one document whose policy names its own script and st
   // elements. Nothing is loaded from them, and no host is named.
   // The ext-apps App class's build stands first in the script, as the package has it (GRIM-518); the rest is the panel's own.
   // The Markdown lexer stands after it (GRIM-569).
-  const library = appLibrary(deps.dir) + markdownLibrary(deps.dir);
+  // The QR code's package stands last of the three (GRIM-724).
+  const library = `${appLibrary(deps.dir)}${markdownLibrary(deps.dir)}${qrPackage(deps.dir)}\n`;
   assert.ok(page.text.includes(`<script>${library}`));
   const own = page.text.replace(library, '');
   assert.deepEqual([...new Set(own.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https:', 'https://']);

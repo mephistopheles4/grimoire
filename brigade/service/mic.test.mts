@@ -211,13 +211,13 @@ test('reloadMic and previewMic talk to the listener channel and detect older lis
 
 // incantation C55 and claim 5: who the listener hears now, read only in its one shape.
 const SAM = '[voice from Sam on "Pixel"]';
-const OWNERS = '[voice from the owner on "Lee phone"]';
+const LEES = '[voice from Lee on "Lee phone"]';
 const speakers = (tags: unknown, stamp: unknown = NOW) => writeFileSync(join(run, 'speakers'), `${JSON.stringify({ stamp, tags })}\n`);
 
 test('a fresh speakers file gives its tags, the PC mic as an empty one, in their order', () => {
-  speakers(['', SAM, OWNERS]);
-  assert.deepEqual(readSpeakers(home, NOW), ['', SAM, OWNERS]);
-  assert.deepEqual(readSpeakers(home, NOW + FRESH_MS), ['', SAM, OWNERS]);
+  speakers(['', SAM, LEES]);
+  assert.deepEqual(readSpeakers(home, NOW), ['', SAM, LEES]);
+  assert.deepEqual(readSpeakers(home, NOW + FRESH_MS), ['', SAM, LEES]);
   speakers([]);
   assert.deepEqual(readSpeakers(home, NOW), []);
 });

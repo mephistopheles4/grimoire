@@ -216,7 +216,7 @@ const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, reje
 
 // The pipe a phone or the PC's page is heard through, on every OS (incantation C28). A listener
 // another app holds (Codex, Antigravity) opens it too (docs/spec/incantation/03-modules.md): its token goes to the holder
-// alone, and each delivery to the holder carries its speaker's tag, so a guest's words never come under
+// alone, and each delivery to the holder carries its speaker's tag, so what a phone's speaker says never comes under
 // the owner's label. A holder asks for it by name (`start pipe phone`, as the voice server runs it), so a
 // model that runs `start pipe` from a shell gets no token in its output. A test gives its own.
 export const pickSource = ({ holder, phone = false, given }) => (given !== undefined ? given : holder && !phone ? null : openPhonePipe);

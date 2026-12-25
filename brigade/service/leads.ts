@@ -86,7 +86,7 @@ export type Leads = {
   /** Level 1 when the file is missing or fails its check. */
   autonomy(lead: string): Autonomy
   /** The owner's own change of the level. */
-  /** With `guest`, a guest of the phone room set it, by name. */
+  /** With `guest`, someone who joined the phone room set it, by name. */
   setAutonomy(lead: string, level: unknown, goal?: string, guest?: string): Checked<Autonomy & { previousLevel: Level }>
   meta(lead: string): Meta | undefined
   /** The lead called on this connection. One with a panel makes the lead live and holds its level. */

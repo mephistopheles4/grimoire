@@ -255,8 +255,8 @@ export type RoomPorts = {
   notShown?(n: number): void
 }
 
-/** A turn for the joined chat as the voice page lists it. `isHanded`: the room chat had it first. */
-export type ShownTurn = { n: number; to: string; text: string; isHanded: boolean }
+/** A turn for the joined chat as the voice page lists it. `tag`: the phone that heard it. `isHanded`: the room chat had it first. */
+export type ShownTurn = { n: number; to: string; text: string; tag: string | null; isHanded: boolean }
 
 export type Room = {
   /** The chat that is in, by its Brigade id. */
@@ -312,7 +312,7 @@ export function openRoom({ home = homedir(), put, clear, out, shown = () => {}, 
       if (is === 'lost') notShown(n)
       one.link.tell({ type: 'state', turn: n, is })
     }
-    shown({ n, to: name, text: turn.heard, isHanded: turn.handed !== null })
+    shown({ n, to: name, text: turn.heard, tag: turn.tag, isHanded: turn.handed !== null })
     one.waiting.set(n, setTimeout(() => one.link.tell({ type: 'state', turn: n, is: 'waits' }), WAITS_MS).unref())
     put(one.chat, { text: deliveryText(turn, name, !one.knowsRules), taken: () => settle('taken'), lost: () => settle('lost') })
   }

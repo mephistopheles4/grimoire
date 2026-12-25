@@ -114,7 +114,6 @@ function connectHost() {
     },
     ...(isPhone && {
       canSend: () => false,
-      canShare: false,
       door: () => ({ off: false }),
       // The phone's own button, as phone.js draws it, lit: this phone is in the room.
       button: h => h('button', { key: 'phone', type: 'button', class: 'button icon-button share live', 'aria-label': 'This phone' },

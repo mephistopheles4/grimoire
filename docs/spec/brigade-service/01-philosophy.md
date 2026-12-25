@@ -11,7 +11,7 @@ The driver is work that keeps moving across harnesses while the owner is
 away, without a session waiting on them and without any session gaining a
 right the owner did not give.
 
-- **Only the owner allows, or a guest of the phone room.** A lead denies a member's permission request or
+- **Only the owner allows, or whoever joined the phone room.** A lead denies a member's permission request or
   passes it to the owner. A request nobody answers is denied at its deadline
   and goes on the owner's list. [Owner allows](../../adr/0036-only-the-owner-allows-a-members-request.md)
 - **The service widens no trust.** A member starts only in a main checkout

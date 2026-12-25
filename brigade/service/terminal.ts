@@ -31,7 +31,7 @@ export const WINDOW_MS = 20 * 1000
  * A member the owner has in a terminal, as terminals.json keeps it. `member` has its held messages and its pause, as the
  * hand-over file would, the owner's messages as marks and never as text. With no `child` the harness's process is not known.
  */
-export type KeptTerminal = { member: CarriedMember; openedAt: number; was: 'live' | 'stopped'; /** The guest of the phone room who opened it. */ guest?: string; holder?: Running; child?: Running }
+export type KeptTerminal = { member: CarriedMember; openedAt: number; was: 'live' | 'stopped'; /** Who joined the phone room and opened it. */ guest?: string; holder?: Running; child?: Running }
 
 const TERMINALS_SHAPE = 1
 const isProcess = shape({ pid: v => count(v) && (v as number) > 1, startedAt: count, program: v => typeof v === 'string' })

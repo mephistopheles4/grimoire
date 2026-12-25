@@ -34,18 +34,17 @@ the app. If you opened the browser before starting voice, use the browser
 command again for the live page.
 
 For typed `/incantation phones`, `phone on`, `phone off`,
-`phone disconnect <number>`, `phone renew`, `phone erase`, `phone me <number>` or
-`phone not-me <number>` (use `$incantation` in Codex), call
+`phone link`, `phone disconnect <number>`, `phone renew` or
+`phone erase` (use `$incantation` in Codex), call
 `open_voice` with `browser: true`. After it opens, point the person to
 **Multiplayer voice**. For `phones`, show them where to find **Joined**.
-For `on` or `off`, point to the **Multiplayer voice** switch. For
+For `on` or `off`, point to the **Multiplayer voice** switch, and for `link` to
+the QR code and the link under it. For
 `disconnect`, point to **Remove** next to the intended phone. For `renew`,
-point to **Renew certificate**, and for `erase` to **Erase multiplayer data**. For
-`me` or `not-me`, point to **This is me** or **Not me** next to their own phone.
-Erase and **This is me** ask once more. These show only on the page in the browser. The person
+point to **Renew certificate**, and for `erase` to **Erase multiplayer data**, which
+asks once more. These two show on the page in the browser and on a joined phone. The person
 uses the controls directly: never press one for them. If the page says to start listening first,
-pass on that step. To join, scan the QR or use the join code on the local
-browser page.
+pass on that step. To join, scan the QR code on the page, or open the link under it.
 
 | In `SKILL.md` | Here |
 |---|---|
