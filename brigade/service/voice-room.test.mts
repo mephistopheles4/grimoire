@@ -361,7 +361,7 @@ test('GRIM-749 claim 15: with no service, one that does not know the call, one t
         const message = JSON.parse(line);
         const said = message.brigade === 'hello' ? { brigade: 'welcome', version: '0.0.0' } : message.id === undefined ? undefined : answer(message.id);
         if (said) socket.write(`${JSON.stringify(said)}\n`);
-      });
+      }).on('error', () => {});
     });
     await new Promise<void>(done => server.listen(place.address, done));
     ends.push(() => new Promise(done => server.close(done)));

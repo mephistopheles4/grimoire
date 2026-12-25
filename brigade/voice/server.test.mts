@@ -1395,6 +1395,7 @@ test('GRIM-724: a joined phone changes the Wisp settings and stops voice, which 
     assert.deepEqual([Object.keys(changed), changed.data.wisp.name], [['data'], 'Wren']);
     // The list of chats is the phone's too, with Remove (GRIM-749). No Brigade service runs in this home.
     assert.equal((await call('voice_chats')).data.why, 'no-service');
+    listener.answers.remove = 'out';
     assert.equal((await call('voice_chats', { remove: 'Chef' })).data.why, 'no-service');
     assert.deepEqual(listener.asked.filter(one => one.do === 'remove').map(one => one.chat), ['Chef']);
     assert.deepEqual(await call('voice_stop'), { data: {} });

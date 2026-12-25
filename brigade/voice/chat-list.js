@@ -3,8 +3,9 @@
 // for the list with `voice_chats`, only while the popup is open and voice is on, and draws names as text alone.
 //   call, isOpen, redraw         the popup's own.
 //   isVoiceOn, appName, chatIs   the page's: whether voice is on, an app's name, and the words for what a chat does.
-function createChatList({ h, call, isOpen, redraw, isVoiceOn, appName, chatIs }) {
+function createChatList(given) {
   'use strict';
+  const { h, call, isOpen, redraw, isVoiceOn, appName, chatIs } = given;
   let chats; // the newest list of chats, or none: voice is off or another page's
   let chatAsks = 0; // the asks for that list so far: only the newest one's answer counts
   let chatPress = ''; // the press on Add or Remove that has no answer yet
