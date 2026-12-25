@@ -428,6 +428,11 @@ button[data-vl-help][aria-disabled=true] { cursor: help; }
   .head .vl-tool-head-id { flex: 1 1 100%; align-items: flex-start; }
   .head-end--send { flex-wrap: wrap; justify-content: flex-end; }
   .gt-send-wrap { flex: 1 1 100%; }
+  /* The compact frame, from the first layout at this width: its class comes a
+     frame later, and with the wide frame until then the page can be wider than
+     the window, and a sideways scroll bar lifts the hosted bar for that frame. */
+  .vl-zones { --vl-zones-band: var(--vl-s2); }
+  .vl-zones-edge--left, .vl-zones-edge--right { display: none; }
 }
 </style>
 </head>
