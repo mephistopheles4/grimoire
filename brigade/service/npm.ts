@@ -4,7 +4,6 @@
 import { execFile } from 'node:child_process'
 import { realpathSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { envFor } from './acp.ts'
 
 /** npm's entry file, where Node's own packages put it: beside `node` on Windows, under `lib` elsewhere. */
 function npmEntry(): string | undefined {
@@ -48,7 +47,7 @@ function runNpm(named: string, command: 'install' | 'ci', flags: string[], timeo
   const folder = realpathSync(named)
   const args = [command, '--prefix', folder, ...flags]
   return new Promise(resolve => {
-    const options = { cwd: folder, env: { ...process.env, ...envFor() }, timeout, killSignal: 'SIGKILL', windowsHide: true } as const
+    const options = { cwd: folder, timeout, killSignal: 'SIGKILL', windowsHide: true } as const
     const npm = execFile(process.execPath, [entry, ...args], options, (problem, _, errors) => {
       signal.removeEventListener('abort', kill)
       if (!problem) resolve({ end: 'done' })

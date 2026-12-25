@@ -103,24 +103,6 @@ const NOT_PASSED = 'Model and effort were not passed: this harness takes its own
 const BRIGADE = 'brigade'
 
 /**
- * What tells a program which Claude Code session or which member it belongs to, and the
- * variable that turns the folder trust check off. The service has these from whichever session
- * started it, which is not the one that calls now.
- */
-const OF_A_SESSION = [
-  'CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_CHILD_NOTES_DIR',
-  'CLAUDE_CODE_BRIDGE_SESSION_ID', 'CLAUDE_CODE_HOST_SESSION_ID', 'CLAUDE_CODE_MESSAGING_SOCKET', 'CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_JOB_DIR',
-  'CLAUDE_PID', 'CLAUDE_PROJECT_DIR', 'CLAUDE_PLUGIN_ROOT', 'CLAUDE_PLUGIN_DATA', 'CLAUDE_CODE_SESSION_KIND', 'CLAUDE_CODE_SESSION_ACCESS_TOKEN',
-  'CLAUDE_CODE_SANDBOXED', MEMBER_VARIABLE,
-]
-
-/** The environment of a program run for one session, or for none. */
-export const envFor = (session?: string): RunOptions['env'] => ({
-  ...Object.fromEntries(OF_A_SESSION.map(name => [name, undefined])),
-  ...(session ? { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: session } : {}),
-})
-
-/**
  * What a test gives in place of the machine's: the runner of `claude --version` and `codex --version`, how long Remote Control may take to
  * start, the folder the plugin's adapter files are in, and how long their install may take and how it runs.
  */
@@ -293,7 +275,7 @@ async function codexOldRefusal(file: string, folder: string, runs: typeof run): 
   const program = programOf(['codex'], folder)
   const needed = versionOf(adapterMinimum(file), /^(\d+)\.(\d+)\.(\d+)$/)
   if (!program || !needed) return undefined
-  const ran = await runs([program, '--version'], { timeoutMs: VERSION_MS, env: envFor() }).catch(() => undefined)
+  const ran = await runs([program, '--version'], { timeoutMs: VERSION_MS }).catch(() => undefined)
   const found = ran?.exitCode === 0 ? versionOf(ran.stdout, /^\s*codex(?:-cli)?\s+(\d+)\.(\d+)\.(\d+)(?![\d.])/) : undefined
   // A Codex built from its source calls itself 0.0.0, which says nothing of its age.
   if (!found || found.every(part => part === 0)) return undefined
@@ -345,7 +327,7 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
   async function stopJob(job: string, folder: string): Promise<boolean> {
     const program = claudePath(folder)
     if (!program) return false
-    const ran = await runs([program, 'stop', job], { timeoutMs: STOP_JOB_MS, env: envFor() })
+    const ran = await runs([program, 'stop', job], { timeoutMs: STOP_JOB_MS })
     return ran?.exitCode === 0
   }
   const adapter = acpAdapter(command, {
@@ -414,7 +396,7 @@ function claudePath(folder: string): string | undefined {
 
 /** The found Claude Code's version, when it is one the adapter runs. */
 async function claudeVersion(program: string, runs: typeof run): Promise<number[] | undefined> {
-  const ran = await runs([program, '--version'], { timeoutMs: VERSION_MS, env: envFor() }).catch(() => undefined)
+  const ran = await runs([program, '--version'], { timeoutMs: VERSION_MS }).catch(() => undefined)
   const [, ...parts] = (ran?.exitCode === 0 && /^\s*(\d+)\.(\d+)\.(\d+)(?![\d.])/.exec(ran.stdout)) || []
   const version = parts.map(Number)
   if (version.length !== 3) return undefined
@@ -515,10 +497,6 @@ function mcpJsonNames(worktree: string): string[] {
 
 /** One agent's git settings are not another's: they can name the account it commits and pushes as. */
 const OF_GIT = /^GIT_/i
-/** Single git settings in the environment, as `git -c` hands them to the programs it starts. They were meant for the program that started the service, and are no member's (GRIM-713). */
-const OF_ONE_SETTING = /^GIT_CONFIG_(PARAMETERS|COUNT|(KEY|VALUE)_\d+)$/i
-/** The GitHub App settings of the session that started the service: each member's harness takes its own from its own settings (GRIM-543). */
-const OF_AN_APP = /^GH_APP_/i
 const TEMP_VARIABLES = ['TEMP', 'TMP', 'TMPDIR']
 
 function programOf(command: readonly string[], folder: string): string | undefined {
@@ -600,7 +578,7 @@ type Own = {
 
 export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
   function environment(folder: string, temp: string | undefined): NodeJS.ProcessEnv {
-    const isKept = (name: string) => (own.keepsGit ? !OF_ONE_SETTING.test(name) : !OF_GIT.test(name)) && !OF_AN_APP.test(name) && !own.withheld?.test(name) && !(temp && TEMP_VARIABLES.includes(name.toUpperCase()))
+    const isKept = (name: string) => (own.keepsGit || !OF_GIT.test(name)) && !own.withheld?.test(name) && !(temp && TEMP_VARIABLES.includes(name.toUpperCase()))
     return {
       ...Object.fromEntries(Object.entries(process.env).filter(([name]) => isKept(name))),
       ...(temp ? Object.fromEntries(TEMP_VARIABLES.map(name => [name, temp])) : {}),
@@ -622,7 +600,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
         const temp = own.temps && join(own.temps, id)
         if (temp) mkdirSync(temp, { recursive: true })
         const run = terminal({ program, session, id, folder, worktree, given: given.env, choices })
-        return { program: run.program, args: run.args, cwd: worktree, env: { ...environment(folder, temp), ...given.env, ...envFor(), [MEMBER_VARIABLE]: id, ...run.env } }
+        return { program: run.program, args: run.args, cwd: worktree, env: { ...environment(folder, temp), ...given.env, [MEMBER_VARIABLE]: id, ...run.env } }
       },
       async leaveTerminal({ id, folder }) {
         await unlockWorktree(folder, id, () => {})
@@ -743,7 +721,7 @@ type Started = {
 async function openAgent([program, ...args]: string[], { id, input, name = input?.name, alternateModel, resume, choices, window, folder, worktree, signal, own, env: passed, runs, release, onPrompt }: Started, events: Events): Promise<Running> {
   // Before the program runs, so that packages which can't be loaded leave nothing running.
   const sdk = await acpSdk()
-  const env = { ...passed, ...envFor(), [MEMBER_VARIABLE]: id }
+  const env = { ...passed, [MEMBER_VARIABLE]: id }
   const child = spawn(program, args, { cwd: worktree, env, stdio: 'pipe', windowsHide: true, detached: PLATFORM === 'posix' })
   const withErrors = errorsOf(child)
   const ended = new Promise<AgentEnded>(resolve => {

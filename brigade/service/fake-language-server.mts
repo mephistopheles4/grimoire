@@ -219,7 +219,7 @@ export function serve(language: string, native?: string) {
     root = fileURLToPath(rootUri);
     client = capabilities.textDocument;
     ofWorkspace = capabilities.workspace;
-    log({ cwd: process.cwd(), root, given, native, args: process.argv.slice(2), keepsLocal: types.isProxy(existsSync), ofSession: [process.env.GRIMOIRE_BRIGADE_MEMBER, process.env.CLAUDE_CODE_SESSION_ID].filter(Boolean) });
+    log({ cwd: process.cwd(), root, given, native, args: process.argv.slice(2), keepsLocal: types.isProxy(existsSync) });
     if (language !== 'typescript' || native) return;
     const own = given?.tsserver?.path;
     const tsserver = own && existsSync(own) ? own : join(root, 'node_modules/typescript/lib/tsserver.js');

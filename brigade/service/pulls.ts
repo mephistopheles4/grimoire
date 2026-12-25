@@ -11,7 +11,6 @@ import type { GhPr } from '../roster.ts'
 import type { Card, LoosePr } from '../types'
 import type { ViewWatch } from '../view-shape.mjs'
 import { cardPrs, cardRepo, loosePulls, prNumber } from '../view.ts'
-import { envFor } from './acp.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
 import { leadKeyOf } from './leadership.ts'
@@ -19,6 +18,7 @@ import type { Leads } from './leads.ts'
 import type { Members } from './members.ts'
 import { programPath } from './ports.ts'
 import { run } from './processes.ts'
+import type { Ran } from './processes.ts'
 import { readPulls } from './pulls-query.ts'
 import type { Ask, Wanted } from './pulls-query.ts'
 
@@ -67,7 +67,7 @@ export type PullRequests = {
 const EVERY_MS = 60000
 /** A pass starts at most this many times in that time, the small ones for new pull requests included. */
 const MAX_PASSES = 6
-/** The most runs of `gh` in a full pass, and in a small one: with `MAX_PASSES`, 30 a minute for all leads together. */
+/** The most runs of `gh` in a full pass, and in a small one: with `MAX_PASSES`, 30 a minute for all leads together. The second try of a run whose token GitHub refused is outside this count. */
 const MAX_RUNS = { full: 20, small: 2 }
 /** How long the passes go on after a panel's last look. */
 const LOOK_LASTS_MS = 2 * 60000
@@ -77,6 +77,21 @@ const RUN_MS = 15000
 const ARGS = ['api', 'graphql', '--hostname', 'github.com', '--input', '-']
 /** The most one run may print. `gh` prints GitHub's answer as it came, and 50 pull requests with 100 checks each come to over 1 MiB. */
 const MAX_BYTES = 8 * 1024 * 1024
+
+/** Without the tokens that `gh` takes for github.com from its environment, it uses the sign-in it keeps itself. */
+const NO_TOKEN = { GH_TOKEN: undefined, GITHUB_TOKEN: undefined }
+const hasToken = () => Object.keys(NO_TOKEN).some(name => process.env[name])
+
+function saidBy(ran: Ran | undefined): Record<string, unknown> {
+  try {
+    return Object(JSON.parse(ran?.stdout ?? '')) as Record<string, unknown>
+  } catch {
+    return {}
+  }
+}
+/** GitHub's answer to a sign-in it does not take. */
+const isRefusedSignIn = (ran: Ran | undefined) => ran !== undefined && ran.exitCode !== 0 && String(saidBy(ran).status) === '401'
+const hasData = (ran: Ran | undefined) => typeof (saidBy(ran).data ?? undefined) === 'object'
 
 /** One repository, as `gh` last answered for it: its rows, none before the first answer, every number it was asked for, and when it last was. */
 type Known = { rows?: ReadonlyMap<number, GhPr>; asked: Set<number>; at: number; isDown: boolean; isLogged: boolean }
@@ -101,6 +116,8 @@ export function openPullRequests({ folder, leads, members, runs = run, everyMs =
   /** The repositories that hold up a run with others in it (./pulls-query.ts). */
   const apart = new Set<string>()
   let isCapLogged = false
+  /** GitHub refused the environment's token, and the owner's own sign-in answered. */
+  let isTokenRefused = false
   let timer: NodeJS.Timeout | undefined
 
   function givenOf(connection: string, lead: string): Given {
@@ -240,11 +257,19 @@ export function openPullRequests({ folder, leads, members, runs = run, everyMs =
     // The last two would put colours in what it prints. GH_CONFIG_DIR goes too (GRIM-204): Claude Code's
     // environment may name an agent identity's folder, which only that identity's shell shim can use, so
     // `gh` reads the owner's own folder, by the owner's accepted risk.
-    const env = { ...envFor(), GH_REPO: undefined, GH_HOST: undefined, GH_CONFIG_DIR: undefined, GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined }
+    const env = { GH_REPO: undefined, GH_HOST: undefined, GH_CONFIG_DIR: undefined, GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined }
     const gh = programPath('gh', folder)
     if (!('value' in gh)) return { problem: new Error('no gh on the PATH') }
     try {
-      return { ran: await runs([gh.value, ...ARGS], { input: JSON.stringify(question), timeoutMs: RUN_MS, maxBytes: MAX_BYTES, cwd: folder, env, signal: closing.signal }) }
+      const askAs = (more: NodeJS.ProcessEnv) => runs([gh.value, ...ARGS], { input: JSON.stringify(question), timeoutMs: RUN_MS, maxBytes: MAX_BYTES, cwd: folder, env: { ...env, ...more }, signal: closing.signal })
+      const ran = await askAs(isTokenRefused ? NO_TOKEN : {})
+      if (isTokenRefused || !hasToken() || !isRefusedSignIn(ran) || closing.signal.aborted) return { ran }
+      // `gh` puts a token before every sign-in it keeps, and an agent identity's token is one that only its own shell can use (GRIM-721).
+      const own = await askAs(NO_TOKEN)
+      if (hasData(own)) isTokenRefused = true
+      // With no sign-in kept, or that one refused too, the first refusal is the answer. Else it is the kept one's, no answer in time included:
+      // the repositories are then asked one by one, and a slow one doesn't keep the others from their turn.
+      return { ran: isRefusedSignIn(own) || own?.exitCode === 4 ? ran : own }
     } catch (thrown) {
       // Some programs cannot even be started, and then it throws.
       return { problem: thrown instanceof Error ? thrown : new Error('gh did not start') }

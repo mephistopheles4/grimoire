@@ -14,7 +14,7 @@ export const MARK = 'script-ran';
 
 /** The registry's side of a test. */
 type Registry = {
-  url: string; asked: (string | undefined)[]; agents: Set<string | undefined>; dropped: number; held: Promise<unknown> | undefined;
+  url: string; asked: (string | undefined)[]; dropped: number; held: Promise<unknown> | undefined;
   publish: (name: string, version: string) => void;
   publishFiles: (name: string, version: string, files: Record<string, string>, fields?: object) => { version: string; resolved: string; integrity: string; hasInstallScript: true };
   close: () => Promise<unknown>;
@@ -26,8 +26,6 @@ export async function openRegistry(folder: string) {
   const registry = {
     /** Every path npm asked for. */
     asked,
-    /** Each user agent that asked. */
-    agents: new Set<string | undefined>(),
     /** How many requests npm left before their answer. */
     dropped: 0,
     /** Set to a promise to hold each package file back until it is settled. */
@@ -66,7 +64,6 @@ export async function openRegistry(folder: string) {
 
   const server = createServer(async (request, response) => {
     asked.push(request.url);
-    registry.agents.add(request.headers['user-agent']);
     response.on('close', () => (registry.dropped += response.writableEnded ? 0 : 1));
     // npm asks for a package with a scope as `/@types%2fnode`, and gets its file from the address it was given.
     const [, name, file] = /^\/((?:@[^/]+\/)?[^/]+)(?:\/-\/(.+))?$/.exec(decodeURIComponent(request.url!)) ?? [];

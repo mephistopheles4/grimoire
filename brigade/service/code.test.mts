@@ -244,7 +244,6 @@ function plant(folder: string, name: string) {
 
 test("claim 24: no code and no interpreter of the worktree's runs", async () => {
   const path = process.env.PATH;
-  Object.assign(process.env, { GRIMOIRE_BRIGADE_MEMBER: 'other', CLAUDE_CODE_SESSION_ID: 'other' });
   // The worst case: the first `python` there is.
   process.env.PATH = `${repo}${delimiter}${path}`;
   try {
@@ -264,7 +263,6 @@ test("claim 24: no code and no interpreter of the worktree's runs", async () => 
     assert.match(await lead.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
     const own = join(tools, 'node_modules', 'typescript', 'lib', 'tsserver.js');
     assert.deepEqual([started()[0].given.tsserver.path, started()[0].given.disableAutomaticTypingAcquisition], [own, true]);
-    assert.deepEqual(started()[0].ofSession, []);
 
     assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^a\.py has 1 problem/);
     await waitFor(() => log().some(line => 'interpreter' in line));
@@ -275,8 +273,6 @@ test("claim 24: no code and no interpreter of the worktree's runs", async () => 
     assert.ok(!existsSync(interpreter));
   } finally {
     process.env.PATH = path;
-    delete process.env.GRIMOIRE_BRIGADE_MEMBER;
-    delete process.env.CLAUDE_CODE_SESSION_ID;
   }
 });
 
@@ -586,13 +582,9 @@ async function openNpm(t: TestContext) {
   // A session that npm started can have such settings in its environment. An install must not follow them.
   const theirs = { global: 'true', location: 'global', prefix: join(work, 'elsewhere'), ignore_scripts: 'false', save: 'false', save_dev: 'true', omit: 'dev', dry_run: 'true', package_lock_only: 'true', usage: 'true', color: 'always' };
   const before = { ...process.env };
-  // npm fills in a variable it has, and leaves the name of one it has not.
-  process.env.npm_config_user_agent = '${GRIMOIRE_BRIGADE_MEMBER}';
-  process.env.GRIMOIRE_BRIGADE_MEMBER = 'a member';
   for (const [key, value] of Object.entries({ ...own, ...theirs })) process.env[`npm_config_${key}`] = value;
   t.after(async () => {
-    for (const key of Object.keys({ ...own, ...theirs, user_agent: '' })) delete process.env[`npm_config_${key}`];
-    delete process.env.GRIMOIRE_BRIGADE_MEMBER;
+    for (const key of Object.keys({ ...own, ...theirs })) delete process.env[`npm_config_${key}`];
     Object.assign(process.env, before);
     await registry.close();
   });
@@ -668,7 +660,6 @@ test('claim 25: an install runs npm in the tools folder, and a repeat call takes
   assert.match(await coder.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
   assert.equal(started().length, 3);
 
-  assert.deepEqual([...registry.agents], ['${GRIMOIRE_BRIGADE_MEMBER}']);
   // No audit request went out.
   assert.deepEqual(registry.asked.filter(path => !/^\/(?:typescript|typescript-language-server|@types(?:%2f|\/)node|pyright)(?:$|\/-\/)/i.test(path!)), []);
   // npm writes this only for an install that is not global.
