@@ -55,6 +55,7 @@ The build checks itself, since Workers Builds runs only the commands it is given
 
 - **`scripts/preflight.mjs`** runs first in `build:ci`, before any install. It refuses an `.npmrc`, any `.env*` file, an `npm-shrinkwrap.json`, a `node_modules/` that an earlier install left, a build with `ASTRO_TELEMETRY_DISABLED` or `CF_SEND_TELEMETRY` not set to off, and a lock entry that doesn't come from the npm registry with a sha512 integrity (`scripts/lock-hosts.mjs`). It prints paths, never file content, and the names, never the values, of any `CLOUDFLARE_*` variables the build can see.
 - **The install** runs once, with `--ignore-scripts`, then `npm audit signatures` and `npm audit --audit-level=high`. Remove `node_modules/` before building again in the container.
+- **New versions** of the packages come from Dependabot, which `main`'s `.github/dependabot.yml` points at this branch: one pull request a week, a new version waiting 7 days. The wait may not cover the packages those packages bring, so look at the lock file's versions too. Look at a few pages of its preview before the merge.
 - **`scripts/check-dist.mjs`** runs after `astro build`, over every text file in `dist/`, gallery included: no request to another host, no home path (`main`'s rule), no absolute path of a build machine, and every internal link resolves.
 
 `.github/workflows/check.yml` runs on every pull request into `site`. It audits its own workflow with zizmor, then runs the preflight, the tests, the install, the package audits, the build and the deploy dry run. A second job, which runs no npm package, checks that `gallery.ref` is a full commit on `main` and that `main`'s render at that commit matches `public/gallery/`, `.webp` plates left out, and that `docs/` holds exactly what `scripts/stubs.mjs` writes. The ruleset on `site` requires it before a merge.
@@ -63,7 +64,7 @@ The build checks itself, since Workers Builds runs only the commands it is given
 
 ## Packages
 
-A package is added or updated only to a version at least 14 days old, with `npm install --ignore-scripts --before=<date>`, in the container. Nothing updates them on their own: there is no Dependabot on `site`, and `npm audit` in `build:ci` fails a deploy on a known high flaw.
+A package is added or updated only to a version at least 7 days old. Dependabot proposes new versions, as [Checks](#checks) says; by hand, use `npm install --ignore-scripts --before=<date>`, in the container. `npm audit` in `build:ci` fails a deploy on a known high flaw.
 
 `ws` is held at 8.23.0 in `overrides`, as the pact holds it: the 8.21.0 that `cf` asks for has a known flaw. Drop the override when `cf` asks for 8.23.0 or later.
 

@@ -16,7 +16,7 @@
     "deploy:check": "cf deploy ./dist --dry-run"
   },
   "dependencies": {
-    "astro": "7.4.13"
+    "astro": "7.5.2"
   },
   "devDependencies": {
     "cf": "1.0.0-rc.2"
