@@ -847,10 +847,34 @@
     );
   }
 
+  /* What stands where the page would be, while it is not drawn: a card is never blank (GRIM-719). */
+  var CANT_REACH = "This page can't reach grimoire from here. NEXT: Ask in the chat to open it in the browser.";
+  var ANSWER_WAIT_MS = 5000;
+  /* The service's words for a page that is not there for this chat (service/words.ts). */
+  var IS_GONE = /^Refused: (No skill page with that id is open|That skill page belongs to another chat)\./;
+
+  function sayInPlace(text) {
+    if (state.activeSkill || state.poppedOut) return;
+    var opening = document.getElementById('sp-opening');
+    if (opening) opening.textContent = text;
+  }
+
+  function endAsGone() {
+    state.closed = true;
+    state.connected = false;
+    updateBar();
+    /* The service keeps the answers of the skills' own pages alone. */
+    var words = 'This page has closed. NEXT: Ask in the chat to open it again' + (state.skill === 'page' ? '.' : '; your answers are kept.');
+    sayInPlace(words);
+    if (state.activeSkill) setBarNotice(words);
+  }
+
+  /* A refusal comes back as { refused: its words }. */
   function callSync(args) {
     return appNow().callServerTool({ name: 'skill_page_sync', arguments: args }, NO_TIMEOUT).then(function (res) {
-      if (res && res.structuredContent) return res.structuredContent;
       var text = res && res.content && res.content[0] && res.content[0].text;
+      if (res && res.isError) return { refused: String(text || 'Refused.') };
+      if (res && res.structuredContent) return res.structuredContent;
       if (typeof text === 'string') {
         try { return JSON.parse(text); } catch (_) { return { text: text }; }
       }
@@ -877,7 +901,12 @@
 
     var mount = document.getElementById('skill-mount');
     var tpl = document.getElementById('skill-tpl-' + skill);
-    if (mount && tpl && tpl.content) {
+    if (!tpl) {
+      state.activeSkill = '';
+      sayInPlace(CANT_REACH);
+      return;
+    }
+    if (mount && tpl.content) {
       mount.textContent = '';
       mount.hidden = false;
       var popCard = document.getElementById('sp-popout-card');
@@ -953,6 +982,12 @@
         epoch: state.pollEpoch,
         version: state.pollVersion
       }).then(function (res) {
+        if (res && res.refused) {
+          if (!IS_GONE.test(res.refused)) throw new Error(res.refused);
+          state.polling = false;
+          endAsGone();
+          return;
+        }
         if (res && res.epoch) state.pollEpoch = String(res.epoch);
         if (res && typeof res.version === 'number') state.pollVersion = res.version;
         if (res && res.closed) {
@@ -973,48 +1008,68 @@
         }, Promise.resolve()).then(function () {
           setTimeout(step, 0);
         });
-      }, function () {
+      }).catch(function () {
         if (!state.closed) setTimeout(step, 500);
         else state.polling = false;
       });
     })();
   }
 
+  /* The page draws from the opening's data when it came, and else from what the service answers. */
   function initMcpFromPayload(payload) {
-    if (!payload || typeof payload !== 'object') return;
     if (payload.pageId) state.pageId = String(payload.pageId);
-    if (!state.pageId) return;
-    state.connected = true;
-    mountMcpSkillView(payload);
-    callSync({ op: 'init', pageId: state.pageId }).then(function (initRes) {
-      if (initRes && typeof initRes === 'object') {
-        if (initRes.savedState !== undefined) applySavedState(initRes.savedState);
-        if (initRes.poppedOut) {
+    if (payload.data) {
+      state.connected = true;
+      mountMcpSkillView(payload);
+    }
+    askInit();
+  }
+
+  function askInit() {
+    var pageId = state.pageId;
+    callSync({ op: 'init', pageId: pageId }).then(function (res) {
+      if (state.pageId !== pageId || state.closed) return;
+      if (res.refused || res.closed) {
+        if (res.refused && !IS_GONE.test(res.refused)) throw new Error(res.refused);
+        endAsGone();
+        return;
+      }
+      state.connected = true;
+      if (state.activeSkill) {
+        if (res.savedState !== undefined) applySavedState(res.savedState);
+        if (res.poppedOut) {
           state.poppedOut = true;
-          updateBar();
           showPopoutCard();
         }
-        if (initRes.data && !state.activeSkill) {
-          mountMcpSkillView(initRes);
-        }
+        updateBar();
+      } else {
+        mountMcpSkillView(res);
       }
       pollLoop();
-    }, function () {
-      pollLoop();
+    }).catch(function () {
+      if (state.pageId === pageId && !state.closed) setTimeout(askInit, ANSWER_WAIT_MS);
     });
+  }
+
+  /* The page's id, from the opening's data or from the line of its own in its text. */
+  function openingOf(result) {
+    if (result.structuredContent && result.structuredContent.pageId) return result.structuredContent;
+    var text = result.content && result.content[0] && result.content[0].text;
+    var line = /^page_id: (\S+)$/m.exec(text || '');
+    return line ? { pageId: line[1] } : null;
   }
 
   function startMcpApp() {
     var app = appNow();
-    app.addEventListener('toolresult', function (params) {
-      var sc = params && params.structuredContent;
-      if (sc && sc.pageId) {
-        initMcpFromPayload(sc);
-      } else if (params && Array.isArray(params.content) && params.content[0] && typeof params.content[0].text === 'string') {
-        try {
-          var parsed = JSON.parse(params.content[0].text);
-          if (parsed && parsed.pageId) initMcpFromPayload(parsed);
-        } catch (_) {}
+    var wasRefused = false;
+    setTimeout(function () { if (!state.closed && !wasRefused) sayInPlace(CANT_REACH); }, ANSWER_WAIT_MS);
+    app.addEventListener('toolresult', function (result) {
+      var opening = openingOf(result);
+      if (opening) {
+        initMcpFromPayload(opening);
+      } else if (result.isError) {
+        wasRefused = true;
+        sayInPlace(result.content && result.content[0] && result.content[0].text || CANT_REACH);
       }
     });
     app.addEventListener('hostcontextchanged', function (changes) {
@@ -1062,8 +1117,8 @@
       });
     }
     return callSync({ op: 'submit', pageId: state.pageId, text: txt, payload: payload }).then(function (res) {
-      if (res && res.ok === false) {
-        setBarNotice(res.error || 'Submission refused.');
+      if (res && (res.refused || res.ok === false)) {
+        setBarNotice(res.refused || res.error || 'Submission refused.');
         return false;
       }
       if (res && res.wakeText) {
@@ -1089,7 +1144,7 @@
     }
     if (!state.pageId) return Promise.resolve(false);
     return callSync({ op: 'state', pageId: state.pageId, state: state.savedState, reset: reset }).then(
-      function () { return true; },
+      function (res) { return !res.refused; },
       function () { return false; }
     );
   }
@@ -1108,8 +1163,8 @@
         if (res.url && !res.openedByHost) {
           void appNow().openLink({ url: String(res.url) }, NO_TIMEOUT).catch(function () {});
         }
-      } else if (res && res.error) {
-        setBarNotice(res.error);
+      } else if (res && (res.refused || res.error)) {
+        setBarNotice(res.refused || res.error);
       }
     }, function () {
       setBarNotice('Could not open in browser.');

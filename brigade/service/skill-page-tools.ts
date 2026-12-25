@@ -353,6 +353,8 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if (vouchSentence) {
           lines.push(`Codex delivery sentence (paste once if not yet vouched): ${vouchSentence}`)
         }
+        // The page in the chat reads this line where its app passes on the text alone (GRIM-719).
+        if (hasPanel(who)) lines.push(`page_id: ${res.pageId}`)
         return {
           content: [{ type: 'text', text: lines.join('\n') }],
           structuredContent: {
