@@ -1131,7 +1131,7 @@ test('GRIM-706: in one delivery only the words said over a guest\'s speech carry
   await r.both(ROOM, ROOM, 4500);
   const out = await wait(r.home);
   assert.deepEqual(heardIn(out), [alone, over]);
-  assert.deepEqual(out.split('\n').filter(line => /^(Heard|may be)/.test(line)).map(line => line.startsWith('may be')), [false, false, true], out);
+  assert.deepEqual(String(out).split('\n').filter(line => /^(Heard|may be)/.test(line)).map(line => line.startsWith('may be')), [false, false, true], out);
 });
 
 test('GRIM-706: words that begin as a guest\'s speech ends say that they may be a guest\'s', async t => {
