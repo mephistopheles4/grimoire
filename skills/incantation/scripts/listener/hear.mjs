@@ -1,0 +1,325 @@
+// A turn from its end to its text: the hold for speech that resumes, the transcript, the echo and heard-twice checks, and the trace.
+import { isBackchannel, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord } from '../gate.mjs';
+import { DEFAULT_NAME, cleanText, isNameAddressed, readWispSettings, voiceLanguage } from '../lib.mjs';
+import { isEcho } from '../echo.mjs';
+import { wordCount } from '../trace.mjs';
+import { isAddressed } from '../room.mjs';
+import { TurnHold } from '../turn.mjs';
+
+// `voice` holds what is never replaced, so it may be taken apart; `state` in it may not. `parts` is not full yet when this
+// runs: write `parts.<part>.<function>()` where it is used, and never take one out up here.
+export function makeHear(voice, parts) {
+  const {
+    chainNamed, clock, cues, debugOn, endedChains, finish, gate, holder, home, joiner, knobs, leftHolds, lostChains, notices, phones, queue, room, state,
+    trace, turnJudge,
+  } = voice;
+
+  let sttFails = 0;
+  let transcribing = Promise.resolve();
+  const isOwnerTag = tag => typeof tag === 'string' && tag.startsWith('[voice from the owner on "');
+
+  const guestOf = tag => (!tag || isOwnerTag(tag) ? null : /^\[voice from (.*) on "/.exec(tag)[1]);
+
+  // Each device's turns wait for what follows them (S5.8, turn.mjs) in a hold of its own, so
+  // nobody's words join another's; with no judge running, turns pass straight to `heard`.
+  const makeHold = phone =>
+    new TurnHold({
+      judge: turnJudge,
+      finishedWaitMs: () => parts.mic.finishedWait(),
+      read: async turn => {
+        const { text } = textOf(await earlyText(turn).catch(() => null));
+        return text !== null && (isPass(text) || isMuteWord(text) || isUnmuteWord(text));
+      },
+      release: turn => {
+        if (state.finished) return;
+        // The words of a phone's held turn come next: a PC turn that waited for them waits on.
+        if (phone) for (const item of [...state.incoming, ...queue.items]) if (item.holdUntil && overlaps(item, turn)) item.holdUntil = Date.now() + knobs.twiceMs;
+        if (!turn.cut && !parts.phones.isNameGated() && !parts.mutes.isMutedTurn(turn)) parts.cues.armCue(turn, phone);
+        heard(turn);
+      },
+    });
+  const pcHold = makeHold(null);
+  const phoneHolds = () => [...[...phones.values()].map(phone => phone.hold), ...leftHolds];
+  const phonesHolding = () => phoneHolds().some(hold => hold.holding);
+  const tickHolds = () => {
+    const now = clock();
+    pcHold.tick(now, gate.hearing);
+    for (const phone of phones.values()) phone.hold.tick(now, phone.gate.hearing);
+    for (const hold of leftHolds) {
+      hold.tick(now, false);
+      if (!hold.holding) leftHolds.delete(hold);
+    }
+  };
+
+  // The trace's line for one gate turn (GRIM-429 S3.1), filled in when the turn's outcome is known. `from` is `pc` or
+  // `phone <n>`, the phone's number on the pipe: never a person's name.
+  const traceRecord = (e, from) => ({
+    line: { at: Math.round(Date.now() - (clock() - e.openedAt)), from, voiceMs: e.voiceMs ?? null, lengthMs: e.lengthMs, waitMs: e.waitMs, pauseMs: e.pauseMs, gate: e.cut ? 'cut' : 'kept', ...(e.cut && { chain: e.chain }) },
+    end: clock(),
+  });
+  const NO_STAGES = { hold: null, sttMs: null, words: null, outcome: null, deliverMs: null };
+  // A turn the gate dropped as short, or a near-miss that opened none (S3.1a): their line now.
+  const traceGate = (e, from) => {
+    const line = { at: Math.round(Date.now() - (clock() - e.openedAt)), from, voiceMs: e.voiceMs ?? null, lengthMs: e.lengthMs, waitMs: e.waitMs ?? null, pauseMs: e.pauseMs ?? null, gate: e.type, ...(e.reason && { reason: e.reason }), ...NO_STAGES };
+    trace.write(line);
+  };
+  // A turn's lines, one for each gate turn in it, with what became of it. The words only in debug mode, and
+  // never those heard while this computer's mic was muted.
+  // The settings file, not the last reload, says whether words are kept (GRIM-429 S3.4): a listener that missed the
+  // reload after debug mode went off clears the trace here and keeps no more words.
+  const wordsKept = () => {
+    if (!debugOn()) return false;
+    if (readWispSettings(home).debugTrace === true) return true;
+    state.settings = { ...state.settings, debugTrace: false };
+    trace.clear();
+    for (const g of parts.mic.gates()) g.nearMiss = false;
+    return false;
+  };
+  const traceTurn = (turn, outcome, text = null) => {
+    const keep = text !== null && outcome !== 'muted' && wordsKept();
+    for (const r of turn.traces ?? []) {
+      const line = { ...r.line, hold: r.hold ?? null, sttMs: turn.sttMs === undefined ? null : Math.round(turn.sttMs), words: text === null ? null : wordCount(text), outcome, deliverMs: outcome === 'delivered' ? Math.round(clock() - r.end) : null };
+      if (keep) line.text = cleanText(text, knobs.maxText * 16);
+      trace.write(line);
+    }
+  };
+
+  // A turn's text, started once: during its hold, or when it goes. A turn that is joined is a new one, and the text
+  // of its parts is dropped where it stands.
+  const earlyText = turn => {
+    if (!turn.early) {
+      const began = clock();
+      turn.early = Promise.resolve()
+        .then(() => state.engine.transcribe(turn.pcm))
+        .finally(() => (turn.sttMs = clock() - began));
+      turn.early.catch(() => {}); // whoever waits for it hears of it
+    }
+    return turn.early;
+  };
+  // An engine resolves to the text, or to { text, lang } (incantation C61).
+  const textOf = heardAs => ({
+    text: typeof heardAs === 'string' ? heardAs : typeof heardAs?.text === 'string' ? heardAs.text : null,
+    lang: typeof heardAs?.lang === 'string' && /^[a-z]{2}$/.test(heardAs.lang) ? heardAs.lang : null,
+  });
+  // With a holder the four closing phrases pass at once, as the stop words do everywhere:
+  // past the echo check, the limit of deliveries and the wait for a second half.
+  const isPass = text => isStopWord(text) || (holder !== null && isClosing(text));
+
+  // The recognizer starts on a turn at once, on the first free worker (docs/spec/incantation/03-modules.md); the texts
+  // settle in the order the turns' ends were found, so each device's turn reaches the chat in that order.
+  const heard = turn => {
+    state.unheard++;
+    const counts = !turn.tag && !parts.mutes.isMutedTurn(turn);
+    if (turn.tag) state.phoneUnheard++;
+    if (counts) state.pcUnheard++;
+    const text = earlyText(turn);
+    transcribing = transcribing
+      .then(() => settle(turn, text))
+      .catch(() => {})
+      .finally(() => {
+        state.unheard--;
+        if (turn.tag) state.phoneUnheard--;
+        if (counts) state.pcUnheard--;
+        liftTwice();
+        parts.speak.raiseWhenDecided();
+      });
+  };
+
+  // A turn heard twice (docs/spec/incantation/03-modules.md): a person in the PC's room who talks into their phone is heard by
+  // both mics. When two devices' turns overlap in time by more than half of the shorter and their words match by
+  // `isEcho`'s share, one is delivered: the phone's over the PC's, and between two phones the one settled first,
+  // whose end was found first. The turns kept lately, with their clock times; text in memory only.
+  const kept = [];
+  let keptCount = 0;
+  const overlaps = (a, b) => Math.min(a.to, b.to) - Math.max(a.from, b.from) > Math.min(a.to - a.from, b.to - b.from) / 2;
+  const sameWords = (a, b) => isEcho(a, [b]) || isEcho(b, [a]);
+  const isHeardTwice = (turn, text) => {
+    if (turn.from === undefined) return false;
+    const others = kept.filter(o => o.tag !== (turn.tag ?? null) && overlaps(o, turn) && sameWords(o.text, text));
+    if (others.some(o => !turn.tag || o.tag)) return true;
+    // The PC's turns not yet delivered give way to the phone's, which may hold several of them in one.
+    // Of one that was joined from several, the parts that the phone did not hear stay.
+    const isLeft = item => {
+      if (!item?.parts) return true;
+      const parts = item.parts.filter(part => !others.some(o => o.src === part.src));
+      if (parts.length < item.parts.length) Object.assign(item, { parts, text: parts.map(part => part.text).join(' ') });
+      return parts.length > 0;
+    };
+    queue.items = queue.items.filter(isLeft);
+    state.incoming = state.incoming.filter(isLeft);
+    if (!isLeft(joiner.hold)) joiner.take();
+    return false;
+  };
+  const keep = (turn, text, src) => {
+    if (turn.from === undefined) return;
+    kept.push({ tag: turn.tag ?? null, from: turn.from, to: turn.to, text, src });
+    while (kept.length > 8 || (kept.length && clock() - kept[0].to > 30_000)) kept.shift();
+  };
+  // While a phone may still be hearing the same words, a PC turn waits up to twiceMs before it is delivered.
+  const isPhoneBusy = () => parts.phones.phonesHearing() || state.phoneUnheard > 0 || phonesHolding();
+  // A phone holds a turn that overlaps this one of the PC's: they may be the same words, so the PC's waits for the hold's end.
+  const isOnHeldPhone = item => !item.tag && item.from !== undefined && phoneHolds().some(hold => hold.turns.some(turn => overlaps(item, turn)));
+  // When guests' phones heard speech. A PC turn over it may be a guest's own words, also when the phone's copy never comes
+  // or reads otherwise, so it is not surely the owner's.
+  let guestSpeech = [];
+  const noteGuest = (phone, events) => {
+    if (guestOf(phone.tag) === null) return;
+    const { turn, lastVoiceAt } = phone.gate;
+    const last = guestSpeech.findLast(span => span.phone === phone);
+    if (turn && last?.from === turn.openedAt) last.to = lastVoiceAt;
+    else if (turn) guestSpeech = [...guestSpeech.filter(span => clock() - span.to < 60_000), { phone, from: turn.openedAt, to: lastVoiceAt }];
+    // What its gate dropped as too short was no speech.
+    for (const e of events) if (e.type === 'short') guestSpeech = guestSpeech.filter(span => span.phone !== phone || span.from !== e.openedAt);
+  };
+  const isOverGuest = item => item.parts.some(part => guestSpeech.some(span => overlaps(part, span)));
+  const liftTwice = () => {
+    if (isPhoneBusy() || !(state.incoming.length > 0 || queue.items.some(item => item.holdUntil))) return;
+    for (const item of [...state.incoming, ...queue.items]) item.holdUntil = 0;
+    parts.deliver.serve();
+  };
+
+  // With the canceller running, a turn whose frames passed the person test is the person's, whatever words it shares
+  // with a line just spoken (GRIM-510 S3): a lone "yep" over a line that said "yep". Without a canceller the text
+  // decides alone, so an echoed "yes" never counts as a yes.
+  const isPerson = turn => (turn.personMs ?? 0) >= 3 * knobs.frameMs;
+
+  // One turn's text, and what it does (the body of `heard`, after the turns before it).
+  // Nothing of this turn is delivered. Was it the rest of a cut one, that part goes as it is.
+  const endRest = turn => {
+    if (turn.continued) parts.deliver.releaseHeld(turn.chain);
+    parts.deliver.serve();
+  };
+  const settle = async (turn, said) => {
+    if (state.finished) return;
+    // A turn the gate cut for length, or the rest of one: the two are joined, and
+    // if either is lost the session is told at once, not left to wonder (S5.7, bug fix).
+    const chained = !!turn.cut || !!turn.continued;
+    const { text, lang } = textOf(await said);
+    state.sttMs = turn.sttMs ?? 0;
+    if (state.finished || state.ending) return;
+    if (text === null) {
+      traceTurn(turn, 'stt-failed');
+      if (!parts.mutes.isMutedTurn(turn)) state.heardWholeAt = null; // someone spoke, whatever they said
+      parts.cues.noCue(turn); // nothing was understood
+      if (turn.cut) lostChains.add(turn.chain);
+      chainNamed.delete(turn.chain);
+      if (parts.mutes.isMutedTurn(turn)) return endRest(turn);
+      sttFails++;
+      if (sttFails >= knobs.sttFailures) return finish('stt');
+      if (notices.get('stt-dropped') !== 'urgent') notices.set('stt-dropped', chained ? 'urgent' : true);
+      if (turn.continued) parts.deliver.releaseHeld(turn.chain);
+      return parts.deliver.serve();
+    }
+    sttFails = 0;
+    // This computer's mute holds over its own words alone: a phone's are heard through it (docs/spec/incantation/03-modules.md).
+    if (parts.mutes.isMutedTurn(turn)) {
+      traceTurn(turn, 'muted', text);
+      // A holder speaks for a model that may not undo the mute. So near one of its lines the
+      // word is not taken, whatever the line said: it can be that line, heard back.
+      if (isUnmuteWord(text) && !(holder && turn.nearLine)) parts.mutes.saidMute(false, turn);
+      return endRest(turn);
+    }
+    // A phone's words never mute or unmute this computer; its own mute is on its page (docs/spec/incantation/03-modules.md and claim 7).
+    if (!turn.tag && isMuteWord(text)) {
+      traceTurn(turn, 'muted', text);
+      parts.cues.noCue(turn);
+      parts.mutes.saidMute(true, turn);
+      return endRest(turn);
+    }
+    const passes = isPass(text);
+    // Our own spinner word, or a line we just spoke, picked up again by the mic: not a turn.
+    // Recent cue echo (4 s on clock()) runs independently of turn.overlap so custom cues and previews
+    // never echo back into the chat even past gate.mjs's 1.5 s echoHoldMs (incantation C56).
+    const dropped = isFragment(text)
+      ? 'fragment'
+      : !passes && (parts.cues.isRecentCueEcho(text, turn.from ?? clock()) || (turn.overlap && parts.cues.isCueEcho(text)))
+        ? 'cue-echo'
+        : turn.overlap && !passes && !isPerson(turn) && isEcho(text, parts.speak.recentSpoken())
+          ? 'echo'
+          : null;
+    if (dropped) {
+      traceTurn(turn, dropped, text);
+      parts.cues.noCue(turn);
+      if (turn.cut) lostChains.add(turn.chain);
+      chainNamed.delete(turn.chain);
+      if (turn.continued) parts.deliver.releaseHeld(turn.chain);
+      return parts.deliver.serve();
+    }
+    if (isHeardTwice(turn, text)) {
+      traceTurn(turn, 'heard-twice', text);
+      parts.cues.dropCue(turn); // the first copy's cue stays
+      chainNamed.delete(turn.chain);
+      if (turn.continued) parts.deliver.releaseHeld(turn.chain);
+      return parts.deliver.serve();
+    }
+    traceTurn(turn, 'delivered', text);
+    if (turn.cut) lostChains.delete(turn.chain);
+    // While a phone hears someone, nobody can tell whose words the PC's mic got, or who spoke first.
+    const isRightAfter = state.heardWholeAt !== null && turn.openedAt >= state.heardWholeAt && turn.openedAt - state.heardWholeAt < knobs.roomQuestionMs;
+    const isFirst = !turn.tag && !chained && !isPhoneBusy() && isRightAfter;
+    state.heardWholeAt = null;
+    if (passes) parts.cues.noCue(turn);
+    const hadCurrent = Boolean(state.current);
+    const isNamed = isNameAddressed(text, state.settings.name ?? DEFAULT_NAME) || (room.chat !== null && isAddressed(text, room.chat.name));
+    const stillCut = Boolean(turn.cut && !endedChains.has(turn.chain));
+    const prevNamed = chainNamed.delete(turn.chain);
+    if (stillCut) {
+      if (prevNamed || isNamed) {
+        chainNamed.add(turn.chain);
+        if (chainNamed.size > 50) chainNamed.delete(chainNamed.values().next().value);
+      }
+    } else {
+      const wasNamed = prevNamed || isNamed;
+      if (parts.phones.isNameGated() && !hadCurrent && !notices.has('interrupted') && !passes && (turn.tag || !parts.mutes.silenced()) && !state.voiceMuted && cues.room.clips.length > 0 && wasNamed) {
+        parts.cues.armCue(turn, turn.phone);
+      }
+    }
+    state.shownGroup++;
+    // Only backchannels, heard over a line, are no request (GRIM-429 S6.3): the turn is delivered, and the
+    // line and the lines behind it play on. "Yeah" and "yep" are not backchannels: they stop it.
+    // A turn in another language than the answer language is not words for the stop rule either (GRIM-510 S2):
+    // a loud cough heard as Japanese. Real talk in it still stops the line by its length (S1), and a stop word at once.
+    const otherTongue = lang !== null && voiceLanguage(state.settings.profile) !== null && lang !== voiceLanguage(state.settings.profile);
+    const backchannel = !passes && (Boolean(state.current) || turn.overlap) && (isBackchannel(text) || otherTongue);
+    // Any other real turn heard moves the reply on (W8, incantation C17): a line still playing stops,
+    // every say that has not started is dropped (its caller gets say-held),
+    // and the next delivery says `interrupted`. With a chat in the room, only the says of the chat that the turn
+    // is for are, once it is placed.
+    if (state.current && !backchannel) parts.speak.stopLine();
+    if (!room.chat) parts.joined.overtake('room', backchannel);
+    parts.deliver.armIdle();
+    state.thinkingUntil = Date.now() + knobs.thinkingMs;
+    const src = ++keptCount;
+    keep(turn, text, src);
+    const item = {
+      parts: [{ src, text, from: turn.openedAt, to: turn.lastVoiceAt }],
+      // A PC turn waits while a phone may be hearing the same words (S8.3), up to twiceMs.
+      holdUntil: !turn.tag && isPhoneBusy() ? Date.now() + knobs.twiceMs : 0,
+      text,
+      langs: lang ? [lang] : [],
+      from: turn.from,
+      to: turn.to,
+      waitMs: turn.waitedMs ?? turn.waitMs,
+      ranOut: turn.ranOut === true,
+      muteAt: turn.tag ? null : parts.mutes.lineOf(turn).at,
+      passes,
+      tag: turn.tag ?? null,
+      afterReply: turn.afterReply,
+      isFirst,
+      exempt: turn.firstAfterReply || passes,
+      backchannel,
+      at: Date.now(),
+      cut: !!turn.cut && !endedChains.has(turn.chain),
+      continued: !!turn.continued,
+      chain: turn.chain,
+    };
+    for (const out of joiner.offer(item, Date.now())) parts.joined.enqueue(out);
+    parts.deliver.armJoin();
+    parts.show.writeStatus();
+    parts.deliver.serve();
+  };
+
+  return {
+    isOwnerTag, guestOf, makeHold, pcHold, phonesHolding, tickHolds, traceRecord, traceGate, isPhoneBusy, isOnHeldPhone, noteGuest, isOverGuest, liftTwice,
+  };
+}
