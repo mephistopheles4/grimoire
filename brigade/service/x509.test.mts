@@ -5,7 +5,6 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { X509Certificate, randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
-import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import tlsClient from 'node:tls';
@@ -15,6 +14,7 @@ import { openPhoneAccess } from './phone.ts';
 import { makeCertificate } from './x509.ts';
 import type { Certificate } from './room-door.ts';
 import { loadBrigadeDeps } from './deps.ts';
+import { freePort } from './free-port.mts';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { comes } from './wait.mts';
@@ -152,10 +152,7 @@ test('the Windows form makes no certificate without a name', async () => {
 
 /** The phone listener on a free port of 127.0.0.1, with this certificate and a network that has no name. */
 async function serve(certificate: Certificate) {
-  const probe = net.createServer().listen(0, ADDRESS);
-  await new Promise(done => probe.once('listening', done));
-  const { port } = probe.address() as net.AddressInfo;
-  await new Promise(done => probe.close(done));
+  const port = await freePort();
   const access = openPhoneAccess({
     ws: WS,
     folder, port, certificate, keepsSwitch: false,

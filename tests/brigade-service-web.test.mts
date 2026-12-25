@@ -11,4 +11,5 @@ import '../brigade/service/phone-brigade.test.mts';
 import '../brigade/service/phone-place.test.mts';
 import '../brigade/service/phone-voice-host.test.mts';
 import '../brigade/service/x509.test.mts';
+import '../brigade/service/free-port.test.mts';
 import '../brigade/service/skill-pages.test.mts';

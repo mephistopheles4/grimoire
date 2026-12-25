@@ -4,7 +4,6 @@
 import assert from 'node:assert/strict';
 import type { IncomingHttpHeaders } from 'node:http';
 import https from 'node:https';
-import net from 'node:net';
 import { fakeCertificate } from './fake-certificate.mts';
 import type { PhoneOptions } from './phone.ts';
 import { COOKIE, KEY_HEADER } from './room-door.ts';
@@ -14,15 +13,6 @@ export const ADDRESS = '127.0.0.1';
 export const NAME = 'testpc';
 export const CODE = 'ABCD-EFGH';
 export const CERT = fakeCertificate([`${NAME}.local`, ADDRESS]);
-
-/** A free port, which the next listener takes. */
-export async function freePort() {
-  const probe = net.createServer().listen(0, ADDRESS);
-  await new Promise(done => probe.once('listening', done));
-  const { port } = probe.address() as net.AddressInfo;
-  await new Promise(done => probe.close(done));
-  return port;
-}
 
 export type Asking = { method?: string; headers?: Record<string, string | undefined>; body?: string; key?: string; cookie?: string };
 export type Asked = { status: number | undefined; headers: IncomingHttpHeaders; text: string; json: any };

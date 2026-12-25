@@ -7,11 +7,11 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import https from 'node:https';
 import net from 'node:net';
-import type { AddressInfo } from 'node:net';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fakeCertificate } from '../service/fake-certificate.mts';
+import { freePort } from '../service/free-port.mts';
 import { HOST_LOCK, openHostLock } from '../service/room-door.ts';
 import { PHONE_HOST_SAYS } from '../service/words.ts';
 import { until } from '../service/wait.mts';
@@ -47,14 +47,6 @@ const NAME = 'testpc';
 const CODE = 'ABCD-EFGH';
 const CERT = fakeCertificate([`${NAME}.local`, ADDRESS]);
 let folders = 0;
-
-async function freePort() {
-  const probe = net.createServer().listen(0, ADDRESS);
-  await once(probe, 'listening');
-  const { port } = probe.address() as AddressInfo;
-  await new Promise(done => probe.close(done));
-  return port;
-}
 
 /** A voice that the test holds: on or off, with what its page view says. */
 const voiceOf = (view = {}) => {

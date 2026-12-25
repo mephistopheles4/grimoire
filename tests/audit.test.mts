@@ -18,6 +18,7 @@ import type { AddressInfo } from 'node:net';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { freePort } from '../brigade/service/free-port.mts';
 import { audit, renderer, root, run, runAsync } from './helpers.mts';
 import type { RunResult } from './helpers.mts';
 
@@ -698,10 +699,9 @@ test('a 4xx is not retried', async () => {
 });
 
 test('an unreachable service is retried once, then fails', async () => {
-  // Bind a port, then close it, so nothing is listening there.
-  const svc = await fake();
-  await svc.close();
-  const r = await runAudit([portable], { EAGLE_EYE_AUDIT_ENDPOINT: svc.url, TYPESAFE_API_KEY: KEY });
+  // Nothing listens on this port, and no other test file is given it.
+  const url = `http://127.0.0.1:${await freePort()}/v1/systemone`;
+  const r = await runAudit([portable], { EAGLE_EYE_AUDIT_ENDPOINT: url, TYPESAFE_API_KEY: KEY });
   assert.equal(r.code, 4);
   assert.match(r.stderr, /could not be reached twice \(ECONNREFUSED\)/);
   // Nothing reached the service, so nothing was charged and nothing is claimed.

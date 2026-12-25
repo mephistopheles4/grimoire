@@ -15,7 +15,8 @@ import { deliveryText } from './room.ts';
 import { startService, type Service } from './service.ts';
 import { browser, checkout, connect, ofChat, ofHelper, request, standIn, voiceListener, whyOf } from './stand-in.mts';
 import { comes, passing, until } from './wait.mts';
-import { freePort, guestThrough, roomOptions } from './phone-kit.mts';
+import { freePort } from './free-port.mts';
+import { guestThrough, roomOptions } from './phone-kit.mts';
 import { CODE_REFUSALS, guestPressed, MIC_REFUSALS, ownerLineOf, PANEL_REFUSALS, REFUSALS, VOICE_ROOM_SAYS } from './words.ts';
 import type { Turn } from './room.ts';
 
