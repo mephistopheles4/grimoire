@@ -928,7 +928,7 @@ That checks that each frontmatter parses, and nothing about a key's meaning.
 A contract with a `## schedules` part (today `skills/head-chef/`) holds each
 section of its `SKILL.md` and references word for word: change the schedule
 first and copy it to its home; `tests/contract-schedules.test.mts` fails when
-they differ. A contract with none is neither sealed nor checked against its
+they differ. A contract with none, or with an empty part, is neither sealed nor checked against its
 `SKILL.md`. A reviewer reads every changed file in full, and reviews the
 `SKILL.md` as shipped prose.
 
