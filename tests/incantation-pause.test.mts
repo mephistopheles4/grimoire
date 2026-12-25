@@ -5,7 +5,8 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { FAMILIAR_PRESETS, commandPath, tracePath } from '../skills/incantation/scripts/lib.mjs';
 import { Gate, Joiner } from '../skills/incantation/scripts/gate.mjs';
 import { messageOf, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
@@ -394,6 +395,46 @@ test('GRIM-599 claim 6: the band\'s click counts from the time of its file, so w
   await r.say(900);
   await r.still(1500);
   assert.deepEqual(r.trace().map(line => [line.outcome, line.voiceMs]), [['delivered', 900]]);
+});
+
+test('GRIM-695: a click whose file cannot be deleted counts once, also when it could not be read at first, and the next click counts too', async t => {
+  const r = await room(t, { knobs: { commandPollMs: 5, commandFreshMs: HANG_MS } });
+  const path = commandPath(r.home);
+  const { readFileSync, rmSync } = fs;
+  let refused = 0;
+  const remove = t.mock.method(fs, 'rmSync', (...given: Parameters<typeof rmSync>) => {
+    if (given[0] !== path) return rmSync(...given);
+    refused++;
+    if (refused % 2 === 0) return; // a delete can also fail without a word
+    throw Object.assign(new Error('refused'), { code: 'EBUSY' });
+  });
+  let unread = 0;
+  const read = t.mock.method(fs, 'readFileSync', (...given: Parameters<typeof readFileSync>) => {
+    if (given[0] !== path || unread > 0) return readFileSync(...given);
+    unread++;
+    throw Object.assign(new Error('refused'), { code: 'EBUSY' });
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    remove.mock.restore();
+    read.mock.restore();
+    syncBuiltinESMExports();
+  });
+  const press = (word: string, agoMs: number) => {
+    writeFileSync(`${path}.new`, word);
+    const made = (Date.now() - agoMs) / 1000;
+    utimesSync(`${path}.new`, made, made);
+    renameSync(`${path}.new`, path);
+  };
+  press('mute', 1000);
+  await until(async () => (await cli(r.home, 'status')) === 'muted\n', 'the click mutes');
+  assert.equal(unread, 1, 'its first read was refused');
+  assert.equal(await cli(r.home, 'unmute'), 'mic-unmuted\n');
+  const before = refused;
+  await until(() => refused >= before + 3, 'the same file is looked at again');
+  assert.equal(await cli(r.home, 'status'), 'listening\n', 'the old click does not mute again');
+  press('mute', 0);
+  await until(async () => (await cli(r.home, 'status')) === 'muted\n', 'a new click mutes');
 });
 
 test('GRIM-599 claim 6: the first words after an unmute click are kept, though it is read late', async t => {

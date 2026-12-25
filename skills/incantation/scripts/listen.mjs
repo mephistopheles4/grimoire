@@ -1254,6 +1254,14 @@ export async function startListener(options = {}) {
       };
       made.on('error', lost);
       made.on('exit', lost);
+      // An error that ends this program ends the recorder too (GRIM-695). Nothing can wait for it by then, so it is killed.
+      const endIt = () => {
+        try {
+          made.kill('SIGKILL');
+        } catch {}
+      };
+      process.on('exit', endIt);
+      made.once('exit', () => process.off('exit', endIt));
       framesSeen = 0;
       anySound = false;
       carry = Buffer.alloc(0);
