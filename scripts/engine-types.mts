@@ -5,10 +5,11 @@
 //
 // The files that import `claude-code` need its declarations. They are Anthropic's, so git ignores them. Claude
 // Code's own plugin-authoring skill carries them, and Claude Code unpacks that skill into its temporary folder
-// before it finds that nobody is signed in. So this starts the `claude` on PATH in an empty folder, with an empty
-// config folder (the Console sign-in has one of its own) and none of your Claude or Anthropic variables, which name keys, settings and cloud providers. It
-// ends with "Not logged in", and no model is called. Settings an organisation manages on the computer still load.
-// Its exit code says nothing; the file is the gate.
+// before it finds that nobody is signed in. So this starts the `claude` on PATH in an empty folder, with empty
+// config folders (the Console sign-in has one of its own) and none of your Claude or Anthropic variables, which
+// name keys, settings and cloud providers. It ends with "Not logged in", and no model is called. Settings an
+// organisation manages on the computer still load, and so do a repository's own when your temporary folder is
+// inside it. Its exit code says nothing; the file is the gate.
 //
 // Exits 0 once the types are written, 1 when Claude Code left no such file or more than one.
 
@@ -41,7 +42,7 @@ export function writeEngineTypes(root = ROOT, start: typeof startClaude = startC
     if (found.length !== 1) {
       return { ok: false, lines: [
         `Claude Code left ${found.length || 'no'} claude-code.d.ts, where one was expected${error ? ` (${error})` : ''}.`,
-        'NEXT: Check that `claude --version` runs; on Windows this needs the native claude.exe, as it cannot start npm's claude.cmd. When it does run, this version unpacks its plugin-authoring skill elsewhere: find where in CLAUDE_CODE_TMPDIR, and change the pattern in scripts/engine-types.mts. Do not start the skill by hand, as that uses your own sign-in.',
+        'NEXT: Check that `claude --version` runs; on Windows this needs the native claude.exe, as it cannot start the claude.cmd that npm installs. When it does run, this version unpacks its plugin-authoring skill elsewhere: find where in CLAUDE_CODE_TMPDIR, and change the pattern in scripts/engine-types.mts. Do not start the skill by hand, as that uses your own sign-in.',
       ] };
     }
     const target = join(root, ENGINE_TYPES);
