@@ -22,7 +22,8 @@
 // 5. A branch leaves the version in every manifest alone (checks-and-release C12).
 // 6. A dependency comes in only locked: a package.json with its
 //    package-lock.json beside it, no install or lifecycle script and no
-//    locked package with one, and none at a plugin root; no other manifest
+//    locked package with one, and none at a plugin root; each package in
+//    any npm lockfile with its sha512 (GRIM-753); no other manifest
 //    or lockfile, no package-manager settings file (.npmrc, .yarnrc.yml),
 //    no root binding.gyp, and no import of a bare specifier that no such
 //    manifest, or a locked deps-package.json, declares. A root

@@ -256,6 +256,21 @@ const declared = (manifest: Manifest): string[] => DEPENDENCY_KEYS.flatMap(k => 
 // The package a bare specifier names: its scope and name, or its name.
 const packageOf = (spec: string) => spec.split('/').slice(0, spec.startsWith('@') ? 2 : 1).join('/');
 
+/** npm's lockfiles here, under any prefix, such as brigade/deps/deps-package-lock.json. */
+const LOCKFILE = /(?:^|-)package-lock\.json$/i;
+const SHA512 = /(?:^|\s)sha512-[A-Za-z0-9+/]{86}==(?:\s|$)/;
+
+/**
+ * The packages a lockfile installs with no sha512 to hold them to (GRIM-753), or null when it lists no packages. A link
+ * is a folder of the tree, and a bundled package comes inside another's tarball, so npm records a hash for neither.
+ */
+function unhashed(lock: Manifest | undefined): string[] | null {
+  if (!isObject(lock?.packages)) return null;
+  return Object.entries(lock.packages)
+    .filter(([path, entry]) => path.includes('node_modules/') && !(isObject(entry) && (entry.link === true || entry.inBundle === true || SHA512.test(String(entry.integrity)))))
+    .map(([path]) => path);
+}
+
 /**
  * Why a package.json with its lock beside it is not accepted, or null when it is. `atPluginRoot`: the engine would
  * install it into every session.
@@ -317,6 +332,12 @@ export function dependencyProblems(root: string, files = walk(root).files) {
     fail(
       `${rel(f)}: a dependency manifest or lockfile that is not a package.json with its package-lock.json beside it — delete it, or make it that pair. A package comes in only pinned and locked, installed with npm ci. athanor's configuration lives in the root athanor.json, not in a package.json. See CONTRIBUTING.md on dependencies, and SECURITY.md for why it matters more than it looks.`,
     );
+  }
+
+  for (const f of files.filter(f => LOCKFILE.test(basename(f)))) {
+    const found = unhashed(readJson(f));
+    if (!found) fail(`${rel(f)}: a lockfile with no "packages" list, so no package in it is held to a hash.\nNEXT: Write it again with npm install --package-lock-only, from its package.json, with npm 7 or later.`);
+    else if (found.length) fail(`${rel(f)}: locks a package with no sha512 (${found.map(shown).join(', ')}).\nNEXT: Take each one's entry out of the lockfile and run npm install --package-lock-only beside its package.json, so that npm writes the entry again with its hash. Then check that its version is the one you meant.`);
   }
 
   for (const f of files.filter(f => isSettingsFile(basename(f)))) {
