@@ -88,8 +88,9 @@ export type ViewWatched = { number: number; head: string; base?: { name: string;
 /**
  * What the service's last full pass read of this lead's open pull requests. `at` is when that pass started, and 0 while none
  * has. `isOwn` marks the repository of the lead's folder, and `unread` has the numbers that could not be read whole.
+ * `dismissed` has the titles of the cards the owner dismissed on the Brigade page, of which no note tells (GRIM-733).
  */
-export type ViewWatch = { at: number; repos: { repo: string; isOwn?: boolean; prs: ViewWatched[]; unread: number[] }[] }
+export type ViewWatch = { at: number; repos: { repo: string; isOwn?: boolean; prs: ViewWatched[]; unread: number[] }[]; dismissed?: string[] }
 export type ViewSections = {
   autonomy: { level: 1 | 2 | 3; setAt: number; goal?: string; /** The guest of the phone room who set it, by name. */ guest?: string }
   cards: ViewCard[]

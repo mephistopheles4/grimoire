@@ -597,7 +597,12 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     // The mod gets no waiting input: it draws none (brigade-panel C24).
     if (isPane) leaveOutInputs(gathered)
     // Its watch's reading goes to the mod alone (GRIM-691): no page and no tool of the lead's has it.
-    if (isPane) gathered.watch = sources.pullRequests.watched?.(who.connection, lead)
+    if (isPane) {
+      const watch = sources.pullRequests.watched?.(who.connection, lead)
+      // The roster's cards come first, and a member with no card can have the title of one: its dismissal is not the card's.
+      const isCards = ({ title, member }: Named) => gathered.cards.find(card => card.title === title)?.member?.id === member
+      if (watch) gathered.watch = { ...watch, ...(isRosterRead(gathered) ? { dismissed: dismissed.of(lead, gathered.cards).filter(isCards).map(({ title }) => title) } : {}) }
+    }
     const reading = new Set(Array.isArray(args.reading) ? args.reading.slice(0, MAX_ENTRIES) : [])
     for (const { member } of gathered.cards) if (member && reading.has(member.id)) member.wrote = wroteOf(member.id)
     // A Claude Code lead's calls name no conversation.
