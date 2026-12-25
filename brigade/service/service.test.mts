@@ -25,7 +25,7 @@ import { NAME_REASONS, NOT_MAIN } from '../start.ts';
 import { copyPrint, isNewer, newerCopy } from './copies.ts';
 import { DEFAULTS, isTestCopy, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { nodePorts, ownConfig } from './ports.ts';
-import { run, runningAs } from './processes.ts';
+import { askSystem, run, runningAs } from './processes.ts';
 import { HANG_MS, comes, cutShort, isRunning, shortTmp, until as wait, untilEnded } from './wait.mts';
 import { logEnds, startService } from './service.ts';
 import { ownOptions, runShim } from './shim.ts';
@@ -836,18 +836,35 @@ test("claim 17: a program runs in its folder, and the install's own gives its ex
   assert.ok(!existsSync(file));
 });
 
-test('C96: a program that ends while the system is asked about it counts as ended', async t => {
-  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-  t.after(() => child.kill('SIGKILL'));
-  await new Promise(done => child.once('spawn', done));
-  const ended = new Promise(done => child.once('exit', done));
-  const asked = runningAs(child.pid!);
-  child.kill('SIGKILL');
-  await ended;
-  // Linux answers at once, so there it was still running. macOS may say either.
-  const said = await asked;
-  if (WINDOWS) assert.equal(said, 'none');
-  else assert.notEqual(said, 'unknown');
+/** Asks about id 7 of a system that answers `said`. `gone` is what each look at the id finds, in order. */
+const askedOf = async (gone: boolean[], said: Awaited<ReturnType<typeof askSystem>> | Error) => {
+  const looks = [...gone];
+  const answer = await runningAs(7, {
+    isGone: () => looks.shift() ?? assert.fail('it looked once more at the id'),
+    ask: async () => { if (said instanceof Error) throw said; return said; },
+  });
+  assert.deepEqual(looks, [], 'it looked fewer times at the id');
+  return answer;
+};
+
+test('C96: a program that ends while the system is asked about it counts as ended, also when another program has its id by then', async () => {
+  const runs = { startedAt: 1000, program: 'node' };
+  assert.equal(await askedOf([true], runs), 'none');
+  // Another program has the id from here on, so a second look would find it alive.
+  assert.equal(await askedOf([false], 'none'), 'none');
+  for (const factless of [undefined, { startedAt: NaN, program: 'node' }, { startedAt: 1000, program: '' }, new Error('no answer')]) {
+    assert.equal(await askedOf([false, true], factless), 'none');
+    assert.equal(await askedOf([false, false], factless), 'unknown');
+  }
+  assert.deepEqual(await askedOf([false], runs), { pid: 7, ...runs });
+});
+
+test('C96: the system names a program that runs, and says so of an id that no program can have', async () => {
+  assert.equal(typeof await runningAs(process.pid), 'object');
+  // Linux is asked through its files, which say it by not being there.
+  const NO_PROGRAM = 1_999_999_997;
+  if (process.platform === 'linux') await assert.rejects(askSystem(NO_PROGRAM), { code: 'ENOENT' });
+  else assert.equal(await askSystem(NO_PROGRAM), 'none');
 });
 
 test('S3.7: a member whose program the service runs cannot pass for the mod', LIMIT, async () => {

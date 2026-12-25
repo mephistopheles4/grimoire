@@ -55,37 +55,49 @@ export function isGone(pid: number): boolean {
   return false
 }
 
-/** What runs under this id: `none` when nothing does, `unknown` when the system did not say. */
-export async function runningAs(pid: number): Promise<Running | 'none' | 'unknown'> {
-  if (isGone(pid)) return 'none'
-  // Without facts it may have ended while the system was asked about it, which takes Windows up to a second (GRIM-454).
-  const factless = () => (isGone(pid) ? 'none' : 'unknown')
+/** What the system says of an id: `none` when it says that nothing runs under it, and undefined when it says nothing of use. */
+type Said = { startedAt: number; program: string } | 'none' | undefined
+type Asks = { isGone: (pid: number) => boolean; ask: (pid: number) => Said | Promise<Said> }
+
+/** What runs under this id: `none` when nothing does, `unknown` when the system did not say. A test gives its own `system`. */
+export async function runningAs(pid: number, system: Asks = { isGone, ask: askSystem }): Promise<Running | 'none' | 'unknown'> {
+  if (system.isGone(pid)) return 'none'
+  let said: Said
   try {
-    const facts = WINDOWS ? await onWindows(pid) : process.platform === 'linux' ? onLinux(pid) : await elsewhere(pid)
-    return facts && Number.isSafeInteger(facts.startedAt) && facts.program !== '' ? { pid, ...facts } : factless()
+    said = await system.ask(pid)
   } catch {
-    return factless()
+    // It gave no answer.
   }
+  // Not asked again after a `none`: Windows may have given the id to another program since (GRIM-751).
+  if (said === 'none') return said
+  if (said && Number.isSafeInteger(said.startedAt) && said.program !== '') return { pid, ...said }
+  // Without facts it may have ended while the system was asked about it, which takes Windows up to a second (GRIM-454).
+  return system.isGone(pid) ? 'none' : 'unknown'
 }
 
-type Facts = { startedAt: number; program: string } | undefined
+export async function askSystem(pid: number): Promise<Said> {
+  return WINDOWS ? onWindows(pid) : process.platform === 'linux' ? onLinux(pid) : elsewhere(pid)
+}
 
-async function onWindows(pid: number): Promise<Facts> {
-  const script = `$p = Get-Process -Id ${pid} -ErrorAction Stop; [Console]::OutputEncoding = [Text.Encoding]::UTF8; ([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds(); $p.Path`
+async function onWindows(pid: number): Promise<Said> {
+  const script = `try { $p = Get-Process -Id ${pid} -ErrorAction Stop } catch { if ($_.FullyQualifiedErrorId -like 'NoProcessFoundForGivenId,*') { 'none'; exit 0 }; exit 1 }; [Console]::OutputEncoding = [Text.Encoding]::UTF8; ([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds(); $p.Path`
   const ran = await run([join(SYSTEM, 'WindowsPowerShell', 'v1.0', 'powershell.exe'), '-NoProfile', '-NonInteractive', '-Command', script], { timeoutMs: 20000 })
   const [startedAt, program = ''] = ran?.exitCode === 0 ? ran.stdout.split(/\r?\n/) : []
+  if (startedAt === 'none') return 'none'
   return startedAt ? { startedAt: Number(startedAt), program } : undefined
 }
 
-function onLinux(pid: number): Facts {
+function onLinux(pid: number): Said {
   // The program's name, in brackets, may itself hold spaces and brackets. The start is the 20th value after it, in hundredths of a second since boot.
   const ticks = readFileSync(`/proc/${pid}/stat`, 'utf8').split(')').at(-1)?.trim().split(' ')[19]
   const boot = /^btime (\d+)$/m.exec(readFileSync('/proc/stat', 'utf8'))?.[1]
   return { startedAt: Number(boot) * 1000 + Number(ticks) * 10, program: readlinkSync(`/proc/${pid}/exe`) }
 }
 
-async function elsewhere(pid: number): Promise<Facts> {
+async function elsewhere(pid: number): Promise<Said> {
   const ran = await run(['/bin/ps', '-p', String(pid), '-o', 'lstart=', '-o', 'comm='], { timeoutMs: 5000, env: { LC_ALL: 'C' } })
+  // How ps says that no program has the id.
+  if (ran?.exitCode === 1 && ran.stdout.trim() === '' && ran.stderr === '') return 'none'
   const said = /^\s*(\w+ +\w+ +\d+ +[\d:]+ +\d+) +(.+?)\s*$/.exec(ran?.stdout ?? '')
   return said ? { startedAt: Date.parse(said[1]), program: said[2] } : undefined
 }

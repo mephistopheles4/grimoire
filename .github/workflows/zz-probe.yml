@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025]
+        os: [windows-2025, macos-15]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -25,4 +25,15 @@ jobs:
           node-version: '26'
           check-latest: true
 
-      - run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON zz-probe.mts
+      - name: Install Brigade runtime packages
+        run: |
+          mkdir -p "$RUNNER_TEMP/grimoire-deps"
+          cp brigade/deps/deps-package.json "$RUNNER_TEMP/grimoire-deps/package.json"
+          cp brigade/deps/deps-package-lock.json "$RUNNER_TEMP/grimoire-deps/package-lock.json"
+          npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-deps"
+          rm -f "$RUNNER_TEMP/grimoire-deps/package.json" "$RUNNER_TEMP/grimoire-deps/package-lock.json"
+          echo "GRIMOIRE_DEPS_DIR=$RUNNER_TEMP/grimoire-deps" >> "$GITHUB_ENV"
+      - run: node scripts/adapter-install.mts
+      - run: node --test --test-name-pattern=C96 brigade/service/service.test.mts
+      - if: always()
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON zz-probe.mts
