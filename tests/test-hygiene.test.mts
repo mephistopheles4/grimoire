@@ -41,8 +41,27 @@ test('a command that Chrome refuses, and a script that throws in the page, fail 
   await assert.rejects(tell('Page.enable'), /connection to Chrome closed/);
 });
 
+for (const [event, why] of [
+  [{ method: 'Inspector.targetCrashed', params: {}, sessionId: 'one' }, /its page crashed/],
+  [{ method: 'Target.detachedFromTarget', params: { sessionId: 'one' } }, /its page was closed/],
+  [{ method: 'Page.javascriptDialogOpening', params: { message: 'Leave?' }, sessionId: 'one' }, /its page shows a dialog/],
+] satisfies [object, RegExp][]) {
+  test(`a command to a page that Chrome will not answer fails at once, and another page goes on: ${why.source} (GRIM-694)`, async t => {
+    const socket = Object.assign(new EventTarget(), { send: (_command: string) => {} });
+    const says = (message: object) => socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
+    const tell = waits.chromeTold(socket as unknown as WebSocket, t);
+    const waiting = tell('Runtime.evaluate', {}, 'one');
+    const beside = tell('Runtime.evaluate', {}, 'two');
+    says(event);
+    await assert.rejects(waiting, why);
+    await assert.rejects(tell('Runtime.evaluate', {}, 'one'), why);
+    says({ id: 2, result: { value: 2 } });
+    assert.deepEqual(await beside, { value: 2 });
+  });
+}
+
 test('the shared waits take no time from their caller, and nothing else there can wait (GRIM-491)', async () => {
-  assert.deepEqual(Object.keys(waits).sort(), ['HANG_MS', 'chromeTold', 'comes', 'cutShort', 'endLeft', 'hurry', 'isRunning', 'onMockedClock', 'passing', 'shortTmp', 'sleepsAsked', 'stayOpen', 'until', 'untilEnded']);
+  assert.deepEqual(Object.keys(waits).sort(), ['HANG_MS', 'TABS_ALIKE', 'chromeTold', 'comes', 'cutShort', 'endLeft', 'hurry', 'isRunning', 'onMockedClock', 'passing', 'shortTmp', 'sleepsAsked', 'stayOpen', 'until', 'untilEnded']);
   assert.ok(waits.HANG_MS >= LONG_MS);
   await assert.rejects(waits.until(() => true, 'it', 70 as never), /takes no time of its own/);
   await assert.rejects(waits.comes(Promise.resolve(), 'it', 70 as never), /takes no time of its own/);

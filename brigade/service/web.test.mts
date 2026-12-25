@@ -15,7 +15,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULTS } from './names.ts';
-import { chromeTold, comes, until } from './wait.mts';
+import { chromeTold, comes, TABS_ALIKE, until } from './wait.mts';
 import { startService } from './service.ts';
 import { connect, quickLimits, sidesAt, WINDOWS_FOLDER } from './stand-in.mts';
 import { WEB_SAYS } from './words.ts';
@@ -573,9 +573,7 @@ async function browser(t: TestContext) {
   // One of its own, for Chrome leaves the file with its port behind.
   const profile = mkdtempSync(join(work, 'profile-'));
   assert.ok(chrome, 'the runner has a Chrome');
-  // Chrome gives a tab behind another the lowest priority, and on a busy macOS runner one never answered (GRIM-661).
-  const alike = ['--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-background-timer-throttling'];
-  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', ...alike, '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', ...TABS_ALIKE, '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
   // A Chrome that never started sends no exit, and waiting for one would hang the run (GRIM-491).
   await once(child, 'spawn');
   const gone = new Promise(done => child.once('exit', done));

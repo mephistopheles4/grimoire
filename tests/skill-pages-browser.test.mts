@@ -18,7 +18,7 @@ import { DEFAULTS } from '../brigade/service/names.ts';
 import { startService } from '../brigade/service/service.ts';
 import { SKILL_PAGE_URI } from '../brigade/service/skill-page-tools.ts';
 import { connect, standIn } from '../brigade/service/stand-in.mts';
-import { comes, HANG_MS, until as wait } from '../brigade/service/wait.mts';
+import { chromeTold, comes, HANG_MS, TABS_ALIKE, until as wait } from '../brigade/service/wait.mts';
 import { loadPageInput as loadContract, validateContractAnswers } from '../skills/contract/scripts/page.mjs';
 import { loadPageInput as loadEagleEye, renderStaticHtml as renderEagleStatic } from '../skills/eagle-eye/lib/page.mjs';
 import { loadPageInput as loadGroundtrack, renderStaticHtml as renderGroundtrackStatic } from '../skills/groundtrack/scripts/page.mjs';
@@ -52,26 +52,48 @@ const nextDir = () => {
 const cleanups: (() => unknown)[] = [];
 let stopChrome: (() => unknown) | null = null;
 afterEach(async () => {
-  while (cleanups.length > 0) {
-    const fn = cleanups.pop();
-    await fn?.();
+  try {
+    while (cleanups.length > 0) {
+      const fn = cleanups.pop();
+      await fn?.();
+    }
+  } finally {
+    if (hung) await afterHang(hung);
+    else hangsInARow = 0;
   }
 });
 after(async () => {
   await stopChrome?.();
-  rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  // The parts of a Chrome end a little after it, and on Windows each keeps its files until then.
+  await wait(() => (rmSync(work, { recursive: true, force: true }), true), 'the last part of Chrome has let go of its files');
 });
 
-// One wait that runs out fails its test, and each later one in this file at once: all tests share one Chrome and one bridge, so a
-// Chrome or a page that never starts would else cost every test its whole deadline and use up the job's.
+// One wait that runs out fails its test, and no other: the next test gets a new Chrome (GRIM-694). When that one's wait runs out
+// too, each later test fails at once: a Chrome that never works would else cost every test its whole deadline and use up the job's.
 let hung: Error | undefined;
-async function waitFor<T>(fn: () => T | Promise<T>, what = 'the condition holds') {
-  if (hung) throw new Error(`an earlier wait ran out: ${hung.message}`, { cause: hung });
+let givenUp: Error | undefined;
+let hangsInARow = 0;
+async function afterHang(why: Error) {
+  hung = undefined;
+  if (++hangsInARow === 2) givenUp = why;
+  chromePromise = undefined;
+  const stop = stopChrome;
+  stopChrome = null;
+  await stop?.();
+}
+/** What `act` comes to. One that ran out of time marks the test as hung. */
+async function marksHang<T>(act: Promise<T>): Promise<T> {
   try {
-    return await wait(fn, what);
+    return await act;
   } catch (error) {
-    throw (hung = error as Error);
+    if (/^not within /.test((error as Error).message)) hung ??= error as Error;
+    throw error;
   }
+}
+async function waitFor<T>(fn: () => T | Promise<T>, what = 'the condition holds') {
+  const earlier = hung ?? givenUp;
+  if (earlier) throw new Error(`an earlier wait ran out: ${earlier.message}`, { cause: earlier });
+  return marksHang(wait(fn, what));
 }
 /** The page's script has run and it has its connection. */
 const goesLive = (tab: Tab) => waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live', 'the page goes live');
@@ -121,6 +143,8 @@ async function staysQuiet(copies: Pick<Tab, 'js'>[], skill: string) {
 }
 
 let chromePromise: Promise<OpenTab> | undefined;
+/** The tests share a Chrome, so no single test's end or log is its own. */
+const CHROME_OUTLIVES_ITS_TEST = { signal: new AbortController().signal, diagnostic: () => {} };
 /** A connection to the service; what it answers is JSON. */
 type Client = { ask: (method: string, params?: object) => Promise<any>; close: () => unknown };
 /** What `skill_page_open` answers. */
@@ -140,16 +164,18 @@ type Tab = {
 type OpenTab = (url: string, how?: { apart?: boolean; beside?: Pick<Tab, 'context'> }) => Promise<Tab>;
 async function getBrowser() {
   assert.ok(chrome, 'the runner has a Chrome');
+  if (givenUp) throw new Error(`an earlier wait ran out: ${givenUp.message}`, { cause: givenUp });
   return (chromePromise ??= (async () => {
-    const profile = join(work, 'chrome-profile');
-    mkdirSync(profile, { recursive: true });
+    // One of its own, for Chrome leaves the file with its port behind.
+    const profile = mkdtempSync(join(work, 'chrome-profile-'));
     const child = spawn(
       chrome,
-      ['--headless=new', '--disable-gpu', '--disable-features=BackForwardCache', '--no-sandbox', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
+      ['--headless=new', '--disable-gpu', '--disable-features=BackForwardCache', '--no-sandbox', '--no-first-run', ...TABS_ALIKE, '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
       { stdio: 'ignore' },
     );
     await once(child, 'spawn');
     const exited = new Promise(done => child.once('exit', done));
+    stopChrome = () => (child.kill('SIGKILL'), comes(exited, 'Chrome has ended'));
     const portFile = join(profile, 'DevToolsActivePort');
     const portLines = await waitFor(() => {
       if (!existsSync(portFile)) return null;
@@ -158,48 +184,17 @@ async function getBrowser() {
     }, 'Chrome DevToolsActivePort did not appear');
 
     const socket = new WebSocketClient(`ws://127.0.0.1:${portLines[0]}${portLines[1]}`);
-    await comes(
+    await marksHang(comes(
       new Promise((resolveOpen, rejectOpen) => {
         socket.once('open', resolveOpen);
         socket.once('error', rejectOpen);
       }),
       'Chrome takes the debugging connection',
-    );
-    stopChrome = async () => {
-      try { socket.close(); } catch {}
-      try { child.kill('SIGKILL'); } catch {}
-      await comes(exited, 'Chrome has ended');
-    };
-
-    let nextId = 0;
-    const pending = new Map<number, { resolve: (result: any) => void; reject: (error: Error) => void }>();
+    ));
     const events: any[] = [];
-    socket.on('message', raw => {
-      const msg = JSON.parse(String(raw));
-      if (msg.id && pending.has(msg.id)) {
-        const p = pending.get(msg.id);
-        pending.delete(msg.id);
-        if (msg.error) p!.reject(new Error(msg.error.message));
-        else p!.resolve(msg.result ?? {});
-      } else {
-        events.push(msg);
-      }
-    });
-    // A command with no answer fails with its name at the deadline, and so does each one after it at once: all tests share this Chrome (GRIM-661).
-    let silent: Error | undefined;
-    const cdp = async (method: string, params: object = {}, sessionId?: string): Promise<any> => {
-      if (silent) throw silent;
-      const id = ++nextId;
-      const answer = new Promise((resolveCall, rejectCall) => pending.set(id, { resolve: resolveCall, reject: rejectCall }));
-      socket.send(JSON.stringify({ id, method, params, sessionId }));
-      try {
-        return await comes(answer, `Chrome answers ${method} ${JSON.stringify(params).slice(0, 200)}`);
-      } catch (error) {
-        // One that Chrome refused has had its answer.
-        if (pending.delete(id)) silent = error as Error;
-        throw error;
-      }
-    };
+    socket.on('message', raw => events.push(JSON.parse(String(raw))));
+    const tell = chromeTold(socket as unknown as WebSocket, CHROME_OUTLIVES_ITS_TEST);
+    const cdp: typeof tell = (...command) => marksHang(tell(...command));
 
     // `apart` opens the page as another browser would: with storage of its own. `beside` opens it in that tab's browser.
     return async (url: string, { apart = false, beside }: { apart?: boolean; beside?: Pick<Tab, 'context'> } = {}) => {
@@ -215,7 +210,8 @@ async function getBrowser() {
         const msg = JSON.parse(String(raw));
         if (msg.method === 'Target.attachedToTarget' && msg.sessionId === sessionId && msg.params?.targetInfo?.type === 'iframe') {
           childSessionId = msg.params.sessionId;
-          void cdp('Runtime.enable', {}, childSessionId!);
+          // The frame can be gone before it answers, and then the page has another.
+          cdp('Runtime.enable', {}, childSessionId!).catch(() => {});
           return;
         }
         if (msg.sessionId !== sessionId && msg.sessionId !== childSessionId) return;
@@ -253,7 +249,7 @@ async function getBrowser() {
         });
         try {
           await cdp('Page.navigate', { url }, sessionId);
-          await comes(loaded, 'Chrome loads the page');
+          await marksHang(comes(loaded, 'Chrome loads the page'));
         } finally {
           if (onMsg) socket.off('message', onMsg);
           if (onSocketClose) socket.off('close', onSocketClose);

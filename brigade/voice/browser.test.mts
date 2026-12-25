@@ -25,7 +25,7 @@ import { takeSocket } from '../service/sound-socket.ts';
 import { loadBrigadeDeps } from '../service/deps.ts';
 import { POP_OUT_SAYS, addedTo } from './browser.ts';
 import { REFUSED } from './tools.ts';
-import { chromeTold, comes, shortTmp, until as wait } from '../service/wait.mts';
+import { chromeTold, comes, shortTmp, TABS_ALIKE, until as wait } from '../service/wait.mts';
 import { openPageSound } from './page-sound.ts';
 import { readAnswer } from '../service-client.ts';
 import { browserAnswer } from '../start-run.ts';
@@ -1316,7 +1316,7 @@ async function chromeWithMic(t: TestContext) {
   assert.ok(chrome, 'the runner has a Chrome');
   // One of its own, for Chrome leaves the file with its port behind.
   const profile = mkdtempSync(join(work, 'profile-'));
-  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', ...TABS_ALIKE, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
   // A Chrome that never started sends no exit, and waiting for one would hang the run (GRIM-491).
   await once(child, 'spawn');
   const gone = new Promise(done => child.once('exit', done));
