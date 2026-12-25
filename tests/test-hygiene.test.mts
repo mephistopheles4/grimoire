@@ -12,6 +12,7 @@
 // it exports.
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import * as waits from '../brigade/service/wait.mts';
 import { check, NEXT } from '../lint/check.mts';
@@ -32,5 +33,5 @@ test('the shared waits take no time from their caller, and nothing else there ca
   await assert.rejects(waits.until(() => true, 'it', 70), /takes no time of its own/);
   await assert.rejects(waits.comes(Promise.resolve(), 'it', 70), /takes no time of its own/);
   assert.throws(() => waits.onMockedClock(5), /needs mock\.timers\.enable/);
-  await assert.rejects(waits.passing({}, Promise.resolve(), 'it'), /needs mock\.timers\.enable/);
+  await assert.rejects(waits.passing({} as TestContext['mock'], Promise.resolve(), 'it'), /needs mock\.timers\.enable/);
 });

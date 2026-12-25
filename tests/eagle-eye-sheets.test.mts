@@ -20,18 +20,18 @@ after(() => rmSync(work, { recursive: true, force: true }));
 
 let n = 0;
 /** The shipped example, mutated, written to scratch as <name>.box.json. */
-function derive(mutate) {
+function derive(mutate: (box: any) => void) {
   const box = JSON.parse(readFileSync(exampleBox, 'utf8'));
   mutate(box);
   const p = join(work, `case-${n++}.box.json`);
   writeFileSync(p, JSON.stringify(box, null, 2));
   return p;
 }
-const drawn = file => {
+const drawn = (file: string) => {
   const dir = mkdtempSync(join(work, 'draw-'));
   const r = run(sheetsScript, [file, dir]);
-  const name = file.split(/[\\/]/).pop().replace(/\.box\.json$/, '');
-  const read = f => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : null);
+  const name = file.split(/[\\/]/).pop()!.replace(/\.box\.json$/, '');
+  const read = (f: string) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : null);
   return { r, one: read(`${name}-sheet-1.svg`), two: read(`${name}-sheet-2.svg`) };
 };
 
@@ -65,18 +65,18 @@ test('the walk draws each stop that changes the page, and at most six', () => {
   const { two } = drawn(exampleBox);
   // The example's ten stops: 1–3 share the chosen set, 5 and 6 share the break
   // test, 8–10 share the chosen set again, so 1, 4, 5, 7 and 8 change the page.
-  assert.deepEqual([...two.matchAll(/>STOP (\d+) ·/g)].map(m => Number(m[1])), [1, 4, 5, 7, 8]);
+  assert.deepEqual([...two!.matchAll(/>STOP (\d+) ·/g)].map(m => Number(m[1])), [1, 4, 5, 7, 8]);
   const still = derive(b => { b.tour = [{ region: 'index', now: 'a' }, { region: 'verdict', now: 'b' }, { region: 'start', now: 'c' }]; });
   const r = drawn(still);
   assert.equal(r.r.code, 0, r.r.stderr);
-  assert.deepEqual([...r.two.matchAll(/>STOP (\d+) ·/g)].map(m => Number(m[1])), [1], 'three stops on one page are one picture');
+  assert.deepEqual([...r.two!.matchAll(/>STOP (\d+) ·/g)].map(m => Number(m[1])), [1], 'three stops on one page are one picture');
 });
 
 test('sheet one is drawn at the break test, and its parts list names every region in the page\'s words', () => {
   const { one } = drawn(exampleBox);
-  assert.match(one, /Prompt-only swapped in: does not hold/, 'the stop that changes an option and shows the findings');
+  assert.match(one!, /Prompt-only swapped in: does not hold/, 'the stop that changes an option and shows the findings');
   for (const label of ['views', 'presets', 'coach', 'send', 'reset', 'index', 'verdict', 'brief', 'findings', 'option cards', 'sheet']) {
-    assert.match(one, new RegExp(`>${label}<`), label);
+    assert.match(one!, new RegExp(`>${label}<`), label);
   }
 });
 
@@ -84,15 +84,15 @@ test('box text reaches a sheet as text, never as markup', () => {
   const file = derive(b => { b.tour = [{ region: 'verdict', now: '<script>alert(1)</script> & done' }]; });
   const { r, two } = drawn(file);
   assert.equal(r.code, 0, r.stderr);
-  assert.doesNotMatch(two, /<script\b/i);
-  assert.match(two, /&lt;script&gt;alert\(1\)&lt;\/script&gt; &amp; done/);
+  assert.doesNotMatch(two!, /<script\b/i);
+  assert.match(two!, /&lt;script&gt;alert\(1\)&lt;\/script&gt; &amp; done/);
 });
 
 test('a name the module escaped for the page prints once-escaped on the sheet, never twice', () => {
   // "row with no edges" names the Name row in the findings at the break test.
-  const file = derive(b => { b.dims.find(d => d.id === 'name').name = 'Name & mark'; });
+  const file = derive(b => { b.dims.find((d: { id: string }) => d.id === 'name').name = 'Name & mark'; });
   const { r, one } = drawn(file);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(one, /Name &amp; mark/);
-  assert.doesNotMatch(one, /&amp;amp;/);
+  assert.match(one!, /Name &amp; mark/);
+  assert.doesNotMatch(one!, /&amp;amp;/);
 });

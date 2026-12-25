@@ -19,8 +19,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BUDGET = { contract: 6, 'head-chef': 10, incantation: 10 };
 
 // The case count of each skill under an evals folder.
-function counts(evalsDir) {
-  const out = {};
+function counts(evalsDir: string) {
+  const out: Record<string, number> = {};
   for (const skill of readdirSync(evalsDir, { withFileTypes: true })) {
     if (!skill.isDirectory()) continue;
     const n = readdirSync(join(evalsDir, skill.name), { withFileTypes: true })
@@ -33,8 +33,8 @@ function counts(evalsDir) {
 // A plugin under plugins/ keeps its cases in its own evals/ folder, one level
 // down: plugins/<name>/evals/<case>/prompt.md. They are counted under the
 // plugin's name.
-function pluginCounts(pluginsDir) {
-  const out = {};
+function pluginCounts(pluginsDir: string) {
+  const out: Record<string, number> = {};
   if (!existsSync(pluginsDir)) return out;
   for (const plugin of readdirSync(pluginsDir, { withFileTypes: true })) {
     const evals = join(pluginsDir, plugin.name, 'evals');
@@ -46,7 +46,7 @@ function pluginCounts(pluginsDir) {
 }
 
 // What is wrong with the counts against a budget; empty when nothing is.
-function faults(found, budget) {
+function faults(found: Record<string, number>, budget: Record<string, number>) {
   const out = [];
   for (const [skill, n] of Object.entries(found)) {
     if (!(skill in budget)) out.push(`evals/${skill}/ holds ${n} ${n === 1 ? 'case' : 'cases'} and has no budget; add it to BUDGET in tests/eval-budget.test.mts, which is a spec change (CONTRIBUTING.md, "Eval cases")`);
@@ -83,7 +83,7 @@ test('a plugin\'s cases are counted under its name, and one over its budget fail
 test('the counter fails a skill over budget or without one, and ignores a folder with no case', () => {
   const dir = mkdtempSync(join(tmpdir(), 'eval-budget-'));
   try {
-    const mk = (skill, cases) => cases.forEach(c => { mkdirSync(join(dir, skill, c), { recursive: true }); writeFileSync(join(dir, skill, c, 'prompt.md'), 'x'); });
+    const mk = (skill: string, cases: string[]) => cases.forEach((c: string) => { mkdirSync(join(dir, skill, c), { recursive: true }); writeFileSync(join(dir, skill, c, 'prompt.md'), 'x'); });
     mk('a', ['one', 'two']);
     mk('b', ['one']);
     mkdirSync(join(dir, 'results', 'run-1'), { recursive: true });

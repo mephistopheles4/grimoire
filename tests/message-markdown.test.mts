@@ -9,11 +9,11 @@ import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 
 const deps = await loadBrigadeDeps();
 /** Read with a clock that stands still, so that a slow computer fails no test. */
-const read = text => readMessage(deps.markdown, text, () => 0);
+const read = (text: string) => readMessage(deps.markdown, text, () => 0) as any[];
 /** The parts of one paragraph. */
-const inline = text => read(text)[0].kids;
-const addressOfLength = length => 'https://a.example/'.padEnd(length, 'x');
-const p = (...kids) => ({ is: 'p', kids });
+const inline = (text: string) => read(text)[0].kids;
+const addressOfLength = (length: number) => 'https://a.example/'.padEnd(length, 'x');
+const p = (...kids: unknown[]) => ({ is: 'p', kids });
 
 test('C131: HTML, a definition and a ticked box in a message stay the letters that were typed', () => {
   assert.deepEqual(read('<div onclick="x()">\nhi</div>'), [p('<div onclick="x()">\nhi</div>')]);
@@ -26,7 +26,7 @@ test('C131: HTML, a definition and a ticked box in a message stay the letters th
 });
 
 test('C131: a link names the site it opens unless its label is that very address, and an image is a link', () => {
-  const link = (url, site, ...kids) => ({ is: 'link', url, site, kids });
+  const link = (url: string, site: string | undefined, ...kids: unknown[]) => ({ is: 'link', url, site, kids });
   for (const [text, want] of [
     ['[t](https://a.example/b)', link('https://a.example/b', 'a.example', 't')],
     ['https://a.example/b', link('https://a.example/b', undefined, 'https://a.example/b')],
@@ -41,7 +41,7 @@ test('C131: a link names the site it opens unless its label is that very address
     ['[q](https://a.example/?a=1&amp;b=2)', link('https://a.example/?a=1&b=2', 'a.example', 'q')],
     ['[](https://a.example/b)', link('https://a.example/b', undefined, 'https://a.example/b')],
     ['[![shot](https://img.example/p.png)](https://a.example/b)', link('https://a.example/b', 'a.example', 'shot')],
-  ]) assert.deepEqual(inline(text), [want], text);
+  ] satisfies [string, object][]) assert.deepEqual(inline(text), [want], text);
 });
 
 test('C131: an address that may not open is text beside its label', () => {
@@ -68,9 +68,9 @@ test('C131: a message that is too long, or that the lexer cannot read, is not re
 });
 
 test('C131: a message that takes too long to read, or a table far larger than its text, is not read, and an ordinary one as long is', () => {
-  const row = (cell, count) => cell.repeat(count);
+  const row = (cell: string, count: number) => cell.repeat(count);
   // Each look at this clock takes a millisecond, so it counts the looks: nesting, where the time goes, has many.
-  const readSlowly = text => {
+  const readSlowly = (text: string) => {
     let looks = 0;
     return readMessage(deps.markdown, text, () => looks++);
   };

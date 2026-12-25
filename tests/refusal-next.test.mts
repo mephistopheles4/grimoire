@@ -15,7 +15,7 @@ import { NEXT as LINT_NEXT } from '../lint/check.mts';
 import { NEXT_LINE, NEXT_UNNAMED, nextOf, REFUSAL_NEXTS, REFUSAL_TABLES, refusalText, REFUSALS, SKILL_PAGE_REFUSALS } from '../brigade/service/words.ts';
 
 const root = join(import.meta.dirname, '..');
-const source = file => readFileSync(join(root, file), 'utf8');
+const source = (file: string) => readFileSync(join(root, file), 'utf8');
 /** A next step: one line, a sentence of its own. */
 const STEP = /^[A-Z][^\n]*[.]$/;
 
@@ -34,7 +34,7 @@ test("each refusal of the service's git on a member's worktree names its next st
 });
 
 test('each refusal of a Claude Code start over ACP has its own next step', () => {
-  const keys = ['claudeInstall', 'claudeShape', 'claudeAdapter', 'claudeProgram', 'claudeOld', 'claudeTrust'];
+  const keys = ['claudeInstall', 'claudeShape', 'claudeAdapter', 'claudeProgram', 'claudeOld', 'claudeTrust'] as const;
   for (const key of keys) {
     assert.equal(typeof REFUSALS[key], 'string', key);
     assert.equal(nextOf(REFUSALS[key]), REFUSAL_NEXTS[key], key);
@@ -42,15 +42,15 @@ test('each refusal of a Claude Code start over ACP has its own next step', () =>
   }
   assert.ok(REFUSAL_TABLES.some(([name]) => name === 'SKILL_PAGE_REFUSALS'), 'SKILL_PAGE_REFUSALS is in REFUSAL_TABLES');
   for (const key of Object.keys(SKILL_PAGE_REFUSALS)) {
-    assert.match(refusalText({ refused: SKILL_PAGE_REFUSALS[key] }), /\nNEXT: [A-Z][^\n]*\.$/, `SKILL_PAGE_REFUSALS.${key}`);
+    assert.match(refusalText({ refused: SKILL_PAGE_REFUSALS[key as keyof typeof SKILL_PAGE_REFUSALS] }), /\nNEXT: [A-Z][^\n]*\.$/, `SKILL_PAGE_REFUSALS.${key}`);
   }
 });
 
 test('GRIM-285 F6: npm\'s launcher with no native program beside it names the missing .exe, and the next step reinstalls the npm package', () => {
-  for (const [key, program, pkg] of [['claudeShim', 'claude.exe', '@anthropic-ai/claude-code'], ['codexShim', 'codex.exe', '@openai/codex']]) {
+  for (const [key, program, pkg] of [['claudeShim', 'claude.exe', '@anthropic-ai/claude-code'], ['codexShim', 'codex.exe', '@openai/codex']] satisfies [keyof typeof REFUSALS, string, string][]) {
     assert.ok(REFUSALS[key].includes(program), key);
     assert.ok(REFUSAL_NEXTS[key].includes(`npm install -g ${pkg}`), key);
-    assert.notEqual(REFUSAL_NEXTS[key], REFUSAL_NEXTS[key.replace('Shim', 'Program')], key);
+    assert.notEqual(REFUSAL_NEXTS[key], REFUSAL_NEXTS[key.replace('Shim', 'Program') as keyof typeof REFUSAL_NEXTS], key);
   }
 });
 
@@ -72,7 +72,7 @@ test('the service prints each refusal of a table with its own next step on the l
 });
 
 test("the mod reads the service's refusal and its next step, and an older service's with none", () => {
-  const said = text => engineAnswer({ isError: true, content: [{ type: 'text', text }] });
+  const said = (text: string) => engineAnswer({ isError: true, content: [{ type: 'text', text }] });
   assert.deepEqual(said(refusalText({ refused: REFUSALS.config })), { refused: REFUSALS.config, next: REFUSAL_NEXTS.config });
   assert.deepEqual(said(`Refused: ${REFUSALS.config}.`), { refused: REFUSALS.config });
   assert.deepEqual(engineAnswer({ content: [{ type: 'text', text: JSON.stringify({ refused: REFUSALS.name, next: REFUSAL_NEXTS.name }) }] }), { refused: REFUSALS.name, next: REFUSAL_NEXTS.name });
@@ -96,7 +96,7 @@ const TOOL_FILES = [
 ];
 
 /** Where the quote, template or bracket that opens at `at` closes. */
-function closing(text, at) {
+function closing(text: string, at: number) {
   const open = text[at];
   if (open === "'" || open === '"') {
     for (let i = at + 1; i < text.length; i++) {
@@ -120,7 +120,7 @@ function closing(text, at) {
 }
 
 /** The arguments of the call whose parenthesis opens at `at`, as text. */
-function argumentsAt(text, at) {
+function argumentsAt(text: string, at: number) {
   const end = closing(text, at);
   const parts = [];
   let from = at + 1;
@@ -171,7 +171,7 @@ test("every deny of the mod's tools that the mod writes itself holds a NEXT line
         const literal = text.slice(at, closing(text, at) + 1);
         assert.ok(/\\nNEXT: [A-Z$]/.test(literal) || literal.includes('${SHAPE_TAIL}'), `${file}:${line}: a deny with no NEXT line, or an empty one`);
       } else {
-        const named = /^[\w.]+/.exec(text.slice(at))[0];
+        const named = /^[\w.]+/.exec(text.slice(at))![0];
         assert.ok(FROM_SEND.has(named), `${file}:${line}: a deny of ${named}, which this test cannot read; write it as text with a NEXT line`);
       }
       denies++;
@@ -186,12 +186,12 @@ test("every deny of the mod's tools that the mod writes itself holds a NEXT line
 test("the test-hygiene lint's refusals each name a next step, and one with no lint folder or with an argument says it last (GRIM-554)", () => {
   for (const [key, next] of Object.entries(LINT_NEXT)) assert.match(next, /^NEXT: [A-Z][^\n]*\.$/, key);
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'GRIMOIRE_LINT_DIR'));
-  for (const [args, refusal] of [[[], 'missing'], [['--fix'], 'argument']]) {
+  for (const [args, refusal] of [[[], 'missing'], [['--fix'], 'argument']] satisfies [string[], string][]) {
     const r = spawnSync(process.execPath, [join(root, 'lint', 'check.mts'), ...args], { cwd: root, env, encoding: 'utf8', timeout: 90_000 });
     const lines = `${r.stdout}${r.stderr}`.trim().split(/\r?\n/);
     assert.notEqual(r.status, 0, lines.join('\n'));
-    assert.ok(lines.at(-2).startsWith(`REFUSED lint/${refusal}: `), lines.join('\n'));
-    assert.match(lines.at(-1), /^NEXT: [A-Z][^\n]*\.$/, lines.join('\n'));
+    assert.ok(lines.at(-2)!.startsWith(`REFUSED lint/${refusal}: `), lines.join('\n'));
+    assert.match(lines.at(-1)!, /^NEXT: [A-Z][^\n]*\.$/, lines.join('\n'));
   }
 });
 
@@ -217,13 +217,13 @@ test('a refusal from each skill script says what failed, then its next step on t
     ['skills/groundtrack/scripts/render.mjs', [missing, '--check']],
     ['skills/incantation/scripts/setup.mjs', ['bogus']],
     ['skills/incantation/scripts/listen.mjs', ['ask', 'bogus']],
-  ];
+  ] satisfies [string, string[]][];
   for (const [script, args] of cases) {
     const r = spawnSync(process.execPath, [join(root, script), ...args], { cwd: scratch, env, encoding: 'utf8', timeout: 90_000 });
     const said = `${script} ${args.length ? 'with a bad argument' : 'with none'}`;
     assert.notEqual(r.status, 0, said);
     const lines = `${r.stdout}${r.stderr}`.trim().split(/\r?\n/);
-    assert.ok(lines.length >= 2 && !lines.at(-2).startsWith('NEXT:'), `${said}: what failed comes before its next step\n${lines.join('\n')}`);
-    assert.match(lines.at(-1), /^NEXT: [A-Z][^\n]*\.$/, `${said}: the last line is its next step\n${lines.join('\n')}`);
+    assert.ok(lines.length >= 2 && !lines.at(-2)!.startsWith('NEXT:'), `${said}: what failed comes before its next step\n${lines.join('\n')}`);
+    assert.match(lines.at(-1)!, /^NEXT: [A-Z][^\n]*\.$/, `${said}: the last line is its next step\n${lines.join('\n')}`);
   }
 });

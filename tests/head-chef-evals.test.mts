@@ -7,12 +7,13 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { Inputs } from '../brigade/start.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const read = p => readFileSync(join(root, p), 'utf8').replace(/\r\n/g, '\n');
+const read = (p: string) => readFileSync(join(root, p), 'utf8').replace(/\r\n/g, '\n');
 
 // The start prompt as references/desktop.md fences it, with and without a note.
-function skillTemplate(withNote) {
+function skillTemplate(withNote: boolean) {
   const m = read('skills/head-chef/references/desktop.md').match(withNote
     ? /\n```text\n(Your work is <issue>[^\n]*<note>)\n```\n/
     : /\n```text\n(Your work is <issue>[^\n]*)\n```\n/);
@@ -26,20 +27,20 @@ test('the start prompt template, filled in, is the line the start tool sends, wi
   const S = await import('../brigade/start.ts');
   const good = { name: 'build-543', repository: 'mephistopheles4/grimoire', issue: 'PROJ-543', model: 'sonnet', effort: 'high', folder: 'C:\\src\\grimoire' };
   const lead = { id: '0123456789abcdef0123456789abcdef' };
-  const fill = t => t.replace('<issue>', good.issue).replace('<repository>', good.repository).replaceAll('<lead id>', lead.id);
+  const fill = (t: string) => t.replace('<issue>', good.issue).replace('<repository>', good.repository).replaceAll('<lead id>', lead.id);
   const plain = skillTemplate(false);
   assert.equal(fill(plain), S.startPrompt({ ...good, lead }));
   // A lead with a name has it follow the id, in double quotes.
   assert.equal(fill(plain).replace(': send', ', named "head-chef": send'), S.startPrompt({ ...good, lead: { ...lead, name: 'head-chef' } }));
   const checked = S.checkInputs({ ...good, note: 'Build from the spec.' }, lead);
   assert.ok('value' in checked, JSON.stringify(checked));
-  assert.equal(fill(skillTemplate(true)).replace('<note>', 'Build from the spec.'), S.startPrompt(checked.value));
+  assert.equal(fill(skillTemplate(true)).replace('<note>', 'Build from the spec.'), S.startPrompt(checked.value as Inputs));
 });
 
 // The graders. `claude plugin eval` (read from Claude Code 2.1.310) rejects
 // a case whose grader holds a key outside its type's list. A regex grader's
 // body is its pattern.
-const KEYS = {
+const KEYS: Record<string, string[]> = {
   regex: ['type', 'name', 'weight', 'arm', 'pattern', 'flags', 'match', 'target'],
   tool_used: ['type', 'name', 'weight', 'arm', 'tool', 'input_match', 'min', 'max'],
   llm: ['type', 'name', 'weight', 'arm', 'criteria', 'focus'],
@@ -51,7 +52,7 @@ function graders() {
     const text = read(`${dir}/${c}/graders/${f}`);
     const m = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
     assert.ok(m, `${c}/${f} has frontmatter`);
-    const fm = Object.fromEntries(m[1].split('\n').map(l => l.match(/^(\w+):\s*(.*)$/).slice(1)));
+    const fm = Object.fromEntries(m[1].split('\n').map(l => l.match(/^(\w+):\s*(.*)$/)!.slice(1)));
     return { id: `${c}/${f.replace(/\.md$/, '')}`, fm, body: m[2].trim(), prompt: read(`${dir}/${c}/prompt.md`) };
   }));
 }

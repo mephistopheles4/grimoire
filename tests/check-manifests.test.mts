@@ -176,7 +176,7 @@ test('a tests path that is not a directory fails rather than reading as absent',
 
 // A string that a person could have pasted: a home path, and an escape that a terminal obeys.
 const PASTED = '/home/zq-acct/x\u001b[31m';
-const isClean = said => assert.doesNotMatch(said, /zq-acct|\u001b/);
+const isClean = (said: string) => assert.doesNotMatch(said, /zq-acct|\u001b/);
 
 test('every name and source of a manifest is printed masked and escaped', () => {
   const dir = tree();

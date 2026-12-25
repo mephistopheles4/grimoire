@@ -13,6 +13,7 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { root, exampleFlightpath, run } from './helpers.mts';
+import type { Program } from './helpers.mts';
 
 const sheetsScript = join(root, 'scripts', 'groundtrack-sheets.mts');
 const work = mkdtempSync(join(tmpdir(), 'grimoire-sheets-'));
@@ -20,7 +21,7 @@ after(() => rmSync(work, { recursive: true, force: true }));
 
 let n = 0;
 /** The greet example without its tour, mutated, written to scratch. */
-function derive(mutate) {
+function derive(mutate: (prog: Program) => void) {
   const prog = JSON.parse(readFileSync(exampleFlightpath, 'utf8'));
   delete prog.tour;
   mutate(prog);
@@ -40,10 +41,10 @@ test('a file the renderer refuses is refused here too, with the renderer\'s reas
 });
 
 
-const drawn = (file, extra = []) => {
+const drawn = (file: string, extra = []) => {
   const dir = mkdtempSync(join(work, 'draw-'));
   const r = run(sheetsScript, [file, dir, ...extra]);
-  const read = name => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : null);
+  const read = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : null);
   return { r, dir, one: read('example-greet-sheet-1.svg'), two: read('example-greet-sheet-2.svg') };
 };
 
@@ -69,25 +70,25 @@ test('the walk draws each stop that moves the cursor, and at most six', () => {
   const { two } = drawn(exampleFlightpath);
   // greet's ten stops: 1 and 2 share a move, 8, 9 and 10 share another, so
   // stops 1, 3, 4, 5, 6 and 7 move the cursor, and the sixth is the last kept.
-  assert.deepEqual([...two.matchAll(/>STOP (\d+) ·/g)].map(m => Number(m[1])), [1, 3, 4, 5, 6, 7]);
+  assert.deepEqual([...two!.matchAll(/>STOP (\d+) ·/g)].map(m => Number(m[1])), [1, 3, 4, 5, 6, 7]);
   const still = derive(p => { p.tour = [stop(), stop({ region: 'errorPath' }), stop({ region: 'effectsLedger' })]; });
   const r = drawn(still);
   assert.equal(r.r.code, 0, r.r.stderr);
-  assert.deepEqual([...r.two.matchAll(/>STOP (\d+) ·/g)].map(m => Number(m[1])), [1], 'three stops at one move are one picture');
+  assert.deepEqual([...r.two!.matchAll(/>STOP (\d+) ·/g)].map(m => Number(m[1])), [1], 'three stops at one move are one picture');
 });
 
 test('the parts list names every region the page has, in the page\'s words', () => {
   const { one } = drawn(exampleFlightpath);
   for (const label of ['the drawing', 'runs', 'step controls', 'tools', 'call stack', 'arguments', 'error path', 'effects ledger', 'cutaway', 'title block', 'trace']) {
-    assert.match(one, new RegExp(`>${label}<`), label);
+    assert.match(one!, new RegExp(`>${label}<`), label);
   }
-  assert.doesNotMatch(one, />sheet</, 'a one-graph page has no sheet picker to call out');
+  assert.doesNotMatch(one!, />sheet</, 'a one-graph page has no sheet picker to call out');
 });
 
 test('author text reaches a sheet as text, never as markup', () => {
   const file = derive(p => { p.tour = [stop({ now: '<script>alert(1)</script> & done' })]; });
   const { r, two } = drawn(file);
   assert.equal(r.code, 0, r.stderr);
-  assert.doesNotMatch(two, /<script\b/i, 'no script element, in any case');
-  assert.match(two, /&lt;script&gt;alert\(1\)&lt;\/script&gt; &amp; done/);
+  assert.doesNotMatch(two!, /<script\b/i, 'no script element, in any case');
+  assert.match(two!, /&lt;script&gt;alert\(1\)&lt;\/script&gt; &amp; done/);
 });

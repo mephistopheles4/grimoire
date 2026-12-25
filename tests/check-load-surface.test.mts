@@ -22,7 +22,7 @@ import { modCodeProblems } from '../scripts/lib/mod-code.mts';
 // The rules that the cases here break, called on the copy with no start of the script.
 const { passes, fails } = calls(loadSurfaceProblems, manifestProblems, dependencyProblems, modCodeProblems);
 
-const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Each default place at the plugin root, from the reference's "Standard
 // layout", beyond skills/ and hooks/hooks.json, with one file to put there. The
@@ -94,7 +94,7 @@ test('every plugin.json key outside the allow-list fails, and the failure names 
   const dir = tree();
   const m = readJson(manifest(dir));
   // A path list, a boolean, a string and objects: the refusal reads the key, whatever its value.
-  const value = { skills: ['./'], defaultEnabled: false, displayName: 'x', icon: './x.png' };
+  const value: Record<string, unknown> = { skills: ['./'], defaultEnabled: false, displayName: 'x', icon: './x.png' };
   for (const key of PLUGIN_OFF_LIST) Object.defineProperty(m, key, { value: Object.hasOwn(value, key) ? value[key] : {}, enumerable: true });
   writeJson(manifest(dir), m);
   const r = fails(dir, /plugin\.json holds "/);
@@ -187,7 +187,7 @@ test('both hooks files pass as they are, and one other character, case, hook or 
   const cases = [
     ['hooks/hooks.json', /hooks\/hooks\.json is not the text that names the mod's module and the two hooks around an edit/, [['"timeout": 1,', '"timeout": 2,'], ['"mcp_tool"', '"command"'], ['"PreToolUse"', '"SessionStart": [], "PreToolUse"']]],
     ['hooks.json', /hooks\.json is not the one line that has Antigravity ask for the errors after an edit/, [['"timeout": 3 ', '"timeout": 4 '], ['main.ts edited', 'other.ts'], ['"PostToolUse"', '"PreToolUse": [], "PostToolUse"']]],
-  ];
+  ] satisfies [string, RegExp, [string, string][]][];
   for (const [name, says, changes] of cases) {
     const file = join(dir, name);
     const text = readFileSync(file, 'utf8');
@@ -379,11 +379,11 @@ test('a marketplace entry whose name or source holds a home path fails with the 
 });
 // A string that a person could have pasted: a home path, and an escape that a terminal obeys.
 const PASTED = '/home/zq-acct/x\u001b[31m';
-const isClean = said => assert.doesNotMatch(said, /zq-acct|\u001b/);
+const isClean = (said: string) => assert.doesNotMatch(said, /zq-acct|\u001b/);
 
 test('every name, version and key of a manifest is printed masked and escaped', () => {
   const dir = tree();
-  const pasted = file => writeJson(file, { ...readJson(file), name: PASTED, version: PASTED, [PASTED]: 1 });
+  const pasted = (file: string) => writeJson(file, { ...readJson(file), name: PASTED, version: PASTED, [PASTED]: 1 });
   pasted(antigravityManifest(dir));
   pasted(codexManifest(dir));
   let said = fails(dir, /\.antigravity-plugin\/plugin\.json calls the plugin "\/home\/<name>/);

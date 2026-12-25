@@ -4,6 +4,13 @@ import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/** A parsed flightpath, as a test reads and reshapes it. */
+export type Program = { nodes: Record<string, any>; graphs: any[]; [key: string]: any };
+/** Variables a test sets for a child; null clears one. */
+export type Env = Record<string, string | null | undefined>;
+export type RunOptions = { env?: Env; cwd?: string; timeout?: number; maxBuffer?: number; input?: string | Buffer };
+export type RunResult = { code: number | null; stdout: string; stderr: string };
+
 export const root = join(fileURLToPath(import.meta.url), '..', '..');
 export const renderer = join(root, 'skills', 'eagle-eye', 'render.mjs');
 export const audit = join(root, 'skills', 'eagle-eye', 'audit.mjs');
@@ -43,7 +50,7 @@ export const layeredFlightpath = join(examples, 'pr-313.flightpath.json');
  * Derived, never shipped: a fixture on disk would be published or would fail
  * the check. Mutates and returns the program it is given.
  */
-export function errorPastTwoSites(prog) {
+export function errorPastTwoSites(prog: Program) {
   const lookup = prog.nodes.lookupName;
   lookup.channels.error = ['NoSuchUser', 'StoreDown'];
   prog.nodes = {
@@ -160,7 +167,7 @@ export function errorPastTwoSites(prog) {
  * with no `propagate` and no `uncaught` after it. Render it and that would have to
  * change. Mutates and returns the program it is given.
  */
-export function repeatedSubtree(prog) {
+export function repeatedSubtree(prog: Program) {
   const lookup = prog.nodes.lookupName;
   lookup.channels.error = ['StoreDown'];
   lookup.steps = [
@@ -249,7 +256,7 @@ export function repeatedSubtree(prog) {
  * `repeatedSubtree`, its walks are never put to the validator. Mutates and
  * returns the program it is given.
  */
-export function selfRecursive(prog) {
+export function selfRecursive(prog: Program) {
   prog.nodes = {
     scan: {
       name: 'scan',
@@ -330,7 +337,7 @@ export function selfRecursive(prog) {
  * example holds. Derived, never shipped, and read only through the module.
  * Mutates and returns the program it is given.
  */
-export function callGraph(prog, entry, calls, errors = []) {
+export function callGraph(prog: Program, entry: string, calls: Record<string, string[]>, errors: string[] = []) {
   prog.nodes = {};
   for (const [id, callees] of Object.entries(calls)) {
     prog.nodes[id] = {
@@ -368,7 +375,7 @@ export function callGraph(prog, entry, calls, errors = []) {
 // Pass `env: { GRIMOIRE_IN_TEST: null }` to clear it, which is how a test
 // reaches the test step itself. Only do that against a copied tree that has no
 // tests/ directory; against this one it recurses.
-export function run(script, args = [], opts = {}) {
+export function run(script: string, args: string[] = [], opts: RunOptions = {}): RunResult {
   const env = childEnv(opts.env);
   const timeout = opts.timeout ?? 60_000;
   const r = spawnSync(process.execPath, [script, ...args], {
@@ -379,7 +386,7 @@ export function run(script, args = [], opts = {}) {
     ...(opts.maxBuffer ? { maxBuffer: opts.maxBuffer } : {}),
     ...(opts.input !== undefined ? { input: opts.input } : {}),
   });
-  if (r.error?.code === 'ETIMEDOUT') {
+  if ((r.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT') {
     throw new Error(`run(${script}) timed out after ${timeout}ms`, { cause: r.error });
   }
   if (r.error) throw r.error;
@@ -389,7 +396,7 @@ export function run(script, args = [], opts = {}) {
 // The same run, without blocking. A test that serves the script from this
 // process — the fake the audit talks to — cannot use `run`: spawnSync holds
 // the event loop, so the server never answers and the child waits forever.
-export function runAsync(script, args = [], opts = {}) {
+export function runAsync(script: string, args: string[] = [], opts: Pick<RunOptions, 'env' | 'cwd'> = {}): Promise<RunResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [script, ...args], { cwd: opts.cwd || root, env: childEnv(opts.env) });
     let stdout = '';
@@ -405,8 +412,8 @@ export function runAsync(script, args = [], opts = {}) {
 // tracked-file rule in CI when the tree is not a repository, and every tree a
 // test copies is not one, so in CI every test of the check would go red for
 // that reason alone.
-function childEnv(extra) {
-  const env = { ...process.env, GRIMOIRE_IN_TEST: '1', GITHUB_ACTIONS: null, ...extra };
+function childEnv(extra?: Env) {
+  const env: Env = { ...process.env, GRIMOIRE_IN_TEST: '1', GITHUB_ACTIONS: null, ...extra };
   for (const [k, v] of Object.entries(env)) if (v === null) delete env[k];
   // Node sets NODE_TEST_CONTEXT for anything a test file spawns, and a
   // `node --test` that sees it refuses to run: "run() is being called
@@ -415,7 +422,7 @@ function childEnv(extra) {
   // which is how the test for a failing suite first went green. The scripts
   // spawned here are not test files, so the variable does not belong to them.
   delete env.NODE_TEST_CONTEXT;
-  return env;
+  return env as NodeJS.ProcessEnv;
 }
 
 /**
@@ -428,12 +435,12 @@ function childEnv(extra) {
  * This follows the script data states of the HTML standard (13.2.5.4 onward):
  * data, escaped and double-escaped. It reads script elements only.
  */
-export function scriptBlocks(html) {
-  const tag = (at, close) => {
+export function scriptBlocks(html: string) {
+  const tag = (at: number, close: boolean) => {
     const m = /^script[\t\n\f\r />]/i.exec(html.slice(at + (close ? 2 : 1), at + (close ? 2 : 1) + 7));
     return m !== null && html[at] === '<' && (!close || html[at + 1] === '/');
   };
-  const blocks = [];
+  const blocks: string[] = [];
   const open = /<script\b[^>]*>/gi;
   let m;
   while ((m = open.exec(html))) {

@@ -111,12 +111,12 @@ test('a release commit that also changes another field of a manifest fails', () 
 
 test('a release moves its tag in the listing and the README, and any other change to either fails', () => {
   const slips = [
-    dir => {
+    (dir: string) => {
       const m = readJson(listing(dir));
       m.plugins[0].description = 'slipped in with the release';
       writeJson(listing(dir), m);
     },
-    dir => appendFileSync(readme(dir), '\nslipped in with the release\n'),
+    (dir: string) => appendFileSync(readme(dir), '\nslipped in with the release\n'),
   ];
   for (const slip of slips) {
     const dir = tree();
