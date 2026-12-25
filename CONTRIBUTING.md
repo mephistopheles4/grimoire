@@ -618,11 +618,7 @@ extension, so an expected error here would be an unused one.
 ### Type check
 
 `scripts/typecheck.mts` runs TypeScript over the root `tsconfig.json` and fails on any
-complaint outside the files that `scripts/unchecked-types.txt` lists. Those are tests renamed
-to TypeScript before their types were written, and the list only shrinks: fix a complaint in
-the code, and take a file's line out once it has none left. An import that leads to no file
-fails in a listed file too. The
-`linux-mod` job in CI runs it. It is not a rule of
+complaint: fix each one in the code. The `linux-mod` job in CI runs it. It is not a rule of
 `scripts/check.mjs`, because it needs TypeScript and Node's types, and the check runs
 with nothing installed.
 
