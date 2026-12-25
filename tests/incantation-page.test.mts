@@ -233,9 +233,9 @@ for (const name of APPS) {
     heardMic = null;
     await pass(1000);
     assert.equal(own.listener.isOver, true);
-    assert.match(page.seen(), /^Voice is offYou stopped it\.Start listening.*This may not have reached the chat:and the purple one.*What was said.*and the purple one/);
+    assert.match(page.seen(), /^Voice is offStop voice was pressed, here or on a joined phone\.Start listening.*This may not have reached the chat:and the purple one.*What was said.*and the purple one/);
     assert.ok(page.app.messages.every((line: string) => /^\[voice( [a-z0-9]{6})?\] .* · line \d+-[a-z0-9]{4}$/.test(line)), 'only the server\'s lines');
-    assert.match(page.app.messages.at(-1), /voice ended: the owner pressed Stop/);
+    assert.match(page.app.messages.at(-1), /voice ended: Stop was pressed/);
   });
 }
 
@@ -271,7 +271,7 @@ test('claim 16: the page shows each state', async () => {
 
 test('claim 10: voice that is over says why, in plain words', async () => {
   const reasons = {
-    button: 'You stopped it.', phrase: 'You ended it by voice.', chat: 'The chat ended it.',
+    button: 'Stop voice was pressed, here or on a joined phone.', phrase: 'You ended it by voice.', chat: 'The chat ended it.',
     outside: 'It was stopped from outside this chat, for example in the Brigade panel.',
     page: 'This page stopped asking for your words, so the mic was closed.', sleep: 'The computer slept, so the mic was closed.',
     ended: 'Voice ended by itself. It does that after 30 minutes with nothing heard.',
@@ -502,7 +502,7 @@ test('I23: after Start the focus is on the state word, and after Stop on the hea
   await press('Start listening');
   assert.equal(page.activeElement.textContent, 'Starting');
   await press('Stop voice');
-  assert.match(seen(), /^Voice is offYou stopped it\./);
+  assert.match(seen(), /^Voice is offStop voice was pressed, here or on a joined phone\./);
   assert.equal(page.activeElement.textContent, 'Voice is off');
 });
 

@@ -717,7 +717,7 @@ test('the page\'s Stop ends it at once with nothing said aloud, also while it st
   await page.stop();
   await settle();
   assert.deepEqual(listener.verbs(), ['working', 'mute-end', 'stop']);
-  assert.equal(bodies(relayed).at(-1), 'voice ended: the owner pressed Stop');
+  assert.equal(bodies(relayed).at(-1), 'voice ended: Stop was pressed');
 
   const app = await connection();
   await app.model(A).open();
@@ -742,7 +742,7 @@ test('the model\'s stop says so aloud and tells the chat', async () => {
 });
 
 test('a listener that ends by itself tells the chat and the page why', async () => {
-  for (const [reason, why, word] of [['mic', 'the microphone was lost or did not open', 'mic'], ['ended', 'nothing was heard for a long time', 'ended'], ['stopped', 'the owner pressed Stop', 'outside'], ['new word', 'the listener ended', 'error']]) {
+  for (const [reason, why, word] of [['mic', 'the microphone was lost or did not open', 'mic'], ['ended', 'nothing was heard for a long time', 'ended'], ['stopped', 'Stop was pressed', 'outside'], ['new word', 'the listener ended', 'error']]) {
     const { listener, relayed, page } = await voiceOn();
     await listener.end(reason);
     assert.equal(bodies(relayed).at(-1), `voice ended: ${why}`);
@@ -1383,12 +1383,14 @@ test('GRIM-724: a joined phone changes the Wisp settings and stops voice, which 
   mock.timers.reset();
   const { ask, joined, roomOptions: phone } = await import('../service/phone-kit.mts');
   const { folder, room } = await roomOptions();
-  const { app, page } = await voiceOn({ hasRoom: true, room: { ...room, phone: { ...room.phone, ...phone } } });
+  const applySettings: ConnectionOptions['applySettings'] = async (_home, patch) => ({ ok: true, wisp: { installed: true, name: patch.name, preset: 'wisp', cues: [], customCues: [], nameGatedCues: true, proactiveGroup: false, debugTrace: false } as any });
+  const { app, page } = await voiceOn({ hasRoom: true, applySettings, room: { ...room, phone: { ...room.phone, ...phone } } });
   try {
     assert.equal((await page.multiplayer({ isOn: true })).isOn, true);
     const { key, cookie } = await joined(room.port!);
     const call = async (tool: string, inputs = {}) => (await ask(room.port!, '/call', { key, cookie, body: JSON.stringify({ tool, inputs }) })).json;
-    assert.equal((await call('voice_settings', { name: 'Wren' })).data.wisp.name, 'Wren');
+    const changed = await call('voice_settings', { name: 'Wren' });
+    assert.deepEqual([Object.keys(changed), changed.data.wisp.name], [['data'], 'Wren']);
     assert.deepEqual(await call('voice_stop'), { data: {} });
     await until(() => !existsSync(join(folder, 'phone-host.lock')), 'voice stopping closed the room and let the lock go');
   } finally {

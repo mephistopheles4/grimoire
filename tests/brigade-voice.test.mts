@@ -84,7 +84,7 @@ test('the Brigade panel mutes and stops the skill\'s own listener, the voice pag
     assert.equal(readMic(rig.home), null);
     assert.equal(await done, 'stopped');
     await until(() => relayed.ended, 'the end at the page');
-    assert.match(bodies(relayed).at(-1)!, /voice ended: the owner pressed Stop$/);
+    assert.match(bodies(relayed).at(-1)!, /voice ended: Stop was pressed$/);
     assert.deepEqual(rig.engine.synthesized, []);
     assert.match((await stopMic(rig.home) as { refused: string }).refused, /did not answer/);
   } finally {

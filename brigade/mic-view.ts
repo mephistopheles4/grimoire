@@ -361,7 +361,7 @@ export const PHONE_WHY_SAYS: { [why in PhoneWhy]: string } = {
 export const CERTIFICATE_SAYS = {
   usual: "The phone's browser shows a certificate warning the first time, and again about once a week. Go past it only on your home network or its VPN.",
   oneNetwork: "The phone's browser shows a certificate warning the first time, and again each time the room is turned on. Go past it only on the same network as this computer.",
-  compare: 'To be sure, compare its SHA-256 with the one /incantation phones gives.',
+  compare: 'To be sure, compare its SHA-256 with the one /incantation phones gives in a Claude Code chat.',
 }
 
 /** How near its end the phone certificate is when the on reply says to renew it. */

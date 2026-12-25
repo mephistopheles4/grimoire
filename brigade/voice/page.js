@@ -668,7 +668,7 @@
     : 'The mic stays open until you stop it, also when you look at another chat. Closing this tab stops it. What it hears goes into this chat and to its model’s provider.';
   const ASKED = 'The chat was asked to start voice. It starts when the chat is free. If nothing happens, look in the chat.';
   const WHY = {
-    button: 'You stopped it.',
+    button: 'Stop voice was pressed, here or on a joined phone.',
     phrase: 'You ended it by voice.',
     chat: 'The chat ended it.',
     outside: 'It was stopped from outside this chat, for example in the Brigade panel.',

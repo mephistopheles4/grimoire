@@ -211,8 +211,8 @@ function createMultiplayer(given) {
     }
     return h('div', { key: 'code', class: 'code' },
       qr.size > 0 && h('svg', { key: 'qr', viewBox: `0 0 ${qr.size} ${qr.size}`, role: 'img', 'aria-label': 'QR code of the link below', 'shape-rendering': 'crispEdges' }, h('path', { d: qr.path, fill: '#000' })),
-      // The warning's words are CERTIFICATE_SAYS in ../mic-view.ts.
-      h('p', { class: 'small' }, "Scan it with a phone's camera, or open this link there. The phone's browser shows a certificate warning the first time, and again " + (state.oneNetwork ? 'each time the room is turned on. Go past it only on the same network as this computer.' : 'about once a week. Go past it only on your home network or its VPN.') + (state.steers ? ' To be sure, compare its SHA-256 with the one /incantation phones gives.' : '')),
+      // The warning's words are CERTIFICATE_SAYS in ../mic-view.ts. The last sentence is for the Brigade service's room alone (`steers`): no command gives the SHA-256 of a room that Codex or Antigravity hosts.
+      h('p', { class: 'small' }, "Scan it with a phone's camera, or open this link there. The phone's browser shows a certificate warning the first time, and again " + (state.oneNetwork ? 'each time the room is turned on. Go past it only on the same network as this computer.' : 'about once a week. Go past it only on your home network or its VPN.') + (state.steers ? ' To be sure, compare its SHA-256 with the one /incantation phones gives in a Claude Code chat.' : '')),
       h('div', { class: 'address' },
         h('input', {
           key: 'link', class: 'find', type: 'text', readonly: true, autocomplete: 'off', value: link, translate: 'no', 'aria-label': 'The link that joins',

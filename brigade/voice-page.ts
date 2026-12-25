@@ -60,7 +60,7 @@ const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId:
 export const PAGE_MIC_SAYS = {
   on: "The page's mic is on. From the next voice start, the Incantation page in a browser hears you while it is open.",
   off: "The page's mic is off. From the next voice start, the PC's mic alone hears you. To forget it, remove this site's mic permission in the browser.",
-  elsewhere: 'Only what you type, at this computer or over Remote Control, changes it.',
+  elsewhere: 'Only what a person types changes it.\nNEXT: Type it at this computer or over Remote Control.',
   failed: 'That could not be kept, so it is as it was. Try again.',
 } as const
 

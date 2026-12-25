@@ -59,7 +59,7 @@ export type End = { word: string; why: string; isAsked?: boolean; isSilent?: boo
 export const ENDS = {
   phrase: { word: 'phrase', why: 'the owner said so', isAsked: true },
   chat: { word: 'chat', why: 'the chat stopped it', isAsked: true },
-  button: { word: 'button', why: 'the owner pressed Stop', isSilent: true },
+  button: { word: 'button', why: 'Stop was pressed', isSilent: true },
   page: { word: 'page', why: 'its page was closed' },
   sleep: { word: 'sleep', why: 'the computer slept' },
 } satisfies { [name: string]: End }

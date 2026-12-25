@@ -381,7 +381,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     // A phone's page says whose session it is (docs/spec/incantation/03-modules.md).
     const host = isPhone ? { host: ownerName() ?? NO_OWNER_NAME } : {}
     const wisp = { wisp: readWispSettings(home ?? homedir()) }
-    // Debug mode is on (GRIM-429 S3.3a): every page shows its badge, a phone's included. The flag alone, never the setting's other keys.
+    // Debug mode is on (GRIM-429 S3.3a): every page shows its badge, a phone's included.
     const debug = readWispSettings(home ?? homedir()).debugTrace ? { debug: true } : {}
     // The page in the Browser pane shows its pop-out sign (incantation C28, GRIM-326).
     const pane = !isPhone && isInPaneNow ? { inPane: true } : {}
