@@ -92,6 +92,8 @@ export type Multiplayer = {
   /** The owner's display name, which the popup's field opens with (S6.8.1). */
   owner?: string
   isOn: boolean; link?: string; why?: string
+  /** Who joins gets the Brigade page too, and steers there: the service's room alone (GRIM-680). */
+  steers?: true
   /** The page may renew, erase and mark a phone as the owner's: Codex's and Antigravity's pop-out page alone (GRIM-514). */
   controls?: true
   /** In the answer to a renew: whether the room now has a new certificate. */
@@ -99,7 +101,7 @@ export type Multiplayer = {
   /** The room works on the network it was turned on for and no other, as on macOS and Linux (docs/adr/0086). */
   oneNetwork?: true
   /** Each joined phone, with the handle **Remove** sends back (S4.6). */
-  joined: { person: string; phone: string; host?: true; mine?: true; ref: string }[] }
+  joined: { person: string; phone: string; host?: true; mine?: true; ref: string; mark?: string }[] }
 /** A handle of S4.6, as the service makes it. */
 const REF = /^[0-9a-f]{16}$/
 
@@ -136,6 +138,17 @@ type Chat = { connection: string; chat: string }
 export const NO_OWNER_NAME = 'the owner'
 /** A coarse cap on what the page passes on, room for spaces around a name; `nameOf` in the service holds S6.1's 32. */
 const MAX_OWNER = 64
+
+/** One press of the phone room's switch, as this page and the Brigade page send it: at most one change, or undefined for anything else. */
+export function roomChange(inputs: unknown): { isOn?: boolean; owner?: string; remove?: string } | undefined {
+  const { isOn, owner, remove } = (inputs ?? {}) as Args
+  // The name alone, the switch alone or one Remove alone: one press changes one thing (S6.8.1, S4.6).
+  if ([isOn, owner, remove].filter(one => one !== undefined).length > 1) return undefined
+  if (isOn !== undefined) return typeof isOn === 'boolean' ? { isOn } : undefined
+  if (owner !== undefined) return typeof owner === 'string' && owner.length <= MAX_OWNER ? { owner } : undefined
+  if (remove !== undefined) return typeof remove === 'string' && REF.test(remove) ? { remove } : undefined
+  return {}
+}
 
 /** How long the pop-out sign's answer has to reach the pane's page before the new page ends it, and what that page says. */
 const POP_OUT_MS = 200
@@ -427,13 +440,9 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       case 'voice_multiplayer':
         // Only by the page on 127.0.0.1: `page` below, which the phone listener answers with, refuses it.
       {
-        const { owner, remove } = (inputs ?? {}) as Args
-        if (!multiplayer || (isOn !== undefined && typeof isOn !== 'boolean')) return { refused: VOICE_PAGE_SAYS.tool }
-        // The name alone, the switch alone or one Remove alone: one press changes one thing (S6.8.1, S4.6).
-        if ([isOn, owner, remove].filter(one => one !== undefined).length > 1) return { refused: VOICE_PAGE_SAYS.tool }
-        if (owner !== undefined && (typeof owner !== 'string' || owner.length > MAX_OWNER)) return { refused: VOICE_PAGE_SAYS.tool }
-        if (remove !== undefined && !(typeof remove === 'string' && REF.test(remove))) return { refused: VOICE_PAGE_SAYS.tool }
-        const answer = await multiplayer({ ...(isOn !== undefined && { isOn: isOn as boolean }), ...(owner !== undefined && { owner: owner as string }), ...(remove !== undefined && { remove: remove as string }) })
+        const change = roomChange(inputs)
+        if (!multiplayer || !change) return { refused: VOICE_PAGE_SAYS.tool }
+        const answer = await multiplayer(change)
         return 'refused' in answer ? answer : { data: answer }
       }
       case 'voice_popout': {

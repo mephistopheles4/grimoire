@@ -8,7 +8,6 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { X509Certificate, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
-import type { IncomingHttpHeaders } from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import { join } from 'node:path';
@@ -16,12 +15,13 @@ import { once } from 'node:events';
 import tls from 'node:tls';
 import { fakeCertificate } from './fake-certificate.mts';
 import { openPhoneAccess, type PhoneOptions } from './phone.ts';
-import { COOKIE, HOST_LOCK, KEY_HEADER, codeOf, makeJoinCode, openDropLog, openHostLock, type Network, type PhoneAccess } from './room-door.ts';
+import { ADDRESS, ask, CERT, CODE, freePort, joined, NAME, roomOptions } from './phone-kit.mts';
+import { COOKIE, HOST_LOCK, codeOf, makeJoinCode, openDropLog, openHostLock, type Network, type PhoneAccess } from './room-door.ts';
 import { MAX_PHONE_MICS, PAGE_HOLDER, knowsPage, messageOf, openSharedSound, versionsDiffer, type SharedSound } from './phone-sound.ts';
 import { networkMark, openPhoneCertificate } from './phone-certificate.ts';
 import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
-import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, presserOf, tagOf } from './phone-store.ts';
-import { OWNER_NAME_SAYS, PHONE_HOST_SAYS, PANE_KEY_REFUSALS, PHONE_SAYS, VOICE_PAGE_SAYS, nextOf } from './words.ts';
+import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
+import { guestPressed, OWNER_NAME_SAYS, PHONE_BRIGADE_SAYS, PHONE_HOST_SAYS, PANE_KEY_REFUSALS, PHONE_SAYS, VOICE_PAGE_SAYS, nextOf } from './words.ts';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { browser, connect, modOf, quickLimits, sideClosed, sidesAt } from './stand-in.mts';
@@ -43,20 +43,7 @@ const { dir: DEPS, ws: WS } = await loadBrigadeDeps();
 
 type Sound = ReturnType<NonNullable<PhoneOptions['wrapSound']>>;
 type Route = Parameters<ReturnType<typeof openSharedSound>['join']>[0];
-const ADDRESS = '127.0.0.1';
-const NAME = 'testpc';
-const CODE = 'ABCD-EFGH';
-const CERT = fakeCertificate([`${NAME}.local`, ADDRESS]);
 let places = 0;
-
-/** A free port, which the next listener takes. */
-async function freePort() {
-  const probe = net.createServer().listen(0, ADDRESS);
-  await new Promise(done => probe.once('listening', done));
-  const { port } = probe.address() as net.AddressInfo;
-  await new Promise(done => probe.close(done));
-  return port;
-}
 
 type Cert = ReturnType<typeof fakeCertificate>;
 /** What a loaded certificate holds on Windows. */
@@ -100,50 +87,6 @@ async function serve({ network = { address: ADDRESS, name: NAME }, cert = CERT, 
   opened.push(access);
   if (on) await access.on();
   return { access, folder, port, held, host: `${ADDRESS}:${port}` };
-}
-
-type Asking = { method?: string; headers?: Record<string, string | undefined>; body?: string; key?: string; cookie?: string };
-type Asked = { status: number | undefined; headers: IncomingHttpHeaders; text: string; json: any };
-/** One HTTPS request as the phone page makes it, but for what is given. */
-function ask(port: number, path: string, { method = 'POST', headers = {}, body = '{}', key, cookie }: Asking = {}) {
-  const host = `${ADDRESS}:${port}`;
-  const all: Record<string, string | number | undefined> = {
-    Host: host,
-    Origin: `https://${host}`,
-    'Sec-Fetch-Site': 'same-origin',
-    'Content-Type': 'application/json',
-    ...(method === 'POST' ? { 'Content-Length': Buffer.byteLength(body) } : {}),
-    ...(key ? { [KEY_HEADER]: key } : {}),
-    ...(cookie ? { Cookie: `${COOKIE}=${cookie}` } : {}),
-    ...headers,
-  };
-  for (const name of Object.keys(all)) if (all[name] === undefined) delete all[name];
-  return new Promise<Asked>((done, failed) => {
-    const request = https.request({ host: ADDRESS, port, path, method, headers: all, ca: CERT.cert, servername: `${NAME}.local`, agent: false }, response => {
-      const { localPort } = response.socket;
-      const parts: Buffer[] = [];
-      response.on('data', part => parts.push(part));
-      response.on('end', () => {
-        const text = Buffer.concat(parts).toString('utf8');
-        let json: any;
-        try {
-          json = JSON.parse(text);
-        } catch {}
-        // The listener allows three connections from one address, so this one is over there before the next.
-        sideClosed(port, localPort!).then(() => done({ status: response.statusCode, headers: response.headers, text, json }), failed);
-      });
-    });
-    request.on('error', failed);
-    request.end(method === 'POST' ? body : undefined);
-  });
-}
-
-/** Joins, and answers both halves of the key. */
-async function joined(port: number, person = 'Maya', phone = 'Pixel') {
-  const answer = await ask(port, '/join', { body: JSON.stringify({ person, phone, code: CODE }) });
-  assert.equal(answer.status, 200);
-  const cookie = /__Host-grimoire-phone=([^;]+)/.exec(answer.headers['set-cookie']![0]!)![1]!;
-  return { cookie, key: answer.json.key, answer };
 }
 
 type Upgrading = { ticket?: string; cookie?: string; origin?: string | null; host?: string; path?: string };
@@ -517,20 +460,20 @@ test('claim 4: a phone holds one live socket ticket: asking again ends the one b
   assert.equal((await upgrade(port, { ticket: second, cookie: phone.cookie })).status, 101);
 });
 
-test('claim 5: a ninth connection is refused, from any address', async () => {
-  const { port } = await serve({ limits: { perAddress: 9 } });
+test('claim 5: a twenty-fifth connection is refused, from any address', async () => {
+  const { port } = await serve({ limits: { perAddress: 25 } });
   const open = () =>
     new Promise<{ socket: tls.TLSSocket; ok: boolean }>(done => {
       const socket = tls.connect({ host: ADDRESS, port, ca: CERT.cert, servername: `${NAME}.local` }, () => done({ socket, ok: true }));
       socket.on('error', () => done({ socket, ok: false }));
       socket.on('close', () => done({ socket, ok: false }));
     });
-  const eight: Awaited<ReturnType<typeof open>>[] = [];
-  for (let i = 0; i < 8; i++) eight.push(await open());
-  assert.ok(eight.every(({ ok }) => ok));
-  const ninth = await open();
-  assert.equal(ninth.ok, false);
-  for (const { socket } of eight) socket.destroy();
+  const all: Awaited<ReturnType<typeof open>>[] = [];
+  for (let i = 0; i < 24; i++) all.push(await open());
+  assert.ok(all.every(({ ok }) => ok));
+  const last = await open();
+  assert.equal(last.ok, false);
+  for (const { socket } of all) socket.destroy();
 });
 
 test('claim 5: a connection that stalls in its handshake, or in its headers, is closed', async t => {
@@ -605,11 +548,6 @@ test('S6.1: a name holds only letters, digits, spaces and hyphens, up to 32; a p
   const guest = await joined(port, '', '');
   assert.deepEqual([guest.answer.json.person, guest.answer.json.phone, guest.answer.json.isGuest], ['Guest 1', 'Phone', true]);
   assert.equal((await joined(port, '', 'Tab')).answer.json.person, 'Guest 2');
-});
-
-test('GRIM-680: a press from a phone is by its guest, and by the owner only from a phone marked This is me', () => {
-  assert.deepEqual(presserOf({ person: 'Maya', phone: 'Pixel 8', mine: false }), { guest: '"Maya" on "Pixel 8"' });
-  assert.equal(presserOf({ person: 'Maya', phone: 'Pixel 8', mine: true }), 'owner');
 });
 
 test('claim 13: a phone line is tagged with its person and phone, and only a phone marked This is me speaks as the owner', async () => {
@@ -702,6 +640,26 @@ test('claim 9: after off no phone is joined and nothing listens; after erase not
   for (const file of ['phones.json', 'phones.json.bad', 'phone.on']) assert.ok(!existsSync(join(folder, file)), file);
   assert.equal(access.status().isOn, false);
   assert.ok(await isRefused(ask(port, '/')));
+});
+
+test('GRIM-680: a switch kept from a version whose room was voice alone starts off, and its guests join again; the owner\'s own phone stays paired', async () => {
+  const folder = folderNow();
+  const port = await freePort();
+  const before = accessWith(folder, port);
+  await before.on();
+  await joined(port, 'Maya', 'Pixel');
+  await joined(port, 'Sam', 'iPhone');
+  before.mark(before.status().phones.find(({ person }) => person === 'Sam')!.id, true);
+  before.close();
+  writeFileSync(join(folder, 'phone.on'), '');
+  const now = accessWith(folder, port);
+  assert.equal(now.status().isOn, false);
+  assert.ok(!existsSync(join(folder, 'phone.on')));
+  await now.on();
+  assert.deepEqual(now.status().phones.map(({ person }) => person), ['Sam']);
+  now.close();
+  // From here on the switch outlives a start again.
+  assert.equal(accessWith(folder, port).status().isOn, true);
 });
 
 test('S4.1: the switch outlives a restart of the service, and off does not', async () => {
@@ -901,6 +859,149 @@ test('claim 11, S4.1: in the service, phone access is off until the mod turns it
   }
 });
 
+test("GRIM-680: a joined phone's presses reach the lead under its guest's name, as the owner's once the phone is marked theirs, and end with it", async () => {
+  const folder = join(work, `brigade-${places++}`);
+  mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
+  const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${process.pid}-${places}` : join(folder, 's') };
+  const port = await freePort();
+  const config = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = work;
+  const inBrowser = browser();
+  const service = await startService({
+    place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder, web: inBrowser.web,
+    phone: {
+      oneNetwork: false,
+      readNetwork: async () => ({ address: ADDRESS, name: NAME }),
+      interfaces: () => 'a',
+      newCode: () => CODE,
+      certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
+    },
+  });
+  const who = await connect(place, { folder: work, paneKey: 1 });
+  const chat = await connect(place, { folder: work });
+  try {
+    const mod = await modOf(who, work);
+    const lead = '0b8f2c1e-0000-4000-8000-000000000002';
+    await chat.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
+    const inChat = (name: string, args = {}, isModel = false) => chat.ask('tools/call', { _meta: { 'antigravity.google/conversation_id': lead, ...(isModel ? { 'antigravity.google/root_conversation_id': lead } : {}) }, name, arguments: args });
+    const level = async () => (await inChat('read_autonomy', {}, true)).content[0].text as string;
+    assert.equal(await level(), 'Autonomy level: Manual.');
+
+    // The switch is on the page at the computer, and its QR code and code are in no answer but its own.
+    assert.equal((await inChat('panel_open_browser')).structuredContent.isOpen, true);
+    const pc = await inBrowser.signIn();
+    assert.deepEqual((await pc.call('panel_room')).data, { isOn: false, steers: true, joined: [] });
+    assert.deepEqual((await pc.call('panel_room', { isOn: true })).data, { isOn: true, steers: true, link: `https://${ADDRESS}:${port}/`, code: CODE, joined: [] });
+    assert.match((await pc.call('panel_room', { isOn: true, owner: 'Sam' })).refused, /^The phone room is switched from/, 'one press changes one thing');
+    assert.ok(!JSON.stringify(await pc.snapshot()).includes(CODE));
+    assert.notEqual((await inChat('panel_room')).error, undefined, 'no tool of the service');
+
+    const page = await ask(port, '/brigade', { method: 'GET' });
+    assert.equal(page.status, 200);
+    assert.match(page.headers['content-security-policy'] as string, /frame-ancestors 'none'/);
+    assert.ok(!page.text.includes(lead), 'the page itself holds no data');
+    const brigade = (phone: { cookie?: string; key?: string }, tool: string, inputs = {}) => ask(port, '/brigade/call', { ...phone, body: JSON.stringify({ tool, inputs, presser: 'owner' }) });
+    assert.equal((await brigade({}, 'panel_snapshot')).status, 401, 'one that has not joined');
+
+    const phone = await joined(port);
+    assert.equal((await brigade({ key: phone.key }, 'panel_snapshot')).status, 401, 'half a key');
+    assert.deepEqual((await brigade(phone, 'panel_snapshot')).json.data.leads.map((one: { lead: string }) => one.lead), [lead]);
+    assert.deepEqual((await brigade(phone, 'panel_popout')).json, { refused: PHONE_BRIGADE_SAYS.here });
+    assert.deepEqual((await brigade(phone, 'panel_room', { isOn: false })).json, { refused: PHONE_BRIGADE_SAYS.here });
+    assert.deepEqual((await pc.call('panel_room')).data.joined.map(({ person, phone: name }: { person: string; phone: string }) => [person, name]), [['Maya', 'Pixel']]);
+    assert.equal((await brigade(phone, 'panel_set_autonomy', { lead, level: 2 })).json.data.level, 2);
+    const { phones: [{ id }] } = await mod({ status: {} });
+    // The mark on the computer's list is the one in the log, so the owner can tell which phone to remove.
+    const { mark } = (await pc.call('panel_room')).data.joined[0];
+    assert.match(mark, /^[0-9a-f]{4}$/);
+    const guest = `"Maya" on "Pixel" (phone ${mark})`;
+    assert.match(await level(), /^Autonomy level: Auto, set by a guest of the phone room, "Maya" on "Pixel" \(phone [0-9a-f]{4}\), on the Brigade panel at /);
+
+    const next = inChat('panel_next_wake');
+    const pressed = brigade(phone, 'panel_send_line', { lead, line: 'Merge it.' });
+    const { wake } = (await next).structuredContent;
+    assert.equal(wake.text, `${guestPressed(guest)}Merge it.`);
+    await inChat('panel_wake_sent', { id: wake.id, how: 'taken' });
+    assert.deepEqual((await pressed).json, { data: { how: 'taken' } });
+
+    await mod({ mark: { id, mine: true } });
+    assert.equal((await brigade(phone, 'panel_set_autonomy', { lead, level: 3 })).json.data.level, 3);
+    assert.match(await level(), /set by the owner on the Brigade panel at /);
+
+    await mod({ disconnect: { id } });
+    assert.equal((await brigade(phone, 'panel_snapshot')).status, 401, 'one that was sent away');
+  } finally {
+    who.close?.();
+    chat.close?.();
+    await service!.close();
+    if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = config;
+  }
+});
+
+test('GRIM-680: a snapshot that waits for a change ends with its phone, or with the room, and not when its own time is up', async t => {
+  // No timer of the service runs out here, so what ends the wait is the phone or the room.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const folder = join(work, `brigade-${places++}`);
+  mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
+  const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${process.pid}-${places}` : join(folder, 's') };
+  const port = await freePort();
+  const inBrowser = browser();
+  const service = await startService({ place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder, web: inBrowser.web, phone: roomOptions });
+  const chat = await connect(place, { folder: work });
+  t.after(async () => {
+    // The end of the service gives its connections a moment, by a timer that has to run.
+    t.mock.timers.reset();
+    chat.close?.();
+    await service!.close();
+  });
+  const lead = '0b8f2c1e-0000-4000-8000-000000000003';
+  await chat.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
+  await chat.ask('tools/call', { _meta: { 'antigravity.google/conversation_id': lead }, name: 'panel_open_browser', arguments: {} });
+  const pc = await inBrowser.signIn();
+  await pc.call('panel_room', { isOn: true });
+  const waits = async () => {
+    const phone = await joined(port);
+    const brigade = (tool: string, inputs = {}) => ask(port, '/brigade/call', { ...phone, body: JSON.stringify({ tool, inputs }) });
+    const { epoch, version } = (await brigade('panel_snapshot', { lead })).json.data.header;
+    const held = brigade('panel_snapshot', { lead, page: 'p1', epoch, version });
+    // A whole call after it gives it the time to be there. Were it not, the room's end would find no call to answer.
+    await brigade('panel_room');
+    return { held };
+  };
+  const first = await waits();
+  const [{ ref }] = (await pc.call('panel_room')).data.joined;
+  await pc.call('panel_room', { remove: ref });
+  assert.equal((await comes(first.held, 'the waiting snapshot ends')).status, 401);
+  const second = await waits();
+  await pc.call('panel_room', { isOn: false });
+  assert.equal((await comes(second.held, 'the waiting snapshot ends')).status, 403, 'the page hears that the room closed');
+});
+
+test("GRIM-680: the room of an app's voice server says at /brigade that it is voice alone, and takes no call there", async () => {
+  const { port } = await serve();
+  const { status, text } = await ask(port, '/brigade', { method: 'GET' });
+  assert.deepEqual([status, text.includes(PHONE_BRIGADE_SAYS.voiceOnly)], [200, true]);
+  assert.equal((await ask(port, '/brigade/call', await joined(port))).status, 404);
+});
+
+test('GRIM-680: a call that waited in its room is not answered once its phone was sent away or the room is off', async () => {
+  for (const end of ['disconnect', 'off'] as const) {
+    let answer = (_: Answer) => {};
+    const { access, port, held } = await serve({ answers: { voice_view: new Promise<Answer>(done => (answer = done)) as unknown as Answer } });
+    const waits = ask(port, '/call', { ...(await joined(port)), body: JSON.stringify({ tool: 'voice_view' }) });
+    waits.catch(() => {});
+    await wait(() => held.calls.length === 1, 'the call reached the room');
+    if (end === 'disconnect') access.disconnect(access.status().phones[0].id);
+    const isOff = end === 'off' ? access.off() : undefined;
+    answer({ data: { secret: 'kept' } } as Answer);
+    const { status, text } = await comes(waits, 'the phone hears of it');
+    assert.equal(status, end === 'off' ? 403 : 401);
+    assert.ok(!text.includes('secret'));
+    await isOff;
+  }
+});
+
 test("S10, revision 18: a joined phone gets the same labeled list of what was said as the holder's own page", async () => {
   const folder = join(work, `heard-${places++}`);
   const run = join(folder, '.grimoire', 'incantation', 'run');
@@ -980,13 +1081,13 @@ test('claim 2, S4.1: the toggle is a call of the page on 127.0.0.1 alone; a phon
   try {
     await who.call('status', { engine: { config: work, voice: { open: { session: '0b8f2c1e-0000-4000-8000-000000000001' } } } });
     const { call } = await inBrowser.signIn();
-    assert.deepEqual(await call('voice_multiplayer'), { data: { isOn: false, joined: [] } });
+    assert.deepEqual(await call('voice_multiplayer'), { data: { isOn: false, steers: true, joined: [] } });
     assert.ok(await isRefused(ask(port, '/')));
     const on = await call('voice_multiplayer', { isOn: true });
-    assert.deepEqual(on, { data: { isOn: true, link: `https://${ADDRESS}:${port}/`, code: CODE, joined: [] } }, 'S6.1: the code goes to this page');
+    assert.deepEqual(on, { data: { isOn: true, steers: true, link: `https://${ADDRESS}:${port}/`, code: CODE, joined: [] } }, 'S6.1: the code goes to this page');
     const phone = await joined(port);
     const [maya] = (await call('voice_multiplayer')).data.joined;
-    assert.deepEqual(Object.keys(maya), ['person', 'phone', 'ref'], 'names and a handle alone: no address, store id or key');
+    assert.deepEqual(Object.keys(maya), ['person', 'phone', 'ref', 'mark'], 'names, a handle and a mark alone: no address, store id or key');
     assert.deepEqual({ person: maya.person, phone: maya.phone }, { person: 'Maya', phone: 'Pixel' });
     assert.match(maya.ref, /^[0-9a-f]{16}$/);
     assert.ok(!readFileSync(join(folder, 'phones.json'), 'utf8').includes(maya.ref), 'the handle is not the store id');
@@ -1005,7 +1106,7 @@ test('claim 2, S4.1: the toggle is a call of the page on 127.0.0.1 alone; a phon
     assert.deepEqual((await call('voice_multiplayer', { remove: maya.ref })).data.joined, [], 'Remove disconnects that phone');
     assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view' }) })).status, 401, 'its key is refused at once');
     assert.deepEqual(await call('voice_multiplayer', { isOn: 'yes' }), { refused: VOICE_PAGE_SAYS.tool });
-    assert.deepEqual(await call('voice_multiplayer', { isOn: false }), { data: { isOn: false, joined: [] } });
+    assert.deepEqual(await call('voice_multiplayer', { isOn: false }), { data: { isOn: false, steers: true, joined: [] } });
     assert.ok(await isRefused(ask(port, '/')));
   } finally {
     who.close?.();
@@ -1728,14 +1829,14 @@ test('claim 14: in the service the popup saves the name alone, the popup marks t
     const mod = await modOf(who, work);
     await who.call('status', { engine: { config: work, voice: { open: { session: '0b8f2c1e-0000-4000-8000-000000000001' } } } });
     const { call } = await inBrowser.signIn();
-    assert.deepEqual(await call('voice_multiplayer', { owner: 'Ali' }), { data: { isOn: false, owner: 'Ali', joined: [] } });
+    assert.deepEqual(await call('voice_multiplayer', { owner: 'Ali' }), { data: { isOn: false, steers: true, owner: 'Ali', joined: [] } });
     assert.deepEqual(await call('voice_multiplayer', { owner: 'Bo', isOn: true }), { refused: VOICE_PAGE_SAYS.tool }, 'one press changes one thing');
     assert.deepEqual(await call('voice_multiplayer', { owner: 'you' }), { refused: OWNER_NAME_SAYS.name });
     assert.equal((await call('voice_multiplayer', { isOn: true })).data.owner, 'Ali', 'the field opens with it');
     const phone = await joined(port, 'Sam', 'Pixel');
     const [{ id }] = (await mod({ status: {} })).phones;
     await mod({ mark: { id, mine: true } });
-    assert.deepEqual((await call('voice_multiplayer')).data.joined.map(({ ref, ...shown }: { ref: string }) => shown), [{ person: 'Ali', phone: 'Pixel', host: true }]);
+    assert.deepEqual((await call('voice_multiplayer')).data.joined.map(({ ref, mark, ...shown }: { ref: string; mark: string }) => shown), [{ person: 'Ali', phone: 'Pixel', host: true }]);
     assert.ok(!JSON.stringify(await mod({ status: {} })).includes('Ali'), 'no mod answer holds it');
     const view = await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) });
     assert.equal(view.json.data.host, 'Ali');

@@ -17,6 +17,7 @@ import type { CarriedMember } from './hand-over.ts'
 import type { Place } from './names.ts'
 import { commandFile } from './opener.ts'
 import type { Running } from './processes.ts'
+import { isGuestName } from '../messages.ts'
 import { TERMINAL_SAYS } from './words.ts'
 
 /** What a harness runs in the owner's terminal. The environment is in memory and on the service's own pipe alone, and in no file. */
@@ -30,7 +31,7 @@ export const WINDOW_MS = 20 * 1000
  * A member the owner has in a terminal, as terminals.json keeps it. `member` has its held messages and its pause, as the
  * hand-over file would, the owner's messages as marks and never as text. With no `child` the harness's process is not known.
  */
-export type KeptTerminal = { member: CarriedMember; openedAt: number; was: 'live' | 'stopped'; holder?: Running; child?: Running }
+export type KeptTerminal = { member: CarriedMember; openedAt: number; was: 'live' | 'stopped'; /** The guest of the phone room who opened it. */ guest?: string; holder?: Running; child?: Running }
 
 const TERMINALS_SHAPE = 1
 const isProcess = shape({ pid: v => count(v) && (v as number) > 1, startedAt: count, program: v => typeof v === 'string' })
@@ -38,7 +39,7 @@ const isFile = shape({
   shape: v => v === TERMINALS_SHAPE,
   terminals: v =>
     Array.isArray(v) &&
-    v.every(shape({ member: isCarriedMember, openedAt: count, was: v => v === 'live' || v === 'stopped', 'holder?': isProcess, 'child?': isProcess })) &&
+    v.every(shape({ member: isCarriedMember, openedAt: count, was: v => v === 'live' || v === 'stopped', 'guest?': isGuestName, 'holder?': isProcess, 'child?': isProcess })) &&
     new Set(v.map(one => one.member.id)).size === v.length,
 })
 

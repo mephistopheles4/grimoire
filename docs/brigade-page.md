@@ -149,9 +149,9 @@ waits, and the lead decides it, flagged "Owner's call:", stopped only by the app
 is yours in chat at Manual and Auto, and at Turbo, inside the goal, the lead takes it, logged and flagged first; a fresh session
 a context figure prompts waits for you at Auto, and is logged and flagged at Turbo.
 
-Only you move the level: with a press on the page, or in Claude Code also with `/brigade manual`, `/brigade auto [goal]` or
+Only you move the level, or a guest you let into the phone room: with a press on the page, or for you in Claude Code also with `/brigade manual`, `/brigade auto [goal]` or
 `/brigade turbo <goal>`, at the prompt or from your phone. A lowering or an Auto you type also gives the lead one turn, so it reads
-the new level at once (a Turbo does not: tell the lead yourself). Each move is logged as your own decision ("Owner"). A move up
+the new level at once (a Turbo does not: tell the lead yourself). Each move is logged as your own decision ("Owner"), and a guest's under their name. A move up
 that can't be logged does not happen. The lead reads its level with the `read_autonomy` tool, with a page open or not.
 
 In Claude Code a compaction keeps the level, and so does a reload of the mod, as a plugin update or `/reload-plugins` brings,

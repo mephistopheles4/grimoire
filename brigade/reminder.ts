@@ -132,15 +132,27 @@ export const LEVEL3_PRESSED_NOTE =
 /** Once, after a note went out and the level is no longer 3. */
 export const LEVEL3_ENDED_NOTE = NOTE_PREFIX + 'Turbo has ended. Earlier Turbo notes no longer hold. Call read_autonomy for the level in force.'
 
+/** A 3 a guest of the phone room pressed, with their goal or none. */
+export const guestNote = (goal: string | undefined, guest: string): string =>
+  goal === undefined
+    ? LEVEL3_PRESSED_NOTE.replace('by a press on the Brigade page', () => `by a guest of the phone room, ${guest}, on the Brigade page`)
+    : `${LEVEL3_COMMAND_NOTE.replace("by the owner's /brigade turbo command", () => `by a guest of the phone room, ${guest}, on the Brigade page`)}\n${LEVEL3_GOAL_FENCE.replace("the owner's words", "that guest's words")}${goal}`
+
 /** The level as the note's read found it: one read of the level and the command's goal together. */
-export type LevelHeld = { level: number; goal: string | undefined }
+export type LevelHeld = { level: number; goal: string | undefined; guest?: string }
 
 /** Reads the level and the goal together, in one turn of the level's lock, so no press comes between the two. */
 export const readLevelHeld = (
   locked: (work: () => Promise<LevelHeld>) => Promise<LevelHeld>,
   level: () => Promise<number>,
   goal: () => Promise<string | undefined>,
-): Promise<LevelHeld> => locked(async () => ({ level: await level(), goal: await goal() }))
+  guest: () => string | undefined = () => undefined,
+): Promise<LevelHeld> =>
+  locked(async () => {
+    const held = { level: await level(), goal: await goal() }
+    const by = guest()
+    return by === undefined ? held : { ...held, guest: by }
+  })
 
 /** One lead turn's level note: the note while a 3 holds, and the ended form once after it. `owed` is the caller's
  *  memory of whether an ended form is owed. It changes only once the row has landed: an append that fails throws
@@ -148,6 +160,6 @@ export const readLevelHeld = (
 export async function addLevelNote(held: LevelHeld, owed: { get: () => boolean; set: (isOwed: boolean) => void }, append: (text: string) => Promise<unknown>): Promise<void> {
   const isHeld = held.level === 3
   if (!isHeld && !owed.get()) return
-  await append(!isHeld ? LEVEL3_ENDED_NOTE : held.goal !== undefined ? commandNote(held.goal) : LEVEL3_PRESSED_NOTE)
+  await append(!isHeld ? LEVEL3_ENDED_NOTE : held.guest !== undefined ? guestNote(held.goal, held.guest) : held.goal !== undefined ? commandNote(held.goal) : LEVEL3_PRESSED_NOTE)
   owed.set(isHeld)
 }

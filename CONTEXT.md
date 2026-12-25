@@ -55,9 +55,17 @@ _Avoid_: PR alert, Auto-fix event
 
 **Autonomy level**:
 How far the lead may decide on its own in one lead session: Manual, Auto
-or Turbo. Only the owner sets it: by a
-press on the Brigade page, or with the `/brigade manual`, `/brigade auto` or `/brigade turbo` command.
+or Turbo. Only the owner sets it, or a guest: by a
+press on the Brigade page, or for the owner with the `/brigade manual`, `/brigade auto` or `/brigade turbo` command.
 _Avoid_: auto mode, autonomy switch
+
+**Phone room**:
+The one place on this computer that phones join over the local network, for voice, the Brigade page or both.
+_Avoid_: multiplayer session, lobby
+
+**Guest**:
+A person whose phone joined the phone room and is not marked as the owner's. Known by the name they gave, their phone's and the phone's mark.
+_Avoid_: visitor, remote user
 
 **Decision log**:
 The lead's record of each decision taken or relayed, one entry per decision,
@@ -70,7 +78,7 @@ parts the Decisions tab still draws, until the owner reads them without flagging
 _Avoid_: overflow, backlog
 
 **Decision source**:
-Who a decision log entry says decided: Owner (a press on the Brigade page, or the
+Who a decision log entry says decided: Owner (a press on the Brigade page, by the owner or by a guest, whom the entry then names, or the
 owner's `/brigade manual`, `/brigade auto` or `/brigade turbo` command), Pane (a level reset at a reload of the mod that could not keep it), Not from a press (a level change no press made; the mod reads
 it in an old log and writes none), Lead (the lead's own pick) or Relayed (the
 owner's answer as the lead passed it on).

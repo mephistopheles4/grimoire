@@ -1,13 +1,6 @@
 // Wisp settings popover for PC Incantation pages (incantation C56).
 // Loaded in MCP App (Antigravity/Codex) and default PC browser; never loaded on phones.
 
-/**
- * The CSS `right` of a popover by its button: flush with the button's right edge when there is room, and
- * else moved right so its left edge stays 12 px inside the window (GRIM-326). multiplayer.js uses it too.
- */
-function popRight(viewWidth, buttonRight, popWidth) {
-  return Math.max(12, Math.min(viewWidth - buttonRight, viewWidth - popWidth - 12));
-}
 function createWispSettings(given) {
   'use strict';
   const { h, fill, showHidden, call, render, onOpen, typed = '/incantation', setup = () => undefined, blocked = () => undefined, stopVoice = async () => undefined } = given;
@@ -326,7 +319,7 @@ function createWispSettings(given) {
   function place() {
     const at = document.getElementById('wisp-settings-button')?.getBoundingClientRect();
     if (!at) return;
-    pop.style.right = `${popRight(innerWidth, at.right, pop.offsetWidth)}px`;
+    pop.style.right = `${popover.popRight(innerWidth, at.right, pop.offsetWidth)}px`;
     pop.style.maxHeight = '';
     const tall = pop.offsetHeight;
     const below = innerHeight - at.bottom - 20;

@@ -93,5 +93,5 @@ Do:
 - Do say in plain words what is not known.
 Components (19): Sessions, A permission request, Decisions, Pull requests, The Autonomy control, The mic line, The plan usage, The lead picker, In the chat, In a browser, In Claude Code, What it wrote, A member's chat, Button, Main button, Stop button, Permission request, Count badge, Pull request row
 Map: bridge.js
-Map: browser.js
+Map: browser.js, browser-link.js, phone-bridge.js
 Full: .impeccable/design-full.md (read a section when you need its detail)

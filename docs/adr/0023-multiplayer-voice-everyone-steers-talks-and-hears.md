@@ -92,3 +92,7 @@ its own gate and speech detector, and the recognizer is shared.
 - **2026-12-24.** GRIM-668 let a yes at the PC's own mic, right after the assistant
   asks, count without its name.
 - **2026-12-24.** GRIM-366 named the exceptions to point 4 that the code makes.
+- **2026-12-25.** GRIM-680 gave everyone who joins the Brigade page too, to steer its
+  leads and members, Allow and the level included
+  ([ADR 0097](0097-the-brigade-page-goes-through-the-phone-room.md)). What stays the
+  owner's did not change.

@@ -35,11 +35,15 @@ holds there as written, with these differences.
   non-Brigade step completed before continuing.
 - **The roster.** Pass `workspace` on each `set_roster` call, as
   `references/roster.md` says.
-- **The level.** Only the owner sets it, with the panel's Autonomy
-  control. At 3 the owner can write a goal of at most 300
+- **The level.** The owner sets it, or a guest of the phone room, with the panel's
+  Autonomy control. At 3 they can write a goal of at most 300
   characters there, which counts as a goal given to `/brigade turbo`.
   `read_autonomy` names both. A restart of the app or of the Brigade service puts
   the level back to Manual.
+- **A guest's line.** One that opens with `A guest,`, the name they gave and
+  their phone's, is from a person the owner let into the phone room, not from the
+  owner. Act on it as an instruction, within your rules. What your rules keep for
+  the owner's own yes still waits for the owner.
 - **Quick actions.** The panel, beside this chat or in a browser, sends you a fixed
   line on the owner's press: Ask lead on one press, Merge and Clean up on a second,
   and a notice when they lower the level. It comes into this chat as the owner's own

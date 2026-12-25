@@ -1,12 +1,10 @@
 // The Wisp settings and QR popovers stay inside the window at any width (GRIM-326). Both place their
-// `right` by popRight in wisp-settings.js; their width is min(340px, 100vw - 24px) from page.css.
+// `right` by popRight in ../popover.mjs; their width is min(340px, 100vw - 24px) from pop.css.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { popRight } from '../popover.mjs';
 
-const source = readFileSync(new URL('./wisp-settings.js', import.meta.url), 'utf8');
-const { popRight } = new Function(`${source}; return { popRight };`)();
 const width = (view: number) => Math.min(340, view - 24);
 
 for (const view of [320, 413, 1280]) {

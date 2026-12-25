@@ -10,6 +10,8 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './decisions.ts'
 import type { ArchivePart, DecisionLog, Level, MarksFile } from './decisions.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { isGuestName } from './messages.ts'
 import {
   oneLine,
 // @ts-ignore TS5097: Node needs the extension.
@@ -94,14 +96,19 @@ export const pressId = (v: unknown): string | undefined => {
 
 /** A press as the service hands it on, or undefined for one that this mod does not know. What it holds beside that is left. */
 export function checkPress(v: unknown): Press | undefined {
+  const { act, guest, press } = (v ?? {}) as Record<string, unknown>
+  return (act === 'guest' ? isGuestName(guest) && isAct(press) : isAct(v)) ? (v as Press) : undefined
+}
+
+function isAct(v: unknown): boolean {
   const { act, level, goal, state, entries, digest, todo, isTicked, line } = (v ?? {}) as Record<string, unknown>
-  const isOne =
+  return (
     (act === 'level' && [1, 2, 3].includes(level as number) && (goal === undefined || typeof goal === 'string')) ||
     (act === 'mark' && ['read', 'flagged', 'unflagged'].includes(state as string) && Array.isArray(entries) && entries.length > 0 && entries.every(isEntry)) ||
     (act === 'mark_all' && typeof digest === 'string') ||
     (act === 'tick' && typeof todo === 'string' && typeof isTicked === 'boolean') ||
     (act === 'say' && typeof line === 'string' && /\S/.test(line) && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(line))
-  return isOne ? (v as Press) : undefined
+  )
 }
 
 /** What the mod knows, as mod/browser.ts gathers it. */
@@ -112,7 +119,7 @@ export type PaneNow = {
   roster: Roster | undefined
   ticking: readonly Pair[]
   done: readonly string[]
-  level: { level: Level; at: number | undefined; goal: string | undefined }
+  level: { level: Level; at: number | undefined; goal: string | undefined; /** The guest who set it. */ guest?: string | undefined }
   /** The entries the page draws, null with no log, and undefined when the file could not be read. */
   log: DecisionLog | null | undefined
   /** The archived entries it draws beside them. */
@@ -134,7 +141,7 @@ export function stateOf(pane: PaneNow): LeadState {
     name: oneLine(pane.name ?? '', 80),
     ...(roster === undefined ? {} : { roster: { cards: roster.cards, todos: roster.todos }, ...(roster.prs && { prs: roster.prs }) }),
     ticks: { ticking: pane.ticking.filter(({ name }) => todos.has(name)), done: pane.done.filter(id => todos.has(id)) },
-    level: { level: level.level, setAt: isWhole(level.at) && level.at >= 0 ? level.at : 0, ...(level.goal === undefined ? {} : { goal: level.goal }) },
+    level: { level: level.level, setAt: isWhole(level.at) && level.at >= 0 ? level.at : 0, ...(level.goal === undefined ? {} : { goal: level.goal }), ...(level.guest === undefined ? {} : { guest: level.guest }) },
     ...(log === undefined ? {} : { log: log && { ...log, project: null } }),
     ...(archive === undefined ? {} : { archive: { kind: 'archive', v: 1, next: archive.next, project: null, entries: archive.entries } }),
     ...(pane.archiveLeft ? { archiveLeft: pane.archiveLeft } : {}),

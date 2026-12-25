@@ -125,7 +125,7 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
   const decisions = 'error' in review ? review : { value: shownDecisions(review.value, lead, wanted) }
   const { found: known, links } = sessions?.look() ?? {}
   const moves = movesOf(cards, own, known, now)
-  const { level, setAt, goal } = leads.autonomy(lead)
+  const { level, setAt, goal, guest } = leads.autonomy(lead)
   const errors = {
     ...('error' in list ? { sessions: list.error, pullRequests: list.error } : 'error' in ticks ? { sessions: ticks.error } : {}),
     ...('error' in decisions ? { decisions: decisions.error } : {}),
@@ -164,7 +164,7 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
     todos: (roster?.todos ?? []).map(todo => shownTodo(todo, 'value' in ticks ? ticks.value : undefined)),
     pullRequests: { ...shownRows(groups), ...(looked.isDown ? { unavailable: true } : {}) },
     decisions: 'value' in decisions ? decisions.value : null,
-    autonomy: { level, setAt, ...(goal === undefined ? {} : { goal }) },
+    autonomy: { level, setAt, ...(goal === undefined ? {} : { goal }), ...(guest === undefined ? {} : { guest }) },
     usage: usage.plans(),
     leftovers: left.slice(0, MAX_LEFTOVERS).map(shownLeftover),
     rejoins: members.rejoins(kept),

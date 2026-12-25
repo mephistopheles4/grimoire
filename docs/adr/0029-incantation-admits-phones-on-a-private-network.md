@@ -22,7 +22,7 @@ identity and its owner mark, even when both servers run. The owner's
 mark is how a phone participates as the owner, and on Windows a marked phone stays
 paired after the room is turned off
 ([ADR 0091](0091-the-owners-phone-stays-paired-and-the-service-asks-for-proof.md)).
-A join code grants room access and guest speech. The
+A join code grants room access, guest speech and, in the Brigade service's room, the Brigade page (0097). The
 [multiplayer decision](0023-multiplayer-voice-everyone-steers-talks-and-hears.md)
 holds the reason for guest steering and simultaneous mics.
 
@@ -33,3 +33,4 @@ holds the reason for guest steering and simultaneous mics.
 - **2026-12-22.** GRIM-588 kept the owner's phone paired (0091), and GRIM-589 added
   the one-time link (0092).
 - **2026-12-23.** GRIM-614 folded those three into the page.
+- **2026-12-25.** GRIM-680 put the Brigade page behind the same door (0097).

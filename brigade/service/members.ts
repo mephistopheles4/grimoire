@@ -341,6 +341,8 @@ type Member = {
 type Terminal = {
   phase: 'opening' | 'claimed' | 'held' | 'back'
   ticket: string
+  /** The guest of the phone room who pressed, by name. The window itself is on the owner's computer. */
+  guest?: string
   /** No other press is taken until then. */
   pressableAt: number
   expiry?: NodeJS.Timeout
@@ -557,7 +559,7 @@ const markForged = (message: string) => message.replace(LINE, line => {
   return OWNER_LINES.some(start => read.startsWith(asRead(start))) ? FIRST_LINES.notOwner + line : line
 })
 /** The guest who pressed, by name, or undefined for the owner and for a call that is no press. */
-const guestOf = (presser: Presser | undefined) => (typeof presser === 'object' ? presser.guest : undefined)
+export const guestOf = (presser: Presser | undefined) => (typeof presser === 'object' ? presser.guest : undefined)
 /** The first line of what was written to a member on the Brigade page. */
 const pageLine = (guest: string | undefined) => (guest === undefined ? FIRST_LINES.owner : FIRST_LINES.guest(guest))
 /** What a hand-over knows such a message by. A guest's has their name in it, so an older service, which knows no guests, never hands it on as the owner's. */
@@ -1753,7 +1755,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (isInTerminal && member.terminal) {
       if (held.owner) markDelivery(member, held.owner, 'held')
       saveTerminals()
-      return { text: member.terminal.phase === 'held' ? TERMINAL_SAYS.holding(record.name) : RESUME_SAYS.holding(record.name) }
+      return { text: member.terminal.phase === 'held' ? TERMINAL_SAYS.holding(record.name, member.terminal.guest) : RESUME_SAYS.holding(record.name) }
     }
     if (member.resuming) {
       if (held.owner) markDelivery(member, held.owner, 'held')
@@ -3039,8 +3041,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const kept = [...members.values()].flatMap((member): KeptTerminal[] => {
       const { terminal } = member
       if (terminal?.phase !== 'held' && terminal?.phase !== 'back') return []
-      const { openedAt, was, holder, child } = terminal
-      return [{ member: carriedMember(member, { held: member.held, isPaused: member.paused === true }), openedAt, was, ...(holder ? { holder } : {}), ...(child ? { child } : {}) }]
+      const { openedAt, was, guest, holder, child } = terminal
+      return [{ member: carriedMember(member, { held: member.held, isPaused: member.paused === true }), openedAt, was, ...(guest === undefined ? {} : { guest }), ...(holder ? { holder } : {}), ...(child ? { child } : {}) }]
     })
     const isKept = writeTerminals(folder, kept)
     if (!isKept) files.noted({ what: 'terminals', end: 'unwritten' })
@@ -3083,15 +3085,15 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   const isTerminalOpening = ({ terminal }: Member) => terminal?.phase === 'claimed' || (terminal?.phase === 'opening' && Date.now() < terminal.pressableAt)
 
-  /** The owner's press: opens the window. The member works on until that window's holder has claimed the ticket. */
-  async function pressTerminal(member: Member): Promise<Answer> {
+  /** The owner's press, or a guest's: opens the window. The member works on until that window's holder has claimed the ticket. */
+  async function pressTerminal(member: Member, guest: string | undefined): Promise<Answer> {
     const refusal = () => (isTerminalOpening(member) ? REFUSALS.terminalOpening : terminalRefusal(member))
     const refused = refusal()
     if (refused) return { refused, ...(refused === REFUSALS.terminalHeld ? { next: TERMINAL_SAYS.heldNext } : {}) }
     // A window that never came: its ticket is good no more.
     if (member.terminal) dropTicket(member)
     const ticket = randomBytes(16).toString('hex')
-    const terminal: Terminal = { phase: 'opening', ticket, pressableAt: Date.now() + WINDOW_MS, openedAt: 0, was: 'live' }
+    const terminal: Terminal = { phase: 'opening', ticket, pressableAt: Date.now() + WINDOW_MS, openedAt: 0, was: 'live', ...(guest === undefined ? {} : { guest }) }
     member.terminal = terminal
     terminal.expiry = setTimeout(() => member.terminal === terminal && terminal.phase === 'opening' && dropTicket(member), TICKET_MS).unref()
     const run = await terminalRun(member)
@@ -3184,7 +3186,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     changed()
     // A service that ends starts nothing. The next one finds the member here, with no process of a harness.
     if (isClosing) return
-    tellLead(member, TERMINAL_SAYS.toLead(record.name), true)
+    tellLead(member, TERMINAL_SAYS.toLead(record.name, terminal.guest), true)
     // The window closed meanwhile, so no harness ever ran in it.
     if (!link.isOpen()) return back(member, terminal)
     link.tell({ brigade: 'run', name: record.name, ...run })
@@ -3259,7 +3261,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     member.windowAt ??= terminal.openedAt
     const minutes = Math.round((Date.now() - terminal.openedAt) / 60000)
     const adapter = harnesses.get(record.harness)
-    if (terminal.was === 'live') member.goOn = TERMINAL_SAYS.goOn
+    if (terminal.was === 'live') member.goOn = TERMINAL_SAYS.goOn(terminal.guest)
     const isPaused = member.paused === true
     let why: string | undefined
     let offStart: string | undefined
@@ -3281,7 +3283,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     // This note is the one that wakes the lead: the wake tracker's own for the resume would be a second.
     const conversation = parseLeadKey(ownerLeadKey(member) ?? record.lead).conversation
     if (conversation !== undefined && record.state !== 'working') wakes?.onMemberAck('stop', conversation, record.id, record.state, record.stateAt)
-    tellLead(member, terminal.was === 'stopped' ? TERMINAL_SAYS.backStopped(record.name, minutes, offStart) : why === undefined ? TERMINAL_SAYS.backIdle(record.name, minutes, isPaused, offStart) : TERMINAL_SAYS.notBack(record.name, minutes, why))
+    tellLead(member, terminal.was === 'stopped' ? TERMINAL_SAYS.backStopped(record.name, minutes, offStart, terminal.guest) : why === undefined ? TERMINAL_SAYS.backIdle(record.name, minutes, isPaused, offStart, terminal.guest) : TERMINAL_SAYS.notBack(record.name, minutes, why, terminal.guest))
     wake(member)
     changed()
   }
@@ -3292,8 +3294,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     // One whose record still says it runs never reached a terminal: its own program was being ended. Its lead may be
     // another than the file says, as after a rejoin: the record knows.
     if (!member || member.record.state !== 'stopped') return
-    const { openedAt, was, holder, child } = kept
-    const terminal: Terminal = { phase: 'held', ticket: '', pressableAt: 0, openedAt, was, ...(holder ? { holder } : {}), ...(child ? { child } : {}) }
+    const { openedAt, was, guest, holder, child } = kept
+    const terminal: Terminal = { phase: 'held', ticket: '', pressableAt: 0, openedAt, was, ...(guest === undefined ? {} : { guest }), ...(holder ? { holder } : {}), ...(child ? { child } : {}) }
     member.terminal = terminal
     takeOnMember(member, kept.member)
     if (!child) return
@@ -3308,7 +3310,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       member.terminal = undefined
       member.notResumed = NOT_RESUMED.session
       saveTerminals()
-      tellLead(member, was === 'live' ? TERMINAL_SAYS.endedMeanwhile(member.record.name) : TERMINAL_SAYS.backStopped(member.record.name, Math.round((Date.now() - openedAt) / 60000)))
+      tellLead(member, was === 'live' ? TERMINAL_SAYS.endedMeanwhile(member.record.name, guest) : TERMINAL_SAYS.backStopped(member.record.name, Math.round((Date.now() - openedAt) / 60000), undefined, guest))
       changed()
     }).catch(problem => files.error('terminal', problem, member.record.id))
   }
@@ -3367,7 +3369,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       const member = find(args.member)
       // Nobody can take over one whose lead has gone while it is held, and the owner still gets it out of a lost window.
       if (!member || !(leads(who, member) || (tool === TAKE_BACK && member.record.leadGone))) return { refused: REFUSALS.member }
-      return tool === TAKE_BACK ? takeBackTerminal(member) : pressTerminal(member)
+      if (tool === OPEN_TERMINAL && member.record.harness === 'antigravity' && guestOf(presser) !== undefined) return { refused: REFUSALS.terminalGuest }
+      return tool === TAKE_BACK ? takeBackTerminal(member) : pressTerminal(member, guestOf(presser))
     }
 
     // A lead waits on its own inbox (brigade-service C53).

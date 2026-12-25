@@ -14,7 +14,7 @@ import type { Socket } from 'node:net'
 import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { finished } from 'node:stream/promises'
-import { foldName, nameOf, openPhoneStore, tagOf, UNUSED_MS } from './phone-store.ts'
+import { foldName, markOf, nameOf, openPhoneStore, tagOf, UNUSED_MS } from './phone-store.ts'
 import type { Phone, PhoneStore } from './phone-store.ts'
 import { isWithin, samePlace } from './phone-place.ts'
 import type { Place } from './phone-place.ts'
@@ -53,7 +53,7 @@ export type PhoneStatus = {
   /** When the certificate ends, and its SHA-256 for an owner who checks it in the browser. */
   endsAt?: number
   sha256?: string
-  phones: { id: string; person: string; phone: string; mine: boolean; address: string; seenAt: number }[]
+  phones: { id: string; person: string; phone: string; mine: boolean; /** What a log and a message call this phone by, beside its names. */ mark: string; address: string; seenAt: number }[]
   /** The token of a new one-time link, in the answer of `link` alone: never in `status()`, a file or a log. */
   once?: string
 }
@@ -175,6 +175,8 @@ const ONCE_MS = 10 * 60_000
 export const COOKIE = '__Host-grimoire-phone'
 export const KEY_HEADER = 'x-grimoire-phone'
 const SWITCH_FILE = 'phone.on'
+/** What the switch file holds since the room shows the Brigade page too (GRIM-680). A switch kept from before was turned on for voice alone. */
+const SWITCH_MARK = 'brigade\n'
 
 const RECHECK_MS = 30 * 1000
 /** Where Windows marks the network: how many checks in a row may fail to read it before an open room closes. */
@@ -193,7 +195,8 @@ const HANDSHAKE_MS = 10 * 1000
 const HEADERS_MS = 10 * 1000
 const CALL_MS = 30 * 1000
 const TICKET_MS = 30 * 1000
-const MAX_CONNECTIONS = 8
+/** Six phones, each with its sound socket and the three connections below. */
+const MAX_CONNECTIONS = 24
 /**
  * Connections from one address that are no open socket. A phone's page makes two calls at once (brigade/voice/phone.js), and its
  * sound socket is a third until it upgrades: on a slow line all three are under way together, and with 2 the phone lost its line.
@@ -436,7 +439,16 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   /** Whether this process held the lock at the last look: a new take reads the store afresh (docs/spec/incantation/03-modules.md). */
   let wasHolder = false
 
-  let isOn = keepsSwitch && existsSync(switchFile)
+  const isMarked = () => {
+    try {
+      return readFileSync(switchFile, 'utf8') === SWITCH_MARK
+    } catch {
+      return false
+    }
+  }
+  let isOn = keepsSwitch && isMarked()
+  /** An older version's switch: the room starts off, and its guests join again. The file stays until they are forgotten. */
+  let isFromBefore = keepsSwitch && !isOn && existsSync(switchFile)
   /** The join code, in memory only: a new one at each `on`, and at each start with the switch on. */
   let code: string | undefined = isOn ? (options.newCode ?? makeJoinCode)() : undefined
   /** The one open one-time link: its token's hash, in memory alone. */
@@ -525,11 +537,15 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     }
   }
 
+  /** The answers to calls in the rooms that have not gone out whole. */
+  const leaving = new Set<ServerResponse>()
+
   /** Lets each room tell its open pages that the room closed, before anything closes (S4.3). */
   async function tellClosed(): Promise<void> {
     tickets.clear()
     let late: NodeJS.Timeout | undefined
-    const told = Promise.all(rooms.map(async room => room.closing?.().catch(problem => failed('phone room', problem))))
+    // Then the answers to the calls that ended go out, before `stop` cuts what they go out on.
+    const told = Promise.all(rooms.map(async room => room.closing?.().catch(problem => failed('phone room', problem)))).then(() => Promise.all([...leaving].map(response => once(response, 'close').catch(() => {}))))
     await Promise.race([told, new Promise(done => (late = setTimeout(done, CLOSING_MS)))])
     clearTimeout(late)
   }
@@ -831,7 +847,13 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     if (path === '/ticket') return giveTicket(phone, cookieOf(request, COOKIE) ?? '', response)
     const call = calls.get(path)
     if (typeof call !== 'function') return refuse(response, 404, 'path')
-    return replyJson(response, await call(roomPhone(phone), value))
+    if (!isOn) return refuse(response, 403, 'closed')
+    leaving.add(response)
+    response.once('close', () => leaving.delete(response))
+    const given = await call(roomPhone(phone), value)
+    // A call can wait in its room, and the phone be sent away meanwhile, or the switch turned off.
+    if (!isOn) return refuse(response, 403, 'closed')
+    return phoneOf(request)?.id === phone.id ? replyJson(response, given) : refuse(response, 401, 'key')
   }
 
   /** A ticket for one socket, which the phone's page asks for before it opens one (S6.3). */
@@ -913,7 +935,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   // --- the switch and the owner's controls ---
 
   function status(): PhoneStatus {
-    const phones = store.list().map(({ id, person, phone, mine, address, seenAt }) => ({ id, person, phone, mine, address, seenAt }))
+    const phones = store.list().map(({ id, person, phone, mine, address, seenAt }) => ({ id, person, phone, mine, mark: markOf(id), address, seenAt }))
     return {
       isOn,
       ...(oneNetwork ? { oneNetwork } : {}),
@@ -931,8 +953,9 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     oneTime = undefined
     if (!keepsSwitch) return
     if (wanted) {
+      forgetFromBefore()
       mkdirSync(folder, { recursive: true })
-      writeFileSync(switchFile, '')
+      writeFileSync(switchFile, SWITCH_MARK)
     } else rmSync(switchFile, { force: true })
   }
 
@@ -956,6 +979,15 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   }
   // A crash leaves them: a room that holds to one network starts with none.
   if (oneNetwork) forgetPhones()
+
+  function forgetFromBefore(): void {
+    if (!isFromBefore || !mayWrite()) return
+    readAfresh()
+    store.clearGuests()
+    rmSync(switchFile, { force: true })
+    isFromBefore = false
+  }
+  forgetFromBefore()
 
   return {
     on: () =>

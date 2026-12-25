@@ -5,6 +5,7 @@
 // from it whether or not a page is open.
 
 import { checkArchive, checkLog, checkMarks, GOAL_MAX, MAX_ARCHIVE_BYTES, MAX_LOG_BYTES, MAX_MARKS_BYTES, mergeMarks, withArchive, withLeadFlags } from '../decisions.ts'
+import { isGuestName } from '../messages.ts'
 import { checkRoster, MAX_ROSTER_BYTES, oneLine, SESSION_ID } from '../roster.ts'
 import { MAX_STATE_BYTES } from '../start-run.ts'
 import type { LeadState } from '../start-run.ts'
@@ -80,8 +81,8 @@ function shownOf(text: string): Shown | undefined {
   if (Buffer.byteLength(text) > MAX_STATE_BYTES) return undefined
   const { session, name, roster, prs, ticks, level, log, archive, archiveLeft, marks, reports } = object(parsed(text))
   if (typeof session !== 'string' || !SESSION_ID.test(session)) return undefined
-  const { level: number, setAt, goal } = object(level)
-  const autonomy = { kind: 'autonomy', v: 1, source: 'owner', level: number, setAt, ...(isLine(GOAL_MAX)(goal) ? { goal } : {}) }
+  const { level: number, setAt, goal, guest } = object(level)
+  const autonomy = { kind: 'autonomy', v: 1, source: 'owner', level: number, setAt, ...(isLine(GOAL_MAX)(goal) ? { goal } : {}), ...(isGuestName(guest) ? { guest } : {}) }
   if (!isAutonomy(autonomy)) return undefined
   const writer = typeof name === 'string' ? name : ''
   const { ticking, done } = object(ticks)

@@ -3,6 +3,8 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import type { SessionRow } from './roster.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { isGuestName } from './messages.ts'
 import {
   ENVELOPE,
 // @ts-ignore TS5097: Node needs the extension.
@@ -968,7 +970,8 @@ export function shownDecisions({ logs, states }: { logs: readonly ReadLog[]; sta
   const answers = new Map(rowsOf(logs).flatMap(({ entry }) => (entry.answers === '' ? [] : [[entry.answers, entry] as const])))
   const shown = ({ entry }: Row) => {
     const answer = entry.waiting ? answers.get(entry.id) : undefined
-    return { key: entryKey(entry), ...entry, levelName: LEVEL_NAMES[entry.level], mark: states.get(markKey(lead, entry.id, entry.at)), ...(answer ? { answeredBy: { id: answer.id, pick: answer.pick } } : {}) }
+    const guest = guestOfEntry(entry)
+    return { key: entryKey(entry), ...entry, ...(guest === undefined ? {} : { guest }), levelName: LEVEL_NAMES[entry.level], mark: states.get(markKey(lead, entry.id, entry.at)), ...(answer ? { answeredBy: { id: answer.id, pick: answer.pick } } : {}) }
   }
   const queue = reviewCards(logs, lead, states, skips, words)
   const all = markAllSet(reviewCards(logs, lead, states, new Set(), []).cards)
@@ -1083,13 +1086,18 @@ export function storedLevel(stored: unknown, sid: string): Level {
  *  when every field passes the check a press or a command applies on the way
  *  in; undefined means the reload resets. A record an older version wrote has
  *  no `by`, so it resets. No record, or a level of 1 or of no known shape, is level 1. */
-export type KeptLevel = { level: Level; pressAt?: number; command?: { at: number; goal: string } }
+export type KeptLevel = { level: Level; pressAt?: number; command?: { at: number; goal: string }; guest?: string }
 export function keptLevel(stored: unknown, sid: string): KeptLevel | undefined {
   if (!Array.isArray(stored)) return { level: 1 }
   const own = stored.find(s => isRecord(s) && s.session === sid)
   if (!isRecord(own)) return { level: 1 }
   const level = levelFrom(own.level)
   if (level === 1) return { level }
+  if (own.by === 'guest') {
+    if (!isGuestName(own.guest)) return undefined
+    const kept = keptLevel([{ ...own, by: own.goal === undefined ? 'press' : 'command' }], sid)
+    return kept && { ...kept, guest: own.guest }
+  }
   if (own.at !== undefined && !clockTime(own.at)) return undefined
   if (own.by === 'command') {
     const goal = own.goal
@@ -1146,6 +1154,14 @@ const fixedEntry = (source: Source, pick: string, why: string, undo: string): En
 })
 /** A press's Owner entry, with the new level as pick. */
 export const ownerEntry = (l: Level) => fixedEntry('owner', levelOption(l), OWNER_WHY, OWNER_UNDO)
+const GUEST_WHY = 'Set on the Brigade page by a guest: '
+/** The entry of a guest's press. Its reason names the guest, so a version from before guests shows it as nobody's and never as the owner's. */
+export const guestEntry = (l: Level, guest: string) => fixedEntry('owner', levelOption(l), `${GUEST_WHY}${guest}`, OWNER_UNDO)
+/** The guest whose press an entry is of, or undefined for any other. */
+export const guestOfEntry = ({ source, why }: Pick<DecisionEntry, 'source' | 'why'>): string | undefined => {
+  const guest = source === 'owner' && why.startsWith(GUEST_WHY) ? why.slice(GUEST_WHY.length) : undefined
+  return isGuestName(guest) ? guest : undefined
+}
 /** A level command's Owner entry (issue 464), with the new level as pick. It holds no goal. */
 export const commandEntry = (l: Level) => fixedEntry('owner', levelOption(l), COMMAND_WHY, COMMAND_UNDO)
 /** A reset's Pane entry: at a module reload or, in a log written before
@@ -1166,8 +1182,11 @@ export function inFixedShape(e: DecisionEntry): boolean {
   const old = OLD_LEVEL_OPTIONS.find(s => e.options.length === s.options.length && e.options.every((o, i) => o === s.options[i]))
   const options = old?.options ?? LEVEL_OPTIONS
   const picked = levelFrom(options.indexOf(e.pick) + 1)
+  const guest = guestOfEntry(e)
   const built =
-    e.source === 'owner'
+    guest !== undefined
+      ? guestEntry(picked, guest)
+      : e.source === 'owner'
       ? (e.why === COMMAND_WHY && (old?.command ?? true) ? commandEntry : ownerEntry)(picked)
       : e.source === 'pane'
         ? paneEntry((Object.keys(PANE_WHYS) as PaneWhy[]).find(k => PANE_WHYS[k] === e.why) ?? 'shown')

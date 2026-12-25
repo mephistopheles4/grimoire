@@ -378,8 +378,8 @@ running sessions, the cleanup waiting and what is open for the owner, unencrypte
 owner deletes the folder.
 
 **Since 0.84.0 the owner sets the lead's autonomy level** (spec 402, ticket
-4). There are three levels, Manual, Auto and Turbo (Turbo mode before 0.113.0), and only the owner sets
-a level above Manual: by a press on the Brigade page, or since 0.99.0 by a mode command. A **Turbo lets the lead merge pull requests, post, waive reviews and settle
+4). There are three levels, Manual, Auto and Turbo (Turbo mode before 0.113.0), and only the owner, or since
+GRIM-680 a guest they let into the phone room, sets a level above Manual: by a press on the Brigade page, or for the owner since 0.99.0 by a mode command. A **Turbo lets the lead merge pull requests, post, waive reviews and settle
 security findings toward the goal without a per-act word from the owner**,
 as far as the owner's user-level instructions file allows (since head-chef
 1.11.0, issue 504, the skill keeps no list of what that file keeps, and names only what still waits when the file lets a goal decide; what that file keeps for the owner waits as a to-do); it logs each act before it. A press

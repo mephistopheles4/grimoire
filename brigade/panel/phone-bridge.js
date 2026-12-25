@@ -1,0 +1,106 @@
+// The Brigade page on a phone that joined the room (GRIM-680; brigade/service/room-door.ts). The key is the one from Join
+// that the Incantation page on this phone keeps too (../voice/phone.js), so a phone joins once for both. The rest is in browser.js.
+function connectHost() {
+  'use strict';
+  const NAME = /^[\p{L}\p{N} -]{0,32}$/u;
+  const linked = /^#join=([A-Za-z0-9-]{8,9})$/.exec(location.hash)?.[1];
+  const once = /^#once=([A-Za-z0-9_-]{22})$/.exec(location.hash)?.[1];
+  // The part after '#' is taken off the address at once, so the code stays in no bookmark and in no history made after this.
+  if (location.hash) history.replaceState(null, '', location.pathname);
+  // A second link tapped in the same tab changes only this part, which loads nothing by itself.
+  addEventListener('hashchange', () => /^#(join|once)=/.test(location.hash) && location.reload());
+  let key = localStorage.getItem('key') ?? undefined;
+
+  const post = (path, body, options) => fetch(path, {
+    method: 'POST', body: JSON.stringify(body), credentials: 'same-origin', ...options,
+    headers: { 'Content-Type': 'application/json', ...(key === undefined ? {} : { 'X-Grimoire-Phone': key }) },
+  });
+
+  function forget() {
+    key = undefined;
+    localStorage.removeItem('key');
+    localStorage.removeItem('guest');
+  }
+
+  const el = (tag, attrs = {}, ...kids) => {
+    const node = document.createElement(tag);
+    for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+    node.append(...kids);
+    return node;
+  };
+  const field = (id, label, more) => {
+    const input = el('input', { id, class: 'find', autocomplete: 'off', maxlength: '32', ...more });
+    return { input, part: el('div', {}, el('label', { for: id }, label), input) };
+  };
+
+  /** Draws Join in place of the page, and settles once this phone has joined. */
+  const join = () => new Promise(done => {
+    const person = field('join-person', 'Your name', { enterkeyhint: 'next' });
+    const phone = field('join-phone', "This phone's name", { enterkeyhint: 'go' });
+    const code = field('join-code', 'The code on the computer', { autocapitalize: 'characters', spellcheck: 'false', maxlength: '9', enterkeyhint: 'go' });
+    code.part.hidden = linked !== undefined || once !== undefined;
+    const said = el('p', { class: 'bad', role: 'alert' });
+    const button = el('button', { class: 'button main', type: 'submit' }, 'Join');
+    const form = el('form', { class: 'join', 'aria-labelledby': 'join-title' },
+      el('h2', { id: 'join-title' }, 'Join on this phone'),
+      el('p', { class: 'soft' }, 'You see the work of every lead open on the computer, and can steer it. Your name stays in their messages and logs, and goes to their AI providers with this phone\'s name and what you write.'),
+      person.part, el('p', { class: 'small soft' }, 'Leave it empty to join as a guest.'), phone.part, code.part, said, button);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (button.getAttribute('aria-disabled')) return;
+      const names = { person: person.input.value.trim(), phone: phone.input.value.trim() };
+      if (!NAME.test(names.person) || !NAME.test(names.phone)) {
+        said.textContent = 'A name may hold only letters, digits, spaces and hyphens, up to 32 characters.';
+        return;
+      }
+      button.setAttribute('aria-disabled', 'true');
+      try {
+        // Not tried again by itself: it would join twice.
+        const answer = await post('/join', { ...names, ...(!code.part.hidden ? { code: code.input.value.trim() } : once === undefined ? { code: linked } : { once }) });
+        const given = answer.ok ? await answer.json() : {};
+        if (typeof given.key === 'string') {
+          key = given.key;
+          localStorage.setItem('key', key);
+          if (given.isGuest === true) localStorage.setItem('guest', 'yes');
+          form.remove();
+          return done();
+        }
+        said.textContent = typeof given.refused === 'string' ? given.refused : 'The computer did not let this phone join. Try again.';
+        // A code from an old QR code is typed instead.
+        code.part.hidden = false;
+      } catch {
+        said.textContent = 'The computer did not answer. Try again.';
+      }
+      button.removeAttribute('aria-disabled');
+    });
+    document.getElementById('panel').before(form);
+    person.input.focus();
+  });
+
+  /** With a link and a key, the key may be one the computer forgot: then this link joins anew. */
+  async function rejoin() {
+    const { status } = await post('/brigade/call', { tool: 'panel_snapshot', inputs: {} }).catch(() => ({}));
+    if (status !== 401) return;
+    forget();
+    await join();
+  }
+
+  return connectPage({
+    path: '/brigade/call',
+    // The computer takes three connections from one phone, and the Incantation page's line can be the third.
+    maxCalls: 2,
+    end: { title: 'This phone is out of the room.', says: ['The room closed, or this phone was sent away. To go on, scan the QR code on the computer again.'] },
+    post,
+    isIn: () => key !== undefined,
+    isOver: status => {
+      if (status === 401) forget();
+      // 403 is a room that is closed: the phone may still be joined when it opens again.
+      return status === 401 || status === 403;
+    },
+    // Off the Wi-Fi a call hangs. One such may be the phone's own sleep; two in a row end the page.
+    silence: 6,
+    // The place in the page names a lead and a member.
+    ended: () => history.replaceState(null, '', location.pathname),
+    opened: key === undefined ? join() : linked === undefined && once === undefined ? Promise.resolve() : rejoin(),
+  });
+}

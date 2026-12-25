@@ -14,7 +14,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { appLibrary } from '../panel/app-library.ts';
-import { assemblePage, browserPanelPage, slim } from '../panel/assemble.ts';
+import { assemblePage, browserPanelPage, phonePanelPage, qrPackage, slim } from '../panel/assemble.ts';
 import { markdownLibrary } from '../panel/markdown-library.ts';
 import { fakeGithub, pull } from './fake-github.mts';
 import type { DecisionEntry } from '../decisions.ts';
@@ -184,8 +184,8 @@ test('claim 2: the page is one document whose policy names its own script and st
   assert.deepEqual([...new Set(own.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https:', 'https://']);
   assert.doesNotMatch(own, /\{\{|\r|\ssrc=|@import|url\(/);
   assert.doesNotMatch(library, /\{\{\w+\}\}|\r/, 'no mark of the page stands in the build');
-  // 168 KiB since the panel shows requests to rejoin (GRIM-252); it had under 2 KiB left of its 160.
-  assert.ok(own.length < 168 * 1024, `the page's own part is ${own.length} characters`);
+  // 172 KiB since the page names the guest who set a level (GRIM-680); it had under 200 characters left of its 168.
+  assert.ok(own.length < 172 * 1024, `the page's own part is ${own.length} characters`);
   // No translation service of the app reads the page or what the owner types in it (GRIM-540, DESIGN.md M5).
   assert.match(page.text, /<html[^>]*\btranslate="no"/);
   delete process.env.BRIGADE_PANEL_HTML;
@@ -197,7 +197,7 @@ test('GRIM-390: the page leaves out the comments of its files and their indentat
   assert.equal(slim('/* a */\np { color: red; } /* b */\n', 'style'), 'p { color: red; } \n');
   assert.throws(() => slim('const t = `one\n// two`;\n', 'script'), /template runs over lines/);
   assert.throws(() => slim("p::after { content: '/*'; }\n", 'style'), /quoted value/);
-  for (const page of [assemblePage(), browserPanelPage(deps.dir).html.replace(markdownLibrary(deps.dir), '')]) {
+  for (const page of [assemblePage(), browserPanelPage(deps.dir).html.replace(markdownLibrary(deps.dir), '').replace(qrPackage(deps.dir), ''), phonePanelPage(deps.dir).html.replace(markdownLibrary(deps.dir), '')]) {
     const [style, script] = ['style', 'script'].map(element => new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(page)![1]);
     assert.doesNotMatch(style, /\/\*/);
     assert.doesNotMatch(script, /^[ \t]*(\/\/|\/\*)/m);

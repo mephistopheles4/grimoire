@@ -7,6 +7,7 @@ import '../brigade/service/panel.test.mts';
 import '../brigade/service/pane-keys.test.mts';
 import '../brigade/service/web.test.mts';
 import '../brigade/service/phone.test.mts';
+import '../brigade/service/phone-brigade.test.mts';
 import '../brigade/service/phone-place.test.mts';
 import '../brigade/service/phone-voice-host.test.mts';
 import '../brigade/service/x509.test.mts';

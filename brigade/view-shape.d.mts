@@ -84,7 +84,7 @@ export type ViewPlan = { key?: string; harness: string; name: string; isOpen: bo
 export type ViewLeftover = { member: string; name: string; repository: string; branch: string; state: string; endedAt: number }
 export type ViewRejoin = { id: string; member: string; name: string; openedAt: number; expiresAt: number; app: string; conversation: boolean; inWorktree: boolean }
 export type ViewSections = {
-  autonomy: { level: 1 | 2 | 3; setAt: number; goal?: string }
+  autonomy: { level: 1 | 2 | 3; setAt: number; goal?: string; /** The guest of the phone room who set it, by name. */ guest?: string }
   cards: ViewCard[]
   todos: ViewTodo[]
   requests: ViewRequest[]

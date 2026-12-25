@@ -1,0 +1,13 @@
+/* Join, before the Brigade page on a phone: one column, and the press across the width. */
+.join { max-width: 640px; margin: 0 auto; padding: 16px; }
+.join h2 { font-size: 17px; line-height: 24px; }
+.join h2 + p, .join .small { margin-top: 6px; }
+.join label { display: block; margin-top: 16px; font-weight: 600; }
+.join .find { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 10px; font-size: 16px; color: var(--text); }
+.join .bad { margin-top: 12px; }
+.join .bad:empty, .join [hidden], .join + #panel { display: none; }
+.join .button { width: 100%; min-height: 44px; margin-top: 20px; }
+/* The way to the other page of the room. */
+.room-ways { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 16px 0; }
+.room-ways p { margin: 0; }
+.room-ways a { display: inline-flex; align-items: center; min-height: 44px; }

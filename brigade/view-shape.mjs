@@ -95,7 +95,7 @@ const TODO = { id: TEXT, text: TEXT, session: maybe(TEXT), label: maybe(TEXT), u
 /** What a waiting request and an entry on the owner's list both have. `detailLoaded` and `firstSeenAt` say what one page did with it, so the lead's has neither. */
 const ASKED = { id: TEXT, member: TEXT, name: TEXT, kind: TEXT, title: TEXT, input: maybe(TEXT), fullLength: NUMBER, detailLoaded: maybe(FLAG), firstSeenAt: maybe(NUMBER), canAllow: FLAG }
 const ENTRY = {
-  key: TEXT, id: TEXT, at: NUMBER, level: NUMBER, levelName: maybe(TEXT), mark: maybe(TEXT), source: TEXT, waiting: FLAG,
+  key: TEXT, id: TEXT, at: NUMBER, level: NUMBER, levelName: maybe(TEXT), mark: maybe(TEXT), guest: maybe(TEXT), source: TEXT, waiting: FLAG,
   work: TEXT, question: TEXT, options: list(TEXT), pick: TEXT, why: TEXT, undo: TEXT, revisit: TEXT, answers: TEXT, flag: maybe(TEXT),
   // Of a waiting entry: the entry that answers it, which may be in no list here.
   answeredBy: maybe(shape({ id: TEXT, pick: TEXT })),
@@ -140,7 +140,7 @@ const FRAME = shape({
     // By tab, why a section of it is not shown.
     errors: shape({ sessions: maybe(TEXT), pullRequests: maybe(TEXT), decisions: maybe(TEXT), usage: maybe(TEXT) }),
   }),
-  autonomy: shape({ level: is(value => value === 1 || value === 2 || value === 3), setAt: NUMBER, goal: maybe(TEXT) }),
+  autonomy: shape({ level: is(value => value === 1 || value === 2 || value === 3), setAt: NUMBER, goal: maybe(TEXT), guest: maybe(TEXT) }),
 })
 
 /** What a check made of a value, or the field that fails it. */

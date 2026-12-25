@@ -21,6 +21,7 @@ import { endRecorded, runningAs } from './processes.ts';
 import { readTerminals, terminalEnv } from './terminal.ts';
 import { cutShort, HANG_MS, isRunning, shortTmp, until, untilEnded } from './wait.mts';
 import { onLines, parse, send } from './wire.ts';
+import { freePort, guestThrough, roomOptions } from './phone-kit.mts';
 import { NEXT_LINE, PANEL_REFUSALS, REFUSALS, TERMINAL_SAYS } from './words.ts';
 import type { ChildProcess, ExecFileSyncOptionsWithStringEncoding, SpawnOptions } from 'node:child_process';
 import type { Place } from './names.ts';
@@ -197,7 +198,7 @@ test('claims 1, 7, 8, 9 and 14: the member ends before its session runs in the t
   assert.equal(agents().length, 2);
   assert.ok(agents()[1].at >= linesOf('closed.jsonl')[0].at, 'the harness had ended before the member was resumed');
   const [goOn, one, two] = prompts().slice(count);
-  assert.ok(goOn.endsWith(TERMINAL_SAYS.goOn));
+  assert.ok(goOn.endsWith(TERMINAL_SAYS.goOn()));
   assert.ok(one.endsWith('say one') && two.endsWith('say two'));
   assert.equal(recordOf().id, before.id);
   await until(() => recordOf().state === 'idle' && readTerminals(at.folder).length === 0, 'it is idle again');
@@ -422,6 +423,58 @@ test('claim 6: only the owner opens a terminal or takes a member back', LIMIT, a
   assert.equal(await lead.press('panel_open_terminal', 'nobody'), refusedAs(REFUSALS.member));
 });
 
+test("GRIM-680: a member that a guest opens in a terminal is told of under the guest's name, there and back", LIMIT, async () => {
+  const port = await freePort();
+  const { lead, web, service } = await withWorker({ settings: { ...DEFAULTS, phonePort: port }, phone: roomOptions });
+  await lead.tool('panel_open_browser', {}, OF_PAGE);
+  const page = await web.signIn();
+  const { guest, call } = await guestThrough(page, port);
+  const chat = (await page.snapshot()).leads[0].lead;
+  const before = inWindow().length;
+  assert.deepEqual(await call('panel_open_terminal', { lead: chat, member: recordOf().id }), { data: { said: TERMINAL_SAYS.opened('worker') } });
+  await until(() => inWindow().length > before, 'the harness runs in the window');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'say one' }), TERMINAL_SAYS.holding('worker', guest));
+  close();
+  await until(async () => {
+    await lead.call('status');
+    return lead.heard.some(text => text.includes(`worker is back: a guest of the phone room, ${guest}, had it in a terminal`));
+  }, 'the lead hears that it is back');
+  assert.ok(lead.heard.some(text => text.includes(TERMINAL_SAYS.toLead('worker', guest))));
+  await until(() => prompts().some(text => text.endsWith(TERMINAL_SAYS.goOn(guest))), 'the member hears who had it');
+  await until(() => recordOf().state === 'idle', 'and has answered');
+  assert.ok(!lead.heard.some(text => text.includes('The owner opened worker')));
+
+  // The name outlives the service that opened it.
+  const count = inWindow().length;
+  assert.deepEqual(await call('panel_open_terminal', { lead: chat, member: recordOf().id }), { data: { said: TERMINAL_SAYS.opened('worker') } });
+  await until(() => inWindow().length > count, 'the harness runs in the window again');
+  await until(() => (readTerminals(at.folder) as KeptTerminal[])[0]?.child, 'its process is kept');
+  await service!.close();
+  open.length = 0;
+  close();
+  await untilEnded(inWindow().at(-1).pid);
+  await serve();
+  const next = await app(cameBack());
+  await until(async () => (await next.view()).state === 'stopped', 'it is known to have ended');
+  await next.call('read');
+  assert.ok(next.heard.some(text => text.includes(TERMINAL_SAYS.endedMeanwhile('worker', guest))));
+});
+
+test('GRIM-680: a guest opens no Antigravity member in a terminal, which only the owner may (ADR 0073)', LIMIT, async () => {
+  const port = await freePort();
+  writeFileSync(join(seat, 'plan.json'), JSON.stringify({ capabilities: RESUMES }));
+  const { web } = await serve({ settings: { ...DEFAULTS, phonePort: port }, phone: roomOptions, harnesses: new Map([['antigravity', harness().get('fake')!]]) });
+  const lead = await app();
+  assert.match(await lead.call('start', request({ harness: 'antigravity', folder })), /^Started worker/);
+  await until(() => recordOf()?.state === 'idle', 'the member is idle');
+  await lead.tool('panel_open_browser', {}, OF_PAGE);
+  const page = await web.signIn();
+  const { call } = await guestThrough(page, port);
+  const chat = (await page.snapshot()).leads[0].lead;
+  assert.equal(whyOf((await call('panel_open_terminal', { lead: chat, member: recordOf().id })).refused), refusedAs(REFUSALS.terminalGuest));
+  assert.equal(inWindow().length, 0);
+});
+
 test('claim 9: Take back ends the program in the terminal, and a paused member comes back paused', LIMIT, async () => {
   const { lead } = await withWorker();
   await lead.call('pause', { member: 'worker' });
@@ -433,7 +486,7 @@ test('claim 9: Take back ends the program in the terminal, and a paused member c
   assert.equal(prompts().length, count, 'nothing goes to a paused member');
   await lead.call('send', { member: 'worker', message: 'say on' });
   await until(() => prompts().length === count + 2, 'the send ends the pause');
-  assert.ok(prompts().at(-2).endsWith(TERMINAL_SAYS.goOn) && prompts().at(-1).endsWith('say on'));
+  assert.ok(prompts().at(-2).endsWith(TERMINAL_SAYS.goOn()) && prompts().at(-1).endsWith('say on'));
 });
 
 test('claim 10: a member that was stopped is stopped again after the terminal, with no program started', LIMIT, async () => {

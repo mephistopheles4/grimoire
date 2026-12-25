@@ -15,16 +15,17 @@ const ANSWER_MS = 25_000
 export type LineOutcome = Exclude<WakeOutcome, 'deferred'> | 'unheard'
 
 export type OwnerLines = {
-  give(lead: string, text: string): Promise<LineOutcome>
+  /** With `guest`, a guest of the phone room pressed it, by name. */
+  give(lead: string, text: string, guest?: string, signal?: AbortSignal): Promise<LineOutcome>
   /** The oldest line that no page has fetched, which then counts as fetched. */
-  next(lead: string): { id: string; text: string } | undefined
+  next(lead: string): { id: string; text: string; guest?: string } | undefined
   /** Calls `then` when a line comes for the lead. Answers what ends that. */
   onLine(lead: string, then: () => void): () => void
   /** What the app said of a line. A `deferred` one was not sent, and is offered again. */
   sent(lead: string, id: string, how: WakeOutcome): void
 }
 
-type Line = { id: string; lead: string; text: string; isFetched: boolean; settle: (how: LineOutcome) => void }
+type Line = { id: string; lead: string; text: string; guest?: string; isFetched: boolean; settle: (how: LineOutcome) => void }
 
 export function openOwnerLines(): OwnerLines {
   const lines = new Map<string, Line>()
@@ -36,12 +37,12 @@ export function openOwnerLines(): OwnerLines {
   }
 
   return {
-    give: (lead, text) =>
+    give: (lead, text, guest, signal) =>
       new Promise(resolve => {
         const id = `o${++count}`
         const over = new AbortController()
         const line: Line = {
-          id, lead, text, isFetched: false,
+          id, lead, text, ...(guest === undefined ? {} : { guest }), isFetched: false,
           settle: how => {
             lines.delete(id)
             over.abort()
@@ -49,6 +50,10 @@ export function openOwnerLines(): OwnerLines {
           },
         }
         lines.set(id, line)
+        // One whose page was sent away before the app fetched it never goes in.
+        const withdraw = () => { if (!line.isFetched) line.settle('unheard') }
+        if (signal?.aborted) return withdraw()
+        signal?.addEventListener('abort', withdraw, { once: true, signal: over.signal })
         const giveUp = (isLast: boolean) => () => {
           if (!line.isFetched) line.settle('unheard')
           else if (isLast) line.settle('silent')
@@ -62,7 +67,7 @@ export function openOwnerLines(): OwnerLines {
       const line = [...lines.values()].find(one => one.lead === lead && !one.isFetched)
       if (!line) return undefined
       line.isFetched = true
-      return { id: line.id, text: line.text }
+      return { id: line.id, text: line.text, ...(line.guest === undefined ? {} : { guest: line.guest }) }
     },
     onLine(lead, then) {
       const one = { lead, then }

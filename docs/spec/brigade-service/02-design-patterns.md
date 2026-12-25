@@ -167,8 +167,8 @@ counts as cut off. The service does not turn Remote Control on.
 
 A member's permission request is held whole. The lead reads it and denies it
 with a reason or passes it to the owner; either way the member carries on. Only
-the owner's press on the Brigade page allows, and the pass covers exactly the
-input the owner saw.
+a press on the Brigade page allows, by the owner or a guest of the phone room, and
+the pass covers exactly the input they saw.
 The service's own allow covers two fixed cases: a member code tool, called by
 an Antigravity member or by a Claude Code member under the plugin's adapter, and
 `voice_room`, called by a member that is in the voice room ([below](#a-voice-rooms-turn-takes-the-routes-a-message-takes-and-none-of-its-rules)).
@@ -260,7 +260,8 @@ nothing more, and what it could do before does not change.
 
 ## The owner takes a member into a terminal
 
-On the owner's press the service opens a terminal window that runs the holder
+On a press by the owner, or by a guest of the phone room for a member that is not
+Antigravity's, the service opens a terminal window that runs the holder
 (`main.ts terminal <ticket>`). The holder claims its ticket over the pipe, and
 only then does the member's own program end. While the owner has it, the member
 keeps its worktree, its messages and its pause, its record on disk says
@@ -275,7 +276,7 @@ keeps its worktree, its messages and its pause, its record on disk says
   lead gets one note. A member that was stopped before the press is stopped
   again.
 - **When no window opens** within 20 seconds, the member works on, and the owner
-  who pressed gets the holder's command to paste into a terminal.
+  who pressed gets the holder's command to paste into a terminal. A phone never gets it.
 
 ## A lead's inbox is a queue into its chat
 

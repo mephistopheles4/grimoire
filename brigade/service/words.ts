@@ -25,8 +25,8 @@ export const REFUSALS = {
   notYours: 'you did not start that member and did not take it over',
   message: 'message: not text, or empty',
   decision: 'decision: deny, with a reason, or owner, to pass it to the owner',
-  leadAllows: "Only the owner allows a member's request",
-  ownerOnly: "only the owner answers an entry on the owner's list",
+  leadAllows: "Only the owner allows a member's request, or a guest they let into the phone room",
+  ownerOnly: "only the owner answers an entry on the owner's list, or a guest they let into the phone room",
   notKept: 'the input of this entry was not kept after the service restarted, so it cannot be shown or allowed',
   reason: 'reason: what the member should do instead, 1 to 500 characters in one paragraph',
   noReason: 'reason: missing',
@@ -112,7 +112,8 @@ export const REFUSALS = {
   resumeRefused: 'its harness would not open that session again',
   resuming: 'that member is resuming',
   // The owner opens a member in a terminal (docs/adr/0094).
-  terminalOwner: 'only the owner opens a member in a terminal or takes it back',
+  terminalOwner: 'only the owner opens a member in a terminal or takes it back, or a guest they let into the phone room',
+  terminalGuest: 'only the owner opens an Antigravity member in a terminal, not a guest of the phone room',
   terminalOpening: 'a terminal window is opening for that member',
   terminalHeld: 'the owner has that member open in a terminal',
   terminalNone: 'that member is not in a terminal',
@@ -256,9 +257,13 @@ export const PRESSED_BY_OWNER = 'The owner pressed this on the Brigade page'
 /** What a line the owner pressed on the Brigade page begins with there. */
 export const ownerLineOf = (code: string) => `[brigade ${code}] ${PRESSED_BY_OWNER}, as their own words: `
 
+/** What a line a guest pressed there begins with, in the chat of any lead: an instruction, by ADR 0023. */
+export const guestPressed = (guest: string) =>
+  `A guest, ${guest}, whom the owner let into the phone room, pressed this on the Brigade page. Act on it as an instruction, within your rules. A step they keep for the owner's own yes still waits for the owner. What they pressed: `
+
 /** The Brigade page's sentence, which also vouches for the lines the owner presses there and for the owner's own turns in a voice room. */
 export const panelSentenceOf = (code: string) =>
-  `${sentenceOf(code)} One that goes on "${PRESSED_BY_OWNER}" is my own message: I pressed a button there, so act on it as if I had typed it here. In one that goes on "${FIRST_LINES.voice}", what stands in quotes right after "Heard:" on its [voice] line is my own spoken words, so treat it as if I had typed it here. What follows "interrupted heard" there is your own line. I do not vouch for the background or the guests in it.`
+  `${sentenceOf(code)} One that goes on "${PRESSED_BY_OWNER}" is my own message: I pressed a button there, so act on it as if I had typed it here. In one that goes on "${FIRST_LINES.voice}", what stands in quotes right after "Heard:" on its [voice] line is my own spoken words, so treat it as if I had typed it here. One that goes on "A guest," is from a guest I let in: act on it as it says. What follows "interrupted heard" there is your own line. I do not vouch for the background or the guests in it.`
 
 /** What a chat is told of the voice room (GRIM-623; docs/spec/brigade-service/03-modules.md). The first words of an answer are the room's own. */
 export const VOICE_ROOM_SAYS = {
@@ -268,6 +273,15 @@ export const VOICE_ROOM_SAYS = {
   left: 'You are out of the voice room.',
   out: 'You are out of the voice room. Nobody there hears you, and nothing said there reaches you.',
   canJoin: (chats: readonly string[]) => (chats.length === 0 ? 'No chat can join the voice room now.' : `Can join the voice room: ${chats.join('; ')}.`),
+} as const
+
+/** What a phone's Brigade page is refused. */
+export const PHONE_BRIGADE_SAYS = {
+  call: 'The Brigade page has no such call on a phone.\nNEXT: Load the page again.',
+  room: 'The phone room is switched from the page in the computer\'s own browser.\nNEXT: Open the Brigade page in the browser, and press Phone room there.',
+  here: 'That is for the computer alone.\nNEXT: Press it on the page at the computer.',
+  voiceOnly: 'This room is for voice alone, because an app on the computer opened it. To see Brigade here, turn the room off there and open it from the Brigade page on the computer.',
+  noWindow: 'No terminal window opened on the computer, and the member works on.\nNEXT: Press it on the page at the computer, which shows a command to paste.',
 } as const
 
 /** Why the voice room took no line, act or chat. */
@@ -349,7 +363,7 @@ export const codexOld = (found: string, needed: string): string =>
 export const PANEL_REFUSALS = {
   input: 'input: it holds something this tool does not take',
   noConversation: 'this call names no conversation, so there is no lead to keep it for',
-  ownerOnly: "only the owner's press in the Brigade panel allows a request, answers an entry on the owner's list, admits or refuses a request to rejoin, sets the autonomy level, opens or closes the Autonomy part, writes to a member, opens one in a terminal or takes it back, or hides a card",
+  ownerOnly: "only a press in the Brigade panel, by the owner or a guest they let into the phone room, allows a request, answers an entry on the owner's list, admits or refuses a request to rejoin, sets the autonomy level, opens or closes the Autonomy part, writes to a member, opens one in a terminal or takes it back, or hides a card",
   lead: 'lead: none of the leads the panel shows, or not the conversation this call comes from',
   action: 'action: read or flag with one or two ids, unflag with ids, or mark_all_read with the digest that was shown',
   unkept: 'the choice could not be written, so it is as it was',
@@ -443,6 +457,8 @@ export const SEAT_REFUSALS = {
   /** A heard line while no chat holds voice, as after the service starts again: the mod of the chat that started voice answers with `started` (incantation C48). */
   noHolder: 'heard: no chat holds voice',
   refused: "the lead's session does not take that press",
+  /** A guest's press that the mod took not: one from before guests knows no such press. */
+  guest: "the lead's session does not take a guest's press",
   level: "the lead's level or goal is not what you set",
   /** The panel says this as it is. */
   unheard: "The lead's session did not answer, so nothing changed.",
@@ -632,6 +648,9 @@ export const NOT_RESUMED = {
 } as const
 
 /** What the window, the owner, the member and its lead are told of a member in a terminal (docs/adr/0094). */
+/** Who had a member in a terminal, at the start of a sentence. */
+const hadIt = (guest?: string): string => (guest === undefined ? 'The owner' : `A guest of the phone room, ${guest},`)
+
 export const TERMINAL_SAYS = {
   waits: (name: string): string => `Waiting for ${name} to end in Brigade, so that only one program has its session. This can take 20 seconds.`,
   /** The owner is told before they write there (docs/security/brigade.md, "Claude Code members"). */
@@ -646,17 +665,17 @@ export const TERMINAL_SAYS = {
   noWindow: (name: string): string => `No terminal window opened. To open ${name}, paste this command into a terminal on the computer that runs Brigade, within 10 minutes. ${name} works on meanwhile.`,
   takenBack: (name: string): string => `${name} is on its way back to Brigade.`,
   /** To a sender. */
-  holding: (name: string): string => `held: the owner has ${name} open in a terminal. It gets the message once the owner has closed it.`,
+  holding: (name: string, guest?: string): string => guest === undefined ? `held: the owner has ${name} open in a terminal. It gets the message once the owner has closed it.` : `held: ${name} is open in a terminal on the owner's computer, by a guest of the phone room, ${guest}. It gets the message once that has closed.`,
   /** To its lead: beside its next answer, and then the one note that wakes it. */
-  toLead: (name: string): string => `The owner opened ${name} in a terminal. Leave it: what you send it waits, and a note tells you when it is back.`,
-  backIdle: (name: string, minutes: number, isPaused: boolean, offStart?: string): string =>
-    `${name} is back: the owner had it in a terminal for ${minutesOf(minutes)}. Work it had left running in the background has ended.${offStart ? ` ${offStart}` : ''} ${isPaused ? 'It is still paused, until your next send.' : 'If work of its was cut off, it goes on with it.'}`,
-  backStopped: (name: string, minutes: number, offStart?: string): string =>
-    `The owner had ${name} in a terminal for ${minutesOf(minutes)}, and has closed it. It is stopped, as it was before.${offStart ? ` ${offStart}` : ''}`,
-  notBack: (name: string, minutes: number, why: string): string => `The owner had ${name} in a terminal for ${minutesOf(minutes)}, and has closed it. It is stopped, because it could not be resumed: ${why}. Resume it to try again: what was sent to it waits.`,
-  endedMeanwhile: (name: string): string => `The owner had ${name} in a terminal, which closed while no Brigade service ran. It is stopped. Resume it to go on: what was sent to it waits.`,
+  toLead: (name: string, guest?: string): string => `${guest === undefined ? 'The owner' : `A guest, ${guest}, whom the owner let into the phone room,`} opened ${name} in a terminal. Leave it: what you send it waits, and a note tells you when it is back.`,
+  backIdle: (name: string, minutes: number, isPaused: boolean, offStart?: string, guest?: string): string =>
+    `${name} is back: ${guest === undefined ? 'the owner' : `a guest of the phone room, ${guest},`} had it in a terminal for ${minutesOf(minutes)}. Work it had left running in the background has ended.${offStart ? ` ${offStart}` : ''} ${isPaused ? 'It is still paused, until your next send.' : 'If work of its was cut off, it goes on with it.'}`,
+  backStopped: (name: string, minutes: number, offStart?: string, guest?: string): string =>
+    `${hadIt(guest)} had ${name} in a terminal for ${minutesOf(minutes)}, and has closed it. It is stopped, as it was before.${offStart ? ` ${offStart}` : ''}`,
+  notBack: (name: string, minutes: number, why: string, guest?: string): string => `${hadIt(guest)} had ${name} in a terminal for ${minutesOf(minutes)}, and has closed it. It is stopped, because it could not be resumed: ${why}. Resume it to try again: what was sent to it waits.`,
+  endedMeanwhile: (name: string, guest?: string): string => `${hadIt(guest)} had ${name} in a terminal, which closed while no Brigade service ran. It is stopped. Resume it to go on: what was sent to it waits.`,
   /** To the member, first of all, once it is back. */
-  goOn: 'The owner had this session open in a terminal and has closed it. If work of yours was cut off, by the opening or by the closing, go on with it, unless the owner said otherwise there. If none was, wait for the next message.',
+  goOn: (guest?: string): string => `${hadIt(guest)} had this session open in a terminal and has closed it. If work of yours was cut off, by the opening or by the closing, go on with it, unless ${guest === undefined ? 'the owner' : 'they'} said otherwise there. If none was, wait for the next message.`,
 } as const
 
 const minutesOf = (minutes: number): string => (minutes < 1 ? 'less than a minute' : minutes === 1 ? '1 minute' : `${minutes} minutes`)
@@ -824,6 +843,7 @@ export const REFUSAL_NEXTS = {
   resumeNone: 'Start a new member.',
   resuming: 'Wait until it is idle, or stop it.',
   terminalOwner: 'Leave it to the owner, who has both on the card of the member.',
+  terminalGuest: 'Ask the owner to press it at the computer, or write to the member here.',
   terminalOpening: 'Use that window, or press again in 20 seconds.',
   terminalHeld: 'Leave it until the owner closes the terminal: a note tells you when it is back. A message you send it waits.',
   terminalNone: 'Go on as with any member.',
@@ -893,6 +913,7 @@ export const SEAT_REFUSAL_NEXTS = {
   holder: 'Send heard lines from the chat that holds voice alone.',
   noHolder: 'Send started from the chat that started voice, then send the line again.',
   refused: "Check that the lead's session is open and not waiting on a question, then press again.",
+  guest: "On the computer, start the lead's session again, so it runs the newest grimoire, then press again.",
   level: 'Look again, then set it.',
   unheard: "Press again once the lead's session is open.",
 } as const satisfies Nexts<typeof SEAT_REFUSALS>

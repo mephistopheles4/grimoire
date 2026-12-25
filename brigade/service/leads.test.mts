@@ -323,9 +323,15 @@ test('claim 7: the level is kept with its goal and logged, and a file that fails
   assert.equal(leads.setAutonomy(A, 3, 'x'.repeat(300)).value.goal!.length, 300);
   assert.equal(leads.setAutonomy(A, 3).value.goal, undefined);
   assert.deepEqual(leads.setAutonomy(A, 4), { error: LEAD_REFUSALS.level });
+  const guest = '"Maya" on "Pixel 8"';
+  const byGuest = leads.setAutonomy(A, 3, 'GRIM-1', guest).value;
+  assert.equal(byGuest.guest, guest);
+  assert.equal(stored(A, 'autonomy').guest, guest);
+  assert.match(leads.decisions(A).value.entries.at(-1)!.why, /by a guest: "Maya" on "Pixel 8"$/);
   const low = leads.setAutonomy(A, 1, 'a goal').value;
+  assert.equal('guest' in stored(A, 'autonomy'), false);
   assert.deepEqual([low.level, low.previousLevel, low.goal], [1, 3, undefined]);
-  assert.deepEqual(leads.decisions(A).value.entries.map(({ source, pick }) => [source, pick]), [['owner', '3 Turbo'], ['owner', '3 Turbo'], ['owner', '3 Turbo'], ['owner', '1 Manual']]);
+  assert.deepEqual(leads.decisions(A).value.entries.map(({ source, pick }) => [source, pick]), [['owner', '3 Turbo'], ['owner', '3 Turbo'], ['owner', '3 Turbo'], ['owner', '3 Turbo'], ['owner', '1 Manual']]);
 
   const good = { kind: 'autonomy', v: 1, level: 3, setAt: 1, source: 'owner' };
   plant(A, 'autonomy', good);
