@@ -124,8 +124,9 @@ want to check the skill, never as part of merging:
 claude plugin eval <repo> --tag eagle-eye --scaffold --model sonnet --judge-model sonnet --runs 1 --ablation none --no-publish --max-cost-usd 1 --allow-tools "Write(./**)" "Edit(./**)"
 ```
 
-The agent may write only in the case's own folder. On 2026-12-25 one run of the
-seven on `claude-sonnet-5-6` cost about $0.50.
+The agent may write only in the case's own folder. On 2026-12-25 one run of
+each on `claude-sonnet-5-6`, started one at a time, cost about $0.50 in all. The
+cost limit is checked only before each case starts, so the last one can pass it.
 
 The judge is Sonnet because Haiku, the default, got three replies wrong that
 day: it failed each on all three votes. Sonnet passed all three, after failing

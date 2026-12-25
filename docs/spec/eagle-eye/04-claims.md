@@ -6,7 +6,7 @@ The skill handles confirmations in chat.
 
 ## The discussion and the box
 
-**C1.** A request by name starts the box. When eagle-eye notices three or more open decisions with at least two coupled, it offers the box and waits before building. A request for the quick route keeps it out. Evals: [by-name-small-table](../../../evals/eagle-eye/by-name-small-table/graders/criteria.md), [offers-before-building](../../../evals/eagle-eye/offers-before-building/graders/criteria.md), and [quick-route-no-box](../../../evals/eagle-eye/quick-route-no-box/prompt.md) and [separate-choices-no-box](../../../evals/eagle-eye/separate-choices-no-box/prompt.md), where the skill stays out. The offer is tried with four decisions, leaving the three-decision threshold untested.
+**C1.** A request by name starts the box. When eagle-eye notices three or more open decisions with at least two coupled, it offers the box and waits before building. A request for the quick route keeps it out. Evals: [by-name-small-table](../../../evals/eagle-eye/by-name-small-table/graders/criteria.md), [offers-before-building](../../../evals/eagle-eye/offers-before-building/graders/criteria.md), and [quick-route-no-box](../../../evals/eagle-eye/quick-route-no-box/prompt.md) and [separate-choices-no-box](../../../evals/eagle-eye/separate-choices-no-box/prompt.md), where the skill stays out. The offer is tried with four decisions, leaving the three-decision threshold untested. No eval checks that a person on the quick route gets a pick for each choice, or that the skill stays out of a single decision with several options.
 
 **C2.** The skill uses a chat table for two or three decisions and a scratch box file and page for four or more. It keeps a box in the project's records on request. The eval [by-name-small-table](../../../evals/eagle-eye/by-name-small-table/graders/criteria.md) covers the chat table. No automated test covers the box file for four or more, or the retention rule.
 
@@ -40,4 +40,4 @@ The skill handles confirmations in chat.
 
 ## What earns a row
 
-**C15.** A row holds the options of one decision. The agent names a row that lists whole positions, proposes presets or real decisions in its place, and raises no fault on a sound row. No renderer check can tell the two apart. Eval: [positions-are-not-a-row](../../../evals/eagle-eye/positions-are-not-a-row/graders/criteria.md).
+**C15.** A row holds the options of one decision. The agent names a row that lists whole positions, proposes presets or real decisions in its place, and raises no fault on a sound row. No renderer check can tell the two apart. Eval: [positions-are-not-a-row](../../../evals/eagle-eye/positions-are-not-a-row/graders/criteria.md). No eval checks for a false alarm on a sound edge.
