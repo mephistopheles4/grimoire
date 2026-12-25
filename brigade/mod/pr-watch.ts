@@ -6,7 +6,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Card, Roster } from '../types'
 import type { ViewWatch } from '../view-shape.mjs'
 // @ts-ignore TS5097: Node needs the extension.
-import { cardPrs, cardRepo, groupCards, loosePulls, looseSaid } from '../view.ts'
+import { cardPrs, cardRepo, drawnTitle, groupCards, loosePulls, looseSaid } from '../view.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { CardPr, PullsSaid } from '../view.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -55,7 +55,7 @@ const shownPrs = (cards: readonly Card[], loose: Roster['prs'], own: string | un
   const shown: ShownPr[] = []
   const dismissed = new Set(leadView?.watch?.dismissed)
   for (const { c } of [...g.working, ...g.finished]) {
-    if (dismissed.has(c.title)) continue
+    if (dismissed.has(drawnTitle(c.title))) continue
     for (const [k, p] of cardPrs(c).entries()) {
       const said = saidOf(c, p, k)
       const repo = repoShown(p, said, own)

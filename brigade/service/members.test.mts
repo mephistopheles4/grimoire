@@ -2985,6 +2985,19 @@ test("GRIM-733: the mod's snapshot names the cards its lead's page dismissed, un
   assert.deepEqual(await named(), ['worker']);
   await press(false);
   assert.deepEqual(await named(), []);
+
+  // An ended member with no card has a row of its own, here with the title of a card. Dismissing that row leaves the card its notes.
+  const start = async () => {
+    await run(mod.lead, 'twin');
+    return harness.members.get('twin')!.id;
+  };
+  const ended = await start();
+  harness.members.get('twin')!.events.failed('ended', 'why');
+  const live = await start();
+  await mod.tell({ roster: { cards: [{ ...card({ title: 'twin' }), bgId: live }], todos: [] } });
+  await page.call('panel_dismiss', { lead: ONE, cards: [{ title: 'twin', member: ended }], isDismissed: true });
+  assert.deepEqual((await page.snapshot({ lead: ONE })).dismissed, [{ title: 'twin', member: ended }]);
+  assert.deepEqual(await named(), []);
 });
 
 test('two seats that each have a held call hold up no restart', { timeout: 120_000 }, async t => {

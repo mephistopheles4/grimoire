@@ -44,7 +44,7 @@ import { cardLook } from './view-model.mjs'
 import { formOf, watchedOf } from './prs.ts'
 import { VIEW_SCHEMA } from './view-shape.mjs'
 import type { ViewMember, ViewWatch } from './view-shape.mjs'
-import { cardPrs, cardRepo, loosePulls, prRows, readCompactWindow, shownPulls, shownRows } from './view.ts'
+import { cardPrs, cardRepo, drawnTitle, loosePulls, prRows, readCompactWindow, shownPulls, shownRows } from './view.ts'
 
 export const TOOL = 'mcp__grimoire__set_roster'
 export const OPEN_TOOL = 'mcp__ccd_window__open_session_in'
@@ -840,7 +840,7 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
       cards: [...cards.map((c, i) => {
         const quick = quickAction(c, { base, named: known, pinned }, moves)
         const member = memberOf(c, own, now)
-        return { title: c.title, work: c.work, settings: c.settings, since: c.since, ...sessionOfCard(c, own, { known: memory.found, links: memory.links, moves, reports: state.reports, now }), ...(member ? shownMember(member, now) : {}), pulls: shownPulls(rows, c, i), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, c.title, quick.line) } } : {}) }
+        return { title: drawnTitle(c.title), work: c.work, settings: c.settings, since: c.since, ...sessionOfCard(c, own, { known: memory.found, links: memory.links, moves, reports: state.reports, now }), ...(member ? shownMember(member, now) : {}), pulls: shownPulls(rows, c, i), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, c.title, quick.line) } } : {}) }
       }), ...memberCards(cards, own, now).map(({ member, status }) => ({ title: member.name, work: member.issue ?? '', ...cardLook({ status, state: memberWord(member, now), isCard: false }), since: member.stateAt, ...shownMember(member, now) }))],
       pullRequests: { ...shownRows(groups), ...(isDown ? { unavailable: true } : {}) },
       decisions: decisionsOf(chosen, now) ?? null,
