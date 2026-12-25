@@ -1,13 +1,14 @@
 # mirari claims
 
 Most of these hold in the skill's words alone, and no test holds them. The pull
-request of GRIM-5 tried them once, in made-up chats.
+request of GRIM-5 tried them once, in made-up chats, with another default folder
+than C3 names.
 
 **C1.** Claude Code and Codex don't start the skill on their own. Test: [“mirari C1: the skill carries the setting that stops Codex starting it on its own”](../../../tests/mirari-skill.test.mts) holds Codex's setting. No test holds Claude Code's, `disable-model-invocation: true`, or what either app does with it.
 
 **C2.** The check accepts one exact Codex policy file in a skill and refuses any other. Test: [“the one Codex policy file passes, with either line ending, and any other text, place or case fails”](../../../tests/check-load-surface.test.mts).
 
-**C3.** With no ledger, the skill asks where to keep it and writes nothing first. No test.
+**C3.** With no ledger, the skill asks where to keep it, offers `.grimoire/mirari` in the home folder, and writes nothing first. No test.
 
 **C4.** Every ledger entry has the same eleven fields, in order. No test.
 

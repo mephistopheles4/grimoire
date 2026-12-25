@@ -37,7 +37,7 @@ test('claim 4: only an app that can show pages gets tools and a page, and a memb
     { isMember: true },
     { app: 'codex', isMember: true },
     // Codex's name without its registration's argument.
-    { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } } },
+    { clientName: 'codex-mcp-client', capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } } },
   ];
   for (const options of none) {
     const app = await connection(options);
@@ -46,8 +46,15 @@ test('claim 4: only an app that can show pages gets tools and a page, and a memb
     assert.ok((await app.ask('resources/read', { uri: 'ui://incantation/page.html' })).error);
     assert.match(await app.model(A).open(), /^error: /);
   }
+  const looks = {
+    antigravity: { entry: { 'com.google.antigravity/ui': { entrypoints: [{ type: 'aux_pane', title: 'Incantation' }] } }, page: { ui: { prefersBorder: false } } },
+    codex: { entry: { 'openai/ui': { entrypoints: [{ type: 'thread' }] } }, page: { ui: { prefersBorder: false }, 'openai/ui': { availableDisplayModes: ['inline', 'fullscreen'], preferredDisplayMode: 'fullscreen' } } },
+  };
   for (const app of APPS) {
-    const { tools } = await (await connection({ app })).ask('tools/list');
+    const client = await connection({ app });
+    const { tools } = await client.ask('tools/list');
+    assert.deepEqual(tools.find(tool => tool.name === 'open_voice')._meta, { ui: { resourceUri: 'ui://incantation/page.html' }, ...looks[app].entry });
+    assert.deepEqual((await client.ask('resources/list')).resources.map(one => one._meta), [looks[app].page]);
     const ofPage = tools.filter(tool => tool._meta?.ui?.visibility?.join() === 'app').map(tool => tool.name);
     assert.deepEqual(ofPage, ['voice_start', 'voice_next', 'voice_sent', 'voice_view', 'voice_mute', 'voice_stop', 'voice_remove', 'voice_popout', 'voice_setup', 'voice_settings', 'voice_multiplayer']);
     assert.deepEqual(tools.map(tool => tool.name).filter(name => !ofPage.includes(name)), ['open_voice', 'say', 'voice_control']);
@@ -564,6 +571,7 @@ test('claim 12: each line in Codex has the connection\'s code, and no made-up ma
   assert.match((await (await fresh.page(A)).view()).sentence, /\[voice [a-z0-9]{6}\]/);
   const inAntigravity = await voiceOn();
   assert.match(inAntigravity.relayed.lines[0].text, /^\[voice\] ready/);
+  assert.equal((await inAntigravity.page.view()).sentence, undefined);
 });
 
 // --- what ends it ---

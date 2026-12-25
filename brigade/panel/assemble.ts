@@ -43,9 +43,12 @@ export const viewShapeScript = () => wrapModule(readPart(join(import.meta.dirnam
 /** What a member's message is made of, as the page's `messageMarkdown`. */
 const messageMarkdownScript = () => wrapModule(readPart(join(import.meta.dirname, '..'), 'message-markdown.mjs'), 'messageMarkdown')
 
+/** What each app can do and is called, as a page's `apps`. */
+export const appsScript = () => wrapModule(readPart(join(import.meta.dirname, '..'), 'apps.mjs'), 'apps')
+
 /** What each page has: the look, the way to the app, and what it draws with. */
 export const sharedStyle = () => read('panel.css')
-export const sharedScript = () => read('bridge.js') + read('draw.js')
+export const sharedScript = () => appsScript() + read('bridge.js') + read('draw.js')
 
 /**
  * The panel's code without its indentation and the comments that stand on lines of their own, and its look without any:

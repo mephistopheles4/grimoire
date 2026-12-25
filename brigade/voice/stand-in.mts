@@ -132,7 +132,7 @@ export const metaOf = {
 };
 
 /** A connection of an app to a voice server, with the listeners that it started. */
-export async function connection({ app = 'antigravity', isMember = false, capabilities = app === 'codex' ? PAGES : ANTIGRAVITY, guard = 'ok', listen, readMic = () => null, home = join(tmpdir(), 'voice-standin-empty'), applySettings, previewOffVoice, hasRoom, room, failed, opener, setupRun, setupStart, phone } = {}) {
+export async function connection({ app = 'antigravity', clientName = app === 'codex' ? 'codex-mcp-client' : 'antigravity', isMember = false, capabilities = app === 'codex' ? PAGES : ANTIGRAVITY, guard = 'ok', listen, readMic = () => null, home = join(tmpdir(), 'voice-standin-empty'), applySettings, previewOffVoice, hasRoom, room, failed, opener, setupRun, setupStart, phone } = {}) {
   const listeners = [];
   const state = { guard };
   const start = () => {
@@ -161,7 +161,7 @@ export async function connection({ app = 'antigravity', isMember = false, capabi
     const { content, error } = await answer;
     return content ? content[0].text : `error: ${error.message}`;
   };
-  await ask('initialize', { capabilities, clientInfo: { name: app === 'codex' ? 'codex-mcp-client' : 'antigravity' } });
+  await ask('initialize', { capabilities, clientInfo: { name: clientName } });
 
   const it = {
     server, listeners, state, ask, call, marks, text,

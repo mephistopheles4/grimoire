@@ -1,6 +1,7 @@
 # Security
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [Reporting a vulnerability](#reporting-a-vulnerability)
 - [Scope](#scope)
@@ -12,7 +13,7 @@
 - [What the platform is relied on for](#what-the-platform-is-relied-on-for)
 - [What is deliberately not defended against](#what-is-deliberately-not-defended-against)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## Reporting a vulnerability
 
@@ -752,7 +753,7 @@ The realistic risks:
 - **A dependency.** The Brigade service and the Claude Code and Codex adapters take npm
   packages, pinned by lockfile, installed with `--ignore-scripts` and audited in
   CI (GRIM-522). So do two of this repository's own tools, the test-hygiene lint
-  (`tests/container/lint/`) and the table of contents script (`pact/deps/`). The skills' renderers import Node built-in modules only,
+  (`tests/container/lint/`) and doctoc, which writes the tables of contents (`scripts/toc/`). The skills' renderers import Node built-in modules only,
   because a skill runs from its folder with no install. A poisoned package in a
   lockfile is the risk the pins and the audit hold.
   `scripts/check.mjs` fails on a `package.json` without its `package-lock.json`

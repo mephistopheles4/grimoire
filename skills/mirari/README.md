@@ -41,8 +41,8 @@ only the skill's own words hold it back.
 
 ## Your ledger
 
-The first time, mirari asks where to keep the file and offers the folder `mirari`
-in your home folder. Each app has a file of its own there, such as
+The first time, mirari asks where to keep the file and offers the folder
+`.grimoire/mirari` in your home folder. Each app has a file of its own there, such as
 `claude-code.jsonl`. If you pick another folder, set the environment variable
 `MIRARI_FOLDER` to its path, so that later chats find it. It refuses a folder
 inside a git checkout or on a network path.

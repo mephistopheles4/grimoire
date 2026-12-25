@@ -23,7 +23,8 @@ const rowOf = app => (typeof app === 'string' && Object.hasOwn(APPS, app) ? APPS
 
 /**
  * What an app's page can do, or undefined for Claude Code, an unknown app and none. It says nothing of one connection:
- * whether that one gets a page is `drawsPage` in service/hosts.ts.
+ * whether that one gets a page is `drawsPage` in service/hosts.ts, and whether its caller may have one, `hasPanel` in
+ * service/leads.ts.
  */
 export const pageOf = app => rowOf(app)?.page;
 

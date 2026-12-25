@@ -2,7 +2,8 @@
 
 Each test link points to its case. Titles leave out older reference labels and use an ellipsis where shortened. Links to `tests/incantation-skill.test.mts` check the skill's structure against the code, not its wording or runtime model enforcement; a rule that lives only in the skill's wording is marked no test.
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [Starting and stopping](#starting-and-stopping)
 - [The mic](#the-mic)
@@ -18,7 +19,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [Setup](#setup)
 - [Talking](#talking)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## Starting and stopping
 

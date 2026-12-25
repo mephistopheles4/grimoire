@@ -2721,11 +2721,12 @@ test('GRIM-624 claim 14: the page shows who is in the room with app and state, e
   const busy = await openInBrowser(listening({ inRoom: [inRoom[0], { ...inRoom[1], is: 'busy' }] }));
   assert.match(rows(busy.page).textContent, /Chef · Codex · busyRemove$/);
 
-  const phone = await openOnPhone('#join=ABCD-EFGH', { ...on({ heard: '', mic: mic('listening') }), host: 'the owner', inRoom, lines });
+  const others = [...inRoom, { name: 'Sous', app: 'antigravity', isJoined: true }, { name: 'Zed', app: 'another-app', isJoined: true }];
+  const phone = await openOnPhone('#join=ABCD-EFGH', { ...on({ heard: '', mic: mic('listening') }), host: 'the owner', inRoom: others, lines });
   phone.field('join-person').value = 'Maya';
   await phone.submit();
   await settle();
-  assert.match(rows(phone.page).textContent, /^Wispy · Claude CodeChef · Codex · answering$/);
+  assert.match(rows(phone.page).textContent, /^Wispy · Claude CodeChef · Codex · answeringSous · AntigravityZed · another app$/);
 });
 
 // --- the drops (GRIM-587; the claims are those of the GRIM-575 spec) ---

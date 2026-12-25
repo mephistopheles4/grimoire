@@ -20,7 +20,7 @@ order:
 
 1. the folder the person gives in this request;
 2. the folder in the environment variable `MIRARI_FOLDER`, when it is set;
-3. `mirari` in the person's home folder.
+3. `.grimoire/mirari` in the person's home folder.
 
 Use the first that is given or set. When this app's file is not in it, there is no
 ledger yet: the folder may have been moved. Ask where to keep it, offer place 3, and
@@ -107,6 +107,7 @@ that would then read it, and wait for the yes.
 
 ## Write safely
 
+- When the folder the person agreed to is missing, create it first.
 - Use the app's file tools. In a shell, write entries only through a quoted
   here-document (`cat >> '<path>' <<'EOF'`) or, in PowerShell, a single-quoted
   here-string piped to `Add-Content`. Never put the words anywhere else in a

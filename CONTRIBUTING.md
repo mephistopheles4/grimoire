@@ -4,9 +4,11 @@
 an agent obeys, so a patch here changes what a machine does on somebody else's
 computer. That is the reason for the rules below, and it is the only reason.
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [The short version](#the-short-version)
+- [Tables of contents](#tables-of-contents)
 - [Run the check in a container](#run-the-check-in-a-container)
   - [The agent guard](#the-agent-guard)
 - [Tests](#tests)
@@ -22,7 +24,7 @@ computer. That is the reason for the rules below, and it is the only reason.
 - [Reporting a security problem](#reporting-a-security-problem)
 - [Conduct](#conduct)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## The short version
 
@@ -86,19 +88,41 @@ It walks what `.gitignore` does not exclude, so a worktree under
 it would ship with no rule reading it; in CI the check also fails when it
 cannot ask git which files it tracks.
 
-It does not check tables of contents; `check.yml` does, on Linux, macOS and Windows. After a heading change,
-or a doc crossing 100 lines, run `node scripts/toc.mjs`. It loads npm packages
-from `pact/deps`, so first install them, once per checkout and after each update
-of that folder:
-
-```bash
-npm ci --prefix pact/deps --ignore-scripts
-```
+It does not check [tables of contents](#tables-of-contents); `check.yml` does.
 
 You need Node 24 or later, with the npm that comes with it, and nothing else. The check has no install step: it
 imports no package. The skills' own scripts and the one command share
 that floor, and CI runs on it. `tests/brigade-view.test.mts` imports the Brigade
 mod's TypeScript modules as they are, which Node 24 does by default.
+
+## Tables of contents
+
+[doctoc](https://github.com/thlorenz/doctoc) writes the docs' tables of contents
+from their H2 and H3 headings. Install it once per checkout, and again when
+`scripts/toc/package-lock.json` changes. After a heading change, run it:
+
+```bash
+npm ci --prefix scripts/toc --ignore-scripts
+npm run toc
+```
+
+`npm run toc:check` writes nothing and exits 1 on a stale table; CI runs it on Linux.
+
+To give a doc a table, put these two lines before its first H2, then run
+`npm run toc`. A long reference doc should have one, but nothing fails when it has
+none, or when one of its two marker lines is gone: doctoc skips that doc.
+
+```html
+<!-- START doctoc -->
+<!-- END doctoc -->
+```
+
+The `toc` script in `package.json` names the files and folders it reads; a doc
+anywhere else needs its path added there.
+
+Add no table to a log, an ADR, a test, a file loaded whole or a skill's file. Some
+skill text is copied into contract schedules, and a table's comment markers can
+trip the skill scanner's `P2` rule. Two of Incantation's references keep theirs.
 
 ## Run the check in a container
 
@@ -491,7 +515,7 @@ into a throwaway data folder, with an npm cache of its own, and call `code_diagn
 `brigade/service/pulls.test.mts` gives `openPullRequests` a runner in place of `gh` and a fake clock, and starts a service whose `gh` is Node itself.
 `brigade/service/panel.test.mts` calls the Brigade panel's tools through the pipe, as the Antigravity app does for its model and for the panel's page (`codex.test.mts` has what differs in Codex), and compares two of the words a lead gets with the mod's own in `brigade/tool-words.ts`. Its last part signs in as a page in a browser does, over the service's own web server.
 `brigade/voice/server.test.mts` calls the voice server as an app, its model and its page do, with a clock of its own and the listener in `brigade/voice/stand-in.mts`, which speaks the holder-pipe protocol (`docs/spec/incantation/03-modules.md`). Some tests there start `brigade/voice/main.ts` and the skill's listener with an empty home folder, where the listener ends at its settings. `tests/brigade-voice.test.mts` brings them into the check, runs the server with the skill's own listener on the made-up mic of `tests/incantation-listen-fixture.mts`, where the Brigade service's mute and stop reach it too, and starts it by the line in `mcp_config.json` and by the one in `.codex-plugin/mcp.json`. No test opens a microphone.
-`tests/brigade-apps.test.mts` calls `brigade/apps.mjs`, the table of what each app can do, which the mod and the service share.
+`tests/brigade-apps.test.mts` calls `brigade/apps.mjs`, the table of what each app can do, which the mod, the service, the voice server and the pages share.
 `tests/brigade-progress.test.mts` calls `brigade/progress.ts`, the words of a progress line, which the mod and the voice server share.
 `tests/brigade-panel.test.mts` runs the panel's page on a stand-in document with a fake clock, and reads what it draws and
 sends, for the page in the app and the one in a browser. One of its tests runs the page in headless Chrome, to see its policy stop markup from a string and an added script.

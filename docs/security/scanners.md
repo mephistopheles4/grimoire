@@ -13,7 +13,8 @@ One rule runs through all of them: **a check that reports and changes nothing
 reads as a check that passed.** So each one either gates a merge or says
 plainly that it does not.
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [CodeQL](#codeql)
   - [The `strip` function](#the-strip-function)
@@ -41,7 +42,7 @@ plainly that it does not.
 - [The weekly run of both audits](#the-weekly-run-of-both-audits)
 - [What is deliberately not installed](#what-is-deliberately-not-installed)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## CodeQL
 
@@ -648,7 +649,7 @@ version can disagree with CI.
 The `npm-audit` job in `check.yml` runs `node scripts/npm-audit.mts`, which runs
 `npm audit` over each pinned lockfile: `brigade/deps`, the Claude Code adapter,
 `tests/container` (GRIM-522), the test-hygiene lint's `tests/container/lint` (GRIM-554)
-and `pact/deps`, which `scripts/toc.mjs` loads. A high or critical advisory fails the job,
+and `scripts/toc`, which holds doctoc for the docs' tables of contents. A high or critical advisory fails the job,
 and the `check` gate with it, in both tiers. A moderate one does not. It runs on
 Linux alone, since `npm audit` reads the whole lockfile on any OS. A test fails
 when git tracks a lockfile the script does not audit.
@@ -657,7 +658,6 @@ Its result can turn red with no change to the code: an advisory published
 today reaches every pull request after. When no fixed version exists, add the
 advisory to `scripts/npm-audit-ignore.json` with a reason and an `until` date.
 Past that date the entry fails the gate again, so someone looks at it again.
-`pact/deps` is an unchanged copy of the pact's: fix it there and copy it again.
 The script asks the npm registry, so the check script does not run it; run
 `node scripts/npm-audit.mts` yourself to see what CI will say.
 

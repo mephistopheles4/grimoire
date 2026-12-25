@@ -6,6 +6,7 @@
 import { randomInt } from 'node:crypto'
 import { homedir } from 'node:os'
 import type { Mic } from '../service/mic.ts'
+import { APPS } from '../apps.mjs'
 import { doingWords, forgetStep, nextLine, NOTHING_SAID, SHAPES } from '../progress.ts'
 import { joinPending, LABEL, MAX_TRIES, relayText, RETRY_MS } from '../voice-relay.ts'
 import type { Listener } from './listener.ts'
@@ -38,7 +39,7 @@ const CHAT = "[\\p{L}][\\p{L}\\p{M} '-]{0,23}"
 const NOTICE = new RegExp(
   `^(?:plays \\d+|quiet \\d+|dropped \\d+|ready \\d+ voice [\\w-]+|name ${CHAT}|mic-fallback "[^"\\\\]*"|spoken [a-z]{2}(?: [a-z]{2})* answer [a-z]{2}|room: group(?: proactive)?|no name needed` +
     `|interrupted heard (?:nothing|"(?:[^"\\\\]|\\\\["\\\\])*")|stt-dropped|say-failed|dip-none|mic-muted|mic-unmuted|progress-due` +
-    `|answers your question|(?:asked for|not here:|left the room:) ${CHAT}|in the room: ${CHAT} on (?:claude-code|codex|antigravity))$`,
+    `|answers your question|(?:asked for|not here:|left the room:) ${CHAT}|in the room: ${CHAT} on (?:${Object.keys(APPS).join('|')}))$`,
   'u',
 )
 const mayStandBesideWords = (line: string) => HEARD.test(line) || NOTICE.test(line)

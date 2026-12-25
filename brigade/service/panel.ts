@@ -611,7 +611,8 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     // The level lasts as long as a connection holds it, and a chosen lead has none that it called on.
     leads.hold(who, lead)
     return kept(leads.setAutonomy(lead, level, goal), set => {
-      if (who.host === 'antigravity' && set.level < set.previousLevel) wakes?.autonomyDropped(lead)
+      // The page tells the chat of a lower level, so a wake note waits until that line's turn is likely over.
+      if (pageOf(who.host) && set.level < set.previousLevel) wakes?.autonomyDropped(lead)
       return { level: set.level, previousLevel: set.previousLevel, setAt: set.setAt, ...(set.goal === undefined ? {} : { goal: set.goal }) }
     })
   }
