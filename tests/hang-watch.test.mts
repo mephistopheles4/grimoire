@@ -14,6 +14,7 @@ import { checkIn, tree } from './check-fixture.mts';
 import { root, run, runAsync } from './helpers.mts';
 
 const WATCH = pathToFileURL(join(root, 'scripts', 'lib', 'hang-watch.mts')).href;
+const WAITS = pathToFileURL(join(root, 'brigade', 'service', 'wait.mts')).href;
 /** Far past a planted file's start on a busy runner, and far under the real limit. */
 const QUIET = { GRIMOIRE_TEST_QUIET_MS: '10000' };
 /** Blocks the planted file's process, using no processor time, and only for so long, so a failed case leaves nothing running. */
@@ -79,7 +80,7 @@ test('a file that ends while its thread is still starting passes', async t => {
   // Node 26 does not, so only CI's node24 job can fail here. The test can go once the oldest Node we run has the fix.
   const { code, out, dir } = await watched(
     t,
-    { 'short.test.mjs': "import { existsSync } from 'node:fs';\ntest('is short', async () => { while (!existsSync('in-body')) await new Promise(r => setTimeout(r, 20)); });" },
+    { 'short.test.mjs': `import { existsSync } from 'node:fs';\nimport { until } from ${JSON.stringify(WAITS)};\ntest('is short', () => until(() => existsSync('in-body'), 'the thread in the body of its file'));` },
     STAYS_IN_BODY,
   );
   assert.equal(code, 0, out);
