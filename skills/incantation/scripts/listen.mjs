@@ -353,7 +353,8 @@ export async function startListener(options = {}) {
           return e.code === 'EPERM';
         }
       });
-    let lastDeliveryAt = Date.now();
+    const startedAt = Date.now();
+    let lastDeliveryAt = startedAt;
     let progressFrom = 0; // the clock time the progress beat counts from, unless a line ended later
     const endedChains = new Set(); // cut turns whose continuation did not come
     // Each chat's cue clips, in its own voice.
