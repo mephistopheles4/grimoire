@@ -1194,7 +1194,7 @@ test('M9: where the room holds to one network the popup warns before the press, 
   assert.equal(toggle().getAttribute('aria-describedby'), 'multiplayer-caution');
   assert.match(pop.textContent, /The warning comes back each time the room is turned on/);
   await reopen({ isOn: true, oneNetwork: true, why: 'moved', joined: [] });
-  assert.match(pop.textContent, /not on the network you turned multiplayer on for, so nothing listens\. Go back to that network, or turn multiplayer off and on to use it here\./);
+  assert.match(pop.textContent, /not on the network you turned the room on for, so nothing listens\. Go back to that network, or turn the room off and on to use it here\./);
 });
 
 test('S4.1: the app\'s page has no multiplayer at all while the voice server hosts no room', async () => {

@@ -232,7 +232,7 @@ function connectHost() {
    */
   const sound = { takes: 0, leaves: 0, down: undefined, mark: undefined, mic: undefined, isMine: false, isMuted: false, isMutedAtPc: false, isBusy: false, ctx: undefined, stream: undefined, socket: undefined, plays: new Map(), voices: new Map(), isOn: localStorage.getItem('sound') !== 'off' };
   const person = el('input', { id: 'phone-person', class: 'find', autocomplete: 'off', maxlength: '32', enterkeyhint: 'go' });
-  const asked = el('div', { class: 'asked' }, el('label', { for: 'phone-person' }, "Who's speaking?"), person, el('p', { class: 'hint small soft' }, 'Leave it empty to stay Guest and a number.'));
+  const asked = el('div', { class: 'asked' }, el('label', { for: 'phone-person' }, "Who's speaking?"), person, el('p', { class: 'hint small soft' }, 'Leave it empty to go on showing as Guest and a number.'));
   const useButton = el('button', { class: 'button main', type: 'button' }, 'Use this phone');
   // A page that opened with no press hears nothing until one: Listen opens its sound and no mic (S8.7.4).
   const listenButton = el('button', { class: 'button', type: 'button' }, 'Listen');

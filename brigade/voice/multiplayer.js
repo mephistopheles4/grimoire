@@ -22,10 +22,10 @@ function createMultiplayer(given) {
   // The same reasons as PHONE_WHY_SAYS in ../mic-view.ts, which the replies use.
   const WHY = {
     public: 'This network is not marked Private in Windows, so nothing listens. Mark it Private in Windows settings, or use another network.',
-    adapter: 'Multiplayer needs one Wi-Fi or Ethernet network. Nothing listens.',
+    adapter: 'The room needs one Wi-Fi or Ethernet network. Nothing listens.',
     unread: 'This computer did not say which network it is on, so nothing listens. It tries again by itself.',
-    moved: 'This computer is not on the network you turned multiplayer on for, so nothing listens. Go back to that network, or turn multiplayer off and on to use it here.',
-    unsupported: 'Multiplayer works on Windows, macOS and Linux.',
+    moved: 'This computer is not on the network you turned the room on for, so nothing listens. Go back to that network, or turn the room off and on to use it here.',
+    unsupported: 'The room works on Windows, macOS and Linux.',
     port: 'The phone port is in use, so nothing listens.',
     expired: 'The phone certificate has ended, so nothing listens. Open this page in your browser and press Renew certificate there.',
     certificate: 'The phone certificate could not be made or read, so nothing listens. Open this page in your browser and press Renew certificate there.',
@@ -348,7 +348,7 @@ function createMultiplayer(given) {
         !room && !isPhone && groupRules(w),
         state.controls && keptData(),
         inFrame && popOut && h('div', { key: 'popout', class: 'kept' },
-          h('p', { class: 'small soft' }, 'Renewing the certificate and erasing what multiplayer keeps are on this page in your browser.'),
+          h('p', { class: 'small soft' }, 'Renewing the certificate and erasing saved data are on this page in your browser.'),
           h('button', { type: 'button', class: 'text-button', onclick: () => popOut() }, 'Open in your browser')),
         said && h('p', { key: 'said', class: 'note small any warn', role: 'alert' }, said)),
       h('div', { class: 'pop-foot' }, h('button', { key: 'close', type: 'button', class: 'button', onclick: () => pop.hidePopover() }, 'Close')),

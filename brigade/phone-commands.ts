@@ -91,7 +91,7 @@ function offSays({ phones: { length } }: PhoneStatus): string {
 export const PHONE_COMMAND_SAYS = {
   elsewhere: 'Multiplayer is switched only by what you type, at this computer or over Remote Control. Nothing was changed.',
   away: 'Be on your home network or its VPN before you open this.\nIf this phone has joined before and you see a certificate warning, stop: you may not be at your computer\'s page.',
-  awayOneNetwork: 'Be on your home network or its VPN before you open this.\nA certificate warning is expected after each on: before you accept it, compare its SHA-256 with the one /incantation phones gives.',
+  awayOneNetwork: 'Be on the same network as this computer before you open this.\nA certificate warning is expected after each on: before you accept it, compare its SHA-256 with the one /incantation phones gives.',
   mic: "This computer's mic is on: people near it are heard on the phones.",
   noLink: 'Multiplayer is off, so there is no link. Type /incantation phone on first.',
   noPage: 'The phone room is off, so there is no link to the page.\nNEXT: Type /incantation phone on, then /brigade again.',
@@ -110,7 +110,7 @@ export const PHONE_COMMAND_SAYS = {
 /** The address with the room's code after '#', which the phone's page reads and no request carries: opening it is enough to join. */
 const joinLink = ({ link, code }: PhoneStatus, path = ''): string | undefined => (link && code ? `${link}${path}#join=${code}` : undefined)
 
-const linkLine = (link: string): string => `Open this on each phone that should join, on this Wi-Fi or your home network's VPN: ${link}\n${PHONE_COMMAND_SAYS.everyone} The link works until multiplayer is off or you disconnect a phone.`
+const linkLine = (link: string, oneNetwork?: boolean): string => `Open this on each phone that should join, on this Wi-Fi${oneNetwork ? '' : " or your home network's VPN"}: ${link}\n${PHONE_COMMAND_SAYS.everyone} The link works until multiplayer is off or you disconnect a phone.`
 
 /** That multiplayer is on, with the link where the answer has it (S4.6), or why nothing listens. */
 export function onSays(status: PhoneStatus, now: number): string {
@@ -118,7 +118,7 @@ export function onSays(status: PhoneStatus, now: number): string {
   if (status.why || !status.link) return `Multiplayer is on. ${PHONE_WHY_SAYS[status.why ?? 'unread']}`
   const link = joinLink(status)
   const ends = status.endsAt !== undefined && status.endsAt - now < RENEW_MS ? ` The phone certificate ends on ${new Date(status.endsAt).toISOString().slice(0, 10)}. Type /incantation phone renew.` : ''
-  return `Multiplayer is on. ${link ? linkLine(link) : PHONE_COMMAND_SAYS.linkAt} Type /incantation phone off to stop it.${ends}`
+  return `Multiplayer is on. ${link ? linkLine(link, status.oneNetwork) : PHONE_COMMAND_SAYS.linkAt} Type /incantation phone off to stop it.${ends}`
 }
 
 const shaSays = (status: PhoneStatus): string => (status.sha256 ? `\n\nCertificate SHA-256: ${status.sha256.toUpperCase().match(/.{2}/g)?.join(':')}` : '')
@@ -127,7 +127,7 @@ const shaSays = (status: PhoneStatus): string => (status.sha256 ? `\n\nCertifica
 export function linkSays(status: PhoneStatus, now: number, path = ''): string {
   if (!status.isOn) return path === '' ? PHONE_COMMAND_SAYS.noLink : PHONE_COMMAND_SAYS.noPage
   const link = joinLink(status, path)
-  return link ? `${linkLine(link)}${shaSays(status)}` : onSays(status, now)
+  return link ? `${linkLine(link, status.oneNetwork)}${shaSays(status)}` : onSays(status, now)
 }
 
 /** `/incantation phones`: each joined phone with its number, person, name and when it was last seen. No address: the reply goes to the model's provider. */
