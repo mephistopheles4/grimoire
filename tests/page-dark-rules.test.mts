@@ -7,11 +7,10 @@ import { readFileSync } from 'node:fs';
 // there, and would print the light-coloured mark on that paper.
 for (const page of ['contract/assets', 'eagle-eye/lib', 'groundtrack/assets']) {
   test(`${page}: the page's own dark rules apply on screen only`, () => {
-    const html = readFileSync(new URL(`../skills/${page}/template.html`, import.meta.url), 'utf8');
+    const html = readFileSync(new URL(`../skills/${page}/template.html`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
     const css = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('\n');
-    const dark = '[data-vl-scheme="dark"]';
-    assert.ok(css.includes(dark), 'the page has dark rules to check');
+    assert.ok(css.includes('[data-vl-scheme'), 'the page has dark rules to check');
     const elsewhere = css.replace(/@media screen \{\n(?: {2}.*\n)*\}/g, '');
-    assert.ok(!elsewhere.includes(dark), 'a dark rule sits outside @media screen');
+    assert.doesNotMatch(elsewhere, /\[data-vl-scheme/, 'a dark rule sits outside @media screen');
   });
 }

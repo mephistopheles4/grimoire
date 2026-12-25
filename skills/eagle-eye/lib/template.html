@@ -178,6 +178,7 @@ p{margin:0}
      changed    the ink fill and an arrow
      conflict   the word
      required   the word; filled when it is selected, a wash when it is not
+                (in dark a wash either way: chosen has the bold frame)
      ruled out  struck through
      strawman   a dashed frame */
 .sheetview{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0}
@@ -247,6 +248,10 @@ p{margin:0}
   [data-vl-scheme="dark"] :is(.head, .verdict-bar, .sheetview .vl-titleblock) { background-color: var(--vl-surface); }
   [data-vl-scheme="dark"] .grid button.chosen.req { background-color: var(--vl-wash-normal); color: var(--vl-normal); }
   [data-vl-scheme="dark"] .grid button.chosen.conf { background-color: var(--vl-wash-caution); color: var(--vl-caution); outline-color: var(--vl-caution); }
+  /* A change is a pale fill, where the amber ring fades: a card's ring is dark,
+     and a row's ring gets a dark gap, also against a changed row beside it. */
+  [data-vl-scheme="dark"] .card.over { --vl-focus: var(--vl-paper); }
+  [data-vl-scheme="dark"] .index .over:focus-visible { outline: var(--vl-rule-bold) solid var(--vl-focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--vl-paper); }
 }
 </style>
 </head>
