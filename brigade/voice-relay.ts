@@ -175,7 +175,7 @@ export const relayResumed = (): boolean => resumed
 export const nudgeScript = (root: string): string => flat(root).replace(/\/+$/, '') + NUDGE_TAIL
 export const listenScript = (root: string): string => flat(root).replace(/\/+$/, '') + SCRIPT_TAIL
 
-type Call = { agentId?: string; tool?: string; tool_use_id?: unknown; command?: unknown; description?: unknown; file_path?: unknown }
+type Call = { agentId?: string; tool?: string; tool_use_id?: unknown; engine?: unknown; command?: unknown; description?: unknown; file_path?: unknown }
 
 /**
  * Whether a page open in the chat made this call, any plugin's page: its answer goes to the page alone. The engine tells
@@ -677,8 +677,16 @@ export function registerRelay(on: On): void {
   on('tool.call', async ($, e: Call, next) => {
     // A subagent's tool result never carries heard text, and a subagent never binds.
     if (e.agentId !== undefined) return next(e as never)
-    // Nor does a page's: the model reads none of it, and it is no work of the session's (GRIM-723).
-    if (isPageCall(e)) return next(e as never)
+    // Nor does a call the mod makes to the service, which carries `engine`, or a page's: the model reads neither, and
+    // neither is work of the session's (GRIM-723). A page's may raise a permission question, which is over when it is.
+    if (e.engine !== undefined) return next(e as never)
+    if (isPageCall(e)) {
+      try {
+        return await next(e as never)
+      } finally {
+        mayAsk = false
+      }
+    }
     // A line written before a heard turn was read never plays ahead of it; the turn rides the next result.
     if (hasUnread() && isSay(e)) {
       dropSayFile($, e)
@@ -695,7 +703,7 @@ export function registerRelay(on: On): void {
       await callOver($, e, mine, r !== undefined && !r.deny && r.isError !== true)
     }
     // Then the Brigade lead's queue rides the same result (lead-relay.ts): a module gets one such hook.
-    return leadRide($, finishCall($, bind, r), e) as never
+    return leadRide($, finishCall($, bind, r)) as never
   })
 
   on('classic.PermissionRequest', ($, e: { agent_id?: string }, next) => {

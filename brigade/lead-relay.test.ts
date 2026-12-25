@@ -151,7 +151,7 @@ describe('lead relay', () => {
     expect((await page()).context ?? []).toEqual([])
     await w.clock.settle()
     expect(tooks(w)).toEqual([])
-    const r = (await $.tool.call({ tool: 'Bash', command: 'ls', tool_use_id: 'toolu_01' } as any)) as any
+    const r = (await $.tool.call({ tool: 'mcp__any_plugin__read_page', tool_use_id: 'toolu_01' } as any)) as any
     expect(r.context).toEqual([`${ENTRY(1, 'Mid-turn.')} ${SAID_WHILE_WORKING}`])
     offer(w, { n: 2, text: ENTRY(2, 'Later.') })
     await w.clock.settle()

@@ -280,7 +280,7 @@ describe('voice relay', () => {
     await finish($, w)
   })
 
-  test("GRIM-723: a page's own call takes no heard words: the session's next call does, and with none the turn's end", async ($, on) => {
+  test("GRIM-723: a page's own call, and the mod's to the service, take no heard words: the session's next call does, and with none the turn's end", async ($, on) => {
     const w = world(on)
     await bind($, w)
     await turnStart($)
@@ -288,6 +288,8 @@ describe('voice relay', () => {
     await w.clock.settle()
     const page = () => $.tool.call({ tool: 'mcp__any_plugin__read_page', tool_use_id: 'toolu_mcp_call_1' } as any) as any
     expect((await page()).context).toBeUndefined()
+    const own: any = await $.tool.call({ tool: 'mcp__plugin_grimoire_brigade__status', engine: { copy: true } } as any)
+    expect(own.context).toBeUndefined()
     const r: any = await shell($, 'ls', { tool_use_id: 'toolu_01' })
     expect(r.context).toEqual(['[voice] Heard: "wait" · plays 0 (heard while you worked)'])
     wait(w, 'Heard: "and then"\nplays 0\n')
@@ -571,6 +573,23 @@ describe('permission nudge and progress', () => {
     await finish($, w)
   })
 
+  test("GRIM-723: a permission question that a page's own call raised is over once that call is", async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    await heardTurn($, w)
+    await shell($, 'npm test', { description: 'Run the tests' })
+    let go = () => {}
+    w.gate = new Promise<void>(done => (go = done))
+    const page = $.tool.call({ tool: 'mcp__any_plugin__save', tool_use_id: 'toolu_mcp_call_1' } as any)
+    await $.classic.PermissionRequest({ tool_name: 'mcp__any_plugin__save', tool_input: {} } as any)
+    await w.clock.settle()
+    go()
+    await page
+    expect(await due(w)).toEqual([line('I just finished running the tests.')])
+    await turnEnd($)
+    await finish($, w)
+  })
+
   test('GRIM-317 claim 9: the check starts at the first call that is not Incantation\'s own, and again after each line of the session\'s', async ($, on) => {
     const w = world(on)
     await bind($, w)
@@ -631,11 +650,12 @@ describe('permission nudge and progress', () => {
     await $.tool.call({ tool: 'mcp__any_plugin__read_page', description: 'Read the page', tool_use_id: 'toolu_mcp_call_1' } as any)
     await w.clock.settle()
     expect(workOns(w)).toBe(0)
-    await shell($, 'npm test', { description: 'Run the tests' })
+    // With no description of its own the command is no better a step than the page's call, which is newer.
+    await shell($, 'npm test')
     await w.clock.settle()
     expect(workOns(w)).toBe(1)
-    await $.tool.call({ tool: 'mcp__any_plugin__read_page', description: 'Read the page', tool_use_id: 'toolu_mcp_call_2' } as any)
-    expect(await due(w)).toEqual([line('I just finished running the tests.')])
+    await $.tool.call({ tool: 'mcp__any_plugin__read_page', tool_use_id: 'toolu_mcp_call_2' } as any)
+    expect(await due(w)).toEqual([line('I just finished running a command.', 'I just finished running a command.')])
     await turnEnd($)
     await finish($, w)
   })

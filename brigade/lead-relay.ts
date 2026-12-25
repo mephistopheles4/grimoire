@@ -346,10 +346,10 @@ export function leadTurnEnd($: EngineInterface, e: { agentId?: string }): void {
 
 /**
  * After a main-thread tool call of the model's: what is held rides its result as context, and counts as taken. The
- * engine shows the mod's own calls to the service to this hook too; those carry `engine`, and their answer reaches code, not the model.
+ * hook in voice-relay.ts keeps out the calls whose answer the model does not read.
  */
-export function leadRide($: EngineInterface, r: Record<string, unknown> | undefined, call: object = {}): Record<string, unknown> | undefined {
-  if (r === undefined || r.deny || pending.length === 0 || draining || (call as { engine?: unknown }).engine !== undefined) return r
+export function leadRide($: EngineInterface, r: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  if (r === undefined || r.deny || pending.length === 0 || draining) return r
   const batch = pending.splice(0)
   landed($, batch)
   const ctx = Array.isArray(r.context) ? (r.context as string[]) : []
