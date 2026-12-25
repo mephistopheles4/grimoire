@@ -1401,10 +1401,11 @@ for (const [skill, path] of SKILL_PAGES) {
       await waitFor(async () => (opening === 'never' && await pane.iframeJs(RUN_DUE), opsOf(host).includes('poll')), `${opening}: the page asks for its commands`);
       assert.equal(await pane.iframeJs('Boolean(window.__skillPageHost)'), true, `${opening}: the page is drawn`);
       for (const step of BEFORE_SEND[skill]) await waitFor(() => pane.iframeJs(step), `${opening}: the page is ready to send`);
+      // The send comes after whatever these timers ask for.
+      await pane.iframeJs(RUN_DUE);
       host.personActed = true;
       await pane.iframeJs("document.querySelector('[data-send]').click()");
       await waitFor(async () => (await pane.iframeJs(NOTICE)) === 'Sent to chat.', `${opening}: the send is queued`);
-      await pane.iframeJs(RUN_DUE);
       assert.equal(opsOf(host).filter(op => op === 'init').length, 1, `${opening}: a started page asked for itself again`);
       assert.equal(await pane.js("window.__uiMessages.some(one => one.method === 'ui/message')"), false, 'the page itself put the send into the chat');
       const status = await client.ask('tools/call', { name: 'status', arguments: {} });
