@@ -5,6 +5,7 @@
 // this file says how it looks, and a letter and number in a comment here name its rule, or with
 // another letter than I one of ../panel/DESIGN.md. How the page reaches its server and the chat
 // is in ../panel/bridge.js, what it draws with in ../panel/draw.js, and the picture under it in creature.js.
+// What each app is called is in ../apps.mjs, which each form of the page carries as `apps`.
 (() => {
   'use strict';
 
@@ -507,8 +508,6 @@
 
   // --- who is in the room (GRIM-624): there only while a second chat is, or was until its link dropped ---
 
-  // A copy of the names in brigade/apps.mjs: keep them the same.
-  const APPS = { 'claude-code': 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
   const CHAT_IS = { answering: 'answering', busy: 'busy', gone: 'can’t be reached' };
   /** Each chat with its app and what it does. Remove is on this computer's page alone. */
   function roomNow() {
@@ -516,7 +515,7 @@
     return chats.length > 0 && h('section', { key: 'room', class: 'in-room', 'aria-label': 'In the room' },
       h('ul', { role: 'list' }, chats.map((chat, n) => h('li', { key: `chat ${n}`, class: 'small' },
         h('span', { class: 'name' }, chat.name),
-        h('span', { class: 'soft' }, ` · ${APPS[chat.app] ?? 'another app'}${Object.hasOwn(CHAT_IS, chat.is ?? '') ? ` · ${CHAT_IS[chat.is]}` : ''}`),
+        h('span', { class: 'soft' }, ` · ${apps.nameOf(chat.app) ?? 'another app'}${Object.hasOwn(CHAT_IS, chat.is ?? '') ? ` · ${CHAT_IS[chat.is]}` : ''}`),
         chat.isJoined && chat.is !== 'gone' && host.canShare !== false && button('Remove', () => press('room', 'voice_remove', {}, { taken: () => speak(`${chat.name} is out of the room`) }),
           { key: 'remove', off: isSilent() || busy.has('room'), look: 'text-button', 'aria-label': `Remove ${chat.name} from the room` })))),
       noteAt('room'));
