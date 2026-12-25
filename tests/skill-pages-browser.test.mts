@@ -933,13 +933,27 @@ test('the hosted bar stays at the bottom edge of every skill page, and the page 
         }, `${where}: the end of the page is under the bar`);
         for (const y of [0, 1e6]) {
           const { barBottom } = await look(y);
-          // Read once, with no wait: a reader sees a bar that comes late. One was out of place on macOS, for a cause not known,
-          // so the message says where it was, how large the window was then, and where the next frames had it (GRIM-736).
+          // Read once, with no wait: a reader sees a bar that comes late, as one did for a frame on macOS and Windows (GRIM-736).
           if (Math.abs(barBottom - height) > 1) assert.fail(`${where}, scrolled to ${y}: the bar's bottom is at ${barBottom} and not at ${height}; then, frame by frame: ${await nextFrames(tab)}`);
         }
       }
     }
   }
+});
+
+test('groundtrack has its compact frame at a phone\'s width before its script says so, so no frame is wider than the window', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const tab = await openLive(client, 'groundtrack', EXAMPLE_FLIGHTPATH);
+  await resizeTo(tab, 400, 800);
+  await waitFor(() => tab.js(`document.getElementById('zones').classList.contains('vl-zones--compact')`), 'the script has seen the width');
+  const [said, unsaid] = await tab.js(`(() => {
+    const zones = document.getElementById('zones');
+    const widths = () => [getComputedStyle(zones).gridTemplateColumns, document.getElementById('root').getBoundingClientRect().width];
+    const said = widths();
+    zones.classList.remove('vl-zones--compact');
+    return [said, widths()];
+  })()`);
+  assert.deepEqual(unsaid, said);
 });
 
 test('groundtrack puts the note and its button on one row at one height, with no sideways scroll', IN_CHROME, async () => {
