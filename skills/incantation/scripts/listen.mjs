@@ -208,6 +208,12 @@ function sendBody(channel, word, text, timeoutMs, more = '') {
   });
 }
 
+// What each chat's lines need: `heard`, what the person heard of them since its last delivery (GRIM-429 S4), and `cut`,
+// what of a joined chat's was heard when one was talked over; `inSay`, its lines taken and not over, played in order
+// on `tail`; `epoch`, which a cut or a kept turn moves on, so a line that waited is dropped; and `turns`, the kept
+// turns alone: a line that one overtook is answered say-held. `own` is the listener's own lines.
+const makeLane = () => ({ heard: [], cut: null, inSay: 0, tail: Promise.resolve(), epoch: 0, turns: 0 });
+
 // How loud a WAV is in each `ms` of it, in dBFS. None for one that can't be read.
 function levelsOf(wav, ms) {
   const line = wavSamples(wav);
@@ -455,11 +461,6 @@ export async function startListener(options = {}) {
         return dip !== null && state.settings.dip !== false;
       }
     };
-    // What each chat's lines need: `heard`, what the person heard of them since its last delivery (GRIM-429 S4), and `cut`,
-    // what of a joined chat's was heard when one was talked over; `inSay`, its lines taken and not over, played in order
-    // on `tail`; `epoch`, which a cut or a kept turn moves on, so a line that waited is dropped; and `turns`, the kept
-    // turns alone: a line that one overtook is answered say-held. `own` is the listener's own lines.
-    const makeLane = () => ({ heard: [], cut: null, inSay: 0, tail: Promise.resolve(), epoch: 0, turns: 0 });
     const lanes = { room: makeLane(), joined: makeLane(), own: makeLane() };
     const isSaying = () => Object.values(lanes).some(lane => lane.inSay > 0);
     let next = null; // the line that is about to play
