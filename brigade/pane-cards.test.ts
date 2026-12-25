@@ -4,7 +4,7 @@
 import type { On } from 'claude-code'
 import { expect } from 'claude-code/testing'
 import {
-  ALL, ALPHA, BETA, answer, brigade, BRIGADE, call, card, CONFIG, decide, FILE, ghPr, grouped, namedPane, PR_SAYS, prNotes, PRS, reminderWorld, rosterOffers, SEP, SID, start, submits, turnEnd, UNREACHED, watchedPr, watchWorld, world,
+  ALL, ALPHA, BETA, answer, brigade, BRIGADE, call, card, CONFIG, decide, FILE, ghPr, otherPr, grouped, namedPane, PR_SAYS, prNotes, PRS, reminderWorld, rosterOffers, SEP, SID, start, submits, turnEnd, UNREACHED, watchedPr, watchWorld, world,
 } from './set-roster-kit.ts'
 import type { World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
@@ -647,6 +647,19 @@ test('GRIM-691: when a repository fails and then the service, one note names eac
   await $.turn.complete({ answer: 'done', durationMs: 5, isAborted: false, turnId: 'lead-1', reason: 'answer' })
   await w.clock.advance(120000)
   expect(prNotes(seen).map(e => e.text)).toEqual([DOWN])
+})
+
+test("GRIM-691: a fork's pull request that its card says is over is not told as unread, and an open one in the same repository is", async ($, on) => {
+  const seen = submits(on)
+  const w = await namedPane(on, $, [card('forked', { status: 'working', pr: '77', prState: 'merged', repo: 'other/proj' })], w => { w.ghOutBy['other/proj'] = '[]' })
+  await w.clock.advance(900000)
+  expect(w.passes).toEqual([])
+  expect(prNotes(seen)).toEqual([])
+  await call($, { cards: [card('forked', { status: 'working', pr: '77', prState: 'merged', repo: 'other/proj' }), BETA], todos: [] })
+  w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7)])
+  w.isWatchDown = true
+  await w.clock.advance(600000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([DOWN.replace('alpha, beta', 'beta')])
 })
 
 test("GRIM-691: a card that names the lead's own repository is read with it, and told of when it cannot be", async ($, on) => {

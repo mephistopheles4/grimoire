@@ -106,7 +106,8 @@ idle, the mod tells it when one has failed checks, a conflict, an approval or a 
 minutes or more, is ready to merge, or is approved and green but still a draft or blocked, when the branch it targets moved,
 and when they can't be read three times in a row. The notes stop, after one that says so, when the service gives no
 reading: when the Brigade server is not connected, when the mod holds no key until you restart Claude, or when an older
-service still runs after an update because it has live members. They go on by themselves once a reading comes. **The details need `gh` installed and signed in, the Brigade service, and a
+service still runs after an update because it has live members. The same goes for the cards of a repository the service can't
+read, or that name none in a folder whose `origin` is not on GitHub. They go on by themselves once a reading comes. **The details need `gh` installed and signed in, the Brigade service, and a
 lead in a checkout of a github.com repository.** The details of a pull request opened from a fork are never shown.
 
 ### Decisions

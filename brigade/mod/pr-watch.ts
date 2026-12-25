@@ -37,7 +37,7 @@ let isHeard = false
 const covered = new Set<string>()
 
 // The pull requests the shown cards carry, each with its card's title, its repository, which is the
-// empty name for the lead's own on a card that names none, and the state `gh` gave it, when that is known. One whose
+// empty name for the lead's own on a card that names none, and the state `gh` gave it, or its card, when that is known. One whose
 // `repo` fails the check is left out. Then the roster's pull requests with no session (GRIM-581): one in the
 // lead's own repository goes under the empty name too, so that repository is read once.
 type ShownPr = { title: string; repo: string; n: number; state: string | undefined }
@@ -58,7 +58,8 @@ const shownPrs = (cards: readonly Card[], loose: Roster['prs'], own: string | un
       const said = saidOf(c, p, k)
       const repo = repoShown(p, said, own)
       if (repo === undefined) continue
-      shown.push({ title: c.title, repo, n: Number(p.pr), state: said?.state })
+      // GitHub's answer has no row for a fork's, so the card says whether that one is over, as the service takes it.
+      shown.push({ title: c.title, repo, n: Number(p.pr), state: said?.state ?? p.prState })
     }
   }
   for (const { repo: named, number: n } of loosePulls(loose, placedCards(cards), own)) {

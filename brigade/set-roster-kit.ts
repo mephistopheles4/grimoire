@@ -794,12 +794,12 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
   let reading: ViewWatch = { at: 0, repos: [] }
   let passAt = -Infinity
   const isPassDue = () => !w.isWatchless && !w.holdWatch && !w.isCold && w.clock.now() >= passAt + 60000
-  const readPass = (now: number, wanted: ReadonlyMap<string, number[]>) => {
+  const readPass = (now: number, wanted: ReadonlyMap<string, number[]>, stateOnCard: ReadonlyMap<string, string | undefined>) => {
     const own = w.leadRepo.toLowerCase()
     const repos = [...wanted].flatMap(([repo, all]) => {
       if (w.isOriginless && repo === own) return []
       const rows = known.get(repo)
-      const numbers = all.filter(n => !['merged', 'closed'].includes(rows?.get(n)?.state ?? ''))
+      const numbers = all.filter(n => !['merged', 'closed'].includes(rows?.get(n)?.state ?? stateOnCard.get(`${repo}#${n}`) ?? ''))
       if (numbers.length === 0) return []
       // Unless a test says otherwise, what the rows are of, with nothing to note.
       const said: any[] = JSON.parse(w.watchOut[repo === own ? '' : repo] ?? JSON.stringify([...(rows?.values() ?? [])].map(p => watchedPr(p.number, p.repo, { isDraft: p.state === 'draft', mergeStateStatus: 'BLOCKED' })))).filter((p: any) => numbers.includes(p.number))
@@ -819,15 +819,17 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
       return its === undefined || its.toLowerCase() === w.leadRepo.toLowerCase() ? c : { ...c, repo: its }
     })
     const wanted = new Map<string, number[]>()
+    const stateOnCard = new Map<string, string | undefined>()
     for (const p of cards.flatMap(c => cardPrs(c))) {
       const repo = p.repo === undefined ? w.leadRepo.toLowerCase() : cardRepo(p)
       if (repo !== undefined) wanted.set(repo, [...(wanted.get(repo) ?? []), Number(p.pr)])
+      stateOnCard.set(`${repo}#${Number(p.pr)}`, p.prState)
     }
     const loose = loosePulls(state.prs, cards, w.leadRepo.toLowerCase())
     for (const { repo, number } of loose) wanted.set(repo, [...(wanted.get(repo) ?? []), number])
     // The service answers its first look from what it knows, and asks `gh` after it.
     const isDown = !w.isCold && [...wanted].map(([repo, numbers]) => lookedUp(repo, numbers)).includes(false)
-    if (isPassDue()) readPass(now, wanted)
+    if (isPassDue()) readPass(now, wanted, stateOnCard)
     const [base, pinned, moves] = [known.get(w.leadRepo.toLowerCase()) ?? new Map<number, GhPr>(), [...(known.get(w.leadRepo.toLowerCase())?.values() ?? [])][0]?.repo ?? w.leadRepo, movesOf(cards, own, memory.found, now)]
     const groups = prRows(cards, base, now, moves, known, pinned, loose)
     const rows = [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed].flatMap(r => r.stack ?? [r])
