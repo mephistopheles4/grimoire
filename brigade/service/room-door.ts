@@ -814,7 +814,8 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     if (!method) return refuse(response, 404, 'path')
     if (request.method !== method) return reply(response, 405, '', { Allow: method })
     if (method === 'GET') {
-      const given = pages.get(path)?.(host)
+      const page = pages.get(path)
+      const given = typeof page === 'function' ? page(host) : undefined
       return given === undefined ? refuse(response, 404, 'path') : reply(response, 200, given.body, { 'Content-Type': given.type, ...(given.policy === undefined ? {} : { 'Content-Security-Policy': given.policy }) })
     }
     if (origin !== `https://${host}` || site !== 'same-origin') return refuse(response, 403, 'origin')
@@ -828,7 +829,9 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     const phone = phoneOf(request)
     if (!phone) return refuse(response, 401, 'key')
     if (path === '/ticket') return giveTicket(phone, cookieOf(request, COOKIE) ?? '', response)
-    return replyJson(response, await calls.get(path)!(roomPhone(phone), value))
+    const call = calls.get(path)
+    if (typeof call !== 'function') return refuse(response, 404, 'path')
+    return replyJson(response, await call(roomPhone(phone), value))
   }
 
   /** A ticket for one socket, which the phone's page asks for before it opens one (S6.3). */
