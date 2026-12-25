@@ -5,7 +5,8 @@ network connection, and the only shipped file that runs a script from outside
 its skill folder. [`SECURITY.md`](../../SECURITY.md#what-the-edge-audit-sends)
 has the short version. This page has the rest.
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [What it does](#what-it-does)
 - [When it runs](#when-it-runs)
@@ -17,7 +18,7 @@ has the short version. This page has the rest.
 - [What it refuses and what it cannot change](#what-it-refuses-and-what-it-cannot-change)
 - [Why only the script names the providers](#why-only-the-script-names-the-providers)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## What it does
 
