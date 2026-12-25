@@ -182,6 +182,32 @@ const leadTurn = ($: any, over: object = {}) => ({
   end: () => $.turn.complete({ answer: 'done', durationMs: 5, isAborted: false, turnId: 'lead-1', reason: 'answer', ...over }),
 })
 
+for (const isDismissed of [false, true]) {
+  test(`GRIM-737: a reminder that waits ${isDismissed ? 'goes nowhere once its card is dismissed' : "rides the lead's next tool result"}`, async ($, on) => {
+    on('tool.call', () => ({ result: { stdout: 'ok' } }) as any)
+    const { w } = await movedWorld(on, $)
+    if (isDismissed) w.dismissed = ['alpha']
+    await w.clock.advance(60000)
+    await leadTurn($).start()
+    const { context = [] } = await $.tool.call({ tool: 'Bash', command: 'ls' } as any) as any
+    expect(context.join('\n').includes('alpha PR 341')).toBe(!isDismissed)
+  })
+}
+
+test('GRIM-737: a reminder that waits when its card is dismissed never wakes the lead, and the other card in it is told of later', async ($, on) => {
+  const both = (over: Record<string, unknown>) => ({ '': JSON.stringify([watchedPr(341, 'o/r', over)]), 'other/proj': JSON.stringify([LOOSE_PR(7, over)]) })
+  // The page names a card by its title as drawn, with one space.
+  const { w, seen } = await loosePane(on, $, { cards: [card('alpha  one', { status: 'working', pr: '341' }), BETA], todos: [] }, w => { Object.assign(w.watchOut, both({ mergeStateStatus: 'BLOCKED' })) })
+  await w.clock.advance(120000)
+  Object.assign(w.watchOut, both({ mergeStateStatus: 'BEHIND', tip: '2'.repeat(40) }))
+  await w.clock.advance(180000)
+  w.dismissed = ['alpha one']
+  await w.clock.advance(2 * QUIET_MAX_MS + 240000)
+  const text = prNotes(seen).map(e => e.text).join('\n')
+  expect(text).toContain('the target branch moved for beta PR 7')
+  expect(text).not.toContain('PR 341')
+})
+
 test("no note while the lead's turn runs; after it a fresh pass notes what still stands, and nothing of a pull request merged meanwhile", async ($, on) => {
   const { w, seen } = await watchWorld(on, $, () => {})
   const turn = leadTurn($)

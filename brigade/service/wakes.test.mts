@@ -702,13 +702,13 @@ const ticking = (t: TestContext) => async (ms: number) => {
 };
 
 /** The wake notes and the reader they take their pull requests from, on a clock of the test's own. */
-function wakesOn(t: TestContext, github: Github, options: Parameters<typeof openWakes>[0]['options'] = {}) {
+function wakesOn(t: TestContext, github: Github, options: Parameters<typeof openWakes>[0]['options'] = {}, dismissedOf?: Parameters<typeof openWakes>[0]['dismissedOf']) {
   withGhPath(t);
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_800_000_000_000 });
   const leads = openLeads({ folder: at.folder, prune: () => {} });
   const { runs, asked } = fakeGithub(github);
   const pulls = openPullRequests({ folder: at.folder, leads, members: { of: () => [] }, runs, everyMs: options.prPollMs });
-  const wakes = openWakes({ leads, pulls, options: { idleDebounceMs: 100, memberSettleMs: 20, nextMs: 90_000, silentMs: 35_000, pageGoneMs: 120_000, retryMs: 50, maxTries: 2, ...options } });
+  const wakes = openWakes({ leads, pulls, dismissedOf, options: { idleDebounceMs: 100, memberSettleMs: 20, nextMs: 90_000, silentMs: 35_000, pageGoneMs: 120_000, retryMs: 50, maxTries: 2, ...options } });
   t.after(() => (wakes.close(), pulls.close()));
   /** A poll of a lead's page, and what it came to once it did. */
   const polled = (connection: string, lead: string) => {
@@ -1113,6 +1113,99 @@ test("GRIM-425: an app lead's routine pull request note waits for a member's not
   wakes.waking(L);
   await tickMs(200);
   assert.match(third.text ?? '', MOVED, 'goes with the inbox line');
+});
+
+test('GRIM-737: a note that already waits when its card is dismissed never goes out, and what it said of another card still does', async t => {
+  const L = '0a1b2c3d-0000-4000-8000-0000000000f2';
+  plant(L, 'roster', { cards: [card({ title: 'gone', repo: 'owner/r1', pr: '1' }), card({ title: 'kept', repo: 'owner/r2', pr: '2' })], todos: [] });
+  const runs = { checks: [{ name: 'test', conclusion: null }] };
+  const behind = (tip: string) => [pull('owner/r1', 1, { tip, mergeStateStatus: 'BEHIND', ...runs })];
+  const github: Github = { 'owner/r1': behind('t0'), 'owner/r2': [pull('owner/r2', 2, runs)] };
+  const dismissed = new Set<string>();
+  const { tickMs, polled } = wakesOn(t, github, { prPollMs: 10_000, quietMaxMs: 60_000 }, () => dismissed);
+  const first = polled('c9', L);
+  await tickMs(15_000);
+  // A reminder is held back for its time.
+  github['owner/r1'] = behind('t1');
+  await tickMs(45_000);
+  dismissed.add('gone');
+  await tickMs(80_000);
+  assert.equal(first.text, undefined, 'the held reminder');
+  // The lead's page asks for nothing while both fail: one note of both waits for it.
+  dismissed.clear();
+  await tickMs(1_000);
+  const fails = { checks: [{ name: 'test', conclusion: 'FAILURE' }] };
+  github['owner/r1'] = [pull('owner/r1', 1, { tip: 't1', ...fails })];
+  github['owner/r2'] = [pull('owner/r2', 2, fails)];
+  await tickMs(25_000);
+  dismissed.add('gone');
+  const second = polled('c9', L);
+  await tickMs(25_000);
+  assert.match(second.text ?? '', /kept PR 2 has failed checks/);
+  assert.doesNotMatch(second.text ?? '', /gone/);
+});
+
+test("GRIM-737: a waiting note that a repository can't be read names no card dismissed since, and still names the other one there", async t => {
+  const L = '0a1b2c3d-0000-4000-8000-0000000000f3';
+  plant(L, 'roster', { cards: [card({ title: 'gone', repo: 'owner/r1', pr: '1' }), card({ title: 'kept', repo: 'owner/r1', pr: '2' })], todos: [] });
+  const github: Github = { 'owner/r1': [1, 2].map(number => pull('owner/r1', number, { checks: [{ name: 'test', conclusion: null }] })) };
+  const dismissed = new Set<string>();
+  const { tickMs, polled } = wakesOn(t, github, { prPollMs: 10_000, nextMs: 5_000 }, () => dismissed);
+  polled('c9', L);
+  await tickMs(15_000);
+  // The page asks for nothing while the reads fail, so the note of both waits.
+  github['owner/r1'] = { broken: { exitCode: 1, stdout: '', stderr: '' } };
+  await tickMs(50_000);
+  dismissed.add('gone');
+  const told: { text?: string }[] = [];
+  for (let k = 0; k < 6; k++) {
+    told.push(polled('c9', L));
+    await tickMs(6_000);
+  }
+  const text = told.map(one => one.text ?? '').join('\n');
+  assert.match(text, /can't be read for kept/);
+  assert.doesNotMatch(text, /gone/);
+});
+
+for (const [when, awayMs] of [['at once', 0], ['once the page asks again', 3_000]] as const) {
+  test(`GRIM-737: a note the app refused is not sent again ${when} when its card is dismissed meanwhile`, async t => {
+    const L = '0a1b2c3d-0000-4000-8000-0000000000f4';
+    plant(L, 'roster', { cards: [card({ title: 'gone', repo: 'owner/r1', pr: '1' })], todos: [] });
+    const github: Github = { 'owner/r1': [pull('owner/r1', 1, { checks: [{ name: 'test', conclusion: 'FAILURE' }] })] };
+    const dismissed = new Set<string>();
+    const { wakes, tickMs, polled } = wakesOn(t, github, { prPollMs: 60_000, retryMs: 1_000, maxTries: 3 }, () => dismissed);
+    const first = polled('c9', L);
+    await tickMs(5_000);
+    assert.match(first.text ?? '', /gone PR 1 has failed checks/);
+    wakes.sent('c9', L, first.id ?? '', 'refused');
+    dismissed.add('gone');
+    await tickMs(awayMs);
+    const again = polled('c9', L);
+    await tickMs(10_000);
+    assert.equal(again.text, undefined);
+  });
+}
+
+test('GRIM-737: a line that wakes the lead for a note let go since lets no later reminder go early', async t => {
+  const L = '0a1b2c3d-0000-4000-8000-0000000000f5';
+  plant(L, 'roster', { cards: [card({ title: 'gone', repo: 'owner/r1', pr: '1' }), card({ title: 'kept', repo: 'owner/r2', pr: '2' })], todos: [] });
+  const behind = (repo: string, n: number, tip: string) => [pull(repo, n, { tip, mergeStateStatus: 'BEHIND', checks: [{ name: 'test', conclusion: null }] })];
+  const github: Github = { 'owner/r1': behind('owner/r1', 1, 't0'), 'owner/r2': behind('owner/r2', 2, 't0') };
+  const dismissed = new Set<string>();
+  const { wakes, tickMs, polled } = wakesOn(t, github, { prPollMs: 10_000, quietMaxMs: 60_000, nextMs: 300_000 }, () => dismissed);
+  const only = polled('c9', L);
+  await tickMs(1_000);
+  github['owner/r1'] = behind('owner/r1', 1, 't1');
+  await tickMs(45_000);
+  dismissed.add('gone');
+  wakes.waking(L);
+  await tickMs(200);
+  github['owner/r2'] = behind('owner/r2', 2, 't1');
+  await tickMs(45_000);
+  assert.equal(only.text, undefined, 'the later one waits its time');
+  await tickMs(60_000);
+  assert.match(only.text ?? '', /kept PR 2/);
+  assert.doesNotMatch(only.text ?? '', /gone/);
 });
 
 test('GRIM-556 C127: a member that sits idle past the wait, with no send from the lead, wakes an app lead once each spell', async () => {
