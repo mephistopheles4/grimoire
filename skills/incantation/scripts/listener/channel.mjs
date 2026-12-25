@@ -1,5 +1,6 @@
-// Who may ask the listener, and what each ask does: the token channel, the asks of the holder, the band's command file and
-// the idle wait. `holder.mjs` reads a holder's asks and answers them; what an ask does is here, the same for both.
+// Who may ask the listener, and what each ask does. `takeSocket` answers the token channel, and `takeAsk` the holder, whose asks
+// `holder.mjs` reads. They share the mute words and the idle wait; some asks differ, such as `working`. `pollCommand` takes the
+// band's command file.
 import { timingSafeEqual } from 'node:crypto';
 import { lstatSync, readFileSync, rmSync } from 'node:fs';
 import { commandPath, writeDip } from '../lib.mjs';
@@ -16,8 +17,8 @@ export const PROGRESS_BYTES = 1000;
 export function makeChannel(voice, parts) {
   const { finish, holder, home, idlers, joiner, knobs, lanes, queue, reloadSettings, room, state, tailMs, token } = voice;
 
-  // The band's click (T16): a file holding exactly `mute` or `unmute`, written to the
-  // run folder, read once and removed. A link, a big file or a stale one is removed unread.
+  // The band's click (T16): a file holding exactly one of `mute`, `unmute`, `mute-voice`, `unmute-voice` and `remove`, written
+  // to the run folder, read once and removed. A link, a big file or a stale one is removed unread.
   const pollCommand = () => {
     const path = commandPath(home);
     let st;
@@ -39,7 +40,7 @@ export function makeChannel(voice, parts) {
     if (word === 'remove') parts.joined.remove();
   };
 
-  // The four mute words, from the channel or the holder, and what each answers.
+  // The mute words, from the channel or the holder, and what each answers. `mute-end` comes from the holder alone.
   const MUTES = {
     mute: () => (parts.mutes.setMuted(true), 'mic-muted\n'),
     unmute: () => (parts.mutes.setMuted(false), 'mic-unmuted\n'),
@@ -162,10 +163,10 @@ export function makeChannel(voice, parts) {
     }
   };
 
-  // A connection says `wait`, `stop`, `ping` and the other one-word commands, or
-  // `say` with its byte count and text, with the token, within 2 s, or it is
-  // closed. Until then it holds no slot. With a holder nobody hears or speaks here:
-  // `wait`, `say`, `progress`, `idle`, `working`, `work-on` and `pass` do nothing, and the rest goes on working.
+  // A connection says `wait`, `stop`, `ping` and the other one-word commands, `say` or
+  // `progress` with a byte count and its text, or a preview as one line of JSON, with the
+  // token, within 2 s, or it is closed. Until then it holds no slot. With a holder nobody hears or speaks here:
+  // `wait`, `say`, `progress`, `idle`, `working`, `work-on`, `pass` and a preview do nothing, and the rest goes on working.
   // `room` opens the Brigade service's link for a chat that joins, and stays open (room-link.mjs).
   const takeSocket = socket => {
     socket.on('error', () => {});

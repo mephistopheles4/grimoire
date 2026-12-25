@@ -1662,6 +1662,7 @@ export async function startListener(options = {}) {
 
     // --- the parts ---
     // What every part may use and nobody replaces. What is replaced is in `state`.
+    // A function that is set or declared further down is reached when it is called.
     const voice = {
       clock, endedChains, finish: (...given) => finish(...given), holder, home, idlers, joiner, knobs, lanes, ownProfile, queue,
       reloadSettings: (...given) => reloadSettings(...given), room, state, tailMs, token, trace,
