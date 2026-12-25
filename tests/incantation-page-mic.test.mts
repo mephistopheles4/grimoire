@@ -10,7 +10,7 @@ import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { liftWav } from '../skills/incantation/scripts/dip.mjs';
 import { messageOf, micPath, numberOf, openPhonePipe, phonePath, readMessages } from '../skills/incantation/scripts/phone.mjs';
 import { levelsPath, readSettings, tracePath } from '../skills/incantation/scripts/lib.mjs';
-import { HANG_MS, joinPipe, rig, texts, wait, until, shortTmp, written } from './incantation-listen-fixture.mts';
+import { HANG_MS, cli, joinPipe, rig, texts, wait, until, shortTmp, written } from './incantation-listen-fixture.mts';
 
 const TAG = '[voice from Ana on "Kitchen"]';
 
@@ -774,7 +774,8 @@ test('group mode handles cut-over before STT settle, 3-chunk chainNamed persiste
   cutRig.r.push(1000, 34);
   cutRig.r.push(3163, 21); // triggers cut=true
   cutRig.r.push(1000, 20); // triggers cut-over while STT is still pending
-  await written(cutRig.r, 1);
+  await until(() => cutRig.r.engine.calls === 1, 'the engine is asked for chunk 1');
+  assert.equal(await cli(cutRig.r.home, 'ping'), 'alive\n');
   await quietForCue(cutRig.r);
   assert.equal(cutRig.r.player.spinners.length, 0, 'no pre-STT cue on cut-over');
   resolveStt('Wisp, check the deploy.');
@@ -799,10 +800,10 @@ test('group mode handles cut-over before STT settle, 3-chunk chainNamed persiste
   await until(() => multiSpy.state.peers === 1, 'multiRig received room(1)');
   multiRig.r.push(1000, 34);
   multiRig.r.push(3163, 21); // chunk 1 (cut=true): "Wisp, start a long task"
-  await until(() => chunkCalls === 1, 'chunk 1 transcribed');
+  await written(multiRig.r, 1);
   assert.equal(multiRig.r.player.spinners.length, 0, 'no cue while chunk 1 is still cut');
   multiRig.r.push(3163, 21); // chunk 2 (cut=true): "through all the files and"
-  await until(() => chunkCalls === 2, 'chunk 2 transcribed');
+  await written(multiRig.r, 2);
   assert.equal(multiRig.r.player.spinners.length, 0, 'no cue while chunk 2 is still cut');
   multiRig.r.push(3163, 10);
   multiRig.r.push(1000, 20); // chunk 3 (cut=false): "tell me what fails."
