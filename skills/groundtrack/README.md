@@ -127,6 +127,29 @@ The file's shape is in
 validator is what enforces it. No machine-readable schema ships, because a
 second artifact that can silently disagree with the first is not worth having.
 
+## Running the eval cases
+
+The cases in [`evals/groundtrack/`](../../evals/groundtrack) test what an agent
+does with the skill. Each run costs tokens, so run them only when you want to
+check the skill, never as part of merging. This runs three of the four:
+
+```bash
+claude plugin eval <repo> --tag groundtrack --scaffold --model sonnet --judge-model sonnet --runs 1 --ablation none --no-publish --max-cost-usd 0.5 --allow-tools "Write(./**)"
+```
+
+The agent may write only in the case's own folder. On 2026-12-25 one run of the
+three on `claude-sonnet-5-6` cost about $0.25.
+
+The judge is Sonnet because Haiku, the default, got a reply wrong that day: it
+failed one from `asks-which-files` on all three votes. Sonnet passed the same
+reply, after failing two made-up ones that break the rule. A case cannot name
+its own judge, so the flag covers them all.
+
+The fourth case, `draws-what-the-code-does`, has a tag of its own,
+`groundtrack-shell`. Its agent draws a change and renders the page, so it also
+needs leave to run the renderer in a shell. Claude Code runs that shell in a
+sandbox, which on Windows needs WSL2.
+
 ## What is in this directory
 
 | Path | What it is |
