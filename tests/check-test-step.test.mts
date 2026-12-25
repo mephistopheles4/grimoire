@@ -71,7 +71,7 @@ test('GRIM-468: run() fails fast when a child script outlasts its timeout', t =>
     spawned.mock.restore();
     syncBuiltinESMExports();
   }
-  assert.equal(spawned.mock.calls[0].arguments[2].timeout, 60_000, 'every child has a timeout');
+  assert.equal(spawned.mock.calls[0].arguments[2]!.timeout, 60_000, 'every child has a timeout');
 });
 
 test('GRIM-373: GRIMOIRE_TEST_CONCURRENCY runs the test step cleanly', () => {

@@ -26,7 +26,7 @@ let n = 0;
 
 // The engine's own type declarations, written into .claude-plugin/types/ at
 // every load of the mod from a checkout: ignored, and never copied.
-const notEngineTypes = src => !/[\\/]\.claude-plugin[\\/]types(?:[\\/]|$)/.test(src);
+const notEngineTypes = (src: string) => !/[\\/]\.claude-plugin[\\/]types(?:[\\/]|$)/.test(src);
 
 /** Everything both root scripts read: the scripts, the skills, the manifests. */
 function tree() {
@@ -47,11 +47,11 @@ function tree() {
   return dir;
 }
 
-const checkIn = dir => join(dir, 'scripts', 'check.mjs');
-const buildIn = dir => join(dir, 'scripts', 'build-pages.mjs');
-const site = (dir, name) => join(dir, 'site', name);
+const checkIn = (dir: string) => join(dir, 'scripts', 'check.mjs');
+const buildIn = (dir: string) => join(dir, 'scripts', 'build-pages.mjs');
+const site = (dir: string, name: string) => join(dir, 'site', name);
 
-function writeArtifact(dir, relPath, source, patch) {
+function writeArtifact(dir: string, relPath: string, source: string, patch: object) {
   const p = join(dir, relPath);
   mkdirSync(join(p, '..'), { recursive: true });
   writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(source, 'utf8')), ...patch }));
@@ -66,7 +66,7 @@ function writeArtifact(dir, relPath, source, patch) {
  * prose-only skill produces no artifact, so there is no renderer for a row to
  * name.
  */
-function skillsThatShipExamples(skillsDir) {
+function skillsThatShipExamples(skillsDir: string) {
   return readdirSync(skillsDir, { withFileTypes: true })
     .filter(e => e.isDirectory())
     .map(e => e.name)
@@ -104,9 +104,9 @@ test('every row names a renderer that is on disk', () => {
 });
 
 test('a page name carries the whole repository-relative path, minus the suffix', () => {
-  assert.equal(pageNameFor('docs/decisions/x.box.json', rowFor('x.box.json')), 'docs-decisions-x.html');
+  assert.equal(pageNameFor('docs/decisions/x.box.json', rowFor('x.box.json')!), 'docs-decisions-x.html');
   assert.equal(
-    pageNameFor('skills/groundtrack/examples/y.flightpath.json', rowFor('y.flightpath.json')),
+    pageNameFor('skills/groundtrack/examples/y.flightpath.json', rowFor('y.flightpath.json')!),
     'skills-groundtrack-examples-y.html',
   );
 });
@@ -153,7 +153,7 @@ test('the check fails an old-shape flightpath file', () => {
   assert.match(r.stderr, /this is the old one-graph shape/);
 });
 
-function newSkill(dir, name, withExamples) {
+function newSkill(dir: string, name: string, withExamples: boolean) {
   mkdirSync(join(dir, 'skills', name), { recursive: true });
   writeFileSync(
     join(dir, 'skills', name, 'SKILL.md'),

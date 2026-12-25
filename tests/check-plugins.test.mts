@@ -20,9 +20,9 @@ import { baselineProblems } from '../scripts/lib/baselines.mts';
 // The rules that the cases here break, called on the copy with no start of the script.
 const { passes, fails } = calls(manifestProblems, loadSurfaceProblems, modCodeProblems, fixedPathProblems, skillFileProblems, textShapeProblems, dependencyProblems, baselineProblems);
 
-const market = dir => join(dir, '.claude-plugin', 'marketplace.json');
-const pluginManifest = base => join(base, '.claude-plugin', 'plugin.json');
-const skillFile = base => join(base, 'skills', 'fixture-plugin', 'SKILL.md');
+const market = (dir: string) => join(dir, '.claude-plugin', 'marketplace.json');
+const pluginManifest = (base: string) => join(base, '.claude-plugin', 'plugin.json');
+const skillFile = (base: string) => join(base, 'skills', 'fixture-plugin', 'SKILL.md');
 
 // Rule 4, the marketplace entries (claim 7).
 
@@ -36,7 +36,7 @@ test('a second entry whose source is outside ./plugins/<name> fails', () => {
   const dir = tree();
   fixturePlugin(dir);
   const m = readJson(market(dir));
-  m.plugins.find(p => p.name === 'fixture-plugin').source = './skills';
+  m.plugins.find((p: { name: string }) => p.name === 'fixture-plugin').source = './skills';
   writeJson(market(dir), m);
   fails(dir, /"fixture-plugin": source is ".\/skills"; a plugin other than the root one must be at "\.\/plugins\/fixture-plugin"/);
 });
@@ -45,7 +45,7 @@ test('a second entry whose source climbs out of plugins/ fails', () => {
   const dir = tree();
   fixturePlugin(dir);
   const m = readJson(market(dir));
-  m.plugins.find(p => p.name === 'fixture-plugin').source = './plugins/../skills';
+  m.plugins.find((p: { name: string }) => p.name === 'fixture-plugin').source = './plugins/../skills';
   writeJson(market(dir), m);
   fails(dir, /a plugin other than the root one must be at/);
 });
@@ -68,7 +68,7 @@ test('a second entry whose name is not a plugin folder name fails', () => {
   const dir = tree();
   fixturePlugin(dir);
   const m = readJson(market(dir));
-  m.plugins.find(p => p.name === 'fixture-plugin').name = 'Bad_Name';
+  m.plugins.find((p: { name: string }) => p.name === 'fixture-plugin').name = 'Bad_Name';
   writeJson(market(dir), m);
   fails(dir, /a plugin's name holds lowercase letters, digits and hyphens only/);
 });
@@ -84,7 +84,7 @@ test('a second entry that carries a version fails', () => {
   const dir = tree();
   fixturePlugin(dir);
   const m = readJson(market(dir));
-  m.plugins.find(p => p.name === 'fixture-plugin').version = '9.9.9';
+  m.plugins.find((p: { name: string }) => p.name === 'fixture-plugin').version = '9.9.9';
   writeJson(market(dir), m);
   fails(dir, /"fixture-plugin": drop "version"/);
 });
@@ -177,7 +177,7 @@ test('a plugin manifest spelled in another case beside the real one fails, in a 
   // on disk is read, listed or not.
   const base = fixturePlugin(dir, 'unlisted-plugin');
   const m = readJson(market(dir));
-  m.plugins = m.plugins.filter(p => p.name !== 'unlisted-plugin');
+  m.plugins = m.plugins.filter((p: { name: string }) => p.name !== 'unlisted-plugin');
   writeJson(market(dir), m);
   // The long s upper-cases to S, so the twin sits beside plugin.json on a disk
   // that folds case too.

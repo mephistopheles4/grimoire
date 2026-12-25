@@ -29,17 +29,23 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { root, run } from './helpers.mts';
+import type { Env } from './helpers.mts';
 import { HANG_MS } from '../brigade/service/wait.mts';
 import { baselineProblems } from '../scripts/lib/baselines.mts';
 import { ARTIFACTS } from '../scripts/lib/registry.mts';
 import { walk } from '../scripts/lib/tree.mts';
+
+/** A rule of the check that only reads the tree: its problems, one text each. */
+type Rule = (dir: string, files: ReturnType<typeof walk>['files']) => string[];
+/** Runs git in a copy, as `repo` gives it. */
+type Git = (...args: string[]) => Buffer;
 
 // The engine writes its own type declarations into .claude-plugin/types/ at
 // every load of the mod from a checkout. They are ignored, not this tree's, and
 // left out of every copy: a test that removes .gitignore would otherwise walk
 // them and fail on the engine's imports, in any checkout the mod has loaded
 // from.
-export const notEngineTypes = src => !/[\\/]\.claude-plugin[\\/]types(?:[\\/]|$)/.test(src);
+export const notEngineTypes = (src: string) => !/[\\/]\.claude-plugin[\\/]types(?:[\\/]|$)/.test(src);
 
 export const work = mkdtempSync(join(tmpdir(), 'grimoire-check-'));
 
@@ -59,7 +65,7 @@ export const allowancesName = '.skillspector-allowances.json';
 // nothing. A test whose result turns on a renderer's verdict, pass or fail, asks
 // for the real ones: today the untouched copy and the invalid box.
 const FLIGHTPATH = 'greet.flightpath.json';
-const copied = src => notEngineTypes(src) && !(src.endsWith('.flightpath.json') && !src.endsWith(FLIGHTPATH));
+const copied = (src: string) => notEngineTypes(src) && !(src.endsWith('.flightpath.json') && !src.endsWith(FLIGHTPATH));
 
 // A copy of everything check.mjs reads: the script, the renderers (or their
 // stand-ins) and modules, one artifact of each kind to validate, the manifests, the repository's
@@ -122,14 +128,14 @@ export function baselineTree() {
 // The two assertions of a test that calls rules of the check, with no start of the script: the rules find nothing in the
 // copy, or they find a problem that matches. `fails` returns every problem as one text, a dash before each as the script prints them, for a test that checks more than
 // one thing of it. That the script runs each of these rules is held by one test in check-tree.test.mts.
-export function calls(...rules) {
-  const said = dir => {
+export function calls(...rules: Rule[]) {
+  const said = (dir: string) => {
     const { files } = walk(dir);
     return rules.flatMap(rule => rule(dir, files));
   };
   return {
-    passes: dir => assert.deepEqual(said(dir), []),
-    fails(dir, pattern) {
+    passes: (dir: string) => assert.deepEqual(said(dir), []),
+    fails(dir: string, pattern: RegExp) {
       const text = said(dir).map(p => `- ${p}`).join('\n');
       assert.match(text, pattern);
       return text;
@@ -139,35 +145,35 @@ export function calls(...rules) {
 
 export const { passes: baselinesPass, fails: baselinesFail } = calls(baselineProblems);
 
-export const checkIn = dir => join(dir, 'scripts', 'check.mjs');
+export const checkIn = (dir: string) => join(dir, 'scripts', 'check.mjs');
 
-export const rootBaselineIn = dir => join(dir, baselineName);
+export const rootBaselineIn = (dir: string) => join(dir, baselineName);
 
-export const skillBaselineIn = dir => join(dir, 'skills', 'eagle-eye', baselineName);
+export const skillBaselineIn = (dir: string) => join(dir, 'skills', 'eagle-eye', baselineName);
 
-export const readJson = p => JSON.parse(readFileSync(p, 'utf8'));
+export const readJson = (p: string) => JSON.parse(readFileSync(p, 'utf8'));
 
-export const writeJson = (p, v) => writeFileSync(p, JSON.stringify(v, null, 2));
+export const writeJson = (p: string, v: unknown) => writeFileSync(p, JSON.stringify(v, null, 2));
 
-export const skillMd = dir => join(dir, 'skills', 'eagle-eye', 'SKILL.md');
+export const skillMd = (dir: string) => join(dir, 'skills', 'eagle-eye', 'SKILL.md');
 
-export const fixtureMd = dir => join(dir, 'skills', 'unsealed-fixture', 'SKILL.md');
+export const fixtureMd = (dir: string) => join(dir, 'skills', 'unsealed-fixture', 'SKILL.md');
 
-export const fixtureBaselineIn = dir => join(dir, 'skills', 'unsealed-fixture', baselineName);
+export const fixtureBaselineIn = (dir: string) => join(dir, 'skills', 'unsealed-fixture', baselineName);
 
-export const manifest = dir => join(dir, '.claude-plugin', 'plugin.json');
+export const manifest = (dir: string) => join(dir, '.claude-plugin', 'plugin.json');
 
-export const antigravityManifest = dir => join(dir, '.antigravity-plugin', 'plugin.json');
+export const antigravityManifest = (dir: string) => join(dir, '.antigravity-plugin', 'plugin.json');
 
-export const codexManifest = dir => join(dir, '.codex-plugin', 'plugin.json');
+export const codexManifest = (dir: string) => join(dir, '.codex-plugin', 'plugin.json');
 
-export const listing = dir => join(dir, '.claude-plugin', 'marketplace.json');
+export const listing = (dir: string) => join(dir, '.claude-plugin', 'marketplace.json');
 
-export const readme = dir => join(dir, 'README.md');
+export const readme = (dir: string) => join(dir, 'README.md');
 
 // A release moves all three manifests, which the check holds to one version,
 // and the release's tag in the listing and in the README's Antigravity command.
-export const setVersion = (dir, v) => {
+export const setVersion = (dir: string, v: string) => {
   for (const file of [manifest(dir), antigravityManifest(dir), codexManifest(dir)]) writeJson(file, { ...readJson(file), version: v });
   const m = readJson(listing(dir));
   m.plugins[0].source.ref = `v${v}`;
@@ -181,7 +187,7 @@ export const setVersion = (dir, v) => {
 // format-check tests write their fixture skills, so a test holds whatever the
 // committed mod looks like. `rel` is a forward-slash
 // path from the copy's root, such as 'brigade/hooks/register.tsx'.
-export function modFile(dir, rel, text) {
+export function modFile(dir: string, rel: string, text: string | Uint8Array) {
   const p = join(dir, ...rel.split('/'));
   mkdirSync(join(p, '..'), { recursive: true });
   writeFileSync(p, text);
@@ -191,11 +197,11 @@ export function modFile(dir, rel, text) {
 // An import line, assembled rather than written whole. Written whole, a line
 // in this file would carry the shape the dependency rule reads, and the suite
 // would fail its own check.
-export const importLine = (names, spec) => `import ${names} from ${"'"}${spec}${"'"};\n`;
+export const importLine = (names: string, spec: string) => `import ${names} from ${"'"}${spec}${"'"};\n`;
 
 // The CI event the check reads is cleared, so a run in CI tests what a local
 // run does; a case that needs one passes it in `env`.
-export function assertPasses(dir, env = {}) {
+export function assertPasses(dir: string, env: Env = {}) {
   const r = run(checkIn(dir), [], { cwd: dir, env: { GITHUB_BASE_REF: null, GITHUB_EVENT_NAME: null, ...env } });
   assert.equal(r.code, 0, `expected a pass, got:\n${r.stdout}${r.stderr}`);
   return r;
@@ -203,7 +209,7 @@ export function assertPasses(dir, env = {}) {
 
 // Fails with this message, rather than merely fails. A check that goes red for
 // the wrong reason is a check nobody can act on.
-export function assertFails(dir, pattern, env = {}) {
+export function assertFails(dir: string, pattern: RegExp, env: Env = {}) {
   const r = run(checkIn(dir), [], { cwd: dir, env: { GITHUB_BASE_REF: null, GITHUB_EVENT_NAME: null, ...env } });
   assert.equal(r.code, 1, `expected a failure, got:\n${r.stdout}${r.stderr}`);
   assert.match(r.stderr, pattern);
@@ -214,7 +220,7 @@ export function assertFails(dir, pattern, env = {}) {
 // never committed: a SKILL.md anywhere in the tree is a skill to the check, and
 // a broken one would fail it.
 
-export function fixtureSkill(dir, name, { body = '# Fixture\n\nBody text.\n' } = {}) {
+export function fixtureSkill(dir: string, name: string, { body = '# Fixture\n\nBody text.\n' } = {}) {
   const skill = join(dir, 'skills', name);
   mkdirSync(skill);
   writeFileSync(join(skill, 'SKILL.md'), `---\nname: ${name}\ndescription: A fixture skill that exists only inside this test.\n---\n\n${body}`);
@@ -225,7 +231,7 @@ export function fixtureSkill(dir, name, { body = '# Fixture\n\nBody text.\n' } =
 // marketplace entry, written at run time and never committed, as the fixture
 // skill is. A test of a widened rule breaks one thing in it and expects the
 // check to say so. Returns the plugin's folder.
-export function fixturePlugin(dir, name = 'fixture-plugin') {
+export function fixturePlugin(dir: string, name = 'fixture-plugin') {
   const base = join(dir, 'plugins', name);
   mkdirSync(join(base, '.claude-plugin'), { recursive: true });
   writeJson(join(base, '.claude-plugin', 'plugin.json'), { name, version: '0.1.0', description: 'A fixture plugin that exists only inside this test.' });
@@ -243,8 +249,8 @@ export function fixturePlugin(dir, name = 'fixture-plugin') {
 // check-version.test.mts build one. Every other test of scripts/check.mjs runs
 // against a copy with no .git at all, which puts the rule on its "cannot
 // resolve" path and proves only that it says so.
-export function repo(dir) {
-  const git = (...args) =>
+export function repo(dir: string) {
+  const git = (...args: string[]) =>
     execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.com', ...args], {
       timeout: HANG_MS,
       cwd: dir,
@@ -265,12 +271,12 @@ export function repo(dir) {
 // the fork point and leaves the newer commit's tree in the working directory,
 // so the branch carries the same edit the base just took. A checkout would
 // rewrite the working tree, and the check reads plugin.json from there.
-export function baseMovesAhead(git, edit) {
+export function baseMovesAhead(git: Git, edit: () => void) {
   edit();
   git('commit', '-aqm', 'the sibling branch that landed first');
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   git('reset', '-q', '--soft', 'HEAD~1');
 }
 
-export const baselineBody = rules =>
+export const baselineBody = (rules: { id: string; reason: string }[]) =>
   `version: 2\nfingerprints: []\n\nrules:\n${rules.map(r => `  - rule_id: "${r.id}"\n    reason: "${r.reason}"\n`).join('')}`;

@@ -6,18 +6,22 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readIgnores } from '../scripts/npm-audit.mts';
+import type { Ignore } from '../scripts/npm-audit.mts';
 import { ADVISORY_ID, lockfiles, pinsOf, reportOf, verdict } from '../scripts/python-audit.mts';
+
+type Vulnerability = { id: string; summary?: string; database_specific?: { severity?: string } };
+type Group = { ids: string[]; aliases?: string[]; max_severity: string };
 
 const root = join(import.meta.dirname, '..');
 const runtime = join(root, 'skills', 'incantation', 'scripts', 'runtime');
 const TODAY = '2026-12-21';
 const PINS = { 'lock-a.txt': ['types_Pkg==1.0'] };
-const vuln = (id, label) => ({ id, summary: `hole ${id}`, ...(label && { database_specific: { severity: label } }) });
-const report = (vulnerabilities, groups) => ({ results: [{ source: { path: '/src/lock-a.txt', type: 'lockfile' }, packages: [{ package: { name: 'types-pkg', version: '1.0', ecosystem: 'PyPI' }, vulnerabilities, groups }] }] });
-const blocked = (vulns, groups, ignores = [], today = TODAY) => verdict(report(vulns, groups), PINS, ignores, today).blocking.map(f => `${f.id} ${f.severity}`);
+const vuln = (id: string, label?: string) => ({ id, summary: `hole ${id}`, ...(label && { database_specific: { severity: label } }) });
+const report = (vulnerabilities: Vulnerability[], groups: Group[] | undefined) => ({ results: [{ source: { path: '/src/lock-a.txt', type: 'lockfile' }, packages: [{ package: { name: 'types-pkg', version: '1.0', ecosystem: 'PyPI' }, vulnerabilities, groups }] }] });
+const blocked = (vulns: Vulnerability[], groups: Group[], ignores: Partial<Ignore>[] = [], today = TODAY) => verdict(report(vulns, groups), PINS, ignores as Ignore[], today).blocking.map(f => `${f.id} ${f.severity}`);
 
 test('GitHub\'s label sets the bar, the score only where there is none, and neither blocks', () => {
-  const one = (label, score) => blocked([vuln('GHSA-aaaa-bbbb-cccc', label)], [{ ids: ['GHSA-aaaa-bbbb-cccc'], max_severity: score }]);
+  const one = (label: string | undefined, score: string) => blocked([vuln('GHSA-aaaa-bbbb-cccc', label)], [{ ids: ['GHSA-aaaa-bbbb-cccc'], max_severity: score }]);
   assert.deepEqual(one('HIGH', '5.0'), ['GHSA-aaaa-bbbb-cccc high']);
   assert.deepEqual(one('CRITICAL', ''), ['GHSA-aaaa-bbbb-cccc critical']);
   assert.deepEqual(one('MODERATE', '7.3'), [], 'as npm audit takes it');
@@ -31,7 +35,7 @@ test('one advisory under two ids is one finding, and either id can be ignored un
   const vulns = [vuln('PYSEC-2026-1'), vuln('GHSA-aaaa-bbbb-cccc', 'HIGH')];
   const groups = [{ ids: ['PYSEC-2026-1', 'GHSA-aaaa-bbbb-cccc'], aliases: ['CVE-2026-1'], max_severity: '7.5' }];
   assert.deepEqual(blocked(vulns, groups), ['GHSA-aaaa-bbbb-cccc high']);
-  const ignoring = id => [{ id, reason: 'not reachable', until: TODAY }];
+  const ignoring = (id: string) => [{ id, reason: 'not reachable', until: TODAY }];
   assert.deepEqual(blocked(vulns, groups, ignoring('PYSEC-2026-1')), []);
   assert.deepEqual(blocked(vulns, groups, ignoring('GHSA-aaaa-bbbb-cccc')), []);
   assert.deepEqual(blocked(vulns, groups, ignoring('CVE-2026-1')), []);
@@ -48,7 +52,7 @@ test('a scan that failed, or left out a lock file, a package or an advisory, fai
   const stdout = JSON.stringify(report([], []));
   assert.deepEqual(reportOf({ status: 1, stdout, stderr: '' }), report([], []));
   assert.throws(() => reportOf({ status: 127, stdout, stderr: 'no answer from osv.dev\n' }), /exit 127.*no answer from osv\.dev/);
-  assert.throws(() => reportOf({ error: new Error('ENOENT'), status: null }), /did not start/);
+  assert.throws(() => reportOf({ error: new Error('ENOENT'), status: null } as Parameters<typeof reportOf>[0]), /did not start/);
   assert.throws(() => reportOf({ status: 0, stdout: '', stderr: '' }), /no report/);
 });
 

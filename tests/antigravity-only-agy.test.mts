@@ -47,16 +47,16 @@ const BANNED_RULES = [
 
 const GEMINI_DIR = /(?:^|[\s'"`/\\])\.gemini(?=$|[\s'"`/\\$-])/i;
 
-const isTestPath = rel =>
+const isTestPath = (rel: string) =>
   rel.startsWith('tests/') ||
   rel.startsWith('evals/') ||
   /\.test\.[^/]+$/.test(rel);
 
-const isScannedCodeFile = rel =>
+const isScannedCodeFile = (rel: string) =>
   !isTestPath(rel) && CODE_EXTENSIONS.has(extname(rel).toLowerCase());
 
 /** Report violations of the Antigravity-only-through-agy rule in one file. */
-function faultsIn(relPath, text) {
+function faultsIn(relPath: string, text: string) {
   const out = [];
   const lines = text.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
@@ -75,7 +75,7 @@ function faultsIn(relPath, text) {
 test('no non-test code file reaches Antigravity tokens, state stores, or servers directly', () => {
   const { files } = walk(root);
   const found = [];
-  const scanned = new Set();
+  const scanned = new Set<string>();
   for (const abs of files) {
     const rel = relative(root, abs).split(sep).join('/');
     if (!isScannedCodeFile(rel)) continue;
@@ -108,7 +108,7 @@ test('faultsIn catches Antigravity servers, internal RPCs, local server probes, 
     ['skills/head-chef/scripts/x.mjs', "readFileSync(join(home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8')", /outside the allowed trust\/install files/],
     ['skills/head-chef/scripts/x.sh', 'cd .gemini && ls', /outside the allowed trust\/install files/],
     ['brigade/service/usage.ts', 'const p = `${home}/.gemini${suffix}`', /outside the allowed trust\/install files/],
-  ];
+  ] satisfies [string, string, RegExp][];
   for (const [file, line, expected] of cases) {
     const faults = faultsIn(file, line);
     assert.ok(faults.length >= 1, `expected a fault for: ${line}`);

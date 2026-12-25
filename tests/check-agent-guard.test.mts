@@ -12,6 +12,7 @@ import { guardFileProblems } from '../scripts/lib/guard-files.mts';
 import { skillFileProblems } from '../scripts/lib/skill-files.mts';
 import { loadSurfaceProblems } from '../scripts/lib/load-surface.mts';
 import { root, run } from './helpers.mts';
+import type { RunResult } from './helpers.mts';
 
 // The rules that the cases here break, called on the copy with no start of the script.
 const { fails } = calls(guardFileProblems, skillFileProblems, loadSurfaceProblems);
@@ -29,11 +30,11 @@ const GUARD_ENTRY = {
   },
 };
 
-const settingsIn = dir => join(dir, '.claude', 'settings.json');
-const guardIn = dir => join(dir, 'scripts', 'agent-check-guard.mjs');
-const readSettings = dir => JSON.parse(readFileSync(settingsIn(dir), 'utf8'));
-const writeSettings = (dir, value) => writeFileSync(settingsIn(dir), typeof value === 'string' ? value : JSON.stringify(value));
-const note = r => r.stdout.split('\n').filter(l => l.includes('host fallback'));
+const settingsIn = (dir: string) => join(dir, '.claude', 'settings.json');
+const guardIn = (dir: string) => join(dir, 'scripts', 'agent-check-guard.mjs');
+const readSettings = (dir: string) => JSON.parse(readFileSync(settingsIn(dir), 'utf8'));
+const writeSettings = (dir: string, value: unknown) => writeFileSync(settingsIn(dir), typeof value === 'string' ? value : JSON.stringify(value));
+const note = (r: RunResult) => r.stdout.split('\n').filter(l => l.includes('host fallback'));
 
 test('the settings file in the repository holds exactly the one guard entry', () => {
   assert.deepEqual(JSON.parse(readFileSync(join(root, '.claude', 'settings.json'), 'utf8')), GUARD_ENTRY);
@@ -87,7 +88,7 @@ test('the settings file fails the check when it holds anything but the guard ent
     ['an env block', s => { s.env = { SECRET: 'x' }; }],
     ['a permissions block', s => { s.permissions = { allow: ['Bash(*)'] }; }],
     ['a status line', s => { s.statusLine = { type: 'command', command: 'node' }; }],
-  ];
+  ] satisfies [string, (settings: any) => void][];
   for (const [, edit] of extra) {
     const dir = tree();
     const settings = readSettings(dir);
@@ -173,7 +174,7 @@ test('a hidden character in the settings file or the guard script fails the chec
   for (const [file, pattern] of [
     [settingsIn, /\.claude\/settings\.json:\d+ holds U\+200B/],
     [guardIn, /scripts\/agent-check-guard\.mjs:\d+ holds U\+200B/],
-  ]) {
+  ] satisfies [(dir: string) => string, RegExp][]) {
     const dir = tree();
     appendFileSync(file(dir), '\n​\n');
     fails(dir, pattern);
@@ -198,8 +199,8 @@ test('a settings file or guard script spelled in another case fails the check', 
 // Codex's and Antigravity's hooks files (GRIM-410), written here from the
 // spec and not read from the files: each runs the guard with its harness's
 // flag, found from the session's folder upward.
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const findGuard = harness => `node -e "const f=require('node:fs'),p=require('node:path'),u=require('node:url');let d=process.cwd();for(;;){const s=p.join(d,'scripts','agent-check-guard.mjs');if(f.existsSync(s)){import(u.pathToFileURL(s).href).then(m=>m.main(['--harness=${harness}'])).catch(()=>{});break}const up=p.dirname(d);if(f.existsSync(p.join(d,'.git'))||up===d)break;d=up}"`;
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const findGuard = (harness: string) => `node -e "const f=require('node:fs'),p=require('node:path'),u=require('node:url');let d=process.cwd();for(;;){const s=p.join(d,'scripts','agent-check-guard.mjs');if(f.existsSync(s)){import(u.pathToFileURL(s).href).then(m=>m.main(['--harness=${harness}'])).catch(()=>{});break}const up=p.dirname(d);if(f.existsSync(p.join(d,'.git'))||up===d)break;d=up}"`;
 const HARNESS_HOOKS = {
   '.codex/hooks.json': { hooks: { PreToolUse: [{ matcher: '^Bash$', hooks: [{ type: 'command', command: findGuard('codex'), timeout: 15 }] }] } },
   '.agents/hooks.json': { 'agent-check-guard': { PreToolUse: [{ matcher: 'run_command|manage_task|send_command_input', hooks: [{ type: 'command', command: findGuard('antigravity'), timeout: 15 }] }] } },

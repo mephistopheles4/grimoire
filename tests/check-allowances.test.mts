@@ -21,11 +21,11 @@ import { heldAllowances } from '../scripts/lib/skillspector-allowances.mts';
 // The rules that the cases here break, called on the copy with no start of the script.
 const { passes, fails } = calls(root => heldAllowances(root).problems);
 
-const allowancesIn = dir => join(dir, allowancesName);
-const readAllowance = dir => JSON.parse(readFileSync(allowancesIn(dir), 'utf8'));
-const writeAllowance = (dir, value) => writeFileSync(allowancesIn(dir), `${JSON.stringify(value, null, 2)}\n`);
+const allowancesIn = (dir: string) => join(dir, allowancesName);
+const readAllowance = (dir: string) => JSON.parse(readFileSync(allowancesIn(dir), 'utf8'));
+const writeAllowance = (dir: string, value: unknown) => writeFileSync(allowancesIn(dir), `${JSON.stringify(value, null, 2)}\n`);
 // Change the shipped allowance in the copy, in canonical form.
-function edit(dir, change) {
+function edit(dir: string, change: (allowance: any) => void) {
   const a = readAllowance(dir);
   change(a);
   writeAllowance(dir, a);
@@ -70,7 +70,7 @@ test('an unknown key fails, at every level', () => {
     [a => (a.exceptions[0].line = 3), /exceptions\[0\] must have exactly the keys/],
     [a => (a.references[0].line = 3), /references\[0\] must have exactly the keys/],
     [a => (a.notes = 'more'), /the top level must be an object with exactly the keys version, exceptions, references/],
-  ];
+  ] satisfies [(a: any) => unknown, RegExp][];
   for (const [change, pattern] of cases) {
     const dir = tree();
     edit(dir, change);
@@ -99,7 +99,7 @@ test('an empty, unsorted or repeating list of checks fails', () => {
     [[], /"analyzers" must be a non-empty list/],
     [['static_patterns_tool_misuse', 'static_patterns_ssrf'], /"analyzers" must be sorted/],
     [['static_patterns_ssrf', 'static_patterns_ssrf'], /"analyzers" must not repeat a check/],
-  ];
+  ] satisfies [string[], RegExp][];
   for (const [analyzers, pattern] of cases) {
     const dir = tree();
     edit(dir, a => {
@@ -189,7 +189,7 @@ test('a reference to a target with no exception entry fails', () => {
 // entry stands as it is.
 test('an allowed file edited passes with its entry untouched, and no allowance change is listed', () => {
   const dir = tree();
-  assert.ok(readAllowance(dir).exceptions.some(e => e.skill === 'groundtrack' && e.path === 'scripts/render.mjs'));
+  assert.ok(readAllowance(dir).exceptions.some((e: { skill: string; path: string }) => e.skill === 'groundtrack' && e.path === 'scripts/render.mjs'));
   const git = repo(dir);
   appendFileSync(join(dir, 'skills', 'groundtrack', 'scripts', 'render.mjs'), '\n// one more line\n');
   git('commit', '-aqm', 'edit the accepted file');
@@ -272,7 +272,7 @@ test('an unchanged allowance prints no change notice', () => {
 
 // An entry names one directory under skills/, and is held to that skill's files.
 const incantation = 'incantation';
-const lastOf = (a, skill) => a.exceptions.findLast(e => e.skill === skill);
+const lastOf = (a: any, skill: string) => a.exceptions.findLast((e: { skill: string; path: string }) => e.skill === skill);
 
 test('an entry names one directory under skills/, so <plugin>/<name> and anything deeper fail', () => {
   for (const name of ['incantation/incantation', 'incantation/scripts']) {
@@ -295,7 +295,7 @@ test('an entry for a skill with no SKILL.md fails, and says where it looked', ()
 test('each field of a reference is held to its shape, and its files to the tree', () => {
   const dir = tree();
   const good = readAllowance(dir);
-  const bad = change => {
+  const bad = (change: (allowance: any) => void) => {
     const a = structuredClone(good);
     // A reference's target needs an exception of its own, so the two stay in step.
     a.references = [{ skill: 'unsealed-fixture', from: 'SKILL.md', target: 'SKILL.md', count: 1 }];
@@ -314,7 +314,7 @@ test('each field of a reference is held to its shape, and its files to the tree'
     [a => (a.references[0].target = '../x.md'), /references\[0\]: "target" must be relative to the skill/],
     [a => (a.references[0].skill = 'no-such-skill'), /references\[0\] .*no-such-skill\/ has no SKILL\.md/],
     [a => (a.references[0].target = 'gone.md'), /references\[0\] .*\/gone\.md does not exist/],
-  ]) {
+  ] satisfies [(a: any) => unknown, RegExp][]) {
     bad(change);
     fails(dir, says);
   }

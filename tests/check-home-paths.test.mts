@@ -86,7 +86,7 @@ for (const [twin, real] of [['Skills', 'skills'], ['.Claude-plugin', '.claude-pl
     try {
       mkdirSync(join(dir, twin));
     } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
     }
     const names = readdirSync(dir);
     if (names.includes(real) && names.includes(twin)) {

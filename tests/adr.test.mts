@@ -30,13 +30,13 @@ const MARK_BY = /\b(?:superseded|amended|replaced|reversed)\s+(?:in\s+part\s+)?b
 const DECIDED = /^## How this was decided\n[\s\S]*?(?=^## |(?![\s\S]))/m;
 const LINK = /\]\(([^)\s#]+)/g;
 
-const isMarked = text => MARK.test(text.split(/^## /m)[0]) || MARK_LINE.test(text) || MARK_BY.test(text.replace(DECIDED, ''));
+const isMarked = (text: string) => MARK.test(text.split(/^## /m)[0]) || MARK_LINE.test(text) || MARK_BY.test(text.replace(DECIDED, ''));
 
 /** What is wrong in `tree`, each Markdown file's text by its path: one refusal each, with its next step. */
-function problems(tree, { neverUsed, shared }) {
-  const out = [];
-  const fail = (what, next) => out.push(`${what}\nNEXT: ${next} ${RULE}`);
-  const pages = Object.keys(tree).filter(f => PAGE.test(f)).map(file => ({ file, n: PAGE.exec(file)[1] }));
+function problems(tree: Record<string, string>, { neverUsed, shared }: { neverUsed: string[]; shared: string[] }) {
+  const out: string[] = [];
+  const fail = (what: string, next: string) => out.push(`${what}\nNEXT: ${next} ${RULE}`);
+  const pages = Object.keys(tree).filter(f => PAGE.test(f)).map(file => ({ file, n: PAGE.exec(file)![1] }));
   const rows = [...(tree[README] ?? '').matchAll(/^\| (\d{4}) \|/gm)].map(m => m[1]);
 
   for (const { file, n } of pages) {
@@ -56,7 +56,7 @@ function problems(tree, { neverUsed, shared }) {
   }
 
   for (const file of shared) {
-    const n = PAGE.exec(file)[1];
+    const n = PAGE.exec(file)![1];
     if (!(file in tree) && !rows.includes(n)) fail(`${file} is gone, and ADR ${n} has no row in the Deleted list of ${README}`, 'Add its row: number, old title, what replaced it, date.');
   }
   const used = new Set([...pages.map(p => p.n), ...rows, ...neverUsed]);
@@ -86,8 +86,8 @@ test('every ADR says only what holds, every link to one leads to a page, and eve
     'docs/adr/0006-two.md': '# Two\n',
     'docs/logs/old.md': 'See [ADR 0001](../adr/0001-a.md#why) and [ADR 0002](https://github.com/o/r/blob/abc/docs/adr/0002-b.md).\n',
   });
-  const run = tree => problems(tree, { neverUsed: ['0004'], shared: ['docs/adr/0006-one.md', 'docs/adr/0006-two.md'] });
-  const opens = line => ({ [A]: `# A\n\n${line}\n` });
+  const run = (tree: Record<string, string | undefined>) => problems(tree as Record<string, string>, { neverUsed: ['0004'], shared: ['docs/adr/0006-one.md', 'docs/adr/0006-two.md'] });
+  const opens = (line: string) => ({ [A]: `# A\n\n${line}\n` });
   const marked = /^docs\/adr\/0001-a\.md carries a line .*\nNEXT: Edit the page/;
   const taken = /takes a number already used\nNEXT: Give the page the next number/;
   // Each case's files go over the base's, and `undefined` takes a file away. `says` is each refusal, in order.
