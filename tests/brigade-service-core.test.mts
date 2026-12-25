@@ -3,6 +3,7 @@ import '../brigade/service/service.test.mts';
 import '../brigade/service/deps.test.mts';
 import '../brigade/service/pact-models.test.mts';
 import '../brigade/service/members.test.mts';
+import '../brigade/service/lead-inbox.test.mts';
 import '../brigade/service/room.test.mts';
 import '../brigade/service/voice-room.test.mts';
 import '../brigade/service/leadership.test.mts';
