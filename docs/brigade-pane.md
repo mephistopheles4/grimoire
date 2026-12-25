@@ -2,7 +2,8 @@
 
 The detail behind the [head-chef section of the root README](../README.md): what the head chef may do in your name, the Brigade pane (sessions, pull requests, decisions, the autonomy levels, the context and burn-rate views), and the usage summary files with their known limits. It moved here whole from the root README, so the front page stays a front page. For what the skill does, what counts as your yes and what cleanup names back, read [`skills/head-chef/README.md`](../skills/head-chef/README.md).
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [What the head chef does](#what-the-head-chef-does)
 - [The Brigade pane](#the-brigade-pane)
@@ -12,7 +13,7 @@ The detail behind the [head-chef section of the root README](../README.md): what
 - [The skill's own pages](#the-skills-own-pages)
 - [Usage summaries, and the limits of what the pane draws](#usage-summaries-and-the-limits-of-what-the-pane-draws)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## What the head chef does
 

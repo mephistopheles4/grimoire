@@ -3,6 +3,7 @@
 // (brigade-service C11). The Brigade service and the voice server in
 // ../voice both go by this file.
 
+import { pageOf } from '../apps.mjs'
 import { SESSION_ID } from '../roster.ts'
 import type { Args, Caller } from './members.ts'
 import type { Host, Message } from './wire.ts'
@@ -60,6 +61,9 @@ function formOf(given: Message): { form: 'chat' | 'helper' | 'page'; lead: strin
 /** What names a chat as the lead in place of a call's own `_meta`, for what its page asks for. */
 export const metaOfChat = (lead: string) => ({ threadId: lead, sessionId: lead, [TURN]: { thread_id: lead, session_id: lead, thread_source: 'user' } })
 
+/** What names a lead in place of a call's own `_meta`, as the lead's own app would. */
+export const metaFor = (host: Host | undefined, lead: string) => (host === 'codex' ? metaOfChat(lead) : metaOf(lead))
+
 const isOfPanel = (tool: string | undefined) => tool?.startsWith('panel_') === true
 
 /**
@@ -81,6 +85,9 @@ export function leadOfTool(tool: string | undefined, meta: unknown): { lead?: st
   return { refused: from.form === 'helper' ? REFUSALS.subagent : REFUSALS.codexForm }
 }
 
+/** The lead that a call of a tool acts for, by the rules of the caller's own app. */
+export const leadOfCall = (who: Caller, meta: unknown, tool?: string): { lead?: string } | { refused: string } => (isCodexLead(who) ? leadOfTool(tool, meta) : conversationOf(meta))
+
 /** Who makes a call: the model of a chat, or a page in it. A helper agent acts for nobody, and neither does a call that does not say whose it is. */
 export type Sender = { by: 'model' | 'page'; chat: string } | { by: 'helper' | 'nobody' }
 
@@ -99,3 +106,24 @@ export function senderOf(host: Host, meta: unknown): Sender {
   if (root === own) return { by: 'model', chat: own }
   return { by: root !== undefined && SESSION_ID.test(root) ? 'helper' : 'nobody' }
 }
+
+/**
+ * Whether an app gets a page: one that must say it draws pages has to have said so. One without a page still has
+ * its wakes tracked, so ask `pageOf` for what a chat takes, and this for what it is shown.
+ */
+export function drawsPage(host: Host | undefined, saysItDraws: boolean | undefined): boolean {
+  const page = pageOf(host)
+  return page !== undefined && (!page.mustSayItDraws || saysItDraws === true)
+}
+
+/** How a page wants to be shown. An app that can dock a page draws the page in the chat, unless the page asks to stand beside the chat. */
+export const lookOf = (host: Host | undefined) => ({
+  ui: { prefersBorder: false },
+  ...(pageOf(host)?.docks ? { 'openai/ui': { availableDisplayModes: ['inline', 'fullscreen'], preferredDisplayMode: 'fullscreen' } } : {}),
+})
+
+/** The `_meta` of the tool that opens a page: its address, and how the owner opens it by hand from the app's own list. Codex shows no title of ours, so `title` is Antigravity's alone. */
+export const entryOf = (host: Host, resourceUri: string, title: string) => ({
+  ui: { resourceUri },
+  ...(host === 'codex' ? { 'openai/ui': { entrypoints: [{ type: 'thread' }] } } : { 'com.google.antigravity/ui': { entrypoints: [{ type: 'aux_pane', title }] } }),
+})

@@ -29,7 +29,7 @@ import { isPrint, memberCopyIsOld, olderCopy } from './copies.ts'
 import type { OlderCopy } from './copies.ts'
 import { isLive, isSession, JOB, MAX_INPUT, openFiles } from './files.ts'
 import type { Answered, Choices, DispatchRecord, Request, State } from './files.ts'
-import { conversationOf, isCodexLead, leadOfTool } from './hosts.ts'
+import { leadOfCall } from './hosts.ts'
 import { openLeadIds } from './lead-ids.ts'
 import type { LeadIdRecord } from './lead-ids.ts'
 import { resolvePactStart } from './pact-models.ts'
@@ -42,7 +42,7 @@ import { isOwnConfig, PLATFORM } from './ports.ts'
 import { endRecorded, isEnded, isGone, runningAs } from './processes.ts'
 import { HAND_OVER_SHAPE, MAX_CARRIED_TEXT, takeHandOver, writeHandOver } from './hand-over.ts'
 import type { CarriedHeld, CarriedLead, CarriedLeadEntry, CarriedMember, HandOver, UnreadMark } from './hand-over.ts'
-import type { App } from './trust.ts'
+import type { App } from '../apps.mjs'
 import type { Host } from './wire.ts'
 import { commandFile, pasted } from './opener.ts'
 import { readTerminals, TICKET_MS, WINDOW_MS, writeTerminals } from './terminal.ts'
@@ -919,8 +919,6 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       if (!isClosing) save(member)
     }
   }
-
-  const leadOf = (who: Caller, meta: unknown, tool?: string) => (isCodexLead(who) ? leadOfTool(tool, meta) : conversationOf(meta))
 
   const of: Members['of'] = (connection, conversation, cards) =>
     membersOfLead([...members.values()].map(listedRecord), { connection, conversation, cards, now: Date.now() })
@@ -3839,7 +3837,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   }
 
   async function route(tool: string, caller: Caller, args: Args, signal: AbortSignal, meta: unknown, whoOverride?: 'owner'): Promise<Answer> {
-    const from = leadOf(caller, meta)
+    const from = leadOfCall(caller, meta)
     if ('refused' in from) return from
     // It inherits, so a call under way sees its connection end.
     const who: Acting = Object.assign(Object.create(caller), {
@@ -4086,7 +4084,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   return {
     caller,
-    leadOf,
+    leadOf: leadOfCall,
     left,
     setWakes(nextWakes) {
       wakes = nextWakes

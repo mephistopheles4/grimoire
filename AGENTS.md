@@ -43,9 +43,7 @@ Name a new script or test `.mts` and write its types; Node runs it as it is. A n
 
 ## Tables of contents
 
-After a heading change in a doc `scripts/toc.config.json` covers, or a Markdown doc crossing 100 lines, run `node scripts/toc.mjs`, after `npm ci --prefix pact/deps --ignore-scripts` once per checkout and after each update of `pact/deps`. Read changes to `scripts/toc.mjs` closely: it is a vendored copy, and to update it, copy `docs/toc.mjs` from `mephistopheles4/the-pact` and set that commit in its Source line, and copy `pact/deps/package.json` and `pact/deps/package-lock.json` from the same commit, unchanged.
-
-Beyond logs, ADRs, tests and the files loaded whole or written for people, the config leaves out head-chef's change log, each skill reference that keeps its own `## Contents` list, head-chef's `roster.md` and `starting.md`, whose text is copied into contract schedules, and eagle-eye's `CONTRACT.md`, where a table's comment markers trip the skill scanner's `P2` rule. Add a new file of any of the last three kinds there.
+After a heading change in a doc that has a table of contents, run `npm run toc`, after `npm ci --prefix scripts/toc --ignore-scripts` once per checkout and after each change to its lockfile. Give a new long reference doc a table too, as [`CONTRIBUTING.md`](CONTRIBUTING.md#tables-of-contents) says, with the docs that get none: nothing fails when it has none.
 
 ## The test-hygiene lint
 

@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { APPS } from '../apps.mjs'
 import { checkPlan, INSTALL_NAME, isoTime, MAX_PLAN_BYTES } from '../view.ts'
 import type { PlanLimit } from '../view.ts'
 import { openFiles } from './files.ts'
@@ -296,7 +297,7 @@ export function openUsage({ folder, readAgy, readCodex }: { folder: string; read
       void refreshCodex(now)
       if (codex) {
         const [hours, week] = [codex.hours, codex.week].map(limit => (limit && limit.resetsAt > now ? limit : undefined))
-        if (hours || week) shown.push({ harness: CODEX, name: 'Codex', isOpen: open.includes(CODEX), readAt: codex.readAt, ...(hours ? { hours } : {}), ...(week ? { week } : {}) })
+        if (hours || week) shown.push({ harness: CODEX, name: APPS.codex.name, isOpen: open.includes(CODEX), readAt: codex.readAt, ...(hours ? { hours } : {}), ...(week ? { week } : {}) })
       }
       return shown
     },

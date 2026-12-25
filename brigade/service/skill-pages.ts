@@ -5,6 +5,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pageOf } from '../apps.mjs'
 import type { Members } from './members.ts'
 import type { SkillWeb } from './skill-web.ts'
 import type { Host } from './wire.ts'
@@ -402,7 +403,7 @@ export function openSkillPages(options: SkillPagesOptions) {
       return { ok: true }
     }
 
-    if (session.host === 'codex' || session.host === 'antigravity') {
+    if (pageOf(session.host)) {
       if (session.poppedOut && session.appAttached) {
         const id = `wake-${cmdSeq++}`
         enqueueAppCommand(session, { id, kind: 'wake', wakeText })

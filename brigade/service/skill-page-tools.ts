@@ -3,9 +3,10 @@
 // the unified MCP App resource ui://brigade/pages/skill-page.html.
 
 import { randomBytes } from 'node:crypto'
+import { pageOf } from '../apps.mjs'
 import { RESOURCE_MIME_TYPE } from '../panel/app-library.ts'
 import { assembleSkillPageApp } from '../pages/assemble.ts'
-import { conversationOf, isCodexLead, isOfModel, leadOfTool } from './hosts.ts'
+import { entryOf, isOfModel, leadOfCall } from './hosts.ts'
 import { hasPanel } from './leads.ts'
 import type { Args, Caller, Members } from './members.ts'
 import { OWN_STATE, READS_ONLY } from './panel-tools.ts'
@@ -157,7 +158,7 @@ const PASSES_ON = { destructiveHint: false }
 const CODEX_TOOL_META: Record<string, Partial<Tool>> = {
   skill_page_open: {
     annotations: PASSES_ON,
-    _meta: { ui: { resourceUri: SKILL_PAGE_URI }, 'openai/ui': { entrypoints: [{ type: 'thread' }] } },
+    _meta: entryOf('codex', SKILL_PAGE_URI, 'Skill Page'),
   },
   skill_page_read: { annotations: READS_ONLY },
   skill_page_act: { annotations: PASSES_ON },
@@ -165,10 +166,7 @@ const CODEX_TOOL_META: Record<string, Partial<Tool>> = {
   skill_page_close: { annotations: OWN_STATE },
 }
 
-const ANTIGRAVITY_OPEN_META = {
-  ui: { resourceUri: SKILL_PAGE_URI },
-  'com.google.antigravity/ui': { entrypoints: [{ type: 'aux_pane', title: 'Skill Page' }] },
-}
+const ANTIGRAVITY_OPEN_META = entryOf('antigravity', SKILL_PAGE_URI, 'Skill Page')
 
 function errorResult(refused: string): ExtraToolCallResult {
   return {
@@ -220,21 +218,15 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
   })
 
   function resolveLead(name: string, who: Caller, meta: unknown): { leadId: string } | { refused: string } {
-    if (isCodexLead(who)) {
-      const check = leadOfTool(name, meta)
-      if ('refused' in check) return check
-      return { leadId: options.members.leadIdOfCall(who, check.lead) }
-    }
-    const conv = conversationOf(meta)
-    if ('refused' in conv) return conv
-    return { leadId: options.members.leadIdOfCall(who, conv.lead) }
+    const from = leadOfCall(who, meta, name)
+    return 'refused' in from ? from : { leadId: options.members.leadIdOfCall(who, from.lead) }
   }
 
   function toolsForCaller(who: Caller): Tool[] {
     if (who.member || who.isStranger) return []
     const panelOn = hasPanel(who)
     const modelTools = MODEL_TOOLS.map(tool => {
-      if (who.host === 'codex') {
+      if (pageOf(who.host)?.needsHints) {
         const extra = CODEX_TOOL_META[tool.name]
         if (!panelOn && tool.name === 'skill_page_open') return { ...tool, annotations: PASSES_ON }
         return { ...tool, ...extra }
@@ -350,7 +342,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if ('refused' in res && typeof res.refused === 'string') return errorResult(res.refused)
 
         let vouchSentence: string | undefined
-        if (isCodexLead(who)) {
+        if (pageOf(who.host)?.needsCode) {
           vouchSentence = getOrCreateVouch(resolved.leadId).sentence
         }
         const surfaceNote = res.url ? `surface=${res.surface}, url=${res.url}` : `surface=${res.surface}`

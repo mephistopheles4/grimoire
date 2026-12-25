@@ -6,7 +6,8 @@ This is the visual design of the voice page, as S6 of docs/spec/incantation/03-m
 
 The page looks like the [Brigade panel](../../panel/DESIGN.md). That file's colours, type, shapes, buttons, focus ring and notices hold here, and so do the rules K1 to K8, T1 to T4, F5 to F7 and X1 to X7 of [its full design](../../panel/.impeccable/design-full.md). This file says only what is added or different. Its rules are named I1 and on.
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [Overview](#overview)
 - [Typography](#typography)
@@ -22,7 +23,7 @@ The page looks like the [Brigade panel](../../panel/DESIGN.md). That file's colo
 - [Do's and Don'ts](#dos-and-donts)
 - [What the spec leaves open](#what-the-spec-leaves-open)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## Overview
 

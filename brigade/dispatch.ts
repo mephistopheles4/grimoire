@@ -3,6 +3,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import type { Move } from './roster.ts'
+import { nameOf } from './apps.mjs'
 import { IN_TERMINAL } from './view-model.mjs'
 
 // The members the Brigade service started, as the pane draws them: one for each
@@ -53,14 +54,9 @@ const DRAWN_AS: ReadonlyMap<unknown, Status> = new Map([
 ] as const)
 
 const CLAUDE_CODE = 'claude-code'
-const HARNESS_NAMES: ReadonlyMap<string, string> = new Map([
-  [CLAUDE_CODE, 'Claude Code'],
-  ['antigravity', 'Antigravity'],
-  ['codex', 'Codex'],
-])
 
 /** The harness as a card names it. One from the service's settings file has the name it has there. */
-export const harnessName = (harness = CLAUDE_CODE): string => HARNESS_NAMES.get(harness) ?? oneLine(harness, 40)
+export const harnessName = (harness = CLAUDE_CODE): string => nameOf(harness) ?? oneLine(harness, 40)
 
 /** The link that opens a Codex member's chat in the Codex app, or undefined for any other member, and before Codex has named the chat. */
 export function chatLink({ harness, session }: { harness: string; session?: unknown }): string | undefined {

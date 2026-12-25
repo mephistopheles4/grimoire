@@ -7,13 +7,14 @@ the owner's judgment kept above the agents'.
 A boundary of the app with its own folder under `docs/spec/`.
 _Avoid_: module, component, area
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [Brigade](#brigade)
 - [mirari](#mirari)
 - [Incantation](#incantation)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## Brigade
 
