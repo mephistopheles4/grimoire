@@ -14,7 +14,8 @@ const isQuestion = text => /\?["')\]\u201d\u2019]*\s*$/.test(text);
 // What each chat's lines need: `heard`, what the person heard of them since its last delivery (GRIM-429 S4), and `cut`,
 // what of a joined chat's was heard when one was talked over; `inSay`, its lines taken and not over, played in order
 // on `tail`; `epoch`, which a cut or a kept turn moves on, so a line that waited is dropped; and `turns`, the kept
-// turns alone: a line that one overtook is answered say-held. `own` is the listener's own lines.
+// turns alone: a line that one overtook is answered say-held. `own` is the listener's own lines. `makeLane` stands up here because
+// listen.mjs makes the lanes before the parts are there.
 export const makeLane = () => ({ heard: [], cut: null, inSay: 0, tail: Promise.resolve(), epoch: 0, turns: 0 });
 
 // How loud a WAV is in each `ms` of it, in dBFS. None for one that can't be read.
@@ -89,6 +90,7 @@ export function makeSpeak(voice, parts) {
     },
   };
   let toldNoDip = false;
+  // The setting is read before each line, so a change holds from the next one.
   const dipOn = () => {
     try {
       return dip !== null && readSettings(home).dip !== false;
@@ -143,7 +145,7 @@ export function makeSpeak(voice, parts) {
 
   // A person who talks over a reply lowers it (GRIM-429 S6.1, incantation C17): the line plays on, lowerDb
   // down on every device, and the lines behind it stay. Each turn heard over it decides when it is
-  // transcribed (`settle`): one with a word beyond the backchannels stops it, and anything else lets it up.
+  // transcribed (`settle`, in hear.mjs): one with a word beyond the backchannels stops it, and anything else lets it up.
   // Voice on any device lowers the line on every device (S6.1a); this computer's mute holds over its own mic alone.
   const lower = (isPhone = false) => {
     if (!isPhone && parts.mutes.silenced()) return;

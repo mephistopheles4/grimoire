@@ -232,7 +232,7 @@
         "static_patterns_supply_chain",
         "static_patterns_system_prompt_leakage"
       ],
-      "reason": "The voice listener's part for who may ask it, and what each ask does, moved out of scripts/listen.mjs (GRIM-656), which has the same entry. The scanner could not fully evaluate text it took for obfuscated instructions, and reports that under this code for the twelve checks named. Read by hand on 2026-12-24 (GRIM-656): what the scanner stopped at is a comment and code that name the listener's own command words, remove among them, which takes the joined chat out of the voice room. The file holds regular expressions, fixed answer lines and code, no base64 or other encoded text, no escape sequence that hides a character, no instruction addressed to a model, and no text that tells a reader to take characters out."
+      "reason": "The voice listener's part for who may ask it, and what each ask does, moved out of scripts/listen.mjs (GRIM-656). The scanner could not fully evaluate text it took for obfuscated instructions, and reports that under this code for the twelve checks named. Read by hand on 2026-12-24 (GRIM-656): what the scanner stopped at is a comment and code that name the listener's own command words, remove among them, which takes the joined chat out of the voice room. The file holds regular expressions, fixed answer lines and code, no base64 or other encoded text, no escape sequence that hides a character, no instruction addressed to a model, and no text that tells a reader to take characters out."
     },
     {
       "skill": "incantation",
@@ -259,7 +259,16 @@
       "analyzers": [
         "static_patterns_tool_misuse"
       ],
-      "reason": "The voice listener's part for the lines the listener says, moved out of scripts/listen.mjs (GRIM-656). It does what it did there; its calls to the listener's other parts are now made through `parts`. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. The entry also accepts a marker-pass give-up inside that one check, which the scanner reports under this code. Read by hand on 2026-12-25 (GRIM-656): it makes the audio of a line, plays, lowers and cuts it, and answers who asked for it. It starts no program and removes or writes no file itself."
+      "reason": "The voice listener's part for the lines the listener says, moved out of scripts/listen.mjs (GRIM-656). It does what it did there; its calls to the listener's other parts are now made through `parts`. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. The entry also accepts a marker-pass give-up inside that one check, which the scanner reports under this code. Read by hand on 2026-12-25 (GRIM-656): it makes the audio of a line, plays, lowers and cuts it, and answers whoever asked for it. It starts no program, holds no rm, del or erase command, no eval, no Function constructor and no shell string, and writes and removes no file itself: the trace and the player write theirs."
+    },
+    {
+      "skill": "incantation",
+      "path": "scripts/listener/hear.mjs",
+      "reason_code": "static_parse_limit",
+      "analyzers": [
+        "static_patterns_tool_misuse"
+      ],
+      "reason": "The voice listener's part for a turn and its text, moved out of scripts/listen.mjs (GRIM-656). It does what it did there; its calls to the listener's other parts are now made through `parts`. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. The entry also accepts a marker-pass give-up inside that one check, which the scanner reports under this code. Read by hand on 2026-12-25 (GRIM-656): it holds a turn that ended, asks the speech engine for its text, checks it against the lines just spoken and the other mics, and hands it on. It starts no program, holds no rm, del or erase command, no eval, no Function constructor and no shell string, and writes and removes no file itself: the turn trace writes its own, and keeps words only in debug mode, which this file checks in the settings file before it keeps any."
     },
     {
       "skill": "incantation",
