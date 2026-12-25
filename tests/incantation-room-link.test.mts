@@ -1059,6 +1059,25 @@ test('GRIM-749: a chat\'s hello, and a chat that left, leave no yes in a group w
   }
 });
 
+test('GRIM-749: a "yeah, great" to a new chat\'s hello answers no question of another chat, with one person in the room', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Chef, clean up.');
+  await s.turn(1);
+  assert.equal(await s.say('Shall I delete the branch?', 1, true), 'speaking');
+  await r.ends();
+  await r.join(PIPPA, 'pippa');
+  await r.says('Yeah, great.');
+  const out = await wait(r.home);
+  assert.match(out, /"Yeah, great\."$/m);
+  assert.doesNotMatch(out, /^answers your question$/m);
+  assert.equal(await s.working(1), 'waiting');
+  assert.equal(s.of('turn').length, 1);
+  await r.says('Chef, yes.');
+  const yes = await s.turn(2);
+  assert.equal(await s.working(yes.n), 'go on', 'a yes by name still counts');
+});
+
 test('GRIM-749: in a group a joined chat\'s muted question, or one after which another mic hears speech, gets no yes without its name', async t => {
   for (const what of ['muted', 'busy']) {
     const r = await roomRig(t, { source: openPhonePipe });

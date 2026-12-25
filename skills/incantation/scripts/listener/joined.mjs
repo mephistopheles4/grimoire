@@ -175,7 +175,11 @@ export function makeJoined(voice, parts) {
     parts.show.writeJoined();
     from.answer(id, `in ${called}`);
     // A "great" after the hello answers nobody's question.
-    parts.speak.sayOwn(`${called} here.`, () => !isIn(from), { voice, starts: () => (state.heardWhole = null) });
+    const starts = () => {
+      state.heardWhole = null;
+      room.helloStarts();
+    };
+    parts.speak.sayOwn(`${called} here.`, () => !isIn(from), { voice, starts });
     parts.cues.makeCues(key, voice).catch(() => {});
   };
   const isIn = from => state.links.get(from.key) === from;

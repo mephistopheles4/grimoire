@@ -445,6 +445,12 @@ export class Room {
     else this.cutAsk = { by, at: now };
   }
 
+  /** A chat that just joined says hello: an open question takes no answer any more, and its chat has to ask again. */
+  helloStarts() {
+    this.question = null;
+    this.cutAsk = null;
+  }
+
   // Why a joined chat may not go by this number: it was not given it, or has a newer one. Null when it may.
   #numberWord(seat, after) {
     if (!seat) return 'off';
