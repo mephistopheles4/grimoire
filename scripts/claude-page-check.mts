@@ -3,10 +3,10 @@
 //
 //   node scripts/claude-page-check.mts
 //
-// Anthropic documents neither the id on a page's call nor who is asked about it, so an update can change both
-// (GRIM-719). This script starts a real `claude` with this checkout and a throwaway probe plugin, plays the app's part,
-// and holds each fact below. Run it after an update of Claude Code, and after a change to how the mod or the service
-// treats a page's call.
+// Who is asked about a page's call is described only in the types of Anthropic's Agent SDK (`check_permissions` of
+// `mcp_call`), and the id on it nowhere, so an update can change both (GRIM-719). This script starts a real `claude`
+// with this checkout and a throwaway probe plugin, plays the app's part, and holds each fact below. Run it after an
+// update of Claude Code, and after a change to how the mod or the service treats a page's call.
 //
 // It asks no real model: a stand-in on 127.0.0.1 answers (lib/fake-model.mts), so it costs nothing and needs no sign-in.
 // It reads none of the person's settings, and the Brigade service it starts has a home folder of its own, so the

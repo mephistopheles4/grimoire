@@ -579,9 +579,9 @@ rather than being skipped.
 That is also why a `git worktree` needs no setup here. Add one and run the
 check; there is nothing to install, link, or copy first.
 
-**What the pages in Claude's chat rest on** is Claude Code's own behaviour, which Anthropic does not document: the id
-on a page's call, who is asked about it in each mode, and that the chat's model cannot make it. Run this after a change
-to how the mod or the service treats a page's call, and after an update of Claude Code:
+**What the pages in Claude's chat rest on** is Claude Code's own behaviour, which an update can change: the id
+on a page's call, which Anthropic does not document, who is asked about it in each mode, and that the chat's model cannot
+make it. Run this after a change to how the mod or the service treats a page's call, and after an update of Claude Code:
 
 ```bash
 node scripts/claude-page-check.mts
