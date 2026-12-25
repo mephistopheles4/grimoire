@@ -33,7 +33,7 @@ import type { Pair, Report, Roster } from './types'
 
 /** What `/brigade` and `/brigade browser` answer the owner, beside the service's own words. */
 export const BROWSER_SAYS = {
-  elsewhere: 'Type it on the computer: it opens a browser there.',
+  elsewhere: 'Type it on the computer, where it opens a browser, or over Remote Control, where it answers with a link.',
   unseated: 'That page cannot show this chat yet.\nNEXT: Type /brigade again.',
   noFolder: "No browser was opened: this session's Claude config folder was not found.",
   updating: 'The Brigade service is being updated. Try again when no member is running.',

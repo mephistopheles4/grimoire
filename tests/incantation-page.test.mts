@@ -16,6 +16,7 @@ import { mock, test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { assemblePage, HOST_MARK, panelPage, readPart } from '../brigade/panel/assemble.ts';
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
+import { CERTIFICATE_SAYS } from '../brigade/mic-view.ts';
 import { VIEW_SCHEMA } from '../brigade/view-shape.mjs';
 import { browserVoicePage, KEY_MARK, phoneVoicePage, qrLibrary, voicePage } from '../brigade/voice/page.ts';
 import { connection } from '../brigade/voice/stand-in.mts';
@@ -1042,7 +1043,13 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   assert.equal(code.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=ABCD-EFGH')), 'S6.1: the QR code carries the code after #');
   await pressIn(pop, 'Copy');
   assert.equal(server.copied, 'https://192.168.1.23:47613/#join=ABCD-EFGH', 'GRIM-724: the link that joins');
-  assert.match(pop.textContent, /Scan it with a phone's camera, or open this link there\. The phone's browser shows a certificate warning the first time, and again about once a week\. Go past it only on your home network or its VPN\. To be sure, compare its SHA-256 with the one \/incantation phones gives\.CopiedCode, to type it: ABCD-EFGH.*JoinedNobody yet\./);
+  const scan = `Scan it with a phone's camera, or open this link there. ${CERTIFICATE_SAYS.usual}`;
+  assert.ok(pop.textContent.includes(`${scan}Copied`), 'no word of the SHA-256 where no command gives it');
+  assert.match(pop.textContent, /CopiedCode, to type it: ABCD-EFGH.*JoinedNobody yet\./);
+  server.multi = { ...server.multi, steers: true };
+  await press('Multiplayer voice');
+  await press('Multiplayer voice');
+  assert.ok(pop.textContent.includes(`${scan} ${CERTIFICATE_SAYS.compare}`), 'the Brigade service has the command');
   const firewall = /If this computer asks whether Node may accept connections, allow it\. On Windows, allow Private networks only\. On a Mac, this lets every Node program accept connections\./;
   assert.match(pop.textContent, firewall, 'GRIM-283: before anyone joins, the popup says what to allow');
   assert.doesNotMatch(seen(), /Multiplayer is on/, 'revision 16: the lit button says so, and the page has no notice of its own');
@@ -1184,7 +1191,7 @@ test('M9: where the room holds to one network the popup warns before the press, 
   assert.doesNotMatch(pop.textContent, warning);
   assert.equal(toggle().getAttribute('aria-describedby'), 'multiplayer-caution');
   await pressIn(pop, 'switch');
-  assert.match(pop.textContent, /again about once a week\. Go past it only on your home network or its VPN\./);
+  assert.ok(pop.textContent.includes(CERTIFICATE_SAYS.usual));
   await reopen({ isOn: false, oneNetwork: true, joined: [] });
   assert.match(pop.textContent, warning);
   assert.equal(toggle().getAttribute('aria-describedby'), 'multiplayer-caution multiplayer-network');
@@ -1192,7 +1199,7 @@ test('M9: where the room holds to one network the popup warns before the press, 
   await pressIn(pop, 'switch');
   assert.doesNotMatch(pop.textContent, warning, 'once it is on');
   assert.equal(toggle().getAttribute('aria-describedby'), 'multiplayer-caution');
-  assert.match(pop.textContent, /again each time the room is turned on\. Go past it only on the same network as this computer\./);
+  assert.ok(pop.textContent.includes(CERTIFICATE_SAYS.oneNetwork));
   await reopen({ isOn: true, oneNetwork: true, why: 'moved', joined: [] });
   assert.match(pop.textContent, /not on the network you turned the room on for, so nothing listens\. Go back to that network, or turn the room off and on to use it here\./);
 });
@@ -2079,6 +2086,7 @@ test("S8.3, revision 16: on a phone the door stands beside Stop: it leaves the r
   await page.passed(3000);
   await page.click('Use this phone');
   assert.match(page.find('This phone').getAttribute('class'), /\blive\b/, 'and the button beside it is lit');
+  assert.ok(page.find('Stop voice for everyone'));
   await page.press('Leave the room');
   for (let i = 0; i < 4; i++) await settle();
   assert.equal(page.calls('phone_leave').length, 1);
@@ -2097,7 +2105,6 @@ const WISP = { installed: true, name: 'Pip', preset: 'wisp', cues: ['One sec.'],
 test('GRIM-724: a phone starts voice, stops it for everyone and opens the Wisp settings', async () => {
   const page = await openWithMic({ answers: { voice_view: { data: { state: 'ready', wisp: WISP } }, voice_start: { data: {} } } });
   assert.ok(page.find('Wisp settings'), 'before voice starts too');
-  assert.match(page.seen(), /Voice starts on the computer, for everyone in the room\./);
   await page.press('Start listening');
   assert.equal(page.calls('voice_start').length, 1);
   const on = await openWithMic({ answers: { voice_view: listening({ wisp: WISP }), voice_stop: { data: {} } } });
@@ -2730,7 +2737,7 @@ test('GRIM-342: on the PC\'s page the creature sleeps when the voice is muted, a
   assert.equal(asleep.page.getElementById('creature').getAttribute('data-look'), 'muted', 'the voice muted puts it to sleep');
 });
 
-// GRIM-429 S3.3 and S3.3a: Debug mode, a switch in Wisp settings on the PC's pages alone, and a badge on every page.
+// GRIM-429 S3.3 and S3.3a: Debug mode, a switch in Wisp settings and a badge, on every page.
 
 test('GRIM-429 claim 12: the Debug mode switch reads and writes debugTrace in Wisp settings on the PC, with its line and, while on, a banner', async () => {
   let wispState = { installed: true, name: 'Wisp', preset: 'wisp', cues: ['One sec.'], customCues: [], nameGatedCues: true, proactiveGroup: false, debugTrace: false };
@@ -2759,9 +2766,26 @@ test('GRIM-429 claim 12: the Debug mode switch reads and writes debugTrace in Wi
   assert.equal(pop.querySelector('.debug-on'), null);
 });
 
-test('GRIM-429 claim 12: a phone\'s page never shows the Debug mode switch, nor can it set debugTrace', () => {
-  const { html } = phoneVoicePage(DEPS);
-  assert.doesNotMatch(html, /function createWispSettings|wisp-debug|debugTrace/);
+test('GRIM-724: a phone opens the Wisp settings, previews a cue and switches Debug mode and the group rules, which name the host\'s computer', async () => {
+  const page = await openWithMic({ answers: { voice_view: listening({ wisp: WISP }), voice_settings: { data: { wisp: WISP, previewed: true } }, voice_multiplayer: { data: { isOn: true, controls: true, joined: [] } } } });
+  await page.passed(3000);
+  await page.press('Wisp settings');
+  await settle();
+  const pop = page.page.getElementById('wisp-settings');
+  assert.equal(pop.isOpen, true);
+  await pressIn(pop, 'Preview cue');
+  assert.deepEqual({ ...page.calls('voice_settings').at(-1).body.inputs }, { preview: 'One sec.' });
+  assert.match(pop.textContent, /Previewed “One sec\.” at the computer\./);
+  assert.match(pop.textContent, /guests’ words included, on the host’s computer\./);
+  const switchOf = (root: any, label: string) => root.all().find((n: any) => n.getAttribute('role') === 'switch' && n.getAttribute('aria-labelledby') === label);
+  switchOf(pop, 'wisp-debug-label').onclick();
+  await settle();
+  assert.deepEqual({ ...page.calls('voice_settings').at(-1).body.inputs }, { debugTrace: true });
+  await page.press('Multiplayer voice');
+  await settle();
+  switchOf(popOf(page.page), 'group-proactive-label').onclick();
+  await settle();
+  assert.deepEqual({ ...page.calls('voice_settings').at(-1).body.inputs }, { proactiveGroup: true });
 });
 
 test('GRIM-429 claim 18: while debug mode is on, a phone\'s page shows a Debug mode badge beside the status word, and none while it is off', async () => {

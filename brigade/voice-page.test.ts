@@ -4,6 +4,7 @@ import type { On } from 'claude-code'
 import { test } from './test-kit.ts'
 import { BROWSER_SAYS } from './browser-panel.ts'
 import { levelsFile, startFile } from './mic-view.ts'
+import { hmacSha256Hex, keyOf, keyTagOf, phoneMessage } from './pane-key.ts'
 import { PHONE_COMMAND_SAYS } from './phone-commands.ts'
 import { PAGE_MIC_SAYS, PANE_TOOL, SHOW_TOOL, VOICE_SAYS } from './voice-page.ts'
 import { NO_HOLDER } from './voice-relay.ts'
@@ -22,6 +23,8 @@ const START = startFile(HOME)
 const SERVER = 'plugin:grimoire:brigade'
 const LINK = 'http://127.0.0.1:50000/#the-one-time-code'
 const ROOM = { isOn: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', phones: [] }
+const PANE_KEY = 'ab'.repeat(32)
+const NONCE = 'cd'.repeat(16)
 const JOIN = `${ROOM.link}#join=${ROOM.code}`
 const OPENED = 'Opened the Incantation page in your browser.'
 const SAFE_PATH = ON_WINDOWS ? 'C:\\Windows\\System32' : '/usr/bin:/bin'
@@ -64,6 +67,9 @@ function world(on: On, { hasPane = false } = {}) {
     startRefused: false, // the service refuses a `started`
     order: [] as string[], // heard and started calls, in the order the service got them
     submits: [] as string[],
+    room: ROOM as object, // what the service says of the phone room
+    phones: [] as object[], // the mod's calls for it
+    paneKey: undefined as string | undefined, // the key the service gives this connection
     runs: [] as string[][], // what the mod ran and waited for
     runExit: 0, // the exit code of each run; below 0, the run throws
   }
@@ -113,8 +119,12 @@ function world(on: On, { hasPane = false } = {}) {
   })
   on('mcp.connect', () => ({ value: w.service === 'gone' ? { isConnected: false, reason: 'failed', message: 'gone' } : { isConnected: true, server: SERVER } }) as any)
   on('mcp.call', (_$, e: any) => {
-    const { config, voice, phone } = e.args.engine ?? {}
-    if (phone?.link) return { value: { content: [{ type: 'text', text: JSON.stringify(ROOM) }], isError: false } } as any
+    const { config, voice, phone, pane } = e.args.engine ?? {}
+    if (phone?.link) {
+      w.phones.push(phone)
+      return { value: { content: [{ type: 'text', text: JSON.stringify(w.room) }], isError: false } } as any
+    }
+    if (pane && w.paneKey) return { value: { content: [{ type: 'text', text: JSON.stringify(pane.key ? { key: w.paneKey } : pane.waiting ? { hasKey: true, items: [], keyTag: keyTagOf(keyOf(w.paneKey)!), phoneNonce: NONCE } : {}) }], isError: false } } as any
     if (voice === undefined) return { value: { content: [{ type: 'text', text: '{}' }], isError: false } } as any
     expect([e.server, e.tool, config]).toEqual([SERVER, 'status', CONFIG])
     if (voice.heard) {
@@ -405,6 +415,7 @@ describe('the Incantation page', () => {
     const band = await chat($, w)
     expect((await typed($, 'browser', 'peer')).text).toBe(BROWSER_SAYS.elsewhere)
     expect(w.asked).toEqual([])
+    w.paneKey = PANE_KEY
     for (const command of ['browser', 'browser default']) {
       w.asked.length = 0
       const { text } = await typed($, command, 'bridge')
@@ -412,7 +423,11 @@ describe('the Incantation page', () => {
       expect(text).toContain(PHONE_COMMAND_SAYS.away)
       // The phone's Start listening then starts voice in this chat, and nothing opens on the computer.
       expect(w.asked).toEqual([{ isThere: { session: w.sid, isSent: true } }])
+      expect(w.phones.at(-1)).toEqual({ link: {}, proof: { nonce: NONCE, mac: hmacSha256Hex(keyOf(PANE_KEY)!, phoneMessage(NONCE, 'link')) } })
     }
+    expect(w.store.has('voicePageInDefault')).toBe(false)
+    w.room = { isOn: false, phones: [] }
+    expect((await typed($, 'browser', 'bridge')).text).toBe(PHONE_COMMAND_SAYS.noLink)
     w.asked.length = 0
     expect((await typed($, 'browser', 'sdk')).text).toBe(OPENED)
     for (const args of ['', 'mute', 'browser now', 'browser defaults', 'observe browser']) await typed($, args)
@@ -430,7 +445,7 @@ describe('the Incantation page', () => {
     expect((await typed($, 'page-mic on')).text).toBe(PAGE_MIC_SAYS.on)
     expect((await typed($, ' PAGE-MIC  Off ')).text).toBe(PAGE_MIC_SAYS.off)
     expect(w.runs.map(argv => [argv[0], norm(argv[1]), argv[2]])).toEqual([['node', script, 'page-mic-on'], ['node', script, 'page-mic-off']])
-    expect((await typed($, 'page-mic on', 'peer')).text).toBe(PAGE_MIC_SAYS.elsewhere)
+    for (const kind of ['peer', 'sdk']) expect((await typed($, 'page-mic on', kind)).text).toBe(PAGE_MIC_SAYS.elsewhere)
     expect(w.runs.length).toBe(2)
     expect((await typed($, 'page-mic on', 'bridge')).text).toBe(PAGE_MIC_SAYS.on)
     expect(w.runs.length).toBe(3)

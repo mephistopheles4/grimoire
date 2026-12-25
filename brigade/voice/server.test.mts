@@ -1379,6 +1379,24 @@ test('the room opens on the starter page\'s press, shows the person its link\'s 
   }
 });
 
+test('GRIM-724: a joined phone changes the Wisp settings and stops voice, which gives it its answer and then closes the room', async () => {
+  mock.timers.reset();
+  const { ask, joined, roomOptions: phone } = await import('../service/phone-kit.mts');
+  const { folder, room } = await roomOptions();
+  const { app, page } = await voiceOn({ hasRoom: true, room: { ...room, phone: { ...room.phone, ...phone } } });
+  try {
+    assert.equal((await page.multiplayer({ isOn: true })).isOn, true);
+    const { key, cookie } = await joined(room.port!);
+    const call = async (tool: string, inputs = {}) => (await ask(room.port!, '/call', { key, cookie, body: JSON.stringify({ tool, inputs }) })).json;
+    assert.equal((await call('voice_settings', { name: 'Wren' })).data.wisp.name, 'Wren');
+    assert.deepEqual(await call('voice_stop'), { data: {} });
+    await until(() => !existsSync(join(folder, 'phone-host.lock')), 'voice stopping closed the room and let the lock go');
+  } finally {
+    await app.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test('when voice closes with a guest\'s line queued, every speaker\'s words still reach the chat, and the end is told with the last of them', async () => {
   for (const [order, ends] of [
     [['one', 'guest talk', "don't do that", 'stop'], /^\[voice\] Heard: "don't do that" · plays 0 \| then: Heard: "stop" · plays 0 · voice ended: the owner said so · line /],

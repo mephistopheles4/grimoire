@@ -22,7 +22,7 @@ test('/brigade browser opens a browser alone for the owner at the prompt, with n
   const w = world(on)
   const s = browserService(w, $)
   await start($)
-  for (const kind of ['model', 'plugin', null]) expect((await typedBrowser($, kind)).text).toBe('Type it on the computer: it opens a browser there.')
+  for (const kind of ['model', 'plugin', null]) expect((await typedBrowser($, kind)).text).toBe('Type it on the computer, where it opens a browser, or over Remote Control, where it answers with a link.')
   expect(w.open).toBe(false)
   expect(s.calls).toBe(0)
   expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)

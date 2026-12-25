@@ -5,8 +5,8 @@
 // itself and play the chat's lines, through a socket of its own (incantation C28).
 //
 // The heard lines of the chat that holds voice come from that chat's mod and are kept here, in memory
-// only, for that chat's own page (incantation C48). No heard word
-// goes to a file, a log, an error or any answer but that page's `voice_view`: never to a phone's.
+// only, for that chat's own page and for joined phones (incantation C48). No heard word
+// goes to a file, a log, an error or any answer but their `voice_view`.
 
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
@@ -40,8 +40,8 @@ export type VoiceBrowser = {
   /** How many calls of the page a restart waits for: not those that only wait for voice to start or end. */
   answering(): number
   /** Answers one call of a phone's page, for the phone listener, which says what a phone may call
-   *  (docs/spec/incantation/03-modules.md): as this computer's page has it, without the
-   *  heard lines and without the switch. `tag` is the calling phone's own, which its view marks `me` among those heard
+   *  (docs/spec/incantation/03-modules.md): as this computer's page has it, but for the
+   *  setup, the pop-out and the computer's sound. `tag` is the calling phone's own, which its view marks `me` among those heard
    *  (incantation C55). */
   page(body: unknown, tag?: string, after?: After): Promise<object>
   close(): void
@@ -228,6 +228,8 @@ export function speakersOf(tags: readonly string[], owner: string | undefined, m
 export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, ownerName = () => undefined, joined = () => 0, folder, sound, counted, setupRun, setupStart }: VoiceBrowserOptions): VoiceBrowser {
   /** Where the page's press starts voice: the chat that opened it, or the one that has started voice since. */
   let chat: string | undefined
+  /** Where a phone's press does: that chat, or the one that sent a phone here since. */
+  let phoneChat: string | undefined
   /** When the page last asked, or was opened. */
   let seenAt = 0
   /** What ends each call that waits. */
@@ -438,8 +440,9 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
         return (await removeJoined(home)) ? { data: {} } : { refused: VOICE_PAGE_SAYS.unremoved }
       case 'voice_start':
         if (isOnNow()) return { data: {} }
-        if (chat === undefined) return { refused: VOICE_PAGE_SAYS.noChat }
-        return askStart(chat, home) ? { data: {} } : { refused: VOICE_PAGE_SAYS.notSetUp }
+        const asked = isPhone ? phoneChat : chat
+        if (asked === undefined) return { refused: VOICE_PAGE_SAYS.noChat }
+        return askStart(asked, home) ? { data: {} } : { refused: VOICE_PAGE_SAYS.notSetUp }
       case 'voice_sound':
         // Only by the page on 127.0.0.1: `page` below, which the phone listener answers with, refuses it.
         return isPhone || caller === undefined ? { refused: VOICE_PAGE_SAYS.tool } : soundTicket(caller)
@@ -566,8 +569,9 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     if (typeof session !== 'string' || !SESSION_ID.test(session)) return { refused: SEAT_REFUSALS.session }
     const asker = { connection: who.connection, chat: session }
     if (heard) return hear(asker, heard)
-    // A chat that only asks whether a page is there has started nothing, but one that sends a phone here is the one to start.
-    if (wanted || started || isThere?.isSent) chat = session
+    // A chat that only asks whether a page is there has started nothing. One that sends a phone here is where a phone starts voice.
+    if (wanted || started) chat = session
+    if (wanted || started || isThere?.isSent) phoneChat = session
     if (started) {
       // A new holder, or a new voice of the same chat: the list starts empty (incantation C48).
       holder = asker

@@ -34,7 +34,7 @@
   const wisp = typeof createWispSettings === 'function'
     ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed, isPhone: host.hasDoor === true, setup: () => setup, blocked: () => changeBlock(), stopVoice: () => stopForChange() })
     : undefined;
-  // Multiplayer voice: on every PC page whose script has it (docs/spec/incantation/03-modules.md).
+  // Multiplayer voice: on every page whose script has it, a phone's included (docs/spec/incantation/03-modules.md).
   multi = typeof createMultiplayer === 'function'
     ? createMultiplayer({ h, fill, call: host.call, render: () => render(), onOpen: () => wisp?.close(), wisp: () => view?.wisp, onWisp: next => { if (view && next) view = { ...view, wisp: next }; wisp?.sync(next); }, isPhone: !!host.hasDoor, ...(!isBrowser && { inFrame: true, popOut: () => popOutOfFrame(), isLive: () => view?.multiplayer === true }) })
     : undefined;

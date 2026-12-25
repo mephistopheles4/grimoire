@@ -1583,7 +1583,7 @@ test('claim 7, S3.3: with voice off at the PC there is no mic to take, and a pho
   const { port } = await serve({ home });
   const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
   t.after(() => maya.socket.destroy());
-  assert.deepEqual(await maya.call({ tool: 'phone_take' }), { refused: 'Voice is off. Start it in a chat at the computer.' });
+  assert.deepEqual(await maya.call({ tool: 'phone_take' }), { refused: PHONE_SAYS.voiceOff });
   const keys = await joined(port, 'Omar', 'Galaxy');
   assert.deepEqual(await ask(port, '/call', { ...keys, body: JSON.stringify({ tool: 'phone_take' }) }).then(a => a.json), { refused: PHONE_SAYS.noSocket });
 });

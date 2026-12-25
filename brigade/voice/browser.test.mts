@@ -157,7 +157,7 @@ test('claim 3: Start listening asks the chat that opened the page, or the one th
 });
 
 test('GRIM-724: a phone starts voice in the chat that used it last or that sent the phone here, stops it for everyone, and with no such chat is told what to do', async () => {
-  const { mod, service, run, on } = await serve();
+  const { mod, signIn, service, run, on } = await serve();
   const byPhone = (tool: string) => service!.voice.page({ tool, inputs: {} });
   const asked = () => readFileSync(join(run, 'start'), 'utf8').trim().split(' ')[1];
   assert.deepEqual(await byPhone('voice_start'), { refused: VOICE_PAGE_SAYS.noChat });
@@ -165,6 +165,13 @@ test('GRIM-724: a phone starts voice in the chat that used it last or that sent 
   assert.deepEqual(await byPhone('voice_start'), { refused: VOICE_PAGE_SAYS.noChat }, 'a chat that only asks is not the one');
   await mod({ isThere: { session: CHAT, isSent: true } });
   assert.deepEqual(await byPhone('voice_start'), { data: {} });
+  assert.equal(asked(), CHAT);
+  await mod({ open: { session: OTHER } });
+  await mod({ isThere: { session: CHAT, isSent: true } });
+  const { call } = await signIn();
+  await call('voice_start');
+  assert.equal(asked(), OTHER, 'the page at the computer goes on asking the chat that opened it');
+  await byPhone('voice_start');
   assert.equal(asked(), CHAT);
   await mod({ started: { session: OTHER } });
   await byPhone('voice_start');
@@ -1792,7 +1799,7 @@ test('while this computer is muted, a joined device gets the room\'s word and th
   }
 });
 
-test('GRIM-429 claims 12 and 18: while debugTrace is on, a phone\'s view and the PC page\'s each carry debug alone, a phone cannot change it, and off neither has it', async () => {
+test('GRIM-429 claims 12 and 18: while debugTrace is on, a phone\'s view and the PC page\'s each carry debug, a phone turns it off, and off neither has it', async () => {
   const { service, mod, signIn, on, run } = await serve();
   const settings = join(run, '..', 'settings.json');
   const base = { engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: '0123456789abcdef' }, recorder: process.platform === 'win32' ? 'C:\\fake\\ffmpeg.exe' : '/fake/ffmpeg' };
@@ -1803,11 +1810,9 @@ test('GRIM-429 claims 12 and 18: while debugTrace is on, a phone\'s view and the
   await mod({ started: { session: CHAT } });
   const phone = await service!.voice.page({ tool: 'voice_view', inputs: {} });
   assert.equal((phone as { data: any }).data.debug, true, 'a phone\'s view says debug mode is on');
-  assert.equal((phone as { data: any }).data.wisp, undefined, 'and holds none of the settings beside it');
   assert.equal((await call('voice_view')).data.debug, true, 'and so does the PC page\'s');
-  assert.deepEqual(await service!.voice.page({ tool: 'voice_settings', inputs: { debugTrace: false } }), { refused: VOICE_PAGE_SAYS.tool });
-  assert.equal(JSON.parse(readFileSync(settings, 'utf8')).debugTrace, true, 'a phone cannot turn it off');
-  writeFileSync(settings, JSON.stringify(base));
+  await service!.voice.page({ tool: 'voice_settings', inputs: { debugTrace: false } });
+  assert.notEqual(JSON.parse(readFileSync(settings, 'utf8')).debugTrace, true, 'GRIM-724: whoever joined may switch it');
   assert.equal((await service!.voice.page({ tool: 'voice_view', inputs: {} }) as { data: any }).data.debug, undefined);
   assert.equal((await call('voice_view')).data.debug, undefined);
 });

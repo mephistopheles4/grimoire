@@ -410,7 +410,7 @@ export const VOICE_PAGE_SAYS = {
   failed: 'The browser could not be opened on this machine.',
   unsupported: 'The Incantation page cannot be opened on this system yet. The mic band in the chat has the same switches.',
   notSetUp: 'Incantation is not set up on this computer yet. Type /incantation install in the chat.',
-  noChat: 'No chat on the computer has used voice yet. Type /incantation in a chat first, at the computer or over Remote Control.',
+  noChat: 'The computer does not know which chat to start voice in. Type /incantation in that chat, at the computer or over Remote Control.',
   unmuted: 'That could not be passed on. Use the mic band in the chat.',
   unstopped: 'Incantation did not answer, so the mic may still be open. Look in the chat.',
   unremoved: 'That chat may still be in the room. Ask for it in the chat, or stop voice.',

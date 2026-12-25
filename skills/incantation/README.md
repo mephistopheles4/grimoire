@@ -145,7 +145,8 @@ stop there, and start voice again with **Start listening**.
   closing the page does not stop the mic. Press **Stop voice**, or say `"that's all"`.
 - **To keep the page off the mic,** type `/incantation page-mic off`. It counts from the next
   voice start; `/incantation page-mic on` undoes it.
-- **Start listening** asks the chat that opened the page, or the one that started voice since.
+- **Start listening** asks the chat that opened the page, or the one that started voice since. On a phone, it asks
+  the chat where you typed `/incantation browser` over Remote Control, if that was later.
   It starts when that chat is free. If nothing happens, look in the chat.
 - **To have voice in one place,** press **Hide** in the mic band. The band comes back when the
   page is closed, and each time voice starts.

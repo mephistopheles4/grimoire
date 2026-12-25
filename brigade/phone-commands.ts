@@ -10,6 +10,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import {
+  CERTIFICATE_SAYS,
   PHONE_WHY_SAYS,
   RENEW_MS,
   homeFrom,
@@ -90,9 +91,8 @@ function offSays({ phones: { length } }: PhoneStatus): string {
 
 export const PHONE_COMMAND_SAYS = {
   elsewhere: 'Multiplayer is switched only by what you type, at this computer or over Remote Control. Nothing was changed.',
-  // The certificate's lines are copies of the popover's, in voice/multiplayer.js: keep them the same.
-  away: "Be on your home network or its VPN before you open this.\nThe phone's browser shows a certificate warning the first time, and again about once a week. Go past it only on your home network or its VPN. To be sure, compare its SHA-256 with the one /incantation phones gives.",
-  awayOneNetwork: "Be on the same network as this computer before you open this.\nThe phone's browser shows a certificate warning the first time, and again each time the room is turned on. Go past it only on the same network as this computer. To be sure, compare its SHA-256 with the one /incantation phones gives.",
+  away: `Be on your home network or its VPN before you open this.\n${CERTIFICATE_SAYS.usual} ${CERTIFICATE_SAYS.compare}`,
+  awayOneNetwork: `Be on the same network as this computer before you open this.\n${CERTIFICATE_SAYS.oneNetwork} ${CERTIFICATE_SAYS.compare}`,
   mic: "This computer's mic is on: people near it are heard on the phones.",
   noLink: 'Multiplayer is off, so there is no link. Type /incantation phone on first.',
   noPage: 'The phone room is off, so there is no link to the page.\nNEXT: Type /incantation phone on, then /brigade again.',
