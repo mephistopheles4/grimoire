@@ -2280,6 +2280,7 @@ test('GRIM-680: a phone whose room closed ends, says so and keeps its key', asyn
   isOff = true;
   await phone.passed(10_000);
   assert.match(phone.seen(), OUT);
+  assert.match(phone.seen(), /The room is off/);
   assert.doesNotMatch(phone.seen(), /harbour/);
   assert.equal(phone.form(), undefined, 'no Join: the key may still be good');
   assert.equal(phone.kept.get('key'), 'the-key');
@@ -2296,6 +2297,8 @@ test('GRIM-711: a phone whose key the computer refuses gets Join in place of the
     isKnown = false;
     await phone.passed(10_000);
     assert.equal(phone.page.body.querySelectorAll('form').length, 1);
+    const { kids } = phone.form().parent;
+    assert.equal(kids[kids.indexOf(phone.form()) + 1], phone.page.getElementById('panel'), 'right before the panel, which it hides (phone-bridge.css)');
     assert.doesNotMatch(phone.seen(), OUT);
     assert.equal(phone.kept.has('key'), false, 'the refused key is forgotten');
     const sent = phone.posts.length;

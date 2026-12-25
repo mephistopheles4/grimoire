@@ -1350,17 +1350,17 @@ type FakeMic = { asked: any[]; stopped: number; log: string[]; heard?: any; open
 type FakeAudio = {
   contexts: any[]; modules: string[]; sources: any[]; gains: any[]; closed: number; resumed: number; resumes: boolean | 'reject' | Promise<unknown>; skew: number; worklet?: any;
 };
-type MicOptions = { guest?: boolean; answers?: Record<string, any>; joined?: boolean; applied?: (asked: any) => unknown };
+type MicOptions = { guest?: boolean; answers?: Record<string, any>; joined?: boolean; isUnjoined?: boolean; applied?: (asked: any) => unknown };
 
 /**
  * The phone's page, joined, with a made-up mic, audio graph and socket around it: no sound is made or
  * heard. `guest` joins it as a guest; `answers` gives the call's answer for a tool; `joined: false` opens it at Join.
- * `applied` gives the echo canceller the browser says it applied, for what it was asked.
+ * `isUnjoined` opens it with a key the computer refuses. `applied` gives the echo canceller the browser says it applied, for what it was asked.
  */
-async function openWithMic({ guest = false, answers = {}, joined = true, applied = asked => asked }: MicOptions = {}) {
+async function openWithMic({ guest = false, answers = {}, joined = true, isUnjoined = false, applied = asked => asked }: MicOptions = {}) {
   const sent: any[] = [];
   // The computer: its room's mark, whether it can be reached, whether it knows this phone, and calls it holds back.
-  const server: FakeRoom = { mark: 'room.voice', isDown: false, isUnjoined: false, holds: undefined, fails: [], hangs: [], open: 0, most: 0, held: [] };
+  const server: FakeRoom = { mark: 'room.voice', isDown: false, isUnjoined, holds: undefined, fails: [], hangs: [], open: 0, most: 0, held: [] };
   // The wake locks asked for, and the page's `online` listeners.
   const locks: any[] = [];
   const online: any[] = [];
@@ -2892,16 +2892,18 @@ test('GRIM-575 claim 11: failed calls never end the phone\'s page, and come furt
 
 test('GRIM-711: a phone whose key the computer refuses gets Join in place of the page, just opened or in the room, and goes on once it joined', async () => {
   const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
-  // `before` is what the phone did while it was still joined.
+  // `before` is what the phone did while it was still joined, or missing for one whose first call is refused.
   for (const before of [
-    async () => {},
+    undefined,
     (page: any) => page.click('Use this phone'),
     // The door's own Join asks for a name alone, as the key was still good.
     async (page: any) => { await page.press('Leave the room'); for (let i = 0; i < 4; i++) await settle(); },
   ]) {
-    const page = await openWithMic({ answers: { voice_view: on } });
-    await page.passed(3000);
-    await before(page);
+    const page = await openWithMic({ answers: { voice_view: on, join: { key: 'n'.repeat(22), isGuest: false } }, isUnjoined: !before });
+    if (before) {
+      await page.passed(3000);
+      await before(page);
+    }
     page.server.isUnjoined = true;
     await page.passed(10_000);
     const forms = page.page.body.all().filter((node: any) => node.tag === 'form');
@@ -2917,12 +2919,42 @@ test('GRIM-711: a phone whose key the computer refuses gets Join in place of the
     page.server.isUnjoined = false;
     await page.join();
     assert.equal(page.page.body.all().some((node: any) => node.tag === 'form'), false);
-    assert.equal(page.kept.get('key'), 'k'.repeat(22));
+    assert.equal(page.kept.get('key'), 'n'.repeat(22));
+    assert.equal(page.mic.open.size, 1, 'Join took the mic');
     assert.match(page.bar().textContent, /This phone's mic is on\./);
     const looks = page.calls('voice_view').length;
     await page.passed(3000);
     assert.ok(page.calls('voice_view').length > looks, 'the page looks again');
   }
+});
+
+test('GRIM-711: calls refused together show one Join, and one refused after the phone joined again leaves its new key', async () => {
+  const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
+  const page = await openWithMic({ answers: { voice_view: on, join: { key: 'n'.repeat(22), isGuest: false } } });
+  await page.passed(3000);
+  const forms = () => page.page.body.all().filter((node: any) => node.tag === 'form').length;
+  page.server.holds = true;
+  await page.passed(3000);
+  const [first, late, ...more] = page.server.held.splice(0);
+  assert.ok(first && late && more.length === 0, 'the page has its two calls out');
+  page.server.holds = false;
+  page.server.isUnjoined = true;
+  first();
+  await settle();
+  assert.equal(forms(), 1);
+  page.server.isUnjoined = false;
+  await page.join();
+  page.server.isUnjoined = true;
+  late();
+  await Promise.resolve();
+  await Promise.resolve();
+  page.server.isUnjoined = false;
+  await settle();
+  assert.equal(forms(), 0);
+  assert.equal(page.kept.get('key'), 'n'.repeat(22));
+  const asked = ['voice_view', 'voice_next'].map(tool => page.calls(tool).length);
+  await page.passed(5000);
+  for (const [n, tool] of ['voice_view', 'voice_next'].entries()) assert.ok(page.calls(tool).length > asked[n], `${tool} goes on`);
 });
 
 test('GRIM-711: a phone whose ticket is refused gets Join too, and a room that is off takes no key and shows no Join', async () => {
@@ -2932,6 +2964,7 @@ test('GRIM-711: a phone whose ticket is refused gets Join too, and a room that i
   await page.click('Use this phone');
   assert.ok(page.page.getElementById('join-code'));
   assert.equal(page.mic.open.size, 0);
+  assert.equal(page.bar().isOpen, false, 'nothing lies over Join');
   const off = await openWithMic();
   await off.passed(3000);
   off.server.isOff = true;
