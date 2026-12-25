@@ -78,7 +78,7 @@ export function chromeTold(socket: WebSocket, t: Pick<TestContext, 'signal' | 'd
     asked.delete(id);
     const thrown = result?.exceptionDetails;
     if (error) one?.failed(new Error(`${one.what}, and it refused: ${error.message}`));
-    else if (thrown) one?.failed(new Error(`${one.what}, and the script threw: ${thrown.exception?.description ?? thrown.text}`));
+    else if (thrown) one?.failed(new Error(`${one.what}, and the script threw: ${thrown.exception?.description ?? thrown.exception?.value ?? thrown.text}`));
     else one?.done(result ?? {});
   });
   socket.addEventListener('close', () => {

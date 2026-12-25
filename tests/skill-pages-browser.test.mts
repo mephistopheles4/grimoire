@@ -804,8 +804,8 @@ test('browser mode surfaces rejected submit_ack error instead of lying "Sent to 
 
   await waitFor(async () => {
     const notice = await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-notice')?.textContent?.trim() || ''`);
-    return notice.length > 0 && notice !== 'Sent to chat.';
-  }, 'the page says why its send was not taken');
+    return notice.length > 0;
+  }, 'the page says what became of its send');
   const finalNotice = await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-notice')?.textContent?.trim() || ''`);
   assert.notEqual(finalNotice, 'Sent to chat.', 'browser hosted bar must not claim "Sent to chat." when server rejects submission');
   assert.match(finalNotice, /block:|refus|invalid|copy/i);

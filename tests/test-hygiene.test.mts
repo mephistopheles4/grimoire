@@ -27,15 +27,18 @@ test('every file of the tests passes the test-hygiene lint, after its canary of 
   assert.ok(ok, out.join('\n'));
 });
 
-test('a command that Chrome refuses, and a script that throws in the page, fail with its words, and the next command goes on (GRIM-684)', async t => {
-  const answers = [{ error: { message: 'No target with given id' } }, { result: { exceptionDetails: { text: 'Uncaught', exception: { description: 'TypeError: no panel' } } } }, { result: { value: 1 } }];
+test('a command that Chrome refuses, and a script that throws in the page, fail with its words and the next goes on; once the connection closes each one fails (GRIM-684)', async t => {
+  const answers = [{ error: { message: 'No target with given id' } }, { result: { exceptionDetails: { text: 'Uncaught', exception: { description: 'TypeError: no panel' } } } }, { result: { exceptionDetails: { text: 'Uncaught', exception: { value: 'just words' } } } }, { result: { value: 1 } }];
   const socket = Object.assign(new EventTarget(), {
     send: (command: string) => queueMicrotask(() => socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ id: JSON.parse(command).id, ...answers.shift() }) }))),
   });
   const tell = waits.chromeTold(socket as unknown as WebSocket, t);
   await assert.rejects(tell('Target.closeTarget'), /Target\.closeTarget.*refused: No target with given id/);
   await assert.rejects(tell('Runtime.evaluate'), /Runtime\.evaluate.*threw: TypeError: no panel/);
+  await assert.rejects(tell('Runtime.evaluate'), /threw: just words/);
   assert.deepEqual(await tell('Page.enable'), { value: 1 });
+  socket.dispatchEvent(new Event('close'));
+  await assert.rejects(tell('Page.enable'), /connection to Chrome closed/);
 });
 
 test('the shared waits take no time from their caller, and nothing else there can wait (GRIM-491)', async () => {
