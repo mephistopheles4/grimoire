@@ -266,11 +266,12 @@ and one answers. With no name, that is the chat that runs voice. Another one ans
 the start or the end, "Chef, how is the build?", so say its name again for each follow-up. When it
 has just asked you something, your next words go to it with no name, and a yes counts for the chat
 that asked. With other people in the room, only the first words right after the question go to it with no name. Later than that, say
-"Chef, yes". "Wait" stops them all. To send a chat away, say so or press its **Remove**.
+"Chef, yes". "Wait" stops them all. To send a chat away, say so or press its **Remove** there or in the mic band.
 
-Or use the list on the page: press **Multiplayer voice**, and under **Chats** you see who is in and
+Or use the list on the page: press the QR button, and under **Chats** you see who is in and
 who can join, also while multiplayer is off. **Add** brings a chat in at once: the press is your yes,
-so nothing asks again. Everyone who joined by phone has the same list and the same buttons. In Codex
+so nothing asks again. A lead you add this way is called Chef and the oracle Oracle. Any other chat, or one
+whose name is taken, goes by its voice's name, such as Pippa. Everyone who joined by phone has the same list and the same buttons. In Codex
 and Antigravity, adding a chat needs a running Brigade.
 
 A chat that you don't speak to costs nothing until you name it. Then it reads what it missed.
