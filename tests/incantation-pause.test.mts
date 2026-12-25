@@ -263,8 +263,12 @@ test('GRIM-599 claim 5: no cue for a fragment, a failed transcript, a command wo
   assert.equal(await turn(), 1, 'and an ordinary turn still gets one');
 });
 
-test('GRIM-599 claim 5: a sentence that two phones hear gets one cue', async t => {
-  const r = await room(t, { phones: true, texts: ['Ship the build now.', 'Ship the build now.'] });
+for (const texts of [
+  ['Ship the build now.', 'Ship the build now.'],
+  ['Ship the build now.', 'Ship the build now, then call the office today.'],
+  ['Ship the build now, then call the office today.', 'Ship the build now.'],
+]) test(`GRIM-599 claim 5: a sentence that two phones hear gets one cue: "${texts.join('", "')}"`, async t => {
+  const r = await room(t, { phones: true, texts: [...texts] });
   await r.opens(ANA, 1);
   await r.opens(OMAR, 2);
   const phones = async (amp: number, ms: number) => {
@@ -734,6 +738,82 @@ test('GRIM-599 claim 6: the same words on the computer, judged finished, and on 
   assert.deepEqual(heardIn(out), ['Ship the build now.']);
 });
 
+/** A phone's speech detector: all over the room's level is speech. */
+const isLoud = (frame: Buffer) => Math.abs(frame.readInt16LE(0)) > ROOM;
+
+// The phone speaks for 600 ms, then the computer's mic hears "unmute" `after` ms later, or over the phone's end when below 0.
+for (const [after, by, holds, when] of [
+  [-600, ANA, true, 'over a phone\'s speech'],
+  [-600, OWNER, true, 'over the speech of the owner\'s phone'],
+  [-120, ANA, true, 'over the end of a phone\'s speech'],
+  [900, ANA, true, '0.9 s after a phone\'s speech'],
+  [1200, ANA, false, '1.2 s after a phone\'s speech'],
+  [1200, ANA, true, '1.2 s after a phone\'s speech, with no detector, while its turn is open and still plays here'],
+] satisfies [number, string, boolean, string][]) {
+  test(`GRIM-701: an unmute heard ${when} ${holds ? 'leaves the computer muted' : 'counts'}`, async t => {
+    const r = await room(t, { phones: true, texts: ['Unmute.', 'Unmute.', 'Unmute.'], ...(!when.includes('no detector') && { phoneSpeech: () => isLoud }) });
+    await r.opens(by);
+    assert.equal(await cli(r.home, 'mute'), 'mic-muted\n');
+    const over = Math.max(0, -after);
+    if (over < 600) await r.both(ROOM, VOICE, 600 - over);
+    if (over) await r.both(VOICE, VOICE, over);
+    else await r.both(ROOM, ROOM, after);
+    if (over < 600) await r.both(VOICE, ROOM, 600 - over);
+    await r.both(ROOM, ROOM, 3000);
+    assert.equal(await cli(r.home, 'status') === 'muted\n', holds);
+    if (!holds) return;
+    await r.both(VOICE, ROOM, 600);
+    await r.both(ROOM, ROOM, 3000);
+    assert.notEqual(await cli(r.home, 'status'), 'muted\n', 'the computer\'s own word, with no phone speaking');
+  });
+}
+
+test('GRIM-701: an unmute heard over a phone\'s first words, before its gate knows the room, leaves the computer muted', async t => {
+  const r = await room(t, { phones: true, texts: ['Unmute.'], phoneSpeech: () => isLoud });
+  assert.equal(await cli(r.home, 'mute'), 'mic-muted\n');
+  r.pipe.socket.write(messageOf('o', Buffer.concat([numberOf(1), Buffer.from(ANA, 'utf8')])));
+  await r.both(VOICE, VOICE, 600);
+  await r.both(ROOM, ROOM, 3000);
+  assert.equal(await cli(r.home, 'status'), 'muted\n');
+});
+
+test('GRIM-701: a sentence whose text comes over a minute after it, as when the computer slept, is delivered', async t => {
+  const r = await room(t, { texts: ['Ship the build now.'], textMs: 70_000 });
+  const next = wait(r.home);
+  await r.say(900);
+  await r.still(4500);
+  r.t += 70_000;
+  await r.still(3000);
+  assert.deepEqual(heardIn(await next), ['Ship the build now.']);
+});
+
+test('GRIM-701: an unmute counts when a phone starts to speak after it, before its text is there', async t => {
+  const r = await room(t, { phones: true, texts: ['Unmute.'], textMs: 1500 });
+  await r.opens();
+  assert.equal(await cli(r.home, 'mute'), 'mic-muted\n');
+  await r.both(VOICE, ROOM, 600);
+  await r.both(ROOM, ROOM, 300);
+  await r.both(ROOM, VOICE, 1800);
+  await r.both(ROOM, ROOM, 4500);
+  assert.notEqual(await cli(r.home, 'status'), 'muted\n');
+});
+
+for (const [first, more] of [['computer', 0], ['phone', 300]] satisfies [string, number][]) {
+  test(`GRIM-701: a computer's sentence comes too when under 70% of its words are in the phone's copy, the ${first}'s turn first`, async t => {
+    const [part, whole, last] = ['Run it.', 'Run it after the lunch break.', 'Call the office today.'];
+    const r = await room(t, { phones: true, texts: [part, whole, last] });
+    await r.opens();
+    await r.both(VOICE, VOICE, 900);
+    if (more) await r.both(VOICE, ROOM, more);
+    await r.both(ROOM, ROOM, 4500);
+    await r.both(VOICE, ROOM, 900);
+    await r.both(ROOM, ROOM, 1500);
+    const heard: string[] = [];
+    while (!heard.includes(last)) heard.push(...heardIn(await wait(r.home)));
+    assert.deepEqual(heard.sort(), [last, part, whole].sort(), 'all that came up to the last sentence');
+  });
+}
+
 test('GRIM-599 claim 6: a phone that joins two sentences replaces both of the computer\'s copies', async t => {
   const both = 'Ship the build now. Then call the office today.';
   const r = await room(t, { phones: true, chances: [0.1, 0.92, 0.92, 0.92], texts: ['Ship the build now.', 'Ship the build now.', both, 'Then call the office today.'] });
@@ -750,6 +830,55 @@ test('GRIM-599 claim 6: a phone that joins two sentences replaces both of the co
   await r.both(ROOM, ROOM, 1500);
   assert.deepEqual(heardIn(await next), ['Run the tests.'], 'nothing came between');
 });
+
+for (const first of ['phone', 'computer']) {
+  test(`GRIM-701: two sentences that a phone sends apart and the computer joins come once, the ${first}'s last turn first`, async t => {
+    const [one, two, last] = ['Ship the build now.', 'Then call the office today.', 'Run the tests.'];
+    const joined = `${one} ${two}`;
+    const r = await room(t, { phones: true, chances: [0.92, 0.1, 0.92, 0.92], texts: [one, one, ...(first === 'phone' ? [two, joined] : [joined, two]), last] });
+    await r.opens();
+    await r.both(VOICE, VOICE, 1800);
+    await r.both(ROOM, ROOM, 1500);
+    await r.both(VOICE, VOICE, 1800);
+    await (first === 'phone' ? r.both(VOICE, ROOM, 300) : r.both(ROOM, VOICE, 300));
+    await r.both(ROOM, ROOM, 4500);
+    await r.both(ROOM, VOICE, 900);
+    await r.both(ROOM, ROOM, 1500);
+    const heard: string[] = [];
+    while (!heard.includes(last)) heard.push(...heardIn(await wait(r.home)));
+    assert.deepEqual(heard, [one, two, last]);
+  });
+}
+
+/** Two phones and the computer's mic at once, a frame of each at a time, each at its own level. */
+const three = async (r: PauseRig, pc: number, one: number, two: number, ms: number) => {
+  for (let i = 0; i < framesFor(ms); i++) {
+    for (const [n, amp] of [[1, one], [2, two]]) r.pipe.socket.write(messageOf('s', Buffer.concat([numberOf(n), tone(amp)])));
+    await r.pipe.heard();
+    await r.frames(pc, 1);
+  }
+};
+for (const [name, words, comes] of [
+  ['words that a phone sent, dropped as another phone\'s copy, do not come from the computer', ['Ship the build now.', 'Ship the build now, then call the office today.', 'Ship the build now, then call the office today.'], [0]],
+  ['the computer\'s sentence comes when only a dropped copy holds it', ['Ship the build now.', 'Ship the build now, then call the office today.', 'Then call the office today.'], [0, 2]],
+  ['three different sentences said at once all come', ['Call the office about a car now.', 'Today and water my old green shoes.', 'Call the office today and water the plants.'], [0, 1, 2]],
+  ['a sentence that the computer joins from two phones comes once', ['Ship the build now.', 'Then call the office today.', 'Ship the build now. Then call the office today.'], [0, 1]],
+] satisfies [string, string[], number[]][]) for (const isPcLast of [true, false]) {
+  test(`GRIM-701: ${name}, the ${isPcLast ? 'computer' : 'phones'} last`, async t => {
+    const last = 'Run the tests.';
+    const r = await room(t, { phones: true, texts: [...(isPcLast ? words : [words[2], words[0], words[1]]), last] });
+    await r.opens(ANA, 1);
+    await r.opens(OMAR, 2);
+    await three(r, VOICE, VOICE, VOICE, 1800);
+    await (isPcLast ? three(r, VOICE, ROOM, ROOM, 300) : three(r, ROOM, VOICE, VOICE, 300));
+    await three(r, ROOM, ROOM, ROOM, 4500);
+    await three(r, ROOM, VOICE, ROOM, 900);
+    await three(r, ROOM, ROOM, ROOM, 1500);
+    const heard: string[] = [];
+    while (!heard.includes(last)) heard.push(...heardIn(await wait(r.home)));
+    assert.deepEqual(heard.slice(0, -1).sort(), comes.map(i => words[i]).sort());
+  });
+}
 
 test('GRIM-599 claim 6: a phone that leaves has its held turn delivered when the hold ends', async t => {
   const r = await room(t, { phones: true, texts: ['From Ana.'] });

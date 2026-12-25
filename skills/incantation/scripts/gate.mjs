@@ -66,6 +66,7 @@ export const KNOBS = {
   phoneQuietMs: 5000, // no frame from a phone, or from the PC's page as its mic, this long: the listener stops hearing it (docs/spec/incantation/03-modules.md)
   maxPhoneMics: 6, // phone mics heard at once (docs/spec/incantation/03-modules.md; P8)
   twiceMs: 1500, // the longest a PC turn waits for a phone that may have heard the same words (docs/spec/incantation/03-modules.md)
+  phoneTailMs: 1000, // an unmute this soon after a phone's speech is not taken as this computer's (GRIM-701)
   warmMs: 60_000,
   handshakeMs: 2000,
   dipDb: 6, // other sound goes this much lower while a line plays (incantation C24)

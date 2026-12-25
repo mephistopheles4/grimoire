@@ -59,7 +59,7 @@ browser page.
 | `listen.mjs working` | `voice_control` with `working`, `after` and `step` |
 | A turn heard while you work, on a tool's answer | It is always a message of its own. Text in a tool's answer is never one |
 | The progress lines, and the description of each command | The server says them, from your last `step`. Write each `step` in a few everyday words, starting with a verb, with no name of a person, id, path, number or secret |
-| Mute and unmute, and other sound going down | `voice_control` with `mute`, `mute-voice`, `unmute-voice`, `dip-off` or `dip-on`, only while voice is on. You can't unmute the mic: the person presses **Unmute** on the page, or says "unmute" alone |
+| Mute and unmute, and other sound going down | `voice_control` with `mute`, `mute-voice`, `unmute-voice`, `dip-off` or `dip-on`, only while voice is on. You can't unmute the mic: the person presses **Unmute** on the page, or says "unmute" alone while no phone is heard |
 | The nudge at a permission prompt | There is none. Voice still never answers one |
 | `/incantation install` | Call `open_voice` with `setup` set to true, and run no script. The page walks the setup, and the person's press of **Install** there is the yes to the download. Pass on the tool's answer in one line as it says, make no further call and end your turn. In a terminal, the README's "Install in a terminal" still sets it up with no page |
 

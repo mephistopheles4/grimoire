@@ -196,7 +196,7 @@ What else is different there:
   then goes on by itself. A call that is already running may finish first. Mute the mic
   in a noisy room.
 - **Unmute the mic yourself:** press **Unmute**, or say "unmute" alone while no line
-  plays. The model has no tool for that.
+  plays and no phone is heard. The model has no tool for that.
 - **Nothing says "I need your OK on screen".** A question of the app's waits silently.
   When nothing comes back from the chat for a while, the progress lines tell you to look
   at the screen.
@@ -536,10 +536,10 @@ Windows (TraceLogging); nothing here turns it off.
   the program that starts it. The voice server, which the Antigravity and the Codex app run, does
   that. The program that starts it alone hears and
   speaks, over the listener's own input and output, so no file and no command line
-  holds the text of what is heard or said (without `ffplay`, a line's audio is in a file
-  while it plays, as above). When it closes the input or ends, the mic
+  holds the text of what is heard or said, but the turn trace while Debug mode is on
+  (without `ffplay`, a line's audio is in a file while it plays, as above). When it closes the input or ends, the mic
   closes. A spoken "unmute" is not taken while a line plays or in the second and a half after it,
-  so that program's own lines can't open a muted mic. Others on this machine can still mute, unmute and stop the listener, and an
+  so that program's own lines can't open a muted mic, nor while a phone is heard or in the second after it. Others on this machine can still mute, unmute and stop the listener, and an
   open Claude Code session's band shows that a mic is open, but not what is said.
 - **Use a headset & echo layers.** A mic near speakers picks up the session's
   voice, and sound from other programs (browsers, calls, media) can still be
@@ -658,9 +658,10 @@ settings or eval set without prompting you. Never add an allow rule for
   reaches the model provider as a user-role prompt (or tool-result context while
   working), so every prompt hook, Desktop transcript store, phone sync, and
   Remote Control client sees it as if typed, and a clear yes after a say-back
-  confirms acts as yours. `listen.mjs` writes no audio and no heard text; the
-  mod writes no heard text anywhere; Claude Code keeps heard lines in the
-  session transcript. A fallback mic is named in chat when opened.
+  confirms acts as yours. `listen.mjs` writes no heard audio, and no heard text
+  unless Debug mode is on: then the turn trace on this computer keeps the words
+  heard, but for those its own mic hears while it is muted. The mod writes no heard text anywhere; Claude Code keeps heard lines
+  in the session transcript. A fallback mic is named in chat when opened.
 - **Run files & command line.** `listen.mjs` writes the state word to
   `~/.grimoire/incantation/run/status`, `muted`/`on` to `run/voice`, the newest
   20 lines spoken, a second chat's too, to `run/spoken` (never your own words;

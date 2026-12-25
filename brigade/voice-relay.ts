@@ -34,8 +34,8 @@ import {
 //      heard words, the mod also starts the check, by telling the listener that the session works.
 //
 // All three act only in a bound session: the main thread of the one whose own `tool.call` ran
-// incantation's `listen.mjs start`, in any turn. No heard text is written anywhere; the only counts
-// kept are three numbers in this module's memory.
+// incantation's `listen.mjs start`, in any turn. The relay writes no heard text anywhere (the listener's
+// turn trace, in Debug mode, does); the only counts kept are three numbers in this module's memory.
 //
 // The relay also hands each heard line to the Brigade service, for the voice page of this chat
 // (incantation C48): once, when the engine takes its
