@@ -3,11 +3,12 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { EngineInterface } from 'claude-code';
 import type { ServiceAnswer } from '../brigade/service-client.ts';
 
 const { askStatus } = await import('../brigade/service-client.ts');
 
+/** The engine as the client takes it. */
+type Engine = Parameters<typeof askStatus>[0];
 /** An answer that is no data. */
 type Failed = Extract<ServiceAnswer, { refused: string }>;
 type How = { isConnected?: boolean; call: () => unknown };
@@ -18,16 +19,16 @@ const engine = ({ isConnected = true, call }: How) => {
   return { asked, mcp: { connect: async () => (isConnected ? { isConnected, server: 'b' } : { isConnected }), call: async (...args: any[]) => (asked.push(args), call()) } };
 };
 const said = (text: string, isError = false) => () => ({ isError, content: [{ type: 'text', text }] });
-const ask = (how: How) => askStatus(engine(how) as unknown as EngineInterface, { copy: true });
+const ask = (how: How) => askStatus(engine(how) as unknown as Engine, { copy: true });
 
 test('C63: a service that is not there, a refusal and an answer that does not parse are three outcomes, and anything else is data', async () => {
   const given = engine({ call: said('{"said":"x"}') });
-  assert.deepEqual(await askStatus(given as unknown as EngineInterface, { copy: true }), { data: { said: 'x' }, text: '{"said":"x"}' });
+  assert.deepEqual(await askStatus(given as unknown as Engine, { copy: true }), { data: { said: 'x' }, text: '{"said":"x"}' });
   assert.deepEqual(given.asked, [['b', 'status', { engine: { copy: true } }]]);
 
   // No service: the call never ran.
   const gone = engine({ isConnected: false, call: said('{}') });
-  const { next, ...none } = await askStatus(gone as unknown as EngineInterface, {}) as Failed;
+  const { next, ...none } = await askStatus(gone as unknown as Engine, {}) as Failed;
   assert.deepEqual([none, gone.asked], [{ failed: 'no service', refused: 'service: the brigade MCP server is not connected; the owner can look in /mcp' }, []]);
   assert.match(next!, /\/mcp/);
   assert.deepEqual(await ask({ call: said('The Brigade service did not start.', true) }), { failed: 'no service', refused: 'The Brigade service did not start' });

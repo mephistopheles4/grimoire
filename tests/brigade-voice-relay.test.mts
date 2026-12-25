@@ -6,7 +6,6 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import type { EngineInterface } from 'claude-code';
 import { readFileSync } from 'node:fs';
 import {
   heardOf,
@@ -26,6 +25,9 @@ import {
   worthATurn,
 } from '../brigade/voice-relay.ts';
 import { until } from '../brigade/service/wait.mts';
+
+/** The engine as the relay takes it. */
+type Engine = Parameters<typeof relayTurnStart>[0];
 
 const SHARED = JSON.parse(readFileSync(new URL('./voice-room-messages.json', import.meta.url), 'utf8'));
 
@@ -197,7 +199,7 @@ function engine() {
     const answer = answers[call]?.(...given);
     return call === 'process.spawn' || call === 'clock.after' ? answer : Promise.resolve(answer);
   } });
-  const $ = new Proxy({} as EngineInterface, { get: (_, of: string) => (of === 'plugin' ? { root: ROOT, name: 'grimoire' } : group(of)) });
+  const $ = new Proxy({} as Engine, { get: (_, of: string) => (of === 'plugin' ? { root: ROOT, name: 'grimoire' } : group(of)) });
   return { $, answers, calls, say: (pieces: Piece[]) => (said.push(pieces), wake(), settle()) };
 }
 const settle = async () => { for (let k = 0; k < 20; k++) await new Promise(done => setImmediate(done)); };
