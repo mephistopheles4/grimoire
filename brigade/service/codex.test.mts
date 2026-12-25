@@ -68,7 +68,7 @@ async function serve(more: Partial<Parameters<typeof startService>[0]> = {}) {
 const hinted = async (who: Client) => (await who.ask('tools/list')).tools.filter((tool: any) => tool.annotations).map(({ name }: { name: string }) => name);
 
 /** What it sends with a call of its page in that chat. */
-const ofPage = (id: string | string[], beside: object = {}) => ({ _meta: { thread_id: id, threadId: id, ...beside } });
+const ofPage = (id: string | string[], beside: { [Name in 'thread_id' | 'threadId' | 'sessionId' | 'callId' | 'x-codex-turn-metadata' | 'openai/new']?: unknown } = {}) => ({ _meta: { thread_id: id, threadId: id, ...beside } });
 
 /** The Codex app, which can show the panel. `press` calls a tool of the panel as its page in a chat does. */
 async function app(hello: { folder: string; member?: string } = { folder }) {

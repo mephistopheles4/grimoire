@@ -1156,10 +1156,10 @@ function framesFrom(socket: tls.TLSSocket) {
 
 const waitFor = (check: () => unknown, what: string) => wait(check, what);
 
-/** A joined phone with its socket open, on `/socket` or `/listen`, reading what the service sends it. `keys` opens another socket for a phone joined already. */
 /** A call of a page's tool. */
-type Call = { tool: string | number | undefined; inputs?: Record<string, unknown>; [more: string]: unknown };
+type Call = { tool: string | number | undefined; inputs?: Record<string, unknown> };
 type Phone = Awaited<ReturnType<typeof phoneWithSocket>>;
+/** A joined phone with its socket open, on `/socket` or `/listen`, reading what the service sends it. `keys` opens another socket for a phone joined already. */
 async function phoneWithSocket(port: number, person?: string, phone?: string, { path = '/socket', keys: given }: { path?: string; keys?: Keys } = {}) {
   const keys = given ?? await joined(port, person, phone);
   const { json } = await ask(port, '/ticket', keys);

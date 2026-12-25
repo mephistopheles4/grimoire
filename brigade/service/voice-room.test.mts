@@ -198,7 +198,7 @@ test('status names each chat that can join, its app and its Remote Control, and 
   void queueOf(other, { wait: true });
   const line = await until(async () => /Can join the voice room: [^\n]*?\)\./.exec(await lead.call('status'))?.[0].includes(otherId) && /Can join the voice room: [^\n]*?\)\./.exec(await lead.call('status'))![0], 'the other lead can join');
   assert.equal(line, `Can join the voice room: Brigade lead ${otherId} (claude-code, Remote Control not known); member worker (claude-code, Remote Control not known); member on (claude-code, Remote Control on); member off (claude-code, Remote Control off).`);
-  const own = async (who: Pick<Client, 'call'>) => (await who.call('status')).split('\n').slice(1).map((one: any) => JSON.parse(one)).filter((one: any) => one.inVoiceRoom).map((one: any) => one.name);
+  const own = async (who: Pick<Client, 'call'>) => (await who.call('status')).split('\n').slice(1).map((one: string) => JSON.parse(one)).filter((one: any) => one.inVoiceRoom).map((one: any) => one.name);
   assert.deepEqual(await own(lead), ['worker']);
   assert.deepEqual(await own(other), [], 'another lead sees no more of a member than before');
   assert.doesNotMatch(await chat.call('status'), /Can join/);

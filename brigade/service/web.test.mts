@@ -490,7 +490,7 @@ test('claim 4: a request that no page of this server makes is refused with an em
     const answer = await ask(port, path, { token, ...options });
     assert.deepEqual([answer.status, answer.text], [status, ''], `${path} ${JSON.stringify(options).slice(0, 80)}`);
   }
-  for (const headers of [{}, { Authorization: token }, { Authorization: `Bearer ${made.code}` }, { Authorization: 'Bearer ' }]) {
+  for (const headers of [{}, { Authorization: token }, { Authorization: `Bearer ${made.code}` }, { Authorization: 'Bearer ' }] satisfies { Authorization?: string }[]) {
     await says(401, '', ask(port, '/call', { headers }));
   }
   await says(401, '', ask(port, '/sign-out'));
