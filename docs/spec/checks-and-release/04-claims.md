@@ -26,6 +26,8 @@
 
 **C5.** Each skill's eval cases stay within its budget. Test: [`tests/eval-budget.test.mts`](../../../tests/eval-budget.test.mts), "each skill's eval cases are within its budget".
 
+**C29.** The engine check finds what the pages in Claude's chat rest on: the mark on a page's call, who is asked about it in each mode, that the chat's model cannot make it, and that it takes no message that waits for the lead. It asks no real model, needs no sign-in, leaves nothing behind, and says "skipped" where there is no Claude Code. Test: [`tests/claude-page-check.test.mts`](../../../tests/claude-page-check.test.mts), "its facts hold, with no sign-in, and it leaves the home and the temporary folder as they were".
+
 ## An agent's own runs
 
 **C6.** While athanor works, an agent's host check or host test run is refused, in the shells of Claude Code, Codex and Antigravity; a fallback with a reason passes. Test: [`tests/agent-check-guard.test.mts`](../../../tests/agent-check-guard.test.mts), "the flag with a reason lets the host check through, with athanor present" · [`tests/agent-check-guard.test.mts`](../../../tests/agent-check-guard.test.mts), "a host test run is refused in PowerShell too" · [`tests/agent-check-guard.test.mts`](../../../tests/agent-check-guard.test.mts), "Antigravity's shell tools are read, and its other tools pass" · [`tests/agent-check-guard.test.mts`](../../../tests/agent-check-guard.test.mts), "Codex reads a command in either shell, so a PowerShell-only form is refused".
