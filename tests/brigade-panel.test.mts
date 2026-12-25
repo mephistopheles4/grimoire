@@ -32,7 +32,7 @@ const script = scriptOf(panelPage(deps.dir));
 const browserScript = scriptOf(browserPanelPage(deps.dir).html);
 
 /** One of the leads that a browser's page picks from. */
-type Lead = { lead: string; label: string; updatedAt: number; project?: string; app?: string };
+type Lead = { lead: string; label: string; updatedAt: number; harness?: string };
 /** What the service answers a page: the view, and what it says beside it. */
 type Snapshot = View & {
   fallbackMode: boolean; activeLead: string | null; linearSlug: string | null; leads?: Lead[]; mic?: Mic | null;
@@ -41,7 +41,7 @@ type Snapshot = View & {
 /** What the page asks a snapshot with: what it has drawn of the last one. */
 type Asked = { page?: unknown; epoch?: unknown; version?: unknown; lead?: string };
 /** What the service says of the PC's mic. */
-type Mic = { isMuted?: boolean; stamp?: number; word?: string; digits?: string; voice?: string };
+type Mic = { isMuted: boolean };
 /** A member's message, or the owner's own in its chat. */
 type Message = { n: number; at: number; text: string; from?: string; run?: string; surface?: string; delivery?: string; leadSaw?: boolean; noLead?: boolean };
 
@@ -1440,7 +1440,7 @@ test('C120: the box sends on Enter, makes a new line on Shift+Enter, is off whil
 });
 
 test('C121: what the owner wrote says where it went and whether the lead saw it, and changes as the record does', async () => {
-  const owner = (n: number, more?: Partial<Message>) => ({ n, at: AT, text: `Owner ${n}.`, from: 'owner', run: 'a'.repeat(16), surface: 'app', ...more });
+  const owner = (n: number, more?: Partial<Message>): Message => ({ n, at: AT, text: `Owner ${n}.`, from: 'owner', run: 'a'.repeat(16), surface: 'app', ...more });
   const { kept, tools } = writer([owner(1, { delivery: 'held' }), owner(2, { delivery: 'paused', noLead: true }), owner(3, { delivery: 'lost' }), owner(4, { delivery: 'mid-work', leadSaw: true })]);
   const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
   await chatWith(opened, 'tide-tables');
@@ -1777,7 +1777,7 @@ const LOGGED = { key: 'k1', id: '1', at: 1, level: 1, levelName: 'Manual', sourc
 const full = (): Partial<Snapshot> => ({
   cards: [merges('tide-tables'), card('berth-planner', { member: member('berth-planner', { leadGone: true, canOpen: true }) })],
   todos: [{ id: 't1', text: 'Merge it', isDone: false }], requests: [request('x'.repeat(2500))], usage: [plan()],
-  mic: { stamp: 1, word: 'hearing', digits: '0'.repeat(24), voice: 'on' },
+  mic: { stamp: 1, word: 'hearing', digits: '0'.repeat(24), voice: 'on' } as unknown as Mic,
   decisions: { toReview: { entry: LOGGED, place: 1 }, flagged: [LOGGED], history: [LOGGED], hasMoreHistory: false, counts: { toReview: 1, toReviewInAll: 1, history: 1 }, markAllDigest: 'd1', markAllCount: 1 },
   autonomy: { level: 2, setAt: 0, goal: 'HAR-33 in acme/harbour' },
 });
@@ -2769,7 +2769,7 @@ const EVERY_CHANGE = async ({ arrived, busy, ticked, talked, told, rested }: Rec
 };
 const everyChange = () => {
   const more = ['quay-lights'];
-  const busy = { word: 'working', more, stage: 'Build', used: 120_000 };
+  const busy = { word: 'working', more, stage: 'Build', used: 120_000 } satisfies Moving;
   const todos = ['t1', 't2'].map(id => ({ id, text: `Approve ${id}`, session: 'berth-planner', isDone: false, ...(id === 't1' && { tickedAt: Date.now() + 60_000 }) }));
   return withValues(EVERY_CHANGE, { arrived: movable({ more }), busy: movable(busy), ticked: movable({ ...busy, todos }), talked: movable({ ...busy, todos, messages: 13 }), told: movable({ ...busy, todos, messages: 13, stage: 'Test', label: 'Writes the plan' }), rested: movable({ ...busy, word: 'idle', todos, messages: 13, stage: 'Test' }) });
 };
@@ -3192,7 +3192,7 @@ test('brigade-panel C17: wake loop starts only with canWake, survives document.h
   const onCodex = await openPage({ canWake: true }, { host: 'codex', tools: { panel_next_wake: () => ({}) } });
   await onCodex.passed(5000);
   assert.deepEqual(onCodex.callsOf('panel_next_wake'), []);
-  const onFallback = await openPage({ canWake: true, fallbackMode: true, leads: [{ lead: '0a1b2c3d-0000-4000-8000-00000000000a', name: 'lead' }] } as unknown as Partial<Snapshot>, { tools: { panel_next_wake: () => ({}) } });
+  const onFallback = await openPage({ canWake: true, fallbackMode: true, leads: [{ lead: '0a1b2c3d-0000-4000-8000-00000000000a', name: 'lead' }] as unknown as Lead[] }, { tools: { panel_next_wake: () => ({}) } });
   await onFallback.passed(5000);
   assert.deepEqual(onFallback.callsOf('panel_next_wake'), []);
 

@@ -907,7 +907,7 @@ test('issue 459 claim 2: the strict log check takes an entry with or without a f
   const back = checkLog(JSON.stringify(log));
   assert.ok('value' in back, JSON.stringify(back));
   assert.deepEqual(back.value, log);
-  for (const bent of [{ flag: '' }, { flag: 'a\nb' }, { source: 'relayed' }, { waiting: true, pick: '' }]) {
+  for (const bent of [{ flag: '' }, { flag: 'a\nb' }, { source: 'relayed' }, { waiting: true, pick: '' }] satisfies { [Name in keyof DecisionEntry]?: unknown }[]) {
     const b = structuredClone(log);
     Object.assign(b.entries[1], bent);
     assert.ok('error' in checkLog(JSON.stringify(b)), JSON.stringify(bent));
