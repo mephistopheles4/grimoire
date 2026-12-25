@@ -12,10 +12,11 @@
 //   wizard voices                               the voices offered, with their language
 //   wizard play <voice>                         that voice says its own line
 
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { captureArgs, listDevices, pickDevice, resolveRecorder, stampOf } from './capture/ffmpeg.mjs';
 import { loadEngine } from './engines/index.mjs';
 import { frameBytes, levelDb } from './gate.mjs';
+import { openWith } from './listen.mjs';
 import { METER, Meter } from './meter.mjs';
 import { makePlayer } from './player.mjs';
 import { HEARING, INSTALL_ORDER, PARTS, checkRuntime, fetchOptional, filesHere, findUv, planRuntime, platformKey } from './runtime/install.mjs';
@@ -171,7 +172,7 @@ async function picked(args, o, platform) {
 // The mic's sound, 16-bit mono 16 kHz, until `stop()`: the listener's own capture.
 function capture({ recorder, row, device }, o, platform) {
   if (o.capture) return o.capture(device);
-  const child = spawn(recorder, captureArgs(platform, row, device.id), { cwd: runDir(o.home), shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  const child = openWith(recorder, captureArgs(platform, row, device.id), { cwd: runDir(o.home), platform });
   child.on('error', () => {});
   return { stdout: child.stdout, stop: () => child.kill() };
 }
