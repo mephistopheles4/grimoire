@@ -94,8 +94,10 @@ test('a command with no answer says whether Chrome, its page and the others stil
   const socket = Object.assign(new EventTarget(), {
     send(command: string) {
       const { id, method, sessionId } = JSON.parse(command);
-      const processInfo = [{ type: 'browser', cpuTime: 50 }, { type: 'renderer', cpuTime: (cpuTime += 4.5) }];
-      if (method === 'SystemInfo.getProcessInfo') queueMicrotask(() => says({ id, result: { processInfo } }));
+      if (method === 'SystemInfo.getProcessInfo') {
+        const processInfo = [{ type: 'browser', cpuTime: 50 }, { type: 'renderer', cpuTime: (cpuTime += 4.5) }];
+        queueMicrotask(() => says({ id, result: { processInfo } }));
+      }
       if (method === 'Page.enable' || sessionId === 'two') queueMicrotask(() => says({ id, sessionId, result: {} }));
       if (method === 'Browser.getVersion') queueMicrotask(() => (says({ id, result: {} }), asksAfter()));
     },
