@@ -421,51 +421,31 @@ jobs:
 
       # **The engine's types, from the pinned Claude Code (GRIM-278).** The files
       # that import `claude-code` need its declarations, which are Anthropic's
-      # and are not in the tree. Its own plugin-authoring skill carries them, and
-      # Claude Code unpacks that skill into its temporary folder before it finds
-      # that nobody is signed in. So the command below exits 1 with "Not logged
-      # in", with no sign-in, no key and no model call: measured on 2.1.332 with
-      # no network. Its exit code says nothing; the file is the gate.
+      # and are not in the tree. The script says how it gets them with no
+      # sign-in, no key and no model call: measured on 2.1.332 with no network.
       - name: Write the engine's types
-        run: |
-          E="$RUNNER_TEMP/engine-types"
-          mkdir -p "$E/config" "$E/tmp" .claude-plugin/types/claude-code
-          CLAUDE_CONFIG_DIR="$E/config" CLAUDE_CODE_TMPDIR="$E/tmp" timeout 60 claude -p "/plugin-authoring" < /dev/null || true
-          found="$(find "$E/tmp" -path '*/plugin-authoring/types/claude-code.d.ts')"
-          if [ ! -f "$found" ]; then
-            echo "Claude Code did not write one claude-code.d.ts. Found: ${found:-none}"
-            echo "NEXT: Run the command above by hand at the pinned version, and find where it now unpacks the plugin-authoring skill."
-            exit 1
-          fi
-          cp "$found" .claude-plugin/types/claude-code/index.d.ts
+        run: node scripts/engine-types.mts
 
       # **Zero TypeScript complaints (GRIM-277).** scripts/typecheck.mts runs
       # TypeScript over the root tsconfig.json and fails on any complaint.
-      # TypeScript's native compiler and Node's types are fetched and
-      # unpacked in $RUNNER_TEMP, outside the checkout, the same way as
-      # Claude Code above: `npm pack`, no install, no package script, no
-      # package.json or lockfile written. undici-types sits beside
-      # @types/node because Node's types import it; its version is the newest
-      # in the range @types/node 24.19.2 names.
+      # TypeScript's native compiler and Node's types are installed outside the
+      # checkout from the one lockfile athanor's image installs too
+      # (GRIM-740), so `athanor run typecheck` gives this step's answer.
       #
       # The step above wrote the engine's types, so the files that import
       # `claude-code` count too. A type-only import of a pinned Brigade package
       # reads the types that package ships, from $GRIMOIRE_DEPS_DIR (--deps,
       # GRIM-519).
       #
-      # **Dependabot does not watch these pins** either; bump them by hand,
-      # and keep the three versions in CONTRIBUTING.md in step.
+      # **Dependabot does not watch these pins** either; bump them by hand.
       - name: Type check
         run: |
-          T="$RUNNER_TEMP/typecheck"
-          mkdir -p "$T/tsc" "$T/node_modules/@types/node" "$T/node_modules/undici-types"
-          cd "$T"
-          npm pack --ignore-scripts --pack-destination "$T" "@typescript/typescript-linux-x64@7.1.2" "@types/node@24.19.2" "undici-types@7.24.6"
-          tar -xzf "$T/typescript-typescript-linux-x64-7.1.2.tgz" --strip-components=1 -C "$T/tsc"
-          tar -xzf "$T/types-node-24.19.2.tgz" --strip-components=1 -C "$T/node_modules/@types/node"
-          tar -xzf "$T/undici-types-7.24.6.tgz" --strip-components=1 -C "$T/node_modules/undici-types"
-          cd "$GITHUB_WORKSPACE"
-          node scripts/typecheck.mts --tsc "$T/tsc/lib/tsc" --types "$T/node_modules/@types" --deps "$GRIMOIRE_DEPS_DIR"
+          T="$RUNNER_TEMP/grimoire-typecheck"
+          mkdir -p "$T"
+          cp tests/container/typecheck/deps-package.json "$T/package.json"
+          cp tests/container/typecheck/deps-package-lock.json "$T/package-lock.json"
+          npm ci --ignore-scripts --no-audit --no-fund --prefix "$T"
+          node scripts/typecheck.mts --tsc "$T/node_modules/@typescript/typescript-linux-x64/lib/tsc" --types "$T/node_modules/@types" --deps "$GRIMOIRE_DEPS_DIR"
 
       # The Brigade mod's tests, brigade/*.test.ts and brigade/*.test.tsx,
       # under the engine's own test runner. A test file that does not load
