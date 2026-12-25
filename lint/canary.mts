@@ -1,6 +1,6 @@
 // The canary lint/check.mts lints before the tests (GRIM-554): each case the guard before it held, moved here unchanged,
 // so a package bump or a config edit that stops a rule from seeing one fails the check. Never imported by a test, never run.
-// A case is linted alone, as tests/a.test.mjs and again as tests/a.test.mts; the first of CAUGHT also under brigade/.
+// Each case is a file of its own, as tests/a.test.mjs and again as tests/a.test.mts; the first of CAUGHT also under brigade/.
 
 /** Each way to wait by the clock, as [what, family, code]: each must give one finding, of that family. */
 export const CAUGHT = [
@@ -127,5 +127,18 @@ export const NOT_READ = [
   ['text', `const line = "readFileSync('brigade/register.tsx')";`],
 ];
 
-/** A comment that tries to lift a rule: it must be reported, and the rule must still hold. */
-export const DISABLED = '// eslint-disable-next-line no-restricted-globals -- a comment lifts no rule\nsetInterval(() => {}, 10);';
+/**
+ * Comments that try to set a rule, as [what, the families reported, code]. Each is refused. ESLint's leave the rule holding;
+ * Oxlint's silence it, and the comment itself is what fails.
+ */
+export const DISABLED = [
+  ["ESLint's comment for the next line", 'comment, timer', '// eslint-disable-next-line no-restricted-globals -- a comment lifts no rule\nsetInterval(() => {}, 10);'],
+  ["ESLint's comment for a file", 'comment, timer', '/* eslint-disable */\nsetInterval(() => {}, 10);'],
+  ["ESLint's comment that sets a rule", 'comment, timer', '/* eslint no-restricted-globals: "off" */\nsetInterval(() => {}, 10);'],
+  ["ESLint's comment that names a global", 'comment, timer', '/* global setInterval */\nsetInterval(() => {}, 10);'],
+  ["Oxlint's comment for the next line", 'comment', '// oxlint-disable-next-line -- a comment lifts no rule\nsetInterval(() => {}, 10);'],
+  ["Oxlint's comment on the line", 'comment', 'setInterval(() => {}, 10); // oxlint-disable-line'],
+  ["Oxlint's comment for a file", 'comment', '/* oxlint-disable */\nsetInterval(() => {}, 10);'],
+  ["Oxlint's comment for each rule by name", 'comment', '/* oxlint-disable no-restricted-globals, hygiene/timer, hygiene/record */\nsetInterval(() => {}, 10);'],
+  ["Oxlint's comment that hides nothing", 'comment', '/* oxlint-enable */\nconst a = 1;'],
+];

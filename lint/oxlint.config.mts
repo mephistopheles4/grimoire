@@ -1,9 +1,10 @@
 // The test-hygiene lint's configuration (GRIM-554, from GRIM-301, GRIM-468, GRIM-488, GRIM-491, GRIM-492). No test may
 // pass or fail by how busy the machine is, and a test runs the code rather than reading it (CONTRIBUTING.md, "Wait for the
-// event, not for a time" and "Test what the code does"). lint/check.mts builds ESLint from this with the locked packages, which it loads by path from
-// GRIMOIRE_LINT_DIR, so this file imports no package.
+// event, not for a time" and "Test what the code does"). lint/check.mts writes this as JSON for the locked Oxlint in
+// the folder GRIMOIRE_LINT_DIR names (GRIM-686), so this file imports no package.
 //
-// No comment lifts a rule: inline config is off, and lint/check.mts fails on the warning ESLint gives for one. The one file
+// No comment lifts a rule. Oxlint can be told to pass over `eslint-disable`, but obeys `oxlint-disable` and has no setting
+// against it, so the recorder notes each comment that tries to set a rule, and lint/check.mts refuses it. The one file
 // that may name a timer is brigade/service/wait.mts, whose waits take no time from their caller.
 //
 // Each check of the tokenizer guard that GRIM-554 replaced (its rules 1 to 7), and what keeps it now:
@@ -37,41 +38,45 @@
 //     openSync; a computed name or a copy of the file; a function turned into text with String; a read by another
 //     program; a search over a page built from our source; a match on prompt text that a module exports; and a new check
 //     of a phrase in a test file already paired with that file.
-import { rules } from './hygiene.mts';
+import { fileURLToPath } from 'node:url';
 import { copySyntax, limitSyntax, stopwatchProps, timeoutSyntax, timerGlobals, timerImports, timerProps, timerSyntax } from './pact-selectors.mjs';
 
 /** The files the tests are made of: in tests/ every script, and in brigade/ the test files and the plain modules. */
 export const FILES = ['tests/**/*.{mjs,js,cjs,mts,cts,ts,tsx}', 'brigade/**/*.test.{mjs,js,cjs,mts,cts,ts,tsx}', 'brigade/**/*.{mjs,cjs,mts,cts}', 'brigade/test-kit.ts'];
 export const WAITS = 'brigade/service/wait.mts';
 
-/** The config, given the TypeScript parser and the plugin that holds the recorder. */
-export function configFor({ tsParser, recorder }: { tsParser: unknown; recorder: unknown }) {
-  const hygiene = { meta: { name: 'hygiene' }, rules: { ...rules, record: recorder } };
+/**
+ * The config for one run over the files under `root`, with the path of the package that holds ESLint's own rules and the
+ * file the recorder adds its records to. Globs start at `root`, as a relative one would start at the config's own folder.
+ */
+export function configFor({ root, eslintRules, records }: { root: string; eslintRules: string; records: string }) {
+  const under = (glob: string) => `${root.replaceAll('\\', '/')}/${glob}`;
   const all = ({ timers = true } = {}) => ({
     'no-restricted-globals': timers ? ['error', ...timerGlobals] : 'off',
     'no-restricted-imports': timers ? ['error', { paths: timerImports }] : 'off',
     'no-restricted-properties': timers ? ['error', ...timerProps, ...stopwatchProps] : 'off',
-    'no-restricted-syntax': ['error', ...(timers ? [...timerSyntax, ...copySyntax, ...limitSyntax] : []), ...timeoutSyntax],
+    // Oxlint has no rule of its own for selectors, so this one is ESLint's.
+    'eslint-js/no-restricted-syntax': ['error', ...(timers ? [...timerSyntax, ...copySyntax, ...limitSyntax] : []), ...timeoutSyntax],
     'hygiene/timer': timers ? 'error' : 'off',
     'hygiene/stopwatch': timers ? 'error' : 'off',
     'hygiene/limit': timers ? 'error' : 'off',
     'hygiene/copy': timers ? 'error' : 'off',
     'hygiene/deadline': 'error',
     'hygiene/timeout': 'error',
-    'hygiene/record': 'error',
+    'hygiene/record': ['error', { to: records }],
   });
-  return [
-    { ignores: ['**/node_modules/**'] },
-    {
-      files: FILES,
-      linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'off' },
-      languageOptions: { ecmaVersion: 'latest', sourceType: 'module' },
-      plugins: { hygiene },
-      rules: all(),
-    },
-    { files: ['**/*.{cjs,cts}'], languageOptions: { sourceType: 'commonjs' } },
-    { files: ['**/*.{ts,tsx,mts,cts}'], languageOptions: { parser: tsParser, parserOptions: { ecmaFeatures: { jsx: true } } } },
-    // The shared wait may name a timer, read the clock and write the wait; it keeps the deadline and timeout rules.
-    { files: [WAITS], rules: all({ timers: false }) },
-  ];
+  return {
+    plugins: [],
+    categories: { correctness: 'off' },
+    options: { respectEslintDisableDirectives: false },
+    jsPlugins: [
+      { name: 'hygiene', specifier: fileURLToPath(new URL('./hygiene.mts', import.meta.url)) },
+      { name: 'eslint-js', specifier: eslintRules },
+    ],
+    overrides: [
+      { files: FILES.map(under), rules: all() },
+      // The shared wait may name a timer, read the clock and write the wait; it keeps the deadline and timeout rules.
+      { files: [under(WAITS)], rules: all({ timers: false }) },
+    ],
+  };
 }

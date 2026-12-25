@@ -67,14 +67,15 @@ RUN mkdir -p /opt/grimoire-deps \
  && rm -rf /tmp/grimoire-deps \
  && npm cache clean --force
 ENV GRIMOIRE_DEPS_DIR=/opt/grimoire-deps
-# The test-hygiene lint (GRIM-554): ESLint, its TypeScript parser and the TypeScript
-# that parser needs, pinned in lint/, installed the same way, with no install script
-# run, so tests/test-hygiene.test.mts can lint the tests under --network=none.
+# The test-hygiene lint (GRIM-554): Oxlint and the package that holds ESLint's own
+# rules for it, pinned in lint/, installed the same way, with no install script
+# run, but without --omit=optional: Oxlint's program for each system is an optional
+# package, and npm installs only the one for this image. So tests/test-hygiene.test.mts can lint the tests under --network=none.
 # .github/workflows/check.yml installs the same lock.
 COPY lint/deps-package.json /tmp/grimoire-lint/package.json
 COPY lint/deps-package-lock.json /tmp/grimoire-lint/package-lock.json
 RUN mkdir -p /opt/grimoire-lint \
- && npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix /tmp/grimoire-lint \
+ && npm ci --ignore-scripts --no-audit --no-fund --prefix /tmp/grimoire-lint \
  && mv /tmp/grimoire-lint/node_modules /opt/grimoire-lint/node_modules \
  && rm -rf /tmp/grimoire-lint \
  && npm cache clean --force

@@ -396,12 +396,14 @@ shipped code file or a prompt (a skill's `SKILL.md`, `CONTRACT.md` and reference
 `READS_SOURCE` in `lint/reads-source.mts` names the pair, and no comment lifts it. Add a pair only once the owner has said yes to it by name. A
 pair covers the whole file, so in a test that already has one, hold yourself to the rule: check no phrase.
 
-**The test-hygiene lint.** `lint/check.mts` holds both rules above. It runs ESLint with
-`lint/eslint.config.mts`, whose header maps each check to the rule that keeps it and lists what no rule sees, over
+**The test-hygiene lint.** `lint/check.mts` holds both rules above. It runs Oxlint with
+`lint/oxlint.config.mts`, whose header maps each check to the rule that keeps it and lists what no rule sees, over
 every file the tests are made of. It never fixes a file. `tests/test-hygiene.test.mts` runs it, so `athanor run check`,
 `athanor run fast` and CI all hold the tests to it. Its canary, `lint/canary.mts`, plants every case the lint is
 known to catch and every case it lets by, and the check refuses before it lints a test when one of them reports
-otherwise. The packages are pinned in `tests/container/lint/` and installed in athanor's image and in CI's `linux` and
+otherwise. A comment that tries to set a rule, Oxlint's or ESLint's, fails the lint as well. The rules in
+`lint/hygiene.mts` load as an Oxlint JS plugin, which is an alpha part of Oxlint, so the versions are exact, and the
+canary shows what a bump changes. The packages are pinned in `tests/container/lint/` and installed in athanor's image and in CI's `linux` and
 `node24` jobs, and `GRIMOIRE_LINT_DIR` names where they are. A host run with neither `GRIMOIRE_LINT_DIR` nor `CI` set
 skips the lint and says so. To run it on the host, install the pinned packages first:
 
@@ -409,7 +411,7 @@ skips the lint and says so. To run it on the host, install the pinned packages f
 D="$(mktemp -d)"   # any folder outside the checkout
 cp tests/container/lint/deps-package.json "$D/package.json"
 cp tests/container/lint/deps-package-lock.json "$D/package-lock.json"
-npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$D"
+npm ci --ignore-scripts --no-audit --no-fund --prefix "$D"   # with the optional packages: one holds Oxlint's program
 GRIMOIRE_LINT_DIR="$D" node lint/check.mts
 ```
 
@@ -629,9 +631,9 @@ change them there and here together:
 ```bash
 T="$(mktemp -d)"   # any folder outside the checkout
 cd "$T"
-npm pack --ignore-scripts "@typescript/typescript-linux-x64@7.0.2" "@types/node@24.19.2" "undici-types@7.24.6"
+npm pack --ignore-scripts "@typescript/typescript-linux-x64@7.1.2" "@types/node@24.19.2" "undici-types@7.24.6"
 mkdir -p tsc node_modules/@types/node node_modules/undici-types
-tar -xzf typescript-typescript-linux-x64-7.0.2.tgz --strip-components=1 -C tsc
+tar -xzf typescript-typescript-linux-x64-7.1.2.tgz --strip-components=1 -C tsc
 tar -xzf types-node-24.19.2.tgz --strip-components=1 -C node_modules/@types/node
 tar -xzf undici-types-7.24.6.tgz --strip-components=1 -C node_modules/undici-types
 cd -

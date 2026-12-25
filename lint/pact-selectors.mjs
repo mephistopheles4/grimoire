@@ -1,4 +1,4 @@
-// The pact's test-hygiene selectors, for ESLint's own no-restricted-* rules.
+// The pact's test-hygiene selectors, for the no-restricted-* rules.
 // Source: mephistopheles4/the-pact, eslint/eslint.config.mjs at 5e067a3c917a03e3a893ace85199e461a1aff199 (PACT-319, PR 921).
 //
 // A vendored copy: the pact's config is no package. To update it, copy the lists from that file at a newer commit, set
