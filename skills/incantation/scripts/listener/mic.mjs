@@ -109,7 +109,7 @@ export function makeMic(voice, parts) {
         e.to = at;
         e.from = e.to - e.pcm.length / 32;
         e.traces = [parts.hear.traceRecord(e, 'pc')];
-        parts.hear.pcHold.offer(e, clock());
+        parts.hear.offer(parts.hear.pcHold, e);
       }
       else if (e.type === 'short' || e.type === 'unopened') parts.hear.traceGate(e, 'pc');
       else if (e.type === 'barge') parts.speak.lower();

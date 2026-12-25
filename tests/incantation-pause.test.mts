@@ -631,6 +631,79 @@ for (const held of [false, true]) {
   });
 }
 
+// A talk of 25 s and more, in short: the gate cuts it at the first quiet past softTurnMs, and the quiet goes on.
+const longTalk = async (say: (ms: number) => Promise<void>, still: (ms: number) => Promise<void>, parts = 2) => {
+  for (let i = 1; i < parts; i++) {
+    await say(900);
+    await still(120);
+  }
+  await say(900);
+  await still(3000);
+};
+const LONG = { softTurnMs: 600, maxTurnMs: 6000 };
+const TALK = ['Check the deploy.', 'Tell me what fails.', 'Then fix it.'];
+const gates = (r: PauseRig) => r.trace().map(line => line.gate);
+
+for (const [which, textMs] of [['the last part', [0, 5000]], ['every part', [5000, 5000, 5000]], ['the first part', [5000, 0]]] as [string, number[]][]) {
+  test(`GRIM-676: a long talk is one message when the text of ${which} comes after its end`, async t => {
+    const parts = textMs.length;
+    const r = await room(t, { knobs: LONG, textMs, texts: TALK.slice(0, parts) });
+    await longTalk(r.say, r.still, parts);
+    await r.still(4000);
+    assert.deepEqual(gates(r), Array(parts).fill('cut'), 'the gate cut every part, the last too');
+    assert.deepEqual(await heardNext(r), [TALK.slice(0, parts).join(' ')]);
+  });
+}
+
+test('GRIM-676: a long talk on a phone is one message when the text of its last part comes after its end', async t => {
+  const r = await room(t, { phones: true, knobs: LONG, textMs: [0, 5000], texts: TALK.slice(0, 2) });
+  await r.opens();
+  const still = (ms: number) => r.both(ROOM, ROOM, ms);
+  await longTalk(ms => r.both(ROOM, VOICE, ms), still);
+  await still(4000);
+  assert.deepEqual(gates(r), ['cut', 'cut']);
+  assert.deepEqual(await heardNext(r), [TALK.slice(0, 2).join(' ')]);
+});
+
+test('GRIM-676: two long talks stay two messages when the second phone gets the number of the first, whose texts are late', async t => {
+  const r = await room(t, { phones: true, knobs: LONG, textMs: 6500, texts: ['One', 'two.', 'Three', 'four.'] });
+  const still = (ms: number) => r.both(ROOM, ROOM, ms);
+  const talk = () => longTalk(ms => r.both(ROOM, VOICE, ms), still);
+  await r.opens();
+  await talk();
+  r.pipe.socket.write(messageOf('c', numberOf(1)));
+  await r.opens();
+  assert.deepEqual(gates(r), [], 'no text is in yet');
+  await talk();
+  await still(4500);
+  assert.deepEqual(gates(r), Array(4).fill('cut'));
+  assert.deepEqual(await heardNext(r), ['One two.', 'Three four.']);
+});
+
+for (const [what, late] of [['fails', null], ['is only noise', 'uh'], ['is a spoken mute', 'Mute.']] as [string, string | null][]) {
+  test(`GRIM-676: a late text that ${what} lets the parts before it go`, async t => {
+    const r = await room(t, { knobs: LONG, textMs: [0, 5000], texts: [TALK[0], late] });
+    await longTalk(r.say, r.still);
+    await r.still(4000);
+    assert.deepEqual(gates(r), ['cut', 'cut']);
+    assert.deepEqual(await heardNext(r), [TALK[0]]);
+  });
+}
+
+test('GRIM-676: a text that never comes lets the parts before it go in the end', async t => {
+  const r = await room(t, { knobs: { ...LONG, cutJoinMs: 1500 }, textMs: [0, 1e9], texts: [TALK[0], 'Never.'] });
+  await longTalk(r.say, r.still);
+  assert.deepEqual(await heardNext(r), [TALK[0]]);
+});
+
+test('GRIM-676: a long talk whose texts are all there goes when it ends', async t => {
+  const r = await room(t, { knobs: LONG, texts: [TALK[0], 'Tell me what'] });
+  const next = wait(r.home);
+  await longTalk(r.say, r.still);
+  await cli(r.home, 'status'); // what the listener sent before this answer is here by now
+  assert.deepEqual(heardIn(String(await byNow(next))), ['Check the deploy. Tell me what']);
+});
+
 test('GRIM-599 claim 6: a click outranks a spoken mute or unmute said before it, however late its text is', async t => {
   for (const textMs of [300, 900]) {
     const start = (texts: string[]) => room(t, { texts, textMs, settings: { debugTrace: true } });

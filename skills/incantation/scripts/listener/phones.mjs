@@ -46,15 +46,16 @@ export function makePhones(voice, parts) {
     if (isSounded) parts.hear.noteSound(phone);
     voiceOut(phone, phone.n, frame, isSounded);
     for (const e of events) {
-      // Each gate counts its own chains: a phone's are kept apart from the PC's and from each other's.
-      if (e.chain !== undefined) e.chain = `${phone.n}.${e.chain}`;
+      // Each gate counts its own chains: a phone's are kept apart from the PC's, from each other's and, as a number can
+      // be used again, from those of the phone that had it before.
+      if (e.chain !== undefined) e.chain = `${phone.n}.${phone.opening}.${e.chain}`;
       if (e.type === 'turn') {
         e.tag = phone.tag;
         e.phone = phone;
         e.to = clock();
         e.from = e.to - e.pcm.length / 32;
         e.traces = [parts.hear.traceRecord(e, `phone ${phone.n}`)];
-        phone.hold.offer(e, clock());
+        parts.hear.offer(phone.hold, e);
       } else if (e.type === 'short' || e.type === 'unopened') parts.hear.traceGate(e, `phone ${phone.n}`);
       else if (e.type === 'barge') parts.speak.lower(true);
       else if (e.type === 'stop-over') parts.speak.stopOver(true);
@@ -72,10 +73,11 @@ export function makePhones(voice, parts) {
     clearTimeout(phone.quiet);
     phone.quiet = setTimeout(() => phoneCloses(phone.n, 'quiet'), knobs.phoneQuietMs);
   };
+  let openings = 0; // the phones opened so far
   // A phone opened its mic (S8.2's `o`): its own gate and speech detector, beside the PC's mic and every other phone's.
   const phoneOpens = (n, tag) => {
     if (state.finished || !TAG.test(tag) || phones.has(n) || phones.size >= knobs.maxPhoneMics) return;
-    const phone = { n, tag, gate: new Gate({ silenceMs: state.settings.endOfSpeechMs, knobs: gateKnobs, playing: state.playing, t: clock() }), hold: null, speech: phoneSpeech(), carry: Buffer.alloc(0), quiet: null };
+    const phone = { n, opening: ++openings, tag, gate: new Gate({ silenceMs: state.settings.endOfSpeechMs, knobs: gateKnobs, playing: state.playing, t: clock() }), hold: null, speech: phoneSpeech(), carry: Buffer.alloc(0), quiet: null };
     phone.hold = parts.hear.makeHold(phone);
     phone.gate.nearMiss = debugOn();
     phones.set(n, phone);

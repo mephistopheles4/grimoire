@@ -843,6 +843,32 @@ test('group mode handles cut-over before STT settle, 3-chunk chainNamed persiste
   assert.match(multiOut, /Wisp, start a long task/);
   assert.match(multiOut, /tell me what fails\./);
 
+  // (b2) GRIM-676: a talk in two cut parts, both texts after its end. Chunk 1 addresses Wisp, chunk 2 does not -> 1 cue.
+  const lateSpy = spyRoom();
+  const answers: ((text: string) => void)[] = [];
+  const lateRig = await pageRig(t, {
+    source: lateSpy.source,
+    settings: { cues: ['One sec.'], customCues: [] },
+    knobs: { maxTurnMs: 600, softTurnMs: 500 },
+    engineOptions: { text: () => new Promise(res => answers.push(res)) },
+  });
+  await until(() => lateRig.r.engine.spun === 1, 'lateRig cue synthesized');
+  const lateShared = openSharedSound({ home: lateRig.r.home });
+  t.after(() => lateShared.close());
+  lateShared.join({ down: () => {}, ended: () => {} }, id => id !== PAGE_HOLDER).room(1);
+  await until(() => lateSpy.state.peers === 1, 'lateRig received room(1)');
+  lateRig.r.push(1000, 34);
+  lateRig.r.push(3163, 21); // chunk 1 (cut=true)
+  await until(() => answers.length === 1, 'the engine is asked for chunk 1');
+  lateRig.r.push(3163, 10); // chunk 2 (cut=true, at the first quiet)
+  lateRig.r.push(1000, 20); // cut-over while both are pending
+  await until(() => answers.length === 2, 'the engine is asked for chunk 2');
+  answers[0]('Wisp, check the deploy.');
+  answers[1]('Tell me what fails.');
+  assert.match(await wait(lateRig.r.home), /^Heard: "Wisp, check the deploy\. Tell me what fails\."$/m);
+  await quietForCue(lateRig.r);
+  await until(() => lateRig.r.player.spinners.length === 1, 'plays 1 cue once both texts are in');
+
   // (c) Real barge-in (> bargeMs over playing reply) in group mode skips post-STT cue.
   const bargeSpy = spyRoom();
   const bargeRig = await pageRig(t, {
