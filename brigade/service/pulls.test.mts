@@ -649,6 +649,14 @@ test("GRIM-691: a Claude Code lead's watch gets what the one pass read of its ow
   assert.ok(full.at(-1)!.pulls.includes('owner/other#4!'), 'one query reads both leads\' pull requests');
 });
 
+test('GRIM-691: an open pull request that GitHub answers for in another form is unread, not gone', async t => {
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' }), card('m2', { pr: '2', repo: 'owner/repo' })]);
+  const { pulls, readings } = opened(t, { 'owner/repo': [pull('owner/repo', 1, green), pull('owner/repo', 2, { ...green, oid: 5 as unknown as string })] });
+  pulls.keep(APP, A);
+  await settled();
+  assert.deepEqual(words(readings[0]), { unread: [2], prs: [[1, 'is ready to merge']] });
+});
+
 test('GRIM-455: checks and reviews past the first 100 count, and a failed check on the second page says failed', async t => {
   plant(A, [card('m1', { pr: '1', repo: 'owner/repo' }), card('m2', { pr: '2', repo: 'owner/repo' })]);
   const many = Array.from({ length: 100 }, (_, i) => ({ name: `c${i}`, conclusion: 'SUCCESS' }));

@@ -2,7 +2,7 @@
 // strict validation, which reads no JavaScript (docs/adr/0077-the-snapshot-shape-lives-in-code-and-changes-by-major.md).
 
 export type Audience = 'page' | 'lead'
-export type Section = 'cards' | 'todos' | 'requests' | 'ownerList' | 'pullRequests' | 'decisions' | 'usage' | 'leftovers' | 'rejoins' | 'watch'
+export type Section = 'cards' | 'todos' | 'requests' | 'ownerList' | 'pullRequests' | 'decisions' | 'usage' | 'leftovers' | 'rejoins'
 export type Tab = 'sessions' | 'pullRequests' | 'decisions' | 'usage'
 export type Omitted = { at: string; kept: number; total: number; why: 'cap' | 'page' | 'audience' | 'unavailable' }
 export type ViewHeader = {
@@ -110,4 +110,7 @@ export const VIEW_CAPS: Readonly<Record<Audience, number>>
 export const OTHER_VERSION: string
 export const SECTION_TABS: Readonly<Record<Section, Tab>>
 export function emptySection<S extends Section>(section: S): ViewSections[S]
+/** What keeps a field, or throws its place. */
+export type Check = (value: unknown, at: string) => unknown
+export const checks: { TEXT: Check; NUMBER: Check; FLAG: Check; maybe(check: Check): Check; list(check: Check): Check; shape(fields: { readonly [name: string]: Check }): Check; tried(check: Check, value: unknown, at: string): { kept?: unknown; field?: string } }
 export function checkView(value: unknown): { view: View; failed: string[]; field?: undefined } | { view?: undefined; failed?: undefined; field: string }

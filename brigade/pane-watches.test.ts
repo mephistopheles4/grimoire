@@ -18,11 +18,12 @@ import { test } from './test-kit.ts'
 const FAR = 'gitlab.com/group/sub/app'
 test('GRIM-287: a card on another host gets no note, not even of its number in the lead\'s own repository', async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => {
-    w.put(FILE, { type: 'file', data: { text: JSON.stringify(roster(card('far', { status: 'working', pr: '341', repo: FAR }))) } })
-    w.watchOut[''] = JSON.stringify([watchedPr(341)])
+    w.put(FILE, { type: 'file', data: { text: JSON.stringify(roster(card('far', { status: 'working', pr: '341', repo: FAR }), card('near', { status: 'working', pr: '342' }))) } })
+    w.ghOut = JSON.stringify([ghPr(341), ghPr(342)])
+    w.watchOut[''] = JSON.stringify([watchedPr(341), watchedPr(342)])
   })
   await w.clock.advance(300000)
-  expect(prNotes(seen)).toEqual([])
+  expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): near PR 342 is ready to merge. Act ${PR_SAYS}`])
 })
 
 test('GRIM-287: the registered set_roster schema takes a repository on another host for a card and each of its pull requests', async ($, on) => {
@@ -52,13 +53,13 @@ test("GRIM-691: a lead gets one note of what the service read, framed as the plu
 
 test('GRIM-691: a reading is counted once, however often its snapshot comes', async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => { w.isWatchDown = true })
-  // The third pass is the third failed read: the asks between them, one a second, count nothing.
+  // The asks go once a second, and each is answered with the first pass's failed read.
   w.holdWatch = true
-  await w.clock.advance(600000)
+  await w.clock.advance(110000)
   expect(w.passes.length).toBe(1)
   expect(prNotes(seen)).toEqual([])
   w.holdWatch = false
-  await w.clock.advance(61000)
+  await w.clock.advance(120000)
   expect(prNotes(seen).length).toBe(1)
 })
 
@@ -99,7 +100,6 @@ test('a dropped or rejected note is handed over again at the next read, then no 
 for (const [label, setup, recover, who] of [
   ['the read', (w: World) => { w.isWatchDown = true }, (w: World) => { w.isWatchDown = false }, 'alpha, beta'],
   ["a base answer for another repository's pull request", (w: World) => { w.watchOut[''] = JSON.stringify([watchedPr(341, 'evil/x')]) }, (w: World) => { delete w.watchOut[''] }, 'alpha'],
-  ['an entry of another shape for an open pull request', (w: World) => { w.watchOut[''] = JSON.stringify([watchedPr(341, 'o/r', { headRefOid: 5 })]) }, (w: World) => { delete w.watchOut[''] }, 'alpha'],
 ] as const) {
   test(`${label} failing three reads in a row is told once, and again after a recovery and three more`, async ($, on) => {
     const { w, seen } = await watchWorld(on, $, setup)
@@ -169,6 +169,18 @@ test("no note while the lead's turn runs; after it a fresh pass notes what still
   expect(prNotes(seen)).toEqual([])
   await w.clock.advance(60000)
   expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): beta PR 7 is ready to merge. Act ${PR_SAYS}`])
+})
+
+test('GRIM-691: an outage is not told while the lead works, and names no card whose pull request merged', async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, w => { w.ghOut = JSON.stringify([ghPr(341, { state: 'MERGED' })]) })
+  const turn = leadTurn($)
+  await turn.start()
+  w.lookSays = UNREACHED
+  await w.clock.advance(600000)
+  expect(prNotes(seen)).toEqual([])
+  await turn.end()
+  await w.clock.advance(60000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): pull requests can't be read for beta. Keep a timer, ${PR_SAYS}`])
 })
 
 test("GRIM-691: a reading whose pass started before the lead's turn ended gives no note, and the next one does", async ($, on) => {
@@ -842,7 +854,7 @@ test('581 C4: after three failed reads of its repository the note names the repo
   expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): pull requests can't be read for other/proj. Keep a timer, ${PR_SAYS}`])
 })
 
-test("581 C7: a pull request a card also carries gives one note under the card's name, and its repository is read once in a pass", async ($, on) => {
+test("581 C7: a pull request a card also carries gives one note under the card's name", async ($, on) => {
   const card1 = card('alpha', { status: 'working', pr: '7', repo: 'other/proj' })
   const { w, seen } = await loosePane(on, $, { cards: [card1], todos: [], prs: loose(7) }, w => {
     w.watchOut['other/proj'] = JSON.stringify([LOOSE_PR(7)])
@@ -850,7 +862,6 @@ test("581 C7: a pull request a card also carries gives one note under the card's
   const text = prNotes(seen).map(e => e.text).join('\n')
   expect(text).toContain('alpha PR 7 is ready to merge')
   expect(text).not.toContain('no session')
-  expect(w.passes.map(({ repos }) => repos.length)).toEqual([1])
 })
 
 test("581 C7: in the lead's own repository, a card that names none wins over the entry that names it", async ($, on) => {
@@ -862,7 +873,6 @@ test("581 C7: in the lead's own repository, a card that names none wins over the
   expect(text).toContain('alpha PR 341 is ready to merge')
   expect(text).toContain('o/r PR 342 (no session) is ready to merge')
   expect(text).not.toContain('PR 341 (no session)')
-  expect(w.passes.map(({ repos }) => repos.length)).toEqual([1])
 })
 
 test("GRIM-646: a card that names no repository, whose member works in another one, opens there, gives no note of the lead's pull request of its number, and hides no entry of it", async ($, on) => {
@@ -889,14 +899,6 @@ test("GRIM-646: a card that names no repository, whose member works in another o
 })
 
 const LOOSE_ONLY = { cards: [], todos: [], prs: loose(7) }
-const merged = (w: World) => { w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7, { state: 'MERGED' })]) }
-
-test('581 C6: the repository of an entry the snapshot says is merged is read no more', async ($, on) => {
-  const { w } = await loosePane(on, $, LOOSE_ONLY, merged)
-  await w.clock.advance(5000)
-  await w.clock.advance(180000)
-  expect(w.passes).toEqual([])
-})
 
 test('581 C9: the mod reports the entries beside a roster an older service still takes', async ($, on) => {
   const { w } = await loosePane(on, $, LOOSE_ONLY, () => {})

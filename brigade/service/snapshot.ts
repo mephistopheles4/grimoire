@@ -5,7 +5,9 @@
 // (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md, 0076, 0077).
 
 import { createHash } from 'node:crypto'
-import { checkView, emptySection, SECTION_TABS, VIEW_CAPS, VIEW_SCHEMA } from '../view-shape.mjs'
+import { newestReviews } from '../prs.ts'
+import { emptySection, SECTION_TABS, VIEW_CAPS, VIEW_SCHEMA } from '../view-shape.mjs'
+import { checkWatchedView } from '../watch-shape.ts'
 import type { Audience, Omitted, Section, View, ViewRow, ViewSections } from '../view-shape.mjs'
 import { randomMark } from './wakes.ts'
 
@@ -66,6 +68,8 @@ export function leaveOutInputs({ omitted, requests, ownerList }: Pick<Gathered, 
  * before (0076), the whole input of what waits, which is a read of its own, and what only a drawing needs.
  */
 function forLead(view: View): void {
+  // The mod's alone (GRIM-691).
+  delete view.watch
   // The report's own count, which only the page draws.
   view.header.omitted = view.header.omitted.filter(({ at }) => at !== 'decisions.archive')
   const { omitted } = view.header
@@ -102,7 +106,7 @@ const ROW_CUTS: readonly Cut[] = [
   ({ header, watch }) => {
     const prs = watch?.repos.flatMap(({ prs }) => prs) ?? []
     const total = prs.reduce((sum, { reviews }) => sum + reviews.length, 0)
-    for (const pr of prs) pr.reviews = pr.reviews.slice(-FEW_REVIEWS)
+    for (const pr of prs) pr.reviews = newestReviews(pr.reviews, FEW_REVIEWS)
     const kept = prs.reduce((sum, { reviews }) => sum + reviews.length, 0)
     if (kept < total) note(header.omitted, { at: 'watch.reviews', kept, total, why: 'cap' })
   },
@@ -261,7 +265,7 @@ function only(section: Section, { autonomy, errors, omitted, ...sections }: Gath
   const tab = SECTION_TABS[section]
   const empty = Object.fromEntries((Object.keys(SECTION_TABS) as Section[]).map(one => [one, one === section ? sections[one] : emptySection(one)]))
   return {
-    ...(empty as Omit<ViewSections, 'autonomy'>),
+    ...(empty as Omit<ViewSections, 'autonomy' | 'watch'>),
     autonomy,
     // These come from the members, so a roster that is not there leaves nothing out of them.
     errors: errors[tab] === undefined || ['requests', 'ownerList', 'leftovers', 'rejoins'].includes(section) ? {} : { [tab]: errors[tab] },
@@ -292,7 +296,7 @@ export function openSnapshots(failed: (what: string, problem: unknown) => void):
   function made(lead: string, audience: Audience, { errors, omitted, ...sections }: Gathered, beside: object, room: number, section?: Section): View {
     const header = { schema: VIEW_SCHEMA, epoch, version: 0, lead, audience, builtAt: Date.now(), omitted: [...omitted], errors: { ...errors } }
     // The check hands back a copy, so nothing gathered is changed by a cut.
-    const checked = checkView({ header, ...sections })
+    const checked = checkWatchedView({ header, ...sections })
     if (!checked.view) throw new Error(`the snapshot has no ${checked.field}`)
     const { view } = checked
     if (checked.failed.length > 0) failed('view snapshot', new Error(`not of the shape: ${checked.failed.join(', ')}`))

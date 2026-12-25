@@ -155,7 +155,8 @@ start a lead turn, at most one every 15 reads on each pull request, with none of
 their own text in it, and so can anyone who can push to the branch it targets. The lead then sends the member to read that review.
 The notes stop when the service gives the mod no reading: the Brigade server is not connected, the mod holds no
 key until Claude restarts, or an older service still runs after an update because it has live members. After three
-minutes the lead gets one note that says so, and no other until a reading comes. The page's links to pull requests, issues, comments and
+minutes the lead gets one note that says so, and no other until a reading comes. The same goes
+for the cards of a repository that the service reads nothing of, as when the lead's folder has no `origin` on GitHub. The page's links to pull requests, issues, comments and
 other `https` pages are plain links that the owner's browser opens on a press; no press runs `gh`. A to-do's Linear identifier is a
 link only with `GRIMOIRE_LINEAR_SLUG` set. Since 0.85.0 a card may carry `repo`,
 the repository of its pull request when that is not the lead's own: an owner/name on GitHub,

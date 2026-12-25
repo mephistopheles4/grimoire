@@ -295,12 +295,13 @@ export type World = ReturnType<typeof makeFs> & {
    *  the engine cut the output short, and a message to fail to start with. */
   ghOut: string
   ghExit: number
-  ghErr: string
   lookSays: unknown
   lastView: unknown
   /** The repository of the lead's folder, as the stand-in service reads it; whether it has not asked `gh` yet; and while `holdLook`, an ask waits for `releaseLook`. */
   leadRepo: string
   isCold: boolean
+  /** The lead's folder has no repository on GitHub, so the service reads none for a card that names none. */
+  isOriginless: boolean
   holdLook: boolean
   releaseLook: () => void
   /** While true, the answer with a new reading waits for `releaseAnswer`. */
@@ -407,12 +408,12 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     ghosts: [] as string[],
     ghOut: '[]',
     ghExit: 0,
-    ghErr: '',
     lookSays: undefined as unknown,
     serve: async () => undefined,
     lastView: undefined as unknown,
     leadRepo: 'o/r',
     isCold: false,
+    isOriginless: false,
     holdLook: false,
     holdAnswer: false,
     releaseAnswer: () => {},
@@ -669,7 +670,7 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     if (answered !== undefined) return { value: answered } as any
     if (e.argv[0] === 'gh') {
       w.ghCalls.push([...e.argv])
-            return { value: { exitCode: w.ghExit, stdout: '', stderr: w.ghErr, isStdoutTruncated: false, isStderrTruncated: false } }
+            return { value: { exitCode: w.ghExit, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     }
     if (OPENERS.includes(e.argv[0])) {
       w.order.push(`run ${e.argv[0]}`)
@@ -796,6 +797,7 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
   const readPass = (now: number, wanted: ReadonlyMap<string, number[]>) => {
     const own = w.leadRepo.toLowerCase()
     const repos = [...wanted].flatMap(([repo, all]) => {
+      if (w.isOriginless && repo === own) return []
       const rows = known.get(repo)
       const numbers = all.filter(n => !['merged', 'closed'].includes(rows?.get(n)?.state ?? ''))
       if (numbers.length === 0) return []
@@ -1005,10 +1007,6 @@ export const BG_ID = '99999999-8888-7777-6666-555555555555'
 
 // A Unix host has HOME, which names the owner's own gh folder (GRIM-204); a made-up path.
 export const UNIX_HOME = { HOME: '/fake/home' }
-export const macos = (w: World) => {
-  w.env = { ...UNIX_HOME }
-  w.probes = { [MAC_PROBE]: A_FILE }
-}
 // Every status, out of group order, so the groups have to sort them.
 export const ALL = {
   cards: [

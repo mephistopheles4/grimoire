@@ -591,11 +591,14 @@ test('GRIM-565 C6: a head with no CI run is not called green, and is still ready
   assert.equal(read(newPrWatch(), { ...ran, ...DRAFT }), says(`${OWNER_APPROVED} and ${HELD_DRAFT}`));
 });
 
-test('GRIM-691: the form of a pull request has only what the rules read, and at most its 30 newest reviews', () => {
+test('GRIM-691: the form of a pull request has only what the rules read, and its 30 newest reviews with the newest approval among them', () => {
   const [one] = watchedOf([{ ...pr(71, { ...RED, reviews: Array.from({ length: 40 }, (_, i) => review(`r${i}`, { body: 'EVIL' })) }), title: 'EVIL' }]);
   const form = formOf(one!);
   assert.doesNotMatch(JSON.stringify(form), /EVIL|coderabbitai|mephistos/);
   assert.deepEqual(form.reviews.map(({ id }) => id), Array.from({ length: 30 }, (_, i) => `r${i + 10}`));
+  // Thirty reviews by others after an approval don't push it out.
+  const [approved] = watchedOf([pr(71, { ...RED, reviews: [review('r0', { by: 'someone', state: 'APPROVED', as: 'OWNER' }), ...Array.from({ length: 40 }, (_, i) => review(`r${i + 1}`))] })]);
+  assert.deepEqual(formOf(approved!).reviews.map(({ id }) => id), ['r0', ...Array.from({ length: 29 }, (_, i) => `r${i + 12}`)]);
   assert.deepEqual(Object.keys(form), ['number', 'head', 'base', 'behind', 'stands', 'unknown', 'reviews']);
 });
 

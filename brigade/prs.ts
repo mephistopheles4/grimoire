@@ -18,10 +18,9 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './quick.ts'
 import {
-  MAX_GH_BYTES, PR_NUMBER, REPO,
+  REPO,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
-import type { Checked } from './roster.ts'
 
 /** The failed reads in a row before the lead is told. */
 const MAX_FAILS = 3
@@ -236,8 +235,15 @@ export const withoutApproval = (pr: WatchedPr): WatchedPr => ({
 const STANDINGS = ['has failed checks', CONFLICT, NO_RUN, BEHIND, READY, HELD_DRAFT, HELD_BLOCKED] as const
 /** What the form below calls each of `REVIEW_WORDS`, in their order. */
 const REVIEW_KINDS = ['owner', 'other', 'new'] as const
-/** The most reviews of one pull request the form carries: the newest. */
+/** The most reviews of one pull request the form carries. */
 const MAX_FORM_REVIEWS = 30
+
+/** The newest `most` reviews, the newest of each kind among them, so a run of others hides no approval. */
+export function newestReviews(reviews: readonly WatchForm['reviews'][number][], most: number): WatchForm['reviews'] {
+  const kept = new Set(REVIEW_KINDS.map(kind => reviews.findLastIndex(one => one.kind === kind)).filter(at => at >= 0))
+  for (let at = reviews.length - 1; at >= 0 && kept.size < most; at--) kept.add(at)
+  return reviews.filter((_, at) => kept.has(at))
+}
 
 /** One open pull request as JSON, for the snapshot that takes it to a lead's mod (view-shape.mjs). */
 export type WatchForm = {
@@ -255,7 +261,7 @@ export const formOf = ({ number, head, base, behind, standing, reviews }: Watche
   number, head, ...(base ? { base } : {}), behind,
   stands: STANDINGS.filter(one => standing.get(one) === true),
   unknown: STANDINGS.filter(one => standing.has(one) && standing.get(one) === undefined),
-  reviews: reviews.slice(-MAX_FORM_REVIEWS).map(({ id, what }) => ({ id, kind: REVIEW_KINDS[REVIEW_WORDS.indexOf(what)] ?? 'new' })),
+  reviews: newestReviews(reviews.map(({ id, what }) => ({ id, kind: REVIEW_KINDS[REVIEW_WORDS.indexOf(what)] ?? 'new' })), MAX_FORM_REVIEWS),
 })
 
 /** The pull request of a form. A standing this version does not know is left out, so a note has only words of this file. */

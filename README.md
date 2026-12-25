@@ -542,7 +542,8 @@ of its own.
 Those notes stop when the service gives the mod no reading: when the Brigade server is not
 connected, when the mod holds no key until you restart Claude, or when an older service still
 runs after an update because it has live members. After three minutes the lead gets one note
-that says so.
+that says so. The same goes for a repository the service can't read, or for cards that name none
+in a folder whose `origin` is not on GitHub.
 
 The runs use your own `gh` login on purpose, whatever folder Claude Code's environment
 names for `gh` (an agent identity's, say). Each run goes to the

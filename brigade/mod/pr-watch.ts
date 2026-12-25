@@ -33,6 +33,8 @@ const NO_SERVICE = ' '
 let takenAt = 0
 // Whether an answer with a reading's place in it came since the last minute was counted.
 let isHeard = false
+// The repositories a new reading had since that minute, by the names their failed reads are counted under.
+const covered = new Set<string>()
 
 // The pull requests the shown cards carry, each with its card's title, its repository, which is the
 // empty name for the lead's own on a card that names none, and the state `gh` gave it, when that is known. One whose
@@ -116,31 +118,45 @@ export async function takeWatch($: EngineInterface, live: () => boolean, { at, r
   const found: WatchedPr[] = []
   for (const { repo, prs, unread } of repos) {
     const under = repo === own ? '' : repo
+    covered.add(under)
     found.push(...prs.map(pr => watchedFrom(repo, pr)))
     readDone(prWatch, under, !shown.some(one => one.repo === under && one.state !== 'merged' && one.state !== 'closed' && unread.includes(one.n)))
   }
   // The folder's origin was changed since the session's first snapshot, so the lead's own repository was not read.
-  if (given !== undefined && given !== own) readDone(prWatch, '', false)
+  if (given !== undefined && given !== own) {
+    covered.add('')
+    readDone(prWatch, '', false)
+  }
   readDone(prWatch, NO_SERVICE, true)
   notePrs($, carried(shown, own), found, !shared.leadTurns.running && shared.leadTurns.endedAt <= at)
 }
 
 /**
  * Counts a minute with no answer of the service as a failed read, whatever the reason: it is not there, this mod holds no
- * key, or it is an older one that gives no reading. After three the lead is told, once until a reading comes again.
+ * key, or it is an older one that gives no reading. After three the lead is told, once until a reading comes again. A
+ * service that answers and reads nothing of a repository, as when the lead's folder names none on GitHub, fails that one.
  */
 export async function missWatch($: EngineInterface, live: () => boolean) {
   const wasHeard = isHeard
   isHeard = false
+  const newlyRead = new Set(covered)
+  covered.clear()
   const { cards, prs: loose } = await read($, roster)
   if (!live()) return
   const own = shared.watchedRepo?.toLowerCase()
-  const shown = carried(shownPrs(cards, loose, own), own)
+  const prs = shownPrs(cards, loose, own)
+  const shown = carried(prs, own)
   // The cards already told of, by a repository's failure too, are not named again.
   const told = new Set([...prWatch.told.values()].flatMap(titles => [...titles]))
-  const isTold = (prWatch.told.get(NO_SERVICE)?.size ?? 0) > 0
-  shown.cardsOf.set(NO_SERVICE, isTold ? [] : [...new Set([...shown.cardsOf.values()].flat())].filter(title => !told.has(title)))
-  if (wasHeard) prWatch.fails.delete(NO_SERVICE)
-  else readDone(prWatch, NO_SERVICE, false)
+  const toldOfService = prWatch.told.get(NO_SERVICE) ?? new Set()
+  const ofService = toldOfService.size > 0 ? [] : [...new Set([...shown.cardsOf.values()].flat())].filter(title => !told.has(title))
+  // While that note stands, a repository's failure names none of its cards again.
+  for (const [repo, titles] of shown.cardsOf) shown.cardsOf.set(repo, titles.filter(title => !toldOfService.has(title)))
+  shown.cardsOf.set(NO_SERVICE, ofService)
+  if (wasHeard) {
+    prWatch.fails.delete(NO_SERVICE)
+    const open = new Set(prs.filter(({ state }) => state !== 'merged' && state !== 'closed').map(({ repo }) => repo))
+    for (const repo of open) if (!newlyRead.has(repo)) readDone(prWatch, repo, false)
+  } else readDone(prWatch, NO_SERVICE, false)
   notePrs($, shown, [], !shared.leadTurns.running)
 }

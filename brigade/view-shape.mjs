@@ -22,11 +22,11 @@ export const VIEW_CAPS = { page: 256 * 1024, lead: 24 * 1024 }
 export const OTHER_VERSION = 'The Brigade service is another version, so its view is not shown here. It restarts when no member is live: open this view again after that.'
 
 /** Which tab tells of a section that cannot be shown. */
-export const SECTION_TABS = { cards: 'sessions', todos: 'sessions', requests: 'sessions', ownerList: 'sessions', pullRequests: 'pullRequests', decisions: 'decisions', usage: 'usage', leftovers: 'sessions', rejoins: 'sessions', watch: 'pullRequests' }
+export const SECTION_TABS = { cards: 'sessions', todos: 'sessions', requests: 'sessions', ownerList: 'sessions', pullRequests: 'pullRequests', decisions: 'decisions', usage: 'usage', leftovers: 'sessions', rejoins: 'sessions' }
 
 /** A section with nothing in it, as it stands in for one that cannot be shown.
  *  @param {string} section */
-export const emptySection = section => (section === 'decisions' ? null : section === 'watch' ? undefined : section === 'pullRequests' ? { open: [], draft: [], merged: [], closed: [] } : [])
+export const emptySection = section => (section === 'decisions' ? null : section === 'pullRequests' ? { open: [], draft: [], merged: [], closed: [] } : [])
 
 // --- what a field may be. Each check hands back what it keeps, or throws the field's place. ---
 
@@ -123,10 +123,6 @@ const SECTIONS = {
   leftovers: maybe(list(shape(LEFTOVER))),
   // Added within the major too (GRIM-252).
   rejoins: maybe(list(shape(REJOIN))),
-  // Added within the major too, for a Claude Code lead's mod alone (GRIM-691).
-  watch: maybe(shape({ at: NUMBER, repos: list(shape({ repo: TEXT, isOwn: maybe(FLAG), unread: list(NUMBER), prs: list(shape({
-    number: NUMBER, head: TEXT, base: maybe(shape({ name: TEXT, tip: TEXT })), behind: FLAG, stands: list(TEXT), unknown: list(TEXT), reviews: list(shape({ id: TEXT, kind: TEXT })),
-  })) })) })),
 }
 
 /** What every snapshot has and no reader can do without. */
@@ -157,6 +153,9 @@ function tried(check, value, at) {
   }
 }
 
+/** For the section that no page draws, which stands in watch-shape.ts. */
+export const checks = { TEXT, NUMBER, FLAG, maybe, list, shape, tried }
+
 /** Keeps the known fields of a snapshot. A section that fails is empty in it, told of in its own tab's
  *  error and named in `failed` by its first field that does; the rest still draws. A value of another
  *  major, or with no header or level to go by, has no view: `field` names what failed. */
@@ -166,10 +165,10 @@ export function checkView(value) {
   const failed = []
   for (const [section, check] of Object.entries(SECTIONS)) {
     const read = tried(check, value[section], section)
-    if (read.field === undefined && read.kept === undefined) continue
-    view[section] = read.field === undefined ? read.kept : emptySection(section)
+    if (read.kept !== undefined) view[section] = read.kept
     if (read.field === undefined) continue
     failed.push(read.field)
+    view[section] = emptySection(section)
     view.header.errors[SECTION_TABS[section]] ??= `${read.field} came in a form that is not known here`
   }
   return { view, failed }
