@@ -23,15 +23,12 @@ function connectHost() {
   const MIC_WAIT_MS = 120_000;
   const HEADER = 'X-Grimoire-Phone';
   const NAME = /^[\p{L}\p{N} -]{0,32}$/u;
-  const words = {
-    end: { title: 'This phone is no longer joined.', says: ['Join again to go on.'] },
-  };
 
   let key = localStorage.getItem('key') ?? undefined;
   // The part after '#' goes in no request and no Referer; it is taken off the address at once, so the
   // code stays in no bookmark or history entry made after this.
-  const linked = /^#join=([A-Za-z0-9-]{8,9})$/.exec(location.hash)?.[1];
-  const once = /^#once=([A-Za-z0-9_-]{22})$/.exec(location.hash)?.[1];
+  let linked = /^#join=([A-Za-z0-9-]{8,9})$/.exec(location.hash)?.[1];
+  let once = /^#once=([A-Za-z0-9_-]{22})$/.exec(location.hash)?.[1];
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   // A second link tapped in the same tab changes only this part, which loads nothing by itself.
   addEventListener('hashchange', () => /^#(join|once)=/.test(location.hash) && location.reload());
@@ -46,15 +43,16 @@ function connectHost() {
   const out = new Set();
 
   async function send(path, body) {
+    const used = key;
     const call = new AbortController();
     const late = setTimeout(() => call.abort(), PATIENCE);
     out.add(call);
     try {
       const answer = await fetch(path, {
         method: 'POST', body: JSON.stringify(body), credentials: 'same-origin', signal: call.signal,
-        headers: { 'Content-Type': 'application/json', ...(key === undefined ? {} : { [HEADER]: key }) },
+        headers: { 'Content-Type': 'application/json', ...(used === undefined ? {} : { [HEADER]: used }) },
       });
-      return { status: answer.status, given: answer.ok ? await answer.json() : {} };
+      return { status: answer.status, used, given: answer.ok ? await answer.json() : {} };
     } catch (problem) {
       // One cut short to go again is as one that never reached the computer.
       throw call.isCut ? new TypeError('cut') : problem;
@@ -64,15 +62,28 @@ function connectHost() {
     }
   }
 
+  /** Another tab of this phone joined since `used` went out: its key is this phone's key now. */
+  function hasNewer(used) {
+    const kept = localStorage.getItem('key');
+    if (used === undefined || kept === null || kept === used) return false;
+    key = kept;
+    return true;
+  }
+  /** Join is up here and another tab has joined: the page starts again with that key. */
+  const isJoinedElsewhere = () => key === undefined && localStorage.getItem('key') !== null && location.reload();
+  addEventListener('storage', isJoinedElsewhere);
+  document.addEventListener('visibilitychange', isJoinedElsewhere);
+
   async function post(path, body) {
     if (running < MAX_CALLS) running++;
     else await new Promise(go => waiting[rank(body)].push(go));
     try {
-      return await send(path, body).catch(problem => {
+      const answer = await send(path, body).catch(problem => {
         // One that never reached the computer is tried once more. A join is not: it would join twice.
         if (path === '/join' || problem.name === 'TimeoutError' || problem.name === 'AbortError') throw problem;
         return send(path, body);
       });
+      return answer.status === 401 && hasNewer(answer.used) ? await send(path, body) : answer;
     } finally {
       const go = waiting.find(list => list.length > 0)?.shift();
       if (go) go();
@@ -112,9 +123,10 @@ function connectHost() {
     return node;
   };
 
+  let joinForm;
   /**
-   * Draws Join over the page, and settles once the person has joined, with the sound made in the press of Join. A phone that
-   * left keeps its key, so it is asked for a name alone, and the name given goes with its next take of the mic.
+   * Draws Join over the page, in place of a Join that is there, and settles once the person has joined, with the sound made
+   * in the press of Join. A phone that left keeps its key, so it is asked for a name alone, and the name given goes with its next take of the mic.
    */
   function join() {
     const isBack = key !== undefined;
@@ -151,6 +163,8 @@ function connectHost() {
           if (typeof given.key === 'string') {
             key = given.key;
             localStorage.setItem('key', key);
+            // The link has done its work: a later Join asks for the code.
+            linked = once = undefined;
             // A guest is asked who is speaking at Use this phone (S6.1).
             if (given.isGuest === true) localStorage.setItem('guest', 'yes');
             form.remove();
@@ -165,6 +179,8 @@ function connectHost() {
         ctx.close().catch(() => {});
         button.removeAttribute('aria-disabled');
       });
+      joinForm?.remove();
+      joinForm = form;
       document.getElementById('page').before(form);
       person.focus();
     });
@@ -178,6 +194,16 @@ function connectHost() {
     if (status !== 401) return;
     forget();
     return join();
+  }
+
+  /** The Join that every look waits for while the phone has no key. */
+  let joining = Promise.resolve();
+  /** The computer refused `used`, the key a call went with: Join takes the page's place, once for all the calls it refused. */
+  function refused(used) {
+    if (used === undefined || used !== key) return;
+    forget();
+    letGo();
+    joining = join().then(({ ctx }) => void use(ctx));
   }
 
   // --- The phone's mic and speaker (S8) ---
@@ -316,13 +342,10 @@ function connectHost() {
 
   async function openNow(path, same) {
     const { leaves } = sound;
-    const { status, given: { ticket, mark } } = await post('/ticket', {});
+    const { status, used, given: { ticket, mark } } = await post('/ticket', {});
+    if (status === 401) refused(used);
     // A late socket would take the place of the one the person came back with.
     if (sound.leaves !== leaves) throw new Error('left');
-    if (status === 401) {
-      forget();
-      throw new Error('unjoined');
-    }
     if (typeof ticket !== 'string') throw new Error('ticket');
     if (same !== undefined && mark !== same) throw new Error('moved');
     // The ticket goes as the socket's protocol, never in its address (S6.3).
@@ -413,9 +436,8 @@ function connectHost() {
       socket = await open(sound.isMine ? '/socket' : '/listen', sound.mark);
     } catch (problem) {
       if (sound.down !== down) return;
-      // Another room or voice than before, or a phone that is put out: nothing comes back without a press.
+      // Another room or voice than before: nothing comes back without a press.
       if (problem.message === 'moved') return release(SAYS.lost);
-      if (problem.message === 'unjoined') return release('');
       return later(down);
     }
     if (sound.down !== down) return void (socket.onclose = null, socket.close());
@@ -621,16 +643,21 @@ function connectHost() {
     drawBar();
   }
 
-  /** The door: out of the room at once, whatever the line does, and back to the choice of a name. The phone stays joined. */
-  async function leave() {
+  /** Out of the room at once, whatever the line does: nothing of this phone's mic, sound or popover is left open. */
+  function letGo() {
     sound.leaves++;
     sound.isBusy = false;
     sound.opening?.getTracks().forEach(track => track.stop());
     sound.opening = undefined;
-    // With no line there is nothing to tell: the computer let go of the mic as the line closed, and a late word would end the next take.
-    if (sound.socket) void ask('phone_leave', {});
     release('');
     if (isOpen()) pop.hidePopover();
+  }
+
+  /** The door: back to the choice of a name. The phone stays joined. */
+  async function leave() {
+    // With no line there is nothing to tell: the computer let go of the mic as the line closed, and a late word would end the next take.
+    if (sound.socket) void ask('phone_leave', {});
+    letGo();
     const { ctx, name } = await join();
     void use(ctx, name);
   }
@@ -661,7 +688,8 @@ function connectHost() {
       shareButton.setAttribute('aria-expanded', 'false');
       return;
     }
-    const answer = await post('/call', { tool: 'phone_share' }).then(got => got.given, () => ({}));
+    const { status, used, given: answer } = await post('/call', { tool: 'phone_share' }).catch(() => ({}));
+    if (status === 401) return refused(used);
     const code = answer?.data?.code;
     if (typeof code !== 'string' || !/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)) {
       bad.textContent = typeof answer?.refused === 'string' ? answer.refused : SAYS.failed;
@@ -724,8 +752,15 @@ function connectHost() {
     shown(hostLine, true);
   }
 
+  /** Whether the computer answered last that its room is off. */
+  let isRoomOff = false;
+
   async function ask(tool, inputs) {
-    if (key === undefined) return { hasEnded: true };
+    const isLook = tool === 'voice_view' || tool === 'voice_next';
+    if (key === undefined) {
+      if (!isLook) return {};
+      await joining;
+    }
     // A phone cannot start voice: say so here, as the listener refuses it.
     if (tool === 'voice_start') return { refused: SAYS.voiceOff };
     // A phone's Stop is the door: it leaves the room, this phone's mic and sound, and voice goes on for everyone else (revision 16).
@@ -746,17 +781,18 @@ function connectHost() {
       return { data: {} };
     }
     // A lost network never ends the page: its looks only come further apart.
-    if (slowAt > 0 && (tool === 'voice_view' || tool === 'voice_next')) await pause();
+    if (slowAt > 0 && isLook) await pause();
     try {
       const takes = sound.takes;
-      const { status, given } = await post('/call', { tool, inputs });
+      const { status, used, given } = await post('/call', { tool, inputs });
       slowAt = 0;
+      isRoomOff = status === 403;
       if (tool === 'voice_view') showHost(given?.data?.host);
       if (status !== 401) return tool === 'voice_view' ? seen(given, takes) : given;
-      forget();
-      release('');
-      return { hasEnded: true };
+      refused(used);
+      return isLook ? ask(tool, inputs) : {};
     } catch {
+      isRoomOff = false;
       slowAt ||= Date.now() + SLOW_MS;
       return {};
     }
@@ -765,7 +801,6 @@ function connectHost() {
   document.body.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
 
   return {
-    words,
     isDocked: () => true,
     onDocked: async then => then(),
     onOpened: () => {},
@@ -774,6 +809,10 @@ function connectHost() {
       return ask(tool, inputs);
     },
     canSend: () => false,
+    /** What the page says while no view comes: a title, and what goes on. */
+    noView: () => (isRoomOff
+      ? { title: 'The room is off', says: 'The room is off. Once it is on again at the computer, this page goes on.' }
+      : { title: 'The computer does not answer', says: 'The computer does not answer. The page keeps trying.' }),
     canShare: false,
     /** The page draws its Stop as the door (revision 16). It is never off: a person whose line is lost can leave too. */
     hasDoor: true,

@@ -2226,21 +2226,25 @@ test('GRIM-680: a page in the Browser pane or in an app has no switch of the roo
 });
 
 /** The page on a phone: what it kept, what it was linked with, and what the door answers to each post. */
-async function openOnPhone({ kept = new Map(), hash = '', answers }: { kept?: Map<string, string>; hash?: string; answers: (path: string, body: any) => { status?: number; body?: unknown } | undefined }) {
+async function openOnPhone({ kept = new Map(), hash = '', answers }: { kept?: Map<string, string>; hash?: string; answers: (path: string, body: any, key: string) => { status?: number; body?: unknown } | undefined }) {
   const page = phonePanelPage(deps.dir);
   const posts: { path: string; key: string | undefined; body: any }[] = [];
+  const stored: any[] = [];
+  const loads = { again: 0 };
   const snapshot = snapshotOf({ fallbackMode: true, leads: LIVE });
   const opened = await openDocument({
     script: scriptOf(page.html), roots: ['panel', 'live'], data: { 'page-host': '' }, hasForms: true,
     around: (window, app) => {
       app.addresses = [];
-      const own = { hash, pathname: '/brigade', reload() {} };
+      const own = { hash, pathname: '/brigade', reload: () => void loads.again++ };
+      const listen = window.addEventListener;
       Object.assign(window, {
+        addEventListener: (name: string, act: any) => (name === 'storage' ? stored.push(act) : listen(name, act)),
         location: own, history: trailOf().on(window, app), AbortSignal: { timeout: () => undefined },
         localStorage: { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: string) => kept.set(name, value), removeItem: (name: string) => kept.delete(name) },
         fetch: async (path: string, { headers, body }: { headers: Record<string, string>; body: string }) => {
           posts.push({ path, key: headers['X-Grimoire-Phone'], body: JSON.parse(body) });
-          const { status = 200, body: given } = answers(path, JSON.parse(body)) ?? { body: { data: { ...snapshot, activeLead: LEAD } } };
+          const { status = 200, body: given } = answers(path, JSON.parse(body), headers['X-Grimoire-Phone']) ?? { body: { data: { ...snapshot, activeLead: LEAD } } };
           return { status, ok: status === 200, json: async () => structuredClone(given) };
         },
       });
@@ -2253,7 +2257,13 @@ async function openOnPhone({ kept = new Map(), hash = '', answers }: { kept?: Ma
     for (const act of form().listeners.get('submit')) act({ preventDefault() {} });
     await settle();
   };
-  return { ...opened, posts, kept, form, join };
+  /** Another tab of this phone joined, and keeps `key`. */
+  const joinElsewhere = async (key: string) => {
+    kept.set('key', key);
+    for (const act of stored) act({ key: 'key' });
+    await settle();
+  };
+  return { ...opened, posts, kept, form, join, joinElsewhere, loads };
 }
 const OUT = /^This phone is out of the room\./;
 
@@ -2273,20 +2283,62 @@ test('GRIM-680: a phone joins before anything is asked, keeps its key, and sends
   assert.doesNotMatch(phone.seen(), /Phone room|Sign out/);
 });
 
-test('GRIM-680: a phone that was sent away forgets its key and shows nothing more; one whose room closed keeps it', async () => {
-  for (const { status, key } of [{ status: 401, key: undefined }, { status: 403, key: 'the-key' }]) {
-    let isOut = false;
-    const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: () => (isOut ? { status } : undefined) });
-    assert.match(phone.seen(), /harbour/);
-    isOut = true;
+test('GRIM-680: a phone whose room closed ends, says so and keeps its key', async () => {
+  let isOff = false;
+  const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: () => (isOff ? { status: 403 } : undefined) });
+  assert.match(phone.seen(), /harbour/);
+  isOff = true;
+  await phone.passed(10_000);
+  assert.match(phone.seen(), OUT);
+  assert.match(phone.seen(), /The room is off/);
+  assert.doesNotMatch(phone.seen(), /harbour/);
+  assert.equal(phone.form(), undefined, 'no Join: the key may still be good');
+  assert.equal(phone.kept.get('key'), 'the-key');
+  const sent = phone.posts.length;
+  await phone.passed(60_000);
+  assert.equal(phone.posts.length, sent);
+});
+
+test('GRIM-711: a phone whose key the computer refuses gets Join in place of the page, just opened or open before, and goes on once it joined', async () => {
+  for (const wasOpen of [false, true]) {
+    let isKnown = wasOpen;
+    const phone = await openOnPhone({ kept: new Map([['key', 'old']]), answers: path => (path === '/join' ? { body: { key: 'new' } } : isKnown ? undefined : { status: 401 }) });
+    if (wasOpen) assert.match(phone.seen(), /harbour/);
+    isKnown = false;
     await phone.passed(10_000);
-    assert.match(phone.seen(), OUT);
-    assert.doesNotMatch(phone.seen(), /harbour/);
-    assert.equal(phone.kept.get('key'), key);
+    assert.equal(phone.page.body.querySelectorAll('form').length, 1);
+    const { kids } = phone.form().parent;
+    assert.equal(kids[kids.indexOf(phone.form()) + 1], phone.page.getElementById('panel'), 'right before the panel, which it hides (phone-bridge.css)');
+    assert.doesNotMatch(phone.seen(), OUT);
+    assert.equal(phone.kept.has('key'), false, 'the refused key is forgotten');
     const sent = phone.posts.length;
     await phone.passed(60_000);
-    assert.equal(phone.posts.length, sent);
+    assert.equal(phone.posts.length, sent, 'nothing is asked before it joined');
+    isKnown = true;
+    await phone.join('Maya', 'Pixel');
+    assert.equal(phone.page.body.querySelectorAll('form').length, 0);
+    assert.match(phone.seen(), /harbour/);
+    assert.equal(phone.posts.at(-1)!.key, 'new');
   }
+});
+
+test('GRIM-711: a tab whose phone joined in another tab takes that key, with no second Join', async () => {
+  let known = 'old';
+  const open = () => openOnPhone({ kept: new Map([['key', 'old']]), answers: (_, __, key) => (key === known ? undefined : { status: 401 }) });
+  const phone = await open();
+  known = 'new';
+  await phone.joinElsewhere('new');
+  assert.equal(phone.loads.again, 0, 'a page in use is not loaded again');
+  await phone.passed(10_000);
+  assert.ok(!phone.form(), 'no Join');
+  assert.equal(phone.posts.at(-1)!.key, 'new');
+  assert.equal(phone.kept.get('key'), 'new');
+  known = 'newer';
+  await phone.passed(10_000);
+  assert.ok(phone.form());
+  assert.equal(phone.loads.again, 0);
+  await phone.joinElsewhere('newer');
+  assert.equal(phone.loads.again, 1, 'its Join gives way to the page');
 });
 
 test('GRIM-680: a phone with a key the computer forgot joins anew with a new link', async () => {
