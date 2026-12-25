@@ -71,8 +71,9 @@ export type SkillBuilderModule = {
 export type SkillPageCommand =
   | { id: string; kind: 'read' }
   | { id: string; kind: 'act'; action: unknown }
-  | { id: string; kind: 'reload'; title: string; kindName: string; data: unknown; extra?: Record<string, unknown>; savedState: unknown }
+  | { id: string; kind: 'reload'; title: string; kindName: string; data: unknown; extra?: Record<string, unknown>; savedState: unknown; sentMark?: string }
   | { id: string; kind: 'popout_state' }
+  | { id: string; kind: 'sent'; sentMark: string }
   | { id: string; kind: 'wake'; wakeText: string }
   | { id: string; kind: 'close' }
 
@@ -84,6 +85,8 @@ export type SkillPageSubmission = {
   envelope: string
   firstLine: string
   consumed: boolean
+  /** The page's mark of the answers in it, until Reset or another draft makes them old. */
+  mark?: string
 }
 
 export type SkillPageSession = {
@@ -109,6 +112,12 @@ export type SkillPageSession = {
   savedState: unknown
   epoch: string
   version: number
+  /** The app's id of the newest card that shows the page; undefined where the app gives none. */
+  newestCard?: string
+  /** The copy in the app that has the page: its calls carry this, and the calls of any other change nothing. */
+  view?: string
+  /** What the page calls the answers of the last send that was taken: its own digest of them, never their text. In memory alone. */
+  sentMark?: string
   builder: SkillBuilderModule
   submissions: SkillPageSubmission[]
   appCommands: SkillPageCommand[]
@@ -208,7 +217,9 @@ const OUTSIDE_PAGE: SkillBuilderModule = {
 }
 
 /** The refusals a page may name by their code. Only the code is the page's. */
-const PAGE_CODES = ['sendProtected', 'resetProtected', 'controlNotFound', 'controlDisabled', 'optionNotFound', 'notTextInput', 'readOnlyInput', 'unknownAct', 'pageDisconnected', 'actTimeout', 'closed'] as const
+const PAGE_CODES = ['sendProtected', 'resetProtected', 'controlNotFound', 'controlDisabled', 'optionNotFound', 'notTextInput', 'readOnlyInput', 'unknownAct', 'pageDisconnected', 'actTimeout', 'cutOff', 'closed'] as const
+
+const markOf = (mark: unknown): string | undefined => (typeof mark === 'string' && mark && mark.length <= 64 ? mark : undefined)
 
 function refusalOf(code: string | undefined): string {
   const known = PAGE_CODES.find(one => one === code) ?? 'pageFailed'
@@ -230,6 +241,8 @@ export function openSkillPages(options: SkillPagesOptions) {
   const sessions = new Map<string, SkillPageSession>()
   const stateCache = new Map<string, unknown>()
   const heldPolls = new Map<string, Set<() => void>>()
+  /** The page of each card. One that has closed stays here, so its card says so. */
+  const cards = new Map<string, string>()
   let seq = 1
   let cmdSeq = 1
   let closedAll = false
@@ -309,6 +322,31 @@ export function openSkillPages(options: SkillPagesOptions) {
     wakePolls(session.pageId)
   }
 
+  function forgetSent(session: SkillPageSession): void {
+    session.sentMark = undefined
+    for (const one of session.submissions) one.mark = undefined
+  }
+
+  function noteCard(session: SkillPageSession, card: string | undefined): void {
+    if (card === undefined) return
+    cards.set(card, session.pageId)
+    session.newestCard = card
+  }
+
+  /** Gives the page to a copy that starts. A command that the copy before took and did not finish is not run again. */
+  function giveView(session: SkillPageSession): string {
+    session.view = randomUUID()
+    const waiting = new Set(session.appCommands.map(one => one.id))
+    for (const [id, ack] of [...session.pendingAcks]) {
+      if (waiting.has(id)) continue
+      clearTimeout(ack.timer)
+      session.pendingAcks.delete(id)
+      ack.resolve({ ok: false, code: 'cutOff', error: SKILL_PAGE_REFUSALS.cutOff, next: SKILL_PAGE_REFUSAL_NEXTS.cutOff })
+    }
+    wakePolls(session.pageId)
+    return session.view
+  }
+
   function sendAppCommandRpc(session: SkillPageSession, build: (id: string) => SkillPageCommand, timeout = ackTimeoutMs): Promise<AckResult> {
     if (session.closed) {
       return Promise.resolve({
@@ -347,7 +385,8 @@ export function openSkillPages(options: SkillPagesOptions) {
     session: SkillPageSession,
     text: string,
     payload: unknown,
-  ): Promise<{ ok: true; wakeText?: string; ifRefused?: { error: string; next: string } } | { ok: false; error: string; next: string; isKept?: true }> {
+    mark?: string,
+  ): Promise<{ ok: true; wakeText?: string; submission?: number; ifRefused?: { error: string; next: string } } | { ok: false; error: string; next: string; isKept?: true }> {
     const rawSize = Buffer.byteLength(text, 'utf8') + (payload === undefined ? 0 : Buffer.byteLength(JSON.stringify(payload) ?? '', 'utf8'))
     if (rawSize > SKILL_PAGE_MAX_PAYLOAD) {
       return { ok: false, error: SKILL_PAGE_REFUSALS.submissionTooLarge, next: SKILL_PAGE_REFUSAL_NEXTS.submissionTooLarge }
@@ -393,6 +432,7 @@ export function openSkillPages(options: SkillPagesOptions) {
       envelope,
       firstLine,
       consumed: false,
+      mark,
     }
     session.submissions.push(sub)
 
@@ -409,11 +449,12 @@ export function openSkillPages(options: SkillPagesOptions) {
         if (answer.ok) return { ok: true }
         // A page that the chat closes takes its submissions with it.
         if (answer.code === 'closed') return { ok: false, error: SKILL_PAGE_REFUSALS.closedForPerson, next: SKILL_PAGE_REFUSAL_NEXTS.closedForPerson }
-        const why = answer.code === 'actTimeout' ? 'chatSilent' : 'chatRefused'
+        // A page that loaded again before it said so may have put it in the chat.
+        const why = answer.code === 'actTimeout' || answer.code === 'cutOff' ? 'chatSilent' : 'chatRefused'
         return { ok: false, error: SKILL_PAGE_REFUSALS[why], next: SKILL_PAGE_REFUSAL_NEXTS[why], isKept: true }
       }
       if (session.surface === 'mcp-app' && !session.poppedOut) {
-        return { ok: true, wakeText, ifRefused: { error: SKILL_PAGE_REFUSALS.chatRefused, next: SKILL_PAGE_REFUSAL_NEXTS.chatRefused } }
+        return { ok: true, wakeText, submission: sub.seq, ifRefused: { error: SKILL_PAGE_REFUSALS.chatRefused, next: SKILL_PAGE_REFUSAL_NEXTS.chatRefused } }
       }
     }
 
@@ -496,6 +537,7 @@ export function openSkillPages(options: SkillPagesOptions) {
       folder?: unknown
       surface?: unknown
       pageId?: unknown
+      card?: string
       openBrowser?: boolean
     }) {
       if (closedAll) return { refused: SKILL_PAGE_REFUSALS.closed }
@@ -553,6 +595,8 @@ export function openSkillPages(options: SkillPagesOptions) {
         const check = ownSession(args.leadId, replacePageId)
         if ('refused' in check) return check
         const existing = check.session
+        noteCard(existing, args.card)
+        if (JSON.stringify(existing.data) !== JSON.stringify(loaded.data)) forgetSent(existing)
         existing.skill = args.skill
         existing.title = loaded.title
         existing.summary = loaded.summary
@@ -584,6 +628,7 @@ export function openSkillPages(options: SkillPagesOptions) {
             data: existing.data,
             extra: existing.extra,
             savedState: existing.savedState,
+            sentMark: existing.sentMark,
           })
         }
         return {
@@ -643,6 +688,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         waiters: new Set(),
       }
       sessions.set(pageId, session)
+      noteCard(session, args.card)
 
       if (surface === 'browser' || poppedOut) {
         const { url } = await registerBrowserSurface(session)
@@ -783,6 +829,11 @@ export function openSkillPages(options: SkillPagesOptions) {
       leadId: string
       op: unknown
       pageId: unknown
+      card?: unknown
+      take?: unknown
+      view?: unknown
+      mark?: unknown
+      submission?: unknown
       epoch?: unknown
       version?: unknown
       requestId?: unknown
@@ -798,17 +849,25 @@ export function openSkillPages(options: SkillPagesOptions) {
       payload?: unknown
       signal: AbortSignal
     }) {
-      if (typeof args.pageId !== 'string' || !args.pageId) return { refused: SKILL_PAGE_REFUSALS.noPage }
-      const session = sessions.get(args.pageId)
+      const op = args.op
+      const card = op === 'init' && typeof args.card === 'string' && args.card ? args.card : undefined
+      const pageId = (card !== undefined ? cards.get(card) : undefined) ?? args.pageId
+      // The opening result may still bring the page's id to a card that Brigade does not know.
+      if (card !== undefined && !pageId) return { unknown: true }
+      if (typeof pageId !== 'string' || !pageId) return { refused: SKILL_PAGE_REFUSALS.noPage }
+      const session = sessions.get(pageId)
       if (!session) return { refused: SKILL_PAGE_REFUSALS.noPage }
       if (session.leadId !== args.leadId) return { refused: SKILL_PAGE_REFUSALS.notForLead }
 
-      const op = args.op
       if (op === 'init') {
         if (session.closed) return { closed: true, pageId: session.pageId }
-        session.appAttached = true
-        session.paneDetached = false
-        webOf(session).updatePage(session.pageId, { paneDetached: false })
+        // An older card that loads again, as it does when the person scrolls back to it, does not take the page.
+        const takes = args.take === true || session.newestCard === undefined || card === session.newestCard
+        if (takes) {
+          session.appAttached = true
+          session.paneDetached = false
+          webOf(session).updatePage(session.pageId, { paneDetached: false })
+        }
         return {
           ok: true,
           pageId: session.pageId,
@@ -822,8 +881,22 @@ export function openSkillPages(options: SkillPagesOptions) {
           poppedOut: session.poppedOut,
           epoch: session.epoch,
           version: session.version,
+          sentMark: session.sentMark,
+          ...(takes ? { view: giveView(session) } : { elsewhere: true }),
         }
       }
+
+      // The app may take a send after the page has moved to another card, which then hears of it.
+      if (op === 'sent') {
+        const mark = session.submissions.find(one => one.seq === args.submission)?.mark
+        if (mark) {
+          session.sentMark = mark
+          if (args.view !== session.view) enqueueAppCommand(session, { id: `cmd-${cmdSeq++}`, kind: 'sent', sentMark: mark })
+        }
+        return { ok: true, sentMark: session.sentMark }
+      }
+
+      if (args.view !== session.view) return { elsewhere: true }
 
       if (op === 'poll') {
         session.appAttached = true
@@ -845,7 +918,7 @@ export function openSkillPages(options: SkillPagesOptions) {
               resolve()
             }
             const onAbort = () => {
-              if (!closedAll && session.poppedOut && !session.closed) {
+              if (!closedAll && session.poppedOut && !session.closed && args.view === session.view) {
                 session.appAttached = false
                 session.paneDetached = true
                 webOf(session).sendDetached(session.pageId)
@@ -858,6 +931,7 @@ export function openSkillPages(options: SkillPagesOptions) {
             set.add(wake)
           })
         }
+        if (args.view !== session.view) return { elsewhere: true }
         const commands = session.appCommands.splice(0)
         return {
           ok: true,
@@ -898,13 +972,18 @@ export function openSkillPages(options: SkillPagesOptions) {
             next: SKILL_PAGE_REFUSAL_NEXTS.submissionTooLarge,
           }
         }
+        if (reset) forgetSent(session)
         keepState(session, args.state, reset)
         return { ok: true }
       }
 
       if (op === 'submit') {
         const submitText = typeof args.text === 'string' ? args.text : ''
-        return await handleSubmission(session, submitText, args.payload)
+        const mark = markOf(args.mark)
+        const answer = await handleSubmission(session, submitText, args.payload, mark)
+        // With a `wakeText` the app may still refuse the send: the page says `sent` once it took it.
+        if (answer.ok && answer.wakeText === undefined) session.sentMark = mark
+        return answer
       }
 
       if (op === 'popout') {

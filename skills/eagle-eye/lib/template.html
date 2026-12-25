@@ -804,8 +804,11 @@ function placeTour(){
   if (!el) return;
   const b = el.getBoundingClientRect();
   Object.assign(tourFrame.style, { left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px' });
-  const at = EagleEye.tourCardAt(b, tourCard.getBoundingClientRect(), { width: innerWidth, height: innerHeight });
-  tourCard.style.left = at.left + 'px'; tourCard.style.top = at.top + 'px';
+  // An app's own controls may cover the window's edges: the card is placed in what they leave.
+  const safe = window.pageLink?.safeArea ?? { top: 0, right: 0, bottom: 0, left: 0 };
+  const at = EagleEye.tourCardAt(new DOMRect(b.x - safe.left, b.y - safe.top, b.width, b.height), tourCard.getBoundingClientRect(),
+    { width: innerWidth - safe.left - safe.right, height: innerHeight - safe.top - safe.bottom });
+  tourCard.style.left = at.left + safe.left + 'px'; tourCard.style.top = at.top + safe.top + 'px';
 }
 function showStop(i){
   tourAt = Math.max(0, Math.min(TOUR.length - 1, i));

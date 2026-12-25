@@ -27,7 +27,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 /* Lines and boxes the walk comes to later. Dark needs a stronger line to show them. */
 :root { --gt-pending: var(--vl-ink-30); }
 * { box-sizing: border-box; }
-/* --sp-dock-h is the height of the bar at the bottom edge of a hosted page. */
+/* --sp-dock-h is what a hosted page leaves of the window's height to the bar, and to the app's own controls at the top. */
 body.vl-paper { margin: 0; height: calc(100vh - var(--sp-dock-h, 0px)); padding: var(--vl-s1); background: var(--vl-ground); overflow: hidden; }
 /* An absent value, and what a node does with a tag, at the floor for text. */
 .none { color: var(--vl-ink-70); }
@@ -1785,9 +1785,12 @@ function start() {
     tourFrame.style.top = box.top + 'px';
     tourFrame.style.width = box.width + 'px';
     tourFrame.style.height = box.height + 'px';
-    const at = G.tourCardAt(box, tourCard.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight });
-    tourCard.style.left = at.left + 'px';
-    tourCard.style.top = at.top + 'px';
+    /* An app's own controls may cover the window's edges: the card is placed in what they leave. */
+    const safe = window.pageLink?.safeArea ?? { top: 0, right: 0, bottom: 0, left: 0 };
+    const at = G.tourCardAt(new DOMRect(box.x - safe.left, box.y - safe.top, box.width, box.height), tourCard.getBoundingClientRect(),
+      { width: window.innerWidth - safe.left - safe.right, height: window.innerHeight - safe.top - safe.bottom });
+    tourCard.style.left = at.left + safe.left + 'px';
+    tourCard.style.top = at.top + safe.top + 'px';
   }
   function showStop(i) {
     tourAt = Math.max(0, Math.min(TOUR.length - 1, i));

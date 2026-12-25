@@ -15,6 +15,8 @@ export type Mount = {
   opening?: 'data' | 'text' | 'never';
   /** Takes `structuredContent` out of each answer to the page, as Claude does where a plugin watches its calls. */
   strip?: boolean;
+  /** The app's id of the card, which it tells the page; left out where an app gives none. */
+  card?: string;
 };
 export type AppHost = Awaited<ReturnType<typeof openAppHost>>;
 
@@ -33,9 +35,9 @@ export async function openAppHost({ ask, html, openings, hostContext = {} }: { a
     /** Until a test says that the person acted, the page is only loading, and may send nothing. */
     personActed: false,
     /** Where the page of an opening is mounted: its `pageId`, or the opening's place in the list. */
-    urlOf: (page: string | number, { opening = 'data', strip = false }: Mount = {}) => {
+    urlOf: (page: string | number, { opening = 'data', strip = false, card = '' }: Mount = {}) => {
       const index = typeof page === 'number' ? page : openings.findIndex(one => one.structuredContent?.pageId === page);
-      return `http://127.0.0.1:${(server.address() as AddressInfo).port}/host?${new URLSearchParams({ index: String(index), opening, strip: String(strip) })}`;
+      return `http://127.0.0.1:${(server.address() as AddressInfo).port}/host?${new URLSearchParams({ index: String(index), opening, strip: String(strip), card })}`;
     },
     close: async () => {
       server.closeAllConnections();
@@ -47,6 +49,8 @@ export async function openAppHost({ ask, html, openings, hostContext = {} }: { a
   const pageOf = (query: URLSearchParams) => {
     const { content, structuredContent, isError } = openings[Number(query.get('index'))]!;
     const text = { content, ...(isError ? { isError } : {}) };
+    const card = query.get('card');
+    const context = { ...hostContext, ...(card ? { toolInfo: { id: card, tool: { name: 'skill_page_open', inputSchema: { type: 'object' } } } } : {}) };
     const opened = { data: { ...text, structuredContent }, text, never: undefined }[query.get('opening') as 'data' | 'text' | 'never'];
     return `<!doctype html><html><body>
       <iframe id="app" sandbox="allow-scripts"></iframe>
@@ -69,7 +73,7 @@ export async function openAppHost({ ask, html, openings, hostContext = {} }: { a
           if (msg.jsonrpc !== '2.0') broke('a message that is not JSON-RPC 2.0');
           if (!isReady && /^(tools|resources)\\/|^ui\\/(message|open-link|request-display-mode)$/.test(msg.method ?? '')) broke(msg.method + ' before ui/notifications/initialized');
           if (msg.method === 'ui/initialize') {
-            tell({ id: msg.id, result: { protocolVersion: '2026-01-26', hostInfo: { name: 'test-host', version: '1.0' }, hostCapabilities: {}, hostContext: ${inScript(hostContext)} } });
+            tell({ id: msg.id, result: { protocolVersion: '2026-01-26', hostInfo: { name: 'test-host', version: '1.0' }, hostCapabilities: {}, hostContext: ${inScript(context)} } });
           } else if (msg.method === 'ui/notifications/initialized') {
             isReady = true;
             if (opened) tell({ method: 'ui/notifications/tool-result', params: opened });

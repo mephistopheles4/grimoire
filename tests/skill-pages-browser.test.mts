@@ -805,6 +805,7 @@ for (const [skill, path, ready, status, sent] of [
       assert.deepEqual(await sends(answer), [NOT_IN_CHAT, '']);
     }
     assert.deepEqual(await sends(null), ['Sending…', '']);
+    assert.equal(opsOf(host).filter(op => op === 'sent').length, REFUSED_MESSAGE.length, 'only a send that the app took is said to be sent');
   });
 }
 
@@ -1343,8 +1344,8 @@ test('the stand-in app withholds the opening data, and fails for a page that sen
   await failsWith(malformed.host, 'a message that is not JSON-RPC 2.0');
 });
 
-/** Each way an app can pass on an opening: as data or as text, with the answers' data kept or stripped. */
-const MOUNTS: Mount[] = [{ opening: 'data' }, { opening: 'data', strip: true }, { opening: 'text' }, { opening: 'text', strip: true }];
+/** Each way an app can pass on an opening: as data or as text, with the answers' data kept or stripped, and with a card id that the service was not told. */
+const MOUNTS: Mount[] = [{ opening: 'data' }, { opening: 'data', strip: true }, { opening: 'text' }, { opening: 'text', strip: true, card: 'not-known-to-brigade' }];
 /** What a person does in each example before its send button works. */
 const BEFORE_SEND = {
   'eagle-eye': [],
@@ -1366,7 +1367,7 @@ for (const [skill, path] of SKILL_PAGES) {
       const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app' } });
       const { pageId } = opened.structuredContent;
       const host = await openPaneHost(client, [opened]);
-      const pane = await openTab(host.urlOf(pageId, how));
+      let pane = await openTab(host.urlOf(pageId, how));
       await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), `${what}: the page asks for its commands`);
       assert.equal(await pane.iframeJs('Boolean(window.__skillPageHost)'), true, `${what}: the page is drawn`);
       const read = await client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId } });
@@ -1379,7 +1380,8 @@ for (const [skill, path] of SKILL_PAGES) {
         await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'state' && c.arguments.state?.entries), `${what}: the answer is saved`);
         const again = await openTab(host.urlOf(pageId, how));
         await waitFor(async () => (await again.iframeJs('window.__skillPageHost?.getState()?.answers?.length')) >= 1, `${what}: the answer is there again`);
-        await again.close();
+        await pane.close();
+        pane = again;
       }
       for (const step of BEFORE_SEND[skill]) await waitFor(() => pane.iframeJs(step), `${what}: the page is ready to send`);
       await pane.iframeJs("document.querySelector('[data-send]').click()");
@@ -1452,39 +1454,267 @@ test('in the app no card stays without words: no opening result, a refused openi
 
 const BLOCKED = { isError: true, content: [{ type: 'text', text: 'Refused: Blocked in test.' }] };
 
-test('in the app a pick made before the service answers stays, and an older saved one does not replace it', IN_CHROME, async () => {
+test("in the app a page draws what the service holds, and never the opening's data, which may be old", IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
   const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' } });
-  const host = await openPaneHost(client, [opened]);
-  const openTab = await getBrowser();
-
-  const before = await openTab(host.urlOf(0));
-  cleanups.push(() => before.close());
-  await waitFor(() => opsOf(host).includes('poll'), 'the first card is ready');
-  const chosen = await before.iframeJs('window.__skillPageHost.getState().sel');
-  const [older, newer] = JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8')).dims.map((dim: any) => ({ dim: dim.id, option: dim.opts.find((one: any) => one.id !== chosen[dim.id]).id }));
-  assert.equal(await before.iframeJs(`window.pageLink.saveState({ sel: ${JSON.stringify({ [older.dim]: older.option })} })`), true);
-  await before.close();
-
-  Object.assign(host.answers, { init: BLOCKED, state: BLOCKED });
-  const from = host.hostCalls.length;
-  const pane = await openTab(host.urlOf(0));
+  const { title, data } = opened.structuredContent;
+  const old = { ...opened, structuredContent: { ...opened.structuredContent, title: 'Old', data: { ...data, title: 'Old' } } };
+  const host = await openPaneHost(client, [old]);
+  host.answers.init = BLOCKED;
+  const pane = await (await getBrowser())(host.urlOf(0));
   cleanups.push(() => pane.close());
-  const picks = () => pane.iframeJs('window.__skillPageHost?.getState()?.sel');
-  await waitFor(async () => {
-    await pane.iframeJs(`document.querySelector('#viewSheet')?.click(); document.querySelector('[data-cell="${newer.option}"]')?.click()`);
-    return (await picks())?.[newer.dim] === newer.option;
-  }, 'the person picks an option');
-  const picked = await picks();
-  await waitFor(() => opsOf(host).slice(from).includes('init'), 'the page asks for its data');
-
-  Object.assign(host.answers, { init: undefined, state: undefined });
-  const later = host.hostCalls.length;
+  await waitFor(() => opsOf(host).includes('init'), 'the page asks for its data');
   await waitFor(async () => {
     await pane.iframeJs(RUN_DUE);
-    return host.hostCalls.slice(later).some(call => call.arguments?.op === 'state' && call.arguments.state?.sel?.[newer.dim] === newer.option);
-  }, 'the pick reaches the service once it answers');
-  assert.deepEqual(await picks(), picked);
+    return (await pane.iframeJs(mountSays)) === CANT_REACH;
+  }, 'with no answer it says so, and draws nothing');
+  host.answers.init = undefined;
+  await waitFor(async () => {
+    await pane.iframeJs(RUN_DUE);
+    return Boolean(await pane.iframeJs('Boolean(window.__skillPageHost)'));
+  }, 'the page is drawn');
+  assert.equal(await pane.iframeJs("document.getElementById('title').textContent"), title);
+});
+
+/** What a person changes in each example, and what the page then shows of it. */
+const CHANGES = {
+  'eagle-eye': ["document.querySelector('#viewSheet').click(); [...document.querySelectorAll('[data-cell]')].slice(0, 2).forEach(cell => cell.click())", 'JSON.stringify(window.__skillPageHost.getState().sel)'],
+  contract: [PICKS_JOB, 'JSON.stringify(window.__skillPageHost.getState().answers.map(([id, one]) => [id, one.fields]))'],
+  groundtrack: ["document.querySelector('#next').click()", 'String(window.__skillPageHost.getState().move)'],
+} as const;
+const TITLE = "document.getElementById('title').textContent";
+const statusIn = (pane: Tab) => pane.iframeJs("document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent");
+const isNow = (pane: Tab, status: string, what: string) => waitFor(async () => (await statusIn(pane)) === status, what);
+
+for (const [skill, path] of SKILL_PAGES) {
+  test(`in the app one card of a page is live, a command runs in it alone, and Use it here moves the page with its answers: ${skill}`, IN_CHROME, async () => {
+    const openTab = await getBrowser();
+    const [change, shows] = CHANGES[skill];
+    for (const cards of [['card-1', 'card-2'], [undefined, undefined]]) {
+      const { client } = await openServiceAndClient();
+      const what = cards[0] ? 'with card ids' : 'without';
+      const openAs = (card: string | undefined, more = {}) => client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app', ...more }, ...(card ? { _meta: { 'claudecode/toolUseId': card } } : {}) });
+      const opened = await openAs(cards[0]);
+      const { pageId } = opened.structuredContent;
+      const host = await openPaneHost(client, [opened]);
+      const cardOf = async (card: string | undefined) => {
+        const pane = await openTab(host.urlOf(0, { card }));
+        cleanups.push(() => pane.close());
+        return pane;
+      };
+      const first = await cardOf(cards[0]);
+      await isNow(first, 'Live', `${what}: the first card is live`);
+      await waitFor(() => opsOf(host).includes('poll'), `${what}: the first card asks for its commands`);
+      if (cards[1]) await openAs(cards[1], { pageId });
+      const second = await cardOf(cards[1]);
+      await isNow(second, 'Live', `${what}: the second card is live`);
+      await isNow(first, 'Open elsewhere', `${what}: the first card pauses`);
+      assert.match(await first.iframeJs("document.querySelector('#sp-elsewhere-banner').textContent"), /open in another card of this chat/);
+      assert.equal(await first.iframeJs("[...document.body.children].filter(n => n.id !== 'sp-hosted-dock' && n.tagName !== 'SCRIPT').every(n => n.inert)"), true, `${what}: the paused card takes input`);
+
+      const acksBefore = opsOf(host).filter(op => op === 'ack').length;
+      const act = await client.ask('tools/call', { name: 'skill_page_act', arguments: { pageId, op: 'scroll', direction: 'bottom' } });
+      assert.equal(act.isError, undefined, JSON.stringify(act));
+      assert.equal(opsOf(host).filter(op => op === 'ack').length, acksBefore + 1, `${what}: one card ran the command`);
+
+      if (skill === 'eagle-eye') {
+        const data = { ...JSON.parse(readFileSync(path, 'utf8')), title: 'A newer draft' };
+        await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, data, pageId, surface: 'mcp-app' } });
+        await waitFor(async () => (await second.iframeJs(TITLE)) === data.title, `${what}: the live card shows the newer draft`);
+        assert.notEqual(await first.iframeJs(TITLE), data.title);
+      }
+      const before = await second.iframeJs(shows);
+      await second.iframeJs(change);
+      await waitFor(async () => (await second.iframeJs(shows)) !== before, `${what}: the change shows`);
+      const changed = await second.iframeJs(shows);
+      assert.equal(await first.iframeJs(pressing('Use it here')), true);
+      await isNow(first, 'Live', `${what}: the first card is live again`);
+      await isNow(second, 'Open elsewhere', `${what}: the second card pauses`);
+      assert.equal(await first.iframeJs(shows), changed, `${what}: the page came without its answers`);
+      assert.equal(await first.iframeJs('[...document.body.children].some(node => node.inert)'), false);
+      if (skill === 'eagle-eye') assert.equal(await first.iframeJs(TITLE), 'A newer draft', `${what}: the page came without its newer draft`);
+      const actAgain = await client.ask('tools/call', { name: 'skill_page_act', arguments: { pageId, op: 'scroll', direction: 'top' } });
+      assert.equal(actAgain.isError, undefined, `${what}: the card that took the page back runs no command: ${JSON.stringify(actAgain)}`);
+
+      if (cards[0]) {
+        const newest = await cardOf(cards[1]);
+        await isNow(newest, 'Live', 'the newest card that loads again takes the page');
+        const older = await cardOf(cards[0]);
+        await isNow(older, 'Open elsewhere', 'an older card that loads again does not');
+        assert.equal(await older.iframeJs(shows), changed, 'and shows the page as it is');
+        assert.equal(await statusIn(newest), 'Live');
+      }
+      assert.deepEqual([first.exceptions, second.exceptions], [[], []]);
+      await client.ask('tools/call', { name: 'skill_page_close', arguments: { pageId } });
+    }
+  });
+
+  test(`in the app a page that loads again sends and changes nothing, and says Sent to chat only for the answers that were sent: ${skill}`, IN_CHROME, async () => {
+    const { client } = await openServiceAndClient();
+    const openTab = await getBrowser();
+    const [change, shows] = CHANGES[skill];
+    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app' }, _meta: { 'claudecode/toolUseId': 'card-1' } });
+    const host = await openPaneHost(client, [opened]);
+    const load = async (opening?: Mount['opening']) => {
+      const from = host.hostCalls.length;
+      const pane = await openTab(host.urlOf(0, { card: 'card-1', opening }));
+      cleanups.push(() => pane.close());
+      await waitFor(() => opsOf(host).slice(from).includes('poll'), 'the page has started');
+      return { pane, ops: () => opsOf(host).slice(from) };
+    };
+    const { pane } = await load();
+    for (const step of BEFORE_SEND[skill]) await waitFor(() => pane.iframeJs(step), 'the page is ready to send');
+    host.personActed = true;
+    await pane.iframeJs("document.querySelector('[data-send]').click()");
+    await waitFor(() => opsOf(host).includes('sent'), 'the page says that the chat took the send');
+    const sent = await pane.iframeJs(shows);
+    await pane.close();
+
+    host.personActed = false;
+    // The card's id alone brings the page back.
+    const again = await load('never');
+    assert.deepEqual([await again.pane.iframeJs(NOTICE), await again.pane.iframeJs(shows)], ['Sent to chat.', sent]);
+    const read = await client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId: opened.structuredContent.pageId } });
+    assert.equal(read.isError, undefined);
+    assert.deepEqual([...new Set(again.ops())].sort(), ['ack', 'init', 'poll'], 'loading made a call that is not a read');
+
+    const says = (words: string, what: string) => waitFor(async () => (await again.pane.iframeJs(NOTICE)) === words, what);
+    host.personActed = true;
+    if (skill === 'eagle-eye') {
+      const data = { ...JSON.parse(readFileSync(path, 'utf8')), title: 'A newer draft' };
+      await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, data, pageId: opened.structuredContent.pageId, surface: 'mcp-app' } });
+      await says('', 'another draft is not said to be sent');
+      assert.equal(await again.pane.iframeJs(shows), sent, 'with the same answers');
+      await again.pane.iframeJs("document.querySelector('[data-send]').click()");
+      await says('Sent to chat.', 'the newer draft is sent');
+    }
+    if (skill === 'contract') {
+      await again.pane.iframeJs("document.querySelector('button.reset').click()");
+      await says('', 'after Reset nothing is said to be sent');
+      assert.equal(await again.pane.iframeJs(pressing('Undo reset')), true);
+      assert.deepEqual([await again.pane.iframeJs(shows), await again.pane.iframeJs(NOTICE)], [sent, ''], 'nor when the answers come back');
+      return assert.deepEqual(again.pane.exceptions, []);
+    }
+    await again.pane.iframeJs(change);
+    await waitFor(async () => (await again.pane.iframeJs(NOTICE)) === '', 'other answers are not said to be sent');
+    assert.deepEqual(again.pane.exceptions, []);
+  });
+
+  test(`in the app no bar and no button lies under the app's own controls, also after they change: ${skill}`, IN_CHROME, async () => {
+    const { client } = await openServiceAndClient();
+    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app' } });
+    const covered = { top: 41, right: 32, bottom: 53, left: 24 };
+    const host = await openPaneHost(client, [opened], { safeAreaInsets: covered });
+    const pane = await (await getBrowser())(host.urlOf(0));
+    cleanups.push(() => pane.close());
+    await isNow(pane, 'Live', 'the page is drawn');
+    await pane.js("frame.style.cssText = 'width: 900px; height: 700px'");
+    await waitFor(async () => (await pane.iframeJs('innerWidth')) === 900, 'the frame has the size of a card');
+    /** Each bar, button, dialog and tour card that lies outside what the app leaves, with the page scrolled to its start and to its end. */
+    const outside = (insets: typeof covered) => pane.iframeJs(`(async () => {
+      const safe = ${JSON.stringify(insets)};
+      const found = [];
+      // The page places its boxes again in the frames after a scroll or a change of size.
+      const placed = async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); };
+      const look = (when, isIn) => {
+        for (const node of document.querySelectorAll('button, #sp-hosted-bar, dialog[open], .vl-tour')) {
+          const box = node.getBoundingClientRect();
+          if (!box.width || !node.checkVisibility() || isIn(box)) continue;
+          // What scrolls inside a box of its own is clear once that box is.
+          let near = node.parentElement;
+          while (near && !/auto|scroll/.test(getComputedStyle(near).overflowX + getComputedStyle(near).overflowY)) near = near.parentElement;
+          if (near && near !== document.documentElement && near !== document.body && isIn(near.getBoundingClientRect())) continue;
+          found.push(when + ': ' + (node.id || node.className || node.textContent.trim()).slice(0, 40) + ' ' + JSON.stringify(box));
+        }
+      };
+      scrollTo(0, 0);
+      await placed();
+      look('at the start', box => box.top >= safe.top - 0.5 && box.left >= safe.left - 0.5 && box.right <= innerWidth - safe.right + 0.5);
+      scrollTo(0, document.documentElement.scrollHeight);
+      await placed();
+      look('at the end', box => box.bottom <= innerHeight - safe.bottom + 0.5);
+      return found;
+    })()`);
+    await waitFor(async () => (await pane.iframeJs('window.pageLink.safeArea.top')) === covered.top, 'the page knows what is covered');
+    assert.deepEqual(await outside(covered), []);
+    /** Looks at the open stop of the tour, and at each one after it by `button` until there is no more. */
+    const walk = async (button: 'tourNext' | 'tourPrev', insets: typeof covered) => {
+      for (let stop = 1; ; stop++) {
+        assert.deepEqual(await outside(insets), [], `by ${button}, card ${stop} of the tour`);
+        if (await pane.iframeJs(`(() => { const button = document.getElementById('${button}'); if (button.disabled || /^done$/i.test(button.textContent)) return true; const was = document.querySelector('.vl-tour').textContent; button.click(); return document.querySelector('.vl-tour').textContent === was; })()`)) return;
+      }
+    };
+    if (skill === 'contract') {
+      await pane.iframeJs("[...document.querySelectorAll('button.ref')][0].click()");
+      assert.equal(await pane.iframeJs("document.querySelector('dialog').open"), true, 'a schedule is open');
+      assert.deepEqual(await outside(covered), [], 'the dialog');
+    } else {
+      await pane.iframeJs("document.getElementById('tour').click()");
+      await waitFor(() => pane.iframeJs("Boolean(document.querySelector('.vl-tour')?.checkVisibility())"), 'the tour is open');
+      await walk('tourNext', covered);
+    }
+    const wider = { top: 80, right: 60, bottom: 90, left: 70 };
+    await pane.js(`tell({ method: 'ui/notifications/host-context-changed', params: { safeAreaInsets: ${JSON.stringify(wider)} } })`);
+    await waitFor(async () => (await pane.iframeJs('window.pageLink.safeArea.top')) === wider.top, 'the page hears of the change');
+    assert.deepEqual(await outside(wider), [], 'after the edges change');
+    await pane.js(`tell({ method: 'ui/notifications/host-context-changed', params: { safeAreaInsets: ${JSON.stringify(covered)} } }); frame.style.width = '420px'`);
+    await waitFor(async () => (await pane.iframeJs('innerWidth')) === 420, 'the frame is narrow');
+    await waitFor(async () => (await pane.iframeJs('window.pageLink.safeArea.top')) === covered.top, 'the page hears of the change back');
+    assert.deepEqual(await outside(covered), [], 'in a narrow card');
+    if (skill !== 'contract') await walk('tourPrev', covered);
+    assert.deepEqual(pane.exceptions, []);
+  });
+}
+
+test('in the app a send under way is said to be sent only for the answers in it, and in the card that has the page by then', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const openTab = await getBrowser();
+  const [change] = CHANGES['eagle-eye'];
+  const openAs = (card: string, more = {}) => client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app', ...more }, _meta: { 'claudecode/toolUseId': card } });
+  const opened = await openAs('card-1');
+  const { pageId } = opened.structuredContent;
+  const host = await openPaneHost(client, [opened]);
+  const pane = await openTab(host.urlOf(0, { card: 'card-1', opening: 'never' }));
+  cleanups.push(() => pane.close());
+  await isNow(pane, 'Live', 'the page is drawn');
+
+  // The opening result comes when the card's id has brought the page: the only card stays the live one.
+  await pane.js("tell({ method: 'ui/notifications/tool-result', params: opened ?? " + JSON.stringify({ content: opened.content }) + ' })');
+  assert.equal((await client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId } })).isError, undefined);
+  assert.deepEqual([await statusIn(pane), opsOf(host).filter(op => op === 'init').length], ['Live', 1]);
+
+  host.personActed = true;
+  await pane.js('window.__messageAnswer = null');
+  /** Sends, does `meanwhile` before the app takes the send, and gives what the bar then says. */
+  const sendDuring = async (meanwhile: () => Promise<unknown>) => {
+    const from = opsOf(host).filter(op => op === 'sent').length;
+    const messages = "window.__uiMessages.filter(one => one.method === 'ui/message')";
+    const before = await pane.js(`${messages}.length`);
+    await pane.iframeJs("document.querySelector('[data-send]').click()");
+    await waitFor(async () => (await pane.js(`${messages}.length`)) > before, 'the send is with the app');
+    await meanwhile();
+    await pane.js(`tell({ id: ${messages}.at(-1).id, result: {} })`);
+    await waitFor(() => opsOf(host).filter(op => op === 'sent').length > from, 'the page says that the app took it');
+    await waitFor(async () => (await pane.iframeJs(NOTICE)) !== 'Sending…', 'the send is over');
+    return pane.iframeJs(NOTICE);
+  };
+  assert.equal(await sendDuring(async () => {}), 'Sent to chat.');
+  assert.equal(await sendDuring(() => pane.iframeJs(change)), '', 'other answers than the ones sent');
+  assert.equal(await sendDuring(async () => {
+    const data = { ...JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8')), title: 'A newer draft' };
+    await openAs('card-1', { path: undefined, data, pageId });
+    await waitFor(async () => (await pane.iframeJs(TITLE)) === data.title, 'the newer draft shows');
+  }), '', 'another draft than the one sent');
+
+  let second: Tab | undefined;
+  await sendDuring(async () => {
+    await openAs('card-2', { path: undefined, data: { ...JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8')), title: 'A newer draft' }, pageId });
+    second = await openTab(host.urlOf(0, { card: 'card-2' }));
+    cleanups.push(() => second!.close());
+    await isNow(second, 'Live', 'the page moved to a second card');
+  });
+  await waitFor(async () => (await second!.iframeJs(NOTICE)) === 'Sent to chat.', 'the live card hears that the send of the first was taken');
+  assert.deepEqual([pane.exceptions, second!.exceptions], [[], []]);
 });
 
 test('in the app a page asks again after a refusal that may pass, and says why a press was refused', IN_CHROME, async () => {

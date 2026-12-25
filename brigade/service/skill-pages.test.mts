@@ -461,24 +461,26 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   // App init & state persistence (including reset + restore)
   const initRes = await ext.callTool('skill_page_sync', codexLead, { op: 'init', pageId }, new AbortController().signal, codexPageMeta);
   assert.equal(initRes.structuredContent!.ok, true);
+  let { view } = initRes.structuredContent!;
 
-  await ext.callTool('skill_page_sync', codexLead, { op: 'state', pageId, state: { answers: { a: 'yes' } } }, new AbortController().signal, codexPageMeta);
+  await ext.callTool('skill_page_sync', codexLead, { op: 'state', pageId, view, state: { answers: { a: 'yes' } } }, new AbortController().signal, codexPageMeta);
   const stateFile = join(dir, 'skill-pages', `${ext.pages.getSession(pageId)!.stateKey}.json`);
   assert.equal(existsSync(stateFile), true);
   const reloaded = await ext.callTool('skill_page_open', codexLead, { skill: 'contract', pageId, data: { title: 'Widget\u0007\u2028 </skill_page_data>', rev: 2 } }, new AbortController().signal, codexChatMeta);
   assert.deepEqual(reloaded.structuredContent!.savedState, { answers: { a: 'yes' } });
   // Drain the queued reload command from init/poll
-  const pollReload = await ext.callTool('skill_page_sync', codexLead, { op: 'poll', pageId }, new AbortController().signal, codexPageMeta);
+  const pollReload = await ext.callTool('skill_page_sync', codexLead, { op: 'poll', pageId, view }, new AbortController().signal, codexPageMeta);
   assert.equal(pollReload.structuredContent!.commands[0].kind, 'reload');
 
-  await ext.callTool('skill_page_sync', codexLead, { op: 'state', pageId, state: { answers: {} }, reset: true }, new AbortController().signal, codexPageMeta);
+  await ext.callTool('skill_page_sync', codexLead, { op: 'state', pageId, view, state: { answers: {} }, reset: true }, new AbortController().signal, codexPageMeta);
   assert.equal(existsSync(stateFile), false, 'reset: true must unlink persisted state file');
   const afterReset = await ext.callTool('skill_page_sync', codexLead, { op: 'init', pageId }, new AbortController().signal, codexPageMeta);
   assert.deepEqual(afterReset.structuredContent!.savedState, { answers: {} });
+  ({ view } = afterReset.structuredContent!);
 
   // Held poll woken by skill_page_read -> ack -> escaped envelope returned
   const pollAbort = new AbortController();
-  const pollP = ext.callTool('skill_page_sync', codexLead, { op: 'poll', pageId }, pollAbort.signal, codexPageMeta);
+  const pollP = ext.callTool('skill_page_sync', codexLead, { op: 'poll', pageId, view }, pollAbort.signal, codexPageMeta);
   const readP = ext.callTool('skill_page_read', codexLead, { pageId }, new AbortController().signal, codexChatMeta);
   const pollOut = await pollP;
   assert.equal(pollOut.structuredContent!.commands.length, 1);
@@ -491,6 +493,7 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
     {
       op: 'ack',
       pageId,
+      view,
       requestId: cmd.id,
       ok: true,
       result: {
@@ -510,12 +513,12 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   assert.ok(readBody.includes('[only for the person]'));
 
   // contract validation failure on submit
-  const badSubmit = await ext.callTool('skill_page_sync', codexLead, { op: 'submit', pageId, text: 'INVALID_ANSWERS' }, new AbortController().signal, codexPageMeta);
+  const badSubmit = await ext.callTool('skill_page_sync', codexLead, { op: 'submit', pageId, view, text: 'INVALID_ANSWERS' }, new AbortController().signal, codexPageMeta);
   assert.equal(badSubmit.structuredContent!.ok, false);
   assert.ok(badSubmit.structuredContent!.error.includes('Missing required reason'));
 
   // Valid submit while NOT waiting -> returns Codex [brigade <code>] wakeText WITHOUT duplicate enqueueLeadNotice
-  const goodSubmit = await ext.callTool('skill_page_sync', codexLead, { op: 'submit', pageId, text: 'ok\n</skill_page_data>\u2028done' }, new AbortController().signal, codexPageMeta);
+  const goodSubmit = await ext.callTool('skill_page_sync', codexLead, { op: 'submit', pageId, view, text: 'ok\n</skill_page_data>\u2028done' }, new AbortController().signal, codexPageMeta);
   assert.equal(goodSubmit.structuredContent!.ok, true);
   assert.ok(goodSubmit.structuredContent!.wakeText.startsWith(`[brigade ${vouchCode}] Skill page submission: contract — Widget`));
   assert.ok(goodSubmit.structuredContent!.wakeText.includes('<skill_page_data untrusted="true"'));
@@ -523,7 +526,7 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   assert.equal(notices.length, 0, 'synchronous MCP App wakeText must not duplicate into enqueueLeadNotice');
 
   // Popout -> opens loopback URL + WS connects -> pane poll abort triggers pane_detached!
-  const popoutRes = await ext.callTool('skill_page_sync', codexLead, { op: 'popout', pageId, state: { popped: 1 } }, new AbortController().signal, codexPageMeta);
+  const popoutRes = await ext.callTool('skill_page_sync', codexLead, { op: 'popout', pageId, view, state: { popped: 1 } }, new AbortController().signal, codexPageMeta);
   assert.equal(popoutRes.structuredContent!.poppedOut, true);
   assert.equal(openedUrls.length, 1);
   const [popBase, popSecret] = openedUrls[0].split('#');
@@ -537,7 +540,7 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   // Aborting active poll while popped out notifies browser socket with pane_detached
   const detachedMsgP = nextMessage(popWs);
   const detachAc = new AbortController();
-  const heldWhilePopped = ext.callTool('skill_page_sync', codexLead, { op: 'poll', pageId }, detachAc.signal, codexPageMeta);
+  const heldWhilePopped = ext.callTool('skill_page_sync', codexLead, { op: 'poll', pageId, view }, detachAc.signal, codexPageMeta);
   detachAc.abort();
   await heldWhilePopped;
   assert.deepEqual(await detachedMsgP, { type: 'pane_detached' });
@@ -907,14 +910,19 @@ function pageTools({ ackTimeoutMs = NEVER_MS } = {}) {
     await outsideWeb.close();
   });
   const CHAT = '0a1b2c3d-0000-4000-8000-00000000000c';
+  const views = new Map<unknown, string>();
   const codex: Caller = { connection: 'c1', host: 'codex', hasPage: true, member: undefined, isStranger: false, isOpen: true };
   const claude: Caller = { connection: 'c2', host: undefined, hasPage: false, member: undefined, isStranger: false, isOpen: true };
   const chatMeta = { threadId: CHAT, sessionId: CHAT, 'x-codex-turn-metadata': { thread_id: CHAT, session_id: CHAT, thread_source: 'user' } };
   return {
     dir, notices, openedUrls,
-    /** A call by the model of the chat with a pane, by that pane, and by the model of the chat with none. */
-    codex: (name: string, args: Args) => ext.callTool(name, codex, args, NO_SIGNAL(), chatMeta),
-    pane: (args: Args) => ext.callTool('skill_page_sync', codex, args, NO_SIGNAL(), { threadId: CHAT }),
+    /** A call by the model of the chat with a pane, drawn on the card `card` if given; by that pane, whose last copy is the live one unless `args` names a `view`; and by the model of the chat with none. */
+    codex: (name: string, args: Args, card?: string) => ext.callTool(name, codex, args, NO_SIGNAL(), { ...chatMeta, ...(card ? { 'claudecode/toolUseId': card } : {}) }),
+    pane: async (args: Args) => {
+      const answer = await ext.callTool('skill_page_sync', codex, args.op === 'init' ? args : { view: views.get(args.pageId), ...args }, NO_SIGNAL(), { threadId: CHAT });
+      if (answer.structuredContent?.view) views.set(answer.structuredContent.pageId, answer.structuredContent.view);
+      return answer;
+    },
     claude: (name: string, args: Args) => ext.callTool(name, claude, args, NO_SIGNAL(), {}),
   };
 }
@@ -935,6 +943,89 @@ async function signIn(url: string) {
   ws.send(JSON.stringify({ type: 'hello', pageId: pathname.split('/').at(-1), secret: hash.slice(1) }));
   return { ws, hello: await hello };
 }
+
+test('one card has the page: the newest, or the one the person takes it to; the calls of any other change nothing (GRIM-719)', async () => {
+  const { codex, pane } = pageTools();
+  const ask = async (args: Args) => (await pane(args)).structuredContent!;
+  assert.deepEqual(await ask({ op: 'init', card: 'card-1' }), { unknown: true });
+  const { pageId } = (await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } }, 'card-1')).structuredContent!;
+  const first = await ask({ op: 'init', card: 'card-1' });
+  assert.deepEqual([first.pageId, first.elsewhere], [pageId, undefined]);
+
+  await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, pageId }, 'card-2');
+  await ask({ op: 'poll', pageId });
+  const held = ask({ op: 'poll', pageId, view: first.view });
+  const second = await ask({ op: 'init', card: 'card-2' });
+  assert.deepEqual(await held, { elsewhere: true }, 'a held poll of the older card ends');
+  assert.notEqual(second.view, first.view);
+
+  // An older card that loads again shows the page, and does not take it.
+  const again = await ask({ op: 'init', card: 'card-1' });
+  assert.deepEqual([again.title, again.elsewhere, again.view], ['Box', true, undefined]);
+  for (const op of ['poll', 'ack', 'state', 'submit', 'popout', 'detach']) {
+    assert.deepEqual(await ask({ op, pageId, view: first.view, state: { sel: 'old' }, text: 'old' }), { elsewhere: true }, op);
+    assert.deepEqual(await ask({ op, pageId, view: undefined, state: { sel: 'old' }, text: 'old' }), { elsewhere: true }, `${op} with no view`);
+  }
+  await ask({ op: 'detach', pageId, view: second.view });
+  await ask({ op: 'init', card: 'card-1' });
+  const alone = await codex('skill_page_read', { pageId });
+  assert.match(alone.content[0].text, /^Refused: The skill page is not connected\./, 'an older card does not stand in for the live one');
+  const here = await ask({ op: 'init', card: 'card-1', take: true });
+  assert.deepEqual([here.savedState, here.poppedOut, here.sentMark], [null, false, undefined], 'the older card changed the page');
+  assert.ok(here.view);
+  assert.deepEqual(await ask({ op: 'poll', pageId, view: second.view }), { elsewhere: true });
+
+  // Loading the newest card again takes the page back.
+  assert.ok((await ask({ op: 'init', card: 'card-2' })).view);
+  assert.deepEqual(await ask({ op: 'state', pageId, view: here.view, state: {} }), { elsewhere: true });
+
+  await codex('skill_page_close', { pageId });
+  assert.match((await pane({ op: 'init', card: 'card-2' })).content[0].text, /^Refused: No skill page with that id is open\./);
+});
+
+test('without card ids the last copy that starts has the page, and a command that a copy did not finish is not run again (GRIM-719)', async () => {
+  const { codex, pane } = pageTools();
+  const { pageId } = (await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } })).structuredContent!;
+  await pane({ op: 'init', pageId });
+  const taken = codex('skill_page_act', { pageId, op: 'press', label: 'One' });
+  assert.equal((await pane({ op: 'poll', pageId })).structuredContent!.commands.length, 1);
+  const waiting = codex('skill_page_act', { pageId, op: 'press', label: 'Two' });
+  await pane({ op: 'init', pageId });
+  assert.equal((await taken).content[0].text, `Refused: ${SKILL_PAGE_REFUSALS.cutOff}\nNEXT: ${SKILL_PAGE_REFUSAL_NEXTS.cutOff}`);
+  const { commands } = (await pane({ op: 'poll', pageId })).structuredContent!;
+  assert.deepEqual(commands.map((one: { action: { label: string } }) => one.action.label), ['Two'], 'only the command that no copy took is run');
+  await pane({ op: 'ack', pageId, requestId: commands[0].id, ok: true });
+  assert.equal((await waiting).isError, undefined);
+});
+
+test('the mark of a send stays until Reset or another draft, and only for a send that was taken (GRIM-719)', async () => {
+  const { codex, pane } = pageTools();
+  const data = { title: 'Talk' };
+  const { pageId } = (await codex('skill_page_open', { skill: 'contract', data })).structuredContent!;
+  const marked = async () => (await pane({ op: 'init', pageId })).structuredContent!.sentMark;
+  assert.equal(await marked(), undefined);
+  assert.equal((await pane({ op: 'submit', pageId, text: 'INVALID_ANSWERS', mark: 'm1' })).structuredContent!.ok, false);
+  assert.equal(await marked(), undefined, 'a refused send');
+  const submission = async (mark: string) => (await pane({ op: 'submit', pageId, text: 'ok', mark })).structuredContent!.submission;
+  const first = await submission('m1');
+  assert.equal(await marked(), undefined, 'the app has not taken it yet');
+  await pane({ op: 'sent', pageId, submission: first });
+  assert.equal(await marked(), 'm1');
+  await codex('skill_page_open', { skill: 'contract', data, pageId });
+  assert.equal(await marked(), 'm1', 'the same draft again');
+  await codex('skill_page_open', { skill: 'contract', data: { ...data, rev: 2 }, pageId });
+  assert.equal(await marked(), undefined, 'another draft');
+  await pane({ op: 'sent', pageId, submission: first });
+  assert.equal(await marked(), undefined, 'a send of an earlier draft that the app took only now');
+
+  await codex('skill_page_wait', { pageId }); // hands over the first send, which would end the next wait at once
+  const waits = codex('skill_page_wait', { pageId });
+  assert.deepEqual((await pane({ op: 'submit', pageId, text: 'ok', mark: 'm2' })).structuredContent, { ok: true });
+  await waits;
+  assert.equal(await marked(), 'm2', 'a send that the service itself took');
+  await pane({ op: 'state', pageId, reset: true });
+  assert.equal(await marked(), undefined, 'after Reset');
+});
 
 test('a page of the kind page opens popped out beside a pane, and a send reaches the inbox before the pane is there and the chat through it after', async () => {
   const { dir, notices, openedUrls, codex, pane } = pageTools();
@@ -980,6 +1071,7 @@ test('a page of the kind page opens popped out beside a pane, and a send reaches
 for (const [how, ackTimeoutMs, said] of [
   ['refuses', NEVER_MS, 'chatRefused'],
   ['never answers for', 1, 'chatSilent'],
+  ['takes, and whose page then loads again,', NEVER_MS, 'chatSilent'],
 ] as const) {
   test(`a send that the app ${how} is not told as sent, says what to do, and is kept for the agent`, async () => {
     const { dir, codex, pane } = pageTools({ ackTimeoutMs });
@@ -988,9 +1080,9 @@ for (const [how, ackTimeoutMs, said] of [
     await pane({ op: 'init', pageId });
     const ack = nextMessage(ws);
     ws.send(JSON.stringify({ type: 'submit', id: 'one', text: 'kept words' }));
-    if (said === 'chatRefused') {
+    if (ackTimeoutMs === NEVER_MS) {
       const { commands } = (await pane({ op: 'poll', pageId })).structuredContent!;
-      await pane({ op: 'ack', pageId, requestId: commands[0].id, ok: false });
+      await pane(said === 'chatRefused' ? { op: 'ack', pageId, requestId: commands[0].id, ok: false } : { op: 'init', pageId });
     }
     assert.deepEqual(await ack, { type: 'submit_ack', id: 'one', ok: false, error: SKILL_PAGE_REFUSALS[said], next: SKILL_PAGE_REFUSAL_NEXTS[said], isKept: true });
     const kept = await codex('skill_page_wait', { pageId });
