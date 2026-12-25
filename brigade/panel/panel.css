@@ -405,7 +405,13 @@ header > .note { margin: 0; padding: 6px var(--side); }
 
 @media (max-width: 899px) {
   /* Opened plans may take 38% of the height, and scroll past that (F1), with the page's thin bar and no track (F7a). */
-  .plans:has(.plan-open) { max-height: 38vh; overflow-y: auto; scrollbar-gutter: stable; scrollbar-color: light-dark(#77847f, #7b8985) transparent; scrollbar-width: thin; }
+  .usage:has(.plan-open) { max-height: 38vh; padding-right: 0; overflow: hidden auto; scrollbar-color: light-dark(#77847f, #7b8985) transparent; scrollbar-width: thin; }
+  /* The width comes from the foot, which a bar in the list never narrows: the bar stands in the right margin (F7b). */
+  footer { container-type: inline-size; }
+  .usage > * { width: calc(100cqi - 2 * var(--side)); }
+  .usage > .note { position: sticky; bottom: 0; background: var(--ground); }
+  /* A plan reached with the keyboard stops above the note, which is up to three lines high. */
+  .usage:has(> .note) { scroll-padding-bottom: 72px; }
 }
 @media (max-width: 339px) {
   .tabs { gap: 0 12px; }
