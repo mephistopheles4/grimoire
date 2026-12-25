@@ -56,7 +56,10 @@ from the file.
 - `window.pageLink.send(text)` answers a promise: `true` once the send was taken,
   `false` when it was not. The limit is 1 MiB.
 - `data-send` on a control keeps the agent from pressing it.
-- A reload ends the page's connection, and it has to be opened again from the chat.
+- A reload connects the page again. The bridge keeps the page's secret in
+  `history.state.skillPageSecret`. A script that replaces that state, or anything
+  that moves to a new entry, a plain `#section` link included, leaves it behind,
+  and the next reload is refused.
 - All pages of this kind share one storage: keep nothing private in it.
 
 ## Host-adaptive surface and delivery
@@ -107,6 +110,18 @@ load and presents the secret over WebSocket `hello` within `2000ms`, verified
 by `timingSafeEqual` on SHA-256 digests alongside strict `Host` and `Origin`
 checks ([the page link](../../security/rendering.md#the-page-link)).
 
+A reload finds the secret in the tab's own history entry, where the bridge put it.
+Session storage would share it with every page of the same origin that
+the tab opens later, and pages of the kind `page` all have one origin. The bridge
+uses it only when the browser says that the load is a reload. Any other load
+without the secret in the address, such as through the back button, is refused and
+loses its copy, and so does a page that the chat closes. Each says how to open it
+again. A browser may call a restored or duplicated tab a reload: that tab signs
+in, and the other copy waits. Only the entry on show loses its copy: an older
+entry, a duplicated tab or a paused copy may keep one, which opens nothing once
+the page is closed. The host stops with its last page,
+and a reload after that shows the browser's own error.
+
 ## One copy at a time
 
 A browser page has one live copy. The service gives the page to the copy that
@@ -138,4 +153,4 @@ All `skill_page_read` and submission outputs are wrapped in
 embedded `</skill_page_data>` escaped. `[data-send]` controls are tagged
 `[only for the person]`, and `skill_page_act` refuses `[data-send]` and `Reset`.
 Every refusal comes from `SKILL_PAGE_REFUSALS` (or the skill builder) with a
-`NEXT:` line.
+`NEXT:` line. The bridge words the end of its own connection itself.
