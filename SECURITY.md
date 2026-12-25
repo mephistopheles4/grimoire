@@ -141,30 +141,21 @@ that stored time only as a date. The store keeps it unencrypted until it is
 removed, and the mod mirrors it in plugin state, which other plugins can read. The mod
 opens no session: **Open in Claude** on the Brigade page is a `claude://` link that the
 browser hands on ([detail](docs/security/brigade.md#the-brigade-panel-in-a-browser)).
-**Since 0.64.0 the mod runs `gh`.** Since GRIM-443 the details the page shows of a
+**The mod runs no `gh`.** The details the page shows of a
 pull request come from the Brigade service, which asks `gh` for the cards the mod
 reports to it ([detail](docs/security/brigade.md#the-brigade-service)). They reach the mod in the
 lead's whole snapshot, which holds its roster, decisions, level and usage, and what waits on you without
-its input; the mod keeps the last one in memory. The mod
-runs one `gh` query of its own, for the lead's note. While the mod's reads run and a shown card
-carries a pull request not known to have ended, it runs
-`gh api graphql` with one fixed query: it only reads, and asks for each open pull request's checks,
-merge state, target branch and reviews, without the reviews' text. At most one checked
-owner/name from a card's field is passed as
-`GH_REPO` in the run's environment, whose characters keep any host form out
-(no host part such as `example.com/` can pass): once a minute per repository,
-the named repositories taking turns past five, with a
-15-second limit and one run at a time, so at most 6 runs a
-minute, beside the service's reads for all leads. Since GRIM-419 a card's pull request that the query's 100
-newest open ones lack is read by its number, the one variable argument, checked as 1 to 7
-digits, with the query for one
-pull request. At most five such reads follow a repository's run, and one found merged or
-closed is not read again. From it the mod hands the lead one note, in fixed words, when a
+its input; the mod keeps the last one in memory. With it comes
+what the service's query says of the checks, merge state, target branch and reviews of that lead's open pull
+requests, without the reviews' text and logins. From it the mod hands the lead one note, in fixed words, when a
 member's pull request has failed checks, a conflict, an approval or a new review, has
 had no CI run on its head, is ready to merge, is
 approved and green but still a draft or blocked, had its target branch move, or can't be read: so anyone who can review a pull request on a card can
 start a lead turn, at most one every 15 reads on each pull request, with none of
-their own text in it, and so can anyone who can push to the branch it targets. The lead then sends the member to read that review. The page's links to pull requests, issues, comments and
+their own text in it, and so can anyone who can push to the branch it targets. The lead then sends the member to read that review.
+The notes stop when the service gives the mod no reading: the Brigade server is not connected, the mod holds no
+key until Claude restarts, or an older service still runs after an update because it has live members. After three
+minutes the lead gets one note that says so, and no other until a reading comes. The page's links to pull requests, issues, comments and
 other `https` pages are plain links that the owner's browser opens on a press; no press runs `gh`. A to-do's Linear identifier is a
 link only with `GRIMOIRE_LINEAR_SLUG` set. Since 0.85.0 a card may carry `repo`,
 the repository of its pull request when that is not the lead's own: an owner/name on GitHub,
@@ -172,18 +163,13 @@ or a host/path on another host, which is drawn and never reaches `gh`; `set_rost
 its read. The roster file keeps the field at rest with the rest of the card,
 unencrypted, private repositories' names included, and the roster, `repo`
 and a to-do's `link` included, is also held in plugin state for the session, which other plugins
-can read. For a named run, as for the base run, `gh` still chooses the host,
-from `GH_HOST` or its own default; only github.com answers are drawn.
-`gh` is the owner's own GitHub command line tool: the call sends the owner's
-GitHub credential to GitHub, and it inherits the session's environment, keys
-and tokens included. On Windows the engine was measured to run the real `gh`
-from the system path, not a stub in the working folder. On macOS and Linux an
-empty or relative entry on the inherited PATH is not refused, so one can let a
-file in the project folder run in `gh`'s place. For the details of
+can read. The service asks github.com alone.
+`gh` is the owner's own GitHub command line tool: the service's call sends the owner's
+GitHub credential to GitHub, and it inherits the environment of the session that started the
+service, `GH_TOKEN` and other secrets included. For the details of
 the cards that name none, the service takes the repository of the card's member, else the `origin` of the lead's
-folder, and the mod's query uses the same, the `origin` as it was first told it, for the session.
-With no service the environment and the working folder's git remotes choose it, and the mod pins the first
-answer's repository for the session. A repository's answer counts only when every pull request
+folder. The mod takes notes of the first `origin` it was told for the whole session: a reading of another one counts as a failed read.
+A repository's answer counts only when every pull request
 in it names that repository. A named card's Pull requests row names the
 repository the card names, and links to its pull request there, before `gh` has
 answered for it too. The titles and

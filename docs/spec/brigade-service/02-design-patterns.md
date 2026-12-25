@@ -406,7 +406,7 @@ reads it:
   conversation and whose mod has reported nothing.
 - A Claude Code lead's mod asks for its lead's snapshot too, signed with its pane
   key, holding one call at a time. It draws nothing from it: `read_context` takes
-  the members' figures from it, and the pull request watch the repositories. The
+  the members' figures from it, and the pull request watch its reading. The
   level, which `read_autonomy` answers, stays the mod's.
 - The decisions, with the search, the skipped ones and History's pages that the
   page names in its ask, are the service's work on the log, archive and marks in
@@ -415,9 +415,11 @@ reads it:
   each session's live word and name, its model, its cache, its context and burn,
   and its last report. They are in the snapshot of a page and of the mod, and the
   lead's own `view` leaves them out and says so.
-- The pull request watch, which writes the lead's notes, keeps its own `gh`
-  query in the mod: it asks for other fields, draws nothing, and goes on with no
-  service.
+- The service hands that mod what its one query read of the lead's own open
+  pull requests, for the pull request watch, which writes the lead's notes in the
+  mod and asks GitHub nothing (GRIM-691). With no service there are no notes and
+  one line that says so: a query of the mod's own for that time would keep a second
+  reader, with its own bounds.
 - A mod that holds no pane key, as when another call asked for the connection's
   key first, can neither report nor ask. `/brigade` then says that the page did not
   open and names the step back to a key (GRIM-561). A plugin reload keeps the key: the mod takes it back

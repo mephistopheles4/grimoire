@@ -211,6 +211,18 @@ test('C80: a snapshot with no such section passes the check, and one of another 
   assert.match(view!.header.errors.sessions!, /^leftovers/);
 });
 
+test("GRIM-691: over its cap, a mod's snapshot keeps the newest 5 reviews of each watched pull request, and one of another form is no reading", () => {
+  const reviews = Array.from({ length: 30 }, (_, n) => ({ id: `r${n}`, kind: 'new' }));
+  const watch = { at: 1, repos: [{ repo: 'owner/repository', prs: [{ number: 1, head: 'a', behind: false, stands: [], unknown: [], reviews }], unread: [] }] };
+  const seal = (state?: State) => openSnapshots(() => {}).seal(ID, 'page', { ...gathered(state), watch });
+  assert.equal(seal().watch!.repos[0]!.prs[0]!.reviews.length, 30);
+  const full = seal(fullLead());
+  assert.deepEqual(full.watch!.repos[0]!.prs[0]!.reviews.map(({ id }) => id), ['r25', 'r26', 'r27', 'r28', 'r29']);
+  assert.deepEqual(cutOf(full, 'watch.reviews'), { at: 'watch.reviews', kept: 5, total: 30, why: 'cap' });
+  const { view, failed } = checkView({ ...seal(), watch: { at: 1, repos: [{ repo: 7 }] } });
+  assert.deepEqual([view!.watch, failed], [undefined, ['watch.repos[0].repo']]);
+});
+
 test('C65: the oldest history goes first, and no more goes than has to', () => {
   const long = (n: number) => decision(n, { why: words(1000, n), question: words(1000, n) });
   const state = { cards: [card(1), card(2, { status: 'done', pr: '7', prState: 'merged' })], records: [record(1), record(2, { state: 'done' })], entries: Array.from({ length: 40 }, (_, n) => long(n + 1)), figures: { context: { used: 1, full: 2 } } };

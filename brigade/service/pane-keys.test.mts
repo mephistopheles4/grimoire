@@ -129,6 +129,9 @@ test("GRIM-443: the snapshot the pane's key opens has what waits without its inp
   assert.equal(view.requests[0].id, second.id);
   assert.deepEqual(view.header.omitted.map(({ at: where, why }: { at: string; why: string }) => [where, why]), [['requests.input', 'audience'], ['ownerList.input', 'audience']]);
   assert.ok(!/the (held|passed) input/.test(JSON.stringify(view)));
+  // The watch's reading is for the mod alone (GRIM-691): the lead's own view has none.
+  assert.deepEqual(view.watch, { at: 0, repos: [] });
+  assert.ok(!/"watch"/.test(await one.call('view', {})));
   assert.equal(await one.pane({ look: { asked: state, mac: signed(key, 'report', state) } }), refused(PANE_KEY_REFUSALS.look));
 });
 
