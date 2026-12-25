@@ -15,15 +15,15 @@ import { root, run as runScript } from './helpers.mts';
 const probe = join(root, 'scripts', 'skillspector-probe.mts');
 const work = mkdtempSync(join(tmpdir(), 'grimoire-probe-'));
 after(() => rmSync(work, { recursive: true, force: true }));
-const run = (...args) => runScript(probe, args, { env: { GITHUB_STEP_SUMMARY: null } });
+const run = (...args: string[]) => runScript(probe, args, { env: { GITHUB_STEP_SUMMARY: null } });
 
 let n = 0;
-const report = value => {
+const report = (value: unknown) => {
   const p = join(work, `report-${n++}.json`);
   writeFileSync(p, typeof value === 'string' ? value : JSON.stringify(value));
   return p;
 };
-const finding = (id, file) => ({ id, location: { file, start_line: 1 } });
+const finding = (id: string, file: string) => ({ id, location: { file, start_line: 1 } });
 const good = () => ({ issues: [finding('E1', 'lib/audit.mjs')], suppressed: [finding('E1', 'audit.mjs')] });
 
 test('the copy reported and the original suppressed passes, and both are printed', () => {

@@ -62,7 +62,7 @@ const SKILL_AR2 = '  - rule_id: "AR2"\n    file: "SKILL.md"\n    message: "do no
 // message. A case that narrows the root's AR2 to eagle-eye's file or message
 // would see them as broader, so it takes them out of its copy first: those
 // cases are about eagle-eye's entry.
-function dropHeadChefAr2(dir) {
+function dropHeadChefAr2(dir: string) {
   const path = join(dir, 'skills', 'head-chef', '.skillspector-baseline.yaml');
   const text = lf(path);
   const at = text.indexOf('  - rule_id: "AR2"\n');
@@ -75,16 +75,16 @@ const ROOT_AR2 = '  - rule_id: "AR2"\n';
 
 // A checkout with autocrlf holds CRLF, which the reader strips and these
 // strings do not carry, so every read here goes through lf().
-const lf = path => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
+const lf = (path: string) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 
 // Replaces text that must be there. A case that edits a file which no longer
 // holds the text would otherwise pass for the wrong reason.
-function edit(path, from, to) {
+function edit(path: string, from: string, to: string) {
   const text = readFileSync(path, 'utf8');
   assert.ok(text.includes(from), `${path} does not hold ${JSON.stringify(from)}`);
   writeFileSync(path, text.replace(from, to));
 }
-const skillSides = dir => [skillBaselineIn(dir), fixtureBaselineIn(dir)];
+const skillSides = (dir: string) => [skillBaselineIn(dir), fixtureBaselineIn(dir)];
 
 test('a skill entry that names a file where the root names none passes', () => {
   // A skill entry may be narrower than the root's, never broader. The shipped
@@ -168,7 +168,7 @@ test('two different messages for one rule fail, not only a message on one side',
 // Each case below is a spelling they read differently, so two files could agree
 // in the check while the scanner applied a broader suppression than either
 // appears to say.
-function rootWith(dir, fields) {
+function rootWith(dir: string, fields: string) {
   writeFileSync(rootBaselineIn(dir), `version: 2\nfingerprints: []\n\nrules:\n  - rule_id: "AR2"\n${fields}    reason: "x"\n`);
 }
 
@@ -258,7 +258,7 @@ test('each line outside the one shape is refused by name, and printed masked', (
     [`${head}${entry}    message: /Users/someone/x\n`, /:7: "message" must be double-quoted/],
     [`${head}  - rule_id: "/Users/someone/*"\n    reason: "x"\n`, /:5: "rule_id" holds a wildcard/],
     [`${head}${entry}  - reason: "y"\n`, /:7: a rule entry with no rule_id/],
-  ];
+  ] satisfies [string, RegExp][];
   const dir = baselineTree();
   for (const [text, refusal] of rows) {
     writeFileSync(rootBaselineIn(dir), text);
@@ -271,8 +271,8 @@ test('each line outside the one shape is refused by name, and printed masked', (
 // itself: a "- rule_id" line opens an entry, and its file, message and reason
 // lines follow, each double-quoted. An entry added, dropped or re-pointed needs
 // an edit here in the same diff.
-function entriesOf(path) {
-  const out = [];
+function entriesOf(path: string) {
+  const out: Record<string, string>[] = [];
   for (const line of readFileSync(path, 'utf8').split('\n')) {
     const text = line.replace(/\r$/, '');
     if (!text.trim() || text.trimStart().startsWith('#') || /^[a-z_]+:/.test(text)) continue;
@@ -372,8 +372,8 @@ test('a skill entry broader than or different from the root entry fails', () => 
       for (const p of skillSides(d)) edit(p, '    file: "SKILL.md"\n    message: "do not judge"\n', '    message: "do not judge"\n');
     }, /narrowed to every file here and to SKILL\.md in/],
     // the root names none, the skill names a wildcard
-    ...['*SKILL.md', 'SKILL.m?', 'SKILL.m[d]'].map(g => [`a wildcard file ${g} on a rule-wide root entry`, d => edit(skillBaselineIn(d), 'file: "SKILL.md"\n    message: "do not judge"', `file: "${g}"\n    message: "do not judge"`), new RegExp(`narrowed to ${g.replace(/[\\*?[\]]/g, '\\$&')} here and to every file in`)]),
-  ];
+    ...['*SKILL.md', 'SKILL.m?', 'SKILL.m[d]'].map((g): [string, (dir: string) => void, RegExp] => [`a wildcard file ${g} on a rule-wide root entry`, d => edit(skillBaselineIn(d), 'file: "SKILL.md"\n    message: "do not judge"', `file: "${g}"\n    message: "do not judge"`), new RegExp(`narrowed to ${g.replace(/[\\*?[\]]/g, '\\$&')} here and to every file in`)]),
+  ] satisfies [string, (dir: string) => void, RegExp][];
   for (const [, mutate, fault] of rows) {
     const dir = baselineTree();
     mutate(dir);
@@ -390,7 +390,7 @@ test('a skill baseline repeats a rule only when every copy names a different fil
     ['an earlier copy with no file fails', p => edit(p, '  - rule_id: "EA2"\n    file: "SKILL.md"\n', '  - rule_id: "EA2"\n'), /EA2 appears twice and a copy names no file/],
     ['equal files fail', p => edit(p, ea2, '  - rule_id: "EA2"\n    file: "SKILL.md"\n'), /EA2 appears twice for SKILL\.md/],
     ['files equal once case-folded fail', p => edit(p, ea2, '  - rule_id: "EA2"\n    file: "skill.MD"\n'), /EA2 appears twice for skill\.MD/],
-  ];
+  ] satisfies [string, (p: string) => unknown, null | RegExp][];
   for (const [, mutate, fails] of rows) {
     const dir = baselineTree();
     for (const p of skillSides(dir)) mutate(p);

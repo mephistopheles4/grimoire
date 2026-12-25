@@ -19,7 +19,7 @@ after(() => rmSync(work, { recursive: true, force: true }));
 let n = 0;
 function tree() {
   const dir = join(work, `tree-${n++}`);
-  const put = (path, text = '') => {
+  const put = (path: string, text = '') => {
     mkdirSync(join(dir, path, '..'), { recursive: true });
     writeFileSync(join(dir, path), text);
   };
@@ -35,13 +35,19 @@ function tree() {
 
 const SCRIPTS: Record<string, string> = { 'skillspector-gate.mts': 'gate', 'skillspector-probe.mts': 'probe' };
 
+/** One call of the fake `run`, with what kind of program it was for. */
+type Call = { kind: string; program: string; argv: string[]; options: { cwd?: string } };
+/** What a program that the scan ran comes to. */
+type Ran = ReturnType<Parameters<typeof main>[0]['run']>;
+type ScanRun = ReturnType<typeof scan>;
+
 // Runs main with a fake `run`. `answer` gets each call, with `kind` scan, gate,
 // probe-scan or probe, and returns what differs from a clean exit 0.
-function scan(args, answer = () => ({})) {
+function scan(args: string[], answer: (call: Call) => Partial<Ran> = () => ({})) {
   const dir = tree();
-  const calls = [];
-  const lines = [];
-  const run = (program, argv, options = {}) => {
+  const calls: Call[] = [];
+  const lines: string[] = [];
+  const run = (program: string, argv: string[], options: { cwd?: string } = {}) => {
     const kind = program === 'skillspector'
       ? (argv.includes('--use-shipped-baseline') ? 'probe-scan' : 'scan')
       : SCRIPTS[basename(argv[0])] ?? assert.fail(`the scan ran an unknown script: ${argv[0]}`);
@@ -52,11 +58,11 @@ function scan(args, answer = () => ({})) {
   const code = main({ args, root: dir, run, log: line => lines.push(String(line)) });
   return { code, calls, dir, out: lines.join('\n') };
 }
-const scanned = r => r.calls.filter(c => c.kind === 'scan').map(c => c.argv[1]);
-const flag = (argv, name) => argv[argv.indexOf(name) + 1];
+const scanned = (r: ScanRun) => r.calls.filter(c => c.kind === 'scan').map(c => c.argv[1]);
+const flag = (argv: string[], name: string) => argv[argv.indexOf(name) + 1];
 
 test('claim 1: the scanner pin has one home, and the workflow and the image read it', () => {
-  const read = p => readFileSync(join(root, p), 'utf8');
+  const read = (p: string) => readFileSync(join(root, p), 'utf8');
   const pin = read('tests/container/skillspector.pin');
   const workflow = read('.github/workflows/skillspector.yml');
   const dockerfile = read('tests/container/Dockerfile');
@@ -79,7 +85,7 @@ test('claim 2: with no argument, every folder with a SKILL.md is scanned, in nam
   const r = scan([]);
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(scanned(r), ['skills/alpha', 'skills/eagle-eye', 'skills/zeta']);
-  assert.match(r.out.split('\n').at(-1), /3 .*passed/);
+  assert.match(r.out.split('\n').at(-1)!, /3 .*passed/);
 });
 
 test('claim 2: with arguments, only those folders are scanned, one trailing slash allowed', () => {
@@ -103,9 +109,9 @@ test('claim 2: a tree with no skill is a failure', () => {
 
 test("claim 3: each scan and gate gets CI's arguments, and the reports stay outside the checkout", () => {
   const r = scan([]);
-  const of = (kind, dir) => r.calls.find(c => c.kind === kind && c.argv.includes(dir));
-  const scanArgs = (dir, baseline) => {
-    const { argv, options } = of('scan', dir);
+  const of = (kind: string, dir: string) => r.calls.find(c => c.kind === kind && c.argv.includes(dir));
+  const scanArgs = (dir: string, baseline: string[]) => {
+    const { argv, options } = of('scan', dir)!;
     const report = flag(argv, '--output');
     assert.deepEqual(argv, ['scan', dir, '--no-llm', ...baseline, '--format', 'json', '--output', report]);
     assert.equal(options.cwd, r.dir);
@@ -118,7 +124,7 @@ test("claim 3: each scan and gate gets CI's arguments, and the reports stay outs
     'skills/eagle-eye': scanArgs('skills/eagle-eye', ['--baseline', 'skills/eagle-eye/.skillspector-baseline.yaml']),
   };
   for (const [dir, report] of Object.entries(reports)) {
-    const { program, argv } = of('gate', dir);
+    const { program, argv } = of('gate', dir)!;
     assert.equal(program, process.execPath);
     assert.deepEqual(argv.slice(1), [report, '--label', dir, '--allowances', '.skillspector-allowances.json']);
   }
@@ -134,8 +140,8 @@ test('claim 4: a red gate makes the result 1, and the skills after it are still 
   const r = scan([], c => (c.kind === 'gate' && c.argv.includes('skills/alpha') ? { status: 1 } : {}));
   assert.equal(r.code, 1);
   assert.deepEqual(scanned(r), ['skills/alpha', 'skills/eagle-eye', 'skills/zeta']);
-  assert.match(r.out.split('\n').at(-1), /skills\/alpha/);
-  assert.doesNotMatch(r.out.split('\n').at(-1), /skills\/eagle-eye/);
+  assert.match(r.out.split('\n').at(-1)!, /skills\/alpha/);
+  assert.doesNotMatch(r.out.split('\n').at(-1)!, /skills\/eagle-eye/);
 });
 
 test('claim 4: a scan that broke is red, skips its gate and prints why', () => {
@@ -149,7 +155,7 @@ test('claim 4: a scan that broke is red, skips its gate and prints why', () => {
 });
 
 test('claim 4: a red probe, or a probe scan that broke, makes the result 1, and the skills after it are still scanned', () => {
-  for (const [kind, status] of [['probe', 1], ['probe-scan', 2]]) {
+  for (const [kind, status] of [['probe', 1], ['probe-scan', 2]] satisfies [string, number][]) {
     const r = scan([], c => (c.kind === kind ? { status } : {}));
     assert.equal(r.code, 1, kind);
     assert.equal(scanned(r).at(-1), 'skills/zeta', kind);
@@ -164,17 +170,17 @@ test('claim 4: a scanner that is not found exits 1 at once and names athanor run
 });
 
 test("claim 5: eagle-eye's probe scans a copy with audit.mjs at lib/audit.mjs too", () => {
-  const seen = [];
+  const seen: string[] = [];
   const r = scan(['skills/eagle-eye'], c => {
     if (c.kind === 'probe-scan') {
-      seen.push(readFileSync(join(c.options.cwd, 'eagle-eye', 'lib', 'audit.mjs'), 'utf8'), readFileSync(join(c.options.cwd, 'eagle-eye', 'audit.mjs'), 'utf8'));
+      seen.push(readFileSync(join(c.options.cwd!, 'eagle-eye', 'lib', 'audit.mjs'), 'utf8'), readFileSync(join(c.options.cwd!, 'eagle-eye', 'audit.mjs'), 'utf8'));
     }
     return {};
   });
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(seen, ['the audit', 'the audit']);
-  const { argv } = r.calls.find(c => c.kind === 'probe-scan');
+  const { argv } = r.calls.find(c => c.kind === 'probe-scan')!;
   const report = flag(argv, '--output');
   assert.deepEqual(argv, ['scan', 'eagle-eye', '--no-llm', '--use-shipped-baseline', '--format', 'json', '--output', report]);
-  assert.deepEqual(r.calls.find(c => c.kind === 'probe').argv.slice(1), [report]);
+  assert.deepEqual(r.calls.find(c => c.kind === 'probe')!.argv.slice(1), [report]);
 });

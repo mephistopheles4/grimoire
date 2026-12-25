@@ -26,8 +26,13 @@ const strip = join(root, 'scripts', 'skillspector-strip-suppressed.mts');
 const work = mkdtempSync(join(tmpdir(), 'grimoire-strip-'));
 after(() => rmSync(work, { recursive: true, force: true }));
 
+/** One SARIF result, loose so that a test can break it. */
+type Result = Record<string, any>;
+/** A SARIF report, its runs as loose. */
+type Sarif = { version: string; runs: Record<string, any>[] };
+
 let n = 0;
-function sarif(value) {
+function sarif(value: unknown) {
   const p = join(work, `in-${n++}.sarif`);
   writeFileSync(p, typeof value === 'string' ? value : JSON.stringify(value, null, 2));
   return p;
@@ -37,7 +42,7 @@ const out = () => join(work, `out-${n++}.sarif`);
 // One result, in the two shapes that matter: carrying a baseline suppression
 // and not carrying one. The shape is SkillSpector's, down to the `kind` and the
 // justification it writes the baseline reason into.
-const result = (ruleId, suppressed) => ({
+const result = (ruleId: string, suppressed: boolean): Result => ({
   ruleId,
   message: { text: `${ruleId} matched a line` },
   level: 'warning',
@@ -60,7 +65,7 @@ const result = (ruleId, suppressed) => ({
 // No `$schema` key, deliberately. The strip never reads one, and a fixture is
 // still a file in a tree this repository scans — an invented URL would be the
 // only novel token in it.
-const report = (...results) => ({
+const report = (...results: unknown[]): Sarif => ({
   version: '2.1.0',
   runs: [
     {
@@ -77,7 +82,7 @@ const report = (...results) => ({
   ],
 });
 
-function assertStrips(input, path = out()) {
+function assertStrips(input: string, path = out()) {
   const r = run(strip, [input, path]);
   assert.equal(r.code, 0, `expected a pass, got:\n${r.stdout}${r.stderr}`);
   return { ...r, report: JSON.parse(readFileSync(path, 'utf8')), path };
@@ -85,7 +90,7 @@ function assertStrips(input, path = out()) {
 
 // Fails with this message, rather than merely fails. A step that goes red for
 // the wrong reason is a step nobody can act on.
-function assertFails(args, pattern) {
+function assertFails(args: string[], pattern: RegExp) {
   const r = run(strip, args);
   assert.equal(r.code, 1, `expected a failure, got:\n${r.stdout}${r.stderr}`);
   assert.match(r.stderr, pattern);
@@ -95,7 +100,7 @@ function assertFails(args, pattern) {
 test('a suppressed result is dropped and an unsuppressed one is kept', () => {
   const r = assertStrips(sarif(report(result('AR2', true), result('ZZ9', false))));
   assert.deepEqual(
-    r.report.runs[0].results.map(x => x.ruleId),
+    r.report.runs[0].results.map((x: Result) => x.ruleId),
     ['ZZ9'],
   );
 });
@@ -150,7 +155,7 @@ test('a rule left with no result loses the text it quotes, and a rule with a kep
   const r = assertStrips(sarif(before));
   const rules = r.report.runs[0].tool.driver.rules;
   assert.doesNotMatch(JSON.stringify(rules), new RegExp(marker));
-  assert.deepEqual(rules.map(x => x.id), ['AR2', 'RP1', 'ZZ9']);
+  assert.deepEqual(rules.map((x: { id: string }) => x.id), ['AR2', 'RP1', 'ZZ9']);
   assert.equal(rules[0].shortDescription.text, 'AR2');
   assert.equal(rules[0].fullDescription.text, 'AR2');
   assert.equal(rules[0].help.text, 'AR2');
@@ -209,7 +214,7 @@ test('the kept results keep their order', () => {
     sarif(report(result('ZZ9', false), result('AR2', true), result('RP1', false), result('MP3', true))),
   );
   assert.deepEqual(
-    r.report.runs[0].results.map(x => x.ruleId),
+    r.report.runs[0].results.map((x: Result) => x.ruleId),
     ['ZZ9', 'RP1'],
   );
 });
@@ -221,7 +226,7 @@ test('every run is filtered, not only the first', () => {
   assert.equal(r.report.runs.length, 2);
   for (const one of r.report.runs) {
     assert.deepEqual(
-      one.results.map(x => x.ruleId),
+      one.results.map((x: Result) => x.ruleId),
       ['ZZ9'],
     );
   }
@@ -298,13 +303,13 @@ test('a run that is not an object fails', () => {
 // relative path against the repository root, so without the directory put back
 // an alert points at a file that does not exist.
 
-function assertPrefixes(input, prefix) {
+function assertPrefixes(input: string, prefix: string) {
   const path = out();
   const r = run(strip, [input, path, '--prefix', prefix]);
   assert.equal(r.code, 0, `expected a pass, got:\n${r.stdout}${r.stderr}`);
   return { ...r, report: JSON.parse(readFileSync(path, 'utf8')) };
 }
-const uriOf = x => x.locations[0].physicalLocation.artifactLocation;
+const uriOf = (x: Result) => x.locations[0].physicalLocation.artifactLocation;
 
 test('the prefix goes on every kept result, and the index beside it is untouched', () => {
   const r = assertPrefixes(sarif(report(result('AR2', true), result('ZZ9', false))), 'skills/eagle-eye/');
@@ -400,7 +405,7 @@ function allowanceFile(value = allowance()) {
 }
 // A notification in the shape SkillSpector 2.11.2 writes for a ledger
 // exception, and one it writes for a file it leaves out of scope.
-const note = (uri, props) => ({
+const note = (uri: string, props: object) => ({
   message: { text: 'a neutral note' },
   level: 'warning',
   locations: [{ physicalLocation: { artifactLocation: { uri } } }],
@@ -419,19 +424,19 @@ const ae1Result = (target = 'lib/long.mjs', over = {}) => ({
   properties: { findingId: `sarif-only-${fresh++}`, finding: `${target} (partial)`, tags: ['target-disposition:partial'] },
   ...over,
 });
-const withNotes = (r, ...notes) => {
+const withNotes = (r: Sarif, ...notes: object[]) => {
   r.runs[0].invocations = [{ executionSuccessful: true, toolExecutionNotifications: notes }];
   return r;
 };
 const acceptedSarif = () =>
   withNotes(report(ae1Result(), ae1Result(), result('ZZ9', false)), partialNote(), note('font.woff2', { outcome: 'out_of_scope', phase: 'static', reasonCode: 'binary_content', fatal: false }));
-function stripAllowed(r, a = allowance(), label = 'skills/demo') {
+function stripAllowed(r: Sarif, a = allowance(), label = 'skills/demo') {
   const path = out();
   const res = run(strip, [sarif(r), path, '--allowances', allowanceFile(a), '--label', label]);
   assert.equal(res.code, 0, `expected a pass, got:\n${res.stdout}${res.stderr}`);
   return { ...res, report: JSON.parse(readFileSync(path, 'utf8')) };
 }
-const ruleIds = r => r.report.runs[0].results.map(x => x.ruleId);
+const ruleIds = (r: { report: Sarif }) => r.report.runs[0].results.map((x: Result) => x.ruleId);
 
 test('the AE1 results the allowance accepts are dropped, and everything else is kept', () => {
   // The AE1 rule keeps no result once the allowance has dropped them all, so
@@ -449,7 +454,7 @@ test('without --allowances an AE1 result is kept, as before', () => {
   const path = out();
   const res = run(strip, [sarif(acceptedSarif()), path]);
   assert.equal(res.code, 0);
-  assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')).runs[0].results.map(x => x.ruleId), ['AE1', 'AE1', 'ZZ9']);
+  assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')).runs[0].results.map((x: Result) => x.ruleId), ['AE1', 'AE1', 'ZZ9']);
 });
 
 test('the ids are never read: SARIF ids that match no JSON report still drop', () => {
@@ -500,7 +505,7 @@ test('the paths are still rebased after the allowance is judged', () => {
   const res = run(strip, [sarif(acceptedSarif()), path, '--prefix', 'skills/demo/', '--allowances', allowanceFile(), '--label', 'skills/demo']);
   assert.equal(res.code, 0, `${res.stdout}${res.stderr}`);
   const kept = JSON.parse(readFileSync(path, 'utf8')).runs[0].results;
-  assert.deepEqual(kept.map(x => x.ruleId), ['ZZ9']);
+  assert.deepEqual(kept.map((x: Result) => x.ruleId), ['ZZ9']);
   assert.equal(kept[0].locations[0].physicalLocation.artifactLocation.uri, 'skills/demo/README.md');
 });
 

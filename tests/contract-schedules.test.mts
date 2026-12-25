@@ -19,30 +19,34 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-const lf = text => text.replace(/\r\n/g, '\n');
+const lf = (text: string) => text.replace(/\r\n/g, '\n');
 // Compared with line ends normalised and blank lines trimmed at both ends.
-const trimmed = text => lf(text).replace(/^\n+/, '').replace(/\n+$/, '');
+const trimmed = (text: string) => lf(text).replace(/^\n+/, '').replace(/\n+$/, '');
 
 // A line opening or closing a code fence, as CommonMark reads one.
-function fenceOf(line) {
+function fenceOf(line: string) {
   const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
   return m && !(m[1][0] === '`' && m[2].includes('`')) ? { ch: m[1][0], len: m[1].length, rest: m[2] } : null;
 }
+
+type Fence = { ch: string; len: number; rest: string };
+/** `text` is the section under it, for levels 1 and 2 only. */
+type Heading = { level: number; heading: string; line: number; text?: string };
 
 // Each heading of a file outside a code fence: its level, its text and its
 // line. A section runs from a heading of level 1 or 2 to the next one. The
 // frontmatter is not read, and `before` holds the text above the first
 // heading, which belongs to no section.
-function headingsOf(text) {
+function headingsOf(text: string) {
   const lines = lf(text).split('\n');
-  const heads = [];
-  let fence = null;
+  const heads: Heading[] = [];
+  let fence: Fence | null = null;
   let from = 0;
   if (lines[0] === '---') {
     const close = lines.indexOf('---', 1);
     if (close > 0) from = close + 1;
   }
-  lines.forEach((line, i) => {
+  lines.forEach((line: string, i: number) => {
     if (i < from) return;
     const f = fenceOf(line);
     if (fence) {
@@ -66,7 +70,7 @@ function headingsOf(text) {
 // a table row, a fence, a heading or an underline, not a list item (`-`, `*` or
 // `+` then a space) and not a thematic break. A line led by `**` or `*` with no
 // space after it is text.
-function isParagraphLine(line) {
+function isParagraphLine(line: string) {
   return /^ {0,3}[^\s>|`~#=]/.test(line)
     && !/^ {0,3}[-*+](?:[ \t]|$)/.test(line)
     && !/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line);
@@ -76,7 +80,7 @@ function isParagraphLine(line) {
 // reads one (ATX, or a setext underline under a line of text), any line
 // holding `<!` or `<?`, and a link-reference definition line, also behind a
 // quote or list-item prefix. Returns a short reason, or null.
-function textFault(text) {
+function textFault(text: string) {
   const lines = lf(text).split('\n');
   let fence = null;
   for (let i = 0; i < lines.length; i++) {
@@ -98,7 +102,7 @@ function textFault(text) {
 // The grammar of a home (S3): SKILL.md or references/<file>.md, <file> being 1
 // to 40 of a-z, 0-9 and -. A file named for the contract or its change log in
 // any letter case, and a Windows device name, are refused too.
-function homeFault(home) {
+function homeFault(home: string) {
   const m = /^references\/([a-z0-9-]{1,40})\.md$/.exec(home);
   if (home !== 'SKILL.md' && !m) {
     const base = home.replace(/^references\//i, '').replace(/\.md$/i, '').toLowerCase();
@@ -111,14 +115,14 @@ function homeFault(home) {
 
 // The schedules of a contract, in order: title, home, name, the labels it
 // carries out, its mark and its text.
-function schedulesOf(contract) {
+function schedulesOf(contract: string) {
   const at = contract.indexOf('\n## schedules\n');
   if (at < 0) return null;
   const body = contract.slice(0, at + 1);
   const lines = contract.slice(at + 1).split('\n').slice(1);
   const out = [];
   let fence = null;
-  let cur = null;
+  let cur: { title: string; lines: string[] } | null = null;
   for (const line of lines) {
     const f = fenceOf(line);
     if (fence) {
@@ -156,7 +160,7 @@ function schedulesOf(contract) {
 const MARKS = ['Proposed', 'Confirmed', 'Decided'];
 
 // The bold labels a body holds, trailing punctuation inside the bold dropped.
-function labelsOf(body) {
+function labelsOf(body: string) {
   const labels = [];
   for (const m of body.matchAll(/\*\*([^*\n]+?)\*\*/g)) {
     const label = m[1].replace(/[.:;]+$/, '').trim();
@@ -167,9 +171,9 @@ function labelsOf(body) {
 
 // The clause that follows a label in the body, as a block quote joined into
 // one line.
-function quotedAfter(body, label) {
+function quotedAfter(body: string, label: string) {
   const lines = body.split('\n');
-  const at = lines.findIndex(l => l.startsWith(`**${label}**`));
+  const at = lines.findIndex((l: string) => l.startsWith(`**${label}**`));
   if (at < 0) return null;
   let i = at + 1;
   while (i < lines.length && !lines[i].startsWith('>')) { if (lines[i].startsWith('**') || lines[i].startsWith('#')) return null; i++; }
@@ -179,9 +183,9 @@ function quotedAfter(body, label) {
 }
 
 // The frontmatter's description and compatibility lines of a SKILL.md.
-function frontmatterOf(skill) {
+function frontmatterOf(skill: string) {
   const m = /^---\n([\s\S]*?)\n---\n/.exec(lf(skill));
-  const get = key => {
+  const get = (key: string) => {
     const line = (m ? m[1] : '').split('\n').find(l => l.startsWith(`${key}:`));
     if (line === undefined) return null;
     const v = line.slice(key.length + 1).trim();
@@ -192,7 +196,7 @@ function frontmatterOf(skill) {
 
 // The files of a skill that hold sections: SKILL.md and each file in
 // references/ but the contract and its change log.
-function homeFilesOf(skillDir) {
+function homeFilesOf(skillDir: string) {
   const files = ['SKILL.md'];
   const dir = join(skillDir, 'references');
   if (existsSync(dir)) {
@@ -207,13 +211,13 @@ function homeFilesOf(skillDir) {
 
 /** Every fault of one contract against its skill's files, each as "check N: ...".
  *  `pending` lists the schedule titles whose text was Proposed or pending at the last confirmed version. */
-function faultsOf(contractPath, skillDir, pending) {
+function faultsOf(contractPath: string, skillDir: string, pending: string[]) {
   const found = schedulesOf(lf(readFileSync(contractPath, 'utf8')));
   if (!found) return [];
   const { body, schedules } = found;
   const out = [];
   const homes = new Map();
-  const homeOf = rel => {
+  const homeOf = (rel: string) => {
     if (!homes.has(rel)) {
       const file = join(skillDir, rel);
       homes.set(rel, existsSync(file) ? headingsOf(readFileSync(file, 'utf8')) : null);
@@ -227,7 +231,7 @@ function faultsOf(contractPath, skillDir, pending) {
     const file = homeOf(s.home);
     if (!file) { out.push(`check 2: schedule "${s.title}": its home file is not there`); continue; }
     if (s.homeLine && (s.homeLine[1] !== s.home || s.homeLine[2] !== s.name)) out.push(`check 2: schedule "${s.title}": its Home line names another home or section`);
-    const same = file.sections.filter(h => h.heading === s.name);
+    const same = file.sections.filter((h: Heading) => h.heading === s.name);
     if (same.length === 0) out.push(`check 2: schedule "${s.title}": ${s.home} holds no section of that name`);
     else if (same.length > 1) out.push(`check 2: schedule "${s.title}": ${s.home} holds that heading ${same.length} times`);
     else if (same[0].text !== s.text) out.push(`check 1: schedule "${s.title}" differs from its home section`);
@@ -251,7 +255,7 @@ function faultsOf(contractPath, skillDir, pending) {
   if (skill !== null) {
     const fm = frontmatterOf(skill);
     const want = { description: quotedAfter(body, 'Description for the built file'), compatibility: quotedAfter(body, 'Needs') };
-    for (const key of ['description', 'compatibility']) {
+    for (const key of ['description', 'compatibility'] as const) {
       if (want[key] === null) out.push(`check 6: the body holds no ${key} clause`);
       else if (fm[key] !== want[key]) out.push(`check 6: SKILL.md's ${key} differs from the body's clause`);
     }
@@ -326,17 +330,17 @@ test('head-chef has a schedules part: 35 schedules, one for each section of SKIL
   const chef = contractsIn().find(c => c.name === 'head-chef');
   assert.ok(chef, 'the head-chef contract holds a schedules part');
   const found = schedulesOf(lf(readFileSync(chef.file, 'utf8')));
-  assert.equal(found.schedules.length, 35);
+  assert.equal(found!.schedules.length, 35);
   assert.match(readFileSync(chef.file, 'utf8'), /^Version: 2\.\d+\.\d+$/m, 'the contract is 2.x');
   // Every schedule listed as Proposed or pending at 1.36.1 is one of them and is Proposed; every
   // other schedule is Confirmed. The count is exact, so a shortened list fails here.
-  for (const title of HEAD_CHEF_PENDING) assert.ok(found.schedules.some(s => s.title === title), title);
+  for (const title of HEAD_CHEF_PENDING) assert.ok(found!.schedules.some(s => s.title === title), title);
   assert.equal(HEAD_CHEF_PENDING.length, 34, 'the pending list holds 34 titles');
   assert.equal(new Set(HEAD_CHEF_PENDING).size, 34, 'no title is listed twice');
-  for (const s of found.schedules) {
+  for (const s of found!.schedules) {
     assert.equal(s.mark, HEAD_CHEF_PENDING.includes(s.title) ? 'Proposed' : 'Confirmed', `${s.title}: its mark follows the list`);
   }
-  assert.equal(found.schedules.filter(s => s.mark === 'Confirmed').length, 1, 'one schedule is Confirmed');
+  assert.equal(found!.schedules.filter(s => s.mark === 'Confirmed').length, 1, 'one schedule is Confirmed');
 });
 
 test('every contract with a schedules part matches its homes (checks 1 to 7)', () => {
@@ -450,9 +454,12 @@ Some more.
 };
 const PENDING = ['SKILL.md: demo', 'SKILL.md: Rules', 'references/extra.md: Extra'];
 
-function fixture(mutate) {
+/** The fixture's files by path. A row that leaves one out sets it to null, with a cast. */
+type Files = Record<string, string>;
+
+function fixture(mutate: ((files: Files) => void) | null | undefined) {
   const dir = mkdtempSync(join(tmpdir(), 'contract-schedules-'));
-  const files = { ...FIXTURE };
+  const files: Files = { ...FIXTURE };
   if (mutate) mutate(files);
   for (const [rel, text] of Object.entries(files)) {
     if (text === null) continue;
@@ -461,11 +468,11 @@ function fixture(mutate) {
   }
   return dir;
 }
-const run = (mutate, pending = PENDING) => {
+const run = (mutate?: ((files: Files) => void) | null, pending = PENDING) => {
   const dir = fixture(mutate);
   try { return faultsOf(join(dir, 'references/CONTRACT.md'), dir, pending); } finally { rmSync(dir, { recursive: true, force: true }); }
 };
-const edit = (file, from, to) => files => {
+const edit = (file: string, from: string, to: string) => (files: Files) => {
   assert.ok(files[file].includes(from), `the fixture holds "${from}"`);
   files[file] = files[file].replace(from, to);
 };
@@ -496,7 +503,7 @@ test('the counter fails each fault, with its message', () => {
     ['check 4: a setext underline under a line led by *', files => { for (const f of ['SKILL.md', 'references/CONTRACT.md']) files[f] = files[f].replace('- Do it.', '*Italic line*\n==='); }, /^check 4: schedule "SKILL\.md: Rules": its text line \d+ underlines a line of text as a heading$/],
     ['check 4: a link-reference definition whose target is on the next line', files => { for (const f of ['SKILL.md', 'references/CONTRACT.md']) files[f] = files[f].replace('- Do it.', '[x]:\nhttps://example.com'); }, /^check 4: schedule "SKILL\.md: Rules": its text line \d+ is a link-reference definition$/],
     ['check 2: a Home line that names another section', edit('references/CONTRACT.md', 'the section "Rules". Carries out', 'the section "Words". Carries out'), /^check 2: schedule "SKILL\.md: Rules": its Home line names another home or section$/],
-    ['check 2: a home file that is not there', files => { files['references/extra.md'] = null; }, /^check 2: schedule "references\/extra\.md: Extra": its home file is not there$/],
+    ['check 2: a home file that is not there', files => { files['references/extra.md'] = null as unknown as string; }, /^check 2: schedule "references\/extra\.md: Extra": its home file is not there$/],
     ['check 2: a heading the home holds twice', edit('SKILL.md', '## Rules\n\n- Do it.\n', '## Rules\n\n- Do it.\n\n## Rules\n\n- Again.\n'), /^check 2: schedule "SKILL\.md: Rules": SKILL\.md holds that heading 2 times$/],
     ['check 6: a body with no Needs clause', edit('references/CONTRACT.md', '**Needs** (**Decided**):', '**Wants** (**Decided**):'), /^check 6: the body holds no compatibility clause$/],
     ['check 6: a body with no description clause', edit('references/CONTRACT.md', '**Description for the built file**', '**Summary for the built file**'), /^check 6: the body holds no description clause$/],
@@ -506,7 +513,7 @@ test('the counter fails each fault, with its message', () => {
     ['check 6: a description that differs', edit('SKILL.md', 'Does the demo thing.', 'Does a demo thing.'), /^check 6: SKILL\.md's description differs from the body's clause$/],
     ['check 6: a compatibility line that differs', edit('SKILL.md', 'Needs a demo.', 'Needs two demos.'), /^check 6: SKILL\.md's compatibility differs from the body's clause$/],
     ['check 7: a pending schedule marked Confirmed', edit('references/CONTRACT.md', '*Proposed*: pending at 1.0.0 in "z".', '**Confirmed**'), /^check 7: schedule "references\/extra\.md: Extra" carried text that was Proposed or pending at 1\.36\.1 and is marked Confirmed$/],
-  ];
+  ] satisfies [string, (files: Files) => void, RegExp][];
   const missed = [];
   for (const [name, mutate, message] of rows) {
     const found = run(mutate);

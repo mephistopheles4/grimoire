@@ -2,6 +2,7 @@
 // planted file under Node's own runner, as the suites run, with a short quiet limit.
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,16 +17,16 @@ const WATCH = pathToFileURL(join(root, 'scripts', 'lib', 'hang-watch.mts')).href
 /** Far past a planted file's start on a busy runner, and far under the real limit. */
 const QUIET = { GRIMOIRE_TEST_QUIET_MS: '10000' };
 /** Blocks the planted file's process, using no processor time, and only for so long, so a failed case leaves nothing running. */
-const block = ms => `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${ms});`;
+const block = (ms: number) => `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${ms});`;
 /** A child the test never ends, held open by a server, with its pid left in the folder. */
 const LEAVES_CHILD = `const c = spawn(process.execPath, ['-e', "require('node:net').createServer().listen(0, '127.0.0.1')"], { stdio: 'ignore' }); writeFileSync(join(import.meta.dirname, 'pid'), String(c.pid));`;
 const HEAD = "import { spawn } from 'node:child_process';\nimport { writeFileSync } from 'node:fs';\nimport { createServer } from 'node:net';\nimport { join } from 'node:path';\nimport { test } from 'node:test';\n";
 
 /** Ends the children a planted file left in `dir`, should the watch not have. */
-const endsChild = (t, dir) => t.after(() => existsSync(join(dir, 'pid')) && endLeft(readFileSync(join(dir, 'pid'), 'utf8').split(' ').map(Number)));
+const endsChild = (t: TestContext, dir: string) => t.after(() => existsSync(join(dir, 'pid')) && endLeft(readFileSync(join(dir, 'pid'), 'utf8').split(' ').map(Number)));
 
 /** Runs `files`, each a name and its body, and returns what the runner said. `first` is loaded before the watch. */
-async function watched(t, files, first = undefined) {
+async function watched(t: TestContext, files: Record<string, string>, first: string | undefined = undefined) {
   const dir = mkdtempSync(join(tmpdir(), 'grimoire-hang-'));
   endsChild(t, dir);
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
@@ -121,7 +122,7 @@ test('every other place that runs the Node tests loads the watch and a limit for
   const folder = join(root, '.github', 'workflows');
   const lines = [
     ...readdirSync(folder).flatMap(name => readFileSync(join(folder, name), 'utf8').split('\n').filter(line => !/^\s*#/.test(line))),
-    ...Object.values(JSON.parse(readFileSync(join(root, 'athanor.json'), 'utf8')).commands).map(one => (Array.isArray(one) ? one : one.argv).join(' ')),
+    ...Object.values(JSON.parse(readFileSync(join(root, 'athanor.json'), 'utf8')).commands as Record<string, string[] | { argv: string[] }>).map(one => (Array.isArray(one) ? one : one.argv).join(' ')),
   ].filter(line => /\bnode\b.* --test /.test(line));
   assert.ok(lines.length >= 6, `found only ${lines.length}`);
   for (const line of lines) assert.match(line, /node (?:--disable-warning=\S+ )?--import=\.\/scripts\/lib\/hang-watch\.mts --test --test-timeout=300000 /);

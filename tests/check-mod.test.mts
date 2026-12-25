@@ -24,7 +24,7 @@ const { passes, fails } = calls(modCodeProblems);
 // manifest's own "hooks" key passes one.
 // Every test starts from this and breaks one thing, so its control is the
 // same tree unbroken.
-function withMod(dir, { hooks, types = './brigade/types/index.d.ts' } = {}) {
+function withMod(dir: string, { hooks, types = './brigade/types/index.d.ts' }: { hooks?: unknown; types?: unknown } = {}) {
   const m = readJson(manifest(dir));
   writeJson(manifest(dir), hooks === undefined ? { ...m, types } : { ...m, hooks, types });
   modFile(dir, 'brigade/register.tsx', `${importLine('type { Register }', 'claude-code')}export const register: Register = () => {};\n`);
@@ -166,7 +166,7 @@ for (const [name, text, line] of [
   ['behind a comment', `/* x */ import { y } from ${q}../scripts/lib/tree.mts${q};\n`, 1],
   ['with its path on the next line', `import { y } from\n  ${q}../scripts/lib/tree.mts${q};\n`, 2],
   ['after a semicolon', `;import { y } from ${q}../scripts/lib/tree.mts${q};\n`, 1],
-]) {
+] satisfies [string, string, number][]) {
   test(`a relative import out of the mod ${name} fails`, () => {
     const dir = withMod(tree());
     modFile(dir, 'brigade/extra.ts', text);
@@ -202,7 +202,7 @@ test('the hooks file spelled in another case fails, because an install that fold
 });
 // A string that a person could have pasted: a home path, and an escape that a terminal obeys.
 const PASTED = '/home/zq-acct/x\u001b[31m';
-const isClean = said => assert.doesNotMatch(said, /zq-acct|\u001b/);
+const isClean = (said: string) => assert.doesNotMatch(said, /zq-acct|\u001b/);
 
 test('every path and key the rule prints is masked and escaped', () => {
   const dir = withMod(tree(), { types: PASTED });

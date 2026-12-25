@@ -21,19 +21,19 @@ const CR = String.fromCharCode(13);
 const LS = String.fromCodePoint(0x2028);
 
 // Text matched as itself inside a RegExp: every metacharacter escaped.
-const literal = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // A skill written into the copy at run time, with the SKILL.md text given
 // whole, frontmatter included.
-function skill(dir, name, text) {
+function skill(dir: string, name: string, text: string) {
   const at = join(dir, 'skills', name);
   mkdirSync(at, { recursive: true });
   writeFileSync(join(at, 'SKILL.md'), text);
   return at;
 }
 
-const front = (...keys) => `---\n${keys.join('\n')}\n---\n\n# Fixture\n\nBody text.\n`;
-const named = name => [`name: ${name}`, 'description: A fixture skill that exists only inside this test.'];
+const front = (...keys: string[]) => `---\n${keys.join('\n')}\n---\n\n# Fixture\n\nBody text.\n`;
+const named = (name: string) => [`name: ${name}`, 'description: A fixture skill that exists only inside this test.'];
 
 test('a SKILL.md with a hooks key fails, naming the file and the key', () => {
   const dir = tree();
@@ -268,7 +268,7 @@ test('a character is named once a file, with the count, not once a line', () => 
   const at = skill(dir, 'many', front(...named('many')));
   writeFileSync(join(at, 'notes.md'), `a${LS}\nb${LS}\nc${LS}\n`);
   const r = fails(dir, /skills\/many\/notes\.md:1 holds U\+2028/);
-  assert.equal(r.match(/notes\.md:\d+ holds U\+2028/g).length, 1);
+  assert.equal(r.match(/notes\.md:\d+ holds U\+2028/g)!.length, 1);
   assert.match(r, /3 times/);
 });
 

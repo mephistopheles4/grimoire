@@ -96,7 +96,7 @@ const payloadMoves = () => EagleEye.analyse(payloadBox(), { one: 'a2', two: 'b1'
 test('every finding fires on the box the escape tests use', () => {
   // The assertions below are worth nothing if a finding is silent, so pin the
   // set. A seventh finding, or a renamed one, lands here first.
-  assert.deepEqual(payloadMoves().map(m => m.kind), [
+  assert.deepEqual(payloadMoves().map((m: { kind: string }) => m.kind), [
     'row not opened', 'weakest edge', 'most connected',
     'row with no edges', 'strawman not rejected', 'evidence for the verdict',
   ]);
@@ -124,6 +124,6 @@ test('a made-up tier cannot break out of the class attribute it lands in', () =>
   // lean on the caller having checked.
   const b = payloadBox();
   b.rel.a2.rel = [['b1', 'conf', 'A2 rules B1 out', 'measured" onmouseover=alert(1) x="', 'a source']];
-  const weakest = EagleEye.analyse(b, { one: 'a2', two: 'b1', three: 'c1' }).moves.find(m => m.kind === 'weakest edge');
+  const weakest = EagleEye.analyse(b, { one: 'a2', two: 'b1', three: 'c1' }).moves.find((m: { kind: string }) => m.kind === 'weakest edge');
   assert.equal(weakest.text.match(/<span[^>]*>/)[0], '<span class="tier argued">');
 });

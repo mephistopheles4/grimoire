@@ -10,7 +10,7 @@ import { HANG_MS, isRunning, until, untilEnded } from '../brigade/service/wait.m
 
 const present = async () => true;
 const missing = async () => false;
-const ask = (command, { tool = 'Bash', athanorPresent = present } = {}) =>
+const ask = (command: string, { tool = 'Bash', athanorPresent = present } = {}) =>
   decide({ tool_name: tool, tool_input: { command }, cwd: '/work' }, { athanorPresent });
 
 // Every form the issue names, plus the ones lens review added. Each is a real
@@ -69,7 +69,7 @@ for (const form of TEST_FORMS) {
   test(`${JSON.stringify(form)} is refused while athanor is present, with the check's refusal`, async () => {
     const out = await ask(form);
     assert.ok(out, 'expected a refusal');
-    assert.equal(out.reason, (await ask('node scripts/check.mjs')).reason);
+    assert.equal(out.reason, (await ask('node scripts/check.mjs'))!.reason);
   });
 }
 
@@ -190,11 +190,11 @@ test('the refusal is fixed text: nothing from the command is echoed', async () =
   const out = await ask('node scripts/check.mjs SECRET_TOKEN_abc123');
   assert.ok(out);
   assert.doesNotMatch(out.reason, /SECRET_TOKEN_abc123/);
-  assert.equal(out.reason, (await ask('node scripts/check.mjs')).reason);
+  assert.equal(out.reason, (await ask('node scripts/check.mjs'))!.reason);
 });
 
 test('the fallback flag the refusal names is the one the hook lets through', async () => {
-  const { reason } = await ask('node scripts/check.mjs');
+  const { reason } = (await ask('node scripts/check.mjs'))!;
   const flag = /`(--[\w-]+=)<reason>`/.exec(reason)?.[1];
   assert.ok(flag, 'the refusal names a flag to pass');
   assert.equal(await ask(`node scripts/check.mjs ${flag}docker-down`), null);
@@ -234,7 +234,7 @@ const BODIES = {
 };
 
 // A folder holding a fake athanor, and the PATH value that finds it.
-function fake(kind) {
+function fake(kind: keyof typeof BODIES) {
   const dir = folder();
   writeFileSync(join(dir, 'fake.mjs'), BODIES[kind]);
   if (process.platform === 'win32') {
@@ -247,7 +247,7 @@ function fake(kind) {
 }
 
 // A stand-in that writes a marker file where it runs, as a planted file would.
-function planted(dir) {
+function planted(dir: string) {
   const marker = join(dir, 'marker.txt');
   if (process.platform === 'win32') writeFileSync(join(dir, 'athanor.cmd'), `@echo planted> "${marker}"\r\n`);
   else {
@@ -259,8 +259,8 @@ function planted(dir) {
 
 // The machine's own NoDefaultCurrentDirectoryInExePath is taken out, so the
 // probe stands on what it sets itself and a machine that sets it hides nothing.
-const envWith = path => {
-  const env = { ...process.env, PATH: path };
+const envWith = (path: string) => {
+  const env = { ...process.env, PATH: path } as NodeJS.ProcessEnv;
   for (const k of Object.keys(env)) if (k.toLowerCase() === 'nodefaultcurrentdirectoryinexepath') delete env[k];
   return env;
 };
@@ -318,13 +318,13 @@ test('a file planted in the working folder is never run', async () => {
 });
 
 // The script as the hook runs it.
-const hook = (input, path) => spawnSync(process.execPath, [guard], {
+const hook = (input: unknown, path: string) => spawnSync(process.execPath, [guard], {
   input: typeof input === 'string' ? input : JSON.stringify(input),
   env: envWith(path),
   encoding: 'utf8',
   timeout: HANG_MS,
 });
-const call = (command, tool = 'Bash') => ({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command }, cwd: scratch });
+const call = (command: string, tool = 'Bash') => ({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command }, cwd: scratch });
 
 test('the script prints the documented refusal and exits 0', () => {
   for (const tool of ['Bash', 'PowerShell']) {
@@ -352,7 +352,7 @@ test('every pass is silent: exit 0, nothing on either stream', () => {
     ['not json at all SECRET_TOKEN_abc123', working],
     ['', working],
     ['null', working],
-  ];
+  ] satisfies [string | object, string][];
   for (const [input, path] of cases) {
     const r = hook(input, path);
     assert.equal(r.status, 0, JSON.stringify(input));
@@ -420,7 +420,7 @@ test('Codex reads a command in either shell, so a PowerShell-only form is refuse
 });
 
 test('Antigravity\'s shell tools are read, and its other tools pass', async () => {
-  const ag = (name, args, athanorPresent = present) => decide({ toolCall: { name, args } }, { athanorPresent, harness: 'antigravity' });
+  const ag = (name: string, args: object, athanorPresent = present) => decide({ toolCall: { name, args } }, { athanorPresent, harness: 'antigravity' });
   assert.deepEqual(await ag('run_command', { CommandLine: 'node scripts/check.mjs' }), { reason: REFUSAL });
   assert.deepEqual(await ag('send_command_input', { Input: 'node `\nscripts/check.mjs' }), { reason: REFUSAL });
   assert.deepEqual(await ag('run_command', { CommandLine: 'node `\nscripts/check.mjs' }), { reason: REFUSAL });
@@ -437,12 +437,12 @@ const wired = [
     out => out.hookSpecificOutput],
   ['.agents/hooks.json', j => j['agent-check-guard'], 'run_command', { toolCall: { name: 'run_command', args: { CommandLine: 'gh pr merge 5' } } }, { toolCall: { name: 'run_command', args: { CommandLine: 'ls' } } },
     out => out],
-];
+] satisfies [file: string, entry: (json: any) => any, tool: string, refused: object, passed: object, verdict: (out: any) => any][];
 for (const [file, entry, tool, refused, passed, verdict] of wired) {
   test(`${file} refuses in its harness's format, from a folder below the root, and passes the rest silently`, () => {
     const [group] = entry(JSON.parse(readFileSync(join(root, file), 'utf8'))).PreToolUse;
     assert.match(tool, new RegExp(group.matcher));
-    const run = input => spawnSync('sh', ['-c', group.hooks[0].command], { cwd: join(root, 'docs', 'agents'), input: JSON.stringify(input), encoding: 'utf8', timeout: HANG_MS });
+    const run = (input: unknown) => spawnSync('sh', ['-c', group.hooks[0].command], { cwd: join(root, 'docs', 'agents'), input: JSON.stringify(input), encoding: 'utf8', timeout: HANG_MS });
     const r = run(refused);
     assert.equal(r.status, 0);
     const v = verdict(JSON.parse(r.stdout));

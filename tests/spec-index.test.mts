@@ -10,7 +10,7 @@ const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'spec');
 const DOCS = ['01-philosophy.md', '02-design-patterns.md', '03-modules.md', '04-claims.md'];
 
 // One problem for each fault: `parts` is each folder's file names by its name.
-function problems({ parts, readme }) {
+function problems({ parts, readme }: { parts: Record<string, string[]>; readme: string }) {
   const out = [];
   for (const [part, names] of Object.entries(parts)) {
     for (const d of DOCS) {
@@ -34,7 +34,7 @@ test('a missing document and one with no link are each a problem with its next s
   for (const [change, what] of [
     [{ parts: { one: DOCS.slice(1) } }, 'docs/spec/one/01-philosophy.md: missing'],
     [{ readme: whole.readme.replace('one/04', 'two/04') }, 'docs/spec/one/04-claims.md: no link in docs/spec/README.md'],
-  ]) {
+  ] satisfies [{ parts?: Record<string, string[]>; readme?: string }, string][]) {
     const found = problems({ ...whole, ...change }).map(p => p.split('\nNEXT: '));
     assert.deepEqual(found.map(p => p[0]), [what]);
     assert.ok(found[0][1], `${what}: no NEXT: line`);

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { assertFails, assertPasses, modFile, repo, tree } from './check-fixture.mts';
 
 const claims = 'docs/spec/voice-fixture/04-claims.md';
-const citation = id => `voice-fixture C${id}`;
+const citation = (id: string | number) => `voice-fixture C${id}`;
 const nextStep = /NEXT:[^\n]*docs\/spec\/voice-fixture\/04-claims\.md[^\n]*(?:drop|remove)/i;
 
 test('a defined claim passes, and deleting it breaks its tracked citation', () => {
@@ -70,7 +70,7 @@ test('a claim number defined twice in one part fails and names each line; the sa
 
 test('a spec link to a line of a file fails, and the same link without the line passes', () => {
   const dir = tree();
-  const text = link => `# Claims\r\n\r\n**C7.** A claim. Test: [\`a.test.mjs\`](../../../${link}), "it holds".\r\n`;
+  const text = (link: string) => `# Claims\r\n\r\n**C7.** A claim. Test: [\`a.test.mjs\`](../../../${link}), "it holds".\r\n`;
   modFile(dir, claims, text('a.test.mjs'));
   const patterns = modFile(dir, 'docs/spec/voice-fixture/02-design-patterns.md', text('a.test.mjs').replace('**C7.** ', ''));
   modFile(dir, 'a.test.mjs', 'export const ready = true;\n');

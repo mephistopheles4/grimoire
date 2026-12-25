@@ -35,11 +35,11 @@ function tree() {
   return dir;
 }
 
-const buildIn = dir => join(dir, 'scripts', 'build-pages.mjs');
-const site = (dir, name) => join(dir, 'site', name);
+const buildIn = (dir: string) => join(dir, 'scripts', 'build-pages.mjs');
+const site = (dir: string, name: string) => join(dir, 'site', name);
 
 // A valid box, derived from the shipped one so no fixture lands on disk.
-function writeBox(dir, relPath, title) {
+function writeBox(dir: string, relPath: string, title: string) {
   const p = join(dir, relPath);
   mkdirSync(join(p, '..'), { recursive: true });
   writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(exampleBox, 'utf8')), title }));
