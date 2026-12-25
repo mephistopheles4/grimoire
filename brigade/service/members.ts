@@ -341,7 +341,7 @@ type Member = {
 type Terminal = {
   phase: 'opening' | 'claimed' | 'held' | 'back'
   ticket: string
-  /** The guest of the phone room who pressed, by name. The window itself is on the owner's computer. */
+  /** Who joined the phone room and pressed, by name. The window itself is on the owner's computer. */
   guest?: string
   /** No other press is taken until then. */
   pressableAt: number
@@ -548,7 +548,7 @@ type Pass = { member: string; kind: string; digest: string; until: number }
 export const MAX_READ = 20000
 const HOUR_MS = 60 * 60 * 1000
 /** The start of the owner's line, of a guest's, of what a guest denied or allowed, of the copy's and of a line the owner pressed: no sender but the service writes them (GRIM-538, GRIM-566). */
-const OWNER_LINES = [FIRST_LINES.owner, FIRST_LINES.guest('').split(',')[0], POLICY_SAYS.guestDenied('').split(',')[0] + ', "', FIRST_LINES.voice, FIRST_LINES.ownerCopy('', 'app').split(' of what the ')[0], PRESSED_BY_OWNER]
+const OWNER_LINES = [FIRST_LINES.owner, FIRST_LINES.guest('').split(',')[0], POLICY_SAYS.guestDenied('').split(',')[0], FIRST_LINES.voice, FIRST_LINES.ownerCopy('', 'app').split(' of what the ')[0], PRESSED_BY_OWNER]
 /** The tag that stands before a pressed line in Codex, whatever its code. */
 const TAG = /^\s*(?:\[brigade[^\]]*\]\s*)?/
 /** A line as it reads: no unseen characters, plain letters in one case, and one space for any run of them. */
@@ -1269,7 +1269,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
    */
   function copyToLead(lead: LeadIdRecord, member: Member, entry: Message, surface: MessageSurface): void {
     inboxes.copy(lead.id, {
-      text: entry.guest === undefined ? entry.text : markForged(entry.text),
+      text: entry.text,
       firstLine: entry.guest === undefined ? FIRST_LINES.ownerCopy(member.record.name, surface) : FIRST_LINES.guestCopy(member.record.name, entry.guest),
       from: member.record.id,
       onSeen: () => {
@@ -1733,7 +1733,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (isInterrupt && isInTurn(member) && !member.running?.cancel) return { refused: REFUSALS.pauseNone }
     // The lead's message unpauses the member and goes first; so does an interrupt's.
     const isFirst = isInterrupt || (isLead && member.paused === true)
-    const held: Held = { text: owner && owner.guest === undefined ? message : markForged(message), firstLine, isPeer: who.member !== undefined && !isLead, ...(isFirst ? { isUrgent: true } : {}), ...(who.member ? { fromMember: who.member.record.id } : {}), ...(!owner && !who.member && who.leadId !== undefined ? { fromLead: who.leadId } : {}) }
+    const held: Held = { text: owner ? message : markForged(message), firstLine, isPeer: who.member !== undefined && !isLead, ...(isFirst ? { isUrgent: true } : {}), ...(who.member ? { fromMember: who.member.record.id } : {}), ...(!owner && !who.member && who.leadId !== undefined ? { fromLead: who.leadId } : {}) }
     if (isLead) member.paused = false
     held.at = Date.now()
     if (owner) {
@@ -2937,7 +2937,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       if (!entry || (entry.delivery !== 'held' && entry.delivery !== 'paused') || pageDigest(entry) !== carried.digest) return undefined
       // Taken by this run: it no longer reads as lost (GRIM-538).
       entry.run = RUN
-      return { text: entry.guest === undefined ? entry.text : markForged(entry.text), firstLine: pageLine(entry.guest), isPeer: false, at: entry.at, owner: entry, ...urgent }
+      return { text: entry.text, firstLine: pageLine(entry.guest), isPeer: false, at: entry.at, owner: entry, ...urgent }
     }
     if (carried.kind === 'peer') {
       const from = members.get(carried.from)
@@ -3369,7 +3369,6 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       const member = find(args.member)
       // Nobody can take over one whose lead has gone while it is held, and the owner still gets it out of a lost window.
       if (!member || !(leads(who, member) || (tool === TAKE_BACK && member.record.leadGone))) return { refused: REFUSALS.member }
-      if (tool === OPEN_TERMINAL && member.record.harness === 'antigravity' && guestOf(presser) !== undefined) return { refused: REFUSALS.terminalGuest }
       return tool === TAKE_BACK ? takeBackTerminal(member) : pressTerminal(member, guestOf(presser))
     }
 

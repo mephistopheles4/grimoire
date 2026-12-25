@@ -9,8 +9,10 @@ import { TAG } from '../phone.mjs';
 export function makePhones(voice, parts) {
   const { chainNamed, clock, debugOn, gateKnobs, knobs, leftHolds, lostChains, phoneSpeech, phones, size, state, stream, zero } = voice;
 
-  let roomPeers = 0; // non-mine joined phones reported by the service ('u' frame, incantation C56)
-  const isGroupRoom = () => roomPeers > 0 || [...phones.values()].some(phone => !parts.hear.isOwnerTag(phone.tag));
+  // The joined phones of other people than the computer's, as the service counts them ('u' frame, incantation C56). Until it
+  // has said, any open phone may be another person's.
+  let roomPeers = null;
+  const isGroupRoom = () => (roomPeers ?? phones.size) > 0;
   const isNameGated = () => isGroupRoom() && state.settings.nameGatedCues !== false;
   const phonesHearing = () => [...phones.values()].some(phone => phone.gate.hearing);
 
@@ -41,7 +43,6 @@ export function makePhones(voice, parts) {
     const isSpeech = phone.speech ? phone.speech(frame) : null;
     phone.gate.silenceMs = parts.mic.endWait();
     const events = phone.gate.frame(frame, clock(), null, isSpeech);
-    parts.hear.noteGuest(phone, events);
     const isSounded = phone.speech ? isSpeech : phone.gate.hearing;
     if (isSounded) parts.hear.noteSound(phone);
     voiceOut(phone, phone.n, frame, isSounded);
@@ -85,7 +86,7 @@ export function makePhones(voice, parts) {
     parts.deliver.armIdle();
     parts.show.writeStatus(true);
   };
-  // A phone's mark changed (S9.1): a turn open or held now goes under the old tag, and its next words under the new one.
+  // A phone's name changed (S9.1): a turn open or held now goes under the old tag, and its next words under the new one.
   const phoneRetags = (n, tag) => {
     const phone = phones.get(n);
     if (state.finished || !phone || !TAG.test(tag) || tag === phone.tag) return;
@@ -128,7 +129,7 @@ export function makePhones(voice, parts) {
   };
   // The pipe to the service went: every phone goes with it, and the page.
   const phonesLost = () => {
-    roomPeers = 0;
+    roomPeers = null;
     for (const n of [...phones.keys()]) phoneCloses(n);
     parts.mic.pageGone();
   };

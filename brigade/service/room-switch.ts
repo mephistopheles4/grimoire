@@ -1,0 +1,64 @@
+// The phone room's popup, as its pages press it (docs/spec/incantation/03-modules.md): one change at a time, for the
+// Brigade service's room and for the one that the voice server of Codex or Antigravity hosts.
+
+import { randomBytes } from 'node:crypto'
+import type { Multiplayer, RoomChange } from '../voice/browser.ts'
+import type { After, PhoneAccess } from './room-door.ts'
+
+export type RoomPress = {
+  /** The page may renew and erase: one in a browser, on this computer or a phone, and not one in an app's frame (GRIM-514). */
+  hasControls?: boolean
+  /** A phone's: off, renew and erase end the line its answer goes out on, so the answer goes first. */
+  after?: After
+}
+
+export type RoomSwitch = (change: RoomChange, press?: RoomPress) => Promise<Multiplayer | { refused: string }>
+
+/** `canOpen` false makes a press of on an off: the voice server has no room while voice is off. `steers`: who joins gets the Brigade page. */
+export function openRoomSwitch({ access: accessNow, steers, canOpen = () => true }: { access(): PhoneAccess; steers?: true; canOpen?(): boolean }): RoomSwitch {
+  /** The popup's handle of each joined phone: random, so no store id reaches a page. */
+  const refs = new Map<string, string>()
+  const refOf = (id: string): string => refs.get(id) ?? (refs.set(id, randomBytes(8).toString('hex')), refs.get(id) as string)
+
+  return async ({ isOn, owner, remove, renew, erase }, { hasControls = false, after } = {}) => {
+    const access = accessNow()
+    // Another process hosts the phone room.
+    const elsewhere = access.elsewhere()
+    if (elsewhere) return { refused: elsewhere }
+    const refused = owner === undefined ? undefined : access.setOwnerName(owner)
+    if (refused) return refused
+    const removed = remove === undefined ? undefined : [...refs].find(([, ref]) => ref === remove)?.[0]
+    if (removed !== undefined) {
+      access.disconnect(removed)
+      refs.delete(removed)
+    }
+    const controls = hasControls ? { controls: true as const } : {}
+    const shown = { ...(steers ? { steers } : {}), ...controls }
+    const eraseAll = async () => {
+      await access.erase()
+      refs.clear()
+    }
+    const wantsOff = isOn !== undefined && !(isOn && canOpen())
+    const act = wantsOff ? access.off : hasControls && renew ? access.renew : hasControls && erase ? eraseAll : undefined
+    // The room as it will be, and nothing of who was in it.
+    if (after && act) return after(act), { isOn: act === access.renew, ...shown, joined: [] }
+    // A certificate that could not be made leaves the old one serving, so the page says which it was.
+    const old = access.status().sha256
+    if (act) await act()
+    const status = isOn === undefined || wantsOff ? access.status() : await access.on()
+    const name = access.ownerName()
+    const code = access.joinCode()
+    return {
+      isOn: status.isOn,
+      ...shown,
+      ...(status.oneNetwork ? { oneNetwork: status.oneNetwork } : {}),
+      ...(status.link ? { link: status.link } : {}),
+      ...(status.link && code ? { code } : {}),
+      ...(act === access.renew ? { renewed: status.sha256 !== undefined && status.sha256 !== old } : {}),
+      ...(status.why ? { why: status.why } : {}),
+      ...(name ? { owner: name } : {}),
+      ...(status.isListLost ? { isListLost: true as const } : {}),
+      joined: status.phones.map(({ id, person, phone, mark }) => ({ person, phone, ref: refOf(id), mark })),
+    }
+  }
+}

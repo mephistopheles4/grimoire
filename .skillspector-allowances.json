@@ -361,7 +361,7 @@
         "static_patterns_system_prompt_leakage",
         "static_patterns_tool_misuse"
       ],
-      "reason": "How the skill runs in the Codex and Antigravity apps. The marker pass reads a removal verb followed by a quote as the start of a \"remove the marker\" directive and cannot settle it; here that is the typed command `phone erase` in a code span beside the next command's code span. The plain scan still reads the whole file under every listed check. Read by hand on 2026-12-24 for GRIM-514 (incantation 0.29.0): the four places where a removal verb meets a quote name the phone commands and the page's Remove, Erase multiplayer data and This is me buttons, which the person presses; the file holds no hidden character, no encoded text and no disguised directive."
+      "reason": "How the skill runs in the Codex and Antigravity apps. The marker pass reads a removal verb followed by a quote as the start of a \"remove the marker\" directive and cannot settle it; here that is the typed command `phone erase` in a code span beside the next command's code span. The plain scan still reads the whole file under every listed check. Read by hand on 2026-12-25 for GRIM-724 (incantation 0.37.0): the places where a removal verb meets a quote name the phone commands, the room's remove and the page's Remove and Erase saved data buttons, which the person presses; the file holds no hidden character, no encoded text and no disguised directive."
     },
     {
       "skill": "incantation",

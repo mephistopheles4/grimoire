@@ -3,22 +3,22 @@
 // needs no Brigade service. It is off at each start, its switch lives in memory alone, and only the holder of
 // `phone-host.lock` opens it. It logs fixed words only, and counts nothing.
 
-import { randomBytes } from 'node:crypto'
 import { readSpeakers } from '../service/mic.ts'
 import type { Mic } from '../service/mic.ts'
 import type { Host } from '../service/wire.ts'
 import { openPhoneAccess } from '../service/phone.ts'
 import type { PhoneOptions } from '../service/phone.ts'
-import type { PhoneAccess } from '../service/room-door.ts'
-import { shownPhones } from '../service/phone-calls.ts'
+import type { After, PhoneAccess } from '../service/room-door.ts'
+import { openRoomSwitch } from '../service/room-switch.ts'
+import type { RoomSwitch } from '../service/room-switch.ts'
 import { openPhoneCertificate } from '../service/phone-certificate.ts'
 import { openMemoryCertificate } from '../service/phone-memory-certificate.ts'
 import { interfacesNow, readNetwork } from '../service/phone-network.ts'
 import { openSharedSound } from '../service/phone-sound.ts'
 import type { PipeAt, SharedSound } from '../service/phone-sound.ts'
-import { PHONE_HOST_SAYS } from '../service/words.ts'
-import { inRoom, micOfRoom, namedLines, NO_OWNER_NAME, speakersOf } from './browser.ts'
-import type { Line, Multiplayer } from './browser.ts'
+import { PHONE_HOST_SAYS, VOICE_PAGE_SAYS } from '../service/words.ts'
+import { inRoom, micOfRoom, namedLines, NO_OWNER_NAME, roomChange, speakersOf } from './browser.ts'
+import type { Line } from './browser.ts'
 import { phoneVoicePage } from './page.ts'
 import { readWispSettings } from './settings.ts'
 import type { WsModule } from '../service/mcp-types.ts'
@@ -30,6 +30,8 @@ const LOOK_MS = 250
 /** What the room reads of the voice that hosts it. Nothing here gives a phone a line meant for the chat. */
 export type RoomVoice = {
   isOn(): boolean
+  /** Sends the second chat out of the voice room. Answers whether it went. */
+  removeJoined(): Promise<boolean>
   /** "What was said" and the mic, as the PC's page has them, with no notice, mark, code or label. */
   view(): { mic?: Mic | null; said?: string[]; lines?: readonly Line[] }
 }
@@ -63,29 +65,21 @@ export type RoomOptions = {
 
 export type Room = {
   /**
-   * The page's `voice_multiplayer`: the switch, the owner's display name, or one Remove. No join code, S6.2's safe form,
-   * unless `isPopOut`: the pop-out page in the browser alone gets it (S4.4), and alone renews, erases and marks a phone
-   * as the owner's (GRIM-514).
+   * The page's `voice_multiplayer`: one change of the popup's (../service/room-switch.ts).
    */
-  multiplayer(change: RoomChange, isPopOut?: boolean): Promise<Multiplayer | { refused: string }>
+  multiplayer: RoomSwitch
   isOn(): boolean
   ownerName(): string | undefined
   /** How many phones are joined: `speakers` go to the pages only while one is (incantation C55). */
   joined(): number
   /** Here for the tests: the phone access, and a phone's call as phone.ts hands it on. */
   access(): PhoneAccess
-  phonePage(body: unknown, tag?: string): Promise<object>
+  phonePage(body: unknown, tag?: string, after?: After): Promise<object>
   /** Turns the room off, frees its port and lets the lock go. */
   close(): Promise<void>
 }
 
-/** One change of the popup's. `renew`, `erase`, `link` and `mark` with `mine` come from the pop-out page alone. */
-export type RoomChange = { isOn?: boolean; owner?: string; remove?: string; renew?: true; erase?: true; mark?: string; mine?: boolean; link?: true }
-
 export function openRoom({ ws, depsDir, home, folder, port, at, voice, app, chatName, changed, failed, sound: shared, phone: given = {} }: RoomOptions): Room {
-  /** The popup's handle of each joined phone, for this room alone: random, so no store id reaches the page (docs/spec/incantation/03-modules.md). */
-  const refs = new Map<string, string>()
-  const refOf = (id: string): string => refs.get(id) ?? (refs.set(id, randomBytes(8).toString('hex')), refs.get(id) as string)
   let wasOn = false
   let isClosed = false
 
@@ -109,7 +103,7 @@ export function openRoom({ ws, depsDir, home, folder, port, at, voice, app, chat
     sound,
     keepsSwitch: false,
     hostSays: PHONE_HOST_SAYS.service,
-    answerPage: (body, tag) => phonePage(body, tag),
+    answerPage: phonePage,
     // Fixed words alone: no error text, address, port, path, name, code or ticket (S4.2).
     failed: what => failed(`phone room: ${what === 'phone call' ? 'a call failed' : 'a check failed'}`),
     changed: () => {
@@ -129,7 +123,7 @@ export function openRoom({ ws, depsDir, home, folder, port, at, voice, app, chat
    */
   function phoneView(me: string | undefined): object {
     const host = { host: ownerName() ?? NO_OWNER_NAME }
-    // GRIM-429 S3.3a: while debug mode is on, a guest's page shows the badge; the phone learns this flag alone.
+    // GRIM-429 S3.3a: while debug mode is on, a phone's page shows the badge; the phone learns this flag alone.
     const debug = readWispSettings(home).debugTrace ? { debug: true } : {}
     const now = voice()
     if (!now?.isOn()) return { data: { state: 'ready', ...host, ...debug } }
@@ -161,54 +155,27 @@ export function openRoom({ ws, depsDir, home, folder, port, at, voice, app, chat
     })
   }
 
-  /** What a phone may call, which phone.ts has already narrowed to `voice_view` and `voice_next` (docs/spec/incantation/03-modules.md). */
-  async function phonePage(body: unknown, tag?: string): Promise<object> {
+  /** What a phone may call, which phone.ts has already narrowed (docs/spec/incantation/03-modules.md). */
+  async function phonePage(body: unknown, tag?: string, after?: After): Promise<object> {
     const { tool, inputs } = (body ?? {}) as { tool?: unknown; inputs?: { isOn?: unknown } }
     if (tool === 'voice_view') return phoneView(tag)
     if (tool === 'voice_next') return phoneNext(inputs?.isOn)
+    if (tool === 'voice_multiplayer') {
+      const change = roomChange(inputs)
+      if (!change) return { refused: VOICE_PAGE_SAYS.tool }
+      const answer = await multiplayer(change, { hasControls: true, after })
+      return 'refused' in answer ? answer : { data: answer }
+    }
+    if (tool === 'voice_remove') return (await voice()?.removeJoined()) ? { data: {} } : { refused: VOICE_PAGE_SAYS.unremoved }
     return { refused: PHONE_HOST_SAYS.service }
   }
 
+  // Only while voice is on (S9: no phone room while voice is off).
+  const press = openRoomSwitch({ access: () => access, canOpen: () => voice()?.isOn() === true })
+  const multiplayer: RoomSwitch = async (change, given) => (isClosed ? { refused: PHONE_HOST_SAYS.service } : press(change, given))
+
   return {
-    async multiplayer({ isOn, owner, remove, renew, erase, mark, mine, link }, isPopOut = false) {
-      if (isClosed) return { refused: PHONE_HOST_SAYS.service }
-      const elsewhere = access.elsewhere()
-      if (elsewhere) return { refused: elsewhere }
-      const refused = owner === undefined ? undefined : access.setOwnerName(owner)
-      if (refused) return refused
-      const idOf = (given: string | undefined) => (given === undefined ? undefined : [...refs].find(([, ref]) => ref === given)?.[0])
-      const removed = idOf(remove)
-      if (removed !== undefined) {
-        access.disconnect(removed)
-        refs.delete(removed)
-      }
-      const marked = isPopOut ? idOf(mark) : undefined
-      if (marked !== undefined) access.mark(marked, mine === true)
-      // A certificate that could not be made leaves the old one serving, so the page says which it was.
-      const old = access.status().sha256
-      const made = isPopOut && renew ? (await access.renew()).sha256 : undefined
-      if (isPopOut && erase) {
-        await access.erase()
-        refs.clear()
-      }
-      // Only while voice is on (S9: no phone room while voice is off).
-      const wantsOn = isOn === true && voice()?.isOn() === true
-      const status = isPopOut && link ? await access.link() : isOn === undefined ? access.status() : wantsOn ? await access.on() : await access.off()
-      const name = ownerName()
-      const code = isPopOut ? access.joinCode() : undefined
-      return {
-        isOn: status.isOn,
-        ...(status.oneNetwork ? { oneNetwork: status.oneNetwork } : {}),
-        ...(code ? { code } : {}),
-        ...(isPopOut && status.once ? { once: status.once } : {}),
-        ...(isPopOut ? { controls: true as const } : {}),
-        ...(isPopOut && renew ? { renewed: made !== undefined && made !== old } : {}),
-        ...(status.link ? { link: status.link } : {}),
-        ...(status.why ? { why: status.why } : {}),
-        ...(name ? { owner: name } : {}),
-        joined: shownPhones(status, name).map((shown, i) => ({ ...shown, ref: refOf(status.phones[i]!.id), ...(isPopOut && status.phones[i]!.mine ? { mine: true as const } : {}) })),
-      }
-    },
+    multiplayer,
     isOn: () => access.status().isOn,
     ownerName,
     joined,

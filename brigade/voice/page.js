@@ -31,22 +31,21 @@
   const isBrowser = host.app === undefined;
   // Wisp settings: on every PC page (Antigravity, Codex, and Claude Code browser), never on phones (incantation C56).
   let multi;
-  const wisp = host.canShare !== false && typeof createWispSettings === 'function'
+  const wisp = typeof createWispSettings === 'function'
     ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed, setup: () => setup, blocked: () => changeBlock(), stopVoice: () => stopForChange() })
     : undefined;
-  // Multiplayer voice: on every PC page whose script has it (docs/spec/incantation/03-modules.md). In an app's
-  // frame it shows the join address alone, and the QR code and the join code only on the page in the browser (docs/spec/incantation/03-modules.md).
-  multi = host.canShare !== false && typeof createMultiplayer === 'function'
-    ? createMultiplayer({ h, fill, call: host.call, render: () => render(), onOpen: () => wisp?.close(), wisp: () => view?.wisp, onWisp: next => { if (view && next) view = { ...view, wisp: next }; wisp?.sync(next); }, ...(!isBrowser && { popOut: () => popOutOfFrame(), isLive: () => view?.multiplayer === true }) })
+  // Multiplayer voice: on every PC page whose script has it (docs/spec/incantation/03-modules.md).
+  multi = typeof createMultiplayer === 'function'
+    ? createMultiplayer({ h, fill, call: host.call, render: () => render(), onOpen: () => wisp?.close(), wisp: () => view?.wisp, onWisp: next => { if (view && next) view = { ...view, wisp: next }; wisp?.sync(next); }, isPhone: !!host.hasDoor, ...(!isBrowser && { inFrame: true, popOut: () => popOutOfFrame(), isLive: () => view?.multiplayer === true }) })
     : undefined;
   // The setup wizard (incantation C57): on every PC page whose script has it, never on a phone's.
-  const setup = host.canShare !== false && typeof createSetupWizard === 'function'
+  const setup = typeof createSetupWizard === 'function'
     ? createSetupWizard({ h, call: host.call, render: () => render(), typed, startButton: () => startButton(), gap: isBrowser ? 0 : LEVEL_GAP_MS })
     : undefined;
   let isSetupAsked = false; // the wizard has asked once whether setup is done
   let isSummaryComing = false; // opened on setup, and its summary has not come yet: no Voice is ready flashes first
   // The mic, in this page itself, while voice is on: only on the page of a Claude Code chat at this computer, whose script has it (incantation C28).
-  const pageMic = isBrowser && host.canShare !== false && typeof createPageMic === 'function' ? createPageMic({ call: host.call, changed: () => render() }) : undefined;
+  const pageMic = isBrowser && typeof createPageMic === 'function' ? createPageMic({ call: host.call, changed: () => render() }) : undefined;
 
   // --- what the page knows ---
 
@@ -487,8 +486,7 @@
     const said = speakers.map(one => {
       if (one.me) return 'you';
       if (one.from === 'mic') return one.who ? `${one.who}, on the PC mic` : isPhone ? 'the PC mic' : 'you, on the PC mic';
-      if (one.who) return `${one.who}, on a phone`;
-      return isPhone ? 'the host, on a phone' : 'you, on your phone';
+      return `${one.who ?? 'someone'}, on a phone`;
     });
     return `Hearing ${said.length > 1 ? `${said.slice(0, -1).join('; ')} and ${said.at(-1)}` : said[0]}.`;
   }
@@ -509,14 +507,14 @@
   // --- who is in the room (GRIM-624): there only while a second chat is, or was until its link dropped ---
 
   const CHAT_IS = { answering: 'answering', busy: 'busy', gone: 'can’t be reached' };
-  /** Each chat with its app and what it does. Remove is on this computer's page alone. */
+  /** Each chat with its app and what it does. */
   function roomNow() {
     const chats = Array.isArray(view.inRoom) ? view.inRoom : [];
     return chats.length > 0 && h('section', { key: 'room', class: 'in-room', 'aria-label': 'In the room' },
       h('ul', { role: 'list' }, chats.map((chat, n) => h('li', { key: `chat ${n}`, class: 'small' },
         h('span', { class: 'name' }, chat.name),
         h('span', { class: 'soft' }, ` · ${apps.nameOf(chat.app) ?? 'another app'}${Object.hasOwn(CHAT_IS, chat.is ?? '') ? ` · ${CHAT_IS[chat.is]}` : ''}`),
-        chat.isJoined && chat.is !== 'gone' && host.canShare !== false && button('Remove', () => press('room', 'voice_remove', {}, { taken: () => speak(`${chat.name} is out of the room`) }),
+        chat.isJoined && chat.is !== 'gone' && button('Remove', () => press('room', 'voice_remove', {}, { taken: () => speak(`${chat.name} is out of the room`) }),
           { key: 'remove', off: isSilent() || busy.has('room'), look: 'text-button', 'aria-label': `Remove ${chat.name} from the room` })))),
       noteAt('room'));
   }
@@ -531,7 +529,7 @@
     return h('section', { key: 'band', class: 'band', 'aria-label': 'Voice' },
       h('div', { class: 'row' },
         h('h2', { class: 'state', tabindex: '-1' }, capital(word)),
-        // GRIM-429 S3.3a: on every page in the room, a phone's included, so a guest knows their words are kept.
+        // GRIM-429 S3.3a: on every page in the room, a phone's included, so everyone in the room knows their words are kept.
         view.debug === true && h('span', { key: 'debug', class: 'debug-badge', title: 'Debug mode: the words heard are being kept on the host\'s computer.' }, 'Debug mode'),
         isInRow && speakers,
         h('span', { key: 'mic-state', class: 'small soft' }, MIC[word] ?? 'The mic is open', view.state === 'on' && !isSilent() && isVoiceMuted && '. The voice is muted', view.inPane === true && ' ', popOut())),
@@ -763,7 +761,8 @@
     }
     if (setup?.isShown() && view.state !== 'elsewhere') return setup.draw();
     if (isSummaryComing) return !isAhead(openedAt + HALF_SECOND) && whole('Voice setup', h('p', { class: 'soft' }, 'Looking at what this computer has.'));
-    return PARTS[view.state]?.();
+    // With voice on it is in the band.
+    return [PARTS[view.state]?.(), host.hasDoor && multi && h('div', { key: 'room', class: 'room' }, multi.button())];
   }
 
   // --- what starts it all ---

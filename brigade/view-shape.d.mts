@@ -92,7 +92,7 @@ export type ViewWatched = { number: number; head: string; base?: { name: string;
  */
 export type ViewWatch = { at: number; repos: { repo: string; isOwn?: boolean; prs: ViewWatched[]; unread: number[] }[]; dismissed?: string[] }
 export type ViewSections = {
-  autonomy: { level: 1 | 2 | 3; setAt: number; goal?: string; /** The guest of the phone room who set it, by name. */ guest?: string }
+  autonomy: { level: 1 | 2 | 3; setAt: number; goal?: string; /** Who joined the phone room and set it, by name. */ guest?: string }
   cards: ViewCard[]
   todos: ViewTodo[]
   requests: ViewRequest[]

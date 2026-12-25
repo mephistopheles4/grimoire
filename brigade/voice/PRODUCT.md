@@ -12,7 +12,7 @@ web
 
 - **The owner.** A solo developer who pairs with a coding agent by voice, hands-free, and looks at the page only now and then. One look has to answer three things: is the mic open, did it hear me right, and what did the chat say. The owner also comes back to setup to change the hearing model or the voice (*lead's pick*).
 - **A newcomer** who has just installed the `grimoire` plugin and has never used Incantation. The setup wizard is mostly for them (*lead's pick*). They come in from a chat, with `/incantation install`, and they may not know what a runtime or a hearing model is.
-- **A guest on a phone,** who joins a room from a QR code and a join code (docs/spec/incantation/03-modules.md). A guest never sees setup.
+- **Someone who joined by phone,** from a QR code or a link (docs/spec/incantation/03-modules.md). They can do what the person at the computer can, but for setup, which is about the computer.
 
 ## Product Purpose
 

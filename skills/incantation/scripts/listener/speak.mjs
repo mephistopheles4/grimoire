@@ -352,7 +352,7 @@ export function makeSpeak(voice, parts) {
     const saysBefore = says;
     const turnAt = lanes.room.turns;
     const isPlain = parts.phones.isGroupRoom();
-    // A guest who came in the meantime never hears the full line.
+    // The full line is for a room with one person in it.
     const isStale = mine => !isQuietWork(mine) || says !== saysBefore || lanes.room.turns !== turnAt || (!isPlain && parts.phones.isGroupRoom());
     const line = isPlain ? plain : text;
     try {

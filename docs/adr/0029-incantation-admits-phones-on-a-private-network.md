@@ -2,7 +2,7 @@
 
 The owner wants people in the room to join from a browser with no app or
 trust root to install. The PC hosts HTTPS while multiplayer is on, and admits
-devices by a join code, or a guest by a one-time link
+devices by a join code, which the join link and its QR code carry
 ([ADR 0092](0092-the-phone-room-is-switched-over-remote-control.md)).
 
 On Windows it does so on the selected interface, which Windows must mark as
@@ -14,17 +14,16 @@ The local certificate lets the phone browser ask for its mic. Joining from
 a phone therefore involves a certificate warning and trust on first use. On
 Windows the certificate is kept between rooms; elsewhere it is new each time.
 The room caps connections, sound sockets and failed join attempts by
-address. App answers omit the code and the local browser shows it.
+address. Every page shown to a person has the link; a model's own look at the room has none.
 
 The Brigade service and page-app voice server share the room implementation
 and contend for one host lock. That gives the room a single writer for phone
-identity and its owner mark, even when both servers run. The owner's
-mark is how a phone participates as the owner, and on Windows a marked phone stays
+identity, even when both servers run. On Windows a joined phone stays
 paired after the room is turned off
 ([ADR 0091](0091-the-owners-phone-stays-paired-and-the-service-asks-for-proof.md)).
-A join code grants room access, guest speech and, in the Brigade service's room, the Brigade page (0097). The
+A join code grants room access, speech and, in the Brigade service's room, the Brigade page (0097). The
 [multiplayer decision](0023-multiplayer-voice-everyone-steers-talks-and-hears.md)
-holds the reason for guest steering and simultaneous mics.
+says what whoever joined can do, and why every mic is open.
 
 ## How this was decided
 
@@ -34,3 +33,4 @@ holds the reason for guest steering and simultaneous mics.
   the one-time link (0092).
 - **2026-12-23.** GRIM-614 folded those three into the page.
 - **2026-12-25.** GRIM-680 put the Brigade page behind the same door (0097).
+- **2026-12-25.** GRIM-724 dropped the one-time link and the owner's mark (0023, 0092).

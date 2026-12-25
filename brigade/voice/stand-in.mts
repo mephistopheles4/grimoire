@@ -143,6 +143,10 @@ export type ConnectionOptions = Partial<Omit<ServerOptions, 'guard' | 'deps' | '
 /** The same, and the chat that voice is on in. */
 export type VoiceOptions = ConnectionOptions & { chat?: string; take?: Take };
 
+/** Each connection still open. A test that fails before its own close would leave its room listening, and the run would never end. */
+const open = new Set<() => Promise<void>>();
+export const closeAll = () => Promise.all([...open].map(close => close()));
+
 /** A connection of an app to a voice server, with the listeners that it started. */
 export async function connection({ app = 'antigravity', clientName = app === 'codex' ? 'codex-mcp-client' : 'antigravity', isMember = false, capabilities = app === 'codex' ? PAGES : ANTIGRAVITY, guard = 'ok', listen, readMic = () => null, home = join(tmpdir(), 'voice-standin-empty'), applySettings, previewOffVoice, hasRoom, room, failed, opener, setupRun, setupStart, phone }: ConnectionOptions = {}) {
   const listeners: StandInListener[] = [];
@@ -209,8 +213,9 @@ export async function connection({ app = 'antigravity', clientName = app === 'co
         setup: (args: object = {}) => tool('voice_setup', args),
       };
     },
-    close: () => server.close(),
+    close: () => (open.delete(it.close), server.close()),
   };
+  open.add(it.close);
   return it;
 }
 

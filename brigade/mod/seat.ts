@@ -234,7 +234,7 @@ export async function brigadeTyped($: EngineInterface, e: Args<'command.run'>, n
 }
 
 /** Bare `/brigade` (GRIM-678): what `/brigade browser` does, with the lead's tools offered and the lead's turn. Both come
- *  whether or not a page opened, since a roster needs none. Over Remote Control it answers with a link for the owner's phone in
+ *  whether or not a page opened, since a roster needs none. Over Remote Control it answers with the join link in
  *  place of the page (GRIM-712), and from any other origin it does nothing. */
 async function bareTyped($: EngineInterface, origin: unknown) {
   const said = await browserCommand($, origin).catch(() => BROWSER_SAYS.failed)

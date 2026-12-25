@@ -1,4 +1,4 @@
-# The owner's phone stays paired, and the service asks for the mod's proof
+# A joined phone stays paired, and the service asks for the mod's proof
 
 Recorded in GRIM-588, from the GRIM-575 spec, revision 2. It adds to
 [ADR 0029](0029-incantation-admits-phones-on-a-private-network.md). The lead
@@ -10,16 +10,16 @@ talk, without pairing it again each time.
 
 **Decision.**
 
-- On Windows, `off` keeps a phone marked **This is me** and used within 90 days.
+- On Windows, `off`, a restart and an update keep every joined phone used within 90 days.
   Its cookie lasts 90 days and is sent again with each ticket.
-- Through its `status` tool, the Brigade service takes `on`, `link`, `renew`, `erase`
-  and This is me only with a proof the mod makes with its key. `off`,
-  `disconnect`, `not-me` and the list need none, so the room can always be shut. The
+- Through its `status` tool, the Brigade service takes `on`, `link`, `renew` and
+  `erase` only with a proof the mod makes with its key. `off`,
+  `disconnect` and the list need none, so the room can always be shut. The
   voice page's own switch is outside this rule: it rests on the page's sign-in.
 - `disconnect` makes a new join code.
 
-**What it costs.** A lost, unlocked phone that is marked can join later rooms
-until the owner disconnects it. A Claude Code mod that holds no key can't switch
+**What it costs.** A lost, unlocked phone that joined can come back to later rooms,
+and do there what the owner can, until someone removes it. A Claude Code mod that holds no key can't switch
 the room on until the session starts again.
 
 **Alternatives.** An `off` that forgets every phone leaves the owner pairing at each `on`.
@@ -33,3 +33,6 @@ macOS and Linux keep no pairing, as
 - **2026-12-23.** GRIM-589 had added `link` to what needs a proof (0092), and GRIM-614
   wrote it here.
 - **2026-12-25.** GRIM-678 took the Brigade pane out, and its words here with it.
+- **2026-12-25.** GRIM-724 pairs every joined phone, where only the one marked **This is
+  me** stayed. A list that an older version left is kept, and one that can't be read is set
+  aside and named in the status (GRIM-726).

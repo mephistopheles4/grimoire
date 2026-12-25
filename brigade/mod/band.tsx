@@ -28,7 +28,7 @@ const autonomy = atom({ plugin: 'grimoire', key: 'autonomy' } as const, [])
 export const hhmm = (at: number) => new Date(at).toISOString().slice(11, 16)
 const bandThree = (at: number, command: boolean, guest?: string) =>
   guest !== undefined
-    ? `${LEVEL_NAMES[3]} since ${hhmm(at)} UTC, set by a guest of the phone room, ${guest}: the lead decides toward ${command ? 'their goal' : 'the goal in its chat'} on its own, as your user-level instructions file allows`
+    ? `${LEVEL_NAMES[3]} since ${hhmm(at)} UTC, set by someone who joined the phone room, ${guest}: the lead decides toward ${command ? 'their goal' : 'the goal in its chat'} on its own, as your user-level instructions file allows`
     : command
     ? `${LEVEL_NAMES[3]} since ${hhmm(at)} UTC, set by your command: the lead decides toward your goal on its own, as your user-level instructions file allows`
     : `${LEVEL_NAMES[3]} pressed at ${hhmm(at)} UTC: the lead decides toward the goal you name in its chat, as your user-level instructions file allows`

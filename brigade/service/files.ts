@@ -35,7 +35,7 @@ export type Request = {
   digest: string
 }
 
-/** Who answered a request: the lead, the owner, a guest of the phone room by name, the owner's one-time pass, or the time. A record saved before names a connection. */
+/** Who answered a request: the lead, the owner, someone who joined the phone room by name, the owner's one-time pass, or the time. A record saved before names a connection. */
 export type Answered = {
   id: string
   /** `owner` is a request the lead passed to the owner, which denied it at once. */

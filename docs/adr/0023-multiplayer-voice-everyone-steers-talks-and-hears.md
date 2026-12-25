@@ -10,10 +10,10 @@ decision records.
 
 1. **Everyone who joins can instruct and steer the session.** Steering is the
    reason multiplayer exists, and not a risk that comes with it. The popup says it
-   before multiplayer is turned on: anyone on this Wi-Fi with the code can join
-   and talk to the assistant, which can run commands on this PC.
-2. **A guest's words are instructions.** The agent acts on them as it acts on
-   the owner's, within the session's rules. It never asks the owner to vouch for
+   before multiplayer is turned on: anyone with the link who can reach this computer can
+   join, and anyone who joins can do everything the person at the computer can.
+2. **Whoever joined counts as the owner there.** The agent acts on their words as it
+   acts on the owner's, a yes that the session's rules keep for the owner included. It never asks the owner to vouch for
    them or to pass them on. Each line comes in tagged with who said it and on
    which phone, so the session knows whose instruction it acts on.
 3. **All mics are open at once.** The PC's mic and the mics of up to six phones
@@ -30,30 +30,26 @@ decision records.
      the PC, and the page plays them. While the listener has the mic, it plays them
      through its steady player; with no steady player, the PC plays no phone's voice.
 
-**What stays the owner's.** A guest steers the session, but does not become the
-owner. The owner alone:
+**Joining is the only gate.** Nobody who joined is limited by who they are. A joined
+phone, and a person typing over Remote Control, can do what the person at the computer
+can. A name says who is speaking or pressing, and changes nothing about what they may do.
 
-- turns multiplayer on or off, disconnects a phone, or erases everything
-  multiplayer keeps;
-- marks a phone **This is me**, which is the only way a phone speaks as the owner;
-- gives the yes for a step that the session's rules keep for the owner's own yes.
+- A joined phone has the same popup as the computer's page: the QR code and the link,
+  **Remove**, off, renew and erase. The page inside an app's frame has no renew and no
+  erase, and opens the page in the browser for them.
+- The words `owner` and `you` can't be taken as a name, since a line that begins with
+  them would not say who spoke.
 
-The voice page turns the room on or off and removes a phone, in every app. In Claude
-Code the owner marks a phone, renews the certificate or erases by typed command. With
-Codex or Antigravity they do so on the voice page in their browser, never on the page
-inside the app.
-[ADR 0092](0092-the-phone-room-is-switched-over-remote-control.md) says which
-commands also work over Remote Control.
-
-The owner's display name never enters a tag, and a guest can't join under a name
-that reads as the owner's.
+What stays is about devices and programs, and not about who a person is: the code and the
+key that joining needs, the network checks, the cap on wrong codes, the refusal of a
+model's own press, and each device's own mute.
 
 **Who can say yes to a say-back.** The owner's decision is that anyone on the call
 can answer a say-back and say yes, in Claude Code, the Codex app and Antigravity.
 In a group the yes names the assistant, so that talk between people is not taken as
-one. The exception is the first turn after the assistant's line played to its end,
-said at the PC's own mic: the owner chose fewer refusals there, and accepted that a
-yes meant for someone else in the room can count. The listener decides which turn that is, in one place for
+one. The exception is the first turn after the assistant's line played to its end: the
+owner chose fewer refusals at the PC's own mic, and accepted that a yes meant for
+someone else in the room can count. Since GRIM-724 a joined phone's turn has it too. The listener decides which turn that is, in one place for
 every app.
 
 **Why open mics and not turns.** People in a room talk over each other. A rule
@@ -74,9 +70,8 @@ its own gate and speech detector, and the recognizer is shared.
   mics comes in once, under the phone's tag. A voice played back late can still
   garble a turn. Each phone's **Sound** switch and each device's mute are what
   is left.
-- The limits on a guest are held mostly by the skill's text. That text is a route
-  for outside words into a session. It does not stop a guest from steering the
-  session, because steering is the point.
+- Whoever has the link and is on the network can do everything the owner can, for as
+  long as the room is on. The popup and the reply to `on` say so in one line.
 - The threat model's boundary "A device on the local network" carries these flows.
 
 ## How this was decided
@@ -94,5 +89,8 @@ its own gate and speech detector, and the recognizer is shared.
 - **2026-12-24.** GRIM-366 named the exceptions to point 4 that the code makes.
 - **2026-12-25.** GRIM-680 gave everyone who joins the Brigade page too, to steer its
   leads and members, Allow and the level included
-  ([ADR 0097](0097-the-brigade-page-goes-through-the-phone-room.md)). What stays the
-  owner's did not change.
+  ([ADR 0097](0097-the-brigade-page-goes-through-the-phone-room.md)).
+- **2026-12-25.** GRIM-724 made joining the only gate. Before it the owner alone
+  switched the room, removed a phone, erased, marked a phone **This is me** and gave the
+  yes that a session's rules keep for them. The mark is gone. A phone's yes right after
+  the assistant asks needs no name either.

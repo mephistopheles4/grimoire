@@ -4,7 +4,7 @@ Incantation lets one owner work hands-free with a chat in Claude Code, Codex,
 or Antigravity. The owner can ask for work, interrupt a reply, and hear what the
 chat does. The chat's rules still decide what it can do and which decisions
 wait for the owner. Voice is for working with the chat and for sharing that
-work with invited guests. It does not record audio and cannot answer a harness
+work with people who join by phone. It does not record audio and cannot answer a harness
 permission prompt.
 
 The driver is the owner's ability to work by voice in whichever app holds
@@ -24,8 +24,9 @@ the chat, with control over when listening begins and whose approval counts.
   them to its provider. The turn trace keeps timings and outcomes, and keeps
   the words only while the owner has debug mode on. Temporary reply files
   support the mic band and fallback playback. [Data flows](../../security/brigade.md#what-leaves-the-machine) · [Turn trace decision](../../adr/0087-incantation-keeps-a-turn-trace-with-words-only-in-debug-mode.md)
-- **A guest can steer the chat and never counts as the owner.** The owner
-  opens the room and keeps the decisions that require their own assent.
+- **Joining is the only gate.** Whoever joined the phone room can do and say
+  yes to everything the person at the computer can. Names are shown, and limit
+  nobody.
   [Multiplayer decision](../../adr/0023-multiplayer-voice-everyone-steers-talks-and-hears.md)
   · [Group address](../../adr/0035-incantation-distinguishes-room-talk-from-address.md)
 

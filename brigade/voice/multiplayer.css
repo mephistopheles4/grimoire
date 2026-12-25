@@ -8,7 +8,12 @@
 .why { color: var(--soft); }
 .code { display: grid; justify-items: center; gap: 8px; padding: 14px 12px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); }
 .code svg { width: 184px; height: 184px; border-radius: 4px; background: #fff; }
-.code .address { display: flex; align-items: center; gap: 6px; max-width: 100%; }
+.code .address { display: flex; align-items: center; gap: 6px; justify-self: stretch; }
+/* The link on one line: a longer one scrolls inside its box. */
+.code .address .find { flex: 1; min-width: 0; min-height: var(--tall); margin: 0; padding: 0 9px; color: var(--text); font-size: 12px; }
+.code .address .find:focus { outline: 2px solid var(--you-line); outline-offset: 1px; }
+/* Under 16px an iPhone zooms the page when the box takes the focus. */
+@media (pointer: coarse) { .code .address .find { font-size: 16px; } }
 /* Who has joined: a heading with its count, then one row for each phone with Remove at its end (revision 16). */
 .joined h3 { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12px; font-weight: 600; }
 .joined .count { min-width: 18px; padding: 0 6px; border-radius: 9px; background: var(--raised); color: var(--soft); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
@@ -25,13 +30,11 @@
 .blocked { padding: 9px 10px; border-radius: 6px; background: var(--raised); }
 .code .join-code { margin: 0; }
 .code .join-code .line { font-weight: 600; letter-spacing: 0.08em; }
-/* The page Codex or Antigravity opened in the browser: renew and erase (GRIM-514). */
+/* Renew and erase, on every page but an app's frame (GRIM-514, GRIM-724). */
 .kept { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
 .kept h3 { font-size: 12px; font-weight: 600; }
 .kept-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .kept-row p { flex-basis: 100%; }
-.joined li:has(.sure) { flex-wrap: wrap; }
-.joined .sure { flex-basis: 100%; }
 .kept .remove:not([aria-disabled]):hover { background: var(--bad-bg); color: var(--bad); }
 /* Your name: compact row directly above the QR code inside .pop-body (incantation C56). */
 .owner { padding: 12px 0 0; border-top: 1px solid var(--line); }

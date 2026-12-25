@@ -93,7 +93,7 @@ export const shared = {
   // clears it, and it counts only while commandHolds says so. A copy goes into the
   // `autonomy` plugin state, so a reload can put it back.
   commanded: new Map<string, { at: number; goal: string }>(),
-  // The guest of the phone room who set the level, by session id. Setting any level clears it, and gives it again for a guest's.
+  // Who joined the phone room and set the level, by session id. Setting any level clears it, and gives it again for their press.
   levelGuests: new Map<string, string>(),
   // The last checked session id the level code read: under another, no command 3 counts.
   lastLevelSid: undefined as string | undefined,

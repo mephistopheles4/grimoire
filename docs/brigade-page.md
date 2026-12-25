@@ -152,9 +152,9 @@ waits, and the lead decides it, flagged "Owner's call:", stopped only by the app
 is yours in chat at Manual and Auto, and at Turbo, inside the goal, the lead takes it, logged and flagged first; a fresh session
 a context figure prompts waits for you at Auto, and is logged and flagged at Turbo.
 
-Only you move the level, or a guest you let into the phone room: with a press on the page, or for you in Claude Code also with `/brigade manual`, `/brigade auto [goal]` or
+Only you move the level, or whoever joined the phone room: with a press on the page, or for you in Claude Code also with `/brigade manual`, `/brigade auto [goal]` or
 `/brigade turbo <goal>`, at the prompt or from your phone. A lowering or an Auto you type also gives the lead one turn, so it reads
-the new level at once (a Turbo does not: tell the lead yourself). Each move is logged as your own decision ("Owner"), and a guest's under their name. A move up
+the new level at once (a Turbo does not: tell the lead yourself). Each move is logged as your own decision ("Owner"), and a joined person's under their name. A move up
 that can't be logged does not happen. The lead reads its level with the `read_autonomy` tool, with a page open or not.
 
 In Claude Code a compaction keeps the level, and so does a reload of the mod, as a plugin update or `/reload-plugins` brings,
@@ -243,15 +243,16 @@ can, a level with a goal included. What the page can reach:
 
 A phone on your home network, or on its VPN, can have the page too.
 
-- **From the computer:** press **Phone room** on the page and turn it on. Scan the QR code, or press **Copy join link**
-  and send the link to one person: it lets one phone in, once, for 10 minutes. In the Codex and the Antigravity app the
-  popup turns the room on and shows the address; the QR code and the link are on the page in your browser.
+- **From the computer:** press **Phone room** on the page and turn it on. Scan the QR code, or press **Copy** and send
+  the link under it. The Codex and the Antigravity app show both too.
 - **Away from the computer:** type `/brigade` in a Claude Code lead over Remote Control. While the room is on, the answer
-  is a link to open on the phone. While it is off, type `/incantation phone on` first. The link is in the chat, so
+  is the same link. While it is off, type `/incantation phone on` first. The link is in the chat, so
   claude.ai and your model's provider get it.
-- **From a phone that is in:** press **Share this room** to let another one scan the code.
+- **On the phone:** press **Join**. The names are optional.
 
-Whoever joins can press what you can, but for the phone room's own switch and list, under their own name. When the phone loses the network the page says that nothing
+**Whoever joins can do everything you can**, under their own name: allow, set the level, write to a lead or a member, and
+use the phone room's popup to let others in, remove a phone or turn the room off. The link lets in anyone who has it and
+is on the network while the room is on. **Remove**, and turning the room on, make a new one. When the phone loses the network the page says that nothing
 answers, and goes on by itself once it is back.
 
 ## The skill's own pages

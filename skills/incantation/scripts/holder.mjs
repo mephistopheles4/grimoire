@@ -5,7 +5,7 @@
 //
 //   from the holder   { "id", "do" }, and for "say" a "text" and, if wanted, "end": true, and "ask": true for one that
 //                     wants a yes, and "seen": how many answers to "wait" the holder had when it sent the line;
-//                     for "progress" a "text" and a "plain", the line with a guest's phone in the room
+//                     for "progress" a "text" and a "plain", the line for a room with other people in it
 //   to the holder     { "phone" } first, once the listener is up: the phone pipe's address and token, or null
 //                     with none (docs/spec/incantation/03-modules.md); then { "id", "answer" } for each, a "wait" also with
 //                     "tag", its speaker's tag or null for the PC's mic; and { "ended": "<reason>" } as the last line.

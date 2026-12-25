@@ -12,7 +12,7 @@ import type { SoundReader, SoundSocket, Speakers } from './sound-socket.ts'
 import type { WsModule } from './mcp-types.ts'
 import { nameOf, tagOf } from './phone-store.ts'
 import { openRoomDoor, parsed } from './room-door.ts'
-import type { DoorOptions, DoorRoom, DoorSide, PhoneAccess, RoomPhone, Served } from './room-door.ts'
+import type { After, DoorOptions, DoorRoom, DoorSide, PhoneAccess, RoomPhone, Served } from './room-door.ts'
 import { openBrigadeRoom, openNoBrigadeRoom } from './phone-brigade.ts'
 import type { BrigadeRoomOptions } from './phone-brigade.ts'
 import { PHONE_SAYS } from './words.ts'
@@ -28,7 +28,7 @@ export type VoiceRoomOptions = {
   sound?: SharedSound
   /** Answers one call of the voice page, as for the page on this computer. */
   /** `tag` is the calling phone's own, so its view can mark it among those heard (incantation C55). */
-  answerPage(body: unknown, tag?: string): Promise<object>
+  answerPage(body: unknown, tag: string, after: After): Promise<object>
   /** Here for the tests: fewer bytes a phone may leave unread. */
   limits?: { unread?: number }
   /** Here for the tests: wraps the mic's pipe, so a test can hold a take while it joins. */
@@ -42,8 +42,8 @@ export type PhoneOptions = DoorOptions & VoiceRoomOptions & { brigade?: BrigadeR
 const REPLACED_MS = 1000
 /** Bytes a phone may leave unread before the next frame cuts it off: one line of the longest (32 MiB). */
 const MAX_UNREAD = 32 * 1024 * 1024
-/** What a phone may call (S7.6). `voice_start` and `voice_stop` are not here: a phone neither starts nor stops this computer's voice; its door leaves the room. */
-const PAGE_CALLS = new Set(['voice_view', 'voice_next', 'voice_mute'])
+/** What a phone may call (S7.6). `voice_start` and `voice_stop` are not among them: Stop on a phone leaves the room, for that phone alone. */
+const PAGE_CALLS = new Set(['voice_view', 'voice_next', 'voice_mute', 'voice_multiplayer', 'voice_remove'])
 
 /** The phone room as both its hosts open it: the door, with the voice and the Brigade page behind it. */
 export const openPhoneAccess = (options: PhoneOptions): PhoneAccess => openRoomDoor(options, [door => openVoiceRoom(options, door), door => (options.brigade ? openBrigadeRoom(options.brigade, door) : openNoBrigadeRoom())])
@@ -120,6 +120,7 @@ function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
       }
     }
     sockets.clear()
+    pushRoom()
   }
 
   function dropPhone(id: string): void {
@@ -129,6 +130,7 @@ function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
       socket.destroy()
     }
     sockets.delete(id)
+    pushRoom()
   }
 
   /** The page, whose one script by path is the mic's worklet, at this host's own address (S7.7). */
@@ -137,16 +139,11 @@ function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
     return { body: page.html, type: 'text/html; charset=utf-8', policy }
   }
 
-  async function call(phone: RoomPhone, { tool, inputs }: { tool?: unknown; inputs?: unknown }): Promise<object> {
+  async function call(phone: RoomPhone, { tool, inputs }: { tool?: unknown; inputs?: unknown }, after: After): Promise<object> {
     if (tool === 'phone_take') return take(phone, (inputs as { person?: unknown } | null)?.person)
     if (tool === 'phone_leave') {
       sound?.leave(phone.id)
       return { data: {} }
-    }
-    // A joined phone shows the code, to share the room as the PC's popup does (S6.1). It goes to that phone alone.
-    if (tool === 'phone_share') {
-      const code = door.code()
-      return code === undefined ? { refused: PHONE_SAYS.failed } : { data: { code } }
     }
     if (typeof tool !== 'string' || !PAGE_CALLS.has(tool)) {
       counted('refused: call')
@@ -156,7 +153,7 @@ function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
     // this computer's mic or its voice for everyone (GRIM-327, the owner: "It's supposed to mute the speaker, not you").
     if (tool === 'voice_mute') return { refused: PHONE_SAYS.unmute }
     try {
-      const answer = await answerPage({ tool, inputs }, tagOf(phone))
+      const answer = await answerPage({ tool, inputs }, tagOf(phone), after)
       return tool === 'voice_view' ? withMic(answer, phone) : answer
     } catch (problem) {
       failed('phone call', problem)
@@ -168,22 +165,18 @@ function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
   async function take(phone: RoomPhone, person: unknown): Promise<object> {
     if (![...(sockets.get(phone.id) ?? [])].some(socket => micSockets.has(socket))) return { refused: PHONE_SAYS.noSocket }
     let named = phone
-    // A guest at Who's speaking?, or any phone back from the door. The name alone changes: its id, key and mark stay.
+    // A phone at Who's speaking?, or one back from the door. The name alone changes: its id and key stay.
     if (person !== undefined && person !== '') {
       const name = nameOf(person)
-      // The owner's display name is refused in its own words, as at Join (S6.8.4); a phone marked This is me is left out.
-      if (name !== null && name !== '' && !phone.mine && door.isOwners(name)) return { refused: PHONE_SAYS.ownerName }
       const renamed = name === null || name === '' ? undefined : door.rename(phone.id, name)
       if (!renamed) return { refused: PHONE_SAYS.name }
       named = renamed
+      pushRoom()
       changed()
     }
     const taken = sound ? await sound.take(phone.id, tagOf(named)) : 'off'
     if (taken === 'full') return { refused: PHONE_SAYS.talking }
     if (!sound || taken !== 'open') return { refused: PHONE_SAYS.voiceOff }
-    // A mark changed while the pipe was being joined: the listener hears the tag as it is now.
-    const now = door.list().find(p => p.id === phone.id)
-    if (now && tagOf(now) !== tagOf(named)) sound.retag(phone.id, tagOf(now))
     return { data: { person: named.person, isGuest: named.isGuest } }
   }
 
@@ -195,6 +188,18 @@ function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
     const data = (answer as { data?: unknown }).data
     if (sound === undefined || typeof data !== 'object' || data === null) return answer
     return { ...answer, data: { ...data, phoneMic: { isMine: sound.holds(phone.id) } } }
+  }
+
+  /**
+   * How many of the people here are not the person at the computer: with one, a line may be for someone else in the
+   * room (incantation C56). A phone counts while a page of it is open, and not under the computer's own display name.
+   */
+  let peers = 0
+  function pushRoom(): void {
+    const others = door.list().filter(({ id, person }) => sockets.get(id)?.size && !door.isOwners(person)).length
+    if (others === peers) return
+    peers = others
+    sound?.room(others)
   }
 
   // --- the WebSocket (S6.3, S7.5) ---
@@ -222,6 +227,7 @@ function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
     own.clear()
     own.add(socket)
     sockets.set(id, own)
+    pushRoom()
     sound?.hear(id, true)
     socket.onClose(() => {
       if (!closedHere.has(socket)) counted('closed: socket')
@@ -229,6 +235,7 @@ function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
       // A phone with no socket left on `/socket` lets go of its mic (S8.3); one with no socket at all hears no more.
       if (![...own].some(other => micSockets.has(other))) sound?.leave(id)
       if (own.size === 0 && sockets.get(id) === own) sound?.hear(id, false)
+      pushRoom()
     })
   }
 
@@ -277,8 +284,7 @@ function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
     closing,
     cut,
     drop: dropPhone,
-    guests: count => sound?.room(count),
-    retag: (id, tag) => sound?.retag(id, tag),
+    named: pushRoom,
     close: () => sound?.close(),
   }
 }
