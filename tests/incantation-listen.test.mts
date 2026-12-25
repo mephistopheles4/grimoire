@@ -4,6 +4,7 @@
 // side by side. A new test goes in whichever file keeps their run times close.
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { once } from 'node:events';
@@ -17,6 +18,8 @@ import { observeDir, oldTracePath, patchSettings, runDir, settingsPath, tracePat
 import { messageOf, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
 import { sidesAt } from '../brigade/service/stand-in.mts';
 import { LISTEN, RECORDER, LOOPBACK_ONLY, makeHome, shortTmp, fakeEngine, fakePlayer, fakeRecorder, heldRig, joinPipe, rig, HANG_MS, asked, byNow, comes, passing, quiet, written, wait, until, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mts';
+import type { Socket } from 'node:net';
+import type { HeldRig, Rig, RigOptions } from './incantation-listen-fixture.mts';
 
 test('a turn goes through the engine and a waiter is told what was heard, with the timing and the ready line', async t => {
   const r = rig();
@@ -280,7 +283,7 @@ test('no token, a wrong token, or none within the handshake is closed and holds 
   await once(silent, 'connect');
   // The two before it have closed, so the one side left is the silent one's.
   await until(() => sidesAt(channel.port).length === 1, 'the listener has the silent connection');
-  const [{ socket: side }] = sidesAt(channel.port);
+  const [{ socket: side }] = sidesAt(channel.port) as { socket: Socket }[];
   t.mock.timers.tick(199);
   assert.equal(side.destroyed, false);
   t.mock.timers.tick(1);
@@ -396,7 +399,7 @@ test('it starts when ffmpeg has moved since setup, and opens the mic with the on
 });
 
 test('it refuses to start, with a fixed reason, with no ffmpeg found, no usable mic, an unlisted engine or unparsable settings', async t => {
-  const cases = [
+  const cases: [RigOptions, string][] = [
     [{ recorder: fakeRecorder({ path: null }) }, 'recorder'],
     [{ recorder: fakeRecorder({ list: LOOPBACK_ONLY[process.platform] ?? LOOPBACK_ONLY.linux }) }, 'device'], // S5.5: only a loopback is listed
     [{ settings: { engine: 'elsewhere' } }, 'engine'],
@@ -406,7 +409,7 @@ test('it refuses to start, with a fixed reason, with no ffmpeg found, no usable 
   for (const [options, reason] of cases) {
     const r = rig(options);
     await assert.rejects(r.start(), { reason });
-    if (options.settings?.engine) {
+    if ((options.settings as { engine?: string } | undefined)?.engine) {
       assert.equal(r.recorder.listed, 0, 'refused before any device listing');
       assert.equal(r.recorder.spawned.length, 0, 'refused before the mic opens');
     }
@@ -423,7 +426,7 @@ test('no file under the fixture home or the temp folder holds audio or heard tex
   // The temp folder is this test's own for its length: other test files write to the shared one while it runs.
   // os.tmpdir() reads these on every call, so the rig, the listener and its child processes all use it.
   const own = mkdtempSync(join(shortTmp(), 'incantation-own-tmp-'));
-  const saved = ['TMPDIR', 'TEMP', 'TMP'].map(name => [name, process.env[name]]);
+  const saved = ['TMPDIR', 'TEMP', 'TMP'].map(name => [name, process.env[name]] as const);
   for (const [name] of saved) process.env[name] = own;
   t.after(() => {
     for (const [name, value] of saved) {
@@ -440,7 +443,7 @@ test('no file under the fixture home or the temp folder holds audio or heard tex
   r.turn();
   assert.match(await wait(r.home), new RegExp(marker));
   await l.stop();
-  const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
+  const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
   // The whole temp folder, the home included.
   for (const f of walk(own)) {
     const bytes = readFileSync(f);
@@ -456,7 +459,7 @@ test('wait and stop with no listener, and an unparsable listen.json, print fixed
   // Each wait looks for a listener for three seconds before it gives up. None comes, so those run a hundred times sooner.
   const quick = `data:text/javascript,${encodeURIComponent(`import { hurry } from ${JSON.stringify(new URL('../brigade/service/wait.mts', import.meta.url).href)}; hurry();`)}`;
   // The command line, with a fixture as its home folder.
-  const run = (h, command) => new Promise(res => execFile(process.execPath, ['--import', quick, LISTEN, command], { env: { ...process.env, HOME: h, USERPROFILE: h }, encoding: 'utf8', timeout: HANG_MS }, (e, stdout) => res(stdout)));
+  const run = (h: any, command: string) => new Promise(res => execFile(process.execPath, ['--import', quick, LISTEN, command], { env: { ...process.env, HOME: h, USERPROFILE: h }, encoding: 'utf8', timeout: HANG_MS }, (e, stdout) => res(stdout)));
   assert.deepEqual(await Promise.all([run(home, 'wait'), run(unparsable, 'wait')]), ['listener error ended\n', 'listener error ended\n']);
   assert.equal(await run(home, 'stop'), 'listener: not running\n');
 });
@@ -487,9 +490,9 @@ test('each delivery says how many playbacks began since the last one: the listen
   const l = await r.start();
   t.after(() => l.stop());
   assert.match(await wait(r.home), /^ready /m);
-  const play = async text => {
+  const play = async (text: string) => {
     assert.equal(await say(readChannel(r.home), text, HANG_MS), 'speaking\n');
-    r.player.plays.at(-1).end();
+    r.player.plays.at(-1)!.end();
     await quiet(r);
     r.push(1000, 12); // past the tail
   };
@@ -543,7 +546,7 @@ test('T14: a wait ends only on a real heard turn, the first ready line, a stop o
   assert.equal(await stopping, 'stopped\n');
 });
 
-const levelsOf = home => readFileSync(join(runDir(home), 'levels'), 'utf8').trim();
+const levelsOf = (home: string) => readFileSync(join(runDir(home), 'levels'), 'utf8').trim();
 const LEVELS_LINE = /^(\d{13}) (listening|hearing|thinking|speaking|muted) ([0-8]{24})$/;
 
 test('T16: the levels file holds the stamp, the state word and 24 digits, numbers only, and goes when the listener does', async t => {
@@ -556,9 +559,9 @@ test('T16: the levels file holds the stamp, the state word and 24 digits, number
   r.push(1000, 34);
   r.push(3163, 20); // voice for 600 ms: two buckets
   const m = LEVELS_LINE.exec(levelsOf(r.home));
-  assert.equal(m[2], 'hearing');
-  assert.match(m[3].slice(-4), /[1-8]/, 'the last buckets are loud');
-  assert.equal(Number(m[1]), now, 'the stamp is the wall clock in ms');
+  assert.equal(m![2], 'hearing');
+  assert.match(m![3].slice(-4), /[1-8]/, 'the last buckets are loud');
+  assert.equal(Number(m![1]), now, 'the stamp is the wall clock in ms');
   await l.stop();
   assert.equal(existsSync(join(runDir(r.home), 'levels')), false);
 });
@@ -571,12 +574,12 @@ test('T16: a muted mic draws flat', async t => {
   assert.equal(await cli(r.home, 'mute'), 'mic-muted\n');
   r.push(3163, 40);
   const m = LEVELS_LINE.exec(levelsOf(r.home));
-  assert.equal(m[2], 'muted');
-  assert.equal(m[3], '0'.repeat(24));
+  assert.equal(m![2], 'muted');
+  assert.equal(m![3], '0'.repeat(24));
 });
 
 // A 16-bit mono WAV of `parts`: how loud, and for how many seconds.
-function wavOf(...parts) {
+function wavOf(...parts: number[][]) {
   const rate = 24_000;
   const samples = parts.flatMap(([amp, seconds]) => Array.from({ length: rate * seconds }, (_, i) => (i % 2 ? amp : -amp)));
   const b = Buffer.alloc(44 + samples.length * 2);
@@ -596,7 +599,7 @@ test('while Claude speaks the digits are the line\'s own loudness, and the mic\'
   t.after(() => l.stop());
   r.push(1000, 34); // the room's own noise, which is 5 of 8
   assert.equal(await spoken(r, 'All green.'), 'speaking\n');
-  const now = () => LEVELS_LINE.exec(levelsOf(r.home)).slice(2);
+  const now = () => LEVELS_LINE.exec(levelsOf(r.home))!.slice(2);
   r.push(1000, 50);
   assert.deepEqual([now()[0], now()[1].slice(-4)], ['speaking', '8888']);
   r.push(1000, 50);
@@ -611,7 +614,7 @@ test('while Claude speaks the digits are the line\'s own loudness, and the mic\'
 /** A command poll: any length, as the test moves its clock by it. */
 const COMMAND_POLL_MS = 1000;
 /** Waits for `check` while the listener's command polls run on the test's mocked clock, one poll at each look. */
-const polled = (t, check, what) => until(() => (t.mock.timers.tick(COMMAND_POLL_MS), check()), what);
+const polled = (t: TestContext, check: () => unknown, what: string) => until(() => (t.mock.timers.tick(COMMAND_POLL_MS), check()), what);
 
 test('T16: a click file holding mute or unmute is read once, removed, and acts like the person\'s own mute', async t => {
   // The command polls run on the test's own clock, and each look moves it on by one poll (GRIM-529).
@@ -779,7 +782,7 @@ test('claim 5: the listener hears the turn that follows a line as soon as it end
     assert.match(await wait(r.home), /^ready /m);
     r.push(1000, 34);
     assert.equal(await spoken(r, line), 'speaking\n');
-    const order = [];
+    const order: string[] = [];
     const heard = wait(r.home).then(out => (order.push('heard'), out));
     const idle = cli(r.home, 'idle').then(out => (order.push('idle'), out));
     await asked(r.home, 2);
@@ -815,17 +818,17 @@ test('T18: the say command line reads the session\'s file, prints one fixed line
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
-  const run = (home, args) =>
-    new Promise(res => {
+  const run = (home: string, args: any) =>
+    new Promise<string>(res => {
       const env = { ...process.env, HOME: home, USERPROFILE: home };
       execFile(process.execPath, [LISTEN, ...args], { env, encoding: 'utf8', timeout: HANG_MS }, (e, stdout) => res(stdout));
     });
-  const fileFor = (home, hex) => join(observeDir(home), `say-${hex}.txt`);
+  const fileFor = (home: string, hex: string) => join(observeDir(home), `say-${hex}.txt`);
   writeFileSync(fileFor(r.home, 'abcd1234'), 'Hello from a file.');
   assert.equal(await run(r.home, ['say', 'abcd1234']), 'speaking\n');
   assert.deepEqual(r.engine.synthesized, ['Hello from a file.']);
   assert.equal(existsSync(fileFor(r.home, 'abcd1234')), false, 'read once, then gone');
-  for (const args of [['say'], ['say', 'text as an argument'], ['say', 'abcd1234', 'extra'], ['say', 'ABCD1234'], ['say', '../abcd12']]) {
+  for (const args of [['say'], ['say', 'text as an argument'], ['say', 'abcd1234', 'extra'], ['say', 'ABCD1234'], ['say', '../abcd12']] satisfies [string, string?, string?][]) {
     assert.match(await run(r.home, args), /^usage: /, args.join(' '));
   }
   assert.equal(await run(r.home, ['say', 'ffff0000']), 'say-refused\n', 'no such file');
@@ -856,7 +859,7 @@ test('T18: no file under the fixture home holds the reply text or its audio afte
   r.player.plays[0].end();
   await quiet(r);
   await l.stop();
-  const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
+  const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
   for (const file of walk(r.home)) {
     const bytes = readFileSync(file);
     assert.equal(bytes.includes('private sentence'), false, file);
@@ -866,8 +869,11 @@ test('T18: no file under the fixture home holds the reply text or its audio afte
 
 // The listener held by a pipe (docs/spec/incantation/03-modules.md).
 
-const held = async (t, options) => {
-  const r = heldRig(options);
+/** A held rig past its ready: `voice` is a turn's sound, and `done` how the listener ended. */
+type Held = HeldRig & { voice: () => void; done: Promise<string> };
+
+const held = async (t: TestContext, options?: RigOptions) => {
+  const r = heldRig(options) as Held;
   t.after(r.cleanup);
   const ready = r.ask('wait'); // before the listener is up, as a holder that asks at once does
   await until(() => r.pipe.input.readableLength > 0, 'the holder has asked');
@@ -922,7 +928,7 @@ test('the holder gets each delivery and gives each line and word over the pipe; 
   // The reply's tail runs on the test's clock, moved on at each look, from the line's end to the idle answer (GRIM-532).
   t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() });
   r.player.plays[0].end();
-  let idle;
+  let idle: string | undefined;
   r.ask('idle').then(answer => (idle = answer));
   assert.equal(await until(() => idle ?? void t.mock.timers.tick(50), 'the holder hears that the listener is idle'), 'idle');
   t.mock.timers.reset();
@@ -934,7 +940,7 @@ test('the holder gets each delivery and gives each line and word over the pipe; 
     ['unmute-voice', 'voice-unmuted', () => readFileSync(join(runDir(r.home), 'voice'), 'utf8') === 'on\n'],
     ['dip-off', 'dip-off', () => dip() === false],
     ['dip-on', 'dip-on', () => dip() === undefined],
-  ]) {
+  ] satisfies [string, string, () => unknown][]) {
     assert.equal(await r.ask(verb), answer);
     assert.ok(acted(), `${verb} acts`);
   }
@@ -960,8 +966,8 @@ test('GRIM-515: a holder\'s say sent before it had the last heard turn is held, 
 
 test('say with end answers once the line is over, with how it went, and as any say when it never started', async t => {
   const r = await held(t);
-  const say = text => r.ask('say', { text, end: true });
-  const playing = n => until(() => r.player.plays.length === n, `line ${n} plays`);
+  const say = (text: string) => r.ask('say', { text, end: true });
+  const playing = (n: number) => until(() => r.player.plays.length === n, `line ${n} plays`);
   const played = say('One.');
   await playing(1);
   // A later ask has its answer, and the line has none.
@@ -997,10 +1003,10 @@ test('working answers held, and leaves the state, while words are heard, written
   // The limit counts a minute, which the test must not outlast.
   const now = Date.now();
   t.mock.method(Date, 'now', () => now);
-  let write;
+  let write!: (text: string) => void;
   const spokenTexts = [() => new Promise(resolve => (write = resolve)), () => 'and then', () => 'the rest.'];
   const r = await held(t, { engineOptions: { text: () => (spokenTexts.shift() ?? (() => 'One more.'))() }, knobs: { joinMs: 60_000 } });
-  const isHeld = async why => {
+  const isHeld = async (why: string) => {
     assert.equal(await r.ask('working'), 'held', why);
     assert.notEqual(statusOf(r.home), 'working', why);
   };
@@ -1058,7 +1064,7 @@ test('on the channel of a held listener nobody hears or speaks, and ping, status
 test('with a holder, an "unmute" heard near a line does not open the muted mic, and one after it does', async t => {
   const r = await held(t, { engineOptions: { text: () => 'Unmute.' } });
   await r.ask('mute');
-  const heard = async n => {
+  const heard = async (n: number) => {
     await until(() => r.engine.answered === n, `turn ${n} is written out`);
     // Its words have been acted on by the time a later ask is answered.
     assert.equal(await r.ask('dip-on'), 'dip-on');
@@ -1139,15 +1145,15 @@ test('it ends when its input closes, its recorder with it, and no file holds a l
   const shown = join(runDir(home), 'spoken');
   writeFileSync(shown, '{"from":0,"lines":["left by a killed listener"]}');
   // Besides a player that fails: speech that can't be made and a turn that can't be written out, each with the words in its error.
-  const fail = words => {
+  const fail = (words: string) => {
     throw new Error(words);
   };
   const heardTexts = [() => fail('a heard secret'), () => 'a heard secret.'];
-  const r = await held(t, { home, engineOptions: { text: () => heardTexts.shift()(), synth: text => (text.startsWith('Fail') ? fail(text) : Buffer.from('RIFF-made-up-audio')) } });
+  const r = await held(t, { home, engineOptions: { text: () => heardTexts.shift()!(), synth: (text: string) => (text.startsWith('Fail') ? fail(text) : Buffer.from('RIFF-made-up-audio')) } });
   let printed = '';
-  t.mock.method(process.stderr, 'write', text => ((printed += text), true));
+  t.mock.method(process.stderr, 'write', (text: string) => ((printed += text), true));
   assert.equal(existsSync(shown), false, 'one that was left goes at the start');
-  const noText = when => {
+  const noText = (when: string) => {
     for (const file of readdirSync(home, { recursive: true, withFileTypes: true }).filter(e => e.isFile())) assert.doesNotMatch(readFileSync(join(file.parentPath, file.name), 'utf8'), /secret/, `${file.name}, ${when}`);
   };
   const line = r.ask('say', { text: 'A spoken secret.', end: true });
@@ -1173,13 +1179,13 @@ test('it ends when its input closes, its recorder with it, and no file holds a l
 
 test('a holder that goes or says stop while the listener is still starting ends the start, and no mic is opened', async t => {
   const never = () => new Promise(() => {});
-  const go = r => void r.pipe.input.end();
-  const sayStop = r => void r.ask('stop');
+  const go = (r: HeldRig) => void r.pipe.input.end();
+  const sayStop = (r: HeldRig) => void r.ask('stop');
   for (const [options, leave, lines] of [
     [{ engine: { ...fakeEngine(), health: never } }, go, []],
     [{ recorder: Object.assign(fakeRecorder(), { list: never }) }, go, []],
     [{ engine: { ...fakeEngine(), health: never } }, sayStop, [{ id: 1, answer: 'stopped' }]],
-  ]) {
+  ] satisfies [RigOptions, (r: HeldRig) => void, object[]][]) {
     const r = heldRig(options);
     t.after(r.cleanup);
     const starting = r.start().then(() => 'started', e => e.reason);
@@ -1218,7 +1224,7 @@ test('GRIM-675: a start that ends while the channel opens ends in order: a holde
 });
 
 test('the command line start pipe writes nothing but the holder\'s lines, when the start fails and when its input closes', async t => {
-  const run = async (home, act, env = {}) => {
+  const run = async (home: string, act: any, env = {}) => {
     const child = spawn(process.execPath, [LISTEN, 'start', 'pipe'], { env: { ...process.env, HOME: home, USERPROFILE: home, ...env }, windowsHide: true });
     let out = '';
     let err = '';
@@ -1241,7 +1247,7 @@ test('the command line start pipe writes nothing but the holder\'s lines, when t
   writeFileSync(ffmpeg, `#!/bin/sh\n: > "${bin}/asked"\nexec cat\n`, { mode: 0o755 });
   const hung = makeHome({ recorder: ffmpeg });
   t.after(() => rmSync(hung, { recursive: true, force: true }));
-  const close = async child => {
+  const close = async (child: any) => {
     await until(() => existsSync(join(bin, 'asked')), 'the listing is asked for');
     child.stdin.end();
   };
@@ -1308,7 +1314,7 @@ test('incantation C81: the heard text is one line of at most 200 characters, its
   r.push(3163, 16);
   r.push(1000, 15);
   const out = await wait(r.home);
-  const line = out.split('\n').find(x => x.startsWith('interrupted'));
+  const line = out.split('\n').find((x: any) => x.startsWith('interrupted'));
   const inner = line.match(/^interrupted heard "(.*)"$/)[1];
   assert.equal([...inner].length, 200);
   assert.ok(inner.startsWith('…') && inner.endsWith('word end. …'), inner);
@@ -1357,31 +1363,32 @@ test('incantation C81: a player that cannot say how much played is taken at its 
 // GRIM-429 S3: the turn trace. One line for each turn a gate opens, with words only in debug mode.
 
 const TRACE_KEYS = ['at', 'from', 'voiceMs', 'lengthMs', 'waitMs', 'pauseMs', 'gate', 'hold', 'sttMs', 'words', 'outcome', 'deliverMs'];
-const traceOf = home => [tracePath(home), oldTracePath(home)].filter(p => existsSync(p)).flatMap(p => readFileSync(p, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
-const traceFiles = home => readdirSync(runDir(home)).filter(f => f.startsWith('trace')).sort();
-const setDebug = (home, on) => {
+const traceOf = (home: string) => [tracePath(home), oldTracePath(home)].filter(p => existsSync(p)).flatMap(p => readFileSync(p, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
+const traceFiles = (home: string) => readdirSync(runDir(home)).filter(f => f.startsWith('trace')).sort();
+const setDebug = (home: string, on: boolean) => {
   const s = JSON.parse(readFileSync(settingsPath(home), 'utf8'));
   if (on) s.debugTrace = true;
   else delete s.debugTrace;
   writeWhole(settingsPath(home), JSON.stringify(s));
 };
 const PHONE_TAG = '[voice from Ana on "Kitchen"]';
-const tone = amp => {
+const tone = (amp: number) => {
   const b = Buffer.alloc(960);
   for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
   return b;
 };
+type PhoneRoom = Awaited<ReturnType<typeof joinPipe>> & { frames: (n: number, amp: number, count: number) => void; open: (n: number, tag?: string) => Promise<void> };
 /** The test as the Brigade service on the phone pipe: `open(n)` opens phone n's mic, `frames(n, amp, count)` sends its sound. */
-async function phoneRoom(t, r) {
+async function phoneRoom(t: TestContext, r: Rig) {
   const given = JSON.parse(readFileSync(phonePath(r.home), 'utf8'));
-  const room = await joinPipe(r.home, given.pipe);
+  const room = await joinPipe(r.home, given.pipe) as PhoneRoom;
   t.after(() => room.socket.destroy());
   room.socket.write(messageOf('k', Buffer.from(given.token, 'hex')));
   room.socket.write(messageOf('v', Buffer.from([2])));
-  room.frames = (n, amp, count) => {
+  room.frames = (n: number, amp: number, count: number) => {
     for (let i = 0; i < count; i++) room.socket.write(messageOf('s', Buffer.concat([numberOf(n), tone(amp)])));
   };
-  room.open = async (n, tag = PHONE_TAG) => {
+  room.open = async (n: number, tag = PHONE_TAG) => {
     room.socket.write(messageOf('o', Buffer.concat([numberOf(n), Buffer.from(tag, 'utf8')])));
     room.frames(n, 1000, 34);
     await room.settled();
@@ -1509,7 +1516,7 @@ test('GRIM-429 claim 4: the trace rolls over at its size, and two files at most 
 });
 
 test('GRIM-429 claim 5: a turn dropped as short or as a fragment writes that reason; with debug mode on a near-miss writes gate unopened', async t => {
-  const r = rig({ settings: { debugTrace: true }, speech: f => Math.abs(f.readInt16LE(2)) > 1100, engineOptions: { text: texts('um', 'hello there') } });
+  const r = rig({ settings: { debugTrace: true }, speech: (f: any) => Math.abs(f.readInt16LE(2)) > 1100, engineOptions: { text: texts('um', 'hello there') } });
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
@@ -1630,10 +1637,10 @@ test('GRIM-510 claim 4: a turn over a line in another language than the answer l
 });
 
 // A canceller that takes nothing out: each frame is the person's, as the gate's person test reads it.
-const passThroughAec = () => ({ active: true, ready: Promise.resolve(true), process: async frame => frame, close() {} });
+const passThroughAec = () => ({ active: true, ready: Promise.resolve(true), process: async (frame: Buffer) => frame, close() {} });
 
 test('GRIM-510 claim 5: with the canceller, a lone "Yep." whose frames pass the person test is delivered and stops a line that holds "yep"; with no frame passing, it is dropped as echo', async t => {
-  for (const [amp, kept] of [[7000, true], [3163, false]]) {
+  for (const [amp, kept] of [[7000, true], [3163, false]] satisfies [number, boolean][]) {
     const r = rig({ aec: passThroughAec(), engineOptions: { text: () => 'Yep.' }, knobs: { bargeGraceMs: 0, bargeWarmMs: 0 } });
     t.after(r.cleanup);
     const l = await r.start();
@@ -1657,7 +1664,7 @@ test('GRIM-510 claim 5: with the canceller, a lone "Yep." whose frames pass the 
 
 test('GRIM-510 claim 6: while Smart Turn runs a finished turn goes 1200 ms after its last voice (GRIM-599), or at an end-of-speech wait the owner set; without it, at the end-of-speech wait; the delivery says the wait used', async t => {
   const judge = { active: true, done: () => Promise.resolve(0.9), close() {} };
-  for (const [settings, turnJudge, wait_] of [[{ endOfSpeechMs: 1500 }, judge, 1200], [{ endOfSpeechMs: 450 }, judge, 450], [{ endOfSpeechMs: 1500 }, undefined, 1500]]) {
+  for (const [settings, turnJudge, wait_] of [[{ endOfSpeechMs: 1500 }, judge, 1200], [{ endOfSpeechMs: 450 }, judge, 450], [{ endOfSpeechMs: 1500 }, undefined, 1500]] satisfies [{ endOfSpeechMs: number; }, { active: boolean; done: () => Promise<number>; close(): void; } | undefined, number][]) {
     const r = rig({ settings, turnJudge });
     t.after(r.cleanup);
     const l = await r.start();
@@ -1665,7 +1672,7 @@ test('GRIM-510 claim 6: while Smart Turn runs a finished turn goes 1200 ms after
     assert.match(await wait(r.home), /^ready /m);
     r.push(1000, 34);
     r.push(3163, 10);
-    const still = async frames => {
+    const still = async (frames: number) => {
       for (let i = 0; i < frames; i++) {
         r.push(1000);
         await new Promise(done => setImmediate(done)); // the hold looks at the clock on each frame

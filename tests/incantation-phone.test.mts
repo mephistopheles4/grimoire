@@ -3,6 +3,7 @@
 // service on the pipe, speaking pipe version 2. Tones and silence only.
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,6 +13,7 @@ import { ask, readChannel, say, sendProgress, startOf, waitLines } from '../skil
 import { Joiner, KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { PAGE_START_MS, lineMs, messageOf, micPath, numberOf, openPhonePipe, phonePath, readMessages, voicesPath } from '../skills/incantation/scripts/phone.mjs';
 import { HANG_MS, asked, byNow, cli, heldRig, joinPipe, quiet, rig, shortTmp, texts, wait, until, written } from './incantation-listen-fixture.mts';
+import type { Rig, RigOptions } from './incantation-listen-fixture.mts';
 import { ensureState, speakersPath } from '../skills/incantation/scripts/lib.mjs';
 import { openPhoneSound } from '../brigade/service/phone-sound.ts';
 import { LISTEN_ARGS } from '../brigade/voice/listener.ts';
@@ -19,22 +21,33 @@ import { LISTEN_ARGS } from '../brigade/voice/listener.ts';
 const TAG = '[voice from Ana on "Kitchen"]';
 const OMAR = '[voice from Omar on "Galaxy"]';
 
-const frame = amp => {
+const frame = (amp: number) => {
   const b = Buffer.alloc(960);
   for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
   return b;
 };
 
+/** The service's end of the pipe: what the listener sent down it, and what a phone sends up. */
+type Service = Awaited<ReturnType<typeof joinPipe>> & {
+  wavs: { id: number; wav: Buffer }[]; stops: number[]; levels: { id: number; db: number; ms: number; length: number }[]; mutes: boolean[]; drops: number[]; closed: boolean;
+  send: (type: string, body?: Buffer | string) => void; open: (n: number, tag: string) => void; retag: (n: number, tag: string) => void; close: (n: number) => void;
+};
+/** A rig with a phone: `phone` sends frames of its mic, `opens` opens it, and `phoneTurn` is a turn's sound on it. */
+type PhoneRig = Rig & {
+  phone: (amp: number, count?: number, n?: number) => void; opens: (n?: number, tag?: string) => Promise<void>; phoneTurn: (n?: number) => void;
+  status: () => Promise<string>; mic: () => string | null;
+};
+
 /** The test as the service: it joins the pipe that run/phone names, with that file's token and pipe version 2 unless told others. */
-async function service(home, { token, version = 2, pipe } = {}) {
+async function service(home: string, { token, version = 2, pipe }: { token?: string; version?: number | null; pipe?: string } = {}) {
   const given = pipe ? { pipe } : JSON.parse(readFileSync(phonePath(home), 'utf8'));
   const pipeEnds = await joinPipe(home, given.pipe);
   const { socket } = pipeEnds;
-  const s = { ...pipeEnds, wavs: [], stops: [], levels: [], mutes: [], drops: [], closed: false };
+  const s = { ...pipeEnds, wavs: [], stops: [], levels: [], mutes: [], drops: [], closed: false } as unknown as Service;
   socket.once('close', () => (s.closed = true));
   readMessages(
     socket,
-    (type, body) => {
+    (type: string, body: any) => {
       // The service never answers a `w` (S8.7.1): the line ends on the PC.
       if (type === 'w') s.wavs.push({ id: body.readUInt32BE(0), wav: body.subarray(4) });
       if (type === 'x') s.stops.push(body.readUInt32BE(0));
@@ -46,16 +59,16 @@ async function service(home, { token, version = 2, pipe } = {}) {
   );
   socket.write(messageOf('k', Buffer.from(token ?? given.token, 'hex')));
   if (version !== null) socket.write(messageOf('v', Buffer.from([version])));
-  s.send = (type, body) => socket.write(messageOf(type, body === undefined ? Buffer.alloc(0) : Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8')));
-  s.open = (n, tag) => s.send('o', Buffer.concat([numberOf(n), Buffer.from(tag, 'utf8')]));
-  s.retag = (n, tag) => s.send('n', Buffer.concat([numberOf(n), Buffer.from(tag, 'utf8')]));
-  s.close = n => s.send('c', numberOf(n));
+  s.send = (type: string, body?: any) => socket.write((messageOf as (type: string, body: Buffer) => Buffer)(type, body === undefined ? Buffer.alloc(0) : Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8')));
+  s.open = (n: number, tag: string) => s.send('o', Buffer.concat([numberOf(n), Buffer.from(tag, 'utf8')]));
+  s.retag = (n: number, tag: string) => s.send('n', Buffer.concat([numberOf(n), Buffer.from(tag, 'utf8')]));
+  s.close = (n: number) => s.send('c', numberOf(n));
   return s;
 }
 
 /** A listener with the phone pipe, warmed up, and the service joined. */
-async function phoneRig(t, options = {}) {
-  const r = rig({ source: openPhonePipe, ...options });
+async function phoneRig(t: TestContext, options: RigOptions = {}) {
+  const r = rig({ source: openPhonePipe, ...options }) as PhoneRig;
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
@@ -64,7 +77,7 @@ async function phoneRig(t, options = {}) {
   const s = await service(r.home);
   t.after(() => s.socket.destroy());
   // As from phone `n`; each 960 bytes moves the clock 30 ms.
-  r.phone = (amp, count = 1, n = 1) => {
+  r.phone = (amp: number, count = 1, n = 1) => {
     for (let i = 0; i < count; i++) {
       s.send('s', Buffer.concat([numberOf(n), frame(amp)]));
       r.t += 30;
@@ -108,8 +121,8 @@ test('claim 15: with a phone\'s mic open the PC\'s stays open; the phone\'s word
 });
 
 test('GRIM-317 claim 8: with only the owner\'s phone the full progress line is said, with a guest\'s the plain one, and a guest who joins while the full one is made never hears it', async t => {
-  const made = [];
-  const { r, s } = await phoneRig(t, { engineOptions: { synth: text => new Promise(done => made.push({ text, done: () => done(Buffer.from('RIFF-made-up-audio')) })) } });
+  const made: any = [];
+  const { r, s } = await phoneRig(t, { engineOptions: { synth: (text: string) => new Promise(done => made.push({ text, done: () => done(Buffer.from('RIFF-made-up-audio')) })) } });
   const line = { text: "I'm reading the issue.", plain: "I'm still working on it." };
   const start = async () => {
     assert.equal(await cli(r.home, 'working'), 'working\n');
@@ -185,9 +198,9 @@ test('GRIM-429 claim 16: with two mics a lowered line stays lowered while either
   assert.equal(s.levels.length, 1);
   r.phone(1000, 15); // the phone's turn ends: "Mhm."
   await until(() => s.levels.length === 2, 'both have decided: the line comes up');
-  assert.deepEqual(s.levels[1], { id: line().id, db: 0, ms: KNOBS.raiseMs, length: 7 });
+  assert.deepEqual(s.levels[1], { id: line()!.id, db: 0, ms: KNOBS.raiseMs, length: 7 });
   assert.deepEqual(r.player.plays[0].levels.at(-1), [0, KNOBS.raiseMs]);
-  assert.equal(s.stops.includes(line().id), false, 'and plays on');
+  assert.equal(s.stops.includes(line()!.id), false, 'and plays on');
 });
 
 test('GRIM-429 claim 11: a turn the gate drops as too short, the last one open over a lowered line, brings it back up', async t => {
@@ -236,7 +249,7 @@ test('claim 18: the PC\'s mic and two phones talking at once each reach the chat
 
 test('claim 18: a turn whose words are slower to find still comes in before a turn that ended after it', async t => {
   // The PC's turn ends first and its words are held back; Ana's ends later and her words come at once.
-  let found;
+  let found!: () => void;
   const slow = [
     () => new Promise(resolve => (found = () => resolve('From the PC.'))),
     () => 'From Ana.',
@@ -348,9 +361,9 @@ test('claim 7, S7.6: a phone\'s words never mute or unmute this computer, and th
   const line = () => s.wavs.find(w => w.wav.toString() === 'RIFF-made-up-audio');
   await until(() => line(), 'the line is sent down');
   r.phone(3163, 16);
-  await until(() => s.levels.some(v => v.id === line().id), 'voice from the phone lowers the line');
+  await until(() => s.levels.some(v => v.id === line()!.id), 'voice from the phone lowers the line');
   r.phone(1000, 15);
-  await until(() => s.stops.includes(line().id), 'and the phone\'s words stop it');
+  await until(() => s.stops.includes(line()!.id), 'and the phone\'s words stop it');
   assert.deepEqual(s.levels.map(v => v.db), [-KNOBS.lowerDb], 'never raised while the phone\'s turn waited for its decision (GRIM-429 S6.1a)');
   s.close(1);
   await s.heard();
@@ -415,7 +428,7 @@ test('S8.2: a run/phone a killed listener left is removed when the next one star
 });
 
 // A listener another app holds (docs/spec/incantation/03-modules.md and claim 2): the pipe opens, its token goes to the holder alone.
-async function heldPhoneRig(t) {
+async function heldPhoneRig(t: TestContext) {
   const r = heldRig({ source: openPhonePipe, settings: { nameGatedCues: false } });
   t.after(r.cleanup);
   const ready = r.ask('wait');
@@ -462,7 +475,7 @@ test('each delivery to the holder carries its turn\'s tag, null for the PC\'s mi
   const { pipe, token } = r.lines[0].phone;
   const s = await service(r.home, { pipe, token });
   t.after(() => s.socket.destroy());
-  const phone = (amp, count) => {
+  const phone = (amp: number, count: number) => {
     for (let i = 0; i < count; i++) {
       s.send('s', Buffer.concat([numberOf(1), frame(amp)]));
       r.t += 30;
@@ -528,9 +541,9 @@ test('S8.2: a line the page never answers fails once its length and the margin h
   assert.equal(lineMs(wav), 100);
   const line = pipe.play(wav);
   t.mock.timers.tick(199);
-  assert.equal(await byNow(line.done), 'pending', 'not before its length and the margin');
+  assert.equal(await byNow(line!.done), 'pending', 'not before its length and the margin');
   t.mock.timers.tick(1);
-  assert.equal(await line.done, 'failed');
+  assert.equal(await line!.done, 'failed');
 });
 
 test('S8.2: the pipe\'s name and token are new at each start, and a client is told nothing before its token and version match', async t => {
@@ -587,7 +600,7 @@ test('S9.1: words of two speakers are never joined into one turn', () => {
   // A turn that sounds unfinished waits for the next to join it, but not one from another mic.
   assert.deepEqual(joiner.offer({ text: 'and then the', tag: null, at: 0 }, 0), []);
   const out = joiner.offer({ text: 'build is green.', tag: TAG, at: 10 }, 10);
-  assert.deepEqual(out.map(i => [i.text, i.tag]), [['and then the', null], ['build is green.', TAG]]);
+  assert.deepEqual(out.map((i: any) => [i.text, i.tag]), [['and then the', null], ['build is green.', TAG]]);
 });
 
 test('S8.2: run/phone is gone when the listener ends', async t => {
@@ -604,16 +617,16 @@ test('S8.2: the Brigade service\'s end of the pipe and the listener\'s end speak
   const home = mkdtempSync(join(shortTmp(), 'phone-ends-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   ensureState(home);
-  const heard = { opens: [], samples: [], closes: [], pages: 0, pageLeaves: 0 };
+  const heard = { opens: [] as [number, string][], samples: [] as [number, Buffer][], closes: [] as number[], pages: 0, pageLeaves: 0 };
   const pipe = await openPhonePipe({
     home,
-    on: { open: (n, tag) => heard.opens.push([n, tag]), samples: (n, f) => heard.samples.push([n, f]), close: n => heard.closes.push(n), pageTake: () => (heard.pages++, true), pageLeave: () => heard.pageLeaves++, lost: () => {} },
+    on: { open: (n: number, tag: string) => heard.opens.push([n, tag]), samples: (n: number, f: any) => heard.samples.push([n, f]), close: (n: number) => heard.closes.push(n), pageTake: () => (heard.pages++, true), pageLeave: () => heard.pageLeaves++, lost: () => {} },
   });
   t.after(() => pipe.close());
-  const downs = [];
-  const ends = [];
-  const mutes = [];
-  const drops = [];
+  const downs: { id: string; what: any }[] = [];
+  const ends: string[] = [];
+  const mutes: { id: string; isMuted: boolean }[] = [];
+  const drops: string[] = [];
   const sound = openPhoneSound({ home, down: (id, what) => downs.push({ id, what }), ended: id => ends.push(id), muted: (id, isMuted) => mutes.push({ id, isMuted }), dropped: id => drops.push(id) });
   t.after(() => sound.close());
   assert.equal(await sound.take('maya', TAG), 'open');
@@ -628,7 +641,7 @@ test('S8.2: the Brigade service\'s end of the pipe and the listener\'s end speak
   await until(() => downs.length === 1, 'the other end answers');
   assert.equal(downs[0].id, 'maya');
   assert.equal(downs[0].what.wav.toString(), 'RIFF');
-  cut.stop();
+  cut!.stop();
   await until(() => downs.length === 2, 'the other end answers');
   assert.deepEqual(downs[1].what, { stop: downs[0].what.line });
   // The page takes the PC's mic beside the phone, under 0; its line ends with its played.
@@ -642,7 +655,7 @@ test('S8.2: the Brigade service\'s end of the pipe and the listener\'s end speak
   assert.deepEqual(downs.slice(2).map(d => d.id), ['maya', 'page']);
   sound.played('maya', downs[2].what.line, false);
   sound.played('page', downs[3].what.line, true);
-  assert.equal(await line.done, 'ended', 'the page\'s played ends it; the phone\'s failed was dropped');
+  assert.equal(await line!.done, 'ended', 'the page\'s played ends it; the phone\'s failed was dropped');
   pipe.muted(true);
   await until(() => mutes.length === 1, 'the other end answers');
   assert.deepEqual(mutes, [{ id: 'page', isMuted: true }]);
@@ -699,7 +712,7 @@ test('run/speakers names who is heard, in the order they started, keeps each abo
   // (the second itself is pinned in tests/incantation-meter.test.mts).
   const quietFrom = r.t;
   // Phone frames are read as they arrive, at the clock of then: one at a time, with a pause, so time passes for each.
-  const at = async ms => {
+  const at = async (ms: number) => {
     while (r.t < quietFrom + ms) {
       r.phone(1000, 1, 2);
       r.phone(3163, 1, 1);
@@ -763,12 +776,12 @@ test("incantation C81: a line the PC's page plays says what share was heard: the
   wav.write('RIFF', 0, 'latin1');
   wav.writeUInt32LE(48_000, 28); // four seconds of 24 kHz 16-bit sound
   const line = pipe.play(wav);
-  assert.equal(line.played(), 0);
+  assert.equal(line!.played(), 0);
   clock += PAGE_START_MS + 2000;
-  assert.equal(line.played(), 0.5, 'two seconds of four, after the page started it');
+  assert.equal(line!.played(), 0.5, 'two seconds of four, after the page started it');
   clock += 10_000;
-  assert.equal(line.played(), 1);
-  line.stop();
+  assert.equal(line!.played(), 1);
+  line!.stop();
 });
 
 test('GRIM-510 claim 2: 2 s of talk from a phone over a line stops it on every device, before the turn is transcribed', async t => {
@@ -780,9 +793,9 @@ test('GRIM-510 claim 2: 2 s of talk from a phone over a line stops it on every d
   r.phone(3163, 66); // 1.98 s from the phone: lowered only
   await s.heard();
   r.push(1000, 1);
-  assert.equal(s.stops.includes(line().id), false);
+  assert.equal(s.stops.includes(line()!.id), false);
   r.phone(3163, 1); // 2 s
-  await until(() => s.stops.includes(line().id), 'the line stops on the phone');
+  await until(() => s.stops.includes(line()!.id), 'the line stops on the phone');
   await until(() => r.player.plays[0].stopped, 'and on the PC');
   assert.equal(r.engine.calls, 0, 'before any transcript');
 });
@@ -791,7 +804,7 @@ test('GRIM-335: in a group, a line held by turns that the delivery limit keeps b
   const heard = ['One.', 'Two.', 'Three.', 'Four.', 'Five.', 'Six.'];
   const { r, s } = await phoneRig(t, { engineOptions: { text: texts(...heard) } });
   await r.opens();
-  const speaks = async n => {
+  const speaks = async (n: number) => {
     if (n % 2) r.phoneTurn();
     else r.turn();
     await s.heard();
@@ -830,7 +843,7 @@ test('GRIM-668: in a group, only the first turn after the session\'s line, at th
     return wait(r.home);
   };
   const atPc = () => (r.turn(), hears());
-  const onPhone = n => (r.phoneTurn(n), hears());
+  const onPhone = (n: number) => (r.phoneTurn(n), hears());
   const NAMELESS = /^Heard \(after reply\): "hello there"\nno name needed$/m;
 
   await asks();
@@ -844,10 +857,10 @@ test('GRIM-668: in a group, only the first turn after the session\'s line, at th
     ['a second turn at the PC', [atPc, atPc], false],
     ['the PC after a guest', [() => onPhone(2), atPc], false],
     ['the PC after the owner\'s phone', [() => onPhone(1), atPc], false],
-  ];
+  ] satisfies [string, (() => Promise<string>)[], boolean][];
   for (const [who, said, isNameless] of cases) {
     await asks();
-    let out;
+    let out!: string;
     for (const speaks of said) out = await speaks();
     assert.match(out, /^room: group$/m, who);
     assert.equal(/^no name needed$/m.test(out), isNameless, who);
@@ -861,11 +874,11 @@ test('GRIM-668: in a group, only the first turn after the session\'s line, at th
 });
 
 test('GRIM-668: in a group, a yes needs the name when the line was not heard whole, was long ago, or someone spoke unheard', async t => {
-  const said = [];
+  const said: null[] = [];
   const { r, s } = await phoneRig(t, { knobs: { perMinute: 1000 }, engineOptions: { text: () => (said.length ? said.shift() : 'Yes.') } });
   await r.opens(2, TAG);
   let turns = 0;
-  const speaks = async turn => {
+  const speaks = async (turn: () => void) => {
     turn();
     await s.heard();
     await written(r, ++turns);
@@ -875,8 +888,8 @@ test('GRIM-668: in a group, a yes needs the name when the line was not heard who
     assert.equal(await say(readChannel(r.home), 'I delete the build folder. Go ahead?', HANG_MS), 'speaking\n');
     return r.player.plays.at(-1);
   };
-  const ends = async how => {
-    (await line()).end(how);
+  const ends = async (how?: string) => {
+    (await line())!.end(how);
     await quiet(r);
   };
   const isMarked = async (turn = () => r.turn()) => {
@@ -890,9 +903,9 @@ test('GRIM-668: in a group, a yes needs the name when the line was not heard who
   const late = await line();
   r.push(3163, 5); // a yes begins before the question is out
   assert.equal(await cli(r.home, 'ping'), 'alive\n');
-  late.end();
+  late!.end();
   await quiet(r);
-  assert.equal(late.stopped, false, 'the line played to its end');
+  assert.equal(late!.stopped, false, 'the line played to its end');
   assert.equal(await isMarked(() => (r.push(3163, 10), r.push(1000, 15))), false, 'begun over the line');
   await ends('failed');
   assert.equal(await isMarked(), false, 'a line that failed');

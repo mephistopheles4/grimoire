@@ -17,8 +17,8 @@ const source = readFileSync(join(here, 'wizard.js'), 'utf8');
 // The installer's hosts, read as text: a test here imports nothing outside brigade/ (scripts/check.mjs, rule 6b).
 const PINS = readFileSync(join(here, '..', '..', 'skills', 'incantation', 'scripts', 'runtime', 'pins.mjs'), 'utf8');
 // setup.mjs's own refusal lines, which the page draws as they come.
-const WIZARD_LINES = /export const WIZARD_LINES = \{[\s\S]*?\n\};/.exec(readFileSync(join(here, '..', '..', 'skills', 'incantation', 'scripts', 'wizard.mjs'), 'utf8'))[0];
-const HOSTS = JSON.parse(/export const HOSTS = Object\.freeze\((\[[^\]]*\])\)/.exec(PINS)[1].replaceAll("'", '"'));
+const WIZARD_LINES = /export const WIZARD_LINES = \{[\s\S]*?\n\};/.exec(readFileSync(join(here, '..', '..', 'skills', 'incantation', 'scripts', 'wizard.mjs'), 'utf8'))![0];
+const HOSTS = JSON.parse(/export const HOSTS = Object\.freeze\((\[[^\]]*\])\)/.exec(PINS)![1].replaceAll("'", '"'));
 const { h } = new Function(`${readFileSync(join(here, '..', 'panel', 'draw.js'), 'utf8')}\nreturn drawing();`)();
 
 const STAMP = '0123456789abcdef';
@@ -28,27 +28,27 @@ const PLAN = {
 };
 
 /** The wizard with a fake `voice_setup` that answers as `answers` say, and a hand-run clock. */
-function wizard(answers) {
-  const calls = [];
-  const timers = [];
-  const delays = [];
-  const call = async (name, inputs) => {
+function wizard(answers: any) {
+  const calls: any[] = [];
+  const timers: any[] = [];
+  const delays: number[] = [];
+  const call = async (name: string, inputs: any) => {
     calls.push(inputs);
     const got = answers[inputs.act];
     return typeof got === 'function' ? got(inputs) : got ?? { data: {} };
   };
   const document = { hidden: false, addEventListener() {} };
   const make = new Function('document', 'setTimeout', 'clearTimeout', `${source}\nreturn createSetupWizard;`);
-  const create = make(document, (fn, ms) => (timers.push(fn), delays.push(ms), timers.length), () => {});
+  const create = make(document, (fn: () => unknown, ms: number) => (timers.push(fn), delays.push(ms), timers.length), () => {});
   // What the page last drew: a step that waits on an answer shows it only once it redraws.
-  let shown;
-  const frames = [];
-  const it = create({ h, call, render: () => (shown = it?.draw()), typed: '/incantation', startButton: () => h('button', { class: 'button main', key: 'main' }, 'Start listening'), nextFrame: fn => frames.push(fn), dropFrame: () => frames.splice(0) });
+  let shown: any;
+  const frames: any[] = [];
+  const it = create({ h, call, render: () => (shown = it?.draw()), typed: '/incantation', startButton: () => h('button', { class: 'button main', key: 'main' }, 'Start listening'), nextFrame: (fn: (at: number) => void) => frames.push(fn), dropFrame: () => frames.splice(0) });
   const tick = async () => {
     for (const fn of timers.splice(0)) await fn();
     await settle();
   };
-  const frame = async at => {
+  const frame = async (at: number) => {
     for (const fn of frames.splice(0)) fn(at);
     await settle();
   };
@@ -59,17 +59,17 @@ const settle = async () => {
 };
 
 /** All the words a drawing holds, and its nodes, as a person would see and press them. */
-const textOf = node => (typeof node === 'string' ? node : node ? node.kids.map(textOf).join(' ') : '');
-function nodes(node, out = []) {
+const textOf = (node: any): string => (typeof node === 'string' ? node : node ? node.kids.map(textOf).join(' ') : '');
+function nodes(node: any, out: any[] = []): any[] {
   if (node && typeof node === 'object') {
     out.push(node);
-    node.kids.forEach(kid => nodes(kid, out));
+    node.kids.forEach((kid: any) => nodes(kid, out));
   }
   return out;
 }
-const buttonOf = (tree, label) => nodes(tree).find(n => n.tag === 'button' && textOf(n).trim() === label);
-const buttonsOf = (tree, label) => nodes(tree).filter(n => n.tag === 'button' && textOf(n).trim() === label);
-async function press(w, label) {
+const buttonOf = (tree: any, label: string) => nodes(tree).find(n => n.tag === 'button' && textOf(n).trim() === label);
+const buttonsOf = (tree: any, label: string) => nodes(tree).filter(n => n.tag === 'button' && textOf(n).trim() === label);
+async function press(w: any, label: string) {
   const b = buttonOf(w.it.draw(), label);
   assert.ok(b, `a button "${label}" in: ${textOf(w.it.draw())}`);
   assert.equal(b.props['aria-disabled'], undefined, `"${label}" can be pressed`);
@@ -78,15 +78,15 @@ async function press(w, label) {
 }
 
 /** The words that the owner's rules keep off every screen. */
-function keepsTheRules(text) {
+function keepsTheRules(text: string) {
   for (const host of HOSTS) assert.ok(!text.includes(host), `no host: ${host}`);
   assert.doesNotMatch(text, /\bfor now\b|\byet\b|coming soon/i);
   assert.doesNotMatch(text, /other (voice )?languages|more languages/i);
 }
 
 test('incantation C57 and C58: a first setup walks Welcome, Hearing, Download, Mic, Voice and Done, with Cohere chosen and Install as the yes', async () => {
-  let progress = { data: { running: false } };
-  let state = { data: { set: false, hearing: 'parakeet', runtime: false, installing: false } };
+  let progress: { data: Record<string, unknown> } = { data: { running: false } };
+  let state: { data: Record<string, unknown> } = { data: { set: false, hearing: 'parakeet', runtime: false, installing: false } };
   const w = wizard({
     state: () => state,
     plan: () => ({ data: PLAN }),
@@ -99,8 +99,8 @@ test('incantation C57 and C58: a first setup walks Welcome, Hearing, Download, M
     play: { data: { played: true } },
     choose: () => ((state = { data: { set: true, hearing: 'cohere', runtime: true, voice: 'everly', mic: 'Headset Mic Two (USB)', installing: false } }), { data: { chosen: true } }),
   });
-  const seen = [];
-  const drawn = [];
+  const seen: any[] = [];
+  const drawn: any[] = [];
   const look = () => {
     const tree = w.it.draw();
     drawn.push(tree);
@@ -138,7 +138,7 @@ test('incantation C57 and C58: a first setup walks Welcome, Hearing, Download, M
   assert.match(mic, /Headset Mic Two \(USB\)/);
   assert.match(mic, /Downloading · /, 'the strip follows the download');
   assert.ok(w.calls.some(c => c.act === 'level' && c.mic === '0' && c.stamp === STAMP), 'the level of the chosen mic');
-  assert.equal(buttonOf(w.it.draw(), 'Say a line').props['aria-disabled'], 'true', 'Say a line waits for the hearing model');
+  assert.equal(buttonOf(w.it.draw(), 'Say a line')!.props['aria-disabled'], 'true', 'Say a line waits for the hearing model');
   progress = { data: { running: false, hearing: 'cohere', done: { addon: 'ok', detector: 'ok', python: 'ok', phonon: 'ok', turn: 'ok', hearing: 'ok' }, ended: true, ok: true } };
   await w.tick();
   await press(w, 'Say a line');
@@ -167,7 +167,7 @@ test('incantation C57 and C58: a first setup walks Welcome, Hearing, Download, M
 test('incantation C57: a later visit opens on the summary, and a change of model downloads that part alone after its own Install', async () => {
   const w = wizard({
     state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'everly', mic: 'Desk Mic One', installing: false } },
-    plan: ({ hearing }) => ({ data: { ...PLAN, mb: 546, parts: PLAN.parts.map(p => ({ ...p, state: p.part === 'hearing' && hearing === 'cohere' ? 'missing' : 'present' })) } }),
+    plan: ({ hearing }: { hearing: string }) => ({ data: { ...PLAN, mb: 546, parts: PLAN.parts.map(p => ({ ...p, state: p.part === 'hearing' && hearing === 'cohere' ? 'missing' : 'present' })) } }),
     progress: { data: { running: false } },
     devices: { data: { stamp: STAMP, mics: [{ index: 0, name: 'Headset Mic Two' }, { index: 1, name: 'Desk Mic One' }], kept: 1 } },
     voices: { data: { voices: [{ id: 'everly', name: 'Everly', lang: 'en' }], kept: 'everly' } },
@@ -194,7 +194,7 @@ test('incantation C57: a later visit opens on the summary, and a change of model
   await w.it.openSummary();
   buttonsOf(w.it.draw(), 'Change')[1].props.onclick({ detail: 1 });
   await settle();
-  assert.equal(nodes(w.it.draw()).find(n => n.props?.['aria-label'] === 'Play Everly').props['aria-disabled'], undefined, 'Play works');
+  assert.equal(nodes(w.it.draw()).find(n => n.props?.['aria-label'] === 'Play Everly')!.props['aria-disabled'], undefined, 'Play works');
   await press(w, 'Finish');
   assert.deepEqual(w.calls.filter(c => c.act === 'choose'), [{ act: 'choose', mic: '1', stamp: STAMP, voice: 'everly', hearing: 'parakeet' }]);
   // Back from the mic goes to the summary it came from.
@@ -250,7 +250,7 @@ test('GRIM-386: the mic says it is opening until the capture is live, then its s
 });
 
 test('GRIM-386: Finish reads Finishing and stays off until Done shows, and a second press keeps one choice', async () => {
-  let chosen;
+  let chosen!: (answer: object) => void;
   const w = wizard({
     state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'everly', mic: 'Desk Mic One', installing: false } },
     plan: { data: { ...PLAN, parts: PLAN.parts.map(p => ({ ...p, state: 'present' })) } },
@@ -278,7 +278,7 @@ test('GRIM-386: Finish reads Finishing and stays off until Done shows, and a sec
 const VOICES_37 = [{ id: 'everly', name: 'Everly', lang: 'en' }, ...Array.from({ length: 36 }, (_, i) => ({ id: `voice-${i + 1}`, name: `Voice ${i + 1}`, lang: 'en' }))];
 
 test('incantation C65: the Voice step shows six voices, Everly first and kept, and Show all 37 opens the rest; Play is dashed with how far the download has to go until Phonon arrives', async () => {
-  let progress = { data: { running: false } };
+  let progress: { data: Record<string, unknown> } = { data: { running: false } };
   const w = wizard({
     state: { data: { set: false, hearing: 'parakeet', runtime: false, installing: false } },
     plan: () => ({ data: PLAN }),
@@ -346,22 +346,22 @@ test('incantation C65: a voice not on this computer plays through its own Play, 
   });
   await w.it.openAt('voice');
   await settle();
-  const playOf = name => nodes(w.it.draw()).find(n => n.tag === 'button' && n.props['aria-label'] === `Play ${name}`);
-  assert.equal(playOf('Voice 1').props['aria-disabled'], undefined, 'Play works on a voice not on disk once Phonon is');
+  const playOf = (name: string) => nodes(w.it.draw()).find(n => n.tag === 'button' && n.props['aria-label'] === `Play ${name}`);
+  assert.equal(playOf('Voice 1')!.props['aria-disabled'], undefined, 'Play works on a voice not on disk once Phonon is');
   nodes(w.it.draw()).filter(n => n.tag === 'input' && n.props.name === 'voice')[1].props.onchange(); // Voice 1
-  assert.equal(buttonOf(w.it.draw(), 'Finish').props['aria-disabled'], 'true', 'Finish waits for the voice');
+  assert.equal(buttonOf(w.it.draw(), 'Finish')!.props['aria-disabled'], 'true', 'Finish waits for the voice');
   assert.match(textOf(w.it.draw()), /Press Play to bring this voice here\./);
-  playOf('Voice 1').props.onclick();
+  playOf('Voice 1')!.props.onclick();
   await settle();
   assert.deepEqual(w.calls.filter(c => c.act === 'play'), [{ act: 'play', voice: 'voice-1' }]);
-  assert.equal(buttonOf(w.it.draw(), 'Finish').props['aria-disabled'], undefined, 'it is here once it played');
+  assert.equal(buttonOf(w.it.draw(), 'Finish')!.props['aria-disabled'], undefined, 'it is here once it played');
   assert.doesNotMatch(textOf(w.it.draw()), /Press Play to bring/);
   await press(w, 'Finish');
   assert.equal(w.calls.find(c => c.act === 'choose').voice, 'voice-1');
 });
 
 test('incantation C66: Play shows a spinner, labelled Loading, from the press until the sound starts, then plays for the line\'s length; one Play at a time', async () => {
-  let sound;
+  let sound!: (answer: object) => void;
   const w = wizard({
     state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'everly', mic: 'Desk Mic One', installing: false } },
     plan: { data: { ...PLAN, parts: PLAN.parts.map(p => ({ ...p, state: 'present' })) } },
@@ -372,15 +372,15 @@ test('incantation C66: Play shows a spinner, labelled Loading, from the press un
   });
   await w.it.openAt('voice');
   await settle();
-  const button = label => nodes(w.it.draw()).find(n => n.tag === 'button' && n.props['aria-label'] === label);
-  button('Play Everly').props.onclick();
+  const button = (label: string) => nodes(w.it.draw()).find(n => n.tag === 'button' && n.props['aria-label'] === label);
+  button('Play Everly')!.props.onclick();
   await settle();
   const loading = button('Loading Everly');
   assert.ok(loading, 'the label says it loads');
   assert.equal(loading.props['aria-busy'], 'true');
   assert.ok(nodes(loading).some(n => n.props?.class === 'spinner'), 'a spinner in place of the play sign');
-  assert.equal(button('Play Voice 1').props['aria-disabled'], 'true', 'one Play at a time');
-  button('Play Voice 1').props.onclick();
+  assert.equal(button('Play Voice 1')!.props['aria-disabled'], 'true', 'one Play at a time');
+  button('Play Voice 1')!.props.onclick();
   assert.equal(w.calls.filter(c => c.act === 'play').length, 1);
   sound({ data: { sounding: true, ms: 2400 } });
   await settle();
@@ -388,12 +388,12 @@ test('incantation C66: Play shows a spinner, labelled Loading, from the press un
   assert.ok(!nodes(button('Stop Everly')).some(n => n.props?.class === 'spinner'));
   await w.tick();
   assert.deepEqual(w.delays.at(-1), 2400, 'for the line\'s length');
-  assert.ok(button('Play Everly') && button('Play Everly').props['aria-disabled'] === undefined, 'then Play again');
-  assert.equal(button('Play Voice 1').props['aria-disabled'], undefined);
+  assert.ok(button('Play Everly') && button('Play Everly')!.props['aria-disabled'] === undefined, 'then Play again');
+  assert.equal(button('Play Voice 1')!.props['aria-disabled'], undefined);
 });
 
 test('incantation C66: Stop, pressed while a line plays or loads, stops it at once and brings Play back; the other Plays are held, dimmed', async () => {
-  const sounds = [];
+  const sounds: any[] = [];
   const w = wizard({
     state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'everly', mic: 'Desk Mic One', installing: false } },
     plan: { data: { ...PLAN, parts: PLAN.parts.map(p => ({ ...p, state: 'present' })) } },
@@ -405,8 +405,8 @@ test('incantation C66: Stop, pressed while a line plays or loads, stops it at on
   });
   await w.it.openAt('voice');
   await settle();
-  const button = label => nodes(w.it.draw()).find(n => n.tag === 'button' && n.props['aria-label'] === label);
-  button('Play Everly').props.onclick();
+  const button = (label: string) => nodes(w.it.draw()).find(n => n.tag === 'button' && n.props['aria-label'] === label);
+  button('Play Everly')!.props.onclick();
   await settle();
   // The line sounds: its button is Stop, pressable, and the others are held and dimmed.
   const sounding = sounds.shift();
@@ -418,17 +418,17 @@ test('incantation C66: Stop, pressed while a line plays or loads, stops it at on
   assert.equal(stop.props['aria-disabled'], undefined, 'and it can be pressed');
   assert.match(stop.props.class, /\bplaying\b/);
   const other = button('Play Voice 1');
-  assert.equal(other.props['aria-disabled'], 'true');
-  assert.match(other.props.class, /\bheld\b/, 'held, which the page dims');
+  assert.equal(other!.props['aria-disabled'], 'true');
+  assert.match(other!.props.class, /\bheld\b/, 'held, which the page dims');
   stop.props.onclick();
   await settle();
   assert.deepEqual(w.calls.filter(c => c.act === 'stop'), [{ act: 'stop' }]);
-  assert.ok(button('Play Everly') && button('Play Everly').props['aria-disabled'] === undefined, 'Play is back at once');
-  assert.equal(button('Play Voice 1').props['aria-disabled'], undefined);
+  assert.ok(button('Play Everly') && button('Play Everly')!.props['aria-disabled'] === undefined, 'Play is back at once');
+  assert.equal(button('Play Voice 1')!.props['aria-disabled'], undefined);
   // Stop while it loads: the line never plays.
-  button('Play Voice 1').props.onclick();
+  button('Play Voice 1')!.props.onclick();
   await settle();
-  button('Loading Voice 1').props.onclick();
+  button('Loading Voice 1')!.props.onclick();
   await settle();
   assert.equal(w.calls.filter(c => c.act === 'stop').length, 2);
   assert.ok(button('Play Voice 1') && !button('Stop Voice 1'), 'no line plays after a Stop');

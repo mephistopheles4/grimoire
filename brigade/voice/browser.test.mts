@@ -4,12 +4,15 @@
 // draws of these answers is in tests/incantation-page.test.mts.
 
 import { after, afterEach, test } from 'node:test';
+import type { MockFunctionContext, TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import type { IncomingMessage } from 'node:http';
 import net from 'node:net';
+import type { AddressInfo } from 'node:net';
 import { userInfo } from 'node:os';
 import { join, posix, win32 } from 'node:path';
 import { DEFAULTS } from '../service/names.ts';
@@ -29,6 +32,9 @@ import { browserAnswer } from '../start-run.ts';
 import { NO_HOLDER, sendHeard, toldOf } from '../voice-relay.ts';
 
 
+/** A reason that the page's sound socket is refused for. */
+type SoundWhy = keyof typeof SOUND_REFUSALS;
+
 const CHAT = '0b8f2c1e-0000-4000-8000-000000000001';
 const OTHER = '0b8f2c1e-0000-4000-8000-000000000002';
 const DIGITS = '000012345678765432100000';
@@ -39,7 +45,7 @@ const OFF = { isOn: false };
 const work = realpathSync.native(mkdtempSync(join(shortTmp(), 'gbv-')));
 const config = process.env.CLAUDE_CONFIG_DIR;
 process.env.CLAUDE_CONFIG_DIR = work;
-const open = [];
+const open: (() => unknown)[] = [];
 let places = 0;
 
 afterEach(() => Promise.all(open.splice(0).map(close => close())));
@@ -51,20 +57,22 @@ after(() => {
 /** The pinned `ws`, which reads the page's sound socket. */
 const { ws: WS } = await loadBrigadeDeps();
 
+/** The page's own options, as the service takes them. */
+type Web = NonNullable<Parameters<typeof startService>[0]['web']>;
 /** A service, the mod of one chat on it, and a listener's files. */
-async function serve({ platform, web = {} } = {}) {
+async function serve({ platform, web = {} }: { platform?: string; web?: Web } = {}) {
   const folder = join(work, String(places++));
   const run = join(folder, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });
   const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-voice-page-${process.pid}-${places}` : join(folder, 's') };
   const inBrowser = browser(platform);
-  const service = await startService({ place, version: '0.0.1', settings: DEFAULTS, web: { ...inBrowser.web, ...web }, home: folder });
+  const service = await startService({ place, version: '0.0.1', settings: DEFAULTS, web: { ...(inBrowser.web as object as Web), ...web }, home: folder });
   const who = await connect(place, { folder: work });
-  open.push(() => (who.close?.(), service.close()));
+  open.push(() => (who.close?.(), service!.close()));
   return {
     ...inBrowser, service, place, who, run,
     /** One call of the mod's. */
-    mod: async (voice, engine = {}) => {
+    mod: async (voice: object, engine: object = {}) => {
       const text = await who.call('status', { engine: { config: work, voice, ...engine } });
       return text.startsWith('{') ? JSON.parse(text) : text;
     },
@@ -105,7 +113,7 @@ test('voice_view says versions while the listener\'s pipe version is not the ser
   const { call } = await signIn();
   on();
   const pipe = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${'a'.repeat(32)}` : join(run, 'phone-abcdef12.sock');
-  const listener = version => writeFileSync(join(run, 'phone'), JSON.stringify({ pipe, token: 'b'.repeat(64), page: 1, ...(version !== undefined && { pipe_version: version }) }));
+  const listener = (version: number|undefined) => writeFileSync(join(run, 'phone'), JSON.stringify({ pipe, token: 'b'.repeat(64), page: 1, ...(version !== undefined && { pipe_version: version }) }));
   assert.equal((await call('voice_view')).data.versions, undefined, 'no listener pipe');
   listener(2);
   assert.equal((await call('voice_view')).data.versions, undefined, 'the same version');
@@ -179,7 +187,7 @@ test('claim 4: a page that has not asked for ten seconds has gone', async t => {
   const now = Date.now();
   t.mock.method(Date, 'now', () => now + 9000);
   assert.deepEqual(await mod({ started: { session: CHAT } }), { isThere: true });
-  Date.now.mock.mockImplementation(() => now + 11_000);
+  (Date as unknown as { now: { mock: MockFunctionContext<() => number> } }).now.mock.mockImplementation(() => now + 11_000);
   assert.deepEqual(await mod({ started: { session: CHAT } }), { isThere: false });
 });
 
@@ -191,13 +199,13 @@ test('claim 5: for the Browser pane the mod gets the link and no browser opens, 
   assert.deepEqual([more, links], [{}, []]);
   const [first, second] = await Promise.all([mod({ open: { session: CHAT, isInPane: true } }), mod({ open: { session: CHAT } })]);
   assert.deepEqual([Object.keys(first), Object.keys(second), second.said, links.length], [['link', 'pageKey'], ['said', 'pageKey'], VOICE_PAGE_SAYS.opened, 1]);
-  assert.notEqual(first.link, links[0].href);
+  assert.notEqual(first.link, (links as URL[])[0].href);
 });
 
 /** A start that notes the program, its arguments and its options, and starts nothing. */
 function noted() {
-  const started = [];
-  const start = (program, args, options) => {
+  const started: any[] = [];
+  const start: any = (program: string, args: any, options: any) => {
     started.push({ program, args, options });
     const opener = new EventEmitter();
     setImmediate(() => opener.emit('spawn'));
@@ -244,12 +252,12 @@ test('the Brigade panel opens on macOS and Linux through the same openers and fi
   for (const [platform, program] of [['darwin', '/usr/bin/open'], ['linux', '/usr/bin/xdg-open']]) {
     const { started, start } = noted();
     const { service } = await serve({ platform, web: { start, serviceEnv: STEERED } });
-    assert.equal(await service.web.open(CHAT), 'opened', platform);
+    assert.equal(await service!.web.open(CHAT), 'opened', platform);
     assert.deepEqual([started[0].program, started[0].options.env.PATH, started[0].options.env.BROWSER, started[0].options.env.HOME], [program, '/usr/bin:/bin', undefined, userInfo().homedir], platform);
   }
   const { started, start } = noted();
   const { service } = await serve({ platform: 'freebsd', web: { start } });
-  assert.equal(await service.web.open(CHAT), 'unsupported');
+  assert.equal(await service!.web.open(CHAT), 'unsupported');
   assert.deepEqual(started, []);
 });
 
@@ -273,7 +281,7 @@ test('on Windows a false SystemRoot does not change which explorer.exe runs, nor
 });
 
 test('GRIM-482: explorer.exe gets a link with a comma or an equals sign in quotes, as it else cuts or drops it, and any other as it is', async () => {
-  const openedOn = async (platform, link) => {
+  const openedOn = async (platform: string, link: string) => {
     const { started, start } = noted();
     await makeOpener({ folder: work, platform, start, windowsFolder: 'C:\\Windows' }).open(link);
     const [{ args, options }] = started;
@@ -291,7 +299,7 @@ test('claim 6: the Brigade panel and this page are open together, and neither ta
   const { mod, signIn, service } = await serve();
   await mod({ open: { session: CHAT } });
   const voice = await signIn();
-  assert.equal(await service.web.open(CHAT), 'opened');
+  assert.equal(await service!.web.open(CHAT), 'opened');
   const panel = await signIn();
   assert.notEqual(voice.origin, panel.origin);
   assert.equal((await voice.call('voice_view')).data.state, 'ready');
@@ -302,28 +310,28 @@ test('claim 6: the Brigade panel and this page are open together, and neither ta
   assert.match((await panel.call('voice_start')).refused, /has no such tool/);
   // A page's token is in its own `call` alone, so the swap is made by hand.
   const token = await tokenOf(voice);
-  const swapped = await fetch(`${panel.origin}/call`, { method: 'POST', body: '{"tool":"panel_snapshot"}', headers: { Origin: panel.origin, 'Content-Type': 'application/json', Authorization: token } });
+  const swapped = await fetch(`${panel.origin}/call`, { method: 'POST', body: '{"tool":"panel_snapshot"}', headers: { Origin: panel.origin, 'Content-Type': 'application/json', Authorization: token! } });
   assert.equal(swapped.status, 401);
 });
 
 /** What one page sends to say who it is. */
-async function tokenOf({ call }) {
+async function tokenOf({ call }: { call: (tool: string) => Promise<any> }) {
   const real = globalThis.fetch;
   let token;
-  globalThis.fetch = (address, options) => ((token = options.headers.Authorization), real(address, options));
+  globalThis.fetch = (address, options) => ((token = (options!.headers as Record<string, string>).Authorization), real(address, options));
   try {
     await call('voice_view');
   } finally {
     globalThis.fetch = real;
   }
-  assert.match(token, /^Bearer .{43}$/);
+  assert.match(token!, /^Bearer .{43}$/);
   return token;
 }
 
 test('S7: a call in no mod\'s form opens nothing', async () => {
   const { mod, links } = await serve();
   assert.match((await mod({ open: { session: CHAT } }, { config: join(work, 'another') })).refused, /^service: /);
-  for (const voice of [{}, null, { open: {} }, { open: { session: 'me' } }, { started: { session: `${CHAT} x` } }]) assert.match((await mod(voice)).refused, /^session: /, JSON.stringify(voice));
+  for (const voice of [{}, null, { open: {} }, { open: { session: 'me' } }, { started: { session: `${CHAT} x` } }]) assert.match((await mod(voice!)).refused, /^session: /, JSON.stringify(voice));
   assert.deepEqual(links, []);
 });
 
@@ -339,16 +347,16 @@ test('S3.4: a page that waits for voice does not hold up a restart', async t => 
   looks.restore();
   t.mock.timers.reset();
   const newer = await connect(place, { folder: work });
-  newer.restart();
-  assert.equal(await comes(service.done, 'the restart ends the service'), 'restart');
+  (newer.restart as () => void)();
+  assert.equal(await comes(service!.done, 'the restart ends the service'), 'restart');
   await comes(waits, 'the page is answered or cut');
 });
 
 // --- incantation C48: the heard lines of the chat that holds voice. ---
 
-const SPOKEN = lines => JSON.stringify({ from: 0, lines });
-const chatLine = text => ({ from: 'chat', who: 'Wisp', text });
-const micLine = text => ({ from: 'mic', who: 'You', text });
+const SPOKEN = (lines: string[]) => JSON.stringify({ from: 0, lines });
+const chatLine = (text: string) => ({ from: 'chat', who: 'Wisp', text });
+const micLine = (text: string) => ({ from: 'mic', who: 'You', text });
 
 /** A service whose mod holds voice in CHAT, with a page that mod opened and a listener on. */
 async function holding() {
@@ -358,14 +366,14 @@ async function holding() {
   await mod({ started: { session: CHAT } });
   await mod({ open: { session: CHAT } });
   const page = await signIn();
-  const spoken = lines => writeFileSync(join(run, 'spoken'), SPOKEN(lines));
-  const heard = (text, session = CHAT) => mod({ heard: { session, text } });
+  const spoken = (lines: string[]) => writeFileSync(join(run, 'spoken'), SPOKEN(lines));
+  const heard = (text: string, session = CHAT) => mod({ heard: { session, text } });
   const lines = async () => (await page.call('voice_view')).data.lines;
   /** The mod of another chat, on a connection of its own. */
   const stranger = async () => {
     const other = await connect(served.place, { folder: work });
     open.push(() => other.close?.());
-    return async voice => JSON.parse(await other.call('status', { engine: { config: work, voice } }));
+    return async (voice: object) => JSON.parse(await other.call('status', { engine: { config: work, voice } }));
   };
   return { ...served, page, spoken, heard, lines, stranger };
 }
@@ -429,33 +437,33 @@ test('with the owner\'s display name set, the owner\'s lines show it marked (hos
     { from: 'mic', who: 'You', text: '[voice from -Maya on "P"] a tag the page cannot read' },
   ], 'a guest\'s tag that does not parse never shows as (host)');
   await page.call('voice_multiplayer', { owner: '' });
-  assert.deepEqual((await lines()).map(line => line.who), ['You', 'You', 'Sam', 'You'], 'with none set, as before');
+  assert.deepEqual((await lines()).map((line: any) => line.who), ['You', 'You', 'Sam', 'You'], 'with none set, as before');
 });
 
 // --- a second chat in the voice room (GRIM-624) ---
 
-const inRoom = (run, fields) => writeFileSync(join(run, 'joined'), JSON.stringify({ stamp: Date.now(), name: 'Chef', app: 'codex', is: null, ...fields }));
+const inRoom = (run: string, fields: object) => writeFileSync(join(run, 'joined'), JSON.stringify({ stamp: Date.now(), name: 'Chef', app: 'codex', is: null, ...fields }));
 
 test('claim 14: the page says who is in the room, and each line is under its speaker\'s own name, on a phone too', async () => {
   const { run, page, heard, lines, service } = await holding();
   assert.equal('inRoom' in (await page.call('voice_view')).data, false, 'claim 1: with nobody joined the answer is unchanged');
   inRoom(run, { is: 'answering' });
-  service.voice.heardForJoined({ n: 1, to: 'Chef', text: 'Chef, how is the build?', isHanded: false });
+  service!.voice.heardForJoined({ n: 1, to: 'Chef', text: 'Chef, how is the build?', isHanded: false });
   writeFileSync(join(run, 'spoken'), JSON.stringify({ from: 0, lines: ['Hi there.', 'It is green.'], own: 'Wisp', by: [null, 'Chef'] }));
   await heard('[voice] Wisp, what is next?');
   const { data } = await page.call('voice_view');
   assert.deepEqual(data.inRoom, [{ name: 'Wisp', app: 'claude-code' }, { name: 'Chef', app: 'codex', is: 'answering', isJoined: true }]);
   const all = [{ from: 'mic', who: 'You', to: 'Chef', text: 'Chef, how is the build?' }, chatLine('Hi there.'), { from: 'chat', who: 'Chef', joined: true, text: 'It is green.' }, micLine('Wisp, what is next?')];
   assert.deepEqual(await lines(), all);
-  const phone = (await service.voice.page({ tool: 'voice_view', inputs: {} })).data;
+  const phone = (await service!.voice.page({ tool: 'voice_view', inputs: {} }) as { data: any }).data;
   assert.deepEqual(phone.inRoom, data.inRoom);
   assert.equal(phone.lines[2].who, 'Chef');
 });
 
 test('claim 14: a turn that both chats got or that was handed over is one line, and one that Chef did not get leaves the list', async () => {
   const { heard, lines, service } = await holding();
-  const toChef = (n, text, isHanded = false) => service.voice.heardForJoined({ n, to: 'Chef', text, isHanded });
-  const got = async () => (await lines()).map(({ to, text }) => [text, to]);
+  const toChef = (n: number, text: string, isHanded = false) => service!.voice.heardForJoined({ n, to: 'Chef', text, isHanded });
+  const got = async () => (await lines()).map(({ to, text }: any) => [text, to]);
   toChef(1, 'Wait.');
   await heard('[voice] Wait.');
   await heard('[voice] Wait!');
@@ -466,17 +474,17 @@ test('claim 14: a turn that both chats got or that was handed over is one line, 
   toChef(4, 'Yes.');
   await heard('[voice] Yes.');
   toChef(5, 'Are you there?');
-  service.voice.lostForJoined(5);
+  service!.voice.lostForJoined(5);
   assert.deepEqual((await got()).slice(2), [['Count the files.', 'Chef'], ['Yes.', 'Chef'], ['Yes.', undefined]], 'two yeses are two lines');
 });
 
 test('claim 14: a turn that Chef did not get after all is on the list once: a wait stays, and one handed over leaves until it is heard again', async () => {
   const { heard, lines, service } = await holding();
-  const toChef = (n, text, isHanded = false) => service.voice.heardForJoined({ n, to: 'Chef', text, isHanded });
-  const got = async () => (await lines()).map(({ to, text }) => [text, to]);
+  const toChef = (n: number, text: string, isHanded = false) => service!.voice.heardForJoined({ n, to: 'Chef', text, isHanded });
+  const got = async () => (await lines()).map(({ to, text }: any) => [text, to]);
   toChef(1, 'Wait.');
   await heard('[voice] Wait.');
-  service.voice.lostForJoined(1);
+  service!.voice.lostForJoined(1);
   assert.deepEqual(await got(), [['Wait.', undefined]], 'the room chat has it');
   const [one, two] = ['a '.repeat(249).trim(), 'and the rest.'];
   await heard(`[voice] ${one}`);
@@ -484,7 +492,7 @@ test('claim 14: a turn that Chef did not get after all is on the list once: a wa
   toChef(2, 'Chef, hold on.');
   toChef(3, `${one} ${two}`, true);
   assert.deepEqual((await got()).slice(1), [[one, 'Chef'], [two, 'Chef'], ['Chef, hold on.', 'Chef']], 'its pieces, with another turn since');
-  service.voice.lostForJoined(3);
+  service!.voice.lostForJoined(3);
   await heard(`[voice] ${two}`);
   assert.deepEqual((await got()).slice(1), [['Chef, hold on.', 'Chef'], [two, undefined]]);
 });
@@ -492,20 +500,20 @@ test('claim 14: a turn that Chef did not get after all is on the list once: a wa
 test('claim 14: a turn for the joined chat that comes after voice ended is kept nowhere', async () => {
   const { mod, service } = await holding();
   await mod({ heard: { session: CHAT, ended: true } });
-  service.voice.heardForJoined({ n: 1, to: 'Chef', text: 'Too late.', isHanded: false });
-  assert.equal(service.voice.heardCount(), 0);
+  service!.voice.heardForJoined({ n: 1, to: 'Chef', text: 'Too late.', isHanded: false });
+  assert.equal(service!.voice.heardCount(), 0);
 });
 
 test('claim 14: Remove asks the listener, is refused on a phone, and says so when no listener takes it', async t => {
   const { run, page, service } = await holding();
-  const asked = [];
+  const asked: any[] = [];
   const listener = net.createServer(socket => socket.once('data', data => (asked.push(String(data)), socket.end('out\n'))));
   t.after(() => listener.close());
   await once(listener.listen(0, '127.0.0.1'), 'listening');
   const token = 'c'.repeat(64);
   assert.deepEqual(await page.call('voice_remove'), { refused: VOICE_PAGE_SAYS.unremoved });
-  writeFileSync(join(run, 'listen.json'), JSON.stringify({ port: listener.address().port, token }));
-  assert.deepEqual(await service.voice.page({ tool: 'voice_remove', inputs: {} }), { refused: VOICE_PAGE_SAYS.tool });
+  writeFileSync(join(run, 'listen.json'), JSON.stringify({ port: (listener.address() as AddressInfo).port, token }));
+  assert.deepEqual(await service!.voice.page({ tool: 'voice_remove', inputs: {} }), { refused: VOICE_PAGE_SAYS.tool });
   assert.deepEqual(asked, []);
   assert.deepEqual(await page.call('voice_remove'), { data: {} });
   assert.deepEqual(asked, [`remove ${token}\n`]);
@@ -531,7 +539,7 @@ test('a heard call from another connection that names the holder\'s chat is refu
   assert.deepEqual(await other({ heard: { session: CHAT, ended: true } }), { refused: SEAT_REFUSALS.holder });
   assert.deepEqual(await heard('[voice] also planted', OTHER), { refused: SEAT_REFUSALS.holder });
   assert.deepEqual(await lines(), [micLine('mine')]);
-  assert.equal(service.voice.heardCount(), 1);
+  assert.equal(service!.voice.heardCount(), 1);
 });
 
 test('with no holder a heard line gets no holder, the holder\'s started takes it, and each refusal logs one line with no word or chat', async () => {
@@ -562,13 +570,13 @@ test('incantation C48, the restart check: a real service restarts on its address
   on();
   /** The relay's own decision (sendHeard) over a real connection, each answer read as the mod reads it (browserAnswer). */
   let who = served.who;
-  const order = [];
-  const ask = async voice => {
+  const order: string[] = [];
+  const ask = async (voice: Parameters<Parameters<typeof sendHeard>[0]>[0]) => {
     order.push(voice === 'started' ? 'started' : `heard ${voice.text}`);
     const engine = { config: work, voice: voice === 'started' ? { started: { session: CHAT } } : { heard: { session: CHAT, ...voice } } };
     return toldOf(browserAnswer(readAnswer({ content: [{ type: 'text', text: await who.call('status', { engine }) }] })));
   };
-  const relay = text => sendHeard(ask, text, () => true);
+  const relay = (text: string) => sendHeard(ask, text, () => true);
   assert.equal(await ask('started'), true);
   assert.equal((await served.mod({ open: { session: CHAT } })).said, VOICE_PAGE_SAYS.opened);
   const before = await signIn();
@@ -577,10 +585,10 @@ test('incantation C48, the restart check: a real service restarts on its address
 
   // The restart: the service ends, and a new one takes the same address. The mod connects again.
   who.close?.();
-  await served.service.close();
-  const service = await startService({ place, version: '0.0.2', settings: DEFAULTS, web, home: place.folder });
+  await served.service!.close();
+  const service = await startService({ place, version: '0.0.2', settings: DEFAULTS, web: web as object as Web, home: place.folder });
   who = await connect(place, { folder: work });
-  open.push(() => (who.close?.(), service.close()));
+  open.push(() => (who.close?.(), service!.close()));
   await assert.rejects(before.call('voice_view'), 'the page that was open has ended with the service');
 
   order.length = 0;
@@ -607,7 +615,7 @@ test('a page opened by the holder gets no lines once another chat has started vo
   const { data } = await page.call('voice_view');
   assert.equal(data.lines, undefined);
   assert.equal(data.heard, '');
-  assert.equal(service.voice.heardCount(), 0, 'a new holder empties the list');
+  assert.equal(service!.voice.heardCount(), 0, 'a new holder empties the list');
 });
 
 test('a page that another chat opened gets no lines, and one the holder opens again does', async () => {
@@ -634,8 +642,8 @@ test('GRIM-619: a page left open shows the words again once its chat, on a new c
   const again = await connect(place, { folder: work });
   open.push(() => again.close?.());
   who.close?.();
-  const renewed = async voice => JSON.parse(await again.call('status', { engine: { config: work, voice } }));
-  const said = async text => {
+  const renewed = async (voice: object) => JSON.parse(await again.call('status', { engine: { config: work, voice } }));
+  const said = async (text: string) => {
     assert.deepEqual(await renewed({ heard: { session: CHAT, text: `[voice] ${text}` } }), {});
     return (await page.call('voice_view')).data.lines;
   };
@@ -667,25 +675,25 @@ test('GRIM-619: a page that another chat opened in the holder\'s name stays with
 test('the list is empty after ended, after a new start in the same chat, and when no listener is found', async () => {
   const { heard, mod, on, off, page, service } = await holding();
   await heard('[voice] one');
-  assert.equal(service.voice.heardCount(), 1);
+  assert.equal(service!.voice.heardCount(), 1);
   assert.deepEqual(await mod({ heard: { session: CHAT, ended: true } }), {});
-  assert.equal(service.voice.heardCount(), 0);
+  assert.equal(service!.voice.heardCount(), 0);
   await heard('[voice] stop');
-  assert.equal(service.voice.heardCount(), 0, 'a line the relay sends after its end, while the mic is still there, is kept nowhere');
+  assert.equal(service!.voice.heardCount(), 0, 'a line the relay sends after its end, while the mic is still there, is kept nowhere');
   await mod({ started: { session: CHAT } });
   await heard('[voice] two');
-  assert.equal(service.voice.heardCount(), 1);
+  assert.equal(service!.voice.heardCount(), 1);
   await mod({ started: { session: CHAT } });
-  assert.equal(service.voice.heardCount(), 0);
+  assert.equal(service!.voice.heardCount(), 0);
   await heard('[voice] three');
   off();
   await page.call('voice_view');
-  assert.equal(service.voice.heardCount(), 0);
+  assert.equal(service!.voice.heardCount(), 0);
   on();
   await heard('[voice] four');
   off();
   await heard('[voice] five');
-  assert.equal(service.voice.heardCount(), 0, 'a heard call with no listener keeps nothing');
+  assert.equal(service!.voice.heardCount(), 0, 'a heard call with no listener keeps nothing');
 });
 
 test('no engine.voice answer holds a heard word', async () => {
@@ -693,7 +701,7 @@ test('no engine.voice answer holds a heard word', async () => {
   // Each call is made while the list holds the word, `started` (which empties it) last.
   for (const voice of [{ isThere: { session: CHAT } }, { open: { session: CHAT, isInPane: true } }, { heard: { session: CHAT, text: 7 } }, { heard: { session: CHAT } }, { heard: { session: CHAT, text: '[voice] again' } }, { started: { session: CHAT } }]) {
     assert.deepEqual(await heard('[voice] the word is marmalade'), {});
-    assert.ok(service.voice.heardCount() > 0);
+    assert.ok(service!.voice.heardCount() > 0);
     assert.ok(!JSON.stringify(await mod(voice)).includes('marmalade'), JSON.stringify(voice));
   }
 });
@@ -702,7 +710,7 @@ test('an error inside the heard path leaves no heard word in any file the servic
   const { heard, place } = await holding();
   const marker = 'MARKER-ON-A-HEARD-LINE';
   const slice = String.prototype.slice;
-  t.mock.method(String.prototype, 'slice', function (...args) {
+  t.mock.method(String.prototype, 'slice', function (this: string, ...args: any) {
     if (args[0] === 0 && args[1] === 4000 && slice.call(this, 0).includes(marker)) throw new Error(`could not cut ${this}`);
     return slice.apply(this, args);
   });
@@ -714,8 +722,8 @@ test('an error inside the heard path leaves no heard word in any file the servic
   }
   assert.ok(answer.refused, 'the error was forced');
   assert.ok(!JSON.stringify(answer).includes(marker));
-  const found = [];
-  const look = folder => {
+  const found: string[] = [];
+  const look = (folder: string) => {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
       const path = join(folder, entry.name);
       if (entry.isDirectory()) look(path);
@@ -739,7 +747,7 @@ test('the service\'s copy of addedTo counts as the page does', () => {
     [full, [...full.slice(3), 'x', 'y', 'z'], 3],
     [['a', 'b', 'c'], ['z'], 1],
     [['a', 'a'], ['a', 'a', 'a'], 1],
-  ];
+  ] satisfies [never[] | string[], never[] | string[], number][];
   for (const [before, after, added] of cases) assert.equal(addedTo(before, after), added, `${before} -> ${after}`);
 });
 
@@ -750,13 +758,13 @@ test('the service\'s copy of addedTo counts as the page does', () => {
  * and `"pipe_version": 2`, the token first and `v` 2 second, then `g` (the page's take), `s` (with the page's number, 0),
  * `l`, `p` and `f` up; `w`, `a`, `r` and `d` down. What it heard is kept.
  */
-async function pageListener(home, { page = true } = {}) {
+async function pageListener(home: string, { page = true } = {}) {
   const run = join(home, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });
   const token = randomBytes(32);
   const path = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${randomBytes(16).toString('hex')}` : join(run, `phone-${randomBytes(4).toString('hex')}.sock`);
-  const heard = { types: [], samples: [], played: [], auto: true };
-  let client;
+  const heard = { types: [] as string[], samples: [] as Buffer[], played: [] as [string, number][], auto: true };
+  let client: any;
   const server = net.createServer(socket => {
     let held = Buffer.alloc(0);
     let step = 0;
@@ -788,12 +796,12 @@ async function pageListener(home, { page = true } = {}) {
   server.listen(path);
   await once(server, 'listening');
   writeFileSync(join(run, 'phone'), JSON.stringify({ pipe: path, token: token.toString('hex'), ...(page && { page: 1 }), pipe_version: 2 }));
-  const id = n => {
+  const id = (n: number) => {
     const b = Buffer.alloc(4);
     b.writeUInt32BE(n);
     return b;
   };
-  const message = (type, body = Buffer.alloc(0)) => Buffer.concat([Buffer.from(type, 'latin1'), id(body.length), body]);
+  const message = (type: string, body = Buffer.alloc(0)) => Buffer.concat([Buffer.from(type, 'latin1'), id(body.length), body]);
   const close = () => {
     client?.destroy();
     server.close();
@@ -803,8 +811,8 @@ async function pageListener(home, { page = true } = {}) {
   return {
     heard,
     takes: () => heard.types.filter(type => type === 'g').length,
-    line: (n, wav) => client.write(message('w', Buffer.concat([id(n), wav]))),
-    voice: (n, samples) => client.write(message('y', Buffer.concat([id(n), samples]))),
+    line: (n: number, wav: Uint8Array<ArrayBufferLike>) => client.write(message('w', Buffer.concat([id(n), wav]))),
+    voice: (n: number, samples: Uint8Array<ArrayBufferLike>) => client.write(message('y', Buffer.concat([id(n), samples]))),
     refuse: () => client.write(message('r')),
     accept: () => client.write(message('a')),
     drop: (n = 0) => client.write(message('d', id(n))),
@@ -813,7 +821,7 @@ async function pageListener(home, { page = true } = {}) {
 }
 
 /** A frame from a browser: masked unless `unmasked`. */
-function clientFrame(opcode, payload, { fin = true, unmasked = false, length } = {}) {
+function clientFrame(opcode: number, payload: Buffer, { fin = true, unmasked = false, length }: { fin?: boolean; unmasked?: boolean; length?: number } = {}) {
   const n = length ?? payload.length;
   const head = n < 126 ? Buffer.from([opcode | (fin ? 0x80 : 0), n | (unmasked ? 0 : 0x80)]) : Buffer.alloc(n < 65536 ? 4 : 10);
   if (n >= 126) {
@@ -829,21 +837,28 @@ function clientFrame(opcode, payload, { fin = true, unmasked = false, length } =
   return Buffer.concat([head, mask, body]);
 }
 
+/** What `upgrade` answers. */
+type Answered = {
+  status: number; text: string; socket: net.Socket; frames: { opcode: number; payload: Buffer }[]; closes: (what: string) => Promise<unknown>;
+};
+/** What a test changes of the ask for a socket. */
+type Asked = { ticket?: string; path?: string; host?: string; from?: string | URL; key?: string; halfOpen?: boolean };
+
 /**
  * Asks for the socket at `path` on the page's server at `origin`, as a browser would, with what a test changes.
  * Answers the status, a refusal's text, the socket, the frames that come down ({ opcode, payload }), and `closes(what)`, which waits for its close.
  */
-function upgrade(origin, { ticket, path = '/sound', host, from = origin, key = randomBytes(16).toString('base64'), halfOpen = false } = {}) {
+function upgrade(origin: string|URL, { ticket, path = '/sound', host, from = origin, key = randomBytes(16).toString('base64'), halfOpen = false }: Asked = {}) {
   const { hostname, port } = new URL(origin);
-  return new Promise(done => {
+  return new Promise<Answered>(done => {
     const socket = net.connect({ port: Number(port), host: hostname, allowHalfOpen: halfOpen });
     let isClosed = false;
     socket.once('close', () => (isClosed = true));
     // Waits for the close at the shared deadline, so a socket left open fails with `what` and does not hang the run (GRIM-334).
-    const closes = what => wait(() => isClosed, `the socket closes ${what}`);
+    const closes = (what: string) => wait(() => isClosed, `the socket closes ${what}`);
     let text = '';
     let held = Buffer.alloc(0);
-    const frames = [];
+    const frames: any[] = [];
     let isAnswered = false;
     const answer = () => {
       if (isAnswered) return;
@@ -880,10 +895,10 @@ function upgrade(origin, { ticket, path = '/sound', host, from = origin, key = r
   });
 }
 
-const texts = frames => frames.filter(f => f.opcode === 0x1).map(f => JSON.parse(f.payload.toString('utf8')));
-const waitFor = (check, what) => wait(check, what);
+const texts = (frames: any[]) => frames.filter(f => f.opcode === 0x1).map(f => JSON.parse(f.payload.toString('utf8')));
+const waitFor = (check: () => unknown, what: string) => wait(check, what);
 /** Waits until the service has taken every frame sent on this socket before: it answers a ping in its turn. */
-async function taken({ socket, frames }) {
+async function taken({ socket, frames }: Answered) {
   const mark = randomBytes(8);
   socket.write(clientFrame(0x9, mark));
   await waitFor(() => frames.some(({ opcode, payload }) => opcode === 0xa && payload.equals(mark)), 'the service answers the ping');
@@ -898,11 +913,11 @@ async function servePageMic() {
   on();
   await mod({ started: { session: CHAT } });
   const pipe = await pageListener(place.folder);
-  const ticketOf = async signedIn => (await signedIn.call('voice_sound')).data?.ticket;
+  const ticketOf = async (signedIn: { call: (tool: string) => Promise<any> }) => (await signedIn.call('voice_sound')).data?.ticket;
   return { ...served, page, pipe, ticketOf, ticket: () => ticketOf(page) };
 }
 
-const soundRefused = why => ({ refused: SOUND_REFUSALS[why], next: SOUND_REFUSAL_NEXTS[why] });
+const soundRefused = (why: SoundWhy) => ({ refused: SOUND_REFUSALS[why], next: SOUND_REFUSAL_NEXTS[why] });
 
 test('claims 2, 13 and 14: voice_sound gives a ticket only while voice is on in a Claude Code chat, the listener knows the page, pageMic is not off and ffmpeg holds the mic', async () => {
   const { mod, signIn, on, off, place, run } = await serve();
@@ -947,7 +962,7 @@ test('claim 2: a page opened in the Browser pane gets a voice_sound ticket as a 
   const { mod, on, place } = await serve();
   const { link } = await mod({ open: { session: CHAT, isInPane: true } });
   const { origin, hash } = new URL(link);
-  const post = async (path, body, token) => (await fetch(origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })).json();
+  const post = async (path: string, body: any, token?: string) => (await fetch(origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })).json();
   const { token } = await post('/sign-in', { code: hash.slice(1) });
   on();
   await mod({ started: { session: CHAT } });
@@ -972,7 +987,7 @@ test('claim 1, the page\'s half: the socket takes the mic with g, its samples go
   pipe.line(4, Buffer.from('RIFF a line'));
   await waitFor(() => socket.frames.some(f => f.opcode === 0x2), 'the line');
   // Its first byte is its kind, 1 a line, as on a phone's socket (docs/spec/incantation/03-modules.md).
-  const sent = socket.frames.find(f => f.opcode === 0x2).payload;
+  const sent = socket.frames.find(f => f.opcode === 0x2)!.payload;
   assert.equal(sent[0], 1);
   const line = sent.subarray(1);
   assert.equal(line.readUInt32BE(0), 4);
@@ -1038,7 +1053,7 @@ test('claim 2: the listener\'s r, its d after 5 seconds of quiet, and a closed s
   await waitFor(() => texts(old.frames).length === 1, 'the let-go after the quiet time');
   assert.deepEqual(texts(old.frames), [{ letGo: true }]);
   socket = await takeIt();
-  const [side] = sidesAt(Number(new URL(origin).port)).filter(({ from }) => from === old.socket.localPort);
+  const [side] = (sidesAt(Number(new URL(origin).port)) as { from: number; socket: net.Socket }[]).filter(({ from }) => from === old.socket.localPort);
   old.socket.write(clientFrame(0x2, Buffer.alloc(640, 3)));
   // The server has closed its side of it or has read the frame, and then the new socket's samples come down the same pipe.
   await waitFor(() => !side || side.socket.destroyed || side.socket.bytesRead >= old.socket.bytesWritten, 'the old socket\'s frame has come to the server');
@@ -1066,7 +1081,7 @@ test('claim 2: the listener\'s r, its d after 5 seconds of quiet, and a closed s
 test('claim 6: a socket is refused, with a line and its next step, for a wrong Host or Origin, a missing, used, replaced or foreign ticket, a second socket, and on the Brigade panel\'s server; a new link closes the old one', async () => {
   const { mod, signIn, ticket, ticketOf, links, service } = await servePageMic();
   const { origin, port } = links.at(-1);
-  const refusedAs = async (asked, status, why) => {
+  const refusedAs = async (asked: Promise<Answered>, status: number, why: SoundWhy) => {
     const { status: got, text, closes } = await asked;
     assert.equal(got, status, why);
     assert.equal(whyOf(text), `Refused: ${SOUND_REFUSALS[why]}`, why);
@@ -1091,7 +1106,7 @@ test('claim 6: a socket is refused, with a line and its next step, for a wrong H
   // One socket at a time.
   await refusedAs(upgrade(origin, { ticket: await ticket() }), 409, 'busy');
   // The Brigade panel's server answers no upgrade.
-  assert.equal(await service.web.open(CHAT), 'opened');
+  assert.equal(await service!.web.open(CHAT), 'opened');
   await refusedAs(upgrade(links.at(-1).origin, { ticket: await ticket() }), 404, 'path');
   // A new link ends the old page, and its socket closes with it; a ticket of the old page is no good on the new one.
   const old = await ticket();
@@ -1110,7 +1125,7 @@ test('claim 6: a frame unmasked or over 64 KiB, a message whose fragments add up
   // Each close is read back by its reason in the service's log, so a cut for another reason, such as
   // the unread pongs of the pings, cannot stand in for the one claimed.
   const log = join(place.folder, 'service.log');
-  const refusals = why => (existsSync(log) ? readFileSync(log, 'utf8').split(`page sound refused: ${why}`).length - 1 : 0);
+  const refusals = (why: string) => (existsSync(log) ? readFileSync(log, 'utf8').split(`page sound refused: ${why}`).length - 1 : 0);
   for (const [frame, why] of [
     [clientFrame(0x2, Buffer.alloc(10), { unmasked: true }), 'unmasked'],
     // ws joins a message's fragments, and holds the whole message to 64 KiB.
@@ -1123,7 +1138,7 @@ test('claim 6: a frame unmasked or over 64 KiB, a message whose fragments add up
     [Buffer.concat(Array.from({ length: 42 }, () => clientFrame(0x2, Buffer.alloc(3200)))), 'rate'],
     // Pings count toward the rate (S6.4): 1,100 of 125 bytes.
     [Buffer.concat(Array.from({ length: 1100 }, () => clientFrame(0x9, Buffer.alloc(125)))), 'rate'],
-  ]) {
+  ] satisfies [Buffer<ArrayBuffer>, string][]) {
     const before = refusals(why);
     const socket = await upgrade(origin, { ticket: await ticket() });
     assert.equal(socket.status, 101);
@@ -1147,15 +1162,15 @@ test('claim 6, S6.4, at its edge: 64 KiB in one clock second is taken and a byte
   // takeSocket on a socket of its own with a clock that does not move: the claim-6 test above shows the
   // socket closes, but sends over twice the limit; this pins the limit itself at 64 KiB.
   const reader = () => {
-    const seen = { binary: 0, refused: [] };
+    const seen = { binary: 0, refused: [] as string[] };
     let clock = 1_000_000;
     const socket = new Duplex({ read() {}, write: (_chunk, _how, done) => done() });
     socket.on('error', () => {});
     // What ws asks of a net socket.
     Object.assign(socket, { setTimeout: () => socket, setNoDelay: () => socket });
     const request = { method: 'GET', headers: { upgrade: 'websocket', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==', 'sec-websocket-version': '13' } };
-    takeSocket(WS, request, socket, Buffer.alloc(0), 'ticket', { binary: () => seen.binary++, text: () => {}, counted: what => seen.refused.push(what), now: () => clock });
-    return { seen, send: (opcode, bytes) => socket.emit('data', clientFrame(opcode, Buffer.alloc(bytes))), tick: ms => (clock += ms) };
+    takeSocket(WS, request as unknown as IncomingMessage, socket, Buffer.alloc(0), 'ticket', { binary: () => seen.binary++, text: () => {}, counted: what => seen.refused.push(what), now: () => clock });
+    return { seen, send: (opcode: number, bytes: number) => socket.emit('data', clientFrame(opcode, Buffer.alloc(bytes))), tick: (ms: number) => (clock += ms) };
   };
   // 16 frames of 4 KiB are 64 KiB exactly: all taken. One byte more in the same second is refused.
   const samples = reader();
@@ -1191,8 +1206,8 @@ test('claim 7: no sound or ticket is in a file, a log or a run file, and a malfo
   assert.ok(!JSON.stringify(await mod({ started: { session: CHAT } })).includes(given));
   const log = join(place.folder, 'service.log');
   await waitFor(() => readFileSync(log, 'utf8').includes('page sound refused: text'), 'the count of the malformed frame');
-  const found = [];
-  const look = folder => {
+  const found: string[] = [];
+  const look = (folder: string) => {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
       const path = join(folder, entry.name);
       if (entry.isDirectory()) look(path);
@@ -1233,7 +1248,7 @@ test('claim 8: the page listens on the port kept in page-port.json, at each link
   // Another program holds the port the owner set there.
   const other = net.createServer().listen(0, '127.0.0.1');
   await once(other, 'listening');
-  const held = other.address().port;
+  const held = (other.address() as AddressInfo).port;
   writeFileSync(join(place.folder, 'page-port.json'), JSON.stringify({ port: held }));
   try {
     await mod({ open: { session: CHAT } });
@@ -1252,11 +1267,11 @@ test('claim 6: a ticket older than 30 seconds, or of another page, is refused; a
   const sound = openPageSound({ ws: WS, now: () => at });
   open.push(async () => sound.close());
   const page = {};
-  const ask = (ticket, caller = page) => {
+  const ask = (ticket: string, caller = page) => {
     const socket = new PassThrough();
-    const said = [];
+    const said: any[] = [];
     socket.on('data', chunk => said.push(chunk));
-    const taken = sound.upgrade({ method: 'GET', headers: { upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-protocol': ticket, 'sec-websocket-key': randomBytes(16).toString('base64') } }, socket, caller);
+    const taken = sound.upgrade({ method: 'GET', headers: { upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-protocol': ticket, 'sec-websocket-key': randomBytes(16).toString('base64') } } as unknown as IncomingMessage, socket, caller);
     return { taken, said: () => Buffer.concat(said).toString('latin1'), socket };
   };
   const late = sound.ticket(page);
@@ -1297,7 +1312,7 @@ const HELD_LOOKS = `{
 }`;
 
 /** A headless Chrome with a made-up mic that it grants with no question, driven over its own debugging connection. Answers what opens a tab. */
-async function chromeWithMic(t) {
+async function chromeWithMic(t: TestContext) {
   assert.ok(chrome, 'the runner has a Chrome');
   // One of its own, for Chrome leaves the file with its port behind.
   const profile = mkdtempSync(join(work, 'profile-'));
@@ -1307,17 +1322,17 @@ async function chromeWithMic(t) {
   const gone = new Promise(done => child.once('exit', done));
   t.after(() => (child.kill('SIGKILL'), comes(gone, 'Chrome has ended')));
   // Chrome writes its port, then the path, a moment after it starts; a read that throws is a file not there yet or half-written.
-  const lines = await waitFor(() => {
+  const lines: any = await waitFor(() => {
     const read = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n');
     return read[1] && read;
   }, 'Chrome has written its DevToolsActivePort');
   const socket = new WebSocket(`ws://127.0.0.1:${lines[0]}${lines[1]}`);
   await comes(new Promise((done, failed) => ((socket.onopen = done), (socket.onerror = failed))), 'Chrome takes the debugging connection');
   // The page's console and its uncaught errors, for a failure's message.
-  const logs = [];
+  const logs: string[] = [];
   socket.addEventListener('message', ({ data }) => {
     const { method, params } = JSON.parse(data);
-    if (method === 'Runtime.consoleAPICalled') logs.push(params.args.map(arg => arg.value ?? arg.description).join(' '));
+    if (method === 'Runtime.consoleAPICalled') logs.push(params.args.map((arg: any) => arg.value ?? arg.description).join(' '));
     if (method === 'Runtime.exceptionThrown') logs.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
     // Chrome's own words on a socket it refused: the address only, which carries no ticket.
     if (method === 'Log.entryAdded') logs.push(`log: ${params.entry.text}`);
@@ -1326,7 +1341,7 @@ async function chromeWithMic(t) {
     if (method === 'Network.webSocketClosed') logs.push('socket closed');
   });
   const tell = chromeTold(socket, t);
-  return async url => {
+  return async (url: string) => {
     const { targetId } = await tell('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await tell('Target.attachToTarget', { targetId, flatten: true });
     await tell('Page.enable', {}, sessionId);
@@ -1337,7 +1352,7 @@ async function chromeWithMic(t) {
     await tell('Page.addScriptToEvaluateOnNewDocument', { source: 'window.tracks = []; window.contexts = []; const Made = window.AudioContext; window.AudioContext = class extends Made { constructor(...a) { super(...a); window.contexts.push(this); } }; const asked = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async c => { const s = await asked(c); window.tracks.push(...s.getTracks()); return s; }; window.looks = 0; const sent = window.fetch; window.fetch = async (...a) => { const r = await sent(...a); if (String(a[1]?.body).includes("voice_view")) window.looks++; return r; };' }, sessionId);
     await tell('Page.addScriptToEvaluateOnNewDocument', { source: HELD_LOOKS }, sessionId);
     await tell('Page.navigate', { url }, sessionId);
-    const run = async expression => (await tell('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)).result?.value;
+    const run = async (expression: string) => (await tell('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)).result?.value;
     return { run, logs, close: () => tell('Target.closeTarget', { targetId }) };
   };
 }
@@ -1350,15 +1365,15 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   let now = began;
   t.mock.method(Date, 'now', () => now);
   // Ends the page's held waits before each look. What one of them throws fails the wait, though a later look may go well.
-  const passing = async (check, what) => {
-    let threw;
+  const passing = async (check: () => unknown, what: string) => {
+    let threw: unknown;
     await waitFor(async () => {
       await tab.run('window.pass()').catch(problem => { threw ??= problem; });
       return check();
     }, what).catch(problem => { throw threw ?? problem; });
     if (threw) throw threw;
   };
-  const waitOn = (check, what) => passing(() => {
+  const waitOn = (check: () => unknown, what: string) => passing(() => {
     now = began + 20 * pipe.heard.samples.length;
     on();
     return check();
@@ -1400,7 +1415,7 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
 
   // A phone takes the mic: the listener writes `phone`, and the page is told to let go.
   writeFileSync(join(run, 'mic'), 'phone\n');
-  await waitOn(async () => (await tracks()).every(state => state === 'ended'), 'every track stopped after a phone\'s take');
+  await waitOn(async () => (await tracks()).every((state: string) => state === 'ended'), 'every track stopped after a phone\'s take');
   await waitOn(() => pipe.heard.types.includes('l'), 'the listener hears the page leave');
 
   // While the phone holds it the page looks again and again, and asks for nothing.
@@ -1417,21 +1432,28 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   assert.equal(pipe.takes(), 2, 'it asks once');
   await waitOn(async () => (await tracks()).at(-1) === 'live', 'a new live track');
   off();
-  await passing(async () => (await tracks()).every(state => state === 'ended'), 'every track stopped after voice ended');
+  await passing(async () => (await tracks()).every((state: string) => state === 'ended'), 'every track stopped after voice ended');
   await waitFor(() => pipe.heard.types.at(-1) === 'l', 'the page left');
   await tab.close();
 });
+
+/** What the page's mic did: what it asked for, and what it let go of. */
+type Seen = { mics: number; calls: string[]; sockets: number; tickets: string[]; stopped: number; played: number; lines: unknown[][]; sound: (...given: any[]) => unknown };
+type MicAlone = { answers: Record<string, any>; onOpen?: (socket: any) => void; permission?: string; refuses?: boolean; question?: Promise<unknown> };
 
 /**
  * page-mic.js alone, with the browser's parts made up: what it asks the browser for, the calls it makes and the sockets it opens.
  * `answers` gives the answer of each tool; `permission` what the browser says of the mic when it can tell, and `refuses` whether it then gives none,
  * once `question`, the person's answer, is in; an answer that is a function is called at each ask; `onOpen(socket)` answers what the socket hears once it is open.
  */
-function pageMicAlone({ answers, onOpen = () => {}, permission, refuses = false, question }) {
-  const seen = { mics: 0, calls: [], sockets: 0, tickets: [], stopped: 0, played: 0, lines: [], sound: () => {} };
+function pageMicAlone({ answers, onOpen = () => {}, permission, refuses = false, question }: MicAlone) {
+  const seen = { mics: 0, calls: [], sockets: 0, tickets: [], stopped: 0, played: 0, lines: [], sound: () => {} } as Seen;
   class FakeSocket {
     static OPEN = 1;
-    constructor(_, [ticket]) {
+    declare readyState: number;
+    declare onopen?: () => void;
+    declare onmessage?: (message: { data: string }) => void;
+    constructor(_: unknown, [ticket]: string[]) {
       seen.sockets++;
       seen.tickets.push(ticket);
       this.readyState = 1;
@@ -1444,7 +1466,7 @@ function pageMicAlone({ answers, onOpen = () => {}, permission, refuses = false,
     close() {
       this.readyState = 3;
     }
-    hear(value) {
+    hear(value: unknown) {
       this.onmessage?.({ data: JSON.stringify(value) });
     }
   }
@@ -1460,10 +1482,10 @@ function pageMicAlone({ answers, onOpen = () => {}, permission, refuses = false,
     starts: async () => true,
     keeper: () => ({ keep() {}, mend() {}, mendingSince: () => undefined }),
     play: () => seen.played++,
-    sound: (...given) => seen.sound(...given),
-    stopLine: (_, line) => seen.lines.push(['stop', line]),
-    levelLine: (_, line, db, ms) => seen.lines.push(['level', line, db, ms]),
-    close: ({ stream: given, socket }) => (given?.getTracks().forEach(track => track.stop()), socket?.close()),
+    sound: (...given: any[]) => seen.sound(...given),
+    stopLine: (_: unknown, line: string) => seen.lines.push(['stop', line]),
+    levelLine: (_: unknown, line: string, db: number, ms: number) => seen.lines.push(['level', line, db, ms]),
+    close: ({ stream: given, socket }: { stream?: any; socket?: FakeSocket }) => (given?.getTracks().forEach((track: any) => track.stop()), socket?.close()),
   };
   const globals = {
     micAndSpeaker: () => parts,
@@ -1478,7 +1500,7 @@ function pageMicAlone({ answers, onOpen = () => {}, permission, refuses = false,
   const source = readFileSync(new URL('./page-mic.js', import.meta.url), 'utf8');
   const make = new Function(...Object.keys(globals), `${source}\nreturn createPageMic;`)(...Object.values(globals));
   const mic = make({
-    call: async tool => (seen.calls.push(tool), typeof answers[tool] === 'function' ? answers[tool]() : answers[tool]),
+    call: async (tool: string) => (seen.calls.push(tool), typeof answers[tool] === 'function' ? answers[tool]() : answers[tool]),
     changed() {},
   });
   open.push(async () => mic.voiceIs(false));
@@ -1487,7 +1509,7 @@ function pageMicAlone({ answers, onOpen = () => {}, permission, refuses = false,
 
 test('claim 2, the page\'s half: a page voice_sound refuses never asks the browser for the mic, and a take the listener refuses is not tried again each second', { timeout: 120_000 }, async t => {
   t.mock.timers.enable({ apis: ['Date'] });
-  for (const why of ['off', 'app']) {
+  for (const why of ['off', 'app'] as const) {
     const { mic, seen } = pageMicAlone({ answers: { voice_view: { data: { state: 'on', micFrom: 'pc' } }, voice_sound: soundRefused(why) } });
     mic.voiceIs(true);
     await waitFor(() => seen.calls.includes('voice_sound'), `the ask, ${why}`);
@@ -1523,7 +1545,7 @@ test('in the Browser pane a page that the app denies the mic asks for none, says
     [true, undefined, true, 1, undefined],
     [true, 'granted', false, 1, undefined],
     [false, 'denied', true, 1, /^This browser can't use the mic/],
-  ]) {
+  ] satisfies [boolean, string | undefined, boolean, number, undefined | RegExp][]) {
     const view = { state: 'on', micFrom: 'pc', ...(inPane && { inPane }) };
     const { mic, seen } = pageMicAlone({ answers: { voice_view: { data: view }, voice_sound: { data: { ticket: 't'.repeat(43) } } }, permission, refuses });
     mic.see(view);
@@ -1543,7 +1565,7 @@ test('in the Browser pane a page that the app denies the mic asks for none, says
 test('a person who takes long over the browser\'s question still gives the page the mic: the socket opens with a ticket from after the answer, or the mic is let go', async () => {
   for (const isPhoneNow of [false, true]) {
     const view = { state: 'on', micFrom: 'pc' };
-    let allow;
+    let allow!: (value?: unknown) => void;
     let given = 0;
     let isAllowed = false;
     const { mic, seen } = pageMicAlone({
@@ -1574,7 +1596,7 @@ test('the mod is told with `isThere` and `started` that the person turned the pa
 });
 
 test('docs/spec/incantation/03-modules.md, S8.7.3, the page\'s client: the PC\'s page hands each binary message, a line or a phone\'s voice, to the reader of kinds with its lines and voices, and never reads it as a bare line; a level and a stop go to their line (GRIM-429 claim 15)', async () => {
-  const kinds = [];
+  const kinds: any[] = [];
   const { mic, seen } = pageMicAlone({
     answers: { voice_view: { data: { state: 'on', micFrom: 'pc' } }, voice_sound: { data: { ticket: 't'.repeat(43) } } },
     onOpen: socket => {
@@ -1586,7 +1608,7 @@ test('docs/spec/incantation/03-modules.md, S8.7.3, the page\'s client: the PC\'s
       socket.hear({ stop: 7 });
     },
   });
-  seen.sound = (ctx, data, state) => kinds.push({ kind: new Uint8Array(data)[0], state });
+  seen.sound = (ctx: unknown, data: ArrayBuffer, state: any) => kinds.push({ kind: new Uint8Array(data)[0], state });
   mic.see({ state: 'on', micFrom: 'pc' });
   await waitFor(() => kinds.length === 2, 'both messages read');
   assert.deepEqual(kinds.map(k => k.kind), [1, 2]);
@@ -1606,7 +1628,7 @@ test('browser voice_settings writes in the Browser pane and the default browser,
   const { link } = await mod({ open: { session: CHAT, isInPane: true } });
   assert.ok(link);
   const { origin, hash } = new URL(link);
-  const post = async (path, body, token) => (await fetch(origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })).json();
+  const post = async (path: string, body: any, token?: string) => (await fetch(origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })).json();
   const { token } = await post('/sign-in', { code: hash.slice(1) });
   assert.equal((await post('/call', { tool: 'voice_settings', inputs: {} }, token)).data.wisp.name, 'Pip');
   assert.equal((await post('/call', { tool: 'voice_settings', inputs: { name: 'Wren' } }, token)).data.wisp.name, 'Wren');
@@ -1620,31 +1642,31 @@ test('browser voice_settings writes in the Browser pane and the default browser,
   writeFileSync(join(run, 'spoken'), JSON.stringify({ from: 0, lines: ['Hello there.'] }));
   const bView = await call('voice_view');
   assert.equal(bView.data.wisp.name, 'Nova');
-  assert.equal(bView.data.lines.find(l => l.from === 'chat')?.who, 'Nova', 'browser view relabels chat lines dynamically');
+  assert.equal(bView.data.lines.find((l: any) => l.from === 'chat')?.who, 'Nova', 'browser view relabels chat lines dynamically');
   // Phone listener refuses voice_settings and omits wisp from voice_view both while ready and while on.
-  assert.deepEqual(await service.voice.page({ tool: 'voice_settings', inputs: {} }), { refused: VOICE_PAGE_SAYS.tool });
-  assert.equal((await service.voice.page({ tool: 'voice_view', inputs: {} })).data.wisp, undefined);
+  assert.deepEqual(await service!.voice.page({ tool: 'voice_settings', inputs: {} }), { refused: VOICE_PAGE_SAYS.tool });
+  assert.equal((await service!.voice.page({ tool: 'voice_view', inputs: {} }) as { data: any }).data.wisp, undefined);
 });
 
 test('incantation C28, GRIM-326: the page in the Browser pane shows the pop-out button, and its press opens the default browser and ends the pane\'s copy', async () => {
   const { mod, links, on, place } = await serve();
   const { link, pageKey } = await mod({ open: { session: CHAT, isInPane: true } });
   const { origin, hash } = new URL(link);
-  const post = async (path, body, token) => (await fetch(origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })).json();
+  const post = async (path: string, body: any, token?: string) => (await fetch(origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })).json();
   const { token } = await post('/sign-in', { code: hash.slice(1) });
   assert.equal((await post('/call', { tool: 'voice_view' }, token)).data.inPane, true);
   assert.deepEqual(links, [], 'no browser yet');
   on();
   const again = await connect(place, { folder: work });
   open.push(() => again.close?.());
-  const renewed = voice => again.call('status', { engine: { config: work, voice } });
+  const renewed = (voice: object) => again.call('status', { engine: { config: work, voice } });
   assert.deepEqual(await post('/call', { tool: 'voice_popout' }, token), { data: { said: POP_OUT_SAYS } });
   // The chat comes back on a new connection between the press and the new page (GRIM-619).
   await renewed({ started: { session: CHAT, pageKey } });
   await waitFor(() => links.length === 1, 'the default browser opened once');
   await assert.rejects(post('/call', { tool: 'voice_view' }, token), "the pane's copy is over");
   // The owner's ask: it pops out the host's page, as /incantation browser opens it, never a phone's join page.
-  const opened = new URL(links[0].href);
+  const opened = new URL((links as URL[])[0].href);
   assert.equal(opened.protocol, 'http:', "the PC's page, not the https address phones join at");
   assert.equal(opened.hostname, '127.0.0.1');
   assert.equal(opened.port, origin.split(':').at(-1), 'the same server as the host page');
@@ -1662,8 +1684,8 @@ test('incantation C28, GRIM-326: the page in the Browser pane shows the pop-out 
 test('GRIM-326: a page outside the pane has no pop-out button, and its press is refused', async () => {
   const { mod, links } = await serve();
   await mod({ open: { session: CHAT } });
-  const page = new URL(links[0].href);
-  const post = async (path, body, token) => (await fetch(page.origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: page.origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })).json();
+  const page = new URL((links as URL[])[0].href);
+  const post = async (path: string, body: any, token?: string) => (await fetch(page.origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: page.origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })).json();
   const { token } = await post('/sign-in', { code: page.hash.slice(1) });
   assert.equal((await post('/call', { tool: 'voice_view' }, token)).data.inPane, undefined);
   assert.deepEqual(await post('/call', { tool: 'voice_popout' }, token), { refused: VOICE_PAGE_SAYS.tool });
@@ -1684,7 +1706,7 @@ test('incantation C62: the Brigade page answers voice_setup, in the Browser pane
   const { mod, service } = await serve();
   const { link } = await mod({ open: { session: CHAT, isInPane: true } });
   const { origin, hash } = new URL(link);
-  const post = async (path, body, token) => (await fetch(origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })).json();
+  const post = async (path: string, body: any, token?: string) => (await fetch(origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })).json();
   const { token } = await post('/sign-in', { code: hash.slice(1) });
   // setup.mjs itself, in this test's own home: nothing is set up there.
   const state = await post('/call', { tool: 'voice_setup', inputs: { act: 'state' } }, token);
@@ -1693,7 +1715,7 @@ test('incantation C62: the Brigade page answers voice_setup, in the Browser pane
   // Every act answers in the pane as in any browser: the plan too, which the pane once refused.
   const plan = await post('/call', { tool: 'voice_setup', inputs: { act: 'plan', hearing: 'cohere' } }, token);
   assert.ok(Array.isArray(plan.data?.parts) && plan.data.parts.length, JSON.stringify(plan));
-  assert.deepEqual(await service.voice.page({ tool: 'voice_setup', inputs: { act: 'state' } }), { refused: VOICE_PAGE_SAYS.tool });
+  assert.deepEqual(await service!.voice.page({ tool: 'voice_setup', inputs: { act: 'state' } }), { refused: VOICE_PAGE_SAYS.tool });
   // Voice on, read from the run folder, holds the mic from the wizard.
   const own = await serve();
   await own.mod({ open: { session: CHAT } });
@@ -1708,7 +1730,7 @@ test('while this computer is muted, a joined device gets the room\'s word and th
   const { service, mod, signIn, run, on } = await serve();
   await mod({ open: { session: CHAT } });
   const { call } = await signIn();
-  const device = async () => (await service.voice.page({ tool: 'voice_view', inputs: {} })).data.mic.word;
+  const device = async () => (await service!.voice.page({ tool: 'voice_view', inputs: {} }) as { data: any }).data.mic.word;
   on('muted');
   assert.equal(await device(), 'muted', 'an older listener gives no word of the room\'s');
   for (const room of ['hearing', 'speaking', 'working', 'thinking', 'listening']) {
@@ -1727,13 +1749,13 @@ test('GRIM-429 claims 12 and 18: while debugTrace is on, a phone\'s view and the
   const { call } = await signIn();
   on('listening', 'on');
   await mod({ started: { session: CHAT } });
-  const phone = await service.voice.page({ tool: 'voice_view', inputs: {} });
-  assert.equal(phone.data.debug, true, 'a phone\'s view says debug mode is on');
-  assert.equal(phone.data.wisp, undefined, 'and holds none of the settings beside it');
+  const phone = await service!.voice.page({ tool: 'voice_view', inputs: {} });
+  assert.equal((phone as { data: any }).data.debug, true, 'a phone\'s view says debug mode is on');
+  assert.equal((phone as { data: any }).data.wisp, undefined, 'and holds none of the settings beside it');
   assert.equal((await call('voice_view')).data.debug, true, 'and so does the PC page\'s');
-  assert.deepEqual(await service.voice.page({ tool: 'voice_settings', inputs: { debugTrace: false } }), { refused: VOICE_PAGE_SAYS.tool });
+  assert.deepEqual(await service!.voice.page({ tool: 'voice_settings', inputs: { debugTrace: false } }), { refused: VOICE_PAGE_SAYS.tool });
   assert.equal(JSON.parse(readFileSync(settings, 'utf8')).debugTrace, true, 'a phone cannot turn it off');
   writeFileSync(settings, JSON.stringify(base));
-  assert.equal((await service.voice.page({ tool: 'voice_view', inputs: {} })).data.debug, undefined);
+  assert.equal((await service!.voice.page({ tool: 'voice_view', inputs: {} }) as { data: any }).data.debug, undefined);
   assert.equal((await call('voice_view')).data.debug, undefined);
 });
