@@ -145,7 +145,7 @@ I17. The sentence is never cut, and a click selects all of it. **Copy** follows 
 
 I18. **It stays at hand.** While voice is on, and when it is over, the page has **Show the sentence for this chat**. It opens to `If the chat does not act on what you say, send it this as your own message.`, the sentence and **Copy**, and **Hide the sentence** folds it. S7.2 needs this: the chat can ask for the sentence while voice is already on. While voice is on it stands after the lines said, and when it is over after the button.
 
-I19. **The small form,** when the page is inside the chat: a mic sign, the state, and `Press Expand to use voice.` The state is `Voice is off`, `Voice is starting`, `Voice is on. Listening` (or another state word), `Voice is on. The mic is muted`, `Voice is stopping` or `The voice server does not answer`. The sign is crossed out when voice is off or the mic is muted. There is no button, no heard or said word, and no sentence in it, and no creature.
+I19. **The small form,** when the page is inside the chat: a mic sign, the state, and `Press Expand to use voice.` The state is `Voice is off`, `Voice is starting`, `Voice is on. Listening` (or another state word), `Voice is on. The mic is muted`, `Voice is stopping` or `The voice server does not answer`. The sign is crossed out when voice is off or the mic is muted. Its one button is **Expand**, only where the app says it can put the page beside the chat, as in the panel's rule R1. There is no heard or said word, and no sentence in it, and no creature.
 
 ## In a browser
 

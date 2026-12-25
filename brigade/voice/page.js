@@ -719,15 +719,23 @@
   ];
   const hasBand = () => isActive() && host.isDocked() && !isEnded;
 
-  /** Inside the chat, in Codex: the state, and nothing to press (I19). */
+  async function expand() {
+    const kept = await host.expand();
+    note = kept ? { place: 'expand', text: kept } : undefined;
+    if (kept) speak(kept);
+    render();
+  }
+  const expandButton = () => [host.canExpand() && button('Expand', expand), noteAt('expand')];
+
+  /** Inside the chat, in Codex: the state, and Expand where the app offers it (I19). */
   function small() {
     if (!isActive() && setup?.needsSetup()) return h('div', { key: 'small', class: 'small-form' }, icon('mic'),
-      h('div', {}, h('p', { class: 'strong' }, 'Voice is not set up'), h('p', { class: 'soft' }, 'Press Expand to set it up.')));
+      h('div', {}, h('p', { class: 'strong' }, 'Voice is not set up'), h('p', { class: 'soft' }, 'Press Expand to set it up.'), expandButton()));
     const word = isActive() ? wordNow() : undefined;
     const says = word === undefined ? 'Voice is off'
       : { starting: 'Voice is starting', stopping: 'Voice is stopping', 'no answer': 'The voice server does not answer', muted: 'Voice is on. The mic is muted', on: 'Voice is on' }[word] ?? `Voice is on. ${capital(word)}`;
     return h('div', { key: 'small', class: 'small-form' }, icon(word === undefined || word === 'muted' || word === 'stopping' ? 'off' : 'mic'),
-      h('div', {}, h('p', { class: 'strong' }, says), h('p', { class: 'soft' }, 'Press Expand to use voice.')));
+      h('div', {}, h('p', { class: 'strong' }, says), h('p', { class: 'soft' }, 'Press Expand to use voice.'), expandButton()));
   }
 
   function page() {
@@ -762,6 +770,7 @@
 
   const short = matchMedia('(max-height: 419px)');
   host.onDocked(() => {
+    if (note?.place === 'expand') note = undefined;
     still = undefined;
     render();
     poll();

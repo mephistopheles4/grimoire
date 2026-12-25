@@ -403,6 +403,31 @@ test('claim 16: Start listening does nothing in its first half second, and again
   assert.equal(starts(), 1);
 });
 
+test('claim 16: in the chat the page has Expand only where the app offers to dock it, and it asks the app for that', async () => {
+  const context = { displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'] };
+  const { app, page, seen, root, press, passed } = await openPage({ state: 'over', why: 'chat' }, { app: 'codex', context });
+  assert.equal(seen(), 'Voice is offPress Expand to use voice.Expand');
+  app.moves = () => ({ mode: 'inline' });
+  await press('Expand');
+  assert.match(seen(), /The app kept this page in the chat\. Open it with the app's own Expand button\./);
+  await passed(50);
+  assert.match(page.getElementById('live').textContent, /The app kept this page in the chat/);
+  // The person uses the app's own button, and comes back.
+  for (const displayMode of ['fullscreen', 'inline']) {
+    app.say('ui/notifications/host-context-changed', { displayMode });
+    await settle();
+  }
+  assert.equal(seen(), 'Voice is offPress Expand to use voice.Expand');
+  app.moves = ({ mode }: { mode: string }) => ({ mode });
+  await press('Expand');
+  assert.equal(app.sent.filter((method: string) => method === 'ui/request-display-mode').length, 2);
+  assert.match(seen(), /Start listening/);
+  assert.doesNotMatch(root.textContent, /kept this page/);
+
+  const fresh = await openPage(undefined, { app: 'codex', context, tools: { voice_view: () => ({ state: 'ready' }), voice_setup: () => ({ set: false, runtime: false }) } });
+  assert.equal(fresh.seen(), 'Voice is not set upPress Expand to set it up.Expand');
+});
+
 test('claim 16: in Codex the page inside the chat has no button and no words, and voice that is on goes on', async () => {
   const opened = await started({ app: 'codex' });
   const { app, seen, server, passed, root, callsOf } = opened;

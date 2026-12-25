@@ -10,7 +10,9 @@
 //                               its paragraphs: `pick` above the list of leads, `none` when
 //                               there is no lead. `chat` is one sentence, for the page in the chat.
 //   isDocked()                  whether the page stands beside the chat, and not in it.
-//   onDocked(then)              calls `then` once that is known, and at each change of it.
+//   onDocked(then)              calls `then` once that is known, and at each change of it or of canExpand.
+//   canExpand()                 whether the page stands in the chat and the app says it can put it beside.
+//   expand()                    asks the app for that: nothing when it did, or the words to show when it did not.
 //   onOpened(then)              calls `then` when the tool that opens the page was answered.
 //   call(tool, inputs, isPoll)  one call to the page's server. Never rejects. Answers { data },
 //                               { refused: words }, or {} when no answer came. `isPoll`
@@ -54,6 +56,7 @@ function connectHost(page) {
   let tellOpened = () => {};
   // An app that cannot dock a page always draws it beside the chat, so there it counts as docked.
   const isDocked = () => !docks || context.displayMode === 'fullscreen';
+  const canExpand = () => !isDocked() && context.availableDisplayModes?.includes('fullscreen') === true;
 
   // The ext-apps App class (../panel/app-library.ts) speaks to the app. It sizes the page itself only in the chat, below.
   const host = new McpApps.App(
@@ -79,13 +82,15 @@ function connectHost(page) {
       asking({ timeout: 2 ** 31 - 1 }).then(result => end({ result: result ?? {} }), () => end({ error: true }));
     });
 
-  host.addEventListener('hostcontextchanged', changes => {
+  function change(changes) {
     const was = isDocked();
+    const could = canExpand();
     dress(changes ?? {});
-    if (isDocked() === was) return;
+    if (isDocked() === was && canExpand() === could) return;
     if (page.startsOver) for (const { done } of queue.splice(0)) done({});
     moved();
-  });
+  }
+  host.addEventListener('hostcontextchanged', change);
   // What the opening tool was given and answered is not read: the page asks for its own data.
   host.addEventListener('toolresult', () => tellOpened());
   host.onteardown = async () => ({});
@@ -176,6 +181,12 @@ function connectHost(page) {
       moved = then;
       then();
     }),
+    canExpand,
+    expand: async () => {
+      const { result } = await asked(options => host.requestDisplayMode({ mode: 'fullscreen' }, options));
+      if (result?.mode !== 'fullscreen') return "The app kept this page in the chat. Open it with the app's own Expand button.";
+      change({ displayMode: result.mode });
+    },
     onOpened: then => (tellOpened = then),
     call: async (name, inputs, isPoll = false) => {
       await ready;

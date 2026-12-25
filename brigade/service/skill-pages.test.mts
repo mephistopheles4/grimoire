@@ -628,8 +628,9 @@ test('service.ts wires skill-page extension end-to-end: resource read, held app 
   assert.deepEqual(opens._meta, { ui: { resourceUri: SKILL_PAGE_URI }, 'com.google.antigravity/ui': { entrypoints: [{ type: 'aux_pane', title: 'Skill Page' }] } });
   const resources = (await client.ask('resources/list')).resources;
   const spResource = resources.find((r: { uri: string }) => r.uri === SKILL_PAGE_URI);
-  assert.ok(spResource);
   const readRes = await client.ask('resources/read', { uri: SKILL_PAGE_URI });
+  const look = { ui: { csp: { connectDomains: [], resourceDomains: [] } } };
+  assert.deepEqual([spResource._meta, readRes.contents[0]._meta], [look, look]);
   assert.equal(readRes.contents[0].mimeType, 'text/html;profile=mcp-app');
   assert.ok(readRes.contents[0].text.includes('skill-tpl-contract'));
 

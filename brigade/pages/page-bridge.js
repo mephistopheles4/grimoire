@@ -835,7 +835,7 @@
   }, true);
 
   function appNow() {
-    if (!mcpApp) mcpApp = new McpApps.App({ name: 'grimoire-skill-page', version: '1.0.0' }, {}, { autoResize: false });
+    if (!mcpApp) mcpApp = new McpApps.App({ name: 'grimoire-skill-page', version: '1.0.0' }, { availableDisplayModes: ['inline', 'fullscreen'] }, { autoResize: false });
     return mcpApp;
   }
 

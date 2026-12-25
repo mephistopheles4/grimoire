@@ -2143,7 +2143,16 @@
   }
 
   /** All that there is of the page in the chat (R1). */
-  const inChat = () => h('main', { key: 'chat', class: 'in-chat' }, counts && h('ul', { class: 'facts' }, counts.map(text => h('li', {}, text))), h('p', { class: 'soft' }, host.words.chat));
+  const inChat = () => h('main', { key: 'chat', class: 'in-chat' },
+    counts && h('ul', { class: 'facts' }, counts.map(text => h('li', {}, text))),
+    h('p', { class: 'soft' }, host.words.chat),
+    host.canExpand() && button('Expand', expand, { firm: true }),
+    noteAt('expand'));
+  async function expand() {
+    const kept = await host.expand();
+    if (kept) note('expand', kept, { stays: true, tone: 'warn' });
+    render();
+  }
 
   function page() {
     if (isDocked === false) return [inChat()];
