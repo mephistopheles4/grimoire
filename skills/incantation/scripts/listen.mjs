@@ -28,7 +28,7 @@
 // the newest 20, until the listener ends. Every line it prints is fixed text, or
 // the heard text a waiter asked for.
 
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { lstatSync, readFileSync, rmSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
@@ -36,10 +36,10 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
-import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } from './capture/ffmpeg.mjs';
+import { fallbackName, listDevices, pickDevice, resolveRecorder } from './capture/ffmpeg.mjs';
 import { isEngine, loadEngine } from './engines/index.mjs';
 import { Gate, HeardQueue, Joiner, KNOBS, frameBytes } from './gate.mjs';
-import { DEFAULT_NAME, SETTINGS_DEFAULTS, checkFile, deviceDigest, isName, joinedPath, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, removeIfPossible, runDir, ensureState, statusPath, typedPath, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
+import { DEFAULT_NAME, checkFile, deviceDigest, isName, joinedPath, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, removeIfPossible, runDir, ensureState, statusPath, typedPath, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
 import { makeDip } from './dip.mjs';
 import { openHolder } from './holder.mjs';
 import { makeChannel } from './listener/channel.mjs';
@@ -47,6 +47,7 @@ import { makeCues } from './listener/cues.mjs';
 import { makeDeliver } from './listener/deliver.mjs';
 import { makeHear } from './listener/hear.mjs';
 import { makeJoined } from './listener/joined.mjs';
+import { makeMic, openWith, stopRecorder } from './listener/mic.mjs';
 import { makePhones } from './listener/phones.mjs';
 import { makeShow } from './listener/show.mjs';
 import { makeLane, makeSpeak } from './listener/speak.mjs';
@@ -59,6 +60,7 @@ import { makeOutput, makeSpeech } from './stream.mjs';
 import { APPS, NO_NAME_NEEDED, Room } from './room.mjs';
 import { micPath, openPhonePipe, phonePath, voicesPath } from './phone.mjs';
 import { makeTurnJudge } from './turn.mjs';
+export { stopRecorder, openWith } from './listener/mic.mjs';
 export { PROGRESS_CHARS } from './listener/speak.mjs';
 export { SPINNERS, pickSpinner, leadSilence } from './listener/cues.mjs';
 export { PROGRESS_BYTES } from './listener/channel.mjs';
@@ -210,38 +212,6 @@ function sendBody(channel, word, text, timeoutMs, more = '') {
 
 const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms).unref())]);
 
-// Ends the recorder: its stop signal, then SIGKILL if it has not exited within
-// the grace. macOS's avfoundation capture ignores SIGTERM and ends on SIGINT;
-// one that outlived the listener kept the mic open with parent PID 1 (GRIM-57).
-export async function stopRecorder(child, exited, { platform = process.platform, graceMs = 2000 } = {}) {
-  const within = ms => Promise.race([exited.then(() => true), new Promise(r => setTimeout(() => r(false), ms).unref())]);
-  try {
-    child.kill(platform === 'darwin' ? 'SIGINT' : 'SIGTERM');
-  } catch {}
-  if (await within(graceMs)) return;
-  try {
-    child.kill('SIGKILL');
-  } catch {}
-  await within(1000);
-}
-
-// Opens the recorder so that it ends with this program, however this program ends (GRIM-697). Windows ends a child with its
-// parent. Elsewhere sh leaves a waiter behind and becomes the recorder, both in a process group of their own. The waiter reads
-// a pipe that closes with this program, or once the recorder has exited, and then ends its group: it needs no process number.
-// Bash can take three things from the environment that would undo this: TMOUT, a time limit for read; `set -m`, which gives the
-// waiter a group of its own; and `set -e`, which ends the waiter when the pipe closes.
-// The line is fixed: sh takes the recorder and its arguments, which come after it, as arguments and never as script.
-const OPENER = Object.freeze(['-c', 'set +em; (unset TMOUT; read -r _ <&3; kill -9 0) >/dev/null & exec "$@" 3<&-', 'sh']);
-export const openWith = (file, args, { cwd, platform }) => {
-  if (platform === 'win32') return spawn(file, args, { cwd, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
-  const child = spawn('/bin/sh', OPENER.concat(file, args), { cwd, shell: false, detached: true, stdio: ['ignore', 'pipe', 'ignore', 'pipe'] });
-  const held = child.stdio[3];
-  held?.on('error', () => {});
-  held?.unref();
-  child.once('exit', () => held?.destroy());
-  return child;
-};
-
 // The pipe a phone or the PC's page is heard through, on every OS (incantation C28). A listener
 // another app holds (Codex, Antigravity) opens it too (docs/spec/incantation/03-modules.md): its token goes to the holder
 // alone, and each delivery to the holder carries its speaker's tag, so a guest's words never come under
@@ -329,13 +299,6 @@ export async function startListener(options = {}) {
     // The PC's own mic's gate. Each phone that opens its mic gets its own beside it (docs/spec/incantation/03-modules.md).
     const gate = new Gate({ silenceMs: state.settings.endOfSpeechMs, knobs: gateKnobs, t: clock() });
     gate.nearMiss = debugOn();
-    const gates = () => [gate, ...[...phones.values()].map(phone => phone.gate)];
-    // A line playing, a sound of ours and a delivery are every gate's to know: voice on any device cuts a line (S8.3).
-    const allGates = {
-      playback: (count, t) => gates().forEach(g => g.playback(count, t)),
-      sound: (on, t) => gates().forEach(g => g.sound(on, t)),
-      delivered: t => gates().forEach(g => g.delivered(t)),
-    };
     const queue = new HeardQueue(gateKnobs);
     const joiner = new Joiner(gateKnobs);
     // The voice room (GRIM-622): its rules. Its link and the turns that wait to be placed are in `state`.
@@ -379,15 +342,8 @@ export async function startListener(options = {}) {
     const { stream, loopback } = output;
     const speech = options.speech === undefined ? (own ? null : makeSpeech({ home })) : options.speech;
     const turnJudge = options.turnJudge ?? (own ? { ...off, done: () => Promise.resolve(null) } : makeTurnJudge({ home, platform }));
-    // The end-of-speech wait (GRIM-510 S4): while Smart Turn judges a pause, judgedEndMs, or the person's own wait when
-    // that is lower; without it, the person's wait is the whole rule, since nothing else guards a pause mid-sentence.
-    const endWait = () => (turnJudge.active ? Math.min(state.settings.endOfSpeechMs, knobs.judgedEndMs) : state.settings.endOfSpeechMs);
-    // How long after its last voice a turn that sounds finished goes (GRIM-599). Setup writes the default into every
-    // settings file, so a saved default is a wait nobody chose.
-    const finishedWait = () => ((state.settings.endOfSpeechMs ?? SETTINGS_DEFAULTS.endOfSpeechMs) === SETTINGS_DEFAULTS.endOfSpeechMs ? knobs.finishedWaitMs : state.settings.endOfSpeechMs);
     const phones = new Map(); // n -> { n, tag, gate, hold, speech, carry, quiet }
     const leftHolds = new Set(); // the holds of phones that left with a turn still in them
-    const anyHearing = () => gate.hearing || parts.phones.phonesHearing();
     // Each mute is one device's (docs/spec/incantation/03-modules.md): `userMuted` is this computer's, its mic or its page's,
     // and a phone's mute is that phone's own, which sends silence. A phone is heard whatever this computer's mute says.
     const silenced = () => state.userMuted;
@@ -512,7 +468,6 @@ export async function startListener(options = {}) {
     // when it was made. A spoken word's is its last voice, and is known only when its text is: so its line goes in where
     // it belongs, and a click made after the word has the last word.
     const muteLines = [{ at: -Infinity, muted: false }];
-    let frameAt = -Infinity; // when the last of this computer's frames that its gate has read came in
     let lastClickAt = -Infinity;
     const drawLine = line => {
       muteLines.push(line);
@@ -526,14 +481,14 @@ export async function startListener(options = {}) {
     // Ends the turn that a gate has open, with silence. That silence is not the room, so the gate keeps its floor.
     const endOpenTurn = (open, feedSilence) => {
       const { floor } = open;
-      for (let i = 0; open.hearing && i < Math.ceil(endWait() / knobs.frameMs) + 2; i++) feedSilence();
+      for (let i = 0; open.hearing && i < Math.ceil(parts.mic.endWait() / knobs.frameMs) + 2; i++) feedSilence();
       if (floor !== null) open.floor = floor;
     };
     // A click ends the turn open now, and nothing said after it joins what was said before.
     const cutHere = (muted, agoMs, now) => {
       state.lateFrames = 0;
       const since = gate.takeBack(agoMs, now);
-      endOpenTurn(gate, () => onFrame(zero, zero));
+      endOpenTurn(gate, () => parts.mic.onFrame(zero, zero));
       gate.roll = muted || agoMs > knobs.lateClickMs ? [] : since;
       // The first frames after an unmute still hold sound from before it.
       if (!muted) {
@@ -550,22 +505,14 @@ export async function startListener(options = {}) {
     // The cut chains whose earlier chunk(s) directly addressed the familiar name (incantation C56).
     const chainNamed = new Set();
 
-    // What every frame does, whichever mic it came from.
-    const beat = () => {
-      parts.hear.tickHolds();
-      parts.joined.tickRoom();
-      parts.cues.checkCue();
-      parts.deliver.checkProgress();
-    };
-
     // --- the parts ---
     // What every part may use and nobody replaces. What is replaced is in `state`.
     // A function that is set or declared further down is reached when it is called.
     const voice = {
-      aec, chainNamed, clock, cues, debugOn, dip, endedChains, finish: (...given) => finish(...given), gate, gateKnobs, holder, home, idlers, joiner, knobs,
-      lanes, leftHolds, loopback, lostChains, meter, micNotice, notices, ownProfile, phoneSpeech: (...given) => phoneSpeech(...given), phones, queue,
-      rawPlayer, refFeed, reloadSettings: (...given) => reloadSettings(...given), room, size, startedAt, state, stream, tailMs, token, trace, turnJudge,
-      zero,
+      aec, chainNamed, clock, cues, debugOn, device, dip, endedChains, finish: (...given) => finish(...given), gate, gateKnobs, holder, home, idlers, joiner,
+      knobs, lanes, leftHolds, listing, loopback, lostChains, meter, micNotice, notices, ownProfile, phoneSpeech: (...given) => phoneSpeech(...given),
+      phones, platform, queue, rawPlayer, recorder, refFeed, reloadSettings: (...given) => reloadSettings(...given), room, size, speech, startedAt, state,
+      stream, tailMs, token, trace, turnJudge, zero,
     };
     const parts = {};
     parts.channel = makeChannel(voice, parts);
@@ -573,6 +520,7 @@ export async function startListener(options = {}) {
     parts.deliver = makeDeliver(voice, parts);
     parts.hear = makeHear(voice, parts);
     parts.joined = makeJoined(voice, parts);
+    parts.mic = makeMic(voice, parts);
     parts.phones = makePhones(voice, parts);
     parts.show = makeShow(voice, parts);
     parts.speak = makeSpeak(voice, parts);
@@ -585,17 +533,6 @@ export async function startListener(options = {}) {
       setMuted: (...given) => setMuted(...given),
       setVoiceMuted: (...given) => setVoiceMuted(...given),
       silenced: (...given) => silenced(...given),
-    };
-    parts.mic = {
-      allGates,
-      anyHearing: (...given) => anyHearing(...given),
-      armPageQuiet: (...given) => armPageQuiet(...given),
-      beat: (...given) => beat(...given),
-      endWait: (...given) => endWait(...given),
-      feed: (...given) => feed(...given),
-      finishedWait: (...given) => finishedWait(...given),
-      gates: (...given) => gates(...given),
-      pageGone: (...given) => pageGone(...given),
     };
     // --- the parts are connected ---
 
@@ -624,7 +561,7 @@ export async function startListener(options = {}) {
       state.settings = next;
       // Debug mode turned off deletes the whole trace, words and all (GRIM-429 S3.4).
       if (wasDebug && !debugOn()) trace.clear();
-      for (const g of gates()) g.nearMiss = debugOn();
+      for (const g of parts.mic.gates()) g.nearMiss = debugOn();
       const nextName = state.settings.name ?? DEFAULT_NAME;
       if (!holder && nextName !== state.lastSettingsName && isName(nextName)) {
         state.lastSettingsName = nextName;
@@ -648,193 +585,10 @@ export async function startListener(options = {}) {
       () => finish('warm'),
     );
 
-    const silentFrames = Math.ceil(knobs.silentStartMs / knobs.frameMs);
-    let framesSeen = 0;
-    let anySound = false;
-    let micProved = false; // once any recorder has given sound, never reset: S4.1 asks this of the first start only
-    let carry = Buffer.alloc(0);
-    // A frame with no mic in it (the phone's own mute sends silence, and no mic at all while the
-    // phone has left): the player and the reference go on, and the gate is not fed, so the room's
-    // level it keeps is not dragged down to nothing.
-    const quietFrame = () => {
-      if (state.finished) return;
-      beat();
-      const lineLevel = state.lineLevels.shift() ?? -Infinity;
-      meter.add(state.playing ? lineLevel : -100, clock(), silenced());
-      parts.show.writeVoices();
-      parts.speak.raiseWhenDecided();
-      parts.show.writeStatus();
-    };
-    // Frames reach the gate in order, through the echo canceller while it runs
-    // (`clean` is the cleaned frame, `raw` the one the mic gave). A phone's frames
-    // pass no canceller: its browser has its own (docs/spec/incantation/03-modules.md). Nor do the
-    // PC's page's: the browser that plays the lines cancels them (incantation C28).
-    const onFrame = (clean, raw, tag = null, cancelled = false, at = frameAt) => {
-      if (state.finished) return;
-      if (state.lateFrames > 0) {
-        state.lateFrames--;
-        return;
-      }
-      const isSpeech = speech ? speech(clean) : null;
-      gate.silenceMs = endWait();
-      frameAt = at;
-      const events = gate.frame(clean, frameAt, cancelled ? raw : null, isSpeech);
-      // Voice 0 is what the canceller left: the PC's echo stack, or the page's browser (docs/spec/incantation/03-modules.md).
-      // A mute ends the hang too, so an unmute sends nothing until speech is heard again.
-      if (tag === null && parts.show.sendsVoice0() && (state.micFrom === 'page' || cancelled)) parts.phones.voiceOut(pcVoice, 0, clean, speech ? isSpeech : gate.hearing);
-      else if (tag === null) pcVoice.voiceHang = 0;
-      parts.show.writeVoices();
-      for (const e of events) {
-        if (e.type === 'turn') {
-          e.tag = tag;
-          e.to = at;
-          e.from = e.to - e.pcm.length / 32;
-          e.traces = [parts.hear.traceRecord(e, 'pc')];
-          parts.hear.pcHold.offer(e, clock());
-        }
-        else if (e.type === 'short' || e.type === 'unopened') parts.hear.traceGate(e, 'pc');
-        else if (e.type === 'barge') parts.speak.lower();
-        else if (e.type === 'stop-over') parts.speak.stopOver();
-        else if (e.type === 'cut-over') {
-          if (!lostChains.delete(e.chain) && !parts.phones.isNameGated()) parts.cues.armChainCue(e.chain, null);
-          parts.deliver.endChain(e.chain, null);
-        }
-      }
-      beat();
-      // While a line plays the digits are the line's own loudness (brigade/voice/DESIGN.md). The mic's
-      // frames count it off. The digits run a little ahead of the speaker, and readers see the file
-      // about as much later, so nothing corrects for either.
-      const lineLevel = state.lineLevels.shift() ?? -Infinity;
-      meter.add(state.playing && !gate.hearing ? lineLevel : gate.level, clock(), silenced());
-      parts.speak.raiseWhenDecided();
-      parts.show.writeStatus();
-    };
-    // One frame from the mic that is heard: the recorder's, the PC's page's (`tag` null for both) or a phone's.
-    const takeFrame = (frame, tag) => {
-      stream?.pump(knobs.frameMs); // the mic's clock paces the player and the reference
-      const ref = refFeed.take(frame.length / 2);
-      const isPc = tag === null && state.micFrom === 'pc';
-      const cancel = isPc && aec.active;
-      if (!isPc && state.aecPending === 0 && !gate.hearing && frame.every(b => b === 0)) {
-        if (state.lateFrames > 0) state.lateFrames--;
-        return void quietFrame();
-      }
-      // Without a canceller the frame goes straight on, in the same turn of the loop, as before.
-      // A long talk is cut at its next lull and sent, so a click made before that lull is read first.
-      if (gate.turn && gate.turn.frames.length * knobs.frameMs >= knobs.softTurnMs) parts.channel.pollCommand();
-      const at = (state.arrivedAt = clock());
-      if (!cancel && state.aecPending === 0) return void onFrame(frame, frame, tag, false, at);
-      state.aecPending++;
-      state.aecChain = state.aecChain
-        .then(() => (cancel ? aec.process(frame, ref) : frame))
-        .then(clean => onFrame(clean, frame, tag, cancel, at), () => onFrame(frame, frame, tag, false, at))
-        .finally(() => state.aecPending--);
-    };
-    const feed = (d, tag) => {
-      carry = carry.length ? Buffer.concat([carry, d]) : d;
-      while (carry.length >= size && !state.finished) {
-        const frame = Buffer.from(carry.subarray(0, size));
-        carry = carry.subarray(size);
-        if (tag === null && state.micFrom === 'pc' && !anySound) {
-          framesSeen++;
-          if (frame.some(b => b !== 0)) anySound = micProved = true;
-          else if (framesSeen >= silentFrames) return void finish('mic');
-        }
-        takeFrame(frame, tag);
-      }
-    };
-
-    // The PC's mic: the recorder, opened at the start.
-    const openRecorder = () => {
-      const made = recorder.spawn(recorder.path, captureArgs(platform, listing.row, device.id));
-      state.child = made;
-      state.childExited = new Promise(r => made.once('exit', r));
-      const lost = () => {
-        if (state.child === made) finish('recorder');
-      };
-      made.on('error', lost);
-      made.on('exit', lost);
-      // An error that ends this program ends the recorder too (GRIM-695). Nothing can wait for it by then, so it is killed.
-      const endIt = () => {
-        try {
-          made.kill('SIGKILL');
-        } catch {}
-      };
-      process.on('exit', endIt);
-      made.once('exit', () => process.off('exit', endIt));
-      framesSeen = 0;
-      anySound = false;
-      carry = Buffer.alloc(0);
-      made.stdout.on('data', d => {
-        if (state.child === made && state.micFrom === 'pc') feed(d, null);
-      });
-    };
-    // Closed while a phone holds the mic, so the PC's mic is not open (docs/spec/incantation/03-modules.md).
-    const closeRecorder = () => {
-      const [was, exited] = [state.child, state.childExited];
-      state.child = null;
-      state.childExited = null;
-      if (was) void stopRecorder(was, exited, { platform });
-    };
-
-    const pcVoice = { voiceHang: 0 };
-    // A turn open when the PC's mic changes from the recorder to the page, or back, ends with the mic it began on.
-    // With `keepFloor`, the room's level the gate keeps is put back once the silence has ended the turn: else the
-    // next mic's ordinary room sound reads as speech that never ends (incantation C28).
-    const endTurn = ({ keepFloor = false } = {}) => {
-      const floor = gate.floor;
-      for (let i = 0; gate.hearing && i < Math.ceil(endWait() / knobs.frameMs) + 2; i++) takeFrame(zero, null);
-      // Behind the frames still in the canceller, for they end the turn. The quiet it leaves is the old mic's (GRIM-231).
-      const ended = () => {
-        gate.roll = [];
-        if (keepFloor && floor !== null) gate.floor = floor;
-      };
-      if (state.aecPending === 0) ended();
-      else state.aecChain = state.aecChain.then(ended);
-    };
-    // The page as the PC's mic that sends no frame this long is let go.
-    const armPageQuiet = () => {
-      clearTimeout(state.phoneQuiet);
-      state.phoneQuiet = setTimeout(() => pageGone('quiet'), knobs.phoneQuietMs);
-    };
-
     // Each phone's speech detector is its own, as its gate is: a detector keeps state from frame to frame.
     const phoneSpeech = options.phoneSpeech ?? (() => (options.speech !== undefined ? options.speech : own ? null : makeSpeech({ home })));
-    // The PC's page takes the PC's mic (incantation C28), only from the recorder, and only while
-    // the person allows it. A phone's open mic never stops it (docs/spec/incantation/03-modules.md).
-    // Its frames are the owner's own words, as the recorder's are; a mute the person set holds.
-    const pageTakes = () => {
-      if (state.finished || state.settings.pageMic === false || state.micFrom !== 'pc') return false;
-      // Until a recorder has once given sound it may be no mic at all (a remote host): the listener
-      // ends there, as before, and no page takes its place (S4.1). A reopened ffmpeg need not prove it again.
-      if (!micProved) return false;
-      endTurn({ keepFloor: true });
-      closeRecorder();
-      state.micFrom = 'page';
-      carry = Buffer.alloc(0);
-      parts.show.writeMic('page');
-      armPageQuiet();
-      state.phonePipe?.muted(state.userMuted);
-      parts.show.writeStatus(true);
-      return true;
-    };
-    // The page left, closed, went still for the quiet time, or the service went (S4.5): the turn heard so
-    // far ends as a turn, a line still playing on the page fails, and the recorder holds the mic again.
-    // No mute: the page and the recorder are the same computer's mic. On `quiet` alone, tell the service with `d`.
-    const pageGone = why => {
-      if (state.finished || state.micFrom !== 'page') return;
-      if (why === 'quiet') state.phonePipe?.dropped(0);
-      clearTimeout(state.phoneQuiet);
-      endTurn({ keepFloor: true });
-      state.phonePipe?.failAll();
-      state.micFrom = 'pc';
-      carry = Buffer.alloc(0);
-      parts.show.writeMic('page-left');
-      openRecorder();
-      parts.show.writeStatus(true);
-    };
 
-    openRecorder();
+    parts.mic.openRecorder();
     const openSource = pickSource({ holder, phone: options.phone === true, given: options.source });
     if (openSource) {
       try {
@@ -843,7 +597,7 @@ export async function startListener(options = {}) {
           platform,
           handshakeMs: knobs.handshakeMs,
           held: holder !== null,
-          on: { open: parts.phones.phoneOpens, retag: parts.phones.phoneRetags, samples: parts.phones.phoneSamples, close: n => parts.phones.phoneCloses(n), room: parts.phones.takePeers, pageTake: pageTakes, pageLeave: () => pageGone(), lost: parts.phones.phonesLost, mismatch: () => parts.show.sayVoices('mismatch') },
+          on: { open: parts.phones.phoneOpens, retag: parts.phones.phoneRetags, samples: parts.phones.phoneSamples, close: n => parts.phones.phoneCloses(n), room: parts.phones.takePeers, pageTake: parts.mic.pageTakes, pageLeave: () => parts.mic.pageGone(), lost: parts.phones.phonesLost, mismatch: () => parts.show.sayVoices('mismatch') },
         });
       } catch {
         state.phonePipe = null; // no phone this time; the PC's mic works as before
