@@ -1062,8 +1062,17 @@ test('a late save that the live card did not take is not kept, and does not come
 
   const out = await opened();
   await out.ask({ op: 'popout', view: out.second });
-  assert.deepEqual(await out.save(out.first, 'late'), { elsewhere: true }, 'the page is in the browser');
+  assert.deepEqual(await out.save(out.first, 'late'), { elsewhere: true, poppedOut: true }, 'the page is in the browser');
   assert.equal((await out.take()).savedState, null);
+
+  for (const [state, answer, stored] of [[{ sel: 'late' }, { elsewhere: true, isKept: true }, { sel: 'late' }], [undefined, { ...lost, poppedOut: true }, null]] as const) {
+    const along = await opened();
+    const change = along.save(along.first, 'late');
+    const [shown] = (await along.ask({ op: 'poll', view: along.second })).commands;
+    await along.ask({ op: 'popout', view: along.second, state });
+    await along.ask({ op: 'ack', view: along.second, requestId: shown.id, ok: true });
+    assert.deepEqual([await change, (await along.take()).savedState], [answer, stored], `popped out with ${JSON.stringify(state)} before the card's answer came`);
+  }
 
   const ahead = await opened();
   const late = ahead.save(ahead.first, 'late');
@@ -1071,6 +1080,29 @@ test('a late save that the live card did not take is not kept, and does not come
   await ahead.save(ahead.second, 'late and more');
   await ahead.ask({ op: 'ack', view: ahead.second, requestId: commands[0].id, ok: true });
   assert.deepEqual([await late, (await ahead.take()).savedState], [{ elsewhere: true, isKept: true }, { sel: 'late and more' }], 'the save that has the change in it stays');
+});
+
+test('a late save goes only to the draft that its card showed (GRIM-755)', async () => {
+  const { codex, pane } = pageTools();
+  const open = async (title: string, pageId?: string) => (await codex('skill_page_open', { skill: 'eagle-eye', data: { title }, pageId })).structuredContent!.pageId;
+  const pageId = await open('One');
+  const ask = async (args: Args) => (await pane({ pageId, ...args })).structuredContent!;
+  const take = async () => (await ask({ op: 'init', take: true })).view;
+  const save = (view: string, sel: string) => ask({ op: 'state', view, state: { sel } });
+  const first = await take();
+  await open('Two', pageId);
+  const second = await take();
+  assert.deepEqual(await save(first, 'of One'), { elsewhere: true }, 'the card never showed the draft that is open now');
+
+  await open('Three', pageId);
+  const { commands } = await ask({ op: 'poll', view: second });
+  assert.equal(commands.at(-1).kind, 'reload');
+  await ask({ op: 'ack', view: second, requestId: commands.at(-1).id, ok: true });
+  const third = await take();
+  const late = save(second, 'of Three');
+  const [shown] = (await ask({ op: 'poll', view: third })).commands;
+  await ask({ op: 'ack', view: third, requestId: shown.id, ok: true });
+  assert.deepEqual(await late, { elsewhere: true, isKept: true }, 'the card had loaded the new draft');
 });
 
 /** The page tools for a Claude Code chat that draws pages. `by` is the tool-use id Claude gives a call. */

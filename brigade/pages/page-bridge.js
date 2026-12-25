@@ -30,7 +30,8 @@
     /* The page is open in another tab or window, and this copy waits (GRIM-473). */
     elsewhere: false,
     hasSaved: false,
-    isLost: false,
+    lost: '',
+    saveNotice: '',
     /* The next connection takes the page from another copy: a load or the person's press does, a reconnect never. */
     takes: true,
     paused: false,
@@ -275,7 +276,7 @@
     refs.elsewhereBanner.hidden = !state.elsewhere;
     refs.heldBanner.hidden = !state.again || state.closed || state.elsewhere;
     refs.elsewhereText.textContent = state.elsewhere
-      ? (surface === 'mcp-app' ? 'This page is open in another card of this chat.' : state.opening ? 'This page is now open in your browser.' : 'This page is open in another tab or window.') + ' This copy is paused, so nothing changed here is kept.' + (state.isLost ? ' ' + LOST + 'Press Use it here, and make the change again.' : '')
+      ? (surface === 'mcp-app' ? 'This page is open in another card of this chat.' : state.opening ? 'This page is now open in your browser.' : 'This page is open in another tab or window.') + ' This copy is paused, so nothing changed here is kept.' + (state.lost && ' ' + state.lost)
       : '';
   }
 
@@ -889,6 +890,7 @@
   var OPENING_WAIT_MS = 1000;
   /* For a change that came to the service after the page had moved, and after a newer change in the card that has it. */
   var LOST = 'Your last change here came too late and was not kept. NEXT: ';
+  var NOT_SAVED = 'Your last change here was not saved. NEXT: ';
   /* The service's words for a page that is not there for this chat: noPage and notForLead in service/words.ts. */
   var IS_GONE = /^Refused: (No skill page with that id is open|That skill page belongs to another chat)\./;
 
@@ -1223,7 +1225,7 @@
     }
     state.connected = true;
     state.hasSaved = false;
-    state.isLost = false;
+    state.lost = '';
     state.view = String(res.view || '');
     state.sentMark = String(res.sentMark || '');
     state.relays = res.relays !== false;
@@ -1380,18 +1382,37 @@
     showSent();
     if (!state.pageId) return Promise.resolve(false);
     var hadPage = Boolean(state.view);
-    return callSync({ op: 'state', pageId: state.pageId, state: state.savedState, reset: reset }).then(
-      function (res) {
-        if (res.elsewhere && !res.isKept && hadPage) {
-          if (state.elsewhere) {
-            state.isLost = true;
-            updateBar();
-          } else setBarNotice(LOST + 'Make the change again.');
-        }
-        return !res.refused && (!res.elsewhere || Boolean(res.isKept));
-      },
-      function () { return false; }
-    );
+    return callSync({ op: 'state', pageId: state.pageId, state: state.savedState, reset: reset }).catch(function () { return { ok: false }; }).then(function (res) {
+      var isSaved = !res.refused && res.ok !== false && (!res.elsewhere || Boolean(res.isKept));
+      if (isSaved) saySaved();
+      else if (hadPage) sayNotSaved(res);
+      return isSaved;
+    });
+  }
+
+  /* Each save holds all that the page keeps, so one that is kept makes up for those before it. */
+  function saySaved() {
+    if (state.saveNotice && ensureHostedBar().noticeEl.textContent === state.saveNotice) setBarNotice('');
+    state.saveNotice = '';
+    if (!state.lost) return;
+    state.lost = '';
+    updateBar();
+  }
+
+  function sayNotSaved(res) {
+    if (res.refused && IS_GONE.test(res.refused)) return;
+    var words = res.elsewhere ? LOST : NOT_SAVED;
+    if (res.poppedOut) words += 'Make the change again in the copy of this page in your browser.';
+    else if (state.elsewhere) words += 'Press Use it here, and make the change again.';
+    else if (res.error) words = res.error + ' NEXT: ' + res.next;
+    else words += 'If you still see it here, make any other change to save both. If not, make it again.';
+    if (state.elsewhere) {
+      state.lost = words;
+      updateBar();
+      return;
+    }
+    state.saveNotice = words;
+    setBarNotice(words);
   }
 
   function loadState() {
@@ -1400,6 +1421,8 @@
 
   function requestPopout() {
     if (surface !== 'mcp-app' || !state.pageId) return;
+    /* What the browser copy starts with is what stands here now, so a change that comes from another card after this is too late. */
+    state.hasSaved = true;
     callSync({ op: 'popout', pageId: state.pageId, state: getHostState() }).then(function (res) {
       if (res && res.ok) {
         state.poppedOut = true;

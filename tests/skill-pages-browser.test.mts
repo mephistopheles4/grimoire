@@ -1609,6 +1609,88 @@ async function twoCards(skill: keyof typeof CHANGES, path: string, holds?: AppHo
   return { first, second, host, pageId };
 }
 
+test('in the app a change that was not saved is told until a later save holds it, also when the page is in the browser by then', IN_CHROME, async () => {
+  const [change, shows] = CHANGES.groundtrack;
+  const NOT_SAVED = 'Your last change here was not saved. NEXT: ';
+  const said = (pane: Tab) => pane.iframeJs(NOTICE);
+  const held = async (ops: string[]) => {
+    const cards = await twoCards('groundtrack', GROUNDTRACK_PATH);
+    const holds = Object.fromEntries(ops.map(op => [op, Promise.withResolvers<void>()]));
+    cards.host.holds = args => holds[args.op]?.promise;
+    await cards.second.iframeJs(change);
+    await waitFor(() => opsOf(cards.host).includes('state'), 'the save is on its way');
+    return { ...cards, holds };
+  };
+  const press = (pane: Tab, words: string) => pane.iframeJs(`[...document.querySelectorAll('button')].find(one => one.textContent.trim() === '${words}' && one.checkVisibility()).click()`);
+
+  // The live card.
+  const { second: live, host } = await twoCards('groundtrack', GROUNDTRACK_PATH);
+  for (const [answer, words] of [
+    [BLOCKED, NOT_SAVED],
+    [{ structuredContent: { ok: false, error: 'Too large.', next: 'Shorten it.' } }, 'Too large. NEXT: Shorten it.'],
+  ] as const) {
+    host.answers.state = answer;
+    await live.iframeJs(change);
+    await waitInCard(async () => (await said(live)).startsWith(words), 'the live card says that its change was not saved');
+    host.answers.state = undefined;
+    await live.iframeJs(change);
+    await waitInCard(async () => (await said(live)) === '', 'the words go once a save holds the change');
+  }
+
+  // A paused card with two saves to go, of which the first fails and the second, which holds both changes, is kept.
+  const late = await twoCards('groundtrack', GROUNDTRACK_PATH);
+  const saves = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  let asked = 0;
+  late.host.holds = args => (args.op === 'state' ? saves[asked++]?.promise : undefined);
+  await late.second.iframeJs(WATCH_SAVES);
+  for (const count of [1, 2]) {
+    await late.second.iframeJs(change);
+    await waitFor(async () => (await late.second.iframeJs('window.__saves.length')) === count, `change ${count} is with the app`);
+  }
+  await press(late.first, 'Use it here');
+  await isNow(late.first, 'Live', 'the first card has the page');
+  late.host.answers.state = BLOCKED;
+  saves[0].resolve();
+  assert.equal(await late.second.iframeJs('window.__saves[0]'), false);
+  assert.ok((await elsewhereIn(late.second)).includes(`${NOT_SAVED}Press Use it here`), 'the paused card says that its change was not saved');
+  late.host.answers.state = undefined;
+  saves[1].resolve();
+  assert.equal(await late.second.iframeJs('window.__saves[1]'), true);
+  assert.ok(!(await elsewhereIn(late.second)).includes(NOT_SAVED), 'the kept save holds both changes');
+
+  // A card that took the page back says it in its bar.
+  const back = await held(['state']);
+  await press(back.first, 'Use it here');
+  await isNow(back.second, 'Open elsewhere', 'the second card pauses');
+  await press(back.second, 'Use it here');
+  await isNow(back.second, 'Live', 'the second card has the page again');
+  back.holds.state.resolve();
+  await waitInCard(async () => (await said(back.second)).startsWith(NOT_KEPT), 'the card says that its change was not kept');
+  await back.second.iframeJs(change);
+  await waitInCard(async () => (await said(back.second)) === '', 'the words go once a save holds the change');
+
+  // The live card pops the page out while the change is on its way: the browser copy starts without it.
+  const out = await held(['state', 'popout']);
+  await press(out.first, 'Use it here');
+  await isNow(out.first, 'Live', 'the first card has the page');
+  const before = await out.first.iframeJs(shows);
+  await press(out.first, 'Open in browser');
+  await waitFor(() => opsOf(out.host).includes('popout'), 'the call is on its way');
+  out.holds.state.resolve();
+  await waitInCard(async () => (await elsewhereIn(out.second)).includes(NOT_KEPT), 'the change is not called kept');
+  assert.equal(await out.first.iframeJs(shows), before);
+  out.holds.popout.resolve();
+  await waitInCard(() => out.first.iframeJs("Boolean(document.getElementById('sp-popout-card')?.checkVisibility())"), 'the page is in the browser');
+
+  const gone = await held(['state']);
+  await press(gone.first, 'Use it here');
+  await isNow(gone.first, 'Live', 'the first card has the page');
+  await press(gone.first, 'Open in browser');
+  await waitInCard(() => gone.first.iframeJs("Boolean(document.getElementById('sp-popout-card')?.checkVisibility())"), 'the page is in the browser');
+  gone.holds.state.resolve();
+  await waitInCard(async () => (await elsewhereIn(gone.second)).includes(`${NOT_KEPT}Make the change again in the copy of this page in your browser.`), 'the paused card names the browser');
+});
+
 test('in the app a card that takes the page back stays live when the answer to an earlier call of it comes late', IN_CHROME, async () => {
   const [ack, poll, init] = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()];
   let isAsked = false;

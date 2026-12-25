@@ -121,6 +121,9 @@ export type SkillPageSession = {
   view?: string
   /** The view before it, whose card may still have a save on its way. */
   formerView?: string
+  /** The draft that the card of `view` shows, by its `stateKey`, and the one that `formerView` showed. */
+  viewKey?: string
+  formerKey?: string
   /** Whether the card that has the page has saved. Then its answers are the newer ones. */
   hasSaved?: boolean
   /** What the page calls the answers of the last send that was taken: its own digest of them, never their text. In memory alone. */
@@ -343,6 +346,8 @@ export function openSkillPages(options: SkillPagesOptions) {
   /** Gives the page to a copy that starts. A command that the copy before took and did not finish is not run again. */
   function giveView(session: SkillPageSession): string {
     session.formerView = session.view
+    session.formerKey = session.viewKey
+    session.viewKey = session.stateKey
     session.hasSaved = false
     session.view = randomUUID()
     // A late change is about the copy that had the page then, and the next one may start with newer answers.
@@ -923,8 +928,8 @@ export function openSkillPages(options: SkillPagesOptions) {
       }
 
       // The person changed an answer and the page moved before the save came here. The card that has the page now hears of it.
-      const isLateSave = op === 'state' && args.view !== undefined && args.view === session.formerView && !session.hasSaved && !session.poppedOut
-      if (args.view !== session.view && !isLateSave) return { elsewhere: true }
+      const isLateSave = op === 'state' && args.view !== undefined && args.view === session.formerView && session.formerKey === session.stateKey && !session.hasSaved && !session.poppedOut
+      if (args.view !== session.view && !isLateSave) return { elsewhere: true, ...(op === 'state' && session.poppedOut ? { poppedOut: true } : {}) }
 
       if (op === 'poll') {
         session.appAttached = true
@@ -973,6 +978,7 @@ export function openSkillPages(options: SkillPagesOptions) {
 
       if (op === 'ack') {
         const reqId = typeof args.requestId === 'string' ? args.requestId : ''
+        if (reqId.startsWith('reload-')) session.viewKey = session.stateKey
         const pending = session.pendingAcks.get(reqId)
         if (pending) {
           clearTimeout(pending.timer)
@@ -1005,8 +1011,8 @@ export function openSkillPages(options: SkillPagesOptions) {
           let sent = ''
           const told = await sendAppCommandRpc(session, id => ({ id: (sent = id), kind: 'state', savedState: args.state ?? null, sentMark: reset ? undefined : session.sentMark }))
           session.appCommands = session.appCommands.filter(one => one.id !== sent)
-          if (!told.ok || session.poppedOut) return { elsewhere: true, isKept: false }
-          // What that card saved since has this change in it.
+          if (!told.ok || (session.poppedOut && !session.hasSaved)) return { elsewhere: true, isKept: false, ...(session.poppedOut ? { poppedOut: true } : {}) }
+          // What that card saved since, or took along to the browser, has this change in it.
           if (!session.hasSaved) {
             if (reset) forgetSent(session)
             keepState(session, args.state, reset)
