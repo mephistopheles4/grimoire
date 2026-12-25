@@ -411,7 +411,7 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
 
   const CODEX_A = '0a1b2c3d-0000-4000-8000-00000000000a';
   const CODEX_B = '0a1b2c3d-0000-4000-8000-00000000000b';
-  const codexLead = { connection: 'c1', host: 'codex', hasPage: true, member: undefined, isStranger: false, isOpen: true } as unknown as Caller;
+  const codexLead: Caller = { connection: 'c1', host: 'codex', hasPage: true, member: undefined, isStranger: false, isOpen: true };
   const codexChatMeta = { threadId: CODEX_A, sessionId: CODEX_A, 'x-codex-turn-metadata': { thread_id: CODEX_A, session_id: CODEX_A, thread_source: 'user' } };
   const codexPageMeta = { threadId: CODEX_A };
   const codexChatB = { threadId: CODEX_B, sessionId: CODEX_B, 'x-codex-turn-metadata': { thread_id: CODEX_B, session_id: CODEX_B, thread_source: 'user' } };
@@ -422,7 +422,7 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   assert.deepEqual(leadOfTool('skill_page_open', codexPageMeta), { refused: REFUSALS.codexForm });
 
   // Antigravity/generic caller also forbids skill_page_sync from model (isOfModel)
-  const agyLead = { connection: 'c2', host: 'antigravity', hasPage: true, member: undefined, isStranger: false, isOpen: true } as unknown as Caller;
+  const agyLead: Caller = { connection: 'c2', host: 'antigravity', hasPage: true, member: undefined, isStranger: false, isOpen: true };
   const modelSyncDenied = await ext.callTool('skill_page_sync', agyLead, { op: 'init', pageId: 'x' }, new AbortController().signal, { 'antigravity.google/root_conversation_id': CODEX_A });
   assert.equal(modelSyncDenied.isError, true);
   assert.ok(modelSyncDenied.content[0].text.includes(SKILL_PAGE_REFUSALS.modelForbidden));
@@ -566,7 +566,7 @@ test('members.enqueueLeadNotice -> members.queue -> lead-relay wakeLine collapse
   const members = openMembers({ folder: dir, version: '0.0.0-test', settings: DEFAULTS, harnesses: new Map(), changed: () => {} });
   cleanupTasks.push(() => members.close());
 
-  const leadCaller = { connection: 'lead-conn-1', isOpen: true, isStranger: false, member: undefined } as unknown as Caller;
+  const leadCaller: Caller = { connection: 'lead-conn-1', isOpen: true, isStranger: false, member: undefined };
   const leadId = members.leadIdOfCall(leadCaller, undefined);
   const envelope = formatSkillPageData({
     kind: 'eagle-eye',
@@ -727,7 +727,7 @@ test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap
   });
 
   // 1. skill_page_sync rejected when !hasPanel(who) (e.g. Claude Code)
-  const claudeLead = { connection: 'c-plain', host: undefined, hasPage: false, member: undefined, isStranger: false, isOpen: true } as unknown as Caller;
+  const claudeLead: Caller = { connection: 'c-plain', host: undefined, hasPage: false, member: undefined, isStranger: false, isOpen: true };
   assert.equal(ext.handlesTool('skill_page_sync', claudeLead), false);
   const deniedSync = await ext.callTool('skill_page_sync', claudeLead, { op: 'init', pageId: 'x' }, new AbortController().signal, {});
   assert.equal(deniedSync.isError, true);
@@ -764,7 +764,7 @@ test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap
     signal: new AbortController().signal,
   });
   assert.equal(subRes.ok, true);
-  assert.equal((subRes as { wakeText?: string }).wakeText, undefined);
+  assert.equal((subRes as Extract<typeof subRes, { ok: true }>).wakeText, undefined);
   assert.equal(notices.length, 1);
   assert.ok(notices[0].text.includes('picked option A'));
 });
@@ -879,8 +879,8 @@ function pageTools() {
     await outsideWeb.close();
   });
   const CHAT = '0a1b2c3d-0000-4000-8000-00000000000c';
-  const codex = { connection: 'c1', host: 'codex', hasPage: true, member: undefined, isStranger: false, isOpen: true } as unknown as Caller;
-  const claude = { connection: 'c2', host: undefined, hasPage: false, member: undefined, isStranger: false, isOpen: true } as unknown as Caller;
+  const codex: Caller = { connection: 'c1', host: 'codex', hasPage: true, member: undefined, isStranger: false, isOpen: true };
+  const claude: Caller = { connection: 'c2', host: undefined, hasPage: false, member: undefined, isStranger: false, isOpen: true };
   const chatMeta = { threadId: CHAT, sessionId: CHAT, 'x-codex-turn-metadata': { thread_id: CHAT, session_id: CHAT, thread_source: 'user' } };
   return {
     dir, notices, openedUrls,

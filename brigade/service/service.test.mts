@@ -1188,9 +1188,9 @@ const fellBack = ({ folder }: Place) => {
   const log = join(folder, 'service.log');
   return existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)).filter(({ what }) => what === 'started inside its app').map(({ message }) => message) : [];
 };
-// In place of PowerShell: a node program that does the one thing said.
 /** How a launch runs its shell. */
 type Shell = Parameters<typeof startApart>[1];
+// In place of PowerShell: a node program that does the one thing said.
 const shellOf = (code: string) => ({ shell: process.execPath, args: ['-e', code] });
 const HANGS = 'setInterval(() => {}, 1000)';
 

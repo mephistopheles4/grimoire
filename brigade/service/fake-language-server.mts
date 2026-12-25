@@ -318,13 +318,13 @@ export function serve(language: string, native?: string) {
       if (was(3) && was(1)) hasMoved = true;
       log({ changes: changes.map(({ uri, type }) => [fileURLToPath(uri), type]) });
     },
-    'textDocument/references': (params: any) => (log({ position: params.position }), uses(wordAt(params))),
-    'textDocument/definition': (params: any) => {
+    'textDocument/references': (params: Asked) => (log({ position: params.position }), uses(wordAt(params))),
+    'textDocument/definition': (params: Asked) => {
       const word = wordAt(params);
       const elsewhere = from(open.get(params.textDocument.uri)!.split('\n')[params.position.line], word);
       return elsewhere.length > 0 ? elsewhere : named(word).map(({ uri, range }) => ({ uri, range }));
     },
-    'textDocument/hover': (params: any) => {
+    'textDocument/hover': (params: Asked) => {
       const [one] = named(wordAt(params));
       if (!one) return null;
       const [type, doc] = [`${one.kind} ${one.name}`, /\/\/doc (.+?)\r?$/.exec(one.line)?.[1] ?? ''];
@@ -333,13 +333,13 @@ export function serve(language: string, native?: string) {
       const value = kind === 'markdown' ? `\n\`\`\`${language}\n${type}\n\`\`\`\n${doc}` : [type, doc].join(native ? '' : '\n\n');
       return { contents: { kind, value } };
     },
-    'textDocument/implementation': (params: any) => {
+    'textDocument/implementation': (params: Asked) => {
       const word = wordAt(params);
       // What is no interface implements itself.
       const itself = named(word).filter(({ kind }) => kind !== 'interface');
       return [...itself, ...declared().filter(({ line }) => new RegExp(`\\bimplements ${word}\\b`).test(line)), ...also(word)].map(({ uri, range }) => ({ uri, range }));
     },
-    'textDocument/prepareCallHierarchy': (params: any) => {
+    'textDocument/prepareCallHierarchy': (params: Asked) => {
       const { textDocument: { uri }, position: { line } } = params;
       const isImport = language === 'typescript' && open.get(uri)?.split('\n')[line].startsWith('import');
       const found = isImport ? [] : named(wordAt(params)).filter(isCalled);
@@ -371,7 +371,7 @@ export function serve(language: string, native?: string) {
         ...also(query).map(({ uri, range }) => ({ name: query, kind: 12, location: { uri, range } })),
       ].slice(0, native ? 256 : undefined);
     },
-    'textDocument/rename': (params: any) => {
+    'textDocument/rename': (params: Asked & { newName: string }) => {
       const word = wordAt(params);
       if (word === 'fixed') throw new Error('You cannot rename this element.');
       const { uri } = params.textDocument;

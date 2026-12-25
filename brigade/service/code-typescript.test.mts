@@ -328,7 +328,7 @@ test("claim 18: a project's own version 7 ends after its short time with no call
   await look(lead);
   const [six, seven] = started().map(({ pid }) => pid);
   t.mock.timers.tick(DEFAULTS.nativeServerIdleMs - 1);
-  assert.equal(await look(lead).then((answer: any) => /\(7\)$/.test(answer)), true);
+  assert.equal(await look(lead).then((answer: string) => /\(7\)$/.test(answer)), true);
   assert.equal(started().length, 2, 'it was still there');
   t.mock.timers.tick(DEFAULTS.nativeServerIdleMs);
   await waitFor(() => !runs(seven));

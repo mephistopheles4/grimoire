@@ -38,6 +38,7 @@ import type { Inputs } from '../start.ts';
 import type { DispatchRecord } from './files.ts';
 import type { Running } from './processes.ts';
 import type { StartFields } from './stand-in.mts';
+import type { Ran } from './processes.ts';
 
 const WINDOWS = process.platform === 'win32';
 const LIMIT = { timeout: 120000 };
@@ -128,7 +129,8 @@ after(async () => {
 
 const command = () => [process.execPath, AGENT, seat, SECRET];
 /** What the fake agent does, as `fake-agent.mts` reads it from plan.json. */
-type Plan = { [Name in 'agentInfo' | 'ask' | 'asks' | 'cancels' | 'capabilities' | 'errors' | 'first' | 'hangs' | 'helper' | 'holdsCancel' | 'holdsClose' | 'holdsResume' | 'leaves' | 'messages' | 'modes' | 'offers' | 'peerMessage' | 'peerResults' | 'promptSteers' | 'remoteOff' | 'replay' | 'replayAsks' | 'results' | 'resumeModes' | 'server' | 'stays' | 'stderr' | 'steering' | 'swaps' | 'updates' | 'usage']?: unknown } & { remote?: { [Name in 'hangs' | 'error' | 'tool' | 'usage' | 'mode' | 'text' | 'late' | 'exits']?: unknown } };
+type Offers = { efforts?: Record<string, string[]>; grouped?: boolean; bare?: boolean; ids?: Record<string, string>; fails?: { model?: string; thought_level?: string } };
+type Plan = { offers?: Offers } & { [Name in 'agentInfo' | 'ask' | 'asks' | 'cancels' | 'capabilities' | 'errors' | 'first' | 'hangs' | 'helper' | 'holdsCancel' | 'holdsClose' | 'holdsResume' | 'leaves' | 'messages' | 'modes' | 'peerMessage' | 'peerResults' | 'promptSteers' | 'remoteOff' | 'replay' | 'replayAsks' | 'results' | 'resumeModes' | 'server' | 'stays' | 'stderr' | 'steering' | 'swaps' | 'updates' | 'usage']?: unknown } & { remote?: { [Name in 'hangs' | 'error' | 'tool' | 'usage' | 'mode' | 'text' | 'late' | 'exits']?: unknown } };
 const plan = (value: Plan) => writeFileSync(join(seat, 'plan.json'), JSON.stringify(value));
 const trust = (value: string | string[]) => writeFileSync(join(home, '.gemini', 'antigravity-cli', 'settings.json'), typeof value === 'string' ? value : JSON.stringify({ trustedWorkspaces: value }));
 
@@ -769,7 +771,7 @@ for (const [what, offers, sentence, ids] of [
   ['both, in groups', { efforts: { first: [], opus: ['low'] }, grouped: true }, 'Model opus and effort low are set.', ['model', 'thought_level']],
   ['both, with no category', { efforts: { first: [], opus: ['low'] }, bare: true }, 'Model opus and effort low are set.', ['model', 'thought_level']],
   ['efforts that are none of the five words', { efforts: { opus: ['some', 'more'] } }, `Model opus is set. ${NO_EFFORT}`, ['model']],
-]) {
+] satisfies [string, Offers, string, string[]][]) {
   test(`claim 37: an agent that offers ${what} gets what it offers, and the answer says which`, LIMIT, async () => {
     const { said } = await opened('fake', { offers });
     assert.ok(said.endsWith(`. ${sentence}`), said);
@@ -1758,7 +1760,7 @@ for (const [what, changed, answered, line] of [
   ['keeps its own of both', { ...TWO, fails: { model: 'keeps', thought_level: 'keeps' } }, 'Its harness did not take what was kept for it: model opus and effort low.', 'sonnet, medium (started on opus and low)'],
   ['answers with an error', { ...TWO, fails: { thought_level: 'error' } }, 'Its harness did not take what was kept for it: effort low.', 'opus, high (started on low)'],
   ['offers no settings any more', undefined, 'Its harness did not take what was kept for it: model opus and effort low.', '(started on opus and low)'],
-] satisfies [string, object | undefined, string, string][])
+] satisfies [string, Offers | undefined, string, string][])
   test(`GRIM-617: a member whose harness ${what} is resumed all the same, and its answer and its card say so`, LIMIT, async () => {
     const { lead } = await stoppedWorker({ offers: TWO });
     plan({ capabilities: RESUMES, offers: changed });
@@ -1797,7 +1799,7 @@ for (const [harness, what, file, offers, kept] of [
   ['codex', 'what its adapter says the session is on', undefined, TWO, PICKED],
   ['codex', "not the adapter's own setting of a model", undefined, TWO, undefined],
   ['codex', "not the adapter's own setting of an effort", undefined, TWO, undefined],
-] satisfies [string, string, (string | object)[] | 'folder' | undefined, object, { model: string; effort: string } | undefined][])
+] satisfies [string, string, (string | object)[] | 'folder' | undefined, Offers, { model: string; effort: string } | undefined][])
   test(`GRIM-628: a pick in a ${harness} member's terminal is ${what}`, LIMIT, async t => {
     const setup = harness === 'claude-code' ? claudeSetup(t) : harness === 'codex' ? codexSetup(t) : undefined;
     const before = process.env.CODEX_CONFIG;
@@ -2756,7 +2758,7 @@ function claudeSetup(t: TestContext) {
   process.env.PATH = [bin, ...others].join(delimiter);
   const state: { version?: string; stop?: number | 'throws' } = { version: '2.1.337' };
   const ran: string[][] = [];
-  const runs = async (argv: string[]) => {
+  const runs = async (argv: string[]): Promise<FakeRan> => {
     ran.push(argv);
     // A test of the old members' stop sets how `claude stop` ends: an exit code, or 'throws'.
     if (argv[1] === 'stop' && state.stop !== undefined) {
@@ -4190,10 +4192,12 @@ test("brigade-service C16: with no agents.codex, the first start installs the pl
   assert.equal(await lead.call('voice_room', { do: 'invite', chat: 'worker', name: 'Chef' }), VOICE_ROOM_SAYS.in('Chef'));
 });
 
+/** What a fake runner answers: a run with no error text. */
+type FakeRan = Omit<Ran, 'stderr'> | undefined;
 type Runs = AcpOptions['runs'];
 type CodexState = { said?: string; exitCode?: number; asked?: string[] };
 /** A runner that answers `codex --version` with `state.said`, or fails with none. */
-const codexSays = (state: CodexState) => async (argv: string[]) => {
+const codexSays = (state: CodexState) => async (argv: string[]): Promise<FakeRan> => {
   state.asked = argv;
   if (state.said === undefined) throw new Error('spawn failed');
   return { exitCode: state.exitCode ?? 0, stdout: state.said, isStdoutTruncated: false };

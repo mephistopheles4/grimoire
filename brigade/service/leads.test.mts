@@ -25,6 +25,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbl-')));
 const folder = checkout(join(work, 'repo'));
 /** A connection to the service, as `connect` opens it. */
+type Unversioned = Omit<MembersOptions, 'version'>;
 type Client = Awaited<ReturnType<typeof connect>>;
 const open: (Service|null)[] = [];
 let at: Place, harness: ReturnType<typeof standIn>, count = 0;
@@ -257,7 +258,7 @@ test('claim 5: a full log drops what the owner has read, moves the rest to the a
   // A read entry drops and is never archived.
   leads.mark(A, 'read', [{ id: '7', at: 7 }]);
   assert.match(leads.logDecision(A, entry()).value, /^Logged decision 503 /);
-  assert.ok(!leads.decisions(A).value.entries.some((one: any) => one.id === '7'));
+  assert.ok(!leads.decisions(A).value.entries.some(one => one.id === '7'));
   assert.ok(!stored(A, 'archive-1').entries.some((one: any) => one.id === '7'));
   // A log of open waits refuses.
   plantFull(B, () => ({ waiting: true, pick: '' }));
@@ -268,7 +269,7 @@ test('archived entries are reviewed and marked as the log\'s own, and one read i
   const leads = leadsIn();
   plantFull(A);
   leads.logDecision(A, entry());
-  assert.equal(leads.review(A).value.logs.reduce((n: number, one: any) => n + one.log.entries.length, 0), MAX_ENTRIES + 1);
+  assert.equal(leads.review(A).value.logs.reduce((n: number, one: { log: { entries: unknown[] } }) => n + one.log.entries.length, 0), MAX_ENTRIES + 1);
   assert.equal(leads.toReview(A).value.total, MAX_ENTRIES + 1);
   // Marks for archived entries are for known entries; read ones leave their part, flagged ones stay.
   assert.deepEqual(leads.mark(A, 'flagged', [{ id: '1', at: 1 }]), { value: true });
@@ -479,7 +480,7 @@ test('claim 6: two conversations on one connection steer their own members alone
 });
 
 test('claim 6: the members a conversation left behind are found by its id', async () => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} } as unknown as MembersOptions);
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions);
   const app = members.caller({ folder });
   const call = (tool: string, args: Args, id: string, who?: 'owner') => members.call(tool, app, args, new AbortController().signal, from(id)._meta, who);
   await call('start', request({ folder, name: 'ofa' }), A);
@@ -492,7 +493,7 @@ test('claim 6: the members a conversation left behind are found by its id', asyn
 });
 
 test('claim 9: an answer the owner gives is recorded as the owner\'s, and a lead\'s as the lead\'s', async () => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} } as unknown as MembersOptions);
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions);
   const app = members.caller({ folder });
   const call = (tool: string, args: Args, who?: 'owner') => members.call(tool, app, args, new AbortController().signal, from(A)._meta, who);
   await call('start', request({ folder, name: 'ofa' }));
@@ -505,8 +506,8 @@ test('claim 9: an answer the owner gives is recorded as the owner\'s, and a lead
 // --- the level and the connections ---
 
 const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } };
-const raise = (lead: any) => plant(lead, 'autonomy', { kind: 'autonomy', v: 1, level: 3, setAt: 1, goal: 'GRIM-1', source: 'owner' });
-const levelOf = (lead: any) => stored(lead, 'autonomy').level;
+const raise = (lead: string) => plant(lead, 'autonomy', { kind: 'autonomy', v: 1, level: 3, setAt: 1, goal: 'GRIM-1', source: 'owner' });
+const levelOf = (lead: string) => stored(lead, 'autonomy').level;
 
 test('claim 7: a connection that ends or starts over puts back the levels of its conversations alone', async () => {
   await serve();
@@ -548,7 +549,7 @@ test('claim 7: a connection with no panel, a member\'s and a stranger\'s put no 
 
 test('claim 5: a lead\'s folder is never pruned, and a call on it prunes the old records and logs', async t => {
   const begun = Date.now();
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} } as unknown as MembersOptions);
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions);
   const leads = openLeads({ folder: at.folder, prune: members.prune }) as OpenLeads;
   leads.logDecision(A, entry());
   const old = new Date(begun - 400 * DAY);

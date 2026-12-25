@@ -302,7 +302,7 @@ test('S3.5: a worktree is its live member\'s before that of an older one that co
 
 test('S3.8 and claim 31: the heartbeat of a member the service holds goes on, and one whose heartbeat stops later is failed then', async t => {
   t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() });
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   await members.call('start', members.caller({ folder }), request({ folder, name: 'worker' }));
   const { heartbeat } = recordOf('worker');
   t.mock.timers.tick(60000);
@@ -311,7 +311,7 @@ test('S3.8 and claim 31: the heartbeat of a member the service holds goes on, an
 
   const left = { ...recordOf('worker'), state: 'idle', child: undefined, heartbeat: Date.now() };
   writeFileSync(join(at.folder, 'records', `${left.id}.json`), JSON.stringify(left));
-  const next = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } as Unversioned as MembersOptions) as TestMembers;
+  const next = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   t.mock.timers.tick(90000);
   assert.equal(recordOf('worker').state, 'idle');
   t.mock.timers.tick(60000);
@@ -628,8 +628,8 @@ test('GRIM-539: a merged id stays an alias across a restart, and its earlier key
 
 // --- a full lead-id file (GRIM-559 C6) ---
 
-/** `count` lead records, the first seen at `from` and each next one a second later, each under its own key `k-<n>`. */
 type LeadRecord = { id: string; position: string; keys: string[]; createdAt: number; seenAt: number; aliases?: string[] };
+/** `count` lead records, the first seen at `from` and each next one a second later, each under its own key `k-<n>`. */
 const leadRecords = (count: number, from = 1000): LeadRecord[] =>
   // Made in the reverse order they were seen, so an order by `createdAt` would keep the wrong ones.
   Array.from({ length: count }, (_, n) => ({ id: n.toString(16).padStart(32, '0'), position: 'lead', keys: [`k-${n}`], createdAt: from + (count - n) * 1000, seenAt: from + n * 1000 }));
@@ -876,7 +876,7 @@ test('brigade-service C53: wait with no member answers a message that comes, and
 });
 
 test('brigade-service C53: wait with no member and nothing in the inbox answers within 50 seconds', { timeout: 120_000 }, async t => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const lead = members.caller({ folder });
   await members.call('status', lead, {});
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
@@ -931,7 +931,7 @@ test("brigade-service C54: the mod's queue call answers the entries numbered and
 });
 
 test("brigade-service C54: an entry the mod never acknowledges is offered again after 30 seconds, and after three tries goes to the pull", { timeout: 120_000 }, async t => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const [lead, other] = [members.caller({ folder }), members.caller({ folder })];
   const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)![1]!;
   await members.call('send', other, { member: id, message: 'Hello.' });
@@ -946,7 +946,7 @@ test("brigade-service C54: an entry the mod never acknowledges is offered again 
 });
 
 test('brigade-service C55: an entry handed out by pull leaves only once the answer that carries it is written, and one whose write failed goes again', async () => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const [lead, other] = [members.caller({ folder }), members.caller({ folder })];
   const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)![1]!;
   const answer = () => new AbortController().signal;
@@ -969,7 +969,7 @@ test('brigade-service C55: an entry handed out by pull leaves only once the answ
 
 /** A lead and one member of it, on the service's own interface, for the timer tests. */
 async function leadAndWorker(options: Partial<MembersOptions> = {}) {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {}, ...options } as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {}, ...options } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const lead = members.caller({ folder });
   const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)![1]!;
   await members.call('start', lead, request({ folder, name: 'worker' }));
@@ -1232,7 +1232,7 @@ test('C106: neither a sleep of the computer nor what an earlier run of the servi
   mkdirSync(join(data, 'records'), { recursive: true });
   const { pid, startedAt, program } = await runningAs(process.pid) as Exclude<Awaited<ReturnType<typeof runningAs>>, string>;
   writeFileSync(join(data, 'records', `${record.id}.json`), JSON.stringify({ ...record, child: { pid, startedAt, program }, heartbeat: Date.now(), stateAt: Date.now() - HOUR }));
-  const next = openMembers({ folder: data, settings: DEFAULTS, harnesses, home, changed: () => {}, processes: alive } as Unversioned as MembersOptions) as TestMembers;
+  const next = openMembers({ folder: data, settings: DEFAULTS, harnesses, home, changed: () => {}, processes: alive } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   t.after(() => next.close());
   const lead = next.caller({ folder });
   await next.call('take_over', lead, { member: 'worker' });
@@ -2013,7 +2013,7 @@ test('claim 14: wait returns at once on a change', { timeout: 120_000 }, async (
 });
 
 test('claim 14: wait returns within 60 seconds with no change', { timeout: 120_000 }, async t => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const lead = members.caller({ folder });
   const started = members.call('start', lead, request({ folder, name: 'worker' }));
   assert.equal(members.held(), 1, 'a start under way keeps the service');
@@ -2168,9 +2168,9 @@ const shown = (fields?: Shown) => ({
   ...fields,
 });
 
+type Mod = Awaited<ReturnType<typeof claude>>;
 /** A Claude Code session and its mod. `ask` is one `status` call of the mod's for the panel in a browser, `pane` one for its
  *  pane, and `report` tells the service what the pane shows, signed with the pane's key, which the first one asks for. */
-type Mod = Awaited<ReturnType<typeof claude>>;
 async function claude(hello: Hello = { folder, paneKey: 1 }, params: object = CLAUDE) {
   const client = await connect(at, hello);
   await client.ask('initialize', params);
@@ -2197,8 +2197,8 @@ async function claude(hello: Hello = { folder, paneKey: 1 }, params: object = CL
   const look = (args: Looked = {}) => pane({ look: asks(args) });
   return { ...client, request: client.ask, ask, open, pane, signed, report, asks, look };
 }
-/** A service that opens its links in a stand-in for a browser. */
 type Web = Awaited<ReturnType<typeof serveWeb>>;
+/** A service that opens its links in a stand-in for a browser. */
 async function serveWeb(t: TestContext) {
   const { links, signIn, web } = browser();
   const { start } = web;
@@ -3064,7 +3064,7 @@ test('brigade-service C34: only the steering lead sees a request, unverified, wi
 });
 
 test('a wait on an ended member waits while a request is open, and a second request within 10 minutes wakes none', { timeout: 120_000 }, async t => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const lead = members.caller({ folder });
   await members.call('start', lead, request({ folder, name: 'worker' }));
   await members.call('stop', lead, { member: 'worker' });
@@ -3136,7 +3136,7 @@ test("brigade-service C34: admit is the steering lead's, never the asker's, and 
 });
 
 test("brigade-service C152: the owner's press admits where the lead may not, refuses the member's other requests, and keeps `by: owner`", async () => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const signal = new AbortController().signal;
   const call = (who: Caller, tool: string, args: Args, by?: 'owner') => members.call(tool, who, args, signal, undefined, by);
   const caller = () => members.caller({ folder: work });
@@ -3177,7 +3177,7 @@ test("brigade-service C152: the owner's press admits where the lead may not, ref
 });
 
 test('brigade-service C153: the restart preview counts open requests and names tied members and those with unread report text, with no text or fact of an asker', async () => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const call = (who: Caller, tool: string, args: Args) => members.call(tool, who, args, new AbortController().signal);
   const lead = members.caller({ folder });
   for (const name of ['worker', 'other']) {
@@ -3531,7 +3531,7 @@ test('GRIM-526: take_over tells working (steered), non-steering, and idle member
 
 /** A lead with `n` members and another lead, on the service's own interface. */
 async function busyLead(n: number, settings: Partial<Settings> = {}) {
-  const members = openMembers({ folder: at.folder, settings: { ...DEFAULTS, ...settings }, harnesses, home, changed: () => {} } as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ folder: at.folder, settings: { ...DEFAULTS, ...settings }, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const lead = members.caller({ folder });
   const other = members.caller({ folder });
   const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)![1]!;
