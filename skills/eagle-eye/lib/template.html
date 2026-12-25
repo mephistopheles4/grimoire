@@ -696,6 +696,7 @@ $('exportBtn').addEventListener('click', async () => {
       if (res?.message) $('sendStatus').textContent = res.message;
       return;
     }
+    if (window.pageLink.wasKept) return;
   }
   try { await navigator.clipboard.writeText(text); $('sendStatus').textContent = 'Copied. Paste it in the chat.'; }
   catch { showCode(true); $('exportDetails').open = true; $('exportText').value = text; $('exportText').select(); $('exportStatus').textContent = 'Press Ctrl/Cmd+C, then paste it in the chat.'; }

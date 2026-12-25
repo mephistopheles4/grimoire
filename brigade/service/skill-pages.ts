@@ -347,7 +347,7 @@ export function openSkillPages(options: SkillPagesOptions) {
     session: SkillPageSession,
     text: string,
     payload: unknown,
-  ): Promise<{ ok: true; wakeText?: string } | { ok: false; error: string; next: string }> {
+  ): Promise<{ ok: true; wakeText?: string; ifRefused?: { error: string; next: string } } | { ok: false; error: string; next: string; isKept?: true }> {
     const rawSize = Buffer.byteLength(text, 'utf8') + (payload === undefined ? 0 : Buffer.byteLength(JSON.stringify(payload) ?? '', 'utf8'))
     if (rawSize > SKILL_PAGE_MAX_PAYLOAD) {
       return { ok: false, error: SKILL_PAGE_REFUSALS.submissionTooLarge, next: SKILL_PAGE_REFUSAL_NEXTS.submissionTooLarge }
@@ -405,12 +405,15 @@ export function openSkillPages(options: SkillPagesOptions) {
 
     if (pageOf(session.host)) {
       if (session.poppedOut && session.appAttached) {
-        const id = `wake-${cmdSeq++}`
-        enqueueAppCommand(session, { id, kind: 'wake', wakeText })
-        return { ok: true }
+        const answer = await sendAppCommandRpc(session, id => ({ id, kind: 'wake', wakeText }))
+        if (answer.ok) return { ok: true }
+        // A page that the chat closes takes its submissions with it.
+        if (answer.code === 'closed') return { ok: false, error: SKILL_PAGE_REFUSALS.closedForPerson, next: SKILL_PAGE_REFUSAL_NEXTS.closedForPerson }
+        const why = answer.code === 'actTimeout' ? 'chatSilent' : 'chatRefused'
+        return { ok: false, error: SKILL_PAGE_REFUSALS[why], next: SKILL_PAGE_REFUSAL_NEXTS[why], isKept: true }
       }
       if (session.surface === 'mcp-app' && !session.poppedOut) {
-        return { ok: true, wakeText }
+        return { ok: true, wakeText, ifRefused: { error: SKILL_PAGE_REFUSALS.chatRefused, next: SKILL_PAGE_REFUSAL_NEXTS.chatRefused } }
       }
     }
 

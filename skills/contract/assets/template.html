@@ -1395,6 +1395,7 @@ function signing() {
         says('Sent to your agent.');
         return;
       }
+      if (window.pageLink.wasKept) return;
     }
     try {
       await navigator.clipboard.writeText(block);

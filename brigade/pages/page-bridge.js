@@ -748,6 +748,7 @@
           if (msg.ok === false) {
             var errMsg = [msg.error || 'Submission refused.', msg.next ? ('NEXT: ' + msg.next) : ''].filter(Boolean).join(' ');
             setBarNotice(errMsg);
+            window.pageLink.wasKept = msg.isKept === true;
             ackEntry.resolve(false);
           } else {
             setBarNotice('Sent to chat.');
@@ -818,8 +819,12 @@
     return mcpApp;
   }
 
+  /* Whether the app took the message. It can refuse with an error, or with an answer that says isError. */
   function sendToChat(text) {
-    return appNow().sendMessage({ role: 'user', content: [{ type: 'text', text: String(text || '') }] }, NO_TIMEOUT);
+    return appNow().sendMessage({ role: 'user', content: [{ type: 'text', text: String(text || '') }] }, NO_TIMEOUT).then(
+      function (res) { return !(res && res.isError); },
+      function () { return false; }
+    );
   }
 
   function callSync(args) {
@@ -901,10 +906,9 @@
       return callSync({ op: 'ack', pageId: state.pageId, requestId: cmd.id, ok: true });
     }
     if (cmd.kind === 'wake') {
-      return sendToChat(cmd.wakeText).then(
-        function () { return callSync({ op: 'ack', pageId: state.pageId, requestId: cmd.id, ok: true }); },
-        function () { return callSync({ op: 'ack', pageId: state.pageId, requestId: cmd.id, ok: false }); }
-      );
+      return sendToChat(cmd.wakeText).then(function (taken) {
+        return callSync({ op: 'ack', pageId: state.pageId, requestId: cmd.id, ok: taken });
+      });
     }
     if (cmd.kind === 'close') {
       state.closed = true;
@@ -1017,6 +1021,8 @@
   /* -- Public pageLink API -- */
   function sendSubmission(text, payload) {
     var txt = text === undefined || text === null ? '' : String(text);
+    window.pageLink.wasKept = false;
+    setBarNotice('Sending…');
     if (surface === 'browser') {
       var submitId = 'sub-' + (state.submitSeq++);
       return new Promise(function (resolve) {
@@ -1034,12 +1040,10 @@
         return false;
       }
       if (res && res.wakeText) {
-        return sendToChat(res.wakeText).then(function () {
-          setBarNotice('Sent to chat.');
-          return true;
-        }, function () {
-          setBarNotice('Sent.');
-          return true;
+        return sendToChat(res.wakeText).then(function (taken) {
+          setBarNotice(taken ? 'Sent to chat.' : res.ifRefused.error + ' NEXT: ' + res.ifRefused.next);
+          window.pageLink.wasKept = !taken;
+          return taken;
         });
       }
       setBarNotice('Sent to chat.');
@@ -1089,6 +1093,8 @@
     on: true,
     surface: surface,
     send: sendSubmission,
+    /* The last send did not reach the chat, but Brigade kept it and the bar says what to do, so the page offers no copy. */
+    wasKept: false,
     saveState: saveState,
     loadState: loadState
   };

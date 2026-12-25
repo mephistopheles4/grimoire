@@ -154,3 +154,8 @@ embedded `</skill_page_data>` escaped. `[data-send]` controls are tagged
 `[only for the person]`, and `skill_page_act` refuses `[data-send]` and `Reset`.
 Every refusal comes from `SKILL_PAGE_REFUSALS` (or the skill builder) with a
 `NEXT:` line. The bridge words the end of its own connection itself.
+
+A page says "Sent to chat." only once the app took the message (GRIM-716). When the
+app refuses it, or says nothing in time, the page says so and what to do. The
+service keeps the submission unread, so `skill_page_wait` still gives it to the
+agent.
