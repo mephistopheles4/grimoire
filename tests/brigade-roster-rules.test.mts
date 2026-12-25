@@ -14,13 +14,32 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LEAD_TOOLS } from '../brigade/service/panel-tools.ts';
+import type { GhPr, LinkParts, Placed, StatAnswer, StatFound } from '../brigade/roster.ts';
+import type { Card, Roster } from '../brigade/types/index.d.ts';
 
-const roster = await import('../brigade/roster.ts');
+type Module = typeof import('../brigade/roster.ts');
+/** What a check answers, with both sides to read: the one it did not take is undefined. */
+type Either<Value> = { value?: Value; error?: string };
+/** The same for a path decision. */
+type Where = { file?: string; existing?: { size: number }; refused?: string; ofFile?: true };
+type PlaceName = { [Name in keyof Module]: Module[Name] extends (...given: never[]) => Promise<Placed> ? Name : never }[keyof Module];
+type CheckName = 'checkRoster' | 'parsePrList' | 'serialize' | 'stampSince';
+type Answering<Name extends PlaceName | CheckName, Answer> = (...given: Parameters<Module[Name]>) => Answer;
+/** The module as these tests read its answers. */
+type Rules = Omit<Module, PlaceName | CheckName> & { [Name in PlaceName]: Answering<Name, Promise<Where>> } & {
+  checkRoster: Answering<'checkRoster', Either<Roster>>; parsePrList: Answering<'parsePrList', Either<Map<number, GhPr>>>;
+  serialize: Answering<'serialize', Either<string>>; stampSince: Answering<'stampSince', Either<Card[]>>;
+};
+/** A card's fields by name. Their values are open, as a test sends wrong ones on purpose. */
+type CardFields = { [Name in keyof Card]?: unknown };
+type Table = Record<string, StatAnswer>;
+
+const roster: Rules = await import('../brigade/roster.ts');
 const { RECORDED } = await import('../brigade/recorded-stats.ts');
 const { MAX_ROSTER_BYTES, checkRoster, foldsCase, placeRoster, serialize, statRejection } = roster;
 
 const SID = '11111111-2222-3333-4444-555555555555';
-const card = (title, over = {}) => ({ title, work: '', settings: '', status: 'working', ...over });
+const card = (title: string, over: CardFields = {}) => ({ title, work: '', settings: '', status: 'working', ...over }) as Card;
 
 // --- the shape check ------------------------------------------------------------
 
@@ -41,10 +60,10 @@ test('__proto__ and constructor are refused at the top level and nested', () => 
     for (const strict of [false, true]) {
       const r = checkRoster(raw, strict);
       assert.ok('error' in r, raw);
-      assert.match(r.error, /has a field the roster does not use: (__proto__|constructor)/);
+      assert.match(r.error!, /has a field the roster does not use: (__proto__|constructor)/);
     }
   }
-  assert.equal({}.x, undefined);
+  assert.equal(({} as { x?: unknown }).x, undefined);
 });
 
 test('the strict check holds every rule the normal one does', () => {
@@ -53,7 +72,7 @@ test('the strict check holds every rule the normal one does', () => {
     { cards: [card('a'), card('a')], todos: [] },
     { cards: Array.from({ length: 51 }, (_, i) => card(`c${i}`)), todos: [] },
     { cards: [], todos: [{ id: 't', text: 'x' }, { id: 't', text: 'y' }] },
-    { cards: [card('a', { colour: 'red' })], todos: [] },
+    { cards: [card('a', { colour: 'red' } as CardFields)], todos: [] },
   ];
   for (const r of bad) {
     assert.ok('error' in checkRoster(JSON.stringify(r)));
@@ -72,7 +91,7 @@ test('the cap counts UTF-8 bytes of the text that is written, and refuses one by
   const at = { cards: [], todos: [{ id: 't', text: 'a'.repeat(fill) }] };
   assert.deepEqual(serialize(at), { value: JSON.stringify(at) });
   const over = { cards: [], todos: [{ id: 't', text: 'a'.repeat(fill + 1) }] };
-  assert.match(serialize(over).error, new RegExp(`is ${MAX_ROSTER_BYTES + 1} bytes, over the cap of ${MAX_ROSTER_BYTES}`));
+  assert.match(serialize(over).error!, new RegExp(`is ${MAX_ROSTER_BYTES + 1} bytes, over the cap of ${MAX_ROSTER_BYTES}`));
   // A four-byte character counts four.
   const wide = { cards: [], todos: [{ id: 't', text: '\u{1F600}'.repeat(Math.floor(fill / 4) + 1) }] };
   assert.ok('error' in serialize(wide));
@@ -106,15 +125,15 @@ test('a rejection the engine gave for a missing path reads as missing, and nothi
 // --- the path decision -------------------------------------------------------------
 
 // A `stat` over a table: path -> answer. A path not in it is missing.
-const statFrom = (table, log = []) => async path => {
+const statFrom = (table: Table, log: string[] = []) => async (path: string): Promise<StatAnswer> => {
   log.push(path);
   return table[path] ?? { missing: true };
 };
-const dir = realPath => ({ found: { kind: 'dir', size: 0, isLink: false, realPath } });
-const file = (realPath, size = 10) => ({ found: { kind: 'file', size, isLink: false, realPath } });
+const dir = (realPath: string): StatAnswer => ({ found: { kind: 'dir', size: 0, isLink: false, realPath } });
+const file = (realPath: string, size = 10): StatAnswer => ({ found: { kind: 'file', size, isLink: false, realPath } });
 // An answer built from the recording: the shape as the engine gave it, with
 // the real path it would carry.
-const recorded = (shape, realPath) => {
+const recorded = (shape: keyof typeof RECORDED.stats, realPath?: string): StatAnswer => {
   const r = RECORDED.stats[shape];
   return { found: { kind: r.kind, size: 0, isLink: r.isLink, ...(r.realPath === 'none' ? {} : { realPath }) } };
 };
@@ -122,25 +141,25 @@ const recorded = (shape, realPath) => {
 const shapes = {
   windows: {
     config: 'C:\\cfg\\.claude',
-    join: (...p) => p.join('\\'),
+    join: (...p: string[]) => p.join('\\'),
     other: 'D:\\elsewhere',
   },
   posix: {
     config: '/srv/u/.claude',
-    join: (...p) => p.join('/'),
+    join: (...p: string[]) => p.join('/'),
     other: '/srv/elsewhere',
   },
 };
 
 for (const [os, s] of Object.entries(shapes)) {
   const ID = 'grimoire-inline';
-  const at = (...p) => s.join(s.config, ...p);
+  const at = (...p: string[]) => s.join(s.config, ...p);
   const PLUGINS = at('plugins');
   const DATA = at('plugins', 'data');
   const IDDIR = at('plugins', 'data', ID);
   const BRIGADE = at('plugins', 'data', ID, 'brigade');
   const FILE = s.join(BRIGADE, `${SID}.json`);
-  const all = (over = {}) => ({
+  const all = (over: Table = {}): Table => ({
     [s.config]: dir(s.config),
     [PLUGINS]: dir(PLUGINS),
     [DATA]: dir(DATA),
@@ -148,7 +167,7 @@ for (const [os, s] of Object.entries(shapes)) {
     [BRIGADE]: dir(BRIGADE),
     ...over,
   });
-  const place = (table, sid = SID, id = ID) => placeRoster(s.config, id, sid, statFrom(table));
+  const place = (table: Table, sid = SID, id = ID) => placeRoster(s.config, id, sid, statFrom(table));
 
   test(`${os}: every folder there and no file: the file may be created`, async () => {
     assert.deepEqual(await place(all()), { file: FILE });
@@ -162,7 +181,7 @@ for (const [os, s] of Object.entries(shapes)) {
     for (const gone of [DATA, IDDIR, BRIGADE]) {
       const t = all();
       for (const k of Object.keys(t)) if (k.startsWith(gone)) delete t[k];
-      const log = [];
+      const log: string[] = [];
       assert.deepEqual(await placeRoster(s.config, ID, SID, statFrom(t, log)), { file: FILE }, gone);
       assert.equal(log.at(-1), gone, 'nothing is asked below a missing folder');
     }
@@ -174,12 +193,12 @@ for (const [os, s] of Object.entries(shapes)) {
 
   test(`${os}: a folder that is not a folder, or a stat that fails, is refused`, async () => {
     assert.deepEqual(await place(all({ [DATA]: file(DATA) })), { refused: 'path: data is not a folder' });
-    assert.match((await place(all({ [DATA]: { failed: 'EACCES' } }))).refused, /^path: data could not be read \(EACCES\)/);
+    assert.match((await place(all({ [DATA]: { failed: 'EACCES' } }))).refused!, /^path: data could not be read \(EACCES\)/);
   });
 
   test(`${os}: a roster path that is not a plain file, or a config folder that is no folder, is refused`, async () => {
     assert.deepEqual(await place(all({ [FILE]: dir(FILE) })), { refused: 'path: the roster path is not a plain file' });
-    assert.match((await place(all({ [FILE]: { failed: 'EPERM' } }))).refused, /^path: the roster file could not be read/);
+    assert.match((await place(all({ [FILE]: { failed: 'EPERM' } }))).refused!, /^path: the roster file could not be read/);
     assert.deepEqual(await place(all({ [s.config]: file(s.config) })), { refused: 'path: the config folder does not resolve to a folder' });
   });
 
@@ -192,9 +211,9 @@ for (const [os, s] of Object.entries(shapes)) {
 
   test(`${os}: a session id or data id out of shape is refused before any stat`, async () => {
     for (const [sid, id] of [['not-an-id', ID], [`${SID}/../x`, ID], [SID, '../x'], [SID, 'a b']]) {
-      const log = [];
+      const log: string[] = [];
       const r = await placeRoster(s.config, id, sid, statFrom(all(), log));
-      assert.match(r.refused, /^path: /);
+      assert.match(r.refused!, /^path: /);
       assert.deepEqual(log, []);
     }
   });
@@ -250,7 +269,7 @@ test('the probes are macOS then Linux, at their fixed paths', () => {
 });
 
 test('a probe names its host for a file; missing asks the next; anything else is no host', () => {
-  const answer = (kind) => ({ found: { kind, size: 1, isLink: false } });
+  const answer = (kind: StatFound['kind']): StatAnswer => ({ found: { kind, size: 1, isLink: false } });
   assert.equal(probeHost('macos', answer('file')), 'macos');
   assert.equal(probeHost('linux', answer('file')), 'linux');
   assert.equal(probeHost('macos', { missing: true }), 'next');
@@ -299,14 +318,14 @@ const { placeSummary, rosterFile } = roster;
 
 for (const [os, s] of Object.entries(shapes)) {
   const ID = 'grimoire-inline';
-  const at = (...p) => s.join(s.config, ...p);
+  const at = (...p: string[]) => s.join(s.config, ...p);
   const PLUGINS = at('plugins');
   const DATA = at('plugins', 'data');
   const IDDIR = at('plugins', 'data', ID);
   const BRIGADE = at('plugins', 'data', ID, 'brigade');
   const USAGE = at('plugins', 'data', ID, 'brigade', 'usage');
   const FILE = s.join(USAGE, `${SID}.json`);
-  const all = (over = {}) => ({
+  const all = (over: Table = {}): Table => ({
     [s.config]: dir(s.config),
     [PLUGINS]: dir(PLUGINS),
     [DATA]: dir(DATA),
@@ -315,7 +334,7 @@ for (const [os, s] of Object.entries(shapes)) {
     [USAGE]: dir(USAGE),
     ...over,
   });
-  const place = (table, sid = SID, id = ID) => placeSummary(s.config, id, sid, statFrom(table));
+  const place = (table: Table, sid = SID, id = ID) => placeSummary(s.config, id, sid, statFrom(table));
 
   test(`${os}: the summary file sits in the usage folder, apart from the roster of the same session`, async () => {
     assert.deepEqual(await place(all()), { file: FILE });
@@ -328,7 +347,7 @@ for (const [os, s] of Object.entries(shapes)) {
     for (const gone of [DATA, IDDIR, BRIGADE, USAGE]) {
       const t = all();
       for (const k of Object.keys(t)) if (k.startsWith(gone)) delete t[k];
-      const log = [];
+      const log: string[] = [];
       assert.deepEqual(await placeSummary(s.config, ID, SID, statFrom(t, log)), { file: FILE }, gone);
       assert.equal(log.at(-1), gone, 'nothing is asked below a missing folder');
     }
@@ -337,14 +356,14 @@ for (const [os, s] of Object.entries(shapes)) {
   test(`${os}: usage or the summary path of the wrong kind, or one that cannot be read, is refused`, async () => {
     assert.deepEqual(await place(all({ [USAGE]: file(USAGE) })), { refused: 'path: usage is not a folder' });
     assert.deepEqual(await place(all({ [FILE]: dir(FILE) })), { refused: 'path: the summary path is not a plain file' });
-    assert.match((await place(all({ [FILE]: { failed: 'EPERM' } }))).refused, /^path: the summary file could not be read/);
+    assert.match((await place(all({ [FILE]: { failed: 'EPERM' } }))).refused!, /^path: the summary file could not be read/);
   });
 
   test(`${os}: the summary path keeps the session-id and data-id shape checks, before any stat`, async () => {
     for (const [sid, id] of [['not-an-id', ID], [`${SID}/../x`, ID], [`..\\${SID}`, ID], [SID, '../x'], [SID, 'a b']]) {
-      const log = [];
+      const log: string[] = [];
       const r = await placeSummary(s.config, id, sid, statFrom(all(), log));
-      assert.match(r.refused, /^path: /);
+      assert.match(r.refused!, /^path: /);
       assert.deepEqual(log, []);
     }
   });
@@ -358,13 +377,13 @@ for (const [os, s] of Object.entries(shapes)) {
 const { placeDecisions, placeMarks } = roster;
 
 for (const [os, s] of Object.entries(shapes)) {
-  for (const [kind, folder, placeKind] of [['decision log', 'decisions', placeDecisions], ['marks', 'marks', placeMarks]]) {
+  for (const [kind, folder, placeKind] of [['decision log', 'decisions', placeDecisions], ['marks', 'marks', placeMarks]] satisfies [string, string, Rules['placeMarks']][]) {
     const ID = 'grimoire-inline';
-    const at = (...p) => s.join(s.config, ...p);
+    const at = (...p: string[]) => s.join(s.config, ...p);
     const BRIGADE = at('plugins', 'data', ID, 'brigade');
     const FOLDER = s.join(BRIGADE, folder);
     const FILE = s.join(FOLDER, `${SID}.json`);
-    const all = (over = {}) => ({
+    const all = (over: Table = {}): Table => ({
       [s.config]: dir(s.config),
       [at('plugins')]: dir(at('plugins')),
       [at('plugins', 'data')]: dir(at('plugins', 'data')),
@@ -373,13 +392,13 @@ for (const [os, s] of Object.entries(shapes)) {
       [FOLDER]: dir(FOLDER),
       ...over,
     });
-    const place = (table, sid = SID) => placeKind(s.config, ID, sid, statFrom(table));
+    const place = (table: Table, sid = SID) => placeKind(s.config, ID, sid, statFrom(table));
 
     test(`${os}: the ${kind} file sits in brigade/${folder}, under the roster's path rule`, async () => {
       assert.deepEqual(await place(all()), { file: FILE });
       assert.deepEqual(await place(all({ [FILE]: file(FILE, 300) })), { file: FILE, existing: { size: 300 } });
       assert.deepEqual(await place(all({ [FOLDER]: file(FOLDER) })), { refused: `path: ${folder} is not a folder` });
-      assert.match((await place({}, 'not-an-id')).refused, /^path: /);
+      assert.match((await place({}, 'not-an-id')).refused!, /^path: /);
     });
   }
 }
@@ -392,10 +411,10 @@ for (const [os, s] of Object.entries(shapes)) {
 
 for (const [os, s] of Object.entries(shapes)) {
   const ID = 'grimoire-inline';
-  const at = (...p) => s.join(s.config, ...p);
+  const at = (...p: string[]) => s.join(s.config, ...p);
   const BRIGADE = at('plugins', 'data', ID, 'brigade');
   const FOLDER = s.join(BRIGADE, 'archive');
-  const all = (over = {}) => ({
+  const all = (over: Table = {}): Table => ({
     [s.config]: dir(s.config),
     [at('plugins')]: dir(at('plugins')),
     [at('plugins', 'data')]: dir(at('plugins', 'data')),
@@ -404,7 +423,7 @@ for (const [os, s] of Object.entries(shapes)) {
     [FOLDER]: dir(FOLDER),
     ...over,
   });
-  const place = (table, n = 1, sid = SID) => roster.placeArchive(s.config, ID, sid, n, statFrom(table));
+  const place = (table: Table, n = 1, sid = SID) => roster.placeArchive(s.config, ID, sid, n, statFrom(table));
 
   test(`${os}: an archive part sits in brigade/archive as <session id>.<n>.json, and a refused file is marked as the file's`, async () => {
     const two = s.join(FOLDER, `${SID}.2.json`);
@@ -417,10 +436,10 @@ for (const [os, s] of Object.entries(shapes)) {
   });
 
   test(`${os}: an archive part's number and session id are checked before any stat`, async () => {
-    for (const [n, sid] of [[0, SID], [-1, SID], [1.5, SID], ['1', SID], [1e10, SID], [NaN, SID], [1, 'not-an-id'], [1, `${SID}.2`]]) {
-      const log = [];
-      const r = await roster.placeArchive(s.config, ID, sid, n, statFrom(all(), log));
-      assert.match(r.refused, /^path: /, String(n));
+    for (const [n, sid] of [[0, SID], [-1, SID], [1.5, SID], ['1', SID], [1e10, SID], [NaN, SID], [1, 'not-an-id'], [1, `${SID}.2`]] satisfies [unknown, string][]) {
+      const log: string[] = [];
+      const r = await roster.placeArchive(s.config, ID, sid, n as number, statFrom(all(), log));
+      assert.match(r.refused!, /^path: /, String(n));
       assert.equal(r.ofFile, undefined);
       assert.deepEqual(log, []);
     }
@@ -430,20 +449,20 @@ for (const [os, s] of Object.entries(shapes)) {
 for (const [os, s] of Object.entries(shapes)) {
   test(`${os}: the plan file of all sessions sits in brigade itself, under the roster's path rule`, async () => {
     const folders = ['plugins', 'data', 'grimoire-inline', 'brigade'].map((_, index, all) => s.join(s.config, ...all.slice(0, index + 1)));
-    const FILE = s.join(folders.at(-1), 'plan.json');
+    const FILE = s.join(folders.at(-1)!, 'plan.json');
     const table = Object.fromEntries([s.config, ...folders].map(path => [path, dir(path)]));
-    const place = (over, id = 'grimoire-inline') => roster.placePlan(s.config, id, statFrom({ ...table, ...over }));
+    const place = (over: Table, id = 'grimoire-inline') => roster.placePlan(s.config, id, statFrom({ ...table, ...over }));
     assert.deepEqual(await place({}), { file: FILE });
     assert.deepEqual(await place({ [FILE]: file(FILE, 90) }), { file: FILE, existing: { size: 90 } });
-    for (const refused of [await place({ [FILE]: dir(FILE) }), await place({ [folders.at(-1)]: file(folders.at(-1)) }), await place({}, '../x')]) assert.match(refused.refused, /^path: /);
+    for (const refused of [await place({ [FILE]: dir(FILE) }), await place({ [folders.at(-1)!]: file(folders.at(-1)!) }), await place({}, '../x')]) assert.match(refused.refused!, /^path: /);
   });
 }
 
 test('the roster path is unchanged by the generalized rule: it never walks into usage', async () => {
   const C = 'C:\\cfg\\.claude';
   const ID = 'grimoire-inline';
-  const log = [];
-  const t = {
+  const log: string[] = [];
+  const t: Table = {
     [C]: dir(C),
     [`${C}\\plugins`]: dir(`${C}\\plugins`),
     [`${C}\\plugins\\data`]: dir(`${C}\\plugins\\data`),
@@ -498,22 +517,22 @@ test('dataPlace: a start record of another session still names its config folder
   // The id is off the engine's shape.
   assert.equal(dataPlace(root, 'grimoire', { sessionId: 'x', transcript: 'C:\\cfg\\.claude\\projects\\C--work\\x.jsonl' }).config, undefined);
   // The fields are not text.
-  assert.equal(dataPlace(root, 'grimoire', { sessionId: OTHER, transcript: [good.transcript] }).config, undefined);
-  assert.equal(dataPlace(root, 'grimoire', { sessionId: 7, transcript: good.transcript }).config, undefined);
+  assert.equal(dataPlace(root, 'grimoire', { sessionId: OTHER, transcript: [good.transcript] as unknown as string }).config, undefined);
+  assert.equal(dataPlace(root, 'grimoire', { sessionId: 7 as unknown as string, transcript: good.transcript }).config, undefined);
 });
 
 // --- issue 339: the card's PR fields, the stamp and the gh answer ------------------
 
 const { parsePrList, stampSince } = roster;
 const MAX_SAFE = Number.MAX_SAFE_INTEGER;
-const fileCheck = over => checkRoster(JSON.stringify({ cards: [card('a', over)], todos: [] }), true, 'file');
-const toolCheck = over => checkRoster(JSON.stringify({ cards: [card('a', over)], todos: [] }), true, 'tool');
+const fileCheck = (over: CardFields) => checkRoster(JSON.stringify({ cards: [card('a', over)], todos: [] }), true, 'file');
+const toolCheck = (over: CardFields) => checkRoster(JSON.stringify({ cards: [card('a', over)], todos: [] }), true, 'tool');
 
 test('a card takes pr as 1 to 7 digits and prState as open, merged or closed, from the file and from the tool', () => {
   for (const check of [fileCheck, toolCheck]) {
-    assert.deepEqual(check({ pr: '1', prState: 'open' }).value.cards[0], card('a', { pr: '1', prState: 'open' }));
-    assert.equal(check({ pr: '9999999', prState: 'merged' }).value.cards[0].pr, '9999999');
-    assert.equal(check({ prState: 'closed' }).value.cards[0].prState, 'closed');
+    assert.deepEqual(check({ pr: '1', prState: 'open' }).value!.cards[0], card('a', { pr: '1', prState: 'open' }));
+    assert.equal(check({ pr: '9999999', prState: 'merged' }).value!.cards[0].pr, '9999999');
+    assert.equal(check({ prState: 'closed' }).value!.cards[0].prState, 'closed');
     for (const [over, field] of [
       [{ pr: 'abc' }, 'pr'],
       [{ pr: '' }, 'pr'],
@@ -523,10 +542,10 @@ test('a card takes pr as 1 to 7 digits and prState as open, merged or closed, fr
       [{ prState: 'constructor' }, 'prState'],
       [{ prState: 'OPEN' }, 'prState'],
       [{ prState: 1 }, 'prState'],
-    ]) {
+    ] satisfies [CardFields, keyof Card][]) {
       const r = check(over);
       assert.ok('error' in r, JSON.stringify(over));
-      assert.match(r.error, new RegExp(`^card 1 ${field} `), JSON.stringify(over));
+      assert.match(r.error!, new RegExp(`^card 1 ${field} `), JSON.stringify(over));
     }
   }
 });
@@ -534,9 +553,9 @@ test('a card takes pr as 1 to 7 digits and prState as open, merged or closed, fr
 test('GRIM-415 C1: a card takes prs, up to three pull requests, each a pr with its own prState and repo, from the file and from the tool', () => {
   for (const check of [fileCheck, toolCheck]) {
     const prs = [{ pr: '994' }, { pr: '999', prState: 'draft' }, { pr: '7', prState: 'open', repo: 'o/r' }];
-    assert.deepEqual(check({ prs }).value.cards[0], card('a', { prs }));
+    assert.deepEqual(check({ prs }).value!.cards[0], card('a', { prs }));
     // A card-level repo stays: the items that name none take it.
-    assert.deepEqual(check({ repo: 'o/r', prs: [{ pr: '1' }] }).value.cards[0], card('a', { repo: 'o/r', prs: [{ pr: '1' }] }));
+    assert.deepEqual(check({ repo: 'o/r', prs: [{ pr: '1' }] }).value!.cards[0], card('a', { repo: 'o/r', prs: [{ pr: '1' }] }));
     for (const [over, words] of [
       [{ pr: '1', prs: [{ pr: '2' }] }, 'carries pr and prs: send one of them'],
       [{ prState: 'open', prs: [{ pr: '2' }] }, 'carries pr and prs: send one of them'],
@@ -555,28 +574,28 @@ test('GRIM-415 C1: a card takes prs, up to three pull requests, each a pr with i
       [{ repo: 'gitlab.com/group/sub/app', prs: [{ pr: '1' }, { pr: '1', repo: 'GitLab.com/group/sub/app' }] }, 'prs names pull request 1 twice'],
       [{ prs: [{ pr: '1', extra: 1 }] }, 'pull request 1 has a field the roster does not use'],
       [{ prs: [null] }, 'pull request 1 is not an object'],
-    ]) {
+    ] satisfies [CardFields, string][]) {
       const r = check(over);
       assert.ok('error' in r, JSON.stringify(over));
-      assert.ok(r.error.startsWith('card 1 ') && r.error.includes(words), `${JSON.stringify(over)}: ${r.error}`);
+      assert.ok(r.error!.startsWith('card 1 ') && r.error!.includes(words), `${JSON.stringify(over)}: ${r.error}`);
     }
   }
 });
 
 test('since comes from the file as a whole number from 0 to 2^53 - 1, and never from the tool', () => {
-  assert.equal(fileCheck({ since: 0 }).value.cards[0].since, 0);
-  assert.equal(fileCheck({ since: MAX_SAFE }).value.cards[0].since, MAX_SAFE);
+  assert.equal(fileCheck({ since: 0 }).value!.cards[0].since, 0);
+  assert.equal(fileCheck({ since: MAX_SAFE }).value!.cards[0].since, MAX_SAFE);
   for (const since of [MAX_SAFE + 1, 2 ** 53, -1, 1.5, '5', null, true, {}]) {
     const r = fileCheck({ since });
     assert.ok('error' in r, String(since));
-    assert.match(r.error, /^card 1 since /);
+    assert.match(r.error!, /^card 1 since /);
   }
   const fromTool = toolCheck({ since: 5 });
   assert.ok('error' in fromTool);
-  assert.match(fromTool.error, /^card 1 since /);
-  assert.match(fromTool.error, /tool/);
+  assert.match(fromTool.error!, /^card 1 since /);
+  assert.match(fromTool.error!, /tool/);
   // The default source is the file's.
-  assert.equal(checkRoster(JSON.stringify({ cards: [card('a', { since: 7 })], todos: [] })).value.cards[0].since, 7);
+  assert.equal(checkRoster(JSON.stringify({ cards: [card('a', { since: 7 })], todos: [] })).value!.cards[0].since, 7);
 });
 
 test('the stamp keeps a card\'s since when its drawn title and status match and the kept value is sane', () => {
@@ -584,43 +603,45 @@ test('the stamp keeps a card\'s since when its drawn title and status match and 
   const before = { cards: [card('alpha', { since: 5_000 }), card('beta', { since: 6_000 })], todos: [] };
   const next = [card('alpha'), card('beta', { status: 'stopped' }), card('gamma')];
   const r = stampSince(before, next, now);
-  assert.deepEqual(r.value.map(c => c.since), [5_000, now, now]);
+  assert.deepEqual(r.value!.map(c => c.since), [5_000, now, now]);
   // Titles are matched as drawn: a hidden character does not make a new card.
   const hidden = stampSince(before, [card('al\u{200b}pha')], now);
-  assert.equal(hidden.value[0].since, 5_000);
+  assert.equal(hidden.value![0].since, 5_000);
   // A status change restamps.
-  assert.equal(stampSince(before, [card('alpha', { status: 'done' })], now).value[0].since, now);
+  assert.equal(stampSince(before, [card('alpha', { status: 'done' })], now).value![0].since, now);
   // No previous roster stamps everything.
-  assert.equal(stampSince(undefined, [card('alpha')], now).value[0].since, now);
+  assert.equal(stampSince(undefined, [card('alpha')], now).value![0].since, now);
 });
 
 test('the stamp drops a kept since that is not sane or is more than 2 minutes ahead of the clock', () => {
   const now = 10_000_000;
   const ahead = { cards: [card('a', { since: now + 120_000 + 1 })], todos: [] };
-  assert.equal(stampSince(ahead, [card('a')], now).value[0].since, now);
+  assert.equal(stampSince(ahead, [card('a')], now).value![0].since, now);
   const edge = { cards: [card('a', { since: now + 120_000 })], todos: [] };
-  assert.equal(stampSince(edge, [card('a')], now).value[0].since, now + 120_000);
+  assert.equal(stampSince(edge, [card('a')], now).value![0].since, now + 120_000);
   const bad = { cards: [card('a', { since: 2 ** 53 })], todos: [] };
-  assert.equal(stampSince(bad, [card('a')], now).value[0].since, now);
+  assert.equal(stampSince(bad, [card('a')], now).value![0].since, now);
 });
 
 test('the stamp refuses a clock answer that is not a whole number from 0 to 2^53 - 1', () => {
   for (const clock of [1.5, NaN, Infinity, -1, 2 ** 53, '5', undefined, null, {}]) {
     const r = stampSince(undefined, [card('a')], clock);
     assert.ok('error' in r, String(clock));
-    assert.match(r.error, /clock/);
+    assert.match(r.error!, /clock/);
   }
   assert.ok('value' in stampSince(undefined, [card('a')], 0));
 });
 
 test('a stamped roster passes the strict file check, prototype-keyed titles included', () => {
   const stamped = stampSince(undefined, [card('constructor'), card('__proto__')], 1).value;
-  assert.deepEqual(stamped.map(c => c.since), [1, 1]);
+  assert.deepEqual(stamped!.map(c => c.since), [1, 1]);
   assert.ok('value' in checkRoster(JSON.stringify({ cards: stamped, todos: [] }), true, 'file'));
 });
 
+/** A pull request's fields as `gh` prints them. Their values are open, as a test sends wrong ones on purpose. */
+type Printed = { [Name in 'number' | 'title' | 'state' | 'additions' | 'deletions' | 'updatedAt' | 'url' | 'isCrossRepository' | 'isDraft' | 'reviews' | 'base' | 'head']?: unknown };
 // The gh answer: untrusted text, read by shape.
-const pr = (over = {}) => ({
+const pr = (over: Printed = {}): Printed => ({
   number: 341,
   title: 'A title',
   state: 'OPEN',
@@ -631,33 +652,33 @@ const pr = (over = {}) => ({
   isCrossRepository: false,
   ...over,
 });
-const parse = list => parsePrList(JSON.stringify(list));
+const parse = (list: unknown[]) => parsePrList(JSON.stringify(list));
 
 test('the gh parser keeps an entry of the stated shape, keyed by number, with the repository from the URL', () => {
   const r = parse([pr()]);
-  const got = r.value.get(341);
-  assert.equal(got.title, 'A title');
-  assert.equal(got.state, 'open');
-  assert.equal(got.additions, 10);
-  assert.equal(got.deletions, 2);
-  assert.equal(got.repo, 'owner/repo');
-  assert.equal(got.updatedAt, Date.UTC(2026, 9, 18, 10, 0, 0));
-  assert.equal(parse([pr({ state: 'MERGED' })]).value.get(341).state, 'merged');
-  assert.equal(parse([pr({ state: 'CLOSED' })]).value.get(341).state, 'closed');
+  const got = r.value!.get(341);
+  assert.equal(got!.title, 'A title');
+  assert.equal(got!.state, 'open');
+  assert.equal(got!.additions, 10);
+  assert.equal(got!.deletions, 2);
+  assert.equal(got!.repo, 'owner/repo');
+  assert.equal(got!.updatedAt, Date.UTC(2026, 9, 18, 10, 0, 0));
+  assert.equal(parse([pr({ state: 'MERGED' })]).value!.get(341)!.state, 'merged');
+  assert.equal(parse([pr({ state: 'CLOSED' })]).value!.get(341)!.state, 'closed');
 });
 
 test('issue 545: an open pull request that gh calls a draft parses as draft; only an open one can be a draft', () => {
-  assert.equal(parse([pr({ isDraft: true })]).value.get(341).state, 'draft');
-  assert.equal(parse([pr({ isDraft: false })]).value.get(341).state, 'open');
-  assert.equal(parse([pr()]).value.get(341).state, 'open');
-  assert.equal(parse([pr({ isDraft: 'true' })]).value.get(341).state, 'open');
-  assert.equal(parse([pr({ state: 'MERGED', isDraft: true })]).value.get(341).state, 'merged');
-  assert.equal(parse([pr({ state: 'CLOSED', isDraft: true })]).value.get(341).state, 'closed');
+  assert.equal(parse([pr({ isDraft: true })]).value!.get(341)!.state, 'draft');
+  assert.equal(parse([pr({ isDraft: false })]).value!.get(341)!.state, 'open');
+  assert.equal(parse([pr()]).value!.get(341)!.state, 'open');
+  assert.equal(parse([pr({ isDraft: 'true' })]).value!.get(341)!.state, 'open');
+  assert.equal(parse([pr({ state: 'MERGED', isDraft: true })]).value!.get(341)!.state, 'merged');
+  assert.equal(parse([pr({ state: 'CLOSED', isDraft: true })]).value!.get(341)!.state, 'closed');
 });
 
 test('GRIM-415 C6: each pull request takes one review mark from the latest reviews: changes asked, then approved by the owner, then approved, then commented', () => {
-  const mark = reviews => parse([pr({ reviews })]).value.get(341).review;
-  const r = (s, as = 'MEMBER') => ({ s, as });
+  const mark = (reviews: unknown) => parse([pr({ reviews })]).value!.get(341)!.review;
+  const r = (s: string, as = 'MEMBER') => ({ s, as });
   assert.equal(mark([r('COMMENTED'), r('APPROVED', 'OWNER'), r('CHANGES_REQUESTED')]), 'changes');
   assert.equal(mark([r('COMMENTED'), r('APPROVED'), r('APPROVED', 'OWNER')]), 'owner');
   assert.equal(mark([r('COMMENTED'), r('APPROVED', 'COLLABORATOR')]), 'other');
@@ -665,15 +686,15 @@ test('GRIM-415 C6: each pull request takes one review mark from the latest revie
   // Dismissed and pending reviews, and entries of another shape, are no mark.
   assert.equal(mark([r('DISMISSED'), r('PENDING'), { s: 1 }, null]), undefined);
   assert.equal(mark([]), undefined);
-  assert.equal(parse([pr()]).value.get(341).review, undefined);
+  assert.equal(parse([pr()]).value!.get(341)!.review, undefined);
   assert.equal(mark('APPROVED'), undefined);
   // Only the first 20 are read.
   assert.equal(mark([...Array(20).fill(r('COMMENTED')), r('CHANGES_REQUESTED')]), 'commented');
 });
 
 test('GRIM-415 C59: a pull request stacks on the listed one whose head is its base, and no branch name is kept', () => {
-  const at = (number, base, head, over = {}) => pr({ number, url: `https://github.com/owner/repo/pull/${number}`, base, head, ...over });
-  const below = list => [...parse(list).value.values()].map(({ number, below }) => [number, below]);
+  const at = (number: number, base: string, head: string, over: Printed = {}) => pr({ number, url: `https://github.com/owner/repo/pull/${number}`, base, head, ...over });
+  const below = (list: Printed[]) => [...parse(list).value!.values()].map(({ number, below }) => [number, below]);
   assert.deepEqual(below([at(1, 'main', 'a'), at(2, 'a', 'b'), at(3, 'b', 'c')]), [[1, undefined], [2, 1], [3, 2]]);
   // Two pull requests on one head link neither; none links to itself; a name over 255 links nothing.
   assert.deepEqual(below([at(1, 'main', 'a'), at(2, 'main', 'a'), at(3, 'a', 'c')]), [[1, undefined], [2, undefined], [3, undefined]]);
@@ -686,17 +707,17 @@ test('GRIM-415 C59: a pull request stacks on the listed one whose head is its ba
   assert.deepEqual(below([at(3, 'main', 'feat', { state: 'CLOSED' }), at(2, 'feat', 'b')]), [[3, undefined], [2, undefined]]);
   // An entry the parser drops links nothing.
   assert.deepEqual(below([at(1, 'main', 'a', { isCrossRepository: true }), at(2, 'a', 'b')]), [[2, undefined]]);
-  for (const row of parse([at(1, 'main', 'a'), at(2, 'a', 'b')]).value.values()) assert.ok(!('base' in row) && !('head' in row), JSON.stringify(row));
+  for (const row of parse([at(1, 'main', 'a'), at(2, 'a', 'b')]).value!.values()) assert.ok(!('base' in row) && !('head' in row), JSON.stringify(row));
 });
 
 test('GRIM-415 C9: a row keeps no review, author or branch name', () => {
-  const got = parse([pr({ reviews: [{ s: 'APPROVED', as: 'OWNER' }], base: 'main', head: 'grim-415' })]).value.get(341);
-  assert.deepEqual(Object.keys(got).sort(), ['additions', 'deletions', 'number', 'repo', 'review', 'state', 'title', 'updatedAt']);
+  const got = parse([pr({ reviews: [{ s: 'APPROVED', as: 'OWNER' }], base: 'main', head: 'grim-415' })]).value!.get(341);
+  assert.deepEqual(Object.keys(got!).sort(), ['additions', 'deletions', 'number', 'repo', 'review', 'state', 'title', 'updatedAt']);
 });
 
 test('issue 545: a card may carry prState draft, and the lead\'s tool takes it', () => {
   assert.ok(roster.PR_STATES.includes('draft'));
-  for (const check of [fileCheck, toolCheck]) assert.equal(check({ pr: '5', prState: 'draft' }).value.cards[0].prState, 'draft');
+  for (const check of [fileCheck, toolCheck]) assert.equal(check({ pr: '5', prState: 'draft' }).value!.cards[0].prState, 'draft');
 });
 
 test('the gh parser drops every entry of a wrong shape and never throws', () => {
@@ -730,18 +751,18 @@ test('the gh parser drops every entry of a wrong shape and never throws', () => 
   ];
   for (const entry of bad) {
     const r = parse([entry]);
-    assert.equal(r.value.size, 0, JSON.stringify(entry));
+    assert.equal(r.value!.size, 0, JSON.stringify(entry));
   }
   // An array is no plain object.
-  assert.equal(parse([Object.assign([], pr())]).value.size, 0);
+  assert.equal(parse([Object.assign([], pr())]).value!.size, 0);
 });
 
 test('the gh parser looks at the first 100 entries only', () => {
   const list = Array.from({ length: 101 }, (_, i) => pr({ number: i + 1, url: `https://github.com/o/r/pull/${i + 1}` }));
   const r = parse(list);
-  assert.equal(r.value.size, 100);
-  assert.equal(r.value.has(101), false);
-  assert.equal(r.value.has(100), true);
+  assert.equal(r.value!.size, 100);
+  assert.equal(r.value!.has(101), false);
+  assert.equal(r.value!.has(100), true);
 });
 
 test('the gh parser refuses output that is not a list, is not JSON, or is over 1 MiB, and its error carries none of the output', () => {
@@ -753,12 +774,12 @@ test('the gh parser refuses output that is not a list, is not JSON, or is over 1
   assert.ok('error' in parsePrList(JSON.stringify(['\u{e9}'.repeat(600 * 1024)])));
   // The same text under 1 MiB of characters is valid JSON: only the byte count refuses it.
   assert.ok('value' in parsePrList(JSON.stringify(['\u{e9}'.repeat(100 * 1024)])));
-  assert.doesNotMatch(parsePrList('SECRET_MARKER').error, /SECRET_MARKER/);
+  assert.doesNotMatch(parsePrList('SECRET_MARKER').error!, /SECRET_MARKER/);
 });
 
 test('the gh title is cleaned and cut to 80 characters', () => {
   const r = parse([pr({ title: `a\u{202e}b\u{7}${'c'.repeat(200)}` })]);
-  const title = r.value.get(341).title;
+  const title = r.value!.get(341)!.title;
   assert.equal([...title].length, 80);
   assert.doesNotMatch(title, /[\u{202e}\u{7}]/u);
   assert.ok(r.value instanceof Map);
@@ -772,7 +793,8 @@ test('the gh title is cleaned and cut to 80 characters', () => {
 // run only when the Skill tool says it succeeded.
 
 const { listedAsOurs, skillLoadRan, typedLoadRan } = roster;
-const listing = (skills, total = skills.length) => ({ totalSkills: total, includedSkills: skills.length, skillFrontmatter: skills });
+type Skill = { name: string; source: string; pluginName?: string };
+const listing = (skills: Skill[], total = skills.length) => ({ totalSkills: total, includedSkills: skills.length, skillFrontmatter: skills });
 const PLUGIN_COPY = { name: 'grimoire:head-chef', source: 'plugin', pluginName: 'grimoire' };
 const USER_COPY = { name: 'head-chef', source: 'userSettings' };
 
@@ -828,7 +850,7 @@ const HOST_REPOS = [
 ];
 // Refused wherever a card is read.
 const BAD_CARD_REPOS = [
-  ...BAD_REPOS.filter(repo => !HOST_REPOS.includes(repo)),
+  ...BAD_REPOS.filter(repo => !HOST_REPOS.includes(repo as string)),
   'a/b/c', 'https://gitlab.com/group/app', 'ssh://git@gitlab.com/group/app', 'user@gitlab.com/group/app', 'user:token@gitlab.com/group/app',
   'gitlab.com/group/./app', 'gitlab.com/group/../app', 'gitlab.com/group/app/', 'gitlab.com//app', 'gitlab.com/group/app?x', 'gitlab.com/group/app\n',
   'gitlab.com:0/group/app', 'gitlab.com:/group/app', '-gitlab.com/group/app', 'gitlab..com/group/app',
@@ -838,7 +860,7 @@ const BAD_CARD_REPOS = [
 test('GRIM-287: a card and each of its pull requests take a repository on any host, from the file and from the tool, strict or not', () => {
   for (const repo of HOST_REPOS) {
     for (const strict of [false, true]) {
-      for (const source of ['file', 'tool']) {
+      for (const source of ['file', 'tool'] as const) {
         const r = checkRoster(JSON.stringify({ cards: [card('a', { repo, prs: [{ pr: '1' }, { pr: '2', repo }] })], todos: [] }), strict, source);
         assert.deepEqual(r.value?.cards[0], card('a', { repo, prs: [{ pr: '1' }, { pr: '2', repo }] }), `${repo} ${strict} ${source}`);
       }
@@ -862,7 +884,7 @@ test('GRIM-287: a roster that passed before is read and written back byte for by
   for (const strict of [false, true]) {
     const read = checkRoster(text, strict, 'file');
     assert.ok('value' in read, read.error);
-    assert.equal(roster.serialize(read.value).value, text);
+    assert.equal(roster.serialize(read.value!).value, text);
   }
 });
 
@@ -873,13 +895,15 @@ test('GRIM-287: a pull request with no session stays on github.com, as owner/nam
   }
 });
 
+/** The parts of a tool's input schema that the next test reads. */
+type Schema = { properties: Record<string, Schema>; items: Schema; pattern: string };
 test("GRIM-287: the service's tool offers the schema on a card and on each of its pull requests, and it takes what the check takes", () => {
-  const { properties } = LEAD_TOOLS.find(({ name }) => name === 'set_roster').inputSchema;
+  const { properties } = LEAD_TOOLS.find(({ name }) => name === 'set_roster')!.inputSchema as unknown as Schema;
   const offered = properties.cards.items.properties;
   assert.deepEqual([offered.repo, offered.prs.items.properties.repo], [REPO_ANY, REPO_ANY]);
   assert.equal(properties.prs.items.properties.repo.pattern, REPO.source);
   const { maxLength, pattern } = REPO_ANY;
-  const takes = repo => repo.length <= maxLength && new RegExp(pattern).test(repo);
+  const takes = (repo: string) => repo.length <= maxLength && new RegExp(pattern).test(repo);
   for (const repo of [...GOOD_REPOS, ...HOST_REPOS, 'github.com/o/r', ...BAD_CARD_REPOS]) {
     if (typeof repo === 'string') assert.equal(takes(repo), repositoryPlace(repo) !== undefined, JSON.stringify(repo));
   }
@@ -888,19 +912,19 @@ test("GRIM-287: the service's tool offers the schema on a card and on each of it
 test('a card may carry repo, a plain owner/name, from the file and from the tool, strict or not', () => {
   for (const repo of GOOD_REPOS) {
     for (const strict of [false, true]) {
-      for (const source of ['file', 'tool']) {
+      for (const source of ['file', 'tool'] as const) {
         const r = checkRoster(JSON.stringify({ cards: [card('a', { pr: '7', repo })], todos: [] }), strict, source);
         assert.equal(r.value?.cards[0].repo, repo, `${repo} ${strict} ${source}`);
       }
     }
   }
-  assert.equal('repo' in checkRoster(JSON.stringify({ cards: [card('a')], todos: [] })).value.cards[0], false);
+  assert.equal('repo' in checkRoster(JSON.stringify({ cards: [card('a')], todos: [] })).value!.cards[0], false);
 });
 
 test('a repo value that is neither owner/name nor host/path fails the roster\'s read and the tool, names the field and never echoes the value', () => {
   for (const repo of BAD_CARD_REPOS) {
     for (const strict of [false, true]) {
-      for (const source of ['file', 'tool']) {
+      for (const source of ['file', 'tool'] as const) {
         const r = checkRoster(JSON.stringify({ cards: [card('a', { repo })], todos: [] }), strict, source);
         assert.equal(r.error, 'card 1 repo is not owner/name or host/path', `${JSON.stringify(repo)} ${strict} ${source}`);
       }
@@ -946,7 +970,7 @@ test('GRIM-204 C2: no folder when none is set, or a value is not an absolute pat
   assert.equal(ownGhConfig({ windows: true, xdg: 'relative', appData: 'C:\\fake\\AppData', home: 'C:\\fake\\home' }), undefined);
 });
 
-const ghRow = (number, repo, over = {}) => ({ number, title: `PR ${number}`, state: 'open', additions: 1, deletions: 1, updatedAt: 0, repo, ...over });
+const ghRow = (number: number, repo: string, over: Partial<GhPr> = {}): GhPr => ({ number, title: `PR ${number}`, state: 'open', additions: 1, deletions: 1, updatedAt: 0, repo, ...over });
 
 test('an answer counts for a named repository only when every pull request names that repository, case folded', () => {
   const ok = new Map([[7, ghRow(7, 'Other/Proj')], [8, ghRow(8, 'other/proj')]]);
@@ -957,7 +981,7 @@ test('an answer counts for a named repository only when every pull request names
   assert.equal(answerFor('other/proj', new Map([[7, ghRow(7, 'other/proj2')]])), undefined);
   assert.equal(answerFor('other/proj', new Map([[7, ghRow(7, 'evil/other/proj')]])), undefined);
   // An empty list names no other repository: an answer with no rows.
-  assert.equal(answerFor('other/proj', new Map()).size, 0);
+  assert.equal(answerFor('other/proj', new Map())!.size, 0);
 });
 
 test('the named runs take turns: at most the cap a minute, in order, from where the last minute stopped', () => {
@@ -983,17 +1007,17 @@ test('the head-chef roster reference\'s example call passes the tool\'s strict c
   const checked = checkRoster(call, true, 'tool');
   assert.ok('value' in checked, checked.error);
   // The example shows the optional fields the reference describes, so each is checked, not skipped.
-  assert.ok(checked.value.cards.some(c => c.repo !== undefined), 'the example call carries a repo');
-  assert.ok(checked.value.todos.some(t => t.link !== undefined), 'the example call carries a link');
-  for (const t of checked.value.todos) if (t.link !== undefined) assert.ok(roster.parseLink(t.link), t.link);
+  assert.ok(checked.value!.cards.some(c => c.repo !== undefined), 'the example call carries a repo');
+  assert.ok(checked.value!.todos.some(t => t.link !== undefined), 'the example call carries a link');
+  for (const t of checked.value!.todos) if (t.link !== undefined) assert.ok(roster.parseLink(t.link), t.link);
 });
 
 test('issue 504: a roster file holding phase loads with the key dropped, and a tool call holding it is refused in words that say so', () => {
   const withPhase = JSON.stringify({ cards: [{ ...card('a'), phase: 'building' }], todos: [] });
   const fromFile = checkRoster(withPhase, true, 'file');
   assert.ok('value' in fromFile);
-  assert.equal(Object.hasOwn(fromFile.value.cards[0], 'phase'), false);
-  assert.deepEqual(fromFile.value.cards[0], card('a'));
+  assert.equal(Object.hasOwn(fromFile.value!.cards[0], 'phase'), false);
+  assert.deepEqual(fromFile.value!.cards[0], card('a'));
   const fromTool = checkRoster(withPhase, true, 'tool');
   assert.deepEqual(fromTool, { error: 'phase is gone: send the cards without it' });
 });
@@ -1018,7 +1042,7 @@ const ANCHORED = [
   ['https://github.com/o/r/pull/18#issuecomment-123456789012', { repo: 'o/r', kind: 'pr', number: '18', anchor: { kind: 'comment', id: '123456789012' } }],
   ['https://github.com/o/r/pull/18#pullrequestreview-99', { repo: 'o/r', kind: 'pr', number: '18', anchor: { kind: 'review', id: '99' } }],
   ['https://github.com/o/r/pull/18#discussion_r5', { repo: 'o/r', kind: 'pr', number: '18', anchor: { kind: 'reviewcomment', id: '5' } }],
-];
+] satisfies [string, LinkParts][];
 // Refused: another scheme or host, a prefix trick, userinfo, a port, a query, an unknown fragment, a path
 // that is not issues or pull, a name that is `..`-shaped or starts with `.` or `-`, a number with
 // a leading zero, a trailing slash, white space, a hidden or non-ASCII character, an uppercase
@@ -1082,14 +1106,14 @@ test('#560 C3: a link is accepted only in the closed github.com issue or pull re
 test('#560 C3: every accepted link equals the address rebuilt from its parse, and the rebuild is on the constant prefix', () => {
   for (const link of [...GOOD_LINKS, ...ANCHORED.map(a => a[0])]) {
     const p = parseLink(link);
-    assert.equal(linkUrl(p), link);
-    assert.ok(linkUrl(p).startsWith('https://github.com/'));
+    assert.equal(linkUrl(p!), link);
+    assert.ok(linkUrl(p!).startsWith('https://github.com/'));
   }
 });
 
 test('#567 C1: each anchored shape is accepted and parses to its anchor; a link with no fragment has no anchor key', () => {
   for (const [link, parts] of ANCHORED) assert.deepEqual(parseLink(link), parts, link);
-  for (const link of GOOD_LINKS) assert.equal('anchor' in parseLink(link), false, link);
+  for (const link of GOOD_LINKS) assert.equal('anchor' in parseLink(link)!, false, link);
 });
 
 test('#567 C1: each near-miss of an anchored shape is refused, and #560\'s "any fragment" case flips on purpose', () => {
@@ -1105,7 +1129,7 @@ test('#567 C8: the longest GitHub link is 203 characters, MAX_LINK is 400 for pl
   const longest = `https://github.com/${'a'.repeat(39)}/${'r'.repeat(100)}/pull/9999999#pullrequestreview-999999999999`;
   assert.equal(longest.length, 203);
   assert.ok(parseLink(longest));
-  assert.equal(linkUrl(parseLink(longest)), longest);
+  assert.equal(linkUrl(parseLink(longest)!), longest);
   assert.equal(roster.MAX_LINK, 400);
   const longestIssue = `https://github.com/${'a'.repeat(39)}/${'r'.repeat(100)}/issues/9999999#issuecomment-999999999999`;
   assert.equal(longestIssue.length, 200);
@@ -1113,39 +1137,39 @@ test('#567 C8: the longest GitHub link is 203 characters, MAX_LINK is 400 for pl
 });
 
 test('#560 C6: the label names the repository and the number, from the parse alone', () => {
-  assert.equal(linkLabel(parseLink('https://github.com/mephistopheles4/grimoire/issues/560')), '#560 mephistopheles4/grimoire');
-  assert.equal(linkLabel(parseLink('https://github.com/o/r/pull/18')), 'PR 18 o/r');
+  assert.equal(linkLabel(parseLink('https://github.com/mephistopheles4/grimoire/issues/560')!), '#560 mephistopheles4/grimoire');
+  assert.equal(linkLabel(parseLink('https://github.com/o/r/pull/18')!), 'PR 18 o/r');
 });
 
 test('#567 C7: each anchored label is built from the parse alone, names the repository and never holds the comment id', () => {
-  assert.equal(linkLabel(parseLink('https://github.com/mephistopheles4/grimoire/issues/560#issuecomment-4300000000')), '#560 comment mephistopheles4/grimoire');
-  assert.equal(linkLabel(parseLink('https://github.com/o/r/pull/18#issuecomment-5')), 'PR 18 comment o/r');
-  assert.equal(linkLabel(parseLink('https://github.com/o/r/pull/18#pullrequestreview-7')), 'PR 18 review o/r');
-  assert.equal(linkLabel(parseLink('https://github.com/o/r/pull/18#discussion_r9')), 'PR 18 review comment o/r');
+  assert.equal(linkLabel(parseLink('https://github.com/mephistopheles4/grimoire/issues/560#issuecomment-4300000000')!), '#560 comment mephistopheles4/grimoire');
+  assert.equal(linkLabel(parseLink('https://github.com/o/r/pull/18#issuecomment-5')!), 'PR 18 comment o/r');
+  assert.equal(linkLabel(parseLink('https://github.com/o/r/pull/18#pullrequestreview-7')!), 'PR 18 review o/r');
+  assert.equal(linkLabel(parseLink('https://github.com/o/r/pull/18#discussion_r9')!), 'PR 18 review comment o/r');
   // A look-alike repository shows in the label.
-  assert.equal(linkLabel(parseLink('https://github.com/mephistopheles/grimoire/pull/18#issuecomment-5')), 'PR 18 comment mephistopheles/grimoire');
+  assert.equal(linkLabel(parseLink('https://github.com/mephistopheles/grimoire/pull/18#issuecomment-5')!), 'PR 18 comment mephistopheles/grimoire');
 });
 
 test('#560 C2: the text of a to-do of 300 characters is accepted and one of 301 is refused, from the file and from the tool', () => {
-  const todo = n => JSON.stringify({ cards: [], todos: [{ id: 't1', text: 'x'.repeat(n) }] });
-  for (const source of ['file', 'tool']) {
+  const todo = (n: number) => JSON.stringify({ cards: [], todos: [{ id: 't1', text: 'x'.repeat(n) }] });
+  for (const source of ['file', 'tool'] as const) {
     assert.equal(checkRoster(todo(300), true, source).value?.todos[0].text.length, 300, source);
     assert.equal(checkRoster(todo(301), true, source).error, 'to-do 1 text is over 300 characters', source);
   }
 });
 
 test('#560 C3: a to-do may carry link from the file and from the tool; any other value is refused in fixed words that never echo it', () => {
-  const todo = over => JSON.stringify({ cards: [], todos: [{ id: 't1', text: 'Review PR 18', ...over }] });
+  const todo = (over: { link?: unknown }) => JSON.stringify({ cards: [], todos: [{ id: 't1', text: 'Review PR 18', ...over }] });
   for (const link of GOOD_LINKS) {
-    for (const source of ['file', 'tool']) {
+    for (const source of ['file', 'tool'] as const) {
       assert.equal(checkRoster(todo({ link }), true, source).value?.todos[0].link, link, `${link} ${source}`);
     }
   }
-  assert.equal('link' in checkRoster(todo({})).value.todos[0], false);
+  assert.equal('link' in checkRoster(todo({})).value!.todos[0], false);
   // JSON has no undefined: a link left out is no link, which the line above holds.
   // brigade-panel C29: a refused GitHub shape that is still a whole https address is a plain link now.
-  for (const link of BAD_LINKS.filter(l => l !== undefined && !NOW_PLAIN.includes(l))) {
-    for (const source of ['file', 'tool']) {
+  for (const link of BAD_LINKS.filter(l => l !== undefined && !NOW_PLAIN.includes(l as string))) {
+    for (const source of ['file', 'tool'] as const) {
       const r = checkRoster(todo({ link }), true, source);
       assert.equal(r.error, LINK_REFUSED, `${JSON.stringify(link)} ${source}`);
     }
@@ -1181,7 +1205,7 @@ test('the-pact#580: the tool schema pattern takes a github.com link, a Linear id
     const re = new RegExp(TODO_LINK_ANY, flags);
     for (const ok of [...GOOD_LINEAR, ...GOOD_LINKS, ...ANCHORED.map(a => a[0])]) assert.equal(re.test(ok), true, `${flags} ${ok}`);
     for (const ok of [...GOOD_PLAIN, ...NOW_PLAIN.filter(l => l.length <= 400)]) assert.equal(re.test(ok), true, `${flags} ${ok}`);
-    for (const bad of BAD_LINEAR.filter(b => typeof b === 'string' && !LINEAR_PLAIN.includes(b))) assert.equal(re.test(bad), false, `${flags} ${JSON.stringify(bad)}`);
+    for (const bad of BAD_LINEAR.filter(b => typeof b === 'string' && !LINEAR_PLAIN.includes(b as string))) assert.equal(re.test(bad as string), false, `${flags} ${JSON.stringify(bad)}`);
     for (const bad of BAD_PLAIN_PATTERN) assert.equal(re.test(bad), false, `${flags} ${JSON.stringify(bad)}`);
     // An alternative never lets text ride in front of or behind the other one.
     // (`https://github.com/o/r/issues/1PACT-12` is one whole https address, so a plain link since GRIM-288.)
@@ -1190,12 +1214,12 @@ test('the-pact#580: the tool schema pattern takes a github.com link, a Linear id
 });
 
 test('the-pact#580: a to-do may carry a Linear identifier from the file and from the tool, and it comes back unchanged', () => {
-  const todo = link => JSON.stringify({ cards: [], todos: [{ id: 't1', text: 'Review the item', link }] });
+  const todo = (link: unknown) => JSON.stringify({ cards: [], todos: [{ id: 't1', text: 'Review the item', link }] });
   for (const link of GOOD_LINEAR) {
-    for (const source of ['file', 'tool']) assert.equal(checkRoster(todo(link), true, source).value?.todos[0].link, link, `${link} ${source}`);
+    for (const source of ['file', 'tool'] as const) assert.equal(checkRoster(todo(link), true, source).value?.todos[0].link, link, `${link} ${source}`);
   }
-  for (const link of BAD_LINEAR.filter(b => typeof b === 'string' && !LINEAR_PLAIN.includes(b))) {
-    for (const source of ['file', 'tool']) assert.equal(checkRoster(todo(link), true, source).error, LINK_REFUSED, `${JSON.stringify(link)} ${source}`);
+  for (const link of BAD_LINEAR.filter(b => typeof b === 'string' && !LINEAR_PLAIN.includes(b as string))) {
+    for (const source of ['file', 'tool'] as const) assert.equal(checkRoster(todo(link), true, source).error, LINK_REFUSED, `${JSON.stringify(link)} ${source}`);
   }
 });
 
@@ -1239,10 +1263,10 @@ test('a plain link opens the address checked, and its label is its host in full,
     url: 'https://example.atlassian.net/browse/ABC-12', host: 'example.atlassian.net', label: 'example.atlassian.net/browse/ABC-12',
   });
   assert.deepEqual(parsePlainLink('https://jira.example'), { url: 'https://jira.example/', host: 'jira.example', label: 'jira.example' });
-  assert.equal(parsePlainLink(`https://h.example/${'p'.repeat(60)}`).label, `h.example/${'p'.repeat(38)}…`);
+  assert.equal(parsePlainLink(`https://h.example/${'p'.repeat(60)}`)!.label, `h.example/${'p'.repeat(38)}…`);
   // A long host is never cut.
   const host = `${'a'.repeat(63)}.${'b'.repeat(63)}.example`;
-  assert.ok(parsePlainLink(`https://${host}/${'p'.repeat(60)}`).label.startsWith(`${host}/`));
+  assert.ok(parsePlainLink(`https://${host}/${'p'.repeat(60)}`)!.label.startsWith(`${host}/`));
 });
 
 test('a GitHub link and a tracker identifier are never plain links, so each keeps its own pill or label', () => {
@@ -1250,22 +1274,22 @@ test('a GitHub link and a tracker identifier are never plain links, so each keep
 });
 
 test('the plain link refusals, by the pattern and after it, fail the roster in the fixed words and never echo the value', () => {
-  const todo = link => JSON.stringify({ cards: [], todos: [{ id: 't1', text: 'Read it', link }] });
+  const todo = (link: unknown) => JSON.stringify({ cards: [], todos: [{ id: 't1', text: 'Read it', link }] });
   for (const link of [...BAD_PLAIN_PATTERN, ...BAD_PLAIN_AFTER, 7, null, ['https://jira.example/x']]) {
     assert.equal(parsePlainLink(link), undefined, JSON.stringify(link));
-    for (const source of ['file', 'tool']) {
+    for (const source of ['file', 'tool'] as const) {
       const r = checkRoster(todo(link), true, source);
       assert.equal(r.error, LINK_REFUSED, `${JSON.stringify(link)} ${source}`);
     }
   }
   for (const link of [...GOOD_PLAIN, ...NOW_PLAIN, ...LINEAR_PLAIN]) {
-    for (const source of ['file', 'tool']) assert.equal(checkRoster(todo(link), true, source).value?.todos[0].link, link, `${link} ${source}`);
+    for (const source of ['file', 'tool'] as const) assert.equal(checkRoster(todo(link), true, source).value?.todos[0].link, link, `${link} ${source}`);
   }
 });
 
 test('the-pact#580: the label names the identifier only, with no workspace', () => {
-  assert.equal(linearLabel(parseLinear('PACT-12')), 'PACT-12');
-  assert.equal(linearLabel(parseLinear('A1B2C3D4E5-987654321')), 'A1B2C3D4E5-987654321');
+  assert.equal(linearLabel(parseLinear('PACT-12')!), 'PACT-12');
+  assert.equal(linearLabel(parseLinear('A1B2C3D4E5-987654321')!), 'A1B2C3D4E5-987654321');
 });
 
 test('the-pact#580: a workspace slug is 1 to 64 lower-case letters, digits and hyphens, not starting with a hyphen, and is checked case-sensitively', () => {

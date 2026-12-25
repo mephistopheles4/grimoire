@@ -1,4 +1,2 @@
 # Tests that are TypeScript in name and whose types are not written yet (GRIM-652). scripts/typecheck.mts drops their
 # complaints. The list only shrinks: write a file's types, then take its line out. A new test is never added.
-brigade/service/panel.test.mts
-tests/brigade-roster-rules.test.mts
