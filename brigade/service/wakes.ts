@@ -5,7 +5,7 @@
 import { randomInt } from 'node:crypto'
 import { pageOf } from '../apps.mjs'
 import { memberOf } from '../dispatch.ts'
-import { cardPrs, cardRepo, prNumber } from '../view.ts'
+import { cardPrs, cardRepo, drawnTitle, prNumber } from '../view.ts'
 import { isRoutineNote, newPrWatch, noSession, prNote, prReleased, readDone } from '../prs.ts'
 import { routineLeft } from '../routine.ts'
 import type { PrNote, PrWatch, WatchedPr } from '../prs.ts'
@@ -165,10 +165,13 @@ function formatPr(note: PrNote): { wireLines: string[]; summary: string } {
 export function openWakes({
   leads,
   pulls,
+  dismissedOf = () => new Set<string>(),
   options = {},
 }: {
   leads: Leads
   pulls: PullRequests
+  /** The drawn titles of the lead's dismissed cards, whose pull requests give no note (brigade-panel C170). */
+  dismissedOf?: (connection: string, lead: string) => ReadonlySet<string>
   options?: WakeOptions
 }): Wakes {
   const idleDebounceMs = options.idleDebounceMs ?? IDLE_DEBOUNCE_MS
@@ -428,8 +431,10 @@ export function openWakes({
       if (!titles.includes(title)) cardsOf.set(repo, [...titles, title])
     }
 
+    const dismissed = dismissedOf(connection, entry.uuid)
     // Each pull request a card carries (GRIM-415), and the card named once in its repository's list.
     for (const card of looked.cards) {
+      if (dismissed.has(drawnTitle(card.title))) continue
       for (const p of cardPrs(card)) {
         const repo = p.repo === undefined ? pinnedLower : cardRepo(p)
         const numStr = prNumber(p)

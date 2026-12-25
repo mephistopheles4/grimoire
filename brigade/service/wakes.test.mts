@@ -261,6 +261,32 @@ test('C3: a panel in a hidden tab gets the notes of its pull requests, none for 
   assert.equal(asked.length, beforeClose, 'nothing is read once the panel is gone');
 });
 
+test('GRIM-737: a dismissed card\'s pull request gives no note, by its card or as one with no session, until the card shows again', async t => {
+  withGhPath(t);
+  const cards = [card({ title: 'shipped', status: 'done', repo: 'owner/repo-a', pr: '42' }), card({ title: 'open', repo: 'owner/repo-b', pr: '7' })];
+  plant(A, 'roster', { cards, todos: [] });
+  const github: Github = { 'owner/repo-a': [pull('owner/repo-a', 42)], 'owner/repo-b': [pull('owner/repo-b', 7)] };
+  await serve({ runs: fakeGithub(github).runs, wake: { idleDebounceMs: 60, memberSettleMs: 20, nextMs: 400, silentMs: 120, pageGoneMs: 500, retryMs: 25, maxTries: 3, prPollMs: 250 } });
+  const lead = await app();
+  const dismiss = async (isDismissed: boolean) => assert.deepEqual((await lead.press('panel_dismiss', { cards: [{ title: 'shipped' }], isDismissed })).structuredContent, { isDismissed });
+  await dismiss(true);
+  const failed = { checks: [{ name: 'test', conclusion: 'FAILURE' }] };
+  github['owner/repo-a'] = [pull('owner/repo-a', 42, failed)];
+  github['owner/repo-b'] = [pull('owner/repo-b', 7, failed)];
+  const told = async () => {
+    const { wake } = (await lead.nextWake(A)).structuredContent;
+    if (wake) await lead.ackWake(wake.id, 'taken', A);
+    return wake?.text ?? '';
+  };
+  const first = await told();
+  assert.match(first, /open PR 7 has failed checks/);
+  assert.doesNotMatch(first, /42/);
+  assert.equal(await told(), '');
+  await dismiss(false);
+  assert.match(await told(), /shipped PR 42 has failed checks/);
+  await lead.close();
+});
+
 test('GRIM-415 C2: a card with several pull requests gets a note for each of them, in each of their repositories', async t => {
   withGhPath(t);
   plant(A, 'roster', {
