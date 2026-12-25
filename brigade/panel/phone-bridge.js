@@ -3,23 +3,42 @@
 function connectHost() {
   'use strict';
   const NAME = /^[\p{L}\p{N} -]{0,32}$/u;
-  const linked = /^#join=([A-Za-z0-9-]{8,9})$/.exec(location.hash)?.[1];
-  const once = /^#once=([A-Za-z0-9_-]{22})$/.exec(location.hash)?.[1];
+  let linked = /^#join=([A-Za-z0-9-]{8,9})$/.exec(location.hash)?.[1];
+  let once = /^#once=([A-Za-z0-9_-]{22})$/.exec(location.hash)?.[1];
   // The part after '#' is taken off the address at once, so the code stays in no bookmark and in no history made after this.
   if (location.hash) history.replaceState(null, '', location.pathname);
   // A second link tapped in the same tab changes only this part, which loads nothing by itself.
   addEventListener('hashchange', () => /^#(join|once)=/.test(location.hash) && location.reload());
   let key = localStorage.getItem('key') ?? undefined;
 
-  const post = (path, body, options) => fetch(path, {
-    method: 'POST', body: JSON.stringify(body), credentials: 'same-origin', ...options,
-    headers: { 'Content-Type': 'application/json', ...(key === undefined ? {} : { 'X-Grimoire-Phone': key }) },
-  });
+  /** The Join that every call waits for while this phone has no key. */
+  let joining = Promise.resolve();
 
-  function forget() {
-    key = undefined;
-    localStorage.removeItem('key');
-    localStorage.removeItem('guest');
+  /** Join is up here and another tab of this phone has joined: the page starts again with that key. */
+  const isJoinedElsewhere = () => key === undefined && localStorage.getItem('key') !== null && location.reload();
+  addEventListener('storage', isJoinedElsewhere);
+  document.addEventListener('visibilitychange', isJoinedElsewhere);
+
+  async function post(path, body, options) {
+    const used = key;
+    const answer = await fetch(path, {
+      method: 'POST', body: JSON.stringify(body), credentials: 'same-origin', ...options,
+      headers: { 'Content-Type': 'application/json', ...(used === undefined ? {} : { 'X-Grimoire-Phone': used }) },
+    });
+    const kept = localStorage.getItem('key');
+    if (answer.status === 401 && used !== undefined && kept !== null && kept !== used) {
+      // Another tab of this phone joined since: its key is this phone's key now.
+      key = kept;
+      return post(path, body, options);
+    }
+    // The computer no longer takes this key: Join takes the page's place, once for all the calls it refused.
+    if (answer.status === 401 && used !== undefined && used === key) {
+      key = undefined;
+      localStorage.removeItem('key');
+      localStorage.removeItem('guest');
+      joining = join();
+    }
+    return answer;
   }
 
   const el = (tag, attrs = {}, ...kids) => {
@@ -61,6 +80,8 @@ function connectHost() {
         if (typeof given.key === 'string') {
           key = given.key;
           localStorage.setItem('key', key);
+          // The link has done its work: a later Join asks for the code.
+          linked = once = undefined;
           if (given.isGuest === true) localStorage.setItem('guest', 'yes');
           form.remove();
           return done();
@@ -79,24 +100,20 @@ function connectHost() {
 
   /** With a link and a key, the key may be one the computer forgot: then this link joins anew. */
   async function rejoin() {
-    const { status } = await post('/brigade/call', { tool: 'panel_snapshot', inputs: {} }).catch(() => ({}));
-    if (status !== 401) return;
-    forget();
-    await join();
+    await post('/brigade/call', { tool: 'panel_snapshot', inputs: {} }).catch(() => {});
+    await joining;
   }
 
   return connectPage({
     path: '/brigade/call',
     // The computer takes three connections from one phone, and the Incantation page's line can be the third.
     maxCalls: 2,
-    end: { title: 'This phone is out of the room.', says: ['The room closed, or this phone was sent away. To go on, scan the QR code on the computer again.'] },
+    end: { title: 'This phone is out of the room.', says: ['The room is off, or the computer does not answer. Once the room is on, load this page again.'] },
     post,
+    ready: () => joining,
     isIn: () => key !== undefined,
-    isOver: status => {
-      if (status === 401) forget();
-      // 403 is a room that is closed: the phone may still be joined when it opens again.
-      return status === 401 || status === 403;
-    },
+    // A room that is off: the phone may still be joined when it is on again.
+    isOver: status => status === 403,
     // Off the Wi-Fi a call hangs. One such may be the phone's own sleep; two in a row end the page.
     silence: 6,
     // The place in the page names a lead and a member.

@@ -155,7 +155,7 @@
       drawnTurn = mine;
       misses = 0;
       take(data);
-    } else if (++misses === 2 && isActive()) speak(SILENT);
+    } else if (++misses === 2 && isActive()) speak(silent());
     render();
   }
 
@@ -570,6 +570,8 @@
 
   // --- what went wrong (I20) ---
 
+  /** What it says while no view comes; a phone has its own words for it (phone.js). */
+  const silent = () => host.noView?.().says ?? SILENT;
   const SILENT = isBrowser
     ? 'The Brigade service does not answer. The mic may still be open. To be sure, look at the mic band in the chat. The page keeps trying.'
     : 'The voice server does not answer. If it has ended, the mic is closed. To be sure, press Stop voice or close this tab. The page keeps trying.';
@@ -590,7 +592,7 @@
   const notice = (key, ...inner) => h('div', { key, class: 'notice warn' }, icon('warning'), h('div', { class: 'grow any' }, inner));
   const lost = () => words.missed.length > 0 && notice('lost', h('p', { class: 'strong' }, LOST), words.missed.map(line => spoken(line)), h('p', { class: 'soft' }, 'Look in the chat before you say it again.'));
   const notices = () => [
-    isSilent() && notice('silent', h('p', {}, SILENT)),
+    isSilent() && notice('silent', h('p', {}, silent())),
     lost(),
     warnings(view).filter(text => text !== LOST).map(text => notice(text, h('p', {}, showHidden(text).kids))),
   ];
@@ -732,7 +734,7 @@
     const server = isBrowser ? 'Brigade service' : 'voice server';
     if (isEnded) return whole('This page has ended', h('p', {}, 'Press Open page in the chat’s mic band, or type /incantation browser default. If voice is on, it stays on.'));
     if (!view) {
-      if (misses > 0) return whole(`The ${server} does not answer`, againButton());
+      if (misses > 0) return whole(host.noView?.().title ?? `The ${server} does not answer`, againButton());
       return !isAhead(openedAt + HALF_SECOND) && whole('Incantation', h('p', { class: 'soft' }, `Connecting to the ${server}.`));
     }
     if (setup && !isSetupAsked && !isActive()) {

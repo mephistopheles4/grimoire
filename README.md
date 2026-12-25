@@ -9,19 +9,19 @@
 <p align="center"><a href="https://grimoire.aymandiab.com">grimoire.aymandiab.com</a></p>
 
 <p align="center">
-  <a href="skills/incantation"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/incantation/incantation-sigil-dark.svg"><img src="docs/brand/incantation/incantation-sigil-light.svg" width="112" alt="incantation"></picture></a>
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="skills/head-chef"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/head-chef/head-chef-sigil-dark.svg"><img src="docs/brand/head-chef/head-chef-sigil-light.svg" width="112" alt="head-chef"></picture></a>
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="skills/contract"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/contract/contract-sigil-dark.svg"><img src="docs/brand/contract/contract-sigil-light.svg" width="112" alt="contract"></picture></a>
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="skills/eagle-eye"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/eagle-eye/eagle-eye-sigil-dark.svg"><img src="docs/brand/eagle-eye/eagle-eye-sigil-light.svg" width="112" alt="eagle-eye"></picture></a>
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="skills/groundtrack"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/groundtrack/groundtrack-sigil-dark.svg"><img src="docs/brand/groundtrack/groundtrack-sigil-light.svg" width="112" alt="groundtrack"></picture></a>
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="skills/oracle"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/oracle/oracle-sigil-dark.svg"><img src="docs/brand/oracle/oracle-sigil-light.svg" width="112" alt="oracle"></picture></a>
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="skills/mirari"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/mirari/mirari-sigil-dark.svg"><img src="docs/brand/mirari/mirari-sigil-light.svg" width="112" alt="mirari"></picture></a>
+  <a href="skills/incantation"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/incantation/incantation-sigil-dark.svg"><img src="docs/brand/incantation/incantation-sigil-light.svg" width="100" alt="incantation"></picture></a>
+  &nbsp;&nbsp;
+  <a href="skills/head-chef"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/head-chef/head-chef-sigil-dark.svg"><img src="docs/brand/head-chef/head-chef-sigil-light.svg" width="100" alt="head-chef"></picture></a>
+  &nbsp;&nbsp;
+  <a href="skills/contract"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/contract/contract-sigil-dark.svg"><img src="docs/brand/contract/contract-sigil-light.svg" width="100" alt="contract"></picture></a>
+  &nbsp;&nbsp;
+  <a href="skills/eagle-eye"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/eagle-eye/eagle-eye-sigil-dark.svg"><img src="docs/brand/eagle-eye/eagle-eye-sigil-light.svg" width="100" alt="eagle-eye"></picture></a>
+  &nbsp;&nbsp;
+  <a href="skills/groundtrack"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/groundtrack/groundtrack-sigil-dark.svg"><img src="docs/brand/groundtrack/groundtrack-sigil-light.svg" width="100" alt="groundtrack"></picture></a>
+  &nbsp;&nbsp;
+  <a href="skills/oracle"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/oracle/oracle-sigil-dark.svg"><img src="docs/brand/oracle/oracle-sigil-light.svg" width="100" alt="oracle"></picture></a>
+  &nbsp;&nbsp;
+  <a href="skills/mirari"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/mirari/mirari-sigil-dark.svg"><img src="docs/brand/mirari/mirari-sigil-light.svg" width="100" alt="mirari"></picture></a>
 </p>
 
 ---
@@ -665,6 +665,9 @@ it.
   name. If you set such a variable for your whole machine, these members don't have it.
   Git then uses the settings in your home folder, so a member may commit and push as
   you. A GitHub token in the environment, such as `GH_TOKEN`, still reaches them.
+  A Claude Code member keeps the `GIT_` variables, but for single git settings handed
+  on that way: `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT` and the
+  `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` pairs.
 - **Polling.** While it has a Claude Code member to follow, it asks Claude Code for its
   sessions' states every 15 seconds.
 

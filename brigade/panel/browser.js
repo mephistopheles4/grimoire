@@ -11,8 +11,8 @@
 //   opened, leave()             a promise of the id of the lead that the page was opened for, and
 //                               what signs the page out.
 // `door` is what the two differ in: the path of a call and what it carries, how many go at once, whether the page is signed
-// in, what an answer's status ends, how many failed calls one with no answer counts for (`silence`), what goes when the page
-// has ended, and `opened`, `leave` and the words.
+// in, what a call waits for (`ready`), what an answer's status ends, how many failed calls one
+// with no answer counts for (`silence`), what goes when the page has ended, and `opened`, `leave` and the words.
 function connectPage(door) {
   'use strict';
   const PATIENCE = 30_000;
@@ -47,13 +47,16 @@ function connectPage(door) {
     return { hasEnded: true };
   };
 
-  async function ask(tool, inputs) {
+  async function ask(tool, inputs, isPoll) {
+    await door.ready?.();
     if (!door.isIn()) return { hasEnded: true };
     try {
       const answer = await door.post(door.path, { tool, inputs }, { signal: AbortSignal.timeout(PATIENCE) });
       const given = answer.ok ? await answer.json() : {};
       misses = 0;
-      return door.isOver(answer.status) ? over() : given;
+      if (door.isOver(answer.status)) return over();
+      // A phone's key was refused, and Join is up. A look goes again once the phone has joined; a press takes another press.
+      return answer.status === 401 && (isPoll || tool === 'panel_snapshot') ? ask(tool, inputs, isPoll) : given;
     } catch (problem) {
       misses += problem.name === 'TimeoutError' ? door.silence : 1;
       return misses >= MAX_MISSES ? over() : {};
@@ -64,9 +67,9 @@ function connectPage(door) {
   async function next() {
     if (running >= door.maxCalls || queue.length === 0) return;
     const press = queue.findIndex(({ isPoll }) => !isPoll);
-    const [{ tool, inputs, done }] = queue.splice(Math.max(press, 0), 1);
+    const [{ tool, inputs, isPoll, done }] = queue.splice(Math.max(press, 0), 1);
     running++;
-    done(await ask(tool, inputs));
+    done(await ask(tool, inputs, isPoll));
     running--;
     next();
   }
