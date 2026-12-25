@@ -94,7 +94,7 @@ export const CAST = [
   ["a type that takes a timer's name", 'timer', 'declare const setTimeout: (done: () => void, ms: number) => void;'],
   ["an imported type that takes a timer's name", 'timer', "import type { setInterval } from './fake.mts';"],
   ["a timer's name taken out of a type", 'timer', 'declare const { setTimeout }: { setTimeout: () => void };'],
-  ["a timer's name given to a type by an import with an equals sign", 'timer', "import type setInterval = require('./fake.cts');"],
+  ["a timer's name given to a type by an import with an equals sign", 'timer', "import type setInterval = require('./fake');"],
 ];
 
 /** What a type names, in TypeScript alone: no timer runs. */
