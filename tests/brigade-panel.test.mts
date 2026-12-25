@@ -2273,19 +2273,39 @@ test('GRIM-680: a phone joins before anything is asked, keeps its key, and sends
   assert.doesNotMatch(phone.seen(), /Phone room|Sign out/);
 });
 
-test('GRIM-680: a phone that was sent away forgets its key and shows nothing more; one whose room closed keeps it', async () => {
-  for (const { status, key } of [{ status: 401, key: undefined }, { status: 403, key: 'the-key' }]) {
-    let isOut = false;
-    const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: () => (isOut ? { status } : undefined) });
-    assert.match(phone.seen(), /harbour/);
-    isOut = true;
+test('GRIM-680: a phone whose room closed ends, says so and keeps its key', async () => {
+  let isOff = false;
+  const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: () => (isOff ? { status: 403 } : undefined) });
+  assert.match(phone.seen(), /harbour/);
+  isOff = true;
+  await phone.passed(10_000);
+  assert.match(phone.seen(), OUT);
+  assert.doesNotMatch(phone.seen(), /harbour/);
+  assert.equal(phone.form(), undefined, 'no Join: the key may still be good');
+  assert.equal(phone.kept.get('key'), 'the-key');
+  const sent = phone.posts.length;
+  await phone.passed(60_000);
+  assert.equal(phone.posts.length, sent);
+});
+
+test('GRIM-711: a phone whose key the computer refuses gets Join in place of the page, just opened or open before, and goes on once it joined', async () => {
+  for (const wasOpen of [false, true]) {
+    let isKnown = wasOpen;
+    const phone = await openOnPhone({ kept: new Map([['key', 'old']]), answers: path => (path === '/join' ? { body: { key: 'new' } } : isKnown ? undefined : { status: 401 }) });
+    if (wasOpen) assert.match(phone.seen(), /harbour/);
+    isKnown = false;
     await phone.passed(10_000);
-    assert.match(phone.seen(), OUT);
-    assert.doesNotMatch(phone.seen(), /harbour/);
-    assert.equal(phone.kept.get('key'), key);
+    assert.equal(phone.page.body.querySelectorAll('form').length, 1);
+    assert.doesNotMatch(phone.seen(), OUT);
+    assert.equal(phone.kept.has('key'), false, 'the refused key is forgotten');
     const sent = phone.posts.length;
     await phone.passed(60_000);
-    assert.equal(phone.posts.length, sent);
+    assert.equal(phone.posts.length, sent, 'nothing is asked before it joined');
+    isKnown = true;
+    await phone.join('Maya', 'Pixel');
+    assert.equal(phone.page.body.querySelectorAll('form').length, 0);
+    assert.match(phone.seen(), /harbour/);
+    assert.equal(phone.posts.at(-1)!.key, 'new');
   }
 });
 
