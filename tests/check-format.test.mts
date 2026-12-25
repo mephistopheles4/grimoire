@@ -314,12 +314,15 @@ test('GRIM-753: a lockfile of any name fails when it locks a package with no sha
   const dir = tree();
   const write = (packages?: object) => modFile(dir, 'tools/d/adapter-package-lock.json', JSON.stringify({ lockfileVersion: 3, packages }));
   const held = { '': {}, 'node_modules/held': { integrity: `sha1-x= ${HASH}` } };
-  write({ ...held, 'node_modules/none': { version: '1.0.0' }, 'node_modules/held/node_modules/weak': { integrity: 'sha1-x=' }, 'node_modules/short': { integrity: 'sha512-AAAA==' } });
-  fails(dir, /tools\/d\/adapter-package-lock\.json: locks a package with no sha512 \(node_modules\/none, node_modules\/held\/node_modules\/weak, node_modules\/short\)\.\s+NEXT: \S/);
+  write({ ...held, 'node_modules/none': { version: '1.0.0' }, 'node_modules/held/node_modules/weak': { integrity: 'sha1-x=' }, 'node_modules/short': { integrity: 'sha512-AAAA==' }, 'packages/own/node_modules/deep': {} });
+  fails(dir, /tools\/d\/adapter-package-lock\.json: locks a package with no sha512 \(node_modules\/none, node_modules\/held\/node_modules\/weak, node_modules\/short, packages\/own\/node_modules\/deep\)\.\s+NEXT: \S/);
   write();
   fails(dir, /adapter-package-lock\.json: a lockfile with no "packages" list[^\n]*\s+NEXT: \S/);
   write({ ...held, 'packages/own': {}, 'node_modules/own': { link: true }, 'node_modules/held/node_modules/inside': { inBundle: true } });
   passes(dir);
+  modFile(dir, 'tools/e/package.json', '{}');
+  modFile(dir, 'tools/e/package-lock.json', JSON.stringify({ lockfileVersion: 3, packages: { 'node_modules/none': {} } }));
+  fails(dir, /tools\/e\/package-lock\.json: locks a package with no sha512 \(node_modules\/none\)/);
 });
 
 test('a locked package.json at a plugin root fails when it declares a dependency, because the engine installs it into every session', () => {
