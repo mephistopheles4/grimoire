@@ -207,7 +207,7 @@ it loads head-chef. It belongs to the chat it stands beside, and the Codex comma
 On Windows, macOS and Linux you can have the Brigade panel in your ordinary browser, as wide as you like, for the Antigravity app, the
 Codex app and Claude Code. In the Antigravity or the Codex app press **Open in browser** at the end of **Sessions**. In a Claude Code
 lead type `/brigade` or `/brigade browser` at the prompt, on that computer. Plain `/brigade` also gives the lead a turn to send its roster, once a minute
-at most; `/brigade browser` wakes nobody. Typed from your phone, both answer with a link for the phone ([below](#on-a-phone)). The
+at most; `/brigade browser` wakes nobody. Typed from your phone, both open nothing on the computer and answer with a link for the phone ([below](#on-a-phone)). The
 page starts on the lead that opened it, and **Change** lists the others.
 
 Each chat can have its own page open beside the others, up to eight pages in all. Opening the panel again from the same chat ends

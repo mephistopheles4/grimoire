@@ -98,7 +98,7 @@ test('GRIM-678 line 3: bare /brigade typed anywhere but at the computer answers 
   expect([w.open, s.calls, seen, w.registered]).toEqual([false, 0, [], []])
 })
 
-test('GRIM-712: /brigade over Remote Control answers with a one-time link to the page and a seat for this lead, and opens nothing here', async ($, on) => {
+test('GRIM-712: /brigade over Remote Control answers with a one-time link to the page and a seat for this lead, gives it its turn, and opens nothing here', async ($, on) => {
   const w = world(on)
   const seen = submits(on)
   const s = browserService(w, $)
@@ -123,7 +123,8 @@ test('GRIM-712: /brigade over Remote Control answers with a one-time link to the
   expect(s.sits.at(-1)).toEqual({ sit: { session: SID }, seat: PAGE_SEAT })
   await sent(w)
   expect([w.open, s.opens]).toEqual([false, []])
-  expect(seen.filter(one => JSON.stringify(one).includes(WAKE))).toEqual([])
+  // The lead gets its turn as at the computer, once a minute at most, so the page on the phone has a roster.
+  expect(seen.filter(one => JSON.stringify(one).includes(WAKE)).length).toBe(1)
 })
 
 test('GRIM-678 line 9: after a reload a session that never led starts no reads, and one that leads keeps the word that it does', async ($, on) => {

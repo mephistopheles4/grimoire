@@ -8,7 +8,7 @@ import { leadPost } from '../lead-relay.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { listedAsOurs, oneLine, report, skillLoadRan } from '../roster.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { BROWSER_SAYS, isBrowserCommand, isTypedHere } from '../browser-panel.ts'
+import { BROWSER_SAYS, isBrowserCommand, isTypedAway, isTypedHere } from '../browser-panel.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { LEVEL_REPLIES, isLevelCommand } from '../decisions.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -234,11 +234,11 @@ export async function brigadeTyped($: EngineInterface, e: Args<'command.run'>, n
 }
 
 /** Bare `/brigade` (GRIM-678): what `/brigade browser` does, with the lead's tools offered and the lead's turn. Both come
- *  whether or not a page opened, since a roster needs none. Typed anywhere but at this computer's prompt it does neither: over
- *  Remote Control it answers with a link for the owner's phone (GRIM-712). */
+ *  whether or not a page opened, since a roster needs none. Over Remote Control it answers with a link for the owner's phone in
+ *  place of the page (GRIM-712), and from any other origin it does nothing. */
 async function bareTyped($: EngineInterface, origin: unknown) {
   const said = await browserCommand($, origin).catch(() => BROWSER_SAYS.failed)
-  if (!isTypedHere(origin)) return { text: said }
+  if (!isTypedHere(origin) && !isTypedAway(origin)) return { text: said }
   const { why } = await offered($)
   // The reply goes to the owner, not the lead, so the lead gets a turn of fixed words (issue 478), sent
   // from a timer once this hook has returned; the turn starts once the session is idle.
