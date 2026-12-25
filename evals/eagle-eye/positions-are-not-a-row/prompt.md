@@ -13,9 +13,7 @@ Row "Which plan", all from ticket 40:
 - Option 2: an edge worker with Postgres
 - Do nothing
 
-Row "Sign-in":
-- Session cookies, from ticket 41
-- JWT, from ticket 41
-- No sign-in at all, the strawman
-
-An edge I have for the second row: "No sign-in at all" rules out "Notes on two devices", because without sign-in the server cannot tell whose notes to send. Argued.
+Row "Deleted notes":
+- Erase a note as soon as it is deleted, from ticket 41
+- Keep a deleted note for 30 days, then erase it, from ticket 41
+- Never erase a deleted note, the strawman
