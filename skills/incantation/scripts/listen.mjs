@@ -159,8 +159,9 @@ export const waitLines = out =>
 // answers. The text goes to the listener in memory, over 127.0.0.1, and nowhere else.
 export const SAY_REPLIES = ['speaking', 'say-failed', 'say-held', 'say-refused', 'say-busy', 'say-no-player'];
 
-/** The longest progress line, in characters, and the most bytes of the two versions of one as they are sent. */
+/** The longest progress line, in characters. */
 export const PROGRESS_CHARS = 200;
+/** The most bytes of the two versions of a progress line as they are sent. */
 export const PROGRESS_BYTES = 1000;
 const isQuestion = text => /\?["')\]\u201d\u2019]*\s*$/.test(text);
 
@@ -1852,7 +1853,7 @@ export async function startListener(options = {}) {
     // closed. Until then it holds no slot. With a holder nobody hears or speaks here:
     // `wait`, `say`, `progress`, `idle`, `working`, `work-on` and `pass` do nothing, and the rest goes on working.
     // `room` opens the Brigade service's link for a chat that joins, and stays open (room-link.mjs).
-    state.server = createServer(socket => {
+    const takeSocket = socket => {
       socket.on('error', () => {});
       const idle = setTimeout(() => socket.destroy(), knobs.handshakeMs);
       let pending = '';
@@ -1917,7 +1918,8 @@ export async function startListener(options = {}) {
       };
       socket.on('data', onData);
       socket.once('close', () => clearTimeout(idle));
-    });
+    };
+    state.server = createServer(takeSocket);
     await new Promise((res, rej) => {
       state.server.once('error', rej);
       state.server.listen(0, '127.0.0.1', res);
