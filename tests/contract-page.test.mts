@@ -643,6 +643,16 @@ test('the page says, before Sign and after it, how many terms are unanswered and
   one.click(one.key('blank:job'));
   one.fire(one.key('opt:job-c'), 'change');
   assert.match(one.text(), /6 terms in the letter are not answered\./);
+  // With every term answered, an empty reason for hiring is still said beside Sign, for it stops the build.
+  const all = loadPage();
+  all.click(all.key('mode'));
+  for (const q of all.D.draft.questions) {
+    if (!all.key(`opt:${q.options[0].id}`)) all.click(all.key(`blank:${q.clause}`));
+    all.fire(all.key(`opt:${q.options[0].id}`), 'change');
+  }
+  assert.match(all.text(), /7 of 7 terms answered/);
+  assert.match(all.text(), /Why we are hiring is still empty\. Nothing is built until you write it\./);
+  assert.ok(!all.key('sign').classList.contains('vl-tool-chip--on'), 'Sign looks ready with the reason empty');
   // An answer this browser kept is a proposal until its Keep, so both pages count it, and neither calls it agreed.
   const back = loadPage({ seed: { answers: new Map([['job', { option: 'job-b' }]]), edits: [] } });
   assert.match(back.text(), said);
