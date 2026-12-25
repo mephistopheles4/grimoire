@@ -9,7 +9,7 @@ import { Gate, HeardQueue, Joiner, KNOBS, formatHeard, heardLines, isComplete, i
 
 
 // Frames: 30 ms of a square wave, so its level is exactly the amplitude.
-const frame = amp => {
+const frame = (amp: number) => {
   const b = Buffer.alloc(960);
   for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
   return b;
@@ -19,13 +19,18 @@ const VOICE = 3163; // 10.0006 dB over QUIET
 const OVER_6 = 1996; // 6.003 dB over QUIET: voice at the 6 dB the gate asks (T17)
 const UNDER_6 = 1995; // 5.999 dB over QUIET
 
+type GateRig = {
+  gate: Gate; t: number; turns: any[]; barges: number; ends: any[]; shorts: any[]; unopened: any[];
+  feed: (amp: number, n?: number, speech?: boolean | null) => void; calibrate: () => void; play: (n: number) => void; skip: (ms: number) => number;
+};
+
 // A gate and a clock that feeds it: each call advances 30 ms.
-function rig(options = {}) {
+function rig(options: { silenceMs?: number; playing?: number; knobs?: Record<keyof typeof KNOBS, number>; t?: number } = {}) {
   const gate = new Gate({ silenceMs: 300, ...options });
-  const r = { gate, t: options.t ?? 0, turns: [], barges: 0, ends: [], shorts: [], unopened: [] };
-  r.feed = (amp, n = 1, speech = true) => {
+  const r = { gate, t: options.t ?? 0, turns: [], barges: 0, ends: [], shorts: [], unopened: [] } as unknown as GateRig;
+  r.feed = (amp: number, n = 1, speech: boolean | null = true) => {
     for (let i = 0; i < n; i++) {
-      for (const e of gate.frame(frame(amp), r.t, null, speech)) {
+      for (const e of gate.frame(frame(amp), r.t, null, speech as boolean)) {
         if (e.type === 'turn') r.turns.push(e);
         else if (e.type === 'cut-over') r.ends.push(e);
         else if (e.type === 'short') r.shorts.push(e);
@@ -36,8 +41,8 @@ function rig(options = {}) {
     }
   };
   r.calibrate = () => r.feed(QUIET, 34);
-  r.play = n => gate.playback(n, r.t);
-  r.skip = ms => (r.t += ms);
+  r.play = (n: number) => gate.playback(n, r.t);
+  r.skip = (ms: number) => (r.t += ms);
   return r;
 }
 
@@ -280,7 +285,7 @@ test('T8: voice over a playing reply is a barge-in, once per turn, at 360 ms of 
   r.feed(VOICE, 20);
   assert.equal(r.barges, 1, 'once for the turn');
   r.feed(QUIET, 12);
-  assert.equal(r.turns.at(-1).barged, true, 'the turn says it cut a reply off');
+  assert.equal(r.turns.at(-1)!.barged, true, 'the turn says it cut a reply off');
   r.feed(VOICE, 20);
   assert.equal(r.barges, 2, 'a new turn over the same reply cuts again');
 });
@@ -341,7 +346,7 @@ test('the queue keeps 20 turns, drops the oldest, and ages out a turn after 5 mi
 
 test('deliveries are held to 4 a minute, except the turns that are never held', () => {
   const q = new HeardQueue();
-  const put = (text, extra = {}) => q.push({ text, at: 0, ...extra });
+  const put = (text: string, extra = {}) => q.push({ text, at: 0, ...extra });
   for (let i = 0; i < 4; i++) {
     put(`a${i}`);
     assert.equal(q.ready(i * 1000), true);
@@ -385,22 +390,22 @@ test('T11: mute and unmute, as a whole turn, are the person\'s mic words', () =>
 });
 
 test('a turn that was cut is held for its continuation and joined to it, whatever its punctuation; nothing is lost and nothing waits for ever', () => {
-  const item = (text, extra = {}) => ({ text, at: 0, afterReply: false, exempt: false, ...extra });
+  const item = (text: string, extra = {}) => ({ text, at: 0, afterReply: false, exempt: false, ...extra });
   const j = new Joiner();
   // The first part ends a sentence, and is still held: its continuation is coming.
   assert.deepEqual(j.offer(item('That is the first part.', { cut: true, chain: 1 }), 0), []);
   assert.equal(j.nextAt(), KNOBS.cutJoinMs);
   const out = j.offer(item('and here is the rest.', { continued: true, chain: 1 }), 5000);
-  assert.deepEqual(out.map(i => i.text), ['That is the first part. and here is the rest.']);
+  assert.deepEqual(out.map((i: any) => i.text), ['That is the first part. and here is the rest.']);
   assert.equal(j.nextAt(), null);
   // A reply to the session's speech is held too when it was cut, and its continuation joins it though it is marked afterReply.
   assert.deepEqual(j.offer(item('first', { cut: true, chain: 2, afterReply: true }), 0), []);
   const reply = j.offer(item('second.', { continued: true, chain: 2, afterReply: true }), 10);
-  assert.deepEqual(reply.map(i => [i.text, i.afterReply]), [['first second.', true]]);
+  assert.deepEqual(reply.map((i: any) => [i.text, i.afterReply]), [['first second.', true]]);
   // A chain of several cuts is one turn.
   j.offer(item('one', { cut: true, chain: 3 }), 0);
   assert.deepEqual(j.offer(item('two', { cut: true, continued: true, chain: 3 }), 10), []);
-  assert.deepEqual(j.offer(item('three.', { continued: true, chain: 3 }), 20).map(i => i.text), ['one two three.']);
+  assert.deepEqual(j.offer(item('three.', { continued: true, chain: 3 }), 20).map((i: any) => i.text), ['one two three.']);
   // A continuation that never arrives: the held part goes when the chain is over, or at the bound.
   j.offer(item('lonely part', { cut: true, chain: 4 }), 0);
   assert.deepEqual(j.flush(5).map(i => i.text), ['lonely part'], 'the gate said the chain is over');
@@ -435,23 +440,23 @@ test('T10: a turn that stops mid-sentence is held and joined to the next; one th
   assert.equal(isComplete('Is it done?'), true);
   assert.equal(isComplete('and then rename the'), false);
   const j = new Joiner();
-  const item = (text, extra = {}) => ({ text, at: 0, afterReply: false, exempt: false, ...extra });
-  assert.deepEqual(j.offer(item('Run the tests.'), 0).map(i => i.text), ['Run the tests.']);
+  const item = (text: string, extra = {}) => ({ text, at: 0, afterReply: false, exempt: false, ...extra });
+  assert.deepEqual(j.offer(item('Run the tests.'), 0).map((i: any) => i.text), ['Run the tests.']);
   assert.deepEqual(j.offer(item('and then rename the'), 0), []);
   assert.equal(j.nextAt(), KNOBS.joinMs);
   assert.deepEqual(j.due(KNOBS.joinMs - 1), []);
   const joined = j.offer(item('parse helper, please.'), 1000);
-  assert.deepEqual(joined.map(i => i.text), ['and then rename the parse helper, please.']);
+  assert.deepEqual(joined.map((i: any) => i.text), ['and then rename the parse helper, please.']);
   assert.equal(j.nextAt(), null);
   // A held turn goes on its own when nothing joins it.
   j.offer(item('so I was thinking'), 0);
   assert.deepEqual(j.due(KNOBS.joinMs).map(i => i.text), ['so I was thinking']);
   // A stop word and a reply to the session's speech are never held, and let a held turn go first.
   j.offer(item('so I was thinking'), 0);
-  assert.deepEqual(j.offer(item('stop', { exempt: true }), 10).map(i => i.text), ['so I was thinking', 'stop']);
+  assert.deepEqual(j.offer(item('stop', { exempt: true }), 10).map((i: any) => i.text), ['so I was thinking', 'stop']);
   j.offer(item('so I was thinking'), 0);
-  assert.deepEqual(j.offer(item('yes', { afterReply: true }), 10).map(i => i.text), ['so I was thinking', 'yes']);
-  assert.deepEqual(j.offer(item('yes', { afterReply: true }), 20).map(i => i.text), ['yes'], 'a reply is not held for a sentence mark');
+  assert.deepEqual(j.offer(item('yes', { afterReply: true }), 10).map((i: any) => i.text), ['so I was thinking', 'yes']);
+  assert.deepEqual(j.offer(item('yes', { afterReply: true }), 20).map((i: any) => i.text), ['yes'], 'a reply is not held for a sentence mark');
   // At most four turns join.
   let out = [];
   for (let i = 0; i < 6 && !out.length; i++) out = j.offer(item(`part ${i}`), i);
@@ -471,7 +476,7 @@ test('heard text is printed with hidden characters removed, quotes escaped and c
 });
 
 test('incantation C61: two joined turns carry both their languages', () => {
-  const item = (text, extra = {}) => ({ text, at: 0, afterReply: false, exempt: false, ...extra });
+  const item = (text: string, extra = {}) => ({ text, at: 0, afterReply: false, exempt: false, ...extra });
   const j = new Joiner();
   assert.deepEqual(j.offer(item('Bonjour,', { cut: true, chain: 1, langs: ['fr'] }), 0), []);
   const [joined] = j.offer(item('and the rest.', { continued: true, chain: 1, langs: ['en'] }), 10);
@@ -486,7 +491,7 @@ test('GRIM-510 claim 1 (gate): 2 s of voice over a playing line stops it, once a
   assert.equal(KNOBS.stopOverMs, 2000);
   const r = rig();
   const stops = [];
-  const feed = (amp, n) => {
+  const feed = (amp: number, n: number) => {
     for (let i = 0; i < n; i++) {
       for (const e of r.gate.frame(frame(amp), r.t, null, true)) if (e.type === 'stop-over') stops.push(e);
       r.t += 30;
@@ -519,10 +524,10 @@ test('GRIM-510 S4: the end-of-speech wait can change while the gate runs, and th
 });
 
 // GRIM-231: the quiet between two turns. Each frame carries its number in its first sample, and `numbers` reads them back.
-function numbered(silenceMs) {
+function numbered(silenceMs: number) {
   const gate = new Gate({ silenceMs });
-  const r = { turns: [], shorts: 0, n: 0 };
-  r.feed = (amp, count, speech = true) => {
+  const r = { turns: [], shorts: 0, n: 0 } as unknown as { turns: number[][]; shorts: number; n: number; feed: (amp: number, count: number, speech?: boolean) => number };
+  r.feed = (amp: number, count: number, speech = true) => {
     const first = r.n;
     for (let i = 0; i < count; i++) {
       const buf = frame(amp);
@@ -538,8 +543,8 @@ function numbered(silenceMs) {
   r.feed(QUIET, 34); // the room's level
   return r;
 }
-const numbers = pcm => Array.from({ length: pcm.length / 960 }, (_, i) => pcm.readInt16LE(i * 960));
-const run = (from, to) => Array.from({ length: to - from }, (_, i) => from + i);
+const numbers = (pcm: Buffer) => Array.from({ length: pcm.length / 960 }, (_, i) => pcm.readInt16LE(i * 960));
+const run = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => from + i);
 
 test('GRIM-231 claim 1: speech that the detector had not noticed when the turn closed is in the next turn', () => {
   const r = numbered(700);
@@ -549,7 +554,7 @@ test('GRIM-231 claim 1: speech that the detector had not noticed when the turn c
   assert.equal(r.turns.length, 1, 'the turn closed on the last of them');
   r.feed(VOICE, 14);
   r.feed(QUIET, 24);
-  assert.deepEqual(r.turns[1].filter(n => n >= missed && n < missed + 7), run(missed, missed + 7));
+  assert.deepEqual(r.turns[1].filter((n: number) => n >= missed && n < missed + 7), run(missed, missed + 7));
 });
 
 test('GRIM-231 claim 2: no frame between two turns is missing, up to the pre-roll limit, and none is in both', () => {

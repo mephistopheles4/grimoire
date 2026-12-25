@@ -3,6 +3,7 @@
 // fakes and its clock, with a made-up Smart Turn. Tones and silence only.
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs';
 import { FAMILIAR_PRESETS, commandPath, tracePath } from '../skills/incantation/scripts/lib.mjs';
@@ -11,6 +12,7 @@ import { messageOf, numberOf, openPhonePipe, phonePath } from '../skills/incanta
 import { readChannel, sendProgress } from '../skills/incantation/scripts/listen.mjs';
 import { TurnHold } from '../skills/incantation/scripts/turn.mjs';
 import { HANG_MS, cli, fakeEngine, heldRig, joinPipe, rig, spoken, until, wait } from './incantation-listen-fixture.mts';
+import type { HeldRig, Rig, RigOptions } from './incantation-listen-fixture.mts';
 
 const ANA = '[voice from Ana on "Kitchen"]';
 const OMAR = '[voice from Omar on "Galaxy"]';
@@ -19,13 +21,13 @@ const ROOM = 1000;
 const VOICE = 3163;
 const FRAME = 30;
 const loopTurn = () => new Promise(done => setImmediate(done));
-const tone = amp => {
+const tone = (amp: number) => {
   const b = Buffer.alloc(960);
   for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
   return b;
 };
 /** The band's click: a file whose time, `agoMs` back, is when it was made. */
-const click = async (r, word, agoMs) => {
+const click = async (r: Rig, word: string, agoMs: number) => {
   const path = commandPath(r.home);
   writeFileSync(`${path}.new`, word);
   const made = (Date.now() - agoMs) / 1000;
@@ -33,18 +35,28 @@ const click = async (r, word, agoMs) => {
   renameSync(`${path}.new`, path);
   await until(() => !existsSync(path), 'the click is read');
 };
-const deliveredTexts = r => r.trace().filter(line => line.outcome === 'delivered').map(line => line.text);
+const deliveredTexts = (r: PauseRig) => r.trace().filter(line => line.outcome === 'delivered').map(line => line.text);
 /** The turns of the next delivery, which holds all that the listener has kept from one speaker so far. */
-const heardNext = async r => heardIn(await wait(r.home));
-const heardIn = out => [...out.matchAll(/^Heard(?: \(after reply\))?: "(.*)"$/gm)].map(m => m[1]);
-const framesFor = ms => Math.round(ms / FRAME);
+const heardNext = async (r: Rig) => heardIn(await wait(r.home));
+const heardIn = (out: string) => [...out.matchAll(/^Heard(?: \(after reply\))?: "(.*)"$/gm)].map(m => m[1]);
+const framesFor = (ms: number) => Math.round(ms / FRAME);
+
+type Phones = Awaited<ReturnType<typeof joinPipe>>;
+/** What a test gives `room`: Smart Turn's answers, the texts and what they take, and the listener's options. */
+type RoomOptions = RigOptions & { chances?: number[]; texts?: (string | null)[]; textMs?: number | number[]; judge?: null; phones?: boolean; held?: boolean };
+type PauseRig = Rig & {
+  lands: () => Promise<void>; frames: (amp: number, n: number) => Promise<void>; say: (ms: number) => Promise<void>; still: (ms: number) => Promise<void>;
+  trace: () => any[]; cues: () => number; ask: HeldRig['ask'];
+  /** With `phones` only: the service's end of the pipe, and a frame from each mic. */
+  pipe: Phones; both: (pc: number, phone: number, ms: number, n?: number) => Promise<void>; retag: (tag: string, n?: number) => Promise<void>; opens: (tag?: string, n?: number) => Promise<void>;
+};
 
 /**
  * A listener whose Smart Turn gives `chances` in turn, then 0.92, and whose texts take `textMs` on the test's clock.
  * `texts` come in the order the listener asks for them. `say(ms)` is speech and `still(ms)` the room, at the PC's mic.
  */
-async function room(t, { chances = [], texts = [], textMs = 0, settings = {}, knobs = {}, judge, phones = false, held = false, ...more } = {}) {
-  const due = [];
+async function room(t: TestContext, { chances = [], texts = [], textMs = 0, settings = {}, knobs = {}, judge, phones = false, held = false, ...more }: RoomOptions = {}) {
+  const due: { at: number; end: () => void }[] = [];
   const r = (held ? heldRig : rig)({
     settings: { endOfSpeechMs: 1500, nameGatedCues: false, ...settings },
     turnJudge: judge === null ? undefined : { active: true, close() {}, done: async () => chances.shift() ?? 0.92 },
@@ -58,7 +70,7 @@ async function room(t, { chances = [], texts = [], textMs = 0, settings = {}, kn
     knobs,
     ...(phones && { source: openPhonePipe }),
     ...more,
-  });
+  }) as unknown as PauseRig;
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
@@ -71,14 +83,14 @@ async function room(t, { chances = [], texts = [], textMs = 0, settings = {}, kn
     await loopTurn();
   };
   r.lands = lands;
-  r.frames = async (amp, n) => {
+  r.frames = async (amp: number, n: number) => {
     for (let i = 0; i < n; i++) {
       r.push(amp);
       await lands();
     }
   };
-  r.say = ms => r.frames(VOICE, framesFor(ms));
-  r.still = ms => r.frames(ROOM, framesFor(ms));
+  r.say = (ms: number) => r.frames(VOICE, framesFor(ms));
+  r.still = (ms: number) => r.frames(ROOM, framesFor(ms));
   r.trace = () => {
     try {
       return readFileSync(tracePath(r.home), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
@@ -96,7 +108,7 @@ async function room(t, { chances = [], texts = [], textMs = 0, settings = {}, kn
     pipe.socket.write(messageOf('v', Buffer.from([2])));
     r.pipe = pipe;
     // The PC's mic is open beside the phone's, so each step is a frame from both.
-    r.both = async (pc, phone, ms, n = 1) => {
+    r.both = async (pc: number, phone: number, ms: number, n = 1) => {
       for (let i = 0; i < framesFor(ms); i++) {
         pipe.socket.write(messageOf('s', Buffer.concat([numberOf(n), tone(phone)])));
         await pipe.heard();
@@ -104,7 +116,7 @@ async function room(t, { chances = [], texts = [], textMs = 0, settings = {}, kn
         await lands();
       }
     };
-    r.retag = async (tag, n = 1) => {
+    r.retag = async (tag: string, n = 1) => {
       pipe.socket.write(messageOf('n', Buffer.concat([numberOf(n), Buffer.from(tag, 'utf8')])));
       await pipe.heard();
       await lands();
@@ -139,7 +151,7 @@ test('GRIM-599 claim 1: a short second turn whose text takes 700 ms still joins 
 });
 
 test('GRIM-599 claim 2: a finished-sounding turn goes 1200 ms after its last voice, or as soon as its text is there, whatever its punctuation', async t => {
-  for (const [textMs, text, whole] of [[300, 'Run the tests.', 1200], [700, 'Run the tests.', 1400], [300, 'Run the tests', 1200]]) {
+  for (const [textMs, text, whole] of [[300, 'Run the tests.', 1200], [700, 'Run the tests.', 1400], [300, 'Run the tests', 1200]] satisfies [number, string, number][]) {
     // The text joiner's own wait is far past the deadline of every wait here: a turn it held would never come.
     const r = await room(t, { texts: [text], textMs, knobs: { joinMs: 10 * HANG_MS } });
     await r.say(1800);
@@ -254,7 +266,7 @@ test('GRIM-599 claim 5: a sentence that two phones hear gets one cue', async t =
   const r = await room(t, { phones: true, texts: ['Ship the build now.', 'Ship the build now.'] });
   await r.opens(ANA, 1);
   await r.opens(OMAR, 2);
-  const phones = async (amp, ms) => {
+  const phones = async (amp: number, ms: number) => {
     for (let i = 0; i < framesFor(ms); i++) {
       for (const n of [1, 2]) r.pipe.socket.write(messageOf('s', Buffer.concat([numberOf(n), tone(amp)])));
       await r.pipe.heard();
@@ -329,7 +341,7 @@ test('GRIM-599 claim 6: words said while muted never go, though an unmute and mo
 });
 
 test('GRIM-599 claim 6: words said before a mute are delivered, open, held or being written out, and never joined to words after an unmute', async t => {
-  for (const [where, still, textMs] of [['open', 0, 0], ['held', 870, 0], ['being written out', 1260, 900]]) {
+  for (const [where, still, textMs] of [['open', 0, 0], ['held', 870, 0], ['being written out', 1260, 900]] satisfies [string, number, number][]) {
     const r = await room(t, { texts: ['Said before.', 'Said after.'], textMs });
     await r.say(1800);
     await r.still(still);
@@ -360,7 +372,7 @@ test('GRIM-599 claim 6: a mute in the middle of a sentence delivers the part bef
 test('GRIM-599 claim 6: a click counts from when it was made, not from when the listener reads it', () => {
   const gate = new Gate();
   let now = 0;
-  const hear = (amp, n) => {
+  const hear = (amp: number, n: number) => {
     for (let i = 0; i < n; i++) gate.frame(tone(amp), (now += FRAME));
   };
   hear(ROOM, 60); // the first 34 are the room's level
@@ -419,34 +431,34 @@ test('GRIM-599 claim 6: sound that reaches the listener late does not cross an u
 });
 
 test('GRIM-599 claim 6: the last click wins while the echo canceller is behind and then catches up at once', async t => {
-  const frames = [];
-  const aec = { active: true, close() {}, process: f => new Promise(done => frames.push(() => done(f))) };
-  const catchUp = async r => {
+  const frames: any[] = [];
+  const aec = { active: true, close() {}, process: (f: any) => new Promise(done => frames.push(() => done(f))) };
+  const catchUp = async (r: any) => {
     while (frames.length) {
       frames.shift()();
       await r.lands();
     }
   };
   // Each frame waits in the canceller, and `catchUp` hands them all on.
-  const lag = async (r, amp, ms) => {
+  const lag = async (r: any, amp: number, ms: number) => {
     for (let i = 0; i < framesFor(ms); i++) {
       await r.frames(amp, 1);
       await catchUp(r);
     }
   };
-  const start = async (texts, textMs) => {
+  const start = async (texts: string[], textMs: number) => {
     const r = await room(t, { aec, texts, textMs, knobs: { commandPollMs: 5, commandFreshMs: HANG_MS } });
     await catchUp(r);
     assert.equal(await cli(r.home, 'mute'), 'mic-muted\n');
     await lag(r, ROOM, 300);
     return r;
   };
-  const talkOn = async r => {
+  const talkOn = async (r: any) => {
     await catchUp(r);
     await lag(r, ROOM, 900);
     await lag(r, VOICE, 900);
     await lag(r, ROOM, 3000);
-    assert.deepEqual(r.trace().filter(line => line.outcome === 'delivered'), []);
+    assert.deepEqual(r.trace().filter((line: any) => line.outcome === 'delivered'), []);
     assert.equal(await cli(r.home, 'status'), 'muted\n');
   };
 
@@ -507,12 +519,12 @@ test('GRIM-599 claim 6: a click made before a long talk is cut ends the part at 
 
 test('GRIM-599 claim 6: a click outranks a spoken mute or unmute said before it, however late its text is', async t => {
   for (const textMs of [300, 900]) {
-    const start = texts => room(t, { texts, textMs, settings: { debugTrace: true } });
-    const word = async r => {
+    const start = (texts: string[]) => room(t, { texts, textMs, settings: { debugTrace: true } });
+    const word = async (r: any) => {
       await r.say(300);
       await r.still(750);
     };
-    const talkOn = async r => {
+    const talkOn = async (r: any) => {
       await r.say(1800);
       await r.still(2500);
     };
@@ -610,7 +622,7 @@ test('GRIM-599: the end of voice throws away what is still on its way, so its go
 test('GRIM-599 claim 6: words that wait in the text joiner are never joined over a mute', () => {
   const joiner = new Joiner();
   assert.deepEqual(joiner.offer({ text: 'said before', muteAt: 0 }, 0), []);
-  assert.deepEqual(joiner.offer({ text: 'Said after.', muteAt: 1 }, 1).map(item => item.text), ['said before', 'Said after.']);
+  assert.deepEqual(joiner.offer({ text: 'Said after.', muteAt: 1 }, 1).map((item: any) => item.text), ['said before', 'Said after.']);
 });
 
 test('GRIM-599 claim 6: a spoken "mute" holds from the end of the word, and a spoken "unmute" too', async t => {
@@ -629,12 +641,12 @@ test('GRIM-599 claim 6: a spoken "mute" holds from the end of the word, and a sp
 });
 
 test('GRIM-599 claim 6: a mute reaches the turn whose frames are still in the echo canceller', async t => {
-  const behind = [];
-  const aec = { active: true, close() {}, process: frame => new Promise(done => behind.push(() => done(frame))) };
+  const behind: (() => void)[] = [];
+  const aec = { active: true, close() {}, process: (frame: unknown) => new Promise(done => behind.push(() => done(frame))) };
   const r = await room(t, { aec, texts: ['Said before.', 'Said after.'] });
   const through = async () => {
     while (behind.length) {
-      behind.shift()();
+      behind.shift()!();
       await r.lands();
     }
   };
@@ -709,10 +721,10 @@ test('GRIM-599 claim 6: a phone that leaves has its held turn delivered when the
   assert.deepEqual(await heardNext(r), ['From Ana.']);
 });
 
-const turnOf = (words, more = {}) => ({ pcm: Buffer.from(words), voiceMs: 5000, waitMs: 720, ...more });
-const holdOf = (chances, more = {}) => {
-  const released = [];
-  return { released, hold: new TurnHold({ judge: { done: async () => chances.shift() ?? 0.9 }, release: turn => released.push(turn), finishedWaitMs: () => 1200, ...more }) };
+const turnOf = (words: string, more = {}) => ({ pcm: Buffer.from(words), voiceMs: 5000, waitMs: 720, ...more });
+const holdOf = (chances: number[], more = {}) => {
+  const released: any[] = [];
+  return { released, hold: new TurnHold({ judge: { done: async () => chances.shift() ?? 0.9 }, release: (turn: any) => released.push(turn), finishedWaitMs: () => 1200, ...more }) };
 };
 
 test('GRIM-599 claim 7: the rest of a cut turn, joined with the turn after it, still joins the cut part', async () => {
@@ -744,18 +756,18 @@ test('GRIM-599 claim 7: a finished turn joined with a cut one after it goes when
 test('GRIM-599 claim 7: text that Smart Turn heard finished joins the cut part before it and waits for no punctuation', () => {
   const joiner = new Joiner();
   assert.deepEqual(joiner.offer({ text: 'the long part', cut: true, chain: 1 }, 0), []);
-  assert.deepEqual(joiner.offer({ text: 'and its rest', continued: true, chain: 1, ranOut: true }, 1).map(item => item.text), ['the long part and its rest']);
+  assert.deepEqual(joiner.offer({ text: 'and its rest', continued: true, chain: 1, ranOut: true }, 1).map((item: any) => item.text), ['the long part and its rest']);
   assert.deepEqual(joiner.offer({ text: 'no verdict on this' }, 2), [], 'without a verdict it waits, as before');
 });
 
 test('GRIM-599 claim 8: a wait that a person set is honoured', async t => {
-  for (const [endOfSpeechMs, judge, at] of [[2000, undefined, 2000], [450, undefined, 450], [1500, undefined, 1200], [1500, null, 1500]]) {
+  for (const [endOfSpeechMs, judge, at] of [[2000, undefined, 2000], [450, undefined, 450], [1500, undefined, 1200], [1500, null, 1500]] satisfies [number, undefined | null, number][]) {
     const r = await room(t, { settings: { endOfSpeechMs }, judge });
     await r.say(1800);
     await r.still(at - FRAME);
     assert.deepEqual(r.trace(), [], `${endOfSpeechMs}: nothing before ${at} ms`);
     await r.still(3 * FRAME);
-    const waited = Number(/^timing: wait (\d+) /m.exec(await wait(r.home))[1]);
+    const waited = Number(/^timing: wait (\d+) /m.exec(await wait(r.home))![1]);
     assert.ok(waited >= at && waited <= at + FRAME, `${endOfSpeechMs}: ${waited}`);
   }
 });
@@ -784,9 +796,9 @@ test('GRIM-599 claim 10: the trace gives each kept turn its wait and the pause b
 
 test('GRIM-231 claim 4: the quiet carried into the next turn never crosses a mute, an unmute click, a new label or a change of mic', async t => {
   const LEFT = 900; // the quiet just before the switch: under the voice bar, not silence, and told from the room by its level
-  const phone = async (r, amp, n) => r.both(ROOM, amp, n * FRAME);
-  const pc = (r, amp, n) => r.frames(amp, n);
-  const page = async (r, amp, n) => {
+  const phone = async (r: PauseRig, amp: number, n: number) => r.both(ROOM, amp, n * FRAME);
+  const pc = (r: PauseRig, amp: number, n: number) => r.frames(amp, n);
+  const page = async (r: PauseRig, amp: number, n: number) => {
     for (let i = 0; i < n; i++) {
       r.pipe.socket.write(messageOf('s', Buffer.concat([numberOf(0), tone(amp)])));
       r.t += FRAME;
@@ -794,33 +806,34 @@ test('GRIM-231 claim 4: the quiet carried into the next turn never crosses a mut
       await r.lands();
     }
   };
-  const pageTakes = async r => {
+  const pageTakes = async (r: PauseRig) => {
     r.pipe.socket.write(messageOf('g', Buffer.alloc(0)));
     await until(() => r.recorder.killed, 'the page has the mic');
   };
   // A canceller that keeps the quiet and the silence that ends the turn, until `catchUp` hands them on.
-  const kept = [];
-  const aec = { active: true, close() {}, process: f => ([LEFT, 0].includes(Math.abs(f.readInt16LE(0))) ? new Promise(done => kept.push(() => done(f))) : Promise.resolve(f)) };
-  const catchUp = async r => {
+  const kept: (() => void)[] = [];
+  const aec = { active: true, close() {}, process: (f: any) => ([LEFT, 0].includes(Math.abs(f.readInt16LE(0))) ? new Promise(done => kept.push(() => done(f))) : Promise.resolve(f)) };
+  const catchUp = async (r: PauseRig) => {
     while (kept.length) {
-      kept.shift()();
+      kept.shift()!();
       await r.lands();
     }
   };
-  const cases = {
-    'a mute click': { before: pc, after: pc, act: r => cli(r.home, 'mute') },
-    'an unmute click': { first: r => cli(r.home, 'mute'), before: pc, after: pc, act: r => cli(r.home, 'unmute') },
+  type Step = (r: PauseRig, amp: number, n: number) => Promise<unknown>;
+  const cases: Record<string, { aec?: object; first?: (r: PauseRig) => Promise<unknown>; before: Step; after: Step; act: (r: PauseRig) => Promise<unknown> }> = {
+    'a mute click': { before: pc, after: pc, act: (r: PauseRig) => cli(r.home, 'mute') },
+    'an unmute click': { first: (r: PauseRig) => cli(r.home, 'mute'), before: pc, after: pc, act: (r: PauseRig) => cli(r.home, 'unmute') },
     'the page taking the mic': { before: pc, after: page, act: pageTakes },
-    'the page taking the mic, with the canceller behind': { aec, before: pc, after: page, act: async r => (await pageTakes(r), await catchUp(r)) },
-    'a new label': { first: r => r.opens(), before: phone, after: phone, act: r => r.retag(OWNER) },
-    "a phone's own mute": { first: r => r.opens(), before: phone, after: phone, act: r => phone(r, 0, 10) },
+    'the page taking the mic, with the canceller behind': { aec, before: pc, after: page, act: async (r: PauseRig) => (await pageTakes(r), await catchUp(r)) },
+    'a new label': { first: (r: PauseRig) => r.opens(), before: phone, after: phone, act: (r: PauseRig) => r.retag(OWNER) },
+    "a phone's own mute": { first: (r: PauseRig) => r.opens(), before: phone, after: phone, act: (r: PauseRig) => phone(r, 0, 10) },
   };
   for (const [name, { aec, first, before, after, act }] of Object.entries(cases)) {
     const engine = fakeEngine();
-    const heard = [];
-    engine.transcribe = async pcm => (heard.push(Buffer.from(pcm)), 'Run the tests.');
+    const heard: Buffer[] = [];
+    (engine as { transcribe: unknown }).transcribe = async (pcm: Buffer) => (heard.push(Buffer.from(pcm)), 'Run the tests.');
     // A detector for the phone, as a real one has: without it, its mute's silence would drag the room's level down.
-    const phoneSpeech = () => frame => Math.abs(frame.readInt16LE(0)) === VOICE;
+    const phoneSpeech = () => (frame: Buffer) => Math.abs(frame.readInt16LE(0)) === VOICE;
     const r = await room(t, { aec, engine, phoneSpeech, judge: null, phones: true, settings: { endOfSpeechMs: 700 } });
     await first?.(r);
     await before(r, VOICE, 20);

@@ -71,9 +71,5 @@ tests/brigade-view-parity.test.mts
 tests/brigade-view.test.mts
 tests/brigade-voice-relay.test.mts
 tests/brigade-voice.test.mts
-tests/incantation-echo.test.mts
-tests/incantation-gate.test.mts
 tests/incantation-page-mic.test.mts
 tests/incantation-page.test.mts
-tests/incantation-pause.test.mts
-tests/incantation-phone.test.mts
