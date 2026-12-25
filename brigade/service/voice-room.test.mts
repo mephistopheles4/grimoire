@@ -324,6 +324,10 @@ test('GRIM-749 claim 12: two leads of one name show the start of their ids too',
     return all.length === 2 && all;
   }, 'both can join');
   assert.deepEqual(listed.map(({ id, what }) => [id, what]).sort(), ids.map(id => [id, `lead owl (${id.slice(0, 8)})`]).sort());
+  // With one of them in the room, both still do.
+  const { canJoin, what } = await askService(at, A)(first.id) as RoomList;
+  assert.equal(what![first.id], `lead owl (${first.id.slice(0, 8)})`);
+  assert.equal(canJoin.find(({ id }) => id === second.id)!.what, `lead owl (${second.id.slice(0, 8)})`);
 });
 
 test('GRIM-749 claims 13 and 15: the pipe call lists and adds for the conversation it names, and is refused to a member, an unknown member id and a model', async () => {

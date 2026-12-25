@@ -15,7 +15,7 @@ import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import { ownPlace, VERSION, VOICE_CHATS } from '../service/names.ts';
 import { VOICE_PAGE_SAYS, voiceListRefusal } from '../service/words.ts';
-import { onMockedClock, until } from '../service/wait.mts';
+import { onMockedClock, shortTmp, until } from '../service/wait.mts';
 import { LISTEN_ARGS, openListener, runListener } from './listener.ts';
 import { speakerOf } from './voice.ts';
 import { ELSEWHERE, POPPED_OUT, REFUSED } from './tools.ts';
@@ -1893,7 +1893,8 @@ test('GRIM-625: the page shows a turn for the joined chat and that chat\'s own l
 
 /** Who the listener says is in the room, as its file has it (skills/incantation/scripts/listener/show.mjs). */
 function joinedHome() {
-  const home = mkdtempSync(join(tmpdir(), 'gvs-'));
+  // shortTmp: a test here puts a Brigade service's socket under this home.
+  const home = mkdtempSync(join(shortTmp(), 'gvs-'));
   const run = join(home, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });
   const write = (chat: object) => writeFileSync(join(run, 'joined'), JSON.stringify({ stamp: Date.now(), chats: [{ chat: 'a'.repeat(32), ...chat }] }));

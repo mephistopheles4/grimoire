@@ -596,6 +596,10 @@ test('GRIM-749 claims 13 and 16: the list is for the page of the chat that holds
   for (const inputs of [{}, { add: 'a'.repeat(32) }, { remove: 'Chef' }]) assert.deepEqual(await page.call('voice_chats', inputs), { refused: voiceListRefusal('elsewhere') }, 'its voice ended, and another app runs voice');
   await mod({ started: { session: CHAT } });
   assert.ok((await page.call('voice_chats')).data);
+  const passing = await connect(place, { folder: work });
+  await passing.close!();
+  on();
+  assert.ok((await page.call('voice_chats')).data, 'another connection that closes takes no list away');
   await who.close!();
   await wait(async () => (await page.call('voice_chats')).refused === voiceListRefusal('elsewhere'), 'the chat is gone with no word that its voice ended');
   assert.deepEqual(await page.call('voice_chats', { remove: 'Chef' }), { refused: voiceListRefusal('elsewhere') });

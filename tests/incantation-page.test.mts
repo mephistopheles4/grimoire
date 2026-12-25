@@ -2821,7 +2821,7 @@ test('GRIM-429 claim 18: the PC\'s page in the browser shows the badge too while
 });
 
 test('GRIM-624 claim 14: the page shows who is in the room with app and state, and each line under its speaker, on a phone too', async () => {
-  const inRoom = [{ name: 'Wispy', app: 'claude-code' }, { name: 'Chef', app: 'codex', isJoined: true, is: 'answering' }];
+  const inRoom = [{ name: 'Wispy', app: 'claude-code' }, { name: 'Chef', app: 'codex', is: 'answering' }];
   const lines = [{ from: 'mic', who: 'You', to: 'Chef', text: 'How is the build?' }, { from: 'chat', who: 'Chef', joined: true, text: 'It is green.' }];
   const rows = (page: any) => page.getElementById('page').querySelector('.in-room');
   const plain = await openInBrowser(listening());
@@ -2834,7 +2834,7 @@ test('GRIM-624 claim 14: the page shows who is in the room with app and state, a
   const busy = await openInBrowser(listening({ inRoom: [inRoom[0], { ...inRoom[1], is: 'busy' }] }));
   assert.match(rows(busy.page).textContent, /Chef · Codex · busy$/);
 
-  const others = [...inRoom, { name: 'Sous', app: 'antigravity', isJoined: true }, { name: 'Zed', app: 'another-app', isJoined: true }];
+  const others = [...inRoom, { name: 'Sous', app: 'antigravity' }, { name: 'Zed', app: 'another-app' }];
   const phone = await openOnPhone('#join=ABCD-EFGH', { ...on({ heard: '', mic: mic('listening') }), host: 'the owner', inRoom: others, lines });
   phone.field('join-person').value = 'Maya';
   await phone.submit();
