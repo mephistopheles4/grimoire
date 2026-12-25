@@ -17,6 +17,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tree, work, checkIn } from './check-fixture.mts';
 import { run } from './helpers.mts';
+import type { Env } from './helpers.mts';
 import { HANG_MS } from '../brigade/service/wait.mts';
 
 const emptyConfig = join(work, 'empty.gitconfig');
@@ -25,8 +26,8 @@ writeFileSync(emptyConfig, '');
 // The environment every git call and every check here runs in. A null value
 // is deleted from the child's environment by the runner in helpers.mts, and
 // the same is done here for git.
-const gitEnv = (() => {
-  const env = {};
+const gitEnv: Env = (() => {
+  const env: Env = {};
   for (const k of Object.keys(process.env)) if (k.toUpperCase().startsWith('GIT_')) env[k] = null;
   return {
     ...env,
@@ -42,20 +43,20 @@ const gitEnv = (() => {
   };
 })();
 
-function git(dir, ...args) {
-  const env = { ...process.env, ...gitEnv };
+function git(dir: string, ...args: string[]) {
+  const env: Env = { ...process.env, ...gitEnv };
   for (const [k, v] of Object.entries(env)) if (v === null) delete env[k];
-  return execFileSync('git', args, { cwd: dir, env, stdio: 'pipe', timeout: HANG_MS }).toString();
+  return execFileSync('git', args, { cwd: dir, env: env as NodeJS.ProcessEnv, stdio: 'pipe', timeout: HANG_MS }).toString();
 }
 
-function committed(dir) {
+function committed(dir: string) {
   git(dir, 'init', '-q');
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '--no-verify', '-m', 'base');
 }
 
-const check = dir => run(checkIn(dir), [], { cwd: dir, env: { ...gitEnv, GITHUB_BASE_REF: null } });
-const fails = (dir, pattern) => {
+const check = (dir: string) => run(checkIn(dir), [], { cwd: dir, env: { ...gitEnv, GITHUB_BASE_REF: null } });
+const fails = (dir: string, pattern: RegExp) => {
   const r = check(dir);
   assert.equal(r.code, 1, `expected a failure, got:\n${r.stdout}${r.stderr}`);
   assert.match(r.stderr, pattern);
@@ -63,7 +64,7 @@ const fails = (dir, pattern) => {
 };
 
 const SKIP = /note: not the top of a git work tree, or git failed — tracked-file check skipped/;
-const notes = dir => join(dir, 'skills', 'unsealed-fixture', 'notes.txt');
+const notes = (dir: string) => join(dir, 'skills', 'unsealed-fixture', 'notes.txt');
 
 test('a clean committed tree passes, and the rule ran', () => {
   const dir = tree();
@@ -116,7 +117,7 @@ test('a force-added .npmrc, which .gitignore lists, still fails (#366)', () => {
 });
 
 // The same check run with GITHUB_ACTIONS set, as CI runs it.
-const inCi = dir => run(checkIn(dir), [], { cwd: dir, env: { ...gitEnv, GITHUB_BASE_REF: null, GITHUB_ACTIONS: 'true' } });
+const inCi = (dir: string) => run(checkIn(dir), [], { cwd: dir, env: { ...gitEnv, GITHUB_BASE_REF: null, GITHUB_ACTIONS: 'true' } });
 
 test('a tree that is not a repository skips the rule locally and fails it in CI', () => {
   // A broken git step or a moved checkout must not turn the gate green.

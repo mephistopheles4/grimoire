@@ -11,7 +11,7 @@ import { tree, modFile, assertPasses, assertFails } from './check-fixture.mts';
 const build = { dockerfile: 'tests/container/Dockerfile', context: 'tests/container' };
 
 // A copy with one workflow and an athanor.json holding these commands.
-function withCi(workflow, commands) {
+function withCi(workflow: string, commands: Record<string, unknown>) {
   const dir = tree();
   writeFileSync(join(dir, 'athanor.json'), JSON.stringify({ ...build, commands }));
   modFile(dir, 'tests/container/Dockerfile', 'FROM node:24\n');
@@ -19,7 +19,7 @@ function withCi(workflow, commands) {
   return dir;
 }
 
-const steps = lines => ['jobs:', '  test:', '    steps:', ...lines, ''].join('\n');
+const steps = (lines: string[]) => ['jobs:', '  test:', '    steps:', ...lines, ''].join('\n');
 
 test('a test CI runs with no athanor route fails the check, each one named', () => {
   const workflow = steps([

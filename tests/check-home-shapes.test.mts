@@ -16,7 +16,7 @@ const { fails } = calls(fixedPathProblems);
 // as above; a `.md` line goes into the unsealed fixture's SKILL.md, on a line
 // that is not a block quote. String.raw keeps each backslash as written.
 const inJs = String.raw;
-const jsFile = dir => join(dir, 'skills', 'eagle-eye', 'lib', 'eagle-eye.js');
+const jsFile = (dir: string) => join(dir, 'skills', 'eagle-eye', 'lib', 'eagle-eye.js');
 const shapes = [
   ['js', 'two backslashes, as a JS string holds one', inJs`"C:\\Users\\someone"`],
   ['js', 'four backslashes, as JSON inside a JS string holds one', inJs`"C:\\\\Users\\\\someone"`],
@@ -35,7 +35,7 @@ const shapes = [
   ['md', 'WSL', '/mnt/c/Users/someone/'],
   ['md', 'Cygwin', '/cygdrive/c/Users/someone/'],
   ['js', 'the Linux home root in a template', 'const p = `/home/${name}`;'],
-];
+] satisfies [string, string, string][];
 for (const [kind, what, text] of shapes) {
   test(`a fixed home path fails: ${what}`, () => {
     const dir = tree();

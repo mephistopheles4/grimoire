@@ -208,7 +208,7 @@ test('binding.gyp at the root fails, in any case and with or without a manifest,
   // reads this name as binding.gyp, and only the upper-case half of the match sees it.
   const dotless = String.fromCodePoint(0x131);
   const dir = tree();
-  for (const [name, withManifest] of [['binding.gyp', false], ['Binding.GYP', true], [`b${dotless}nd${dotless}ng.gyp`, true]]) {
+  for (const [name, withManifest] of [['binding.gyp', false], ['Binding.GYP', true], [`b${dotless}nd${dotless}ng.gyp`, true]] satisfies [string, boolean][]) {
     try {
       if (withManifest) writeFileSync(join(dir, 'athanor.json'), JSON.stringify(athanorOnly));
       writeFileSync(join(dir, name), '{}\n');
@@ -249,7 +249,7 @@ test('a lockfile fails on its own, with no manifest beside it', () => {
 
 // .gitignore lists both settings files, so the walk skips a contributor's own
 // copy. A branch that wants one read must drop those lines, which this does.
-const dropSettingsIgnores = dir => {
+const dropSettingsIgnores = (dir: string) => {
   const p = join(dir, '.gitignore');
   const kept = readFileSync(p, 'utf8').split('\n').filter(l => !['.npmrc', '.yarnrc.yml'].includes(l.trim()));
   writeFileSync(p, kept.join('\n'));
@@ -276,7 +276,7 @@ test('a contributor\'s own untracked settings files are ignored, so the check ne
 });
 
 // A locked package.json in a folder, and the imports it declares.
-const lockedIn = (dir, folder, manifest, packages = {}) => {
+const lockedIn = (dir: string, folder: string, manifest: object, packages = {}) => {
   modFile(dir, `${folder}/package.json`, JSON.stringify(manifest));
   modFile(dir, `${folder}/package-lock.json`, JSON.stringify({ lockfileVersion: 3, packages: { '': {}, ...packages } }));
 };
@@ -301,7 +301,7 @@ test('a locked package.json fails with an install or lifecycle script, or a lock
 test('a locked deps-package.json fails when its lock holds a package with an install script, and passes without one (GRIM-554)', () => {
   const dir = tree();
   modFile(dir, 'tools/c/deps-package.json', JSON.stringify({ devDependencies: { native: '1.0.0' } }));
-  const lock = installs => JSON.stringify({ lockfileVersion: 3, packages: { '': {}, 'node_modules/native': { version: '1.0.0', ...(installs && { hasInstallScript: true }) } } });
+  const lock = (installs: boolean) => JSON.stringify({ lockfileVersion: 3, packages: { '': {}, 'node_modules/native': { version: '1.0.0', ...(installs && { hasInstallScript: true }) } } });
   modFile(dir, 'tools/c/deps-package-lock.json', lock(true));
   fails(dir, /tools\/c\/deps-package\.json: a deps-package\.json that locks a package with an install script \(node_modules\/native\)/);
   modFile(dir, 'tools/c/deps-package-lock.json', lock(false));

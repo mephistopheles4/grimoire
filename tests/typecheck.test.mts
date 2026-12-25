@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { check } from '../scripts/typecheck.mts';
 
 const ARGS = ['--tsc', '/t/tsc', '--types', '/t/types', '--deps', '/t/deps'];
-const run = (stdout, status, { engineTypes = true, args = ARGS, exists = () => true, unchecked = '' } = {}) =>
+type RunWith = Partial<Pick<Parameters<typeof check>[0], 'args' | 'exists' | 'engineTypes' | 'unchecked'>>;
+const run = (stdout: string, status: number, { engineTypes = true, args = ARGS, exists = () => true, unchecked = '' }: RunWith = {}) =>
   check({
     args,
     compile: () => ({ status, stdout, stderr: '' }),
@@ -20,14 +21,14 @@ test('no complaint passes, and one complaint fails with the line and a next step
   const r = run(`${OTHER}\n`, 2);
   assert.equal(r.ok, false);
   assert.ok(r.lines.includes(`  ${OTHER}`));
-  assert.match(r.lines.at(-2), /^NEXT: /);
+  assert.match(r.lines.at(-2)!, /^NEXT: /);
 });
 
 test("without the engine's types the check fails with a next step, so no file is left out (GRIM-278)", () => {
   const without = run('', 0, { engineTypes: false });
   assert.equal(without.ok, false);
   assert.match(without.lines[0], /^No \.claude-plugin\/types\/claude-code\/index\.d\.ts, /);
-  assert.match(without.lines.at(-2), /^NEXT: \S/);
+  assert.match(without.lines.at(-2)!, /^NEXT: \S/);
 });
 
 test('output the check cannot read, or a tsc that did not finish, fails', () => {
@@ -41,7 +42,7 @@ test('a missing option or tool is refused with a next step, before tsc runs', ()
   assert.match(noDeps.lines[0], /^No node_modules\/ in the folder --deps names\.$/);
   for (const r of [run('', 0, { args: ['--tsc', '/t/tsc'] }), run('', 0, { args: ARGS.slice(0, 4) }), run('', 0, { args: [...ARGS, '--x'] }), run('', 0, { exists: () => false }), noDeps]) {
     assert.equal(r.ok, false);
-    assert.match(r.lines.at(-2), /^NEXT: \S/);
+    assert.match(r.lines.at(-2)!, /^NEXT: \S/);
   }
 });
 
@@ -60,5 +61,5 @@ test("a listed file's complaints are dropped, but not an import that leads to no
   const stale = run('', 0, { unchecked });
   assert.equal(stale.ok, false);
   assert.ok(stale.lines.includes('  tests/a.test.mts'));
-  assert.match(stale.lines.at(-2), /^NEXT: \S/);
+  assert.match(stale.lines.at(-2)!, /^NEXT: \S/);
 });
