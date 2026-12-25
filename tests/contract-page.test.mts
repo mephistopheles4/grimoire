@@ -643,6 +643,12 @@ test('the page says, before Sign and after it, how many terms are unanswered and
   one.click(one.key('blank:job'));
   one.fire(one.key('opt:job-c'), 'change');
   assert.match(one.text(), /6 terms in the letter are not answered\./);
+  // An answer this browser kept is a proposal until its Keep, so both pages count it, and neither calls it agreed.
+  const back = loadPage({ seed: { answers: new Map([['job', { option: 'job-b' }]]), edits: [] } });
+  assert.match(back.text(), said);
+  back.click(back.key('sign'));
+  assert.match(back.text(), said, 'the signing page counts a restored answer as given');
+  assert.match(back.text(), /What you have agreed so far\./);
 });
 
 test('a planted restored value keeps its restored mark until its own Keep: a typed edit, a chip, skip or flag tap keeps the mark, and a new pick or Agree takes no planted chip or flag', () => {

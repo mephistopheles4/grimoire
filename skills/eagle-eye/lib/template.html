@@ -203,6 +203,7 @@ p{margin:0}
 .grid button.over.straw:not(:focus-visible){outline-color:var(--vl-paper)}
 .grid .cell:focus-visible{outline:var(--vl-rule-bold) solid var(--vl-focus);outline-offset:2px;z-index:1}
 .more{padding:var(--vl-s1) var(--vl-s2);margin:0}
+@media print{.more{display:none}}
 .sheetview .vl-titleblock{border-width:var(--vl-rule-bold) 0 0}
 .sheetview .vl-titleblock-cell{align-items:flex-start}
 .sheetview .vl-titleblock-val{font-size:var(--vl-t-annot)}
@@ -528,7 +529,14 @@ function renderRowDetail(r, d){
 // ---- sheet view ----
 // Says so when the sheet is wider than its window: a cut column shows no sign of its own.
 function cueScroll(){ const g = document.querySelector('#view .grid'), m = document.querySelector('#view .more'); if (g && m) m.hidden = g.scrollWidth <= g.clientWidth + 1; }
-addEventListener('resize', cueScroll);
+new ResizeObserver(cueScroll).observe($('view'));
+// An option that takes the focus comes out from under the decision, which stays in view on a phone.
+$('view').addEventListener('focusin', e => {
+  const cell = e.target.closest('.grid .cell'), pin = cell && cell.parentElement.querySelector('.dim');
+  if (!pin || getComputedStyle(pin).position !== 'sticky') return;
+  const hid = pin.getBoundingClientRect().right - cell.getBoundingClientRect().left;
+  if (hid > 0) cell.parentElement.scrollLeft -= hid + 4;
+});
 function renderSheet(r){
   const hd = ['Ref', 'Decision', ...Array.from({ length: COLS }, (_, i) => String.fromCharCode(65 + i))].map(h => `<div class="hd vl-label">${h}</div>`).join('');
   const rows = box.dims.map(d => {

@@ -763,8 +763,11 @@ function describeEdit(e) {
  * lists each one before it builds, so the page says it before the press. */
 const termsLeft = () => [...QUESTION.keys()].filter(id => DRAFTED.has(id) && !answered(id)).length;
 const earlyWords = n => `${n} ${n === 1 ? 'term in the letter is' : 'terms in the letter are'} not answered. You can still sign: ${n === 1 ? 'it stays a proposal' : 'each stays a proposal'}, and your agent lists ${n === 1 ? 'it' : 'them'} before it builds anything.`;
+/* Why we are hiring is no term of the letter, and an empty one stops the build. */
+const whyEmpty = () => [...DRAFTED.values()].some(d => d.c.kind === 'why' && !S.answers.has(d.c.id));
+const WHY_EMPTY = 'Why we are hiring is still empty. Nothing is built until you write it.';
 function earlyNote() {
-  return live(h('p', { class: 'early vl-field-note' }), el => { const n = termsLeft(); el.hidden = !n; el.textContent = n ? earlyWords(n) : ''; });
+  return live(h('p', { class: 'early vl-field-note' }), el => { const n = termsLeft(); el.textContent = n ? earlyWords(n) : whyEmpty() ? WHY_EMPTY : ''; el.hidden = !el.textContent; });
 }
 
 function progressEl() {
@@ -775,7 +778,7 @@ function progressEl() {
   const box = h('div', { class: 'meter' },
     h('div', { class: 'group' }, label, h('span', { class: 'spacer' }),
       live(h('button', { type: 'button', key: 'sign', on: { click: () => act(() => { S.signing = !S.signing; }) } }, S.signing ? 'Back to the letter' : 'Sign'),
-        el => { el.className = S.signing || termsLeft() ? 'vl-tool-chip' : 'vl-tool-chip vl-tool-chip--on'; })),
+        el => { el.className = S.signing || termsLeft() || whyEmpty() ? 'vl-tool-chip' : 'vl-tool-chip vl-tool-chip--on'; })),
     h('div', { class: 'progress', aria: { hidden: 'true' } }, bar),
     S.signing ? null : earlyNote());
   return box;
@@ -1373,9 +1376,7 @@ function signing() {
   const block = Interview.blockText(Interview.blockOf(draft, kinds, hashes, S));
   const restored = [...S.answers.values()].filter(a => a.restored).length;
   const flags = [...S.answers.values()].filter(a => a.flag).length;
-  const terms = [...QUESTION.keys()].filter(id => DRAFTED.has(id));
-  const open = terms.filter(id => !S.answers.has(id)).length;
-  const why = [...DRAFTED.values()].find(d => d.c.kind === 'why');
+  const open = termsLeft();
   const ta = h('textarea', { class: 'vl-textarea block', readOnly: true, value: block, key: 'block', spellcheck: false, aria: { label: 'Your answer block' } });
   const says = words => { S.status = words; document.querySelector('.status').textContent = words; };
   const fold = h('details', { class: 'vl-disclosure vl-disclosure--quiet' },
@@ -1417,7 +1418,7 @@ function signing() {
       count(restored, 'restored, not kept yet'),
       count(open, 'terms in the letter not answered')),
     t.proposalsTaken > 0 && t.otherPicks + t.edited === 0 ? h('p', { class: 'warn' }, 'You took every proposal as drafted. That can be right: check that you meant each one.') : null,
-    why && !S.answers.has(why.c.id) ? h('p', { class: 'warn' }, 'Why we are hiring is still empty. Nothing is built until you write it.') : null,
+    whyEmpty() ? h('p', { class: 'warn' }, WHY_EMPTY) : null,
     h('p', { class: 'small' }, 'Back in chat, the agent asks one question at a time on each high-stakes term and each one you flagged.'),
     h('div', { class: 'group' }, send),
     fold);

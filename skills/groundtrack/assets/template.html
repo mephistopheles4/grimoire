@@ -1277,13 +1277,19 @@ function start() {
     else if (r.bottom > bottom) box.scrollTop += r.bottom - bottom;
   }
 
+  let refocusing = false;
   function render() {
     hideHelp(); /* the element under the pointer is about to be replaced */
     const st = S.states[S.at];
     const reach = reachable();
     $('title').textContent = PROG.title;
     $('runBlurb').textContent = SHEET.presets[S.run].blurb;
+    /* The drawing is rebuilt, so the node that had the keyboard's focus takes it
+       back, where it stands: a run that plays never pans to it. */
+    const focused = document.activeElement && document.activeElement.closest('#canvas .nd');
     setHtml($('canvas'), drawWires(st, reach) + LAYOUT.order.map(id => nodeBox(id, st, reach)).join(''));
+    const again = focused && $('canvas').querySelector('.nd[data-node="' + CSS.escape(focused.getAttribute('data-node')) + '"]');
+    if (again) { refocusing = true; again.focus({ preventScroll: true }); refocusing = false; }
     applyTransform();
     setHtml($('tree'), drawTree());
     setHtml($('stack'), drawStack(st));
@@ -1648,8 +1654,7 @@ function start() {
       render();
     }
   });
-  /* The keyboard's way to the same: Tab to a node, Enter or Space opens it. A
-     render rebuilds the drawing, so the focus goes back to the node. */
+  /* The keyboard's way to the same: Tab to a node, Enter or Space opens it. */
   plan.addEventListener('keydown', function (e) {
     const nd = (e.key === 'Enter' || e.key === ' ') && e.target.closest('.nd');
     if (!nd) return;
@@ -1657,14 +1662,12 @@ function start() {
     e.stopPropagation();
     S.open = nd.getAttribute('data-node');
     render();
-    const again = plan.querySelector('.nd[data-node="' + CSS.escape(S.open) + '"]');
-    if (again) again.focus({ preventScroll: true });
   });
   /* A focused node off the pane is panned in. The browser would scroll the
      pane instead, which the pan does not know about. */
   plan.addEventListener('focusin', function (e) {
     const nd = e.target.closest('.nd');
-    if (!nd || drag) return;
+    if (!nd || drag || refocusing) return;
     plan.scrollLeft = plan.scrollTop = 0;
     const b = plan.getBoundingClientRect(), r = nd.getBoundingClientRect(), gap = 12;
     const shift = function (lo, hi, from, to) { return lo < from + gap || hi - lo > to - from ? from + gap - lo : hi > to - gap ? to - gap - hi : 0; };
