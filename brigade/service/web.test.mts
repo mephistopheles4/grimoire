@@ -625,8 +625,8 @@ async function browser(t: TestContext) {
   };
 }
 
-// Room for Chrome's start, above LIMIT's, and for a second one where the first gives no answer (GRIM-694).
-const IN_CHROME = { timeout: 240_000, skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
+// Room for Chrome's start, above LIMIT's, and for a second one where the first gives no answer (GRIM-694): two silences of 95 s, and the slowest pass seen on CI is 8 s.
+const IN_CHROME = { timeout: 280_000, skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
 /** What the panel shows when the lead that asked has no open connection. */
 const SIGNED_IN = 'No lead is open';
 const ENDED = 'This page has ended. To go on, open the panel again from your lead.';

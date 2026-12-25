@@ -1301,8 +1301,8 @@ test('claim 6: a ticket older than 30 seconds, or of another page, is refused; a
 
 const CHROMES = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'];
 const chrome = CHROMES.find(path => path && existsSync(path));
-// Room for a second Chrome where the first gives no answer (GRIM-694).
-const IN_CHROME = { timeout: 240_000, skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
+// Room for a second Chrome where the first gives no answer (GRIM-694): two silences of 95 s, and the slowest pass seen on CI is 3 s.
+const IN_CHROME = { timeout: 280_000, skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
 
 /**
  * The page's own timers of a quarter second and more, each a wait before its next look: `window.pass()` ends all that are

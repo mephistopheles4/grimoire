@@ -69,7 +69,7 @@ after(async () => {
   await wait(() => (rmSync(work, { recursive: true, force: true }), true), 'the last part of Chrome has let go of its files');
 });
 
-// One wait that runs out fails its test, and no other: the next test gets a new Chrome, as it does after one that ended (GRIM-694). When that one's wait runs out
+// One wait that runs out fails its test, and no other, but for a new Chrome's first silence, which `answeringChrome` meets with another Chrome: the next test gets a new Chrome, as it does after one that ended (GRIM-694). When that one's wait runs out
 // too, each later test fails at once: a Chrome that never works would else cost every test its whole deadline and use up the job's.
 let hung: Error | undefined;
 let givenUp: Error | undefined;

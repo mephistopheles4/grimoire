@@ -109,16 +109,18 @@ test('a command with no answer says whether Chrome and its page still answer and
   await failed;
 });
 
-/** A Chrome that answers its first `answers` commands and then `how`, in place of a real one; `ended` says whether it was ended. */
-function madeUpChrome(told: typeof waits.chromeTold, t: TestContext, answers: number, how: 'silent' | 'refuses' | 'closes' = 'silent') {
-  const chrome = { asked: [] as string[], isEnded: false };
+/** A Chrome that answers its first `answers` commands and then `how`, in place of a real one; `isEnded` says whether it was ended. */
+function madeUpChrome(told: typeof waits.chromeTold, t: TestContext, answers: number, how: 'silent' | 'refuses' | 'closes' | 'crashes' | 'closes late' = 'silent') {
+  const chrome = { isEnded: false };
+  const says = (message: object) => queueMicrotask(() => socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) })));
   const socket = Object.assign(new EventTarget(), {
     send(command: string) {
       const { id, method } = JSON.parse(command);
-      chrome.asked.push(method);
       const left = answers-- > 0 ? { result: { targetId: 'tab', sessionId: 'one' } } : how === 'refuses' ? { error: { message: 'no' } } : undefined;
-      if (left) queueMicrotask(() => socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ id, ...left }) })));
-      else if (how === 'closes') queueMicrotask(() => socket.dispatchEvent(new Event('close')));
+      if (left) says({ id, ...left });
+      else if (how === 'crashes') says({ method: 'Inspector.targetCrashed', params: {}, sessionId: 'one' });
+      // The last one ends only once it is asked whether it still answers, after the deadline.
+      else if (how === 'closes' || (how === 'closes late' && method === 'Browser.getVersion')) queueMicrotask(() => socket.dispatchEvent(new Event('close')));
     },
   });
   return Object.assign(chrome, { tell: told(socket as unknown as WebSocket, t), end: async () => { chrome.isEnded = true; } });
@@ -157,7 +159,7 @@ test('a second silent Chrome fails the test, and a third is not started (GRIM-69
   assert.match(error!.message, /^not within .*Target\.createTarget/);
 });
 
-for (const [how, why] of [['refuses', /refused: no/], ['closes', /connection to Chrome closed/]] as const) {
+for (const [how, why] of [['refuses', /refused: no/], ['closes', /connection to Chrome closed/], ['crashes', /its page crashed/], ['closes late', /^not within /]] as const) {
   test(`a Chrome that ${how} at its first tab fails the test, with no other started (GRIM-694)`, async t => {
     const { started, log, error } = await startsInTurn(t, how, [2, how], [9]);
     assert.equal(started.length, 1);
