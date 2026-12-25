@@ -85,6 +85,7 @@ p{margin:0}
 .exportbox .row{display:flex;gap:var(--vl-s1) var(--vl-s2);align-items:center;flex-wrap:wrap}
 .exportbox .vl-input{flex:1;width:auto;min-width:200px}
 .exportbox .vl-input,.exportbox .vl-textarea{font-family:var(--vl-font-mono);font-size:var(--vl-t-annot)}
+.exportbox .vl-tool-stamp{white-space:normal;min-width:0;overflow-wrap:anywhere}
 .exportbox .spacer{margin-left:auto;display:flex;gap:var(--vl-s1)}
 .exportbox .vl-tool-code{flex:1}
 
@@ -191,7 +192,7 @@ p{margin:0}
 .grid .dim:hover{color:var(--vl-caution)}
 .grid .cell{border-left:var(--vl-rule-hair) solid var(--vl-ink-30);display:flex;flex-direction:column;justify-content:center;gap:2px;color:var(--vl-ink-70);
   transition:background-color var(--vl-dur-fast) var(--vl-ease),color var(--vl-dur-fast) var(--vl-ease)}
-.grid button.cell:hover{background-color:var(--vl-wash-neutral);color:var(--vl-ink)}
+.grid button.cell:not(.over):hover{background-color:var(--vl-wash-neutral);color:var(--vl-ink)}
 .grid .straw{outline:var(--vl-rule-thin) dashed var(--vl-ink-55);outline-offset:-5px}
 .grid .out{text-decoration:line-through}
 .grid button.req{background-color:var(--vl-wash-normal);color:var(--vl-normal)}
@@ -199,8 +200,10 @@ p{margin:0}
 .grid button.chosen.req{background-color:var(--vl-normal);color:var(--vl-paper)}
 .grid button.chosen.conf{background-color:var(--vl-caution);color:var(--vl-paper)}
 .grid button.over{background-color:var(--vl-ink);color:var(--vl-paper);font-weight:600}
-.grid button.over.straw{outline-color:var(--vl-paper)}
+.grid button.over.straw:not(:focus-visible){outline-color:var(--vl-paper)}
 .grid .cell:focus-visible{outline:var(--vl-rule-bold) solid var(--vl-focus);outline-offset:2px;z-index:1}
+.more{padding:var(--vl-s1) var(--vl-s2);margin:0}
+@media print{.more{display:none}}
 .sheetview .vl-titleblock{border-width:var(--vl-rule-bold) 0 0}
 .sheetview .vl-titleblock-cell{align-items:flex-start}
 .sheetview .vl-titleblock-val{font-size:var(--vl-t-annot)}
@@ -236,6 +239,8 @@ p{margin:0}
   .vl-callout.find::before,.vl-callout.reframe::before{width:var(--vl-s2)}
   .card{padding:var(--vl-s3) var(--vl-s2) var(--vl-s2)}
   .grid{grid-template-columns:36px 104px repeat(var(--cols,4),minmax(124px,1fr))}
+  /* The decision stays in view while its options scroll. */
+  .grid :is(.dim,.hd:nth-child(2)){position:sticky;left:0;z-index:2;background-color:var(--vl-paper);box-shadow:1px 0 0 var(--vl-ink-30)}
   .sheetview .vl-titleblock-cell{padding-inline:var(--vl-s2)}
   .grid>*{padding:var(--vl-s1)}
   .grid :is(.hd:first-child,.ref){padding-left:var(--vl-s1)}
@@ -522,6 +527,16 @@ function renderRowDetail(r, d){
 }
 
 // ---- sheet view ----
+// Says so when the sheet is wider than its window: a cut column shows no sign of its own.
+function cueScroll(){ const g = document.querySelector('#view .grid'), m = document.querySelector('#view .more'); if (g && m) m.hidden = g.scrollWidth <= g.clientWidth + 1; }
+new ResizeObserver(cueScroll).observe($('view'));
+// An option that takes the focus comes out from under the decision, which stays in view on a phone.
+$('view').addEventListener('focusin', e => {
+  const cell = e.target.closest('.grid .cell'), pin = cell && cell.parentElement.querySelector('.dim');
+  if (!pin || getComputedStyle(pin).position !== 'sticky') return;
+  const hid = pin.getBoundingClientRect().right - cell.getBoundingClientRect().left;
+  if (hid > 0) cell.parentElement.scrollLeft -= hid + 4;
+});
 function renderSheet(r){
   const hd = ['Ref', 'Decision', ...Array.from({ length: COLS }, (_, i) => String.fromCharCode(65 + i))].map(h => `<div class="hd vl-label">${h}</div>`).join('');
   const rows = box.dims.map(d => {
@@ -539,7 +554,8 @@ function renderSheet(r){
     tbCell('Problems', val(`${r.conflicts.length} conflict${r.conflicts.length === 1 ? '' : 's'} · ${r.unmet.length} not met`)),
     tbCell('Findings', `<button class="vl-tool-chip" data-tofind>Read ${r.moves.length + r.conflicts.length + r.unmet.length} →</button>`),
   ].join('')}</div>`;
-  setHtml($('view'), `<div class="sheetview"><div class="grid">${hd}${rows}</div>${tb}</div>`);
+  setHtml($('view'), `<div class="sheetview"><p class="more vl-field-note" hidden>More options to the right: scroll the sheet sideways.</p><div class="grid">${hd}${rows}</div>${tb}</div>`);
+  cueScroll();
   $('view').querySelectorAll('[data-cell]').forEach(b => {
     const o = optById[b.dataset.cell];
     b.addEventListener('click', () => override(o.dim, o));
@@ -713,12 +729,14 @@ $('exportBtn').addEventListener('click', async () => {
     if (window.pageLink.wasKept) return;
   }
   try { await navigator.clipboard.writeText(text); $('sendStatus').textContent = 'Copied. Paste it in the chat.'; }
-  catch { showCode(true); $('exportDetails').open = true; $('exportText').value = text; $('exportText').select(); $('exportStatus').textContent = 'Press Ctrl/Cmd+C, then paste it in the chat.'; }
+  catch { showCode(true); $('exportDetails').open = true; $('exportText').value = text; $('exportText').select(); $('exportStatus').textContent = 'The text is selected below. Copy it, then paste it in the chat.'; }
 });
 $('codeBtn').addEventListener('click', () => showCode($('exportBox').hidden));
 $('closeExport').addEventListener('click', () => { showCode(false); $('codeBtn').focus(); });
+// Escape closes the panel. A tour takes Escape first, to end itself.
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && tourAt < 0 && !$('exportBox').hidden) { showCode(false); $('codeBtn').focus(); } });
 $('exportDetails').addEventListener('toggle', paintExport);
-$('copyBtn').addEventListener('click', async () => { $('exportText').value = exportMarkdown(); try { await navigator.clipboard.writeText($('exportText').value); $('exportStatus').textContent = 'Copied.'; } catch { $('exportText').select(); $('exportStatus').textContent = 'Press Ctrl/Cmd+C.'; } });
+$('copyBtn').addEventListener('click', async () => { $('exportText').value = exportMarkdown(); try { await navigator.clipboard.writeText($('exportText').value); $('exportStatus').textContent = 'Copied.'; } catch { $('exportText').select(); $('exportStatus').textContent = 'The text is selected below. Copy it.'; } });
 $('loadBtn').addEventListener('click', () => loadCode($('loadCode').value));
 $('loadCode').addEventListener('keydown', e => { if (e.key === 'Enter') loadCode($('loadCode').value); });
 
