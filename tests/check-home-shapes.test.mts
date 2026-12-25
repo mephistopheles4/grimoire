@@ -35,7 +35,7 @@ const shapes = [
   ['md', 'WSL', '/mnt/c/Users/someone/'],
   ['md', 'Cygwin', '/cygdrive/c/Users/someone/'],
   ['js', 'the Linux home root in a template', 'const p = `/home/${name}`;'],
-];
+] satisfies [string, string, string][];
 for (const [kind, what, text] of shapes) {
   test(`a fixed home path fails: ${what}`, () => {
     const dir = tree();

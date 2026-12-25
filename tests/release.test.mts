@@ -171,7 +171,7 @@ test('bad case: a worked-on ticket the body neither closes nor keeps open is ref
     ['Closes GRIM-7\nPart of GRIM-8, which stays open: ', 'GRIM-8'],
     ['Closes GRIM-7\nThis never closes GRIM-8', 'GRIM-8'],
     ['Closes GRIM-7, GRIM-80', 'GRIM-8'],
-  ]) {
+  ] satisfies [string, string][]) {
     const r = await run(body);
     assert.equal(r.code, 1, body);
     assert.ok(r.text.includes(`nor keeps open ${left} (checks`), r.text);
