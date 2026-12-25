@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { HAND_OVER_MS, HAND_OVER_SHAPE, MAX_CARRIED_TEXT, takeHandOver, writeHandOver } from './hand-over.ts';
+import { HAND_OVER_MS, HAND_OVER_SHAPE, MAX_CARRIED_N, MAX_CARRIED_TEXT, takeHandOver, writeHandOver } from './hand-over.ts';
 import type { HandOver, Unusable } from './hand-over.ts';
 
 const ID = 'a'.repeat(32);
@@ -110,5 +110,20 @@ test('brigade-service C127: the shape refuses every sender kind but its own, ove
     const { ids, ...answer } = takeHandOver(folder) as Unusable;
     assert.ok(!(ids ?? []).includes('../records/x'), 'an id that is none labels nobody');
     assert.deepEqual(answer, { unusable: 'shape', shape: HAND_OVER_SHAPE }, JSON.stringify(body).slice(0, 200));
+  }
+});
+
+test('brigade-service C127: a hand-over file with a message number out of range is refused, and the largest in range is taken', t => {
+  const folder = folderOf(t);
+  const body = (n: number) => {
+    const base = state();
+    return { ...base, leads: [{ ...base.leads[0], entries: [{ n, kind: 'lead', from: '', text: 'a note' }] }] };
+  };
+  const largest = body(MAX_CARRIED_N);
+  writeFileSync(file(folder), JSON.stringify(largest));
+  assert.deepEqual(takeHandOver(folder), { handOver: largest });
+  for (const n of [0, MAX_CARRIED_N + 1, Number.MAX_SAFE_INTEGER - 1_000_000, Number.MAX_SAFE_INTEGER]) {
+    writeFileSync(file(folder), JSON.stringify(body(n)));
+    assert.deepEqual(takeHandOver(folder), { unusable: 'shape', shape: HAND_OVER_SHAPE, ids: [ID] }, String(n));
   }
 });

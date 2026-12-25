@@ -3,8 +3,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
@@ -129,10 +130,23 @@ test('with the real sherpa engine, all six runtime parts pass and any missing or
 });
 
 test('never reads Claude Code\'s own config', async t => {
-  for (const claude of [{ mcpServers: {} }, 'not json at all ' + PLANTED, { mcpServers: { voicebox: { type: 'stdio', command: '/usr/bin/bridge' } } }]) {
-    const f = fixture({ claude });
-    assert.equal(await guard(f), 'ok');
-    f.remove();
+  const fixtures = [{ mcpServers: {} }, 'not json at all ' + PLANTED, { mcpServers: { voicebox: { type: 'stdio', command: '/usr/bin/bridge' } } }].map(claude => fixture({ claude }));
+  // The calls of node:fs that read a file are watched, also in the modules that imported them by name.
+  const watched = [
+    ...(['readFileSync', 'openSync', 'readFile', 'open', 'createReadStream'] as const).map(name => t.mock.method(fs, name)),
+    ...(['readFile', 'open'] as const).map(name => t.mock.method(fs.promises, name)),
+  ];
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    for (const f of fixtures) f.remove();
+  });
+  for (const f of fixtures) assert.equal(await guard(f), 'ok');
+  const read = watched.flatMap(({ mock }) => mock.calls.map(call => String(call.arguments[0])));
+  for (const f of fixtures) {
+    assert.ok(read.includes(settingsPath(f.home)), 'the watch sees the reads that the guard does make');
+    assert.deepEqual(read.filter(path => path.startsWith(join(f.home, '.claude')) || path === join(f.projectDir, '.mcp.json')), []);
   }
   assert.equal((LINES as Record<string, string>).mcp, undefined);
 });

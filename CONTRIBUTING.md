@@ -477,7 +477,8 @@ It also imports `startService`, `ownPlace`, `isNewer`, `ownOptions`,
 `readSettings` and `pipeAddress`, for the cases a shim process can't show.
 `brigade/service/members.test.mts` drives the steering tools through the pipe,
 against the harness in `brigade/service/stand-in.mts`, and reads the files the
-service keeps. It imports `openMembers` for the one wait that needs a fake clock.
+service keeps. It also calls `openMembers` directly, for the cases that need a fake clock or a look inside the service.
+`brigade/service/lead-inbox.test.mts`, beside it, calls the leads' inboxes directly, on a clock it moves.
 `brigade/service/acp.test.mts` starts members on `brigade/service/fake-agent.mts`, a program that speaks ACP, in real
 worktrees of a checkout whose origin is a folder.
 It starts Claude Code members there too, on the same fake agent in place of the adapter, and calls the service as the mod does.

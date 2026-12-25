@@ -20,6 +20,8 @@ export const HAND_OVER_MS = 10 * 60 * 1000
  * that starts as the owner's, which may lengthen it.
  */
 export const MAX_CARRIED_TEXT = 40000
+/** The largest number a carried entry may have. */
+export const MAX_CARRIED_N = 2 ** 52
 const MAX_FILE_BYTES = 32 * 1024 * 1024
 const MAX_ITEMS = 1000
 const MAX_KEY = 1000
@@ -52,7 +54,7 @@ const few = (rule: Rule): Rule => v => Array.isArray(v) && v.length <= MAX_ITEMS
 const either = (...rules: Rule[]): Rule => v => rules.some(rule => rule(v))
 const kind = (...kinds: string[]): Rule => v => kinds.includes(v as string)
 
-const isEntry = shape({ n: positive, kind: kind('member', 'lead'), from: v => v === '' || id(v), text })
+const isEntry = shape({ n: v => positive(v) && (v as number) <= MAX_CARRIED_N, kind: kind('member', 'lead'), from: v => v === '' || id(v), text })
 const isLead = shape({ id, entries: few(isEntry), refused: count, oracleDropped: count })
 const isHeld = either(
   shape({ kind: kind('lead', 'otherLead'), text, 'urgent?': urgent }),
