@@ -6,7 +6,7 @@ import { expect } from 'claude-code/testing'
 import { QUIET_MAX_MS } from './lead-relay.ts'
 import { keyOf, renewSecretOf } from './pane-key.ts'
 import {
-  brigade, BRIGADE, BROWSER_OPENED, browserService, call, card, decisionsPane, FILE, ghPr, GOOD, kept, keyService, liveRows, namedPane, otherPr, pageLevel, PANE_KEY, PR_NOTE, PR_SAYS, prNotes, putRecord, readLevel, readsOf, reloadMod, RENEW_NONCE, RENEWED_AGAIN, RENEWED_KEY, roster, SEEDED, sendingWorld, sendTo, SEP, SERVICE_RECORDS, SESSIONS, SID, start, submits, typedBrowser, typedLevel, UNREACHED, watchedPr, watchWorld, world,
+  BETA, brigade, BRIGADE, BROWSER_OPENED, browserService, call, card, decisionsPane, FILE, ghPr, GOOD, kept, keyService, liveRows, namedPane, otherPr, pageLevel, PANE_KEY, PR_NOTE, PR_SAYS, prNotes, putRecord, readLevel, readsOf, reloadMod, RENEW_NONCE, RENEWED_AGAIN, RENEWED_KEY, roster, SEEDED, sendingWorld, sendTo, SEP, SERVICE_RECORDS, SESSIONS, SID, start, submits, typedBrowser, typedLevel, UNREACHED, watchedPr, watchWorld, world,
 } from './set-roster-kit.ts'
 import type { World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
@@ -75,6 +75,36 @@ test('GRIM-415 C54: a card with several pull requests gets a note for each of th
   w.isWatchDown = true
   await w.clock.advance(181000)
   expect(prNotes(seen).map(e => e.text)).toContain(`Brigade (plugin note): pull requests can't be read for alpha. Keep a timer, ${PR_SAYS}`)
+})
+
+test("GRIM-733: a dismissed card's pull request gives no note, nor does a read of it that fails, until the card shows again", async ($, on) => {
+  // The page names a card by its title as drawn. Gamma is in alpha's repository, and beta's pull request is also an entry with no session.
+  const cards = [card('alpha  one', { status: 'working', pr: '341' }), card('gamma', { status: 'working', pr: '342' }), BETA]
+  const { w, seen } = await loosePane(on, $, { cards, todos: [], prs: loose(7) }, w => {
+    w.dismissed = ['alpha one', 'beta']
+    w.watchOut[''] = JSON.stringify([watchedPr(341), watchedPr(342)])
+    w.watchOut['other/proj'] = JSON.stringify([LOOSE_PR(7)])
+  })
+  await w.clock.advance(120000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): gamma PR 342 is ready to merge. Act ${PR_SAYS}`])
+  w.isWatchDown = true
+  await w.clock.advance(181000)
+  expect(prNotes(seen).slice(1).map(e => e.text)).toEqual([`Brigade (plugin note): pull requests can't be read for gamma. Keep a timer, ${PR_SAYS}`])
+  w.isWatchDown = false
+  w.dismissed = []
+  await w.clock.advance(120000)
+  const text = prNotes(seen).slice(2).map(e => e.text).join('\n')
+  // A note names no card whose title has a doubled space.
+  expect(text).toContain('a member PR 341 is ready to merge')
+  expect(text).toContain('beta PR 7 is ready to merge')
+})
+
+test('GRIM-733: a service that stopped answering names no dismissed card', async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, w => { w.dismissed = ['alpha'] })
+  await w.clock.advance(60000)
+  w.lookSays = UNREACHED
+  await w.clock.advance(300000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): pull requests can't be read for beta. Keep a timer, ${PR_SAYS}`])
 })
 
 test('no note goes when no shown pull request is open', async ($, on) => {

@@ -11,8 +11,8 @@ chat only, and a yes may count for one chat only. Two chats that each guess
 whether a turn is theirs would both answer, or neither.
 
 **Decision.** The listener that hears the turns also places them. For each kept
-turn it picks who gets it by fixed rules, in code. A guest's turn and a closing
-phrase go to the room chat, the one that runs voice. A whole turn of "wait" goes
+turn it picks who gets it by fixed rules, in code, and never by who said it. A closing
+phrase goes to the room chat, the one that runs voice. A whole turn of "wait" goes
 to both. The rest of a turn cut for length follows its first part. A turn that a
 name opens or closes goes to that chat. Any other goes to the room chat, with one
 exception: outside a group, the answer to a question that the joined chat has
@@ -30,11 +30,9 @@ answer to give.
   next turn, up to the newest 12,000 characters, so listening costs no model
   turn.
 - **Words wait until they are placed.** Words that a chat got cannot be taken
-  back, and a guest's must not reach the joined chat as the owner's. So a turn
-  that a phone may have heard too waits for the phone's copy. When a guest's
-  phone is still busy after 1.5 seconds, the turn goes to the room chat alone,
-  which can't hand it over. A "wait" goes to both at once all the same,
-  but answers nothing of the joined chat's.
+  back, and what a phone and the computer both heard must come in once, under the
+  phone's tag. So a turn that a phone may have heard too waits for the phone's copy,
+  1.5 seconds at most. A "wait" goes to both at once all the same.
 - **Two voices.** The joined chat speaks with Everly or Preston, whichever is
   further in pitch from the room chat's voice. The pitch of each kept voice was
   measured once and is a table in the code. A voice that is not on the computer
@@ -48,9 +46,7 @@ sentences that a model would not: "Chef merged it" and "Chef, merge it" differ
 by an ending. A misheard name goes to the room chat, which can hand the turn
 over. Right after the joined chat's question, it goes to the joined chat, and so
 do words with no name that were meant for the room chat. A follow-up to the
-joined chat needs its name again. While a
-guest talks into a phone, the owner's words for the joined chat can go to the
-room chat.
+joined chat needs its name again.
 
 **What was dropped.** A model that decides who is meant: it costs a turn and a
 wait each time. Waking both chats: two answers to one question. A mark guessed
@@ -66,3 +62,5 @@ room chat.
   Chef answering everything I'm saying? Shouldn't I be talking directly to Wispy
   and then Chef answers when I address Chef?" The exception for an answer to the
   joined chat's question is the building sessions' addition.
+- 2026-12-25 (GRIM-724): a turn from a phone goes by the same rules as one at the computer.
+  Before it, a guest's turn went to the room chat, whatever it said.

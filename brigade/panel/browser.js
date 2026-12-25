@@ -8,6 +8,7 @@
 //                               when it goes in once the lead's step has ended.
 //   call(tool, inputs, isPoll)  answers { hasEnded: true } too, when the page is signed in no more.
 //   trail                       is the tab's history, where the page keeps its places (B8). In an app there is none.
+//   isPhone                     is true on a joined phone.
 //   opened, leave()             a promise of the id of the lead that the page was opened for, and
 //                               what signs the page out.
 // `door` is what the two differ in: the path of a call and what it carries, how many go at once, whether the page is signed
@@ -107,6 +108,7 @@ function connectPage(door) {
     isLink,
     trail: history,
     opened: door.opened,
+    isPhone: door.isPhone,
     leave: door.leave,
   };
 }

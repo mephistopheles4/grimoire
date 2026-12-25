@@ -779,12 +779,8 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
 
   const beforeUndoCalls = hostCalls.length;
   await cTab2.iframeJs(`(() => {
-    const r = [...document.querySelectorAll('button')].find(x => x.pageKey === 'reset');
-    if (r) {
-      r.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
-      r.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
-      r.click();
-    }
+    const u = [...document.querySelectorAll('button')].find(x => x.pageKey === 'undo-reset');
+    if (u) u.click();
   })()`);
   await waitFor(() => hostCalls.slice(beforeUndoCalls).some(c => c.arguments?.op === 'state' && !c.arguments?.reset && c.arguments?.state?.entries));
   assert.ok((await cTab2.iframeJs(`window.__skillPageHost?.getState()?.answers?.length`)) >= 1);
@@ -886,6 +882,8 @@ test('browser mode surfaces rejected submit_ack error instead of lying "Sent to 
 const WINDOWS = [[400, 800], [471, 800], [1200, 800]];
 const resizeTo = (tab: Tab, width: number, height: number) =>
   tab.cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, tab.sessionId);
+/** A reader's system setting. CI's Windows and macOS machines ask for less motion and the Linux container does not, so a test that cares sets it. */
+const motionIs = (tab: Tab, value: 'reduce' | 'no-preference') => tab.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] }, tab.sessionId);
 const openLive = async (client: Client, skill: string, path: string) => {
   const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
   const tab = await (await getBrowser())(openRes.structuredContent.url);
@@ -914,6 +912,7 @@ test('the hosted bar stays at the bottom edge of every skill page, and the page 
     ['groundtrack', EXAMPLE_FLIGHTPATH, '#zones'],
   ]) {
     const tab = await openLive(client, skill, path);
+    await motionIs(tab, 'reduce');
     // The second pass has the detached banner up, which makes the dock taller.
     for (const banner of [false, true]) {
       await tab.js(`document.getElementById('sp-detached-banner').hidden = ${!banner}`);
@@ -938,6 +937,23 @@ test('the hosted bar stays at the bottom edge of every skill page, and the page 
         }
       }
     }
+  }
+});
+
+test('with reduced motion, a new size is on every skill page at once, and not a frame later', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CONTRACT], ['groundtrack', EXAMPLE_FLIGHTPATH]]) {
+    const tab = await openLive(client, skill, path);
+    await motionIs(tab, 'reduce');
+    // Changed and read in one go, so no frame can pass between them.
+    const late = await tab.js(`(() => {
+      const all = [...document.body.querySelectorAll('*')].filter(el => el.getClientRects().length && !el.closest('svg'));
+      all.forEach(el => getComputedStyle(el).paddingLeft);
+      for (const el of all) el.style.setProperty('padding-left', '37px', 'important');
+      return { of: all.length, late: all.filter(el => getComputedStyle(el).paddingLeft !== '37px').map(el => el.id || el.className || el.tagName) };
+    })()`);
+    assert.ok(late.of > 20, `${skill}: only ${late.of} elements looked at`);
+    assert.deepEqual(late.late.slice(0, 5), [], `${skill}: ${late.late.length} of ${late.of} elements still have their old size`);
   }
 });
 
@@ -1004,8 +1020,92 @@ test('the bar status reads at 4.5 to 1 or better on every skill page, light and 
   }
 });
 
+const pressKey = async (tab: Tab, key: string, code = 0) => {
+  for (const type of ['rawKeyDown', 'keyUp']) await tab.cdp('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code }, tab.sessionId);
+};
+
+test('groundtrack: a caught error stays in the panel to the end of the run, and the keyboard opens a node', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const tab = await openLive(client, 'groundtrack', EXAMPLE_FLIGHTPATH);
+  const errpath = () => tab.js(`document.getElementById('errpath').innerText`);
+  assert.match(await errpath(), /nothing has thrown/);
+  // The run whose lookup fails and is caught, at its last step.
+  await tab.js(`(() => { const s = document.querySelector('.head select[id*="un"]'); s.selectedIndex = 1; s.dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('last').click(); })()`);
+  assert.match(await errpath(), /earlier in this run[\s\S]*thrown[\s\S]*caught/, 'the end of the run says nothing of the error it caught');
+  // Tab reaches the nodes, and Enter opens one and keeps the focus on it.
+  await tab.js(`document.querySelectorAll('.nd')[1].focus()`);
+  await pressKey(tab, 'Enter', 13);
+  const at = await tab.js(`({ cut: document.getElementById('cutName').textContent, focus: document.activeElement.querySelector('.nd-name')?.textContent, stop: document.activeElement.tabIndex })`);
+  assert.equal(at.cut, 'lookupName');
+  assert.deepEqual([at.focus, at.stop], ['lookupName', 0], 'opening a node lost the keyboard its place');
+  await pressKey(tab, 'ArrowLeft', 37);
+  assert.deepEqual(await tab.js(`[document.getElementById('stepnow').textContent, document.activeElement.querySelector('.nd-name')?.textContent]`), ['10 / 11', 'lookupName'], 'a step of the run lost the keyboard its place');
+});
+
+test('contract: a double-click on Reset clears the answers, and only the person can press Undo reset', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const tab = await openLive(client, 'contract', EXAMPLE_CONTRACT);
+  const pageId = await tab.js(`location.pathname.split('/').filter(Boolean).at(-1)`);
+  const button = (key: string) => `[...document.querySelectorAll('button')].find(b => b.pageKey === '${key}')`;
+  const answers = () => tab.js(`window.__skillPageHost.getState().answers.length`);
+  for (const width of [1376, 390]) {
+    await resizeTo(tab, width, 900);
+    await tab.js(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Agree').click()`);
+    assert.equal(await answers(), 1);
+    // Both clicks land on one point of the screen, as a person's do, with Reset scrolled into view under it.
+    const { on, ...at } = await tab.js(`(() => { const b = ${button('reset')}; scrollTo({ top: 0, behavior: 'instant' }); const r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return { x, y, on: b.contains(document.elementFromPoint(x, y)) }; })()`);
+    assert.ok(on, `at ${width}px Reset is not under the pointer`);
+    for (const clickCount of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) {
+      await tab.cdp('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount }, tab.sessionId);
+    }
+    assert.equal(await answers(), 0, `at ${width}px the second click of a double-click undid Reset`);
+    const act = await client.ask('tools/call', { name: 'skill_page_act', arguments: { pageId, op: 'press', label: 'Undo reset' } });
+    assert.match(act.content[0].text, /Reset controls cannot be triggered by the model/, 'an agent pressed Undo reset');
+    assert.equal(await answers(), 0);
+    await tab.js(`${button('undo-reset')}.click()`);
+    assert.equal(await answers(), 1, 'Undo reset did not bring the answer back');
+    await tab.js(`${button('reset')}.click()`);
+  }
+  assert.deepEqual(tab.exceptions, []);
+});
+
+test('eagle-eye: Escape closes the code panel, a phone says there is more to the right, and a changed strawman shows its focus', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const tab = await openLive(client, 'eagle-eye', EXAMPLE_BOX);
+  await tab.js(`(() => { const b = document.getElementById('codeBtn'); b.focus(); b.click(); document.getElementById('loadCode').focus(); })()`);
+  assert.equal(await tab.js(`document.getElementById('exportBox').hidden`), false);
+  await pressKey(tab, 'Escape', 27);
+  assert.deepEqual(await tab.js(`[document.getElementById('exportBox').hidden, document.activeElement.id]`), [true, 'codeBtn']);
+
+  await tab.js(`document.getElementById('viewSheet').click()`);
+  const cue = () => tab.js(`!document.querySelector('.more').hidden`);
+  await resizeTo(tab, 1376, 900);
+  await waitFor(async () => !(await cue()), 'a sheet that fits says there is more');
+  await resizeTo(tab, 390, 800);
+  await waitFor(cue, 'a cut sheet does not say there is more');
+  await resizeTo(tab, 700, 800);
+  await waitFor(async () => (await cue()) === (await tab.js(`(() => { const g = document.querySelector('.grid'); return g.scrollWidth > g.clientWidth + 1; })()`)), 'a widened sheet says the wrong thing');
+  await resizeTo(tab, 390, 800);
+  const stuck = await tab.js(`(() => { const g = document.querySelector('.grid'); g.scrollLeft = 300; return document.querySelector('.grid .dim').getBoundingClientRect().left - g.getBoundingClientRect().left; })()`);
+  assert.ok(Math.abs(stuck) < 1, `the decision scrolled away: ${stuck}`);
+
+  // Going back along a row, the option with the focus comes out from under the decision.
+  await tab.js(`(() => { document.querySelectorAll('.grid button.cell')[2].focus(); const g = document.querySelector('.grid'); g.scrollLeft = g.scrollWidth; })()`);
+  for (const at of [1, 0]) {
+    await tab.js(`document.querySelectorAll('.grid button.cell')[${at}].focus()`);
+    await waitFor(() => tab.js(`document.activeElement.getBoundingClientRect().left >= document.querySelector('.grid .dim').getBoundingClientRect().right`), 'the focused option lies under the decision');
+  }
+
+  await tab.js(`document.querySelector('.grid button.straw').click()`);
+  await tab.js(`document.querySelector('.grid button.dim').focus()`);
+  await pressKey(tab, 'Tab', 9);
+  const ring = await tab.js(`(() => { const c = document.querySelector('.grid button.over.straw'); c.focus({ focusVisible: true }); const s = getComputedStyle(c); return s.outlineColor; })()`);
+  const paper = await tab.js(`(() => { const d = document.createElement('i'); d.style.color = 'var(--vl-paper)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; })()`);
+  assert.notEqual(ring, paper, 'the focus ring is painted in the paper colour');
+});
+
 const statusOf = (tab: Tab) => tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`);
-const pressing = (text: string) => `(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === ${JSON.stringify(text)}); b?.click(); return Boolean(b); })()`;
+const pressing = (text: string) => `(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === decodeURIComponent("${encodeURIComponent(text)}")); b?.click(); return Boolean(b); })()`;
 const pressByText = (tab: Tab, text: string) => tab.js(pressing(text));
 /** Counts the bar's status changes from here on. */
 const countStatus = (tab: Tab) =>

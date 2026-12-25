@@ -3,7 +3,7 @@
 //   node nudge.mjs           "I need your OK on screen.", when Claude Code is about to wait on a
 //                            permission prompt; at most once every 20 seconds
 //   node nudge.mjs progress  one progress line, which the mod gives on stdin as `{ "text", "plain" }`, at most 1,000
-//                            bytes: the full line, and the one for a room with a guest's phone. It hands both to the
+//                            bytes: the full line, and the one for a room with other people in it. It hands both to the
 //                            listener, which says one or drops it, and prints `speaking` or `progress-dropped`
 //   node nudge.mjs drop <8 hex>...  speaks nothing: it deletes the say files of a line that the mod held
 //

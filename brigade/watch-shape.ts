@@ -16,6 +16,7 @@ const WATCH = maybe(shape({
       stands: list(TEXT), unknown: list(TEXT), reviews: list(shape({ id: TEXT, kind: TEXT })),
     })),
   })),
+  dismissed: maybe(list(TEXT)),
 }))
 
 /** `checkView`, and the watch's section beside it. One of another form is left out and named in `failed`. */

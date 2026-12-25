@@ -251,7 +251,7 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
         },
       };
     },
-    /** PC-only preview line (`z` down-frame): routed strictly to the PC page hearer, never LAN guest phones (incantation C56). */
+    /** PC-only preview line (`z` down-frame): routed strictly to the PC page hearer, never phones (incantation C56). */
     playPcOnly(wav) {
       if (!client || !Buffer.isBuffer(wav)) return null;
       const id = nextId++;

@@ -59,7 +59,7 @@ address. [Panel design](../../../brigade/panel/DESIGN.md)
 ## Allow and the level are a person's presses
 
 A member's request, or an entry on the owner's list, is allowed only by a
-press on the page, by the owner or a guest of the phone room: in an app's panel
+press on the page, by the owner or whoever joined the phone room: in an app's panel
 through the page's own tools, in a browser, or on a joined phone. A model can
 drive a browser page; whether a lead presses Allow there is left to its
 judgment and the owner's auto mode, with no rule of the panel's. The same goes

@@ -44,7 +44,7 @@ import { cardLook } from './view-model.mjs'
 import { formOf, watchedOf } from './prs.ts'
 import { VIEW_SCHEMA } from './view-shape.mjs'
 import type { ViewMember, ViewWatch } from './view-shape.mjs'
-import { cardPrs, cardRepo, loosePulls, prRows, readCompactWindow, shownPulls, shownRows } from './view.ts'
+import { cardPrs, cardRepo, drawnTitle, loosePulls, prRows, readCompactWindow, shownPulls, shownRows } from './view.ts'
 
 export const TOOL = 'mcp__grimoire__set_roster'
 export const OPEN_TOOL = 'mcp__ccd_window__open_session_in'
@@ -323,6 +323,8 @@ export type World = ReturnType<typeof makeFs> & {
   holdWatch: boolean
   /** The service is from before the readings, and its snapshot has none. */
   isWatchless: boolean
+  /** The titles of the cards the owner dismissed on the Brigade page. */
+  dismissed: string[]
   /** What GitHub says of the open pull requests, by repository, the lead's own, `o/r`, under the empty name: entries as `watchedOf` takes them. */
   watchOut: Record<string, string>
   /** A test's own answer for a process, asked after the run is recorded: a value
@@ -423,6 +425,7 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     ghCalls: [] as string[][],
     passes: [] as { at: number; repos: string[] }[],
     isWatchDown: false,
+    dismissed: [],
     isWatchless: false,
     copy: {},
     paneCalls: [],
@@ -837,17 +840,17 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
       cards: [...cards.map((c, i) => {
         const quick = quickAction(c, { base, named: known, pinned }, moves)
         const member = memberOf(c, own, now)
-        return { title: c.title, work: c.work, settings: c.settings, since: c.since, ...sessionOfCard(c, own, { known: memory.found, links: memory.links, moves, reports: state.reports, now }), ...(member ? shownMember(member, now) : {}), pulls: shownPulls(rows, c, i), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, c.title, quick.line) } } : {}) }
+        return { title: drawnTitle(c.title), work: c.work, settings: c.settings, since: c.since, ...sessionOfCard(c, own, { known: memory.found, links: memory.links, moves, reports: state.reports, now }), ...(member ? shownMember(member, now) : {}), pulls: shownPulls(rows, c, i), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, c.title, quick.line) } } : {}) }
       }), ...memberCards(cards, own, now).map(({ member, status }) => ({ title: member.name, work: member.issue ?? '', ...cardLook({ status, state: memberWord(member, now), isCard: false }), since: member.stateAt, ...shownMember(member, now) }))],
       pullRequests: { ...shownRows(groups), ...(isDown ? { unavailable: true } : {}) },
       decisions: decisionsOf(chosen, now) ?? null,
-      ...(w.isWatchless ? {} : { watch: reading }),
+      ...(w.isWatchless ? {} : { watch: { ...reading, dismissed: w.dismissed } }),
     }
   }
   /** The snapshot, numbered by what it holds. */
   const snapshot = ({ epoch, version: _, ...wanted }: any) => {
     // Ages are told by the minute, so one made in this minute from the same answers still holds.
-    const from = JSON.stringify([stateText, Math.floor(w.clock.now() / 60000), w.ghOut, w.ghOutBy, w.ghOneBy, w.ghExit, w.leadRepo, w.isCold, wanted, [...memory.found], [...memory.links], own, [...liveExtras]])
+    const from = JSON.stringify([stateText, Math.floor(w.clock.now() / 60000), w.ghOut, w.ghOutBy, w.ghOneBy, w.ghExit, w.leadRepo, w.isCold, w.dismissed, wanted, [...memory.found], [...memory.links], own, [...liveExtras]])
     if (from === madeFrom && !isPassDue()) return made
     madeFrom = from
     made = newSnapshot(wanted)

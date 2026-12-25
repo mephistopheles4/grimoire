@@ -53,9 +53,9 @@ export type PhoneStatus = {
   /** When the certificate ends, and its SHA-256 for an owner who checks it in the browser. */
   endsAt?: number
   sha256?: string
-  phones: { id: string; person: string; phone: string; mine: boolean; /** What a log and a message call this phone by, beside its names. */ mark: string; address: string; seenAt: number }[]
-  /** The token of a new one-time link, in the answer of `link` alone: never in `status()`, a file or a log. */
-  once?: string
+  /** The list of joined phones could not be read and was set aside, so each phone joins again. */
+  isListLost?: true
+  phones: { id: string; person: string; phone: string; /** What a log and a message call this phone by, beside its names. */ mark: string; address: string; seenAt: number }[]
 }
 
 export type DoorOptions = {
@@ -99,13 +99,19 @@ export type DoorOptions = {
 export type Served = (host: string) => { body: string; type: string; policy: string | undefined } | undefined
 
 /** A joined phone as a room knows it: never its address, its times or the hash of its key. */
-export type RoomPhone = Pick<Phone, 'id' | 'person' | 'phone' | 'mine' | 'isGuest'>
+export type RoomPhone = Pick<Phone, 'id' | 'person' | 'phone' | 'isGuest'>
+
+/** Runs an act once the answer to the call that asked for it is out. */
+export type After = (act: () => Promise<unknown>) => void
 
 /** One room behind the door: its pages, what a joined phone may ask in it, and what it holds of each phone. Each path is one room's alone. */
 export type DoorRoom = {
   pages: ReadonlyMap<string, Served>
-  /** What answers a joined phone, by path. The phone may be gone, or the room closed, after a wait in it. */
-  calls: ReadonlyMap<string, (phone: RoomPhone, value: object) => Promise<object>>
+  /**
+   * What answers a joined phone, by path. The phone may be gone, or the room closed, after a wait in it. `after` takes
+   * what would cut the phone's own line, such as off: it runs once the answer is out.
+   */
+  calls: ReadonlyMap<string, (phone: RoomPhone, value: object, after: After) => Promise<object>>
   /** The sockets it takes, by path. The door has spent the phone's ticket, which the answer names as its protocol. */
   sockets?: { paths: readonly string[]; take(phone: RoomPhone, request: IncomingMessage, raw: Duplex, head: Buffer, ticket: string): void }
   /** What a page tells its room by, after a drop: the door's mark of this `on` goes in, and what comes out goes beside it with each ticket. */
@@ -116,10 +122,8 @@ export type DoorRoom = {
   cut(): void
   /** That phone is joined no more: ends all it holds of it, its sockets too. */
   drop(id: string): void
-  /** How many joined phones are not the owner's own, or 0 while the switch is off. */
-  guests?(count: number): void
-  /** That phone's lines start with another tag from now. */
-  retag?(id: string, tag: string): void
+  /** A display name changed, the computer's or a phone's. */
+  named?(): void
   close?(): void
 }
 
@@ -135,34 +139,26 @@ export type DoorSide = {
   failed(what: string, problem: unknown): void
   /** Says that the status has changed. */
   changed(): void
-  /** The join code while the switch is on. */
-  code(): string | undefined
 }
 
 export type PhoneAccess = {
   /** Turns the switch on and listens, if this network allows. */
   on(): Promise<PhoneStatus>
-  /** Turns it off: the port closes, every socket with it, and no phone stays joined but the owner's own (S4.1). Where the room holds to one network, none does. */
+  /** Turns it off: the port closes, every socket with it, and the phones used within 90 days stay joined (S4.1). Where the room holds to one network, none does. */
   off(): Promise<PhoneStatus>
   /** A new certificate for the network of now (S5.4). */
   renew(): Promise<PhoneStatus>
-  /** A new one-time link's token, while something listens: it joins one phone once, within 10 minutes. A new one ends the one before. */
-  link(): Promise<PhoneStatus>
-  /** Whether a one-time link waits for its phone. */
-  hasLink(): boolean
   /** Off, and nothing of the feature stays: phones, the owner's display name, certificate and switch (S6.5). */
   erase(): Promise<PhoneStatus>
   status(): PhoneStatus
   disconnect(id: string): boolean
-  /** **This is me**, from this computer only (S9.3). */
-  mark(id: string, mine: boolean): boolean
   /** What starts a line of that phone (S9.1), or undefined for one that is not joined. */
   tagOf(id: string): string | undefined
   /** The owner's display name, or undefined for none (S6.8). Never in `status`, whose answer reaches a mod (S6.8.3). */
   ownerName(): string | undefined
   /** Sets it from the PC's own page alone (S6.8.1): '' clears it. Answers a refusal in fixed words, or nothing. */
   setOwnerName(typed: unknown): { refused: string } | undefined
-  /** The join code while the switch is on, for this computer's own page alone (S6.1): never in `status`, a file or a log. */
+  /** The join code while the room listens, for a person who is shown how to join (S6.1): never in `status`, a file or a log. */
   joinCode(): string | undefined
   /** Here for the tests: the address it listens on. */
   listening(): { address: string; port: number } | undefined
@@ -171,13 +167,11 @@ export type PhoneAccess = {
   close(): void
 }
 
-/** How long a one-time link works. */
-const ONCE_MS = 10 * 60_000
 
 export const COOKIE = '__Host-grimoire-phone'
 export const KEY_HEADER = 'x-grimoire-phone'
 const SWITCH_FILE = 'phone.on'
-/** What the switch file holds since the room shows the Brigade page too (GRIM-680). A switch kept from before was turned on for voice alone. */
+/** What the switch file holds. That it is there is the switch: this service reads no more of it, and the one before it wants this word. */
 const SWITCH_MARK = 'brigade\n'
 
 const RECHECK_MS = 30 * 1000
@@ -316,8 +310,6 @@ export type HostLock = {
   holds(): boolean
   /** Whether another live process holds it now. */
   elsewhere(): boolean
-  /** Whether the last take took a stale lock over from a holder that ended without letting it go. */
-  tookOver?(): boolean
 }
 
 export type HostLockOptions = {
@@ -351,7 +343,7 @@ export function openHostLock(folder: string, { pid = process.pid, isAlive: alive
   /** This lock's own mark: a second lock of the same process, or a process that reuses a dead holder's id, is not this one. */
   const mark = `${pid} ${randomBytes(12).toString('hex')}`
   let isHeld = false
-  let wasTakenOver = false
+
 
   /** What the file says: its holder's id and mark, `unread` for a file that does not read, or undefined for none. */
   function holder(): { pid: number; mark: string; at: number } | 'unread' | undefined {
@@ -400,7 +392,6 @@ export function openHostLock(folder: string, { pid = process.pid, isAlive: alive
         return true
       }
       isHeld = false
-      wasTakenOver = false
       if (make()) return (isHeld = true)
       const other = holder()
       if (other === undefined || isLive(other)) return false
@@ -412,9 +403,7 @@ export function openHostLock(folder: string, { pid = process.pid, isAlive: alive
         return false
       }
       await new Promise(done => setTimeout(done, settleMs))
-      isHeld = holds()
-      wasTakenOver = isHeld
-      return isHeld
+      return (isHeld = holds())
     },
     release() {
       if (isHeld && holds()) rmSync(file, { force: true })
@@ -422,11 +411,10 @@ export function openHostLock(folder: string, { pid = process.pid, isAlive: alive
     },
     holds,
     elsewhere: () => isLive(holder()),
-    tookOver: () => wasTakenOver,
   }
 }
 
-const roomPhone = ({ id, person, phone, mine, isGuest }: Phone): RoomPhone => ({ id, person, phone, mine, isGuest })
+const roomPhone = ({ id, person, phone, isGuest }: Phone): RoomPhone => ({ id, person, phone, isGuest })
 
 /** Opens the door, with the rooms behind it. */
 export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorSide) => DoorRoom)[]): PhoneAccess {
@@ -441,20 +429,9 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   /** Whether this process held the lock at the last look: a new take reads the store afresh (docs/spec/incantation/03-modules.md). */
   let wasHolder = false
 
-  const isMarked = () => {
-    try {
-      return readFileSync(switchFile, 'utf8') === SWITCH_MARK
-    } catch {
-      return false
-    }
-  }
-  let isOn = keepsSwitch && isMarked()
-  /** An older version's switch: the room starts off, and its guests join again. The file stays until they are forgotten. */
-  let isFromBefore = keepsSwitch && !isOn && existsSync(switchFile)
+  let isOn = keepsSwitch && existsSync(switchFile)
   /** The join code, in memory only: a new one at each `on`, and at each start with the switch on. */
   let code: string | undefined = isOn ? (options.newCode ?? makeJoinCode)() : undefined
-  /** The one open one-time link: its token's hash, in memory alone. */
-  let oneTime: { hash: Buffer; until: number } | undefined
   let isClosed = false
   let why: Why | undefined
   let server: https.Server | undefined
@@ -497,7 +474,6 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       counted,
       failed,
       changed,
-      code: () => code,
     }))
   const pages = new Map(rooms.flatMap(room => [...room.pages]))
   const calls = new Map(rooms.flatMap(room => [...room.calls]))
@@ -515,11 +491,6 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       }
     }
   }
-
-  // Non-mine joined phones count toward a 2+ group room (incantation C56); `mine: true` stays 1-on-1.
-  const nonMineCount = () => (isOn ? store.list().filter(p => !p.mine).length : 0)
-  const pushRoom = () => rooms.forEach(room => room.guests?.(nonMineCount()))
-  if (isOn && nonMineCount() > 0) pushRoom()
 
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
     const mine = turn.then(work)
@@ -668,12 +639,8 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     }
     if (!wasHolder) {
       store.reload()
-      // The voice server's room is new at each press: a guest of a room that ended unclosed, as when the app was
-      // killed, joins again with this room's code. The owner's own phone keeps its mark (docs/spec/incantation/03-modules.md).
-      // A room taken over from a holder that ended unclosed is new too, in either host: its guests join with this code.
-      // Where the room ends with its host, the owner's own phone goes with the rest.
+      // Where the room ends with its host, its phones go with it.
       if (oneNetwork) forgetPhones()
-      else if (!keepsSwitch || lock.tookOver?.()) store.clearGuests()
       wasHolder = true
     }
     // A sleep since the check began has closed the room and asked for a check of its own.
@@ -694,10 +661,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     unreadChecks = 0
     if (gaps === gapsBegun) hasNoGrace = false
     atInterfaces = interfaces()
-    if (server && at?.address === network.address && at.name === network.name && cert && cert.endsAt > now()) {
-      if (nonMineCount() > 0) pushRoom()
-      return
-    }
+    if (server && at?.address === network.address && at.name === network.name && cert && cert.endsAt > now()) return
     stop('changed')
     let loaded = await certificate.load(network)
     if ('refused' in loaded && loaded.refused === 'none' && (await certificate.make(network))) loaded = await certificate.load(network)
@@ -721,7 +685,6 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     at = network
     hosts = [`${network.address}:${port}`, ...(network.name === undefined ? [] : [`${network.name}.local:${port}`])]
     why = undefined
-    if (nonMineCount() > 0) pushRoom()
   }
 
   const recheck = () => inTurn(() => check()).then(changed, problem => failed('phone check', problem))
@@ -843,7 +806,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     const value = parsed(body)
     if (value === undefined || value === null || typeof value !== 'object') return refuse(response, 400, 'json')
 
-    if (path === '/join') return joinPhone(value as { person?: unknown; phone?: unknown; code?: unknown; once?: unknown }, request, response)
+    if (path === '/join') return joinPhone(value as { person?: unknown; phone?: unknown; code?: unknown }, request, response)
     const phone = phoneOf(request)
     if (!phone) return refuse(response, 401, 'key')
     if (path === '/ticket') return giveTicket(phone, cookieOf(request, COOKIE) ?? '', response)
@@ -852,10 +815,13 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     if (!isOn) return refuse(response, 403, 'closed')
     leaving.add(response)
     response.once('close', () => leaving.delete(response))
-    const given = await call(roomPhone(phone), value)
+    const acts: (() => Promise<unknown>)[] = []
+    const given = await call(roomPhone(phone), value, act => acts.push(act))
     // A call can wait in its room, and the phone be sent away meanwhile, or the switch turned off.
     if (!isOn) return refuse(response, 403, 'closed')
-    return phoneOf(request)?.id === phone.id ? replyJson(response, given) : refuse(response, 401, 'key')
+    if (phoneOf(request)?.id !== phone.id) return refuse(response, 401, 'key')
+    await replyJson(response, given)
+    for (const act of acts) await act().catch(problem => failed('phone switch', problem))
   }
 
   /** A ticket for one socket, which the phone's page asks for before it opens one (S6.3). */
@@ -869,7 +835,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     return replyJson(response, { ticket, mark }, { 'Set-Cookie': cookieHeader(cookie) })
   }
 
-  async function joinPhone({ person, phone, code: typed, once: token }: { person?: unknown; phone?: unknown; code?: unknown; once?: unknown }, request: IncomingMessage, response: ServerResponse): Promise<void> {
+  async function joinPhone({ person, phone, code: typed }: { person?: unknown; phone?: unknown; code?: unknown }, request: IncomingMessage, response: ServerResponse): Promise<void> {
     const from = request.socket.remoteAddress ?? ''
     const at = now()
     for (const [address, tried] of wrongCodes) if (tried.since + WRONG_CODES_MS <= at) wrongCodes.delete(address)
@@ -878,25 +844,18 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       counted('refused: tries')
       return replyJson(response, { refused: PHONE_SAYS.tries })
     }
-    // A one-time link's token stands in place of the code, under the same limit of wrong ones.
-    const isLink = typeof token === 'string'
-    const given = isLink ? token : codeOf(typed)
-    const wanted = isLink ? (oneTime && oneTime.until > at ? oneTime.hash : undefined) : code === undefined ? undefined : sha(code)
-    if (wanted === undefined || given === undefined || !same(sha(given), wanted)) {
+    const given = codeOf(typed)
+    if (code === undefined || given === undefined || !same(sha(given), sha(code))) {
       if (tried) tried.count += 1
       else wrongCodes.set(from, { count: 1, since: at })
       counted('refused: code')
-      return replyJson(response, { refused: isLink ? PHONE_SAYS.link : PHONE_SAYS.code })
+      return replyJson(response, { refused: PHONE_SAYS.code })
     }
     const personName = nameOf(person ?? '')
     const phoneName = nameOf(phone ?? '')
     if (personName === null || phoneName === null) return replyJson(response, { refused: PHONE_SAYS.name })
-    if (store.isOwners(personName)) return replyJson(response, { refused: PHONE_SAYS.ownerName })
     const joined = store.join(personName, phoneName, from, at)
     if (!joined) return replyJson(response, { refused: PHONE_SAYS.full })
-    // Spent in the same step as the join: nothing is awaited between the check and here.
-    if (isLink) oneTime = undefined
-    pushRoom()
     changed()
     const { phone: record, key } = joined
     return replyJson(
@@ -937,13 +896,14 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   // --- the switch and the owner's controls ---
 
   function status(): PhoneStatus {
-    const phones = store.list().map(({ id, person, phone, mine, address, seenAt }) => ({ id, person, phone, mine, mark: markOf(id), address, seenAt }))
+    const phones = store.list().map(({ id, person, phone, address, seenAt }) => ({ id, person, phone, mark: markOf(id), address, seenAt }))
     return {
       isOn,
       ...(oneNetwork ? { oneNetwork } : {}),
       ...(server && at ? { link: `https://${at.address}:${port}/` } : {}),
       ...(isOn && why ? { why } : {}),
       ...(cert ? { endsAt: cert.endsAt, sha256: cert.sha256 } : {}),
+      ...(store.hasBad() ? { isListLost: true as const } : {}),
       phones,
     }
   }
@@ -952,10 +912,8 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     isOn = wanted
     if (wanted) roomMark = randomBytes(8)
     code = wanted ? (options.newCode ?? makeJoinCode)() : undefined
-    oneTime = undefined
     if (!keepsSwitch) return
     if (wanted) {
-      forgetFromBefore()
       mkdirSync(folder, { recursive: true })
       writeFileSync(switchFile, SWITCH_MARK)
     } else rmSync(switchFile, { force: true })
@@ -975,21 +933,12 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     if (!wasHolder) store.reload()
   }
 
-  /** Forgets every phone that a room which ended left, the owner's own too. Another host's phones are its own. */
+  /** Forgets every phone that a room which ended left. Another host's phones are its own. */
   function forgetPhones(): void {
     if (mayWrite() && store.hasFile()) store.clear()
   }
   // A crash leaves them: a room that holds to one network starts with none.
   if (oneNetwork) forgetPhones()
-
-  function forgetFromBefore(): void {
-    if (!isFromBefore || !mayWrite()) return
-    readAfresh()
-    store.clearGuests()
-    rmSync(switchFile, { force: true })
-    isFromBefore = false
-  }
-  forgetFromBefore()
 
   return {
     on: () =>
@@ -999,7 +948,6 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
         hasSlept()
         setSwitch(true)
         await check(oneNetwork ? await placeForOn() : undefined)
-        pushRoom()
         changed()
         return status()
       }),
@@ -1014,22 +962,12 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
         if (mayWrite()) {
           readAfresh()
           if (oneNetwork) store.clear()
-          else store.keepOwners(now())
+          else store.keepUsed(now())
         }
         letGo()
-        pushRoom()
         changed()
         return status()
       }),
-    link: () =>
-      inTurn(async () => {
-        if (lock.elsewhere()) return { ...status(), why: 'host' as const }
-        if (!isOn || !server) return status()
-        const token = randomBytes(16).toString('base64url')
-        oneTime = { hash: sha(token), until: now() + ONCE_MS }
-        return { ...status(), once: token }
-      }),
-    hasLink: () => server !== undefined && oneTime !== undefined && oneTime.until > now(),
     renew: () =>
       inTurn(async () => {
         if (oneNetwork) {
@@ -1058,7 +996,6 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
         if (oneNetwork) forgetPlace()
         else if (mayWrite()) certificate.erase()
         letGo()
-        pushRoom()
         changed()
         return status()
       }),
@@ -1069,8 +1006,10 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       if (!mayWrite()) return { refused: hostSays }
       const name = nameOf(typed)
       if (name === null || (name !== '' && foldName(name) === '')) return { refused: OWNER_NAME_SAYS.name }
+      readAfresh()
       const set = store.setOwner(name)
       if (set !== 'set') return { refused: OWNER_NAME_SAYS[set] }
+      inEach(room => room.named?.())
       changed()
       return undefined
     },
@@ -1081,24 +1020,9 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       const was = store.disconnect(id)
       for (const [ticket, held] of tickets) if (held.id === id) tickets.delete(ticket)
       inEach(room => room.drop(id))
-      pushRoom()
-      // A new join code each time, and no open link (S5).
-      oneTime = undefined
+      // A new join code each time, which ends every link shown before (S5).
       if (was && isOn) code = (options.newCode ?? makeJoinCode)()
       if (was) changed()
-      return was
-    },
-    mark(id, mine) {
-      if (!mayWrite()) return false
-      readAfresh()
-      const before = store.list().find(p => p.id === id)
-      const was = store.mark(id, mine)
-      if (!was) return was
-      // The phone that holds the mic speaks under its new tag from its next word (S9.1). A new tag, never a take.
-      const after = store.list().find(p => p.id === id)
-      if (before && after && tagOf(before) !== tagOf(after)) for (const room of rooms) room.retag?.(id, tagOf(after))
-      pushRoom()
-      changed()
       return was
     },
     tagOf(id) {

@@ -411,13 +411,13 @@ test('what was said before this voice started is not in the list', async () => {
 test('the tag says who said a line and where, and a broken tag is a mic line with its whole text', async () => {
   const { heard, lines } = await holding();
   await heard('[voice] from the room');
-  await heard('[voice from the owner on "Pixel 8"] from my phone');
+  await heard('[voice from Ali on "Pixel 8"] from my phone');
   await heard('[voice from Sam Lee-Ward on "Sam 2"] the table comes from the office');
   await heard('[voice from <b>x</b> on "p"] broken');
   await heard('no tag at all');
   assert.deepEqual(await lines(), [
     micLine('from the room'),
-    { from: 'phone', who: 'You', phone: 'Pixel 8', text: 'from my phone' },
+    { from: 'phone', who: 'Ali', phone: 'Pixel 8', text: 'from my phone' },
     { from: 'phone', who: 'Sam Lee-Ward', phone: 'Sam 2', text: 'the table comes from the office' },
     micLine('[voice from <b>x</b> on "p"] broken'),
     micLine('no tag at all'),
@@ -427,18 +427,18 @@ test('the tag says who said a line and where, and a broken tag is a mic line wit
 test('with the owner\'s display name set, the owner\'s lines show it marked (host) in place of You, and no one else\'s change', async () => {
   const { heard, lines, page } = await holding();
   await heard('[voice] from the room');
-  await heard('[voice from the owner on "Pixel 8"] from my phone');
+  await heard('[voice from Ali on "Pixel 8"] from my phone');
   await heard('[voice from Sam on "Sam 2"] from the office');
   await heard('[voice from -Maya on "P"] a tag the page cannot read');
   assert.equal((await page.call('voice_multiplayer', { owner: 'Ali' })).data.owner, 'Ali');
   assert.deepEqual(await lines(), [
     { from: 'mic', who: 'Ali (host)', text: 'from the room' },
-    { from: 'phone', who: 'Ali (host)', phone: 'Pixel 8', text: 'from my phone' },
+    { from: 'phone', who: 'Ali', phone: 'Pixel 8', text: 'from my phone' },
     { from: 'phone', who: 'Sam', phone: 'Sam 2', text: 'from the office' },
     { from: 'mic', who: 'You', text: '[voice from -Maya on "P"] a tag the page cannot read' },
   ], 'a guest\'s tag that does not parse never shows as (host)');
   await page.call('voice_multiplayer', { owner: '' });
-  assert.deepEqual((await lines()).map((line: any) => line.who), ['You', 'You', 'Sam', 'You'], 'with none set, as before');
+  assert.deepEqual((await lines()).map((line: any) => line.who), ['You', 'Ali', 'Sam', 'You'], 'with none set, as before');
 });
 
 // --- a second chat in the voice room (GRIM-624) ---
@@ -449,7 +449,7 @@ test('claim 14: the page says who is in the room, and each line is under its spe
   const { run, page, heard, lines, service } = await holding();
   assert.equal('inRoom' in (await page.call('voice_view')).data, false, 'claim 1: with nobody joined the answer is unchanged');
   inRoom(run, { is: 'answering' });
-  service!.voice.heardForJoined({ n: 1, to: 'Chef', text: 'Chef, how is the build?', isHanded: false });
+  service!.voice.heardForJoined({ n: 1, to: 'Chef', text: 'Chef, how is the build?', tag: null, isHanded: false });
   writeFileSync(join(run, 'spoken'), JSON.stringify({ from: 0, lines: ['Hi there.', 'It is green.'], own: 'Wisp', by: [null, 'Chef'] }));
   await heard('[voice] Wisp, what is next?');
   const { data } = await page.call('voice_view');
@@ -463,7 +463,7 @@ test('claim 14: the page says who is in the room, and each line is under its spe
 
 test('claim 14: a turn that both chats got or that was handed over is one line, and one that Chef did not get leaves the list', async () => {
   const { heard, lines, service } = await holding();
-  const toChef = (n: number, text: string, isHanded = false) => service!.voice.heardForJoined({ n, to: 'Chef', text, isHanded });
+  const toChef = (n: number, text: string, isHanded = false) => service!.voice.heardForJoined({ n, to: 'Chef', text, tag: null, isHanded });
   const got = async () => (await lines()).map(({ to, text }: any) => [text, to]);
   toChef(1, 'Wait.');
   await heard('[voice] Wait.');
@@ -479,9 +479,19 @@ test('claim 14: a turn that both chats got or that was handed over is one line, 
   assert.deepEqual((await got()).slice(2), [['Count the files.', 'Chef'], ['Yes.', 'Chef'], ['Yes.', undefined]], 'two yeses are two lines');
 });
 
+test('GRIM-724: a phone\'s turn for the joined chat stands under the name of who spoke, also one that was handed over', async () => {
+  const { heard, lines, service } = await holding();
+  const tag = '[voice from Sam on "Sam 2"]';
+  const sams = (text: string) => ({ from: 'phone', who: 'Sam', phone: 'Sam 2', text, to: 'Chef' });
+  service!.voice.heardForJoined({ n: 1, to: 'Chef', text: 'Chef, is it green?', tag, isHanded: false });
+  await heard(`${tag} and the docs?`);
+  service!.voice.heardForJoined({ n: 2, to: 'Chef', text: 'and the docs?', tag, isHanded: true });
+  assert.deepEqual(await lines(), [sams('Chef, is it green?'), sams('and the docs?')]);
+});
+
 test('claim 14: a turn that Chef did not get after all is on the list once: a wait stays, and one handed over leaves until it is heard again', async () => {
   const { heard, lines, service } = await holding();
-  const toChef = (n: number, text: string, isHanded = false) => service!.voice.heardForJoined({ n, to: 'Chef', text, isHanded });
+  const toChef = (n: number, text: string, isHanded = false) => service!.voice.heardForJoined({ n, to: 'Chef', text, tag: null, isHanded });
   const got = async () => (await lines()).map(({ to, text }: any) => [text, to]);
   toChef(1, 'Wait.');
   await heard('[voice] Wait.');
@@ -501,11 +511,11 @@ test('claim 14: a turn that Chef did not get after all is on the list once: a wa
 test('claim 14: a turn for the joined chat that comes after voice ended is kept nowhere', async () => {
   const { mod, service } = await holding();
   await mod({ heard: { session: CHAT, ended: true } });
-  service!.voice.heardForJoined({ n: 1, to: 'Chef', text: 'Too late.', isHanded: false });
+  service!.voice.heardForJoined({ n: 1, to: 'Chef', text: 'Too late.', tag: null, isHanded: false });
   assert.equal(service!.voice.heardCount(), 0);
 });
 
-test('claim 14: Remove asks the listener, is refused on a phone, and says so when no listener takes it', async t => {
+test('claim 14: Remove asks the listener, from a phone too (GRIM-724), and says so when no listener takes it', async t => {
   const { run, page, service } = await holding();
   const asked: any[] = [];
   const listener = net.createServer(socket => socket.once('data', data => (asked.push(String(data)), socket.end('out\n'))));
@@ -514,10 +524,9 @@ test('claim 14: Remove asks the listener, is refused on a phone, and says so whe
   const token = 'c'.repeat(64);
   assert.deepEqual(await page.call('voice_remove'), { refused: VOICE_PAGE_SAYS.unremoved });
   writeFileSync(join(run, 'listen.json'), JSON.stringify({ port: (listener.address() as AddressInfo).port, token }));
-  assert.deepEqual(await service!.voice.page({ tool: 'voice_remove', inputs: {} }), { refused: VOICE_PAGE_SAYS.tool });
-  assert.deepEqual(asked, []);
+  assert.deepEqual(await service!.voice.page({ tool: 'voice_remove', inputs: {} }), { data: {} });
   assert.deepEqual(await page.call('voice_remove'), { data: {} });
-  assert.deepEqual(asked, [`remove ${token}\n`]);
+  assert.deepEqual(asked, [`remove ${token}\n`, `remove ${token}\n`]);
   assert.deepEqual(await page.call('voice_mute', { act: 'remove' }), { refused: VOICE_PAGE_SAYS.unmuted }, 'the mute tool, which a phone has, removes nobody');
 });
 

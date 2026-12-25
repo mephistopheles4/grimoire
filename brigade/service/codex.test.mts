@@ -601,7 +601,7 @@ test('a turn of the voice room reaches a Codex chat whole, behind the tag with t
   const room = await connect(at, { folder });
   await until(async () => (await room.call('status')).includes(`Brigade lead ${id} (codex)`), 'it can join');
   assert.equal(await room.call('voice_room', { do: 'invite', chat: id, name: 'Chef' }), VOICE_ROOM_SAYS.in('Chef'));
-  const turn = { type: 'turn', n: 4, heard: '"\\\\'.repeat(4_000), background: [], left: 0, answers: false, more: false, handed: null, interrupted: null, language: null } as unknown as Turn;
+  const turn = { type: 'turn', n: 4, tag: null, heard: '"\\\\'.repeat(4_000), background: [], left: 0, answers: false, more: false, handed: null, interrupted: null, language: null } as unknown as Turn;
   listener.tell(turn);
   assert.equal((await comes(next, 'the page has it')).structuredContent.wake.text, `${tag} ${deliveryText(turn, 'Chef', true)}`);
 });

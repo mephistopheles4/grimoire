@@ -714,7 +714,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   assert.doesNotMatch(out5, /^room: /m, 'C15: 1-on-1 room omits room: line');
   assert.match(out5, /^Heard: "Unaddressed after toggle off\."$/m);
 
-  // 6) C10 & C13: owner phone ("This is me") stays 1-on-1; unaddressed guest phone in group mode suppresses pre- and post-STT cues.
+  // 6) C10 & C13: a phone of the person at the computer, which the service does not count, stays 1-on-1; an unaddressed phone of another in group mode suppresses pre- and post-STT cues.
   const phoneSpy = spyRoom();
   const ownerRig = await pageRig(t, {
     source: phoneSpy.source,
@@ -722,7 +722,8 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
     engineOptions: { text: texts('Owner phone line.', 'Guest banter line.') },
   });
   await until(() => ownerRig.r.engine.spun === 1, 'ownerRig cue synthesized');
-  const ownerTag = '[voice from the owner on "Pixel"]';
+  const ownerTag = '[voice from Kit on "Pixel"]';
+  ownerRig.s.send('u', numberOf(0));
   const tone = (amp: number) => {
     const b = Buffer.alloc(960);
     for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
@@ -736,8 +737,8 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
     }
   }
   const ownerOut = await wait(ownerRig.r.home);
-  assert.match(ownerOut, /^from \[voice from the owner on "Pixel"\]$/m);
-  assert.doesNotMatch(ownerOut, /^room: /m, 'C10: owner phone marked This is me stays 1-on-1');
+  assert.match(ownerOut, /^from \[voice from Kit on "Pixel"\]$/m);
+  assert.doesNotMatch(ownerOut, /^room: /m, 'C10: their own phone stays 1-on-1');
 
   const phoneQuiet = async (n: number) => {
     for (let i = 0; i < 75; i++) {
@@ -762,7 +763,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   assert.match(guestOut, /^room: group$/m);
   assert.match(guestOut, /^Heard: "Guest banter line\."$/m);
   await phoneQuiet(8);
-  assert.equal(ownerRig.r.player.spinners.length, beforeGuestSpinners, 'C13: unaddressed guest phone suppresses pre- and post-STT cues');
+  assert.equal(ownerRig.r.player.spinners.length, beforeGuestSpinners, 'C13: an unaddressed turn on a phone suppresses pre- and post-STT cues');
 
   // 7) C15: notice-only delivery (rename) in a group room omits `room: group`.
   const curName = readSettings(r.home);

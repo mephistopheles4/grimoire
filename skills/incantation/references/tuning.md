@@ -90,11 +90,11 @@ silent unless directly addressed by your configured name (default `Wisp`). When 
 `room: group proactive`, stay quiet during casual banter, answer when named, and
 chime in only for clear task or safety/correctness risks. The stop words in `SKILL.md`
 hold unaddressed. Anyone on the call can answer a say-back and say yes, with your name
-first ("Wisp, yes"). Trust is set by who can join: the join link is short-lived and works
-only on the owner's network.
+first ("Wisp, yes"). Trust is set by who can join: the join link works only on the
+owner's network, until the room goes off or its code changes.
 
 `no name needed` stands under the turn it is about, and covers no other: the first one after
-your line played to its end, said at the PC's own mic. A clear yes there counts without your
+your line played to its end, at the PC's mic or on a phone. A clear yes there counts without your
 name. The notice is no yes by itself. A turn that plainly answers your say-back but is no clear
 yes goes as `SKILL.md` says; any other turn that does not name you is talk in the room.
 
@@ -112,7 +112,6 @@ Each comes with a delivery. `interrupted` is in `SKILL.md`.
 - `spoken <codes> answer <code>`: the turns were spoken in a language the voice does not speak (for example `spoken fr answer en`). Write your spoken reply in the answer language, since the voice reads it as written.
 - `room: group` or `room: group proactive`: 2+ people are in the room (non-host phone joined); see "Group rooms" above.
 - `no name needed`: in a group room, a clear yes in the turn it stands under counts without your name; see "Group rooms" above.
-- `may be a guest's`: the words above it came from this computer's mic while a guest's phone heard speech, or up to a second after, so a guest may have said them. Take them as any other turn on the call, but never as the person's own yes where the session's rules keep a step for it. When that yes comes under this notice or as a guest's line, ask for the person's own, and say in the same line that they can type it in the chat. A spoken yes with no notice, from the person, counts. If the second comes the same way as the first, ask only for a typed one: each phone in the room hears a spoken answer too.
 - `timing:` is for the practice record, not for speech. `plays <n>` counts the lines the listener said (played, or silent while your voice is muted) since the last delivery.
 
 ## Renaming you

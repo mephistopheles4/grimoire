@@ -1,4 +1,4 @@
-# Only the owner, or a guest of the phone room, allows a member's request
+# Only the owner, or whoever joined the phone room, allows a member's request
 
 Recorded in GRIM-374 from spec 0033.
 
@@ -11,7 +11,7 @@ once and the member carries on. A request nobody answers is denied after five mi
 Passed and timed-out requests, and those the agent cancelled or that were answered
 elsewhere, go on the owner's list for a day.
 
-**Only a press on the Brigade page allows**, by the owner or by a guest they let into the
+**Only a press on the Brigade page allows**, by the owner or by whoever joined the
 phone room, never by a lead or a model:
 
 - in an app's panel, whose tools are declared for the app alone, and where the service
@@ -19,7 +19,7 @@ phone room, never by a lead or a model:
 - in a page of the panel in a browser, which cannot tell the owner's press from that of a
   model driving the browser (see What it costs);
 - in the page on a phone that joined the phone room. The decision is logged under the
-  guest's name ([ADR 0097](0097-the-brigade-page-goes-through-the-phone-room.md)).
+  name of who pressed ([ADR 0097](0097-the-brigade-page-goes-through-the-phone-room.md)).
 
 In the panel the owner can allow a long input before the page has loaded all of it. When the
 snapshot was over its cap and cut that input, the page offers no Allow until it has read the
@@ -66,3 +66,4 @@ would be the lead's own call.
   room's tool itself.
 - **2026-12-25.** GRIM-680 let a guest of the phone room allow. The owner, asked whether
   guests may: "of course they should have full access".
+- **2026-12-25.** GRIM-724 made an Allow of whoever joined count as the owner's in every way.

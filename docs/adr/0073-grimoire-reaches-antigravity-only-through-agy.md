@@ -22,7 +22,8 @@ started by another harness.
 
 grimoire reaches Antigravity only by running the unmodified `agy` program
 through its supported interfaces — headless CLI, ACP, MCP, and hooks — and by
-opening it in a terminal window for the owner to type into. It never
+opening it in a terminal window, on the press of the owner or of whoever joined the
+phone room, for a person at the computer to type into. It never
 reads, copies, or sends Antigravity's tokens or credentials, never modifies or
 bypasses the runtime, never uses the harness as a raw model proxy, and never
 calls Google's Antigravity or model servers directly.
@@ -64,3 +65,5 @@ it across every non-test code file.
 - **2026-12-10.** GRIM-411 recorded the decision.
 - **2026-12-23.** GRIM-427: the owner may have `agy` in a terminal window
   ([ADR 0094](0094-a-terminal-claims-a-member-before-its-program-ends.md)).
+- **2026-12-25.** GRIM-724: a joined phone's press opens that window on the computer too.
+  It is the same unmodified `agy`, typed into there.
