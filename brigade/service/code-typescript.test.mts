@@ -4,6 +4,7 @@
 // real list of trusted folders, nor the real settings of Claude Code.
 
 import { after, beforeEach, test as nodeTest } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
@@ -15,13 +16,17 @@ import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, ofChat, request, standIn } from './stand-in.mts';
 import { HANG_MS, until as wait } from './wait.mts';
+import type { Place, Settings } from './names.ts';
+import type { Service } from './service.ts';
 
 const WINDOWS = process.platform === 'win32';
 const CLAUDE = 'claude-code';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbt-')));
-const open = [];
-let at, home, repo, ran, count = 0;
+/** A connection to the service, as `connect` opens it. */
+type Client = Awaited<ReturnType<typeof connect>>;
+const open: Service[] = [];
+let at: Place, home: string, repo: string, ran: string, count = 0;
 
 beforeEach(() => {
   const data = join(work, `data-${count++}`);
@@ -35,7 +40,7 @@ beforeEach(() => {
 
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
-const test = (name, run) =>
+const test = (name: string, run: (t: TestContext) => unknown) =>
   nodeTest(name, async t => {
     const before = process.env.CLAUDE_CONFIG_DIR;
     delete process.env.CLAUDE_CONFIG_DIR;
@@ -50,47 +55,47 @@ const test = (name, run) =>
     }
   });
 
-async function serve(settings = {}) {
+async function serve(settings: Partial<Settings> = {}) {
   const harness = standIn();
-  open.push(await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses: new Map([['stand-in', harness], [CLAUDE, harness]]), home }));
+  open.push((await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses: new Map([['stand-in', harness], [CLAUDE, harness]]), home }))!);
   return harness;
 }
 
-function write(folder, files) {
+function write(folder: string, files: Record<string, string>) {
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), text);
   }
 }
 const TS = { 'tsconfig.json': '{}', 'a.ts': 'export const foo = 1\nconst b = foo + BAD\n', 'lib/b.ts': "import { foo } from '../a'\n" };
-const plant = (version, folder = repo, how = {}) => plantTypescript(join(folder, 'node_modules'), version, { ran, scratch: work, ...how });
-const trust = (...folders) => write(home, { '.claude.json': JSON.stringify({ projects: Object.fromEntries(folders.map(folder => [folder.replaceAll('\\', '/'), { hasTrustDialogAccepted: true }])) }) });
+const plant = (version: string, folder = repo, how: Partial<Parameters<typeof plantTypescript>[2]> = {}) => plantTypescript(join(folder, 'node_modules'), version, { ran, scratch: work, ...how });
+const trust = (...folders: string[]) => write(home, { '.claude.json': JSON.stringify({ projects: Object.fromEntries(folders.map(folder => [folder.replaceAll('\\', '/'), { hasTrustDialogAccepted: true }])) }) });
 
 const log = () => (existsSync(join(at.folder, 'tools', 'servers.log')) ? readFileSync(join(at.folder, 'tools', 'servers.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : []);
 const started = () => log().filter(line => line.root);
 /** The TypeScript that each server was started with: the version of one that is itself the server, else the path it was given. */
 const typescripts = () => started().map(({ native, given }) => native ?? given.tsserver.path);
-const serverOf = folder => join(folder, 'node_modules', 'typescript', 'lib', 'tsserver.js');
+const serverOf = (folder: string) => join(folder, 'node_modules', 'typescript', 'lib', 'tsserver.js');
 const services = () => serverOf(join(at.folder, 'tools'));
 const ours = () => ({ name: 'grimoire-node-types', location: join(at.folder, 'tools', 'plugins') });
-const runs = pid => {
+const runs = (pid: number) => {
   try {
     return process.kill(pid, 0);
   } catch {
     return false;
   }
 };
-const waitFor = holds => wait(holds, 'condition holds');
+const waitFor = (holds: () => unknown) => wait(holds, 'condition holds');
 
 /** A lead or a member whose client gives itself this name, launched in `folder`. */
-async function session(name, folder = repo, capabilities = {}) {
+async function session(name: string, folder = repo, capabilities: { extensions?: Record<string, object> } = {}) {
   const one = await connect(at, { folder });
   await one.ask('initialize', { capabilities, clientInfo: { name } });
   return one;
 }
-const look = (one, folder = repo, params) => one.call('code_diagnostics', { file: join(folder, 'a.ts') }, params);
+const look = (one: Client, folder = repo, params?: { _meta?: object }) => one.call('code_diagnostics', { file: join(folder, 'a.ts') }, params);
 const FOUND = /(?:^|\n)a\.ts has 1 problem\.\na\.ts:2:17 error: This is BAD\. \((\d)\)/;
-const instead = (version, more = '') => `\nAnswered by the service's TypeScript 6.0.3. The project has ${version}${more}.`;
+const instead = (version: string, more = '') => `\nAnswered by the service's TypeScript 6.0.3. The project has ${version}${more}.`;
 
 test("claims 12 and 14: in a checkout that Claude Code's list trusts, the project's own TypeScript answers Claude Code, from version 5 on", async () => {
   await serve();
@@ -146,7 +151,7 @@ test("claim 12: the TypeScript is the nearest one from the project up to the che
 
 test("claim 12: a Claude Code member and a worktree of a trusted checkout get the project's own too", async () => {
   const harness = await serve();
-  const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { timeout: HANG_MS });
+  const git = (...args: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { timeout: HANG_MS });
   git('commit', '--quiet', '--allow-empty', '-m', 'x');
   git('worktree', 'add', '--quiet', '-b', 'wt', join(work, `wt-${count}`));
   const worktree = realpathSync.native(join(work, `wt-${count}`));
@@ -157,16 +162,16 @@ test("claim 12: a Claude Code member and a worktree of a trusted checkout get th
 
   const lead = await session(CLAUDE);
   await lead.call('start', request({ folder: repo, name: 'worker', harness: CLAUDE }));
-  assert.match(await look(await session(CLAUDE, harness.members.get('worker').worktree), worktree), /\(7\)$/);
+  assert.match(await look(await session(CLAUDE, harness.members.get('worker')!.worktree), worktree), /\(7\)$/);
 });
 
 // Who gets the service's copy though Claude Code's list trusts the checkout.
-const OTHERS = {
+const OTHERS: Record<string, (member: { worktree: string }) => [Promise<Client>, object?]> = {
   'a Codex chat': () => [session('codex-mcp-client'), ofChat('0a1b2c3d-0000-4000-8000-00000000000a')],
-  'a Codex member': ({ worktree }) => [session('codex-mcp-client', worktree), ofChat('0a1b2c3d-0000-4000-8000-00000000000b')],
+  'a Codex member': ({ worktree }: { worktree: string }) => [session('codex-mcp-client', worktree), ofChat('0a1b2c3d-0000-4000-8000-00000000000b')],
   'an Antigravity chat': () => [session('antigravity', repo, { extensions: { 'com.google.antigravity/ui': {} } })],
   'an Antigravity chat that calls itself Claude Code': () => [session(CLAUDE, repo, { extensions: { 'com.google.antigravity/ui': {} } })],
-  'an agent that the owner named, with Claude Code inside': ({ worktree }) => [session(CLAUDE, worktree)],
+  'an agent that the owner named, with Claude Code inside': ({ worktree }: { worktree: string }) => [session(CLAUDE, worktree)],
   'an unknown client': () => [session('another')],
   'a client with no name': () => [connect(at, { folder: repo })],
 };
@@ -178,7 +183,7 @@ test("claims 13 and 19: no TypeScript of the project's runs for another app, and
   for (const version of ['6.0.2', '7.0.2']) {
     plant(version);
     for (const [name, connectAs] of Object.entries(OTHERS)) {
-      const [one, params] = connectAs(harness.members.get('worker'));
+      const [one, params] = connectAs(harness.members.get('worker')!);
       const answer = await look(await one, repo, params);
       assert.match(answer, FOUND, name);
       assert.ok(answer.endsWith(`(1)${instead(version)}`), `${name}: ${answer}`);
@@ -206,7 +211,7 @@ test("claim 13: no TypeScript of a checkout that Claude Code's list does not nam
 
 test("claim 13: on macOS and Linux, none runs for a caller whose settings turn Claude Code's sandbox on, or can't be read", async () => {
   await serve();
-  const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { timeout: HANG_MS });
+  const git = (...args: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { timeout: HANG_MS });
   git('commit', '--quiet', '--allow-empty', '-m', 'x');
   const worktree = join(work, `wt-${count}`);
   git('worktree', 'add', '--quiet', '-b', 'wt', worktree);
@@ -296,7 +301,7 @@ test("claim 17: after an upgrade the new one answers and the old one ends, and t
   const lead = await session(CLAUDE);
   const other = await session('another');
   plant('7.0.2');
-  for (const [one, number] of [[lead, 7], [other, 1], [lead, 7], [other, 1]]) assert.equal(FOUND.exec(await look(one))[1], String(number));
+  for (const [one, number] of [[lead, 7], [other, 1], [lead, 7], [other, 1]] satisfies [Client, number][]) assert.equal(FOUND.exec(await look(one))![1], String(number));
   assert.deepEqual(typescripts(), ['7.0.2', services()]);
 
   plant('7.1.0');
@@ -311,7 +316,7 @@ test("claim 17: after an upgrade the new one answers and the old one ends, and t
   assert.ok(runs(pids[1]) && runs(pids[3]));
 });
 
-test("claim 18: a project's own version 7 ends after its short time with no call, and the others stay", async t => {
+test("claim 18: a project's own version 7 ends after its short time with no call, and the others stay", async (t: TestContext) => {
   assert.equal(DEFAULTS.nativeServerIdleMs, 2 * 60000);
   // Before the service starts: a mocked clearTimeout leaves a real timer set, and the idle one would keep this program for ten minutes.
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -323,7 +328,7 @@ test("claim 18: a project's own version 7 ends after its short time with no call
   await look(lead);
   const [six, seven] = started().map(({ pid }) => pid);
   t.mock.timers.tick(DEFAULTS.nativeServerIdleMs - 1);
-  assert.equal(await look(lead).then(answer => /\(7\)$/.test(answer)), true);
+  assert.equal(await look(lead).then((answer: any) => /\(7\)$/.test(answer)), true);
   assert.equal(started().length, 2, 'it was still there');
   t.mock.timers.tick(DEFAULTS.nativeServerIdleMs);
   await waitFor(() => !runs(seven));
@@ -409,16 +414,16 @@ test("version 7 sees a package that was installed, and a change outside the proj
  * The plugin that the service's copy was started with, in a project where the modules of `there` are found, and
  * `@types/node` when `hasTypes`. It is loaded from where `tsserver` looks. Answers what an import leads to.
  */
-function withPlugin({ there = [], hasTypes = false, file = join(repo, 'a.ts') }) {
+function withPlugin({ there = [], hasTypes = false, file = join(repo, 'a.ts') }: { there?: string[]; hasTypes?: boolean; file?: string }) {
   const { name, location } = started().at(-1).given.plugins[0];
-  const found = text => ({ resolvedModule: there.includes(text) ? { resolvedFileName: `/repo/${text}.ts` } : undefined });
-  const host = { resolveModuleNameLiterals: literals => literals.map(({ text }) => found(text)) };
+  const found = (text: string) => ({ resolvedModule: there.includes(text) ? { resolvedFileName: `/repo/${text}.ts` } : undefined });
+  const host: { resolveModuleNameLiterals(literals: { text: string }[], ...more: unknown[]): { resolvedModule?: object }[] } = { resolveModuleNameLiterals: literals => literals.map(({ text }) => found(text)) };
   const options = {};
-  const isAsked = (...given) => given.every((one, at) => one === ['node', file, options, host][at]);
-  const typescript = { resolveTypeReferenceDirective: (...given) => ({ resolvedTypeReferenceDirective: hasTypes && isAsked(...given) ? {} : undefined }) };
+  const isAsked = (...given: unknown[]) => given.every((one, at) => one === ['node', file, options, host][at]);
+  const typescript = { resolveTypeReferenceDirective: (...given: unknown[]) => ({ resolvedTypeReferenceDirective: hasTypes && isAsked(...given) ? {} : undefined }) };
   const languageService = {};
   assert.equal(createRequire(import.meta.url)(join(location, 'node_modules', name))({ typescript }).create({ languageServiceHost: host, languageService }), languageService);
-  return (...names) => host.resolveModuleNameLiterals(names.map(text => ({ text })), file, undefined, options).map(({ resolvedModule }) => resolvedModule);
+  return (...names: string[]) => host.resolveModuleNameLiterals(names.map(text => ({ text })), file, undefined, options).map(({ resolvedModule }) => resolvedModule);
 }
 
 test("claim 31: an import of Node's that nothing in the project answers leads the service's copy to the service's types of Node", async () => {
@@ -446,7 +451,7 @@ test("claim 31: with no types of Node installed the copy answers as before, and 
   await Promise.all(open.splice(0).map(service => service.close()));
   await serve();
   const again = await session('another');
-  for (const [file, fixes] of [['n.ts', false], ['m.ts', true]]) assert.match(await again.call('code_diagnostics', { file: join(repo, file), fixes }), HINT);
+  for (const [file, fixes] of [['n.ts', false], ['m.ts', true]] satisfies [string, boolean][]) assert.match(await again.call('code_diagnostics', { file: join(repo, file), fixes }), HINT);
   assert.equal(await look(again), 'a.ts has 1 problem.\na.ts:2:17 error: This is BAD. (1)');
   assert.deepEqual(started().at(-1).given.plugins, []);
 });

@@ -8,21 +8,26 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FULL, LEVEL_REPLIES, MAX_ENTRIES, TODO_WAIT_RULE } from '../decisions.ts';
-import { conversationOf, openLeads } from './leads.ts';
-import { openMembers } from './members.ts';
-import { DEFAULTS } from './names.ts';
-import { startService } from './service.ts';
+import { conversationOf, openLeads, type Checked, type Leads } from './leads.ts';
+import { openMembers, type MembersOptions } from './members.ts';
+import { DEFAULTS, type Place } from './names.ts';
+import { startService, type Service } from './service.ts';
 import { checkout, connect, request, standIn } from './stand-in.mts';
 import { until as wait } from './wait.mts';
 import { LEAD_REFUSALS } from './words.ts';
+import type { Args } from './members.ts';
+import type { Card } from '../types/index.d.ts';
+import type { DecisionEntry } from '../decisions.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const B = '0a1b2c3d-0000-4000-8000-00000000000b';
 const DAY = 24 * 60 * 60 * 1000;
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbl-')));
 const folder = checkout(join(work, 'repo'));
-const open = [];
-let at, harness, count = 0;
+/** A connection to the service, as `connect` opens it. */
+type Client = Awaited<ReturnType<typeof connect>>;
+const open: (Service|null)[] = [];
+let at: Place, harness: ReturnType<typeof standIn>, count = 0;
 
 beforeEach(() => {
   const data = join(work, `data-${count++}`);
@@ -32,22 +37,26 @@ beforeEach(() => {
 });
 
 after(async () => {
-  await Promise.all(open.map(service => service.close()));
+  await Promise.all(open.map(service => service!.close()));
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
 // --- the files of one lead ---
 
-const leadsIn = (data = at.folder) => openLeads({ folder: data, prune: () => {} });
-const path = (lead, file) => join(at.folder, 'leads', lead, `${file}.json`);
-const stored = (lead, file) => JSON.parse(readFileSync(path(lead, file), 'utf8'));
-function plant(lead, file, content) {
+/** The store with each answer's two sides open to read: a test that reads the side that is not there fails on it. */
+type Opened<R> = R extends Promise<infer P> ? Promise<Opened<P>> : [R] extends [Checked<unknown>] ? { value: NonNullable<Extract<R, { value: unknown }>['value']>; error: string } : R;
+type OpenLeads = { [K in keyof Leads]: Leads[K] extends (...given: infer A) => infer R ? (...given: A) => Opened<R> : Leads[K] };
+const leadsIn = (data = at.folder) => openLeads({ folder: data, prune: () => {} }) as OpenLeads;
+const path = (lead: string, file: string) => join(at.folder, 'leads', lead, `${file}.json`);
+const stored = (lead: string, file: string) => JSON.parse(readFileSync(path(lead, file), 'utf8'));
+function plant(lead: string, file: string, content: unknown) {
   mkdirSync(join(at.folder, 'leads', lead), { recursive: true });
   writeFileSync(path(lead, file), typeof content === 'string' ? content : JSON.stringify(content));
 }
-const card = fields => ({ title: 'build-1', work: 'GRIM-1', settings: 'opus', status: 'working', ...fields });
-const todo = (id, text = 'Read it') => ({ id, text });
-const entry = fields => ({ source: 'lead', work: 'GRIM-1', question: 'Which?', options: ['a', 'b'], pick: 'a', why: 'It is.', undo: 'Pick b.', ...fields });
+const card = (fields?: Partial<Record<keyof Card, unknown>>) => ({ title: 'build-1', work: 'GRIM-1', settings: 'opus', status: 'working', ...fields });
+const todo = (id: string, text = 'Read it') => ({ id, text });
+type EntryFields = Partial<Record<keyof DecisionEntry | 'ask' | 'stop' | 'extra', unknown>>;
+const entry = (fields?: EntryFields) => ({ source: 'lead', work: 'GRIM-1', question: 'Which?', options: ['a', 'b'], pick: 'a', why: 'It is.', undo: 'Pick b.', ...fields });
 const warnings = () => readFileSync(join(at.folder, 'service.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line).what);
 
 test('claim 5: a roster is kept as { cards, todos } alone, and a call that breaks its shape changes nothing', async () => {
@@ -65,7 +74,7 @@ test('claim 5: a roster is kept as { cards, todos } alone, and a call that break
   assert.equal(stored(A, 'roster').cards[0].since, 5000);
   plant(A, 'roster', kept);
 
-  const many = n => Array.from({ length: n }, (_, i) => card({ title: `m${i}` }));
+  const many = (n: number) => Array.from({ length: n }, (_, i) => card({ title: `m${i}` }));
   const refused = [
     { cards: [] },
     { cards: [], todos: [], done: [] },
@@ -94,7 +103,7 @@ test('claim 5: a lead\'s files are its own', async () => {
 
 test('claim 5: the main checkout\'s origin is pinned once, and only from a folder that is a repository itself', async () => {
   const leads = leadsIn();
-  const set = (lead, workspace) => leads.setRoster(lead, { cards: [], todos: [], workspace });
+  const set = (lead: string, workspace: string) => leads.setRoster(lead, { cards: [], todos: [], workspace });
   const inside = join(folder, 'inside');
   const empty = join(folder, 'empty');
   mkdirSync(inside, { recursive: true });
@@ -102,12 +111,12 @@ test('claim 5: the main checkout\'s origin is pinned once, and only from a folde
   symlinkSync(folder, join(work, 'linked-repo'), 'junction');
   for (const workspace of [inside, empty, join(work, 'linked-repo'), join(work, 'missing')]) {
     assert.deepEqual(await set(A, workspace), { value: { cards: 0, todos: 0 } });
-    assert.equal(leads.meta(A).pinnedRepo, undefined, workspace);
-    assert.equal(leads.meta(A).workspace, workspace);
+    assert.equal(leads.meta(A)!.pinnedRepo, undefined, workspace);
+    assert.equal(leads.meta(A)!.workspace, workspace);
   }
   const elsewhere = checkout(join(work, 'elsewhere'), 'https://example.com/owner/repo.git');
   await set(A, elsewhere);
-  assert.equal(leads.meta(A).pinnedRepo, undefined);
+  assert.equal(leads.meta(A)!.pinnedRepo, undefined);
 
   // A git setting of the session that started the service does not choose the repository.
   const other = checkout(join(work, 'other'), 'git@github.com:Other/other.repo.git');
@@ -117,13 +126,13 @@ test('claim 5: the main checkout\'s origin is pinned once, and only from a folde
   } finally {
     delete process.env.GIT_DIR;
   }
-  assert.equal(leads.meta(A).pinnedRepo, 'owner/repo');
-  const { createdAt } = leads.meta(A);
+  assert.equal(leads.meta(A)!.pinnedRepo, 'owner/repo');
+  const { createdAt } = leads.meta(A)!;
   await set(A, other);
-  assert.deepEqual([leads.meta(A).pinnedRepo, leads.meta(A).workspace, leads.meta(A).createdAt], ['owner/repo', other, createdAt]);
+  assert.deepEqual([leads.meta(A)!.pinnedRepo, leads.meta(A)!.workspace, leads.meta(A)!.createdAt], ['owner/repo', other, createdAt]);
   // Of two calls at once, the one that named the folder last is heard.
   await Promise.all([set(B, folder), set(B, other)]);
-  assert.deepEqual([leads.meta(B).pinnedRepo, leads.meta(B).workspace], ['Other/other.repo', other]);
+  assert.deepEqual([leads.meta(B)!.pinnedRepo, leads.meta(B)!.workspace], ['Other/other.repo', other]);
 
   const good = stored(B, 'meta');
   for (const bad of [{ ...good, pinnedRepo: 'a/b/c' }, { ...good, workspace: '\\\\server\\share' }, { ...good, x: 1 }]) {
@@ -151,7 +160,7 @@ test('claim 8: a tick can be undone for 30 seconds, then the to-do is done, and 
   leads.toggleTodo(A, 't2');
   leads.toggleTodo(A, 't3');
   await leads.setRoster(A, { cards: [], todos: [todo('t3')] });
-  assert.deepEqual([stored(A, 'ticks').ticking.map(pair => pair.name), stored(A, 'ticks').done], [['t3'], []]);
+  assert.deepEqual([stored(A, 'ticks').ticking.map((pair: { name: string }) => pair.name), stored(A, 'ticks').done], [['t3'], []]);
 });
 
 test('claim 8: a roster that cannot be read drops no tick', async t => {
@@ -169,6 +178,7 @@ test('claim 8: a roster that cannot be read drops no tick', async t => {
 
 test('claim 5: a file that fails its check is told in fixed words and never written over', async () => {
   const leads = leadsIn();
+  type FileName = 'roster' | 'ticks' | 'decisions' | 'marks';
   const calls = {
     roster: () => leads.setRoster(A, { cards: [], todos: [] }),
     ticks: () => leads.toggleTodo(A, 't1'),
@@ -181,7 +191,7 @@ test('claim 5: a file that fails its check is told in fixed words and never writ
     decisions: { kind: 'decisions', v: 1, next: 1, project: null, entries: [] },
     marks: { kind: 'marks', v: 1, marks: [] },
   };
-  const names = n => Array.from({ length: n }, (_, i) => `t${i}`);
+  const names = (n: number) => Array.from({ length: n }, (_, i) => `t${i}`);
   const more = {
     roster: [{ cards: [] }, { ...good.roster, done: [] }],
     ticks: [{ ...good.ticks, done: names(51) }, { ...good.ticks, ticking: names(51).map(name => ({ name, value: '1' })) }, { ...good.ticks, ticking: [{ name: 't1' }] }, { ...good.ticks, x: 1 }],
@@ -190,16 +200,16 @@ test('claim 5: a file that fails its check is told in fixed words and never writ
   };
   for (const [file, call] of Object.entries(calls)) {
     for (const [other, content] of Object.entries(good)) plant(A, other, content);
-    const padded = `${JSON.stringify(good[file])}${' '.repeat(256 * 1024)}`;
-    for (const content of ['', '[]', padded, ...more[file].map(one => JSON.stringify(one))]) {
+    const padded = `${JSON.stringify(good[file as FileName])}${' '.repeat(256 * 1024)}`;
+    for (const content of ['', '[]', padded, ...more[file as FileName].map((one: any) => JSON.stringify(one))]) {
       plant(A, file, content);
-      assert.deepEqual(leads[file](A), { error: LEAD_REFUSALS[file] }, `${file}: ${content.slice(0, 60)}`);
-      assert.deepEqual(await call(), { error: LEAD_REFUSALS[file] }, `${file}: ${content.slice(0, 60)}`);
+      assert.deepEqual(leads[file as FileName](A), { error: LEAD_REFUSALS[file as FileName] }, `${file}: ${content.slice(0, 60)}`);
+      assert.deepEqual(await call(), { error: LEAD_REFUSALS[file as FileName] }, `${file}: ${content.slice(0, 60)}`);
       assert.equal(readFileSync(path(A, file), 'utf8'), content);
     }
     rmSync(path(A, file));
     mkdirSync(path(A, file));
-    assert.deepEqual(await call(), { error: LEAD_REFUSALS[file] });
+    assert.deepEqual(await call(), { error: LEAD_REFUSALS[file as FileName] });
     rmSync(path(A, file), { recursive: true });
   }
 });
@@ -221,7 +231,7 @@ test('claim 5: a decision is mapped, checked at the level in force, stamped and 
 
 test('claim 5: at level 3 a new to-do needs an open waiting entry', async () => {
   const leads = leadsIn();
-  const set = (...todos) => leads.setRoster(A, { cards: [], todos });
+  const set = (...todos: ReturnType<typeof todo>[]) => leads.setRoster(A, { cards: [], todos });
   await set(todo('old'));
   leads.setAutonomy(A, 3);
   assert.deepEqual(await set(todo('old'), todo('new')), { error: TODO_WAIT_RULE });
@@ -232,8 +242,8 @@ test('claim 5: at level 3 a new to-do needs an open waiting entry', async () => 
   assert.deepEqual(await set(todo('new')), { value: { cards: 0, todos: 1 } });
 });
 
-const stamped = (i, over = {}) => ({ ...entry(), id: `${i + 1}`, at: i + 1, level: 1, waiting: false, revisit: '', answers: '', ...over });
-const plantFull = (lead, over) => plant(lead, 'decisions', { kind: 'decisions', v: 1, next: MAX_ENTRIES + 1, project: null, entries: Array.from({ length: MAX_ENTRIES }, (_, i) => stamped(i, over?.(i))) });
+const stamped = (i: number, over: EntryFields = {}) => ({ ...entry(), id: `${i + 1}`, at: i + 1, level: 1, waiting: false, revisit: '', answers: '', ...over });
+const plantFull = (lead: string, over?: (i: number) => Parameters<typeof stamped>[1]) => plant(lead, 'decisions', { kind: 'decisions', v: 1, next: MAX_ENTRIES + 1, project: null, entries: Array.from({ length: MAX_ENTRIES }, (_, i) => stamped(i, over?.(i))) });
 
 test('claim 5: a full log drops what the owner has read, moves the rest to the archive, and refuses only when nothing can go', () => {
   const leads = leadsIn();
@@ -241,14 +251,14 @@ test('claim 5: a full log drops what the owner has read, moves the rest to the a
   leads.setAutonomy(A, 3, 'GRIM-1');
   // Nothing read: the oldest moves to the first part, and the level holds.
   assert.match(leads.logDecision(A, entry()).value, /^Logged decision 502 /);
-  assert.deepEqual(stored(A, 'archive-1').entries.map(one => one.id), ['1', '2']);
+  assert.deepEqual(stored(A, 'archive-1').entries.map((one: any) => one.id), ['1', '2']);
   assert.equal(stored(A, 'archive-1').kind, 'archive');
   assert.equal(leads.autonomy(A).level, 3);
   // A read entry drops and is never archived.
   leads.mark(A, 'read', [{ id: '7', at: 7 }]);
   assert.match(leads.logDecision(A, entry()).value, /^Logged decision 503 /);
-  assert.ok(!leads.decisions(A).value.entries.some(one => one.id === '7'));
-  assert.ok(!stored(A, 'archive-1').entries.some(one => one.id === '7'));
+  assert.ok(!leads.decisions(A).value.entries.some((one: any) => one.id === '7'));
+  assert.ok(!stored(A, 'archive-1').entries.some((one: any) => one.id === '7'));
   // A log of open waits refuses.
   plantFull(B, () => ({ waiting: true, pick: '' }));
   assert.deepEqual(leads.logDecision(B, entry()), { error: FULL });
@@ -258,13 +268,13 @@ test('archived entries are reviewed and marked as the log\'s own, and one read i
   const leads = leadsIn();
   plantFull(A);
   leads.logDecision(A, entry());
-  assert.equal(leads.review(A).value.logs.reduce((n, one) => n + one.log.entries.length, 0), MAX_ENTRIES + 1);
+  assert.equal(leads.review(A).value.logs.reduce((n: number, one: any) => n + one.log.entries.length, 0), MAX_ENTRIES + 1);
   assert.equal(leads.toReview(A).value.total, MAX_ENTRIES + 1);
   // Marks for archived entries are for known entries; read ones leave their part, flagged ones stay.
   assert.deepEqual(leads.mark(A, 'flagged', [{ id: '1', at: 1 }]), { value: true });
   plant(A, 'archive-1', { ...stored(A, 'archive-1'), entries: [stamped(0), stamped(1)] });
   assert.deepEqual(leads.mark(A, 'read', [{ id: '2', at: 2 }]), { value: true });
-  assert.deepEqual(stored(A, 'archive-1').entries.map(one => one.id), ['1']);
+  assert.deepEqual(stored(A, 'archive-1').entries.map((one: any) => one.id), ['1']);
   // Mark all as read takes archived entries too.
   assert.deepEqual(leads.markAllRead(A, leads.toReview(A).value.hash), { value: true });
   assert.equal(leads.toReview(A).value.total, 0);
@@ -276,7 +286,7 @@ test('a damaged part is never written, and the next number takes the moved entri
   plant(A, 'archive-1', '{');
   assert.match(leads.logDecision(A, entry()).value, /^Logged decision 501 /);
   assert.equal(readFileSync(path(A, 'archive-1'), 'utf8'), '{');
-  assert.deepEqual(stored(A, 'archive-2').entries.map(one => one.id), ['1']);
+  assert.deepEqual(stored(A, 'archive-2').entries.map((one: any) => one.id), ['1']);
 });
 
 test('claim 8: marks are made for entries that are there, and Mark all as read only for the set that was shown', () => {
@@ -309,7 +319,7 @@ test('claim 7: the level is kept with its goal and logged, and a file that fails
   assert.deepEqual([set.level, set.previousLevel, set.goal], [3, 1, 'ship GRIM-1']);
   assert.deepEqual(stored(A, 'autonomy'), { kind: 'autonomy', v: 1, level: 3, setAt: set.setAt, goal: 'ship GRIM-1', source: 'owner' });
   assert.deepEqual(leads.setAutonomy(A, 3, 'x'.repeat(301)), { error: LEVEL_REPLIES.goalLong });
-  assert.equal(leads.setAutonomy(A, 3, 'x'.repeat(300)).value.goal.length, 300);
+  assert.equal(leads.setAutonomy(A, 3, 'x'.repeat(300)).value.goal!.length, 300);
   assert.equal(leads.setAutonomy(A, 3).value.goal, undefined);
   assert.deepEqual(leads.setAutonomy(A, 4), { error: LEAD_REFUSALS.level });
   const low = leads.setAutonomy(A, 1, 'a goal').value;
@@ -338,10 +348,10 @@ test('claim 7: with a log that takes no entry the level goes down and never up',
 
 /** A log at its byte cap whose entries are all open waits, so nothing can drop or move (brigade-panel C9). */
 const fullLog = () => {
-  const log = { kind: 'decisions', v: 1, next: 1, project: null, entries: [] };
+  const log = { kind: 'decisions', v: 1, next: 1, project: null, entries: [] as Record<string, unknown>[] };
   const room = () => 256 * 1024 - Buffer.byteLength(JSON.stringify(log));
   while (room() > 1000) log.entries.push({ ...entry({ why: 'x'.repeat(500) }), id: `${log.next++}`, at: 1, level: 1, waiting: true, pick: '', revisit: '', answers: '' });
-  for (const one of log.entries.slice(0, 2)) one.why += 'x'.repeat(Math.min(500, room()));
+  for (const one of log.entries.slice(0, 2)) (one.why as string) += 'x'.repeat(Math.min(500, room()));
   assert.equal(room(), 0);
   return log;
 };
@@ -374,7 +384,7 @@ test('claim 7: a starting service puts every level above 1 back, clears the goal
 
   // One whose file cannot be written is at 1 all the same, and a raise of it is not kept.
   const started = leadsIn();
-  assert.deepEqual([started.autonomy(D).level, stored(D, 'autonomy').level, started.decisions(D).value.entries.at(-1).pick], [1, 2, '1 Manual']);
+  assert.deepEqual([started.autonomy(D).level, stored(D, 'autonomy').level, started.decisions(D).value.entries.at(-1)!.pick], [1, 2, '1 Manual']);
   assert.deepEqual(started.setAutonomy(D, 3), { error: LEAD_REFUSALS.levelUnwritten });
   assert.equal(started.autonomy(D).level, 1);
   chmodSync(path(D, 'autonomy'), 0o666);
@@ -394,21 +404,21 @@ test('claim 7: a starting service puts every level above 1 back, clears the goal
 const CONVERSATION = 'antigravity.google/conversation_id';
 const ROOT = 'antigravity.google/root_conversation_id';
 /** What Antigravity sends with a call of the model in that conversation. */
-const from = (id, root = id) => ({ _meta: { [CONVERSATION]: id, [ROOT]: root } });
+const from = (id: string, root = id) => ({ _meta: { [CONVERSATION]: id, [ROOT]: root } });
 
 async function serve() {
   const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]) });
   open.push(service);
   return service;
 }
-const recordOf = name => readdirSync(join(at.folder, 'records')).map(file => JSON.parse(readFileSync(join(at.folder, 'records', file), 'utf8'))).find(record => record.name === name);
-const run = (who, name, params) => who.call('start', request({ folder, name }), params);
-const seen = async (who, params) => Object.fromEntries((await who.call('status', {}, params)).split('\n').slice(1).map(line => JSON.parse(line)).map(member => [member.name, member]));
-const waitsOn = (name, given = []) => {
-  harness.members.get(name).events.asks({ kind: 'execute', title: 'Run', input: 'npm test', options: ['Allow once', 'Reject'], answer: allow => (given.push(allow), true) });
+const recordOf = (name: string) => readdirSync(join(at.folder, 'records')).map(file => JSON.parse(readFileSync(join(at.folder, 'records', file), 'utf8'))).find(record => record.name === name);
+const run = (who: Client, name: string, params?: { _meta?: object }) => who.call('start', request({ folder, name }), params);
+const seen = async (who: Client, params: object) => Object.fromEntries((await who.call('status', {}, params)).split('\n').slice(1).map((line: string) => JSON.parse(line)).map((member: any) => [member.name, member]));
+const waitsOn = (name: string, given: unknown[] = []) => {
+  harness.members.get(name)!.events.asks({ kind: 'execute', title: 'Run', input: 'npm test', options: ['Allow once', 'Reject'], answer: (allow: unknown) => (given.push(allow), true) });
   return { request: recordOf(name).request.id, given };
 };
-const waitFor = holds => wait(holds, 'condition holds');
+const waitFor = (holds: () => unknown) => wait(holds, 'condition holds');
 
 test('claim 5: a lead is its own conversation id, and a root id beside another one or none is a subagent', () => {
   assert.deepEqual(conversationOf({ [CONVERSATION]: A.toUpperCase(), [ROOT]: A }), { lead: A });
@@ -428,7 +438,7 @@ test('claim 5: a subagent may call no steering tool, also when it names its pare
   const args = { start: request({ folder, name: 'second' }), answer: { request: waiting, decision: 'deny', reason: 'Go another way.' } };
   for (const params of [from(B, A), { _meta: { [ROOT]: A } }]) {
     for (const tool of ['start', 'send', 'interrupt', 'pause', 'read', 'wait', 'status', 'view', 'stop', 'answer', 'take_over', 'rejoin', 'admit', 'report', 'resume']) {
-      assert.match(await lead.call(tool, args[tool] ?? { member: 'worker', message: 'x' }, params), /^Refused: a subagent/, tool);
+      assert.match(await lead.call(tool, args[tool as keyof typeof args] ?? { member: 'worker', message: 'x' }, params), /^Refused: a subagent/, tool);
     }
   }
   assert.deepEqual([given, harness.members.size], [[], 1]);
@@ -469,12 +479,12 @@ test('claim 6: two conversations on one connection steer their own members alone
 });
 
 test('claim 6: the members a conversation left behind are found by its id', async () => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} });
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} } as unknown as MembersOptions);
   const app = members.caller({ folder });
-  const call = (tool, args, id, who) => members.call(tool, app, args, new AbortController().signal, from(id)._meta, who);
+  const call = (tool: string, args: Args, id: string, who?: 'owner') => members.call(tool, app, args, new AbortController().signal, from(id)._meta, who);
   await call('start', request({ folder, name: 'ofa' }), A);
   await call('start', request({ folder, name: 'ofb' }), B);
-  const names = connection => members.of(connection, A.toUpperCase()).map(({ name }) => name);
+  const names = (connection: string) => members.of(connection, A.toUpperCase()).map(({ name }) => name);
   assert.deepEqual([names(app.connection), names('c-next')], [['ofa'], []]);
   members.left(app);
   assert.deepEqual(names('c-next'), ['ofa']);
@@ -482,21 +492,21 @@ test('claim 6: the members a conversation left behind are found by its id', asyn
 });
 
 test('claim 9: an answer the owner gives is recorded as the owner\'s, and a lead\'s as the lead\'s', async () => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} });
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} } as unknown as MembersOptions);
   const app = members.caller({ folder });
-  const call = (tool, args, who) => members.call(tool, app, args, new AbortController().signal, from(A)._meta, who);
+  const call = (tool: string, args: Args, who?: 'owner') => members.call(tool, app, args, new AbortController().signal, from(A)._meta, who);
   await call('start', request({ folder, name: 'ofa' }));
   await call('answer', { request: waitsOn('ofa').request, decision: 'deny', reason: 'Go another way.', who: 'owner', whoOverride: 'owner' });
   await call('answer', { request: waitsOn('ofa').request, decision: 'allow' }, 'owner');
-  assert.deepEqual(recordOf('ofa').answered.map(({ who }) => who), ['lead', 'owner']);
+  assert.deepEqual(recordOf('ofa').answered.map(({ who }: { who: string }) => who), ['lead', 'owner']);
   await members.close();
 });
 
 // --- the level and the connections ---
 
 const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } };
-const raise = lead => plant(lead, 'autonomy', { kind: 'autonomy', v: 1, level: 3, setAt: 1, goal: 'GRIM-1', source: 'owner' });
-const levelOf = lead => stored(lead, 'autonomy').level;
+const raise = (lead: any) => plant(lead, 'autonomy', { kind: 'autonomy', v: 1, level: 3, setAt: 1, goal: 'GRIM-1', source: 'owner' });
+const levelOf = (lead: any) => stored(lead, 'autonomy').level;
 
 test('claim 7: a connection that ends or starts over puts back the levels of its conversations alone', async () => {
   await serve();
@@ -506,7 +516,7 @@ test('claim 7: a connection that ends or starts over puts back the levels of its
   const C = B.replace(/b$/, 'c');
   for (const lead of [A, B, C]) raise(lead);
   // A is open in both, B in one alone, and C in neither.
-  for (const [app, id] of [[one, A], [two, A], [one, B]]) await app.call('status', {}, from(id));
+  for (const [app, id] of [[one, A], [two, A], [one, B]] satisfies [Client, string][]) await app.call('status', {}, from(id));
   // A subagent's call is not its parent's.
   await one.call('status', {}, from(A, C));
 
@@ -523,10 +533,10 @@ test('claim 7: a connection with no panel, a member\'s and a stranger\'s put no 
   await serve();
   const lead = await connect(at, { folder });
   await run(lead, 'worker');
-  const member = await connect(at, { folder, member: harness.members.get('worker').id });
+  const member = await connect(at, { folder, member: harness.members.get('worker')!.id });
   const stranger = await connect(at, { folder, member: 'nobody' });
   raise(A);
-  for (const [who, params] of [[lead, { capabilities: {} }], [member, UI], [stranger, UI]]) {
+  for (const [who, params] of [[lead, { capabilities: {} }], [member, UI], [stranger, UI]] satisfies [Client, object][]) {
     await who.ask('initialize', params);
     await who.call('status', {}, from(A));
     await who.ask('initialize', params);
@@ -538,8 +548,8 @@ test('claim 7: a connection with no panel, a member\'s and a stranger\'s put no 
 
 test('claim 5: a lead\'s folder is never pruned, and a call on it prunes the old records and logs', async t => {
   const begun = Date.now();
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} });
-  const leads = openLeads({ folder: at.folder, prune: members.prune });
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} } as unknown as MembersOptions);
+  const leads = openLeads({ folder: at.folder, prune: members.prune }) as OpenLeads;
   leads.logDecision(A, entry());
   const old = new Date(begun - 400 * DAY);
   utimesSync(path(A, 'decisions'), old, old);
