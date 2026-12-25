@@ -14,8 +14,8 @@ if (process.argv.slice(2).join(' ') !== '-s read-only -a never app-server' || mo
 
 if (process.env.FAKE_PID) writeFileSync(process.env.FAKE_PID, String(process.pid));
 if (mode === 'hang') stayOpen();
-const write = message => process.stdout.write(`${JSON.stringify(message)}\n`);
-const window = (usedPercent, windowDurationMins, resetsAt) => ({ usedPercent, windowDurationMins, resetsAt });
+const write = (message: object) => process.stdout.write(`${JSON.stringify(message)}\n`);
+const window = (usedPercent: number, windowDurationMins: number, resetsAt: number) => ({ usedPercent, windowDurationMins, resetsAt });
 const resets = Number(process.env.FAKE_RESETS);
 const limits = { limitId: 'codex', primary: window(70, 300, resets), secondary: window(29, 10080, resets + 6000), credits: { balance: '0' } };
 let initialized = false;

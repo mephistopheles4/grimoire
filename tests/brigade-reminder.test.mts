@@ -5,6 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Card } from '../brigade/types/index.d.ts';
 
 const { REMINDER_LINE, endTurn, sendsMessage, tally } = await import('../brigade/reminder.ts');
 
@@ -65,7 +66,7 @@ test('625 C1, C4: the command note is the fixed text, a line break, the fence an
 });
 
 const { readFileSync } = await import('node:fs');
-const text = p => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const text = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('610 C4: the section and entry the notes point at are in the head-chef skill', async () => {
   const m = await import('../brigade/reminder.ts');
@@ -87,11 +88,11 @@ test('610 C5: the memory of a note changes only once its row has landed, so one 
     [{ level: 3, goal: undefined }, m.LEVEL3_PRESSED_NOTE, true],
     [{ level: 2, goal: 'acme/app issue 70' }, m.LEVEL3_ENDED_NOTE, false],
     [{ level: 1, goal: undefined }, m.LEVEL3_ENDED_NOTE, false],
-  ];
+  ] satisfies [{ level: number; goal: string; } | { level: number; goal: undefined; }, string, boolean][];
   for (const [held, form, isOwed] of FORMS) {
-    const did = [];
-    let memory = !isOwed;
-    const owed = { get: () => memory, set: next => (did.push(next), (memory = next)) };
+    const did: (string | boolean)[] = [];
+    let memory: boolean = !isOwed;
+    const owed = { get: () => memory, set: (next: boolean) => (did.push(next), (memory = next)) };
     await assert.rejects(m.addLevelNote(held, owed, async () => { await null; throw new Error('no row'); }), /no row/);
     assert.deepEqual([did, memory], [[], !isOwed], 'the memory stays');
     await m.addLevelNote(held, owed, async text => (did.push(text), await null, did.push('landed')));
@@ -103,9 +104,9 @@ test('610 C5: the memory of a note changes only once its row has landed, so one 
 
 test('610 C3, 625: the note reads the level and the goal in one turn of the lock, so no press comes between them', async () => {
   const m = await import('../brigade/reminder.ts');
-  const order = [];
-  const read = (name, answer) => async () => (order.push(name), await null, answer);
-  const locked = async work => {
+  const order: string[] = [];
+  const read = (name: string, answer: any) => async () => (order.push(name), await null, answer);
+  const locked = async <T,>(work: () => Promise<T>) => {
     order.push('lock');
     const held = await work();
     order.push('unlock');
@@ -120,7 +121,7 @@ test('610 C3, 625: the note reads the level and the goal in one turn of the lock
 test('GRIM-76: one prefixed line per waiting title, the title last, and nothing for none', async () => {
   const m = await import('../brigade/reminder.ts');
   assert.equal(m.onLeadNote([]), undefined);
-  const two = m.onLeadMembers([{ title: 'plan-a', waitsOnLead: true }, { title: 'x' }, { title: 'plan\nb', waitsOnLead: true }]);
+  const two = m.onLeadMembers([{ title: 'plan-a', waitsOnLead: true }, { title: 'x' }, { title: 'plan\nb', waitsOnLead: true }] as Card[]);
   assert.equal(m.onLeadNote(two), `${m.ON_LEAD_LINE}plan-a\n${m.ON_LEAD_LINE}plan b`);
   assert.ok(m.ON_LEAD_LINE.startsWith(m.NOTE_PREFIX));
 });
@@ -129,7 +130,7 @@ test('GRIM-298: a waiting member the service runs is named by its title and memb
   const m = await import('../brigade/reminder.ts');
   const id = 'ab'.repeat(16);
   const ids = new Map([['plan-a', id], ['plan-c', 'not an id']]);
-  const cards = [{ title: 'plan-a', waitsOnLead: true }, { title: 'plan-c', waitsOnLead: true }];
+  const cards = [{ title: 'plan-a', waitsOnLead: true }, { title: 'plan-c', waitsOnLead: true }] as Card[];
   const waiting = m.onLeadMembers(cards, c => ids.get(c.title));
   assert.equal(m.onLeadNote(waiting), `${m.ON_LEAD_LINE}plan-a (member ${id})\n${m.ON_LEAD_LINE}plan-c`);
   assert.deepEqual(m.stillOnLead(waiting, { member: id }).map(w => w.title), ['plan-c']);

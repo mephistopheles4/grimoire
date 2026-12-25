@@ -2,6 +2,8 @@
 // service reads from Incantation's run folder, the word it writes there, and the stop it sends.
 
 import { after, beforeEach, test } from 'node:test';
+import type { AddressInfo } from 'node:net';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -15,7 +17,7 @@ const NOW = 1_700_000_000_000;
 const DIGITS = '000012345678765432100000';
 
 const work = mkdtempSync(join(tmpdir(), 'gbm-'));
-let home, run, count = 0;
+let home: string, run: any, count = 0;
 
 beforeEach(() => {
   home = join(work, `home-${count++}`);
@@ -30,7 +32,7 @@ after(() => rmSync(work, { recursive: true, force: true }));
 test('a fresh reading gives the frame and whether the voice is muted', () => {
   assert.deepEqual(readMic(home, NOW), { stamp: NOW, word: 'hearing', digits: DIGITS, voice: 'on' });
   writeFileSync(join(run, 'voice'), 'muted\n');
-  assert.equal(readMic(home, NOW + FRESH_MS).voice, 'muted');
+  assert.equal(readMic(home, NOW + FRESH_MS)!.voice, 'muted');
 });
 
 test('a stale reading is none', () => {
@@ -55,7 +57,7 @@ test('with either file absent, not a plain file or not in its one shape, there i
 
 test('a voice file over 16 bytes gives no reading, though its word is a good one', () => {
   writeFileSync(join(run, 'voice'), 'on'.padEnd(16));
-  assert.equal(readMic(home, NOW).voice, 'on');
+  assert.equal(readMic(home, NOW)!.voice, 'on');
   writeFileSync(join(run, 'voice'), 'on'.padEnd(17));
   assert.equal(readMic(home, NOW), null);
 });
@@ -69,26 +71,26 @@ test('each of the four words is written whole, over one the listener has not rea
 
 test('any other command is refused and nothing is written', () => {
   for (const command of ['', 'stop', 'MUTE', 'mute\n', ['mute'], null, undefined]) {
-    assert.match(writeMicCommand(command, home).refused, /^command: /, JSON.stringify(command));
+    assert.match((writeMicCommand(command, home) as { refused: string }).refused, /^command: /, JSON.stringify(command));
   }
   assert.equal(existsSync(join(run, 'command')), false);
 });
 
 test('without the run folder a command is refused, and no folder is made', () => {
   rmSync(join(home, '.grimoire'), { recursive: true });
-  assert.match(writeMicCommand('mute', home).refused, /has not run/);
+  assert.match((writeMicCommand('mute', home) as { refused: string }).refused, /has not run/);
   assert.deepEqual(readdirSync(home), []);
 });
 
 test('a command path that is no plain file is refused and left as it was', () => {
   mkdirSync(join(run, 'command'));
-  assert.match(writeMicCommand('mute', home).refused, /could not be written/);
+  assert.match((writeMicCommand('mute', home) as { refused: string }).refused, /could not be written/);
   assert.deepEqual(readdirSync(join(run, 'command')), []);
   if (process.platform === 'win32') return;
   // A folder fails the write by itself. This device would take it.
   rmSync(join(run, 'command'), { recursive: true });
   symlinkSync('/dev/null', join(run, 'command'));
-  assert.match(writeMicCommand('mute', home).refused, /could not be written/);
+  assert.match((writeMicCommand('mute', home) as { refused: string }).refused, /could not be written/);
 });
 
 test('the newest lines said are read, and a file that is absent, too long or not in its one shape is no lines', () => {
@@ -111,7 +113,7 @@ test('the chat that is in the room is read, and a file that is absent, old or no
   const path = join(run, 'joined');
   assert.equal(readJoined(home, NOW), undefined);
   const chat = { stamp: NOW, name: 'Chef', app: 'codex', is: null };
-  const read = fields => (writeFileSync(path, JSON.stringify({ ...chat, ...fields })), readJoined(home, NOW));
+  const read = (fields?: Partial<Record<keyof typeof chat, unknown>>) => (writeFileSync(path, JSON.stringify({ ...chat, ...fields })), readJoined(home, NOW));
   assert.deepEqual(read(), { name: 'Chef', app: 'codex' });
   for (const is of ['answering', 'busy', 'gone']) assert.deepEqual(read({ is }), { name: 'Chef', app: 'codex', is });
   for (const bad of [{ stamp: NOW - 60_000 }, { stamp: 'now' }, { app: 'vim' }, { app: 'toString' }, { name: 'Chef: "yes"' }, { name: 'x'.repeat(25) }, { more: 'x'.repeat(600) }]) assert.equal(read(bad), undefined, JSON.stringify(bad));
@@ -138,24 +140,24 @@ test('without the run folder no start is asked for, and no folder is made', () =
 const TOKEN = 'ab'.repeat(32);
 
 /** A made-up listener on a port of its own, which answers everything with `answer`. */
-async function channel(t, answer) {
-  const got = [];
+async function channel(t: TestContext, answer: string) {
+  const got: string[] = [];
   const server = createServer(socket => socket.on('error', () => {}).on('data', data => {
     got.push(String(data));
     socket.end(answer);
   }));
-  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
   t.after(() => server.close());
-  return { got, port: server.address().port };
+  return { got, port: (server.address() as AddressInfo).port };
 }
 
 test('a stop goes to the listener with the token of its file, and only its own answer counts', async t => {
-  for (const [answer, isStopped] of [['stopped\n', true], ['alive\n', false], ['', false]]) {
+  for (const [answer, isStopped] of [['stopped\n', true], ['alive\n', false], ['', false]] satisfies [string, boolean][]) {
     const { got, port } = await channel(t, answer);
     writeFileSync(join(run, 'listen.json'), JSON.stringify({ port, token: TOKEN }));
     const given = await stopMic(home);
     if (isStopped) assert.deepEqual(given, { stopped: true });
-    else assert.match(given.refused, /may still be open/, JSON.stringify(answer));
+    else assert.match((given as { refused: string }).refused, /may still be open/, JSON.stringify(answer));
     assert.deepEqual(got, [`stop ${TOKEN}\n`]);
   }
 });
@@ -163,12 +165,12 @@ test('a stop goes to the listener with the token of its file, and only its own a
 test('with no listener, or a file that is not its own, a stop is refused and nothing is sent', async t => {
   const { got, port } = await channel(t, 'stopped\n');
   const path = join(run, 'listen.json');
-  assert.match((await stopMic(home)).refused, /did not answer/, 'no file');
+  assert.match((await stopMic(home) as { refused: string }).refused, /did not answer/, 'no file');
   const good = JSON.stringify({ port, token: TOKEN });
   const bad = [{ port }, { port, token: `${TOKEN}\nstop` }, { port: String(port), token: TOKEN }, { port: 70_000, token: TOKEN }].map(given => JSON.stringify(given));
   for (const text of ['{', 'null', '[]', ...bad, good.padEnd(300)]) {
     writeFileSync(path, text);
-    assert.match((await stopMic(home)).refused, /did not answer/, text);
+    assert.match((await stopMic(home) as { refused: string }).refused, /did not answer/, text);
   }
   assert.deepEqual(got, []);
 });
@@ -184,7 +186,7 @@ test('reloadMic and previewMic talk to the listener channel and detect older lis
     ['previewed\n', { ok: true }],
     ['voice-muted\n', { status: 'voice-muted' }],
     ['busy\n', { status: 'busy' }],
-  ]) {
+  ] satisfies [string, { ok: boolean; } | { status: string; }][]) {
     const ch = await channel(t, ans);
     writeFileSync(join(run, 'listen.json'), JSON.stringify({ port: ch.port, token: TOKEN }));
     assert.deepEqual(await previewMic('One sec.', home), want);
@@ -197,16 +199,16 @@ test('reloadMic and previewMic talk to the listener channel and detect older lis
     if (line === `ping ${TOKEN}\n`) socket.end('alive\n');
     else socket.destroy();
   }));
-  await new Promise(done => old.listen(0, '127.0.0.1', done));
+  await new Promise<void>(done => old.listen(0, '127.0.0.1', done));
   t.after(() => old.close());
-  writeFileSync(join(run, 'listen.json'), JSON.stringify({ port: old.address().port, token: TOKEN }));
+  writeFileSync(join(run, 'listen.json'), JSON.stringify({ port: (old.address() as AddressInfo).port, token: TOKEN }));
   assert.deepEqual(await previewMic('One sec.', home), { status: 'older-listener' });
 });
 
 // incantation C55 and claim 5: who the listener hears now, read only in its one shape.
 const SAM = '[voice from Sam on "Pixel"]';
 const OWNERS = '[voice from the owner on "Lee phone"]';
-const speakers = (tags, stamp = NOW) => writeFileSync(join(run, 'speakers'), `${JSON.stringify({ stamp, tags })}\n`);
+const speakers = (tags: unknown, stamp: unknown = NOW) => writeFileSync(join(run, 'speakers'), `${JSON.stringify({ stamp, tags })}\n`);
 
 test('a fresh speakers file gives its tags, the PC mic as an empty one, in their order', () => {
   speakers(['', SAM, OWNERS]);
@@ -231,7 +233,7 @@ test('a stale, absent, oversized or misshapen speakers file gives no one', () =>
     [['[voice from -Sam on "Pixel"]'], 'a name no join takes'],
     [[1], 'not a string'],
     [Array(8).fill(SAM), 'more than seven'],
-  ]) {
+  ] satisfies [unknown[], string][]) {
     speakers(tags);
     assert.deepEqual(readSpeakers(home, NOW), [], why);
   }
@@ -246,13 +248,13 @@ test('a stale, absent, oversized or misshapen speakers file gives no one', () =>
 
 // incantation C55: the word joined devices show while this computer is muted.
 test('the room\'s word comes with a muted mic alone, and only as a fresh word the listener writes', () => {
-  const write = (word, body) => {
+  const write = (word: string, body?: { stamp: number; tags: string[]; room?: string }) => {
     writeFileSync(join(run, 'voice'), 'on\n');
     writeFileSync(join(run, 'levels'), `${NOW} ${word} ${DIGITS}\n`);
     rmSync(join(run, 'speakers'), { recursive: true, force: true });
     if (body) writeFileSync(join(run, 'speakers'), JSON.stringify(body));
   };
-  const room = () => readMic(home, NOW).room;
+  const room = () => readMic(home, NOW)!.room;
   write('muted', { stamp: NOW, tags: [SAM], room: 'hearing' });
   assert.equal(room(), 'hearing');
   assert.deepEqual(readSpeakers(home, NOW), [SAM]);

@@ -2,6 +2,7 @@
 // tests the lock files are real and a scripted git stands in for the real one, so each failure comes when the test says.
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -11,22 +12,22 @@ import { HANG_MS } from './wait.mts';
 import { lockWorktree, unlockWith, unlockWorktree } from './worktree.ts';
 
 const ID = 'a'.repeat(32);
-const unlock = path => ['worktree', 'unlock', path];
+const unlock = (path: string) => ['worktree', 'unlock', path];
 const ok = { exitCode: 0, stdout: '', stderr: '' };
-const refused = stderr => ({ exitCode: 128, stdout: '', stderr });
+const refused = (stderr: string) => ({ exitCode: 128, stdout: '', stderr });
 
 /** A folder of the test's own, with its links followed. */
-function place(t) {
+function place(t: TestContext) {
   const made = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbw-')));
   t.after(() => rmSync(made, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   return made;
 }
 
 /** A git folder as git keeps it, with a worktree a name, each locked under the id given with it. */
-function recorded(t, locks) {
+function recorded(t: TestContext, locks: Record<string, string>) {
   const main = place(t);
-  const at = name => join(main, 'w', name);
-  const lock = name => join(main, '.git', 'worktrees', name, 'locked');
+  const at = (name: string) => join(main, 'w', name);
+  const lock = (name: string) => join(main, '.git', 'worktrees', name, 'locked');
   for (const [name, id] of Object.entries(locks)) {
     mkdirSync(join(main, '.git', 'worktrees', name), { recursive: true });
     writeFileSync(join(main, '.git', 'worktrees', name, 'gitdir'), `${join(at(name), '.git').replaceAll('\\', '/')}\n`);
@@ -36,10 +37,10 @@ function recorded(t, locks) {
 }
 
 /** Unlocks with a git that does each of `answers` in order. Answers the calls git got and what was logged. */
-async function unlocked(main, answers) {
-  const calls = [];
-  const logged = [];
-  await unlockWith(async args => (calls.push(args), answers[calls.length - 1]()), main, ID, problem => logged.push({ message: problem.message, output: problem.output }));
+async function unlocked(main: string, answers: (() => any)[]) {
+  const calls: string[][] = [];
+  const logged: any[] = [];
+  await unlockWith(async args => (calls.push(args), answers[calls.length - 1]()), main, ID, problem => logged.push({ message: problem.message, output: (problem as { output?: unknown }).output }));
   assert.equal(calls.length, answers.length, 'every scripted answer was asked for');
   return { calls, logged };
 }
@@ -115,13 +116,13 @@ test('an unlock in a checkout that never had a worktree runs no git and logs not
 });
 
 /** A main checkout with one worktree a name, each locked under the id given with it, and with a lock of `another`'s, the first by name, that nobody can read. */
-function checkoutWith(t, locks) {
+function checkoutWith(t: TestContext, locks: Record<string, string>) {
   const main = place(t);
-  const git = (...args) => execFileSync('git', ['-C', main, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'pipe', timeout: HANG_MS });
+  const git = (...args: string[]) => execFileSync('git', ['-C', main, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'pipe', timeout: HANG_MS });
   git('init', '--quiet');
   git('commit', '--quiet', '--allow-empty', '-m', 'first');
   for (const [name, id] of Object.entries(locks)) git('worktree', 'add', '--quiet', '--lock', '--reason', `grimoire-brigade member ${id}`, join(main, 'w', name));
-  const lock = name => join(main, '.git', 'worktrees', name, 'locked');
+  const lock = (name: string) => join(main, '.git', 'worktrees', name, 'locked');
   // What git meets when a lock goes away as it reads: it finds the file, and cannot read it.
   rmSync(lock('another'));
   mkdirSync(lock('another'));
@@ -131,7 +132,7 @@ function checkoutWith(t, locks) {
 
 test('GRIM-665: a member\'s worktree is unlocked while another worktree\'s lock cannot be read', async t => {
   const { main, lock } = checkoutWith(t, { another: 'b'.repeat(32), mine: ID, third: 'c'.repeat(32) });
-  const logged = [];
+  const logged: string[] = [];
   await unlockWorktree(main, ID, problem => logged.push(problem.message));
   assert.deepEqual([existsSync(lock('mine')), existsSync(lock('third')), logged], [false, true, []]);
 });

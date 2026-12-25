@@ -4,14 +4,16 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Card } from '../brigade/types/index.d.ts';
+import type { Seat } from '../brigade/sitting.ts';
 
 const { SITTING_MS, newSitting, sittingCheck, landed, released, cardSeats } = await import('../brigade/sitting.ts');
 const { newWatch } = await import('../brigade/quiet.ts');
 
 const GAP = 60000;
-const seat = (key, extra = {}) => ({ key, title: key, idle: true, at: 1000, ...extra });
+const seat = (key: string, extra: Partial<Seat> = {}) => ({ key, title: key, idle: true, at: 1000, ...extra });
 // One check whose note lands: the text, or undefined.
-const check = (s, seats, now, ms = SITTING_MS) => {
+const check = (s: ReturnType<typeof newSitting>, seats: Seat[], now: number, ms = SITTING_MS) => {
   const f = sittingCheck(s, seats, now, ms, GAP);
   if (f === undefined) return undefined;
   landed(s, f);
@@ -75,15 +77,15 @@ test('C126: the note names checked titles, member ids in their shape, at most te
     ...Array.from({ length: 10 }, (_, i) => seat(`m-${i}`)),
   ];
   const text = check(s, seats, 1000 + SITTING_MS);
-  assert.match(text, new RegExp(`^Brigade \\(plugin note\\): build-1 \\(member ${id}\\), m-0, .*m-8 and 2 more have sat idle 20 minutes since their last turn\\. Give each its next item, or stop it, as head-chef's "Sending and idle notices" says\\.$`));
-  assert.doesNotMatch(text, /bad/);
+  assert.match(text!, new RegExp(`^Brigade \\(plugin note\\): build-1 \\(member ${id}\\), m-0, .*m-8 and 2 more have sat idle 20 minutes since their last turn\\. Give each its next item, or stop it, as head-chef's "Sending and idle notices" says\\.$`));
+  assert.doesNotMatch(text!, /bad/);
   const f = sittingCheck(newSitting(), [seat('build-1')], 1000 + SITTING_MS, SITTING_MS, GAP);
-  assert.equal(f.routine, false, 'it wakes');
+  assert.equal(f!.routine, false, 'it wakes');
 });
 
 // --- the Claude Code mod's seats, from the quiet watch's cards and rows ------
 
-const card = (title, extra = {}) => ({ title, work: 'w', settings: 's', status: 'working', ...extra });
+const card = (title: string, extra: Partial<Record<keyof Card, unknown>> = {}) => ({ title, work: 'w', settings: 's', status: 'working', ...extra });
 
 test('C126: the mod reads a service member\'s own state: a done or failed record is not idle, an unreached one and a stopped card are left out', () => {
   const w = newWatch();
@@ -103,7 +105,7 @@ test('C126: the mod reads a service member\'s own state: a done or failed record
   ]);
   w.fromRecord = new Set(['a', 'b', 'c', 'e', 'f']);
   w.ids = new Map([['a', id1], ['b', id2], ['c', id3], ['e', id4], ['f', id5]]);
-  const seats = cardSeats(w, cards, rows);
+  const seats = cardSeats(w, cards as Card[], rows);
   assert.deepEqual(seats.map(x => [x.key, x.idle, x.at, x.id]), [['a', true, 10, id1], ['b', false, 20, id2], ['d', true, 40, undefined], ['e', false, 50, id4]]);
   assert.ok(check(newSitting(), seats, 10 + SITTING_MS));
 });

@@ -7,27 +7,38 @@ import { subscribe } from 'node:diagnostics_channel';
 import { EventEmitter } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import type http from 'node:http';
+import type https from 'node:https';
 import net from 'node:net';
 import { join } from 'node:path';
+import type { TestContext } from 'node:test';
 import { createInterface } from 'node:readline';
 import { systemFolder } from './opener.ts';
+import type { OpenerOptions } from './opener.ts';
+import type { Adapter, Events, HarnessStatus, Steered } from './members.ts';
+import type { PhoneInput } from './phone-calls.ts';
+import type { Place } from './names.ts';
+import type { PhoneProvenAct } from '../pane-key.ts';
 import { runningAs } from './processes.ts';
+import type { Running } from './processes.ts';
 import { HANG_MS, comes, endLeft, until } from './wait.mts';
 import { NEXT_LINE, NEXT_UNNAMED } from './words.ts';
 
+/** The server's side of one connection. */
+export type Side = { socket: net.Socket; address: string | net.AddressInfo | null | undefined; port: number | undefined; from: number | undefined };
 /** The server's side of each connection to a server in this process, until it has closed: { socket, address, port, from }. `address` is a pipe's path. */
-const sides = new Set();
-subscribe('net.server.socket', ({ socket }) => {
-  const side = { socket, address: socket.server?.address(), port: socket.localPort, from: socket.remotePort };
+const sides = new Set<Side>();
+subscribe('net.server.socket', ({ socket }: any) => {
+  const side: Side = { socket, address: socket.server?.address(), port: socket.localPort, from: socket.remotePort };
   sides.add(side);
   socket.once('close', () => sides.delete(side));
 });
 
 /** The server's sides of the connections to this port. A client hears of its connection's end before the server does, so a test that fills a server's room counts these. */
-export const sidesAt = port => [...sides].filter(side => side.port === port);
+export const sidesAt = (port: number | undefined) => [...sides].filter(side => side.port === port);
 
 /** Connects `client`, made by `open`, to the pipe at `address`, and gives the server's side of it. */
-export async function pipeSide(address, open) {
+export async function pipeSide<Client>(address: string, open: () => Client) {
   const known = new Set(sides);
   const client = open();
   const side = await until(() => [...sides].find(one => !known.has(one) && one.address === address), 'the server takes the connection');
@@ -35,7 +46,7 @@ export async function pipeSide(address, open) {
 }
 
 /** Waits until the server has closed its side of the connection that came from the client port `from`. */
-export async function sideClosed(port, from) {
+export async function sideClosed(port: number | undefined, from: number | undefined) {
   const side = sidesAt(port).find(one => one.from === from);
   if (side) await comes(new Promise(done => side.socket.once('close', done)), `the server closes the connection from ${from}`);
 }
@@ -44,13 +55,13 @@ export async function sideClosed(port, from) {
  * Makes the servers that `module` (node:http or node:https) creates in this test run their limits `parts` times as fast,
  * and gives back the options each was asked for. Node keeps these limits on a clock of its own, which no test can mock.
  */
-export function quickLimits(t, module, parts) {
-  const asked = [];
+export function quickLimits(t: TestContext, module: typeof http | typeof https, parts: number) {
+  const asked: any[] = [];
   const { createServer } = module;
-  t.mock.method(module, 'createServer', (options, ...more) => {
+  t.mock.method(module, 'createServer', (options: any, ...more: any[]) => {
     asked.push(options);
     const quick = Object.fromEntries(['handshakeTimeout', 'headersTimeout', 'requestTimeout', 'connectionsCheckingInterval'].filter(name => options[name]).map(name => [name, Math.ceil(options[name] / parts)]));
-    return createServer.call(module, { ...options, ...quick }, ...more);
+    return (createServer as (...given: any[]) => unknown).call(module, { ...options, ...quick }, ...more);
   });
   return asked;
 }
@@ -58,7 +69,9 @@ export function quickLimits(t, module, parts) {
 /** What a refusal says failed. Every refusal says what failed, then its next step on a line of its own
  *  (AGENTS.md, "Every refusal names its way out"): this fails a refusal with no next step, or with the one
  *  for words no table names, and gives back the rest for a test to pin. Other text comes back as it is. */
-export function whyOf(text) {
+export function whyOf(text: string): string;
+export function whyOf(text: unknown): unknown;
+export function whyOf(text: unknown) {
   if (typeof text !== 'string' || !text.startsWith('Refused: ')) return text;
   const at = text.lastIndexOf(NEXT_LINE);
   const next = at < 0 ? '' : text.slice(at + NEXT_LINE.length);
@@ -66,26 +79,32 @@ export function whyOf(text) {
   return text.slice(0, at);
 }
 
+/** One member of the stand-in harness: what it was given, what was asked of it, and what a test sets it to do. */
+export type FakeMember = {
+  id: string; input: Parameters<Adapter['start']>[0]['input']; worktree: string; events: Events; sent: string[]; lines: (string | undefined)[]; steered: [string, string | undefined][]; steerCalls: number;
+  steerAs: Steered; steerHold?: Promise<unknown>; status: HarnessStatus; cancels: number; cancelHangs: boolean; stops: number; problem: Error | Promise<unknown> | undefined; onStop: () => unknown;
+};
+
 /** A harness whose members do only what a test tells them, through `members.get(<name>).events`. */
 export function standIn() {
-  const members = new Map();
+  const members = new Map<string, FakeMember>();
   return {
     members,
     /** Set to make the next starts throw it. */
-    problem: undefined,
+    problem: undefined as unknown,
     /** Set to give the next starts a steer and a cancel. */
     midWork: false,
-    async start({ id, input, worktree }, events) {
+    async start({ id, input, worktree }: Pick<Parameters<Adapter['start']>[0], 'id' | 'input' | 'worktree'>, events: Events) {
       if (this.problem) throw this.problem;
       mkdirSync(join(worktree, 'src'), { recursive: true });
       // `lines` has the first line of each message sent, which names its sender.
       // `steered` has each message steered into a turn, which answers `steerAs` (brigade-service C21).
       // A cancel ends the turn at once, unless `cancelHangs`. `status` is what the harness says of itself (brigade-service C105).
-      const member = { id, input, worktree, events, sent: [], lines: [], steered: [], steerCalls: 0, steerAs: 'injected', status: 'unknown', cancels: 0, cancelHangs: false, stops: 0, problem: undefined, onStop: () => {} };
+      const member: FakeMember = { id, input, worktree, events, sent: [], lines: [], steered: [], steerCalls: 0, steerAs: 'injected', status: 'unknown', cancels: 0, cancelHangs: false, stops: 0, problem: undefined, onStop: () => {} };
       members.set(input.name, member);
       const midWork = this.midWork
         ? {
-            steer: async (message, firstLine) => {
+            steer: async (message: string, firstLine?: string) => {
               member.steerCalls++;
               // A test holds a steer in flight with `steerHold`, a promise it settles.
               await member.steerHold;
@@ -102,7 +121,7 @@ export function standIn() {
         ...midWork,
         child: { pid: 2 ** 30, startedAt: 2, program: 'stand-in' },
         status: () => member.status,
-        send: async (message, firstLine) => {
+        send: async (message: string, firstLine?: string) => {
           if (member.problem instanceof Error) throw member.problem;
           if (member.problem) await member.problem;
           member.sent.push(message);
@@ -125,29 +144,29 @@ export const WINDOWS_FOLDER = process.platform === 'win32' ? systemFolder() : 'C
  * last link, as the page does, and answers what that page can do.
  */
 export function browser(platform = 'win32') {
-  const links = [];
-  const start = (_program, [address]) => {
+  const links: URL[] = [];
+  const start = (_program: string, [address]: string[]) => {
     links.push(new URL(address));
     const opener = new EventEmitter();
     setImmediate(() => opener.emit('spawn'));
     return opener;
   };
   const signIn = async () => {
-    const { origin, hash } = links.at(-1);
-    const post = async (path, body, token) => {
+    const { origin, hash } = links.at(-1)!;
+    const post = async (path: string, body: unknown, token?: string) => {
       const answer = await fetch(origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
       const text = await answer.text();
       return text && JSON.parse(text);
     };
     const { token, lead } = await post('/sign-in', { code: hash.slice(1) });
     // A refusal's next step is checked and cut, as for a tool's text.
-    const call = async (tool, inputs = {}) => {
+    const call = async (tool?: string, inputs: object = {}): Promise<any> => {
       const given = await post('/call', { tool, inputs }, token);
       return typeof given?.refused === 'string' ? { ...given, refused: whyOf(given.refused) } : given;
     };
-    return { lead, origin, call, snapshot: async inputs => (await call('panel_snapshot', inputs)).data, leave: () => post('/sign-out', {}, token) };
+    return { lead, origin, call, snapshot: async (inputs?: object) => (await call('panel_snapshot', inputs)).data, leave: () => post('/sign-out', {}, token) };
   };
-  return { links, signIn, web: { platform, start, windowsFolder: WINDOWS_FOLDER } };
+  return { links, signIn, web: { platform, start: start as unknown as OpenerOptions['start'], windowsFolder: WINDOWS_FOLDER } };
 }
 
 /**
@@ -155,48 +174,53 @@ export function browser(platform = 'win32') {
  * Windows soon gives an ended program's id to another one, which can be of a test that runs beside this one (GRIM-666), so
  * an id is ended only while its program started before the line that names it.
  */
-export async function endNoted(lines) {
+export async function endNoted(lines: Iterable<{ pid?: number; at?: number }>) {
   for (const { pid, at } of lines) {
     if (!pid) continue;
     if (!at) throw new Error(`the line that names program ${pid} has no time, so nothing tells it from a later one`);
     const now = await runningAs(pid);
     // Off Windows the start may be up to two seconds late: see SAME_START_MS in processes.ts.
-    if (now.startedAt <= at + (process.platform === 'win32' ? 0 : 2000)) endLeft(pid);
+    if ((now as Running).startedAt <= at + (process.platform === 'win32' ? 0 : 2000)) endLeft(pid);
   }
 }
 
 /** A main checkout of `owner/repo`, with no commit in it. */
-export function checkout(folder, origin = 'https://github.com/owner/repo.git') {
+export function checkout(folder: string, origin = 'https://github.com/owner/repo.git') {
   mkdirSync(folder, { recursive: true });
   execFileSync('git', ['init', '--quiet', folder], { timeout: HANG_MS });
   execFileSync('git', ['-C', folder, 'remote', 'add', 'origin', origin], { timeout: HANG_MS });
   return folder;
 }
 
+/** What a test asks a start with. A test may give a wrong value on purpose. */
+export type StartFields = { [Name in 'harness' | 'name' | 'repository' | 'issue' | 'model' | 'effort' | 'folder' | 'engine']?: unknown };
 /** The fields of a start that passes, with some of them changed. */
-export const request = fields => ({
+export const request = (fields?: StartFields) => ({
   harness: 'stand-in', name: 'worker', repository: 'owner/repo', issue: 'GRIM-92', model: 'opus', effort: 'low', ...fields,
 });
 
 /** What Codex sends with a call of the model in a chat. `turn` and `beside` change it: a key set to undefined is not sent. */
-export const ofChat = (id, turn = {}, beside = {}) => ({
+export const ofChat = (id: unknown, turn: object = {}, beside: object = {}) => ({
   _meta: { threadId: id, sessionId: id, callId: 'call-1', 'x-codex-turn-metadata': { thread_id: id, session_id: id, thread_source: 'user', turn_id: 't', ...turn }, ...beside },
 });
 /** And of a helper agent of that chat, which has a thread of its own. */
-export const ofHelper = (id, own) => ofChat(id, { thread_id: own, thread_source: 'subagent', parent_thread_id: id, subagent_kind: 'worker' }, { threadId: own });
+export const ofHelper = (id: string, own: string) => ofChat(id, { thread_id: own, thread_source: 'subagent', parent_thread_id: id, subagent_kind: 'worker' }, { threadId: own });
+
+/** What a shim's hello says, any of it with a wrong value: a test can send one on purpose. */
+export type Hello = { [Name in 'version' | 'folder' | 'member' | 'build' | 'was' | 'again' | 'paneKey' | 'renews' | 'canRenew']?: unknown };
 
 /** One connection, as a shim opens it: a hello, then JSON-RPC. `roots` are the folders its client names when the service asks `roots/list`; with none it answers nothing. */
-export async function connect({ address }, hello, { check, roots } = {}) {
+export async function connect({ address }: Pick<Place, 'address'> & Partial<Place>, hello?: Hello, { check, roots }: { check?: (message: any) => unknown; roots?: string[] } = {}) {
   const socket = net.connect(address);
-  const waiting = new Map();
-  const told = [];
+  const waiting = new Map<number, (answer: any) => void>();
+  const told: string[] = [];
   /** The same, whole, as the service sent each. */
-  const controls = [];
-  const notified = [];
+  const controls: any[] = [];
+  const notified: string[] = [];
   /** Every line the service sent, control lines and answers, in order. */
-  const lines = [];
+  const lines: any[] = [];
   let id = 0;
-  const welcomed = new Promise((done, failed) => {
+  const welcomed = new Promise<void>((done, failed) => {
     socket.on('error', failed);
     createInterface({ input: socket }).on('line', line => {
       const message = JSON.parse(line);
@@ -210,13 +234,13 @@ export async function connect({ address }, hello, { check, roots } = {}) {
       }
       if (message.id === undefined && message.method) return void notified.push(message.method);
       if (message.method === 'roots/list') return void (roots && socket.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { roots: roots.map(uri => ({ uri })) } })}\n`));
-      waiting.get(message.id)(message.result ?? message);
+      waiting.get(message.id)!(message.result ?? message);
     });
   });
   socket.write(`${JSON.stringify({ brigade: 'hello', version: '0.0.1', ...hello })}\n`);
   await welcomed;
-  const ask = (method, params = {}) =>
-    new Promise(done => {
+  const ask = (method: string, params: object = {}) =>
+    new Promise<any>(done => {
       waiting.set(++id, done);
       socket.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
     });
@@ -227,29 +251,29 @@ export async function connect({ address }, hello, { check, roots } = {}) {
     controls,
     /** The notifications the service sent, by method. */
     notified,
-    tools: async () => (await ask('tools/list')).tools.map(tool => tool.name),
+    tools: async () => (await ask('tools/list')).tools.map((tool: { name: string }): string => tool.name),
     /** Gives up on the last call. */
     cancel: () => void socket.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id } })}\n`),
     /** Asks as a newer shim does, with the version it says when one is given. */
-    restart: version => void socket.write(`${JSON.stringify({ brigade: 'restart', ...(version ? { version } : {}) })}\n`),
+    restart: (version?: string) => void socket.write(`${JSON.stringify({ brigade: 'restart', ...(version ? { version } : {}) })}\n`),
     ask,
     /** The tool's text. A refusal's starts with "Refused: ", and its next step is checked and cut (whyOf). `params` go beside the tool's name and arguments. */
-    call: async (name, args = {}, params = {}) => whyOf((await ask('tools/call', { ...params, name, arguments: args })).content[0].text),
-    close: () => new Promise(done => (socket.on('close', done), socket.end())),
+    call: async (name: string, args: object = {}, params: object = {}): Promise<string> => whyOf((await ask('tools/call', { ...params, name, arguments: args })).content[0].text as string),
+    close: () => new Promise<unknown>(done => (socket.on('close', done), socket.end())),
   };
 }
 
 /** The calls of a session's mod for phone access: it asks for the pane's key once, and signs each act that needs its proof. */
-export async function modOf(who, config) {
-  const pane = async given => JSON.parse(await who.call('status', { engine: { config, pane: given } }));
+export async function modOf(who: Awaited<ReturnType<typeof connect>>, config: string) {
+  const pane = async (given: object) => JSON.parse(await who.call('status', { engine: { config, pane: given } }));
   const { key } = await pane({ key: true });
-  const proofOf = async (act, id) => {
+  const proofOf = async (act: PhoneProvenAct, id?: string) => {
     const { phoneNonce: nonce } = await pane({ waiting: true });
-    return { nonce, mac: hmacSha256Hex(keyOf(key), phoneMessage(nonce, act, id)) };
+    return { nonce, mac: hmacSha256Hex(keyOf(key)!, phoneMessage(nonce, act, id)) };
   };
-  const send = async phone => JSON.parse(await who.call('status', { engine: { config, phone } }));
-  const mod = async phone => {
-    const act = ['on', 'link', 'renew', 'erase'].find(one => phone[one]) ?? (phone.mark?.mine ? 'me' : undefined);
+  const send = async (phone: PhoneInput) => JSON.parse(await who.call('status', { engine: { config, phone } }));
+  const mod = async (phone: PhoneInput) => {
+    const act = (['on', 'link', 'renew', 'erase'] as const).find(one => phone[one]) ?? (phone.mark?.mine ? 'me' : undefined);
     return send(act ? { ...phone, proof: await proofOf(act, phone.mark?.id) } : phone);
   };
   return Object.assign(mod, { send, proofOf });
@@ -259,22 +283,22 @@ export async function modOf(who, config) {
  * Incantation's listener for a home folder, as its end of the voice room's link (GRIM-623): it lets a chat in with the word
  * `invite`, and answers nothing else until a test tells it to. `greets` false is one too old to know the link.
  */
-export async function voiceListener(home, { invite = 'in', greets = { type: 'room', version: 1 } } = {}) {
+export async function voiceListener(home: string, { invite = 'in', greets = { type: 'room', version: 1 } }: { invite?: string; greets?: { type: string; [more: string]: unknown } | false } = {}) {
   const token = randomBytes(32).toString('hex');
   const run = join(home, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });
-  let link;
+  let link: net.Socket;
   const listener = {
     token,
-    first: undefined,
+    first: undefined as string | undefined,
     /** The service's end of the newest link is closed. */
     isClosed: false,
     /** Every message of the service, in order. */
-    got: [],
-    tell: message => link.write(`${JSON.stringify(message)}\n`),
-    answer: (id, word) => listener.tell({ type: 'answer', id, word }),
+    got: [] as any[],
+    tell: (message: object) => link.write(`${JSON.stringify(message)}\n`),
+    answer: (id: unknown, word: string) => listener.tell({ type: 'answer', id, word }),
     drop: () => link.destroy(),
-    close: () => new Promise(done => (server.close(done), link?.destroy())),
+    close: () => new Promise<unknown>(done => (server.close(done), link?.destroy())),
   };
   const server = net.createServer(socket => {
     link = socket;
@@ -294,7 +318,7 @@ export async function voiceListener(home, { invite = 'in', greets = { type: 'roo
       if (message.type === 'invite') listener.answer(message.id, invite);
     }).on('error', () => {});
   });
-  await new Promise(done => server.listen(0, '127.0.0.1', done));
-  writeFileSync(join(run, 'listen.json'), JSON.stringify({ port: server.address().port, token }));
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+  writeFileSync(join(run, 'listen.json'), JSON.stringify({ port: (server.address() as net.AddressInfo).port, token }));
   return listener;
 }

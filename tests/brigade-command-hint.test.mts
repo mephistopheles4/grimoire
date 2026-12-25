@@ -12,13 +12,13 @@ const { isBrowserCommand } = await import('../brigade/browser-panel.ts');
 
 // The box with `|` at the cursor, as the engine describes it: the token is the
 // run of characters that ends at the cursor and holds no whitespace.
-const box = drawn => {
+const box = (drawn: string) => {
   const cursor = drawn.indexOf('|');
   const text = drawn.slice(0, cursor) + drawn.slice(cursor + 1);
-  const token = /\S*$/.exec(text.slice(0, cursor))[0];
+  const token = /\S*$/.exec(text.slice(0, cursor))![0];
   return { text, cursor, token, start: cursor - token.length };
 };
-const offered = drawn => brigadeRows(box(drawn)).map(r => r.text);
+const offered = (drawn: string) => brigadeRows(box(drawn)).map(r => r.text);
 
 test('the hint and the rows name the words /brigade reads, and no other', () => {
   const words = ROWS.map(r => r.text);
@@ -26,9 +26,9 @@ test('the hint and the rows name the words /brigade reads, and no other', () => 
   assert.ok(isBrowserCommand('browser'));
   // The hint says of each mode what the command does with a goal: none, one it
   // can do without, or one it needs.
-  const part = mode => {
-    if (!('level' in parseLevelCommand(`${mode} a goal`))) return mode;
-    return 'level' in parseLevelCommand(mode) ? `${mode} [goal]` : `${mode} <goal>`;
+  const part = (mode: string) => {
+    if (!('level' in parseLevelCommand(`${mode} a goal`)!)) return mode;
+    return 'level' in parseLevelCommand(mode)! ? `${mode} [goal]` : `${mode} <goal>`;
   };
   assert.equal(HINT, `[${[...MODES.map(part), 'browser'].join(' | ')}]`);
   for (const row of ROWS) assert.ok(row.description.length > 0, row.text);

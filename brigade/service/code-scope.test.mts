@@ -4,6 +4,7 @@
 // the real lists of trusted folders.
 
 import { after, beforeEach, test as nodeTest } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs, { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,8 +14,8 @@ import { basename, dirname, join, parse, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { realPath } from './checkout.ts';
 import { installFakes } from './fake-language-server.mts';
-import { DEFAULTS } from './names.ts';
-import { startService } from './service.ts';
+import { DEFAULTS, type Place } from './names.ts';
+import { startService, type Service } from './service.ts';
 import { checkout, connect, ofChat, ofHelper, request, standIn } from './stand-in.mts';
 import { until } from './wait.mts';
 import { CODE_REFUSALS, REFUSALS } from './words.ts';
@@ -25,8 +26,8 @@ const B = '0a1b2c3d-0000-4000-8000-00000000000b';
 const SECRET = 'a-sign-in-of-the-owner';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbo-')));
-const open = [];
-let at, home, repo, count = 0;
+const open: (Service|null)[] = [];
+let at: Place, home: string, repo: string, count = 0;
 
 beforeEach(() => {
   const data = join(work, `data-${count++}`);
@@ -45,7 +46,7 @@ async function serve() {
   return harness;
 }
 
-function write(folder, files) {
+function write(folder: string, files: Record<string, string>) {
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), text);
@@ -53,13 +54,13 @@ function write(folder, files) {
 }
 const TS = { 'tsconfig.json': '{}', 'a.ts': 'export const foo = 1\nconst b = foo + BAD\n', 'lib/b.ts': "import { foo } from '../a'\n" };
 const RENAMED = { file: 'a.ts', line: 1, symbol: 'foo', new_name: 'bar' };
-const rename = (who, folder, params) => who.call('code_rename', { ...RENAMED, file: join(folder, 'a.ts') }, params);
-const isRenamed = folder => readFileSync(join(folder, 'a.ts'), 'utf8').includes('bar');
-const untrusted = folder => `Refused: ${CODE_REFUSALS.untrusted}. The checkout's top is ${folder}.`;
-const DONE = folder => `Paths are from the top of the worktree ${folder}.\nRenamed foo to bar: 3 edits in 2 files, in the project at the top of the worktree.\na.ts: 2\nlib/b.ts: 1`;
+const rename = (who: Awaited<ReturnType<typeof connect>>, folder: string, params?: object) => who.call('code_rename', { ...RENAMED, file: join(folder, 'a.ts') }, params);
+const isRenamed = (folder: string) => readFileSync(join(folder, 'a.ts'), 'utf8').includes('bar');
+const untrusted = (folder: string) => `Refused: ${CODE_REFUSALS.untrusted}. The checkout's top is ${folder}.`;
+const DONE = (folder: string) => `Paths are from the top of the worktree ${folder}.\nRenamed foo to bar: 3 edits in 2 files, in the project at the top of the worktree.\na.ts: 2\nlib/b.ts: 1`;
 // The service reads a list where the app keeps it, and these say where that is.
 const MOVED = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME'];
-const test = (name, run) =>
+const test = (name: string, run: (t: TestContext) => Promise<void>) =>
   nodeTest(name, async t => {
     const before = MOVED.map(one => process.env[one]);
     for (const one of MOVED) delete process.env[one];
@@ -67,14 +68,14 @@ const test = (name, run) =>
       await run(t);
     } finally {
       // Each has language servers, and together they need more memory than the container has.
-      await Promise.all(open.splice(0).map(service => service.close()));
+      await Promise.all(open.splice(0).map(service => service!.close()));
       MOVED.forEach((one, at) => (before[at] === undefined ? delete process.env[one] : (process.env[one] = before[at])));
     }
   });
-const git = (folder, ...args) => execFileSync('git', ['-C', folder, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { timeout: 60_000, encoding: 'utf8' });
+const git = (folder: string, ...args: string[]) => execFileSync('git', ['-C', folder, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { timeout: 60_000, encoding: 'utf8' });
 
 /** A worktree of a main checkout, as git makes it. */
-function worktreeOf(main, name) {
+function worktreeOf(main: string, name: string) {
   git(main, 'commit', '--quiet', '--allow-empty', '-m', 'x');
   const folder = join(work, `${name}-${count}`);
   git(main, 'worktree', 'add', '--quiet', '-b', name, folder);
@@ -86,19 +87,19 @@ function worktreeOf(main, name) {
 const CODEX = { capabilities: {}, clientInfo: { name: 'codex-mcp-client' } };
 const ANTIGRAVITY = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } }, clientInfo: { name: 'antigravity' } };
 const CLAUDE = { capabilities: {}, clientInfo: { name: 'claude-code' } };
-const slashed = path => path.replaceAll('\\', '/');
+const slashed = (path: string) => path.replaceAll('\\', '/');
 const CODEX_LIST = '.codex/config.toml';
-const codexList = (yes, no = []) => {
-  const entries = [...yes.map(path => [path, 'trusted']), ...no.map(path => [path, 'untrusted'])];
+const codexList = (yes: string[], no: string[] = []) => {
+  const entries = [...yes.map((path: string) => [path, 'trusted']), ...no.map(path => [path, 'untrusted'])];
   write(home, { [CODEX_LIST]: `key = "${SECRET}"\n${entries.map(([path, level]) => `[projects.'${path}']\ntrust_level = "${level}"\n`).join('')}` });
 };
 const PROJECT = '.gemini/config/projects/a.json';
-const APPS = {
+const APPS: Record<string, { hello: object; params: object; file: string; list: (folders: string[]) => void }> = {
   'claude-code': {
     hello: CLAUDE,
     params: {},
     file: '.claude.json',
-    list: folders => write(home, { '.claude.json': JSON.stringify({ oauthAccount: SECRET, projects: Object.fromEntries([...[work, ...readdirSync(work).map(name => join(work, name))].map(path => [slashed(path), { hasTrustDialogAccepted: false }]), ...folders.map(path => [slashed(path), { hasTrustDialogAccepted: true }])]) }) }),
+    list: (folders: string[]) => write(home, { '.claude.json': JSON.stringify({ oauthAccount: SECRET, projects: Object.fromEntries([...[work, ...readdirSync(work).map(name => join(work, name))].map(path => [slashed(path), { hasTrustDialogAccepted: false }]), ...folders.map((path: string) => [slashed(path), { hasTrustDialogAccepted: true }])]) }) }),
   },
   codex: { hello: CODEX, params: ofChat(A), file: CODEX_LIST, list: codexList },
   antigravity: {
@@ -111,12 +112,12 @@ const APPS = {
     hello: ANTIGRAVITY,
     params: {},
     file: PROJECT,
-    list: folders => write(home, { [PROJECT]: JSON.stringify({ name: SECRET, projectResources: { resources: folders.map(path => ({ gitFolder: { folderUri: pathToFileURL(path).href } })) } }) }),
+    list: (folders: string[]) => write(home, { [PROJECT]: JSON.stringify({ name: SECRET, projectResources: { resources: folders.map((path: string) => ({ gitFolder: { folderUri: pathToFileURL(path).href } })) } }) }),
   },
 };
 const noList = () => rmSync(home, { recursive: true, force: true });
 
-async function app({ hello }, folder = work) {
+async function app({ hello }: { hello: object }, folder = work) {
   const lead = await connect(at, { folder });
   await lead.ask('initialize', hello);
   return lead;
@@ -138,7 +139,7 @@ test('claim 1: a Codex and an Antigravity chat get the errors and uses of a file
   }
 });
 
-test('claim 32: a chat whose client names its folders gets a short path from the one of them that holds it, and none from outside them', async t => {
+test('claim 32: a chat whose client names its folders gets a short path from the one of them that holds it, and none from outside them', async (t: TestContext) => {
   await serve();
   const other = checkout(join(work, `other-${count}`));
   write(other, TS);
@@ -186,14 +187,14 @@ test('claim 33: two folders of a chat that each hold a different file by one sho
 
 test('claims 2, 3 and 10: a rename takes an entry of the caller\'s own app for that very checkout, or for the main one of a worktree, and tells nothing of a list', async () => {
   await serve();
-  const answers = [];
+  const answers: unknown[] = [];
   for (const [name, one] of Object.entries(APPS)) {
     noList();
     const main = checkout(join(work, `main-${answers.length}`));
     write(main, { ...TS, 'inside/x': '' });
     const worktree = worktreeOf(main, `wt-${answers.length}`);
     const lead = await app(one);
-    const refused = async why => {
+    const refused = async (why: string) => {
       for (const folder of [main, worktree]) {
         answers.push(await rename(lead, folder, one.params));
         assert.equal(answers.at(-1), untrusted(folder), `${name}: ${why}`);
@@ -255,20 +256,20 @@ test("claim 3: Codex's no for a main checkout or for its worktree wins over its 
 });
 
 /** The paths that the service's file calls are given while `run` works. One that is not local goes no further. */
-async function opened(run) {
-  const seen = [];
-  const before = [];
-  const note = (call, args) => {
+async function opened(run: () => Promise<unknown>) {
+  const seen: any[] = [];
+  const before: (() => void)[] = [];
+  const note = (call: Function, args: any[]) => {
     for (const path of args.slice(0, 2)) if (typeof path === 'string') seen.push(path);
     if (seen.some(path => path.includes('other-machine'))) throw Object.assign(new Error('It was opened.'), { code: 'ENOENT' });
     return call(...args);
   };
-  for (const object of [fs, fs.promises]) {
+  for (const object of [fs, fs.promises] as Record<string, any>[]) {
     for (const name of ['realpathSync', 'statSync', 'lstatSync', 'openSync', 'readFileSync', 'readdirSync', 'existsSync', 'stat', 'lstat', 'open', 'readFile', 'readdir', 'realpath', 'access']) {
       const call = object[name];
       if (!call) continue;
       before.push(() => (object[name] = call));
-      object[name] = Object.assign((...args) => note(call, args), call, call.native ? { native: (...args) => note(call.native, args) } : {});
+      object[name] = Object.assign((...args: any[]) => note(call, args), call, call.native ? { native: (...args: any[]) => note(call.native, args) } : {});
     }
   }
   syncBuiltinESMExports();
@@ -296,7 +297,7 @@ test("claim 4: a .git file that points at a trusted checkout is believed only wh
   }
 
   codexList([worktree.slice(0, -1)]);
-  const answers = [];
+  const answers: any[] = [];
   const seen = await opened(async () => answers.push(await rename(lead, worktree, ofChat(A))));
   assert.deepEqual([answers, seen.filter(path => path.startsWith(repo))], [[untrusted(worktree)], []]);
   assert.ok(seen.includes(join(worktree, '.git')));
@@ -328,11 +329,11 @@ test("claim 5: the service opens only local paths: the caller's, a .git file's, 
   write(planted, { ...TS, '.git': `gitdir: ${main}/.git/worktrees/y\n` });
   write(repo, { 'look.ts': `one //also ${address}\n`, 'edit.ts': `two //also ${address}\n`, 'from.ts': `three //from ${address}\n`, 'calls.ts': `function five() { six() } //from ${address}\n` });
   const LOOKS = [['from.ts', 'three', 'definition'], ['look.ts', 'one', 'implementations'], ['calls.ts', 'five', 'calls']];
-  const answers = [];
+  const answers: any[] = [];
   const seen = await opened(async () => {
     for (const { hello, params, list } of Object.values(APPS)) {
       const lead = await app({ hello });
-      const ask = async (tool, args) => answers.push([tool, await lead.call(tool, args, params)]);
+      const ask = async (tool: string, args: Record<string, unknown>) => answers.push([tool, await lead.call(tool, args, params)]);
       noList();
       for (const file of shares) await ask('code_diagnostics', { file });
       list([main]);
@@ -358,25 +359,25 @@ test("claim 5: the service opens only local paths: the caller's, a .git file's, 
   assert.ok(readFileSync(join(repo, 'edit.ts'), 'utf8').startsWith('two'));
 });
 
-test('claim 5: a link that leads off the local disks is refused in words that say so', async t => {
+test('claim 5: a link that leads off the local disks is refused in words that say so', async (t: TestContext) => {
   await serve();
   const lead = await app(APPS.antigravity);
   const { native } = realpathSync;
   t.after(() => (realpathSync.native = native));
-  realpathSync.native = path => (path.endsWith('linked.ts') ? (WINDOWS ? '\\\\other-machine\\share\\linked.ts' : '//other-machine/share/linked.ts') : native(path));
+  realpathSync.native = (path: any): any => (path.endsWith('linked.ts') ? (WINDOWS ? '\\\\other-machine\\share\\linked.ts' : '//other-machine/share/linked.ts') : native(path));
   assert.equal(await lead.call('code_diagnostics', { file: join(repo, 'linked.ts') }), `Refused: ${CODE_REFUSALS.elsewhere}.`);
 });
 
-test('a project on a drive that the owner connected is worked on by its letter', async t => {
+test('a project on a drive that the owner connected is worked on by its letter', async (t: TestContext) => {
   await serve();
   const lead = await app(APPS.antigravity);
   const { native } = realpathSync;
   t.after(() => (realpathSync.native = native));
   const drive = parse(repo).root;
   const share = WINDOWS ? '\\\\other-machine\\share\\' : '//other-machine/share/';
-  realpathSync.native = path => native(path).replace(drive, () => share);
+  realpathSync.native = (path: any): any => native(path).replace(drive, () => share);
   assert.equal(await lead.call('code_diagnostics', { file: join(repo, 'a.ts') }), `Paths are from the top of the worktree ${repo}.\na.ts has 1 problem.\na.ts:2:17 error: This is BAD. (1)`);
-  realpathSync.native = path => (path === drive ? share : WINDOWS ? '\\\\third-machine\\share\\a.ts' : '//third-machine/share/a.ts');
+  realpathSync.native = (path: any): any => (path === drive ? share : WINDOWS ? '\\\\third-machine\\share\\a.ts' : '//third-machine/share/a.ts');
   assert.match(realPath(join(drive, 'repo', 'a.ts')), /third-machine/);
 });
 
@@ -390,7 +391,7 @@ test('claims 7 and 8: a member and a Claude Code lead change their own worktree 
   assert.match(await lead.call('code_diagnostics', { file: join(other, 'a.ts') }), /^Paths are from /);
 
   await lead.call('start', request({ folder: repo, name: 'worker' }));
-  const { worktree } = harness.members.get('worker');
+  const { worktree } = harness.members.get('worker')!;
   write(worktree, TS);
   APPS['claude-code'].list([repo, other]);
   const member = await app(APPS['claude-code'], worktree);
@@ -431,8 +432,8 @@ test("claim 9: any call of a Codex chat gets the code tools, and a helper agent 
 
 test('claims 11 and 22: the tools that only read say so, and their descriptions keep to their size', async () => {
   await serve();
-  const codeTools = async one => (await (await app(one)).ask('tools/list')).tools.filter(({ name }) => /^code_|^install_/.test(name));
-  const hints = async one => Object.fromEntries((await codeTools(one)).flatMap(({ name, annotations }) => (annotations ? [[name, annotations]] : [])));
+  const codeTools = async (one: any) => (await (await app(one)).ask('tools/list')).tools.filter(({ name }: { name: string }) => /^code_|^install_/.test(name));
+  const hints = async (one: any) => Object.fromEntries((await codeTools(one)).flatMap(({ name, annotations }: any) => (annotations ? [[name, annotations]] : [])));
   for (const hello of [CODEX, CLAUDE, ANTIGRAVITY, { capabilities: {} }]) assert.deepEqual(await hints({ hello }), Object.fromEntries(['code_diagnostics', 'code_references', 'code_symbol', 'code_find'].map(name => [name, { readOnlyHint: true }])));
   const tools = await codeTools(APPS.codex);
   assert.ok(JSON.stringify(tools).length <= 6500);

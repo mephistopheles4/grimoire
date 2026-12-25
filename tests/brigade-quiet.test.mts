@@ -4,19 +4,25 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Card } from '../brigade/types/index.d.ts';
+import type { Watch } from '../brigade/quiet.ts';
 
 const { GRACE_MS, QUIET_GAP_MS, newWatch, sentTo, heardFrom, quietCheck: found, landed, released, quietNote, sender } = await import('../brigade/quiet.ts');
 
-// One poll whose note lands: the text, or undefined.
-const quietCheck = (w, cards, matched, now) => { const q = found(w, cards, matched, now); if (q === undefined) return undefined; landed(w, q); return q.text; };
+type Rows = Parameters<typeof found>[2];
 
-const card = (title, extra = {}) => ({ title, work: 'w', settings: 's', status: 'working', ...extra });
-const row = (name, status, extra = {}) => ({ name, status, sessionId: `id-${name}`, ...extra });
-const one = (pairs) => new Map(pairs.map(([t, r]) => [t, Array.isArray(r) ? r : [r]]));
-const wrap = (attrs, body = 'done') => `<cross-session-message from="uds:x" ${attrs} from-mode="prompting">\n${body}\n</cross-session-message>`;
+// One poll whose note lands: the text, or undefined.
+const quietCheck = (w: Watch, cards: Card[], matched: Rows, now: number) => { const q = found(w, cards, matched, now); if (q === undefined) return undefined; landed(w, q); return q.text; };
+
+const card = (title: string, extra: Partial<Card> = {}): Card => ({ title, work: 'w', settings: 's', status: 'working', ...extra });
+/** The fields of a session row that a test sets. */
+type RowFields = Partial<Record<'updatedAt' | 'sessionId' | 'hostId' | 'cwd' | 'name' | 'status' | 'harness' | 'waitingFor', unknown>>;
+const row = (name: string, status: string, extra: RowFields = {}) => ({ name, status, sessionId: `id-${name}`, ...extra });
+const one = (pairs: [string, any][]): Rows => new Map(pairs.map(([t, r]) => [t, Array.isArray(r) ? r : [r]]));
+const wrap = (attrs: string, body = 'done') => `<cross-session-message from="uds:x" ${attrs} from-mode="prompting">\n${body}\n</cross-session-message>`;
 
 // A member whose run ended at `endedAt`, its card working since `since`.
-function world(endedAt, since = 0, status = 'done') {
+function world(endedAt: number, since = 0, status = 'done') {
   const cards = [card('build-1', { since })];
   const matched = one([['build-1', row('build-1', status, { updatedAt: endedAt })]]);
   return { cards, matched };
@@ -28,7 +34,7 @@ test('C1: a working member whose run ended with no report is noted once, and onl
   sentTo(w, cards, matched, 'build-1', 500);
   assert.equal(quietCheck(w, cards, matched, 1000 + GRACE_MS - 1), undefined, 'not before the grace');
   const note = quietCheck(w, cards, matched, 1000 + GRACE_MS);
-  assert.match(note, /\bbuild-1\b/);
+  assert.match(note!, /\bbuild-1\b/);
   assert.equal(quietCheck(w, cards, matched, 1000 + GRACE_MS + QUIET_GAP_MS * 5), undefined, 'not twice');
 });
 
@@ -46,7 +52,7 @@ test('C2: no note while idle, busy, waiting or shell, for a card not working, or
     const { cards, matched } = world(0, 0, status);
     assert.equal(quietCheck(newWatch(), cards, matched, late), undefined, status);
   }
-  for (const status of ['idle', 'done', 'stopped']) {
+  for (const status of ['idle', 'done', 'stopped'] as const) {
     const cards = [card('build-1', { status })];
     const matched = one([['build-1', row('build-1', 'done', { updatedAt: 0 })]]);
     assert.equal(quietCheck(newWatch(), cards, matched, late), undefined, `card ${status}`);
@@ -89,8 +95,8 @@ test('C3: a Desktop member matches by its host id, and an id match wins over a n
   const w = newWatch();
   heardFrom(w, cards, matched, wrap('from-session="local_ab" from-name="build-2"'), 10);
   const note = quietCheck(w, cards, matched, late);
-  assert.match(note, /build-2 stopped/);
-  assert.doesNotMatch(note, /build-1/);
+  assert.match(note!, /build-2 stopped/);
+  assert.doesNotMatch(note!, /build-1/);
 });
 
 test('C3: text with no wrapper, or a wrapper past its first tag, matches nothing', () => {
@@ -109,7 +115,7 @@ test('C3: text with no wrapper, or a wrapper past its first tag, matches nothing
 test('C4: a new send re-arms the member; busy then ended again inside one window is not noted twice', () => {
   const w = newWatch();
   const cards = [card('build-1')];
-  const at = (status, updatedAt) => one([['build-1', row('build-1', status, { updatedAt })]]);
+  const at = (status: string, updatedAt: number) => one([['build-1', row('build-1', status, { updatedAt })]]);
   sentTo(w, cards, at('done', 0), 'build-1', 0);
   assert.ok(quietCheck(w, cards, at('done', 10), 10 + GRACE_MS), 'first stop');
   quietCheck(w, cards, at('busy', 20), 20 + GRACE_MS);
@@ -159,13 +165,13 @@ test('C5: two notes are at least the gap apart, and a card found inside the gap 
     ['build-2', row('build-2', 'busy', { updatedAt: 0 })],
   ]);
   const t0 = GRACE_MS;
-  assert.match(quietCheck(w, cards, matched, t0), /^Brigade \(plugin note\): build-1 stopped/);
+  assert.match(quietCheck(w, cards, matched, t0)!, /^Brigade \(plugin note\): build-1 stopped/);
   const later = one([
     ['build-1', row('build-1', 'done', { updatedAt: 0 })],
     ['build-2', row('build-2', 'done', { updatedAt: 0 })],
   ]);
   assert.equal(quietCheck(w, cards, later, t0 + QUIET_GAP_MS - 1), undefined, 'inside the gap');
-  assert.match(quietCheck(w, cards, later, t0 + QUIET_GAP_MS), /^Brigade \(plugin note\): build-2 stopped/);
+  assert.match(quietCheck(w, cards, later, t0 + QUIET_GAP_MS)!, /^Brigade \(plugin note\): build-2 stopped/);
 });
 
 test('C6: the note names the checked titles, at most ten, with counts for the rest, and nothing else of them', () => {
@@ -194,9 +200,9 @@ test('C7: the maps keep only cards still in the roster', () => {
   sentTo(w, cards, matched, 'build-1', 10);
   assert.ok(quietCheck(w, cards, matched, 10 + GRACE_MS));
   heardFrom(w, cards, matched, '<cross-session-message from-name="build-1">', 20 + GRACE_MS);
-  for (const k of ['sent', 'heard', 'seen', 'noted']) assert.ok(w[k].size > 0, `seeded ${k}`);
+  for (const k of ['sent', 'heard', 'seen', 'noted']) assert.ok(w[k as 'sent'].size > 0, `seeded ${k}`);
   quietCheck(w, [], new Map(), 30 + GRACE_MS);
-  for (const k of ['sent', 'heard', 'seen', 'goneSeen', 'noted', 'pending']) assert.equal(w[k].size, 0, k);
+  for (const k of ['sent', 'heard', 'seen', 'goneSeen', 'noted', 'pending']) assert.equal(w[k as 'sent'].size, 0, k);
 });
 
 test('C5: a note whose submit did not land is not marked, and is found again after the gap', () => {
@@ -228,7 +234,7 @@ test('C5: while a note waits to land, no later poll names its cards, though anot
     ['build-2', row('build-2', 'done', { updatedAt: 0 })],
   ]);
   const second = found(w, cards, later, GRACE_MS + 6 * QUIET_GAP_MS);
-  assert.match(second.text, /^Brigade \(plugin note\): build-2 stopped/);
+  assert.match(second!.text, /^Brigade \(plugin note\): build-2 stopped/);
   landed(w, first);
   assert.equal(found(w, cards, later, GRACE_MS + 9 * QUIET_GAP_MS), undefined);
 });
@@ -248,7 +254,7 @@ test('C7: a session seen with one row that vanishes is noted once after the grac
   assert.equal(quietCheck(w, cards, busy, 0), undefined);
   assert.equal(quietCheck(w, cards, new Map(), 1000), undefined, 'gone, inside the grace');
   assert.equal(quietCheck(w, cards, new Map(), 1000 + GRACE_MS - 1), undefined);
-  assert.match(quietCheck(w, cards, new Map(), 1000 + GRACE_MS), /build-1 stopped with no report/);
+  assert.match(quietCheck(w, cards, new Map(), 1000 + GRACE_MS)!, /build-1 stopped with no report/);
   assert.equal(quietCheck(w, cards, new Map(), 1000 + 10 * GRACE_MS), undefined, 'once');
   assert.equal(quietCheck(newWatch(), cards, new Map(), 10 * GRACE_MS), undefined, 'never seen');
   // A report closes a gone session's window too.
@@ -269,15 +275,15 @@ test('C4: a send to the listed name [ref] form moves the window', () => {
 // brigade-panel C13 (GRIM-221): a member the Brigade service runs, seen through its dispatch record.
 const { recordRows, UNREACHED_MS } = await import('../brigade/quiet.ts');
 // A service holds it and beats it, unless a test says when its heartbeat stopped.
-const member = (name, state, stateAt, harness = 'codex', heartbeat = Number.MAX_SAFE_INTEGER) => ({ id: `id-${name}`, name, harness, repository: 'o/r', issue: '1', state, stateAt, heartbeat });
+const member = (name: string, state: string, stateAt: number, harness = 'codex', heartbeat = Number.MAX_SAFE_INTEGER) => ({ id: `id-${name}`, name, harness, repository: 'o/r', issue: '1', state, stateAt, heartbeat });
 // One poll over the records, with these session rows: the cards and rows from them, then the check.
-const pollRecords = (w, cards, members, now, complete = true, matched = new Map()) => {
+const pollRecords = (w: Watch, cards: Card[], members: ReturnType<typeof member>[], now: number, complete = true, matched: Rows = new Map()) => {
   const { cards: all, rows } = recordRows(w, cards, matched, members, complete, now);
   return quietCheck(w, all, rows, now);
 };
 // The sentence a note gains when it names a member the service runs, as quietNote adds it.
 const READ_TAIL = quietNote(['a'], true).slice(quietNote(['a']).length);
-const hasRead = note => READ_TAIL !== '' && note.endsWith(READ_TAIL);
+const hasRead = (note: string|undefined) => READ_TAIL !== '' && note!.endsWith(READ_TAIL);
 
 test('C12, brigade-panel C13: a working card whose Codex, Antigravity or Claude Code member is done or failed is noted once after the grace, with the read sentence', () => {
   for (const [state, harness] of [['failed', 'codex'], ['done', 'antigravity'], ['done', 'claude-code']]) {
@@ -286,7 +292,7 @@ test('C12, brigade-panel C13: a working card whose Codex, Antigravity or Claude 
     const members = [member('build-1', state, 1000, harness)];
     assert.equal(pollRecords(w, cards, members, 1000 + GRACE_MS - 1), undefined, `${state}: not before the grace`);
     const note = pollRecords(w, cards, members, 1000 + GRACE_MS);
-    assert.match(note, /build-1 stopped with no report/, state);
+    assert.match(note!, /build-1 stopped with no report/, state);
     assert.ok(hasRead(note), state);
     assert.equal(pollRecords(w, cards, members, 1000 + 10 * GRACE_MS), undefined, `${state}: once`);
   }
@@ -295,7 +301,7 @@ test('C12, brigade-panel C13: a working card whose Codex, Antigravity or Claude 
 test('GRIM-406: a live member whose heartbeat stopped, which no service reaches, has a row that says nothing; one that failed is noted', () => {
   const cards = [card('build-1', { since: 0 })];
   const now = 1000 + 10 * GRACE_MS;
-  const status = (state, heartbeat) => recordRows(newWatch(), cards, new Map(), [member('build-1', state, 1000, 'codex', heartbeat)], true, now).rows.get('build-1')[0].status;
+  const status = (state: string, heartbeat: number|undefined) => recordRows(newWatch(), cards, new Map(), [member('build-1', state, 1000, 'codex', heartbeat)], true, now).rows.get('build-1')![0].status;
   for (const state of ['idle', 'working']) {
     // The cut-off: silent just past it, still held at it.
     assert.equal(status(state, now - UNREACHED_MS - 1), '?', state);
@@ -309,7 +315,7 @@ test('GRIM-298: the note names a member seen through its record by its title and
   const id = 'ef'.repeat(16);
   const members = [{ ...member('build-1', 'done', 1000), id }];
   const note = pollRecords(w, [card('build-1', { since: 0 })], members, 1000 + GRACE_MS);
-  assert.ok(note.includes(`build-1 (member ${id})`), note);
+  assert.ok(note!.includes(`build-1 (member ${id})`), note);
 });
 
 test('C12: no note while starting, working, waiting, idle or stopped, and a Claude Code record adds a row as any other does', () => {
@@ -321,14 +327,14 @@ test('C12: no note while starting, working, waiting, idle or stopped, and a Clau
   assert.deepEqual(recordRows(newWatch(), cards, new Map(), [member('build-1', 'working', 0, 'claude-code')], true, 10 * GRACE_MS).rows.get('build-1'), [{ name: 'build-1', status: 'working', updatedAt: 0 }]);
   // A card with a session row keeps it, whatever the record says.
   const own = one([['build-1', row('build-1', 'busy')]]);
-  assert.equal(recordRows(newWatch(), cards, own, [member('build-1', 'idle', 0)], true, 10 * GRACE_MS).rows.get('build-1')[0].status, 'busy');
+  assert.equal(recordRows(newWatch(), cards, own, [member('build-1', 'idle', 0)], true, 10 * GRACE_MS).rows.get('build-1')![0].status, 'busy');
 });
 
 test('C12: a Claude Code member named alongside one the service runs gets one note with the read sentence; alone, none', () => {
   const cards = [card('build-1', { since: 0 }), card('build-2', { since: 0 })];
   const ended1 = one([['build-1', row('build-1', 'done', { updatedAt: 0 })]]);
   const note = pollRecords(newWatch(), cards, [member('build-2', 'done', 0)], GRACE_MS, true, ended1);
-  assert.match(note, /build-1, build-2 stopped/);
+  assert.match(note!, /build-1, build-2 stopped/);
   assert.ok(hasRead(note));
   assert.equal(hasRead(pollRecords(newWatch(), cards.slice(0, 1), [], GRACE_MS, true, ended1)), false);
 });
@@ -338,7 +344,7 @@ test('C17: a Codex member with no roster card is noted by its name once a read s
   assert.equal(pollRecords(w, [], [member('cx-1', 'working', 0)], 0), undefined);
   assert.equal(pollRecords(w, [], [member('cx-1', 'done', 1000)], 1000 + GRACE_MS - 1), undefined, 'not before the grace');
   const note = pollRecords(w, [], [member('cx-1', 'done', 1000)], 1000 + GRACE_MS);
-  assert.match(note, /^Brigade \(plugin note\): cx-1 stopped/);
+  assert.match(note!, /^Brigade \(plugin note\): cx-1 stopped/);
   assert.ok(hasRead(note));
   assert.equal(pollRecords(w, [], [member('cx-1', 'done', 1000)], 1000 + 10 * GRACE_MS), undefined, 'once');
   assert.ok(pollRecords(w, [], [member('cx-1', 'failed', 20 * GRACE_MS)], 21 * GRACE_MS), 'its next end');

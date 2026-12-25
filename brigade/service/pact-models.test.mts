@@ -5,8 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { clampEffort, resolvePactStart } from './pact-models.ts'
 import { REFUSALS } from './words.ts'
+import type { PactResolution } from './pact-models.ts'
 
-function withHome(fn) {
+/** An answer, with the fields of each of its kinds. */
+type Answer = { kind: PactResolution['kind']; model?: string; effort?: string; alternateModel?: string; why?: string; more?: string }
+
+function withHome(fn: (home: string) => void) {
   const home = mkdtempSync(join(tmpdir(), 'pact-models-'))
   try {
     fn(home)
@@ -15,7 +19,7 @@ function withHome(fn) {
   }
 }
 
-function writeFile(root, rel, content) {
+function writeFile(root: string, rel: string, content: string) {
   const full = join(root, rel)
   mkdirSync(join(full, '..'), { recursive: true })
   writeFileSync(full, content, 'utf8')
@@ -38,14 +42,14 @@ const RULES_TIERS = `# Pact
 `
 
 test('C1: absent when neither known.json nor config.json exists', () => {
-  withHome(home => {
+  withHome((home: string) => {
     const r = resolvePactStart({ harness: 'antigravity', home })
     assert.deepEqual(r, { kind: 'absent' })
   })
 })
 
 test('C7: fails closed when config.json exists without known.json', () => {
-  withHome(home => {
+  withHome((home: string) => {
     writeFile(home, '.pact/config.json', JSON.stringify({ version: 1 }))
     const r = resolvePactStart({ harness: 'antigravity', home })
     assert.deepEqual(r, { kind: 'unreadable' })
@@ -53,7 +57,7 @@ test('C7: fails closed when config.json exists without known.json', () => {
 })
 
 test('C2: resolves Antigravity trailing <effort> template to baseModel + alternateModel and maps claude-code -> claude', () => {
-  withHome(home => {
+  withHome((home: string) => {
     writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
     writeFile(home, '.pact/builder/pact/rules.source.md', RULES_TIERS)
 
@@ -101,7 +105,7 @@ test('C2: resolves Antigravity trailing <effort> template to baseModel + alterna
 })
 
 test('C2: config.json harnesses.own overlay and blocks/<file> tiers replacement (with UTF-8 BOM)', () => {
-  withHome(home => {
+  withHome((home: string) => {
     writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
     writeFile(
       home,
@@ -131,7 +135,7 @@ test('C2: config.json harnesses.own overlay and blocks/<file> tiers replacement 
 })
 
 test('C3: refuses mismatched model or effort naming expected values', () => {
-  withHome(home => {
+  withHome((home: string) => {
     writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
     writeFile(home, '.pact/builder/pact/rules.source.md', RULES_TIERS)
 
@@ -148,7 +152,7 @@ test('C3: refuses mismatched model or effort naming expected values', () => {
 })
 
 test('C4: refuses missing stage/tier, unknown tier, and stage=none', () => {
-  withHome(home => {
+  withHome((home: string) => {
     writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
     writeFile(home, '.pact/builder/pact/rules.source.md', RULES_TIERS)
 
@@ -173,7 +177,7 @@ test('C4: refuses missing stage/tier, unknown tier, and stage=none', () => {
 })
 
 test('C5: enforces allowed models list when no tier table exists', () => {
-  withHome(home => {
+  withHome((home: string) => {
     writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
 
     const noModel = resolvePactStart({ harness: 'antigravity', effort: 'medium', home })
@@ -199,7 +203,7 @@ test('C5: enforces allowed models list when no tier table exists', () => {
 })
 
 test('C6: unconfigured custom harness returns unconfigured', () => {
-  withHome(home => {
+  withHome((home: string) => {
     writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
     const r = resolvePactStart({ harness: 'my-custom-agent', home })
     assert.deepEqual(r, { kind: 'unconfigured' })
@@ -207,30 +211,30 @@ test('C6: unconfigured custom harness returns unconfigured', () => {
 })
 
 test('C7: fails closed on malformed JSON, path traversal block file, oversized file, invalid model', () => {
-  withHome(home => {
+  withHome((home: string) => {
     writeFile(home, '.pact/builder/harnesses/known.json', '{not json')
     assert.deepEqual(resolvePactStart({ harness: 'antigravity', home }), { kind: 'unreadable' })
   })
 
-  withHome(home => {
+  withHome((home: string) => {
     writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
     writeFile(home, '.pact/config.json', JSON.stringify({ edits: [{ mark: 'tiers', op: 'replace', file: '../secret.md' }] }))
     writeFile(home, '.pact/secret.md', RULES_TIERS)
     assert.deepEqual(resolvePactStart({ harness: 'antigravity', home }), { kind: 'unreadable' })
   })
 
-  withHome(home => {
+  withHome((home: string) => {
     writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
     writeFile(home, '.pact/config.json', JSON.stringify({ edits: [{ mark: 'tiers', op: 'replace', file: 'missing.md' }] }))
     assert.deepEqual(resolvePactStart({ harness: 'antigravity', home }), { kind: 'unreadable' })
   })
 
-  withHome(home => {
+  withHome((home: string) => {
     writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN) + ' '.repeat(256 * 1024))
     assert.deepEqual(resolvePactStart({ harness: 'antigravity', home }), { kind: 'unreadable' })
   })
 
-  withHome(home => {
+  withHome((home: string) => {
     writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify([{ id: 'codex', models: { planning: '1bad', executor: 'ok' } }]))
     assert.deepEqual(resolvePactStart({ harness: 'codex', home }), { kind: 'unreadable' })
   })
@@ -239,7 +243,7 @@ test('C7: fails closed on malformed JSON, path traversal block file, oversized f
 test('C8: clampEffort clamps max to xhigh on Antigravity', () => {
   assert.equal(clampEffort('max', ['low', 'medium', 'high', 'xhigh']), 'xhigh')
   assert.equal(clampEffort('low', ['medium', 'high']), 'medium')
-  withHome(home => {
+  withHome((home: string) => {
     writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
     writeFile(home, '.pact/builder/pact/rules.source.md', RULES_TIERS)
     const r = resolvePactStart({ harness: 'antigravity', stage: 'plan', tier: 'thorough', home })
@@ -249,7 +253,7 @@ test('C8: clampEffort clamps max to xhigh on Antigravity', () => {
   })
 })
 
-const tiersOf = (plan, build) => `| Tier | Fits | Plan | Build |
+const tiersOf = (plan: string, build: string) => `| Tier | Fits | Plan | Build |
 | --- | --- | --- | --- |
 | **Standard** | Medium | ${plan} | ${build} |
 `
@@ -257,7 +261,7 @@ const TIERS_EDIT = { mark: 'tiers', op: 'replace', file: 'tiers.md' }
 const DEFAULT_CONFIG = '.pact/builder/builder/default-config'
 
 // The source rules say medium, the pact's default configuration low, and the person's own block high.
-function threeTables(home, config, defaultEdits = [TIERS_EDIT]) {
+function threeTables(home: string, config: unknown, defaultEdits = [TIERS_EDIT]) {
   writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
   writeFile(home, '.pact/builder/pact/rules.source.md', `<!-- pact:begin tiers -->\n${tiersOf('planning model, medium', 'executor model, medium')}<!-- pact:end tiers -->\n`)
   writeFile(home, `${DEFAULT_CONFIG}/config.json`, JSON.stringify({ schema: 1, edits: defaultEdits }))
@@ -266,7 +270,7 @@ function threeTables(home, config, defaultEdits = [TIERS_EDIT]) {
   if (config !== undefined) writeFile(home, '.pact/config.json', JSON.stringify(config))
 }
 
-const standardBuild = home => resolvePactStart({ harness: 'claude-code', stage: 'build', tier: 'standard', home })
+const standardBuild = (home: string) => resolvePactStart({ harness: 'claude-code', stage: 'build', tier: 'standard', home }) as Answer
 
 test('GRIM-472: the tier table is the one the pact renders, for each base and tiers edit', () => {
   const cases = [
@@ -276,9 +280,9 @@ test('GRIM-472: the tier table is the one the pact renders, for each base and ti
     ['base default that edits no tiers', { base: 'default' }, [], 'medium'],
     ['no config file', undefined, undefined, 'low'],
     ['a config file with no base', {}, undefined, 'medium'],
-  ]
+  ] satisfies [string, { base?: string; edits?: { mark: string; op: string; file?: string }[] } | undefined, undefined | never[], string][]
   for (const [name, config, defaultEdits, effort] of cases) {
-    withHome(home => {
+    withHome((home: string) => {
       threeTables(home, config, defaultEdits)
       const r = standardBuild(home)
       assert.deepEqual([r.kind, r.effort], ['resolved', effort], name)
@@ -287,14 +291,14 @@ test('GRIM-472: the tier table is the one the pact renders, for each base and ti
 })
 
 test('GRIM-472: rows a tiers edit adds join the source table, and a removed part leaves no table', () => {
-  withHome(home => {
+  withHome((home: string) => {
     threeTables(home, { base: 'default', edits: [{ mark: 'tiers', op: 'add-after', file: 'more.md' }] })
     writeFile(home, '.pact/blocks/more.md', '| **Huge** | Big | planning model, max | executor model, xhigh |\n')
-    const r = resolvePactStart({ harness: 'claude-code', stage: 'build', tier: 'huge', home })
+    const r = resolvePactStart({ harness: 'claude-code', stage: 'build', tier: 'huge', home }) as Answer
     assert.deepEqual([r.kind, r.effort], ['resolved', 'xhigh'])
     assert.equal(standardBuild(home).effort, 'medium')
   })
-  withHome(home => {
+  withHome((home: string) => {
     threeTables(home, { base: 'default', edits: [{ mark: 'tiers', op: 'remove' }] })
     const r = resolvePactStart({ harness: 'claude-code', model: 'opus', effort: 'max', home })
     assert.deepEqual(r, { kind: 'allowed', model: 'opus', effort: 'max' })
@@ -303,10 +307,10 @@ test('GRIM-472: rows a tiers edit adds join the source table, and a removed part
 
 test('GRIM-472: fails closed on a base, a tiers edit or a default configuration it cannot follow', () => {
   const none = () => {}
-  const write = (rel, text) => home => writeFile(home, rel, text)
-  const gone = rel => home => rmSync(join(home, rel), { recursive: true })
-  const edited = edit => ({ base: 'default', edits: [{ ...TIERS_EDIT, ...edit }] })
-  const cases = [
+  const write = (rel: string, text: string) => (home: string) => writeFile(home, rel, text)
+  const gone = (rel: string) => (home: string) => rmSync(join(home, rel), { recursive: true })
+  const edited = (edit: { op?: string; file?: string; mark?: string }) => ({ base: 'default', edits: [{ ...TIERS_EDIT, ...edit }] })
+  const cases: [string, unknown, (home: string) => void][] = [
     ['unknown base', { base: 'other' }, none],
     ['unknown base beside an own tiers edit', { base: 'other', edits: [TIERS_EDIT] }, none],
     ['unknown operation', edited({ op: 'append' }), none],
@@ -314,16 +318,16 @@ test('GRIM-472: fails closed on a base, a tiers edit or a default configuration 
     ['rows added to source rules that are missing', edited({ op: 'add-after' }), gone('.pact/builder/pact')],
     ['default configuration missing under its base', { base: 'default' }, gone(DEFAULT_CONFIG)],
   ]
-  for (const [name, config] of [['base default', { base: 'default' }], ['no config file', undefined]]) {
+  for (const [name, config] of [['base default', { base: 'default' }], ['no config file', undefined]] satisfies [string, { base: string; } | undefined][]) {
     cases.push(
-      [`${name}: default is not JSON`, config, write(`${DEFAULT_CONFIG}/config.json`, '{broken')],
-      [`${name}: default is not an object`, config, write(`${DEFAULT_CONFIG}/config.json`, '[]')],
-      [`${name}: default is oversized`, config, write(`${DEFAULT_CONFIG}/config.json`, '{}' + ' '.repeat(256 * 1024))],
-      [`${name}: default's block missing`, config, gone(`${DEFAULT_CONFIG}/blocks`)],
+      [`${name}: default is not JSON`, config!, write(`${DEFAULT_CONFIG}/config.json`, '{broken')],
+      [`${name}: default is not an object`, config!, write(`${DEFAULT_CONFIG}/config.json`, '[]')],
+      [`${name}: default is oversized`, config!, write(`${DEFAULT_CONFIG}/config.json`, '{}' + ' '.repeat(256 * 1024))],
+      [`${name}: default's block missing`, config!, gone(`${DEFAULT_CONFIG}/blocks`)],
     )
   }
   for (const [name, config, spoil] of cases) {
-    withHome(home => {
+    withHome((home: string) => {
       threeTables(home, config)
       spoil(home)
       assert.deepEqual(standardBuild(home), { kind: 'unreadable' }, name)
@@ -331,7 +335,7 @@ test('GRIM-472: fails closed on a base, a tiers edit or a default configuration 
   }
 })
 
-const appTable = build => `<!-- pact:begin tiers -->
+const appTable = (build: string) => `<!-- pact:begin tiers -->
 | Tier | Fits | Plan | Build |
 | --- | --- | --- | --- |
 | **Quick** | Small | planning model, low (codex: high) | ${build} |
@@ -340,16 +344,16 @@ const appTable = build => `<!-- pact:begin tiers -->
 <!-- pact:end tiers -->
 `
 
-function appHome(home, build) {
+function appHome(home: string, build: string) {
   writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
   writeFile(home, '.pact/builder/pact/rules.source.md', appTable(build))
 }
 
 test('GRIM-590: an app takes the effort a cell names for it, else the shared one, within its efforts list', () => {
-  withHome(home => {
+  withHome((home: string) => {
     appHome(home, 'executor model, medium (claude: low, antigravity: high)')
     // [tier, stage, claude-code, codex, antigravity]
-    const want = [
+    const want: [string, 'plan' | 'build', ...string[]][] = [
       ['quick', 'plan', 'low', 'high', 'low'],
       ['quick', 'build', 'low', 'medium', 'high'],
       ['standard', 'plan', 'medium', 'medium', 'medium'],
@@ -357,14 +361,14 @@ test('GRIM-590: an app takes the effort a cell names for it, else the shared one
       ['thorough', 'plan', 'high', 'high', 'high'],
       ['thorough', 'build', 'medium', 'medium', 'xhigh'],
     ]
-    const models = {
+    const models: Record<string, Record<'plan' | 'build', string>> = {
       'claude-code': { plan: 'opus', build: 'sonnet' },
       codex: { plan: 'gpt-6.2-sol', build: 'gpt-6.2-sol' },
       antigravity: { plan: 'gemini-4-neon', build: 'gemini-4-neon' },
     }
     for (const [tier, stage, ...efforts] of want) {
       for (const [i, harness] of Object.keys(models).entries()) {
-        const r = resolvePactStart({ harness, stage, tier, home })
+        const r = resolvePactStart({ harness, stage, tier, home }) as Answer
         const alternate = harness === 'antigravity' ? `${models[harness][stage]}-${efforts[i]}` : undefined
         assert.deepEqual([r.model, r.alternateModel, r.effort], [models[harness][stage], alternate, efforts[i]], `${harness} ${tier} ${stage}`)
       }
@@ -379,7 +383,7 @@ test('GRIM-590: a cell with an unknown effort, an app named twice or an unclosed
     'executor model, medium (claude: low',
   ]
   for (const cell of cells) {
-    withHome(home => {
+    withHome((home: string) => {
       appHome(home, cell)
       assert.deepEqual(resolvePactStart({ harness: 'antigravity', stage: 'plan', tier: 'standard', home }), { kind: 'unreadable' }, cell)
     })
@@ -389,11 +393,11 @@ test('GRIM-590: a cell with an unknown effort, an app named twice or an unclosed
 const LIGHT_HARNESSES = ['claude-code', 'codex', 'antigravity']
 // The light model's effort is in its name on Antigravity, as the pact ships it.
 const LIGHT_KNOWN = KNOWN.map(e => (e.id === 'antigravity' ? { ...e, models: { ...e.models, light: 'gemini-helium-<effort>' } } : e))
-const LIGHT_MODELS = { 'claude-code': 'haiku', codex: 'gpt-6.2-mini', antigravity: 'gemini-helium' }
+const LIGHT_MODELS: Record<string, string> = { 'claude-code': 'haiku', codex: 'gpt-6.2-mini', antigravity: 'gemini-helium' }
 
 /** A home whose tier table has these Light cells for Quick, Standard and Thorough, or no Light column. */
-function lightHome(home, cells, known = LIGHT_KNOWN) {
-  const more = cell => (cells === undefined || cell === undefined ? '' : ` ${cell} |`)
+function lightHome(home: string, cells?: (string|undefined)[]|undefined, known: { id: string; models: { planning: string; executor: string; light?: string } }[] = LIGHT_KNOWN) {
+  const more = (cell: string|undefined) => (cells === undefined || cell === undefined ? '' : ` ${cell} |`)
   const lines = [
     `| Tier | Fits | Plan | Build |${more('Light')}`,
     `| --- | --- | --- | --- |${more('---')}`,
@@ -407,10 +411,10 @@ function lightHome(home, cells, known = LIGHT_KNOWN) {
 
 const TIERS = ['quick', 'standard', 'thorough']
 const PLAIN_LIGHT = ['light model, low', 'light model, low', 'light model, low']
-const lightStart = (home, harness, tier) => resolvePactStart({ harness, stage: 'light', tier, home })
+const lightStart = (home: string, harness: string, tier: string) => resolvePactStart({ harness, stage: 'light', tier, home }) as Answer
 
 test('GRIM-594: a light start takes the Light cell, an app its own effort, within its efforts list', () => {
-  withHome(home => {
+  withHome((home: string) => {
     lightHome(home, ['light model, medium', 'light model, low (claude: high, antigravity: max)', 'executor model, high'])
     const efforts = { quick: ['medium', 'medium', 'medium'], standard: ['high', 'low', 'xhigh'] }
     for (const [tier, want] of Object.entries(efforts)) {
@@ -426,7 +430,7 @@ test('GRIM-594: a light start takes the Light cell, an app its own effort, withi
 })
 
 test('GRIM-594: with no Light column a light start is the light model at low, or the executor where the app names no light model', () => {
-  withHome(home => {
+  withHome((home: string) => {
     lightHome(home)
     for (const harness of LIGHT_HARNESSES) {
       for (const tier of TIERS) {
@@ -435,7 +439,7 @@ test('GRIM-594: with no Light column a light start is the light model at low, or
       }
     }
   })
-  withHome(home => {
+  withHome((home: string) => {
     lightHome(home, undefined, [{ id: 'codex', models: { planning: 'gpt-6.2-sol', executor: 'gpt-6.2-astra' } }])
     const r = lightStart(home, 'codex', 'quick')
     assert.deepEqual([r.model, r.effort], ['gpt-6.2-astra', 'low'])
@@ -443,29 +447,29 @@ test('GRIM-594: with no Light column a light start is the light model at low, or
 })
 
 test('GRIM-594: plan and build starts are the same with no Light column, a plain one and a malformed one', () => {
-  const answers = cells => {
-    let all
-    withHome(home => {
+  const answers = (cells?: (string|undefined)[]|undefined) => {
+    let all: Answer[] | undefined
+    withHome((home: string) => {
       lightHome(home, cells)
-      all = LIGHT_HARNESSES.flatMap(harness => TIERS.flatMap(tier => ['plan', 'build'].map(stage => resolvePactStart({ harness, stage, tier, home }))))
+      all = LIGHT_HARNESSES.flatMap(harness => TIERS.flatMap(tier => (['plan', 'build'] as const).map(stage => resolvePactStart({ harness, stage, tier, home }))))
     })
     return all
   }
   const today = answers()
-  assert.equal(today.filter(r => r.kind === 'resolved').length, 15)
-  assert.equal(today.filter(r => r.why === REFUSALS.pactStageNone).length, 3)
+  assert.equal(today!.filter(r => r.kind === 'resolved').length, 15)
+  assert.equal(today!.filter(r => r.why === REFUSALS.pactStageNone).length, 3)
   for (const cells of [PLAIN_LIGHT, ['light model, ultra', 'none', undefined]]) assert.deepEqual(answers(cells), today, JSON.stringify(cells))
 })
 
 test('GRIM-594: a malformed Light cell refuses a light start at its tier, and no other', () => {
   const bad = ['light model, ultra', 'none', 'light model', '', 'light model, low (codex: low, codex: high)', 'light model, low (claude: low', undefined]
   for (const cell of bad) {
-    withHome(home => {
+    withHome((home: string) => {
       lightHome(home, ['light model, medium', cell, 'light model, low'])
       for (const harness of LIGHT_HARNESSES) {
         const r = lightStart(home, harness, 'standard')
         assert.deepEqual([r.kind, r.why], ['refused', REFUSALS.pactUnreadable], `${harness} ${cell}`)
-        assert.match(r.more, /Light cell of tier standard/)
+        assert.match(r.more!, /Light cell of tier standard/)
         assert.equal(lightStart(home, harness, 'quick').effort, 'medium', `${harness} beside ${cell}`)
       }
     })

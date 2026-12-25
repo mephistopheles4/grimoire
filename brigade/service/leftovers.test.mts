@@ -6,13 +6,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { leftoversOf } from './leftovers.ts';
+import type { DispatchRecord } from './files.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'brigade-leftovers-'));
 after(() => rmSync(root, { recursive: true, force: true }));
 
 let made = 0;
-const record = (name, fields) => ({ id: String(++made).padStart(32, '0'), name, worktree: join(root, name), state: 'done', stateAt: made, ...fields });
-const named = records => records.map(({ name }) => name);
+const record = (name: string, fields?: Partial<Record<keyof DispatchRecord, unknown>>) => ({ id: String(++made).padStart(32, '0'), name, worktree: join(root, name), state: 'done', stateAt: made, ...fields }) as DispatchRecord;
+const named = (records: readonly DispatchRecord[]) => records.map(({ name }) => name);
 
 test('C80: an ended member whose worktree is there is listed, the last to end first, and is not once the folder is gone', () => {
   const own = ['done', 'stopped', 'failed', 'working', 'idle'].map(state => record(state, { state }));
@@ -34,7 +35,7 @@ test("C80: a folder is the newest member's of its name, so one that a live membe
   }
   // The earlier one's stop can work long after the name was used again.
   const working = record('again', { state: 'working' });
-  const late = { ...before, state: 'stopped', stateAt: working.stateAt + 1 };
+  const late: DispatchRecord = { ...before, state: 'stopped', stateAt: working.stateAt + 1 };
   for (const all of [[working, late], [late, working]]) assert.deepEqual(named(leftoversOf([late], all)), [], 'the live one has it');
   const unstopped = record('again', { state: 'failed', reason: 'stop' });
   assert.deepEqual(named(leftoversOf([unstopped], [unstopped])), [], 'its program may still run');

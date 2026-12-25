@@ -66,7 +66,7 @@ async function serve({ platform, web = {} }: { platform?: string; web?: Web } = 
   mkdirSync(run, { recursive: true });
   const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-voice-page-${process.pid}-${places}` : join(folder, 's') };
   const inBrowser = browser(platform);
-  const service = await startService({ place, version: '0.0.1', settings: DEFAULTS, web: { ...(inBrowser.web as object as Web), ...web }, home: folder });
+  const service = await startService({ place, version: '0.0.1', settings: DEFAULTS, web: { ...inBrowser.web, ...web }, home: folder });
   const who = await connect(place, { folder: work });
   open.push(() => (who.close?.(), service!.close()));
   return {
@@ -586,7 +586,7 @@ test('incantation C48, the restart check: a real service restarts on its address
   // The restart: the service ends, and a new one takes the same address. The mod connects again.
   who.close?.();
   await served.service!.close();
-  const service = await startService({ place, version: '0.0.2', settings: DEFAULTS, web: web as object as Web, home: place.folder });
+  const service = await startService({ place, version: '0.0.2', settings: DEFAULTS, web, home: place.folder });
   who = await connect(place, { folder: work });
   open.push(() => (who.close?.(), service!.close()));
   await assert.rejects(before.call('voice_view'), 'the page that was open has ended with the service');
@@ -974,8 +974,8 @@ test('claim 1, the page\'s half: the socket takes the mic with g, its samples go
   const { page, pipe, ticket, links } = await servePageMic();
   const given = await ticket();
   // F1: a ticket, or a refused socket, sends no g; only the open socket does.
-  await upgrade(links.at(-1).origin, { ticket: 'x'.repeat(43) });
-  const socket = await upgrade(links.at(-1).origin, { ticket: given });
+  await upgrade(links.at(-1)!.origin, { ticket: 'x'.repeat(43) });
+  const socket = await upgrade(links.at(-1)!.origin, { ticket: given });
   assert.equal(socket.status, 101);
   await waitFor(() => pipe.takes() > 0, 'the take');
   const samples = Buffer.alloc(640, 7);
@@ -1005,7 +1005,7 @@ test('claim 1, the page\'s half: the socket takes the mic with g, its samples go
 
 test('docs/spec/incantation/03-modules.md, the page\'s half: the PC\'s page, while it is the PC\'s mic and output, gets every phone\'s voice as kind 2, and never the PC mic\'s own', async () => {
   const { pipe, ticket, links } = await servePageMic();
-  const socket = await upgrade(links.at(-1).origin, { ticket: await ticket() });
+  const socket = await upgrade(links.at(-1)!.origin, { ticket: await ticket() });
   assert.equal(socket.status, 101);
   await waitFor(() => pipe.takes() === 1, 'the take');
   pipe.voice(0, Buffer.alloc(960, 9));
@@ -1026,7 +1026,7 @@ test('docs/spec/incantation/03-modules.md, the page\'s half: the PC\'s page, whi
 
 test('claim 2: the listener\'s r, its d after 5 seconds of quiet, and a closed socket each let go of the page; the listener ending tells it voice ended', async () => {
   const { pipe, ticket, links } = await servePageMic();
-  const { origin } = links.at(-1);
+  const { origin } = links.at(-1)!;
   let gs = 0; // the g messages so far
   const takeIt = async (options = {}) => {
     const socket = await upgrade(origin, { ticket: await ticket(), ...options });
@@ -1053,7 +1053,7 @@ test('claim 2: the listener\'s r, its d after 5 seconds of quiet, and a closed s
   await waitFor(() => texts(old.frames).length === 1, 'the let-go after the quiet time');
   assert.deepEqual(texts(old.frames), [{ letGo: true }]);
   socket = await takeIt();
-  const [side] = (sidesAt(Number(new URL(origin).port)) as { from: number; socket: net.Socket }[]).filter(({ from }) => from === old.socket.localPort);
+  const [side] = sidesAt(Number(new URL(origin).port)).filter(({ from }) => from === old.socket.localPort);
   old.socket.write(clientFrame(0x2, Buffer.alloc(640, 3)));
   // The server has closed its side of it or has read the frame, and then the new socket's samples come down the same pipe.
   await waitFor(() => !side || side.socket.destroyed || side.socket.bytesRead >= old.socket.bytesWritten, 'the old socket\'s frame has come to the server');
@@ -1080,7 +1080,7 @@ test('claim 2: the listener\'s r, its d after 5 seconds of quiet, and a closed s
 
 test('claim 6: a socket is refused, with a line and its next step, for a wrong Host or Origin, a missing, used, replaced or foreign ticket, a second socket, and on the Brigade panel\'s server; a new link closes the old one', async () => {
   const { mod, signIn, ticket, ticketOf, links, service } = await servePageMic();
-  const { origin, port } = links.at(-1);
+  const { origin, port } = links.at(-1)!;
   const refusedAs = async (asked: Promise<Answered>, status: number, why: SoundWhy) => {
     const { status: got, text, closes } = await asked;
     assert.equal(got, status, why);
@@ -1107,7 +1107,7 @@ test('claim 6: a socket is refused, with a line and its next step, for a wrong H
   await refusedAs(upgrade(origin, { ticket: await ticket() }), 409, 'busy');
   // The Brigade panel's server answers no upgrade.
   assert.equal(await service!.web.open(CHAT), 'opened');
-  await refusedAs(upgrade(links.at(-1).origin, { ticket: await ticket() }), 404, 'path');
+  await refusedAs(upgrade(links.at(-1)!.origin, { ticket: await ticket() }), 404, 'path');
   // A new link ends the old page, and its socket closes with it; a ticket of the old page is no good on the new one.
   const old = await ticket();
   await mod({ open: { session: CHAT } });
@@ -1121,7 +1121,7 @@ test('claim 6: a socket is refused, with a line and its next step, for a wrong H
 
 test('claim 6: a frame unmasked or over 64 KiB, a message whose fragments add up past 64 KiB, a stray continuation or a control frame over 125 bytes closes the socket, as does more than 64 KiB a second; no malformed request stops the service', async () => {
   const { page, ticket, links, place } = await servePageMic();
-  const { origin, port } = links.at(-1);
+  const { origin, port } = links.at(-1)!;
   // Each close is read back by its reason in the service's log, so a cut for another reason, such as
   // the unread pongs of the pings, cannot stand in for the one claimed.
   const log = join(place.folder, 'service.log');
@@ -1148,7 +1148,7 @@ test('claim 6: a frame unmasked or over 64 KiB, a message whose fragments add up
   }
   // Requests that are no request at all.
   for (const junk of ['GET /sound HTTP/1.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n', 'GARBAGE\r\n\r\n', '\x16\x03\x01\x00']) {
-    const socket = net.connect(port, '127.0.0.1');
+    const socket = net.connect(port as unknown as number, '127.0.0.1');
     socket.on('error', () => {});
     // Its answer has to be read, or the end of the connection never comes.
     socket.resume();
@@ -1196,7 +1196,7 @@ test('claim 6, S6.4, at its edge: 64 KiB in one clock second is taken and a byte
 test('claim 7: no sound or ticket is in a file, a log or a run file, and a malformed text frame leaves only a count', async () => {
   const { mod, pipe, ticket, links, place } = await servePageMic();
   const given = await ticket();
-  const socket = await upgrade(links.at(-1).origin, { ticket: given });
+  const socket = await upgrade(links.at(-1)!.origin, { ticket: given });
   const marker = Buffer.from('a sound no file holds'.padEnd(640, '!'));
   socket.socket.write(clientFrame(0x2, marker));
   socket.socket.write(clientFrame(0x1, Buffer.from('not json {')));
@@ -1227,7 +1227,7 @@ test("GRIM-479: a new Incantation link ends the page before it, also another cha
   const first = await signIn();
   assert.ok((await first.call('voice_view')).data);
   await mod({ open: { session: OTHER } });
-  assert.equal(links.at(-1).port, links[0].port);
+  assert.equal(links.at(-1)!.port, links[0].port);
   const second = await signIn();
   assert.ok((await second.call('voice_view')).data);
   assert.equal(await first.call('voice_view'), '', "the first page's token gets nothing on that port");
@@ -1239,12 +1239,12 @@ test('claim 8: the page listens on the port kept in page-port.json, at each link
   const kept = () => JSON.parse(readFileSync(join(place.folder, 'page-port.json'), 'utf8')).port;
   const first = kept();
   assert.ok(Number.isInteger(first) && first >= 20000 && first <= 29999, String(first));
-  assert.equal(Number(links.at(-1).port), first);
+  assert.equal(Number(links.at(-1)!.port), first);
   await mod({ open: { session: CHAT } });
-  assert.equal(Number(links.at(-1).port), first, 'after a second link');
+  assert.equal(Number(links.at(-1)!.port), first, 'after a second link');
   rmSync(join(place.folder, 'page-port.json'));
   await mod({ open: { session: CHAT } });
-  assert.equal(Number(links.at(-1).port), kept());
+  assert.equal(Number(links.at(-1)!.port), kept());
   // Another program holds the port the owner set there.
   const other = net.createServer().listen(0, '127.0.0.1');
   await once(other, 'listening');
@@ -1252,7 +1252,7 @@ test('claim 8: the page listens on the port kept in page-port.json, at each link
   writeFileSync(join(place.folder, 'page-port.json'), JSON.stringify({ port: held }));
   try {
     await mod({ open: { session: CHAT } });
-    assert.notEqual(Number(links.at(-1).port), held);
+    assert.notEqual(Number(links.at(-1)!.port), held);
     assert.equal(kept(), held, 'the kept port stays as the owner set it');
     const { call } = await signIn();
     on();
@@ -1381,7 +1381,7 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   const openTab = await chromeWithMic(t);
   // The page signed in by servePageMic is not Chrome's: a new link for Chrome's own.
   await mod({ open: { session: CHAT } });
-  const tab = await openTab(links.at(-1).href);
+  const tab = await openTab(links.at(-1)!.href);
   const tracks = () => tab.run('window.tracks.map(track => track.readyState)');
   await waitOn(() => pipe.takes() === 1, 'the page takes the mic');
   await waitOn(() => pipe.heard.samples.length >= 5, 'frames from the made-up mic').catch(async problem => {

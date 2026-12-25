@@ -2,27 +2,29 @@
 // wait (docs/spec/brigade-service/04-claims.md, C61). Nothing here starts a service.
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { HOLD_MS, LOOK_MS, openHolds } from './holds.ts';
+import type { HeldFor } from './holds.ts';
 
 const UNCHANGED = { unchanged: true };
 
 /** Holds over a made-up view. `ask` answers what came of it once it has, under `came`. */
-function opened(t) {
+function opened(t: TestContext) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_800_000_000_000 });
-  const holds = openHolds(({ refused, ...mark }) => (refused ? undefined : mark), UNCHANGED);
-  const state = { now: { epoch: 'e1', version: 1 }, looks: 0 };
+  const holds = openHolds<any>(({ refused, ...mark }) => (refused ? undefined : mark), UNCHANGED);
+  const state: { now: any; looks: number } = { now: { epoch: 'e1', version: 1 }, looks: 0 };
   const look = () => {
     state.looks++;
     if (state.now instanceof Error) throw state.now;
     return state.now;
   };
-  const ask = (args = {}, { kind = 'app', owner = holds, signal = new AbortController().signal } = {}) => {
-    const call = {};
-    call.done = holds.ask(kind, owner, { page: 'p1', epoch: 'e1', version: 1, ...args }, signal, look).then(came => Object.assign(call, { came }), problem => Object.assign(call, { problem }));
+  const ask = (args: { page?: unknown; epoch?: unknown; version?: unknown } = {}, { kind = 'app', owner = holds, signal = new AbortController().signal }: { kind?: HeldFor; owner?: object; signal?: AbortSignal } = {}) => {
+    const call = {} as { done: Promise<unknown>; came?: unknown; problem?: Error };
+    call.done = holds.ask(kind, owner, { page: 'p1', epoch: 'e1', version: 1, ...args } as Parameters<typeof holds.ask>[2], signal, look).then(came => Object.assign(call, { came }), problem => Object.assign(call, { problem }));
     return call;
   };
-  const pass = async ms => {
+  const pass = async (ms: number) => {
     for (let left = ms; left > 0; left -= 100) {
       t.mock.timers.tick(Math.min(left, 100));
       await settled();

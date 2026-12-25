@@ -3,6 +3,7 @@
 // servers. The claim numbers are spec 0025's, which Git keeps (docs/spec/README.md).
 
 import { after, test as nodeTest } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,20 +11,21 @@ import { dirname, join } from 'node:path';
 import { loadBrigadeDeps } from './deps.ts';
 import { installFakes, plantTypescript, serversEnded } from './fake-language-server.mts';
 import { openLanguageServers } from './language-servers.ts';
-import { DEFAULTS } from './names.ts';
+import { DEFAULTS, type Place } from './names.ts';
 import { problemsOf } from './problems.ts';
 import { startService } from './service.ts';
 import { checkout, connect, standIn } from './stand-in.mts';
-import { typescriptOf } from './typescript.ts';
+import { typescriptOf, type Typescript } from './typescript.ts';
+import type { Language } from './language-servers.ts';
 
 const WINDOWS = process.platform === 'win32';
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbl-')));
-let at, home, repo, lead, count = 0;
+let at: Place, home: string, repo: string, lead: Awaited<ReturnType<typeof connect>>, count = 0;
 
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
 /** A test with a service and a lead of its own. Its home folder holds the list of trusted folders, so the real one is not read. */
-const test = (name, run) =>
+const test = (name: string, run: (t: TestContext) => Promise<void>) =>
   nodeTest(name, async t => {
     const before = process.env.CLAUDE_CONFIG_DIR;
     delete process.env.CLAUDE_CONFIG_DIR;
@@ -39,13 +41,13 @@ const test = (name, run) =>
       await run(t);
     } finally {
       // Each has language servers, and together they need more memory than the container has.
-      await service.close();
+      await service!.close();
       if (before !== undefined) process.env.CLAUDE_CONFIG_DIR = before;
       await serversEnded(join(at.folder, 'tools'));
     }
   });
 
-function write(files) {
+function write(files: Record<string, string>) {
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(repo, path)), { recursive: true });
     writeFileSync(join(repo, path), text);
@@ -68,7 +70,7 @@ const PY = { 'pyproject.toml': '', 'a.py': 'def total(): add() //doc Adds up.\nd
 const IN = 'in the project at the top of the worktree';
 const NO_PYTHON = '\nNo Python interpreter is set in the settings, so packages outside the project may be unknown.';
 
-const look = (kind, file, line, symbol) => lead.call('code_symbol', { file, line, symbol, kind });
+const look = (kind: 'definition' | 'implementations' | 'callers' | 'calls' | 'about', file: string, line: number, symbol: string) => lead.call('code_symbol', { file, line, symbol, kind });
 
 for (const version of ['6', '7']) {
   test(`claim 20: code_symbol answers each of its kinds for TypeScript ${version}`, async () => {
@@ -106,7 +108,7 @@ test('no result is an answer of its own, and so is a symbol that nothing can cal
     assert.equal(await look('definition', 'a.ts', 1, 'gone'), 'gone has no definitions in the worktree.');
     assert.equal(await look('implementations', 'a.ts', 6, 'Nobody'), `Nobody has no implementations ${IN}.`);
     assert.equal(await look('about', 'a.ts', 1, 'gone'), 'The language server says nothing about gone.');
-    for (const kind of ['callers', 'calls']) assert.equal(await look(kind, 'a.ts', 5, 'value'), 'The language server finds no function, class or method at this value. Where it is imported from a package, ask at a call of it.');
+    for (const kind of ['callers', 'calls'] as const) assert.equal(await look(kind, 'a.ts', 5, 'value'), 'The language server finds no function, class or method at this value. Where it is imported from a package, ask at a call of it.');
   }
 });
 
@@ -126,7 +128,7 @@ test('at most 200 places are listed, and the answer says what was not searched',
 test('a type and its documentation are cut at 4,000 characters', async () => {
   write({ ...TS, 'long.ts': `function long() {} //doc ${'x'.repeat(5000)}` });
   const answer = await look('about', 'long.ts', 1, 'long');
-  const [, text, left] = /^([^]*)\n(\d+) more characters are left out\.$/.exec(answer);
+  const [, text, left] = /^([^]*)\n(\d+) more characters are left out\.$/.exec(answer)!;
   assert.deepEqual([text.length, Number(left)], [4000, '```typescript\nfunction long\n```\n'.length + 1000]);
 });
 
@@ -148,7 +150,7 @@ for (const version of ['6', '7']) {
     // The server's own search goes by the settings of the file that was opened last.
     write({ 'tsconfig.json': '{}', 'a.ts': 'const x = 1\n@on export class TotalBox {}', 'lib/tsconfig.json': '{}', 'lib/b.ts': 'function TotalSum() {}', 'many.ts': Array.from({ length: 300 }, (_, n) => `function lots${n}() {}`).join('\n') });
     if (version === '7') useSeven();
-    const find = name => lead.call('code_find', { file: 'a.ts', name });
+    const find = (name: string) => lead.call('code_find', { file: 'a.ts', name });
     assert.equal(await find('Total'), `2 symbols match Total ${IN}.\na.ts:2:18 class: @on export class TotalBox {}\nlib/b.ts:1:10 function: function TotalSum() {}`);
     assert.equal(await find('none'), `No symbol matches none ${IN}.`);
     const lines = (await find('lots')).split('\n');
@@ -175,14 +177,14 @@ test("claim 23: a file's problems are there as data, with their first and last p
   const { jsonrpc } = await loadBrigadeDeps({ folder: at.folder });
   const servers = openLanguageServers({ tools: join(at.folder, 'tools'), settings: DEFAULTS, failed: () => {}, rpc: jsonrpc });
   try {
-    const find = async (file, language, own) => (await servers.use({ worktree: repo, root: repo, language, own }, join(repo, file), server => problemsOf(join(repo, file), language, server))).value;
-    const one = (from, length, code) => ({ start: { line: 2, column: from }, end: { line: 2, column: from + length }, severity: 'error', code, text: 'This is\nBAD.' });
-    const long = (from, code) => ({ ...one(from, 0, code), end: { line: 3, column: 1 }, severity: 'warning' });
-    const expected = {
+    const find = async (file: string, language: Language, own?: Typescript|undefined) => (await servers.use({ worktree: repo, root: repo, language, own }, join(repo, file), server => problemsOf(join(repo, file), language, server)) as { value: unknown }).value;
+    const one = (from: number, length: number, code: string | number) => ({ start: { line: 2, column: from }, end: { line: 2, column: from + length }, severity: 'error', code, text: 'This is\nBAD.' });
+    const long = (from: number, code: string | number) => ({ ...one(from, 0, code), end: { line: 3, column: 1 }, severity: 'warning' });
+    const expected: Record<string, [unknown, ReturnType<typeof one>[]]> = {
       'bad.ts': [await find('bad.ts', 'typescript'), [one(1, 3, 1), one(5, 5, 1), one(11, 3, 1), long(15, 1)]],
       'bad.py': [await find('bad.py', 'python'), [one(1, 3, 'fake'), one(8, 3, 'fake'), long(12, 'fake')]],
     };
-    const printed = async (file, problems) => assert.ok((await lead.call('code_diagnostics', { file })).startsWith([`${file} has ${problems.length} problems.`, ...problems.map(({ start, severity, code }) => `${file}:${start.line}:${start.column} ${severity}: This is BAD. (${code})`)].join('\n')), file);
+    const printed = async (file: string, problems: ReturnType<typeof one>[]) => assert.ok((await lead.call('code_diagnostics', { file })).startsWith([`${file} has ${problems.length} problems.`, ...problems.map(({ start, severity, code }) => `${file}:${start.line}:${start.column} ${severity}: This is BAD. (${code})`)].join('\n')), file);
     for (const [file, [found, problems]] of Object.entries(expected)) {
       assert.deepEqual(found, problems);
       await printed(file, problems);

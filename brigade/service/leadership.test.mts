@@ -4,13 +4,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isOnConnection, isSameLead, leadKeyOf, membersOfLead, parseLeadKey } from './leadership.ts';
+import type { DispatchRecord } from './files.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const B = '0a1b2c3d-0000-4000-8000-00000000000b';
 const NOW = 1_000_000;
 
-const record = (name, lead, fields) => ({ id: name, name, lead, leadGone: false, harness: 'codex', repository: 'owner/repo', state: 'working', stateAt: NOW, heartbeat: NOW, ...fields });
-const names = (records, asked) => membersOfLead(records, { now: NOW, ...asked }).map(({ name }) => name);
+const record = (name: string, lead: string, fields?: Partial<Record<keyof DispatchRecord, unknown>>) => ({ id: name, name, lead, leadGone: false, harness: 'codex', repository: 'owner/repo', state: 'working', stateAt: NOW, heartbeat: NOW, ...fields });
+const names = (records: ReturnType<typeof record>[], asked: Partial<Parameters<typeof membersOfLead>[1]>) => membersOfLead(records as unknown as DispatchRecord[], { now: NOW, ...asked } as Parameters<typeof membersOfLead>[1]).map(({ name }) => name);
 
 test('a lead key is its connection, and its conversation when it names one, the same in any case', () => {
   assert.equal(leadKeyOf('c-1'), 'c-1');

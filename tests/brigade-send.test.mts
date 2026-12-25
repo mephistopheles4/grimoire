@@ -5,8 +5,8 @@ import { COLD_MS, REFUSE_COLD, coldRefusal, listedCursor, needsListing, refuseTw
 
 const local = (ref = 'aaa111', type = 'bg', name = 'build-1') => ({ name, ref, type });
 const remote = (ref = 'bbb222', name = 'build-1') => ({ name, ref, type: 'remote_control' });
-const page = (rows, extra = {}) => ({ listing: '', sections: [{ kind: 'sessions', total: rows.length, rows }], ...extra });
-const resolve = (rows, more = true) => resolveSend('build-1', [page(rows)], !more);
+const page = (rows: object[], extra: { notes?: object[]; listing?: string } = {}) => ({ listing: '', sections: [{ kind: 'sessions', total: rows.length, rows }], ...extra });
+const resolve = (rows: object[], more = true) => resolveSend('build-1', [page(rows)], !more);
 
 // GRIM-298: the hook never rewrites a send. Auto mode judges the input the
 // lead wrote, so a readdressed `to` had it block every message.
@@ -31,10 +31,10 @@ test('a twin whose name would break the refusal\'s line is refused with fixed wo
 
 test('every refusal is its own text and says what to do', async () => {
   // Every REFUSE_ export, so a new one is held here without being listed (AGENTS.md, "Refusals").
-  const send = await import('../brigade/send.ts');
+  const send: Record<string, unknown> = await import('../brigade/send.ts');
   const named = Object.keys(send).filter(key => key.startsWith('REFUSE_'));
   assert.deepEqual([REFUSE_COLD, REFUSE_MANY, REFUSE_NO_LOCAL, REFUSE_PARTIAL, REFUSE_TWO_LOCAL, REFUSE_UNKNOWN].every(text => named.some(key => send[key] === text)), true);
-  for (const key of named) assert.match(send[key], /^Brigade: [^\n]+\nNEXT: [A-Z][^\n]*$/, key);
+  for (const key of named) assert.match(send[key] as string, /^Brigade: [^\n]+\nNEXT: [A-Z][^\n]*$/, key);
   const unresolved = named.filter(key => key !== 'REFUSE_COLD').map(key => send[key]);
   assert.equal(new Set(unresolved).size, unresolved.length);
 });
@@ -84,7 +84,7 @@ test('a twin in a listing that may be missing rows on this machine is refused', 
   const notes = [{ kind: 'local_list_failed', text: 'x' }];
   assert.deepEqual(resolveSend('build-1', [page([local(), remote()], { notes })], false), { deny: REFUSE_PARTIAL });
   const q = page([local(), remote()]);
-  q.sections[0].notes = notes;
+  (q.sections[0] as { notes?: unknown }).notes = notes;
   assert.deepEqual(resolveSend('build-1', [q], false), { deny: REFUSE_PARTIAL });
 });
 
@@ -103,7 +103,7 @@ test('only a bare session name is looked up', () => {
 
 test('every page is read, and a page that fails or runs past the cap leaves the twin refused', async () => {
   const foot = '(… 1 more not shown — call again with cursor="0a" for the next page)';
-  const asked = [];
+  const asked: any[] = [];
   const two = await resolveListed('build-1', async cursor => {
     asked.push(cursor);
     return cursor === undefined ? page([local()], { listing: foot }) : page([remote()]);
@@ -142,7 +142,7 @@ test('the next page is read from the listing\'s own footer line only', () => {
 // The cold check (GRIM-86, claims C1 to C4).
 const NOW = 1_800_000_000_000;
 const MIN = 60 * 1000;
-const row = (status, minutesAgo, name = 'build-1') => ({ name, status, sessionId: 'x', ...(minutesAgo === undefined ? {} : { updatedAt: NOW - minutesAgo * MIN }) });
+const row = (status: any, minutesAgo: number|undefined, name = 'build-1') => ({ name, status, sessionId: 'x', ...(minutesAgo === undefined ? {} : { updatedAt: NOW - minutesAgo * MIN }) });
 const say = { to: 'build-1', message: 'go on' };
 
 test('C1: a message to an idle member whose last turn ended 61 minutes ago is refused', () => {
@@ -152,7 +152,7 @@ test('C1: a message to an idle member whose last turn ended 61 minutes ago is re
 
 // The wake line (GRIM-87).
 const cold = [row('idle', 500)];
-const send = message => coldRefusal({ to: 'build-1', message }, cold, NOW);
+const send = (message: any) => coldRefusal({ to: 'build-1', message }, cold, NOW);
 
 test('GRIM-87: a message whose first line is the wake line with a reason passes to a cold member', () => {
   assert.equal(send('COLD WAKE: only it holds the uncommitted fix'), undefined);

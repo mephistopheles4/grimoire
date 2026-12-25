@@ -4,6 +4,7 @@
 // brigade/voice-relay.test.ts under `claude plugin test .`.
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
@@ -24,6 +25,9 @@ import {
   worthATurn,
 } from '../brigade/voice-relay.ts';
 import { until } from '../brigade/service/wait.mts';
+
+/** The engine as the relay takes it. */
+type Engine = Parameters<typeof relayTurnStart>[0];
 
 const SHARED = JSON.parse(readFileSync(new URL('./voice-room-messages.json', import.meta.url), 'utf8'));
 
@@ -165,47 +169,50 @@ test('the paths are built from the plugin root and the person\'s home, in the ho
 const ROOT = process.platform === 'win32' ? 'C:\\plugins\\grimoire' : '/plugins/grimoire';
 const SID = 'a1b2c3d4-0000-4000-8000-000000000000';
 
+/** What the relay's process printed. */
+type Piece = { stream: string; text: string };
+
 /** An engine that records each call with what it was given. `say` answers the wait the relay holds, piece by piece. */
 function engine() {
-  const calls = [];
-  const said = [];
-  let wake = () => {};
-  const answers = {
+  const calls: any[] = [];
+  const said: Piece[][] = [];
+  let wake: (value?: unknown) => void = () => {};
+  const answers: Record<string, (...given: any[]) => any> = {
     'session.id': () => SID,
     'clock.now': () => 1000,
     'clock.after': () => ({ cancel() {} }),
     'clock.sleep': () => new Promise(() => {}),
-    'env.get': name => ({ OS: 'Windows_NT' })[name],
-    'state.get': ({ key }) => ({ value: key === 'voiceBound' ? { session: SID, at: 1000 } : { sessionId: SID, transcript: `/config/projects/p/${SID}.jsonl` } }),
+    'env.get': (name: string) => ({ OS: 'Windows_NT' } as Record<string, string>)[name],
+    'state.get': ({ key }: { key: string }) => ({ value: key === 'voiceBound' ? { session: SID, at: 1000 } : { sessionId: SID, transcript: `/config/projects/p/${SID}.jsonl` } }),
     'mcp.connect': () => ({ server: 'brigade', isConnected: true }),
     'mcp.call': () => ({ content: [{ type: 'text', text: '{}' }] }),
     'prompt.submit': () => ({}),
     'process.run': () => ({ exitCode: 0, stdout: '' }),
     'process.spawn': async function* () {
       while (said.length === 0) await new Promise(done => (wake = done));
-      yield* said.shift();
+      yield* said.shift()!;
     },
   };
-  const group = of => new Proxy({}, { get: (_, name) => (...given) => {
+  const group = (of: string) => new Proxy({}, { get: (_, name: string) => (...given: any[]) => {
     const call = `${of}.${name}`;
     calls.push({ call, given });
     const answer = answers[call]?.(...given);
     return call === 'process.spawn' || call === 'clock.after' ? answer : Promise.resolve(answer);
   } });
-  const $ = new Proxy({}, { get: (_, of) => (of === 'plugin' ? { root: ROOT, name: 'grimoire' } : group(of)) });
-  return { $, answers, calls, say: pieces => (said.push(pieces), wake(), settle()) };
+  const $ = new Proxy({} as Engine, { get: (_, of: string) => (of === 'plugin' ? { root: ROOT, name: 'grimoire' } : group(of)) });
+  return { $, answers, calls, say: (pieces: Piece[]) => (said.push(pieces), wake(), settle()) };
 }
 const settle = async () => { for (let k = 0; k < 20; k++) await new Promise(done => setImmediate(done)); };
-const out = text => ({ stream: 'stdout', text });
+const out = (text: string) => ({ stream: 'stdout', text });
 
 /** A session bound to voice, with the relay's hooks and what it printed. */
-async function bound(t) {
-  const printed = [];
-  for (const name of ['log', 'info', 'warn', 'error', 'debug']) t.mock.method(console, name, (...said) => printed.push(said));
+async function bound(t: TestContext) {
+  const printed: unknown[][] = [];
+  for (const name of ['log', 'info', 'warn', 'error', 'debug'] as const) t.mock.method(console, name, (...said: unknown[]) => printed.push(said));
   t.after(resetRelay);
   resetRelay();
   const hooks = new Map();
-  registerRelay((event, ...rest) => (hooks.set(event, rest.at(-1)), { catch() {} }));
+  registerRelay((event: unknown, ...rest: any[]) => (hooks.set(event, rest.at(-1)), { catch() {} } as any));
   const world = engine();
   await relayStart(world.$);
   await settle();
@@ -216,13 +223,13 @@ test('heard speech goes into the conversation and to the voice page alone: no fi
   const { $, calls, hooks, printed, say } = await bound(t);
   await say([{ stream: 'stderr', text: 'noise of node' }, out('Heard: "a private thing"\nplays 0\n')]);
   // One more in a turn, which rides a tool result.
-  relayTurnStart($, {});
+  relayTurnStart($, {} as Parameters<typeof relayTurnStart>[1]);
   await say([out('Heard: "a private aside"\nplays 0\n')]);
   const ridden = await hooks.get('tool.call')($, { tool: 'Bash', command: 'ls' }, async () => ({ result: 'ok' }));
   assert.deepEqual(ridden.context, ['[voice] Heard: "a private aside" · plays 0 (heard while you worked)']);
   await settle();
   assert.deepEqual(calls.filter(c => c.call === 'prompt.submit').map(c => c.given[0].text), ['[voice] Heard: "a private thing" · plays 0']);
-  const given = text => [...new Set(calls.filter(c => JSON.stringify(c.given).includes(text)).map(c => c.call))].sort();
+  const given = (text: string) => [...new Set(calls.filter(c => JSON.stringify(c.given).includes(text)).map(c => c.call))].sort();
   assert.deepEqual(given('private'), ['mcp.call', 'prompt.submit']);
   assert.deepEqual(given('noise of node'), [], 'what a wait prints as an error goes nowhere');
   // The session's end clears the binding a reload keeps, the one thing it stores.
@@ -239,7 +246,7 @@ test('heard speech the session refuses until it is dropped is given to nothing e
   const { answers, calls, printed, say } = await bound(t);
   let refusals = 0;
   // Each wait for the next try takes one turn of the event loop; any other wait never ends.
-  answers['clock.sleep'] = ms => new Promise(done => { if (ms === RETRY_MS) setImmediate(done); });
+  answers['clock.sleep'] = (ms: number) => new Promise(done => { if (ms === RETRY_MS) setImmediate(done); });
   answers['prompt.submit'] = () => (refusals++, { drop: true });
   await say([out('Heard: "a private thing"\nplays 0\n')]);
   await until(() => refusals >= MAX_TRIES, 'every try of the batch');
@@ -261,12 +268,12 @@ test('the wait, the nudge, the word that the session works and the progress line
   const { $, answers, calls, hooks, say } = await bound(t);
   hooks.get('classic.PermissionRequest')($, {}, () => ({}));
   await say([out('Heard: "go on"\nplays 0\n')]); // it goes as the prompt that begins the turn
-  relayTurnStart($, {});
+  relayTurnStart($, {} as Parameters<typeof relayTurnStart>[1]);
   await hooks.get('tool.call')($, { tool: 'Bash', command: 'npm test', description: 'Run the tests' }, async () => ({ result: 'ok' }));
   answers['process.run'] = ([, , word]) => ({ exitCode: 0, stdout: word === 'progress' ? 'speaking\n' : 'working\n' });
   await say([out('progress-due\n')]);
   const wait = { call: 'process.spawn', given: [{ argv: ['node', listenScript(ROOT), 'wait'] }] };
-  const run = (argv, more) => ({ call: 'process.run', given: [['node', ...argv], more] });
+  const run = (argv: string[], more: object) => ({ call: 'process.run', given: [['node', ...argv], more] });
   const workOn = run([listenScript(ROOT), 'work-on'], { timeoutMs: 15_000 });
   const line = JSON.stringify({ text: 'I just finished running the tests.', plain: "I'm still working on it." });
   const seen = calls.filter(c => c.call.startsWith('process.'));

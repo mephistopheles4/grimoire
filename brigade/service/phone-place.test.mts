@@ -19,16 +19,19 @@ import { readNetwork } from './phone-network.ts';
 import { isWithin, readLinuxNetwork, readMacNetwork } from './phone-place.ts';
 import { PASS_BLOB } from './phone-certificate.ts';
 import { BAD_FILE, PHONES_FILE, openPhoneStore } from './phone-store.ts';
-import { COOKIE, HOST_LOCK, openPhoneAccess } from './phone.ts';
+import { COOKIE, HOST_LOCK, openPhoneAccess, type PhoneAccess } from './phone.ts';
 import { startService } from './service.ts';
 import { connect, modOf } from './stand-in.mts';
 import { comes, passing, shortTmp, until } from './wait.mts';
 import { loadBrigadeDeps } from './deps.ts';
+import type { networkInterfaces } from 'node:os';
+import type { Certificate, Network } from './phone.ts';
+import type { Made } from './x509.ts';
 
 
 const work = realpathSync.native(mkdtempSync(join(shortTmp(), 'gpp-')));
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
-const opened = [];
+const opened: PhoneAccess[] = [];
 afterEach(() => opened.splice(0).forEach(access => access.close()));
 /** The folder of the pinned packages: the phone page's QR code comes from there. */
 const { dir: DEPS, ws: WS } = await loadBrigadeDeps();
@@ -45,19 +48,23 @@ const STATE = { ARPResolvedHardwareAddress: MAC, ARPResolvedIPAddress: ROUTER, I
 const own = (address = '192.0.2.23', prefix = 24) => ({ address, family: 'IPv4', internal: false, cidr: `${address}/${prefix}` });
 const V6 = { address: 'fe80::1', family: 'IPv6', internal: false, cidr: 'fe80::1/64' };
 
+/** A network that was found, and a certificate that is there. */
+type Found = Extract<Network, { address: string }>;
+type Loaded = Extract<Awaited<ReturnType<Certificate['load']>>, { sha256: string }> & { tls: Made };
+
 /** What `scutil` shows of these keys, with the arrays that a real state has among them. */
-const state = keys => ['<dictionary> {', '  AdditionalRoutes : <array> {', '    0 : <dictionary> {', '      DestinationAddress : 192.0.2.23', '      Router : 198.51.100.9', '    }', '  }',
+const state = (keys: object) => ['<dictionary> {', '  AdditionalRoutes : <array> {', '    0 : <dictionary> {', '      DestinationAddress : 192.0.2.23', '      Router : 198.51.100.9', '    }', '  }',
   ...Object.entries(keys).map(([key, value]) => `  ${key} : ${value}`), '}', ''].join('\n');
 
-function mac({ main = state(GLOBAL), service = state(STATE), interfaces = { en0: [V6, own()] } } = {}) {
-  const asked = [];
-  const run = async command => {
+function mac({ main = state(GLOBAL), service = state(STATE), interfaces = { en0: [V6, own()] } }: { main?: string | Error; service?: string | Error; interfaces?: object } = {}) {
+  const asked: any[] = [];
+  const run = async (command: string) => {
     asked.push(command);
     const out = asked.length === 1 ? main : service;
     if (out instanceof Error) throw out;
     return out;
   };
-  return readMacNetwork({ run, interfaces: () => interfaces }).then(network => ({ network, asked }));
+  return readMacNetwork({ run, interfaces: () => interfaces as ReturnType<typeof networkInterfaces> }).then(network => ({ network: network as Found, asked }));
 }
 
 const place = (more = {}) => ({ interface: 'en0', address: '192.0.2.23', prefix: 24, router: ROUTER, hardware: MAC, ...more });
@@ -77,7 +84,7 @@ test('M1: on macOS no route, a VPN or a bridge is no adapter, and what does not 
     assert.deepEqual(network, { refused: 'adapter' }, main);
     assert.equal(asked.length, 1);
   }
-  const twice = (text, key, value) => text.replace(`  ${key} : ${value}`, `  ${key} : ${value}\n  ${key} : ${value}`);
+  const twice = (text: string, key: string, value: string) => text.replace(`  ${key} : ${value}`, `  ${key} : ${value}\n  ${key} : ${value}`);
   for (const given of [
     { main: new Error(`${ROUTER} ${MAC}`) }, { service: new Error('killed') }, { main: '' }, { main: 'nonsense' }, { main: state(GLOBAL).replace(/\}\s*$/, '') },
     { main: twice(state(GLOBAL), 'Router', ROUTER) }, { service: twice(state(STATE), 'InterfaceName', 'en0') },
@@ -88,9 +95,9 @@ test('M1: on macOS no route, a VPN or a bridge is no adapter, and what does not 
 });
 
 test('M1: on macOS a hardware address that is missing, a placeholder, another router\'s or another interface\'s is left out', async () => {
-  const bare = place();
+  const bare: Partial<ReturnType<typeof place>> = place();
   delete bare.hardware;
-  const none = { ...STATE };
+  const none: Partial<typeof STATE> = { ...STATE };
   delete none.ARPResolvedHardwareAddress;
   for (const service of [none, { ...STATE, ARPResolvedHardwareAddress: '00:00:00:00:00:00' }, { ...STATE, ARPResolvedHardwareAddress: 'ff:ff:ff:ff:ff:ff' }, { ...STATE, ARPResolvedHardwareAddress: '2:0:0:0:0:0' },
     { ...STATE, ARPResolvedIPAddress: '192.0.2.2' }, { ...STATE, InterfaceName: 'en1' }]) {
@@ -99,7 +106,7 @@ test('M1: on macOS a hardware address that is missing, a placeholder, another ro
 });
 
 /** An address as `/proc/net/route` writes it: a number in this computer's own byte order. */
-const hex = address => {
+const hex = (address: string) => {
   const bytes = Buffer.from(address.split('.').map(Number));
   return (endianness() === 'LE' ? bytes.reverse() : bytes).toString('hex').toUpperCase();
 };
@@ -109,14 +116,17 @@ const LOCAL = route({ to: '192.0.2.0', gateway: '0.0.0.0', flags: '0001', mask: 
 const arpRow = ({ address = ROUTER, flags = '0x2', hardware = MAC, name = 'wlan0' } = {}) => `${address.padEnd(16)} 0x1         ${flags}         ${hardware}     *        ${name}`;
 const ARP = 'IP address       HW type     Flags       HW address            Mask     Device';
 
-function linux({ routes = [route(), LOCAL], arp = [arpRow({ address: '192.0.2.77', hardware: '0a:00:00:00:00:77' }), arpRow()], type = '1\n', device = true, interfaces = { wlan0: [own()] }, table } = {}) {
-  const files = {
+/** What a test puts in the kernel's files. */
+type Tables = { routes?: string[]; arp?: string[]; type?: string; device?: boolean; interfaces?: object; table?: string };
+
+function linux({ routes = [route(), LOCAL], arp = [arpRow({ address: '192.0.2.77', hardware: '0a:00:00:00:00:77' }), arpRow()], type = '1\n', device = true, interfaces = { wlan0: [own()] }, table }: Tables = {}) {
+  const files: Record<string, string> = {
     '/proc/net/route': table ?? `${[HEADING, ...routes].join('\n')}\n`, '/proc/net/arp': `${[ARP, ...arp].join('\n')}\n`,
     ...Object.fromEntries(['wlan0', 'tun0', 'eth0'].map(name => [`/sys/class/net/${name}/type`, type])),
   };
   return readLinuxNetwork({
     files: { read: async path => files[path] ?? Promise.reject(new Error(`${path} ${ROUTER}`)), isThere: async path => device && path === '/sys/class/net/wlan0/device' },
-    interfaces: () => interfaces,
+    interfaces: () => interfaces as ReturnType<typeof networkInterfaces>,
   });
 }
 
@@ -139,7 +149,7 @@ test('M1: on Linux no route, two at one metric, a VPN, a bridge and a container 
 });
 
 test('M1: on Linux a hardware address that is missing, not resolved, a placeholder, another router\'s or another interface\'s is left out', async () => {
-  const bare = place({ interface: 'wlan0' });
+  const bare: Partial<ReturnType<typeof place>> = place({ interface: 'wlan0' });
   delete bare.hardware;
   for (const arp of [[], [arpRow({ flags: '0x0' })], [arpRow({ hardware: '00:00:00:00:00:00' })], [arpRow({ address: '192.0.2.2' })], [arpRow({ name: 'eth0' })]]) {
     assert.deepEqual(await linux({ arp }), { address: '192.0.2.23', place: bare }, JSON.stringify(arp));
@@ -153,7 +163,7 @@ test('M2: the real reader of this system answers a network or a listed reason, a
   else {
     // Fixed words: what was read is this computer's.
     assert.ok(net.isIPv4(network.address), 'the address is no address');
-    if (isOff) assert.ok(network.place.address === network.address && isWithin(network.address, network.place) && net.isIPv4(network.place.router), 'the place is not whole');
+    if (isOff) assert.ok(network.place!.address === network.address && isWithin(network.address, network.place!) && net.isIPv4(network.place!.router), 'the place is not whole');
   }
 });
 
@@ -162,7 +172,7 @@ test('M2: the real reader of this system answers a network or a listed reason, a
 const ADDRESS = '127.0.0.1';
 const HOME = { interface: 'en0', address: ADDRESS, prefix: 8, router: ROUTER, hardware: MAC };
 const { hardware: _, ...VAGUE } = HOME;
-const at = given => ({ address: ADDRESS, place: given });
+const at = (given: Found['place']) => ({ address: ADDRESS, place: given });
 const RECHECK_MS = 30 * 1000;
 const LOOK_MS = 2 * 1000;
 let folders = 0;
@@ -175,15 +185,18 @@ const folderNow = () => {
 async function freePort() {
   const probe = net.createServer().listen(0, ADDRESS);
   await once(probe, 'listening');
-  const { port } = probe.address();
+  const { port } = probe.address() as net.AddressInfo;
   await new Promise(done => probe.close(done));
   return port;
 }
 
+/** What a test changes under an open listener, and reads of it. */
+type Held = { network: Network; interfaces: string; now: number; reads: number; counted: string[]; codes: number; gate: (() => Promise<unknown>) | undefined };
+
 /** The room's listener, held to one network, with a certificate made in memory. `held.reads` counts the reads of the network. */
-async function serve({ network = at(HOME), on = true, folder = folderNow(), ...rest } = {}) {
+async function serve({ network = at(HOME), on = true, folder = folderNow(), ...rest }: Partial<Parameters<typeof openPhoneAccess>[0]> & { network?: Network; on?: boolean } = {}) {
   const port = await freePort();
-  const held = { network, interfaces: 'a', now: Date.now(), reads: 0, counted: [], codes: 0, gate: undefined };
+  const held: Held = { network, interfaces: 'a', now: Date.now(), reads: 0, counted: [], codes: 0, gate: undefined };
   const certificate = openMemoryCertificate({ depsDir: DEPS });
   const access = openPhoneAccess({
     ws: WS,
@@ -207,19 +220,19 @@ async function serve({ network = at(HOME), on = true, folder = folderNow(), ...r
 }
 
 /** The certificate that the room serves now, for a client that trusts it alone. */
-const caOf = async certificate => (await certificate.load({ address: ADDRESS })).tls.cert;
+const caOf = async (certificate: Certificate) => (await certificate.load({ address: ADDRESS }) as Loaded).tls.cert;
 
 /** A connection to the listener: whether TLS came about. It trusts nothing, so a listener that answers shows the one certificate it made for itself. */
-const reaches = port => new Promise(done => {
+const reaches = (port: number) => new Promise(done => {
   const socket = tls.connect({ host: ADDRESS, port });
-  socket.once('error', problem => done(problem.code === 'DEPTH_ZERO_SELF_SIGNED_CERT'));
+  socket.once('error', (problem: NodeJS.ErrnoException) => done(problem.code === 'DEPTH_ZERO_SELF_SIGNED_CERT'));
   socket.once('close', () => done(false));
 });
 
 /** Joins a phone, and answers its key. */
-const joinPhone = async (port, certificate, code = CODE, person = 'Maya') => {
+const joinPhone = async (port: number, certificate: Certificate, code = CODE, person = 'Maya') => {
   const ca = await caOf(certificate);
-  return new Promise((done, failed) => {
+  return new Promise<{ status?: number; cookie?: string }>((done, failed) => {
     const body = JSON.stringify({ person, phone: 'Pixel', code });
     const host = `${ADDRESS}:${port}`;
     const request = https.request({ host: ADDRESS, port, path: '/join', method: 'POST', ca, agent: false,
@@ -232,7 +245,7 @@ const joinPhone = async (port, certificate, code = CODE, person = 'Maya') => {
 };
 
 /** A phone's open connection, and the promise of its end: a reset is an end as a close is. */
-async function connected(port, certificate) {
+async function connected(port: number, certificate: Certificate) {
   const socket = tls.connect({ host: ADDRESS, port, ca: await caOf(certificate) });
   const gone = new Promise(done => socket.once('close', done));
   await comes(once(socket, 'secureConnect'), 'a phone is connected');
@@ -240,7 +253,7 @@ async function connected(port, certificate) {
   return { socket, gone };
 }
 
-const isClosedFor = (access, why) => access.listening() === undefined && access.status().why === why;
+const isClosedFor = (access: PhoneAccess, why: string) => access.listening() === undefined && access.status().why === why;
 
 test('M3: only on opens the room: a network that comes after an on with none opens nothing, and a phone.on file does nothing', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
@@ -275,7 +288,7 @@ test('M4: when any part of the place changes, the listener and its sockets close
   const { access, port, held, certificate } = await serve();
   const code = access.joinCode();
   const { sha256 } = access.status();
-  assert.match(sha256, /^[0-9a-f]{64}$/);
+  assert.match(sha256!, /^[0-9a-f]{64}$/);
   const changes = [{ interface: 'en1' }, { address: '127.0.0.9' }, { prefix: 24 }, { router: '192.0.2.2' }, { hardware: '0a:1b:2c:3d:4e:60' }, { hardware: undefined }];
   for (const change of changes) {
     const { gone } = await connected(port, certificate);
@@ -298,7 +311,7 @@ test('M4: when any part of the place changes, the listener and its sockets close
   assert.ok(access.listening());
   assert.deepEqual(access.status().phones, [], 'who joined on the first network joins again with the new code');
   const second = access.status().sha256;
-  assert.match(second, /^[0-9a-f]{64}$/);
+  assert.match(second!, /^[0-9a-f]{64}$/);
   assert.notEqual(second, sha256);
   await access.on();
   assert.equal(access.status().sha256, second, 'an on at the same place keeps it');
@@ -308,8 +321,8 @@ test('M4: when any part of the place changes, the listener and its sockets close
 });
 
 /** Holds each read of the network until the test lets it go. */
-function gates(held) {
-  const waiting = [];
+function gates(held: Held) {
+  const waiting: any[] = [];
   held.gate = () => new Promise(done => waiting.push(done));
   return { next: async () => (await until(() => waiting.length > 0, 'a read begins'), waiting.shift()) };
 }
@@ -336,16 +349,16 @@ test('M5: a read held while the computer sleeps opens nothing; a fresh read does
 test('M5: a sleep while an on takes the lock, or while the certificate is made, opens nothing until a fresh read', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   // The look comes first after the wake, and sets the clock of the last look.
-  const sleep = held => {
+  const sleep = (held: Held) => {
     held.now += 60 * 1000;
     t.mock.timers.tick(LOOK_MS);
   };
-  let onTake, onMake;
+  let onTake: any, onMake: any;
   const made = openMemoryCertificate({ depsDir: DEPS });
   const { access, held } = await serve({
     on: false,
-    lock: { take: async () => (onTake?.(), true), holds: () => true, elsewhere: () => false, release() {} },
-    certificate: { ...made, make: async network => (onMake?.(), made.make(network)) },
+    lock: { take: async () => (onTake?.(), true), holds: () => true, elsewhere: () => false, release() {} } as unknown as NonNullable<Parameters<typeof openPhoneAccess>[0]['lock']>,
+    certificate: { ...made, make: async (network: any) => (onMake?.(), made.make(network)) },
   });
   for (const during of ['the lock', 'the certificate']) {
     const { next } = gates(held);
@@ -428,7 +441,7 @@ test('M5: with no hardware address on reads for 3 seconds, then opens; a refusal
     ['a refusal', async () => void (held.network = { refused: 'unread' })],
     ['a sleep', async () => void (held.now += 60 * 1000)],
     ['another place', async () => void (held.network = at({ ...VAGUE, router: '192.0.2.2' }))],
-  ];
+  ] satisfies [string, () => unknown][];
   for (const [what, end] of ends) {
     const { reads } = held;
     await turnOn();
@@ -477,22 +490,22 @@ test('M6: a connection from outside the range is closed before TLS and before it
 });
 
 /** Every file under a folder, as one text. */
-const textOf = folder => readdirSync(folder, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(entry => readFileSync(join(entry.parentPath, entry.name), 'utf8')).join('\n');
+const textOf = (folder: string) => readdirSync(folder, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(entry => readFileSync(join(entry.parentPath, entry.name), 'utf8')).join('\n');
 
 test('M8: no file holds the key, the certificate or a detail of the router, through on, a join, renew, off and erase', async () => {
   const { access, port, folder, certificate } = await serve();
   const secrets = new Set([ROUTER, MAC]);
   const note = async () => {
-    const { tls: made } = await certificate.load({ address: ADDRESS });
+    const { tls: made } = await certificate.load({ address: ADDRESS }) as Loaded;
     for (const pem of [made.cert, made.key]) for (const line of pem.split('\n')) if (line.length > 20 && !line.startsWith('-----')) secrets.add(line);
   };
-  const isClean = step => {
+  const isClean = (step: string) => {
     const text = textOf(folder);
     for (const secret of secrets) assert.ok(!text.includes(secret), `a file holds one after ${step}`);
   };
   await note();
   isClean('on');
-  assert.match((await joinPhone(port, certificate)).cookie, new RegExp(`^${COOKIE}=`));
+  assert.match((await joinPhone(port, certificate)).cookie!, new RegExp(`^${COOKIE}=`));
   assert.ok(textOf(folder).includes('Maya'));
   isClean('a join');
   // Marked as the owner's: where the room holds to one network, off keeps no pairing even so.
@@ -540,7 +553,7 @@ test('M8: the end of the room\'s host leaves no joined phone, and neither does i
 
 // --- both hosts ---
 
-async function service({ folder = folderNow(), phone = {} } = {}) {
+async function service({ folder = folderNow(), phone = {} }: { folder?: string; phone?: NonNullable<Parameters<typeof startService>[0]['phone']> } = {}) {
   mkdirSync(dirname(phoneFile(folder)), { recursive: true });
   const held = { network: at(HOME) };
   const port = await freePort();
@@ -558,7 +571,7 @@ async function service({ folder = folderNow(), phone = {} } = {}) {
     mod: signed,
     async close() {
       who.close?.();
-      await made.close();
+      await made!.close();
       if (was === undefined) delete process.env.CLAUDE_CONFIG_DIR;
       else process.env.CLAUDE_CONFIG_DIR = was;
     },
@@ -619,30 +632,33 @@ test('M8: a service\'s start clears the run/network that a crash left, but not w
   assert.equal(readFileSync(phoneFile(folder), 'utf8'), left);
 });
 
+/** What the room says of itself when it does not refuse. */
+type Shown = Exclude<Awaited<ReturnType<ReturnType<typeof openRoom>['multiplayer']>>, { refused: string }>;
+
 /** The voice server's room, with a voice that is on. */
-async function voiceRoom(phone = {}) {
+async function voiceRoom(phone: { oneNetwork?: boolean } = {}) {
   const folder = folderNow();
-  const held = { network: at(HOME), failed: [] };
+  const held = { network: at(HOME), failed: [] as string[] };
   const room = openRoom({
     ws: WS,
     depsDir: DEPS,
-    home: folder, folder, port: await freePort(), at: () => undefined, voice: () => ({ isOn: () => true, view: () => ({}) }), chatName: () => 'Wisp', changed: () => {}, failed: line => held.failed.push(line),
+    home: folder, folder, port: await freePort(), at: () => undefined, voice: () => ({ isOn: () => true, view: () => ({}) }), chatName: () => 'Wisp', changed: () => {}, failed: (line: string) => held.failed.push(line),
     phone: { readNetwork: async () => held.network, interfaces: () => 'a', newCode: () => CODE, ...phone },
-  });
+  } as unknown as Parameters<typeof openRoom>[0]);
   return { folder, held, room };
 }
 
 test('M9: in the voice server the room opens with the certificate made in memory, says it holds to one network, and no answer or log names the router', async () => {
   const { folder, held, room } = await voiceRoom({ oneNetwork: true });
   try {
-    const off = await room.multiplayer({});
+    const off = await room.multiplayer({}) as Shown;
     assert.deepEqual(off, { isOn: false, oneNetwork: true, joined: [] });
-    const on = await room.multiplayer({ isOn: true });
+    const on = await room.multiplayer({ isOn: true }) as Shown;
     assert.equal(on.oneNetwork, true);
-    assert.equal(await reaches(room.access().listening().port), true);
+    assert.equal(await reaches(room.access().listening()!.port), true);
     held.network = at({ ...HOME, router: '192.0.2.2' });
     await room.access().renew();
-    const moved = await room.multiplayer({});
+    const moved = await room.multiplayer({}) as Shown;
     assert.equal(moved.why, 'moved');
     for (const word of ['en0', ROUTER, '192.0.2.2', MAC]) assert.ok(!JSON.stringify([off, on, moved, held.failed]).includes(word) && !textOf(folder).includes(word), 'a detail of the network got out');
   } finally {
@@ -660,7 +676,7 @@ test('M9, M10: each host holds to one network on macOS and Linux, and not on Win
   }
   const { room } = await voiceRoom();
   try {
-    assert.equal((await room.multiplayer({})).oneNetwork, expected);
+    assert.equal((await room.multiplayer({}) as Shown).oneNetwork, expected);
   } finally {
     await room.close();
   }
