@@ -39,7 +39,7 @@ import { pathToFileURL } from 'node:url';
 import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } from './capture/ffmpeg.mjs';
 import { isEngine, loadEngine } from './engines/index.mjs';
 import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, heardNotice, heardPart, isBackchannel, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord, levelDb, playedPart } from './gate.mjs';
-import { DEFAULT_NAME, SETTINGS_DEFAULTS, checkFile, cleanText, deviceDigest, isName, isNameAddressed, joinedPath, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, readWispSettings, runDir, ensureState, spokenLine, statusPath, typedPath, voiceLanguage, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
+import { DEFAULT_NAME, SETTINGS_DEFAULTS, checkFile, cleanText, deviceDigest, isName, isNameAddressed, joinedPath, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, readWispSettings, removeIfPossible, runDir, ensureState, spokenLine, statusPath, typedPath, voiceLanguage, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
 import { liftWav, makeDip } from './dip.mjs';
 import { openHolder } from './holder.mjs';
 import { makeChannel } from './listener/channel.mjs';
@@ -477,6 +477,8 @@ export async function startListener(options = {}) {
     finish = async reason => {
       if (state.finished) return;
       state.finished = true;
+      // The recorder is told before any run file is deleted (GRIM-692).
+      const recorderGone = state.child && state.childExited ? stopRecorder(state.child, state.childExited, { platform }) : null;
       for (const t of [state.rateTimer, state.idleTimer, state.noWaiterTimer, state.joinTimer, state.relayTimer, state.placeTimer]) clearTimeout(t);
       clearInterval(state.parentTimer);
       clearInterval(state.heartbeat);
@@ -488,16 +490,16 @@ export async function startListener(options = {}) {
       for (const phone of phones.values()) clearTimeout(phone.quiet);
       phones.clear();
       state.phonePipe?.close();
-      if (state.voicesText) rmSync(voicesPath(home), { force: true });
-      rmSync(micPath(home), { force: true });
-      if (state.lastState) rmSync(statusPath(home), { force: true });
-      if (state.lastState) rmSync(voicePath(home), { force: true });
+      if (state.voicesText) removeIfPossible(voicesPath(home));
+      removeIfPossible(micPath(home));
+      if (state.lastState) removeIfPossible(statusPath(home));
+      if (state.lastState) removeIfPossible(voicePath(home));
       state.spinner?.stop();
       state.spinner = null;
       parts.show.clearShown();
-      if (state.wroteLevels) rmSync(levelsPath(home), { force: true });
-      if (state.wroteSpeakers) rmSync(speakersPath(home), { force: true });
-      if (state.lastJoined) rmSync(joinedPath(home), { force: true });
+      if (state.wroteLevels) removeIfPossible(levelsPath(home));
+      if (state.wroteSpeakers) removeIfPossible(speakersPath(home));
+      if (state.lastJoined) removeIfPossible(joinedPath(home));
       state.link?.end({ type: 'out', why: 'ended' });
       queue.items = [];
       state.incoming = [];
@@ -509,7 +511,7 @@ export async function startListener(options = {}) {
       state.engine?.close?.(); // the recognizer's workers
       output.close();
       const raised = dip?.close(); // after the player, so a lifted line is not left to play
-      if (state.child && state.childExited) await stopRecorder(state.child, state.childExited, { platform });
+      await recorderGone;
       if (state.waiter) {
         // A stop the person asked for is no error.
         state.waiter.end(reason === 'stopped' ? 'stopped\n' : `listener error ${reason}\n`);
@@ -519,7 +521,7 @@ export async function startListener(options = {}) {
       state.server?.closeAllConnections?.();
       await raised;
       const mine = readChannel(home);
-      if (mine && mine.token === token.toString('hex')) rmSync(listenFile(home), { force: true });
+      if (mine && mine.token === token.toString('hex')) removeIfPossible(listenFile(home));
       await holder?.end(reason);
       state.resolveDone(reason);
     };
