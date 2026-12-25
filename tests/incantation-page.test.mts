@@ -2851,7 +2851,7 @@ const buttonIn = (page: any, label: string) => popOf(page).all().find((node: any
 const HEARS = "What is said here goes to each chat's AI provider, and may also reach devices and browsers signed in to that account.";
 
 test('GRIM-749 claims 12 and 17: the popup lists who is in and who can join, as text, whether the phone room is on or off, and asks only while it is open', async () => {
-  const { server, page, press, passed, callsOf } = await openInBrowser(listening());
+  const { server, page, press, passed, callsOf } = await openInBrowser(listening(), { hasIntervals: true });
   server.chats = { data: { chats: [WISPY, CHEF, { name: 'Pippa', app: 'claude-code', is: 'gone' }], canJoin: [WORKER] } };
   await passed(11_000);
   assert.equal(callsOf('voice_chats').length, 0);
@@ -2876,7 +2876,7 @@ test('GRIM-749 claims 12 and 17: the popup lists who is in and who can join, as 
 });
 
 test('GRIM-749: Add and Remove send the id and the name, one press at a time, their answer is the new list, and a look from before the press changes nothing', async () => {
-  const { server, page, press, passed, callsOf, app } = await openInBrowser(listening());
+  const { server, page, press, passed, callsOf, app } = await openInBrowser(listening(), { hasIntervals: true });
   server.chats = { data: { chats: [WISPY], canJoin: [WORKER] } };
   await press('Multiplayer voice');
   await settle();
@@ -2907,7 +2907,7 @@ test('GRIM-749: Add and Remove send the id and the name, one press at a time, th
 });
 
 test('GRIM-749: with three chats in, or no service that can add one, the list says why and what to do, and Add sends nothing', async () => {
-  const { server, page, press, passed, callsOf } = await openInBrowser(listening());
+  const { server, page, press, passed, callsOf } = await openInBrowser(listening(), { hasIntervals: true });
   const three = ['Chef', 'Pippa', 'Trevor'].map(name => ({ name, app: 'codex', what: name.toLowerCase() }));
   server.chats = { data: { chats: [WISPY, ...three], canJoin: [WORKER] } };
   await press('Multiplayer voice');
@@ -2942,7 +2942,7 @@ test('GRIM-749 claims 12 and 13: a phone and the page in an app have the same li
   await settle();
   assert.deepEqual(phone.sent.filter(one => one.body?.tool === 'voice_chats').map(one => one.body.inputs).filter(inputs => Object.keys(inputs).length > 0), [{ add: WORKER.id }, { remove: 'Chef' }]);
 
-  const frame = await started();
+  const frame = await started({ hasIntervals: true });
   frame.server.chats = list;
   await frame.passed(5000);
   assert.equal(frame.callsOf('voice_chats').length, 0);
