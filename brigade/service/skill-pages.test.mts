@@ -1096,7 +1096,11 @@ test('a Claude chat that draws is offered the page with its tool, and one that d
   assert.deepEqual(drawn.map(({ _meta, ...tool }) => tool).filter(({ name }) => name !== 'skill_page_sync'), before);
   const looks = { ui: { prefersBorder: false, preferredDisplayMode: 'fullscreen', csp: { connectDomains: [], resourceDomains: [] } } };
   assert.deepEqual([ext.resources(who)[0]!._meta, ext.readResource!(who, SKILL_PAGE_URI)![0]!._meta], [looks, looks]);
-  for (const other of [{ ...who, isStranger: true }, { ...who, client: 'another' }]) assert.deepEqual([ext.resources(other), ext.handlesTool('skill_page_sync', other)], [[], false]);
+  for (const other of [{ ...who, isStranger: true }, { ...who, client: 'another' }]) {
+    assert.deepEqual([ext.resources(other), ext.handlesTool('skill_page_sync', other)], [[], false]);
+    const { content } = await ext.callTool('skill_page_sync', other, { op: 'init' }, NO_SIGNAL(), { 'claudecode/toolUseId': 'toolu_mcp_call_1' });
+    assert.ok(content[0]!.text.includes(SKILL_PAGE_REFUSALS.surfaceForbidden));
+  }
 });
 
 test("in Claude only a call with the page's own mark reaches skill_page_sync, and any other changes nothing (GRIM-719)", async () => {
