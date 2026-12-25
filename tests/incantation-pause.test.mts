@@ -1094,7 +1094,9 @@ const three = async (r: PauseRig, pc: number, one: number, two: number, ms: numb
 };
 for (const [name, words, comes] of [
   ['a phone\'s longer sentence comes beside another phone\'s shorter one, and once', ['Ship the build now.', 'Ship the build now, then call the office today.', 'Ship the build now, then call the office today.'], [0, 1]],
-  ['the computer\'s sentence comes when only a phone\'s turn that was not delivered holds it', ['Ship the build now, then call the office.', 'Ship the build now, then call the office again today please.', 'Call the office again today please.'], [0, 2]],
+  ['the computer\'s sentence comes when only a phone\'s turn that was not delivered holds it', ['Ship the build now, then call the big office.', 'Ship the build now, then call the office again today please.', 'Call the office again today please.'], [0, 2]],
+  ['a sentence that says all of a phone\'s words and more comes', ['Check the deploy and the logs.', 'Check the deploy and the logs today.', 'First check the deploy and the logs today.'], [0, 1, 2]],
+  ['a sentence heard with one word changed comes once', ['Ship the new build now.', 'Ship a new build now.', 'Ship the new build no.'], [0]],
   ['a sentence at the computer that says a phone\'s words again and again comes', ['Yes, okay.', 'Water my old green shoes.', 'Yes, yes, yes, okay, yes, okay.'], [0, 1, 2]],
   ['a phone\'s shorter sentence in another phone\'s longer one comes once', ['Ship the build now, then call the office today.', 'Ship the build now.', 'Ship the build now.'], [0]],
   ['three different sentences said at once all come', ['Call the office about a car now.', 'Today and water my old green shoes.', 'Call the office today and water the plants.'], [0, 1, 2]],

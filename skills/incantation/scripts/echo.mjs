@@ -43,7 +43,8 @@ export function isEcho(text, spoken, share = 0.7) {
 }
 
 /** Do `texts` together hold at least 70% of this text's words? Each of their words counts once, so a short text never
- *  holds a long one that says the same words again. Never on nothing. */
+ *  holds a long one that says the same words again. Not when this text says all of each and more, however little.
+ *  Never on nothing. */
 export function isHeldIn(text, texts, share = 0.7) {
   const own = words(text);
   const left = new Map();
@@ -53,7 +54,12 @@ export function isHeldIn(text, texts, share = 0.7) {
     left.set(word, count - 1);
     return count > 0;
   });
-  return own.length > 0 && held.length / own.length >= share;
+  const saysAllOf = said => {
+    const rest = [...own];
+    return words(said).every(word => rest.includes(word) && rest.splice(rest.indexOf(word), 1));
+  };
+  const saysMore = held.length < own.length && texts.every(saysAllOf);
+  return own.length > 0 && !saysMore && held.length / own.length >= share;
 }
 
 /** A 16-bit mono PCM WAV as 16 kHz samples (linear resampling); empty for
