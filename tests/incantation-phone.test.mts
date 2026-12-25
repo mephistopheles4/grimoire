@@ -884,6 +884,7 @@ test('GRIM-668: in a group, a turn needs the name while another mic hears speech
     // Someone talks on another mic, and is not done.
     if (isBusyWith === 'a phone') r.phone(3163, 15, 2);
     if (isBusyWith === 'the PC') r.push(3163, 15);
+    await s.heard();
     if (isOnPhone) r.phoneTurn(1);
     else r.turn();
     await s.heard();
