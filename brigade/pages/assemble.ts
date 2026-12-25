@@ -6,14 +6,16 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { appLibrary } from '../panel/app-library.ts'
+import { readPart, wrapModule } from '../panel/assemble.ts'
 import type { HtmlModule, HtmlNode } from '../service/mcp-types.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..', '..')
 
 let cachedBridge: string | undefined
+/** The page's script, with the decisions it asks for inside one function, so that neither meets a name of the page's own. */
 function readBridge(): string {
-  if (cachedBridge === undefined) cachedBridge = readFileSync(join(HERE, 'page-bridge.js'), 'utf8')
+  cachedBridge ??= `(() => {\n${wrapModule(readPart(HERE, 'page-decisions.mjs'), 'pageDecisions')}${readPart(HERE, 'page-bridge.js')}})();\n`
   return cachedBridge
 }
 

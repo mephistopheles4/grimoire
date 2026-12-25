@@ -757,15 +757,7 @@
           }
         }
         if (ackEntry) {
-          if (msg.ok === false) {
-            var errMsg = [msg.error || 'Submission refused.', msg.next ? ('NEXT: ' + msg.next) : ''].filter(Boolean).join(' ');
-            setBarNotice(errMsg);
-            window.pageLink.wasKept = msg.isKept === true;
-            ackEntry.resolve(false);
-          } else {
-            setBarNotice('Sent to chat.');
-            ackEntry.resolve(true);
-          }
+          ackEntry.resolve(sayOfSend(msg));
         }
         return;
       }
@@ -834,8 +826,10 @@
 
   function followTheme() {
     /* A page of the kind page has a look of its own. */
-    if (schemeChosen || (surface === 'browser' && state.skill === 'page')) return;
-    if (appTheme === 'dark' || (appTheme !== 'light' && systemDark.matches)) document.documentElement.setAttribute('data-vl-scheme', 'dark');
+    var hasOwnLook = surface === 'browser' && state.skill === 'page';
+    var scheme = pageDecisions.schemeOf({ isChosen: schemeChosen, hasOwnLook: hasOwnLook, appTheme: appTheme, isSystemDark: systemDark.matches });
+    if (!scheme) return;
+    if (scheme === 'dark') document.documentElement.setAttribute('data-vl-scheme', 'dark');
     else document.documentElement.removeAttribute('data-vl-scheme');
     if (window.vellum && window.vellum.syncControls) window.vellum.syncControls();
   }
@@ -873,7 +867,6 @@
   /* What stands where the page would be, while it is not drawn: a card is never blank (GRIM-719). */
   var CANT_REACH = "This page can't reach grimoire from here. NEXT: Ask in the chat to open it in the browser.";
   var ANSWER_WAIT_MS = 5000;
-  var SENT = 'Sent to chat.';
   /* For a change that came to the service after the page had moved, and after a newer change in the card that has it. */
   var LOST = 'Your last change here came too late and was not kept. NEXT: ';
   /* The service's words for a page that is not there for this chat: noPage and notForLead in service/words.ts. */
@@ -959,8 +952,8 @@
   function showSent() {
     var said = ensureHostedBar().noticeEl.textContent;
     var isSame = Boolean(state.sentMark) && state.sentMark === answersMark();
-    if (isSame && !said) setBarNotice(SENT);
-    if (!isSame && said === SENT) setBarNotice('');
+    if (isSame && !said) setBarNotice(pageDecisions.SENT);
+    if (!isSame && said === pageDecisions.SENT) setBarNotice('');
   }
 
   function mountMcpSkillView(payload) {
@@ -1254,6 +1247,14 @@
   }
 
   /* -- Public pageLink API -- */
+  /* Says in the bar what became of a send, and answers whether it was taken. */
+  function sayOfSend(answer) {
+    var said = pageDecisions.afterSend(answer);
+    setBarNotice(said.notice);
+    window.pageLink.wasKept = said.isKept;
+    return said.isTaken;
+  }
+
   function sendSubmission(text, payload) {
     var txt = text === undefined || text === null ? '' : String(text);
     window.pageLink.wasKept = false;
@@ -1278,11 +1279,7 @@
       }
       if (res && res.wakeText) {
         return sendToChat(res.wakeText).then(function (taken) {
-          window.pageLink.wasKept = !taken;
-          if (!taken) {
-            setBarNotice(res.ifRefused.error + ' NEXT: ' + res.ifRefused.next);
-            return false;
-          }
+          if (!taken) return sayOfSend({ ok: false, error: res.ifRefused.error, next: res.ifRefused.next, isKept: true });
           /* The service knows whether Reset or another draft came while the app took the send. */
           return callSync({ op: 'sent', pageId: state.pageId, submission: res.submission }).then(function (kept) {
             return kept.ok ? String(kept.sentMark || '') : mark;

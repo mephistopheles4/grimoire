@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, afterEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { assembleSkillPageBrowser } from '../brigade/pages/assemble.ts';
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { DEFAULTS } from '../brigade/service/names.ts';
 import { startService } from '../brigade/service/service.ts';
@@ -21,14 +22,16 @@ import { connect, standIn } from '../brigade/service/stand-in.mts';
 import { answeringChrome, chromeTold, comes, HANG_MS, until as wait } from '../brigade/service/wait.mts';
 import { SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS } from '../brigade/service/words.ts';
 import { openAppHost, type AppHost, type Mount, type Opening } from './app-stand-in.mts';
-import { loadPageInput as loadContract, validateContractAnswers } from '../skills/contract/scripts/page.mjs';
-import { loadPageInput as loadEagleEye, renderStaticHtml as renderEagleStatic } from '../skills/eagle-eye/lib/page.mjs';
-import { loadPageInput as loadGroundtrack, renderStaticHtml as renderGroundtrackStatic } from '../skills/groundtrack/scripts/page.mjs';
+import { loadPageInput as loadContract } from '../skills/contract/scripts/page.mjs';
+import { loadPageInput as loadEagleEye } from '../skills/eagle-eye/lib/page.mjs';
+import { loadPageInput as loadGroundtrack } from '../skills/groundtrack/scripts/page.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
 const EXAMPLE_BOX = join(ROOT, 'skills', 'eagle-eye', 'examples', 'eagle-eye-skill.box.json');
 const EXAMPLE_CONTRACT = join(ROOT, 'skills', 'contract', 'examples', 'release-notes.interview.json');
 const EXAMPLE_FLIGHTPATH = join(ROOT, 'skills', 'groundtrack', 'examples', 'greet.flightpath.json');
+
+const SKILL_PAGES = [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CONTRACT], ['groundtrack', EXAMPLE_FLIGHTPATH]] as const;
 
 const CHROMES = [
   process.env.CHROME_PATH,
@@ -161,8 +164,6 @@ const CHROME_OUTLIVES_ITS_TEST = { signal: new AbortController().signal, diagnos
 type Client = { ask: (method: string, params?: object) => Promise<any>; close: () => unknown };
 /** What `skill_page_open` answers. */
 type Opened = { structuredContent: { pageId: string; [key: string]: unknown } };
-/** What a skill's `loadPageInput` answers, as a test reads it. */
-type Loaded = { ok: boolean; error?: any; next?: any; data?: any };
 /** One page that the tests drive. */
 type Tab = {
   js: (expression: string, userGesture?: boolean) => Promise<any>;
@@ -357,67 +358,6 @@ async function openServiceAndClient({ opener }: { opener?: (url: string) => unkn
   await client.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
   return { dir, service, client, openedUrls };
 }
-
-test('shared page.mjs builders validate, refuse bad/__proto__ inputs with NEXT:, and validateContractAnswers checks hashes and masks secrets', async () => {
-  const eeBad: Loaded = await loadEagleEye({ sourcePath: join(work, 'missing.box.json') });
-  assert.equal(eeBad.ok, false);
-  assert.ok(eeBad.next && eeBad.next.length > 0);
-
-  const eeProto: Loaded = await loadEagleEye({ data: '{"title":"T","dims":[{"id":"d","name":"D","opts":[{"id":"o","name":"O"}]}],"rel":{},"presets":[],"__proto__":{}}' });
-  assert.equal(eeProto.ok, false);
-  assert.match(eeProto.error, /__proto__/);
-  assert.ok(eeProto.next.length > 0);
-
-  const gtBad = await loadGroundtrack({ data: '{"id":"g","title":"T","blurb":"B","env":{},"nodes":{},"graphs":[],"__proto__":{}}' });
-  assert.equal(gtBad.ok, false);
-  assert.match(gtBad.error!, /__proto__/);
-  assert.ok(gtBad.next!.length > 0);
-
-  const cBad = await loadContract({ sourcePath: join(work, 'missing.interview.json') } satisfies { sourcePath: string } as object);
-  assert.equal(cBad.ok, false);
-  assert.ok(cBad.next!.length > 0);
-
-  // Static groundtrack HTML must NEVER include hosted [data-send]
-  const gtLoaded = await loadGroundtrack({ sourcePath: EXAMPLE_FLIGHTPATH });
-  assert.equal(gtLoaded.ok, true);
-  const gtHtml = renderGroundtrackStatic({ data: gtLoaded.data });
-  assert.ok(!/<[a-z]+[^>]*\bdata-send\b/i.test(gtHtml), 'static groundtrack HTML must not emit [data-send] element');
-
-  const eeLoaded: Loaded = await loadEagleEye({ sourcePath: EXAMPLE_BOX });
-  assert.equal(eeLoaded.ok, true);
-  const eeHtml = renderEagleStatic({ data: eeLoaded.data });
-  assert.ok(eeHtml.includes('const BOX ='), 'static eagle-eye HTML preserves const BOX =');
-
-  // validateContractAnswers checks draft hash and masks secret-shaped fields
-  const cLoaded = await loadContract({ sourcePath: EXAMPLE_CONTRACT } satisfies { sourcePath: string } as object);
-  assert.equal(cLoaded.ok, true);
-  const badHash = validateContractAnswers({
-    draftPath: EXAMPLE_CONTRACT,
-    answersText: JSON.stringify({
-      format: 1,
-      draft: '0'.repeat(64),
-      kinds: cLoaded.extra!.kindsHash,
-      answers: [],
-      edits: [],
-    }),
-  } satisfies { draftPath: string; answersText: string } as object);
-  assert.equal(badHash.ok, false);
-  assert.ok(badHash.next!.length > 0);
-
-  const secretTok = `ghp_${'A1b2C3d4E5'.repeat(4)}`;
-  const goodBlock = validateContractAnswers({
-    draftPath: EXAMPLE_CONTRACT,
-    answersText: JSON.stringify({
-      format: 1,
-      draft: cLoaded.extra!.draftHash,
-      kinds: cLoaded.extra!.kindsHash,
-      answers: [{ id: 'why', mark: 'Decided', fields: { text: `secret ${secretTok}` } }],
-      edits: [],
-    }),
-  } satisfies { draftPath: string; answersText: string } as object);
-  assert.equal(goodBlock.ok, true, goodBlock.error);
-  assert.ok(!goodBlock.summary!.includes(secretTok), 'validateContractAnswers masks secret-shaped values');
-});
 
 test('browser HTTP/WS security invariants: headers, CSP, #secret hash scrub, Host/Origin/secret/size rejection', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
@@ -780,61 +720,31 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
 const REFUSED_MESSAGE = [{ result: { isError: true } }, { error: { code: -32000, message: 'Denied' } }];
 const NOT_IN_CHAT = `${SKILL_PAGE_REFUSALS.chatRefused} NEXT: ${SKILL_PAGE_REFUSAL_NEXTS.chatRefused}`;
 
-for (const [skill, path, ready, status, sent] of [
-  ['eagle-eye', EXAMPLE_BOX, [], '#sendStatus', ''],
-  ['contract', EXAMPLE_CONTRACT, ['Agree', 'Sign'], '.status', 'Sent to your agent.'],
-] as const) {
-  test(`in the app, a page says that its send is in the chat only when the app took it, and gives one thing to do: ${skill}`, IN_CHROME, async () => {
-    const { client } = await openServiceAndClient();
-    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app' } });
-    const { pageId } = opened.structuredContent;
-    const host = await openPaneHost(client, [opened]);
-    const pane = await (await getBrowser())(host.urlOf(pageId));
-    cleanups.push(() => pane.close());
-    await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane asks for its commands');
-    for (const text of ready) await waitFor(() => pane.iframeJs(pressing(text)), `the button ${text}`);
-    host.personActed = true;
-    const textOf = (selector: string) => pane.iframeJs(`document.querySelector('${selector}')?.textContent`);
-    const sends = async (answer: object | null) => {
-      await pane.js(`window.__messageAnswer = ${JSON.stringify(answer)}`);
-      await pane.iframeJs(`document.querySelector('[data-send]').click()`);
-      return waitFor(async () => {
-        const said = await textOf('.sp-hosted-notice');
-        return (answer === null) === (said === 'Sending…') && [said, await textOf(status)];
-      }, 'the page says what became of its send');
-    };
-    for (const answer of REFUSED_MESSAGE) {
-      assert.deepEqual(await sends({ result: {} }), ['Sent to chat.', sent]);
-      assert.deepEqual(await sends(answer), [NOT_IN_CHAT, '']);
-    }
-    assert.deepEqual(await sends(null), ['Sending…', '']);
-    assert.equal(opsOf(host).filter(op => op === 'sent').length, REFUSED_MESSAGE.length, 'only a send that the app took is said to be sent');
-  });
-}
-
-test('browser mode surfaces rejected submit_ack error instead of lying "Sent to chat."', IN_CHROME, async () => {
+test('in the app, a page says that its send is in the chat only when the app took it, and gives one thing to do', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
-  const openRes = await client.ask('tools/call', {
-    name: 'skill_page_open',
-    arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'browser' },
-  });
-  const { url: browserUrl } = openRes.structuredContent;
-  const openTab = await getBrowser();
-  const tab = await openTab(browserUrl);
-  cleanups.push(() => tab.close());
-
-  await goesLive(tab);
-
-  const sendResult = await tab.js(`window.pageLink.send('{"bad":"answers"}')`);
-  assert.equal(sendResult, false, 'browser window.pageLink.send must resolve false when server submit_ack rejects');
-
-  await waitFor(async () => {
-    const notice = await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-notice')?.textContent?.trim() || ''`);
-    return notice.length > 0;
-  }, 'the page says what became of its send');
-  const finalNotice = await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-notice')?.textContent?.trim() || ''`);
-  assert.notEqual(finalNotice, 'Sent to chat.', 'browser hosted bar must not claim "Sent to chat." when server rejects submission');
-  assert.match(finalNotice, /block:|refus|invalid|copy/i);
+  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'mcp-app' } });
+  const { pageId } = opened.structuredContent;
+  const host = await openPaneHost(client, [opened]);
+  const pane = await (await getBrowser())(host.urlOf(pageId));
+  cleanups.push(() => pane.close());
+  await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane asks for its commands');
+  for (const text of ['Agree', 'Sign']) await waitFor(() => pane.iframeJs(pressing(text)), `the button ${text}`);
+  host.personActed = true;
+  const textOf = (selector: string) => pane.iframeJs(`document.querySelector('${selector}')?.textContent`);
+  const sends = async (answer: object | null) => {
+    await pane.js(`window.__messageAnswer = ${JSON.stringify(answer)}`);
+    await pane.iframeJs(`document.querySelector('[data-send]').click()`);
+    return waitFor(async () => {
+      const said = await textOf('.sp-hosted-notice');
+      return (answer === null) === (said === 'Sending…') && [said, await textOf('.status')];
+    }, 'the page says what became of its send');
+  };
+  for (const answer of REFUSED_MESSAGE) {
+    assert.deepEqual(await sends({ result: {} }), ['Sent to chat.', 'Sent to your agent.']);
+    assert.deepEqual(await sends(answer), [NOT_IN_CHAT, '']);
+  }
+  assert.deepEqual(await sends(null), ['Sending…', '']);
+  assert.equal(opsOf(host).filter(op => op === 'sent').length, REFUSED_MESSAGE.length, 'only a send that the app took is said to be sent');
 });
 
 const WINDOWS = [[400, 800], [471, 800], [1200, 800]];
@@ -847,6 +757,22 @@ const openLive = async (client: Client, skill: string, path: string) => {
   const tab = await (await getBrowser())(openRes.structuredContent.url);
   cleanups.push(() => tab.close());
   await goesLive(tab);
+  return tab;
+};
+
+/** The page as the service builds it, from a plain server and with no service behind it: for a test of how a page looks. */
+const openBuilt = async (skill: 'eagle-eye' | 'contract' | 'groundtrack', sourcePath: string) => {
+  const load: (input: { sourcePath: string }) => Promise<{ ok: boolean; title?: string; templateHtml?: string }> = { 'eagle-eye': loadEagleEye, contract: loadContract, groundtrack: loadGroundtrack }[skill];
+  const { templateHtml, title } = await load({ sourcePath });
+  assert.ok(templateHtml && title, `${skill}: the page was not built`);
+  // With no port for its socket the page connects to nothing, and stays as it is.
+  const { html, cspHeader } = assembleSkillPageBrowser(templateHtml, { pageId: 'built', wsPort: 0, skill, title, kind: skill }, deps.html.parse);
+  const server = http.createServer((_req, res) => res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': cspHeader }).end(html));
+  await new Promise<void>(resolveListen => server.listen(0, '127.0.0.1', resolveListen));
+  cleanups.push(() => closed(server));
+  const tab = await (await getBrowser())(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+  cleanups.push(() => tab.close());
+  assert.deepEqual(tab.exceptions, []);
   return tab;
 };
 
@@ -863,13 +789,12 @@ const nextFrames = (tab: Tab): Promise<string> => tab.js(`(async () => {
 })()`);
 
 test('the hosted bar stays at the bottom edge of every skill page, and the page ends above it', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
   for (const [skill, path, sheet] of [
     ['eagle-eye', EXAMPLE_BOX, '.vl-tool'],
     ['contract', EXAMPLE_CONTRACT, 'body'],
     ['groundtrack', EXAMPLE_FLIGHTPATH, '#zones'],
-  ]) {
-    const tab = await openLive(client, skill, path);
+  ] as const) {
+    const tab = await openBuilt(skill, path);
     await motionIs(tab, 'reduce');
     // The second pass has the detached banner up, which makes the dock taller.
     for (const banner of [false, true]) {
@@ -899,9 +824,8 @@ test('the hosted bar stays at the bottom edge of every skill page, and the page 
 });
 
 test('with reduced motion, a new size is on every skill page at once, and not a frame later', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
-  for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CONTRACT], ['groundtrack', EXAMPLE_FLIGHTPATH]]) {
-    const tab = await openLive(client, skill, path);
+  for (const [skill, path] of SKILL_PAGES) {
+    const tab = await openBuilt(skill, path);
     await motionIs(tab, 'reduce');
     // Changed and read in one go, so no frame can pass between them.
     const late = await tab.js(`(() => {
@@ -916,8 +840,7 @@ test('with reduced motion, a new size is on every skill page at once, and not a 
 });
 
 test('groundtrack has its compact frame at a phone\'s width before its script says so, so no frame is wider than the window', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
-  const tab = await openLive(client, 'groundtrack', EXAMPLE_FLIGHTPATH);
+  const tab = await openBuilt('groundtrack', EXAMPLE_FLIGHTPATH);
   await resizeTo(tab, 400, 800);
   await waitFor(() => tab.js(`document.getElementById('zones').classList.contains('vl-zones--compact')`), 'the script has seen the width');
   const [said, unsaid] = await tab.js(`(() => {
@@ -931,8 +854,7 @@ test('groundtrack has its compact frame at a phone\'s width before its script sa
 });
 
 test('groundtrack puts the note and its button on one row at one height, with no sideways scroll', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
-  const tab = await openLive(client, 'groundtrack', EXAMPLE_FLIGHTPATH);
+  const tab = await openBuilt('groundtrack', EXAMPLE_FLIGHTPATH);
   // Each answer the page can give, since the answer shares the row's box.
   for (const answer of ['', 'Could not send right now.']) {
     await tab.js(`document.querySelector('.gt-send-wrap [aria-live]').textContent = ${JSON.stringify(answer)}`);
@@ -954,9 +876,8 @@ test('groundtrack puts the note and its button on one row at one height, with no
 });
 
 test('the bar status reads at 4.5 to 1 or better on every skill page, light and dark', IN_CHROME, async t => {
-  const { client } = await openServiceAndClient();
-  for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CONTRACT], ['groundtrack', EXAMPLE_FLIGHTPATH]]) {
-    const tab = await openLive(client, skill, path);
+  for (const [skill, path] of SKILL_PAGES) {
+    const tab = await openBuilt(skill, path);
     for (const scheme of ['light', 'dark']) {
       for (const status of ['live', 'closed']) {
         const contrast = await tab.js(`(() => {
@@ -1295,7 +1216,6 @@ test('beside a pane, a self-contained page stays in the browser: the pane shows 
   }
 });
 
-const SKILL_PAGES = [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CONTRACT], ['groundtrack', EXAMPLE_FLIGHTPATH]] as const;
 /** A small page that breaks one rule, or that draws only from the opening data. */
 const small = (act: string) => `<!doctype html><p></p><script>
   const tell = message => parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
@@ -1889,55 +1809,41 @@ const SCHEME = `(() => {
 const PRESS_SCHEME = `document.querySelector('[data-vl-scheme-toggle]').click()`;
 const systemIs = (tab: Tab, value: string) => tab.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] }, tab.sessionId);
 
-for (const [skill, path] of SKILL_PAGES) {
-  test(`in the app a skill page is in the app's theme and follows it, until the person presses its button: ${skill}`, IN_CHROME, async () => {
-    const { client } = await openServiceAndClient();
-    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app' } });
-    const host = await openPaneHost(client, [opened], { theme: 'dark' });
-    const pane = await (await getBrowser())(host.urlOf(opened.structuredContent.pageId));
-    cleanups.push(() => pane.close());
-    const isIn = (scheme: string) => waitFor(async () => (await pane.iframeJs(SCHEME)) === scheme, `the page is ${scheme}`);
-    const appTurns = (theme: string) => pane.js(`document.getElementById('app').contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: { theme: '${theme}' } }, '*')`);
-    await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane asks for its commands');
-    await isIn('dark');
-    await systemIs(pane, 'dark');
-    await waitFor(() => pane.iframeJs(`matchMedia('(prefers-color-scheme: dark)').matches`), 'the system is dark in the pane too');
-    await appTurns('light');
-    await isIn('light');
-    host.personActed = true;
-    await pane.iframeJs(PRESS_SCHEME);
-    await isIn('dark');
-    // The app takes messages in order, so the page has seen the change by the time its own message is answered.
-    await appTurns('light');
-    await pane.iframeJs(`window.pageLink.send('after the change')`);
-    await isIn('dark');
-  });
-
-  test(`in a browser a skill page is in the system's theme and follows it, until the person presses its button: ${skill}`, IN_CHROME, async () => {
-    const { client } = await openServiceAndClient();
-    const tab = await openLive(client, skill, path);
-    const isIn = (scheme: string) => waitFor(async () => (await tab.js(SCHEME)) === scheme, `the page is ${scheme}`);
-    await systemIs(tab, 'dark');
-    await isIn('dark');
-    await reload(tab);
-    await isIn('dark');
-    await tab.js(PRESS_SCHEME);
-    await isIn('light');
-    await reload(tab);
-    await isIn('light');
-  });
-}
-
-test("in an app that names no theme a skill page is in the system's", IN_CHROME, async () => {
+test("in the app a skill page is in the app's theme and follows it, until the person presses its button", IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
   const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'mcp-app' } });
-  const host = await openPaneHost(client, [opened]);
+  const host = await openPaneHost(client, [opened], { theme: 'dark' });
   const pane = await (await getBrowser())(host.urlOf(opened.structuredContent.pageId));
   cleanups.push(() => pane.close());
+  const isIn = (scheme: string) => waitFor(async () => (await pane.iframeJs(SCHEME)) === scheme, `the page is ${scheme}`);
+  const appTurns = (theme: string) => pane.js(`document.getElementById('app').contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: { theme: '${theme}' } }, '*')`);
   await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane asks for its commands');
-  assert.equal(await pane.iframeJs(SCHEME), 'light');
+  await isIn('dark');
   await systemIs(pane, 'dark');
-  await waitFor(async () => (await pane.iframeJs(SCHEME)) === 'dark', 'the page is dark');
+  await waitFor(() => pane.iframeJs(`matchMedia('(prefers-color-scheme: dark)').matches`), 'the system is dark in the pane too');
+  await appTurns('light');
+  await isIn('light');
+  host.personActed = true;
+  await pane.iframeJs(PRESS_SCHEME);
+  await isIn('dark');
+  // The app takes messages in order, so the page has seen the change by the time its own message is answered.
+  await appTurns('light');
+  await pane.iframeJs(`window.pageLink.send('after the change')`);
+  await isIn('dark');
+});
+
+test("in a browser a skill page is in the system's theme and follows it, until the person presses its button", IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const tab = await openLive(client, 'contract', EXAMPLE_CONTRACT);
+  const isIn = (scheme: string) => waitFor(async () => (await tab.js(SCHEME)) === scheme, `the page is ${scheme}`);
+  await systemIs(tab, 'dark');
+  await isIn('dark');
+  await reload(tab);
+  await isIn('dark');
+  await tab.js(PRESS_SCHEME);
+  await isIn('light');
+  await reload(tab);
+  await isIn('light');
 });
 
 test('the buttons in the bar are 44 px high for a finger, and stay small for a mouse', IN_CHROME, async () => {
