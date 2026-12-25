@@ -2362,7 +2362,7 @@ test('GRIM-724: the code field shows only once the link\'s code is refused, and 
   let isRight = false;
   const phone = await openOnPhone({ hash: '#join=ABCD-EFGH', answers: path => (path === '/join' ? { body: isRight ? { key: 'the-key' } : { refused: 'That is not the code.' } } : undefined) });
   const code = phone.page.getElementById('join-code');
-  const isShown = () => !code.parentNode.hidden;
+  const isShown = () => !code.parent.hidden;
   assert.equal(isShown(), false);
   await phone.join('', '');
   assert.match(phone.form().textContent, /That is not the code\./);

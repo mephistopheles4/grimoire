@@ -1267,7 +1267,7 @@ async function openOnPhone(hash: string, view: object = { state: 'ready' }, answ
     AudioContext: class { async close() {} },
     fetch: async (path: string, { body }: { body: string }) => {
       sent.push({ path, body: JSON.parse(body) });
-      const given = path === '/join' ? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : answers[JSON.parse(body).tool] ?? { data: view };
+      const given = path === '/join' ? answers.join ?? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : answers[JSON.parse(body).tool] ?? { data: view };
       const status = forgotten && path === '/call' && kept.get('key') === forgotten ? 401 : 200;
       return { status, ok: status === 200, json: async () => given };
     },
@@ -1308,7 +1308,7 @@ test('GRIM-724: a link joins with one press and no names, also on a phone that t
 
 test('GRIM-724: the voice page\'s code field shows only once the link\'s code is refused, and then the typed code goes', async () => {
   const { page, sent, field, submit } = await openOnPhone('#join=ABCD-EFGH', { state: 'ready' }, { join: { refused: 'That is not the code.' } });
-  const isShown = () => field('join-code').parentNode.getAttribute('hidden') === null;
+  const isShown = () => field('join-code').parent.getAttribute('hidden') === null;
   assert.equal(isShown(), false);
   await submit();
   await settle();
