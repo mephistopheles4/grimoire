@@ -5,6 +5,7 @@ brigade/apps.mjs
 brigade/message-markdown.mjs
 brigade/popover.mjs
 brigade/pages/page-bridge.js
+brigade/pages/page-decisions.mjs
 brigade/panel/bridge.js
 brigade/panel/browser-link.js
 brigade/panel/browser.js
