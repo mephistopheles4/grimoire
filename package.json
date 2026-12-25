@@ -5,8 +5,8 @@
     "check": "node scripts/check.mjs",
     "test": "node scripts/check.mjs",
     "typecheck": "node scripts/typecheck.mts",
-    "toc": "node scripts/toc.mjs",
-    "toc:check": "node scripts/toc.mjs --check",
+    "toc": "node scripts/toc/node_modules/doctoc/doctoc.js --update-only --notitle --minlevel 2 --maxlevel 3 CONTEXT.md CONTRIBUTING.md SECURITY.md brigade docs skills/incantation/references",
+    "toc:check": "npm run toc -- --dryrun",
     "audit": "node scripts/npm-audit.mts"
   }
 }

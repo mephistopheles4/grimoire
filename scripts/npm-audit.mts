@@ -9,8 +9,8 @@
 //
 // All but one of the lockfiles carry their own names (`deps-package-lock.json`,
 // `adapter-package-lock.json`) so that npm never treats their folders as
-// projects. `pact/deps` keeps npm's names, because it is an unchanged copy of
-// the pact's folder. The script copies each pair under npm's names into a folder of its
+// projects. `scripts/toc` keeps npm's names, because contributors install it in
+// place. The script copies each pair under npm's names into a folder of its
 // own outside the checkout, and audits that.
 //
 // **Its result can change without the code changing.** An advisory
@@ -51,8 +51,8 @@ export const LOCKFILES = [
   ['tests/container', 'deps-'],
   // The test-hygiene lint (GRIM-554): run in athanor's image and in CI, never on a user's machine.
   ['tests/container/lint', 'deps-'],
-  // What scripts/toc.mjs loads (GRIM-633): run in CI and by contributors, never on a user's machine.
-  ['pact/deps', ''],
+  // doctoc, the docs' tables of contents (GRIM-670): run in CI and by contributors, never on a user's machine.
+  ['scripts/toc', ''],
 ];
 
 const BLOCKING = new Set(['high', 'critical']);
@@ -149,7 +149,7 @@ function main() {
   const expired = ignores.filter(e => e.until < today);
   for (const e of expired) console.error(`FAILED: npm-audit-ignore.json: ${e.ghsa} was ignored until ${e.until}, which has passed`);
   if (bad || expired.length > 0) {
-    console.error('NEXT: move the package to a version outside the advisory\'s range in its lockfile; if no fixed version exists, add the advisory to scripts/npm-audit-ignore.json with a reason and an until date, or renew an expired entry with a new reason. pact/deps is an unchanged copy: fix it in the-pact, then copy both files again.');
+    console.error('NEXT: move the package to a version outside the advisory\'s range in its lockfile; if no fixed version exists, add the advisory to scripts/npm-audit-ignore.json with a reason and an until date, or renew an expired entry with a new reason.');
     return 1;
   }
   return 0;

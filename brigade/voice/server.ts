@@ -5,9 +5,10 @@
 
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
+import { pageOf } from '../apps.mjs'
 import { RESOURCE_MIME_TYPE } from '../panel/app-library.ts'
 import { HOST_MARK } from '../panel/assemble.ts'
-import { senderOf } from '../service/hosts.ts'
+import { drawsPage, lookOf, senderOf } from '../service/hosts.ts'
 import { readMic as readOwnMic, readMicFrom, readPageMic, readSpeakers } from '../service/mic.ts'
 import { ownPlace, readSettings, VERSION } from '../service/names.ts'
 import { makeOpener } from '../service/opener.ts'
@@ -71,11 +72,6 @@ export type Server = {
 }
 
 const MIME = RESOURCE_MIME_TYPE
-/** What the app reads of the page before it draws it. Codex gives it a place beside the chat. */
-const looks = (app: Host) => ({
-  ui: { prefersBorder: false },
-  ...(app === 'codex' ? { 'openai/ui': { availableDisplayModes: ['inline', 'fullscreen'], preferredDisplayMode: 'fullscreen' } } : {}),
-})
 
 type Args = { [input: string]: unknown }
 /** `data` is for the page alone. */
@@ -130,7 +126,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
   }
   const code = randomMark(6)
   const ownApp: Host = isCodex ? 'codex' : 'antigravity'
-  const label = isCodex ? `${LABEL.slice(0, -1)} ${code}]` : LABEL
+  const label = pageOf(ownApp).needsCode ? `${LABEL.slice(0, -1)} ${code}]` : LABEL
   /** The phone room of this voice, from the owner's first press: none at each start (S4.2). */
   let room: Room | undefined
   /** The pipe the listener of this voice gave in its first line (S4.1): its token is in memory alone. */
@@ -338,15 +334,15 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
 
   function greet(params: Message): Host | undefined {
     if (isMember) return undefined
-    const given = hostOf(params, isCodex ? 'codex' : undefined)
-    if (given === 'codex') return isCodex && showsPages(params) ? 'codex' : undefined
-    return given
+    const given = hostOf(params, ownApp)
+    // A Codex client on Antigravity's registration is Codex to `hostOf`, and gets nothing here.
+    return given === ownApp && drawsPage(given, showsPages(params)) ? given : undefined
   }
 
   function read(app: Host): object {
     page ??= voicePage(hasRoom, deps.dir)
     const text = page.replace(KEY_MARK, randomBytes(16).toString('hex')).replace(HOST_MARK, app)
-    return { contents: [{ uri: PAGE_URI, mimeType: MIME, text, _meta: looks(app) }] }
+    return { contents: [{ uri: PAGE_URI, mimeType: MIME, text, _meta: lookOf(app) }] }
   }
 
   // --- the model's tools ---
@@ -487,7 +483,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
 
   /** Also asked while voice is off (S6.4), so it says what stands between the owner and a start. */
   function view(app: Host, chat: string): object {
-    const sentence = app === 'codex' ? { sentence: sentenceOf(code) } : {}
+    const sentence = pageOf(app).needsCode ? { sentence: sentenceOf(code) } : {}
     const wisp = readWispSettings(home)
     // Debug mode is on: the page shows its badge beside the status word (GRIM-429 S3.3a).
     const debug = wisp.debugTrace ? { debug: true } : {}
@@ -533,7 +529,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
   const { sdk } = deps
   // The SDK's own JSON Schema validator checks each call's arguments against the schema its tool lists.
   const validator = new sdk.AjvJsonSchemaValidator()
-  const schemas = new Map([...modelTools(isCodex ? 'codex' : 'antigravity'), ...PAGE_TOOLS].map(tool => [tool.name, validator.getValidator(tool.inputSchema)]))
+  const schemas = new Map([...modelTools(ownApp), ...PAGE_TOOLS].map(tool => [tool.name, validator.getValidator(tool.inputSchema)]))
   const mcp = new sdk.Server({ name: 'grimoire-incantation', version: VERSION }, { capabilities: { tools: {}, resources: {} } })
   /** Whoever waits for the answer to a request, by its id. */
   const waiting = new Map<unknown, (reply: Message | undefined) => void>()
@@ -555,7 +551,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
     throw noMethod()
   }
   mcp.setRequestHandler(sdk.ListToolsRequestSchema, () => ({ tools: host ? [...modelTools(host), ...PAGE_TOOLS] : [] }))
-  mcp.setRequestHandler(sdk.ListResourcesRequestSchema, () => ({ resources: host ? [{ uri: PAGE_URI, name: 'Incantation', mimeType: MIME, _meta: looks(host) }] : [] }))
+  mcp.setRequestHandler(sdk.ListResourcesRequestSchema, () => ({ resources: host ? [{ uri: PAGE_URI, name: 'Incantation', mimeType: MIME, _meta: lookOf(host) }] : [] }))
   mcp.setRequestHandler(sdk.ReadResourceRequestSchema, (request: { params: { uri: string } }) => {
     if (host && request.params.uri === PAGE_URI) return read(host)
     throw failure(-32002, 'The voice server has no such resource.')

@@ -1,0 +1,25 @@
+// The types of apps.mjs, for the TypeScript that imports it.
+
+export type PageAbilities = {
+  /** It gets a page only when its client said that it draws pages. */
+  readonly mustSayItDraws: boolean
+  /** Its chat takes a page's line only under the code that the owner vouched for. */
+  readonly needsCode: boolean
+  /** It asks the owner before a call of a tool that does not say whether it only reads. */
+  readonly needsHints: boolean
+  /** Its page offers to open in a browser. */
+  readonly opensBrowser: boolean
+  /** Its page can ask to stand beside the chat. */
+  readonly docks: boolean
+}
+type InChat = { readonly name: string }
+type WithPage = InChat & { readonly page: PageAbilities }
+
+export const APPS: { readonly 'claude-code': InChat; readonly antigravity: WithPage; readonly codex: WithPage }
+export type App = keyof typeof APPS
+/** An app that shows Brigade's page. */
+export type PageApp = { [app in App]: (typeof APPS)[app] extends WithPage ? app : never }[App]
+export function pageOf(app: PageApp): PageAbilities
+/** It says nothing of one connection: whether that one gets a page is `drawsPage` in service/hosts.ts, and whether its caller may have one, `hasPanel` in service/leads.ts. */
+export function pageOf(app: unknown): PageAbilities | undefined
+export function nameOf(app: unknown): string | undefined

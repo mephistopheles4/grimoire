@@ -1,6 +1,7 @@
 # Brigade service design patterns
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [One service, many shims](#one-service-many-shims)
 - [The hello settles who is calling](#the-hello-settles-who-is-calling)
@@ -21,7 +22,7 @@
 - [Pinned runtime packages load without bare specifiers](#pinned-runtime-packages-load-without-bare-specifiers)
 - [Skill pages share the service without needing a brigade](#skill-pages-share-the-service-without-needing-a-brigade)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## One service, many shims
 

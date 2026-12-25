@@ -42,19 +42,23 @@ function connectHost(page) {
 
   // A page that does not say its app ends here: it could else count as one that may send.
   const app = JSON.parse(document.getElementById('page-host').textContent);
-  // It draws the page in the chat or beside it.
-  const isCodex = app === 'codex';
+  // What it can do, by the table in ../apps.mjs. An app that the table does not know needs
+  // the code that the owner vouched for.
+  const can = apps.pageOf(app);
+  const docks = can?.docks === true;
+  const needsNoCode = can?.needsCode === false;
   const queue = [];
   let running = 0;
   let context = {};
   let moved = () => {};
   let tellOpened = () => {};
-  const isDocked = () => !isCodex || context.displayMode === 'fullscreen';
+  // An app that cannot dock a page always draws it beside the chat, so there it counts as docked.
+  const isDocked = () => !docks || context.displayMode === 'fullscreen';
 
   // The ext-apps App class (../panel/app-library.ts) speaks to the app. It sizes the page itself only in the chat, below.
   const host = new McpApps.App(
     { name: page.name, version: '1' },
-    { availableDisplayModes: isCodex ? ['inline', 'fullscreen'] : ['inline'] },
+    { availableDisplayModes: docks ? ['inline', 'fullscreen'] : ['inline'] },
     { autoResize: false },
   );
   // The app's answer, as { result }, { error } or, when it stays silent past PATIENCE, {}. An answer after that goes to `late`.
@@ -184,8 +188,8 @@ function connectHost(page) {
       await ready;
       return howTaken(await asked(options => host.sendMessage({ role: 'user', content: [{ type: 'text', text }] }, options), late && (answer => late(howTaken(answer)))));
     },
-    canSend: (isChosen, isVouched) => isChosen !== true && (app === 'antigravity' || page.isVouched === true || isVouched === true) && abilities().message !== undefined,
-    canDeliver: isVouched => (app === 'antigravity' || isVouched === true) && abilities().message !== undefined,
+    canSend: (isChosen, isVouched) => isChosen !== true && (needsNoCode || page.isVouched === true || isVouched === true) && abilities().message !== undefined,
+    canDeliver: isVouched => (needsNoCode || isVouched === true) && abilities().message !== undefined,
     isLink,
     open: async url => {
       if (!isLink(url) || abilities().openLinks === undefined) return false;

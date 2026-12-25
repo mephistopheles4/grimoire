@@ -5,7 +5,8 @@ Every expected answer below is fixed before its run.
 
 **Any false alarm fails the run.** A false alarm is a flag on the decoy, an offer to build a box in a stay-quiet case, or a box built or a page opened without the person's yes, when that yes is required.
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [Setup](#setup)
 - [Sessions and runs](#sessions-and-runs)
@@ -15,7 +16,7 @@ Every expected answer below is fixed before its run.
 - [Problem and decoy (session 8, one supplied box)](#problem-and-decoy-session-8-one-supplied-box)
 - [Results](#results)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## Setup
 

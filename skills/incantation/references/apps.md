@@ -12,7 +12,8 @@ and the gate. Where it names a step of the listener, do what this file says inst
 you start would open the mic with no press of the person's, and what it hears would
 be a command's output, never their words.
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [What to do instead](#what-to-do-instead)
 - [A heard line and its mark](#a-heard-line-and-its-mark)
@@ -22,7 +23,7 @@ be a command's output, never their words.
 - [A second chat in the room](#a-second-chat-in-the-room)
 - [The end](#the-end)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## What to do instead
 

@@ -29,10 +29,11 @@
 
 import { RESOURCE_MIME_TYPE } from '../panel/app-library.ts'
 import type { Socket } from 'node:net'
+import type { PageApp } from '../apps.mjs'
 import type { JsonRpcMessage, Transport, TransportSendOptions } from './mcp-types.ts'
 
 /** An app whose calls say which of its conversations they come from. */
-export type Host = 'antigravity' | 'codex'
+export type Host = PageApp
 
 export type Control = {
   brigade: 'hello' | 'welcome' | 'client' | 'restart' | 'waits' | 'bye' | 'renew' | 'check' | 'checked' | 'burn_path' | 'ok'
@@ -51,6 +52,7 @@ export type Control = {
   name?: string
   host?: Host
   page?: boolean
+  /** In a `welcome`. Only shims before 0.309.0 read it. Keep it: without it, such a shim takes this service for an older one. */
   hosts?: Host[]
   build?: string
   start?: boolean
