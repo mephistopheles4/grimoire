@@ -120,7 +120,6 @@ export function makeJoined(voice, parts) {
   // A joined chat is out, however it went. A dropped link gives the turns it had not taken back; every other way throws them away.
   const chatLeaves = (key, { isDropped = false } = {}) => {
     const { id, name, app } = room.joined.get(key);
-    const wasWaiting = room.roomSeat.isWaiting;
     state.leftNames.push(name);
     state.links.delete(key);
     delete cues[key];
@@ -128,9 +127,10 @@ export function makeJoined(voice, parts) {
     // A yes that comes now is no answer to a chat that is not there.
     if (state.heardWhole?.by === key) state.heardWhole = null;
     if (isDropped) state.goneChats.push({ chat: id, name, app, is: 'gone' });
+    // Ahead of the turns that come back, which answer the room chat.
+    if (room.joined.size === 1) state.isAsking ||= room.roomSeat.isWaiting;
     if (isDropped) giveBack(room.drop(key));
     else room.leave(key);
-    if (!room.isShared) state.isAsking ||= wasWaiting;
     parts.show.writeJoined();
     parts.deliver.serve();
   };

@@ -1136,6 +1136,21 @@ test('GRIM-749: a dropped link takes one chat out, and its turn goes to Wisp onc
   assert.deepEqual(joinedIn(r).map(({ name, is }: any) => [name, is]), [['Pippa', 'answering'], ['Trevor', null], ['Chef', null]], 'it is back');
 });
 
+test('GRIM-749: a turn that a dropped link gives back to Wisp ends the wait for an answer to Wisp', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Wisp, send the mail.');
+  await wait(r.home);
+  assert.equal(await say(readChannel(r.home), 'I send it to Ana', HANG_MS, null, true), 'speaking\n');
+  await r.ends();
+  await r.says('Chef, one.');
+  await s.turn(1);
+  assert.equal(await cli(r.home, 'work-on'), 'waiting\n');
+  s.socket.destroy();
+  assert.match(await wait(r.home), /^Heard.*"Chef, one\."$/m);
+  assert.equal(await cli(r.home, 'work-on'), 'working\n');
+});
+
 test('GRIM-749: pass and remove act on the chat that is named, and answer `which` to no name with several in', async t => {
   const { r, chef, pippa, trevor } = await fullRoom(t);
   for (const command of ['pass', 'remove']) {
