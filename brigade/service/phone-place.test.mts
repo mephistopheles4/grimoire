@@ -466,7 +466,7 @@ test('M5: with no hardware address on reads for 3 seconds, then opens; a refusal
   assert.ok(access.listening(), 'with one, the same network opens it again');
 });
 
-test('M6: only an address in the network\'s range is let in, mapped or not, and one that does not parse is not', () => {
+test('M1: an address counts as in a network\'s range by its prefix, mapped or not, and one that does not parse is in none', () => {
   const home = { address: '192.0.2.23', prefix: 26 };
   for (const inside of ['192.0.2.1', '192.0.2.63', '::ffff:192.0.2.9', '::FFFF:192.0.2.9']) assert.equal(isWithin(inside, home), true, inside);
   for (const outside of ['192.0.2.64', '192.0.3.1', '10.0.0.1', '::ffff:192.0.2.64', '::1', 'fe80::1', '::ffff:c000:209', '192.0.2', '192.0.2.1.1', '', undefined, 'x']) assert.equal(isWithin(outside, home), false, String(outside));
@@ -475,12 +475,20 @@ test('M6: only an address in the network\'s range is let in, mapped or not, and 
   assert.equal(isWithin('192.0.2.22', { address: '192.0.2.23', prefix: 32 }), false);
 });
 
-test('M6: a connection from outside the range is closed before TLS and before it counts', async () => {
-  // The listener is on 127.0.0.1, and the network it was turned on for is another range.
-  const { access, port, held } = await serve({ network: at({ ...HOME, address: '192.0.2.23', prefix: 24 }) });
+test('M6: a phone from outside the network\'s range, as over a VPN, reaches the page and joins with the code, and without the code it is turned away', async () => {
+  // The network that the room was turned on for is a range that 127.0.0.1, where this phone comes from, is not in.
+  const { access, port, certificate } = await serve({ network: at({ ...HOME, address: '192.0.2.23', prefix: 24 }) });
   assert.ok(access.listening());
-  assert.equal(await reaches(port), false);
-  assert.deepEqual(held.counted, ['refused: network']);
+  const page = https.get({ host: ADDRESS, port, path: '/', ca: await caOf(certificate), agent: false, headers: { Host: `${ADDRESS}:${port}` } });
+  const [response] = await once(page, 'response');
+  response.resume();
+  assert.equal(response.statusCode, 200);
+  const stranger = await joinPhone(port, certificate, 'WXYZ-WXYZ');
+  assert.equal(stranger.status, 403);
+  assert.equal(stranger.cookie, undefined);
+  assert.deepEqual(access.status().phones, []);
+  assert.match((await joinPhone(port, certificate)).cookie!, new RegExp(`^${COOKIE}=`));
+  assert.equal(access.status().phones.length, 1);
 });
 
 /** Every file under a folder, as one text. */

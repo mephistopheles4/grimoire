@@ -99,7 +99,7 @@ export type Multiplayer = {
   controls?: true
   /** In the answer to a renew: whether the room now has a new certificate. */
   renewed?: boolean
-  /** The room works on the network it was turned on for and no other, as on macOS and Linux (docs/adr/0086). */
+  /** The room opens on the network it was turned on for and no other, as on macOS and Linux (docs/adr/0086). */
   oneNetwork?: true
   /** The list of joined phones could not be read, so each phone joins again. */
   isListLost?: true

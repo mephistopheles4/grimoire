@@ -169,7 +169,8 @@ describe('phone access at the PC', () => {
     w.status = { ...w.status, oneNetwork: true }
     const here = (await typed($, 'phone link', 'bridge')).text
     expect(here).toContain(PHONE_COMMAND_SAYS.awayOneNetwork)
-    expect(here).not.toContain('VPN')
+    expect(here).toContain('on this Wi-Fi or your home network\'s VPN')
+    expect(here).toContain('Be on your home network or its VPN')
   })
 
   test('GRIM-575 S3.3: after a restart of the service the mod renews its key, and signs the command with the new one', async ($, on) => {

@@ -8,7 +8,8 @@ as Private. macOS and Linux have no such mark. The owner wants the room to work 
 all three systems.
 
 **Decision.** On macOS and Linux the room works on the network the computer was
-on when the owner turned it on, and on no other.
+on when the owner turned it on, and on no other. A phone may come from anywhere that
+reaches the computer there, as on Windows.
 
 - **Only turning it on chooses the network.** The network is the interface, this
   computer's address and range, the router's address and, when the system knows
@@ -20,8 +21,9 @@ on when the owner turned it on, and on no other.
   hardware address is not known, two networks can look the same. Then any
   sleep, failed read or other network keeps the room closed until the owner
   turns it on again.
-- **A connection from outside the network's range is closed before TLS.** macOS
-  and Linux may let a device on a second link or a VPN reach the address.
+- **Where a phone comes from is no test.** A home VPN gives a phone an address outside
+  the network's range, and it joins with the same link or code and the same
+  certificate warning.
 - **The switch, the network, the certificate and its key are in memory alone.**
   A restart ends the room, and it never opens by itself.
 - **The certificate is new each time the owner turns the room on or renews it.** A
@@ -36,6 +38,11 @@ on when the owner turned it on, and on no other.
 - The room can be turned on in a café. Windows would refuse that. Here a line
   beside the switch, or in the reply to the typed command, is the warning, and
   the join code is what stands before the chat.
+- Any device with a way to this computer's address on that network reaches the join
+  page: over a VPN, from a second link or a neighbouring range, or from the internet
+  where the network gives out public addresses and no firewall stops it. The join
+  code stands before the chat, and the limits on connections and wrong codes count by
+  address.
 - A network built to copy the one it was turned on for is taken for it.
 - Each phone goes past the certificate warning again after each time the room is
   turned on. A person who always sees the warning won't notice the one that
@@ -50,6 +57,8 @@ on when the owner turned it on, and on no other.
   on macOS 27 it shows nothing to a program that an app started.
 - **`openssl` for the certificate.** Not every Linux computer has it.
 - **This rule on Windows too.** It would replace a reviewed check that works.
+- **A list of the ranges that VPNs use.** They differ from home to home, so it would
+  need a setting, and it would still turn some phones away.
 
 ## How this was decided
 
@@ -59,3 +68,5 @@ on when the owner turned it on, and on no other.
   had turned down as new code to trust.
 - **2026-12-23.** GRIM-614 wrote that into the page, and that a renewal makes a new
   certificate too.
+- **2026-12-25.** GRIM-745 let in phones from outside the network's range, which the
+  room had closed before TLS. The owner: "We should just allow joins from anywhere."
