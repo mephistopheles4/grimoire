@@ -53,7 +53,7 @@ export function makeCues(voice, parts) {
     return isRecentCueEcho(text);
   };
 
-  // The spinner word (S5.2): one of the ten. None on a muted voice, and it never
+  // The spinner word (S5.2): one of the cues that the settings name. None on a muted voice, and it never
   // counts in `plays`. It may play over a line.
   const playSpinner = by => {
     const { clips, keys, last } = cues[by];
@@ -114,7 +114,6 @@ export function makeCues(voice, parts) {
     state.spinner?.stop();
   };
 
-  // Warm in the background; `ready` goes to the next waiter.
   // After `ready` (and on `reload`), synthesize active cues into local arrays and swap atomically via cueGen.
   // A chat that joins gets its own, in its voice.
   const makeCues = async (by, voice) => {

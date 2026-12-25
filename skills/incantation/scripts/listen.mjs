@@ -1556,6 +1556,7 @@ export async function startListener(options = {}) {
       parts.cues.makeSpinners().catch(() => {});
     };
 
+    // Warm in the background; `ready` goes to the next waiter.
     withTimeout(state.engine.warm(), knobs.warmMs).then(
       ms => {
         state.isWarm = true;
