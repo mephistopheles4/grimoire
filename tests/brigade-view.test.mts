@@ -1647,7 +1647,7 @@ test('545 row 8: autoCompactWindow is read from the settings text as a whole num
 
 test('545 row 8: the settings reader takes a file of at most 1 MiB and nothing else', async () => {
   const { readCompactWindow } = view;
-  const io = (stat: unknown, text = '{"autoCompactWindow":400000}') => ({ stat: async () => stat, read: async () => text });
+  const io = (stat: { kind?: string; size?: number } | undefined, text = '{"autoCompactWindow":400000}') => ({ stat: async () => stat, read: async () => text });
   assert.equal(await readCompactWindow('C:\\cfg', io({ kind: 'file', size: 30 })), 400000);
   assert.equal(await readCompactWindow('C:\\cfg', io({ kind: 'dir', size: 30 })), undefined);
   assert.equal(await readCompactWindow('C:\\cfg', io({ kind: 'file', size: 1024 * 1024 + 1 })), undefined);
@@ -1899,7 +1899,7 @@ test('the strict check refuses every value out of its range', () => {
     { context: [] }, { context: Array(31).fill(1) }, { context: [30000001] }, { context: [1.5] }, { context: {} },
     { lastTokens: 0 }, { lastTokens: 30000001 }, { lastTokens: 2.5 },
     { cache: 2 }, { cache: true }, { cache: -1 },
-  ];
+  ] satisfies { [Name in keyof Summary]?: unknown }[];
   for (const over of bad) assert.ok('error' in checkSummary(JSON.stringify({ ...s, ...over })), JSON.stringify(over));
 });
 

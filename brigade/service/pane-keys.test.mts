@@ -27,7 +27,9 @@ const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbk-')));
 const config = () => ownConfig();
 const folder = checkout(join(work, 'repo'));
 /** What the mod sends on its lead's connection. A test sends wrong values on purpose, so only the names are held. */
-type PaneInput = { [Name in 'key' | 'renew' | 'report' | 'look' | 'waiting' | 'show' | 'press' | 'send' | 'terminal' | 'open']?: unknown };
+type PaneInput = {
+  renew?: { nonce?: unknown; mac?: unknown } | string; report?: { state?: unknown; mac?: unknown }; look?: { asked?: unknown; mac?: unknown };
+} & { [Name in 'key' | 'waiting' | 'show' | 'press' | 'send' | 'terminal' | 'open']?: unknown };
 type Lead = Awaited<ReturnType<typeof lead>>;
 const open: Service[] = [];
 let at: Place, harness: ReturnType<typeof standIn>, count = 0;
@@ -167,7 +169,7 @@ test("GRIM-678: a press, a Show input, a send, an open or a terminal act that a 
     { send: { member, text: 'hi', nonce, mac: sign(`send\n${nonce}\n${member}\n${sha('hi')}`) } },
     { terminal: { member, act: 'terminal', nonce, mac: sign(`terminal\n${nonce}\nterminal\n${member}`) } },
     { open: { asked, mac: signed(key, 'open', asked) } },
-  ]) assert.equal(await one.pane(act), refused(PANE_KEY_REFUSALS.input), Object.keys(act)[0]);
+  ] satisfies PaneInput[]) assert.equal(await one.pane(act), refused(PANE_KEY_REFUSALS.input), Object.keys(act)[0]);
   assert.deepEqual([given, recordOf('worker').state, harness.members.get('worker')!.sent], [[], 'waiting', []]);
 });
 
@@ -206,8 +208,8 @@ test("S5.2: after the service started again, a lead's own connection gets no key
 
 // --- brigade-service C30: the pane's key survives a restart of the service ---
 
-const RENEWS = { paneKey: 1, renews: 1 };
-const AGAIN = { ...RENEWS, again: true, canRenew: true };
+const RENEWS = { paneKey: 1, renews: 1 } satisfies Hello;
+const AGAIN = { ...RENEWS, again: true, canRenew: true } satisfies Hello;
 const secretOf = (key: string) => renewSecretOf(keyOf(key)!);
 const renewMac = (secret: string, nonce: string) => createHmac('sha256', Buffer.from(secret, 'hex')).update(renewMessage(nonce)).digest('hex');
 /** A shim's check (brigade-service C30), under `secret`, once per connection. */
