@@ -665,6 +665,9 @@ it.
   name. If you set such a variable for your whole machine, these members don't have it.
   Git then uses the settings in your home folder, so a member may commit and push as
   you. A GitHub token in the environment, such as `GH_TOKEN`, still reaches them.
+  A Claude Code member keeps the `GIT_` variables, but for single git settings handed
+  on that way: `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT` and the
+  `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` pairs.
 - **Polling.** While it has a Claude Code member to follow, it asks Claude Code for its
   sessions' states every 15 seconds.
 
