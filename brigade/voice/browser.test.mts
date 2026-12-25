@@ -187,7 +187,7 @@ test('claim 4: a page that has not asked for ten seconds has gone', async t => {
   const now = Date.now();
   t.mock.method(Date, 'now', () => now + 9000);
   assert.deepEqual(await mod({ started: { session: CHAT } }), { isThere: true });
-  (Date.now as unknown as { mock: MockFunctionContext<() => number> }).mock.mockImplementation(() => now + 11_000);
+  (Date as unknown as { now: { mock: MockFunctionContext<() => number> } }).now.mock.mockImplementation(() => now + 11_000);
   assert.deepEqual(await mod({ started: { session: CHAT } }), { isThere: false });
 });
 
