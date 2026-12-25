@@ -963,7 +963,7 @@ test('the bar status reads at 4.5 to 1 or better on every skill page, light and 
 });
 
 const statusOf = (tab: Tab) => tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`);
-const pressing = (text: string) => `(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === ${JSON.stringify(text)}); b?.click(); return Boolean(b); })()`;
+const pressing = (text: string) => `(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === decodeURIComponent("${encodeURIComponent(text)}")); b?.click(); return Boolean(b); })()`;
 const pressByText = (tab: Tab, text: string) => tab.js(pressing(text));
 /** Counts the bar's status changes from here on. */
 const countStatus = (tab: Tab) =>

@@ -446,10 +446,11 @@ test('GRIM-695: a click whose file cannot be deleted counts once, also when it c
 });
 
 test('GRIM-599 claim 6: the first words after an unmute click are kept, though it is read late', async t => {
-  const r = await room(t, { knobs: { commandPollMs: 5, commandFreshMs: HANG_MS } });
+  // The click is made between two frames, not as one arrives, so it does not matter how late the listener reads it.
+  const r = await room(t, { knobs: { commandPollMs: 5, commandFreshMs: HANG_MS, lateClickMs: HANG_MS } });
   assert.equal(await cli(r.home, 'mute'), 'mic-muted\n');
   await r.still(600);
-  await click(r, 'unmute', 300);
+  await click(r, 'unmute', 315);
   await r.say(900);
   await r.still(1500);
   const [line] = r.trace();
