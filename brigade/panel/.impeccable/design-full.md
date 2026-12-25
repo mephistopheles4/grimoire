@@ -491,6 +491,10 @@ X7. After any press that calls the service or the app, the pressed button and th
 
 C17. **An opened row ends with its buttons.** Its **Chat** button, the first of them, opens the member's chat, which [A member's chat](#a-members-chat) describes. It is not on the card whose chat is open beside the list. It comes back when the chat closes, and takes the focus.
 
+C17a. **The buttons are icons on one row**, from 300 px up (GRIM-744). Each has its words as a tooltip over it, under the pointer or the keyboard's focus, one at a time, and **Esc** hides it until either moves. While a press is on its way, its word stands in the tooltip's place, such as `Opening`, and no button moves. The accessible name has the full words, and during a press its word.
+
+C17b. **On a touch screen nothing hovers, so a short word stands under each icon**: `Ask` for **Ask lead**, `Terminal` for **Open in terminal**, `Open` for the app's button, and the others whole. It is one quiet bar over the card's whole width, under a thin line. **Chat** alone has a box, as wide as the others, **Stop** is red, and each is 48 px high. The most that show at once is six, as a member has **Stop** or **Take over**, and **Open in terminal** or **Take back**. On a page under 340 px those six stand three and three, as a phone's wide font would push the last one down alone.
+
 ### A member's chat
 
 The owner approved mock-up v8 (GRIM-538, boards "C refined"), and its look as it is here on 2026-12-21 (GRIM-568, version A with the round 2 chat). The chat is where the owner reads a member's whole conversation and writes to it.
