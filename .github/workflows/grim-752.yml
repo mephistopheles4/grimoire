@@ -24,4 +24,5 @@ jobs:
       - run: |
           cp tmp752/hang-watch.test.mts tests/hang-watch.test.mts
           [ ${{ matrix.side }} = red ] || cp tmp752/hang-watch.mts scripts/lib/hang-watch.mts
+          git fetch -q --depth 1 origin main && git checkout -q FETCH_HEAD -- .github/workflows && rm .github/workflows/grim-752.yml
           node --test --test-timeout=300000 --test-reporter=spec tests/hang-watch.test.mts
