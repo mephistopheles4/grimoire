@@ -1397,6 +1397,14 @@ test('C120: the box sends on Enter, makes a new line on Shift+Enter, is off whil
   assert.equal(isOff('chat-send'), false);
 });
 
+test('C171: what a guest wrote carries their name, and is not drawn as yours', async () => {
+  const { kept, tools } = writer([{ n: 1, at: AT, text: 'Try the blue one.', from: 'owner', guest: '"Maya" on "Pixel 8"', run: 'a'.repeat(16), surface: 'browser', delivery: 'delivered' }]);
+  const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
+  await chatWith(opened, 'tide-tables');
+  assert.equal(opened.root.querySelector('.mine').querySelector('.by').textContent, '"Maya" on "Pixel 8"');
+  assert.equal(opened.root.querySelector('.bubble').textContent, '"Maya" on "Pixel 8": Try the blue one.');
+});
+
 test('C121: what the owner wrote says where it went and whether the lead saw it, and changes as the record does', async () => {
   const owner = (n, more) => ({ n, at: AT, text: `Owner ${n}.`, from: 'owner', run: 'a'.repeat(16), surface: 'app', ...more });
   const { kept, tools } = writer([owner(1, { delivery: 'held' }), owner(2, { delivery: 'paused', noLead: true }), owner(3, { delivery: 'lost' }), owner(4, { delivery: 'mid-work', leadSaw: true })]);

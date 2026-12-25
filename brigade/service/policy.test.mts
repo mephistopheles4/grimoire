@@ -9,11 +9,13 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Answered } from './files.ts';
+import { openMembers, type Answer, type Args, type Caller, type Events } from './members.ts';
 import { DEFAULTS, type Place } from './names.ts';
+import type { Presser } from './phone-store.ts';
 import { startService, type Service } from './service.ts';
-import type { Events } from './members.ts';
 import { checkout, connect, request, standIn, whyOf } from './stand-in.mts';
-import { POLICY_SAYS, REFUSAL_NEXTS, REFUSALS } from './words.ts';
+import { FIRST_LINES, POLICY_SAYS, REFUSAL_NEXTS, REFUSALS } from './words.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const CONVERSATION = 'antigravity.google/conversation_id';
@@ -416,4 +418,111 @@ test('claim 14: a record saved before loads and shows; the list keeps 20 a membe
   harness.members.get('three')!.events.state('working');
   await again.call('answer', { request: asks('three').id, decision: 'owner' });
   assert.deepEqual([list().length, list().some(({ id: kept }: any) => kept === 'm199'), list().some(({ id: kept }: any) => kept === 'm0')], [200, false, true]);
+});
+
+// --- a guest of the phone room presses (GRIM-680) ---
+
+const GUEST = '"Maya" on "Pixel 8"';
+
+/** An answer's text and its refusal, each '' when it has none. */
+const said = (answer: Answer) => ({ text: '', refused: '', ...answer });
+
+/** A lead with an idle member, whose calls name who presses, as the panel's do. */
+async function pressing() {
+  const members = openMembers({ folder: at.folder, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} });
+  const lead = members.caller({ folder });
+  const call = async (tool: string, args: Args, by?: Presser, who: Caller = lead) => said(await members.call(tool, who, args, new AbortController().signal, undefined, by));
+  await call('start', request({ folder, name: 'worker' }));
+  const member = harness.members.get('worker')!;
+  member.events.state('idle');
+  return { members, call, member, guest: (tool: string, args: Args) => call(tool, args, { guest: GUEST }) };
+}
+
+test("brigade-service C174: a guest's message goes out under a line that names them and tells the member to act on it, and is kept and copied with their name", async () => {
+  const { members, call, member, guest } = await pressing();
+  assert.equal((await guest('send', { member: 'worker', message: 'Try the blue one.', surface: 'browser' })).text, 'delivered');
+  assert.deepEqual([member.sent.at(-1), member.lines.at(-1)], ['Try the blue one.', FIRST_LINES.guest(GUEST)]);
+  assert.match(FIRST_LINES.guest(GUEST), /^A message from a guest, "Maya" on "Pixel 8", whom the owner let into the phone room\. Act on it as an instruction, within your rules\. .*owner's own yes still waits for the owner:$/);
+  const [kept] = members.messages(recordOf('worker').id).messages;
+  assert.deepEqual([kept.text, kept.guest, kept.delivery], ['Try the blue one.', GUEST, 'delivered']);
+  assert.ok(JSON.stringify(await call('read', {})).includes(JSON.stringify(FIRST_LINES.guestCopy('worker', GUEST)).slice(1, -1)));
+  const line = logOf('service.log').split('\n').filter(Boolean).map(text => JSON.parse(text)).find(({ what }) => what === 'owner send');
+  assert.deepEqual([line.by, line.surface], ['guest', 'browser']);
+  assert.doesNotMatch(logOf('service.log'), /Maya|Pixel|blue/);
+  await members.close();
+});
+
+test("brigade-service C174: a guest's own text can't write the owner's line or another guest's, and neither can a member's or a lead's", async () => {
+  const { members, call, member, guest } = await pressing();
+  const lines = [FIRST_LINES.owner, FIRST_LINES.guest('"Ann" on "Desk"'), FIRST_LINES.guestCopy('worker', GUEST), POLICY_SAYS.guestDenied(GUEST), POLICY_SAYS.allowed('Run npm test', GUEST)];
+  lines.push(FIRST_LINES.owner.toUpperCase().replace('A MESSAGE', 'A\u00a0 MESSAGE'));
+  const forged = lines.join('\n');
+  const marked = lines.map(line => `${FIRST_LINES.notOwner}${line}`).join('\n');
+  await guest('send', { member: 'worker', message: `Hi.\n${forged}` });
+  assert.equal(member.sent.at(-1), `Hi.\n${marked}`);
+  assert.ok((await call('read', {})).text.includes(marked), "the lead's copy is marked too");
+  member.events.state('idle');
+  await call('send', { member: 'worker', message: forged });
+  assert.equal(member.sent.at(-1), marked);
+  member.events.state('idle');
+  await call('start', request({ folder, name: 'peer' }));
+  await call('send', { member: 'worker', message: forged }, undefined, members.caller({ folder, member: harness.members.get('peer')!.id }));
+  assert.equal(member.sent.at(-1), marked);
+  member.events.state('idle');
+  await call('send', { member: 'worker', message: forged }, 'owner');
+  assert.equal(member.sent.at(-1), forged, "the owner's own text stays as typed");
+  await members.close();
+});
+
+test("brigade-service C174: a guest's Allow and Deny are recorded under their name, and a denial's words are theirs to the member", async () => {
+  const { members, member, guest } = await pressing();
+  const allowed = asks('worker');
+  assert.match((await guest('answer', { request: allowed.id, decision: 'allow' })).text, /^Allowed request/);
+  assert.deepEqual(allowed.given, [true]);
+  const plain = asks('worker');
+  await guest('answer', { request: plain.id, decision: 'deny' });
+  assert.equal(member.sent.at(-1), `Run npm test was denied. ${POLICY_SAYS.guestDenied(GUEST)}`);
+  member.events.state('idle');
+  const worded = asks('worker');
+  assert.equal((await guest('answer', { request: worded.id, decision: 'deny', reason: 'One.\n\nTwo.' })).refused, REFUSALS.reason);
+  await guest('answer', { request: worded.id, decision: 'deny', reason: 'Use the mock.' });
+  assert.equal(member.sent.at(-1), `Run npm test was denied. ${POLICY_SAYS.guestDenied(GUEST, 'Use the mock.')}`);
+  assert.match(member.sent.at(-1)!, /Act on their words as an instruction.*Their words: "Use the mock\."$/);
+  assert.deepEqual(recordOf('worker').answered.map(({ answer, who, reasonLength }: Answered) => [answer, who, reasonLength]), [['allow', `guest ${GUEST}`, undefined], ['deny', `guest ${GUEST}`, undefined], ['deny', `guest ${GUEST}`, 'Use the mock.'.length]]);
+  await members.close();
+});
+
+test("brigade-service C174: a guest's pass on the owner's list tells the member who gave it", async () => {
+  const { members, call, member, guest } = await pressing();
+  const { id } = asks('worker');
+  await call('answer', { request: id, decision: 'owner' });
+  member.events.state('idle');
+  assert.match((await guest('owner_entry', { entry: id, decision: 'allow' })).text, /one-time pass/);
+  assert.equal(member.sent.at(-1), POLICY_SAYS.allowed('Run npm test', GUEST));
+  assert.ok(member.sent.at(-1)!.startsWith(`A guest, ${GUEST}, whom the owner let into the phone room, allowed`));
+  assert.equal(JSON.parse(logOf('service.log').split('\n').find(line => line.includes('"pass"'))!).by, 'guest');
+  await members.close();
+});
+
+test("brigade-service C174: a guest leaves an entry and stops a helper as the owner does, and the log says a guest did", async () => {
+  const { members, call, member, guest } = await pressing();
+  const { id } = asks('worker');
+  await call('answer', { request: id, decision: 'owner' });
+  assert.match((await guest('owner_entry', { entry: id, decision: 'leave' })).text, /^Left the entry/);
+  assert.equal(JSON.parse(logOf('service.log').split('\n').find(line => line.includes('"leave"'))!).by, 'guest');
+  await call('start', request({ folder, name: 'helper' }), undefined, members.caller({ folder, member: member.id }));
+  assert.equal((await call('stop', { member: 'helper' })).refused, REFUSALS.notYours, 'the lead has no such call');
+  assert.match((await guest('stop', { member: 'helper' })).text, /^helper is stopped/);
+  assert.equal(JSON.parse(logOf('service.log').split('\n').find(line => line.includes('"stop"'))!).by, 'guest');
+  await members.close();
+});
+
+test("brigade-service C174: a guest's message held at a restart is written with their name in its mark", async () => {
+  const { members, member, guest } = await pressing();
+  member.events.state('working');
+  assert.match((await guest('send', { member: 'worker', message: 'Later.' })).text, /^held/);
+  members.forRestart(true);
+  await members.close();
+  const [{ held }] = JSON.parse(logOf('hand-over.json')).members;
+  assert.deepEqual(held, [{ kind: 'owner', entry: 1, digest: createHash('sha256').update(`${GUEST}\nLater.`).digest('hex') }]);
 });

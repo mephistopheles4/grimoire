@@ -14,6 +14,7 @@ import { metaOf, metaOfChat } from './hosts.ts';
 import { LEAD_IDS_SET_ASIDE, openLeadIds } from './lead-ids.ts';
 import { digestOf, openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
+import type { Presser } from './phone-store.ts';
 import { ownConfig } from './ports.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
@@ -38,7 +39,7 @@ type Unversioned = Omit<MembersOptions, 'version'>;
 type Told = { text: string; command?: string; refused?: string; more?: string; next?: string };
 /** The members as the tests call them: a signal, a `_meta` or a lead that a case leaves out is undefined there. */
 type TestMembers = Omit<Members, 'call' | 'inbox' | 'queue' | 'oracleTo'> & {
-  call(tool: string, caller: Caller, args: Args, signal?: AbortSignal, meta?: unknown, whoOverride?: 'owner'): Promise<Told>;
+  call(tool: string, caller: Caller, args: Args, signal?: AbortSignal, meta?: unknown, presser?: Presser): Promise<Told>;
   inbox(caller: Caller, lead: string | undefined, answer?: AbortSignal): string[];
   queue(caller: Caller, lead: string | undefined, engine: Args, signal: AbortSignal): Promise<Told>;
   oracleTo(caller: Caller, lead?: string): 'self' | 'other' | undefined;
@@ -3133,6 +3134,21 @@ test("brigade-service C34: admit is the steering lead's, never the asker's, and 
   const back = await asLead();
   await back.call('join_as_lead', { id: leadId });
   assert.match(await admit(back, await asked(await asLead())), /^Admitted the session that asked as worker/);
+});
+
+test("brigade-service C174: a guest's press admits as the owner's does, and the start log says a guest did, with no name", async () => {
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
+  const signal = new AbortController().signal;
+  const call = (who: Caller, tool: string, args: Args, by?: Presser) => members.call(tool, who, args, signal, undefined, by);
+  const lead = members.caller({ folder });
+  await call(lead, 'start', request({ folder, name: 'worker' }));
+  await call(lead, 'stop', { member: 'worker' });
+  const left = members.caller({ folder: work });
+  const id = REQUEST.exec((await call(left, 'rejoin', { member: 'worker' })).text)?.[1];
+  assert.match((await call(lead, 'admit', { request: id, decision: 'allow' }, { guest: '"Maya" on "Pixel 8"' })).text, /^Admitted the session/);
+  assert.equal(log('start.log').at(-1).by, 'guest');
+  assert.doesNotMatch(readFileSync(join(at.folder, 'start.log'), 'utf8'), /Maya|Pixel/);
+  await members.close();
 });
 
 test("brigade-service C152: the owner's press admits where the lead may not, refuses the member's other requests, and keeps `by: owner`", async () => {

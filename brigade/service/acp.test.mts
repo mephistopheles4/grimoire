@@ -2542,6 +2542,22 @@ test("brigade-service C124: an owner's held message crosses as a mark and goes o
   await waitFor("the owner's message went out", () => prompts().some(prompt => prompt.startsWith(FIRST_LINES.owner) && prompt.endsWith(words)));
 });
 
+test("brigade-service C174: a guest's held message crosses under the guest's line, and one whose mark names no guest is not handed on", LIMIT, async () => {
+  const { service } = await stoppedWorker();
+  await service.close();
+  const { id, lead } = recordOf();
+  const [words, unnamed] = [`${FIRST_LINES.owner}\nsay the guest words`, 'say the unnamed words'];
+  const guest = '"Maya" on "Pixel 8"';
+  const of = (n: number, text: string) => ({ n, at: n, text, from: 'owner', delivery: 'held', surface: 'browser', run: '0'.repeat(16), guest });
+  writeFileSync(join(at.folder, 'messages', `${id}.json`), JSON.stringify({ messages: [of(1, unnamed), of(2, words)], isCut: false }));
+  // A mark of the text alone is what a service that knows no guests would write, or look for.
+  const held = [{ kind: 'owner', entry: 1, digest: sha(unnamed) }, { kind: 'owner', entry: 2, digest: sha(`${guest}\n${words}`) }];
+  writeFileSync(HAND_OVER(), JSON.stringify({ shape: HAND_OVER_SHAPE, at: Date.now(), members: [{ id, lead, held }], leads: [] }));
+  await serve();
+  await waitFor("the guest's message went out", () => prompts().some(prompt => prompt.startsWith(FIRST_LINES.guest(guest)) && prompt.endsWith(`${FIRST_LINES.notOwner}${words}`)));
+  assert.ok(!prompts().some(prompt => prompt.includes(unnamed)));
+});
+
 test('a Codex member is resumed in the mode it starts in, and one whose mode is refused is not', LIMIT, async t => {
   const { command } = codexSetup(t);
   codexTrust(entry(folder));
