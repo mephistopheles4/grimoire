@@ -9,7 +9,9 @@ export type ModelRequest = { model: string; stream?: boolean; tools?: { name: st
 export type FakeModel = {
   url: string;
   /** The chat's requests, oldest first. */
-  asked: ModelRequest[];
+  requests: ModelRequest[];
+  /** The ids it gave its tool calls, oldest first. */
+  toolIds: string[];
   /** What the next requests get, in order. With none left the answer is "done". */
   replies: Reply[];
   close(): void;
@@ -17,7 +19,8 @@ export type FakeModel = {
 
 /** `isOfChat` tells the chat's own requests from the engine's side requests, such as one for a title. */
 export async function startFakeModel(isOfChat: (request: ModelRequest) => boolean): Promise<FakeModel> {
-  const asked: ModelRequest[] = [];
+  const requests: ModelRequest[] = [];
+  const toolIds: string[] = [];
   const replies: Reply[] = [];
   let count = 0;
 
@@ -28,13 +31,14 @@ export async function startFakeModel(isOfChat: (request: ModelRequest) => boolea
     const body = JSON.parse(Buffer.concat(parts).toString('utf8')) as ModelRequest;
     let reply: Reply = { text: 'ok' };
     if (isOfChat(body)) {
-      asked.push(body);
+      requests.push(body);
       reply = replies.shift() ?? { text: 'done' };
     }
 
     const id = String(++count).padStart(22, '0');
     const isTool = 'tool' in reply;
     const block = 'tool' in reply ? { type: 'tool_use', id: `toolu_01${id}`, name: reply.tool, input: reply.input ?? {} } : { type: 'text', text: reply.text };
+    if ('input' in block) toolIds.push(block.id);
     const usage = { input_tokens: 1, output_tokens: 1 };
     const end = { stop_reason: isTool ? 'tool_use' : 'end_turn', stop_sequence: null };
     const message = { id: `msg_${id}`, type: 'message', role: 'assistant', model: body.model, content: [block], ...end, usage };
@@ -53,7 +57,8 @@ export async function startFakeModel(isOfChat: (request: ModelRequest) => boolea
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    asked,
+    requests,
+    toolIds,
     replies,
     close: () => {
       server.close();

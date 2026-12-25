@@ -589,8 +589,10 @@ node scripts/claude-page-check.mts
 
 It starts the `claude` on your machine with this checkout as its plugin, plays the app's part, and takes seconds. A
 stand-in on `127.0.0.1` answers in the model's place, so it costs nothing and needs no sign-in. Its Brigade service has a
-home folder of its own. `tests/claude-page-check.test.mts` runs it where there is a Claude Code, so `athanor run check` holds
-the facts for the version in the image, and a bump of that pin that breaks one fails.
+home folder of its own, and downloads Brigade's packages from npm when this machine has none. `tests/claude-page-check.test.mts`
+runs it where there is a Claude Code, so `athanor run check` holds the facts for the version in the image, and a bump of
+that pin that breaks one fails there. CI's check has no Claude Code and skips that test, so run it in athanor before you
+push a bump.
 
 ### The code tools on this repository
 

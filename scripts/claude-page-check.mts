@@ -10,27 +10,29 @@
 //
 // It asks no real model: a stand-in on 127.0.0.1 answers (lib/fake-model.mts), so it costs nothing and needs no sign-in.
 // It reads none of the person's settings, and the Brigade service it starts has a home folder of its own, so the
-// running one is not touched. Where there is no `claude` it says "skipped". With no install of Brigade's runtime
-// packages to read, the service installs its own from npm.
+// running one is not touched. Where there is no `claude` it says "skipped". When Brigade's runtime packages are not
+// installed on this machine, the service downloads them from npm into the scratch folder. A run that is
+// killed leaves that folder, gpc-*, in the temporary one.
 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import net from 'node:net';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { serviceFolder } from '../brigade/dispatch.ts';
 import { ownPlace } from '../brigade/service/names.ts';
 import { connect } from '../brigade/service/stand-in.mts';
 import { shortTmp, until } from '../brigade/service/wait.mts';
+import { brigadePackages } from './lib/brigade-packages.mts';
 import { startSession, type Mode, type Session } from './lib/claude-session.mts';
 import { startFakeModel, type FakeModel } from './lib/fake-model.mts';
-import { callsOf, MOD_COMMAND, PROBE, release, writeProbe } from './lib/page-probe.mts';
+import { callsOf, MOD_COMMAND, PROBE_PREFIX, release, writeProbe } from './lib/page-probe.mts';
 
 const PAGE_MARK = /^toolu_mcp_call_/;
 const MOD_MARK = /^toolu_plugin_/;
-/** How long pages keep calling while a message waits for the lead. The mod holds a call for its queue, so it has the message within milliseconds. */
+/**
+ * Pages call this many times, this far apart, while a message waits for the lead: about 2 s. Nothing outside the mod
+ * shows when it has the message. It keeps a `status` call open on the lead's queue (brigade/lead-relay.ts), so that takes milliseconds.
+ */
 const CALLS_WHILE_WAITING = 20;
 const CALL_GAP_MS = 100;
 
@@ -43,16 +45,8 @@ if (process.argv.length > 2) {
 
 const version = spawnSync('claude', ['--version'], { encoding: 'utf8', timeout: 60_000, windowsHide: true });
 if (version.error || version.status !== 0) {
-  console.log(`skipped: no Claude Code answers on this machine (${version.error?.message ?? `exit ${version.status}`})`);
+  console.log(`skipped: no Claude Code answers on this machine${process.platform === 'win32' ? ' as claude.exe' : ''} (${version.error?.message ?? `exit ${version.status}`})`);
   process.exit(0);
-}
-
-/** Brigade's runtime packages, from the environment or the installed plugin's own folder. Undefined makes the service install them. */
-function packagesFolder(): string | undefined {
-  if (process.env.GRIMOIRE_DEPS_DIR) return process.env.GRIMOIRE_DEPS_DIR;
-  const lock = createHash('sha256').update(readFileSync(join(root, 'brigade', 'deps', 'deps-package-lock.json'))).digest('hex');
-  const folder = join(serviceFolder(homedir(), process.platform === 'win32' ? '\\' : '/'), 'deps', lock.slice(0, 16));
-  return existsSync(join(folder, 'node_modules')) ? folder : undefined;
 }
 
 type Bench = { session: Session; model: FakeModel; probe: string; address: string };
@@ -62,8 +56,8 @@ type Step = { fact: string; run(bench: Bench): Promise<void> };
 async function press({ session, probe }: Bench, mode: Mode) {
   await session.setMode(mode);
   const before = callsOf(probe).length;
-  const answer = await session.callAsPage(`${PROBE}press`, { by: 'page' });
-  return { answer, asked: answer.questions.length, reached: callsOf(probe).slice(before) };
+  const answer = await session.callAsPage(`${PROBE_PREFIX}press`, { by: 'page' });
+  return { answer, questions: answer.questions.length, reached: callsOf(probe).slice(before) };
 }
 
 const steps: Step[] = [
@@ -71,9 +65,9 @@ const steps: Step[] = [
     fact: "a page's call reaches the server with the page's own mark, after one question to the person, in the default and accept-edits modes",
     async run(bench) {
       for (const mode of ['default', 'acceptEdits'] as const) {
-        const { answer, asked, reached } = await press(bench, mode);
+        const { answer, questions, reached } = await press(bench, mode);
         assert.equal(answer.error, undefined, mode);
-        assert.equal(asked, 1, `${mode}: questions`);
+        assert.equal(questions, 1, `${mode}: questions`);
         assert.equal(reached.length, 1, `${mode}: calls`);
         assert.match(String(reached[0]!.mark), PAGE_MARK, mode);
         assert.equal(answer.questions[0]!.id, reached[0]!.mark, `${mode}: the question names the call`);
@@ -81,33 +75,27 @@ const steps: Step[] = [
     },
   },
   {
-    fact: "with grimoire's mod loaded, an answer to a page keeps its text",
+    fact: 'an answer to a page keeps its text',
     async run(bench) {
       const { answer } = await press(bench, 'default');
       assert.equal(answer.text, 'answer of press');
     },
   },
   {
-    fact: "auto mode puts no question to the person about a page's call",
+    fact: "auto, plan and don't-ask mode refuse a page's press that nothing allowed: no question, and it never reaches the server",
     async run(bench) {
-      assert.equal((await press(bench, 'auto')).asked, 0);
-    },
-  },
-  {
-    fact: "plan mode and don't-ask mode refuse a page's press, and it never reaches the server",
-    async run(bench) {
-      for (const mode of ['plan', 'dontAsk'] as const) {
-        const { answer, asked, reached } = await press(bench, mode);
+      for (const mode of ['auto', 'plan', 'dontAsk'] as const) {
+        const { answer, questions, reached } = await press(bench, mode);
         assert.equal(typeof answer.error, 'string', mode);
-        assert.deepEqual([asked, reached.length], [0, 0], mode);
+        assert.deepEqual([questions, reached.length], [0, 0], mode);
       }
     },
   },
   {
     fact: "bypass mode lets a page's press through with no question",
     async run(bench) {
-      const { asked, reached } = await press(bench, 'bypassPermissions');
-      assert.deepEqual([asked, reached.length], [0, 1]);
+      const { questions, reached } = await press(bench, 'bypassPermissions');
+      assert.deepEqual([questions, reached.length], [0, 1]);
     },
   },
   {
@@ -115,18 +103,15 @@ const steps: Step[] = [
     async run({ session, model, probe }) {
       await session.setMode('bypassPermissions');
       const before = callsOf(probe).length;
-      model.replies.push({ tool: `${PROBE}press`, input: { by: 'model' } }, { tool: `${PROBE}open`, input: { by: 'model' } });
-      const from = model.asked.length;
+      model.replies.push({ tool: `${PROBE_PREFIX}press`, input: { by: 'model' } }, { tool: `${PROBE_PREFIX}open`, input: { by: 'model' } });
+      const from = model.requests.length;
       await session.say('Press it.');
-      const offered = model.asked[from]!.tools!.map(tool => tool.name);
-      assert.ok(offered.includes(`${PROBE}open`), 'the model is offered the tool that opens the page');
-      assert.ok(!offered.includes(`${PROBE}press`), 'the model is not offered the press');
+      const offered = model.requests[from]!.tools!.map(tool => tool.name);
+      assert.ok(offered.includes(`${PROBE_PREFIX}open`), 'the model is offered the tool that opens the page');
+      assert.ok(!offered.includes(`${PROBE_PREFIX}press`), 'the model is not offered the press');
       const reached = callsOf(probe).slice(before);
       assert.deepEqual(reached.map(call => call.tool), ['open']);
-      assert.match(String(reached[0]!.mark), /^toolu_/);
-      assert.doesNotMatch(String(reached[0]!.mark), PAGE_MARK);
-      assert.doesNotMatch(String(reached[0]!.mark), MOD_MARK);
-      assert.match(JSON.stringify(model.asked[from + 1]!.messages.at(-1)), /No such tool available/);
+      assert.equal(reached[0]!.mark, model.toolIds.at(-1), "the call's mark is the id that the model gave it");
     },
   },
   {
@@ -148,15 +133,18 @@ const steps: Step[] = [
       await session.say('Lead.');
 
       const words = 'the words that wait';
-      model.replies.push({ tool: `${PROBE}hold`, input: { by: 'model' } });
+      model.replies.push({ tool: `${PROBE_PREFIX}hold`, input: { by: 'model' } });
+      const from = model.requests.length;
       const turn = session.say('Hold.');
+      // Awaited below. Without this, a program that ends meanwhile would end this script before it cleans up.
+      turn.catch(() => {});
       await until(() => callsOf(probe).some(call => call.tool === 'hold'), 'the turn holds');
       const other = await connect({ address });
       const pages: string[] = [];
       try {
         assert.match(await other.call('send', { member: lead, message: words }), /^(?!Refused)/);
         for (let i = 0; i < CALLS_WHILE_WAITING; i++) {
-          pages.push(JSON.stringify(await session.callAsPage(`${PROBE}press`, { by: 'page' })));
+          pages.push(JSON.stringify(await session.callAsPage(`${PROBE_PREFIX}press`, { by: 'page' })));
           await new Promise(resolve => setTimeout(resolve, CALL_GAP_MS));
         }
       } finally {
@@ -165,7 +153,7 @@ const steps: Step[] = [
         other.close();
       }
       assert.ok(!pages.some(page => page.includes(words)), 'no page got the message');
-      assert.ok(JSON.stringify(model.asked.at(-1)!.messages).includes(words), 'the model got it with its next result');
+      assert.ok(JSON.stringify(model.requests[from + 1]!.messages).includes(words), 'the model got it with its next result');
     },
   },
 ];
@@ -179,19 +167,26 @@ mkdirSync(place.folder, { recursive: true });
 mkdirSync(work);
 writeProbe(probe);
 
-const model = await startFakeModel(request => request.tools?.some(tool => tool.name.startsWith(PROBE)) === true);
-const packages = packagesFolder();
+const model = await startFakeModel(request => request.tools?.some(tool => tool.name.startsWith(PROBE_PREFIX)) === true);
+const packages = brigadePackages();
 const env: NodeJS.ProcessEnv = {
   // Nothing of a session around this one, nor its sign-in.
   ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(ANTHROPIC_|CLAUDE|GRIMOIRE_|GH_|NODE_OPTIONS$)/i.test(name))),
   HOME: home,
   USERPROFILE: home,
+  // Claude Code leaves a folder in the temporary one.
+  TEMP: scratch,
+  TMP: scratch,
+  TMPDIR: scratch,
+  // The stand-ins are on this machine, so a proxy must not get their requests.
+  NO_PROXY: '127.0.0.1',
+  no_proxy: '127.0.0.1',
   CLAUDE_CONFIG_DIR: join(home, '.claude'),
   ANTHROPIC_BASE_URL: model.url,
   ANTHROPIC_API_KEY: 'none',
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
   DISABLE_AUTOUPDATER: '1',
-  // Every tool is in the request itself, so a step can read what the model is offered.
+  // Every tool is in the request itself, so a step can read what the model is offered. What tool search would list is not covered.
   ENABLE_TOOL_SEARCH: 'false',
   ...(packages ? { GRIMOIRE_DEPS_DIR: packages } : {}),
   // As root, which a container's user is, Claude Code offers bypass mode only in a sandbox. Nothing here runs a model's words.

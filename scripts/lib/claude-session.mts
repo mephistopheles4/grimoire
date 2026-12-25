@@ -9,15 +9,15 @@ export type Mode = 'default' | 'acceptEdits' | 'auto' | 'plan' | 'dontAsk' | 'by
 /** One question that Claude put to the person. */
 export type Question = { tool: string; id: string };
 /** What a page got back, and the questions its call raised. */
-export type PageAnswer = { text?: string; data?: unknown; error?: string; questions: Question[] };
+export type PageAnswer = { text?: string; error?: string; questions: Question[] };
 type Json = Record<string, any>;
 
 export type Session = {
   setMode(mode: Mode): Promise<void>;
   /** A page's call, as the app passes one on. The person allows whatever Claude asks. */
   callAsPage(tool: string, input: Record<string, unknown>): Promise<PageAnswer>;
-  /** Sends a prompt and settles once its turn is over, with the last text of the turn. */
-  say(text: string): Promise<string>;
+  /** Sends a prompt and settles once its turn is over. */
+  say(text: string): Promise<void>;
   close(): Promise<void>;
 };
 
@@ -44,7 +44,7 @@ export async function startSession({ plugins, cwd, env }: Options): Promise<Sess
 
   const answers = new Map<string, Json>();
   const questions: Question[] = [];
-  const results: string[] = [];
+  let turnsOver = 0;
   const write = (message: Json) => child.stdin.write(`${JSON.stringify(message)}\n`);
   createInterface({ input: child.stdout }).on('line', line => {
     let message: Json;
@@ -54,7 +54,7 @@ export async function startSession({ plugins, cwd, env }: Options): Promise<Sess
       return;
     }
     if (message.type === 'control_response') answers.set(message.response.request_id, message.response);
-    if (message.type === 'result') results.push(String(message.result ?? ''));
+    if (message.type === 'result') turnsOver++;
     if (message.type !== 'control_request') return;
     const { request, request_id } = message;
     if (request.subtype === 'can_use_tool') questions.push({ tool: request.tool_name, id: request.tool_use_id });
@@ -99,13 +99,12 @@ export async function startSession({ plugins, cwd, env }: Options): Promise<Sess
       const answer = await ask({ subtype: 'mcp_call', tool, arguments: input, check_permissions: true, result_not_for_model: true });
       const raised = questions.slice(from).filter(question => question.tool === tool);
       if (answer.subtype !== 'success') return { error: String(answer.error), questions: raised };
-      return { text: answer.response?.content?.find((block: Json) => block.type === 'text')?.text, data: answer.response?.structuredContent, questions: raised };
+      return { text: answer.response?.content?.find((block: Json) => block.type === 'text')?.text, questions: raised };
     },
     async say(text) {
-      const from = results.length;
+      const from = turnsOver;
       write({ type: 'user', message: { role: 'user', content: text } });
-      await Promise.race([until(() => results.length > from, 'the turn is over'), ended]);
-      return results[from]!;
+      await Promise.race([until(() => turnsOver > from, 'the turn is over'), ended]);
     },
     close,
   };

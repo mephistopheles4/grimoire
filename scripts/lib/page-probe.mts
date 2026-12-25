@@ -9,8 +9,8 @@ import { createInterface } from 'node:readline';
 
 /** A call as the server got it. */
 export type Call = { tool: string; by: unknown; mark: unknown };
-/** The tools' full names in Claude Code. */
-export const PROBE = 'mcp__plugin_page-probe_app__';
+/** What Claude Code puts before each of the probe's tool names. */
+export const PROBE_PREFIX = 'mcp__plugin_page-probe_app__';
 export const MOD_COMMAND = 'page-check-mod';
 
 const callsFile = (folder: string) => join(folder, 'calls.jsonl');

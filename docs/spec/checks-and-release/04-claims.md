@@ -26,7 +26,7 @@
 
 **C5.** Each skill's eval cases stay within its budget. Test: [`tests/eval-budget.test.mts`](../../../tests/eval-budget.test.mts), "each skill's eval cases are within its budget".
 
-**C29.** The engine check finds what the pages in Claude's chat rest on: the mark on a page's call, who is asked about it in each mode, that the chat's model cannot make it, and that it takes no message that waits for the lead. It asks no real model, needs no sign-in, leaves nothing behind, and says "skipped" where there is no Claude Code. Test: [`tests/claude-page-check.test.mts`](../../../tests/claude-page-check.test.mts), "its facts hold, with no sign-in, and it leaves the home and the temporary folder as they were".
+**C29.** The engine check finds what the pages in Claude's chat rest on: the mark on a page's call, who is asked about it in each mode, that the chat's model cannot make it, and that it takes no message that waits for the lead. It asks no real model, needs no sign-in, leaves nothing behind, and says "skipped" where there is no Claude Code. Test: [`tests/claude-page-check.test.mts`](../../../tests/claude-page-check.test.mts), "its facts hold, with no sign-in, and it leaves the home and the temporary folder as they were" · "with no Claude Code on the machine it says "skipped" with the reason, and passes" · "when Claude Code ends early it fails, and leaves no folder and no process".
 
 ## An agent's own runs
 
