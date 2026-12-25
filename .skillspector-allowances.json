@@ -256,6 +256,15 @@
     },
     {
       "skill": "incantation",
+      "path": "scripts/listener/phones.mjs",
+      "reason_code": "static_parse_limit",
+      "analyzers": [
+        "static_patterns_tool_misuse"
+      ],
+      "reason": "The voice listener's part for every phone's mic, moved out of scripts/listen.mjs (GRIM-656). It does what it did there; its calls to the listener's other parts are now made through `parts`. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. The entry also accepts a marker-pass give-up inside that one check, which the scanner reports under this code. Read by hand on 2026-12-24 (GRIM-656): the file starts no program, reads, writes and deletes no file, and holds no rm, del or erase in any spelling, no eval, no Function constructor and no shell string. It takes sound and tags from the phones' pipe, runs a gate for each phone, and passes a phone's voice on to the pipe and to this computer's output."
+    },
+    {
+      "skill": "incantation",
       "path": "scripts/trace.mjs",
       "reason_code": "static_parse_limit",
       "analyzers": [
