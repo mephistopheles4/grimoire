@@ -1,5 +1,6 @@
 // Every phone's mic, beside the computer's (docs/spec/incantation/03-modules.md): a phone that opens, sends sound, changes its
 // tag, goes quiet or closes. `phone.mjs` is the protocol of the pipe that they come through.
+// Number 0 on the pipe is the PC itself: its page's sound is handed on to the PC's mic, and its own voice goes out here too.
 import { Gate } from '../gate.mjs';
 import { TAG } from '../phone.mjs';
 

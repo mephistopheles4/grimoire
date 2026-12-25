@@ -342,8 +342,8 @@ export async function startListener(options = {}) {
     if (!(await whileHeld(state.engine.health()))) stop('engine');
     const tailMs = Math.min(Math.max(state.engine.tailMs ?? knobs.tailMs, 0), 1500);
     const gateKnobs = { ...knobs, tailMs };
-    const size = frameBytes(knobs); // of one frame of a mic
-    const zero = Buffer.alloc(size);
+    const size = frameBytes(knobs); // the bytes of one frame of a mic
+    const zero = Buffer.alloc(size); // one frame of silence
 
     // The PC's own mic's gate. Each phone that opens its mic gets its own beside it (docs/spec/incantation/03-modules.md).
     const gate = new Gate({ silenceMs: state.settings.endOfSpeechMs, knobs: gateKnobs, t: clock() });
@@ -2032,7 +2032,6 @@ export async function startListener(options = {}) {
       state.phoneQuiet = setTimeout(() => pageGone('quiet'), knobs.phoneQuietMs);
     };
 
-    // --- every phone's mic, beside the PC's (docs/spec/incantation/03-modules.md) ---
     // Each phone's speech detector is its own, as its gate is: a detector keeps state from frame to frame.
     const phoneSpeech = options.phoneSpeech ?? (() => (options.speech !== undefined ? options.speech : own ? null : makeSpeech({ home })));
     // The PC's page takes the PC's mic (incantation C28), only from the recorder, and only while
