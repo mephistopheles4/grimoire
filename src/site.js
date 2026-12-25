@@ -6,6 +6,7 @@ import contract from './marks/contract.svg?raw';
 import eagleEye from './marks/eagle-eye.svg?raw';
 import groundtrack from './marks/groundtrack.svg?raw';
 import oracle from './marks/oracle.svg?raw';
+import mirari from './marks/mirari.svg?raw';
 
 export const GITHUB = 'https://github.com/mephistopheles4/grimoire';
 export const BLOB = `${GITHUB}/blob/main/`;
@@ -13,7 +14,7 @@ export const BLOB = `${GITHUB}/blob/main/`;
 /** A path inside the site, with the base in front: url('install/') is /install/. */
 export const url = (path = '') => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${path}`;
 
-export const MARKS = { grimoire, incantation, 'head-chef': headChef, contract, 'eagle-eye': eagleEye, groundtrack, oracle };
+export const MARKS = { grimoire, incantation, 'head-chef': headChef, contract, 'eagle-eye': eagleEye, groundtrack, oracle, mirari };
 
 /**
  * One install per host. `get` is what that install gives: [thing, YES | NO | CHECK].
@@ -27,8 +28,8 @@ export const HOSTS = [
     name: 'Claude Code',
     commands: ['claude plugin marketplace add mephistopheles4/grimoire', 'claude plugin install grimoire@mephistopheles4'],
     get: [
-      ['The six skills', 'YES'],
-      ['The Brigade pane and /brigade', 'YES'],
+      ['The seven skills', 'YES'],
+      ['The Brigade page, with /brigade', 'YES'],
       ["incantation's mic band", 'YES'],
       ['head-chef needs node 24 on your PATH', 'CHECK'],
     ],
@@ -39,7 +40,7 @@ export const HOSTS = [
     commands: ['codex plugin marketplace add mephistopheles4/grimoire', 'codex plugin add grimoire@mephistopheles4'],
     after: 'Then restart the Codex app.',
     get: [
-      ['The six skills', 'YES'],
+      ['The seven skills', 'YES'],
       ['The Brigade panel, in the app', 'YES'],
       ['Voice, in the app, with $incantation', 'YES'],
       ['node 24 on the app’s PATH', 'CHECK'],
@@ -52,7 +53,7 @@ export const HOSTS = [
     readme: { text: 'Copy the command from the README', href: `${BLOB}README.md#install-the-whole-grimoire` },
     after: 'It is under Antigravity, and names the latest release.',
     get: [
-      ['The six skills', 'YES'],
+      ['The seven skills', 'YES'],
       ['The Brigade panel, in the app', 'YES'],
       ['Voice, in the app, with /incantation', 'YES'],
       ['node 24 on your PATH', 'CHECK'],
@@ -64,8 +65,8 @@ export const HOSTS = [
     commands: ['npx skills@latest add mephistopheles4/grimoire'],
     after: 'Cursor, Gemini CLI, Copilot, Windsurf, Zed, opencode and about seventy more.',
     get: [
-      ['The six skill folders', 'YES'],
-      ['The Brigade pane', 'NO'],
+      ['The seven skill folders', 'YES'],
+      ['The Brigade page', 'NO'],
       ["incantation's mic band", 'NO'],
     ],
   },
@@ -86,7 +87,7 @@ export const EXAMPLES = {
 export const gallery = name => url(`gallery/${name}`);
 
 /**
- * The six skills, in plate order: the order of the marks at the top of main's README. `plate` is the picture on the home page and at the top of the skill's page;
+ * The seven skills, in plate order: the order of the marks at the top of main's README. `plate` is the picture on the home page and at the top of the skill's page;
  * `sheet` is a drawing that explains the page the skill makes.
  * `kind` says honestly what a picture is: a live page, a drawing of one, or a card.
  */
@@ -101,7 +102,7 @@ export const SKILLS = [
     slug: 'head-chef',
     say: 'Lead the sessions; let them do the work.',
     plate: { src: 'plates/head-chef-card.svg', w: 1280, h: 640, kind: 'card', alt: 'The head-chef card: lead the sessions; let them do the work' },
-    plateText: 'One chat leads. It starts the other sessions, relays between them and cleans up, and you set how far it may go without asking. The Brigade pane shows them all.',
+    plateText: 'One chat leads. It starts the other sessions, relays between them and cleans up, and you set how far it may go without asking. The Brigade page shows them all.',
   },
   {
     slug: 'contract',
@@ -131,9 +132,15 @@ export const SKILLS = [
     plate: { src: 'plates/oracle-card.svg', w: 1280, h: 640, kind: 'card', alt: 'The oracle card: a calm place to hold the big picture' },
     plateText: 'A quiet chat for stepping back. It reads the tracker and the open pull requests, and helps you decide what comes next.',
   },
+  {
+    slug: 'mirari',
+    say: 'Mirror, Mirror on the Wall',
+    plate: { src: 'plates/mirari-card.svg', w: 1280, h: 640, kind: 'card', alt: 'The mirari card: Mirror, Mirror on the Wall' },
+    plateText: 'Ask for it, and it reads the chat back to you: where you said something sharp and how you got there, and where a question was skipped.',
+  },
 ];
 
-export const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+export const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 
 export const NAV = [
   { href: url('install/'), name: 'Install', keep: true },

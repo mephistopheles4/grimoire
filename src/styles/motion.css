@@ -42,6 +42,7 @@ a{transition:color var(--mo-fast) var(--vl-ease),text-decoration-color var(--mo-
 [data-vt=eagle-eye]{view-transition-name:plate-eagle-eye}
 [data-vt=groundtrack]{view-transition-name:plate-groundtrack}
 [data-vt=oracle]{view-transition-name:plate-oracle}
+[data-vt=mirari]{view-transition-name:plate-mirari}
 ::view-transition-group(*){animation-duration:.42s;animation-timing-function:var(--mo-out)}
 /* The two pages cross on the same curve, with no delay, so together they never fall below full strength. */
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.22s;animation-timing-function:var(--vl-ease);animation-delay:0s}

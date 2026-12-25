@@ -11,6 +11,7 @@ import { url, BLOB } from '../site.js';
     <h2>What it does</h2>
     <p><code>/incantation</code> turns a session into one you talk with. It greets you, speaks short plain turns, and listens all the time. It says any change back first and waits for your yes. An act that is easy to undo, such as filing an issue in your own private tracker, it says back and does at once. Talk over it and it stops.</p>
     <p>It works in Claude Code, the Antigravity app and the Codex app. <a href={`${BLOB}skills/incantation/README.md`}>Its README opens with a video</a> of a session.</p>
+    <p>You can bring a second of your chats into the talk, with a voice of its own. That needs the plugin, and what is said then goes to that chat’s model provider too.</p>
   </section>
   <section class="wide">
     <h2>Tell the people near you</h2>
@@ -27,7 +28,7 @@ import { url, BLOB } from '../site.js';
   </section>
   <section>
     <h2>What stays on your machine</h2>
-    <p>Hearing and speaking run on your own CPU: Parakeet hears, or Cohere Transcribe if you choose it, and Phonon speaks. No audio leaves your machine. What it hears goes to your model’s provider as text, the same as typing. When friends join from their phones, their audio comes to your PC over your local network and is turned into text there.</p>
+    <p>Hearing and speaking run on your own CPU: Parakeet hears, or Cohere Transcribe if you choose it, and Phonon speaks. No audio leaves your machine unless you let friends join from their phones, which then hear the room. What it hears goes to your model’s provider as text, the same as typing. When friends join from their phones, their audio comes to your PC over your local network and is turned into text there.</p>
     <p>It keeps its runtime and settings under <code>~/.grimoire/incantation</code>.</p>
   </section>
 </Skill>

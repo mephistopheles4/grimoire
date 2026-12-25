@@ -2,7 +2,7 @@
 import Skill from '../layouts/Skill.astro';
 import { url, BLOB } from '../site.js';
 ---
-<Skill slug="head-chef" description="head-chef makes one chat in Claude Desktop, the Codex app or Antigravity the lead of your other sessions: it starts them, relays between them and cleans them up. The Brigade pane shows them all.">
+<Skill slug="head-chef" description="head-chef makes one chat in Claude Desktop, the Codex app or Antigravity the lead of your other sessions: it starts them, relays between them and cleans them up. The Brigade page shows them all.">
   <section>
     <h2>Reach for it when</h2>
     <p>You run many sessions on one or more pieces of work, and you keep doing the same things by hand: starting a session, handing it its task, passing work from one to another, cleaning it up. head-chef does those, so you can keep to the bigger picture and step in where you need to.</p>
@@ -14,18 +14,19 @@ import { url, BLOB } from '../site.js';
     <p>Every session it starts is one you can talk to yourself, at any time. It never counts a message from another session as your yes.</p>
   </section>
   <section>
-    <h2>The Brigade pane</h2>
-    <p><code>/brigade</code> opens it: one row per session, the pull requests, the decisions the lead took, and a slider for how far the lead may go on its own. At the first level it asks you on every decision. At the last it works toward a goal you set, merges and cleanup included, and lists each decision for you to review. It comes with the Claude Code plugin. The Codex and Antigravity apps have a Brigade panel of their own.</p>
+    <h2>The Brigade page</h2>
+    <p><code>/brigade</code> opens it in your browser: the sessions, the pull requests, the decisions the lead took, and the autonomy level, which sets how far the lead may go on its own. It comes with the Claude Code plugin. In the Codex and Antigravity apps the same page is a Brigade panel beside the chat.</p>
+    <p>At <strong>Manual</strong> the lead asks you on every decision. At <strong>Auto</strong> it decides more itself, and a merge still waits for you. At <strong>Turbo</strong> it works toward a goal you set, merges and cleanup included, and lists each decision for you to review.</p>
   </section>
   <section class="wide">
     <h2>Before you install</h2>
-    <p class="note">A session cannot tell a forged sender from the lead. And the lead acts on your own words in its chat: it can merge, close, edit or label an issue or pull request, file an issue and post a comment. At the slider’s last level it does such things for your goal without asking each time. In Claude Code, a warning above the prompt tells you the risks before its first start; elsewhere the lead says them in chat. Read <a href={`${BLOB}skills/head-chef/README.md`}>head-chef’s README</a> first.</p>
-    <p>Install grimoire as a <a href={url('install/')}>Claude Code plugin</a> to get the skill, the pane and the warning together. A skill-folder install gives the skill alone: no pane, no warning band, and no background start.</p>
+    <p class="note">A session cannot tell a forged sender from the lead. And the lead acts on your own words in its chat: it can merge, close, edit or label an issue or pull request, file an issue and post a comment. At Turbo it does such things for your goal without asking each time. In Claude Code, a warning above the prompt tells you the risks before its first start; elsewhere the lead says them in chat. Read <a href={`${BLOB}skills/head-chef/README.md`}>head-chef’s README</a> first.</p>
+    <p>Install grimoire as a <a href={url('install/')}>Claude Code plugin</a> to get the skill, the Brigade page and the warning together. A skill-folder install gives the skill alone: no <code>/brigade</code>, no warning band, and no background start.</p>
   </section>
   <section>
     <h2>Use it</h2>
     <p>Ask for work to run elsewhere, for example <em>“start a session to build ticket 4 of issue 312, Sonnet medium”</em>. Or type:</p>
     <pre class="cmd"><b>$ </b>/head-chef</pre>
-    <p>In the Codex app, ask the chat to load head-chef. It needs git, the GitHub command line <code>gh</code> signed in, <code>node</code> 24 on your PATH, and one of the three apps to lead from: Claude Code in Claude Desktop, the Codex app, or Antigravity.</p>
+    <p>In the Codex app, ask the chat to load head-chef. It needs git, <code>node</code> 24 on your PATH, and one of the three apps to lead from: Claude Code in Claude Desktop, the Codex app, or Antigravity. For merging and pull request states it also needs the GitHub command line <code>gh</code>, signed in.</p>
   </section>
 </Skill>

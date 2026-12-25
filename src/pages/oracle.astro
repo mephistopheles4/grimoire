@@ -10,24 +10,25 @@ import { url } from '../site.js';
   </section>
   <section>
     <h2>What it does</h2>
-    <p>It reads the project’s tracker and the open pull requests and reviews itself, so it doesn’t rest on any session’s summary. Then it puts the healthy work in one line you can ignore, leads with the one to three things that need your judgment, and ends with next moves or questions.</p>
-    <p>When one old question is still open, it sends a small, cheap helper to look it up and bring back a short answer.</p>
+    <p>It works from the project’s tracker and the open pull requests and reviews, so it doesn’t rest on any session’s summary. It puts the healthy work in one line you can ignore, leads with the one to three things that need your judgment, and ends with next moves or questions.</p>
+    <p>It sends lookups to a small, cheap helper. Before its advice rests on a claim, it checks that claim at the source itself, and tells you which facts it checked.</p>
+    <p>Tickets are how it reaches others: it files, comments on, edits, moves and closes them. On a private tracker it does so without asking each time and tells you what it wrote; on a public one it asks first.</p>
   </section>
   <section>
     <h2>Beside a brigade</h2>
     <p>It works on its own. When a <a href={url('head-chef/')}>head-chef</a> brigade is running, it also looks for work that drifts from the goal, a standing rule that was forgotten, and a blocker nobody is clearing.</p>
-    <p>It then sends the lead a note of one or two lines. While you are in the chat, it shows you the note and waits for your go-ahead. When all is well it stays silent.</p>
+    <p>It then sends the lead a note of one or two lines. While you are in the chat, it shows you the note and waits for your go-ahead. When all is well it stays silent. Ask it to keep a regular check, and the Brigade service wakes it every 30 minutes while sessions work.</p>
   </section>
   <section>
     <h2>Use it</h2>
     <pre class="cmd"><b>$ </b>/oracle</pre>
     <p>With the Claude Code plugin the name is <code>/grimoire:oracle</code>. Open it in a chat of its own, and ask what deserves your attention or what to queue next.</p>
-    <p>It needs to read the repository and your tracker, and the GitHub command line <code>gh</code> for pull requests.</p>
+    <p>It needs to read the repository, and to read and write your tracker. For pull requests it also uses the GitHub command line <code>gh</code>.</p>
   </section>
   <section class="wide">
     <h2>What it never does</h2>
-    <p>It edits no project file, posts no comment, and merges or closes nothing. It never starts, stops or messages the sessions in a brigade; only the lead does that. These are rules it is told to follow, not a lock: it runs with whatever access your session has.</p>
-    <p>It is plain text, with no script or service of its own. The one thing it may write is a small file outside the repository, with its last five alerts, so it doesn’t repeat one you dismissed.</p>
+    <p>It edits no code or project file, and never comments on, reviews, merges or closes a pull request. Dropping unfinished work needs your word, and so does a move or label that queues, pauses or reprioritizes work. It never starts, stops or messages the sessions in a brigade; only the lead does that. These are rules it is told to follow, not a lock: it runs with whatever access your session has.</p>
+    <p>It is plain text, with no script or service of its own. Besides tickets, it writes only a small file of its own outside the repository, with its alerts and its open questions to you.</p>
     <p><a href={url('install/')}>Install grimoire</a> to get it; every route carries oracle.</p>
   </section>
 </Skill>

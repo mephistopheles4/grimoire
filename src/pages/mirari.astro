@@ -1,0 +1,36 @@
+---
+import Skill from '../layouts/Skill.astro';
+import { url, BLOB } from '../site.js';
+---
+<Skill slug="mirari" description="mirari reads your chat back to you when you ask: where you said something sharp and how you got there, and where a question was skipped. It keeps both in a private file.">
+  <section>
+    <h2>Reach for it when</h2>
+    <p>You think well and badly in the same chat, and both go by unseen. You want to see a few of those moments, and your own moves over time.</p>
+    <p>Not for summing up the work itself, such as what changed and what is left.</p>
+  </section>
+  <section>
+    <h2>What it does</h2>
+    <p>It reads the chat’s transcript and shows you a few short notes. Each quotes your exact words. One kind shows how you got to something sharp. The other asks the question that was skipped, and holds its answer back until you ask “what’s wrong?”.</p>
+    <p>You decide what is fair. Say “cross that one out”, and the entry stays but no longer counts. A move you make by yourself on three different days counts as learned, and mirari stops teaching it.</p>
+  </section>
+  <section>
+    <h2>A note looks like this</h2>
+    <p>A made-up example:</p>
+    <blockquote>
+      <p>Meta note: a question for you.<br />You said: “That check never catches anything, so let’s delete it.”<br />When should it fire, and does it?<br />Ask “what’s wrong?” for my answer.</p>
+    </blockquote>
+  </section>
+  <section>
+    <h2>Use it</h2>
+    <pre class="cmd"><b>$ </b>/mirari</pre>
+    <p>That reads this chat. <code>/mirari older</code>, with a day or a topic, reads older ones, and <code>/mirari ledger</code> shows what it has kept. In Claude Code, put it at the start of your message. With the plugin the name is <code>/grimoire:mirari</code>. In Codex, type <code>$mirari</code>.</p>
+    <p>It is meant to run only when you ask. No setting in Antigravity stops the agent from starting a skill by itself, so there only the skill’s own words hold it back.</p>
+  </section>
+  <section class="wide">
+    <h2>What it keeps, and who can read it</h2>
+    <p class="note">The ledger holds your exact words and is not encrypted. It is a file on your own computer, in a folder you choose the first time. In a folder that syncs, the sync service has your words too.</p>
+    <p>Your chat’s model provider reads what mirari reads: the transcript and this app’s ledger. With the app’s Remote Control on, the words go through its service to your other devices too. mirari is told to skip words that hold a password, a key or a token. That is a rule the agent follows, not a filter, so look through the file if you paste secrets into chats.</p>
+    <p>Each app has a ledger of its own. mirari never deletes an entry: to remove one, delete its line in the file. It is plain text, with no script and no service. <a href={`${BLOB}skills/mirari/README.md#where-it-works`}>Its README says what works in each app</a>.</p>
+    <p><a href={url('install/')}>Install grimoire</a> to get it; every route carries mirari.</p>
+  </section>
+</Skill>
