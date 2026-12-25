@@ -76,7 +76,7 @@ const DELIVERIES: readonly unknown[] = ['delivered', 'mid-work', 'held', 'paused
 const SURFACES: readonly unknown[] = ['app', 'browser', 'pane']
 const isRun = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{16}$/.test(v)
 
-/** A guest of the phone room as the service names one: the name they gave and their phone's, with that phone's mark (./service/phone-store.ts). */
+/** Someone who joined the phone room as the service names one: the name they gave and their phone's, with that phone's mark (./service/phone-store.ts). */
 const GUEST = /^"[\p{L}\p{N} -]{1,32}" on "[\p{L}\p{N} -]{1,32}"(?: \(phone [0-9a-f]{4}\))?$/u
 export const isGuestName = (v: unknown): v is string => typeof v === 'string' && GUEST.test(v)
 

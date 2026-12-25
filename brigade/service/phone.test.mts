@@ -376,18 +376,6 @@ test('claim 5: a call that S7.6 does not list is refused, voice_start and voice_
   assert.ok(held.calls.every(({ tool }) => tool !== 'voice_start' && tool !== 'voice_stop' && tool !== 'voice_mute'));
 });
 
-test('GRIM-276, S6.1: a joined phone, a guest\'s too, gets this on\'s join code to share the room; without its key it does not', async () => {
-  const { port, held } = await serve();
-  const guest = await joined(port, '', 'Pixel');
-  const share = (phone: Partial<Keys>) => ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'phone_share' }) });
-  assert.deepEqual((await share(guest)).json, { data: { code: CODE } });
-  assert.deepEqual((await share(await joined(port, 'Omar', 'Galaxy'))).json, { data: { code: CODE } }, 'and a named person, not only a guest');
-  assert.equal((await share({})).status, 401, 'no key');
-  assert.equal((await share({ key: guest.key })).status, 401, 'the header half alone');
-  assert.equal((await share({ cookie: guest.cookie })).status, 401, 'the cookie half alone');
-  assert.ok(held.calls.every(({ tool }) => tool !== 'phone_share'), 'the code never goes to the page answerer');
-});
-
 test('claim 5: an upgrade with a wrong Host or Origin, or without the ticket, is refused, on /socket and on /listen alike', async () => {
   const { port } = await serve();
   const phone = await joined(port);
@@ -551,16 +539,13 @@ test('S6.1: a name holds only letters, digits, spaces and hyphens, up to 32; a p
   assert.equal((await joined(port, '', 'Tab')).answer.json.person, 'Guest 2');
 });
 
-test('claim 13: a phone line is tagged with its person and phone, and only a phone marked This is me speaks as the owner', async () => {
-  assert.equal(tagOf({ person: 'Maya', phone: 'Pixel 8', mine: false }), '[voice from Maya on "Pixel 8"]');
-  assert.equal(tagOf({ person: 'Guest 3', phone: 'Phone', mine: false }), '[voice from Guest 3 on "Phone"]');
-  assert.equal(tagOf({ person: 'Maya', phone: 'Pixel 8', mine: true }), '[voice from the owner on "Pixel 8"]');
+test('claim 13: a phone line is tagged with its person and phone, and each line says who spoke', async () => {
+  assert.equal(tagOf({ person: 'Maya', phone: 'Pixel 8' }), '[voice from Maya on "Pixel 8"]');
+  assert.equal(tagOf({ person: 'Guest 3', phone: 'Phone' }), '[voice from Guest 3 on "Phone"]');
   const { access, port } = await serve();
   await joined(port, 'Ayo', 'Desk');
   const [{ id }] = access.status().phones;
   assert.equal(access.tagOf(id), '[voice from Ayo on "Desk"]');
-  assert.equal(access.mark(id, true), true);
-  assert.equal(access.tagOf(id), '[voice from the owner on "Desk"]');
   assert.equal(access.tagOf('nobody'), undefined);
 });
 
@@ -579,7 +564,7 @@ test('claim 8: phones.json holds only what S6.4 names, and no key', async () => 
   const text = readFileSync(join(folder, 'phones.json'), 'utf8');
   assert.ok(!text.includes(cookie) && !text.includes(key));
   const [phone] = JSON.parse(text);
-  assert.deepEqual(Object.keys(phone).sort(), ['address', 'id', 'isGuest', 'joinedAt', 'keyHash', 'mine', 'person', 'phone', 'seenAt']);
+  assert.deepEqual(Object.keys(phone).sort(), ['address', 'id', 'isGuest', 'isUnmarked', 'joinedAt', 'keyHash', 'mine', 'person', 'phone', 'seenAt']);
 });
 
 test('claim 8: the counts are fixed words, with no address, name or key', async () => {
@@ -622,45 +607,109 @@ test('claim 9: a disconnected phone\'s key is refused at once and its socket clo
   assert.equal(access.status().phones.length, 1);
 });
 
-test('claim 9: after off no phone is joined and nothing listens; after erase nothing of the feature is on the PC', async () => {
+test('claim 9: after off nothing listens and the phones that joined are kept; after erase nothing of the feature is on the PC', async () => {
   const { access, port, folder, held } = await serve();
   const phone = await joined(port);
   const { socket } = await socketOf(port, phone);
   await access.off();
   await closed(socket);
-  assert.deepEqual(access.status().phones, []);
+  assert.deepEqual(access.status().phones.map(({ person }) => person), ['Maya']);
   assert.equal(access.status().isOn, false);
   assert.ok(await isRefused(ask(port, '/')));
   assert.ok(!existsSync(join(folder, 'phone.on')));
   await access.on();
-  assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view' }) })).status, 401);
-  await joined(port);
+  assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view' }) })).status, 200);
   writeFileSync(join(folder, 'phones.json.bad'), 'x');
   await access.erase();
   assert.equal(held.erased, 1);
+  assert.deepEqual(access.status().phones, []);
   for (const file of ['phones.json', 'phones.json.bad', 'phone.on']) assert.ok(!existsSync(join(folder, file)), file);
   assert.equal(access.status().isOn, false);
   assert.ok(await isRefused(ask(port, '/')));
 });
 
-test('GRIM-680: a switch kept from a version whose room was voice alone starts off, and its guests join again; the owner\'s own phone stays paired', async () => {
+/** Rewrites the joined phones as a version kept them that marked the owner's own with This is me. */
+const asBefore = (folder: string, isMarked: (person: string) => boolean) => {
+  const file = join(folder, 'phones.json');
+  const phones = JSON.parse(readFileSync(file, 'utf8')) as { [key: string]: unknown }[];
+  writeFileSync(file, JSON.stringify(phones.map(({ isUnmarked, ...phone }) => ({ ...phone, mine: isMarked(phone.person as string) }))));
+};
+
+test('GRIM-726: after an update from any older version the room stays on and an unmarked phone stays joined, with its key', async () => {
+  for (const kept of ['', 'brigade\n']) {
+    const folder = folderNow();
+    const port = await freePort();
+    const before = accessWith(folder, port);
+    await before.on();
+    const maya = await joined(port, 'Maya', 'Pixel');
+    before.close();
+    writeFileSync(join(folder, 'phone.on'), kept);
+    asBefore(folder, () => false);
+    const now = accessWith(folder, port);
+    assert.equal(now.status().isOn, true);
+    await wait(() => now.listening() !== undefined, 'it listens again by itself');
+    assert.deepEqual(now.status().phones.map(({ person }) => person), ['Maya']);
+    assert.equal((await ask(port, '/call', { ...maya, body: JSON.stringify({ tool: 'voice_view' }) })).status, 200);
+    now.close();
+    assert.equal(accessWith(folder, port).status().isOn, true, 'and at the next start');
+  }
+});
+
+test('GRIM-726: a list of joined phones that does not read is set aside, and the status says so until off', async () => {
   const folder = folderNow();
-  const port = await freePort();
-  const before = accessWith(folder, port);
-  await before.on();
-  await joined(port, 'Maya', 'Pixel');
-  await joined(port, 'Sam', 'iPhone');
-  before.mark(before.status().phones.find(({ person }) => person === 'Sam')!.id, true);
-  before.close();
+  writeFileSync(join(folder, 'phones.json'), '[{"person":');
   writeFileSync(join(folder, 'phone.on'), '');
-  const now = accessWith(folder, port);
-  assert.equal(now.status().isOn, false);
-  assert.ok(!existsSync(join(folder, 'phone.on')));
-  await now.on();
-  assert.deepEqual(now.status().phones.map(({ person }) => person), ['Sam']);
-  now.close();
-  // From here on the switch outlives a start again.
-  assert.equal(accessWith(folder, port).status().isOn, true);
+  const access = accessWith(folder, await freePort());
+  assert.deepEqual([access.status().isOn, access.status().isListLost, access.status().phones], [true, true, []]);
+  await access.off();
+  assert.equal('isListLost' in access.status(), false);
+});
+
+test('GRIM-735: a saved phone whose name is refused now stays joined with its key, under the name of one that gave none, and so do the others', () => {
+  for (const refused of ['Anna \u0531', 'Gio \u10d2', 'Kim\u3164']) {
+    const folder = folderNow();
+    const store = openPhoneStore(folder);
+    const keys = [store.join('Maya', 'Pixel', ADDRESS, 1), store.join('', 'Tab', ADDRESS, 1), store.join('Bo', 'Slate', ADDRESS, 1)].map(joined => joined!.key);
+    // As a version saved it that took such names, with the mark of the owner's own phone.
+    asBefore(folder, person => person === 'Bo');
+    const file = join(folder, 'phones.json');
+    writeFileSync(file, readFileSync(file, 'utf8').replace('"Bo"', JSON.stringify(refused)).replace('"Slate"', JSON.stringify(refused)));
+    const now = openPhoneStore(folder);
+    assert.deepEqual(now.list().map(({ person, phone, isGuest }) => [person, phone, isGuest]), [['Maya', 'Pixel', false], ['Guest 1', 'Tab', true], ['Guest 2', 'Phone', true]]);
+    assert.equal(now.owner(), undefined, 'a refused name is not the display name either');
+    assert.equal(now.hasBad(), false);
+    for (const key of keys) assert.ok(now.find(key, 2));
+    assert.equal(now.join('', '', ADDRESS, 2)!.phone.person, 'Guest 3');
+    assert.ok(!readFileSync(file, 'utf8').includes(refused), 'the next write drops it');
+  }
+});
+
+test('GRIM-724: a phone that an older version marked as the owner\'s takes the computer\'s display name once; with none set, its name becomes that name', () => {
+  const folder = folderNow();
+  const people = () => openPhoneStore(folder).list().map(({ person }) => person);
+  const store = openPhoneStore(folder);
+  for (const person of ['Sam', 'Maya']) store.join(person, 'Pixel', ADDRESS, 1);
+  store.setOwner('Ali');
+  asBefore(folder, person => person === 'Sam');
+  assert.deepEqual(people(), ['Ali', 'Maya']);
+  // Cleared before anything else is written, it stays cleared.
+  openPhoneStore(folder).setOwner('');
+  assert.equal(openPhoneStore(folder).owner(), undefined);
+  for (const { id, person } of openPhoneStore(folder).list()) if (person === 'Ali') openPhoneStore(folder).rename(id, 'Sam');
+  asBefore(folder, person => person === 'Sam');
+  // Nothing is set: the marked phone's name is the computer's from then on, and clearing it lasts.
+  const brought = openPhoneStore(folder);
+  assert.deepEqual([brought.owner(), people()], ['Sam', ['Sam', 'Maya']]);
+  brought.setOwner('');
+  assert.deepEqual([openPhoneStore(folder).owner(), people()], [undefined, ['Sam', 'Maya']]);
+  // Two marked phones under two names stay two people.
+  asBefore(folder, () => true);
+  assert.deepEqual([openPhoneStore(folder).owner(), people()], ['Sam', ['Sam', 'Maya']]);
+  asBefore(folder, () => false);
+  // One that joined with no name has none to give.
+  brought.join('', 'Tab', ADDRESS, 1);
+  asBefore(folder, person => person.startsWith('Guest'));
+  assert.equal(openPhoneStore(folder).owner(), undefined);
 });
 
 test('S4.1: the switch outlives a restart of the service, and off does not', async () => {
@@ -834,7 +883,8 @@ test('claim 11, S4.1: in the service, phone access is off until the mod turns it
     assert.ok(await isRefused(ask(port, '/')));
     const on = await mod({ on: {} });
     assert.equal(on.link, `https://${ADDRESS}:${port}/`);
-    assert.ok(!JSON.stringify(on).includes(CODE), 'S6.1: the mod, whose replies reach the model, never gets the code');
+    assert.equal(on.code, CODE, 'the proven act answers what makes the link that joins');
+    assert.ok(!JSON.stringify(await mod({ status: {} })).includes(CODE), 'the list, which needs no proof, holds no code');
     const file = () => JSON.parse(readFileSync(phoneFile(folder), 'utf8'));
     assert.deepEqual(file(), { link: on.link }, 'GRIM-283: the address alone');
     const page = await ask(port, '/', { method: 'GET' });
@@ -849,7 +899,9 @@ test('claim 11, S4.1: in the service, phone access is off until the mod turns it
     const listed = await mod({ status: {} });
     assert.deepEqual(listed.phones.map(({ person, phone: name }: { person: string; phone: string }) => [person, name]), [['Maya', 'Pixel']]);
     assert.deepEqual(file(), { link: on.link }, 'GRIM-283: no name of who joined');
-    assert.deepEqual(await mod({ off: {} }), { isOn: false, endsAt: CERT.endsAt, sha256: CERT.sha256, phones: [] });
+    const { phones: kept, ...off } = await mod({ off: {} });
+    assert.deepEqual(off, { isOn: false, endsAt: CERT.endsAt, sha256: CERT.sha256 });
+    assert.deepEqual(kept.map(({ person }: { person: string }) => person), ['Maya']);
     assert.equal(existsSync(phoneFile(folder)), false, 'S4.6: no file while off');
     assert.ok(await isRefused(ask(port, '/')));
   } finally {
@@ -860,13 +912,14 @@ test('claim 11, S4.1: in the service, phone access is off until the mod turns it
   }
 });
 
-test("GRIM-680: a joined phone's presses reach the lead under its guest's name, as the owner's once the phone is marked theirs, and end with it", async () => {
+test("GRIM-680: a joined phone's presses reach the lead under its person's name, and end with it", async () => {
   const folder = join(work, `brigade-${places++}`);
   mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
   const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${process.pid}-${places}` : join(folder, 's') };
   const port = await freePort();
   const config = process.env.CLAUDE_CONFIG_DIR;
   process.env.CLAUDE_CONFIG_DIR = work;
+  let renewals = 0;
   const inBrowser = browser();
   const service = await startService({
     place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder, web: inBrowser.web,
@@ -875,7 +928,7 @@ test("GRIM-680: a joined phone's presses reach the lead under its guest's name, 
       readNetwork: async () => ({ address: ADDRESS, name: NAME }),
       interfaces: () => 'a',
       newCode: () => CODE,
-      certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
+      certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => (renewals++, true), erase: () => {} },
     },
   });
   const who = await connect(place, { folder: work, paneKey: 1 });
@@ -888,27 +941,26 @@ test("GRIM-680: a joined phone's presses reach the lead under its guest's name, 
     const level = async () => (await inChat('read_autonomy', {}, true)).content[0].text as string;
     assert.equal(await level(), 'Autonomy level: Manual.');
 
-    // The switch is on the page at the computer, and its QR code and code are in no answer but its own.
+    // The switch is on the page at the computer, and no snapshot holds its code.
     assert.equal((await inChat('panel_open_browser')).structuredContent.isOpen, true);
     const pc = await inBrowser.signIn();
-    assert.deepEqual((await pc.call('panel_room')).data, { isOn: false, steers: true, joined: [] });
-    assert.deepEqual((await pc.call('panel_room', { isOn: true })).data, { isOn: true, steers: true, link: `https://${ADDRESS}:${port}/`, code: CODE, joined: [] });
+    assert.deepEqual((await pc.call('panel_room')).data, { isOn: false, steers: true, controls: true, joined: [] });
+    assert.deepEqual((await pc.call('panel_room', { isOn: true })).data, { isOn: true, steers: true, controls: true, link: `https://${ADDRESS}:${port}/`, code: CODE, joined: [] });
     assert.equal((await pc.call('panel_room', { isOn: true, owner: 'Sam' })).refused, PHONE_BRIGADE_SAYS.room, 'one press changes one thing');
-    const { once } = (await pc.call('panel_room', { link: true })).data;
-    assert.match(once, /^[A-Za-z0-9_-]{22}$/);
-    assert.equal((await pc.call('panel_room')).data.once, undefined, 'the press that asked alone has it');
-    assert.ok(!JSON.stringify(await pc.snapshot()).includes(once));
     assert.ok(!JSON.stringify(await pc.snapshot()).includes(CODE));
-    // The app's page switches the same room, and its answers, which the app may keep, hold no code and no link that joins (GRIM-712).
+    // The app's page switches the same room and is shown the code too, but renews and erases nothing.
     const inApp = (await inChat('panel_room')).structuredContent;
-    assert.deepEqual([inApp.isOn, inApp.link], [true, `https://${ADDRESS}:${port}/`]);
-    assert.ok(!('code' in inApp));
-    const asked = await inChat('panel_room', { link: true });
-    assert.equal(asked.isError, true);
+    assert.deepEqual([inApp.isOn, inApp.link, inApp.code, inApp.controls], [true, `https://${ADDRESS}:${port}/`, CODE, undefined]);
+    for (const press of [{ renew: true }, { erase: true }]) assert.equal((await inChat('panel_room', press)).isError, true, JSON.stringify(press));
+    // A model presses nothing, and its look at the room holds neither the code nor the address.
     const byModel = await inChat('panel_room', { isOn: false }, true);
     assert.match(byModel.content[0].text, /^Refused: only a press in the Brigade panel/);
+    const look = await inChat('panel_room', {}, true);
+    assert.match(look.content[0].text, /^Refused: only a press in the Brigade panel/);
+    const seen = JSON.stringify(look);
+    for (const held of [CODE, ADDRESS]) assert.ok(!seen.includes(held), seen);
     assert.equal((await pc.call('panel_room')).data.isOn, true);
-    for (const isOn of [false, true]) assert.ok(!JSON.stringify(await inChat('panel_room', { isOn })).includes(CODE));
+    for (const isOn of [false, true]) assert.equal((await inChat('panel_room', { isOn })).structuredContent.isOn, isOn);
 
     const page = await ask(port, '/brigade', { method: 'GET' });
     assert.equal(page.status, 200);
@@ -921,7 +973,8 @@ test("GRIM-680: a joined phone's presses reach the lead under its guest's name, 
     assert.equal((await brigade({ key: phone.key }, 'panel_snapshot')).status, 401, 'half a key');
     assert.deepEqual((await brigade(phone, 'panel_snapshot')).json.data.leads.map((one: { lead: string }) => one.lead), [lead]);
     assert.deepEqual((await brigade(phone, 'panel_popout')).json, { refused: PHONE_BRIGADE_SAYS.here });
-    assert.deepEqual((await brigade(phone, 'panel_room', { isOn: false })).json, { refused: PHONE_BRIGADE_SAYS.here });
+    const inHand = (await brigade(phone, 'panel_room')).json.data;
+    assert.deepEqual([inHand.isOn, inHand.code, inHand.joined.length], [true, CODE, 1], 'the room\'s controls are on the phone too');
     assert.deepEqual((await pc.call('panel_room')).data.joined.map(({ person, phone: name }: { person: string; phone: string }) => [person, name]), [['Maya', 'Pixel']]);
     assert.equal((await brigade(phone, 'panel_set_autonomy', { lead, level: 2 })).json.data.level, 2);
     const { phones: [{ id }] } = await mod({ status: {} });
@@ -929,7 +982,7 @@ test("GRIM-680: a joined phone's presses reach the lead under its guest's name, 
     const { mark } = (await pc.call('panel_room')).data.joined[0];
     assert.match(mark, /^[0-9a-f]{4}$/);
     const guest = `"Maya" on "Pixel" (phone ${mark})`;
-    assert.match(await level(), /^Autonomy level: Auto, set by a guest of the phone room, "Maya" on "Pixel" \(phone [0-9a-f]{4}\), on the Brigade panel at /);
+    assert.match(await level(), /^Autonomy level: Auto, set by someone who joined the phone room, "Maya" on "Pixel" \(phone [0-9a-f]{4}\), on the Brigade panel at /);
 
     const next = inChat('panel_next_wake');
     const pressed = brigade(phone, 'panel_send_line', { lead, line: 'Merge it.' });
@@ -938,12 +991,26 @@ test("GRIM-680: a joined phone's presses reach the lead under its guest's name, 
     await inChat('panel_wake_sent', { id: wake.id, how: 'taken' });
     assert.deepEqual((await pressed).json, { data: { how: 'taken' } });
 
-    await mod({ mark: { id, mine: true } });
     assert.equal((await brigade(phone, 'panel_set_autonomy', { lead, level: 3 })).json.data.level, 3);
-    assert.match(await level(), /set by the owner on the Brigade panel at /);
+    assert.match(await level(), /set by someone who joined the phone room, /);
 
     await mod({ disconnect: { id } });
     assert.equal((await brigade(phone, 'panel_snapshot')).status, 401, 'one that was sent away');
+
+    // Off from a phone: its answer comes whole, and then the room closes.
+    // What ends the phone's own line runs once its answer is out.
+    const erasing = await joined(port);
+    assert.deepEqual((await brigade(erasing, 'panel_room', { erase: true })).json, { data: { isOn: false, steers: true, controls: true, joined: [] } });
+    await waitFor(() => !existsSync(join(folder, 'phones.json')), 'the data is erased');
+    await pc.call('panel_room', { isOn: true });
+    const renewing = await joined(port);
+    assert.deepEqual((await brigade(renewing, 'panel_room', { renew: true })).json, { data: { isOn: true, steers: true, controls: true, joined: [] } });
+    await waitFor(() => renewals === 1, 'the certificate is renewed');
+    await waitFor(async () => (await pc.call('panel_room')).data.link !== undefined, 'the room is open again');
+    const again = await joined(port);
+    assert.deepEqual((await brigade(again, 'panel_room', { isOn: false })).json, { data: { isOn: false, steers: true, controls: true, joined: [] } });
+    await waitFor(() => !existsSync(join(folder, 'phone.on')), 'the room is off');
+    assert.equal((await pc.call('panel_room')).data.isOn, false);
   } finally {
     who.close?.();
     chat.close?.();
@@ -1062,7 +1129,7 @@ test("S10, revision 18: a joined phone gets the same labeled list of what was sa
   }
 });
 
-test('GRIM-712: a Claude Code lead sits with no page opened, for as long as a one-time link waits or a phone is in the room', async () => {
+test('GRIM-712: a Claude Code lead sits with no page opened, for as long as the phone room is on', async () => {
   const folder = join(work, `brigade-${places++}`);
   mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
   const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${process.pid}-${places}` : join(folder, 's') };
@@ -1084,17 +1151,17 @@ test('GRIM-712: a Claude Code lead sits with no page opened, for as long as a on
       const heard = await first;
       return { heard, second };
     };
-    await mod({ on: {} });
     const none = await sit();
     assert.deepEqual((await listens(none)).heard, { isOver: true }, 'nobody can look');
-    const { once } = await mod({ link: {} });
+    await mod({ on: {} });
     const seat = await sit();
     const { heard, second } = await listens(seat);
-    assert.deepEqual(heard, { presses: [] }, 'a link waits for its phone');
-    assert.equal((await ask(port, '/join', { body: JSON.stringify({ person: 'Maya', phone: 'Pixel', once }) })).status, 200);
-    assert.deepEqual(await seatCall({ seat, move: { session: chat } }), {}, 'the phone used the link, and the seat stays for it');
+    assert.deepEqual(heard, { presses: [] }, 'whoever has the link can join at any time');
+    await joined(port);
     const [{ id }] = (await mod({ status: {} })).phones;
     await mod({ disconnect: { id } });
+    assert.deepEqual(await seatCall({ seat, move: { session: chat } }), {}, 'the seat stays with nobody joined too');
+    await mod({ off: {} });
     assert.deepEqual(await seatCall({ seat, move: { session: chat } }), { isOver: true });
     assert.deepEqual(await second, { isOver: true }, 'the held listen is told too');
     assert.equal(inBrowser.links.length, 0, 'no browser was opened');
@@ -1106,18 +1173,17 @@ test('GRIM-712: a Claude Code lead sits with no page opened, for as long as a on
   }
 });
 
-test('S7.7: the phone page has its own script and style by hash, no framing, and no QR button', () => {
+test('S7.7: the phone page has its own script and style by hash, and no framing', () => {
   const { html, policy } = phoneVoicePage(DEPS);
   assert.match(policy, /script-src 'sha256-[^']+'; style-src 'sha256-[^']+'; connect-src 'self';/);
   assert.match(policy, /frame-ancestors 'none'/);
   assert.match(html, /function connectHost\(\)/);
-  assert.match(html, /canShare: false/);
   assert.ok(!html.includes("'/sign-in'"));
   assert.match(html, /translate="no"/);
   assert.match(html, /autocomplete: 'off'/);
 });
 
-test('claim 2, S4.1: the toggle is a call of the page on 127.0.0.1 alone; a phone that makes it is refused, and the page gets names alone', async () => {
+test('claim 2, S4.1, GRIM-724: the popup\'s calls are the same from the page on 127.0.0.1 and from a joined phone, and give names alone', async () => {
   const folder = join(work, `toggle-${places++}`);
   mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
   const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-toggle-${process.pid}-${places}` : join(folder, 's') };
@@ -1139,10 +1205,10 @@ test('claim 2, S4.1: the toggle is a call of the page on 127.0.0.1 alone; a phon
   try {
     await who.call('status', { engine: { config: work, voice: { open: { session: '0b8f2c1e-0000-4000-8000-000000000001' } } } });
     const { call } = await inBrowser.signIn();
-    assert.deepEqual(await call('voice_multiplayer'), { data: { isOn: false, steers: true, joined: [] } });
+    assert.deepEqual(await call('voice_multiplayer'), { data: { isOn: false, steers: true, controls: true, joined: [] } });
     assert.ok(await isRefused(ask(port, '/')));
     const on = await call('voice_multiplayer', { isOn: true });
-    assert.deepEqual(on, { data: { isOn: true, steers: true, link: `https://${ADDRESS}:${port}/`, code: CODE, joined: [] } }, 'S6.1: the code goes to this page');
+    assert.deepEqual(on, { data: { isOn: true, steers: true, controls: true, link: `https://${ADDRESS}:${port}/`, code: CODE, joined: [] } }, 'S6.1: the code goes to this page');
     const phone = await joined(port);
     const [maya] = (await call('voice_multiplayer')).data.joined;
     assert.deepEqual(Object.keys(maya), ['person', 'phone', 'ref', 'mark'], 'names, a handle and a mark alone: no address, store id or key');
@@ -1150,11 +1216,8 @@ test('claim 2, S4.1: the toggle is a call of the page on 127.0.0.1 alone; a phon
     assert.match(maya.ref, /^[0-9a-f]{16}$/);
     assert.ok(!readFileSync(join(folder, 'phones.json'), 'utf8').includes(maya.ref), 'the handle is not the store id');
     assert.equal((await call('voice_multiplayer')).data.joined[0].ref, maya.ref, 'the same phone keeps its handle');
-    // The same call from a phone: refused by the listener, and by the page answer it is given.
-    for (const inputs of [{ isOn: false }, {}, { remove: maya.ref }]) {
-      assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_multiplayer', inputs }) })).json, { refused: PHONE_SAYS.call });
-    }
-    assert.equal((await call('voice_multiplayer')).data.isOn, true, 'a phone turned nothing off');
+    // The same call from a phone gets the same answer.
+    assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_multiplayer', inputs: {} }) })).json, await call('voice_multiplayer'));
     // Revision 16: Remove, by the handle alone; one press changes one thing, and a handle the service does not know removes nothing.
     assert.deepEqual(await call('voice_multiplayer', { remove: maya.ref, isOn: false }), { refused: VOICE_PAGE_SAYS.tool });
     assert.deepEqual(await call('voice_multiplayer', { remove: 7 }), { refused: VOICE_PAGE_SAYS.tool });
@@ -1164,7 +1227,11 @@ test('claim 2, S4.1: the toggle is a call of the page on 127.0.0.1 alone; a phon
     assert.deepEqual((await call('voice_multiplayer', { remove: maya.ref })).data.joined, [], 'Remove disconnects that phone');
     assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view' }) })).status, 401, 'its key is refused at once');
     assert.deepEqual(await call('voice_multiplayer', { isOn: 'yes' }), { refused: VOICE_PAGE_SAYS.tool });
-    assert.deepEqual(await call('voice_multiplayer', { isOn: false }), { data: { isOn: false, steers: true, joined: [] } });
+    // Off from a phone's voice page: the phone gets its answer, then the room closes.
+    const last = await joined(port);
+    assert.deepEqual((await ask(port, '/call', { ...last, body: JSON.stringify({ tool: 'voice_multiplayer', inputs: { isOn: false } }) })).json, { data: { isOn: false, steers: true, controls: true, joined: [] } });
+    await wait(async () => (await call('voice_multiplayer')).data.isOn === false, 'the room is off');
+    assert.deepEqual((await call('voice_multiplayer')).data.joined.map(({ person }: { person: string }) => person), ['Maya'], 'and it stays paired');
     assert.ok(await isRefused(ask(port, '/')));
   } finally {
     who.close?.();
@@ -1174,12 +1241,12 @@ test('claim 2, S4.1: the toggle is a call of the page on 127.0.0.1 alone; a phon
   }
 });
 
-test('S4.1: the voice browser hands the phone listener a page answer that refuses the toggle, whatever it is asked', async () => {
+test('S4.1: the voice browser hands a phone\'s press on the popup to the room\'s one switch', async () => {
   let asked = 0;
   const voice = openVoiceBrowser({ opener: { open: async () => 'opened' } as unknown as Opener, depsDir: DEPS, ws: WS, answered: () => {}, failed: () => {}, home: work, multiplayer: async () => (asked++, { isOn: true, joined: [] }) });
   try {
-    for (const inputs of [{}, { isOn: true }, { isOn: false }]) assert.deepEqual(await voice.page({ tool: 'voice_multiplayer', inputs }), { refused: VOICE_PAGE_SAYS.tool });
-    assert.equal(asked, 0);
+    for (const inputs of [{}, { isOn: true }, { isOn: false }]) assert.deepEqual(await voice.page({ tool: 'voice_multiplayer', inputs }), { data: { isOn: true, joined: [] } });
+    assert.equal(asked, 3);
   } finally {
     voice.close();
   }
@@ -1202,8 +1269,8 @@ async function fakeListener(home: string, { version = 2 }: { version?: number | 
   mkdirSync(run, { recursive: true });
   const token = randomBytes(32);
   const path = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${randomBytes(16).toString('hex')}` : join(run, `phone-${randomBytes(4).toString('hex')}.sock`);
-  const heard: { [Name in 'takes' | 'retags']: string[] } & { [Name in 'numbers' | 'from' | 'closed']: number[] } & { [Name in 'leaves' | 'pageLeaves' | 'pages' | 'joins']: number } & { samples: Buffer[]; played: [string, number][]; versions: (number | undefined)[]; auto: boolean }
-    = { takes: [], numbers: [], retags: [], samples: [], from: [], leaves: 0, closed: [], pageLeaves: 0, pages: 0, played: [], versions: [], joins: 0, auto: true };
+  const heard: { [Name in 'takes']: string[] } & { [Name in 'numbers' | 'from' | 'closed']: number[] } & { [Name in 'leaves' | 'pageLeaves' | 'pages' | 'joins']: number } & { samples: Buffer[]; played: [string, number][]; versions: (number | undefined)[]; auto: boolean }
+    = { takes: [], numbers: [], samples: [], from: [], leaves: 0, closed: [], pageLeaves: 0, pages: 0, played: [], versions: [], joins: 0, auto: true };
   let client: net.Socket | undefined;
   let next = 0;
   const number = (n: number) => {
@@ -1236,7 +1303,6 @@ async function fakeListener(home: string, { version = 2 }: { version?: number | 
           client?.destroy();
           client = socket;
         } else if (type === 'o') (heard.numbers.push(body.readUInt32BE(0)), heard.takes.push(body.subarray(4).toString('utf8')));
-        else if (type === 'n') heard.retags.push(body.subarray(4).toString('utf8'));
         else if (type === 'c') (heard.leaves++, heard.closed.push(body.readUInt32BE(0)));
         else if (type === 'g' && (heard.pages++, heard.auto)) client!.write(messageOf('a'));
         else if (type === 's') (heard.from.push(body.readUInt32BE(0)), heard.samples.push(Buffer.from(body.subarray(4))));
@@ -1387,60 +1453,6 @@ test('claim 6: a joined phone takes the mic under its tag, its samples reach the
   assert.deepEqual((await maya.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true });
 });
 
-test('claim 13, S9.1: a mark changed while a phone holds the mic changes the tag its next words go under', async t => {
-  const home = join(work, `home-${places}`);
-  const { pipe, heard } = await fakeListener(home);
-  t.after(() => pipe.close());
-  const { access, port } = await serve({ home });
-  const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
-  t.after(() => maya.socket.destroy());
-  const [{ id }] = access.status().phones;
-  access.mark(id, true);
-  await maya.call({ tool: 'phone_take' });
-  await waitFor(() => heard.takes.length === 1, 'the listener hears the take');
-  assert.equal(heard.takes[0], '[voice from the owner on "Pixel"]');
-  assert.equal(access.mark(id, false), true);
-  await waitFor(() => heard.retags.length === 1, 'the listener hears the new tag');
-  assert.equal(heard.retags[0], '[voice from Maya on "Pixel"]');
-  assert.equal(access.mark(id, false), true);
-  // A later frame on the same pipe has come, so a tag sent before it would have too.
-  maya.send(0x2, SAMPLES);
-  await waitFor(() => heard.samples.length === 1, 'the samples arrive');
-  assert.equal(heard.retags.length, 1, 'a mark that changes nothing sends nothing');
-  assert.equal(heard.takes.length, 1, 'a new tag is never a take');
-});
-
-test('claim 13, S9.1: a mark changed while the pipe is being joined for a take reaches the listener as the new tag', async t => {
-  const home = join(work, `home-${places}`);
-  const { pipe, heard } = await fakeListener(home);
-  t.after(() => pipe.close());
-  // The take waits at the pipe's join until the test lets it go, with the mark made inside the wait.
-  let entered!: () => void;
-  let letGo!: () => void;
-  const isIn = new Promise<void>(done => (entered = done));
-  const gate = new Promise<void>(done => (letGo = done));
-  const wrapSound = (sound: Sound): Sound => ({
-    ...sound,
-    take: async (id: string, tag: string) => {
-      entered();
-      await gate;
-      return sound.take(id, tag);
-    },
-  });
-  const { access, port } = await serve({ home, wrapSound });
-  const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
-  t.after(() => maya.socket.destroy());
-  const [{ id }] = access.status().phones;
-  const taking = maya.call({ tool: 'phone_take' });
-  await isIn;
-  assert.equal(access.mark(id, true), true);
-  letGo();
-  assert.deepEqual(await taking, { data: { person: 'Maya', isGuest: false } });
-  await waitFor(() => heard.retags.length === 1, 'the listener hears the tag as it is now');
-  assert.deepEqual(heard.takes, ['[voice from Maya on "Pixel"]'], 'the take went with the tag read before the join');
-  assert.deepEqual(heard.retags, ['[voice from the owner on "Pixel"]']);
-});
-
 test('S7.5: a phone that leaves more than its unread limit of lines unread is cut off', async t => {
   const home = join(work, `home-${places}`);
   const { pipe, heard } = await fakeListener(home);
@@ -1467,13 +1479,12 @@ test('claim 6, S6.7, revision 15: every phone that takes the mic is heard at onc
   const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
   const omar = await phoneWithSocket(port, 'Omar', 'Galaxy');
   t.after(() => (maya.socket.destroy(), omar.socket.destroy()));
-  // Claim 14, with mics open at once: a phone marked This is me speaks as the owner, and a display name changes no tag.
-  access.mark(access.status().phones.find(p => p.person === 'Omar')!.id, true);
-  assert.equal(access.setOwnerName('Ali'), undefined);
+  // Claim 14, with mics open at once: a display name changes no tag.
+  assert.equal(access.setOwnerName('Omar'), undefined);
   await maya.call({ tool: 'phone_take' });
   await omar.call({ tool: 'phone_take' });
   await waitFor(() => heard.takes.length === 2, 'both takes reach the listener');
-  assert.deepEqual(heard.takes, ['[voice from Maya on "Pixel"]', '[voice from the owner on "Galaxy"]']);
+  assert.deepEqual(heard.takes, ['[voice from Maya on "Pixel"]', '[voice from Omar on "Galaxy"]']);
   assert.deepEqual(heard.numbers, [1, 2], 'each phone has its own number on the pipe');
   assert.deepEqual(heard.closed, [], 'the second take closes no mic');
   maya.send(0x2, SAMPLES);
@@ -1709,8 +1720,6 @@ test('S6.1, claim 13: a guest who gives a name at Use this phone speaks under it
   const guest = await phoneWithSocket(port, '', 'Pixel');
   t.after(() => guest.socket.destroy());
   assert.deepEqual(await guest.call({ tool: 'phone_take', inputs: { person: 'the оwner' } }), { refused: PHONE_SAYS.name });
-  access.setOwnerName('Ali');
-  assert.deepEqual(await guest.call({ tool: 'phone_take', inputs: { person: 'A-LI' } }), { refused: PHONE_SAYS.ownerName }, 'claim 14, S6.8.4: a Who\'s speaking under the owner\'s display name');
   assert.equal(heard.takes.length, 0);
   assert.deepEqual(await guest.call({ tool: 'phone_take', inputs: { person: 'Ana' } }), { data: { person: 'Ana', isGuest: false } });
   await waitFor(() => heard.takes.length === 1, 'the take reaches the listener');
@@ -1777,7 +1786,7 @@ test('S7.4: an open socket leaves its address\'s three connections, and one addr
   t.after(() => ana.socket.destroy());
 });
 
-test('S6.1: a phone that joined with a name may change it with a take, by Join\'s rules; its id, key and mark stay, only one marked This is me may take the owner\'s display name, and a disconnect still ends it', async t => {
+test('S6.1: a phone that joined with a name may change it with a take, by Join\'s rules; its id and key stay, the computer\'s display name is as free as any, and a disconnect still ends it', async t => {
   const home = join(work, `home-${places}`);
   const { pipe, heard } = await fakeListener(home);
   t.after(() => pipe.close());
@@ -1787,7 +1796,6 @@ test('S6.1: a phone that joined with a name may change it with a take, by Join\'
   const [before] = access.status().phones;
   const take = (person: string) => maya.call({ tool: 'phone_take', inputs: { person } });
   access.setOwnerName('Ali');
-  assert.deepEqual(await take('A-LI'), { refused: PHONE_SAYS.ownerName });
   assert.deepEqual(await take('the оwner'), { refused: PHONE_SAYS.name });
   assert.deepEqual(await take(''), { data: { person: 'Maya', isGuest: false } }, 'with no name given it keeps its own');
   assert.deepEqual(await take('Omar'), { data: { person: 'Omar', isGuest: false } });
@@ -1795,22 +1803,20 @@ test('S6.1: a phone that joined with a name may change it with a take, by Join\'
   assert.deepEqual(heard.takes, ['[voice from Maya on "Pixel"]', '[voice from Omar on "Pixel"]']);
   const [after] = access.status().phones;
   assert.deepEqual({ ...after, seenAt: 0 }, { ...before, person: 'Omar', seenAt: 0 }, 'the name alone changed');
-  access.mark(before.id, true);
-  assert.deepEqual(await take('Ali'), { data: { person: 'Ali', isGuest: false } }, 'the owner\'s own phone may');
+  assert.deepEqual(await take('Ali'), { data: { person: 'Ali', isGuest: false } });
   assert.equal(access.disconnect(before.id), true);
   assert.equal((await ask(port, '/call', { key: maya.key, cookie: maya.cookie, body: '{"tool":"voice_view"}' })).status, 401);
 });
 
 // --- claim 14: the owner's display name (S6.8) ---
 
-test('claim 14: the owner\'s display name keeps S6.1\'s rules, is no guest\'s label or joined name, lasts through off and a restart, and goes with an empty name or erase', async () => {
+test('claim 14: the owner\'s display name keeps S6.1\'s rules, is not the label of someone who gave none, lasts through off and a restart, and goes with an empty name or erase', async () => {
   const { access, port, folder } = await serve();
   assert.equal(access.ownerName(), undefined);
   for (const bad of ['the owner', 'Ali]', 'a'.repeat(33), 'Аli', '---', 7]) assert.deepEqual(access.setOwnerName(bad), { refused: OWNER_NAME_SAYS.name }, String(bad));
   for (const guest of ['Guest', 'guest 3', 'GUEST-12']) assert.deepEqual(access.setOwnerName(guest), { refused: OWNER_NAME_SAYS.guest }, guest);
   await joined(port, 'Maya', 'Pixel');
-  for (const taken of ['Maya', 'MAYA', 'ma-ya', 'Ｍａｙａ']) assert.deepEqual(access.setOwnerName(taken), { refused: OWNER_NAME_SAYS.taken }, taken);
-  assert.equal(access.setOwnerName('Maya2'), undefined, 'S6.8.4: the fold keeps digits, so Maya2 is not Maya');
+  assert.equal(access.setOwnerName('Maya'), undefined, 'a name that someone joined with is as free as any');
   assert.equal(access.setOwnerName('  Ali  '), undefined);
   assert.equal(access.ownerName(), 'Ali');
   assert.equal(readFileSync(join(folder, 'phone-owner.json'), 'utf8'), '{"name":"Ali"}', 'S6.8.2: the name alone');
@@ -1833,38 +1839,17 @@ test('claim 14: the owner\'s display name keeps S6.1\'s rules, is no guest\'s la
   assert.ok(!existsSync(join(folder, 'phone-owner.json')), 'claim 9: erase deletes it');
 });
 
-test('claim 14: a Join with the right code, or a Who\'s speaking, under the owner\'s display name is refused; a wrong code is refused first; a phone marked This is me is left out', async () => {
+test('GRIM-724: the computer\'s display name joins like any other, by Join and by Who\'s speaking', async () => {
   const { access, port, folder } = await serve();
   access.setOwnerName('Ali');
-  for (const same of ['ali', 'A-LI', 'Ａｌｉ']) {
-    assert.deepEqual((await ask(port, '/join', { body: JSON.stringify({ person: same, phone: 'P', code: CODE }) })).json, { refused: PHONE_SAYS.ownerName }, same);
-  }
-  assert.deepEqual((await ask(port, '/join', { body: JSON.stringify({ person: 'Ali', phone: 'P', code: 'WXYZ-WXYZ' }) })).json, { refused: PHONE_SAYS.code }, 'the code is checked before the name');
-  await joined(port, 'Sam', 'Tab');
+  assert.equal((await ask(port, '/join', { body: JSON.stringify({ person: 'Ali', phone: 'P', code: CODE }) })).json.person, 'Ali');
   await joined(port, '', 'Desk');
   access.close();
   const store = openPhoneStore(folder);
-  const [sam, guest] = store.list();
-  assert.equal(store.rename(guest.id, 'ALI'), undefined, 'Who\'s speaking? under the display name');
-  assert.equal(store.rename(guest.id, 'Bo')!.person, 'Bo');
-  store.mark(sam.id, true);
-  assert.equal(store.rename(sam.id, 'Ali')!.person, 'Ali', 'a phone marked This is me is left out');
-  assert.equal(store.setOwner('Ali'), 'set', 'and left out of the Save check too');
+  assert.equal(store.rename(store.list()[1].id, 'ALI')!.person, 'ALI');
 });
 
-test('claim 14: with a display name set every tag is the same byte for byte', async () => {
-  const { access, port } = await serve();
-  await joined(port, 'Ayo', 'Desk');
-  await joined(port, 'Maya', 'Pixel 8');
-  const [ayo, maya] = access.status().phones;
-  access.mark(ayo.id, true);
-  const before = [access.tagOf(ayo.id), access.tagOf(maya.id)];
-  assert.deepEqual(before, ['[voice from the owner on "Desk"]', '[voice from Maya on "Pixel 8"]']);
-  access.setOwnerName('Ali');
-  assert.deepEqual([access.tagOf(ayo.id), access.tagOf(maya.id)], before);
-});
-
-test('claim 14: in the service the popup saves the name alone, the popup marks the owner\'s phone (host), a phone is told who hosts, and no phone and no mod answer gets or sets it', async () => {
+test('claim 14: in the service the popup saves the name alone, a phone\'s page is told who hosts and saves it too, and no mod answer holds it', async () => {
   const folder = join(work, `owner-${places++}`);
   mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
   const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-owner-${process.pid}-${places}` : join(folder, 's') };
@@ -1887,19 +1872,17 @@ test('claim 14: in the service the popup saves the name alone, the popup marks t
     const mod = await modOf(who, work);
     await who.call('status', { engine: { config: work, voice: { open: { session: '0b8f2c1e-0000-4000-8000-000000000001' } } } });
     const { call } = await inBrowser.signIn();
-    assert.deepEqual(await call('voice_multiplayer', { owner: 'Ali' }), { data: { isOn: false, steers: true, owner: 'Ali', joined: [] } });
+    assert.deepEqual(await call('voice_multiplayer', { owner: 'Ali' }), { data: { isOn: false, steers: true, controls: true, owner: 'Ali', joined: [] } });
     assert.deepEqual(await call('voice_multiplayer', { owner: 'Bo', isOn: true }), { refused: VOICE_PAGE_SAYS.tool }, 'one press changes one thing');
     assert.deepEqual(await call('voice_multiplayer', { owner: 'you' }), { refused: OWNER_NAME_SAYS.name });
     assert.equal((await call('voice_multiplayer', { isOn: true })).data.owner, 'Ali', 'the field opens with it');
     const phone = await joined(port, 'Sam', 'Pixel');
-    const [{ id }] = (await mod({ status: {} })).phones;
-    await mod({ mark: { id, mine: true } });
-    assert.deepEqual((await call('voice_multiplayer')).data.joined.map(({ ref, mark, ...shown }: { ref: string; mark: string }) => shown), [{ person: 'Ali', phone: 'Pixel', host: true }]);
+    assert.deepEqual((await call('voice_multiplayer')).data.joined.map(({ ref, mark, ...shown }: { ref: string; mark: string }) => shown), [{ person: 'Sam', phone: 'Pixel' }]);
     assert.ok(!JSON.stringify(await mod({ status: {} })).includes('Ali'), 'no mod answer holds it');
     const view = await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) });
     assert.equal(view.json.data.host, 'Ali');
-    assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_multiplayer', inputs: { owner: 'Sam' } }) })).json, { refused: PHONE_SAYS.call });
-    await call('voice_multiplayer', { owner: 'Noor' });
+    assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_multiplayer', inputs: { owner: 'Noor' } }) })).json.data.owner, 'Noor');
+    assert.equal((await call('voice_multiplayer')).data.owner, 'Noor');
     assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) })).json.data.host, 'Noor', 'and a phone reads it at its next view');
     // No log, record or run file in the state folder holds the name: only its own file does.
     const holding = readdirSync(folder, { recursive: true, withFileTypes: true })
@@ -2106,19 +2089,20 @@ test('a listener of another pipe version is not joined, and the service says the
   rmSync(home, { recursive: true, force: true });
 });
 
-test('phone access pushes non-mine peer count on join, mark (mine stays 1-on-1), disconnect, off, and erase', async () => {
+test('incantation C56: the listener hears how many people are here beside the person at the computer: a phone counts while its page is open and not under the computer\'s display name', async t => {
   const pushed: unknown[] = [];
   const fakeSound = {
     join: () => ({
       take: async () => false,
       takePage: async () => false,
-      retag: () => {},
       samples: () => {},
       played: () => {},
       leave: () => {},
+      hear: () => {},
       holder: () => undefined,
       holders: () => [],
       isMutedAtPc: () => false,
+      voiceMark: () => '',
       room: (peers: unknown) => pushed.push(peers),
       syncRoom: () => {},
       close: () => {},
@@ -2127,34 +2111,39 @@ test('phone access pushes non-mine peer count on join, mark (mine stays 1-on-1),
     close: () => {},
   };
   const { access, port } = await serve({ sound: fakeSound as unknown as SharedSound });
+  const counts = (peers: number) => wait(() => pushed.at(-1) === peers, `the count is ${peers}`);
+  const opens = async (person: string, others = 0) => {
+    await settled(port, others);
+    const keys = await joined(port, person, 'Pixel');
+    await settled(port, others);
+    const { socket } = await socketOf(port, keys);
+    t.after(() => socket.destroy());
+    return { keys, socket };
+  };
 
-  // Guest joins -> non-mine count becomes 1.
-  await joined(port, 'Maya', 'Pixel');
-  assert.equal(pushed.at(-1), 1);
-  const mayaId = access.status().phones[0].id;
-
-  // Marking phone as "This is me" (mine: true) drops non-mine count back to 0 (1-on-1).
-  access.mark(mayaId, true);
-  assert.equal(pushed.at(-1), 0);
-
-  // Unmarking returns non-mine count to 1.
-  access.mark(mayaId, false);
-  assert.equal(pushed.at(-1), 1);
-
-  // Disconnecting drops non-mine count to 0.
-  access.disconnect(mayaId);
-  assert.equal(pushed.at(-1), 0);
-
-  // Re-join, then off() resets room(0); re-on + join, then erase() also resets room(0).
-  await joined(port, 'Sam', 'iPhone');
-  assert.equal(pushed.at(-1), 1);
+  await joined(port, 'Lee', 'Tab');
+  assert.deepEqual(pushed, [], 'one that only joined is not here');
+  const maya = await opens('Maya');
+  await counts(1);
+  // The computer goes by the name she joined with: one person, on two devices.
+  access.setOwnerName('Maya');
+  await counts(0);
+  access.setOwnerName('');
+  await counts(1);
+  await opens('Sam', 1);
+  await counts(2);
+  maya.socket.destroy();
+  await counts(1);
+  // Off keeps the phones joined, and nobody is here until a page opens again.
   await access.off();
-  assert.equal(pushed.at(-1), 0);
+  await counts(0);
   await access.on();
-  await joined(port, 'Lina', 'Pixel');
-  assert.equal(pushed.at(-1), 1);
-  await access.erase();
+  assert.equal(access.status().phones.length, 3);
   assert.equal(pushed.at(-1), 0);
+  await socketOf(port, maya.keys).then(({ socket }) => t.after(() => socket.destroy()));
+  await counts(1);
+  await access.erase();
+  await counts(0);
 });
 
 test('while it hears with a phone joined, every page gets who is heard, by name, with no tag, phone name or word; a phone is told which is its own', async () => {
@@ -2188,27 +2177,25 @@ test('while it hears with a phone joined, every page gets who is heard, by name,
     const { call } = await inBrowser.signIn();
     const pc = async () => (await call('voice_view')).data.speakers;
     const SAM = '[voice from Sam on "Pixel"]';
-    const LEES = '[voice from the owner on "Desk"]';
+    const LEES = '[voice from Lee on "Desk"]';
 
     listener('hearing', ['', SAM]);
     assert.equal(await pc(), undefined, 'claim 3: no phone is joined');
     await call('voice_multiplayer', { isOn: true });
     const sam = await joined(port, 'Sam', 'Pixel');
     const lee = await joined(port, 'Lee', 'Desk');
-    const [, { id: leeId }] = (await mod({ status: {} })).phones;
-    await mod({ mark: { id: leeId, mine: true } });
     const phoneView = async (keys: Keys) => (await ask(port, '/call', { ...keys, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) })).json.data.speakers;
 
     // Claim 1: the PC's page and each phone's get the same people, in the listener's order.
     assert.deepEqual(await pc(), [{ from: 'mic', host: true }, { from: 'phone', who: 'Sam' }]);
     listener('hearing', [SAM, '', LEES]);
-    assert.deepEqual(await pc(), [{ from: 'phone', who: 'Sam' }, { from: 'mic', host: true }, { from: 'phone', host: true }]);
+    assert.deepEqual(await pc(), [{ from: 'phone', who: 'Sam' }, { from: 'mic', host: true }, { from: 'phone', who: 'Lee' }]);
     // Claim 4: a phone's own entry is `me`, and no other is.
-    assert.deepEqual(await phoneView(sam), [{ from: 'phone', who: 'Sam', me: true }, { from: 'mic', host: true }, { from: 'phone', host: true }]);
-    assert.deepEqual(await phoneView(lee), [{ from: 'phone', who: 'Sam' }, { from: 'mic', host: true }, { from: 'phone', host: true, me: true }]);
-    // Claim 4: with the owner's display name, the owner's mic and phone carry it.
+    assert.deepEqual(await phoneView(sam), [{ from: 'phone', who: 'Sam', me: true }, { from: 'mic', host: true }, { from: 'phone', who: 'Lee' }]);
+    assert.deepEqual(await phoneView(lee), [{ from: 'phone', who: 'Sam' }, { from: 'mic', host: true }, { from: 'phone', who: 'Lee', me: true }]);
+    // Claim 4: with a display name, the computer's mic carries it, and no phone's entry changes.
     await call('voice_multiplayer', { owner: 'Ali' });
-    assert.deepEqual(await pc(), [{ from: 'phone', who: 'Sam' }, { from: 'mic', who: 'Ali', host: true }, { from: 'phone', who: 'Ali', host: true }]);
+    assert.deepEqual(await pc(), [{ from: 'phone', who: 'Sam' }, { from: 'mic', who: 'Ali', host: true }, { from: 'phone', who: 'Lee' }]);
     // Claim 6: no tag, phone name or the tag's words reach a page.
     for (const view of [await call('voice_view'), { data: { speakers: await phoneView(sam) } }]) {
       const text = JSON.stringify(view.data.speakers);
@@ -2409,7 +2396,7 @@ test('in the service, each phone command is refused with its NEXT line while ano
   const who = await connect(place, { folder: work, paneKey: 1 });
   try {
     const mod = await modOf(who, work);
-    for (const phone of [{ on: {} }, { off: {} }, { renew: {} }, { erase: {} }, { status: {} }, { mark: { id: '0a1b2c3d-0000-4000-8000-00000000000a', mine: true } }, { disconnect: { id: '0a1b2c3d-0000-4000-8000-00000000000a' } }]) {
+    for (const phone of [{ on: {} }, { off: {} }, { renew: {} }, { erase: {} }, { status: {} }, { disconnect: { id: '0a1b2c3d-0000-4000-8000-00000000000a' } }]) {
       assert.deepEqual(await mod(phone), { refused: PHONE_HOST_SAYS.voice }, JSON.stringify(phone));
     }
     assert.ok(await isRefused(ask(port, '/')));
@@ -2423,17 +2410,14 @@ test('in the service, each phone command is refused with its NEXT line while ano
   }
 });
 
-test('a new room of the voice server lets in no guest of a room that ended unclosed; the owner\'s own phone keeps its mark', async () => {
+test('GRIM-724: a new room of the voice server takes back everyone whose room ended unclosed, by the key of their phone', async () => {
   const folder = folderNow();
   const port = await freePort();
-  const store = openPhoneStore(folder);
-  const guest = store.join('Maya', 'Pixel', ADDRESS, Date.now());
-  const mine = store.join('Sam', 'Phone', ADDRESS, Date.now());
-  store.mark(mine!.phone.id, true);
+  const { key } = openPhoneStore(folder).join('Maya', 'Pixel', ADDRESS, Date.now())!;
   const voice = accessWith(folder, port, { keepsSwitch: false, lock: openHostLock(folder, { pid: 888, isAlive: aliveBut([]) }) });
   await voice.on();
-  assert.deepEqual(voice.status().phones.map(p => [p.person, p.mine]), [['Sam', true]]);
-  assert.equal((await ask(port, '/call', { key: guest!.key.header, cookie: guest!.key.cookie, body: JSON.stringify({ tool: 'voice_view' }) })).status, 401, 'the old guest\'s key is refused');
+  assert.deepEqual(voice.status().phones.map(({ person }) => person), ['Maya']);
+  assert.equal((await ask(port, '/call', { key: key.header, cookie: key.cookie, body: JSON.stringify({ tool: 'voice_view' }) })).status, 200);
 });
 
 test('a lock whose id a live process reuses, but that nobody kept fresh, is stale; a second lock of one process is not the first', async () => {
@@ -2453,7 +2437,7 @@ test('a lock whose id a live process reuses, but that nobody kept fresh, is stal
   lock.release();
 });
 
-test('a service that takes a stale lock over lets in no guest of the room that ended unclosed', async () => {
+test('a service that takes a stale lock over keeps who joined the room that ended unclosed', async () => {
   const folder = folderNow();
   const port = await freePort();
   const store = openPhoneStore(folder);
@@ -2461,8 +2445,8 @@ test('a service that takes a stale lock over lets in no guest of the room that e
   writeFileSync(join(folder, HOST_LOCK), `${DEAD} ${'d'.repeat(24)}`);
   const service = accessWith(folder, port, { lock: openHostLock(folder, { pid: 555, isAlive: aliveBut([DEAD]), settleMs: 5 }) });
   await service.on();
-  assert.deepEqual(service.status().phones, []);
-  assert.equal((await ask(port, '/call', { key: guest!.key.header, cookie: guest!.key.cookie, body: JSON.stringify({ tool: 'voice_view' }) })).status, 401);
+  assert.deepEqual(service.status().phones.map(({ person }) => person), ['Maya']);
+  assert.equal((await ask(port, '/call', { key: guest!.key.header, cookie: guest!.key.cookie, body: JSON.stringify({ tool: 'voice_view' }) })).status, 200);
 });
 
 // --- the drops (GRIM-587; the claims are those of the GRIM-575 spec) ---
@@ -2612,7 +2596,7 @@ test('GRIM-575 claim 15: the service\'s log names each kind of drop with a count
 
 // --- who may ask, and what stays paired (the claims are those of the GRIM-575 spec) ---
 
-test('GRIM-575 claim 3: the service takes on, link, me, renew and erase only with the mod\'s proof, and off, disconnect and not-me without one', async t => {
+test('GRIM-575 claim 3: the service takes on, link, renew and erase only with the mod\'s proof, and off and disconnect without one', async t => {
   const folder = join(work, `proof-${places++}`);
   mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
   const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-proof-${process.pid}-${places}` : join(folder, 's') };
@@ -2638,8 +2622,7 @@ test('GRIM-575 claim 3: the service takes on, link, me, renew and erase only wit
   });
   const mod = await modOf(who, work);
   const unproven = { refused: PANE_KEY_REFUSALS.phone, next: nextOf(PANE_KEY_REFUSALS.phone) };
-  const id = '0a1b2c3d-0000-4000-8000-00000000000a';
-  for (const phone of [{ on: {} }, { link: {} }, { renew: {} }, { erase: {} }, { mark: { id, mine: true } }, { on: {}, proof: { nonce: '0'.repeat(32), mac: '0'.repeat(64) } }]) {
+  for (const phone of [{ on: {} }, { link: {} }, { renew: {} }, { erase: {} }, { on: {}, proof: { nonce: '0'.repeat(32), mac: '0'.repeat(64) } }]) {
     assert.deepEqual(await mod.send(phone), unproven, JSON.stringify(phone));
   }
   assert.ok(await isRefused(ask(port, '/')), 'nothing listens');
@@ -2648,33 +2631,27 @@ test('GRIM-575 claim 3: the service takes on, link, me, renew and erase only wit
   assert.deepEqual(await mod.send({ erase: {}, proof }), unproven);
   assert.equal((await mod.send({ on: {}, proof })).isOn, true);
   assert.deepEqual(await mod.send({ on: {}, proof }), unproven);
-  assert.match((await mod.send({ link: {}, proof: await mod.proofOf('link') })).once, /^[A-Za-z0-9_-]{22}$/);
+  assert.equal((await mod.send({ link: {}, proof: await mod.proofOf('link') })).code, CODE);
+  assert.ok(!JSON.stringify(await mod.send({ status: {} })).includes(CODE), 'no answer without a proof holds the code');
   await joined(port);
   const [{ id: joinedId }] = (await mod({ status: {} })).phones;
-  assert.deepEqual(await mod.send({ mark: { id: joinedId, mine: true } }), unproven);
-  const another = await mod.proofOf('me', id);
-  assert.deepEqual(await mod.send({ mark: { id: joinedId, mine: true }, proof: another }), unproven, 'a proof for another phone');
-  assert.equal((await mod.send({ mark: { id: joinedId, mine: false } })).phones[0].mine, false);
   assert.deepEqual((await mod.send({ disconnect: { id: joinedId } })).phones, []);
   assert.equal((await mod.send({ off: {} })).isOn, false);
   // A session that says it is a member is refused whatever it sends.
   assert.match(await member.call('status', { engine: { config: work, phone: { off: {} } } }), /^Refused: /);
 });
 
-test('GRIM-575 claim 4: a phone marked This is me is still joined after off and on, and an unmarked one is not', async () => {
+test('GRIM-575 claim 4, GRIM-724: every phone is still joined after off and on, until 90 days unused', async () => {
   for (const host of [{}, { keepsSwitch: false }]) {
     const { access, port, folder, held } = await serve(host);
-    const mine = await joined(port, 'Ali', 'Desk');
-    const guest = await joined(port, 'Maya', 'Pixel');
-    access.mark(access.status().phones[0].id, true);
+    const phones = [await joined(port, 'Ali', 'Desk'), await joined(port, 'Maya', 'Pixel')];
     writeFileSync(join(folder, 'phones.json.bad'), 'x');
     await access.off();
     assert.ok(!existsSync(join(folder, 'phones.json.bad')));
-    assert.deepEqual(access.status().phones.map(phone => phone.person), ['Ali']);
+    assert.deepEqual(access.status().phones.map(phone => phone.person), ['Ali', 'Maya']);
     await access.on();
     const view = (keys: Keys) => ask(port, '/call', { ...keys, body: JSON.stringify({ tool: 'voice_view' }) });
-    assert.equal((await view(mine)).status, 200);
-    assert.equal((await view(guest)).status, 401);
+    for (const phone of phones) assert.equal((await view(phone)).status, 200);
     // A record that was not used for 90 days goes at off.
     held.now += UNUSED_MS + 1;
     await access.off();
@@ -2702,42 +2679,7 @@ test('GRIM-575 claim 7: disconnect makes a new join code, so neither the phone\'
   assert.deepEqual(again.json, { refused: PHONE_SAYS.code });
 });
 
-test('GRIM-575 claim 6: a one-time link joins one guest once, and a used, replaced, old or ended one counts as a wrong code', async () => {
-  const { access, port, held } = await serve({ limits: { wrongCodes: 2 } });
-  const join = async (proof: { once?: string; code?: string }) => (await ask(port, '/join', { body: JSON.stringify({ person: '', phone: 'Pixel', ...proof }) })).json;
-  const link = async () => (await access.link()).once;
-  const spent = await link();
-  assert.match(spent!, /^[A-Za-z0-9_-]{22}$/);
-  held.now += 10 * 60_000 - 1;
-  assert.equal(access.hasLink(), true);
-  assert.equal((await join({ once: spent })).isGuest, true);
-  assert.equal(access.status().phones[0].mine, false);
-  const again = await join({ once: spent });
-  const replaced = await link();
-  const old = await link();
-  const gone = await join({ once: replaced });
-  assert.deepEqual(await join({ code: CODE }), { refused: PHONE_SAYS.tries }, 'two wrong links are two wrong codes');
-  assert.equal(access.hasLink(), true);
-  held.now += 10 * 60_000;
-  assert.equal(access.hasLink(), false, 'nobody can join with an old link, so no seat waits for it');
-  const late = [again, gone, await join({ once: old })];
-  const ended = await link();
-  await access.off();
-  assert.equal((await access.link()).once, undefined, 'off: no link is made');
-  await access.on();
-  for (const answer of [...late, await join({ once: ended })]) assert.deepEqual(answer, { refused: PHONE_SAYS.link });
-});
-
-test('GRIM-575 claim 7: an open one-time link ends at disconnect', async () => {
-  const { access, port } = await serve();
-  await joined(port);
-  const { once } = await access.link();
-  access.disconnect(access.status().phones[0].id);
-  const answer = await ask(port, '/join', { body: JSON.stringify({ person: '', phone: 'Pixel', once }) });
-  assert.deepEqual(answer.json, { refused: PHONE_SAYS.link });
-});
-
-test('GRIM-575 claim 8: no file or log holds the join code or a one-time token', async t => {
+test('GRIM-575 claim 8: no file or log holds the join code', async t => {
   const folder = join(work, `secrets-${places++}`);
   mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
   const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-secrets-${process.pid}-${places}` : join(folder, 's') };
@@ -2763,18 +2705,14 @@ test('GRIM-575 claim 8: no file or log holds the join code or a one-time token',
   const mod = await modOf(who, work);
   await mod({ on: {} });
   await joined(port);
-  const { once } = await mod({ link: {} });
-  const join_ = () => ask(port, '/join', { body: JSON.stringify({ person: '', phone: 'Pixel', once }) });
-  assert.equal((await join_()).json.isGuest, true);
-  await join_();
-  assert.equal('once' in (await mod({ status: {} })), false);
+  assert.equal((await mod({ link: {} })).code, CODE);
   service!.close();
   await service!.done;
   const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter(one => one.isFile());
   assert.ok(files.some(one => one.name === 'service.log'));
   for (const name of files) {
     const text = readFileSync(join(name.parentPath, name.name), 'latin1');
-    assert.ok(!text.includes(once) && !text.includes(CODE), name.name);
+    assert.ok(!text.includes(CODE), name.name);
   }
 });
 
@@ -2782,7 +2720,6 @@ test('GRIM-575 claim 7: a host that holds no room writes over nothing the other 
   const { access, port, folder } = await serve();
   await joined(port, 'Ali', 'Desk');
   const [{ id }] = access.status().phones;
-  access.mark(id, true);
   await access.off();
   const other = openPhoneAccess({
     ws: WS, folder, port: await freePort(), keepsSwitch: false,
@@ -2794,6 +2731,9 @@ test('GRIM-575 claim 7: a host that holds no room writes over nothing the other 
   });
   opened.push(other);
   assert.equal(access.disconnect(id), true);
+  // The other host still has the phone in memory: a saved display name does not bring it back.
+  assert.equal(other.setOwnerName('Sam'), undefined);
+  assert.deepEqual([openPhoneStore(folder).list(), openPhoneStore(folder).owner()], [[], 'Sam']);
   await other.off();
   assert.deepEqual(openPhoneStore(folder).list(), []);
 });

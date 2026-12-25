@@ -59,7 +59,7 @@ import { findPlayer, makePlayer } from './player.mjs';
 import { RefFeed, makeAec } from './echo.mjs';
 import { makeTrace, traceHasWords } from './trace.mjs';
 import { makeOutput, makeSpeech } from './stream.mjs';
-import { APPS, MAY_BE_GUESTS, NO_NAME_NEEDED, Room } from './room.mjs';
+import { APPS, NO_NAME_NEEDED, Room } from './room.mjs';
 import { micPath, openPhonePipe, phonePath, voicesPath } from './phone.mjs';
 import { makeTurnJudge } from './turn.mjs';
 export { stopRecorder, openWith } from './listener/mic.mjs';
@@ -141,11 +141,11 @@ const WAIT_LINE = new RegExp(
     '|mic-fallback "[^"\\\\\\n]{1,64}"',
     '|dropped \\d{1,4}',
     "|name [\\p{L}][\\p{L}\\p{M} '-]{0,23}",
-    `|room: group(?: proactive)?|${NO_NAME_NEEDED}|${MAY_BE_GUESTS}`,
+    `|room: group(?: proactive)?|${NO_NAME_NEEDED}`,
     // With a chat in the voice room (room.mjs).
-    `|background (?:the owner|[\\p{L}\\p{N} -]{1,32}, a guest|${ONE_NAME})(?:, to ${ONE_NAME}| said): ${QUOTED}`,
+    `|background (?:the owner|[\\p{L}\\p{N} -]{1,32}, on a phone|${ONE_NAME})(?:, to ${ONE_NAME}| said): ${QUOTED}`,
     '|background left out \\d{1,5}',
-    `|answers your question|(?:asked for|not here:|left the room:) ${ONE_NAME}`,
+    `|answers your question|(?:not here:|left the room:) ${ONE_NAME}`,
     `|in the room: ${ONE_NAME} on (?:${APPS.join('|')})`,
     '|interrupted heard (?:nothing|"(?:[^"\\\\\\n]|\\\\["\\\\])*")',
     '|stt-dropped|say-failed|dip-none|mic-muted|mic-unmuted|progress-due|quiet \\d{1,4}|stopped',
@@ -216,7 +216,7 @@ const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, reje
 
 // The pipe a phone or the PC's page is heard through, on every OS (incantation C28). A listener
 // another app holds (Codex, Antigravity) opens it too (docs/spec/incantation/03-modules.md): its token goes to the holder
-// alone, and each delivery to the holder carries its speaker's tag, so a guest's words never come under
+// alone, and each delivery to the holder carries its speaker's tag, so what a phone's speaker says never comes under
 // the owner's label. A holder asks for it by name (`start pipe phone`, as the voice server runs it), so a
 // model that runs `start pipe` from a shell gets no token in its output. A test gives its own.
 export const pickSource = ({ holder, phone = false, given }) => (given !== undefined ? given : holder && !phone ? null : openPhonePipe);

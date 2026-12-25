@@ -258,7 +258,7 @@ export async function browserCommand($: EngineInterface, origin: unknown): Promi
   }
 }
 
-/** A one-time link to the page on the owner's phone, and a seat for this lead in it. Nothing opens on this computer. */
+/** The link that joins on the page with a phone, and a seat for this lead in it. Nothing opens on this computer. */
 async function linkToPhone($: EngineInterface): Promise<string> {
   await armQuietly($)
   const at = await where($)

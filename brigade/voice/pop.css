@@ -12,4 +12,6 @@
 .pop-body { padding: 0 14px 14px; }
 .pop-body > * + * { margin-top: 12px; }
 .pop-foot { display: flex; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid var(--line); }
+/* A finger gets 44px of height. */
+@media (pointer: coarse) { .switch::before { content: ''; position: absolute; inset: -10px 0; } }
 @media (prefers-reduced-motion: reduce) { .switch::after { transition: none; } }

@@ -59,7 +59,7 @@ export function openRoom(home: string, { version = SHARED.version, token }: { ve
   /** The listener has read all that was sent: it answers a line with a made-up number at once. */
   s.read = async () => assert.equal(await s.say('Read?', 999), 'unknown');
   s.closes = () => until(() => s.isClosed, 'the link closes');
-  s.raw(`${SHARED.first.replace(/0{64}/, token ?? channel.token).replace(/1$/, version)}\n`);
+  s.raw(`${SHARED.first.replace(/0{64}/, token ?? channel.token).replace(/\d+$/, version)}\n`);
   return s;
 }
 

@@ -13,18 +13,18 @@ const MINUTE = 60_000;
 
 /** What a test says of a turn beside its words, and what the room answers on it. */
 type Turn = {
-  guest?: string | null; now?: number; from?: number; isGroup?: boolean; isProactive?: boolean; isFirst?: boolean; isClosing?: boolean; isWait?: boolean; isUnsure?: boolean;
+  person?: string | null; tag?: string | null; now?: number; from?: number; isGroup?: boolean; isProactive?: boolean; isFirst?: boolean; isClosing?: boolean; isWait?: boolean;
   backchannel?: boolean; chain?: number | string; more?: boolean; continued?: boolean;
 };
 type Placed = { n: number; to: string; rule: string; answers: boolean; marks: string[]; turn: any };
 type Line = { ask?: boolean; text?: string; part?: string; now?: number };
 
-/** A room with Chef in it, run by Wispy. `says` places a turn of the owner's, or a guest's with `guest`. */
+/** A room with Chef in it, run by Wispy. `says` places a turn at the computer, or one of a phone's with `person`. */
 function makeRoom() {
   const room = new Room({ knobs: KNOBS, name: () => 'Wispy' });
   room.join({ id: 'c1', name: 'Chef', app: 'codex' }, 0);
-  const says = (text: string, { guest = null, now = 0, isGroup = guest !== null, isProactive = false, ...more }: Turn = {}) =>
-    room.place({ text, guest, ...more }, { now, isGroup, isProactive }) as Placed;
+  const says = (text: string, { person = null, tag = person && `[voice from ${person} on "Kitchen"]`, now = 0, isGroup = false, isProactive = false, ...more }: Turn = {}) =>
+    room.place({ text, person, tag, ...more }, { now, isGroup, isProactive }) as Placed;
   /** One line of `by`, played to its end, or cut after `part`. */
   const plays = (by: string, { ask = false, text = 'A line.', part, now = 0 }: Line = {}) => {
     room.lineStarts({ by, ask }, now);
@@ -104,7 +104,6 @@ const TABLE = [
   ['Wispy, yes.', 'question', 'room', 'name'],
   ["That's all.", 'question', 'room', 'whole', { isClosing: true }],
   ['Yes.', 'question', 'room', 'group', { isGroup: true }],
-  ['Yes.', 'question', 'room', 'guest', { guest: 'Ana' }],
   ['Jeff, how does the build look?', 'nothing', 'room', 'no-name'],
   // The whole room's words.
   ["That's all.", 'answer', 'room', 'whole', { isClosing: true }],
@@ -117,19 +116,29 @@ const TABLE = [
   ['And after that?', 'answer', 'room', 'group', { isGroup: true }],
   ['Yes.', 'answer', 'room', 'group', { isGroup: true }],
   ['Chef, yes.', 'nothing', 'joined', 'name', { isGroup: true }],
-  // A guest's turn, whatever it says and whoever spoke last.
-  ['Chef, how does the build look?', 'answer', 'room', 'guest', { guest: 'Ana' }],
-  ['And after that?', 'answer', 'room', 'guest', { guest: 'Ana' }],
-  ['Wait.', 'answer', 'room', 'guest', { guest: 'Ana', isWait: true }],
 ] satisfies [string, keyof typeof BEFORE, string, string, Turn?][];
 
 test('claim 3: each rule picks the chat it says, in order', () => {
   assert.ok(TABLE.length >= 40);
   for (const [text, before, to, rule, more] of TABLE) {
-    const made = makeRoom();
-    BEFORE[before](made);
-    const placed = made.says(text, more);
-    assert.deepEqual([placed.to, placed.rule], [to, rule], `"${text}" after ${before}`);
+    for (const person of [null, 'Ana']) {
+      const made = makeRoom();
+      BEFORE[before](made);
+      const placed = made.says(text, { ...more, person });
+      assert.deepEqual([placed.to, placed.rule], [to, rule], `"${text}" after ${before}, by ${person ?? 'the computer'}`);
+    }
+  }
+});
+
+test('GRIM-724: a turn from a phone answers the joined chat\'s question as one at the computer does, and carries the phone\'s tag', () => {
+  for (const person of [null, 'Ana']) {
+    const { room, says, plays } = makeRoom();
+    says('Chef, merge it.', { person });
+    plays('joined', { ask: true });
+    assert.equal(room.workingWord(1), 'waiting');
+    const { turn } = says('Yes.', { person });
+    assert.deepEqual([turn.answers, turn.tag], [true, person && '[voice from Ana on "Kitchen"]']);
+    assert.equal(room.workingWord(2), 'go on');
   }
 });
 
@@ -146,13 +155,6 @@ test('a name of two words, and one with marks, is heard as it is written', () =>
   assert.equal(isAddressed('Hey Old Mortlake, hello', 'Old Mortlake'), true);
   assert.equal(isAddressed('Chloe\u0301, hello', 'Chlo\u00e9'), true);
   assert.equal(isAddressed('Chefette, hello', 'Chef'), false);
-});
-
-test('claim 3: a guest who names the joined chat is marked, and gives it nothing to answer', () => {
-  const { room, says } = makeRoom();
-  assert.deepEqual(says('Chef, hello.', { guest: 'Ana' }).marks, ['asked for Chef']);
-  assert.deepEqual(says('Hello all.', { guest: 'Ana' }).marks, []);
-  assert.equal(room.owes!.joined, null);
 });
 
 test('S11: a turn that names the chat that left goes to the room chat, marked, and only while it is out', () => {
@@ -228,8 +230,8 @@ test('claim 9: Chef speaks only to answer, in one line or more, until the room c
   assert.equal(room.sayWord(n), null);
   plays('joined', { text: 'I look at it.' });
   assert.equal(room.sayWord(n), null, 'the rest of its answer');
-  says('Hm, no reply.', { guest: 'Ana' });
-  assert.equal(room.sayWord(n), null, 'a guest\'s talk ends nothing');
+  says('Hm, no reply.', { person: 'Ana', isGroup: true });
+  assert.equal(room.sayWord(n), null, 'talk in a group that names no chat ends nothing');
   says('Wispy, and you?');
   assert.equal(room.sayWord(n), 'no-floor');
   says('Chef, and the tests?');
@@ -303,17 +305,16 @@ test('claim 10: `answers your question` reaches the chat that asked and no other
     const [mine, theirs] = asker === 'room' ? ['Wispy', 'Chef'] : ['Chef', 'Wispy'];
     for (const isGroup of [false, true]) {
       for (const ask of [true, false]) {
-        for (const guestFirst of [false, true]) {
+        for (const person of [null, 'Ana']) {
           for (const [text, to] of [['Yes.', isGroup || !ask ? 'room' : asker], [`${mine}, yes.`, asker], [`${theirs}, yes.`, other], ['Jeff, yes.', isGroup || !ask ? 'room' : asker]]) {
             const { room, says, plays } = makeRoom();
-            says(`${mine}, merge it.`, { isGroup });
+            says(`${mine}, merge it.`, { isGroup, person });
             plays(asker, { ask, text: ask ? 'I merge it now' : 'Is it green?' }); // the mark says it, never a "?"
-            const why = JSON.stringify({ asker, isGroup, ask, guestFirst, text });
-            if (guestFirst) assert.equal(says('Yes!', { guest: 'Ana' }).answers, false, `a guest's: ${why}`);
-            const placed = says(text, { isGroup });
+            const why = JSON.stringify({ asker, isGroup, ask, person, text });
+            const placed = says(text, { isGroup, person });
             assert.equal(placed.to, to, why);
             assert.equal(placed.answers, ask && to === asker && placed.rule !== 'group', why);
-            assert.equal(says(`${mine}, yes.`, { isGroup }).answers, false, `one turn closes it: ${why}`);
+            assert.equal(says(`${mine}, yes.`, { isGroup, person }).answers, false, `one turn closes it: ${why}`);
           }
         }
       }
@@ -321,17 +322,17 @@ test('claim 10: `answers your question` reaches the chat that asked and no other
   }
 });
 
-test('claim 10: a question opens when its line has played or the owner answers over it, and not when a guest cut it', () => {
+test('claim 10: a question opens when its line has played or someone answers over it, and not when talk in a group cut it', () => {
   const over = makeRoom();
   over.says('Chef, merge it.');
   over.plays('joined', { ask: true, part: 'Shall I …' });
   assert.equal(over.says('Yes.').answers, true);
-  const guest = makeRoom();
-  guest.says('Chef, merge it.');
-  guest.plays('joined', { ask: true, part: 'Shall I …' });
-  guest.says('Hold on!', { guest: 'Ana' });
-  assert.equal(guest.says('Yes.').answers, false);
-  assert.equal(guest.room.workingWord(1), 'waiting', 'no answer reached Chef');
+  const group = makeRoom();
+  group.says('Chef, merge it.');
+  group.plays('joined', { ask: true, part: 'Shall I …' });
+  group.says('Hold on!', { person: 'Ana', isGroup: true });
+  assert.equal(group.says('Yes.').answers, false);
+  assert.equal(group.room.workingWord(1), 'waiting', 'no answer reached Chef');
 });
 
 test('claim 10: a question that closed with no answer waits until a turn of the owner\'s comes, and a hand-over does not end that', () => {
@@ -340,12 +341,12 @@ test('claim 10: a question that closed with no answer waits until a turn of the 
   plays('joined', { ask: true });
   assert.equal(room.workingWord(n), 'waiting');
   assert.equal(says('Wispy, yes.').answers, false, 'closed, with no yes for Chef');
-  room.delivered([{ text: 'Wispy, yes.', guest: null }]);
+  room.delivered([{ text: 'Wispy, yes.', person: null }]);
   const passed = room.pass(0);
   assert.equal(passed.turn!.answers, false);
   assert.equal(room.workingWord(passed.turn!.n), 'waiting', 'handed over');
   room.tick(5 * MINUTE);
-  room.delivered([{ text: 'Ask the chef.', guest: null }]);
+  room.delivered([{ text: 'Ask the chef.', person: null }]);
   assert.equal(room.workingWord(room.pass(0).turn!.n), 'waiting', 'after a lapse, handed over');
   const own = says('Chef, yes.');
   assert.equal(own.answers, false, 'the question had closed: Chef has to ask again');
@@ -367,14 +368,14 @@ test('the other chat gets every turn and line as background, in order, and not i
   const { room, says, plays } = makeRoom();
   says('What is on today?');
   plays('room', { text: 'Two reviews.' });
-  says('Can you say that again?', { guest: 'Ana' });
+  says('Can you say that again?', { person: 'Ana' });
   plays('room', { text: 'Two reviews and a build.', part: 'Two reviews …' });
   says('Hm.', { isGroup: true });
   const { turn } = says('Chef, how does the build look?');
   assert.deepEqual(turn.background, [
     { speaker: 'the owner', to: 'Wispy', text: 'What is on today?' },
     { speaker: 'Wispy', to: null, text: 'Two reviews.' },
-    { speaker: 'Ana, a guest', to: 'Wispy', text: 'Can you say that again?' },
+    { speaker: 'Ana, on a phone', to: 'Wispy', text: 'Can you say that again?' },
     { speaker: 'Wispy', to: null, text: 'Two reviews …' },
     { speaker: 'the owner', to: null, text: 'Hm.' },
   ]);
@@ -392,18 +393,20 @@ test('the background keeps the newest 12,000 characters, whole parts, and counts
   assert.equal(turn.left, 1);
 });
 
-test('a hand-over gives Chef the owner\'s own words, takes them out of its background, and is refused for a guest\'s', () => {
+test('a hand-over gives Chef the person\'s own words, takes them out of its background, and goes for a phone\'s too', () => {
   const { room, says } = makeRoom();
   assert.equal(room.pass(0).word, 'refused', 'nothing was delivered yet');
   says('Ask the chef about it.');
-  room.delivered([{ text: 'Ask the chef about it.', guest: null }]);
+  room.delivered([{ text: 'Ask the chef about it.', person: null }]);
   const { word, turn } = room.pass(0);
   assert.equal(word, 'passed');
   assert.deepEqual([turn!.heard, turn!.handed, turn!.n, turn!.background, turn!.answers], ['Ask the chef about it.', 'Wispy', 2, [], false]);
   assert.equal(room.sayWord(2), null, 'Chef may answer it');
   assert.equal(room.pass(0).word, 'refused', 'once');
-  room.delivered([{ text: 'Chef, hello.', guest: 'Ana' }]);
-  assert.equal(room.pass(0).word, 'refused');
+  says('Ask the chef too.', { person: 'Ana' });
+  room.delivered([{ text: 'Ask the chef too.', person: 'Ana', tag: '[voice from Ana on "Kitchen"]' }]);
+  const phones = room.pass(0);
+  assert.deepEqual([phones.word, phones.turn!.tag, phones.turn!.background], ['passed', '[voice from Ana on "Kitchen"]', []]);
 });
 
 test('S11: a turn that is lost goes back for the room chat once, and answers nothing', () => {
@@ -442,38 +445,6 @@ test('claim 8: once a correction is lost, the older turn allows nothing, and a q
   assert.equal(room.waiting!.joined, true, 'no answer reached Chef');
 });
 
-test('S6: words that a guest may have said go to the room chat alone, and answer nothing of Chef\'s', () => {
-  const { room, says, plays } = makeRoom();
-  says('Chef, merge it.');
-  plays('joined', { ask: true });
-  const placed = says('Chef, yes, do it.', { isUnsure: true });
-  assert.deepEqual([placed.to, placed.rule, placed.answers, placed.turn], ['room', 'unsure', false, undefined]);
-  assert.equal(room.workingWord(1), 'waiting');
-  const wait = says('Wait.', { isWait: true, isUnsure: true });
-  assert.deepEqual([wait.to, wait.answers, wait.turn.answers], ['both', false, false], 'a wait stops both, and is no yes');
-  assert.equal(room.workingWord(wait.n), 'waiting');
-  assert.deepEqual(wait.turn.background, []);
-  room.delivered([{ text: 'Chef, yes, do it.', guest: null, isUnsure: true }]);
-  assert.equal(room.pass(0).word, 'refused', 'and can\'t be handed over');
-  const yes = says('Chef, yes.');
-  assert.equal(yes.answers, true, 'the question stayed open for the owner');
-});
-
-test('S6: in words that a guest may have said, only Wisp\'s name makes them count for Wisp, and Chef\'s holds Chef', () => {
-  const { room, says, plays } = makeRoom();
-  says('Chef, merge it.');
-  assert.equal(room.workingWord(1), 'go on');
-  plays('room', { ask: true });
-  const yes = says('Yes.', { isUnsure: true, isGroup: true });
-  assert.deepEqual([yes.answers, yes.marks, room.owes!.room, room.waiting!.room], [false, [], null, true]);
-  assert.equal(room.workingWord(1), 'go on');
-  says('Chef, no, keep it.', { isUnsure: true, isGroup: true });
-  assert.equal(room.workingWord(1), 'waiting', 'it may be the owner\'s own no');
-  plays('room', { ask: true });
-  assert.deepEqual(says('Wispy, yes.', { isUnsure: true, isGroup: true }).marks, ['answers your question']);
-  assert.equal(room.workingWord(says('Chef, go on.').n), 'go on', 'until the owner speaks to Chef');
-});
-
 test('GRIM-668: with Chef in, a first turn at the PC in a group answers Wisp\'s question with no name, and none of Chef\'s', () => {
   const { room, says, plays } = makeRoom();
   const inGroup = (more: Turn) => ({ isGroup: true, ...more });
@@ -484,7 +455,7 @@ test('GRIM-668: with Chef in, a first turn at the PC in a group answers Wisp\'s 
   assert.deepEqual(says('Yes.', inGroup({ isFirst: false })).marks, [], 'a later one needs the name');
   assert.equal(room.waiting!.room, true);
   plays('room', { ask: true });
-  assert.deepEqual(says('Yes.', inGroup({ isFirst: true, isUnsure: true })).marks, [], 'and so do words that a guest may have said');
+  assert.deepEqual(says('Wispy, yes.', inGroup({ person: 'Ana' })).marks, ['answers your question'], 'from a phone too');
   plays('room');
   assert.deepEqual(says('Yes.', inGroup({ isFirst: true })).marks, [], 'and a yes to no question');
   plays('joined', { ask: true });
@@ -597,8 +568,8 @@ test('claim 5: what lost turns give back stays within the limit', () => {
 test('S7: a turn or a line that began before Chef came in is not for Chef', () => {
   const { room, says } = makeRoom();
   room.join({ id: 'c2', name: 'Chef', app: 'codex' }, 1000);
-  says('Did they hire Chef yet?', { guest: 'Ana', from: 900, now: 1100 });
-  says('Mm-hm.', { guest: 'Ana', backchannel: true, from: 900, now: 1100 });
+  says('Did they hire Chef yet?', { person: 'Ana', from: 900, now: 1100 });
+  says('Mm-hm.', { person: 'Ana', backchannel: true, from: 900, now: 1100 });
   assert.deepEqual([says('Chef is a good name.', { from: 900, now: 1100 }).to, says('Chef, hello.', { from: 900, now: 1100 }).to], ['room', 'room']);
   room.lineEnds({ by: 'room', ask: false, text: 'Said before.' } as any, 1200);
   assert.deepEqual(says('Chef, hello.', { from: 1300, now: 1400 }).turn.background, []);

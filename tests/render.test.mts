@@ -367,7 +367,7 @@ test('the page loads no code from anywhere else', () => {
   assert.equal((html.match(/unicode-range:/g) || []).length, 3);
 });
 
-// Vellum at commit 8b576145523931ae47dbf3e59cf937fb5a0963e0, which
+// Vellum at commit 2250e8a29a6d6b01e8d0f727865de06c99d240ef, which
 // assets/FONTS.md names. The sha256 of each file as that commit holds it.
 const VELLUM = {
   'OFL-Archivo.txt': '85a00ecb7093f5833798f25854193df8409c46167c287e4b042babcc82d0dd80',
@@ -376,8 +376,8 @@ const VELLUM = {
   'archivo-latin.woff2': '7150c0ec5ad356453013d11affec1fbab95de0dd2dcecb043b4f1cb7f87c4ba4',
   'chivo-mono-latin.woff2': 'aa138151dbaaf3a008469af5fd30d1e917b67d2b645dec435586f5a144082d1b',
   'public-sans-latin.woff2': 'c1b6da516e0062e9c2f341b3a51dd2d621d946da72f06c6cfe05fd9d2dd8622d',
-  'vellum.behaviours.js': '5737507bd4e37cb5a1331888e0debd7b79555e0dd1738dd8ba3c5a39999def64',
-  'vellum.bundle.css': '5a18f3dc46381669d84c4cf560f116d1bddd46002970bb02ba2919c49ede6511',
+  'vellum.behaviours.js': '8a49eef56d3f496b4fa8729935e6280d4c46940d5a071e8034e73017374d248e',
+  'vellum.bundle.css': '89671e3c803dbd3544200de71754ee1b5a23b06532eb5b5b5de35f39d9b8d7c0',
 };
 
 test('the Vellum copy is byte for byte the one at the commit FONTS.md names, and the page carries it', () => {
@@ -385,7 +385,7 @@ test('the Vellum copy is byte for byte the one at the commit FONTS.md names, and
   const got = readdirSync(assets).filter(f => f !== 'FONTS.md').sort()
     .map(f => [f, createHash('sha256').update(readFileSync(join(assets, f))).digest('hex')]);
   assert.deepEqual(Object.fromEntries(got), VELLUM);
-  assert.ok(readFileSync(join(assets, 'FONTS.md'), 'utf8').includes('8b576145523931ae47dbf3e59cf937fb5a0963e0'));
+  assert.ok(readFileSync(join(assets, 'FONTS.md'), 'utf8').includes('2250e8a29a6d6b01e8d0f727865de06c99d240ef'));
   const out = join(work, 'vellum.html');
   assert.equal(run(renderer, [exampleBox, '--out', out]).code, 0);
   const html = readFileSync(out, 'utf8');

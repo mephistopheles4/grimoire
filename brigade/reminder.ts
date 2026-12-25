@@ -132,11 +132,11 @@ export const LEVEL3_PRESSED_NOTE =
 /** Once, after a note went out and the level is no longer 3. */
 export const LEVEL3_ENDED_NOTE = NOTE_PREFIX + 'Turbo has ended. Earlier Turbo notes no longer hold. Call read_autonomy for the level in force.'
 
-/** A 3 a guest of the phone room pressed, with their goal or none. */
+/** Turbo, as someone who joined by phone pressed it, with their goal or none. */
 export const guestNote = (goal: string | undefined, guest: string): string =>
   goal === undefined
-    ? LEVEL3_PRESSED_NOTE.replace('by a press on the Brigade page', () => `by a guest of the phone room, ${guest}, on the Brigade page`)
-    : `${LEVEL3_COMMAND_NOTE.replace("by the owner's /brigade turbo command", () => `by a guest of the phone room, ${guest}, on the Brigade page`)}\n${LEVEL3_GOAL_FENCE.replace("the owner's words", "that guest's words")}${goal}`
+    ? LEVEL3_PRESSED_NOTE.replace('by a press on the Brigade page', () => `by someone who joined the phone room, ${guest}, on the Brigade page`)
+    : `${LEVEL3_COMMAND_NOTE.replace("by the owner's /brigade turbo command", () => `by someone who joined the phone room, ${guest}, on the Brigade page`)}\n${LEVEL3_GOAL_FENCE.replace("the owner's words", "their words, which count as the owner's")}${goal}`
 
 /** The level as the note's read found it: one read of the level and the command's goal together. */
 export type LevelHeld = { level: number; goal: string | undefined; guest?: string }

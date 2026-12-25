@@ -267,14 +267,14 @@ export async function connect({ address }: Pick<Place, 'address'> & Partial<Plac
 export async function modOf(who: Awaited<ReturnType<typeof connect>>, config: string) {
   const pane = async (given: object) => JSON.parse(await who.call('status', { engine: { config, pane: given } }));
   const { key } = await pane({ key: true });
-  const proofOf = async (act: PhoneProvenAct, id?: string) => {
+  const proofOf = async (act: PhoneProvenAct) => {
     const { phoneNonce: nonce } = await pane({ waiting: true });
-    return { nonce, mac: hmacSha256Hex(keyOf(key)!, phoneMessage(nonce, act, id)) };
+    return { nonce, mac: hmacSha256Hex(keyOf(key)!, phoneMessage(nonce, act)) };
   };
   const send = async (phone: PhoneInput) => JSON.parse(await who.call('status', { engine: { config, phone } }));
   const mod = async (phone: PhoneInput) => {
-    const act = (['on', 'link', 'renew', 'erase'] as const).find(one => phone[one]) ?? (phone.mark?.mine ? 'me' : undefined);
-    return send(act ? { ...phone, proof: await proofOf(act, phone.mark?.id) } : phone);
+    const act = (['on', 'link', 'renew', 'erase'] as const).find(one => phone[one]);
+    return send(act ? { ...phone, proof: await proofOf(act) } : phone);
   };
   return Object.assign(mod, { send, proofOf });
 }
@@ -283,7 +283,7 @@ export async function modOf(who: Awaited<ReturnType<typeof connect>>, config: st
  * Incantation's listener for a home folder, as its end of the voice room's link (GRIM-623): it lets a chat in with the word
  * `invite`, and answers nothing else until a test tells it to. `greets` false is one too old to know the link.
  */
-export async function voiceListener(home: string, { invite = 'in', greets = { type: 'room', version: 1 } }: { invite?: string; greets?: { type: string; [more: string]: unknown } | false } = {}) {
+export async function voiceListener(home: string, { invite = 'in', greets = { type: 'room', version: 2 } }: { invite?: string; greets?: { type: string; [more: string]: unknown } | false } = {}) {
   const token = randomBytes(32).toString('hex');
   const run = join(home, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });

@@ -104,7 +104,7 @@ export type PressAct =
   | { act: 'tick'; todo: string; isTicked: boolean }
   | { act: 'say'; line: string }
 
-/** The same, from a guest of the phone room, by name. It is an act of its own, so a mod from before guests refuses it and never takes it for the owner's. */
+/** The same, from someone who joined the phone room, by name. It is an act of its own, so a mod from before guests refuses it and never takes it for the owner's. */
 export type GuestAct = { act: 'guest'; guest: string; press: PressAct }
 
 export type Press = (PressAct | GuestAct) & { id: string }

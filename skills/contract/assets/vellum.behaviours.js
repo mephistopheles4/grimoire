@@ -181,7 +181,7 @@
       var wBtn = washBtns[w];
       wBtn.setAttribute('aria-pressed', String(washes));
       var wLabel = wBtn.querySelector('[data-vl-wash-label]');
-      if (wLabel) wLabel.textContent = washes ? 'WASHES: 7%' : 'WASHES: OFF';
+      if (wLabel) wLabel.textContent = washes ? 'WASHES: ON' : 'WASHES: OFF';
     }
   }
   vellum.syncControls = syncControls;

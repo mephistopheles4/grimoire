@@ -438,7 +438,7 @@ test("GRIM-680: a member that a guest opens in a terminal is told of under the g
   close();
   await until(async () => {
     await lead.call('status');
-    return lead.heard.some(text => text.includes(`worker is back: a guest of the phone room, ${guest}, had it in a terminal`));
+    return lead.heard.some(text => text.includes(`worker is back: someone who joined the phone room, ${guest}, had it in a terminal`));
   }, 'the lead hears that it is back');
   assert.ok(lead.heard.some(text => text.includes(TERMINAL_SAYS.toLead('worker', guest))));
   await until(() => prompts().some(text => text.endsWith(TERMINAL_SAYS.goOn(guest))), 'the member hears who had it');
@@ -461,7 +461,7 @@ test("GRIM-680: a member that a guest opens in a terminal is told of under the g
   assert.ok(next.heard.some(text => text.includes(TERMINAL_SAYS.endedMeanwhile('worker', guest))));
 });
 
-test('GRIM-680: a guest opens no Antigravity member in a terminal, which only the owner may (ADR 0073)', LIMIT, async () => {
+test('GRIM-724: whoever joined by phone opens an Antigravity member in a terminal too', LIMIT, async () => {
   const port = await freePort();
   writeFileSync(join(seat, 'plan.json'), JSON.stringify({ capabilities: RESUMES }));
   const { web } = await serve({ settings: { ...DEFAULTS, phonePort: port }, phone: roomOptions, harnesses: new Map([['antigravity', harness().get('fake')!]]) });
@@ -472,8 +472,8 @@ test('GRIM-680: a guest opens no Antigravity member in a terminal, which only th
   const page = await web.signIn();
   const { call } = await guestThrough(page, port);
   const chat = (await page.snapshot()).leads[0].lead;
-  assert.equal(whyOf((await call('panel_open_terminal', { lead: chat, member: recordOf().id })).refused), refusedAs(REFUSALS.terminalGuest));
-  assert.equal(inWindow().length, 0);
+  assert.deepEqual(await call('panel_open_terminal', { lead: chat, member: recordOf().id }), { data: { said: TERMINAL_SAYS.opened('worker') } });
+  await until(() => inWindow().length > 0, 'the harness runs in the window');
 });
 
 test('claim 9: Take back ends the program in the terminal, and a paused member comes back paused', LIMIT, async () => {

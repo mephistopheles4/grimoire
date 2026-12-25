@@ -83,7 +83,7 @@ export function assemblePage(style = panelStyle(), script = panelScript(sharedSc
 }
 
 /** The Brigade panel's page for an app, with the ext-apps App class its bridge speaks through and the Markdown lexer, from the deps folder `depsDir`. */
-export const panelPage = (depsDir: string) => assemblePage(panelStyle() + roomStyle(), appLibrary(depsDir) + markdownLibrary(depsDir) + panelScript(sharedScript() + popoverScript() + voicePart('multiplayer.js')))
+export const panelPage = (depsDir: string) => assemblePage(panelStyle() + roomStyle(), appLibrary(depsDir) + markdownLibrary(depsDir) + `${qrPackage(depsDir)}\n` + panelScript(sharedScript() + popoverScript() + voicePart('qr.js') + voicePart('multiplayer.js')))
 
 /** The same of a page in a browser. */
 export const browserScript = () => read('browser.js') + read('browser-link.js') + read('draw.js')
@@ -113,7 +113,7 @@ export const browserPanelPage = (depsDir: string) =>
 /** The same for a phone that joined the room: it joins in place of the sign-in of a link, and has a way to the voice page. */
 export const phonePanelPage = (depsDir: string) =>
   assembleBrowserPage(
-    panelStyle() + slim(read('phone-bridge.css') + voicePart('share.css'), 'style'),
-    markdownLibrary(depsDir) + `${qrPackage(depsDir)}\n` + panelScript(voicePart('qr.js') + voicePart('share.js') + read('browser.js') + read('phone-bridge.js') + read('draw.js')),
+    panelStyle() + roomStyle() + slim(read('phone-bridge.css'), 'style'),
+    markdownLibrary(depsDir) + `${qrPackage(depsDir)}\n` + panelScript(popoverScript() + voicePart('qr.js') + voicePart('multiplayer.js') + read('browser.js') + read('phone-bridge.js') + read('draw.js')),
     read('browser.html').replace('<div id="panel">', `<nav class="room-ways" aria-label="Views"><p class="small soft">What you write and press here goes to the lead, its members and their AI providers, with your name and this phone's.</p><a href="/">Voice</a></nav>\n<div id="panel">`),
   )

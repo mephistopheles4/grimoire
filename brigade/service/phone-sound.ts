@@ -32,8 +32,6 @@ export type PhoneSound = {
   take(id: string, tag: string): Promise<Take>
   /** The PC's Incantation page is the PC's mic now, under no tag (incantation C28): `g`. False when voice is off at the PC. The listener may still answer `r`. */
   takePage(id: string): Promise<boolean>
-  /** That phone has a new tag, after its mark changed. Never a take. */
-  retag(id: string, tag: string): void
   /** One frame of 16 kHz mono 16-bit samples, from a phone whose mic is open or the page that is the PC's mic; from any other, nothing. */
   samples(id: string, frame: Buffer): void
   /** The page has played a line to its end, or could not. A phone's answer is dropped: the line ends on the PC (S8.7.1). */
@@ -50,9 +48,9 @@ export type PhoneSound = {
   hear(id: string, isHearing: boolean): void
   /** Whether the person's mute at the PC holds over the page as the PC's mic, as the listener said. Never about a phone. */
   isMutedAtPc(): boolean
-  /** Pushes the count of non-mine joined phones to the listener (`'u'` frame, incantation C56). */
+  /** Tells the listener how many people are here beside the person at the computer (`'u'` frame, incantation C56). */
   room(peers: number): void
-  /** Re-syncs the latest non-mine peer count to a running listener pipe if present (incantation C56). */
+  /** Sends the newest count to a running listener's pipe if present (incantation C56). */
   syncRoom(): void
   close(): void
 }
@@ -336,10 +334,6 @@ export function openPhoneSound({ home, at: given, down, ended, muted = () => {},
       socket.write(messageOf('g'))
       return answered
     },
-    retag(id, tag) {
-      const n = phones.get(id)
-      if (n !== undefined) send(messageOf('n', Buffer.concat([numberOf(n), Buffer.from(tag, 'utf8')])))
-    },
     samples(id, frame) {
       if (frame.length % 2 !== 0) return
       // The page's frames before the listener's answer wait for it, up to a few seconds of them.
@@ -409,7 +403,7 @@ export const PAGE_HOLDER = 'page'
 export type SharedSound = {
   /** A view of the pipe for those holders `isMine` names: what it sends about others is dropped, and it sees only its own holder. */
   join(route: SoundRoute, isMine: (id: string) => boolean): PhoneSound
-  /** Re-syncs the latest non-mine peer count to a running listener pipe (incantation C56). */
+  /** Sends the newest count to a running listener's pipe (incantation C56). */
   syncRoom(): void
   close(): void
 }
@@ -434,7 +428,6 @@ export function openSharedSound({ home, at, connectMs }: { home: string; at?: ()
       return {
         take: (id, tag) => (isMine(id) ? sound.take(id, tag) : Promise.resolve('off' as const)),
         takePage: id => (isMine(id) ? sound.takePage(id) : Promise.resolve(false)),
-        retag: (id, tag) => void (isMine(id) && sound.retag(id, tag)),
         samples: (id, frame) => void (isMine(id) && sound.samples(id, frame)),
         played: (id, line, isPlayed) => void (isMine(id) && sound.played(id, line, isPlayed)),
         leave: id => void (isMine(id) && sound.leave(id)),

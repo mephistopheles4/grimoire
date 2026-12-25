@@ -21,10 +21,10 @@ import type { BrigadeDeps, JsonRpcMessage, RequestHandlerExtra } from '../servic
 import { hostOf, protocolOf, showsPages } from '../service/wire.ts'
 import type { Host, Message } from '../service/wire.ts'
 import { LABEL } from '../voice-relay.ts'
-import { inRoom, namedLines, speakersOf } from './browser.ts'
+import { inRoom, namedLines, roomChange, speakersOf } from './browser.ts'
 import { openListener, runGuard, runListener, SKILL } from './listener.ts'
 import { openRoom } from './room.ts'
-import type { Room, RoomChange, RoomOptions } from './room.ts'
+import type { Room, RoomOptions } from './room.ts'
 import { browserVoicePage, KEY_MARK, voicePage } from './page.ts'
 import { keptPagePort } from './page-port.ts'
 import { openPageSound } from './page-sound.ts'
@@ -82,7 +82,6 @@ const done = (data: object): Given => ({ text: 'ok', data })
 /** The one word that a page gets when voice is on and not its own. */
 const elsewhere: Given = { text: 'elsewhere', data: { state: 'elsewhere' } }
 
-const REF = /^[0-9a-f]{16}$/
 /** How long the pop-out page's wait for voice to start or end lasts, and how often it looks, as browser.ts has it. */
 const NEXT_MS = 9 * 1000
 const LOOK_MS = 250
@@ -177,7 +176,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
       folder,
       port: roomGiven.port ?? readSettings(folder).phonePort,
       at: () => phoneAt,
-      voice: () => (voice === own ? own : undefined),
+      voice: () => (own && voice === own ? { isOn: own.isOn, view: own.view, removeJoined: async () => !('refused' in asPage(await removeJoined(own))) } : undefined),
       app: ownApp,
       chatName: () => readWispSettings(home).name,
       // The page shows it, and the next line to the chat carries the notice, with no code or name (S4.6).
@@ -189,22 +188,15 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
   }
 
   /**
-   * The page's `voice_multiplayer` (S4.3): one change at a time, as the service's page has it. The join code goes only to
-   * the pop-out page in the browser, never to an answer through the app (S6.2). That page alone also renews, erases,
-   * marks and makes a one-time link: the app's tool has no such input (`call`), and the room checks it again.
+   * The page's `voice_multiplayer` (S4.3): one change at a time, as the service's page has it. A page in a
+   * browser alone also renews and erases: the app's tool has no such input (`call`), and the room checks it again.
    */
-  async function multiplayer(args: Args, isPopOut = false): Promise<Given> {
-    const { isOn, owner, remove, renew, erase, mark, mine, link } = args as Record<keyof RoomChange, unknown>
-    if (isOn !== undefined && typeof isOn !== 'boolean') return refused(REFUSED.input)
-    if (owner !== undefined && (typeof owner !== 'string' || owner.length > 64)) return refused(REFUSED.input)
-    if ([isOn, owner, remove, renew, erase, mark, link].filter(one => one !== undefined).length > 1) return refused(REFUSED.input)
-    if (remove !== undefined && !(typeof remove === 'string' && REF.test(remove))) return refused(REFUSED.input)
-    if ([renew, erase, link].some(press => press !== undefined && press !== true)) return refused(REFUSED.input)
-    if (mark === undefined ? mine !== undefined : !(typeof mark === 'string' && REF.test(mark) && typeof mine === 'boolean')) return refused(REFUSED.input)
+  async function multiplayer(args: Args, hasControls = false): Promise<Given> {
+    const change = roomChange(args)
+    if (!change) return refused(REFUSED.input)
     if (!voice?.isOn()) return refused(REFUSED.roomOff)
     room ??= makeRoom()
-    const change: RoomChange = { ...(isOn !== undefined && { isOn: isOn as boolean }), ...(owner !== undefined && { owner: owner as string }), ...(remove !== undefined && { remove: remove as string }), ...(renew === true && { renew }), ...(erase === true && { erase }), ...(link === true && { link }), ...(mark !== undefined && { mark: mark as string, mine: mine as boolean }) }
-    const answer = await room.multiplayer(change, isPopOut)
+    const answer = await room.multiplayer(change, { hasControls })
     return 'refused' in answer ? refused(answer.refused) : done(answer)
   }
 
@@ -516,7 +508,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
     if (!fits || typeof name !== 'string') return undefined
     const args = (given ?? {}) as Args
     try {
-      if (name === 'voice_multiplayer' && ['renew', 'erase', 'mark', 'link'].some(press => Object.hasOwn(args, press))) return refused(REFUSED.popoutOnly)
+      if (name === 'voice_multiplayer' && ['renew', 'erase'].some(press => Object.hasOwn(args, press))) return refused(REFUSED.popoutOnly)
       if (!fits(args).valid || (name === 'voice_settings' && !validateWispAction(args))) return refused(REFUSED.input)
       return await (PAGE_TOOLS.some(tool => tool.name === name) ? callOfPage(app, name, args, meta, signal) : callOfModel(app, name, args, meta, signal))
     } catch {

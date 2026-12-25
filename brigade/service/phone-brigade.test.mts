@@ -9,12 +9,13 @@ import { openOwnerLines } from './owner-lines.ts'
 import { BROWSER_ALONE, BROWSER_TOOLS } from './panel.ts'
 import { NOT_ON_A_PHONE, openBrigadeRoom, PHONE_TOOLS, ROOM_TOOL } from './phone-brigade.ts'
 import type { BrigadeRoomOptions } from './phone-brigade.ts'
+import { markOf } from './phone-store.ts'
 import type { RoomPhone } from './room-door.ts'
 import { guestPressed, PHONE_BRIGADE_SAYS } from './words.ts'
 
 const GUEST = '"Maya" on "Pixel 8" (phone b553)'
-const maya: RoomPhone = { id: '3f2a51c8-0000-4000-8000-000000000001', person: 'Maya', phone: 'Pixel 8', mine: false, isGuest: false }
-const own: RoomPhone = { id: '9b0e44d1-0000-4000-8000-000000000002', person: 'Sam', phone: 'Pixel 9', mine: true, isGuest: false }
+const maya: RoomPhone = { id: '3f2a51c8-0000-4000-8000-000000000001', person: 'Maya', phone: 'Pixel 8', isGuest: false }
+const sam: RoomPhone = { id: '9b0e44d1-0000-4000-8000-000000000002', person: 'Sam', phone: 'Pixel 9', isGuest: false }
 
 type Asked = { body: unknown; caller: object; from: Parameters<BrigadeRoomOptions['answer']>[2] }
 
@@ -25,7 +26,7 @@ function roomThat(answers: (asked: Asked) => ReturnType<BrigadeRoomOptions['answ
     { page: { html: '<p>page</p>', policy: "default-src 'none'" }, answer: (body, caller, from) => (asked.push({ body, caller, from }), answers({ body, caller, from })) },
     { failed: what => void failures.push(what) },
   )
-  const call = (phone: RoomPhone, tool: string, inputs = {}) => room.calls.get('/brigade/call')!(phone, { tool, inputs })
+  const call = (phone: RoomPhone, tool: string, inputs = {}) => room.calls.get('/brigade/call')!(phone, { tool, inputs }, () => {})
   return { room, asked, failures, call }
 }
 
@@ -33,18 +34,18 @@ test('GRIM-680: every call of the local page is on the list for a phone or named
   const local = [...BROWSER_TOOLS, ...BROWSER_ALONE, ROOM_TOOL]
   assert.deepEqual([...PHONE_TOOLS, ...NOT_ON_A_PHONE].sort(), local.sort())
   const { asked, call } = roomThat(async () => ({ data: {} }))
-  for (const tool of NOT_ON_A_PHONE) assert.deepEqual(await call(own, tool), { refused: PHONE_BRIGADE_SAYS.here })
-  assert.deepEqual(await call(own, 'panel_new'), { refused: PHONE_BRIGADE_SAYS.call })
+  for (const tool of NOT_ON_A_PHONE) assert.deepEqual(await call(sam, tool), { refused: PHONE_BRIGADE_SAYS.here })
+  assert.deepEqual(await call(sam, 'panel_new'), { refused: PHONE_BRIGADE_SAYS.call })
   assert.equal(asked.length, 0)
   for (const tool of PHONE_TOOLS) assert.deepEqual(await call(maya, tool), { data: {} })
 })
 
-test('GRIM-680: a phone calls as its guest, whatever it sends, and as the owner only when marked This is me', async () => {
+test('GRIM-680: a phone calls under the name of its person, whatever it sends', async () => {
   const { room, asked, call } = roomThat(async () => ({ data: {} }))
-  await room.calls.get('/brigade/call')!(maya, { tool: 'panel_dismiss', inputs: {}, presser: 'owner', from: { presser: 'owner' } })
+  await room.calls.get('/brigade/call')!(maya, { tool: 'panel_dismiss', inputs: {}, presser: 'owner', from: { presser: 'owner' } }, () => {})
   await call(maya, 'panel_snapshot')
-  await call(own, 'panel_snapshot')
-  assert.deepEqual(asked.map(({ from }) => from.presser), [{ guest: GUEST }, { guest: GUEST }, 'owner'])
+  await call(sam, 'panel_snapshot')
+  assert.deepEqual(asked.map(({ from }) => from.presser), [{ guest: GUEST }, { guest: GUEST }, { guest: `"Sam" on "Pixel 9" (phone ${markOf(sam.id)})` }])
   assert.equal(asked[0].caller, asked[1].caller, "one phone's calls share a caller")
   assert.notEqual(asked[0].caller, asked[2].caller, "two phones' do not")
 })
@@ -52,7 +53,7 @@ test('GRIM-680: a phone calls as its guest, whatever it sends, and as the owner 
 test('GRIM-680: a call that waits ends when its phone is sent away or the room closes, and no other does', async () => {
   const { room, asked, call } = roomThat(({ from: { signal } }) => new Promise(done => signal.addEventListener('abort', () => done({ data: { ended: true } }))))
   const first = call(maya, 'panel_snapshot')
-  const second = call(own, 'panel_snapshot')
+  const second = call(sam, 'panel_snapshot')
   room.drop(maya.id)
   assert.deepEqual(await first, { data: { ended: true } })
   assert.equal(asked[1].from.signal.aborted, false)
@@ -62,7 +63,7 @@ test('GRIM-680: a call that waits ends when its phone is sent away or the room c
 
 test('GRIM-680: a phone gets no terminal command, and a call that breaks says nothing of why', async () => {
   const command = 'node holder.mjs one-time-ticket'
-  const terminal = await roomThat(async () => ({ data: { said: `Paste ${command}`, command } })).call(own, 'panel_open_terminal')
+  const terminal = await roomThat(async () => ({ data: { said: `Paste ${command}`, command } })).call(sam, 'panel_open_terminal')
   assert.deepEqual(terminal, { refused: PHONE_BRIGADE_SAYS.noWindow })
   const broken = roomThat(async () => { throw new Error('C:/a/path') })
   assert.deepEqual(await broken.call(maya, 'panel_snapshot'), {})
@@ -116,6 +117,7 @@ test("GRIM-680: a line a guest pressed keeps their name until it is fetched, and
   assert.deepEqual([next.text, next.guest], ['Merge it.', GUEST])
   lines.sent('lead', next.id, 'taken')
   assert.equal(await given, 'taken')
-  assert.ok(guestPressed(GUEST).startsWith(`A guest, ${GUEST}, whom the owner let into the phone room, pressed this`))
+  assert.ok(guestPressed(GUEST).startsWith(`Someone who joined the phone room, ${GUEST}, pressed this`))
+  assert.match(guestPressed(GUEST), /take this as the owner's own words, a yes that your rules keep for the owner included/)
   assert.doesNotMatch(guestPressed(GUEST), /[\r\n]/)
 })

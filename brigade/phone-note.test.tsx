@@ -3,7 +3,7 @@ import type { On } from 'claude-code'
 
 import { test } from './test-kit.ts'
 import { phoneFile, phoneLink } from './mic-view.ts'
-import { PHONE_NOTE_MS, onNote } from './phone-note.tsx'
+import { ON_NOTE, PHONE_NOTE_MS } from './phone-note.tsx'
 
 // Multiplayer in a chat (docs/spec/incantation/03-modules.md): run/network appears, changes and goes, as
 // the Brigade service writes it. The mod draws nothing for it, and the chat that holds voice gets one note.
@@ -50,7 +50,7 @@ function world(on: On, serviceAnswers = false) {
   on('tool.call', () => ({ result: { stdout: 'ok' } }) as any)
   on('mcp.connect', () => ({ value: serviceAnswers ? { isConnected: true, server: 'plugin:grimoire:brigade' } : { isConnected: false } }) as any)
   // The service's answer to a typed `phone on`: something listens.
-  on('mcp.call', (_$, e: any) => ({ value: { content: [{ type: 'text', text: e.args.engine?.phone ? JSON.stringify({ isOn: true, link: LINK, phones: [] }) : '{}' }], isError: false } }) as any)
+  on('mcp.call', (_$, e: any) => ({ value: { content: [{ type: 'text', text: e.args.engine?.phone ? JSON.stringify({ isOn: true, link: LINK, code: 'ABCD-EFGH', phones: [] }) : '{}' }], isError: false } }) as any)
   on('command.run', { command: 'grimoire:incantation' }, () => ({ text: '' }))
   on('fs.read', (_$, e: any) => (w.files.has(e.path) ? { value: w.files.get(e.path)! } : { deny: 'ENOENT: no such file or directory' }) as any)
   on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
@@ -103,7 +103,7 @@ describe('the note in the conversation', () => {
     await $.tool.call({ tool: 'Bash', command: LISTEN } as any)
     await w.clock.settle()
     await turnOn(w)
-    expect(w.notes).toEqual([`Brigade (plugin note): ${onNote(LINK)}`])
+    expect(w.notes).toEqual([`Brigade (plugin note): ${ON_NOTE}`])
     w.files.set(PHONE, JSON.stringify({ link: LINK }))
     await w.clock.advance(PHONE_NOTE_MS)
     await w.clock.settle()
@@ -162,7 +162,7 @@ describe('the note in the conversation', () => {
     const w = world(on, true)
     const ui = await holdingVoice($, w)
     const reply = await $.command.run({ command: 'grimoire:incantation', args: 'phone on', origin: { kind: 'composer' } } as any)
-    expect((reply as { text: string }).text).toBe(onNote(LINK))
+    expect((reply as { text: string }).text).toContain(`${LINK}#join=ABCD-EFGH`)
     await turnOn(w)
     expect(w.notes).toEqual([])
     await endVoice($, w, ui)

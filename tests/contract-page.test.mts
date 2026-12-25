@@ -287,10 +287,10 @@ test('the page from the measurement draft is within the page budget', () => {
 /* Vellum, at the commit assets/VELLUM.md names. A checkout may turn a text
  * file's line ends, so a text file is hashed with the LF it was copied with. */
 const VELLUM = {
-  commit: '8b576145523931ae47dbf3e59cf937fb5a0963e0',
+  commit: '2250e8a29a6d6b01e8d0f727865de06c99d240ef',
   files: {
-    'vellum.bundle.css': '5a18f3dc46381669d84c4cf560f116d1bddd46002970bb02ba2919c49ede6511',
-    'vellum.behaviours.js': '5737507bd4e37cb5a1331888e0debd7b79555e0dd1738dd8ba3c5a39999def64',
+    'vellum.bundle.css': '89671e3c803dbd3544200de71754ee1b5a23b06532eb5b5b5de35f39d9b8d7c0',
+    'vellum.behaviours.js': '8a49eef56d3f496b4fa8729935e6280d4c46940d5a071e8034e73017374d248e',
     'archivo-latin.woff2': '7150c0ec5ad356453013d11affec1fbab95de0dd2dcecb043b4f1cb7f87c4ba4',
     'public-sans-latin.woff2': 'c1b6da516e0062e9c2f341b3a51dd2d621d946da72f06c6cfe05fd9d2dd8622d',
     'chivo-mono-latin.woff2': 'aa138151dbaaf3a008469af5fd30d1e917b67d2b645dec435586f5a144082d1b',
@@ -577,40 +577,27 @@ test('the notices are open at load, on a page from disk and on the published exa
   }
 });
 
-test('Reset holds against a second press and a long stay on the button; Undo works only when chosen within ten seconds', () => {
+test('Reset holds against a second press; its own Undo button brings the answers back for ten seconds', () => {
   const seed = () => ({ answers: new Map([['job', { option: 'job-b' }]]), edits: [] });
   const page = loadPage({ seed: seed() });
   const entries = (p: any) => [...p.map.keys()].filter(k => k.startsWith(`contract-interview:${p.D.draft.type}:${p.D.draft.name}:`));
   assert.ok(page.saved(), 'the seeded answer is in the store');
+  assert.ok(!page.key('undo-reset'), 'Undo is offered before any Reset');
   page.press(page.key('reset'));
   assert.equal(page.saved(), null, 'Reset left the answers in the store');
-  assert.match(page.key('reset').getAttribute('aria-label'), /^Reset\. Leave and come back within ten seconds to undo$/, 'the Reset tip does not say how to undo');
-  // A double-click, or a second Enter, with the focus still on the button.
+  assert.equal(page.key('undo-reset').textContent, 'Undo reset');
+  assert.ok(page.key('undo-reset').classList.contains('reset'), "Undo lost the class that keeps an agent's press off it");
+  // A double-click, or a second Enter, on Reset undoes nothing and keeps Undo on offer.
   page.press(page.key('reset'));
-  assert.equal(page.saved(), null, 'a second press at once wrote the answers back');
+  assert.equal(page.saved(), null, 'a second press wrote the answers back');
   assert.doesNotMatch(page.text(), /Undone/);
-  // The pointer leaves while the focus stays, and Enter comes before any return.
-  page.fire(page.key('reset'), 'mouseleave', { bubbles: false });
-  page.clock.tick(100);
-  page.click(page.key('reset'));
-  assert.equal(page.saved(), null, 'Undo was offered after a leave with no return');
-  // That press redraws the page, which puts the focus back on the new
-  // button: the page's own refocus is no return, so a second Enter undoes nothing.
-  assert.ok(!page.key('reset').classList.contains('armed'), 'the redraw\'s own refocus counted as a return');
-  page.click(page.key('reset'));
-  assert.equal(page.saved(), null, 'a second Enter after the leave undid Reset');
-  // Nor does a click elsewhere that redraws the page and leaves the focus on Reset.
-  page.fire(page.key('reset'), 'mouseleave', { bubbles: false });
-  page.clock.tick(1000);
+  assert.ok(page.key('undo-reset'), 'a second press took Undo away');
+  // A redraw neither ends the ten seconds nor starts them again.
+  page.clock.tick(9000);
   page.click(page.key('info'));
-  page.click(page.key('reset'));
-  assert.equal(page.saved(), null, 'a redraw after the leave counted as a return');
-  page.click(page.key('info'));
-  // The focus stays past the ten seconds, then leaves and comes back.
-  page.clock.tick(11000);
-  page.key('reset').blur();
-  page.press(page.key('reset'));
-  assert.equal(page.saved(), null, 'Undo was still offered after ten seconds');
+  assert.match(page.text(), /Undo reset/);
+  page.clock.tick(1500);
+  assert.doesNotMatch(page.text(), /Undo reset/, 'Undo was still offered after ten seconds');
   // A later save writes no entry until the person answers again.
   page.click(page.key('info'));
   assert.deepEqual(entries(page), [], 'a save after Reset wrote an entry back');
@@ -623,40 +610,55 @@ test('Reset holds against a second press and a long stay on the button; Undo wor
   why.textContent = '';
   page.fire(why, 'input');
   assert.deepEqual(page.saved().answers, [], 'an answer taken back after Reset stayed in the store');
-  // A leave late in the ten seconds does not start them again.
-  const late = loadPage({ seed: seed() });
-  late.press(late.key('reset'));
-  late.clock.tick(9000);
-  late.key('reset').blur();
-  late.clock.tick(2000);
-  late.press(late.key('reset'));
-  assert.equal(late.saved(), null, 'a late leave started the ten seconds again');
-  // Undo chosen on purpose: leave the button, come back, press, in time.
+  // Undo, in time.
   const again = loadPage({ seed: seed() });
   again.press(again.key('reset'));
-  again.clock.tick(1500);
-  again.key('reset').blur();
   again.press(again.key('reset'));
-  assert.equal((again.saved() || { answers: [] }).answers[0]?.id, 'job', 'Undo chosen within ten seconds did not put the answers back');
+  again.clock.tick(9000);
+  again.press(again.key('undo-reset'));
+  assert.equal((again.saved() || { answers: [] }).answers[0]?.id, 'job', 'Undo within ten seconds did not put the answers back');
   assert.match(again.text(), /Undone: your answers are back\./);
-  // A quick leave counts too, by the pointer: off the button at once, back later, in time.
-  const quick = loadPage({ seed: seed() });
-  quick.press(quick.key('reset'));
-  quick.clock.tick(500);
-  quick.fire(quick.key('reset'), 'mouseleave', { bubbles: false });
-  quick.clock.tick(2000);
-  quick.fire(quick.key('reset'), 'mouseenter', { bubbles: false });
-  quick.click(quick.key('reset'));
-  assert.ok(quick.saved(), 'Undo was not offered after a quick pointer leave and return within ten seconds');
+  assert.doesNotMatch(again.text(), /Undo reset/, 'Undo is still offered after it was used');
   // A new answer after Reset withdraws Undo, so it never puts the cleared answers over newer work.
   const newer = loadPage({ seed: seed() });
   newer.press(newer.key('reset'));
   newer.click(newer.key('blank:job'));
   newer.fire(newer.key('opt:job-c'), 'change');
   assert.equal(newer.saved().answers[0].option, 'job-c');
-  newer.key('reset').blur();
-  newer.press(newer.key('reset'));
-  assert.doesNotMatch(newer.text(), /Undone/, 'Undo put the cleared answers over a newer pick');
+  assert.doesNotMatch(newer.text(), /Undo reset/, 'Undo is offered over a newer pick');
+});
+
+test('the page says, before Sign and after it, how many terms are unanswered and what becomes of them', () => {
+  const page = loadPage();
+  const said = /7 terms in the letter are not answered\. You can still sign: each stays a proposal, and your agent lists them before it builds anything\./;
+  assert.match(page.text(), said, 'nothing says so before the press');
+  assert.ok(!page.key('sign').classList.contains('vl-tool-chip--on'), 'Sign is the strongest button with terms unanswered');
+  assert.doesNotMatch(page.text(), /when every term is agreed/);
+  page.click(page.key('sign'));
+  assert.match(page.text(), said, 'the signing page does not say so');
+  assert.match(page.text(), /What you have agreed so far\./);
+  assert.doesNotMatch(page.text(), /Here is what you agreed\./, 'an unanswered term is called agreed');
+  // One answer less to go, and the words follow.
+  const one = loadPage();
+  one.click(one.key('blank:job'));
+  one.fire(one.key('opt:job-c'), 'change');
+  assert.match(one.text(), /6 terms in the letter are not answered\./);
+  // With every term answered, an empty reason for hiring is still said beside Sign, for it stops the build.
+  const all = loadPage();
+  all.click(all.key('mode'));
+  for (const q of all.D.draft.questions) {
+    if (!all.key(`opt:${q.options[0].id}`)) all.click(all.key(`blank:${q.clause}`));
+    all.fire(all.key(`opt:${q.options[0].id}`), 'change');
+  }
+  assert.match(all.text(), /7 of 7 terms answered/);
+  assert.match(all.text(), /Why we are hiring is still empty\. Nothing is built until you write it\./);
+  assert.ok(!all.key('sign').classList.contains('vl-tool-chip--on'), 'Sign looks ready with the reason empty');
+  // An answer this browser kept is a proposal until its Keep, so both pages count it, and neither calls it agreed.
+  const back = loadPage({ seed: { answers: new Map([['job', { option: 'job-b' }]]), edits: [] } });
+  assert.match(back.text(), said);
+  back.click(back.key('sign'));
+  assert.match(back.text(), said, 'the signing page counts a restored answer as given');
+  assert.match(back.text(), /What you have agreed so far\./);
 });
 
 test('a planted restored value keeps its restored mark until its own Keep: a typed edit, a chip, skip or flag tap keeps the mark, and a new pick or Agree takes no planted chip or flag', () => {

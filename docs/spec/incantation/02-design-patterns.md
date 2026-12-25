@@ -18,7 +18,7 @@ and Antigravity), the starter page relays the delivery for its own chat. The
 server checks the latest delivery mark before accepting a model's speaking or
 working call. The yes to a say-back belongs to a delivered turn heard after
 that say-back plays. The marks establish which delivery the call refers to.
-Speaker tags distinguish the PC, the owner's phone and guests.
+Speaker tags name the person and the phone; the PC's own mic has none.
 [Relay decision](../../adr/0026-incantation-delivers-heard-turns-through-the-chat.md) ·
 [App boundary](../../adr/0028-incantation-follows-each-apps-start-boundary.md)
 

@@ -167,7 +167,7 @@ export function makeCues(voice, parts) {
       const heardWav = leadSilence(wav);
       let handle = null;
       try {
-        // PC-only playback: never broadcast to LAN guest phones (incantation C56).
+        // PC-only playback: never broadcast to phones (incantation C56).
         handle = state.micFrom === 'page' && state.phonePipe?.isJoined() ? state.phonePipe.playPcOnly(heardWav) : parts.speak.playHere(wav, heardWav);
       } catch {
         handle = null;

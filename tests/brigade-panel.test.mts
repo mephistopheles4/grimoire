@@ -2241,17 +2241,21 @@ test('S3.2: a page that is loaded again goes on with its token and its lead, unt
 
 // --- the phone room (GRIM-680) ---
 
+/** The link that joins, as the popover's box holds it. */
+const linkIn = (pop: any) => pop.querySelectorAll('.address')[0].kids[0].value;
+
 test('GRIM-680: the room is switched from the page in the browser through a call of its own, and nothing of it is asked before the popup opens', async () => {
   const { app, page, press } = await openInBrowser({}, undefined, { tools: { panel_room: ({ isOn = false }) => ({ isOn, steers: true, joined: [], ...(isOn ? { link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' } : {}) }) } });
   assert.ok(!app.calls.some(({ tool }: any) => tool === 'panel_room'));
   await press('Phone room');
   const pop = page.getElementById('multiplayer');
-  assert.match(pop.textContent, /^Phone roomAnyone on this Wi-Fi with the code can join.* They also see the Brigade page, and can answer and steer its leads and members\./);
+  assert.match(pop.textContent, /^Phone roomAnyone with the link who can reach this computer can join, and anyone who joins can do everything you can: .* and steer every lead and member on the Brigade page\./);
   assert.doesNotMatch(pop.textContent, /Group rooms/);
   pop.querySelectorAll('.switch')[0].onclick({});
   await settle();
   // The Brigade page's own address: the voice page asks for a mic.
-  assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/brigade.*Code ABCD-EFGH/);
+  assert.equal(linkIn(pop), 'https://192.168.1.23:47613/brigade#join=ABCD-EFGH');
+  assert.match(pop.textContent, /Code, to type it: ABCD-EFGH/);
   const qr = new Function(`${qrLibrary(deps.dir)}; return { qrModules, qrPath };`)();
   const [picture] = pop.querySelectorAll('.code')[0].kids;
   assert.equal(picture.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/brigade#join=ABCD-EFGH')));
@@ -2264,14 +2268,13 @@ test('GRIM-712: a page in the Browser pane switches the room as one in the brows
   pop.querySelectorAll('.switch')[0].onclick({});
   await settle();
   assert.deepEqual(callsOf('panel_room').at(-1), { tool: 'panel_room', isOn: true });
-  assert.match(pop.textContent, /Code ABCD-EFGH/);
+  assert.match(linkIn(pop), /brigade#join=ABCD-EFGH$/);
 });
 
-test("GRIM-712: the app's page switches the room, shows the address alone, and sends the owner to the browser for the code", async () => {
+test("GRIM-712, GRIM-724: the app's page switches the room, and shows the QR code and the link that joins", async () => {
   for (const host of ['antigravity', 'codex']) {
-    const { page, press, callsOf, seen } = await openPage({ canOpenBrowser: true }, { host, context: { displayMode: 'fullscreen' }, tools: {
+    const { page, press, callsOf } = await openPage({ canOpenBrowser: true }, { host, context: { displayMode: 'fullscreen' }, tools: {
       panel_room: ({ isOn = false }: { isOn?: boolean }) => ({ isOn, steers: true, joined: [], ...(isOn ? { link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' } : {}) }),
-      panel_open_browser: () => ({ isOpen: true, said: WEB_SAYS.opened }),
     } });
     assert.equal(callsOf('panel_room').length, 0, 'nothing is asked before the popup opens');
     await press('Phone room');
@@ -2279,30 +2282,19 @@ test("GRIM-712: the app's page switches the room, shows the address alone, and s
     pop.querySelectorAll('.switch')[0].onclick({});
     await settle();
     assert.equal(callsOf('panel_room').at(-1).isOn, true);
-    assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/brigade/);
-    assert.doesNotMatch(pop.textContent, /Copy|Code /);
-    pop.querySelectorAll('button').find((node: any) => node.textContent === 'Open in your browser').onclick({});
-    await settle();
-    assert.equal(callsOf('panel_open_browser').length, 1);
-    assert.ok(seen().includes(WEB_SAYS.opened));
+    assert.equal(linkIn(pop), 'https://192.168.1.23:47613/brigade#join=ABCD-EFGH');
+    assert.equal(pop.querySelectorAll('.code')[0].kids[0].tag, 'svg');
+    assert.ok(!pop.querySelectorAll('button').some((node: any) => node.textContent === 'Copy'), 'the frame\'s clipboard is refused');
   }
 });
 
-test('GRIM-712: Copy join link asks for a one-time link and copies it with the Brigade page\'s address; Copy keeps the address alone', async () => {
+test('GRIM-724: Copy puts the link that joins on the Brigade page in the clipboard', async () => {
   const copied: string[] = [];
-  const once = 'AbCdEfGhIjKlMnOpQrStUv';
-  const { page, press, callsOf } = await openInBrowser({}, undefined, {
-    copied,
-    tools: { panel_room: ({ link }: any) => ({ isOn: true, steers: true, joined: [], link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', ...(link ? { once } : {}) }) },
-  });
+  const { page, press } = await openInBrowser({}, undefined, { copied, tools: { panel_room: () => ({ isOn: true, steers: true, joined: [], link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' }) } });
   await press('Phone room');
-  const pop = page.getElementById('multiplayer');
-  for (const words of ['Copy', 'Copy join link']) {
-    pop.querySelectorAll('button').find((node: any) => node.textContent === words).onclick({});
-    await settle();
-  }
-  assert.deepEqual(copied, ['https://192.168.1.23:47613/brigade', `https://192.168.1.23:47613/brigade#once=${once}`]);
-  assert.deepEqual(callsOf('panel_room').at(-1), { tool: 'panel_room', link: true });
+  page.getElementById('multiplayer').querySelectorAll('button').find((node: any) => node.textContent === 'Copy').onclick({});
+  await settle();
+  assert.deepEqual(copied, ['https://192.168.1.23:47613/brigade#join=ABCD-EFGH']);
 });
 
 const ORIGIN = 'https://192.168.1.23:47613';
@@ -2362,7 +2354,24 @@ test('GRIM-680: a phone joins before anything is asked, keeps its key, and sends
   assert.equal(phone.kept.get('key'), 'the-key');
   assert.equal(phone.form(), undefined);
   assert.match(phone.seen(), /harbour/);
-  assert.doesNotMatch(phone.seen(), /Phone room|Sign out/);
+  assert.match(phone.seen(), /Phone room/);
+  assert.doesNotMatch(phone.seen(), /Sign out/);
+});
+
+test('GRIM-724: the code field shows only once the link\'s code is refused, and then the typed code goes', async () => {
+  let isRight = false;
+  const phone = await openOnPhone({ hash: '#join=ABCD-EFGH', answers: path => (path === '/join' ? { body: isRight ? { key: 'the-key' } : { refused: 'That is not the code.' } } : undefined) });
+  const code = phone.page.getElementById('join-code');
+  const isShown = () => !code.parent.hidden;
+  assert.equal(isShown(), false);
+  await phone.join('', '');
+  assert.match(phone.form().textContent, /That is not the code\./);
+  assert.equal(isShown(), true);
+  isRight = true;
+  code.value = 'JKLM-NPQR';
+  await phone.join('', '');
+  assert.deepEqual(phone.posts.filter(({ path }) => path === '/join').map(({ body }) => body.code), ['ABCD-EFGH', 'JKLM-NPQR']);
+  assert.equal(phone.form(), undefined);
 });
 
 test('GRIM-680: a phone whose room closed ends, says so and keeps its key', async () => {
@@ -2375,7 +2384,6 @@ test('GRIM-680: a phone whose room closed ends, says so and keeps its key', asyn
   await phone.passed(10_000);
   assert.match(phone.seen(), OUT);
   assert.deepEqual(addresses.slice(before), ['/brigade'], 'no lead or member stays in the tab');
-  assert.doesNotMatch(phone.seen(), /Share this room/);
   assert.match(phone.seen(), /The room is off/);
   assert.doesNotMatch(phone.seen(), /harbour/);
   assert.equal(phone.form(), undefined, 'no Join: the key may still be good');
@@ -2456,43 +2464,30 @@ test('GRIM-712: a phone whose computer is silent or out of reach says so, keeps 
   assert.equal(phone.kept.get('key'), 'the-key');
 });
 
-test('GRIM-712: a phone shares the room from its Brigade page: the QR code and the code, or why there is none', async () => {
-  let share: { status?: number; body?: unknown } = { body: { refused: 'Multiplayer is off at the computer.' } };
-  const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: path => (path === '/call' ? share : undefined) });
-  const share$ = () => phone.page.body.all().find((node: any) => node.tag === 'button' && node.textContent === 'Share this room');
-  const press = async () => {
-    for (const act of share$().listeners.get('click')) await act({});
-    await settle();
-  };
-  const box = phone.page.getElementById('phone-share');
-  await press();
-  assert.notEqual(box.getAttribute('hidden'), null);
-  assert.match(phone.page.body.textContent, /Multiplayer is off at the computer\./);
-  share = { body: { data: { code: 'WXYZ-2345' } } };
-  await press();
-  assert.deepEqual(phone.posts.filter(({ path }) => path === '/call').at(-1), { path: '/call', key: 'the-key', body: { tool: 'phone_share' } });
-  assert.equal(box.getAttribute('hidden'), null);
-  assert.match(box.textContent, /Code WXYZ-2345/);
+test('GRIM-724: a phone\'s Brigade page has the computer\'s popup, whose off ends this phone\'s page too', async () => {
+  const room = { isOn: true, steers: true, controls: true, link: `${ORIGIN}/`, code: 'WXYZ-2345', joined: [{ person: 'Maya', phone: 'Pixel', ref: '0123456789abcdef', mark: 'a1b2' }] };
+  const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: (_, { tool, inputs }) => (tool !== 'panel_room' ? undefined : { body: { data: inputs.isOn === false ? { isOn: false, steers: true, controls: true, joined: [] } : room } }) });
+  await phone.press('Phone room');
+  const pop = phone.page.getElementById('multiplayer');
   const qr = new Function(`${qrLibrary(deps.dir)}; return { qrModules, qrPath };`)();
-  const picture = box.all().find((node: any) => node.tag === 'svg');
-  assert.equal(picture.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules(`${ORIGIN}/brigade#join=WXYZ-2345`)));
-  await press();
-  assert.ok(!phone.page.body.textContent.includes('WXYZ-2345'), 'a second press takes the code off the page');
-  share = { status: 401 };
-  await press();
-  assert.ok(phone.form(), 'a refused key gets Join');
+  assert.equal(pop.querySelectorAll('.code')[0].kids[0].kids[0].getAttribute('d'), qr.qrPath(qr.qrModules(`${ORIGIN}/brigade#join=WXYZ-2345`)));
+  assert.match(pop.textContent, /MayaPixel \(phone a1b2\)Remove.*Renew certificate.*Erase saved data/);
+  pop.querySelectorAll('.switch')[0].onclick({});
+  await settle();
+  assert.deepEqual(phone.posts.at(-1), { path: '/brigade/call', key: 'the-key', body: { tool: 'panel_room', inputs: { isOn: false } } });
+  assert.match(pop.textContent, /The room is off, and this phone with it\./);
 });
 
 test('GRIM-680: the page names the guest who set the level, under Autonomy and in the decision log', async () => {
   const guest = '"Maya" on "Pixel" (phone 3f2a)';
   const entry = { ...LOGGED, source: 'owner', guest };
   const { seen, press } = await openPage({ ...full(), decisions: { ...full().decisions!, flagged: [], history: [entry] }, autonomy: { level: 2, setAt: 1, guest } });
-  assert.ok(seen().includes(`Set by a guest, ${guest}.`));
+  assert.ok(seen().includes(`Set by someone who joined the phone room, ${guest}.`));
   await press('tab-decisions');
   await press('History1');
-  assert.ok(seen().includes(`The level, set by a guest, ${guest}`));
+  assert.ok(seen().includes(`The level, set by someone who joined the phone room, ${guest}`));
   assert.ok(!seen().includes('The level, set by you'));
-  assert.doesNotMatch((await openPage()).seen(), /Set by a guest/);
+  assert.doesNotMatch((await openPage()).seen(), /Set by someone who joined/);
 });
 
 // --- back and forward in a browser (GRIM-598, B8) ---

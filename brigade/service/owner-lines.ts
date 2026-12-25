@@ -15,7 +15,7 @@ const ANSWER_MS = 25_000
 export type LineOutcome = Exclude<WakeOutcome, 'deferred'> | 'unheard'
 
 export type OwnerLines = {
-  /** With `guest`, a guest of the phone room pressed it, by name. */
+  /** With `guest`, someone who joined the phone room pressed it, by name. */
   give(lead: string, text: string, guest?: string, signal?: AbortSignal): Promise<LineOutcome>
   /** The oldest line that no page has fetched, which then counts as fetched. */
   next(lead: string): { id: string; text: string; guest?: string } | undefined

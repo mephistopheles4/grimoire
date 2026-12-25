@@ -45,16 +45,13 @@ button.text:hover,.ref:hover{color:var(--vl-ink);text-decoration-color:var(--vl-
 .top{display:flex;gap:var(--vl-s1);align-items:flex-start;flex-wrap:wrap;margin-bottom:var(--vl-s4);padding:var(--vl-s3) var(--vl-s4)}
 .top>div:first-child{flex:1;min-width:0;padding-right:var(--vl-s2)}
 .top .vl-tool-blurb{overflow-wrap:anywhere}
-/* Reset, while it offers Undo: filled with ink, as Vellum fills its own reset
-   button then. The icon swaps in place, so the button never resizes under the
-   pointer, and takes no press itself, or a swap between press and release would
-   lose the click. */
-.reset.armed{background:var(--vl-ink);border-color:var(--vl-ink);color:var(--vl-paper)}
-.reset svg{pointer-events:none}
+.top .words{width:auto;padding-inline:var(--vl-s2);gap:var(--vl-s1)}
+.undo{flex-basis:100%;display:flex;justify-content:flex-end}
 .notices{flex-basis:100%;max-width:var(--vl-measure);padding-top:var(--vl-s2)}
 .notices p{margin:0 0 var(--vl-s1);font-size:var(--vl-t-annot);line-height:1.5;color:var(--vl-ink-70)}
 .meter{flex-basis:100%;margin-top:var(--vl-s2)}
 .progress{height:4px;background:var(--vl-ink-12);margin:var(--vl-s2) 0 0}
+.early{margin:var(--vl-s2) 0 0}
 .progress div{height:100%;background:var(--vl-normal);width:0;transition:width var(--vl-dur-med) var(--vl-ease)}
 .note{font-size:var(--vl-t-annot);line-height:1.5;background:var(--vl-paper-tech);border:var(--vl-rule-hair) solid var(--vl-ink-12);padding:var(--vl-s2) var(--vl-s3);margin:0 0 var(--vl-s3)}
 .note ul{margin:var(--vl-s1) 0 0;padding-left:20px}
@@ -79,7 +76,7 @@ button.text:hover,.ref:hover{color:var(--vl-ink);text-decoration-color:var(--vl-
 .doc-head h2{display:flex;gap:var(--vl-s1) var(--vl-s2);align-items:baseline;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}
 .letter h2 input.title{field-sizing:content;font:inherit;color:inherit;border:0;border-bottom:var(--vl-rule-bold) dashed var(--vl-caution);background:transparent;padding:0 2px;min-width:2ch;max-width:100%;transition:background-color var(--vl-dur-fast) var(--vl-ease)}
 .letter p{margin:0 0 var(--vl-s3);max-width:var(--vl-measure)}
-.sig{border-top:var(--vl-rule-hair) solid var(--vl-ink);width:260px;max-width:100%;margin-top:var(--vl-s5);padding-top:var(--vl-s1);font-size:var(--vl-t-annot);color:var(--vl-ink-70)}
+.sig{border-top:var(--vl-rule-hair) solid var(--vl-divider);width:260px;max-width:100%;margin-top:var(--vl-s5);padding-top:var(--vl-s1);font-size:var(--vl-t-annot);color:var(--vl-ink-70)}
 /* The guided letter's Next bar and its end. */
 .next{margin:var(--vl-s4) 0 0;padding-top:var(--vl-s3);border-top:var(--vl-rule-hair) solid var(--vl-ink-12)}
 .next>p{margin:0 0 var(--vl-s3)}
@@ -204,7 +201,7 @@ textarea.block{min-height:16em;margin-top:var(--vl-s1);font-family:var(--vl-font
   .top,.stack>.vl-sheet,.signing{padding:var(--vl-s3) 18px}
   .top>div:first-child{flex-basis:100%;order:1;padding-right:0}
   .top>.notices,.top>.meter{order:2}
-  .top>button:first-of-type{margin-left:auto}
+  .undo{justify-content:flex-start}
   .modal .vl-tool-head,.modal-body,.modal-foot{padding-left:18px;padding-right:18px}
   .sched>summary{grid-template-columns:minmax(0,1fr) auto auto 1em}
   .modal-body .sched>summary{grid-template-columns:minmax(0,1fr) auto auto}
@@ -215,6 +212,13 @@ textarea.block{min-height:16em;margin-top:var(--vl-s1);font-family:var(--vl-font
   .tally .vl-titleblock-cell:nth-child(n){border-left:0;border-top:0}
   .tally .vl-titleblock-cell:nth-child(2n){border-left:var(--vl-rule-hair) solid var(--vl-ink-12)}
   .tally .vl-titleblock-cell:nth-child(n+3){border-top:var(--vl-rule-hair) solid var(--vl-ink-12)}
+}
+/* Dark only. The sheets lie on the board, which Vellum's .vl-paper would paint
+   over. The letter is the raised sheet, so it outranks the card above it. */
+@media screen {
+  [data-vl-scheme="dark"] body.vl-paper{background-color:var(--vl-ground)}
+  [data-vl-scheme="dark"] .stack>.vl-sheet{background-color:var(--vl-surface);border-color:var(--vl-frame)}
+  [data-vl-scheme="dark"] .stack>.fan::after{background-color:var(--vl-paper)}
 }
 </style>
 </head>
@@ -613,7 +617,6 @@ const size = el => { el.style.height = 'auto'; el.style.height = `${el.scrollHei
 const GLYPHS = {
   everything: [['path', 'M12 3v6M9 6l3-3 3 3M12 21v-6M9 18l3 3 3-3M4 12h16']],
   reset: [['path', 'M4.5 13a7.5 7.5 0 1 0 2.2-6.3'], ['path', 'M4 3.5v4.5h4.5']],
-  undo: [['path', 'M9 14 4 9l5-5'], ['path', 'M4 9h10a5.5 5.5 0 0 1 0 11h-3']],
   info: [['circle', '12 12 9'], ['path', 'M12 11v6'], ['circle', '12 7.6 .4']],
   moon: [['path', 'M16.124 4A9 9 0 1 0 16.124 20A8 8 0 0 1 16.124 4Z']],
   sun: [['circle', '12 12 4'], ['path', 'M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2']],
@@ -656,12 +659,13 @@ function topBar() {
       h('h1', { class: 'vl-tool-title' }, draft.title),
       h('p', { class: 'vl-tool-blurb' }, PLAIN ? 'Rules interview' : 'Hiring interview'),
       D.folder ? h('p', { class: 'vl-tool-blurb' }, `Folder: ${D.folder}`) : null),
-    named(h('button', { type: 'button', class: `${ICON} ${tone(S.all)}`, key: 'mode', aria: { pressed: S.all },
-      on: { click: () => act(() => { S.all = !S.all; if (!S.all) S.step = null; }) } }, glyph('everything')),
-      S.all ? 'Show one paragraph at a time' : 'Show everything at once'),
+    named(h('button', { type: 'button', class: `${ICON} ${tone(S.all)} words`, key: 'mode', aria: { pressed: S.all },
+      on: { click: () => act(() => { S.all = !S.all; if (!S.all) S.step = null; }) } }, glyph('everything'), 'Show everything'),
+      S.all ? 'Show everything: on. Press to show one paragraph at a time' : 'Show everything at once'),
     D.site ? null : resetButton(),
     infoButton(),
     schemeButton(),
+    D.site ? null : undoButton(),
     S.info ? noticesEl() : null,
     progressEl());
 }
@@ -670,7 +674,7 @@ function topBar() {
  * They are open in the top bar at every load, and the info button closes
  * and opens them. */
 function infoButton() {
-  return named(h('button', { class: `${ICON} ${tone(S.info)}`, type: 'button', key: 'info', aria: { expanded: Boolean(S.info), controls: 'notices' },
+  return named(h('button', { class: `${ICON} vl-tool-chip--ghost`, type: 'button', key: 'info', aria: { expanded: Boolean(S.info), controls: 'notices' },
     on: { click: () => act(() => { S.info = !S.info; }) } }, glyph('info')), 'Where your answers are kept');
 }
 function noticesEl() {
@@ -683,53 +687,38 @@ function noticesEl() {
 }
 
 /* Reset clears every answer on the page and in this browser's store, and
- * keeps what it cleared in memory for ten seconds from the press. Undo is
- * offered only once the pointer or the focus has left the button and come
- * back, so a second press, or a stay on the button, never brings the answers
- * back. Only the button now on the page counts: the redraw after the press
- * moves the focus from the old button, and some browsers report that as a
- * leave. Undo puts the answers back and saves them again. */
+ * keeps what it cleared in memory for ten seconds from the press. For that
+ * long, a button of its own offers Undo, on a row under the buttons: beside
+ * Reset it would move into Reset's place, and a double-click would press it. Undo puts them back and saves them. */
 const UNDO_GRACE_MS = 10000;
-const HOT_SETTLE_MS = 260;
-let undoSnap = null, undoFuse = null, undoLeft = false, undoBack = false, resetHot = false, hotFuse = null, resetEl = null;
-const undoOffered = () => Boolean(undoSnap) && undoLeft && undoBack && resetHot;
-function paintReset() {
-  if (!resetEl) return;
-  const offering = undoOffered();
-  resetEl.replaceChildren(glyph(offering ? 'undo' : 'reset'));
-  resetEl.classList.toggle('armed', offering);
-  named(resetEl, offering ? 'Undo the reset' : undoSnap ? 'Reset. Leave and come back within ten seconds to undo' : 'Reset every answer');
+let undoSnap = null, undoFuse = null, undoEl = null;
+function disarmUndo() {
+  clearTimeout(undoFuse); undoFuse = null; undoSnap = null;
+  if (!undoEl) return;
+  const had = undoEl.contains(document.activeElement);
+  undoEl.remove(); undoEl = null;
+  if (had) [...app.querySelectorAll('button')].find(b => b.pageKey === 'reset')?.focus();
 }
-function disarmUndo() { clearTimeout(undoFuse); undoFuse = null; undoSnap = null; undoLeft = false; undoBack = false; paintReset(); }
 function armUndo(snap) {
   clearTimeout(undoFuse);
-  undoSnap = snap; undoLeft = false; undoBack = false;
+  undoSnap = snap;
   undoFuse = setTimeout(disarmUndo, UNDO_GRACE_MS);
 }
-/* A leave counts once the pointer or the focus comes back after it; until
- * then, a click on the still-focused button is a second press. A redraw's
- * own refocus of the button is no return. */
-function resetHover(on, e) {
-  if (e.target !== resetEl || refocusing) return;
-  clearTimeout(hotFuse); hotFuse = null;
-  if (on) { if (undoLeft) undoBack = true; resetHot = true; paintReset(); return; }
-  if (undoSnap) { undoLeft = true; undoBack = false; }
-  hotFuse = setTimeout(() => { resetHot = false; paintReset(); }, HOT_SETTLE_MS);
+/* It carries Reset's class too, which keeps an agent from pressing it. */
+function undoButton() {
+  undoEl = undoSnap ? h('div', { class: 'undo' }, h('button', { class: 'vl-tool-chip vl-tool-chip--on reset', type: 'button', key: 'undo-reset', on: { click: () => {
+    const s = undoSnap;
+    disarmUndo();
+    S.answers = s.answers; S.edits = s.edits; S.own = s.own; S.picked = s.picked; S.step = null;
+    S.status = 'Undone: your answers are back.';
+    persist();
+    render();
+  } } }, 'Undo reset')) : null;
+  return undoEl;
 }
 function resetButton() {
-  resetEl = h('button', { class: `${ICON} vl-tool-chip--ghost reset`, type: 'button', key: 'reset', on: {
-    mouseenter: e => resetHover(true, e), focus: e => resetHover(true, e),
-    mouseleave: e => resetHover(false, e), blur: e => resetHover(false, e),
+  return named(h('button', { class: `${ICON} vl-tool-chip--ghost reset words`, type: 'button', key: 'reset', on: {
     click: () => {
-      if (undoOffered()) {
-        const s = undoSnap;
-        disarmUndo();
-        S.answers = s.answers; S.edits = s.edits; S.own = s.own; S.picked = s.picked; S.step = null;
-        S.status = 'Undone: your answers are back.';
-        persist();
-        render();
-        return;
-      }
       const had = S.answers.size + S.edits.length > 0;
       const before = { answers: new Map([...S.answers].map(([k, v]) => [k, { ...v }])), edits: S.edits.map(e => ({ ...e })), own: new Set(S.own), picked: new Map(S.picked) };
       Interview.forget(activeStore(), draft);
@@ -742,9 +731,7 @@ function resetButton() {
       S.status = 'Reset: every answer is cleared from this page, and from what this browser keeps for its address.';
       if (had) armUndo(before);
       render();
-    } } });
-  paintReset();
-  return resetEl;
+    } } }, glyph('reset'), 'Reset'), 'Reset every answer');
 }
 
 function notesEl() {
@@ -772,6 +759,17 @@ function describeEdit(e) {
   }
 }
 
+/* What signing early means. An unanswered term stays a proposal, and the agent
+ * lists each one before it builds, so the page says it before the press. */
+const termsLeft = () => [...QUESTION.keys()].filter(id => DRAFTED.has(id) && !answered(id)).length;
+const earlyWords = n => `${n} ${n === 1 ? 'term in the letter is' : 'terms in the letter are'} not answered. You can still sign: ${n === 1 ? 'it stays a proposal' : 'each stays a proposal'}, and your agent lists ${n === 1 ? 'it' : 'them'} before it builds anything.`;
+/* Why we are hiring is no term of the letter, and an empty one stops the build. */
+const whyEmpty = () => [...DRAFTED.values()].some(d => d.c.kind === 'why' && !S.answers.has(d.c.id));
+const WHY_EMPTY = 'Why we are hiring is still empty. Nothing is built until you write it.';
+function earlyNote() {
+  return live(h('p', { class: 'early vl-field-note' }), el => { const n = termsLeft(); el.textContent = n ? earlyWords(n) : whyEmpty() ? WHY_EMPTY : ''; el.hidden = !el.textContent; });
+}
+
 function progressEl() {
   const terms = [...QUESTION.keys()].filter(id => DRAFTED.has(id));
   const count = () => terms.filter(answered).length;
@@ -779,8 +777,10 @@ function progressEl() {
   const bar = live(h('div'), el => { el.style.width = `${terms.length ? Math.round((100 * count()) / terms.length) : 100}%`; });
   const box = h('div', { class: 'meter' },
     h('div', { class: 'group' }, label, h('span', { class: 'spacer' }),
-      h('button', { type: 'button', key: 'sign', class: S.signing ? 'vl-tool-chip' : 'vl-tool-chip vl-tool-chip--on', on: { click: () => act(() => { S.signing = !S.signing; }) } }, S.signing ? 'Back to the letter' : 'Sign')),
-    h('div', { class: 'progress', aria: { hidden: 'true' } }, bar));
+      live(h('button', { type: 'button', key: 'sign', on: { click: () => act(() => { S.signing = !S.signing; }) } }, S.signing ? 'Back to the letter' : 'Sign'),
+        el => { el.className = S.signing || termsLeft() || whyEmpty() ? 'vl-tool-chip' : 'vl-tool-chip vl-tool-chip--on'; })),
+    h('div', { class: 'progress', aria: { hidden: 'true' } }, bar),
+    S.signing ? null : earlyNote());
   return box;
 }
 
@@ -840,7 +840,7 @@ function letter() {
   S.revealFresh = null;
   if (guided && shown < paras.length) sheet.append(nextBar(paras, shown));
   else if (guided) sheet.append(endPrompt(all.length));
-  if (!PLAIN && shown === paras.length) sheet.append(h('div', { class: 'sig' }, 'Signed, when every term is agreed'));
+  if (!PLAIN && shown === paras.length) sheet.append(h('div', { class: 'sig' }, 'Signature'));
   return h('div', { class: 'stack' }, h('div', { class: 'fan', aria: { hidden: 'true' } }), sheet);
 }
 /** Under the last paragraph shown: how far along, and Next. Next reads
@@ -1376,9 +1376,7 @@ function signing() {
   const block = Interview.blockText(Interview.blockOf(draft, kinds, hashes, S));
   const restored = [...S.answers.values()].filter(a => a.restored).length;
   const flags = [...S.answers.values()].filter(a => a.flag).length;
-  const terms = [...QUESTION.keys()].filter(id => DRAFTED.has(id));
-  const open = terms.filter(id => !S.answers.has(id)).length;
-  const why = [...DRAFTED.values()].find(d => d.c.kind === 'why');
+  const open = termsLeft();
   const ta = h('textarea', { class: 'vl-textarea block', readOnly: true, value: block, key: 'block', spellcheck: false, aria: { label: 'Your answer block' } });
   const says = words => { S.status = words; document.querySelector('.status').textContent = words; };
   const fold = h('details', { class: 'vl-disclosure vl-disclosure--quiet' },
@@ -1410,7 +1408,8 @@ function signing() {
   } } }, 'Send to your agent');
   const count = (n, words) => h('div', { class: 'vl-titleblock-cell' }, h('b', null, String(n)), h('span', { class: 'vl-field-note' }, words));
   return h('section', { class: 'vl-sheet signing', aria: { label: 'Signing' } },
-    docHead(h('h2', { class: 'vl-h3' }, 'Here is what you agreed.'), 'The signed copy'),
+    docHead(h('h2', { class: 'vl-h3' }, open ? 'What you have agreed so far.' : 'Here is what you agreed.'), open ? 'Not every term is agreed' : 'The signed copy'),
+    open ? h('p', { class: 'warn' }, earlyWords(open)) : null,
     h('div', { class: 'vl-titleblock tally' },
       count(t.proposalsTaken, 'proposals taken as drafted'),
       count(t.otherPicks, 'other options picked'),
@@ -1419,7 +1418,7 @@ function signing() {
       count(restored, 'restored, not kept yet'),
       count(open, 'terms in the letter not answered')),
     t.proposalsTaken > 0 && t.otherPicks + t.edited === 0 ? h('p', { class: 'warn' }, 'You took every proposal as drafted. That can be right: check that you meant each one.') : null,
-    why && !S.answers.has(why.c.id) ? h('p', { class: 'warn' }, 'Why we are hiring is still empty. Nothing is built until you write it.') : null,
+    whyEmpty() ? h('p', { class: 'warn' }, WHY_EMPTY) : null,
     h('p', { class: 'small' }, 'Back in chat, the agent asks one question at a time on each high-stakes term and each one you flagged.'),
     h('div', { class: 'group' }, send),
     fold);

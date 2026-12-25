@@ -16,7 +16,9 @@ import { HOST_LOCK, openHostLock } from '../service/room-door.ts';
 import { PHONE_HOST_SAYS } from '../service/words.ts';
 import { until } from '../service/wait.mts';
 import { openRoom } from './room.ts';
-import type { Room, RoomChange, RoomOptions, RoomVoice } from './room.ts';
+import type { RoomPress } from '../service/room-switch.ts';
+import type { RoomChange } from './browser.ts';
+import type { Room, RoomOptions, RoomVoice } from './room.ts';
 import type { Line, Multiplayer } from './browser.ts';
 import { loadBrigadeDeps } from '../service/deps.ts';
 
@@ -27,10 +29,10 @@ type Given = {
 };
 /** The room, each of whose presses and page asks a test expects to be answered and not refused. */
 type Pressed = Omit<Room, 'multiplayer' | 'phonePage'> & {
-  multiplayer: (change: RoomChange, isPopOut?: boolean) => Promise<Multiplayer>;
-  phonePage: (ask: { tool: string; inputs: object }) => Promise<{ data: any }>;
+  multiplayer: (change: RoomChange, press?: RoomPress) => Promise<Multiplayer>;
+  phonePage: (ask: { tool: string; inputs: object }, tag?: string, after?: (act: () => Promise<unknown>) => void) => Promise<{ data: any }>;
 };
-type Opened = { room: Pressed; folder: string; home: string; port: number; told: { changed: boolean[]; failed: string[] }; voiceOff: () => boolean };
+type Opened = { room: Pressed; folder: string; home: string; port: number; told: { changed: boolean[]; failed: string[]; removed: number }; voiceOff: () => boolean };
 
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gvr-')));
@@ -70,14 +72,14 @@ async function room({ make = async () => true, erase = () => {}, voice = voiceOf
   mkdirSync(folder);
   mkdirSync(home);
   const port = await freePort();
-  const told: Opened['told'] = { changed: [], failed: [] };
+  const told: Opened['told'] = { changed: [], failed: [], removed: 0 };
   let isVoiceOn = true;
   const made = openRoom({
     ws: WS,
     depsDir: DEPS,
     home, folder, port,
     at: () => undefined,
-    voice: () => ({ isOn: () => voice.isOn() && isVoiceOn, view: voice.view }) as unknown as RoomVoice,
+    voice: () => ({ isOn: () => voice.isOn() && isVoiceOn, view: voice.view, removeJoined: async () => (told.removed++, true) }) as unknown as RoomVoice,
     app: 'codex',
     chatName: () => 'Wisp',
     changed: isOn => told.changed.push(isOn),
@@ -116,14 +118,37 @@ test('with voice off the room does not open', async () => {
   assert.equal(made.access().listening(), undefined);
 });
 
-test('the join code is in no page answer while the safe form of S6.2 stands', async () => {
+test('GRIM-724: every answer to the popup has the code while the room is on, and the room\'s view has none', async () => {
   const { room: made } = await room();
   const answers = [await made.multiplayer({ isOn: true }), await made.multiplayer({}), await made.multiplayer({ owner: 'Sam' })];
-  for (const answer of answers) assert.ok(!JSON.stringify(answer).includes(CODE), JSON.stringify(answer));
+  for (const answer of answers) assert.equal(answer.code, CODE, JSON.stringify(answer));
   assert.equal(answers[2].owner, 'Sam');
+  assert.ok(!JSON.stringify(await made.phonePage({ tool: 'voice_view', inputs: {} })).includes(CODE));
 });
 
-test('GRIM-514: the pop-out page alone marks a phone as the owner\'s and undoes it, renews the certificate, and erases', async () => {
+test('GRIM-724: a phone presses the popup and takes the second chat out in this room too, and what ends its line waits for the answer', async () => {
+  const made: string[] = [];
+  const { room: it, port, told } = await room({ make: async () => (made.push('make'), true), erase: () => made.push('erase') });
+  await it.multiplayer({ isOn: true });
+  assert.equal(await joins(port), 200);
+  const later: (() => Promise<unknown>)[] = [];
+  const press = async (inputs: object) => (await it.phonePage({ tool: 'voice_multiplayer', inputs }, undefined, act => later.push(act))).data;
+  const seen = await press({});
+  assert.deepEqual([seen.isOn, seen.controls, seen.code, seen.joined.length], [true, true, CODE, 1]);
+  assert.equal(later.length, 0, 'a look ends nothing');
+  for (const [inputs, isOn, act] of [[{ renew: true }, true, 'make'], [{ isOn: false }, false, undefined], [{ erase: true }, false, 'erase']] satisfies [object, boolean, string | undefined][]) {
+    made.length = 0;
+    await it.multiplayer({ isOn: true });
+    assert.deepEqual(await press(inputs), { isOn, controls: true, joined: [] });
+    assert.deepEqual([it.isOn(), made], [true, []], 'nothing yet');
+    await later.pop()!();
+    assert.deepEqual([it.isOn(), made], [isOn, act === undefined ? [] : [act]]);
+  }
+  assert.deepEqual(await it.phonePage({ tool: 'voice_remove', inputs: {} }), { data: {} });
+  assert.equal(told.removed, 1);
+});
+
+test('GRIM-514: the page in a browser alone renews the certificate and erases', async () => {
   const made: any = [];
   let sha256 = CERT.sha256;
   let makes = false; // whether Windows makes the certificate this time
@@ -132,33 +157,23 @@ test('GRIM-514: the pop-out page alone marks a phone as the owner\'s and undoes 
     erase: () => made.push('erase'),
     load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256 }),
   });
-  await it.multiplayer({ isOn: true }, true);
+  await it.multiplayer({ isOn: true }, { hasControls: true });
   const joined = await joins(port);
   assert.equal(joined, 200);
-  const first = await it.multiplayer({}, true);
+  const first = await it.multiplayer({}, { hasControls: true });
   assert.equal(first.controls, true);
-  const [{ ref, mine }] = first.joined;
-  assert.equal(mine, undefined, 'a phone joins as a guest');
   // The app's own page asks for the same and changes nothing.
-  for (const change of [{ mark: ref, mine: true }, { renew: true }, { erase: true }, { link: true }] satisfies RoomChange[]) {
+  for (const change of [{ renew: true }, { erase: true }] satisfies RoomChange[]) {
     const answer = await it.multiplayer(change);
     assert.equal(answer.controls, undefined);
-    assert.equal(answer.once, undefined);
     assert.equal(answer.joined.length, 1);
   }
   assert.deepEqual(made, []);
-  assert.equal(it.access().status().phones[0].mine, false);
-  assert.equal((await it.multiplayer({ mark: ref, mine: true }, true)).joined[0].mine, true);
-  assert.match(it.access().tagOf(it.access().status().phones[0].id)!, /^\[voice from the owner on /);
-  assert.equal((await it.multiplayer({ mark: ref, mine: false }, true)).joined[0].mine, undefined);
-  assert.equal((await it.multiplayer({ renew: true }, true)).renewed, false, 'the old certificate goes on serving');
-  const { once } = await it.multiplayer({ link: true }, true);
-  assert.match(once!, /^[A-Za-z0-9_-]{22}$/);
-  assert.equal((await it.multiplayer({}, true)).once, undefined, 'the press that asked alone has it');
+  assert.equal((await it.multiplayer({ renew: true }, { hasControls: true })).renewed, false, 'the old certificate goes on serving');
   makes = true;
-  assert.equal((await it.multiplayer({ renew: true }, true)).renewed, true);
+  assert.equal((await it.multiplayer({ renew: true }, { hasControls: true })).renewed, true);
   assert.deepEqual(made, ['make', 'make']);
-  const erased = await it.multiplayer({ erase: true }, true);
+  const erased = await it.multiplayer({ erase: true }, { hasControls: true });
   assert.equal(erased.isOn, false);
   assert.deepEqual(erased.joined, []);
   assert.deepEqual(made, ['make', 'make', 'erase']);
@@ -171,7 +186,7 @@ test('while another live process holds the lock the room opens nothing, and its 
     ws: WS,
     depsDir: DEPS,
     home: work, folder, port: await freePort(), at: () => undefined,
-    voice: () => ({ isOn: () => true, view: () => ({}) }),
+    voice: () => ({ isOn: () => true, view: () => ({}), removeJoined: async () => true }),
     app: 'codex',
     chatName: () => 'Wisp', changed: () => {}, failed: () => {},
     phone: { oneNetwork: false, readNetwork: async () => ({ address: ADDRESS, name: NAME }), interfaces: () => 'a', lock: openHostLock(folder, { pid: 802, isAlive: () => true }) },
@@ -236,10 +251,10 @@ test('GRIM-625: a phone\'s view says who is in the voice room, and names each sp
   assert.deepEqual((await view()).lines.map(({ who, to }: Line) => [who, to]), [['(host)', 'Chef'], ['Chef', undefined], ['Wisp', undefined]]);
 });
 
-test('a phone\'s wait answers whether voice is on and nothing else, and every other call is refused', async () => {
+test('a phone\'s wait answers whether voice is on and nothing else, and a call that is not a phone\'s is refused', async () => {
   const { room: made } = await room();
   assert.deepEqual(await made.phonePage({ tool: 'voice_next', inputs: { isOn: false } }), { data: { isOn: true } });
-  for (const tool of ['voice_multiplayer', 'voice_remove', 'voice_sent', 'voice_start', 'voice_stop', 'voice_settings', 'phone_take']) {
+  for (const tool of ['voice_sent', 'voice_start', 'voice_stop', 'voice_settings', 'phone_take']) {
     assert.deepEqual(await made.phonePage({ tool, inputs: {} }), { refused: PHONE_HOST_SAYS.service }, tool);
   }
 });

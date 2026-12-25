@@ -6,7 +6,6 @@
 // localStorage and sends it as a header. What differs from the page on the PC:
 //   voice_start                 is not sent: a phone cannot start voice (S7.6).
 //   opened                      waits until the person has joined.
-//   canShare                    is false: a phone's page has no QR button (S4.1).
 //   voice_mute mute and unmute  this phone's own mute, never the computer's: it sends silence while it holds the mic (S8.3).
 //   voice_mute mute-voice       this phone's own speaker, its Sound switch, never the computer's voice (S8.3, GRIM-327).
 // It also brings the phone's mic and speaker (S8): **Join**, and later **Use this phone**, opens the mic, at that press only,
@@ -28,10 +27,9 @@ function connectHost() {
   // The part after '#' goes in no request and no Referer; it is taken off the address at once, so the
   // code stays in no bookmark or history entry made after this.
   let linked = /^#join=([A-Za-z0-9-]{8,9})$/.exec(location.hash)?.[1];
-  let once = /^#once=([A-Za-z0-9_-]{22})$/.exec(location.hash)?.[1];
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   // A second link tapped in the same tab changes only this part, which loads nothing by itself.
-  addEventListener('hashchange', () => /^#(join|once)=/.test(location.hash) && location.reload());
+  addEventListener('hashchange', () => /^#join=/.test(location.hash) && location.reload());
   // --- the page's calls: two at a time, the long call and one other: the computer takes three connections from one phone, and a sound socket that opens is the third ---
 
   let running = 0;
@@ -134,19 +132,18 @@ function connectHost() {
       const person = el('input', { id: 'join-person', class: 'find', autocomplete: 'off', maxlength: '32', enterkeyhint: 'next' });
       const phone = el('input', { id: 'join-phone', class: 'find', autocomplete: 'off', maxlength: '32', enterkeyhint: 'go' });
       const code = el('input', { id: 'join-code', class: 'find', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: '9', enterkeyhint: 'go' });
-      const codePart = el('div', linked || once ? { hidden: '' } : {}, el('label', { for: 'join-code' }, 'The code on the computer'), code);
+      const codePart = el('div', linked ? { hidden: '' } : {}, el('label', { for: 'join-code' }, 'The code on the computer'), code);
       const said = el('p', { class: 'bad', role: 'alert' });
       const button = el('button', { class: 'button main', type: 'submit' }, 'Join');
       const form = el('form', { class: 'join start', 'aria-labelledby': 'join-title' },
         el('h2', { id: 'join-title' }, 'Join this voice session'),
         el('p', {}, 'Your words go to the chat on the computer, with your name. Everyone in the session hears what it says.'),
-        el('label', { for: 'join-person' }, 'Your name'), person,
-        el('p', { class: 'hint small soft' }, isBack ? 'Leave it empty to keep the name you have.' : 'Leave it empty to join as a guest.'),
-        ...(isBack ? [] : [el('label', { for: 'join-phone' }, "This phone's name"), phone, codePart]), said, button);
+        el('label', { for: 'join-person' }, 'Your name (optional)'), person,
+        el('p', { class: 'hint small soft' }, isBack ? 'Leave it empty to keep the name you have.' : 'Leave it empty to show as Guest and a number.'),
+        ...(isBack ? [] : [el('label', { for: 'join-phone' }, "This phone's name (optional)"), phone, codePart]), said, button);
       form.addEventListener('submit', async event => {
         event.preventDefault();
-        const proof = codePart.getAttribute('hidden') === null ? { code: code.value.trim() } : once === undefined ? { code: linked } : { once };
-        const names = { person: person.value.trim(), phone: phone.value.trim(), ...proof };
+        const names = { person: person.value.trim(), phone: phone.value.trim(), code: codePart.getAttribute('hidden') === null ? code.value.trim() : linked };
         if (!NAME.test(names.person) || !NAME.test(names.phone)) {
           said.textContent = 'A name may hold only letters, digits, spaces and hyphens, up to 32 characters.';
           return;
@@ -164,8 +161,8 @@ function connectHost() {
             key = given.key;
             localStorage.setItem('key', key);
             // The link has done its work: a later Join asks for the code.
-            linked = once = undefined;
-            // A guest is asked who is speaking at Use this phone (S6.1).
+            linked = undefined;
+            // Whoever gave no name is asked who is speaking at Use this phone (S6.1).
             if (given.isGuest === true) localStorage.setItem('guest', 'yes');
             form.remove();
             return done({ ctx });
@@ -182,11 +179,12 @@ function connectHost() {
       joinForm?.remove();
       joinForm = form;
       document.getElementById('page').before(form);
-      person.focus();
+      // With a link, one press joins: a keyboard over the button would be in its way.
+      (linked && !isBack ? button : person).focus();
     });
   }
 
-  const opened = key === undefined ? join() : linked === undefined && once === undefined ? Promise.resolve() : rejoin();
+  const opened = key === undefined ? join() : linked === undefined ? Promise.resolve() : rejoin();
 
   /** A link opened on a phone that still holds a key: where the computer forgot that key, Join shows with this link. */
   async function rejoin() {
@@ -234,7 +232,7 @@ function connectHost() {
    */
   const sound = { takes: 0, leaves: 0, down: undefined, mark: undefined, mic: undefined, isMine: false, isMuted: false, isMutedAtPc: false, isBusy: false, ctx: undefined, stream: undefined, socket: undefined, plays: new Map(), voices: new Map(), isOn: localStorage.getItem('sound') !== 'off' };
   const person = el('input', { id: 'phone-person', class: 'find', autocomplete: 'off', maxlength: '32', enterkeyhint: 'go' });
-  const asked = el('div', { class: 'asked' }, el('label', { for: 'phone-person' }, "Who's speaking?"), person, el('p', { class: 'hint small soft' }, 'Leave it empty to stay a guest.'));
+  const asked = el('div', { class: 'asked' }, el('label', { for: 'phone-person' }, "Who's speaking?"), person, el('p', { class: 'hint small soft' }, 'Leave it empty to go on showing as Guest and a number.'));
   const useButton = el('button', { class: 'button main', type: 'button' }, 'Use this phone');
   // A page that opened with no press hears nothing until one: Listen opens its sound and no mic (S8.7.4).
   const listenButton = el('button', { class: 'button', type: 'button' }, 'Listen');
@@ -242,21 +240,15 @@ function connectHost() {
   const soundRow = el('div', { class: 'phone-sound' }, el('span', { id: 'phone-sound-label' }, 'Sound'), soundSwitch);
   const holds = el('p', { class: 'holds small soft', 'aria-live': 'polite' });
   const bad = el('p', { class: 'bad small', role: 'alert' });
-  // Sharing the room (S6.1): the QR code and the code, as the PC's popup shows them.
-  const { button: shareButton, box: sharing } = createShare({ el, path: '/', say: text => { bad.textContent = text; }, ask: async () => {
-    const { status, used, given } = await post('/call', { tool: 'phone_share' }).catch(() => ({}));
-    if (status !== 401) return given ?? {};
-    refused(used);
-  } });
   // `Hosted by <name>` (S6.8.3), filled from a voice_view answer.
   const hostLine = el('p', { class: 'host small soft', translate: 'no', hidden: '' });
-  // Revision 16, by the owner's ask: the phone's mic and sharing sit in a popover from a button beside Stop voice, where
-  // the PC's page has its QR button, so the page itself stays as it is on the PC. On a phone it is a sheet at the foot.
+  // Revision 16, by the owner's ask: the phone's mic and speaker sit in a popover from a button beside Stop voice, after
+  // the QR button that every page has, so the page itself stays as it is on the PC. On a phone it is a sheet at the foot.
   const bar = el('section', { class: 'phone-mic' },
     el('div', { class: 'phone-top' }, el('h2', { id: 'phone-title' }, 'This phone'), hostLine),
     asked, useButton, listenButton, holds, bad, el('p', { class: 'hint small soft' }, SAYS.provider),
     soundRow, el('p', { class: 'hint small soft' }, SAYS.oneRoom),
-    el('div', { class: 'phone-share-row' }, shareButton, el('a', { href: '/brigade' }, 'Open Brigade')), sharing);
+    el('div', { class: 'phone-ways' }, el('a', { href: '/brigade' }, 'Open Brigade')));
   const closeButton = el('button', { class: 'button', type: 'button' }, 'Close');
   const pop = el('div', { id: 'phone-pop', class: 'pop phone-pop', popover: '', role: 'dialog', 'aria-labelledby': 'phone-title' },
     bar, el('div', { class: 'pop-foot' }, closeButton));
@@ -772,9 +764,8 @@ function connectHost() {
     canSend: () => false,
     /** What the page says while no view comes: a title, and what goes on. */
     noView: () => (isRoomOff
-      ? { title: 'The room is off', says: 'The room is off. Once it is on again at the computer, this page goes on.' }
+      ? { title: 'The room is off', says: 'The room is off. Once it is on again at the computer or over Remote Control, this page goes on.' }
       : { title: 'The computer does not answer', says: 'The computer does not answer. The page keeps trying.' }),
-    canShare: false,
     /** The page draws its Stop as the door (revision 16). It is never off: a person whose line is lost can leave too. */
     hasDoor: true,
     /**

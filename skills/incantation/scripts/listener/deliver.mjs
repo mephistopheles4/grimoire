@@ -3,7 +3,7 @@
 // lines, and the timers that end a listener that nobody speaks to or waits on.
 import { heardLines } from '../gate.mjs';
 import { spokenLine } from '../lib.mjs';
-import { MAY_BE_GUESTS, backgroundLines } from '../room.mjs';
+import { backgroundLines } from '../room.mjs';
 
 // `voice` holds what is never replaced, so it may be taken apart; `state` in it may not. `parts` is not full yet when this
 // runs: write `parts.<part>.<function>()` where it is used, and never take one out up here.
@@ -68,7 +68,7 @@ export function makeDeliver(voice, parts) {
         state.turnGivenAt = now;
         state.turnGiven = given + 1;
       }
-      for (const t of taken.turns) lines.push(...heardLines(t.text, t.afterReply, knobs.maxText), ...(t.marks ?? []), ...(parts.hear.mayBeGuests(t) ? [MAY_BE_GUESTS] : []));
+      for (const t of taken.turns) lines.push(...heardLines(t.text, t.afterReply, knobs.maxText), ...(t.marks ?? []));
       lines.push(...backgroundLines(room.takeBackground('room'), knobs.maxText));
       if (state.leftName) lines.push(`left the room: ${state.leftName}`);
       state.leftName = null;
@@ -85,8 +85,7 @@ export function makeDeliver(voice, parts) {
       parts.mic.allGates.delivered(clock());
       const quiet = Math.floor((now - lastDeliveryAt) / knobs.quietMs);
       if (quiet > 0) lines.push(`quiet ${Math.min(quiet, 9999)}`);
-      const inGroup = parts.phones.isGroupRoom() || Boolean(speaker && !parts.hear.isOwnerTag(speaker));
-      if (inGroup) lines.push(state.settings.proactiveGroup ? 'room: group proactive' : 'room: group');
+      if (parts.phones.isGroupRoom()) lines.push(state.settings.proactiveGroup ? 'room: group proactive' : 'room: group');
       lastDeliveryAt = now;
     }
     if (notices.has('ready')) {

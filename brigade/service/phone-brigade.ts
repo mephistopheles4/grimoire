@@ -4,7 +4,7 @@
 
 import { presserOf } from './phone-store.ts'
 import type { Presser } from './phone-store.ts'
-import type { DoorRoom, DoorSide, RoomPhone } from './room-door.ts'
+import type { After, DoorRoom, DoorSide, RoomPhone } from './room-door.ts'
 import { PHONE_BRIGADE_SAYS } from './words.ts'
 
 type Given = { data?: object } | { refused: string }
@@ -13,18 +13,18 @@ export type BrigadeRoomOptions = {
   /** The page a phone gets, and its `Content-Security-Policy`. It holds no data. */
   page: { html: string; policy: string }
   /** Answers one call of the page, as for the page on this computer. `caller` is one object for all calls of one phone. */
-  answer(body: unknown, caller: object, from: { presser: Presser; signal: AbortSignal }): Promise<Given>
+  answer(body: unknown, caller: object, from: { presser: Presser; signal: AbortSignal; after: After }): Promise<Given>
 }
 
+/** The room's own switch, with its QR code and who joined. */
+export const ROOM_TOOL = 'panel_room'
 /** All that a phone may call: a new call of the page reaches no phone until it is named here, or in `NOT_ON_A_PHONE`. */
 export const PHONE_TOOLS: readonly string[] = [
   'panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin',
-  'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss', 'panel_send_line',
+  'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss', 'panel_send_line', ROOM_TOOL,
 ]
-/** The room's own switch, with its QR code and who joined: the owner's, at the computer (docs/adr/0023). */
-export const ROOM_TOOL = 'panel_room'
-/** What the page has on this computer alone: the switch, and two that open something there that a phone opens by itself, or has no use for. */
-export const NOT_ON_A_PHONE: readonly string[] = ['panel_popout', 'panel_open_link', ROOM_TOOL]
+/** What the page has on this computer alone: two that open something there that a phone opens by itself, or has no use for. */
+export const NOT_ON_A_PHONE: readonly string[] = ['panel_popout', 'panel_open_link']
 
 export function openBrigadeRoom({ page, answer }: BrigadeRoomOptions, { failed }: Pick<DoorSide, 'failed'>): DoorRoom {
   /** By phone: what its calls share, and what ends the ones that wait. */
@@ -36,12 +36,12 @@ export function openBrigadeRoom({ page, answer }: BrigadeRoomOptions, { failed }
     callers.delete(id)
   }
 
-  async function call(phone: RoomPhone, body: object): Promise<object> {
+  async function call(phone: RoomPhone, body: object, after: After): Promise<object> {
     const { tool } = body as { tool?: unknown }
     if (!PHONE_TOOLS.includes(tool as string)) return { refused: NOT_ON_A_PHONE.includes(tool as string) ? PHONE_BRIGADE_SAYS.here : PHONE_BRIGADE_SAYS.call }
     const own = callers.get(phone.id) ?? { caller: {}, cut: new AbortController() }
     callers.set(phone.id, own)
-    const work = answer(body, own.caller, { presser: presserOf(phone), signal: own.cut.signal })
+    const work = answer(body, own.caller, { presser: presserOf(phone), signal: own.cut.signal, after })
     running.add(work)
     try {
       return withoutCommand(await work)

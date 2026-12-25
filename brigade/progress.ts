@@ -7,7 +7,7 @@
 /** A call of this turn, as far as a progress line needs it. Times are clock ms. */
 export type Call = { tool: string | undefined; description: unknown; startedAt: number; endedAt?: number }
 
-/** What is going on, for one line. `words` begins with an "-ing" form; `plain` is what a guest may hear of it. */
+/** What is going on, for one line. `words` begins with an "-ing" form; `plain` is what is said with other people in the room. */
 export type Step = { kind: 'running' | 'done' | 'question'; words?: string; plain?: string; since?: number }
 
 /** What was spoken last. `openings` are those of the last line's two versions: the next line begins with neither. */
@@ -99,8 +99,8 @@ export const APP_TOOLS: ReadonlyMap<string, string> = new Map([
   ...each('ToolSearch', 'finding the right tool'),
 ])
 
-// Any other server's tool, by its name alone. Its words are said to the room and to a call's far side, and never to a
-// guest on a phone. This list stands on its own: with `namedWords` and its one use gone, such a tool has no words.
+// Any other server's tool, by its name alone. Its words are said to the room and to a call's far side, and never with
+// other people in the room. This list stands on its own: with `namedWords` and its one use gone, such a tool has no words.
 const NAMED: ReadonlyMap<string, string> = new Map([
   ...each('get read fetch view', 'reading the'),
   ...each('list search find query', 'looking through the'),
@@ -116,7 +116,7 @@ function namedWords(name: string): string | undefined {
   return doing && stepWords(`${doing}${what.replaceAll('_', ' ')}`)
 }
 
-/** A tool's words, and those a guest may hear: only the two fixed lists give any of the second. */
+/** A tool's words, and those for a room with other people in it: only the two fixed lists give any of the second. */
 export function toolWords(tool: string | undefined): { words?: string; plain?: string } {
   const [, server = '', name = ''] = /^mcp__(.+)__(.+)$/.exec(tool ?? '') ?? []
   const fixed = server === '' ? APP_TOOLS.get(tool ?? '') : OWN_SERVERS.has(server) ? OWN_TOOLS.get(name) : undefined

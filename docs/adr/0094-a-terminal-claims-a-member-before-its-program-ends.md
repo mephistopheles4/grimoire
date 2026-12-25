@@ -48,10 +48,9 @@ does.
   not be told from a default.
 - **The card offers it** on Windows, macOS and Linux, for Claude Code, Codex and
   Antigravity. A harness that the owner named has no known command, so no button.
-  A phone on the Brigade page gets both presses, but for a guest and an
-  Antigravity member: `agy` opens on the owner's press alone (0073). The window opens on the computer
+  A phone on the Brigade page gets both presses. The window opens on the computer
   that runs Brigade, and the paste-in command never goes to a phone.
-- **Only the owner presses, or a guest of the phone room.** No lead's tool opens a terminal or takes a member
+- **Only the owner presses, or whoever joined the phone room.** No lead's tool opens a terminal or takes a member
   back, and the lead's `stop`, `resume`, `interrupt`, `pause` and `take_over`
   are refused while the owner has it.
 - **Antigravity** runs as `agy --conversation <id> --no-server`: Google's own
@@ -82,3 +81,4 @@ which is what the rule is there to prevent.
 - **2026-12-25.** GRIM-678 took the Brigade pane out, so the command to paste is on the page alone.
 - **2026-12-25.** GRIM-680 opened the Brigade page to phones. Until then a phone
   got **Take back** alone, over Remote Control's drawing of the pane (0097).
+- **2026-12-25.** GRIM-724 let a joined phone open an Antigravity member too (0073).
