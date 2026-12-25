@@ -2,13 +2,13 @@
 // reader's hand. The skin is grimoire's creature, copied into vendor/wisp/skin.js.
 //
 // One rule holds throughout: it belongs to a place on the page. It never follows the reader or crosses the window; it
-// sinks where it is and comes up somewhere else.
+// sinks where it is and comes up somewhere else. Only its tail slides, between controls close together.
 //
 // The pact's site and grimoire's carry the same file (the-pact, site/src/scripts/wisp/creature.mts; grimoire, branch
 // site, src/scripts/wisp/creature.mts): change both. What a site has of its own, the part it plays on the banner and
 // the work it does down the page, is in that site's wisp.js and the file beside this one.
-import { FULL, LUMPS as N, PALETTES, RINGS, brush, clamp, createWhim, ease, inkOf, mix } from '../../../vendor/wisp/skin.js';
-import { ampOf, glowUnder, moveTail, tailAtRest, withTail } from './rules.js';
+import { FULL, LUMPS as N, PALETTES, RINGS, brush, clamp, createWhim, inkOf, mix } from '../../../vendor/wisp/skin.js';
+import { ampOf, glowUnder, isNear, moveTail, tailAtRest, withTail } from './rules.js';
 
 type Point = { x: number; y: number };
 type Rgb = [number, number, number];
@@ -21,6 +21,7 @@ export interface Goal {
   from(): Point;
   /** The body it comes up with, from the head back; behind the head when there is none. */
   tail?(): Point[];
+  /** Set by the creature: the age at which it sinks. */
   ends?: number;
 }
 
@@ -58,14 +59,14 @@ export type Creature = NonNullable<ReturnType<typeof createCreature>>;
 export function createCreature(site: Site) {
   const UNIT = 0.8;
   const STEP = 1 / 120;
-  /** Its strength under text, the website's; and in its own place, behind a drawing. */
+  /** Its strength under text, as on the owner's own website; and in its own place, behind a drawing. */
   const OUT = 0.39;
   const IN = 0.6;
   const RING_LIFE = 1.8;
   /** How big it is against the creature's own size. */
   const SIZE = 1.8;
-  /* Its own cobalt when it is free; grimoire's working, thinking and hearing skins for the banner's work, its wait
-     and its done. */
+  /* Its own cobalt when it is free; grimoire's working, thinking and hearing skins while it works, waits and is done, on
+     the banner and down the page. */
   const PAL: Record<string, number[]> = { free: PALETTES.listening, work: PALETTES.working, gate: PALETTES.thinking, done: PALETTES.hearing };
   const PALS = Object.keys(PAL);
 
@@ -107,7 +108,7 @@ export function createCreature(site: Site) {
     focus: { x: innerWidth / 2, y: innerHeight / 2 }, lungs: 0, beat: 0, whirl: 0, seed: between(0, 20),
     pal: { free: 1, work: 0, gate: 0, done: 0 }, rings: [],
   };
-  /** What the director wants this frame. */
+  /** What the banner's part or the goal wants this frame. `home` is a box where it may be drawn stronger, behind a drawing. */
   const want: any = {
     aim: null, stiff: 10, gather: 1, girth: 36, squash: 1, heat: 0.2, amp: 0, ampRate: 3, pal: 'free',
     home: null, pinch: null, swell: 0, lift: 0, focus: null,
@@ -285,9 +286,9 @@ export function createCreature(site: Site) {
   const age = () => clock - since;
   /** Does something once in a goal's life. */
   const first = (key: string, then: () => void) => { if (!once.has(key)) { once.add(key); then(); } };
-  const isHomeNear = () => site.home.getBoundingClientRect().bottom > innerHeight * 0.3;
+  const isHomeNear = () => isNear(site.home.getBoundingClientRect().bottom, innerHeight);
 
-  /** What the director wants on a goal: these, and whatever the goal says. */
+  /** What a goal wants: these, and whatever it says itself. */
   const pose = (extra: object) => Object.assign(want, {
     stiff: 8, gather: 1, girth: 30, squash: 1, lift: 0, pinch: null, swell: 0, heat: 0.4, amp: 1, ampRate: 2.2,
     pal: 'free', home: null, focus: null, aim: null,
@@ -362,7 +363,8 @@ export function createCreature(site: Site) {
     else letGo = window.setTimeout(() => { hand = null; wake(); }, 180);
     wake();
   }
-  /** Called only by a pointer that has rested there for a tenth of a second, and not by a page scrolling under it. */
+  /** The pointer has come to `el`, or left. The tail is sent only once the pointer has stayed a tenth of a second and the
+      page has stopped scrolling. */
   function rest(el: Element | null) {
     clearTimeout(resting);
     over = el;
@@ -425,7 +427,7 @@ export function createCreature(site: Site) {
       for (; owed >= STEP; owed -= STEP) step(STEP);
     }
     body.rings = body.rings.filter((r: any) => clock - r.start < RING_LIFE);
-    // Out of sight, nothing is drawn, so a page scrolling by costs nothing.
+    // Out of sight, nothing is drawn.
     if (ampOf(body.amp, tail) < 0.004 && !body.rings.length) hide();
     else draw();
     const isResting = want.amp === 0 && body.amp < 0.012 && !tail.on && !hand && !body.rings.length && quiet() > 1.2;

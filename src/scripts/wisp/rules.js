@@ -8,6 +8,9 @@ export const TAIL = 9;
 /** How far, in pixels, the tail slides from one control to the next. Further than this, it sinks and comes up there. */
 export const NEAR = 420;
 
+/** Whether the banner is still near enough for it to stay there: `bottom` is the banner's lower edge in the window. */
+export const isNear = (bottom, height) => bottom > height * 0.3;
+
 /** The tail at rest: `is` goes from 0, part of the one body, to 1, at the control `on`. */
 export const tailAtRest = () => ({ is: 0, on: null, x: 0, y: 0, w: 0, h: 0 });
 
@@ -66,8 +69,8 @@ export function withTail(lumps, tail, { amp, size, pinch, clock }) {
 
 /**
  * How strong it may glow on a dark ground under text: as strong as looks right, and no stronger than leaves the
- * text 4.5 to 1 on each colour of every skin it may show there: it can still be turning from the banner's skins
- * as it comes up under the words. Grimoire's rule for the night.
+ * text 4.5 to 1 on each colour of every skin it may show there: its own, and those it wears at work.
+ * Grimoire's rule for the night.
  */
 export function glowUnder(text, ground, skins) {
   const own = light(text);

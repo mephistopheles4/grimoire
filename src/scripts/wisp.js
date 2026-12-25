@@ -128,7 +128,7 @@ function start() {
       banner();
       return true;
     },
-    work: createInk(wisp),
+    work: createInk(wisp, () => copiedAt !== null || !!readBand()?.typing),
   });
   // A pick types the commands again; a copy makes it implode. It reads the band's own radio buttons and its "Copied"
   // status, and changes neither.
