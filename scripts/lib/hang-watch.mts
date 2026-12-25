@@ -38,6 +38,16 @@ const END_MS = 60_000;
 /** One process of the system's list, with the one that started it. `startedAt` is in milliseconds, and only Windows gives it. */
 export type Row = { pid: number; parent: number; startedAt?: number; command: string };
 
+/** The processes in the text of the system's list, as hang-watch-thread.mts asks for it. A start that Windows did not tell is NaN. */
+export function rowsOf(text: string, platform: string = process.platform): Row[] {
+  const isWindows = platform === 'win32';
+  const line = isWindows ? /^\s*(\d+)\s+(\d+)\s+(\d+|unknown)\s*(.*?)\s*$/ : /^\s*(\d+)\s+(\d+)()\s*(.*?)\s*$/;
+  return text.split('\n').flatMap(one => {
+    const m = line.exec(one);
+    return m ? [{ pid: Number(m[1]), parent: Number(m[2]), startedAt: isWindows ? Number(m[3]) : undefined, command: m[4] }] : [];
+  });
+}
+
 /**
  * Every process of `rows` under `root`, parents first. One whose parent has ended is not found. Windows keeps the number of
  * that parent and gives it out again, so one that started before its parent, or at a time not told, is no child. Without

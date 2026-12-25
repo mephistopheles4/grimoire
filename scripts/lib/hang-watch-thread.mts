@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { writeSync } from 'node:fs';
 import { parentPort, workerData } from 'node:worker_threads';
-import { CELL, CELLS_BYTES, TEXT_BYTES, under } from './hang-watch.mts';
+import { CELL, CELLS_BYTES, TEXT_BYTES, rowsOf, under } from './hang-watch.mts';
 
 const { shared, file, quietMs } = workerData;
 const cells = new Int32Array(shared, 0, CELLS_BYTES / 4);
@@ -23,12 +23,7 @@ function descendants(root: number) {
     process.platform === 'win32'
       ? ask('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $(if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { \'unknown\' }) $($_.CommandLine)" }'])
       : ask('ps', ['-Ao', 'pid=,ppid=,args=']);
-  const line = process.platform === 'win32' ? /^\s*(\d+)\s+(\d+)\s+(\d+|unknown)\s*(.*?)\s*$/ : /^\s*(\d+)\s+(\d+)()\s*(.*?)\s*$/;
-  const rows = text.split('\n').flatMap(one => {
-    const m = line.exec(one);
-    return m && Number(m[1]) !== lister ? [{ pid: Number(m[1]), parent: Number(m[2]), startedAt: m[3] ? Number(m[3]) : undefined, command: m[4] }] : [];
-  });
-  return under(rows, root);
+  return under(rowsOf(text).filter(row => row.pid !== lister), root);
 }
 
 /** Names the file and what it left, then ends it. `answered` says whether the file's own thread told what is open. */

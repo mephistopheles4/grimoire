@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { endLeft, untilEnded } from '../brigade/service/wait.mts';
-import { QUIET_MS, under } from '../scripts/lib/hang-watch.mts';
+import { QUIET_MS, rowsOf, under } from '../scripts/lib/hang-watch.mts';
 import { checkIn, tree } from './check-fixture.mts';
 import { root, run, runAsync } from './helpers.mts';
 
@@ -85,16 +85,19 @@ test('a file that could finish by itself once the watch ends its first child sti
 
 test('a program that started before the file is not its child, though its own parent once had the file\'s number', () => {
   // As on GitHub's Windows machine: the parent of wininit has ended, and Windows gives its number to a test file (GRIM-671).
-  const file = { pid: 708, parent: 7204, startedAt: 5000, command: 'node left-child.test.mjs' };
-  const child = { pid: 9000, parent: 708, startedAt: 5000, command: 'node -e' };
-  const grandchild = { pid: 9004, parent: 9000, startedAt: 6000, command: 'cmd' };
-  const wininit = { pid: 820, parent: 708, startedAt: 1000, command: 'wininit.exe' };
-  const runner = { pid: 3940, parent: 820, startedAt: 2000, command: 'Runner.Listener.exe' };
-  const untold = { pid: 720, parent: 708, startedAt: NaN, command: '' };
-  assert.deepEqual(under([wininit, untold, runner, file, child, grandchild], file.pid), [child, grandchild]);
+  const windows = [
+    '820 708 1000 wininit.exe',
+    '720 708 unknown ',
+    '3940 820 2000 Runner.Listener.exe',
+    '708 7204 5000 node left-child.test.mjs',
+    '9000 708 5000 node -e',
+    '9004 9000 6000 cmd',
+    // It started after the file, but before the program that has its parent's number now.
+    '9008 9004 5500 stray.exe',
+  ].join('\r\n');
+  assert.deepEqual(under(rowsOf(windows, 'win32'), 708).map(row => row.command), ['node -e', 'cmd']);
   // Linux and macOS give an orphan a new parent, and no start is read there.
-  const plain = [{ pid: 7, parent: 1, command: 'node' }, { pid: 8, parent: 7, command: 'node -e' }];
-  assert.deepEqual(under(plain, 7), [plain[1]]);
+  assert.deepEqual(under(rowsOf('    7     1 node\n    8     7 node -e\n', 'linux'), 7).map(row => row.command), ['node -e']);
 });
 
 test('a test file with no child is told what holds it open', async t => {
