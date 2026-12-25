@@ -287,10 +287,10 @@ test('the page from the measurement draft is within the page budget', () => {
 /* Vellum, at the commit assets/VELLUM.md names. A checkout may turn a text
  * file's line ends, so a text file is hashed with the LF it was copied with. */
 const VELLUM = {
-  commit: '8b576145523931ae47dbf3e59cf937fb5a0963e0',
+  commit: '8281709bea39cff3cf99e7e00b221aa5ebd8dcf5',
   files: {
-    'vellum.bundle.css': '5a18f3dc46381669d84c4cf560f116d1bddd46002970bb02ba2919c49ede6511',
-    'vellum.behaviours.js': '5737507bd4e37cb5a1331888e0debd7b79555e0dd1738dd8ba3c5a39999def64',
+    'vellum.bundle.css': '5240ef8cea6f2e399aaa30ed67638047c1100028584511138f7c158143b0c3f4',
+    'vellum.behaviours.js': '8a49eef56d3f496b4fa8729935e6280d4c46940d5a071e8034e73017374d248e',
     'archivo-latin.woff2': '7150c0ec5ad356453013d11affec1fbab95de0dd2dcecb043b4f1cb7f87c4ba4',
     'public-sans-latin.woff2': 'c1b6da516e0062e9c2f341b3a51dd2d621d946da72f06c6cfe05fd9d2dd8622d',
     'chivo-mono-latin.woff2': 'aa138151dbaaf3a008469af5fd30d1e917b67d2b645dec435586f5a144082d1b',

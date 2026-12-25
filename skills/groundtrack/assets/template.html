@@ -24,6 +24,8 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 <style>
 /* The sheet. Everything below is this page's own, drawn with Vellum's tokens.
    It adds no colour. */
+/* What the walk has not reached yet. Dark needs a stronger line to show it. */
+:root { --gt-pending: var(--vl-ink-30); }
 * { box-sizing: border-box; }
 /* --sp-dock-h is the height of the bar at the bottom edge of a hosted page. */
 body.vl-paper { margin: 0; height: calc(100vh - var(--sp-dock-h, 0px)); padding: var(--vl-s1); background: var(--vl-ground); overflow: hidden; }
@@ -65,7 +67,7 @@ body.vl-paper { margin: 0; height: calc(100vh - var(--sp-dock-h, 0px)); padding:
 /* Head — the pickers and the step controls. It drives the run. Two rows: the
    lockup above, and the pickers with the step controls below. */
 .head { grid-area: head; display: flex; flex-direction: column; gap: var(--vl-s2); min-width: 0;
-  padding: var(--vl-s2) var(--vl-s3); border-bottom: var(--vl-rule-thin) solid var(--vl-ink);
+  padding: var(--vl-s2) var(--vl-s3); border-bottom: var(--vl-rule-thin) solid var(--vl-divider);
   background: var(--vl-surface); position: relative; z-index: 2; }
 .head-row { display: flex; align-items: center; gap: var(--vl-s2); flex-wrap: wrap; min-width: 0; }
 /* The lockup takes what the two controls leave, and its lines shorten. */
@@ -97,12 +99,12 @@ body.vl-paper { margin: 0; height: calc(100vh - var(--sp-dock-h, 0px)); padding:
 /* The wires. Weight says what the run did: open now, bold; run already, thin;
    not yet, a hairline. The line says what the edge is: a call is solid, the way
    back for an error is dashed, and a cut edge is dotted. */
-.wire { fill: none; stroke: var(--vl-ink-30); stroke-width: var(--vl-rule-hair); }
+.wire { fill: none; stroke: var(--gt-pending); stroke-width: var(--vl-rule-hair); }
 .wire--walked { stroke: var(--vl-structure); stroke-width: var(--vl-rule-thin); }
 .wire--live { stroke: var(--vl-structure); stroke-width: 2.5px; }
 .wire--cut { stroke-dasharray: 1.5 5; stroke-width: var(--vl-rule-bold); }
 .wire--err { stroke-dasharray: 6 4; }
-.ar { fill: var(--vl-ink-30); }
+.ar { fill: var(--gt-pending); }
 .ar--ink { fill: var(--vl-structure); }
 /* The call that moved keeps moving while the cursor rests on it. Vellum's
    reduced-motion rule stops it for a reader who asks. */
@@ -123,9 +125,9 @@ body.vl-paper { margin: 0; height: calc(100vh - var(--sp-dock-h, 0px)); padding:
    selection, a cobalt outline and wash. A box says only that it has an open
    frame; which frame is running is the chip's to say. One the run has never
    called is a hairline box. */
-.nd { position: absolute; width: 356px; background: var(--vl-paper); border: var(--vl-rule-bold) solid var(--vl-ink);
+.nd { position: absolute; width: 356px; background: var(--vl-paper); border: var(--vl-rule-bold) solid var(--vl-frame);
   padding: var(--vl-s2); cursor: pointer; overflow: hidden; font-family: var(--vl-font-mono); }
-.nd--cold { border-width: var(--vl-rule-hair); border-color: var(--vl-ink-30); color: var(--vl-ink-70); }
+.nd--cold { border-width: var(--vl-rule-hair); border-color: var(--gt-pending); color: var(--vl-ink-70); }
 .nd--active { outline: var(--vl-rule-hair) solid var(--vl-state-rule); outline-offset: 4px; }
 /* Declared after the on-stack rule: both set an outline, the later one wins, and
    the open box is on the stack on every step. */
@@ -221,7 +223,7 @@ body.vl-paper { margin: 0; height: calc(100vh - var(--sp-dock-h, 0px)); padding:
 .side { grid-area: side; position: relative; overflow-y: auto; display: flex; flex-direction: column;
   background: var(--vl-surface); min-width: 0; }
 .side-head { display: flex; flex-direction: column; gap: var(--vl-s1);
-  padding: var(--vl-s2) var(--vl-s3); border-bottom: var(--vl-rule-thin) solid var(--vl-ink);
+  padding: var(--vl-s2) var(--vl-s3); border-bottom: var(--vl-rule-thin) solid var(--vl-divider);
   position: sticky; top: 0; background: var(--vl-paper); z-index: 1; }
 /* The tools: every control that changes how the sheet is read, then the holds
    that say where a run stops. A key column makes them read as a table. A row
@@ -264,7 +266,7 @@ body.vl-paper { margin: 0; height: calc(100vh - var(--sp-dock-h, 0px)); padding:
 .split.vl-split-handle { z-index: 3; }
 .split-v { grid-area: side; justify-self: start; margin-left: calc(var(--vl-s2) / -2); }
 .split-h.vl-split-handle { position: absolute; left: 0; right: 0; top: calc(var(--vl-s2) / -2); }
-.split.vl-split-handle::before { background: var(--vl-ink); }
+.split.vl-split-handle::before { background: var(--vl-divider); }
 .split.vl-split-handle:hover::before, .split.vl-split-handle[data-vl-dragging]::before { background: var(--vl-structure); }
 .split-v.vl-split-handle:hover::before, .split-v.vl-split-handle[data-vl-dragging]::before { width: 4px; }
 .split-h.vl-split-handle:hover::before, .split-h.vl-split-handle[data-vl-dragging]::before { height: 4px; }
@@ -332,7 +334,7 @@ body.vl-paper { margin: 0; height: calc(100vh - var(--sp-dock-h, 0px)); padding:
 
 /* The footer band states the sheet. Only the trace moves. The title block sits
    under the band's own rule, so it drops its frame. */
-.block { grid-area: block; border-top: var(--vl-rule-thin) solid var(--vl-ink); min-width: 0;
+.block { grid-area: block; border-top: var(--vl-rule-thin) solid var(--vl-divider); min-width: 0;
   background: var(--vl-surface); position: relative; z-index: 2; }
 .block .vl-titleblock { border: 0; }
 .block .vl-titleblock-cell { padding-block: var(--vl-s1); }
@@ -403,11 +405,11 @@ button[data-vl-help][aria-disabled=true] { cursor: help; }
   .gt-send-wrap .vl-field-note:not(:empty) { margin-left: 0; }
   .side-head .grp-k { line-height: var(--vl-control-h); }
   .side-head .grp-v .vl-check { min-height: var(--vl-control-h); }
-  .plan { height: 60vh; min-height: 20rem; border-bottom: var(--vl-rule-thin) solid var(--vl-ink); }
+  .plan { height: 60vh; min-height: 20rem; border-bottom: var(--vl-rule-thin) solid var(--vl-divider); }
   .side { overflow: visible; }
   .side-head { position: static; }
   .frame.vl-tool-index-row { padding-block: var(--vl-s1); line-height: 24px; }
-  .cut { height: 28rem; border-top: var(--vl-rule-thin) solid var(--vl-ink); }
+  .cut { height: 28rem; border-top: var(--vl-rule-thin) solid var(--vl-divider); }
   .cut-head { padding-top: var(--vl-s1); flex-wrap: wrap; }
   #cutName, #cutLoc { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
   .cut-head .vl-tabs { margin-left: calc(-1 * var(--vl-s2)); flex: 1 1 100%; }
@@ -434,6 +436,14 @@ button[data-vl-help][aria-disabled=true] { cursor: help; }
   .vl-zones { --vl-zones-band: var(--vl-s2); }
   .vl-zones-edge--left, .vl-zones-edge--right { display: none; }
 }
+/* Dark only. The mark drops its tile and stands on the header. The drawing
+   lies on the board, so its boxes stand out as sheets. */
+@media screen {
+  [data-vl-scheme="dark"] .vl-tool-head-mark > rect:first-of-type { fill: none; }
+  [data-vl-scheme="dark"] .vl-tool-head-mark g[stroke="var(--vl-sheet-caution)"] { stroke: var(--vl-dark-caution); }
+  [data-vl-scheme="dark"] { --gt-pending: var(--vl-ink-55); }
+  [data-vl-scheme="dark"] .plan { background-color: var(--vl-ground); }
+}
 </style>
 </head>
 <body class="vl-paper">
@@ -452,8 +462,8 @@ button[data-vl-help][aria-disabled=true] { cursor: help; }
            hairlines stop resolving, so this one is never drawn below 40.
            Geometry is the brand handoff's, coordinate for coordinate; do not
            tidy the paths. The colours are --vl-sheet-*, the light theme's own
-           values, which the dark scheme never moves: the mark carries its own
-           dark ground, so it looks the same in both. -->
+           values, which the dark scheme never moves: light lines on a dark
+           tile. In dark the tile goes, by the dark rules in the stylesheet. -->
       <svg class="vl-tool-head-mark" viewBox="0 0 24 24" width="44" height="44" role="img" aria-label="groundtrack" data-vl-help="groundtrack">
         <rect x="0.8" y="0.8" width="22.4" height="22.4" fill="var(--vl-sheet-ink)"></rect>
         <g transform="rotate(90 12 12) translate(24,0) scale(-1,1)">

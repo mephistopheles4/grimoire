@@ -51,11 +51,11 @@ p{margin:0}
    with the title, and the session actions with the controls. It takes half the
    width at most, and its buttons wrap, so it never covers the tabs. Below 760px
    the actions drop under the controls. */
-.head{display:grid;grid-template-columns:minmax(0,1fr) fit-content(50%);grid-template-areas:"id end" "controls end";gap:var(--vl-s2) var(--vl-s4);padding:var(--vl-s3) var(--vl-s4) var(--vl-s2);border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+.head{display:grid;grid-template-columns:minmax(0,1fr) fit-content(50%);grid-template-areas:"id end" "controls end";gap:var(--vl-s2) var(--vl-s4);padding:var(--vl-s3) var(--vl-s4) var(--vl-s2);border-bottom:var(--vl-rule-thin) solid var(--vl-divider)}
 .head .vl-tool-head-id{grid-area:id}
-/* The mark does not follow the scheme. It carries its own dark ground, so its
-   fills read --vl-sheet-*, the light theme's staged palette, which the dark
-   layer never remaps. */
+/* The mark is light lines on its own dark tile. Its fills read --vl-sheet-*,
+   the light theme's staged palette, which the dark layer never remaps. In dark
+   the tile goes, by the dark rules at the end, and the lines stay. */
 .vl-tool-head-mark{width:48px;height:48px}
 .controls{grid-area:controls;display:flex;gap:var(--vl-s1) var(--vl-s3);align-items:center;flex-wrap:wrap}
 .head-end{grid-area:end;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;gap:var(--vl-s2)}
@@ -90,7 +90,7 @@ p{margin:0}
 
 /* findings view */
 .findings{flex:1;display:grid;grid-template-columns:380px minmax(0,1fr);min-height:0}
-.index{border-right:var(--vl-rule-thin) solid var(--vl-ink);display:flex;flex-direction:column;min-width:0}
+.index{border-right:var(--vl-rule-thin) solid var(--vl-divider);display:flex;flex-direction:column;min-width:0}
 .index .name{font-weight:600}
 .muted{color:var(--vl-ink-70)}
 /* An option you changed is the ink fill here, in the sheet and on its card. */
@@ -183,7 +183,7 @@ p{margin:0}
 .sheetview{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0}
 .grid{flex:1;display:grid;grid-template-columns:56px minmax(110px,220px) repeat(var(--cols,4),minmax(140px,1fr));grid-auto-rows:minmax(54px,auto);grid-template-rows:auto;font-size:var(--vl-t-annot);line-height:1.4;overflow:auto}
 .grid>*{padding:var(--vl-s2);border-bottom:var(--vl-rule-hair) solid var(--vl-ink-30);min-width:0}
-.grid .hd{border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+.grid .hd{border-bottom:var(--vl-rule-thin) solid var(--vl-divider)}
 .grid :is(.ref,.dim){display:flex;align-items:center}
 .grid :is(.hd:first-child,.ref){padding-left:var(--vl-s3)}
 .grid .dim{font-weight:600;transition:color var(--vl-dur-fast) var(--vl-ease)}
@@ -216,7 +216,7 @@ p{margin:0}
 
 @media (max-width:1000px){
   .findings{grid-template-columns:minmax(0,1fr)}
-  .index{border-right:0;border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+  .index{border-right:0;border-bottom:var(--vl-rule-thin) solid var(--vl-divider)}
 }
 @media (max-width:760px){
   .vl-tool{padding:var(--vl-s1)}
@@ -239,6 +239,15 @@ p{margin:0}
   .grid>*{padding:var(--vl-s1)}
   .grid :is(.hd:first-child,.ref){padding-left:var(--vl-s1)}
 }
+/* Dark only. The mark drops its tile and stands on the header. The header and
+   the verdict sit one step above the grid, whose status cells are tinted. */
+@media screen {
+  [data-vl-scheme="dark"] .vl-tool-head-mark > rect:first-of-type { fill: none; }
+  [data-vl-scheme="dark"] .vl-tool-head-mark path[fill="var(--vl-sheet-caution)"] { fill: var(--vl-dark-caution); }
+  [data-vl-scheme="dark"] :is(.head, .verdict-bar, .sheetview .vl-titleblock) { background-color: var(--vl-surface); }
+  [data-vl-scheme="dark"] .grid button.chosen.req { background-color: var(--vl-wash-normal); color: var(--vl-normal); }
+  [data-vl-scheme="dark"] .grid button.chosen.conf { background-color: var(--vl-wash-caution); color: var(--vl-caution); outline-color: var(--vl-caution); }
+}
 </style>
 </head>
 <body class="vl-paper">
@@ -250,7 +259,7 @@ p{margin:0}
     <div class="vl-tool-head-id">
       <!-- The eagle-eye mark, the 40px-and-up variant, inlined so the page
            still fetches nothing. Geometry is the brand handoff's, coordinate
-           for coordinate; do not tidy the paths. Its colours do not invert:
+           for coordinate; do not tidy the paths. Its lines do not invert:
            see .vl-tool-head-mark in the stylesheet. -->
       <svg class="vl-tool-head-mark" viewBox="0 0 24 24" role="img" aria-label="eagle-eye">
         <rect x="0.8" y="0.8" width="22.4" height="22.4" fill="var(--vl-sheet-ink)"></rect>
