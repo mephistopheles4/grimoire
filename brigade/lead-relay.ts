@@ -94,7 +94,7 @@ export function wakeLine(text: string): string {
 export { QUIET_MAX_MS } from './routine.ts'
 
 /** One line for the chat: a queue entry with its number, or a note of the mod's own with what follows its outcome. */
-type Item = { text: string; n?: number; isVoice?: true; isDropped?: true; outcome?: (landed: boolean) => void; routine?: number }
+type Item = { text: string; n?: number; isVoice?: true; isDropped?: true; outcome?: (landed: boolean) => void; isOver?: () => boolean; routine?: number }
 
 let pending: Item[] = []
 /** What waits for the engine to take it, out of `pending`. */
@@ -205,12 +205,20 @@ async function mayWake($: EngineInterface): Promise<boolean> {
   return false
 }
 
+/** Lets go of the notes that nobody should be told any more, such as one of a card dismissed since. */
+function dropOver(): void {
+  const isGone = (item: Item) => item.isOver?.() === true
+  lost(pending.filter(isGone))
+  pending = pending.filter(item => !isGone(item))
+}
+
 // Between turns, as one prompt for what piled up.
 async function drain($: EngineInterface): Promise<void> {
   if (draining || busy) return
   draining = true
   try {
     if (!(await mayWake($))) return
+    dropOver()
     for (let tries = 0; pending.length && !busy && tries < MAX_TRIES; ) {
       // A turn of the voice room is the owner's own message: a prompt of its own in that role, with no Brigade line above it.
       const voice = pending.findIndex(item => item.isVoice)
@@ -256,12 +264,12 @@ function hold($: EngineInterface, item: Item): void {
 
 /**
  * A note of the mod's own for the lead's chat, with what follows whether the engine took it. A routine one waits for the
- * lead's next turn, a note that wakes it, or QUIET_MAX_MS (GRIM-403).
+ * lead's next turn, a note that wakes it, or QUIET_MAX_MS (GRIM-403). `isOver` is asked as it goes, and lets go of it when true.
  */
-export function leadPost($: EngineInterface, text: string, outcome?: (landed: boolean) => void, isRoutine = false): void {
-  if (!isRoutine) return hold($, { text, outcome })
+export function leadPost($: EngineInterface, text: string, outcome?: (landed: boolean) => void, isRoutine = false, isOver?: () => boolean): void {
+  if (!isRoutine) return hold($, { text, outcome, isOver })
   void $.clock.now().then(
-    routine => hold($, { text, outcome, routine }),
+    routine => hold($, { text, outcome, isOver, routine }),
     () => outcome?.(false),
   )
 }
@@ -349,7 +357,9 @@ export function leadTurnEnd($: EngineInterface, e: { agentId?: string }): void {
  * hook in voice-relay.ts keeps out the calls whose answer the model does not read.
  */
 export function leadRide($: EngineInterface, r: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
-  if (r === undefined || r.deny || pending.length === 0 || draining) return r
+  if (r === undefined || r.deny || draining) return r
+  dropOver()
+  if (pending.length === 0) return r
   const batch = pending.splice(0)
   landed($, batch)
   const ctx = Array.isArray(r.context) ? (r.context as string[]) : []

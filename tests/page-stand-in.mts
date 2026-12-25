@@ -20,14 +20,16 @@ class Element {
   declare value: string;
   declare checked: boolean;
   declare scrollHeight: number;
-  declare classList: { toggle(name: string, isOn: boolean): void };
+  declare classList: { toggle(name: string, isOn: boolean): void; add(name: string): void; remove(name: string): void; contains(name: string): boolean };
   declare listeners?: Map<string, ((event: any) => unknown)[]>;
   declare isOpen?: boolean;
   /** What a page sets on it, such as `onclick`. */
   [key: string]: any;
   constructor(tag: string, page: any) {
     Object.assign(this, { tag, page, kids: [], attributes: new Map(), style: new Style(), parent: undefined, value: '', checked: false, scrollHeight: 0 });
-    this.classList = { toggle: (name, isOn) => this.setAttribute('class', isOn ? name : '') };
+    const names = () => (this.getAttribute('class') ?? '').split(' ').filter(Boolean);
+    const toggle = (name: string, isOn: boolean) => this.setAttribute('class', [...names().filter((one: string) => one !== name), ...(isOn ? [name] : [])].join(' '));
+    this.classList = { toggle, add: name => toggle(name, true), remove: name => toggle(name, false), contains: name => names().includes(name) };
   }
   get tagName() { return this.tag.toUpperCase(); }
   get firstChild() { return this.kids[0] ?? null; }

@@ -13,6 +13,8 @@ export type Dismissed = {
   set(lead: string, cards: readonly Drawn[], named: readonly Named[], isDismissed: boolean, isWhole?: boolean): void
   /** The cards hidden now. One that shows again, or that the view no longer has, is forgotten. */
   of(lead: string, cards: readonly Drawn[]): Named[]
+  /** Whether any card of the lead is kept as dismissed. */
+  has(lead: string): boolean
 }
 
 type Kept = Named & Pick<Drawn, 'word' | 'status' | 'since'>
@@ -50,5 +52,6 @@ export function openDismissed(): Dismissed {
       byLead.set(lead, [...others, ...chosen])
     },
     of: (lead, cards) => stillHidden(lead, cards).map(({ title, member }) => (member === undefined ? { title } : { title, member })),
+    has: lead => (byLead.get(lead)?.length ?? 0) > 0,
   }
 }

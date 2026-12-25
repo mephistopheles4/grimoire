@@ -18,9 +18,8 @@ the PC's mic and on every phone, to `~/.grimoire/incantation/run/trace.jsonl`
   became of it with its delivery time.
 - **Words only in debug mode.** A switch in Wisp settings, **Debug mode**
   (`debugTrace`, off by default), adds the words heard to each line, and lets
-  the gate report a sound that came close and opened no turn. Only the PC's own
-  pages show the switch. While it is on, every page in the room, each phone's
-  included, shows a **Debug mode** badge beside the status word, so a guest
+  the gate report a sound that came close and opened no turn. Every page has the
+  switch, a joined phone's included. While it is on, each of them shows a **Debug mode** badge beside the status word, so a guest
   knows their words are kept.
 - **A voice room adds its own lines.** With a second chat in, there is one for
   each placed turn, each state of a turn and each spoken line, in numbers and
@@ -61,3 +60,5 @@ the PC's mic and on every phone, to `~/.grimoire/incantation/run/trace.jsonl`
 
 - 2026-12-23, GRIM-622: added the voice room's lines, so the owner can see which
   chat a turn was placed for.
+- 2026-12-25, GRIM-724: a joined phone has the switch too, as whoever joined can do
+  everything the person at the computer can.

@@ -5,7 +5,7 @@
 import { randomInt } from 'node:crypto'
 import { pageOf } from '../apps.mjs'
 import { memberOf } from '../dispatch.ts'
-import { cardPrs, cardRepo, prNumber } from '../view.ts'
+import { cardPrs, cardRepo, drawnTitle, prNumber } from '../view.ts'
 import { isRoutineNote, newPrWatch, noSession, prNote, prReleased, readDone } from '../prs.ts'
 import { routineLeft } from '../routine.ts'
 import type { PrNote, PrWatch, WatchedPr } from '../prs.ts'
@@ -165,10 +165,13 @@ function formatPr(note: PrNote): { wireLines: string[]; summary: string } {
 export function openWakes({
   leads,
   pulls,
+  dismissedOf = () => new Set<string>(),
   options = {},
 }: {
   leads: Leads
   pulls: PullRequests
+  /** The drawn titles of the lead's dismissed cards, whose pull requests give no note (brigade-panel C170). */
+  dismissedOf?: (connection: string, lead: string) => ReadonlySet<string>
   options?: WakeOptions
 }): Wakes {
   const idleDebounceMs = options.idleDebounceMs ?? IDLE_DEBOUNCE_MS
@@ -377,6 +380,8 @@ export function openWakes({
       return
     }
     if (!entry.waiter || !isLeadIdle(entry)) return
+    // The owner may have dismissed a card since its note was found.
+    if (entry.pendingPr) prunePrs(entry)
     const now = Date.now()
     const readyMembers = [...entry.pendingMembers.values()].filter(m => m.settledAt <= now)
     const pr = entry.pendingPr
@@ -398,13 +403,19 @@ export function openWakes({
     dispatchWake(entry, readyMembers, pr)
   }
 
-  function pruneRemovedPrFromCurrent(entry: LeadWake, membersMap: ReadonlyMap<string, string>, cardsOf: ReadonlyMap<string, readonly string[]>): void {
+  /** Lets go of a note that waits, or is tried again, once it names a pull request or a card the lead is no longer told of. The next reading finds the rest of it again. */
+  function pruneRemovedPrs(entry: LeadWake, membersMap: ReadonlyMap<string, string>, cardsOf: ReadonlyMap<string, readonly string[]>): void {
+    const isOver = (note: PrNote) =>
+      note.prs.some(p => !membersMap.has(p.key)) || note.down.some(d => d.titles.some(title => !cardsOf.get(d.repo)?.includes(title)))
+    if (entry.pendingPr && isOver(entry.pendingPr)) {
+      prReleased(entry.watch, entry.pendingPr)
+      entry.pendingPr = undefined
+      entry.pendingPrAt = undefined
+      // The line that let this one go early lets no later one go.
+      entry.isWoken = false
+    }
     const cur = entry.current
-    if (!cur || cur.waitingAck || !cur.prNote) return
-    const anyRemoved =
-      cur.prNote.prs.some(p => !membersMap.has(p.key)) ||
-      cur.prNote.down.some(d => !cardsOf.has(d.repo))
-    if (!anyRemoved) return
+    if (!cur || cur.waitingAck || !cur.prNote || !isOver(cur.prNote)) return
     prReleased(entry.watch, cur.prNote)
     cur.prNote = undefined
     rebuildRetryingCurrent(entry)
@@ -428,8 +439,10 @@ export function openWakes({
       if (!titles.includes(title)) cardsOf.set(repo, [...titles, title])
     }
 
+    const dismissed = dismissedOf(connection, entry.uuid)
     // Each pull request a card carries (GRIM-415), and the card named once in its repository's list.
     for (const card of looked.cards) {
+      if (dismissed.has(drawnTitle(card.title))) continue
       for (const p of cardPrs(card)) {
         const repo = p.repo === undefined ? pinnedLower : cardRepo(p)
         const numStr = prNumber(p)
@@ -449,12 +462,12 @@ export function openWakes({
     return { membersMap, cardsOf }
   }
 
-  /** Forgets the pull requests that the lead's cards no longer carry, in the watch and in a wake that is tried again. */
+  /** Forgets the pull requests that the lead's cards no longer carry, in the watch and in a note that waits or is tried again. */
   function prunePrs(entry: LeadWake): void {
     if (!entry.connection) return
     const { membersMap, cardsOf } = watchedBy(entry, entry.connection)
     prNote(entry.watch, membersMap, [], cardsOf, false)
-    pruneRemovedPrFromCurrent(entry, membersMap, cardsOf)
+    pruneRemovedPrs(entry, membersMap, cardsOf)
   }
 
   /**
@@ -472,7 +485,7 @@ export function openWakes({
       // Another lead's pull request there that could not be read says nothing of this lead's.
       readDone(entry.watch, repo, ![...read.unread].some(number => membersMap.has(`${repo}#${number}`)))
     }
-    pruneRemovedPrFromCurrent(entry, membersMap, cardsOf)
+    pruneRemovedPrs(entry, membersMap, cardsOf)
     const note = prNote(entry.watch, membersMap, found, cardsOf, isLeadIdle(entry))
     if (!note) return
     if (entry.pendingPr) prReleased(entry.watch, entry.pendingPr)
@@ -727,7 +740,7 @@ export function openWakes({
         cur.retryTimer = setTimeout(() => sentRetryPoll(entry, cur), retryMs).unref()
         return
       }
-      dispatchWake(entry, cur.members, cur.prNote, cur)
+      retry(entry, cur)
     }, retryMs).unref()
   }
 
@@ -738,7 +751,13 @@ export function openWakes({
       cur.retryTimer = setTimeout(() => sentRetryPoll(entry, cur), retryMs).unref()
       return
     }
-    dispatchWake(entry, cur.members, cur.prNote, cur)
+    retry(entry, cur)
+  }
+
+  /** Hands a refused wake out again, without what the owner dismissed since. */
+  function retry(entry: LeadWake, cur: CurrentWake): void {
+    prunePrs(entry)
+    if (entry.current === cur) dispatchWake(entry, cur.members, cur.prNote, cur)
   }
 
   function verifyNote(leadUuid: string | undefined, host: string | undefined, isStranger: boolean, note: string): string {

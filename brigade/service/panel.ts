@@ -70,6 +70,8 @@ export type Panel = {
   callInBrowser(body: unknown, page: object, from: { presser: Presser; signal?: AbortSignal }): Promise<{ data?: object } | { refused: string }>
   /** Answers the ask of a Claude Code lead's own pane for its snapshot. ./pane-keys.ts takes only one that the pane's key signed. */
   lookOfPane(who: Caller, args: Args, signal: AbortSignal): Promise<PanelAnswer>
+  /** The drawn titles of the lead's cards that are dismissed now. It starts no read of a pull request or of a plan. */
+  dismissedOf(connection: string, lead: string): ReadonlySet<string>
   /** How many calls wait for a change of what they show. They hold up no restart. */
   held(kind: HeldFor): number
   /** Answers each of those now. */
@@ -582,6 +584,17 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   /** Whether the roster's cards are all there. Ticks that can't be read are an error of the sessions alone, and take no card away. */
   const isRosterRead = ({ errors }: Pick<Gathered, 'errors'>) => errors.pullRequests === undefined
 
+  /** The titles of the dismissed cards. The roster's cards come first, and a member with no card can have the title of one: its dismissal is not the card's. */
+  const dismissedTitles = (lead: string, cards: Gathered['cards']): string[] =>
+    dismissed.of(lead, cards).filter(({ title, member }) => cards.find(card => card.title === title)?.member?.id === member).map(({ title }) => title)
+
+  function dismissedOf(connection: string, lead: string): ReadonlySet<string> {
+    if (!dismissed.has(lead)) return new Set()
+    const quiet = { leads, members, pullRequests: { ...pullRequests, look: pullRequests.peek }, usage: { ...usage, plans: () => [] } }
+    const gathered = viewOf(quiet, connection, lead, {}, false)
+    return new Set(isRosterRead(gathered) ? dismissedTitles(lead, gathered.cards) : [])
+  }
+
   /** What the page shows of the asker's lead, or of none, with what stands `beside` it in the answer. */
   function snapshot(asker: Asker | undefined, args: Args, beside: object): PanelAnswer {
     const linearSlug = ownSlug() ?? null
@@ -600,9 +613,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     // Its watch's reading goes to the mod alone (GRIM-691): no page and no tool of the lead's has it.
     if (isPane) {
       const watch = sources.pullRequests.watched?.(who.connection, lead)
-      // The roster's cards come first, and a member with no card can have the title of one: its dismissal is not the card's.
-      const isCards = ({ title, member }: Named) => gathered.cards.find(card => card.title === title)?.member?.id === member
-      if (watch) gathered.watch = { ...watch, ...(isRosterRead(gathered) ? { dismissed: dismissed.of(lead, gathered.cards).filter(isCards).map(({ title }) => title) } : {}) }
+      if (watch) gathered.watch = { ...watch, ...(isRosterRead(gathered) ? { dismissed: dismissedTitles(lead, gathered.cards) } : {}) }
     }
     const reading = new Set(Array.isArray(args.reading) ? args.reading.slice(0, MAX_ENTRIES) : [])
     for (const { member } of gathered.cards) if (member && reading.has(member.id)) member.wrote = wroteOf(member.id)
@@ -748,6 +759,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   return {
     read,
     lookOfPane,
+    dismissedOf,
     held: holds.count,
     letGo: holds.letGo,
     view: openLeadView({ sources, members, snapshots, reports, canOpenChats: () => opener.canOpenApp(), failed: files.error }),

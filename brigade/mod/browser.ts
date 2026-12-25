@@ -38,13 +38,13 @@ import { commandLevel, levelSid, levelTurn, pressLevel } from './level.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { heldLogs, marksTurn, tabView, writeMarksNow } from './log.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { isCopyOff } from './service.ts'
+import { copyOld, isCopyOff } from './service.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { sayAsOwner } from './quick-press.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { armQuietly, isLead } from './seat.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { brigadeLink } from '../phone-commands.ts'
+import { pageLink } from '../phone-commands.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { phoneSigner } from './members.ts'
 
@@ -249,7 +249,13 @@ async function applyPress($: EngineInterface, sid: string, asked: PressAct | Gue
 /** `/brigade browser`, and `/brigade` alone: the answer to the owner. */
 export async function browserCommand($: EngineInterface, origin: unknown): Promise<string> {
   if (!isTypedHere(origin) && !isTypedAway(origin)) return BROWSER_SAYS.elsewhere
-  // The reads are held while it opens.
+  const said = await openedFor($, origin)
+  // The answer for no key has the same step, and an opened page's can end on these words (../service/seats.ts).
+  return copyOld === '' || said === noKeySays(true) || said.includes(copyOld) ? said : `${said}\n${copyOld}`
+}
+
+/** Opens the page here, or makes the phone's link, with the reads held while it does. */
+async function openedFor($: EngineInterface, origin: unknown): Promise<string> {
   browserOpening++
   try {
     return await (isTypedHere(origin) ? openBrowserPanel($) : linkToPhone($))
@@ -265,7 +271,7 @@ async function linkToPhone($: EngineInterface): Promise<string> {
   if ('error' in at) return BROWSER_SAYS.noFolder
   const unshown = await reportForPage($)
   if (unshown !== undefined) return unshown
-  const { text, isLinked } = await brigadeLink($, await phoneSigner($))
+  const { text, isLinked } = await pageLink($, await phoneSigner($), 'brigade')
   if (!isLinked) return text
   const before = shared.browserSeat
   const answer = await askPage($, { config: at.config, browser: { sit: { session: at.id }, ...(before && { seat: before.key }) } })

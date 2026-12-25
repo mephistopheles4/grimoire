@@ -5,6 +5,7 @@ import type { On } from 'claude-code'
 import { expect } from 'claude-code/testing'
 import { QUIET_MAX_MS } from './lead-relay.ts'
 import { keyOf, renewSecretOf } from './pane-key.ts'
+import { PHONE_COMMAND_SAYS } from './phone-commands.ts'
 import {
   BETA, brigade, BRIGADE, BROWSER_OPENED, browserService, call, card, decisionsPane, FILE, ghPr, GOOD, kept, keyService, liveRows, namedPane, otherPr, pageLevel, PANE_KEY, PR_NOTE, PR_SAYS, prNotes, putRecord, readLevel, readsOf, reloadMod, RENEW_NONCE, RENEWED_AGAIN, RENEWED_KEY, roster, SEEDED, sendingWorld, sendTo, SEP, SERVICE_RECORDS, SESSIONS, SID, start, submits, typedBrowser, typedLevel, UNREACHED, watchedPr, watchWorld, world,
 } from './set-roster-kit.ts'
@@ -179,6 +180,32 @@ test('GRIM-403: a reminder that a target branch moved goes with the next prompt 
 const leadTurn = ($: any, over: object = {}) => ({
   start: () => $.turn.start({ text: 'go on', turnId: 'lead-1', ...over }),
   end: () => $.turn.complete({ answer: 'done', durationMs: 5, isAborted: false, turnId: 'lead-1', reason: 'answer', ...over }),
+})
+
+for (const isDismissed of [false, true]) {
+  test(`GRIM-737: a reminder that waits ${isDismissed ? 'goes nowhere once its card is dismissed' : "rides the lead's next tool result"}`, async ($, on) => {
+    on('tool.call', () => ({ result: { stdout: 'ok' } }) as any)
+    const { w } = await movedWorld(on, $)
+    if (isDismissed) w.dismissed = ['alpha']
+    await w.clock.advance(60000)
+    await leadTurn($).start()
+    const { context = [] } = await $.tool.call({ tool: 'Bash', command: 'ls' } as any) as any
+    expect(context.join('\n').includes('alpha PR 341')).toBe(!isDismissed)
+  })
+}
+
+test('GRIM-737: a reminder that waits when its card is dismissed never wakes the lead, and the other card in it is told of later', async ($, on) => {
+  const both = (over: Record<string, unknown>) => ({ '': JSON.stringify([watchedPr(341, 'o/r', over)]), 'other/proj': JSON.stringify([LOOSE_PR(7, over)]) })
+  // The page names a card by its title as drawn, with one space.
+  const { w, seen } = await loosePane(on, $, { cards: [card('alpha  one', { status: 'working', pr: '341' }), BETA], todos: [] }, w => { Object.assign(w.watchOut, both({ mergeStateStatus: 'BLOCKED' })) })
+  await w.clock.advance(120000)
+  Object.assign(w.watchOut, both({ mergeStateStatus: 'BEHIND', tip: '2'.repeat(40) }))
+  await w.clock.advance(180000)
+  w.dismissed = ['alpha one']
+  await w.clock.advance(2 * QUIET_MAX_MS + 240000)
+  const text = prNotes(seen).map(e => e.text).join('\n')
+  expect(text).toContain('the target branch moved for beta PR 7')
+  expect(text).not.toContain('PR 341')
 })
 
 test("no note while the lead's turn runs; after it a fresh pass notes what still stands, and nothing of a pull request merged meanwhile", async ($, on) => {
@@ -542,6 +569,18 @@ for (const isOld of [false, true]) {
     await w.clock.advance(60000)
     await w.clock.settle()
     expect((await typedBrowser($)).text).toBe(`No browser was opened: this session can't show itself in the panel, as the Brigade service gave it no key.\nNEXT: ${isOld ? UPDATE_STEP : KEY_STEP} Then try again.`)
+  })
+}
+
+for (const typed of ['', 'browser']) {
+  test(`GRIM-738: /brigade ${typed} ends on the service's words for a chat on an older copy, once`, async ($, on) => {
+    const { w, s } = seatWorld(on, $)
+    w.copy = { said: COPY_OLD }
+    await seatStart($, w)
+    expect((await typedLevel($, typed)).text).toBe(`${BROWSER_OPENED}\n${COPY_OLD}`)
+    s.opened = { said: `${BROWSER_OPENED} ${COPY_OLD}`, seat: SEAT }
+    expect((await typedLevel($, typed)).text).toBe(`${BROWSER_OPENED} ${COPY_OLD}`)
+    expect((await typedLevel($, typed, 'bridge')).text).toBe(`${PHONE_COMMAND_SAYS.noPage}\n${COPY_OLD}`)
   })
 }
 
