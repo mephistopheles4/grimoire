@@ -1805,7 +1805,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       await member.running.cancel()
       // A steer under way when the turn ended settles first, and hands the interrupt on.
       await member.steers
-      if (quieting && member.held.includes(held)) return { text: RESTART_SAYS.holding(record.name) }
+      if (quieting && member.held.includes(held)) return { text: RESTART_SAYS.holding(record.name, canResume(member)) }
       return { text: member.held.includes(held) ? INBOX_SAYS.interruptLate(record.name) : INBOX_SAYS.interrupted(record.name) }
     }
     if (isInTerminal && member.terminal) {
@@ -1823,7 +1823,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     await steerHeld(member)
     if (!member.held.includes(held)) return { text: INBOX_SAYS.midWork(record.name) }
     if (held.owner) markDelivery(member, held.owner, member.paused ? 'paused' : 'held')
-    if (quieting) return { text: RESTART_SAYS.holding(record.name) }
+    if (quieting) return { text: RESTART_SAYS.holding(record.name, canResume(member)) }
     if (member.paused) return { text: INBOX_SAYS.paused(record.name) }
     if (isInTurn(member) && member.noSteer) return { text: INBOX_SAYS.noSteer(record.name) }
     return { text: isCapped ? INBOX_SAYS.cappedHeld(record.name) : 'held' }

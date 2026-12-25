@@ -43,7 +43,8 @@ new files. A lead whose copy is another build of the running version can also
 restart the service from its own copy with `restart`, on the owner's word.
 When none of these holds, a confirmed `restart` starts the service's own copy again:
 the service starts the next one itself, so its environment is the one this
-service had, and no other chat's enters it.
+service had, and it tells no chat's shim to start one. It does the same when
+the chat whose copy would start the next service has closed by then.
 
 With `wait` beside `confirm`, a restart lets the turns under way end first. It
 looks each time a member's state changes, and restarts once no member is

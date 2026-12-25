@@ -720,8 +720,8 @@ test('brigade-service C184 (GRIM-741): past 15 minutes nothing restarts, what wa
   assert.match(await lead.call('restart', { confirm: 'yes', wait: 'yes' }), /^The Brigade service restarts once these turns have ended: busy\. .* 15 minutes after the first such call, nothing restarts/);
   const second = await connect(at, { folder: work });
   assert.match(await second.call('restart', { confirm: 'yes', wait: 'yes' }), /^The Brigade service restarts once these turns have ended: busy\./);
-  assert.equal(await lead.call('send', { member: 'busy', message: 'for busy' }), RESTART_SAYS.holding('busy'));
-  assert.equal(await lead.call('send', { member: 'idler', message: 'for idler' }), RESTART_SAYS.holding('idler'));
+  assert.equal(await lead.call('send', { member: 'busy', message: 'for busy' }), RESTART_SAYS.holding('busy', false));
+  assert.equal(await lead.call('send', { member: 'idler', message: 'for idler' }), RESTART_SAYS.holding('idler', false));
   assert.deepEqual([busy.steered, idler.sent], [[], []]);
   isOver = true;
   await waitFor('what was held goes out', () => busy.steered.length === 1 && idler.sent.length === 1);
@@ -768,6 +768,27 @@ test('brigade-service C183: a restart that waits lets a start under way finish, 
   assert.ok(await serves(at), 'its first turn is under way');
   harness.members.get('late')!.events.state('idle');
   assert.equal(await service.done, 'copy');
+});
+
+test('brigade-service C183: when the chat whose copy would start the next service has closed during the wait, the service starts its own', LIMIT, async () => {
+  for (const asks of ['another build', 'a newer copy']) {
+    const at = place();
+    const harness = standIn();
+    const service = await startService({ place: at, version: '0.0.2', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), copy: { print: () => 'a'.repeat(64) } });
+    const stays = await connect(at, { folder: work });
+    await stays.call('start', request({ folder: checkout(join(work, `left-${asks.replaceAll(' ', '-')}`)), name: 'busy' }));
+    const { events } = harness.members.get('busy')!;
+    events.state('working');
+    const closes = await connect(at, { folder: work, version: asks === 'another build' ? '0.0.2' : '9.9.9', build: 'b'.repeat(64) });
+    if (asks === 'a newer copy') {
+      closes.restart('9.9.9');
+      await waitFor('its restart waits', () => closes.told.includes('waits'));
+    }
+    assert.match(await closes.call('restart', { confirm: 'yes', wait: 'yes' }), /once these turns have ended: busy\./);
+    await closes.close();
+    events.state('idle');
+    assert.equal(await service!.done, 'copy', asks);
+  }
 });
 
 test('GRIM-224: the service says its tools can change, and tells a session that reached it again to list them anew', LIMIT, async () => {

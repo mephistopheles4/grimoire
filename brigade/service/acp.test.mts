@@ -2259,8 +2259,8 @@ test('brigade-service C183 (GRIM-741): a restart at the same version waits for t
 
   assert.match(await lead.call('restart'), /^The Brigade service is version .+, and no newer copy of the plugin has asked it to restart\. .*These are mid-turn or starting, and a restart now cuts that short: worker\..* With wait yes beside confirm, turns under way end first\./);
   assert.match(await lead.call('restart', { confirm: 'yes', wait: 'yes' }), /^The Brigade service restarts once these turns have ended: worker\./);
-  assert.equal(await lead.call('send', { member: 'worker', message: 'say held for worker' }), RESTART_SAYS.holding('worker'));
-  assert.equal(await lead.call('send', { member: 'second', message: 'say held for second' }), RESTART_SAYS.holding('second'), 'an idle member starts no turn meanwhile');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'say held for worker' }), RESTART_SAYS.holding('worker', true));
+  assert.equal(await lead.call('send', { member: 'second', message: 'say held for second' }), RESTART_SAYS.holding('second', true), 'an idle member starts no turn meanwhile');
   assert.ok(!prompts().some(prompt => prompt.includes('held for')));
 
   writeFileSync(join(seat, 'calls-end'), '');

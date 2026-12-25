@@ -178,6 +178,8 @@ export async function startService({ place, version, settings, harnesses = new M
   let ownBuild: string | undefined
   /** The lead whose own copy, another build of this version, starts the next service, once it confirmed a restart (GRIM-300). */
   let starter: net.Socket | undefined
+  /** The connections of newer copies that asked for a restart: each starts the next service once this one says bye. */
+  const askers = new Set<net.Socket>()
   /** A lead restarts this same copy: no newer one waits, and its own is no other build (GRIM-741). */
   let isSameCopy = false
   let copyLooks: NodeJS.Timeout | undefined
@@ -329,6 +331,7 @@ export async function startService({ place, version, settings, harnesses = new M
         send(socket, { brigade: 'ok' })
       } else if (message?.brigade === 'restart') {
         restartWanted = true
+        askers.add(socket)
         if (typeof message.version === 'string' && (newer === undefined || isNewer(message.version, newer))) newer = message.version
         const isWaiting = isBusy()
         seats.letGo()
@@ -437,7 +440,10 @@ export async function startService({ place, version, settings, harnesses = new M
     }
     // The pipe is held until the members have ended, so that the next service meets none of them.
     void members.close().finally(() => {
-      server.close(() => finish(why))
+      // Whoever would start the next service may have closed since, most of all while turns were waited for. Then this one starts its own
+      // copy, so that the members and messages it hands over don't wait until a chat calls (GRIM-741).
+      const isLeftAlone = why === 'restart' && restartNow && ![...connections].some(socket => socket === starter || askers.has(socket))
+      server.close(() => finish(isLeftAlone ? 'copy' : why))
       for (const socket of connections) {
         const was = restartNow ? connectionOf.get(socket) : undefined
         if (why === 'restart' || why === 'copy') send(socket, { brigade: 'bye', ...(socket === starter ? { start: true } : {}), ...(was ? { was } : {}) })

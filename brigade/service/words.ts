@@ -623,7 +623,8 @@ export const RESTART_SAYS = {
   /** Stands with the names while a start is under way that has no member yet. */
   aStart: 'a member being started',
   /** To a sender, while a restart waits for turns. */
-  holding: (name: string): string => `held: the Brigade service waits to restart. ${name} gets the message after that.`,
+  holding: (name: string, resumes: boolean): string =>
+    `held: the Brigade service waits to restart. ${resumes ? `${name} gets the message after that.` : `${name} cannot be resumed after that, so a restart leaves the message undelivered.`}`,
   nowBuild: (ends: string): string => `The Brigade service restarts now from this chat's copy, or from a newer one that is installed. ${ends} Your next call reaches the new service.`,
 } as const
 
