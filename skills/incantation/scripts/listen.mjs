@@ -38,24 +38,26 @@ import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } from './capture/ffmpeg.mjs';
 import { isEngine, loadEngine } from './engines/index.mjs';
-import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, heardNotice, heardPart, isBackchannel, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord, levelDb, playedPart } from './gate.mjs';
+import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, isBackchannel, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord } from './gate.mjs';
 import { DEFAULT_NAME, SETTINGS_DEFAULTS, checkFile, cleanText, deviceDigest, isName, isNameAddressed, joinedPath, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, readWispSettings, removeIfPossible, runDir, ensureState, spokenLine, statusPath, typedPath, voiceLanguage, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
-import { liftWav, makeDip } from './dip.mjs';
+import { makeDip } from './dip.mjs';
 import { openHolder } from './holder.mjs';
 import { makeChannel } from './listener/channel.mjs';
 import { makeCues } from './listener/cues.mjs';
 import { makeJoined } from './listener/joined.mjs';
 import { makePhones } from './listener/phones.mjs';
 import { makeShow } from './listener/show.mjs';
+import { makeLane, makeSpeak } from './listener/speak.mjs';
 import { makeState } from './listener/state.mjs';
 import { METER, Meter } from './meter.mjs';
 import { findPlayer, makePlayer } from './player.mjs';
-import { RefFeed, isEcho, makeAec, wavTo16k } from './echo.mjs';
+import { RefFeed, isEcho, makeAec } from './echo.mjs';
 import { makeTrace, traceHasWords, wordCount } from './trace.mjs';
-import { makeOutput, makeSpeech, wavSamples } from './stream.mjs';
+import { makeOutput, makeSpeech } from './stream.mjs';
 import { APPS, NO_NAME_NEEDED, Room, backgroundLines, isAddressed } from './room.mjs';
-import { lineMs, micPath, openPhonePipe, phonePath, shareOf, voicesPath } from './phone.mjs';
+import { micPath, openPhonePipe, phonePath, voicesPath } from './phone.mjs';
 import { TurnHold, makeTurnJudge } from './turn.mjs';
+export { PROGRESS_CHARS } from './listener/speak.mjs';
 export { SPINNERS, pickSpinner, leadSilence } from './listener/cues.mjs';
 export { PROGRESS_BYTES } from './listener/channel.mjs';
 
@@ -158,10 +160,6 @@ export const waitLines = out =>
 // answers. The text goes to the listener in memory, over 127.0.0.1, and nowhere else.
 export const SAY_REPLIES = ['speaking', 'say-failed', 'say-held', 'say-refused', 'say-busy', 'say-no-player'];
 
-/** The longest progress line, in characters. */
-export const PROGRESS_CHARS = 200;
-const isQuestion = text => /\?["')\]\u201d\u2019]*\s*$/.test(text);
-
 // `writtenAt`, in clock ms, is when the session wrote the line: the listener holds one written before the last turn
 // it delivered (GRIM-602). A listener started before it knew that time closes the connection at once, so it is sent
 // the line once more without it. A say that ran out of time is never sent again: its line may still play.
@@ -206,16 +204,6 @@ function sendBody(channel, word, text, timeoutMs, more = '') {
       resolve(out || null);
     });
   });
-}
-
-// How loud a WAV is in each `ms` of it, in dBFS. None for one that can't be read.
-function levelsOf(wav, ms) {
-  const line = wavSamples(wav);
-  if (!line) return [];
-  const { buffer, byteOffset, byteLength } = line.samples;
-  const bytes = Buffer.from(buffer, byteOffset, byteLength);
-  const size = Math.round((line.rate * ms) / 1000) * 2;
-  return Array.from({ length: Math.ceil(byteLength / size) }, (_, i) => levelDb(bytes.subarray(i * size, (i + 1) * size)));
 }
 
 const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms).unref())]);
@@ -349,23 +337,18 @@ export async function startListener(options = {}) {
     let sttFails = 0;
     let transcribing = Promise.resolve();
     let progressFrom = 0; // the clock time the progress beat counts from, unless a line ended later
-    let says = 0; // the session's lines taken, played or not yet
-    let isMakingProgress = false; // the audio of a progress line is being made, or it waits to start
     const endedChains = new Set(); // cut turns whose continuation did not come
     // Each chat's cue clips, in its own voice.
     const cues = { room: { clips: [], keys: [], last: -1 }, joined: { clips: [], keys: [], last: -1 } };
     state.lastSettingsName = state.settings.name ?? DEFAULT_NAME;
-    // The replies this listener plays itself (T18): the one playing, the says
-    // accepted and not yet finished, and a count that a barge-in or a stop moves on,
-    // so a say that was waiting behind a cut reply is dropped with it.
+    // What plays the replies here (T18).
     const rawPlayer = options.player ?? makePlayer({ platform, recorder: recorder.path, tempDir: run });
     // The echo stack (S5.8), each layer optional: a missing part or a failed worker
     // leaves frames and turns as they were. A test that gives its own player gets no
     // layer unless it gives one too.
     const own = !!options.player;
     const off = { active: false, close() {} };
-    // Every line played is also the canceller's reference, and the last lines spoken
-    // are what a heard echo is matched against (text kept in memory only).
+    // Every line played is also the canceller's reference.
     const refFeed = new RefFeed();
     const aec = options.aec ?? (own ? { ...off, process: async frame => frame } : makeAec({ home, platform }));
     // One ffplay for as long as the output stays the same, so the speaker delay stays
@@ -384,13 +367,6 @@ export async function startListener(options = {}) {
     // How long after its last voice a turn that sounds finished goes (GRIM-599). Setup writes the default into every
     // settings file, so a saved default is a wait nobody chose.
     const finishedWait = () => ((state.settings.endOfSpeechMs ?? SETTINGS_DEFAULTS.endOfSpeechMs) === SETTINGS_DEFAULTS.endOfSpeechMs ? knobs.finishedWaitMs : state.settings.endOfSpeechMs);
-    const spoken = [];
-    const noteSpoken = text => {
-      if (!text) return;
-      spoken.push({ text, at: Date.now() });
-      while (spoken.length > 3) spoken.shift();
-    };
-    const recentSpoken = () => spoken.filter(s => Date.now() - s.at < 30_000).map(s => s.text);
     const phones = new Map(); // n -> { n, tag, gate, hold, speech, carry, quiet }
     const leftHolds = new Set(); // the holds of phones that left with a turn still in them
     const isOwnerTag = tag => typeof tag === 'string' && tag.startsWith('[voice from the owner on "');
@@ -398,74 +374,10 @@ export async function startListener(options = {}) {
     // Each mute is one device's (docs/spec/incantation/03-modules.md): `userMuted` is this computer's, its mic or its page's,
     // and a phone's mute is that phone's own, which sends silence. A phone is heard whatever this computer's mute says.
     const silenced = () => state.userMuted;
-    // The PC's own player, or its steady output.
-    const playHere = (wav, heard) => {
-      if (stream) return stream.play(wav, heard);
-      const handle = rawPlayer.play(heard);
-      if (!handle) return handle;
-      if (!loopback.active) refFeed.add(wavTo16k(wav));
-      return {
-        done: handle.done,
-        played: () => handle.played?.(),
-        level: (db, rampMs) => handle.level?.(db, rampMs),
-        stop() {
-          if (!loopback.active) refFeed.clear();
-          handle.stop();
-        },
-      };
-    };
-    const player = {
-      available: rawPlayer.available,
-      name: rawPlayer.name,
-      // `heard` is what sounds; `wav`, the line without its lift, is the canceller's reference.
-      // Every line plays on the PC's output and goes down to the phones as it starts (S8.7.1); its handle ends on the PC.
-      play(wav, heard = wav) {
-        // The PC's page, while it is the PC's mic, is the PC's output too: its played or failed ends the line, and that
-        // browser takes it out of what it hears (incantation C28). The service passes the same `w` on to the phones.
-        if (state.micFrom === 'page' && state.phonePipe?.isJoined()) return state.phonePipe.play(heard);
-        const down = state.phonePipe?.send(heard) ?? null;
-        const here = playHere(wav, heard);
-        if (!here) {
-          down?.stop();
-          return here;
-        }
-        if (!down) return here;
-        return {
-          done: here.done,
-          played: () => here.played?.(),
-          level(db, rampMs) {
-            down.level?.(db, rampMs);
-            here.level?.(db, rampMs);
-          },
-          stop() {
-            down.stop();
-            here.stop();
-          },
-        };
-      },
-    };
     // Other sound goes down while a line plays (incantation C24). The setting is read
     // before each line, so a change holds from the next one.
     const dip = options.dip ?? (own ? null : makeDip({ home, platform, dB: knobs.dipDb }));
-    let toldNoDip = false;
-    const dipOn = () => {
-      try {
-        return dip !== null && readSettings(home).dip !== false;
-      } catch {
-        return dip !== null && state.settings.dip !== false;
-      }
-    };
-    // What each chat's lines need: `heard`, what the person heard of them since its last delivery (GRIM-429 S4), and `cut`,
-    // what of a joined chat's was heard when one was talked over; `inSay`, its lines taken and not over, played in order
-    // on `tail`; `epoch`, which a cut or a kept turn moves on, so a line that waited is dropped; and `turns`, the kept
-    // turns alone: a line that one overtook is answered say-held. `own` is the listener's own lines.
-    const makeLane = () => ({ heard: [], cut: null, inSay: 0, tail: Promise.resolve(), epoch: 0, turns: 0 });
     const lanes = { room: makeLane(), joined: makeLane(), own: makeLane() };
-    const isSaying = () => Object.values(lanes).some(lane => lane.inSay > 0);
-    let next = null; // the line that is about to play
-    // The line lowered by voice over it (GRIM-429 S6.1), and how much of it had played then: the cut point
-    // if a turn stops it (S4.3). Null while no line is lowered.
-    let lowered = null;
     let given = 0; // the deliveries the holder was handed (GRIM-515)
     const idlers = new Set(); // connections waiting for no reply to be playing (T12)
 
@@ -912,7 +824,7 @@ export async function startListener(options = {}) {
           if (turn.tag) state.phoneUnheard--;
           if (counts) state.pcUnheard--;
           liftTwice();
-          raiseWhenDecided();
+          parts.speak.raiseWhenDecided();
         });
     };
 
@@ -1025,7 +937,7 @@ export async function startListener(options = {}) {
         ? 'fragment'
         : !passes && (parts.cues.isRecentCueEcho(text, turn.from ?? clock()) || (turn.overlap && parts.cues.isCueEcho(text)))
           ? 'cue-echo'
-          : turn.overlap && !passes && !isPerson(turn) && isEcho(text, recentSpoken())
+          : turn.overlap && !passes && !isPerson(turn) && isEcho(text, parts.speak.recentSpoken())
             ? 'echo'
             : null;
       if (dropped) {
@@ -1076,7 +988,7 @@ export async function startListener(options = {}) {
       // every say that has not started is dropped (its caller gets say-held),
       // and the next delivery says `interrupted`. With a chat in the room, only the says of the chat that the turn
       // is for are, once it is placed.
-      if (state.current && !backchannel) stopLine();
+      if (state.current && !backchannel) parts.speak.stopLine();
       if (!room.chat) parts.joined.overtake('room', backchannel);
       armIdle();
       state.thinkingUntil = Date.now() + knobs.thinkingMs;
@@ -1110,326 +1022,6 @@ export async function startListener(options = {}) {
       serve();
     };
 
-    // The `interrupted` notice for a cut line (GRIM-429 S4.1): what played since the last delivery, the
-    // lines in full and then the cut line's estimate. The cut line's part stays in what was heard, so a
-    // second cut before the delivery tells both.
-    const noteCut = cut => {
-      const share = lowered?.handle === cut ? lowered.share : state.playingLine.played();
-      const { by, text, ask: isAsk, isProgress, from } = state.playingLine.line;
-      if (!by || (by === 'joined' && from !== state.link)) return;
-      const lane = lanes[by];
-      const part = playedPart(text, share);
-      if (by === 'room') notices.set('interrupted', heardNotice([...lane.heard, part]));
-      else lane.cut = heardPart([...lane.heard, part]);
-      if (part) lane.heard.push(`${part} …`);
-      lane.epoch++;
-      room.lineEnds({ by, ask: isAsk && !isProgress, text, part: part && `${part} …` }, clock());
-    };
-
-    // The line playing stops: every say that has not started is dropped (its caller gets say-held), and the next
-    // delivery says `interrupted` (W8, incantation C17).
-    const stopLine = () => {
-      const cut = state.current;
-      state.current = null;
-      state.playing = 0;
-      state.lineEndedAt = clock();
-      allGates.playback(0, clock());
-      noteCut(cut);
-      lowered = null;
-      cut.stop();
-    };
-    // A person who keeps talking over a line, stopOverMs of it, has moved on (GRIM-510 S1): the line stops at once,
-    // as a turn with words would stop it, without waiting for the transcript. The turn is delivered when it is heard.
-    // This computer's mute holds over its own mic alone, as for lowering.
-    const stopOver = (isPhone = false) => {
-      if (!isPhone && silenced()) return;
-      if (!state.current) return;
-      stopLine();
-      if (!room.chat) lanes.room.turns++;
-      parts.show.writeStatus();
-    };
-
-    // A person who talks over a reply lowers it (GRIM-429 S6.1, incantation C17): the line plays on, lowerDb
-    // down on every device, and the lines behind it stay. Each turn heard over it decides when it is
-    // transcribed (`settle`): one with a word beyond the backchannels stops it, and anything else lets it up.
-    // Voice on any device lowers the line on every device (S6.1a); this computer's mute holds over its own mic alone.
-    const lower = (isPhone = false) => {
-      if (!isPhone && silenced()) return;
-      if (!state.current || lowered?.handle === state.current) return;
-      lowered = { handle: state.current, share: state.current === state.playingLine.handle ? state.playingLine.played() : 0 };
-      state.current.level?.(-knobs.lowerDb, knobs.lowerRampMs);
-    };
-    // The lowered line comes back up over raiseMs once no turn on any mic is open and none waits for its
-    // decision (S6.1a), this computer's mute or not: a phone's turn held or being judged counts too.
-    // A line that ended while lowered is let go, and the next plays at its level (S6.4).
-    const raiseWhenDecided = () => {
-      if (!lowered) return;
-      if (state.current === lowered.handle && (hearingTurn() || pcHold.holding || state.unheard > 0)) return;
-      const was = lowered;
-      lowered = null;
-      if (state.current === was.handle) was.handle.level?.(0, knobs.raiseMs);
-    };
-
-    // One reply, start to end (T18): generated by the engine, played by the player
-    // this listener owns, so the status word and the idle wait follow the audio
-    // itself. `line.reply` answers the one `say` that asked, once, with a fixed line.
-    // A line that a kept turn overtook is `say-held`: the session has not seen that turn when it wrote
-    // the line, so it decides again with the turn in hand. Any other end of a line is `say-failed`,
-    // a line that waits past holdSayMs included: that one is failed, not held.
-    // A line of the joined chat that may no longer be said is answered with the room's word for why.
-    // `line.counts` makes a line on a muted voice count, in its place in the order, with no sound made if it is still muted then.
-    const speakOne = async line => {
-      const { by, reply } = line;
-      const lane = laneOf(line);
-      const word = () => (by !== 'joined' ? null : state.link === line.from ? room.sayWord(line.after) : 'off');
-      const gone = () => state.finished || line.epoch !== lane.epoch || word() !== null || line.isOver?.() === true;
-      const dropped = () => reply(word() ?? (by === 'room' && !state.finished && line.turnAt !== lane.turns ? 'say-held' : 'say-failed'));
-      if (gone()) return dropped();
-      let wav = null;
-      const make = async () => {
-        try {
-          wav = await (line.voice ? state.engine.synthesize(line.text, line.voice) : state.engine.synthesize(line.text));
-        } catch {
-          wav = null;
-        }
-        line.madeAt = Date.now();
-      };
-      if (!line.counts) {
-        await make();
-        if (gone()) return dropped();
-        if (!wav) return reply('say-failed');
-      }
-      // Never over the person (bug fix): while a turn is being heard, or its text
-      // is not settled, the line waits. If that turn is kept the line is stale and
-      // is dropped (gone); if it is dropped the line goes on. A person who talks
-      // past holdSayMs fails the line rather than have it spoken over them.
-      const waitedFrom = Date.now();
-      // With a chat in the room it waits for the other chat's line too, for the answer to its question, and for its answer.
-      const held = () => hearingTurn() || state.spinner || state.current || (next && next !== line) || (by && room.isBlocked(by));
-      let dipped = false;
-      let lift = 0;
-      for (;;) {
-        while (!gone() && held()) {
-          if (Date.now() - waitedFrom > knobs.holdSayMs) return reply('say-failed');
-          await new Promise(r => setTimeout(r, knobs.holdPollMs));
-        }
-        if (gone()) return dropped();
-        if (line.counts && state.voiceMuted) return line.counts(); // with no sound
-        // The voice came on while the line waited: its sound is made now, and it waits on.
-        if (!wav) {
-          await make();
-          if (!wav) return reply('say-failed');
-          continue;
-        }
-        if (!dipOn()) break;
-        next = line;
-        lift = await dip.down();
-        if (dip.missing && !toldNoDip) {
-          toldNoDip = true;
-          notices.set('dip-none', true);
-        }
-        // The person may have spoken meanwhile: the sound comes up, and the line waits or is dropped.
-        next = null;
-        dipped = !gone() && !held();
-        if (dipped) break;
-        dip.up();
-      }
-      try {
-        await playLine(line, wav, lift, dipped);
-      } finally {
-        if (dipped) dip.up();
-      }
-    };
-
-    const laneOf = line => lanes[line.by ?? 'own'];
-    let lineCount = 0;
-    // A line takes its place behind the ones of the same chat.
-    const queueLine = line => {
-      const lane = laneOf(line);
-      const cameAt = Date.now();
-      const isTraced = room.chat !== null && line.by !== null;
-      const id = isTraced ? ++lineCount : null;
-      const { reply } = line;
-      line.reply = word => {
-        line.outcome ??= word;
-        reply(word);
-      };
-      line.epoch = lane.epoch;
-      line.turnAt = lane.turns;
-      lane.inSay++;
-      lane.tail = lane.tail
-        .then(() => speakOne(line))
-        .catch(() => line.reply('say-failed'))
-        .finally(() => {
-          lane.inSay--;
-          if (isTraced) trace.write({ at: cameAt, kind: 'line', id, by: line.by, after: line.after, madeAt: line.madeAt ?? null, playedAt: line.playedAt ?? null, outcome: line.outcome ?? null });
-        });
-    };
-    // A line of the listener's own: no chat said it, and it is dropped without a word once `isOver`.
-    const sayOwn = (text, isOver, voice) => {
-      if (state.voiceMuted || !player.available) return;
-      queueLine({ by: null, text, voice, isOver, reply: () => {}, started: () => () => {} });
-    };
-    // What a line means once it plays, or at once on a muted voice.
-    const lineCounts = line => {
-      state.plays++;
-      state.thinkingUntil = 0;
-      room.lineStarts(line, clock());
-      if (state.voiceMuted) room.lineEnds(line, clock());
-      parts.show.writeJoined();
-      state.heardWholeAt = null;
-      if (line.by !== 'room') return;
-      state.workingUntil = null;
-      state.isAsking = isQuestion(line.text);
-    };
-
-    // The line itself, until it ended, failed or was cut. `line.started` is called when it
-    // begins, and the function it returns is called with how the line went. A progress line (GRIM-317) leaves the session
-    // working, goes on no list of lines said, and raises no notice when it fails. One of the listener's own counts as nobody's.
-    const playLine = async (given, wav, lift, dipped = false) => {
-      const { by, text, reply, started, isProgress = false } = given;
-      const isRooms = by === 'room' && !isProgress;
-      const isShown = by && !isProgress;
-      // The browser that plays the line while the page holds the mic is one of the programs the dip
-      // lowers, so the line is lifted by the dip's dB, as on macOS (incantation C28). Read at the
-      // moment the line goes out, with the holder it goes to.
-      const up = dipped && state.micFrom === 'page' && !dip?.missing ? Math.max(lift, knobs.dipDb) : lift;
-      const handle = player.play(wav, liftWav(wav, up));
-      if (!handle) return reply('say-failed');
-      state.current = handle;
-      const startedAt = Date.now();
-      // A player that cannot say how much played, the file player, is taken at its clock: the time since
-      // its start over the line's length (GRIM-429 S4.2).
-      const byClock = () => shareOf(Date.now() - startedAt, lineMs(wav));
-      state.playingLine = { handle, line: given, played: () => handle.played?.() ?? byClock() };
-      given.playedAt = startedAt;
-      noteSpoken(text);
-      state.cue = null; // the line is the answer the cue would have filled in for
-      const line = isShown ? parts.show.showLine(text, given.name) : null;
-      state.playing = 1;
-      state.lineLevels = levelsOf(wav, knobs.frameMs);
-      if (by && !isProgress) lineCounts(given);
-      else {
-        if (by) state.plays++;
-        state.thinkingUntil = 0;
-      }
-      notices.delete('progress-due'); // one that nobody took yet is about the time before this line
-      state.lastPlayEvent = Date.now();
-      allGates.playback(1, clock());
-      parts.show.writeStatus();
-      const over = started();
-      const outcome = await handle.done;
-      given.outcome = outcome === 'ended' ? 'played' : outcome === 'failed' ? 'say-failed' : 'cut';
-      if (outcome === 'failed' && state.shownLines.includes(line)) {
-        state.shownLines = state.shownLines.filter(l => l !== line);
-        parts.show.saveShown();
-      }
-      if (state.current !== handle) return over('cut'); // cut off, or the listener stopped: already settled
-      state.current = null;
-      state.playing = 0;
-      state.lineEndedAt = clock();
-      state.lastPlayEvent = Date.now();
-      allGates.playback(0, clock());
-      if (outcome === 'failed' && isRooms) notices.set('say-failed', true);
-      if (outcome === 'ended' && isRooms) state.heardWholeAt = state.lineEndedAt;
-      // A chat that left while its line played has no part in the room any more.
-      if (outcome === 'ended' && by && (by === 'room' || state.link === given.from)) {
-        lanes[by].heard.push(text);
-        room.lineEnds({ by, ask: given.ask && !isProgress, text }, clock());
-      }
-      parts.show.writeStatus();
-      over(outcome === 'ended' ? 'played' : outcome === 'failed' ? 'say-failed' : 'cut');
-    };
-
-    // A progress line (GRIM-317), the one line that never waits: it is said only in quiet work, at least progressMs after
-    // the last line, and is dropped otherwise. Its audio is made outside the queue, so a say that comes meanwhile goes
-    // first and this one is dropped; it takes a place in the queue only to play. `mine` is that place.
-    const isQuietWork = (mine = 0) =>
-      isWorking() && !state.finished && !state.ending && !state.voiceMuted && player.available && !hasWords() && !state.current && !next && state.playing === 0 && lanes.room.inSay === mine && !room.isBlocked('room') && !state.spinner && !state.cue && !state.previewing && clock() - state.lineEndedAt >= knobs.progressMs;
-    const takeProgress = async (socket, given) => {
-      const answer = line => {
-        if (!socket.destroyed) socket.end(`${line}\n`);
-      };
-      const dropped = () => answer('progress-dropped');
-      const [text, plain] = [given?.text, given?.plain].map(raw => (typeof raw === 'string' ? cleanText(raw, PROGRESS_CHARS + 1) : ''));
-      if (![text, plain].every(line => line && [...line].length <= PROGRESS_CHARS)) return dropped();
-      if (isMakingProgress || !isQuietWork()) return dropped();
-      isMakingProgress = true;
-      const saysBefore = says;
-      const turnAt = lanes.room.turns;
-      const isPlain = parts.phones.isGroupRoom();
-      // A guest who came in the meantime never hears the full line.
-      const isStale = mine => !isQuietWork(mine) || says !== saysBefore || lanes.room.turns !== turnAt || (!isPlain && parts.phones.isGroupRoom());
-      const line = isPlain ? plain : text;
-      try {
-        const wav = await Promise.resolve(state.engine.synthesize(line)).catch(() => null);
-        if (!wav || isStale(0)) return dropped();
-        lanes.room.inSay++;
-        lanes.room.tail = lanes.room.tail
-          .then(async () => {
-            const isDipped = dipOn();
-            const lift = isDipped ? await dip.down() : 0;
-            try {
-              if (isStale(1)) return dropped();
-              await playLine({ by: 'room', text: line, reply: dropped, started: () => (answer('speaking'), () => {}), isProgress: true }, wav, lift, isDipped);
-            } finally {
-              if (isDipped) dip.up();
-            }
-          })
-          .catch(dropped)
-          .finally(() => lanes.room.inSay--);
-        await lanes.room.tail;
-      } finally {
-        isMakingProgress = false;
-      }
-    };
-
-    // `untilOver`: the asker is answered when the line is over, and not when it starts.
-    // `writtenAt` is when the line's file was written. The holder's says have none: `seen` is how many deliveries it had
-    // when it sent the line, so one that crossed a turn on its way to the holder is held too (GRIM-515).
-    // `isAsk` marks a line that asks for a yes, which counts only with a chat in the room.
-    const sayText = (socket, raw, untilOver = false, writtenAt = Infinity, isAsk = false, seen = Infinity) => {
-      const answer = line => {
-        if (!socket.destroyed) socket.end(`${line}\n`);
-      };
-      const text = cleanText(raw, knobs.maxSayChars + 1);
-      if (!text || [...text].length > knobs.maxSayChars) return answer('say-refused');
-      // A turn kept and not yet delivered, or its held first part: the session wrote this line
-      // without it, so the line is held and the session decides again once it has seen the turn.
-      // Turns past ageMs go first, so an expired turn holds nothing.
-      // A backchannel heard over a line is no request, and holds no line (GRIM-429 S6.3).
-      // A turn already delivered may have come while the session's own `idle` waited, so the queue alone can't tell.
-      queue.age(Date.now());
-      if (writtenAt <= state.turnGivenAt || seen < state.turnGiven || queue.items.some(item => !item.backchannel) || (!room.chat && joiner.hold && !joiner.hold.backchannel)) return releaseTurns(), answer('say-held');
-      const line = { by: 'room', text, ask: isAsk, after: room.last.room };
-      const started = () => {
-        if (!untilOver) {
-          answer('speaking');
-          return () => {};
-        }
-        socket.last = 'cut\n'; // its answer when the listener ends during the line
-        return answer;
-      };
-      if (state.voiceMuted) {
-        // A muted voice: the line counts as said (the play count and the reply mark
-        // stay true, so a spoken yes still counts) but nothing is synthesized or played.
-        const counts = () => {
-          lineCounts(line);
-          allGates.playback(1, clock());
-          allGates.playback(0, clock());
-          parts.show.showLine(text);
-          parts.show.writeStatus();
-          answer(untilOver ? 'muted' : 'speaking');
-        };
-        // With a chat in the room it waits its turn as a line with sound does.
-        return room.chat ? queueLine({ ...line, reply: answer, started, counts }) : counts();
-      }
-      if (!player.available) return answer('say-no-player');
-      if (lanes.room.inSay >= 1 + knobs.sayQueueMax) return answer('say-busy');
-      says++;
-      queueLine({ ...line, reply: answer, started });
-    };
-
     // The one that waits for the next delivery, from the channel or the holder.
     const takeWait = socket => {
       // A second wait while one is live is not the listener failing: it says a wait is already running (T13).
@@ -1451,9 +1043,9 @@ export async function startListener(options = {}) {
     // What every part may use and nobody replaces. What is replaced is in `state`.
     // A function that is set or declared further down is reached when it is called.
     const voice = {
-      aec, chainNamed, clock, cues, debugOn, endedChains, finish: (...given) => finish(...given), gate, gateKnobs, holder, home, idlers, joiner, knobs,
-      lanes, leftHolds, lostChains, meter, ownProfile, phoneSpeech: (...given) => phoneSpeech(...given), phones, queue,
-      reloadSettings: (...given) => reloadSettings(...given), room, size, state, stream, tailMs, token, trace, zero,
+      aec, chainNamed, clock, cues, debugOn, dip, endedChains, finish: (...given) => finish(...given), gate, gateKnobs, holder, home, idlers, joiner, knobs,
+      lanes, leftHolds, loopback, lostChains, meter, notices, ownProfile, phoneSpeech: (...given) => phoneSpeech(...given), phones, queue, rawPlayer,
+      refFeed, reloadSettings: (...given) => reloadSettings(...given), room, size, state, stream, tailMs, token, trace, zero,
     };
     const parts = {};
     parts.channel = makeChannel(voice, parts);
@@ -1461,6 +1053,7 @@ export async function startListener(options = {}) {
     parts.joined = makeJoined(voice, parts);
     parts.phones = makePhones(voice, parts);
     parts.show = makeShow(voice, parts);
+    parts.speak = makeSpeak(voice, parts);
     // These parts are still in this function. Some of their functions are declared further down, so each is reached when it is called.
     parts.mutes = {
       endOpenTurn: (...given) => endOpenTurn(...given),
@@ -1468,21 +1061,6 @@ export async function startListener(options = {}) {
       setMuted: (...given) => setMuted(...given),
       setVoiceMuted: (...given) => setVoiceMuted(...given),
       silenced: (...given) => silenced(...given),
-    };
-    parts.speak = {
-      isSaying: (...given) => isSaying(...given),
-      lineCounts: (...given) => lineCounts(...given),
-      lower: (...given) => lower(...given),
-      makeLane: (...given) => makeLane(...given),
-      playHere: (...given) => playHere(...given),
-      player,
-      queueLine: (...given) => queueLine(...given),
-      raiseWhenDecided: (...given) => raiseWhenDecided(...given),
-      sayOwn: (...given) => sayOwn(...given),
-      sayText: (...given) => sayText(...given),
-      stopLine: (...given) => stopLine(...given),
-      stopOver: (...given) => stopOver(...given),
-      takeProgress: (...given) => takeProgress(...given),
     };
     parts.deliver = {
       armIdle: (...given) => armIdle(...given),
@@ -1584,7 +1162,7 @@ export async function startListener(options = {}) {
       const lineLevel = state.lineLevels.shift() ?? -Infinity;
       meter.add(state.playing ? lineLevel : -100, clock(), silenced());
       parts.show.writeVoices();
-      raiseWhenDecided();
+      parts.speak.raiseWhenDecided();
       parts.show.writeStatus();
     };
     // Frames reach the gate in order, through the echo canceller while it runs
@@ -1615,8 +1193,8 @@ export async function startListener(options = {}) {
           pcHold.offer(e, clock());
         }
         else if (e.type === 'short' || e.type === 'unopened') traceGate(e, 'pc');
-        else if (e.type === 'barge') lower();
-        else if (e.type === 'stop-over') stopOver();
+        else if (e.type === 'barge') parts.speak.lower();
+        else if (e.type === 'stop-over') parts.speak.stopOver();
         else if (e.type === 'cut-over') {
           if (!lostChains.delete(e.chain) && !parts.phones.isNameGated()) parts.cues.armChainCue(e.chain, null);
           endChain(e.chain, null);
@@ -1628,7 +1206,7 @@ export async function startListener(options = {}) {
       // about as much later, so nothing corrects for either.
       const lineLevel = state.lineLevels.shift() ?? -Infinity;
       meter.add(state.playing && !gate.hearing ? lineLevel : gate.level, clock(), silenced());
-      raiseWhenDecided();
+      parts.speak.raiseWhenDecided();
       parts.show.writeStatus();
     };
     // One frame from the mic that is heard: the recorder's, the PC's page's (`tag` null for both) or a phone's.
