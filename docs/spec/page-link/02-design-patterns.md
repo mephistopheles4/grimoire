@@ -146,6 +146,14 @@ other input. The service opens the page's own link through the opener it already
 uses. That opener says only that it started, so the new copy's sign-in is what
 tells the press worked, and the handover above does the rest (GRIM-478).
 
+## Light and dark
+
+A skill's page follows the app's theme, or the system's in a browser and in an app
+that names none, also when it changes (GRIM-717). A press of the page's own button
+wins from then on. In a browser the choice is kept, as before; in an app's pane, which
+has no storage, it lasts until the pane is loaded again. A page of the kind `page`
+keeps its own look.
+
 ## Untrusted data envelopes and refusals
 
 All `skill_page_read` and submission outputs are wrapped in
