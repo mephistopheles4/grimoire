@@ -55,7 +55,7 @@ export function isGone(pid: number): boolean {
   return false
 }
 
-/** What the system says of an id: `none` when it says that nothing runs under it, and undefined when it says nothing of use. */
+/** What the system says of an id: `none` when it says that nothing runs under it, which only Windows is heard to say, and undefined when it says nothing of use. */
 type Said = { startedAt: number; program: string } | 'none' | undefined
 type Asks = { isGone: (pid: number) => boolean; ask: (pid: number) => Said | Promise<Said> }
 
@@ -96,8 +96,6 @@ function onLinux(pid: number): Said {
 
 async function elsewhere(pid: number): Promise<Said> {
   const ran = await run(['/bin/ps', '-p', String(pid), '-o', 'lstart=', '-o', 'comm='], { timeoutMs: 5000, env: { LC_ALL: 'C' } })
-  // How ps says that no program has the id.
-  if (ran?.exitCode === 1 && ran.stdout.trim() === '' && ran.stderr === '') return 'none'
   const said = /^\s*(\w+ +\w+ +\d+ +[\d:]+ +\d+) +(.+?)\s*$/.exec(ran?.stdout ?? '')
   return said ? { startedAt: Date.parse(said[1]), program: said[2] } : undefined
 }
