@@ -114,12 +114,14 @@ function homeFault(home: string) {
 }
 
 // The schedules of a contract, in order: title, home, name, the labels it
-// carries out, its mark and its text.
+// carries out, its mark and its text. Null when it has no schedules part, or
+// one that holds nothing but blank lines.
 function schedulesOf(contract: string) {
   const at = contract.indexOf('\n## schedules\n');
   if (at < 0) return null;
   const body = contract.slice(0, at + 1);
   const lines = contract.slice(at + 1).split('\n').slice(1);
+  if (lines.every(line => line.trim() === '')) return null;
   const out = [];
   let fence = null;
   let cur: { title: string; lines: string[] } | null = null;
@@ -481,6 +483,18 @@ test('the fixture contract and its homes pass', () => {
   assert.deepEqual(run(), []);
   // Line ends and trailing blank lines do not count (check 1).
   assert.deepEqual(run(files => { files['SKILL.md'] = files['SKILL.md'].replace(/\n/g, '\r\n') + '\r\n\r\n'; }), []);
+});
+
+// The contract template keeps the heading of a part that holds nothing.
+test('an empty schedules part counts as no schedules, and a part with text and no schedule does not', () => {
+  const part = (text: string) => (files: Files) => {
+    const contract = files['references/CONTRACT.md'];
+    files['references/CONTRACT.md'] = contract.slice(0, contract.indexOf('## schedules\n')) + '## schedules\n' + text;
+  };
+  for (const blank of ['', '\n\n', '  \n\t\n']) assert.deepEqual(run(part(blank), []), [], JSON.stringify(blank));
+  // A schedule under a heading of the wrong level is text, so its section still has no schedule.
+  const found = run(part('\n#### SKILL.md: Rules\n\n- Do it.\n'), []);
+  assert.ok(found.includes('check 3: SKILL.md: the section "Rules" has no schedule'), JSON.stringify(found));
 });
 
 test('the counter fails each fault, with its message', () => {
