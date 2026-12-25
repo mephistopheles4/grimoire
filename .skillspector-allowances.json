@@ -227,6 +227,35 @@
     },
     {
       "skill": "incantation",
+      "path": "scripts/listener/channel.mjs",
+      "reason_code": "static_parse_limit",
+      "analyzers": [
+        "static_patterns_tool_misuse"
+      ],
+      "reason": "The voice listener's part for who may ask it, and what each ask does, moved out of scripts/listen.mjs (GRIM-656). It does what it did there; its calls to the listener's other parts are now made through `parts`, and to startListener's own through `voice`. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. The entry also accepts a marker-pass give-up inside that one check, which the scanner reports under this code. Read by hand on 2026-12-24 (GRIM-656): the file starts no program, holds no rm, del or erase command, no eval, no Function constructor and no shell string. It checks the token of each connection before it does anything. Its one deletion is the band's command file, by its fixed path in the run folder, read or not; it writes only the dip setting, through scripts/lib.mjs."
+    },
+    {
+      "skill": "incantation",
+      "path": "scripts/listener/channel.mjs",
+      "reason_code": "obfuscated_instruction_text",
+      "analyzers": [
+        "static_patterns_agent_snooping",
+        "static_patterns_anti_refusal",
+        "static_patterns_deserialization",
+        "static_patterns_excessive_agency",
+        "static_patterns_harmful_content",
+        "static_patterns_memory_poisoning",
+        "static_patterns_privilege_escalation",
+        "static_patterns_prompt_injection",
+        "static_patterns_rogue_agent",
+        "static_patterns_ssrf",
+        "static_patterns_supply_chain",
+        "static_patterns_system_prompt_leakage"
+      ],
+      "reason": "The voice listener's part for who may ask it, and what each ask does, moved out of scripts/listen.mjs (GRIM-656), which has the same entry. The scanner could not fully evaluate text it took for obfuscated instructions, and reports that under this code for the twelve checks named. Read by hand on 2026-12-24 (GRIM-656): what the scanner stopped at is a comment and code that name the listener's own command words, remove among them, which takes the joined chat out of the voice room. The file holds regular expressions, fixed answer lines and code, no base64 or other encoded text, no escape sequence that hides a character, no instruction addressed to a model, and no text that tells a reader to take characters out."
+    },
+    {
+      "skill": "incantation",
       "path": "scripts/trace.mjs",
       "reason_code": "static_parse_limit",
       "analyzers": [

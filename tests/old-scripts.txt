@@ -52,6 +52,7 @@ skills/incantation/scripts/guard.mjs
 skills/incantation/scripts/holder.mjs
 skills/incantation/scripts/lib.mjs
 skills/incantation/scripts/listen.mjs
+skills/incantation/scripts/listener/channel.mjs
 skills/incantation/scripts/listener/joined.mjs
 skills/incantation/scripts/listener/state.mjs
 skills/incantation/scripts/meter.mjs
