@@ -202,7 +202,7 @@ export function makeJoined(voice, parts) {
       },
     });
   };
-  // What the time does in the room: the floor and an open question lapse, and a turn waits for a chat that is busy.
+  // What the time does in the room: an answer that is owed and an open question lapse, and a turn waits for a chat that is busy.
   const tickRoom = () => {
     if (!room.chat) return;
     room.tick(clock());

@@ -14,10 +14,13 @@ whether a turn is theirs would both answer, or neither.
 turn it picks who gets it by fixed rules, in code. A guest's turn and a closing
 phrase go to the room chat, the one that runs voice. A whole turn of "wait" goes
 to both. The rest of a turn cut for length follows its first part. A turn that a
-name opens or closes goes to that chat. In a group, any other goes to the room
-chat, and else to the chat that has the floor. Sounds of listening, such as "mm-hm",
-wake neither. It keeps the floor, the one open question and the turn numbers,
-and it refuses a line or an act of the joined chat that goes by an old number.
+name opens or closes goes to that chat. Any other goes to the room chat, with one
+exception: outside a group, the answer to a question that the joined chat has
+just asked goes to the joined chat, so a plain "yes" reaches it. Sounds of
+listening, such as "mm-hm", wake neither. The listener keeps the one open
+question, who owes an answer, and the turn numbers. It refuses a line or an act
+of the joined chat that goes by an old number, and a line when that chat has no
+answer to give.
 
 - **One link.** The Brigade service connects to the listener's token channel
   and carries the joined chat's turns and lines. The room chat keeps the route
@@ -42,10 +45,24 @@ and it refuses a line or an act of the joined chat that goes by an old number.
 
 **Trade-offs.** Fixed rules can be tested and cost no turn, but misread some
 sentences that a model would not: "Chef merged it" and "Chef, merge it" differ
-by an ending. A misheard name goes to the chat with the floor. While a
+by an ending. A misheard name goes to the room chat, which can hand the turn
+over. Right after the joined chat's question, it goes to the joined chat, and so
+do words with no name that were meant for the room chat. A follow-up to the
+joined chat needs its name again. While a
 guest talks into a phone, the owner's words for the joined chat can go to the
 room chat.
 
 **What was dropped.** A model that decides who is meant: it costs a turn and a
 wait each time. Waking both chats: two answers to one question. A mark guessed
 from a "?" for a question that wants a yes: the chat says it itself with `ask`.
+Sending a turn with no name to the chat that was named or spoke last: the owner
+could not tell who would answer, and the joined chat answered words meant for the
+room chat.
+
+## How this was decided
+
+- 2026-12-25 (GRIM-688, GRIM-689): a turn with no name goes to the room chat, and
+  no longer to the chat that was named or spoke last. The owner, by voice: "Why is
+  Chef answering everything I'm saying? Shouldn't I be talking directly to Wispy
+  and then Chef answers when I address Chef?" The exception for an answer to the
+  joined chat's question is the building sessions' addition.

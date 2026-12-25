@@ -20,10 +20,9 @@ type Placed = { n: number; to: string; rule: string; answers: boolean; marks: st
 type Line = { ask?: boolean; text?: string; part?: string; now?: number };
 
 /** A room with Chef in it, run by Wispy. `says` places a turn of the owner's, or a guest's with `guest`. */
-function makeRoom({ floor = 'room' }: { floor?: string } = {}) {
+function makeRoom() {
   const room = new Room({ knobs: KNOBS, name: () => 'Wispy' });
   room.join({ id: 'c1', name: 'Chef', app: 'codex' }, 0);
-  room.floor = floor;
   const says = (text: string, { guest = null, now = 0, isGroup = guest !== null, isProactive = false, ...more }: Turn = {}) =>
     room.place({ text, guest, ...more }, { now, isGroup, isProactive }) as Placed;
   /** One line of `by`, played to its end, or cut after `part`. */
@@ -36,91 +35,111 @@ function makeRoom({ floor = 'room' }: { floor?: string } = {}) {
 
 // --- claim 3: who answers ---
 
-// [the turn, who has the floor, who answers, by which rule, anything else about the turn]
+// What came before the turn: nothing, an answer of Chef's, or a question of Chef's that is still open.
+const BEFORE = {
+  nothing(_: ReturnType<typeof makeRoom>) {},
+  answer({ says, plays }: ReturnType<typeof makeRoom>) {
+    says('Chef, hello.');
+    plays('joined');
+  },
+  question({ says, plays }: ReturnType<typeof makeRoom>) {
+    says('Chef, hello.');
+    plays('joined', { ask: true });
+  },
+};
+
+// [the turn, what came before it, who answers, by which rule, anything else about the turn]
 const TABLE = [
   // A name opens the turn.
-  ['Chef, how does the build look?', 'room', 'joined', 'name'],
-  ['Chef. How does the build look?', 'room', 'joined', 'name'],
-  ['Hey Chef, how does the build look?', 'room', 'joined', 'name'],
-  ['Hey, Chef, are you there?', 'room', 'joined', 'name'],
-  ['Yes, Chef, go ahead.', 'room', 'joined', 'name'],
-  ['Great, Chef, do it.', 'room', 'joined', 'name'],
-  ['Perfect. Chef, go on.', 'room', 'joined', 'name'],
-  ['Good morning, Chef, how is it?', 'room', 'joined', 'name'],
-  ['Okay so Chef, what is next?', 'room', 'joined', 'name'],
-  ['chef how does the build look', 'room', 'joined', 'name'],
-  ['Chef can you merge it?', 'room', 'joined', 'name'],
-  ['Chef is it green?', 'room', 'joined', 'name'],
-  ['Chef merge it please.', 'room', 'joined', 'name'],
-  ['Chef?', 'room', 'joined', 'name'],
-  ['Thanks, Chef.', 'room', 'joined', 'name'],
-  ['Wispy, what do you think?', 'joined', 'room', 'name'],
-  ['Hey Wispy, open the page.', 'joined', 'room', 'name'],
-  ['Wispy, yes.', 'joined', 'room', 'name'],
-  ['No, Wispy, not that one.', 'joined', 'room', 'name'],
-  ['Wispy, ask Chef about it.', 'joined', 'room', 'name'],
-  ['Chef, tell Wispy to wait.', 'room', 'joined', 'name'],
+  ['Chef, how does the build look?', 'nothing', 'joined', 'name'],
+  ['Chef. How does the build look?', 'nothing', 'joined', 'name'],
+  ['Hey Chef, how does the build look?', 'nothing', 'joined', 'name'],
+  ['Hey, Chef, are you there?', 'nothing', 'joined', 'name'],
+  ['Yes, Chef, go ahead.', 'nothing', 'joined', 'name'],
+  ['Great, Chef, do it.', 'nothing', 'joined', 'name'],
+  ['Perfect. Chef, go on.', 'nothing', 'joined', 'name'],
+  ['Good morning, Chef, how is it?', 'nothing', 'joined', 'name'],
+  ['Okay so Chef, what is next?', 'nothing', 'joined', 'name'],
+  ['chef how does the build look', 'nothing', 'joined', 'name'],
+  ['Chef can you merge it?', 'nothing', 'joined', 'name'],
+  ['Chef is it green?', 'nothing', 'joined', 'name'],
+  ['Chef merge it please.', 'nothing', 'joined', 'name'],
+  ['Chef?', 'nothing', 'joined', 'name'],
+  ['Thanks, Chef.', 'nothing', 'joined', 'name'],
+  ['Wispy, what do you think?', 'answer', 'room', 'name'],
+  ['Hey Wispy, open the page.', 'answer', 'room', 'name'],
+  ['Wispy, yes.', 'answer', 'room', 'name'],
+  ['No, Wispy, not that one.', 'answer', 'room', 'name'],
+  ['Wispy, ask Chef about it.', 'answer', 'room', 'name'],
+  ['Chef, tell Wispy to wait.', 'nothing', 'joined', 'name'],
   // A name closes it, after a comma.
-  ['How does the build look, Chef?', 'room', 'joined', 'name'],
-  ['Go ahead, Chef.', 'room', 'joined', 'name'],
-  ['What do you think, Wispy?', 'joined', 'room', 'name'],
+  ['How does the build look, Chef?', 'nothing', 'joined', 'name'],
+  ['Go ahead, Chef.', 'nothing', 'joined', 'name'],
+  ['What do you think, Wispy?', 'answer', 'room', 'name'],
   // The opening name goes before the closing one.
-  ['Chef, is that right, Wispy?', 'room', 'joined', 'name'],
+  ['Chef, is that right, Wispy?', 'nothing', 'joined', 'name'],
   // A name that is only mentioned.
-  ["Chef said it's done.", 'room', 'room', 'floor'],
-  ['Chef says the build is green.', 'room', 'room', 'floor'],
-  ['Chef is done with the build.', 'room', 'room', 'floor'],
-  ['Chef will do it tomorrow.', 'room', 'room', 'floor'],
-  ["Chef's build is green.", 'room', 'room', 'floor'],
-  ['Chef and I looked at it.', 'room', 'room', 'floor'],
-  ['Chef already merged it.', 'room', 'room', 'floor'],
-  ['Tell Chef to go on.', 'room', 'room', 'floor'],
-  ['Ask the chef about it.', 'room', 'room', 'floor'],
-  ['I talked to Chef.', 'room', 'room', 'floor'],
-  ['What did Chef say about the build?', 'room', 'room', 'floor'],
-  ['Yes, Chef said so.', 'room', 'room', 'floor'],
-  ['Wispy said the same.', 'joined', 'joined', 'floor'],
-  ['The chefs are here.', 'room', 'room', 'floor'],
-  ['Chefs, listen.', 'room', 'room', 'floor'],
-  // No name, and one misheard: the chat with the floor.
-  ['And after that?', 'joined', 'joined', 'floor'],
-  ['And after that?', 'room', 'room', 'floor'],
-  ['Yes.', 'joined', 'joined', 'floor'],
-  ['Jeff, how does the build look?', 'room', 'room', 'floor'],
+  ["Chef said it's done.", 'nothing', 'room', 'no-name'],
+  ['Chef says the build is green.', 'nothing', 'room', 'no-name'],
+  ['Chef is done with the build.', 'nothing', 'room', 'no-name'],
+  ['Chef will do it tomorrow.', 'nothing', 'room', 'no-name'],
+  ["Chef's build is green.", 'nothing', 'room', 'no-name'],
+  ['Chef and I looked at it.', 'nothing', 'room', 'no-name'],
+  ['Chef already merged it.', 'nothing', 'room', 'no-name'],
+  ['Tell Chef to go on.', 'nothing', 'room', 'no-name'],
+  ['Ask the chef about it.', 'nothing', 'room', 'no-name'],
+  ['I talked to Chef.', 'nothing', 'room', 'no-name'],
+  ['What did Chef say about the build?', 'nothing', 'room', 'no-name'],
+  ['Yes, Chef said so.', 'nothing', 'room', 'no-name'],
+  ['Wispy said the same.', 'answer', 'room', 'no-name'],
+  ['The chefs are here.', 'nothing', 'room', 'no-name'],
+  ['Chefs, listen.', 'nothing', 'room', 'no-name'],
+  // No name, and one misheard: the chat that runs voice, whoever spoke last.
+  ['And after that?', 'answer', 'room', 'no-name'],
+  ['And after that?', 'nothing', 'room', 'no-name'],
+  ['Yes.', 'answer', 'room', 'no-name'],
+  // But the answer to a question that Chef has just asked is for Chef.
+  ['Yes.', 'question', 'joined', 'answer'],
+  ['The second one.', 'question', 'joined', 'answer'],
+  ['Wispy, yes.', 'question', 'room', 'name'],
+  ["That's all.", 'question', 'room', 'whole', { isClosing: true }],
+  ['Yes.', 'question', 'room', 'group', { isGroup: true }],
+  ['Yes.', 'question', 'room', 'guest', { guest: 'Ana' }],
+  ['Jeff, how does the build look?', 'nothing', 'room', 'no-name'],
   // The whole room's words.
-  ["That's all.", 'joined', 'room', 'whole', { isClosing: true }],
-  ['Stop.', 'joined', 'room', 'whole', { isClosing: true }],
-  ['Goodbye.', 'joined', 'room', 'whole', { isClosing: true }],
-  ['Wait.', 'joined', 'both', 'whole', { isWait: true }],
-  ['Wait.', 'room', 'both', 'whole', { isWait: true }],
-  ['Wait, Chef, not yet.', 'room', 'joined', 'name'],
+  ["That's all.", 'answer', 'room', 'whole', { isClosing: true }],
+  ['Stop.', 'answer', 'room', 'whole', { isClosing: true }],
+  ['Goodbye.', 'answer', 'room', 'whole', { isClosing: true }],
+  ['Wait.', 'answer', 'both', 'whole', { isWait: true }],
+  ['Wait.', 'nothing', 'both', 'whole', { isWait: true }],
+  ['Wait, Chef, not yet.', 'nothing', 'joined', 'name'],
   // In a group a turn that names no chat gets no answer.
-  ['And after that?', 'joined', 'room', 'group', { isGroup: true }],
-  ['Yes.', 'joined', 'room', 'group', { isGroup: true }],
-  ['Chef, yes.', 'room', 'joined', 'name', { isGroup: true }],
-  // A guest's turn, whatever it says and whoever has the floor.
-  ['Chef, how does the build look?', 'joined', 'room', 'guest', { guest: 'Ana' }],
-  ['And after that?', 'joined', 'room', 'guest', { guest: 'Ana' }],
-  ['Wait.', 'joined', 'room', 'guest', { guest: 'Ana', isWait: true }],
-] satisfies [string, string, string, string, Turn?][];
+  ['And after that?', 'answer', 'room', 'group', { isGroup: true }],
+  ['Yes.', 'answer', 'room', 'group', { isGroup: true }],
+  ['Chef, yes.', 'nothing', 'joined', 'name', { isGroup: true }],
+  // A guest's turn, whatever it says and whoever spoke last.
+  ['Chef, how does the build look?', 'answer', 'room', 'guest', { guest: 'Ana' }],
+  ['And after that?', 'answer', 'room', 'guest', { guest: 'Ana' }],
+  ['Wait.', 'answer', 'room', 'guest', { guest: 'Ana', isWait: true }],
+] satisfies [string, keyof typeof BEFORE, string, string, Turn?][];
 
 test('claim 3: each rule picks the chat it says, in order', () => {
   assert.ok(TABLE.length >= 40);
-  for (const [text, floor, to, rule, more] of TABLE) {
-    const { says } = makeRoom({ floor });
-    const placed = says(text, more);
-    assert.deepEqual([placed.to, placed.rule], [to, rule], `"${text}" with the floor at ${floor}`);
+  for (const [text, before, to, rule, more] of TABLE) {
+    const made = makeRoom();
+    BEFORE[before](made);
+    const placed = made.says(text, more);
+    assert.deepEqual([placed.to, placed.rule], [to, rule], `"${text}" after ${before}`);
   }
 });
 
 test('claim 3: the rest of a turn cut for length goes where its first part went, whatever it says', () => {
-  const { room, says } = makeRoom();
+  const { says } = makeRoom();
   assert.equal(says('Chef, this is a long one', { chain: 4, more: true }).to, 'joined');
-  room.floor = 'room';
   assert.deepEqual(says('Wispy, is how it goes on', { chain: 4, continued: true, more: true }).to, 'joined');
   const rest = says('and that is it.', { chain: 4, continued: true });
   assert.deepEqual([rest.to, rest.rule], ['joined', 'rest']);
-  assert.equal(says('What else?', { chain: 5, continued: true }).rule, 'floor', 'the rest of a turn that nobody got goes by the other rules');
+  assert.equal(says('What else?', { chain: 5, continued: true }).rule, 'no-name', 'the rest of a turn that nobody got goes by the other rules');
 });
 
 test('a name of two words, and one with marks, is heard as it is written', () => {
@@ -129,64 +148,107 @@ test('a name of two words, and one with marks, is heard as it is written', () =>
   assert.equal(isAddressed('Chefette, hello', 'Chef'), false);
 });
 
-test('claim 3: a guest who names the joined chat is marked, and moves no floor', () => {
+test('claim 3: a guest who names the joined chat is marked, and gives it nothing to answer', () => {
   const { room, says } = makeRoom();
   assert.deepEqual(says('Chef, hello.', { guest: 'Ana' }).marks, ['asked for Chef']);
   assert.deepEqual(says('Hello all.', { guest: 'Ana' }).marks, []);
-  assert.equal(room.floor, 'room');
+  assert.equal(room.owes!.joined, null);
 });
 
 test('S11: a turn that names the chat that left goes to the room chat, marked, and only while it is out', () => {
-  const { room, says } = makeRoom({ floor: 'joined' });
+  const { room, says } = makeRoom();
   room.leave();
-  assert.equal(room.floor, 'room');
   const placed = says('Chef, are you there?');
   assert.deepEqual([placed.to, placed.marks], ['room', ['not here: Chef']]);
   room.join({ id: 'c1', name: 'Chef', app: 'codex' }, 0);
   assert.deepEqual(says('Chef, are you there?').marks, []);
 });
 
-// --- claim 4: the floor ---
+// --- no name: the room chat's, but for an answer to Chef's question ---
 
-test('claim 4: after Chef answers, the next unnamed turn is for Chef, and after 5 quiet minutes for the room chat', () => {
-  const { room, says, plays } = makeRoom();
-  says('Chef, how does the build look?', { now: 0 });
-  room.floor = 'room'; // as if it had moved on: the answer brings it back
-  plays('joined', { now: 1000 });
-  assert.equal(says('And the tests?', { now: 2000 }).to, 'joined');
-  room.tick(2000 + 5 * MINUTE - 1);
-  assert.equal(room.floor, 'joined');
-  room.tick(2000 + 5 * MINUTE);
-  assert.equal(says('And the docs?', { now: 2000 + 5 * MINUTE }).to, 'room');
+test('GRIM-688: no name is for the room chat after Chef was named and answered, whether or not the room chat answered late', () => {
+  for (const isLate of [false, true]) {
+    const { room, says, plays } = makeRoom();
+    assert.equal(says('What is on today?').to, 'room');
+    const { n, to } = says('Hey, Chef, what are you up to?');
+    assert.equal(to, 'joined');
+    assert.equal(room.isBlocked('room'), true, 'the room chat\'s answer waits for Chef\'s');
+    plays('joined');
+    if (isLate) plays('room');
+    assert.equal(room.sayWord(n), null, 'the late answer takes nothing from Chef, who may say more');
+    assert.deepEqual([says('And how long will that take?').to, says('Why is that?').to], ['room', 'room'], `late: ${isLate}`);
+    assert.equal(room.sayWord(n), 'no-floor', 'and now the owner talks with the room chat');
+  }
 });
 
-test('the room chat\'s unasked line moves no floor, and its answer does', () => {
-  const { room, says, plays } = makeRoom({ floor: 'joined' });
+test('GRIM-688: a late answer of Chef\'s takes no turn from the room chat, which was named last', () => {
+  const { room, says, plays } = makeRoom();
+  const { n } = says('Chef, how does the build look?');
+  assert.equal(says('Hey, Wispy, what are you up to?').to, 'room');
   plays('room');
-  assert.equal(room.floor, 'joined');
-  says('Wispy, what is next?');
-  room.floor = 'joined';
-  plays('room');
-  assert.equal(room.floor, 'room');
+  assert.equal(room.sayWord(n), null, 'Chef still owes its answer');
+  plays('joined');
+  assert.deepEqual([says('And how long will that take?').to, says('Why is that?').to], ['room', 'room']);
+});
+
+test('GRIM-689: the answer to Chef\'s question needs no name once, and only while the question is open', () => {
+  const asked = () => {
+    const made = makeRoom();
+    made.says('Chef, merge it.');
+    made.plays('joined', { ask: true });
+    return made;
+  };
+  const once = asked();
+  const yes = once.says('Yes.');
+  assert.deepEqual([yes.to, yes.answers, once.room.sayWord(yes.n)], ['joined', true, null]);
+  assert.equal(once.says('And the docs?').to, 'room', 'the question is closed');
+  assert.equal(asked().says('Yes.', { now: 5 * MINUTE - 1 }).to, 'joined');
+  assert.equal(asked().says('Yes.', { now: 5 * MINUTE }).to, 'room', 'five minutes close it');
+  const elsewhere = asked();
+  elsewhere.says('Wispy, what time is it?');
+  assert.equal(elsewhere.says('Yes.').to, 'room', 'a turn for the room chat closed it');
+  const long = asked();
+  long.says('Yes, and then', { chain: 1, more: true });
+  assert.equal(long.says('the docs.', { chain: 1, continued: true }).to, 'joined', 'the rest of a cut answer');
+  const cut = makeRoom();
+  cut.says('Chef, merge it.');
+  cut.plays('joined', { ask: true, part: 'Shall I …', now: 1000 });
+  assert.equal(cut.says('Tell me more.', { from: 1001, now: 1100 }).to, 'room', 'it began after the question was cut');
+  const plain = makeRoom();
+  plain.says('Chef, merge it.');
+  plain.plays('joined', { text: 'Shall I?' });
+  assert.equal(plain.says('Yes.').to, 'room', 'only `ask` makes a question');
 });
 
 // --- claim 9: who may speak ---
 
-test('claim 9: a chat with no floor and no answer owed can not speak, and an owed answer ends with its line, a leave or the lapse', () => {
+test('claim 9: Chef speaks only to answer, in one line or more, until the room chat has a newer turn, a leave or the lapse', () => {
   const { room, says, plays } = makeRoom();
   const { n } = says('Chef, how does the build look?');
   assert.equal(room.sayWord(n), null);
-  says('Wispy, and you?'); // the floor moved on, and Chef still owes its answer
-  assert.equal(room.sayWord(n), null);
-  plays('joined');
-  room.floor = 'room';
+  plays('joined', { text: 'I look at it.' });
+  assert.equal(room.sayWord(n), null, 'the rest of its answer');
+  says('Hm, no reply.', { guest: 'Ana' });
+  assert.equal(room.sayWord(n), null, 'a guest\'s talk ends nothing');
+  says('Wispy, and you?');
   assert.equal(room.sayWord(n), 'no-floor');
+  says('Chef, and the tests?');
+  says('And you?'); // Chef still owes its answer
+  assert.equal(room.sayWord(4), null);
+  plays('joined');
+  assert.equal(room.sayWord(4), 'no-floor');
   says('Chef, and now?');
   says('Wispy, and you?');
   room.tick(5 * MINUTE);
-  assert.equal(room.sayWord(3), 'no-floor', 'the lapse ended it');
+  assert.equal(room.sayWord(6), 'no-floor', 'the lapse ended what it owed');
+  const last = says('Chef, and the docs?', { now: 5 * MINUTE }).n;
+  plays('joined', { now: 5 * MINUTE });
+  room.tick(10 * MINUTE - 1);
+  assert.equal(room.sayWord(last), null, 'until five minutes have passed');
+  room.tick(10 * MINUTE);
+  assert.equal(room.sayWord(last), 'no-floor', 'and the rest of an answer');
   room.leave();
-  assert.equal(room.sayWord(3), 'off');
+  assert.equal(room.sayWord(last), 'off');
 });
 
 test('claim 9: a turn for one chat holds the other\'s line until it is answered, and a later turn for the other is answered at once', () => {
@@ -242,7 +304,7 @@ test('claim 10: `answers your question` reaches the chat that asked and no other
     for (const isGroup of [false, true]) {
       for (const ask of [true, false]) {
         for (const guestFirst of [false, true]) {
-          for (const [text, to] of [['Yes.', isGroup ? 'room' : asker], [`${mine}, yes.`, asker], [`${theirs}, yes.`, other], ['Jeff, yes.', isGroup ? 'room' : asker]]) {
+          for (const [text, to] of [['Yes.', isGroup || !ask ? 'room' : asker], [`${mine}, yes.`, asker], [`${theirs}, yes.`, other], ['Jeff, yes.', isGroup || !ask ? 'room' : asker]]) {
             const { room, says, plays } = makeRoom();
             says(`${mine}, merge it.`, { isGroup });
             plays(asker, { ask, text: ask ? 'I merge it now' : 'Is it green?' }); // the mark says it, never a "?"
@@ -269,7 +331,7 @@ test('claim 10: a question opens when its line has played or the owner answers o
   guest.plays('joined', { ask: true, part: 'Shall I …' });
   guest.says('Hold on!', { guest: 'Ana' });
   assert.equal(guest.says('Yes.').answers, false);
-  assert.equal(guest.room.workingWord(1), 'held');
+  assert.equal(guest.room.workingWord(1), 'waiting', 'no answer reached Chef');
 });
 
 test('claim 10: a question that closed with no answer waits until a turn of the owner\'s comes, and a hand-over does not end that', () => {
@@ -290,7 +352,7 @@ test('claim 10: a question that closed with no answer waits until a turn of the 
   assert.equal(room.workingWord(own.n), 'go on');
 });
 
-test('claim 10: a backchannel closes no question and moves no floor', () => {
+test('claim 10: a backchannel closes no question', () => {
   const { room, says, plays } = makeRoom();
   says('Chef, merge it.');
   plays('joined', { ask: true });
@@ -319,7 +381,7 @@ test('the other chat gets every turn and line as background, in order, and not i
   plays('joined', { text: 'It is green.' });
   assert.deepEqual(room.takeBackground('room').parts.map((p: any) => p.text), ['Chef, how does the build look?', 'It is green.']);
   assert.deepEqual(room.takeBackground('room').parts, [], 'each once');
-  assert.deepEqual(says('And now?').turn.background, []);
+  assert.deepEqual(says('Chef, and now?').turn.background, []);
 });
 
 test('the background keeps the newest 12,000 characters, whole parts, and counts what it left out', () => {
@@ -338,13 +400,13 @@ test('a hand-over gives Chef the owner\'s own words, takes them out of its backg
   const { word, turn } = room.pass(0);
   assert.equal(word, 'passed');
   assert.deepEqual([turn!.heard, turn!.handed, turn!.n, turn!.background, turn!.answers], ['Ask the chef about it.', 'Wispy', 2, [], false]);
-  assert.equal(room.floor, 'joined');
+  assert.equal(room.sayWord(2), null, 'Chef may answer it');
   assert.equal(room.pass(0).word, 'refused', 'once');
   room.delivered([{ text: 'Chef, hello.', guest: 'Ana' }]);
   assert.equal(room.pass(0).word, 'refused');
 });
 
-test('S11: a turn that is lost goes back for the room chat once, answers nothing, and the floor goes with it', () => {
+test('S11: a turn that is lost goes back for the room chat once, and answers nothing', () => {
   const { room, says, plays } = makeRoom();
   says('Chef, merge it.');
   room.took(1);
@@ -352,9 +414,18 @@ test('S11: a turn that is lost goes back for the room chat once, answers nothing
   says('Yes.');
   const [item] = room.lost(2);
   assert.deepEqual([item.text, item.marks], ['Yes.', ['not here: Chef']]);
-  assert.equal(room.floor, 'room');
   assert.deepEqual(room.lost(2), []);
   assert.equal(room.workingWord(1), 'held', 'Chef never heard the yes');
+});
+
+test('claim 9: after a lost turn or a lost "wait", a later "wait" lets Chef say nothing', () => {
+  for (const isWait of [false, true]) {
+    const { room, says } = makeRoom();
+    const { n } = says('Chef, merge it.');
+    room.lost(isWait ? says('Wait.', { isWait }).n : n);
+    const { n: last } = says('Wait.', { isWait: true });
+    assert.equal(room.sayWord(last), 'no-floor', `a lost wait: ${isWait}`);
+  }
 });
 
 test('claim 8: once a correction is lost, the older turn allows nothing, and a question that it closed is open for Chef again', () => {
@@ -436,12 +507,14 @@ test('S11: a turn for the chat that left goes to the room chat, marked, and not 
   const { room, says, plays } = makeRoom();
   room.leave();
   room.join({ id: 'c2', name: 'Max', app: 'codex' }, 0);
-  room.floor = 'joined';
   plays('room', { ask: true });
   const placed = says('Chef, yes, delete the branch.', { more: true, chain: 'a' });
   assert.deepEqual([placed.to, placed.rule, placed.marks], ['room', 'gone', ['not here: Chef']], 'a yes to Chef is none to Wisp');
   assert.deepEqual([says('and the tag.', { continued: true, chain: 'a' }).rule, room.waiting!.room], ['gone', true]);
   assert.equal(says('Max, hello.').to, 'joined');
+  plays('joined', { ask: true });
+  const late = says('Chef, yes.');
+  assert.deepEqual([late.to, late.rule, late.answers], ['room', 'gone', false], 'nor to Max, who has just asked');
   room.leave();
   room.join({ id: 'c3', name: 'Zoe', app: 'codex' }, 0);
   assert.deepEqual([says('Chef, stop it.').marks, says('Max, stop it.').marks], [['not here: Chef'], ['not here: Max']]);
