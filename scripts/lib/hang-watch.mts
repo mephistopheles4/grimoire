@@ -68,8 +68,10 @@ export function under(rows: Row[], root: number) {
 }
 
 /** Starts the thread that watches this file, and tells it of each test's start and end. */
-async function watchFile(file: string) {
-  const { afterEach, beforeEach } = await import('node:test');
+function watchFile(file: string) {
+  // Neither here nor below a top-level await: the thread imports this file, and Node 24 crashes when a file ends while its
+  // thread is still in the body of a module that imports one with such an await (GRIM-752, nodejs/node#67550).
+  const { afterEach, beforeEach } = process.getBuiltinModule('node:test');
   const shared = new SharedArrayBuffer(CELLS_BYTES + 2 * TEXT_BYTES);
   const cells = new Int32Array(shared, 0, CELLS_BYTES / 4);
   /** Puts `text` in one of the two places for text, and its length in `cell`. */
@@ -104,4 +106,4 @@ async function watchFile(file: string) {
 
 // Only in a test file's own process, and not in its thread, which reads the constants here: node loads this into the runner too.
 const script = basename(process.argv[1] ?? '');
-if (isMainThread && /\.test\.m[jt]s$/.test(script)) await watchFile(script);
+if (isMainThread && /\.test\.m[jt]s$/.test(script)) watchFile(script);

@@ -14,6 +14,7 @@ import { checkIn, tree } from './check-fixture.mts';
 import { root, run, runAsync } from './helpers.mts';
 
 const WATCH = pathToFileURL(join(root, 'scripts', 'lib', 'hang-watch.mts')).href;
+const WAITS = pathToFileURL(join(root, 'brigade', 'service', 'wait.mts')).href;
 /** Far past a planted file's start on a busy runner, and far under the real limit. */
 const QUIET = { GRIMOIRE_TEST_QUIET_MS: '10000' };
 /** Blocks the planted file's process, using no processor time, and only for so long, so a failed case leaves nothing running. */
@@ -55,19 +56,36 @@ test('a test file that passes and never exits is ended and named with the child 
   await untilEnded(pid, 'the child it left');
 });
 
-/**
- * Loaded before the watch, it has the watch's thread wait 3 s before each kill but its first, so that what it ends first is
- * long gone while the rest still runs. It says each wait, so a test can tell that it reached the thread.
- */
-const HOLDS_KILLS = `data:text/javascript,${encodeURIComponent(`
+/** A module that, loaded before the watch, has the watch's thread run `source` before its own file. */
+const inThread = (source: string) => `data:text/javascript,${encodeURIComponent(`
 import workers from 'node:worker_threads';
 import { syncBuiltinESMExports } from 'node:module';
-const slow = 'data:text/javascript,' + encodeURIComponent("import { writeSync } from 'node:fs'; const { kill } = process; let kills = 0; process.kill = (...args) => { if (kills++) { writeSync(2, 'a kill is held\\\\n'); ${block(3000)} } return kill.apply(process, args); };");
 const { Worker } = workers;
 if (workers.isMainThread) {
-  workers.Worker = class extends Worker { constructor(url, options) { super(url, { ...options, execArgv: ['--import', slow] }); } };
+  workers.Worker = class extends Worker { constructor(url, options) { super(url, { ...options, execArgv: ['--import', ${JSON.stringify(`data:text/javascript,${encodeURIComponent(source)}`)}] }); } };
   syncBuiltinESMExports();
 }`)}`;
+
+/**
+ * The watch's thread waits 3 s before each kill but its first, so that what it ends first is long gone while the rest still
+ * runs. It says each wait, so a test can tell that it reached the thread.
+ */
+const HOLDS_KILLS = inThread(`import { writeSync } from 'node:fs'; const { kill } = process; let kills = 0; process.kill = (...args) => { if (kills++) { writeSync(2, 'a kill is held\\n'); ${block(3000)} } return kill.apply(process, args); };`);
+
+/** The watch's thread stays in the body of its own file, at its first timer, and leaves a file there to say so. */
+const STAYS_IN_BODY = inThread("import { writeFileSync } from 'node:fs'; globalThis.setInterval = () => { writeFileSync('in-body', ''); for (const end = Date.now() + 60_000; Date.now() < end; ); };");
+
+test('a file that ends while its thread is still starting passes', async t => {
+  // Node 24 crashes when a thread is stopped in the body of a module that imports one with a top-level await (GRIM-752).
+  // Node 26 does not, so only CI's node24 job can fail here. The test can go once the oldest Node we run has the fix.
+  const { code, out, dir } = await watched(
+    t,
+    { 'short.test.mjs': `import { existsSync } from 'node:fs';\nimport { until } from ${JSON.stringify(WAITS)};\ntest('is short', () => until(() => existsSync('in-body'), 'the thread in the body of its file'));` },
+    STAYS_IN_BODY,
+  );
+  assert.equal(code, 0, out);
+  assert.ok(existsSync(join(dir, 'in-body')), out);
+});
 
 test('a file that could finish by itself once the watch ends its first child still fails, and none of its children is left', async t => {
   // Whichever child is ended first, the file has nothing left to hold it open (GRIM-677).
