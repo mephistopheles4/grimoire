@@ -393,8 +393,7 @@ export async function startListener(options = {}) {
     // Each mute is one device's (docs/spec/incantation/03-modules.md): `userMuted` is this computer's, its mic or its page's,
     // and a phone's mute is that phone's own, which sends silence. A phone is heard whatever this computer's mute says.
     const silenced = () => state.userMuted;
-    // Other sound goes down while a line plays (incantation C24). The setting is read
-    // before each line, so a change holds from the next one.
+    // Other sound goes down while a line plays (incantation C24).
     const dip = options.dip ?? (own ? null : makeDip({ home, platform, dB: knobs.dipDb }));
     const lanes = { room: makeLane(), joined: makeLane(), own: makeLane() };
     let given = 0; // the deliveries the holder was handed (GRIM-515)
