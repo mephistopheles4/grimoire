@@ -1,31 +1,29 @@
 # The checks that are not security scans, in two tiers (GRIM-331).
 #
-# - `linux`: the check script, the table-of-contents check and, when a change
-#   touches it, Incantation's speech runtime.
+# - `linux`: the check script, the table-of-contents check, in the full tier a
+#   real terminal window and, when a change touches it, Incantation's speech
+#   runtime.
 # - `linux-mod`: Claude Code's own validation of the manifests and skills, the
-#   type check, and the Brigade mod's tests.
-# - `macos`: the Brigade service's tests and, when a change touches it,
-#   Incantation's runtime and its macOS plumbing.
-# - `windows-service`: the Brigade service's tests.
+#   type check, the Brigade mod's tests, the audits of the pinned runtime
+#   lockfiles for known vulnerabilities, and the lint of the check image.
+# - `macos`: the Brigade service's tests, a real terminal window and, when a
+#   change touches it, Incantation's runtime and its macOS plumbing.
+# - `windows-service`: the Brigade service's tests and a real terminal window.
 # - `windows-mod`: the Brigade mod's tests.
 # - `node24`: the check script on Node 24, the floor.
-# - `terminal-window`: one test that opens a real terminal window, on Linux,
-#   macOS and Windows.
-# - `npm-audit`: `npm audit` over the pinned runtime lockfiles, and OSV-Scanner
-#   over the voice runtime's Python lock files, in both tiers.
 # - `check`: the gate. It runs after the others and passes only when each one
 #   that should have run passed. The ruleset requires `check`, so it is the one
 #   name a pull request waits on, whichever tier ran.
 #
-# **The two tiers.** The fast tier is `linux`, `linux-mod` and `npm-audit`,
-# about 6 minutes. The full tier adds macOS, Windows, Node 24 and the terminal
-# window, about 8. A draft pull request gets the fast tier on each push; a pull request that is
+# **The two tiers.** The fast tier is `linux` and `linux-mod`, about 8 minutes.
+# The full tier adds macOS, Windows, Node 24 and the terminal window, about 10
+# to 13. A draft pull request gets the fast tier on each push; a pull request that is
 # ready for review gets the full tier when it is marked ready and on each push
 # after; `main` and a run by hand always get the full tier. So the `check` that
 # lets a pull request merge always comes from the full tier, on a branch the
 # ruleset keeps up to date with `main`. The rule is one expression, `FULL`
-# below, in the `if:` of each full-tier job and in the gate; change them
-# together.
+# below, in the `if:` of each full-tier job, in that of the terminal window's
+# step in `linux`, and in the gate; change them together.
 #
 # **Cancelled when stale.** A new push to a pull request cancels the run before
 # it on that pull request. A run on `main` or by hand is never
@@ -45,7 +43,9 @@
 # Linux and one on Windows, and the cancel above gives runners back. macOS
 # stays one job, the shortest. The steps came from plugin-validate.yml
 # (`validate`, `plugin-test`, `plugin-test-linux`), incantation-platforms.yml
-# (`runtime`, `plumbing`) and this file's old `toc` matrix.
+# (`runtime`, `plumbing`) and this file's old `toc` matrix. A check of less
+# than a minute is a step of a job here, not a job: each job is one more machine
+# and one more line in a pull request's list (GRIM-731).
 #
 # **The order matters.** The check script runs first in `linux`, on a tree
 # nothing has been installed beside, which is what CONTRIBUTING.md promises of
@@ -153,6 +153,42 @@ jobs:
           npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-toc"
           mv "$RUNNER_TEMP/grimoire-toc/node_modules" scripts/toc/node_modules
       - run: npm run toc:check
+
+      # **A real terminal window** (GRIM-427, docs/adr/0094). This step and its twins in `macos` and `windows-service`
+      # alone open one and close it, on each system whose member cards offer "Open in terminal". Each runs also when a
+      # step before it failed. A pattern that names no test exits 0 too, so each looks for its one pass.
+      #
+      # A runner has no desktop. gnome-terminal's window belongs to a server that the account's session bus starts, so
+      # that bus is told of the display first, as a desktop's login does.
+      - name: A real terminal window, of gnome-terminal and of xterm
+        id: window
+        if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+        timeout-minutes: 10
+        env:
+          GRIMOIRE_TERMINAL_WINDOW: '1'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends xvfb openbox wmctrl xterm gnome-terminal dbus-x11 > /dev/null
+          export DISPLAY=:99
+          Xvfb :99 -screen 0 1280x800x24 > /dev/null 2>&1 &
+          for _ in $(seq 50); do [ -e /tmp/.X11-unix/X99 ] && break; sleep 0.2; done
+          openbox > /dev/null 2>&1 &
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus" dbus-update-activation-environment --systemd DISPLAY
+          for terminal in gnome-terminal.wrapper xterm; do
+            sudo update-alternatives --set x-terminal-emulator "/usr/bin/$terminal"
+            node --import=./scripts/lib/hang-watch.mts --test --test-timeout=300000 --test-reporter=tap --test-name-pattern=^claim.16 brigade/service/terminal.test.mts | tee "$RUNNER_TEMP/window.txt"
+            grep -q '^# pass 1$' "$RUNNER_TEMP/window.txt"
+          done
+      # The gate below sees a job that was skipped, and not a step: a mistake in the `if:` above ends here.
+      - name: The terminal window opened, where the full tier is due
+        if: ${{ !cancelled() }}
+        env:
+          FULL: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+          WINDOW: ${{ steps.window.outcome }}
+        run: |
+          echo "full tier: ${FULL}, terminal window: ${WINDOW}"
+          [ "$FULL" != true ] || [ "$WINDOW" = success ]
 
       # **Incantation's runtime, only when a change touches it.** The install
       # downloads about 1.2 GB from the hosts the plan names, so it runs by
@@ -427,6 +463,46 @@ jobs:
       - name: Run the mod's tests
         run: claude plugin test .
 
+      # **Known vulnerabilities in the pinned runtime packages (GRIM-522).**
+      # scripts/npm-audit.mts runs `npm audit` over each pinned lockfile and
+      # fails on a high or critical advisory that scripts/npm-audit-ignore.json
+      # does not name; that script says why each rule is what it is. Linux
+      # alone, in both tiers: npm audit reads the whole lockfile, whatever the
+      # runner's OS, so another OS would report the same advisories again.
+      #
+      # scripts/python-audit.mts does the same for the voice runtime's five
+      # Python lock files (GRIM-571), one per system, all read here.
+      #
+      # Each runs even when a step before it failed, so one run names every
+      # advisory. They are the steps whose result can turn red with no change to
+      # the code: an advisory published today reaches every pull request after.
+      - name: Known vulnerabilities in the npm lockfiles
+        if: ${{ !cancelled() }}
+        run: node scripts/npm-audit.mts
+      - name: Known vulnerabilities in the Python lock files
+        if: ${{ !cancelled() }}
+        run: node scripts/python-audit.mts
+
+      # **The check image's Dockerfile, with hadolint (GRIM-340).** The rule
+      # that matters is DL3008: an `apt-get install` whose package carries no
+      # version, which would let a rebuild take whatever Debian has that day.
+      # Every other rule hadolint reports at warning or above fails the job too.
+      #
+      # Hadolint runs from its own image, pinned by digest, so a moved tag
+      # cannot change the linter without a reviewed change. Dependabot does not
+      # watch this pin: it reaches the runner through a `run:` line. To bump it,
+      # read the new tag's digest from
+      # `docker buildx imagetools inspect hadolint/hadolint:<tag>`.
+      #
+      # v2.14.0. The Dockerfile goes in on stdin, so the container sees no
+      # other file and needs no mount. Two rules are ignored, both about the
+      # Claude Code step: DL3003, because its `cd` lives and ends inside one
+      # RUN; and DL4006, because its one pipe ends in `sha512sum -c`, whose own
+      # exit status fails the step when the hash does not match.
+      - name: Lint the check image's Dockerfile
+        if: ${{ !cancelled() }}
+        run: docker run --rm -i hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb1023f217c5ae087992eb59fde121dce9c9ff21e hadolint --failure-threshold warning --ignore DL3003 --ignore DL4006 - < tests/container/Dockerfile
+
   macos:
     # About 3x its p90; a hang ends here, not at GitHub's 6 h (GRIM-331).
     timeout-minutes: 25
@@ -470,6 +546,16 @@ jobs:
       # The pipe is a socket file here, as on Linux.
       - name: The tests of the Brigade service and the voice server
         run: node --import=./scripts/lib/hang-watch.mts --test --test-timeout=300000 tests/hang-watch.test.mts brigade/service/service.test.mts brigade/service/deps.test.mts brigade/service/members.test.mts brigade/service/lead-inbox.test.mts brigade/service/room.test.mts brigade/service/voice-room.test.mts brigade/service/burn-reader.test.mts brigade/service/hook-burn.test.mts brigade/service/codex-burn.test.mts brigade/service/hand-over.test.mts brigade/service/acp.test.mts brigade/service/worktree.test.mts brigade/service/code.test.mts brigade/service/code-change.test.mts brigade/service/code-look.test.mts brigade/service/code-scope.test.mts brigade/service/code-typescript.test.mts brigade/service/edits-check.test.mts brigade/service/local-files.test.mts brigade/service/codex.test.mts brigade/service/leadership.test.mts brigade/service/leads.test.mts brigade/service/snapshot.test.mts brigade/service/holds.test.mts brigade/service/mic.test.mts brigade/service/pulls.test.mts brigade/service/dismissed.test.mts brigade/service/panel.test.mts brigade/service/web.test.mts brigade/service/phone.test.mts brigade/service/phone-brigade.test.mts brigade/service/phone-place.test.mts brigade/service/x509.test.mts brigade/service/free-port.test.mts brigade/service/skill-pages.test.mts brigade/service/terminal.test.mts brigade/service/leftovers.test.mts brigade/service/pact-models.test.mts brigade/service/pane-keys.test.mts brigade/service/phone-voice-host.test.mts brigade/service/policy.test.mts brigade/service/sessions.test.mts brigade/service/wakes.test.mts brigade/voice/server.test.mts brigade/voice/qr.test.mts brigade/voice/browser.test.mts brigade/voice/popover-fit.test.mts brigade/voice/room.test.mts brigade/voice/setup.test.mts brigade/voice/wizard.test.mts tests/brigade-apps.test.mts tests/incantation-room-apps.test.mts tests/skill-pages-browser.test.mts
+
+      # As in `linux`.
+      - name: A real terminal window
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        env:
+          GRIMOIRE_TERMINAL_WINDOW: '1'
+        run: |
+          node --import=./scripts/lib/hang-watch.mts --test --test-timeout=300000 --test-reporter=tap --test-name-pattern=^claim.16 brigade/service/terminal.test.mts | tee "$RUNNER_TEMP/window.txt"
+          grep -q '^# pass 1$' "$RUNNER_TEMP/window.txt"
 
       # The `check` job's rule, unchanged; change both together.
       - name: Does the change touch Incantation's runtime?
@@ -661,6 +747,16 @@ jobs:
       - name: The tests of the Brigade service and the voice server
         run: node --import=./scripts/lib/hang-watch.mts --test --test-timeout=300000 tests/hang-watch.test.mts brigade/service/service.test.mts brigade/service/deps.test.mts brigade/service/members.test.mts brigade/service/lead-inbox.test.mts brigade/service/room.test.mts brigade/service/voice-room.test.mts brigade/service/burn-reader.test.mts brigade/service/hook-burn.test.mts brigade/service/codex-burn.test.mts brigade/service/hand-over.test.mts brigade/service/acp.test.mts brigade/service/worktree.test.mts brigade/service/code.test.mts brigade/service/code-change.test.mts brigade/service/code-look.test.mts brigade/service/code-scope.test.mts brigade/service/code-typescript.test.mts brigade/service/edits-check.test.mts brigade/service/local-files.test.mts brigade/service/codex.test.mts brigade/service/leadership.test.mts brigade/service/leads.test.mts brigade/service/snapshot.test.mts brigade/service/holds.test.mts brigade/service/mic.test.mts brigade/service/pulls.test.mts brigade/service/dismissed.test.mts brigade/service/panel.test.mts brigade/service/web.test.mts brigade/service/phone.test.mts brigade/service/phone-brigade.test.mts brigade/service/phone-place.test.mts brigade/service/x509.test.mts brigade/service/free-port.test.mts brigade/service/skill-pages.test.mts brigade/service/terminal.test.mts brigade/service/leftovers.test.mts brigade/service/pact-models.test.mts brigade/service/pane-keys.test.mts brigade/service/phone-voice-host.test.mts brigade/service/policy.test.mts brigade/service/sessions.test.mts brigade/service/wakes.test.mts brigade/voice/server.test.mts brigade/voice/qr.test.mts brigade/voice/browser.test.mts brigade/voice/popover-fit.test.mts brigade/voice/room.test.mts brigade/voice/setup.test.mts brigade/voice/wizard.test.mts tests/brigade-apps.test.mts tests/incantation-room-apps.test.mts tests/incantation-recorder.test.mts tests/skill-pages-browser.test.mts
 
+      # As in `linux`.
+      - name: A real terminal window
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        env:
+          GRIMOIRE_TERMINAL_WINDOW: '1'
+        run: |
+          node --import=./scripts/lib/hang-watch.mts --test --test-timeout=300000 --test-reporter=tap --test-name-pattern=^claim.16 brigade/service/terminal.test.mts | tee "$RUNNER_TEMP/window.txt"
+          grep -q '^# pass 1$' "$RUNNER_TEMP/window.txt"
+
   windows-mod:
     # About 3x its time; a hang ends here, not at GitHub's 6 h (GRIM-331).
     timeout-minutes: 25
@@ -756,95 +852,6 @@ jobs:
           echo "GRIMOIRE_LINT_DIR=$RUNNER_TEMP/grimoire-lint" >> "$GITHUB_ENV"
       - run: node scripts/check.mjs
 
-  # **Known vulnerabilities in the pinned runtime packages (GRIM-522).**
-  # scripts/npm-audit.mts runs `npm audit` over each pinned lockfile and fails
-  # on a high or critical advisory that scripts/npm-audit-ignore.json does not
-  # name; that script says why each rule is what it is. Linux alone, in both
-  # tiers: npm audit reads the whole lockfile, whatever the runner's OS, so
-  # another OS would report the same advisories again.
-  #
-  # scripts/python-audit.mts does the same for the voice runtime's five Python
-  # lock files (GRIM-571), one per system, all read here whatever the runner's OS.
-  # It runs even when the npm audit failed, so one run names every advisory. The
-  # job keeps its first name, which the gate below reads.
-  #
-  # It is the one job whose
-  # result can turn red with no change to the code: an advisory published today
-  # reaches every pull request after.
-  npm-audit:
-    timeout-minutes: 10
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '26'
-          check-latest: true
-      - run: node scripts/npm-audit.mts
-      - run: node scripts/python-audit.mts
-        if: ${{ !cancelled() }}
-
-  # **A real terminal window** (GRIM-427, docs/adr/0094): the one place that opens one and closes it, on each system whose
-  # member cards offer "Open in terminal". The rest of the terminal's tests run in the jobs above with no window.
-  terminal-window:
-    timeout-minutes: 10
-    # Full tier only (FULL, at the top).
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
-    env:
-      GRIMOIRE_TERMINAL_WINDOW: '1'
-      TEST: node --import=./scripts/lib/hang-watch.mts --test --test-timeout=300000 --test-reporter=tap --test-name-pattern=^claim.16 brigade/service/terminal.test.mts
-      # A pattern that names no test exits 0 too.
-      PASSED: '^# pass 1$'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '26'
-          check-latest: true
-      - name: Install Brigade runtime packages
-        run: |
-          mkdir -p "$RUNNER_TEMP/grimoire-deps"
-          cp brigade/deps/deps-package.json "$RUNNER_TEMP/grimoire-deps/package.json"
-          cp brigade/deps/deps-package-lock.json "$RUNNER_TEMP/grimoire-deps/package-lock.json"
-          npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-deps"
-          rm -f "$RUNNER_TEMP/grimoire-deps/package.json" "$RUNNER_TEMP/grimoire-deps/package-lock.json"
-          echo "GRIMOIRE_DEPS_DIR=$RUNNER_TEMP/grimoire-deps" >> "$GITHUB_ENV"
-      - name: A window on macOS or Windows
-        if: runner.os != 'Linux'
-        run: |
-          $TEST | tee "$RUNNER_TEMP/window.txt"
-          grep -q "$PASSED" "$RUNNER_TEMP/window.txt"
-      # A runner has no desktop. gnome-terminal's window belongs to a server that the account's session bus starts, so
-      # that bus is told of the display first, as a desktop's login does.
-      - name: A window of gnome-terminal and one of xterm on Linux
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends xvfb openbox wmctrl xterm gnome-terminal dbus-x11 > /dev/null
-          export DISPLAY=:99
-          Xvfb :99 -screen 0 1280x800x24 > /dev/null 2>&1 &
-          for _ in $(seq 50); do [ -e /tmp/.X11-unix/X99 ] && break; sleep 0.2; done
-          openbox > /dev/null 2>&1 &
-          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
-          DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus" dbus-update-activation-environment --systemd DISPLAY
-          for terminal in gnome-terminal.wrapper xterm; do
-            sudo update-alternatives --set x-terminal-emulator "/usr/bin/$terminal"
-            $TEST | tee "$RUNNER_TEMP/window.txt"
-            grep -q "$PASSED" "$RUNNER_TEMP/window.txt"
-          done
-
   # **The gate the ruleset requires.** It runs after every other job, also when
   # one failed or was cancelled (always(), so a cancelled run fails closed), and
   # passes only when each fast-tier job passed and each full-tier job passed in
@@ -855,34 +862,26 @@ jobs:
   #
   # **A superseded fast run is not red** (GRIM-407). Marking a draft ready
   # starts the full tier, whose run cancels the fast one in the same group, so
-  # its jobs end `cancelled`. In the fast tier alone, and only when the run
-  # itself was cancelled, a job that ended `cancelled` counts as passed; one
-  # that failed still fails the gate. The full tier's gate still fails closed
-  # on a cancel, and `check (fast)` satisfies no rule either way.
+  # its jobs end `cancelled`. So in the fast tier alone, and only when the run
+  # itself was cancelled, the gate does not run: `cancelled()` in a job's `if:`
+  # reads the run, and a step's own reads its job, which a cancel does not touch
+  # (measured on #994). The full tier's gate always runs and fails closed on a
+  # cancel, and `check (fast)` satisfies no rule either way.
   #
   # **Named `check` in the full tier only.** GitHub makes a job's check run
   # when the job starts, and this one starts last. Were the fast tier's gate
   # also `check`, a draft marked ready would show the fast tier's green
-  # `check` on its commit until the full tier's gate began, about 8 minutes,
+  # `check` on its commit until the full tier's gate began, about 10 minutes,
   # and could merge in that time. As `check (fast)` it never satisfies the
   # ruleset.
-  # **Whether this run was cancelled.** A step's own cancelled() reads its
-  # job, which a cancel does not touch (measured on #994), so the signal comes
-  # from a job whose `if:` GitHub evaluates for the run: it runs, and passes,
-  # only once the run is cancelled, and is skipped otherwise.
-  cancelled:
-    timeout-minutes: 2
-    if: cancelled()
-    needs: [linux, linux-mod, node24, npm-audit, macos, windows-service, windows-mod, terminal-window]
-    runs-on: ubuntu-24.04
-    steps:
-      - run: echo "This run was cancelled."
-
-  check:
+  # **Its id is `gate`**, so that a skipped fast gate can never show as `check`,
+  # whatever GitHub makes of the expression in its name: a required check that
+  # was skipped counts as passed.
+  gate:
     timeout-minutes: 5
     name: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && 'check' || 'check (fast)' }}
-    if: always()
-    needs: [linux, linux-mod, node24, npm-audit, macos, windows-service, windows-mod, terminal-window, cancelled]
+    if: ${{ always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft || !cancelled()) }}
+    needs: [linux, linux-mod, node24, macos, windows-service, windows-mod]
     runs-on: ubuntu-24.04
     steps:
       - name: Each job that should have run passed
@@ -892,25 +891,20 @@ jobs:
         shell: bash
         env:
           FULL: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
-          RUN_CANCELLED: ${{ needs.cancelled.result == 'success' }}
           LINUX: ${{ needs.linux.result }}
           LINUX_MOD: ${{ needs.linux-mod.result }}
           NODE24: ${{ needs.node24.result }}
-          NPM_AUDIT: ${{ needs.npm-audit.result }}
           MACOS: ${{ needs.macos.result }}
           WINDOWS_SERVICE: ${{ needs.windows-service.result }}
           WINDOWS_MOD: ${{ needs.windows-mod.result }}
-          TERMINAL_WINDOW: ${{ needs.terminal-window.result }}
         run: |
           if [ "$FULL" = true ]; then tier=full; due=success; else tier=fast; due=skipped; fi
           echo "tier: ${tier}"
           bad=0
-          for pair in "linux=$LINUX=success" "linux-mod=$LINUX_MOD=success" "node24=$NODE24=$due" "npm-audit=$NPM_AUDIT=success" "macos=$MACOS=$due" "windows-service=$WINDOWS_SERVICE=$due" "windows-mod=$WINDOWS_MOD=$due" "terminal-window=$TERMINAL_WINDOW=$due"; do
+          for pair in "linux=$LINUX=success" "linux-mod=$LINUX_MOD=success" "node24=$NODE24=$due" "macos=$MACOS=$due" "windows-service=$WINDOWS_SERVICE=$due" "windows-mod=$WINDOWS_MOD=$due"; do
             IFS== read -r job got want <<< "$pair"
             if [ "$got" = "$want" ]; then
               echo "ok: ${job} ${got}"
-            elif [ "$tier" = fast ] && [ "$RUN_CANCELLED" = true ] && [ "$got" = cancelled ]; then
-              echo "ok: ${job} cancelled, as a newer run superseded this fast one"
             else
               echo "FAILED: ${job} is ${got}, the ${tier} tier needs ${want}"
               bad=1

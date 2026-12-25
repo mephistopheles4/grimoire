@@ -182,7 +182,7 @@ Marking a pull request ready starts the full tier, whose gate is `check`, the
 check the ruleset requires. So, for a session that merges:
 
 - **Mark ready, then wait for `check`.** A pull request just marked ready has
-  no `check` on its head until the full tier finishes, about 8 minutes;
+  no `check` on its head until the full tier finishes, about 10 to 13 minutes;
   GitHub reports it as expected and the merge is refused until then. Merge
   only on a green `check` for the head you merge, as before.
 - **Behind `main` still blocks.** The ruleset still wants a branch up to date
