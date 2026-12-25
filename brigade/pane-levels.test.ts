@@ -407,7 +407,7 @@ test('a 3 a reload kept and that ends before any turn still gives the ended form
   expect(levelNotes(w)).toEqual([LEVEL3_ENDED_NOTE])
 })
 
-test('with the pane closed at a reload, read_autonomy answers the kept level, as it does once /brigade opens the pane (GRIM-346)', async ($, on) => {
+test('with the pane closed at a reload, read_autonomy answers the kept level, as it does once /brigade pane opens it (GRIM-346)', async ($, on) => {
   const w = await decisionsPane(on, $)
   const at = await command3($, w)
   w.open = false
@@ -1981,34 +1981,11 @@ test("C15, C15a, #496: the command's Owner entry draws as Owner, and a log holdi
 const WAKE = 'The owner typed /brigade. Call set_roster now with the full roster of the sessions you lead.'
 // The least time between two wakes, in milliseconds.
 const WAKE_GAP = 60_000
-test("C1: a bare /brigade at the computer submits the one fixed prompt after its reply, framed as the plugin's", async ($, on) => {
-  const w = world(on)
-  const seen = submits(on)
-  browserService(w, $)
-  await start($)
-  expect((await typedBrigade($)).text).toBe(BROWSER_OPENED)
-  await w.clock.settle()
-  expect(seen).toEqual([])
-  await sent(w)
-  expect(seen.map(e => e.text)).toEqual([WAKE])
-  expect(seen[0].origin).toEqual({ kind: 'plugin', name: 'grimoire' })
-})
-
 test('C1: /brigade with args that are not level opens the pane and submits nothing', async ($, on) => {
   const w = world(on)
   const seen = submits(on)
   await start($)
   expect((await typedBrigade($, 'roster please')).text).toBe(OPENED)
-  await sent(w)
-  expect(seen).toEqual([])
-})
-
-test('C3: a bare /brigade whose tool offer fails submits nothing', async ($, on) => {
-  const w = world(on)
-  const seen = submits(on)
-  w.failRegister = true
-  await start($)
-  expect((await typedBrigade($)).text).not.toBe(OPENED)
   await sent(w)
   expect(seen).toEqual([])
 })

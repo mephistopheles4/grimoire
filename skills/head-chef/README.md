@@ -30,7 +30,7 @@ to start a session comes from your own process or your request.
 
 ## Use it
 
-Install grimoire as a Claude Code plugin to get the skill, the Brigade pane
+Install grimoire as a Claude Code plugin to get the skill, the Brigade page
 and the permission warning together:
 
 ```text
@@ -58,8 +58,8 @@ cannot read those figures.
 
 Then, in Claude Desktop, ask for work to run elsewhere, for example *"start a
 session to build ticket 4 of issue 312, Sonnet medium."* Or type
-`/head-chef`. With the plugin installed, the pane opens when the skill loads,
-or type `/brigade` to open it.
+`/head-chef`. With the plugin installed, type `/brigade` to open the Brigade
+page in your browser. Loading the skill opens nothing.
 
 ## What it does
 
@@ -147,8 +147,8 @@ or type `/brigade` to open it.
   own logged and flagged pick; at Auto, one your user-level instructions file
   keeps for you waits. To close a session, the lead asks it to wrap up: commit,
   push, report, and say it is ready to close.
-- **Keeps the Brigade pane** in the same step as each act, while the pane is
-  open.
+- **Keeps the roster**, which the Brigade page shows, in the same step as each
+  act, with the page open or closed.
 - **Cleans up** on your "done", in every repository its sessions ran in, and
   on your word in chat, from the desktop or the phone. At Manual and Auto, a
   message that names each session by its title and says to clean it up is the

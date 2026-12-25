@@ -280,11 +280,8 @@ look at another conversation it goes out of sight but keeps asking the service, 
   work after they stood still for half a second. A long request has a button that loads all of it, and can be allowed
   only then. A session that asks to rejoin has **Admit** and **Refuse**. **Ask lead** asks the lead in its chat what a session needs from you, on one press. Merge and Clean up show
   the line they send, and send it to the chat on a second press. **Open in Codex**
-  on a Codex session opens its chat in the Codex app, and the line above it says what you can do there. **Open in Claude**
-  on a Claude Code lead's card opens its session in the Claude app, where the card or the session's Remote Control names one.
-  An opened card has its context, cache and burn, and its session's last report.
-- **Decisions** shows what the lead decided, one at a time: read it, flag it or skip it. It says how many archived ones
-  are left out until you review older ones.
+  on a Codex session opens its chat in the Codex app, and the line above it says what you can do there.
+- **Decisions** shows what the lead decided, one at a time: read it, flag it or skip it.
 - **Pull requests** groups those on the lead's cards, and those it listed with no session, by state.
 - **Autonomy** stands at the bottom of each view. At Turbo you can write a goal. A restart of the app or of the Brigade
   service puts it back to Manual.
@@ -319,6 +316,10 @@ lead type `/brigade` or `/brigade browser` at the prompt, or press **Open in bro
 computer. No Brigade pane opens beside the chat. Plain `/brigade` also gives the lead a turn to send its roster, once a minute
 at most; `/brigade browser` wakes nobody. From a phone neither opens anything. The button answers in the pane with the command's words. The Codex app opens none, but its chats are in the list. The
 page starts on the lead that opened it, and **Change** lists the others.
+
+For a Claude Code lead the page has three things more. **Open in Claude** on a card opens its session in the Claude app, where
+the card or the session's Remote Control names one. An opened card has its session's context, cache, burn and last report. And
+**Decisions** says how many archived decisions are left out until you review older ones.
 
 Each chat can have its own page open beside the others, up to eight pages in all. Opening the panel again from the same chat ends
 what that chat had open. A ninth page ends the one used longest ago. **Sign out** ends the page you press it on.

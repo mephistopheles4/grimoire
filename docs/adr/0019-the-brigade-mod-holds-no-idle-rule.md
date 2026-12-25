@@ -19,8 +19,10 @@ listener's small run files from its first draw in a session. What it reads and w
 
 ## What still holds
 
-- The pane opens on `/brigade` or on a head-chef load (the owner's decision on issue 376).
-- The mod's reads for a lead start when the pane opens or at the first call of a lead tool.
+- Nothing opens a view but the owner. `/brigade` opens the Brigade page in a browser, and a
+  head-chef load opens nothing.
+- The mod's reads for a lead start when a view opens, at the first call of a lead tool or at a
+  head-chef load. After a reload of the plugin, reads that ran start again.
   They stop when the pane closes, unless the session leads or the browser panel holds them.
   A session that never leads, with no pane or browser panel open, starts none of them.
 - The lead's tools are offered in every session and need no pane.
@@ -62,5 +64,8 @@ Two options were deferred, each with what would reopen it:
 - **2026-11-13.** Issue 208, on the owner's words above. It dropped the rule that the mod
   does nothing while idle, to which the writer had been the one exception.
 - **2026-12-09.** GRIM-346: the lead's tools stopped needing the pane.
+- **2026-12-25.** GRIM-678: the browser page takes the pane's place, on the owner's words
+  "yeah I'd agree with nuking the mod view". A head-chef load opened the pane until then
+  (issue 376), and now starts the reads with no view.
 - **2026-12-23.** GRIM-612 rewrote the page to what holds, and took in the usage summary
   from ADR 0008.

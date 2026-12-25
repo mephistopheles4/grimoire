@@ -9,7 +9,7 @@ import { sha256Hex } from './decisions.ts'
 import { hmacSha256Hex, keyOf, reportMessage } from './pane-key.ts'
 import { commandNote, LEVEL3_COMMAND_NOTE, LEVEL3_ENDED_NOTE, LEVEL3_GOAL_FENCE, LEVEL3_PRESSED_NOTE } from './reminder.ts'
 import {
-  act, ALPHA, AUTONOMY_TOOL, band, BAND_3, bandTexts, bare, BETA, brigade, BRIGADE, BROWSER_OPENED, browserService,
+  act, ALPHA, ARCHIVE, ARCHIVE_1, AUTONOMY_TOOL, band, BAND_3, bandTexts, bare, BETA, brigade, BRIGADE, BROWSER_OPENED, browserService,
   call, card, command3, COMMAND_NOTE, compactNow, compactStart, CONFIG, decide, DECISIONS, decisionsPane, ENTRY,
   FILE, ghPr, GOAL, GOOD, grouped, isShown, itemKeys, kept, keyService, L3_FORMS, LAUNCH, layerRows, leaky, level3,
   LEVEL_1, LEVEL_2, levelNotes, liveRows, LOG, logText, markAllKeys, marksText, MENU_CARDS, MID, MINUTE, mounted,
@@ -62,12 +62,11 @@ test('GRIM-678 line 1: bare /brigade at the computer opens the page and no pane,
   expect(s.opens).toEqual([{ open: { session: SID } }])
   expect(w.open).toBe(false)
   expect(w.registered).toContain('set_roster')
+  // The turn comes after the reply, as the plugin's.
+  await w.clock.settle()
+  expect(seen).toEqual([])
   await sent(w)
-  expect(seen.map(({ text }) => text)).toEqual([WAKE])
-  // A second one within the minute opens a page again, and gives no second turn.
-  expect((await typedLevel($, ' ')).text).toBe(BROWSER_OPENED)
-  await sent(w)
-  expect(seen.length).toBe(1)
+  expect(seen.map(({ text, origin }) => [text, origin])).toEqual([[WAKE, { kind: 'plugin', name: 'grimoire' }]])
 })
 
 test('GRIM-678 line 2: where the page cannot open, /brigade says why, and offers the tools and gives the turn all the same', async ($, on) => {
@@ -84,10 +83,23 @@ test('GRIM-678 line 2: where the page cannot open, /brigade says why, and offers
   // With no tool to call, the owner reads so and the lead gets no turn.
   await w.clock.advance(60_000)
   w.failRegister = true
-  expect((await typedLevel($, '')).text).toMatch(/^`set_roster` could not be offered \(.*\), so the lead keeps no roster\.\nThe Brigade service is being updated\./)
+  expect((await typedLevel($, '')).text).toMatch(/^`set_roster` could not be offered \(.*\), so the lead keeps no roster\.\nNEXT: type \/brigade again\.\nThe Brigade service is being updated\./)
   await sent(w)
   expect(seen.length).toBe(1)
   expect(w.open).toBe(false)
+})
+
+test('GRIM-678 line 2: where opening the page throws, /brigade says that it did not open, and offers the tools and gives the turn all the same', async ($, on) => {
+  const w = world(on)
+  const seen = submits(on)
+  browserService(w, $)
+  await start($)
+  w.registered.length = 0
+  w.failPanesClosed = true
+  expect((await typedLevel($, '')).text).toBe((await typedBrowser($)).text)
+  expect(w.registered).toContain('set_roster')
+  await sent(w)
+  expect(seen.length).toBe(1)
 })
 
 test('GRIM-678 line 3: bare /brigade typed anywhere but at the computer answers as /brigade browser does, opens nothing and gives no turn', async ($, on) => {
@@ -101,8 +113,11 @@ test('GRIM-678 line 3: bare /brigade typed anywhere but at the computer answers 
   expect([w.open, s.calls, seen, w.registered]).toEqual([false, 0, [], []])
 })
 
-test('GRIM-678 line 9: after a reload the reads of a lead with no view start again, and a session that never led starts none', async ($, on) => {
-  const w = world(on)
+test('GRIM-678 line 9: after a reload a session that never led starts no reads, and one that leads keeps the word that they run', async ($, on) => {
+  const w = world(on, w => {
+    w.dirs(BRIGADE)
+    w.put(FILE, { type: 'file', data: { text: JSON.stringify(GOOD) } })
+  })
   await start($)
   await reloadMod($, w)
   await w.clock.advance(30_000)
@@ -115,12 +130,49 @@ test('GRIM-678 line 9: after a reload the reads of a lead with no view start aga
   expect((await call($, GOOD)).ok).toBe(true)
   await w.clock.settle()
   expect(w.states.filter(([key]) => key === 'reading').at(-1)?.[1]).toBe('true')
-  await reloadMod($, w)
-  const after = reads(w)
+})
+
+test('GRIM-678 line 9: a module that loads with the word that its reads ran starts them, with no view and no tool called', async ($, on) => {
+  const w = world(on, w => {
+    w.dirs(BRIGADE)
+    w.put(FILE, { type: 'file', data: { text: JSON.stringify(GOOD) } })
+  })
+  // A reload takes the module's memory, so this one starts fresh and finds the word in plugin state.
+  on('state.get', (_: any, e: any, next: any) => (e.key === 'reading' ? { value: { value: true, version: 1 } } : next(e)))
+  await start($)
   await w.clock.advance(10_000)
   await w.clock.settle()
-  expect(reads(w)).toBeGreaterThan(after)
+  const early = reads(w)
+  await w.clock.advance(10_000)
+  await w.clock.settle()
+  expect(reads(w)).toBeGreaterThan(early)
   expect(w.open).toBe(false)
+})
+
+test('GRIM-678 line 9: reads that end with a pane nobody closed say so, so a reload starts none', async ($, on) => {
+  const w = world(on)
+  await start($)
+  await brigade($)
+  await w.clock.settle()
+  const said = () => w.states.filter(([key]) => key === 'reading').at(-1)?.[1]
+  expect(said()).toBe('true')
+  w.open = false
+  await w.clock.advance(5000)
+  await w.clock.settle()
+  expect(said()).toBe('false')
+})
+
+test('GRIM-678 line 13: the report says how many archived decisions it had no room for', async ($, on) => {
+  const w = await decisionsPane(on, $, 'desktop', w => {
+    w.dirs(ARCHIVE)
+    seed(w, ARCHIVE_1, JSON.stringify({ kind: 'archive', v: 1, next: 241, project: null, entries: Array.from({ length: 240 }, (_, i) => kept(i + 1, (i + 1) * 100, { why: 'y'.repeat(900) })) }))
+    seed(w, LOG, logText([kept(241, 24100)], 242))
+  })
+  const s = browserService(w, $)
+  await typedBrowser($)
+  const state = s.states.at(-1)
+  expect(state.archiveLeft).toBeGreaterThan(0)
+  expect(state.archive.entries.length + state.archiveLeft).toBe(240)
 })
 
 test('in Claude Desktop the panel opens in the Browser pane, and in the default browser where the pane refuses or is not there', async ($, on) => {

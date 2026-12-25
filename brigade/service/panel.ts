@@ -466,7 +466,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
       case 'panel_open_member':
         if (args.card === undefined) return openChat(own.find(({ id }) => id === args.member))
         if (args.member !== undefined) return { refused: PANEL_REFUSALS.input }
-        return sources.sessions ? openCard(sources, title => title === args.card) : { refused: PANEL_REFUSALS.noLink }
+        return sources.sessions ? openCard(sources, title => drawnTitle(title) === args.card) : { refused: PANEL_REFUSALS.noLink }
       case 'panel_request_detail':
         return detail(asker, own, args.request)
       case 'panel_member_messages':

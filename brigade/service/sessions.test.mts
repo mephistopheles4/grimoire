@@ -185,8 +185,9 @@ test("GRIM-678 line 12: a card can be opened by its own id or link in its whole 
 });
 
 test('GRIM-678 line 13: the snapshot says how many archived decisions the report left out, and nothing of a count that is none', () => {
-  const omitted = archiveLeft => viewed([card('one')], [], {}, { more: { archiveLeft } })('page').header.omitted.filter(({ at }) => at === 'decisions.archive');
+  const omitted = (archiveLeft, audience = 'page') => viewed([card('one')], [], {}, { more: { archiveLeft } })(audience).header.omitted.filter(({ at }) => at === 'decisions.archive');
   assert.deepEqual(omitted(12), [{ at: 'decisions.archive', kept: 0, total: 12, why: 'cap' }]);
+  assert.deepEqual(omitted(12, 'lead'), []);
   for (const none of [undefined, 0, -1, 1.5, '12', null]) assert.deepEqual(omitted(none), [], String(none));
 });
 

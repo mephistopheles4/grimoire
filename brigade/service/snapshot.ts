@@ -66,6 +66,8 @@ export function leaveOutInputs({ omitted, requests, ownerList }: Pick<Gathered, 
  * before (0076), the whole input of what waits, which is a read of its own, and what only a drawing needs.
  */
 function forLead(view: View): void {
+  // The report's own count, which only the page draws.
+  view.header.omitted = view.header.omitted.filter(({ at }) => at !== 'decisions.archive')
   const { omitted } = view.header
   const rows = layersOf(view.pullRequests)
   // A stack's entry repeats its top layer, which counts once.

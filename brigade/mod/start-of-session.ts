@@ -103,7 +103,7 @@ export async function sessionStarted($: EngineInterface, e: Args<'session.start'
   await $.command.register({
     name: 'brigade',
     description:
-      'Open the Brigade panel in a browser on this computer: the sessions this lead session started. /brigade manual, /brigade auto [goal] or /brigade turbo <goal> sets the autonomy mode.',
+      'Open the Brigade page in a browser on this computer: the sessions this lead session started. /brigade manual, /brigade auto [goal] or /brigade turbo <goal> sets the autonomy mode.',
     argumentHint: HINT,
   })
   // The permission warning's tool, offered in every session: the head chef

@@ -154,7 +154,7 @@ declare module 'claude-code' {
        *  Read only through the fixed set of view words. */
       tabs: Pair[]
       /** The chosen view, `sessions`, `prs` or `decisions`: set to `sessions`
-       *  each time /brigade or a skill load that opens the pane does. Read only through the fixed set. */
+       *  each time the pane opens. Read only through the fixed set. */
       view: string
       /** The Decisions tab's search text, cleared each time the pane opens.
        *  Read only through its 200-character cap. */
@@ -168,8 +168,8 @@ declare module 'claude-code' {
        *  value that differs from the last press this module saw raises an
        *  alarm and reads as 1. */
       autonomy: { session: string; level: number }[]
-      /** The selected cards' titles, at most 50. Cleared when /brigade or a skill load
-       *  opens the pane. Checked again before use. */
+      /** The selected cards' titles, at most 50. Cleared when the pane
+       *  opens. Checked again before use. */
       picked: string[]
       /** The folded groups, from the fixed set of group keys: set to the
        *  finished group and the Decisions tab's Flagged, History and Lead

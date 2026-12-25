@@ -168,7 +168,7 @@ async function offered($: EngineInterface): Promise<{ why?: string }> {
 // The fixed lines a head-chef load appends to the skill's text, or stores
 // as a note. Fixed text: nothing from the event, the roster or an error
 // reaches the model's prompt through them.
-const READY_LINE = `\`${TOOL}\` is ready: call it with the full roster on your next turn. This load opens no view: the owner's /brigade opens the Brigade panel in a browser.`
+const READY_LINE = `\`${TOOL}\` is ready: call it with the full roster on your next turn. This load opens nothing: the owner's /brigade opens the Brigade page in a browser.`
 // The turn the owner's bare /brigade hands the lead: fixed words, never typed ones (issue 478).
 const WAKE = 'The owner typed /brigade. Call set_roster now with the full roster of the sessions you lead.'
 // At most one bare wake and one level wake a minute, two in all, whatever
@@ -234,8 +234,8 @@ const MODEL_LOAD_NOTE = 'Brigade started nothing for this head-chef load: in thi
 export async function seatedLoad($: EngineInterface, name: string) {
   let ours = false
   try {
-    const reading = await $.session.usage(LOCAL_BREAKDOWN)
-    ours = listedAsOurs(reading.context?.breakdown?.skills, name)
+    const usage = await $.session.usage(LOCAL_BREAKDOWN)
+    ours = listedAsOurs(usage.context?.breakdown?.skills, name)
   } catch {
     // An unread listing confirms nothing.
   }
@@ -304,20 +304,21 @@ export async function brigadeTyped($: EngineInterface, e: Args<'command.run'>, n
 /** Bare `/brigade` (GRIM-678): what `/brigade browser` does, with the lead's tools offered and the lead's turn. Both come
  *  whether or not a page opened, since a roster needs none. Typed anywhere but at this computer's prompt it does neither. */
 async function bareTyped($: EngineInterface, origin: unknown) {
-  const said = await browserCommand($, origin)
+  const said = await browserCommand($, origin).catch(() => BROWSER_SAYS.failed)
   if (!isTypedHere(origin)) return { text: said }
   const { why } = await offered($)
   // The reply goes to the owner, not the lead, so the lead gets a turn of fixed words (issue 478), sent
   // from a timer once this hook has returned; the turn starts once the session is idle.
   if (why === undefined) await wakeLead($)
   // The service's words can end on their next step, so this comes first.
-  return { text: why === undefined ? said : `\`${TOOL}\` could not be offered (${why}), so the lead keeps no roster.\n${said}` }
+  return { text: why === undefined ? said : `\`${TOOL}\` could not be offered (${why}), so the lead keeps no roster.\nNEXT: type /brigade again.\n${said}` }
 }
 
 // What `/brigade` answers when `brigadeTyped` throws or runs over. On the
 // level path it is one fixed line, which never reaches the hooks beneath and
-// voids a command still being logged, so a 3 never lands after "Not set"; any
-// other args go on as if the mod had no hook for them.
+// voids a command still being logged, so a 3 never lands after "Not set". What
+// opens the page says that it did not; any other args go on as if the mod had
+// no hook for them.
 export function brigadeFailed($: EngineInterface, e: Args<'command.run'>, next: Next<'command.run'>) {
   if (isBrowserCommand(e.args) || e.args.trim() === '') return { text: BROWSER_SAYS.failed }
   if (!isLevelCommand(e.args)) return next(e)

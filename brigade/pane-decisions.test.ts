@@ -1426,6 +1426,15 @@ for (const [who, over] of [
     expect(w.files.at(-1)).toBe(FILE)
     expect(w.roster.some(x => JSON.stringify(x).includes('alpha'))).toBe(true)
     expect(w.usageCalls).toBeGreaterThan(0)
+    // The session leads, so the reads outlast the check that ends them where nobody does.
+    await w.clock.advance(10_000)
+    await w.clock.settle()
+    const reads = () => w.log.filter(line => line.startsWith('read ')).length
+    const early = reads()
+    await w.clock.advance(10_000)
+    await w.clock.settle()
+    expect(reads()).toBeGreaterThan(early)
+    expect(w.open).toBe(false)
   })
 }
 
@@ -1505,7 +1514,7 @@ test('GRIM-678 line 7: when the tool cannot be offered the line says so, with no
   expect(w.toasts).toEqual([])
 })
 
-test('C7: /brigade when the engine opens the pane but never lists it replies that it opened, and offers no tool', async ($, on) => {
+test('C7: /brigade pane when the engine opens the pane but never lists it replies that it opened, and offers no tool', async ($, on) => {
   const w = world(on)
   w.unlisted = true
   await start($)
