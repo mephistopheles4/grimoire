@@ -20,7 +20,7 @@ import { SKILL_PAGE_URI } from '../brigade/service/skill-page-tools.ts';
 import { connect, standIn } from '../brigade/service/stand-in.mts';
 import { answeringChrome, chromeTold, comes, HANG_MS, until as wait } from '../brigade/service/wait.mts';
 import { SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS } from '../brigade/service/words.ts';
-import { openAppHost, type Mount, type Opening } from './app-stand-in.mts';
+import { openAppHost, type AppHost, type Mount, type Opening } from './app-stand-in.mts';
 import { loadPageInput as loadContract, validateContractAnswers } from '../skills/contract/scripts/page.mjs';
 import { loadPageInput as loadEagleEye, renderStaticHtml as renderEagleStatic } from '../skills/eagle-eye/lib/page.mjs';
 import { loadPageInput as loadGroundtrack, renderStaticHtml as renderGroundtrackStatic } from '../skills/groundtrack/scripts/page.mjs';
@@ -105,13 +105,18 @@ async function waitFor<T>(fn: () => T | Promise<T>, what = 'the condition holds'
 /** The page's script has run and it has its connection. */
 const goesLive = (tab: Tab) => waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live', 'the page goes live');
 
-/** Runs in each page before its own scripts: it keeps the timers the page has set, for `staysQuiet` to run, and counts its connections. */
-const WATCHED = `(() => {
+/**
+ * Runs in each page before its own scripts: it keeps the timers the page has set, for `staysQuiet` to run, and counts its
+ * connections. With `holds`, a timer of 1 s or more runs only from `__runDue`, so no test waits for it or races it; the app
+ * library's own timeouts, of a minute or more, are left alone.
+ */
+const watched = (holds = false) => `(() => {
   const { setTimeout: later, clearTimeout: drop, WebSocket: Socket } = window;
   const due = new Map();
   window.__connections = 0;
   window.setTimeout = (act, ...rest) => {
-    const id = later((...given) => {
+    if (${holds} && rest[0] >= 60_000) return later(act, ...rest);
+    const id = ${holds} && rest[0] >= 1000 ? later(() => {}, ...rest) : later((...given) => {
       due.delete(id);
       act(...given);
     }, ...rest);
@@ -246,7 +251,7 @@ async function getBrowser() {
         await cdp('Runtime.enable', {}, sessionId);
         await cdp('Network.enable', {}, sessionId);
         await cdp('Page.enable', {}, sessionId);
-        await cdp('Page.addScriptToEvaluateOnNewDocument', { source: WATCHED }, sessionId);
+        await cdp('Page.addScriptToEvaluateOnNewDocument', { source: watched() }, sessionId);
         await cdp('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId);
         const ft = await cdp('Page.getFrameTree', {}, sessionId);
         mainFrameId = ft?.frameTree?.frame?.id || null;
@@ -651,14 +656,20 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
   assert.match(waitRes.content[0].text, /check edge at step 1/);
 });
 
-/** The app with the skill pages in it. The test fails at its end when a page broke one of the app's rules. */
+/** A person's answer in the example contract. */
+const PICKS_JOB = `(() => {
+  [...document.querySelectorAll('button, [role="button"]')].find(x => x.pageKey === 'blank:job')?.click();
+  const option = [...document.querySelectorAll('input')].find(x => x.pageKey === 'opt:job-b');
+  if (option) { option.checked = true; option.dispatchEvent(new Event('change', { bubbles: true })); }
+})()`;
+
+/** The app with the skill pages in it, whose long timers a test runs itself. The test fails at its end when a page broke one of the app's rules. */
 async function openPaneHost(client: Client, openings: Opening[], hostContext: object = {}) {
-  const html = (await client.ask('resources/read', { uri: SKILL_PAGE_URI })).contents[0].text;
+  const page = (await client.ask('resources/read', { uri: SKILL_PAGE_URI })).contents[0].text;
+  const html = page.replace('<head>', () => `<head><script>${watched(true)}</script>`);
+  assert.notEqual(html, page, 'the page has a head to put the timers in');
   const host = await openAppHost({ ask: client.ask, html, openings, hostContext });
-  cleanups.push(async () => {
-    await host.close();
-    assert.deepEqual(host.problems, [], "the page keeps the app's rules");
-  });
+  cleanups.push(() => host.close());
   return host;
 }
 
@@ -699,12 +710,7 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
   assert.ok(cRead1.content[0].text.includes('<skill_page_data untrusted="true"'));
 
   // Pick a high-stakes option on `job` inside the opaque iframe -> saved asynchronously via skill_page_sync(state)
-  await cTab.iframeJs(`(() => {
-    const b = [...document.querySelectorAll('button, [role="button"]')].find(x => x.pageKey === 'blank:job');
-    if (b) b.click();
-    const r = [...document.querySelectorAll('input')].find(x => x.pageKey === 'opt:job-b');
-    if (r) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }
-  })()`);
+  await cTab.iframeJs(PICKS_JOB);
   await waitFor(() => hostCalls.some(c => c.arguments?.pageId === cOpen.structuredContent.pageId && c.arguments?.op === 'state' && c.arguments?.state?.entries));
 
   // Re-open contract in a SECOND fresh opaque iframe for the SAME pageId -> verify savedState hydrates memStore via onHydrateState
@@ -744,7 +750,7 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
   });
   assert.equal(eeRead.isError, undefined, JSON.stringify(eeRead));
   assert.ok(eeRead.content[0].text.includes('Findings'));
-  host.submitAnswer = { isError: true, content: [{ type: 'text', text: 'Refused: Blocked in test.' }] };
+  host.answers.submit = { isError: true, content: [{ type: 'text', text: 'Refused: Blocked in test.' }] };
   host.personActed = true;
   await eeTab.iframeJs(`(() => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) }, configurable: true });
@@ -752,10 +758,10 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
   })()`);
   await waitFor(async () => await eeTab.iframeJs(`Boolean(!document.getElementById('exportBox')?.hidden && document.getElementById('exportDetails')?.open)`));
   assert.equal(await eeTab.iframeJs("document.querySelector('.sp-hosted-notice').textContent"), 'Refused: Blocked in test.');
-  host.submitAnswer = { structuredContent: { ok: false, error: 'Not taken in test.' } };
+  host.answers.submit = { structuredContent: { ok: false, error: 'Not taken in test.' } };
   await eeTab.iframeJs("document.querySelector('[data-send]').click()");
   await waitFor(async () => (await eeTab.iframeJs("document.querySelector('.sp-hosted-notice').textContent")) === 'Not taken in test.', 'the bar says why the send was not taken');
-  host.submitAnswer = undefined;
+  host.answers.submit = undefined;
   assert.deepEqual(eeTab.exceptions, [], `eagle-eye iframe exceptions: ${eeTab.exceptions.join('; ')}`);
 
   // 3. Groundtrack inside opaque sandboxed iframe: mounts and responds to skill_page_read
@@ -787,8 +793,8 @@ for (const [skill, path, ready, status, sent] of [
     const pane = await (await getBrowser())(host.urlOf(pageId));
     cleanups.push(() => pane.close());
     await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane asks for its commands');
-    host.personActed = true;
     for (const text of ready) await waitFor(() => pane.iframeJs(pressing(text)), `the button ${text}`);
+    host.personActed = true;
     const textOf = (selector: string) => pane.iframeJs(`document.querySelector('${selector}')?.textContent`);
     const sends = async (answer: object | null) => {
       await pane.js(`window.__messageAnswer = ${JSON.stringify(answer)}`);
@@ -1186,18 +1192,18 @@ test('beside a pane, a self-contained page stays in the browser: the pane shows 
 });
 
 const SKILL_PAGES = [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CONTRACT], ['groundtrack', EXAMPLE_FLIGHTPATH]] as const;
-/** The scheme the page is in, and whether its button says so. */
-/** A page that needs the opening data, and one that sends as it loads: what the stand-in must tell from a page that keeps the rules. */
+/** A small page that breaks one rule, or that draws only from the opening data. */
 const small = (act: string) => `<!doctype html><p></p><script>
   const tell = message => parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
   addEventListener('message', ({ data }) => { ${act} });
   tell({ id: 1, method: 'ui/initialize', params: {} });
 </script>`;
-const NEEDS_DATA = small("if (data.id === 1) tell({ method: 'ui/notifications/initialized' }); if (data.params?.structuredContent) document.querySelector('p').textContent = 'drawn';");
+const NEEDS_DATA = small("if (data.id === 1) tell({ method: 'ui/notifications/initialized' }); if (data.params?.structuredContent) document.querySelector('p').textContent = 'drawn'; if (data.method === 'test/last') document.querySelector('p').title = 'last';");
 const SENDS = small("if (data.id === 1) { tell({ method: 'ui/notifications/initialized' }); tell({ id: 2, method: 'tools/call', params: { name: 'skill_page_sync', arguments: { op: 'submit', pageId: 'x' } } }); } if (data.id === 2) document.querySelector('p').textContent = 'sent';");
 const TOO_EARLY = small("if (data.id === 1) tell({ id: 2, method: 'tools/call', params: { name: 'skill_page_open', arguments: {} } }); if (data.id === 2) document.querySelector('p').textContent = data.error.message;");
+const MALFORMED = small("if (data.id === 1) { parent.postMessage({ hello: 1 }, '*'); tell({ method: 'ui/notifications/initialized' }); tell({ id: 2, method: 'tools/call', params: { name: 'skill_page_sync', arguments: { op: 'init', pageId: 'x' } } }); } if (data.id === 2) document.querySelector('p').textContent = 'answered';");
 
-test('the stand-in app finds a page that needs its opening data, one that sends as it loads, and one that breaks the protocol', IN_CHROME, async () => {
+test('the stand-in app withholds the opening data, and fails for a page that sends as it loads and for one that breaks the protocol', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
   const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' } });
   const openTab = await getBrowser();
@@ -1206,7 +1212,7 @@ test('the stand-in app finds a page that needs its opening data, one that sends 
     cleanups.push(() => host.close());
     const pane = await openTab(host.urlOf(0, how));
     cleanups.push(() => pane.close());
-    return { host, says: () => pane.iframeJs("document.querySelector('p').textContent"), ready: () => waitFor(() => pane.js("window.__uiMessages.some(m => m.method === 'ui/notifications/initialized')"), 'the page is ready') };
+    return { host, pane, says: () => pane.iframeJs("document.querySelector('p').textContent"), ready: () => waitFor(() => pane.js("window.__uiMessages.some(m => m.method === 'ui/notifications/initialized')"), 'the page is ready') };
   };
 
   const drawn = await mounted(NEEDS_DATA);
@@ -1214,22 +1220,41 @@ test('the stand-in app finds a page that needs its opening data, one that sends 
   for (const opening of ['text', 'never'] as const) {
     const blank = await mounted(NEEDS_DATA, { opening });
     await blank.ready();
+    await blank.pane.js("tell({ method: 'test/last' })");
+    await waitFor(() => blank.pane.iframeJs("document.querySelector('p').title === 'last'"), `${opening}: the page got the message after its opening`);
     assert.equal(await blank.says(), '', `${opening}: it stays blank`);
   }
-  assert.deepEqual(drawn.host.problems, []);
+  await drawn.host.close();
+  const failsWith = (host: AppHost, ...problems: string[]) => assert.rejects(host.close(), (error: any) => {
+    assert.deepEqual(error.actual.sort(), problems);
+    return true;
+  });
 
   const sends = await mounted(SENDS);
   await waitFor(async () => (await sends.says()) === 'sent', 'its send is answered');
-  assert.deepEqual(sends.host.problems, ['a send while the page was only loading']);
+  await failsWith(sends.host, 'a send while the page was only loading');
 
   const early = await mounted(TOO_EARLY);
   await waitFor(async () => (await early.says()) === 'skill_page_open is not for the page', 'its call is refused');
-  assert.deepEqual(early.host.problems.sort(), ['a call of skill_page_open, which is not for the page', 'tools/call before ui/notifications/initialized']);
+  await failsWith(early.host, 'a call of skill_page_open, which is not for the page', 'tools/call before ui/notifications/initialized');
+
+  const malformed = await mounted(MALFORMED);
+  await waitFor(async () => (await malformed.says()) === 'answered', 'its call is answered');
+  await failsWith(malformed.host, 'a message that is not JSON-RPC 2.0');
 });
 
-/** What each app gives a page of its opening. Claude Code strips the data from every answer where a plugin watches; the others may too. */
+/** Each way an app can pass on an opening: as data or as text, with the answers' data kept or stripped. */
 const MOUNTS: Mount[] = [{ opening: 'data' }, { opening: 'data', strip: true }, { opening: 'text' }, { opening: 'text', strip: true }];
+/** What a person does in each example before its send button works. */
+const BEFORE_SEND = {
+  'eagle-eye': [],
+  contract: [pressing('Agree'), pressing('Sign')],
+  groundtrack: ["(() => { const note = document.querySelector('[data-send-note]'); if (note) note.value = 'a note'; return Boolean(note); })()"],
+};
 const CANT_REACH = "This page can't reach grimoire from here. NEXT: Ask in the chat to open it in the browser.";
+const CLOSED = 'This page has closed. NEXT: Ask in the chat to open it again';
+const NOTICE = "document.querySelector('.sp-hosted-notice').textContent";
+const RUN_DUE = 'window.__runDue()';
 const mountSays = "document.getElementById('skill-mount').textContent.trim()";
 
 for (const [skill, path] of SKILL_PAGES) {
@@ -1248,6 +1273,17 @@ for (const [skill, path] of SKILL_PAGES) {
       assert.equal(read.isError, undefined, `${what}: ${JSON.stringify(read)}`);
       const act = await client.ask('tools/call', { name: 'skill_page_act', arguments: { pageId, op: 'scroll', direction: 'bottom' } });
       assert.equal(act.isError, undefined, `${what}: ${JSON.stringify(act)}`);
+      host.personActed = true;
+      if (skill === 'contract') {
+        await pane.iframeJs(PICKS_JOB);
+        await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'state' && c.arguments.state?.entries), `${what}: the answer is saved`);
+        const again = await openTab(host.urlOf(pageId, how));
+        await waitFor(async () => (await again.iframeJs('window.__skillPageHost?.getState()?.answers?.length')) >= 1, `${what}: the answer is there again`);
+        await again.close();
+      }
+      for (const step of BEFORE_SEND[skill]) await waitFor(() => pane.iframeJs(step), `${what}: the page is ready to send`);
+      await pane.iframeJs("document.querySelector('[data-send]').click()");
+      await waitFor(async () => (await pane.iframeJs(NOTICE)) === 'Sent to chat.', `${what}: the send is in the chat`);
       assert.deepEqual(pane.exceptions, [], what);
       await pane.close();
       await client.ask('tools/call', { name: 'skill_page_close', arguments: { pageId } });
@@ -1255,34 +1291,135 @@ for (const [skill, path] of SKILL_PAGES) {
   });
 }
 
+/** A refusal of the service, as its tools answer it. */
+const refusal = (key: keyof typeof SKILL_PAGE_REFUSALS) => ({ isError: true, content: [{ type: 'text', text: `Refused: ${SKILL_PAGE_REFUSALS[key]}\nNEXT: ${SKILL_PAGE_REFUSAL_NEXTS[key]}` }] });
+const GONE = ['noPage', 'notForLead'] as const;
+const opsOf = (host: AppHost) => host.hostCalls.map(call => call.arguments?.op);
+
 test('in the app no card stays without words: no opening result, a refused opening, and a page that is gone', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
   const open = (args: object) => client.ask('tools/call', { name: 'skill_page_open', arguments: { surface: 'mcp-app', ...args } });
   const opened = await open({ skill: 'eagle-eye', path: EXAMPLE_BOX });
   const refused = await open({ skill: 'eagle-eye', path: join(ROOT, 'no-such.box.json') });
   assert.equal(refused.isError, true);
-  const { pageId } = await open({ skill: 'eagle-eye', path: EXAMPLE_BOX }).then(answer => answer.structuredContent);
-  const gone = { content: [{ type: 'text', text: `Skill page opened.\npage_id: ${pageId.replace(/^.{8}/, '00000000')}` }] };
-  const host = await openPaneHost(client, [opened, refused, gone]);
   const openTab = await getBrowser();
-  const mounted = async (page: number, how?: Mount) => {
-    const pane = await openTab(host.urlOf(page, how));
+  const mounted = async (opening: Opening, how?: Mount, answers: AppHost['answers'] = {}) => {
+    const host = await openPaneHost(client, [opening]);
+    Object.assign(host.answers, answers);
+    const pane = await openTab(host.urlOf(0, how));
     cleanups.push(() => pane.close());
-    return pane;
+    return { host, pane };
   };
 
-  const never = await mounted(0, { opening: 'never' });
-  assert.equal(await never.iframeJs(mountSays), 'Opening the page…');
-  await waitFor(async () => (await never.iframeJs(mountSays)) === CANT_REACH, 'the page says that it cannot reach grimoire');
+  const { pane: never } = await mounted(opened, { opening: 'never' });
+  await waitFor(async () => (await never.iframeJs(mountSays)) === 'Opening the page…', 'the page says that it is opening');
+  await waitFor(async () => {
+    await never.iframeJs(RUN_DUE);
+    return (await never.iframeJs(mountSays)) === CANT_REACH;
+  }, 'the page says that it cannot reach grimoire');
 
-  const why = await mounted(1);
+  const { pane: why } = await mounted(refused);
   await waitFor(async () => (await why.iframeJs(mountSays)) === refused.content[0].text, "the refusal's own words are shown");
+  await why.iframeJs(RUN_DUE);
+  assert.equal(await why.iframeJs(mountSays), refused.content[0].text, 'the refusal stays');
 
-  const closed = await mounted(2, { opening: 'text' });
-  await waitFor(async () => (await closed.iframeJs(mountSays)) === 'This page has closed. NEXT: Ask in the chat to open it again; your answers are kept.', 'the page says that it has closed');
-  assert.equal(host.hostCalls.some(c => c.arguments?.op === 'poll'), false, 'a page that is gone asks for no commands');
+  const { pageId } = opened.structuredContent;
+  const unknown = { content: [{ type: 'text', text: `Skill page opened.\npage_id: ${pageId.replace(/^.{8}/, '00000000')}` }] };
+  const ends: [string, Opening, AppHost['answers']][] = [
+    ['an id the service does not know', unknown, {}],
+    ...GONE.map((key): [string, Opening, AppHost['answers']] => [key, opened, { init: refusal(key), submit: refusal(key) }]),
+    ['a closed page', opened, { init: { structuredContent: { closed: true } }, submit: refusal('noPage') }],
+  ];
+  for (const [what, opening, answers] of ends) {
+    const { host, pane } = await mounted(opening, { opening: 'text' }, answers);
+    await waitFor(async () => (await pane.iframeJs(mountSays)) === `${CLOSED}.`, `${what}: the page says that it has closed`);
+    await pane.iframeJs(RUN_DUE);
+    host.personActed = true;
+    assert.equal(await pane.iframeJs("window.pageLink.send('later')"), false, what);
+    assert.deepEqual(opsOf(host), ['init', 'submit'], `${what}: the page asks for nothing more by itself`);
+  }
+
+  for (const key of GONE) {
+    const { host, pane } = await mounted(opened, {}, { poll: refusal(key), submit: refusal(key) });
+    await waitFor(async () => (await pane.iframeJs(NOTICE)) === `${CLOSED}; your answers are kept.`, `${key}: a drawn page says that it has closed`);
+    await pane.iframeJs(RUN_DUE);
+    host.personActed = true;
+    assert.equal(await pane.iframeJs("window.pageLink.send('later')"), false, key);
+    const ops = opsOf(host);
+    assert.deepEqual(ops.slice(ops.indexOf('poll')), ['poll', 'submit'], `${key}: a drawn page that is gone asks for no more commands`);
+  }
 });
 
+const BLOCKED = { isError: true, content: [{ type: 'text', text: 'Refused: Blocked in test.' }] };
+
+test('in the app a pick made before the service answers stays, and an older saved one does not replace it', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' } });
+  const host = await openPaneHost(client, [opened]);
+  const openTab = await getBrowser();
+
+  const before = await openTab(host.urlOf(0));
+  cleanups.push(() => before.close());
+  await waitFor(() => opsOf(host).includes('poll'), 'the first card is ready');
+  const chosen = await before.iframeJs('window.__skillPageHost.getState().sel');
+  const [older, newer] = JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8')).dims.map((dim: any) => ({ dim: dim.id, option: dim.opts.find((one: any) => one.id !== chosen[dim.id]).id }));
+  assert.equal(await before.iframeJs(`window.pageLink.saveState({ sel: ${JSON.stringify({ [older.dim]: older.option })} })`), true);
+  await before.close();
+
+  Object.assign(host.answers, { init: BLOCKED, state: BLOCKED });
+  const from = host.hostCalls.length;
+  const pane = await openTab(host.urlOf(0));
+  cleanups.push(() => pane.close());
+  const picks = () => pane.iframeJs('window.__skillPageHost?.getState()?.sel');
+  await waitFor(async () => {
+    await pane.iframeJs(`document.querySelector('#viewSheet')?.click(); document.querySelector('[data-cell="${newer.option}"]')?.click()`);
+    return (await picks())?.[newer.dim] === newer.option;
+  }, 'the person picks an option');
+  const picked = await picks();
+  await waitFor(() => opsOf(host).slice(from).includes('init'), 'the page asks for its data');
+
+  Object.assign(host.answers, { init: undefined, state: undefined });
+  const later = host.hostCalls.length;
+  await waitFor(async () => {
+    await pane.iframeJs(RUN_DUE);
+    return host.hostCalls.slice(later).some(call => call.arguments?.op === 'state' && call.arguments.state?.sel?.[newer.dim] === newer.option);
+  }, 'the pick reaches the service once it answers');
+  assert.deepEqual(await picks(), picked);
+});
+
+test('in the app a page asks again after a refusal that may pass, and says why a press was refused', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  // The title holds a line like the one that names the page.
+  const data = { ...JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8')), title: 'My plan\npage_id: nothing-here\nfor today' };
+  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', data, surface: 'mcp-app' } });
+  assert.match(opened.content[0].text, /^page_id: nothing-here$/m);
+  const host = await openPaneHost(client, [opened]);
+  Object.assign(host.answers, { init: BLOCKED, poll: BLOCKED });
+  const pane = await (await getBrowser())(host.urlOf(0, { opening: 'text' }));
+  cleanups.push(() => pane.close());
+  const times = (op: string) => opsOf(host).filter(one => one === op).length;
+
+  await waitFor(() => times('init') === 1, 'the page asks for its data');
+  host.answers.init = undefined;
+  await waitFor(async () => {
+    await pane.iframeJs(RUN_DUE);
+    return times('init') === 2;
+  }, 'the page asks for its data again');
+  await waitFor(() => times('poll') >= 2, 'the page asks for its commands again');
+  host.answers.poll = undefined;
+  const read = await client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId: opened.structuredContent.pageId } });
+  assert.equal(read.isError, undefined, JSON.stringify(read));
+
+  host.personActed = true;
+  Object.assign(host.answers, { popout: BLOCKED, state: BLOCKED, submit: refusal('noPage') });
+  assert.equal(await pane.iframeJs(pressing('Open in browser')), true);
+  await waitFor(async () => (await pane.iframeJs(NOTICE)) === 'Refused: Blocked in test.', 'the bar says why the page did not open in the browser');
+  assert.equal(await pane.iframeJs('window.pageLink.saveState({})'), false, 'a refused save is not said to be kept');
+  assert.equal(await pane.iframeJs("window.pageLink.send('to a page that is gone')"), false);
+  assert.equal(await pane.iframeJs(NOTICE), `${CLOSED}; your answers are kept.`);
+});
+
+/** The scheme the page is in, and whether its button says so. */
 const SCHEME = `(() => {
   const isDark = document.documentElement.getAttribute('data-vl-scheme') === 'dark';
   const button = document.querySelector('[data-vl-scheme-toggle]');

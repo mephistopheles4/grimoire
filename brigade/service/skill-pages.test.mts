@@ -770,6 +770,33 @@ test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap
   assert.ok(notices[0].text.includes('picked option A'));
 });
 
+test('an opening names its page on a line of its own in a chat that draws pages, and in no other (GRIM-719)', async () => {
+  const dir = nextDir();
+  const skillWeb = openSkillWeb({ portFile: join(dir, 'port.json'), ws: deps.ws, parseHtml: deps.html.parse });
+  const ext = openSkillPageTools({
+    dataDir: dir,
+    depsDir: deps.dir,
+    skillWeb,
+    outsideWeb: outsideHost(dir),
+    members: { enqueueLeadNotice: () => {}, leadIdOfCall: (_who, conv) => conv ?? 'lead-plain' },
+    opener: () => {},
+    skillLoaders: makeMockLoaders() as Loaders,
+  });
+  cleanupTasks.push(() => {
+    ext.close!();
+    return skillWeb.close();
+  });
+  const chat: Caller = { connection: 'c-plain', host: undefined, hasPage: false, member: undefined, isStranger: false, isOpen: true };
+  const open = (who: Caller, meta: object) => ext.callTool('skill_page_open', who, { skill: 'eagle-eye', data: { title: 'Box' } }, new AbortController().signal, meta as Record<string, unknown>);
+
+  const drawn = await open({ ...chat, connection: 'c-app', host: 'antigravity', hasPage: true }, { 'antigravity.google/conversation_id': '0a1b2c3d-0000-4000-8000-00000000000b' });
+  assert.equal(drawn.isError, undefined, drawn.content[0].text);
+  assert.equal(drawn.content[0].text.split('\n').at(-1), `page_id: ${drawn.structuredContent!.pageId}`);
+  const plain = await open(chat, {});
+  assert.equal(plain.isError, undefined, plain.content[0].text);
+  assert.doesNotMatch(plain.content[0].text, /^page_id:/m);
+});
+
 test('skill-web.ts gives a page to one copy: a load takes it, and a copy that reconnects by itself does not', async () => {
   const web = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws, parseHtml: deps.html.parse });
   cleanupTasks.push(() => web.close());

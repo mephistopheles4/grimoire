@@ -1,7 +1,8 @@
 // The app's part in the tests of the pages that open in a chat: a sandboxed frame with the page in it, and what an app
 // does for it by the rules of MCP Apps (GRIM-719). It gives the opening result as each app does, passes the page's calls
-// on to the service, and refuses what an app refuses. `problems` names each rule that the page broke.
+// on to the service, and refuses what an app refuses. `problems` names each rule that the page broke, and `close` fails with them.
 
+import assert from 'node:assert/strict';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -27,8 +28,8 @@ export async function openAppHost({ ask, html, openings, hostContext = {} }: { a
   const host = {
     hostCalls,
     problems,
-    /** What a send gets in place of the service's answer. */
-    submitAnswer: undefined as object | undefined,
+    /** By its `op`, what a call of the page gets in place of the service's answer. */
+    answers: {} as Record<string, object | undefined>,
     /** Until a test says that the person acted, the page is only loading, and may send nothing. */
     personActed: false,
     /** Where the page of an opening is mounted: its `pageId`, or the opening's place in the list. */
@@ -36,9 +37,10 @@ export async function openAppHost({ ask, html, openings, hostContext = {} }: { a
       const index = typeof page === 'number' ? page : openings.findIndex(one => one.structuredContent?.pageId === page);
       return `http://127.0.0.1:${(server.address() as AddressInfo).port}/host?${new URLSearchParams({ index: String(index), opening, strip: String(strip) })}`;
     },
-    close: () => {
+    close: async () => {
       server.closeAllConnections();
-      return new Promise<void>(done => server.close(() => done()));
+      await new Promise<void>(done => server.close(() => done()));
+      assert.deepEqual(problems.splice(0), [], "the page keeps the app's rules");
     },
   };
 
@@ -52,15 +54,20 @@ export async function openAppHost({ ask, html, openings, hostContext = {} }: { a
         const opened = ${inScript(opened ?? null)};
         const frame = document.getElementById('app');
         const tell = message => frame.contentWindow.postMessage({ jsonrpc: '2.0', ...message }, '*');
-        const broke = what => fetch('/broke', { method: 'POST', body: what });
+        // The app goes on only when the problem is noted, so a test that sees a later answer sees the problem too.
+        const broke = what => {
+          const note = new XMLHttpRequest();
+          note.open('POST', '/broke', false);
+          note.send(what);
+        };
         let isReady = false;
         window.__uiMessages = [];
         window.__messageAnswer = { result: {} };
         window.addEventListener('message', async ({ data: msg, source }) => {
           if (source !== frame.contentWindow || !msg || typeof msg !== 'object') return;
           window.__uiMessages.push(msg);
-          if (msg.jsonrpc !== '2.0') void broke('a message that is not JSON-RPC 2.0');
-          if (!isReady && /^(tools|resources)\\/|^ui\\/(message|open-link|request-display-mode)$/.test(msg.method ?? '')) void broke(msg.method + ' before ui/notifications/initialized');
+          if (msg.jsonrpc !== '2.0') broke('a message that is not JSON-RPC 2.0');
+          if (!isReady && /^(tools|resources)\\/|^ui\\/(message|open-link|request-display-mode)$/.test(msg.method ?? '')) broke(msg.method + ' before ui/notifications/initialized');
           if (msg.method === 'ui/initialize') {
             tell({ id: msg.id, result: { protocolVersion: '2026-01-26', hostInfo: { name: 'test-host', version: '1.0' }, hostCapabilities: {}, hostContext: ${inScript(hostContext)} } });
           } else if (msg.method === 'ui/notifications/initialized') {
@@ -84,10 +91,9 @@ export async function openAppHost({ ask, html, openings, hostContext = {} }: { a
       problems.push(`a call of ${call.name}, which is not for the page`);
       return { error: { code: -32000, message: `${call.name} is not for the page` } };
     }
-    if (call.arguments?.op === 'submit') {
-      if (!host.personActed) problems.push('a send while the page was only loading');
-      if (host.submitAnswer) return { result: host.submitAnswer };
-    }
+    const op = call.arguments?.op;
+    if (op === 'submit' && !host.personActed) problems.push('a send while the page was only loading');
+    if (host.answers[op]) return { result: host.answers[op] };
     const { structuredContent, ...text } = await ask('tools/call', { name: call.name, arguments: call.arguments });
     return { result: strip || !structuredContent ? text : { ...text, structuredContent } };
   };

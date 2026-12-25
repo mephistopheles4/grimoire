@@ -850,7 +850,7 @@
   /* What stands where the page would be, while it is not drawn: a card is never blank (GRIM-719). */
   var CANT_REACH = "This page can't reach grimoire from here. NEXT: Ask in the chat to open it in the browser.";
   var ANSWER_WAIT_MS = 5000;
-  /* The service's words for a page that is not there for this chat (service/words.ts). */
+  /* The service's words for a page that is not there for this chat: noPage and notForLead in service/words.ts. */
   var IS_GONE = /^Refused: (No skill page with that id is open|That skill page belongs to another chat)\./;
 
   function sayInPlace(text) {
@@ -863,17 +863,24 @@
     state.closed = true;
     state.connected = false;
     updateBar();
-    /* The service keeps the answers of the skills' own pages alone. */
-    var words = 'This page has closed. NEXT: Ask in the chat to open it again' + (state.skill === 'page' ? '.' : '; your answers are kept.');
+    /* The service keeps the answers of the skills' own pages alone, and a page that was never drawn doesn't know its skill. */
+    var isKept = state.skill && state.skill !== 'page';
+    var words = 'This page has closed. NEXT: Ask in the chat to open it again' + (isKept ? '; your answers are kept.' : '.');
     sayInPlace(words);
     if (state.activeSkill) setBarNotice(words);
+  }
+
+  /* What the person reads when the service refuses their press. For a page that is gone, the service's next step is one for the model. */
+  function sayRefused(words) {
+    if (IS_GONE.test(words)) endAsGone();
+    else setBarNotice(words);
   }
 
   /* A refusal comes back as { refused: its words }. */
   function callSync(args) {
     return appNow().callServerTool({ name: 'skill_page_sync', arguments: args }, NO_TIMEOUT).then(function (res) {
       var text = res && res.content && res.content[0] && res.content[0].text;
-      if (res && res.isError) return { refused: String(text || 'Refused.') };
+      if (res && res.isError) return { refused: String(text || 'Refused: The service gave no reason. NEXT: Ask in the chat to open the page again.') };
       if (res && res.structuredContent) return res.structuredContent;
       if (typeof text === 'string') {
         try { return JSON.parse(text); } catch (_) { return { text: text }; }
@@ -1036,7 +1043,9 @@
       }
       state.connected = true;
       if (state.activeSkill) {
-        if (res.savedState !== undefined) applySavedState(res.savedState);
+        /* What the person changed before this answer came is newer than what the service kept. */
+        if (state.ownSave) void saveState(state.savedState, state.ownSave);
+        else if (res.savedState !== undefined) applySavedState(res.savedState);
         if (res.poppedOut) {
           state.poppedOut = true;
           showPopoutCard();
@@ -1055,8 +1064,9 @@
   function openingOf(result) {
     if (result.structuredContent && result.structuredContent.pageId) return result.structuredContent;
     var text = result.content && result.content[0] && result.content[0].text;
-    var line = /^page_id: (\S+)$/m.exec(text || '');
-    return line ? { pageId: line[1] } : null;
+    /* The last such line is the service's own: a title above it can hold one too. */
+    var lines = String(text || '').match(/^page_id: \S+$/gm);
+    return lines ? { pageId: lines[lines.length - 1].slice('page_id: '.length) } : null;
   }
 
   function startMcpApp() {
@@ -1118,7 +1128,7 @@
     }
     return callSync({ op: 'submit', pageId: state.pageId, text: txt, payload: payload }).then(function (res) {
       if (res && (res.refused || res.ok === false)) {
-        setBarNotice(res.refused || res.error || 'Submission refused.');
+        sayRefused(res.refused || res.error || 'Submission refused.');
         return false;
       }
       if (res && res.wakeText) {
@@ -1142,6 +1152,7 @@
     if (surface === 'browser') {
       return Promise.resolve(sendWs({ type: 'state', state: state.savedState, reset: reset }));
     }
+    state.ownSave = { reset: reset };
     if (!state.pageId) return Promise.resolve(false);
     return callSync({ op: 'state', pageId: state.pageId, state: state.savedState, reset: reset }).then(
       function (res) { return !res.refused; },
@@ -1164,7 +1175,7 @@
           void appNow().openLink({ url: String(res.url) }, NO_TIMEOUT).catch(function () {});
         }
       } else if (res && (res.refused || res.error)) {
-        setBarNotice(res.refused || res.error);
+        sayRefused(res.refused || res.error);
       }
     }, function () {
       setBarNotice('Could not open in browser.');

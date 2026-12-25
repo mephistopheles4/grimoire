@@ -1080,6 +1080,7 @@ export const SKILL_PAGE_REFUSALS = {
   missingSkill: 'Unknown skill page kind.',
   missingSource: 'No input source or data was given.',
   builderUnavailable: 'The skill page builder could not be loaded.',
+  // The page tells by the words of noPage and notForLead that it is gone (IS_GONE in pages/page-bridge.js).
   noPage: 'No skill page with that id is open.',
   closed: 'That skill page is already closed.',
   closedForPerson: 'This page is closed.',
