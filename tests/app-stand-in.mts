@@ -65,6 +65,8 @@ export async function openAppHost({ ask, html, openings, hostContext = {} }: { a
           note.send(what);
         };
         let isReady = false;
+        // An app passes a page's saves on in their order, which requests side by side would not keep.
+        let lastSave = Promise.resolve();
         window.__uiMessages = [];
         window.__messageAnswer = { result: {} };
         window.addEventListener('message', async ({ data: msg, source }) => {
@@ -78,8 +80,9 @@ export async function openAppHost({ ask, html, openings, hostContext = {} }: { a
             isReady = true;
             if (opened) tell({ method: 'ui/notifications/tool-result', params: opened });
           } else if (msg.method === 'tools/call') {
-            const answer = await fetch('/call?strip=${query.get('strip')}', { method: 'POST', body: JSON.stringify(msg.params) });
-            tell({ id: msg.id, ...(await answer.json()) });
+            const call = () => fetch('/call?strip=${query.get('strip')}', { method: 'POST', body: JSON.stringify(msg.params) }).then(answer => answer.json());
+            const answer = msg.params.arguments?.op === 'state' ? (lastSave = lastSave.then(call, call)) : call();
+            tell({ id: msg.id, ...(await answer) });
           } else if (msg.method === 'ui/message' && window.__messageAnswer) {
             tell({ id: msg.id, ...window.__messageAnswer });
           }

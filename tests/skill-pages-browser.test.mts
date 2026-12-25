@@ -1482,6 +1482,19 @@ const CHANGES = {
   contract: [PICKS_JOB, 'JSON.stringify(window.__skillPageHost.getState().answers.map(([id, one]) => [id, one.fields]))'],
   groundtrack: ["document.querySelector('#next').click()", 'String(window.__skillPageHost.getState().move)'],
 } as const;
+/** From here on the page keeps each of its saves, and `SAVED` settles when the service has answered them all. */
+const WATCH_SAVES = `(() => {
+  const { saveState } = window.pageLink;
+  window.__saves = [];
+  window.pageLink.saveState = (...args) => {
+    const save = saveState(...args);
+    window.__saves.push(save);
+    return save;
+  };
+})()`;
+const SAVED = 'Promise.all(window.__saves)';
+/** The commands that the page's cards say they ran. A command that two cards ran is in it twice. */
+const ranOf = (host: AppHost) => host.hostCalls.filter(call => call.arguments?.op === 'ack').map(call => call.arguments.requestId);
 const TITLE = "document.getElementById('title').textContent";
 const statusIn = (pane: Tab) => pane.iframeJs("document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent");
 const isNow = (pane: Tab, status: string, what: string) => waitFor(async () => (await statusIn(pane)) === status, what);
@@ -1512,10 +1525,8 @@ for (const [skill, path] of SKILL_PAGES) {
       assert.match(await first.iframeJs("document.querySelector('#sp-elsewhere-banner').textContent"), /open in another card of this chat/);
       assert.equal(await first.iframeJs("[...document.body.children].filter(n => n.id !== 'sp-hosted-dock' && n.tagName !== 'SCRIPT').every(n => n.inert)"), true, `${what}: the paused card takes input`);
 
-      const acksBefore = opsOf(host).filter(op => op === 'ack').length;
       const act = await client.ask('tools/call', { name: 'skill_page_act', arguments: { pageId, op: 'scroll', direction: 'bottom' } });
       assert.equal(act.isError, undefined, JSON.stringify(act));
-      assert.equal(opsOf(host).filter(op => op === 'ack').length, acksBefore + 1, `${what}: one card ran the command`);
 
       if (skill === 'eagle-eye') {
         const data = { ...JSON.parse(readFileSync(path, 'utf8')), title: 'A newer draft' };
@@ -1524,9 +1535,12 @@ for (const [skill, path] of SKILL_PAGES) {
         assert.notEqual(await first.iframeJs(TITLE), data.title);
       }
       const before = await second.iframeJs(shows);
+      await second.iframeJs(WATCH_SAVES);
       await second.iframeJs(change);
       await waitFor(async () => (await second.iframeJs(shows)) !== before, `${what}: the change shows`);
       const changed = await second.iframeJs(shows);
+      const saves: boolean[] = await second.iframeJs(SAVED);
+      assert.ok(saves.length > 0 && saves.every(Boolean), `${what}: the service has the change: ${saves}`);
       assert.equal(await first.iframeJs(pressing('Use it here')), true);
       await isNow(first, 'Live', `${what}: the first card is live again`);
       await isNow(second, 'Open elsewhere', `${what}: the second card pauses`);
@@ -1545,6 +1559,9 @@ for (const [skill, path] of SKILL_PAGES) {
         assert.equal(await statusIn(newest), 'Live');
       }
       assert.deepEqual([first.exceptions, second.exceptions], [[], []]);
+      const ran = ranOf(host);
+      assert.ok(ran.length >= 2, `${what}: the cards ran the commands`);
+      assert.deepEqual(ran, [...new Set(ran)], `${what}: one card alone ran each command`);
       await client.ask('tools/call', { name: 'skill_page_close', arguments: { pageId } });
     }
   });
