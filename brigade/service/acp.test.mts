@@ -2943,8 +2943,10 @@ test('brigade-service C13: a Claude Code start passes only in a folder that .cla
 test("the adapter gets the found claude, the member id and the git settings, and no session's variables; no mode is set; Bypass stays off the list unless it is the owner's default", LIMIT, async t => {
   const names = Object.keys(envFor()!).filter(name => name !== 'GRIMOIRE_BRIGADE_MEMBER');
   const gits = ['GIT_CONFIG_GLOBAL', 'GIT_TEST_ANY'];
+  // What git hands the programs that one `git -c` command starts (GRIM-713).
+  const oneOff = { GIT_CONFIG_PARAMETERS: "'test.one'='1'", GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'test.two', GIT_CONFIG_VALUE_0: '2', GIT_CONFIG_KEY_12: 'test.three', GIT_CONFIG_VALUE_12: '3' };
   const apps = ['GH_APP_AUTH_CONFIG', 'gh_app_test_any'];
-  const planted = [...names, ...gits, ...apps, 'CLAUDE_CODE_EXECUTABLE'];
+  const planted = [...names, ...gits, ...Object.keys(oneOff), ...apps, 'CLAUDE_CODE_EXECUTABLE'];
   const before = { ...process.env };
   t.after(() => {
     for (const name of planted) {
@@ -2953,6 +2955,7 @@ test("the adapter gets the found claude, the member id and the git settings, and
     }
   });
   for (const name of planted) process.env[name] = SECRET;
+  Object.assign(process.env, oneOff);
   const { lead, setup } = await claudeReady(t);
   const leadId = await leadIdOf(lead);
   assert.match(await runClaude(lead), /^Started worker/);
@@ -2960,6 +2963,7 @@ test("the adapter gets the found claude, the member id and the git settings, and
   const [first] = seen();
   assert.deepEqual([first.member, first.claude], [recordOf().id, setup.claude]);
   assert.deepEqual(gits.filter(name => first.variables.includes(name)), gits, 'a Claude Code member keeps the git settings');
+  assert.deepEqual(Object.keys(oneOff).filter(name => first.variables.includes(name)), [], 'but none of the settings of one git command');
   assert.deepEqual([...names, ...apps].filter(name => first.variables.includes(name)), [], 'nor the GitHub App settings');
   assert.equal(got('session/set_mode').length, 0, 'the service sets no mode, though the agent offers some');
   assert.deepEqual(got('session/new')[0].params._meta, NO_SKIP);

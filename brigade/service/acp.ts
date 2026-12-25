@@ -515,6 +515,8 @@ function mcpJsonNames(worktree: string): string[] {
 
 /** One agent's git settings are not another's: they can name the account it commits and pushes as. */
 const OF_GIT = /^GIT_/i
+/** The settings of one `git -c` command, which git hands to the programs that command starts: they are no member's (GRIM-713). */
+const OF_ONE_GIT_COMMAND = /^GIT_CONFIG_(PARAMETERS|COUNT|(KEY|VALUE)_\d+)$/i
 /** The GitHub App settings of the session that started the service: each member's harness takes its own from its own settings (GRIM-543). */
 const OF_AN_APP = /^GH_APP_/i
 const TEMP_VARIABLES = ['TEMP', 'TMP', 'TMPDIR']
@@ -598,7 +600,7 @@ type Own = {
 
 export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
   function environment(folder: string, temp: string | undefined): NodeJS.ProcessEnv {
-    const isKept = (name: string) => (own.keepsGit || !OF_GIT.test(name)) && !OF_AN_APP.test(name) && !own.withheld?.test(name) && !(temp && TEMP_VARIABLES.includes(name.toUpperCase()))
+    const isKept = (name: string) => (own.keepsGit ? !OF_ONE_GIT_COMMAND.test(name) : !OF_GIT.test(name)) && !OF_AN_APP.test(name) && !own.withheld?.test(name) && !(temp && TEMP_VARIABLES.includes(name.toUpperCase()))
     return {
       ...Object.fromEntries(Object.entries(process.env).filter(([name]) => isKept(name))),
       ...(temp ? Object.fromEntries(TEMP_VARIABLES.map(name => [name, temp])) : {}),
