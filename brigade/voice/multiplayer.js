@@ -214,7 +214,7 @@ function createMultiplayer(given) {
       h('p', { class: 'small' }, "Scan it with a phone's camera, or open this link there. The phone's browser first shows a certificate warning: tell whoever joins to go past it."),
       h('div', { class: 'address' },
         h('input', {
-          key: 'link', class: 'find', type: 'text', readonly: true, value: link, translate: 'no', 'aria-label': 'The link that joins',
+          key: 'link', class: 'find', type: 'text', readonly: true, autocomplete: 'off', value: link, translate: 'no', 'aria-label': 'The link that joins',
           // The whole link at once, for a clipboard that takes nothing from Copy, and for an app's frame, which has no Copy.
           onfocus: event => event.target.select(), onclick: event => event.target.select(),
         }),
