@@ -2360,6 +2360,7 @@ test('GRIM-598 C154: a panel inside an app has no history of its own, and the pa
 
 const CHROMES = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'];
 const chrome = CHROMES.find(path => path && existsSync(path));
+const NEEDS_CHROME = { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
 
 test('claim 12: in Chrome the page makes no markup from a string and runs no other script, and without its policy both work', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
   assert.ok(chrome, 'the runner has a Chrome');
@@ -2484,6 +2485,34 @@ test('F7: in Chrome nothing scrolls sideways from 300 px up with four plans, two
   }
 });
 
+test('GRIM-685 F7: in Chrome the opened plans never scroll sideways and cut no figure, with the longest words, in the pane and in the window', NEEDS_CHROME, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const widths = [320, 380, 385, 440, 640, 899, 900, 1300];
+  const now = Date.now();
+  const one = (key, harness, name, week, hours) => ({ key, harness, name, isOpen: true, readAt: now - 24 * 60_000, week, hours });
+  const late = { percent: 50, resetsAt: now + 95.5 * HOUR };
+  const usage = [
+    one('claude', 'claude', 'Claude', late, { percent: 97, resetsAt: now + 0.9 * HOUR }),
+    one('other', 'antigravity', 'Claude and GPT', late, { percent: 0 }),
+    one('codex', 'codex', 'Codex', { percent: 93, resetsAt: now + 95.5 * HOUR }, { percent: 24, resetsAt: now + 2.4 * HOUR }),
+  ];
+  const measured = await measure(t, snapshotOf({ usage }), widths, '.plan-open', () => {
+    const plans = document.querySelector('.plans');
+    const boxOf = node => node.getBoundingClientRect();
+    const rows = [...document.querySelectorAll('.limit')];
+    return {
+      rows: rows.length,
+      hasLongest: ['runs out about 23h early', 'read 24m ago', 'starts on use'].every(words => plans.textContent.includes(words)),
+      sideways: plans.scrollWidth - plans.clientWidth,
+      cut: rows.filter(row => [...row.children].some(part => boxOf(part).right > boxOf(row).right + 0.5)).length,
+      torn: rows.filter(row => boxOf(row.querySelector('.resets')).top >= boxOf(row.querySelector('.limit-name')).bottom).length,
+      isThin: innerWidth >= 900 || getComputedStyle(plans).scrollbarWidth === 'thin',
+    };
+  });
+  const fits = { rows: 6, hasLongest: true, sideways: 0, cut: 0, torn: 0, isThin: true };
+  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, fits])));
+});
+
 test('F5a: in Chrome a to-do\'s ring stands on the middle of its first line, one line or wrapped, narrow or wide, at 13 px and 18 px', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [300, 420, 1440];
@@ -2572,7 +2601,6 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
 
 // --- the panel's motion and its scroll bar (GRIM-586, X6 and F7a): each needs a real layout ---
 
-const NEEDS_CHROME = { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
 const CALM = ['--force-prefers-reduced-motion'];
 /** A panel with something of each kind that moves. The first session has a long chat, and the last one is in a group that starts folded. */
 const movable = ({ word = 'idle', messages = 12, more = [], stage, label = 'Reads the tide tables', used = 284_000, ...changes } = {}) => {

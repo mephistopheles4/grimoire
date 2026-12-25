@@ -359,12 +359,20 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .plan-name .small { margin-left: 4px; font-weight: 400; }
 .plan-name .icon, .limit .icon { --sign: 13px; }
 .plan-says { display: block; line-height: 16px; white-space: nowrap; }
-.limit { display: flex; align-items: center; gap: 0 8px; line-height: 20px; white-space: nowrap; }
+/* A pace stands under its figures, and on their line where the row has room for the longest one (U4). */
+.plan-open > .grow { container-type: inline-size; }
+.limit { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; line-height: 20px; white-space: nowrap; }
+.limit + .limit { margin-top: 4px; }
 .limit .icon { margin-right: -4px; }
 .limit-name { flex: none; width: 48px; }
-.limit .strong { min-width: 30px; text-align: right; }
-.pace { flex: 1; }
+.limit .strong { min-width: 30px; margin-left: auto; text-align: right; }
+.pace { order: 1; flex-basis: 100%; padding-left: 17px; line-height: 16px; }
+.pace:empty { display: none; }
 .resets { min-width: 72px; text-align: right; } .limit:not(.warn) .resets { color: var(--soft); }
+@container (min-width: 28em) {
+  .limit + .limit { margin-top: 0; }
+  .pace { order: 0; flex: none; padding-left: 0; line-height: inherit; }
+}
 .key-week { color: var(--app); } .key-hours { color: color-mix(in srgb, var(--app) 70%, var(--ground)); }
 .autonomy { position: relative; padding: 12px var(--side); background: var(--ground); }
 /* As it closes, the foot slides down from where it stood, and this fills the page under it (X6). At rest it is below the window. */
@@ -396,15 +404,8 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .turbo .explains { color: var(--warn); }
 
 @media (max-width: 899px) {
-  /* Opened plans may take 38% of the height, and scroll past that (F1). */
-  .plans:has(.plan-open) { max-height: 38vh; overflow-y: auto; scrollbar-gutter: stable; }
-}
-/* With no room for it on the line, or in a plan's column of the wide foot, a pace stands under its figures. */
-@media (max-width: 379px), (min-width: 900px) {
-  .limit { flex-wrap: wrap; }
-  .limit .strong { margin-left: auto; }
-  .pace { order: 1; flex-basis: 100%; padding-left: 20px; line-height: 16px; }
-  .pace:empty { display: none; }
+  /* Opened plans may take 38% of the height, and scroll past that (F1), with the page's thin bar and no track (F7a). */
+  .plans:has(.plan-open) { max-height: 38vh; overflow-y: auto; scrollbar-gutter: stable; scrollbar-color: light-dark(#77847f, #7b8985) transparent; scrollbar-width: thin; }
 }
 @media (max-width: 339px) {
   .tabs { gap: 0 12px; }
