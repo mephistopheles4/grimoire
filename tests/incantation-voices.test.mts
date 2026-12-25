@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { ask, readChannel } from '../skills/incantation/scripts/listen.mjs';
 import { messageOf, numberOf, openPhonePipe, phonePath, readMessages, voicesPath } from '../skills/incantation/scripts/phone.mjs';
 import { HANG_MS, joinPipe, rig, until, wait } from './incantation-listen-fixture.mts';
+import type { Rig, RigOptions } from './incantation-listen-fixture.mts';
 
 const TAG = '[voice from Ana on "Kitchen"]';
 const ROOM = 1000;
@@ -68,8 +69,11 @@ const halving = () => ({
   },
 });
 
-async function voicesRig(t: TestContext, options = {}) {
-  const r = rig({ source: openPhonePipe, speech: detector(), phoneSpeech: detector, settings: { nameGatedCues: false }, ...options });
+/** A rig with a phone: `phone` sends frames of its mic, `opens` lets the room's level in, and `words` reads what the band shows. */
+type VoicesRig = Rig & { phone: (amp: number, count?: number, n?: number) => void; opens: (n?: number) => Promise<void>; words: () => string[] };
+
+async function voicesRig(t: TestContext, options: RigOptions = {}) {
+  const r = rig({ source: openPhonePipe, speech: detector(), phoneSpeech: detector, settings: { nameGatedCues: false }, ...options }) as VoicesRig;
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());

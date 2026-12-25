@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import type { Socket } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -32,7 +33,7 @@ const frame = (amp: number) => {
   return b;
 };
 /** Whether the listener still holds the one wait it was asked, once it has acted on every frame pushed so far. */
-const isHeld = async (home: string, ear: any) => {
+const isHeld = async (home: string, ear: Socket) => {
   assert.equal(await ask(readChannel(home), 'ping', HANG_MS), 'alive\n');
   return !ear.writableEnded;
 };

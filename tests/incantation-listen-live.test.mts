@@ -127,7 +127,7 @@ test('claim 4: a kept turn plays one spinner word after 2 s of quiet, never the 
     // Not the claim, only the order: the next turn waits for this word's end. The shared deadline bounds a hang here.
     await until(() => r.player.spinners[i].ended, `turn ${i}: the word ends, so the next turn can have one`);
     assert.equal(r.player.spinners.length, i + 1, `turn ${i}: still one word`);
-    seen.push(r.player.spinners[i].word);
+    seen.push(r.player.spinners[i].word!);
   }
   // Every turn has been written out and delivered, so no word of theirs is still to come.
   await written(r, 50);
@@ -642,7 +642,7 @@ test('GRIM-317 claim 9: work-on starts the check, but not over words that wait, 
   r.push(1000, 34);
   for (const [line, answer] of [['All done.', 'working\n'], ['Shall I push it?', 'waiting\n'], ['Is it "yes?"', 'waiting\n']]) {
     assert.equal(await spoken(r, line), 'speaking\n');
-    r.player.plays.at(-1).end();
+    r.player.plays.at(-1)!.end();
     await quiet(r);
     assert.equal(await cli(r.home, 'work-on'), answer, line);
   }
@@ -654,7 +654,7 @@ test('GRIM-317 claim 9: work-on starts the check, but not over words that wait, 
   assert.equal(await cli(r.home, 'work-on'), 'working\n', 'someone has spoken since the question');
   // The session's own word starts it after a question too.
   assert.equal(await spoken(r, 'And the tag?'), 'speaking\n');
-  r.player.plays.at(-1).end();
+  r.player.plays.at(-1)!.end();
   await quiet(r);
   assert.equal(await cli(r.home, 'working'), 'working\n');
   assert.equal(await cli(r.home, 'work-on'), 'working\n');

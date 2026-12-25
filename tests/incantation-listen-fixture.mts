@@ -11,6 +11,7 @@ import { PassThrough } from 'node:stream';
 import { stampOf } from '../skills/incantation/scripts/capture/ffmpeg.mjs';
 import { fileURLToPath } from 'node:url';
 import { SPINNERS, ask, readChannel, say, startListener } from '../skills/incantation/scripts/listen.mjs';
+import type { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { runDir, ensureState, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
 
 export const LISTEN = fileURLToPath(new URL('../skills/incantation/scripts/listen.mjs', import.meta.url));
@@ -52,7 +53,7 @@ export type Engine = ReturnType<typeof fakeEngine> & {
 };
 /** One play of the fake player, which ends when the test says so. */
 export type Play = {
-  wav: any; done: Promise<string>; stopped: boolean; ended: boolean; word?: string;
+  wav: any; done: Promise<string>; stopped: boolean; ended: boolean; word?: string; played?: () => number;
   levels: [db: number, ms: number][]; level: (db: number, ms: number) => number; end: (outcome?: string) => void; stop: () => unknown;
 };
 export type Player = { available: boolean; plays: Play[]; spinners: Play[]; stops: number; play: (wav: any) => Play | null };
@@ -62,13 +63,16 @@ export type Recorder = {
 };
 /** What a test gives `rig`: its own parts in place of the fakes, and the listener's options. */
 export type RigOptions = {
-  home?: string; settings?: object; engine?: any; engineOptions?: EngineOptions; recorder?: any; player?: any; knobs?: Record<string, number>;
-  defaultSource?: boolean; [option: string]: any;
+  home?: string; settings?: object; engine?: any; engineOptions?: EngineOptions; recorder?: any; player?: any; knobs?: Partial<Record<keyof typeof KNOBS, number>>;
+  defaultSource?: boolean; parentPid?: number; ppid?: () => number; parentAlive?: () => boolean;
+  dip?: any; aec?: any; output?: any; speech?: any; phoneSpeech?: any; turnJudge?: any; pipe?: any; phone?: any; source?: any;
 };
 export type Rig = {
-  home: string; engine: any; recorder: any; player: any; t: number;
-  start: () => Promise<any>; push: (amp: number, n?: number) => void; turn: () => void; cleanup: () => void; [more: string]: any;
+  home: string; engine: Engine; recorder: Recorder; player: Player; t: number;
+  start: () => Promise<any>; push: (amp: number, n?: number) => void; turn: () => void; cleanup: () => void;
 };
+/** A rig whose listener a pipe holds: `lines` is all it wrote, and `ask` sends one line and gives its answer. */
+export type HeldRig = Rig & { pipe: { input: PassThrough; output: PassThrough }; lines: any[]; ask: (verb: string, more?: object) => Promise<any> };
 
 export function makeHome(overrides: object = {}) {
   const home = mkdtempSync(join(shortTmp(), 'incantation-home-'));
@@ -205,9 +209,9 @@ export function rig(options: RigOptions = {}): Rig {
 
 // A listener held by a pipe (docs/spec/incantation/03-modules.md), with the test as its holder. `ask`
 // sends one line and resolves its answer; `lines` is all the listener wrote, parsed.
-export function heldRig(options: RigOptions = {}): Rig {
+export function heldRig(options: RigOptions = {}): HeldRig {
   const pipe = { input: new PassThrough(), output: new PassThrough() };
-  const r = rig({ ...options, pipe });
+  const r = rig({ ...options, pipe }) as HeldRig;
   const waiting = new Map<number, (answer: any) => void>();
   let next = 0;
   let rest = '';

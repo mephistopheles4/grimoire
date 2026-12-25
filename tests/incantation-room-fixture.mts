@@ -16,14 +16,20 @@ export const CHEF = SHARED.fromService.invite;
 export const MINUTE = 60_000;
 
 /** The test as the Brigade service on a listener's link. */
-export type Room = { socket: Socket; sent: any[]; isClosed: boolean; [more: string]: any };
+export type Room = {
+  socket: Socket; sent: any[]; isClosed: boolean;
+  raw: (text: string) => unknown; send: (message: object) => void; of: (type: string) => any[]; asks: (message: { type: string; [part: string]: unknown }) => Promise<any>;
+  say: (text: string, after?: string | number, isAsk?: boolean) => Promise<any>; working: (after?: string | number) => Promise<any>;
+  turn: (count: number) => Promise<any>; read: () => Promise<void>; closes: () => Promise<unknown>;
+};
+export type RoomRigOptions = RigOptions & { engineOptions?: EngineOptions & { voices?: string[] }; make?: (options: RigOptions) => Rig };
 export type RoomRig = Rig & { listener: any; words: string[]; says: (text: string) => Promise<void>; played: () => string[]; plays: (line: string) => Promise<Play>; ends: () => Promise<void>; join: (more?: { name?: string; [key: string]: unknown }) => Promise<Room> };
 
 /** The test as the Brigade service: `sent` is all the listener wrote, parsed, and `asks` sends one message and gives its word. */
 export function openRoom(home: string, { version = SHARED.version, token }: { version?: unknown; token?: string } = {}): Room {
   const channel = readChannel(home);
   const socket = connect({ host: '127.0.0.1', port: channel.port });
-  const s: Room = { socket, sent: [], isClosed: false };
+  const s = { socket, sent: [], isClosed: false } as unknown as Room;
   socket.on('error', () => {});
   socket.once('close', () => (s.isClosed = true));
   let rest = '';
@@ -45,7 +51,7 @@ export function openRoom(home: string, { version = SHARED.version, token }: { ve
     return answer().word;
   };
   s.say = (text: string, after?: string | number, isAsk = false) => s.asks({ type: 'say', id: '', text, ask: isAsk, after });
-  s.working = (after: string | number | undefined) => s.asks({ type: 'working', id: '', after });
+  s.working = (after?: string | number) => s.asks({ type: 'working', id: '', after });
   s.turn = async (count: number) => {
     await until(() => s.of('turn').length >= count, `turn ${count} for Chef`);
     return s.of('turn')[count - 1];
@@ -70,9 +76,9 @@ export function voicedEngine({ voices = Object.keys(VOICES), ...options }: Engin
 }
 
 /** A listener, warmed up; `says` has the owner say each text as a turn of its own. */
-export async function roomRig(t: TestContext, { settings, engineOptions, make = rig, ...options }: RigOptions & { engineOptions?: EngineOptions & { voices?: string[] }; make?: (options: RigOptions) => Rig } = {}): Promise<RoomRig> {
+export async function roomRig(t: TestContext, { settings, engineOptions, make = rig, ...options }: RoomRigOptions = {}): Promise<RoomRig> {
   const words: string[] = [];
-  const r = make({ settings, engine: voicedEngine({ text: () => words.shift(), ...engineOptions }), ...options, knobs: { perMinute: 1000, ...options.knobs } });
+  const r = make({ settings, engine: voicedEngine({ text: () => words.shift(), ...engineOptions }), ...options, knobs: { perMinute: 1000, ...options.knobs } }) as RoomRig;
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
@@ -87,13 +93,13 @@ export async function roomRig(t: TestContext, { settings, engineOptions, make = 
   r.played = () => r.player.plays.map((p: { wav: Buffer }) => p.wav.toString().slice('RIFF-line '.length));
   r.plays = async (line: string) => {
     await until(() => r.played().at(-1) === line, `"${line}" plays`);
-    return r.player.plays.at(-1);
+    return r.player.plays.at(-1)!;
   };
   // A line that waited can start in the same moment, so the next play also shows that this one is over: `quiet` alone could
   // miss the gap between them, and then wait for a line that nobody ends (GRIM-648).
   r.ends = async () => {
     const plays = r.player.plays.length;
-    r.player.plays.at(-1).end();
+    r.player.plays.at(-1)!.end();
     await until(() => r.player.plays.length > plays || statusOf(r.home) !== 'speaking', 'the listener hears that the line is over');
   };
   r.join = async (more: { name?: string } = {}) => {
@@ -105,5 +111,5 @@ export async function roomRig(t: TestContext, { settings, engineOptions, make = 
     return s;
   };
   if (make === rig) assert.match(await wait(r.home), /^ready /m);
-  return r as RoomRig;
+  return r;
 }

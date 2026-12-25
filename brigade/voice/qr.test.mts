@@ -30,7 +30,7 @@ const QR_BLOCKS = [
 const FORMAT_M = ['101010000010010', '101000100100101', '101111001111100', '101101101001011', '100010111111001', '100000011001110', '100111110010111', '100101010100000'].map(bits => parseInt(bits, 2));
 
 /** Multiplies in GF(256), modulo x^8 + x^4 + x^3 + x^2 + 1. */
-function qrTimes(x: any, y: any) {
+function qrTimes(x: number, y: number) {
   let z = 0;
   for (let i = 7; i >= 0; i--) {
     z = (z << 1) ^ ((z >>> 7) * 0x11d);
@@ -40,10 +40,10 @@ function qrTimes(x: any, y: any) {
 }
 
 /** Reads a code back: the format, the codewords by the placement of the standard, the syndromes, the text. */
-function readBack(modules: any) {
+function readBack(modules: unknown[][]) {
   const size = modules.length;
   const version = (size - 17) / 4;
-  const at = (x: any, y: any) => modules[y][x];
+  const at = (x: number, y: number) => modules[y][x];
   // Both copies of the format bits.
   let first = 0;
   let second = 0;
@@ -56,7 +56,7 @@ function readBack(modules: any) {
   assert.notEqual(mask, -1, 'format bits of level M');
   // Which modules are fixed: drawn from the standard's layout of this version.
   const fixedOf = qrFixed(version, size);
-  const masks = [(x: any, y: any) => (x + y) % 2 === 0, (x: any, y: any) => y % 2 === 0, (x: any, y: any) => x % 3 === 0, (x: any, y: any) => (x + y) % 3 === 0, (x: any, y: any) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x: any, y: any) => ((x * y) % 2) + ((x * y) % 3) === 0, (x: any, y: any) => (((x * y) % 2) + ((x * y) % 3)) % 2 === 0, (x: any, y: any) => (((x + y) % 2) + ((x * y) % 3)) % 2 === 0];
+  const masks = [(x: number, y: number) => (x + y) % 2 === 0, (x: number, y: number) => y % 2 === 0, (x: number, y: number) => x % 3 === 0, (x: number, y: number) => (x + y) % 3 === 0, (x: number, y: number) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x: number, y: number) => ((x * y) % 2) + ((x * y) % 3) === 0, (x: number, y: number) => (((x * y) % 2) + ((x * y) % 3)) % 2 === 0, (x: number, y: number) => (((x + y) % 2) + ((x * y) % 3)) % 2 === 0];
   const bits = [];
   for (let right = size - 1; right >= 1; right -= 2) {
     if (right === 6) right = 5;
@@ -73,7 +73,7 @@ function readBack(modules: any) {
   // Undo the interleaving.
   const parts: number[][] = blocks.map(() => []);
   let k = 0;
-  for (let i = 0; i < Math.max(...blocks); i++) blocks.forEach((n: number, b: any) => i < n && parts[b].push(words[k++]));
+  for (let i = 0; i < Math.max(...blocks); i++) blocks.forEach((n: number, b: number) => i < n && parts[b].push(words[k++]));
   for (let i = 0; i < degree; i++) blocks.forEach((_n: number, b: number) => parts[b].push(words[k++]));
   // Each block, data and check, is a code word: it has the value 0 at each root a^0..a^(degree-1).
   const power = (n: number) => { let v = 1; for (let i = 0; i < n; i++) v = qrTimes(v, 2); return v; };
@@ -87,7 +87,7 @@ function readBack(modules: any) {
   const data = parts.flatMap((part: number[], b: number) => part.slice(0, blocks[b]));
   assert.equal(data.length, total);
   const stream = data.flatMap((byte: number) => [7, 6, 5, 4, 3, 2, 1, 0].map(i => (byte >> i) & 1));
-  const take = (n: number) => stream.splice(0, n).reduce((v: any, bit: number) => (v << 1) | bit, 0);
+  const take = (n: number) => stream.splice(0, n).reduce((v: number, bit: number) => (v << 1) | bit, 0);
   assert.equal(take(4), 0b0100, 'byte mode');
   const length = take(version < 10 ? 8 : 16);
   return new TextDecoder().decode(Uint8Array.from({ length }, () => take(8)));
@@ -96,7 +96,7 @@ function readBack(modules: any) {
 /** The fixed modules of a version, drawn from the standard's layout, not from qr.js. */
 function qrFixed(version: number, size: number) {
   const fixed = Array.from({ length: size }, () => new Array(size).fill(false));
-  const mark = (x: any, y: any) => x >= 0 && y >= 0 && x < size && y < size && (fixed[y][x] = true);
+  const mark = (x: number, y: number) => x >= 0 && y >= 0 && x < size && y < size && (fixed[y][x] = true);
   for (const [cx, cy] of [[3, 3], [size - 4, 3], [3, size - 4]]) for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) mark(cx + dx, cy + dy);
   for (let i = 0; i < size; i++) {
     mark(6, i);

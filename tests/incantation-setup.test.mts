@@ -175,7 +175,7 @@ test('no trusted recorder, no microphone, or no installed voice each give a fixe
     [['devices'], { pathValue: '' }, LINES.recorder],
     [['devices'], { list: async () => 'nothing here\n' }, LINES.devices],
     [['profiles'], { engine: { profiles: async () => [] } }, LINES.voices],
-  ] satisfies [string[], object, string][]) {
+  ] satisfies [string[], { pathValue?: string; list?: () => Promise<string>; engine?: object }, string][]) {
     const r = await setup(argv, over);
     assert.deepEqual(r.lines, [line]);
     r.remove();

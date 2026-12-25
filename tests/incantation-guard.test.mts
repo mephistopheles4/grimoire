@@ -70,12 +70,12 @@ test('each check fails with its fixed line and no value, including pre-retiremen
     [{}, { pathValue: '' }, 'recorder'],
     [{}, { checkRuntime: () => ({ damaged: ['hearing'], ok: false, states: {} }) }, 'runtime'],
     [{}, { engine: engine({ health: async () => false }) }, 'runtime'],
-  ] satisfies [{} | { settings: { port: number; }; } | { settings: { engine: undefined; }; } | { settings: { profile: string; }; } | { settings: { engine: string; }; }, { nodeVersion: string; } | {} | { pathValue: string; } | { checkRuntime: () => { damaged: string[]; ok: boolean; states: {}; }; } | { engine: { name: string; health: () => Promise<boolean>; }; }, string][];
+  ] satisfies [{ settings?: object }, { nodeVersion?: string; pathValue?: string; checkRuntime?: () => object; engine?: object }, keyof typeof LINES][];
   for (const [fx, over, key] of cases) {
     const f = fixture(fx);
     const line = await guard(f, over);
     f.remove();
-    assert.equal(line, LINES[key as keyof typeof LINES], `${key}: ${line}`);
+    assert.equal(line, LINES[key], `${key}: ${line}`);
     noValues(line);
   }
   assert.equal((LINES as Record<string, string>).health, undefined);

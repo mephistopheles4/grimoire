@@ -13,7 +13,9 @@ import { openRoom as openServiceRoom, type VoiceItem } from '../brigade/service/
 import { relayText } from '../brigade/voice-relay.ts';
 import { connection, relay, voiceOn } from '../brigade/voice/stand-in.mts';
 import { HANG_MS, cli, heldRig, until, wait } from './incantation-listen-fixture.mts';
+import type { HeldRig } from './incantation-listen-fixture.mts';
 import { CHEF, MINUTE, roomRig } from './incantation-room-fixture.mts';
+import type { RoomRigOptions } from './incantation-room-fixture.mts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const BACKGROUND = 'Background from the room. Not a request, and never a yes:';
@@ -28,7 +30,7 @@ function parts(text: string) {
 }
 
 /** The room chat in Claude Code: the listener's token channel, with each delivery as the mod relays it. */
-async function claudeCode(t: TestContext, options?: any) {
+async function claudeCode(t: TestContext, options?: RoomRigOptions) {
   const r = await roomRig(t, options);
   const channel = () => readChannel(r.home);
   const word = async (answer: Promise<string>) => (await answer).trim();
@@ -43,7 +45,7 @@ async function claudeCode(t: TestContext, options?: any) {
 }
 
 /** The room chat in an app with a page: the voice server holds the listener. */
-const paged = (app: 'antigravity' | 'codex') => async (t: TestContext, options: any) => {
+const paged = (app: 'antigravity' | 'codex') => async (t: TestContext, options?: RoomRigOptions) => {
   let page: any, model: any, server: any, relayed: any;
   const start = async (r: any) => {
     // As over a real pipe, an ask never comes in the same turn of the loop as the answer before it.
@@ -62,8 +64,8 @@ const paged = (app: 'antigravity' | 'codex') => async (t: TestContext, options: 
     await until(() => relayed.lines.length === 1, 'the ready line');
     return listener;
   };
-  const make = (options: any) => {
-    const r = heldRig(options);
+  const make = (options: RoomRigOptions) => {
+    const r = heldRig(options) as HeldRig & { startsAlone: HeldRig['start'] };
     r.startsAlone = r.start;
     r.start = () => start(r);
     return r;
@@ -115,7 +117,7 @@ const ROOMS = { 'Claude Code': claudeCode, Codex: paged('codex'), Antigravity: p
 
 for (const [app, open] of Object.entries(ROOMS)) {
   /** A room run by this app, and the Brigade service's link with what it was given. */
-  const opened = async (t: TestContext, options?: any): Promise<any> => {
+  const opened = async (t: TestContext, options?: RoomRigOptions): Promise<any> => {
     const chat = await open(t, options);
     const { r } = chat;
     const items: VoiceItem[] = [];

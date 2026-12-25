@@ -104,7 +104,7 @@ export const sendProgress = async (home, given) => {
     [['progress'], JSON.stringify({ text: 'break', plain: 'p' }), { text: 'break', plain: 'p' }, 'progress-dropped\n'],
     [['progress', 'extra'], JSON.stringify(line), undefined, ''],
     [['hello'], JSON.stringify(line), undefined, ''],
-  ]) {
+  ] satisfies [string[], string, unknown, string][]) {
     const h = home(t);
     fresh(h);
     const out = execFileSync(process.execPath, [join(scripts, 'nudge.mjs'), ...args], { env: { ...process.env, HOME: h, USERPROFILE: h }, input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'], timeout: 90_000 });

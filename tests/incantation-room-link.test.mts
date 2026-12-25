@@ -14,6 +14,8 @@ import { messageOf, numberOf, openPhonePipe, phonePath } from '../skills/incanta
 import { openRoom as openServiceRoom } from '../brigade/service/room.ts';
 import { HANG_MS, LISTEN, asked, byNow, cli, comes, heldRig, joinPipe, quiet, rig, until, wait } from './incantation-listen-fixture.mts';
 import { CHEF, MINUTE, SHARED, openRoom, roomRig, voicedEngine } from './incantation-room-fixture.mts';
+import type { HeldRig } from './incantation-listen-fixture.mts';
+import type { RoomRig } from './incantation-room-fixture.mts';
 
 const lines = (out: any) => out.trim().split('\n').filter((l: string) => !/^(?:timing:|plays )/.test(l));
 
@@ -328,7 +330,7 @@ test('a line of Chef\'s that is talked over stops, and Chef alone is told what w
   await s.turn(1);
   await s.say('The build is green and all is well.', 1);
   const line = await r.plays('preston: The build is green and all is well.');
-  (line as any).played = () => 0.5;
+  line.played = () => 0.5;
   await r.says('Hold on, which one?');
   const turn = await s.turn(2);
   assert.equal(line.stopped, true);
@@ -627,7 +629,7 @@ test('S6: a guest\'s words that this computer hears too, and understands first, 
   assert.equal(s.of('turn').length, 2);
 });
 
-type Frames = { frames: Function; close: () => unknown };
+type Frames = { frames: (phone: number, mic: number, count: number) => Promise<void>; close: () => unknown };
 
 for (const [how, text, ends] of [
   ['closes before it has the whole turn', null, async ({ close }: Frames) => close()],
@@ -769,7 +771,7 @@ test('the Brigade service\'s own link and this listener run a room together, fro
 // --- another app's room ---
 
 test('the room run over a holder\'s pipe has the same words, and the channel\'s remove works beside it', async t => {
-  const r = await roomRig(t, { make: heldRig });
+  const r = await roomRig(t, { make: heldRig }) as RoomRig & HeldRig;
   assert.match(await r.ask('wait'), /^ready /m);
   const s = await r.join();
   await r.says('Send the mail.');

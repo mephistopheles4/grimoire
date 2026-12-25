@@ -17,6 +17,7 @@ import { FAMILIAR_PRESETS, readSettings, settingsPath } from '../skills/incantat
 import { OUT_RATE, makeStreamPlayer, wavSamples } from '../skills/incantation/scripts/stream.mjs';
 import { sidesAt } from '../brigade/service/stand-in.mts';
 import { HANG_MS, asked, cli, passing, rig, spoken, texts, until, wait } from './incantation-listen-fixture.mts';
+import type { RigOptions } from './incantation-listen-fixture.mts';
 
 
 const python = ['python3', 'python'].find(p => spawnSync(p, ['-I', '-c', 'import sys; sys.exit(sys.version_info < (3, 10))'], { timeout: HANG_MS }).status === 0);
@@ -196,7 +197,7 @@ function fakeDip({ lift = 0, missing = false, hold = () => {} }: { lift?: number
     close: async () => log.push('close'),
   };
 }
-const started = async (t: TestContext, options: any) => {
+const started = async (t: TestContext, options: RigOptions) => {
   const r = rig(options);
   const listener = await r.start();
   const { port } = readChannel(r.home);
@@ -323,7 +324,7 @@ test('dip-off and dip-on hold from the next line, and leave no key in the file w
   const { r } = await started(t, { dip });
   const line = async () => {
     await spoken(r, 'A line.');
-    r.player.plays.at(-1).end();
+    r.player.plays.at(-1)!.end();
     await passing(t.mock, cli(r.home, 'idle'), 'the listener is idle', 50);
   };
   const before = JSON.parse(readFileSync(settingsPath(r.home), 'utf8'));
@@ -354,7 +355,7 @@ test('dip-none comes once, with another delivery, and never with the dip off', a
   };
   const line = async (r: any) => {
     await spoken(r, 'A line.');
-    r.player.plays.at(-1).end();
+    r.player.plays.at(-1)!.end();
     await passing(t.mock, cli(r.home, 'idle'), 'the listener is idle', 50);
   };
   const { r } = await started(t, { dip: fakeDip({ missing: true }), knobs: { echoHoldMs: 0 } });
