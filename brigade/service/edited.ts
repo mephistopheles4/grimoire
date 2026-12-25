@@ -3,12 +3,12 @@
 // with them. It starts no service and asks none to restart: the session's shim does that.
 // Whatever is missing or broken, it prints `{}`, which leaves the result as it is.
 
-import net from 'node:net'
 import { isAbsolute, join } from 'node:path'
 import { text } from 'node:stream/consumers'
-import { DEFAULTS, MEMBER_VARIABLE, ownPlace, VERSION } from './names.ts'
+import { DEFAULTS, ERRORS_SINCE_EDIT, MEMBER_VARIABLE, ownPlace } from './names.ts'
 import type { Place } from './names.ts'
-import { onLines, parse, send } from './wire.ts'
+import { callOnce } from './once.ts'
+import { parse } from './wire.ts'
 import type { Message } from './wire.ts'
 
 /** How long after its own limit the service's answer may still take to get here. Then the hook has a little of its 3 seconds left. */
@@ -33,23 +33,12 @@ function editOf(input: Message): Call | undefined {
 }
 
 /** The errors that the edit brought, as the service says them, or undefined when there are none or it does not say. */
-function ask({ file, session, made }: Call, { address }: Place, member: string | undefined, end: number): Promise<string | undefined> {
-  return new Promise(resolve => {
-    const socket = net.connect(address)
-    socket.on('connect', () => send(socket, { brigade: 'hello', version: VERSION, folder: process.cwd(), ...(member ? { member } : {}) }))
-    socket.on('error', () => resolve(undefined))
-    socket.on('close', () => resolve(undefined))
-    setTimeout(() => resolve(undefined), end + GRACE_MS - performance.now())
-    onLines(socket, line => {
-      const message = parse(line)
-      if (message?.brigade === 'welcome') {
-        send(socket, { brigade: 'client', ui: true })
-        send(socket, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'errors_since_edit', arguments: { step: 'after', session, file, made, ms: end - performance.now() } } })
-      } else if (message?.id === 1) {
-        resolve((message.result as { content?: { text: string }[] } | undefined)?.content?.[0]?.text)
-      }
-    })
+async function ask({ file, session, made }: Call, place: Place, member: string | undefined, end: number): Promise<string | undefined> {
+  const answer = await callOnce(place, {
+    name: ERRORS_SINCE_EDIT, member, ms: end + GRACE_MS - performance.now(),
+    args: () => ({ step: 'after', session, file, made, ms: end - performance.now() }),
   })
+  return 'text' in answer && answer.text !== '' ? answer.text : undefined
 }
 
 /** `performance.now()` counts from the start of this process, and so does the time. */

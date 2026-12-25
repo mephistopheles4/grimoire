@@ -6,6 +6,7 @@
 //   inFrame   it is in an app's frame: it looks only while it is open, and has no Copy, as the frame's clipboard is refused.
 //   popOut    in that frame, opens the page in the browser, which alone renews and erases (GRIM-514).
 //   isPhone   it is on a phone of the room, so off, renew and erase end this page's own line too.
+//   chatList  on the voice page: makes the popup's second list, of the chats in the voice room (chat-list.js).
 //   room      the Brigade page's words for it, and its own call.
 function createMultiplayer(given) {
   'use strict';
@@ -74,6 +75,7 @@ function createMultiplayer(given) {
   document.body.append(pop);
 
   const isOpen = () => pop.matches(':popover-open');
+  const chatList = given.chatList?.({ call, isOpen, redraw });
   // A press on its own button closes it (GRIM-326): light dismiss closes it at pointerdown, so the click must not reopen it.
   let wasOpen = false;
   const toggle = () => {
@@ -341,6 +343,7 @@ function createMultiplayer(given) {
         isOn && !why && link && code(),
         // A phone stays paired with the room off or blocked, so it can be removed there too.
         ((isOn && !why) || joined.length > 0) && joinedList(joined),
+        chatList?.draw(),
         isPhone && isOn && ownerName(),
         !room && groupRules(w),
         state.controls && keptData(),
@@ -378,12 +381,15 @@ function createMultiplayer(given) {
       onOpen?.();
       isErasing = false;
       done = '';
+      chatList?.opened();
       redraw();
       look();
+      chatList?.look();
     }
   });
   addEventListener('resize', () => isOpen() && place());
   setInterval(() => document.hidden || (looksOpenOnly && !isOpen()) || look(), LOOK_MS);
+  if (chatList) setInterval(() => document.hidden || chatList.look(), LOOK_MS);
   if (!looksOpenOnly) look();
 
   return {

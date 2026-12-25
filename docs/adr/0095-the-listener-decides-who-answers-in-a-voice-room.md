@@ -42,8 +42,9 @@ to give.
   chats can join. With no free voice on the computer the join is refused, and nothing
   is downloaded.
 - **Joining is open to all.** No setting turns it on or off. It was closed until
-  the owner had tried it (GRIM-626). An invite needs the owner's yes, which the
-  skill's text holds.
+  the owner had tried it (GRIM-626). An invite by voice needs the owner's yes, which
+  the skill's text holds. On the voice page the press on **Add** is the yes, and the list
+  says above it who will hear.
 
 **Trade-offs.** Fixed rules can be tested and cost no turn, but misread some
 sentences that a model would not: "Chef merged it" and "Chef, merge it" differ
@@ -74,3 +75,7 @@ room chat. A rule for names that sound alike: the speech model writes down one o
   "nothing stops us from having a list of chatbots there." In a group, a joined chat's
   question now takes the first turn after it with no name, as the room chat's does, where
   it needed the chat's name. The lead decided that the rule is the same for every chat.
+- 2026-12-25 (GRIM-749): the voice page lists who is in and who can join, with **Add** and
+  **Remove**, for everyone who has the page, a joined phone included. The owner, by voice, as the
+  lead relayed: "right now the QR code button is pretty much our multiplayer voice, and we
+  already have a list of people there. So nothing stops us from having a list of chatbots there."

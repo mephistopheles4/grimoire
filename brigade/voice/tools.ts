@@ -110,7 +110,7 @@ export const PAGE_TOOLS: Tool[] = [
   appOnly('voice_view', 'What the page shows.'),
   appOnly('voice_mute', 'Switches the mic or the voice.', { act: { type: 'string', enum: ['mute', 'unmute', 'mute-voice', 'unmute-voice'] } }),
   appOnly('voice_stop', 'Closes the mic.'),
-  appOnly('voice_remove', 'Takes the chat of this name out of the voice room.', { name: { type: 'string', maxLength: 48 } }),
+  appOnly('voice_chats', 'Who is in the voice room and who can join. Brings one in by its id, or takes one out by its name.', {}, { add: { type: 'string', maxLength: 64 }, remove: { type: 'string', maxLength: 48 } }),
   appOnly('voice_popout', 'Opens this page in the browser, served by the voice server, after the owner pressed for it.'),
   appOnly('voice_setup', 'Sets up voice: the plan, the install, the mic and its level, a heard line, the voices and Play, and the choice.', { act: { type: 'string', enum: [...SETUP_ACTS] } }, {
     after: { type: 'string', maxLength: 9 },
@@ -189,7 +189,6 @@ export const REFUSED = {
   starter: 'Refused: only the page that started voice may call this.\nNEXT: Use the Incantation page where voice was started.',
   popoutOnly: 'Refused: renewing the certificate and erasing multiplayer work only on this page in the browser.\nNEXT: Press Open in your browser on this page, open Multiplayer voice there, and press it there.',
   roomOff: 'Refused: multiplayer works only while voice is on in this chat.\nNEXT: Press Start listening first, then turn multiplayer on.',
-  unremoved: 'Refused: that chat may still be in the room.\nNEXT: Ask for it in the chat, or press Stop voice.',
   failed: 'Refused: the voice server failed.\nNEXT: Try again, and tell the owner when it fails again.',
   settingsUnset: 'Refused: Incantation is not set up yet.\nNEXT: Run /incantation install first.',
   previewBusy: 'Refused: voice is busy speaking or previewing right now.\nNEXT: Wait a moment and press Preview cue again.',

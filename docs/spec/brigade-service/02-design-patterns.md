@@ -336,8 +336,8 @@ Incantation's listener decides who answers. The service only carries: turns to
 each joined chat, and its lines back. A listener of an older version lets nobody in:
 it closes the link, or answers `closed`.
 
-- **One link for each chat, from the service's side.** On `voice_room` with `do: invite` the
-  service connects to the listener's loopback channel, with the token from
+- **One link for each chat, from the service's side.** On `voice_room` with `do: invite`, or a press
+  on **Add** on the voice page (incantation C124), the service connects to the listener's loopback channel, with the token from
   `run/listen.json`. The listener never connects to the service. A link holds
   one chat, and any message that is not exactly one of the shared ones ends it.
   A dropped link takes that chat out and no other, and nothing reconnects. The

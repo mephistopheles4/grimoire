@@ -19,7 +19,7 @@ import { DEFAULTS } from '../service/names.ts';
 import { makeOpener, systemFolder, unixEnv } from '../service/opener.ts';
 import { startService } from '../service/service.ts';
 import { browser, connect, sidesAt, whyOf } from '../service/stand-in.mts';
-import { SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAGE_SAYS } from '../service/words.ts';
+import { SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAGE_SAYS, voiceListRefusal } from '../service/words.ts';
 import { Duplex, PassThrough } from 'node:stream';
 import { takeSocket } from '../service/sound-socket.ts';
 import { loadBrigadeDeps } from '../service/deps.ts';
@@ -484,7 +484,7 @@ test('claim 14: the page says who is in the room, and each line is under its spe
   writeFileSync(join(run, 'spoken'), JSON.stringify({ from: 0, lines: ['Hi there.', 'It is green.'], own: 'Wisp', by: [null, 'Chef'] }));
   await heard('[voice] Wisp, what is next?');
   const { data } = await page.call('voice_view');
-  assert.deepEqual(data.inRoom, [{ name: 'Wisp', app: 'claude-code' }, { name: 'Chef', app: 'codex', is: 'answering', isJoined: true }]);
+  assert.deepEqual(data.inRoom, [{ name: 'Wisp', app: 'claude-code' }, { name: 'Chef', app: 'codex', is: 'answering' }]);
   const all = [{ from: 'mic', who: 'You', to: 'Chef', text: 'Chef, how is the build?' }, chatLine('Hi there.'), { from: 'chat', who: 'Chef', joined: true, text: 'It is green.' }, micLine('Wisp, what is next?')];
   assert.deepEqual(await lines(), all);
   const phone = (await service!.voice.page({ tool: 'voice_view', inputs: {} }) as { data: any }).data;
@@ -561,20 +561,55 @@ test('claim 14: a turn for the joined chat that comes after voice ended is kept 
   assert.equal(service!.voice.heardCount(), 0);
 });
 
-test('claim 14: Remove asks the listener, from a phone too (GRIM-724), and says so when no listener takes it', async t => {
+test('claim 14, GRIM-749 claim 13: Remove asks the listener, from a phone too (GRIM-724), and says so when no listener takes it', async t => {
   const { run, page, service } = await holding();
   const asked: any[] = [];
   const listener = net.createServer(socket => socket.once('data', data => (asked.push(String(data)), socket.end('out\n'))));
   t.after(() => listener.close());
   await once(listener.listen(0, '127.0.0.1'), 'listening');
   const token = 'c'.repeat(64);
-  assert.deepEqual(await page.call('voice_remove', { name: 'Chef' }), { refused: VOICE_PAGE_SAYS.unremoved });
+  assert.deepEqual(await page.call('voice_chats', { remove: 'Chef' }), { refused: voiceListRefusal('unremoved') });
   writeFileSync(join(run, 'listen.json'), JSON.stringify({ port: (listener.address() as AddressInfo).port, token }));
-  assert.deepEqual(await service!.voice.page({ tool: 'voice_remove', inputs: { name: 'Chef' } }), { data: {} });
-  assert.deepEqual(await page.call('voice_remove', { name: 'Chef' }), { data: {} });
-  for (const inputs of [{}, { name: 'Chef\nstop' }]) assert.deepEqual(await page.call('voice_remove', inputs), { refused: VOICE_PAGE_SAYS.unremoved }, 'no name, or one that is none');
+  const alone = { data: { chats: [{ name: 'Wisp', app: 'claude-code', what: 'this chat' }], canJoin: [] } };
+  assert.deepEqual(await service!.voice.page({ tool: 'voice_chats', inputs: { remove: 'Chef' } }), alone);
+  assert.deepEqual(await page.call('voice_chats', { remove: 'Chef' }), alone);
+  for (const remove of ['', 'Chef\nstop', 4]) assert.deepEqual(await page.call('voice_chats', { remove }), { refused: voiceListRefusal('unremoved') }, 'no name');
+  assert.deepEqual(await page.call('voice_remove', { name: 'Chef' }), { refused: VOICE_PAGE_SAYS.tool }, 'the call before this one');
   assert.deepEqual(asked, [`remove ${token} Chef\n`, `remove ${token} Chef\n`]);
   assert.deepEqual(await page.call('voice_mute', { act: 'remove' }), { refused: VOICE_PAGE_SAYS.unmuted }, 'the mute tool, which a phone has, removes nobody');
+});
+
+test('GRIM-749 claims 13 and 16: the list is for the page of the chat that holds voice, and not while another app or another chat runs it', async () => {
+  const { mod, signIn, on, run, who, place } = await serve();
+  const opened = await mod({ open: { session: CHAT } });
+  const page = await signIn();
+  assert.deepEqual(await page.call('voice_chats'), { refused: voiceListRefusal('voice-off') });
+  on();
+  // A listener that Codex or Antigravity started: no chat's mod said so here.
+  for (const inputs of [{}, { add: 'a'.repeat(32) }, { remove: 'Chef' }]) assert.deepEqual(await page.call('voice_chats', inputs), { refused: voiceListRefusal('elsewhere') });
+  await mod({ started: { session: OTHER } });
+  assert.deepEqual(await page.call('voice_chats'), { refused: voiceListRefusal('elsewhere') }, "another chat's page");
+  await mod({ started: { session: CHAT } });
+  writeFileSync(join(run, 'joined'), JSON.stringify({ stamp: Date.now(), chats: [{ chat: 'a'.repeat(32), name: 'Chef', app: 'codex', is: 'gone' }] }));
+  assert.deepEqual((await page.call('voice_chats')).data.chats, [{ name: 'Wisp', app: 'claude-code', what: 'this chat' }, { name: 'Chef', app: 'codex', is: 'gone' }]);
+  await mod({ heard: { session: CHAT, ended: true } });
+  for (const inputs of [{}, { add: 'a'.repeat(32) }, { remove: 'Chef' }]) assert.deepEqual(await page.call('voice_chats', inputs), { refused: voiceListRefusal('elsewhere') }, 'its voice ended, and another app runs voice');
+  await mod({ started: { session: CHAT } });
+  assert.ok((await page.call('voice_chats')).data);
+  const passing = await connect(place, { folder: work });
+  await passing.close!();
+  on();
+  assert.ok((await page.call('voice_chats')).data, 'another connection that closes takes no list away');
+  await who.close!();
+  await wait(async () => (await page.call('voice_chats')).refused === voiceListRefusal('elsewhere'), 'the chat is gone with no word that its voice ended');
+  assert.deepEqual(await page.call('voice_chats', { remove: 'Chef' }), { refused: voiceListRefusal('elsewhere') });
+  // It comes back on another connection: its mod is told to start again, and then the list is there.
+  const back = await connect(place, { folder: work });
+  open.push(() => back.close?.());
+  const again = async (voice: object) => JSON.parse(await back.call('status', { engine: { config: work, voice } }));
+  assert.deepEqual(await again({ heard: { session: CHAT, text: '[voice] Hi.' } }), { refused: SEAT_REFUSALS.noHolder });
+  await again({ started: { session: CHAT, pageKey: opened.pageKey } });
+  assert.ok((await page.call('voice_chats')).data);
 });
 
 test('the list keeps the newest 40 lines, each cut at 4,000 characters', async () => {

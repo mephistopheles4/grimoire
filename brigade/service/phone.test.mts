@@ -22,7 +22,7 @@ import { MAX_PHONE_MICS, PAGE_HOLDER, knowsPage, messageOf, openSharedSound, ver
 import { networkMark, openPhoneCertificate } from './phone-certificate.ts';
 import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
 import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
-import { guestPressed, OWNER_NAME_SAYS, PHONE_BRIGADE_SAYS, PHONE_HOST_SAYS, PANE_KEY_REFUSALS, PHONE_SAYS, VOICE_PAGE_SAYS, nextOf } from './words.ts';
+import { guestPressed, OWNER_NAME_SAYS, PHONE_BRIGADE_SAYS, PHONE_HOST_SAYS, PANE_KEY_REFUSALS, PHONE_SAYS, VOICE_PAGE_SAYS, nextOf, voiceListRefusal } from './words.ts';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { browser, connect, modOf, quickLimits, sideClosed, sidesAt } from './stand-in.mts';
@@ -1220,6 +1220,12 @@ test('claim 2, S4.1, GRIM-724: the popup\'s calls are the same from the page on 
     assert.equal((await call('voice_multiplayer')).data.joined[0].ref, maya.ref, 'the same phone keeps its handle');
     // The same call from a phone gets the same answer.
     assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_multiplayer', inputs: {} }) })).json, await call('voice_multiplayer'));
+    // So does the list of chats (GRIM-749): no voice runs here.
+    for (const inputs of [{}, { add: 'a'.repeat(32) }, { remove: 'Chef' }]) {
+      const listed = (await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_chats', inputs }) })).json;
+      assert.deepEqual(listed, { refused: voiceListRefusal('voice-off') });
+      assert.deepEqual(await call('voice_chats', inputs), listed);
+    }
     // Revision 16: Remove, by the handle alone; one press changes one thing, and a handle the service does not know removes nothing.
     assert.deepEqual(await call('voice_multiplayer', { remove: maya.ref, isOn: false }), { refused: VOICE_PAGE_SAYS.tool });
     assert.deepEqual(await call('voice_multiplayer', { remove: 7 }), { refused: VOICE_PAGE_SAYS.tool });

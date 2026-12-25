@@ -23,6 +23,7 @@ import type { Host, Message } from '../service/wire.ts'
 import { LABEL } from '../voice-relay.ts'
 import { isJoinedName } from '../mic-view.ts'
 import { inRoom, namedLines, roomChange, speakersOf } from './browser.ts'
+import { askService, voiceChats } from './chats.ts'
 import { openListener, runGuard, runListener, SKILL } from './listener.ts'
 import { openRoom } from './room.ts'
 import type { Room, RoomOptions } from './room.ts'
@@ -177,7 +178,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
       folder,
       port: roomGiven.port ?? readSettings(folder).phonePort,
       at: () => phoneAt,
-      voice: () => (own && voice === own ? { isOn: own.isOn, view: own.view, removeJoined: async name => !('refused' in asPage(await removeJoined(own, name))), stop: () => own.close(ENDS.button), settings: async inputs => asPage(await handleSettings(inputs as Args)) } : undefined),
+      voice: () => (own && voice === own ? { isOn: own.isOn, view: own.view, chats: inputs => chatsOf(own, inputs), stop: () => own.close(ENDS.button), settings: async inputs => asPage(await handleSettings(inputs as Args)) } : undefined),
       app: ownApp,
       chatName: () => readWispSettings(home).name,
       // The page shows it, and the next line to the chat carries the notice, with no code or name (S4.6).
@@ -227,10 +228,9 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
   /** The voice the pop-out page shows and switches: the one of the chat that opened it, while it lasts. */
   const popVoice = () => (popChat !== undefined && voice?.chat === popChat ? voice : undefined)
 
-  /** The page's Remove: takes the joined chat of this name out of the voice room. */
-  async function removeJoined(own: Voice, name: unknown): Promise<Given> {
-    return isJoinedName(name) && ['out', 'nobody'].includes(await own.remove(name)) ? done({}) : refused(REFUSED.unremoved)
-  }
+  /** The page's `voice_chats`: who is in the voice room and who can join, and a press that changes it. */
+  const chatsOf = (own: Voice, inputs: unknown) =>
+    voiceChats({ home, app: ownApp, ask: askService(ownPlace(undefined, home), own.chat), remove: async name => isJoinedName(name) && ['out', 'nobody'].includes(await own.remove(name)) }, inputs)
 
   /** What voice left open when it ended with no call from the page: the room and the pipe's connection go with it. */
   function tidy(): void {
@@ -304,8 +304,8 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
         if (typeof inputs.act !== 'string' || !MUTES.includes(inputs.act)) return { refused: REFUSED.popoutTool }
         if (!own?.isOn()) return { refused: REFUSED.popoutOver }
         return { data: { said: await own.mute(inputs.act) } }
-      case 'voice_remove':
-        return own?.isOn() ? asPage(await removeJoined(own, inputs.name)) : { refused: REFUSED.popoutOver }
+      case 'voice_chats':
+        return own?.isOn() ? chatsOf(own, inputs) : { refused: REFUSED.popoutOver }
       case 'voice_stop':
         if (own?.isOn()) own.close(ENDS.button)
         return { data: {} }
@@ -413,9 +413,9 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
       voice!.sent(args.line, args.how as 'taken')
       return done({})
     }
-    if (name === 'voice_remove' && !isStarter) return refused(REFUSED.starter)
+    if (name === 'voice_chats' && !isStarter) return refused(REFUSED.starter)
     if (!voice?.isOn()) return done({ state: 'over' })
-    if (name === 'voice_remove') return removeJoined(voice, args.name)
+    if (name === 'voice_chats') return asGiven(await chatsOf(voice, args))
     if (name === 'voice_mute') return done({ said: await voice.mute(args.act as string) })
     voice.close(ENDS.button)
     return done({})

@@ -90,7 +90,7 @@ export const settle = async () => {
 /** What a test opens a page with; `openDocument` says what each is. */
 type Opened = {
   script: string; roots: string[]; data: Record<string, unknown>; tools?: Record<string, any>; abilities?: object; context?: object;
-  isHidden?: boolean; holds?: string[]; around?: (window: any, app: any) => void; hasForms?: boolean;
+  isHidden?: boolean; holds?: string[]; around?: (window: any, app: any) => void; hasForms?: boolean; hasIntervals?: boolean;
 };
 
 /**
@@ -101,7 +101,7 @@ type Opened = {
  * for its whole words. Each look at the clock takes `app.tick` milliseconds. What `app.holds` names gets no answer until `app.release()`. `around` puts more
  * round the script than an app's page has.
  */
-export async function openDocument({ script, roots, data, tools, abilities = { message: {}, openLinks: {} }, context = {}, isHidden = false, holds = [], around = () => {}, hasForms = false }: Opened) {
+export async function openDocument({ script, roots, data, tools, abilities = { message: {}, openLinks: {} }, context = {}, isHidden = false, holds = [], around = () => {}, hasForms = false, hasIntervals = false }: Opened) {
   const clock = { now: Date.parse('2026-12-03T14:20:00Z'), timers: new Map<number, { act: () => unknown; at: number }>(), last: 0 };
   const listeners = new Map<string, ((event?: any) => unknown)[]>();
   const listen = (name: string, act: (...given: any[]) => unknown) => listeners.set(name, [...(listeners.get(name) ?? []), act]);
@@ -118,8 +118,12 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
     // A frame is a timer 16 ms on, on the same clock: the setup wizard's mic meter draws on frames (GRIM-386).
     requestAnimationFrame: (act: (...given: any[]) => unknown) => window.setTimeout(() => act(clock.now), 16),
     cancelAnimationFrame: (id: any) => clock.timers.delete(id),
-    // No page here repeats on its own but multiplayer.js's look, which a test does by opening the popup.
-    setInterval: () => 0,
+    // No page here repeats on its own but multiplayer.js's looks, which a test does by opening the popup, or by asking for them.
+    setInterval: (act: () => unknown, ms: number) => {
+      if (!hasIntervals) return 0;
+      const again = () => window.setTimeout(() => (again(), act()), ms);
+      return again();
+    },
     // A context's own console is V8's inspector's: it keeps each message with its objects, and so the whole page, for as
     // long as the process runs. The App class writes one for each message it sends (GRIM-730).
     console: { debug() {}, info() {}, log() {}, warn() {}, error() {} },
