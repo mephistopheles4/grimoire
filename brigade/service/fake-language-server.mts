@@ -71,7 +71,7 @@ export function installFakes(tools) {
  * Windows, TypeScript 7's program runs under a starter, and closing the service ends the starter alone. The program ends
  * once its input closes, which needs this process's event loop, and `rmSync` blocks that loop through all its tries (GRIM-672).
  */
-export async function serversEnded(tools) {
+export async function serversEnded(tools: string) {
   if (!existsSync(join(tools, LOG))) return;
   const lines = readFileSync(join(tools, LOG), 'utf8').split('\n').filter(Boolean);
   await untilEnded(lines.map(line => JSON.parse(line).pid), 'the language servers have ended');
