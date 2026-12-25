@@ -578,6 +578,25 @@ test('a turn that waits 4 s for Chef\'s work: Wisp\'s voice says so once, and no
   assert.equal(r.played().filter(l => /is busy/.test(l)).length, 1);
 });
 
+test('GRIM-749: "Chef is busy" is not said behind another chat\'s question, so a yes to it is no yes to that question', async t => {
+  const r = await roomRig(t, { settings: { cues: [] } });
+  const chef = await r.join();
+  const pippa = await r.join(PIPPA, 'pippa');
+  await r.says('Chef, run the tests.');
+  chef.send({ type: 'state', turn: (await chef.turn(1)).n, is: 'waits' });
+  await chef.read();
+  await r.says('Pippa, look at the pull request.');
+  const { n } = await pippa.turn(1);
+  assert.equal(await pippa.say('Shall I merge it?', n, true), 'speaking');
+  r.push(1000, 135);
+  await until(() => joinedIn(r)[0].is === 'busy', 'the page and the band say that Chef is busy');
+  await r.ends();
+  await r.says('Yes.');
+  assert.equal((await pippa.turn(2)).answers, true);
+  assert.equal(await pippa.say('Merged.', (await pippa.turn(2)).n), 'speaking');
+  assert.deepEqual(r.played().filter(l => /is busy/.test(l)), []);
+});
+
 test('claim 20: a turn is on the link, and a line plays, with no wait on a clock; a line held for Wisp\'s plays within 0.5 s of its end', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   const r = await roomRig(t);
@@ -1078,6 +1097,20 @@ test('GRIM-749: a "yeah, great" to a new chat\'s hello answers no question of an
   assert.equal(await s.working(yes.n), 'go on', 'a yes by name still counts');
 });
 
+test('GRIM-749: a "yeah, great" to a new chat\'s hello answers no question of Wisp\'s either', async t => {
+  const r = await roomRig(t);
+  await r.join();
+  await r.says('Wisp, tidy up.');
+  await wait(r.home);
+  assert.equal(await say(readChannel(r.home), 'Shall I delete the branch?', HANG_MS, null, true), 'speaking\n');
+  await r.ends();
+  await r.join(PIPPA, 'pippa');
+  await r.says('Yeah, great.');
+  const out = await wait(r.home);
+  assert.match(out, /"Yeah, great\."$/m);
+  assert.doesNotMatch(out, /^answers your question$/m);
+});
+
 test('GRIM-749: in a group a joined chat\'s muted question, or one after which another mic hears speech, gets no yes without its name', async t => {
   for (const what of ['muted', 'busy']) {
     const r = await roomRig(t, { source: openPhonePipe });
@@ -1142,6 +1175,30 @@ test('GRIM-749: a chat that comes back under the name of another that is gone ta
   await until(() => joinedIn(r)?.filter(({ is }: any) => is === 'gone').length === 2, 'both are gone');
   await r.join({ ...PIPPA, name: 'Chef' });
   assert.deepEqual(joinedIn(r).map(({ name, is }: any) => [name, is]), [['Chef', null]]);
+});
+
+test('GRIM-749: a chat of another name takes the place of the one that has been gone longest', async t => {
+  const r = await roomRig(t);
+  const [chef, pippa] = [await r.join(CHEF), await r.join(PIPPA, 'pippa')];
+  const gone = () => joinedIn(r)?.filter(({ is }: any) => is === 'gone').map(({ name }: any) => name);
+  chef.socket.destroy();
+  await until(() => gone().includes('Chef'), 'Chef is gone');
+  pippa.socket.destroy();
+  await until(() => gone().length === 2, 'Pippa is gone too');
+  await r.join({ ...CHEF, chat: 'c3', name: 'Cook' });
+  assert.deepEqual(gone(), ['Pippa']);
+});
+
+test('GRIM-749: Wisp still waits for an answer once the last joined chat is taken out', async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Wisp, send the mail.');
+  await wait(r.home);
+  assert.equal(await say(readChannel(r.home), 'I send it to Ana', HANG_MS, null, true), 'speaking\n');
+  await r.ends();
+  assert.equal(await run(r.home, 'remove'), 'out\n');
+  await s.closes();
+  assert.equal(await cli(r.home, 'work-on'), 'waiting\n');
 });
 
 test('GRIM-749: a turn that a dropped link gives back to Wisp ends the wait for an answer to Wisp', async t => {

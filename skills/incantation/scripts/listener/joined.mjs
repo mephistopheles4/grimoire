@@ -234,7 +234,8 @@ export function makeJoined(voice, parts) {
     if (!room.isShared) return;
     room.tick(clock());
     parts.show.writeJoined();
-    for (const { key, name } of room.takeBusyDue(clock())) parts.speak.sayOwn(`${name} is busy, and gets this next.`, () => !room.isBusy(key));
+    // Not over an open question: a yes to this line would count as the yes to that question.
+    for (const { key, name } of room.takeBusyDue(clock())) parts.speak.sayOwn(`${name} is busy, and gets this next.`, () => !room.isBusy(key) || room.question !== null);
   };
 
   return { overtake, enqueue, placeTurns, pass, remove, takeLink, tickRoom };
