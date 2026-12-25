@@ -1,4 +1,4 @@
-/* Wisp settings popover on PC pages (incantation C56). */
+/* Wisp settings popover on every Incantation page (incantation C56). */
 .wisp-btn .tip { left: auto; right: -1px; }
 .start-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 /* Start listening stands as tall as the 40 px sign button beside it (I6), so the two line up. */
