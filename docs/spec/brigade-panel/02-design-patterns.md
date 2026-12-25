@@ -151,7 +151,7 @@ voice relay. The mod's own notes take the same path.
 A wake note for an app's lead waits until the finish or failure it names has stood for 5
 seconds and the lead has made no Brigade call for 15, nor, in Antigravity, an edit
 that its hook tells the service of. The service sees no other work, so a note can
-cut a turn that uses only other tools; the head-chef skill says how to go on. `gh` is asked for these notes only while
+cut a turn that uses only other tools; the head-chef skill says how to go on. Checks and reviews are read for these notes only while
 a page is attached. While the page is closed, `status` says that automatic notes
 are paused.
 

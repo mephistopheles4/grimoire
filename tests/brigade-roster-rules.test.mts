@@ -653,7 +653,6 @@ test('issue 545: an open pull request that gh calls a draft parses as draft; onl
   assert.equal(parse([pr({ isDraft: 'true' })]).value.get(341).state, 'open');
   assert.equal(parse([pr({ state: 'MERGED', isDraft: true })]).value.get(341).state, 'merged');
   assert.equal(parse([pr({ state: 'CLOSED', isDraft: true })]).value.get(341).state, 'closed');
-  assert.ok(roster.GH_ARGV[roster.GH_ARGV.indexOf('--json') + 1].split(',').includes('isDraft'));
 });
 
 test('GRIM-415 C6: each pull request takes one review mark from the latest reviews: changes asked, then approved by the owner, then approved, then commented', () => {
@@ -690,13 +689,7 @@ test('GRIM-415 C59: a pull request stacks on the listed one whose head is its ba
   for (const row of parse([at(1, 'main', 'a'), at(2, 'a', 'b')]).value.values()) assert.ok(!('base' in row) && !('head' in row), JSON.stringify(row));
 });
 
-test('GRIM-415 C9: the run asks for the latest reviews and branches and projects them in jq, keeping no review body, author login or branch name', () => {
-  const at = roster.GH_ARGV.indexOf('--json');
-  assert.deepEqual(roster.GH_ARGV[at + 1].split(','), ['number', 'title', 'state', 'isDraft', 'additions', 'deletions', 'updatedAt', 'url', 'isCrossRepository', 'author', 'latestReviews', 'baseRefName', 'headRefName']);
-  const jq = roster.GH_ARGV[roster.GH_ARGV.indexOf('--jq') + 1];
-  assert.match(jq, /select\(\.author\.login != \$p\.author\.login\)/, "the author's own review is dropped in jq");
-  assert.match(jq, /\{s: ?\.state, ?as: ?\.authorAssociation\}/);
-  assert.doesNotMatch(jq, /body|login\s*[,}]/);
+test('GRIM-415 C9: a row keeps no review, author or branch name', () => {
   const got = parse([pr({ reviews: [{ s: 'APPROVED', as: 'OWNER' }], base: 'main', head: 'grim-415' })]).value.get(341);
   assert.deepEqual(Object.keys(got).sort(), ['additions', 'deletions', 'number', 'repo', 'review', 'state', 'title', 'updatedAt']);
 });
@@ -965,13 +958,6 @@ test('an answer counts for a named repository only when every pull request names
   assert.equal(answerFor('other/proj', new Map([[7, ghRow(7, 'evil/other/proj')]])), undefined);
   // An empty list names no other repository: an answer with no rows.
   assert.equal(answerFor('other/proj', new Map()).size, 0);
-});
-
-test('GRIM-419: the numbers read one by one are those a card carries that the list lacks and not known ended, at most 5, lowest first', () => {
-  const { missingPrs } = roster;
-  const listed = new Map([[3, {}]]);
-  assert.deepEqual(missingPrs([9, 8, 7, 6, 5, 4, 3, 2, 2, 1], listed, n => n === 2), [1, 4, 5, 6, 7]);
-  assert.deepEqual(missingPrs([0, -1, 1.5, 1e8], new Map(), () => false), []);
 });
 
 test('the named runs take turns: at most the cap a minute, in order, from where the last minute stopped', () => {

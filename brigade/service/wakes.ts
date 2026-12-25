@@ -6,7 +6,7 @@ import { randomInt } from 'node:crypto'
 import { pageOf } from '../apps.mjs'
 import { memberOf } from '../dispatch.ts'
 import { cardPrs, cardRepo, prNumber } from '../view.ts'
-import { isRoutineNote, newPrWatch, noSession, parseWatch, prNote, prReleased, readDone, watchRun } from '../prs.ts'
+import { isRoutineNote, newPrWatch, noSession, prNote, prReleased, readDone } from '../prs.ts'
 import { routineLeft } from '../routine.ts'
 import type { PrNote, PrWatch, WatchedPr } from '../prs.ts'
 import { TITLE } from '../quick.ts'
@@ -14,14 +14,10 @@ import { SITTING_MS, landed as sittingLanded, newSitting, sittingCheck } from '.
 import type { Seat, Sitting } from '../sitting.ts'
 import type { Card } from '../types'
 import { isMemberId, oneLine, REPO, SESSION_ID } from '../roster.ts'
-import { envFor } from './acp.ts'
-import { openFiles } from './files.ts'
 import type { DispatchRecord, State } from './files.ts'
 import { parseLeadKey } from './leadership.ts'
 import type { Leads } from './leads.ts'
-import { programPath } from './ports.ts'
-import { run } from './processes.ts'
-import type { PullRequests } from './pulls.ts'
+import type { PullRequests, Reading } from './pulls.ts'
 
 export type WakeOptions = {
   idleDebounceMs?: number
@@ -31,12 +27,12 @@ export type WakeOptions = {
   pageGoneMs?: number
   retryMs?: number
   maxTries?: number
+  /** The time from one pass over the pull requests to the next (./pulls.ts), and from one sitting check to the next. */
   prPollMs?: number
   /** For the tests: how long a member sits idle before it is noted (sitting.ts's SITTING_MS). */
   sittingMs?: number
   /** For the tests: how long a routine wake waits (routine.ts's QUIET_MAX_MS). */
   quietMaxMs?: number
-  runs?: typeof run
 }
 
 export type Wake = { id: string; text: string }
@@ -65,10 +61,6 @@ const MAX_LEADS = 100
 const MAX_MARKS = 200
 const MAX_NAMED = 10
 const MAX_SUMMARY = 300
-const MAX_GH_RUNS = 6
-const GH_WINDOW_MS = 60 * 1000
-/** How soon a lead looks for a run again when the last was kept for another lead, or every one was taken. */
-const TURN_RETRY_MS = 10 * 1000
 const IDLE_DEBOUNCE_MS = 15 * 1000
 const MEMBER_SETTLE_MS = 5 * 1000
 const NEXT_MS = 20 * 1000
@@ -117,7 +109,8 @@ type LeadWake = {
   goneTimer?: NodeJS.Timeout
   waiter?: Waiter
   debounceTimer?: NodeJS.Timeout
-  prTimer?: NodeJS.Timeout
+  /** The next sitting check, which also drops the notes of pull requests its cards no longer carry. */
+  checkTimer?: NodeJS.Timeout
   armed: Set<string>
   pendingMembers: Map<string, MemberItem>
   /** Each armed member's last move, for the sitting note (GRIM-556). A lead's send needs no mark here: the service moves an idle
@@ -129,16 +122,7 @@ type LeadWake = {
   pendingPrAt?: number
   /** A waking inbox line went to the page, so the routine wake notes held go with it (GRIM-425). */
   isWoken?: boolean
-  recheckPrsOnIdle: boolean
-  pollingPrs: boolean
   watch: PrWatch
-  repoAskedAt: Map<string, number>
-  /** How many repositories its cards had an open pull request in at its last pass, and the number of its last `gh` run. */
-  repoCount: number
-  lastRun: number
-  /** Its last pass ended with a repository due and no run for it. */
-  isRunOwed: boolean
-  seenOpenPrs: Map<string, Set<number>>
   nextSeq: number
   issued: Map<string, Issued>
   consumedLate: Set<string>
@@ -179,17 +163,14 @@ function formatPr(note: PrNote): { wireLines: string[]; summary: string } {
 
 /** Creates the in-memory wake engine for the leads whose Brigade page delivers into their chat. */
 export function openWakes({
-  folder,
   leads,
   pulls,
   options = {},
 }: {
-  folder: string
   leads: Leads
   pulls: PullRequests
   options?: WakeOptions
 }): Wakes {
-  const files = openFiles(folder)
   const idleDebounceMs = options.idleDebounceMs ?? IDLE_DEBOUNCE_MS
   const memberSettleMs = options.memberSettleMs ?? MEMBER_SETTLE_MS
   const quietMaxMs = options.quietMaxMs
@@ -200,35 +181,9 @@ export function openWakes({
   const maxTries = options.maxTries ?? MAX_TRIES
   const prPollMs = options.prPollMs ?? PR_POLL_MS
   const sittingMs = options.sittingMs ?? SITTING_MS
-  const runs = options.runs ?? run
 
   const closing = new AbortController()
   const leadMap = new Map<string, LeadWake>()
-  /** The `gh` runs of the last minute, each with the lead it was for. */
-  let ghRuns: { at: number; uuid: string }[] = []
-  let runCount = 0
-
-  /**
-   * Takes a `gh` run for a lead, when the allowance has one for it. Each lead has its turn before any has its next one, so
-   * the runs that the others have not had yet in this round are kept for them, as many as they have repositories.
-   */
-  function takesRun(entry: LeadWake): boolean {
-    const cut = Date.now() - GH_WINDOW_MS
-    ghRuns = ghRuns.filter(({ at }) => at > cut)
-    const runsOf = (uuid: string) => ghRuns.filter(one => one.uuid === uuid).length
-    const round = runsOf(entry.uuid) + 1
-    let kept = 0
-    for (const other of leadMap.values()) {
-      if (other === entry || !other.isAttached) continue
-      // One whose last run was longer ago goes first in this round too.
-      const due = other.lastRun < entry.lastRun ? round : round - 1
-      kept += Math.max(0, Math.min(other.repoCount, due) - runsOf(other.uuid))
-    }
-    if (ghRuns.length + kept >= MAX_GH_RUNS) return false
-    ghRuns.push({ at: Date.now(), uuid: entry.uuid })
-    entry.lastRun = ++runCount
-    return true
-  }
 
   function evictIfNeeded(): void {
     while (leadMap.size > MAX_LEADS) {
@@ -242,7 +197,7 @@ export function openWakes({
   function destroyLead(entry: LeadWake): void {
     clearTimeout(entry.goneTimer)
     clearTimeout(entry.debounceTimer)
-    clearTimeout(entry.prTimer)
+    clearTimeout(entry.checkTimer)
     clearTimeout(entry.current?.silentTimer)
     clearTimeout(entry.current?.retryTimer)
     if (entry.waiter) {
@@ -275,14 +230,7 @@ export function openWakes({
       pendingMembers: new Map(),
       seats: new Map(),
       sitting: newSitting(),
-      recheckPrsOnIdle: false,
-      pollingPrs: false,
       watch: newPrWatch(),
-      repoAskedAt: new Map(),
-      repoCount: 0,
-      lastRun: 0,
-      isRunOwed: false,
-      seenOpenPrs: new Map(),
       nextSeq: 0,
       issued: new Map(),
       consumedLate: new Set(),
@@ -319,29 +267,13 @@ export function openWakes({
     return true
   }
 
-  function minPrDueIn(entry: LeadWake): number {
-    if (entry.repoAskedAt.size === 0) return 0
-    const now = Date.now()
-    let soonest = Infinity
-    for (const at of entry.repoAskedAt.values()) {
-      soonest = Math.min(soonest, Math.max(0, at + prPollMs - now))
-    }
-    return soonest === Infinity ? 0 : soonest
-  }
-
   function nextReadyDelay(entry: LeadWake): number | undefined {
     const now = Date.now()
     const hasReadyMember = [...entry.pendingMembers.values()].some(m => m.settledAt <= now)
     const hasPendingPr = entry.pendingPr !== undefined
     if (!hasReadyMember && !hasPendingPr) {
       const soonest = [...entry.pendingMembers.values()].reduce((min, m) => Math.min(min, m.settledAt), Infinity)
-      const memberSoonest = soonest === Infinity ? undefined : Math.max(0, soonest - now)
-      if (entry.recheckPrsOnIdle && !entry.pollingPrs && entry.inFlight === 0) {
-        const activityRemaining = entry.lastActivityAt === 0 ? 0 : Math.max(0, entry.lastActivityAt + idleDebounceMs - now)
-        const recheckDelay = Math.max(activityRemaining, minPrDueIn(entry))
-        return memberSoonest === undefined ? recheckDelay : Math.min(recheckDelay, memberSoonest)
-      }
-      return memberSoonest
+      return soonest === Infinity ? undefined : Math.max(0, soonest - now)
     }
     const activityRemaining = entry.lastActivityAt === 0 ? 0 : Math.max(0, entry.lastActivityAt + idleDebounceMs - now)
     if (entry.inFlight > 0) return undefined
@@ -445,9 +377,6 @@ export function openWakes({
       return
     }
     if (!entry.waiter || !isLeadIdle(entry)) return
-    if (entry.recheckPrsOnIdle && !entry.pollingPrs && minPrDueIn(entry) === 0) {
-      void runPrPass(entry)
-    }
     const now = Date.now()
     const readyMembers = [...entry.pendingMembers.values()].filter(m => m.settledAt <= now)
     const pr = entry.pendingPr
@@ -476,13 +405,9 @@ export function openWakes({
       cur.prNote.prs.some(p => !membersMap.has(p.key)) ||
       cur.prNote.down.some(d => !cardsOf.has(d.repo))
     if (!anyRemoved) return
-    const anyLeft =
-      cur.prNote.prs.some(p => membersMap.has(p.key)) ||
-      cur.prNote.down.some(d => cardsOf.has(d.repo))
     prReleased(entry.watch, cur.prNote)
     cur.prNote = undefined
     rebuildRetryingCurrent(entry)
-    if (anyLeft) entry.recheckPrsOnIdle = true
   }
 
   function isWaitsOnLeadCard(entry: LeadWake, record: DispatchRecord): boolean {
@@ -491,151 +416,87 @@ export function openWakes({
     return list.value.cards.some(card => card.waitsOnLead === true && memberOf(card, [record], Date.now())?.id === record.id)
   }
 
-  async function runPrPass(entry: LeadWake): Promise<void> {
-    if (closing.signal.aborted || !entry.isAttached || !entry.connection || entry.pollingPrs) return
-    entry.pollingPrs = true
-    entry.isRunOwed = false
-    try {
-      const looked = pulls.peek(entry.connection, entry.uuid)
-      const { pinnedRepo } = leads.meta(entry.uuid) ?? {}
-      const pinnedLower = pinnedRepo?.toLowerCase()
-      const membersMap = new Map<string, string>()
-      const cardsOf = new Map<string, string[]>()
-      const dueRepos = new Set<string>()
-      const now = Date.now()
-      const wanted = (repo: string, num: number, title: string) => {
-        membersMap.set(`${repo}#${num}`, title)
-        const titles = cardsOf.get(repo) ?? []
-        if (!titles.includes(title)) cardsOf.set(repo, [...titles, title])
-        if (now - (entry.repoAskedAt.get(repo) ?? 0) >= prPollMs) dueRepos.add(repo)
-      }
-
-      // Each pull request a card carries (GRIM-415), and the card named once in its repository's list.
-      for (const card of looked.cards) {
-        for (const p of cardPrs(card)) {
-          const repo = p.repo === undefined ? pinnedLower : cardRepo(p)
-          const numStr = prNumber(p)
-          const num = numStr === undefined ? NaN : Number(numStr)
-          if (!repo || !REPO.test(repo) || !Number.isInteger(num) || num <= 0) continue
-          const row = p.repo === undefined ? looked.answers.base.get(num) : looked.answers.named?.get(repo)?.get(num)
-          if (isPrEnded(p.prState) || isPrEnded(row?.state)) continue
-          wanted(repo, num, card.title)
-        }
-      }
-      // Pull requests with no session (GRIM-581).
-      for (const { repo, number } of looked.loose) {
-        const row = looked.answers.named?.get(repo)?.get(number)
-        if (isPrEnded(row?.state)) continue
-        wanted(repo, number, noSession(repo))
-      }
-
-      entry.repoCount = cardsOf.size
-
-      if (dueRepos.size === 0) {
-        // Still prune removed PR cards from PrWatch and any retrying wake cleanly.
-        const pruned = prNote(entry.watch, membersMap, [], cardsOf, false)
-        void pruned
-        pruneRemovedPrFromCurrent(entry, membersMap, cardsOf)
-        if (cardsOf.size === 0 && isLeadIdle(entry)) entry.recheckPrsOnIdle = false
-        return
-      }
-
-      const allFound: WatchedPr[] = []
-      const abortSignal = closing.signal
-      const orderedRepos = [...dueRepos].sort((a, b) => (entry.repoAskedAt.get(a) ?? 0) - (entry.repoAskedAt.get(b) ?? 0))
-      for (const repo of orderedRepos) {
-        if (abortSignal.aborted || !entry.isAttached || !entry.connection) return
-        if (!takesRun(entry)) {
-          entry.isRunOwed = true
-          break
-        }
-
-        entry.repoAskedAt.set(repo, Date.now())
-
-        const built = watchRun(repo)
-        if (!built) continue
-        const env = { ...envFor(), ...built.init.env, GH_REPO: `github.com/${repo}`, GH_HOST: undefined, GH_CONFIG_DIR: undefined, GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined }
-        const gh = programPath('gh', folder)
-        let problem: unknown
-        const ran = 'value' in gh
-          ? await runs([gh.value, ...built.argv.slice(1)], { timeoutMs: built.init.timeoutMs, cwd: folder, env, signal: abortSignal }).catch(err => void (problem = err))
-          : undefined
-        if (abortSignal.aborted || !entry.isAttached || !entry.connection) return
-
-        const validRun = ran !== undefined && ran.exitCode === 0 && !ran.isStdoutTruncated && typeof ran.stdout === 'string'
-        const parsed = validRun ? parseWatch(ran.stdout) : undefined
-        const prs = parsed && 'value' in parsed && parsed.value.every(p => p.repo === repo) ? parsed.value : undefined
-
-        let ok = prs !== undefined
-        if (ok && prs) {
-          const openSet = new Set(prs.map(p => p.number))
-          const prevOpen = entry.seenOpenPrs.get(repo) ?? new Set<number>()
-          const stillActiveWanted = [...membersMap.keys()]
-            .filter(k => k.startsWith(`${repo}#`))
-            .map(k => Number(k.slice(repo.length + 1)))
-          const vanished = [...prevOpen].filter(num => stillActiveWanted.includes(num) && !openSet.has(num))
-          if (vanished.length > 0) {
-            const refreshed = await pulls.keep(entry.connection, entry.uuid, repo)
-            if (abortSignal.aborted || !entry.isAttached) return
-            for (const num of vanished) {
-              const row = (repo === pinnedLower ? refreshed.answers.base.get(num) : undefined) ?? refreshed.answers.named?.get(repo)?.get(num)
-              if (row && isPrEnded(row.state)) prevOpen.delete(num)
-              else ok = false
-            }
-          }
-          if (ok) {
-            entry.seenOpenPrs.set(repo, openSet)
-            allFound.push(...prs)
-          }
-        }
-        if (!ok) {
-          files.error('pull-requests-watch', ran?.exitCode ? Object.assign(new Error('gh'), { code: ran.exitCode }) : problem)
-        }
-        readDone(entry.watch, repo, ok)
-      }
-
-      if (abortSignal.aborted || !entry.isAttached) return
-      pruneRemovedPrFromCurrent(entry, membersMap, cardsOf)
-      const idle = isLeadIdle(entry)
-      const note = prNote(entry.watch, membersMap, allFound, cardsOf, idle)
-      if (!idle) {
-        entry.recheckPrsOnIdle = true
-        return
-      }
-      entry.recheckPrsOnIdle = false
-      if (note) {
-        if (entry.pendingPr) prReleased(entry.watch, entry.pendingPr)
-        else entry.pendingPrAt = Date.now()
-        entry.pendingPr = note
-        schedule(entry)
-      }
-    } finally {
-      entry.pollingPrs = false
+  /** The open pull requests on a lead's roster, each with its card's title, and the titles of each repository's cards. */
+  function watchedBy(entry: LeadWake, connection: string): { membersMap: Map<string, string>; cardsOf: Map<string, string[]> } {
+    const looked = pulls.peek(connection, entry.uuid)
+    const pinnedLower = leads.meta(entry.uuid)?.pinnedRepo?.toLowerCase()
+    const membersMap = new Map<string, string>()
+    const cardsOf = new Map<string, string[]>()
+    const wanted = (repo: string, num: number, title: string) => {
+      membersMap.set(`${repo}#${num}`, title)
+      const titles = cardsOf.get(repo) ?? []
+      if (!titles.includes(title)) cardsOf.set(repo, [...titles, title])
     }
+
+    // Each pull request a card carries (GRIM-415), and the card named once in its repository's list.
+    for (const card of looked.cards) {
+      for (const p of cardPrs(card)) {
+        const repo = p.repo === undefined ? pinnedLower : cardRepo(p)
+        const numStr = prNumber(p)
+        const num = numStr === undefined ? NaN : Number(numStr)
+        if (!repo || !REPO.test(repo) || !Number.isInteger(num) || num <= 0) continue
+        const row = p.repo === undefined ? looked.answers.base.get(num) : looked.answers.named?.get(repo)?.get(num)
+        if (isPrEnded(p.prState) || isPrEnded(row?.state)) continue
+        wanted(repo, num, card.title)
+      }
+    }
+    // Pull requests with no session (GRIM-581).
+    for (const { repo, number } of looked.loose) {
+      const row = looked.answers.named?.get(repo)?.get(number)
+      if (isPrEnded(row?.state)) continue
+      wanted(repo, number, noSession(repo))
+    }
+    return { membersMap, cardsOf }
   }
 
-  function schedulePr(entry: LeadWake, immediate = false): void {
-    clearTimeout(entry.prTimer)
-    entry.prTimer = undefined
+  /** Forgets the pull requests that the lead's cards no longer carry, in the watch and in a wake that is tried again. */
+  function prunePrs(entry: LeadWake): void {
+    if (!entry.connection) return
+    const { membersMap, cardsOf } = watchedBy(entry, entry.connection)
+    prNote(entry.watch, membersMap, [], cardsOf, false)
+    pruneRemovedPrFromCurrent(entry, membersMap, cardsOf)
+  }
+
+  /**
+   * Takes one reading (./pulls.ts) for a lead, once, as it lands: the watch counts its readings. With the lead at work it
+   * is taken in and nothing is told, and a later one finds what still stands.
+   */
+  function takeReading(entry: LeadWake, reading: Reading): void {
+    if (closing.signal.aborted || !entry.isAttached || !entry.connection) return
+    const { membersMap, cardsOf } = watchedBy(entry, entry.connection)
+    const found: WatchedPr[] = []
+    for (const repo of cardsOf.keys()) {
+      const read = reading.get(repo)
+      if (!read) continue
+      found.push(...read.prs)
+      // Another lead's pull request there that could not be read says nothing of this lead's.
+      readDone(entry.watch, repo, ![...read.unread].some(number => membersMap.has(`${repo}#${number}`)))
+    }
+    pruneRemovedPrFromCurrent(entry, membersMap, cardsOf)
+    const note = prNote(entry.watch, membersMap, found, cardsOf, isLeadIdle(entry))
+    if (!note) return
+    if (entry.pendingPr) prReleased(entry.watch, entry.pendingPr)
+    else entry.pendingPrAt = Date.now()
+    entry.pendingPr = note
+    schedule(entry)
+  }
+
+  function scheduleCheck(entry: LeadWake, immediate = false): void {
+    clearTimeout(entry.checkTimer)
+    entry.checkTimer = undefined
     if (closing.signal.aborted || !entry.isAttached) return
-    const tick = () => {
-      sittingPass(entry)
-      void runPrPass(entry).finally(() => {
-        if (!closing.signal.aborted && entry.isAttached) schedulePr(entry, false)
-      })
-    }
     if (immediate) {
-      tick()
-      return
+      sittingPass(entry)
+      prunePrs(entry)
     }
-    entry.prTimer = setTimeout(tick, entry.isRunOwed ? Math.min(TURN_RETRY_MS, prPollMs) : prPollMs).unref()
+    entry.checkTimer = setTimeout(() => scheduleCheck(entry, true), prPollMs).unref()
   }
 
   /**
    * The sitting note (GRIM-556): an armed member whose last move left it idle for the sitting wait, with no send from the
    * lead since, joins the pending members once each idle spell, as a `sat` item. From there it goes as a member item goes:
-   * a refused wake gives it back, and the lead's send, stop or take-over drops it. Runs on the lead's pull request tick
-   * (every `prPollMs`, a minute by default), before and apart from the pull request pass, which skips a lead with no pull request cards.
+   * a refused wake gives it back, and the lead's send, stop or take-over drops it. Runs every
+   * `prPollMs`, a minute by default, also for a lead with no pull request cards.
    */
   function sittingPass(entry: LeadWake): void {
     const seats: Seat[] = []
@@ -657,8 +518,8 @@ export function openWakes({
   function detach(entry: LeadWake): void {
     clearTimeout(entry.goneTimer)
     entry.goneTimer = undefined
-    clearTimeout(entry.prTimer)
-    entry.prTimer = undefined
+    clearTimeout(entry.checkTimer)
+    entry.checkTimer = undefined
     entry.isAttached = false
     if (entry.pendingPr) prReleased(entry.watch, entry.pendingPr)
     entry.pendingPr = undefined
@@ -793,7 +654,7 @@ export function openWakes({
     entry.connection = connection
     entry.isAttached = true
     entry.wasAttached = true
-    void pulls.keep(connection, entry.uuid)
+    pulls.keep(connection, entry.uuid)
 
     return await new Promise<{ wake?: Wake }>(resolve => {
       const timer = setTimeout(() => {
@@ -811,7 +672,7 @@ export function openWakes({
       }
       signal.addEventListener('abort', onAbort, { once: true })
       entry.waiter = { connection, resolve, timer, cleanup }
-      if (reattach) schedulePr(entry, true)
+      if (reattach) scheduleCheck(entry, true)
       schedule(entry)
     })
   }
@@ -916,8 +777,13 @@ export function openWakes({
     }
   }
 
+  const endReadings = pulls.onRead(reading => {
+    for (const entry of [...leadMap.values()]) takeReading(entry, reading)
+  })
+
   function close(): void {
     closing.abort()
+    endReadings()
     for (const entry of [...leadMap.values()]) destroyLead(entry)
   }
 
