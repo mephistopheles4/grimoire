@@ -27,7 +27,7 @@ async function round(name, flags, load, ms) {
   await pause(3000);
   const { result: { processInfo } } = await ask('SystemInfo.getProcessInfo');
   const ids = processInfo.filter(p => p.type === 'renderer').map(p => p.id);
-  const classes = execFileSync('powershell', ['-NoProfile', '-Command', `Get-Process -Id ${ids.join(',')} | ForEach-Object { $_.Id.ToString() + '=' + $_.PriorityClass }`], { encoding: 'utf8' }).trim().split(/\s+/).join(' ');
+  const classes = execFileSync('powershell', ['-NoProfile', '-Command', `Get-Process -Id ${ids.join(',')} -ErrorAction SilentlyContinue | ForEach-Object { $_.PriorityClass }; exit 0`], { encoding: 'utf8' }).trim().split(/\s+/).reduce((all, c) => ({ ...all, [c]: (all[c] ?? 0) + 1 }), {});
   const burners = Array.from({ length: load }, () => spawn(process.execPath, ['-e', 'for (;;);'], { stdio: 'ignore' }));
   const slowest = [0, 0, 0], count = [0, 0, 0], late = [0, 0, 0], end = Date.now() + ms;
   await Promise.all(tabs.map(async (tab, i) => {
@@ -39,10 +39,9 @@ async function round(name, flags, load, ms) {
       await pause(20);
     }
   }));
-  console.log(`ROUND ${name}, ${load} busy programs on ${cores} cores | answers ${count} | slowest ms ${slowest} | never in ${LIMIT} ms: ${late} (the first two tabs are behind) | renderers ${classes}`);
+  console.log(`ROUND ${name}, ${load} busy programs on ${cores} cores | answers ${count} | slowest ms ${slowest} | never in ${LIMIT} ms: ${late} (the first two tabs are behind) | page processes by priority ${JSON.stringify(classes)}`);
   for (const b of burners) b.kill();
   child.kill(); await pause(1500);
 }
-for (const load of [cores, cores * 2, cores * 4]) for (const [name, flags] of [['as now', []], ['with the flags', FLAGS]]) await round(name, flags, load, 75000);
-for (const [name, flags] of [['as now', []], ['with the flags', FLAGS], ['as now', []]]) await round(name, flags, cores * 8, 75000);
+for (const load of [cores * 2, cores * 4, cores * 8, cores * 16]) for (const [name, flags] of [['as now', []], ['with the flags', FLAGS]]) await round(name, flags, load, 95000);
 process.exit(0);
