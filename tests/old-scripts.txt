@@ -1,6 +1,7 @@
 # The scripts still in the old format (GRIM-652), one path a line: every tracked .mjs, .cjs and .js.
 # old-scripts.test.mts fails on one that is not here, and on a line whose script is gone, so the list shrinks as scripts
 # move to TypeScript. A new line needs its reason in the pull request.
+brigade/apps.mjs
 brigade/message-markdown.mjs
 brigade/pages/page-bridge.js
 brigade/panel/bridge.js

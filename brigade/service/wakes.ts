@@ -3,6 +3,7 @@
 // Holds per-lead activity, member transitions, PR watch state, and verification marks in memory alone.
 
 import { randomInt } from 'node:crypto'
+import { pageOf } from '../apps.mjs'
 import { memberOf } from '../dispatch.ts'
 import { cardPrs, cardRepo, prNumber } from '../view.ts'
 import { isRoutineNote, newPrWatch, noSession, parseWatch, prNote, prReleased, readDone, watchRun } from '../prs.ts'
@@ -144,8 +145,6 @@ type LeadWake = {
   current?: CurrentWake
 }
 
-/** The apps whose Brigade page takes wake notes into the chat (brigade-panel C42 to C45). */
-const isPageHost = (host: string | undefined): boolean => host === 'antigravity' || host === 'codex'
 const isTerminalWake = (state: State): state is EndedState => state === 'done' || state === 'failed'
 const isRunning = (state: State | undefined): boolean => state === 'starting' || state === 'working' || state === 'waiting'
 const isPrEnded = (state: Card['prState'] | string | undefined): boolean => state === 'merged' || state === 'closed'
@@ -727,10 +726,10 @@ export function openWakes({
   }
 
   function onMemberMove(record: DispatchRecord, prevState: State | undefined, nextState: State, ownerLeadKey?: string, leadHost?: string): void {
-    if (leadHost !== undefined && !isPageHost(leadHost)) return
+    if (leadHost !== undefined && !pageOf(leadHost)) return
     const uuid = parseLeadKey(ownerLeadKey ?? record.lead).conversation
     if (!uuid || record.leadGone) return
-    if (!isPageHost(leadHost) && !leadMap.has(uuid.toLowerCase())) return
+    if (!pageOf(leadHost) && !leadMap.has(uuid.toLowerCase())) return
     const entry = ensureLead(uuid)
     entry.seats.set(record.id, { name: record.name, state: nextState, stateAt: record.stateAt })
     if (isRunning(nextState)) {
@@ -754,7 +753,7 @@ export function openWakes({
   }
 
   function onMemberAck(kind: 'send' | 'stop' | 'read' | 'wait' | 'take_over', leadUuid: string, memberId: string, state: State, stateAt: number, leadHost?: string): void {
-    const entry = leadMap.get(leadUuid.toLowerCase()) ?? (kind === 'send' && isPageHost(leadHost) ? ensureLead(leadUuid) : undefined)
+    const entry = leadMap.get(leadUuid.toLowerCase()) ?? (kind === 'send' && pageOf(leadHost) ? ensureLead(leadUuid) : undefined)
     if (!entry) return
     if (kind === 'send') {
       entry.armed.add(memberId)
@@ -882,7 +881,7 @@ export function openWakes({
   }
 
   function verifyNote(leadUuid: string | undefined, host: string | undefined, isStranger: boolean, note: string): string {
-    if (isStranger || !isPageHost(host) || leadUuid === undefined || !NOTE_MARK.test(note)) return UNVERIFIED_LINE
+    if (isStranger || !pageOf(host) || leadUuid === undefined || !NOTE_MARK.test(note)) return UNVERIFIED_LINE
     const entry = leadMap.get(leadUuid.toLowerCase())
     const issued = entry?.issued.get(note)
     if (!issued) return UNVERIFIED_LINE
@@ -894,7 +893,7 @@ export function openWakes({
   }
 
   function pauseLine(leadUuid: string | undefined, host: string | undefined, isStranger: boolean): string | undefined {
-    if (isStranger || !isPageHost(host) || leadUuid === undefined) return undefined
+    if (isStranger || !pageOf(host) || leadUuid === undefined) return undefined
     const entry = leadMap.get(leadUuid.toLowerCase())
     if (!entry) return undefined
     return (entry.wasAttached || entry.openedViaTool) && !entry.isAttached ? PAUSE_SENTENCE : undefined

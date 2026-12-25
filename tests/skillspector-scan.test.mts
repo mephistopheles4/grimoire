@@ -33,6 +33,8 @@ function tree() {
   return dir;
 }
 
+const SCRIPTS: Record<string, string> = { 'skillspector-gate.mts': 'gate', 'skillspector-probe.mts': 'probe' };
+
 // Runs main with a fake `run`. `answer` gets each call, with `kind` scan, gate,
 // probe-scan or probe, and returns what differs from a clean exit 0.
 function scan(args, answer = () => ({})) {
@@ -42,7 +44,7 @@ function scan(args, answer = () => ({})) {
   const run = (program, argv, options = {}) => {
     const kind = program === 'skillspector'
       ? (argv.includes('--use-shipped-baseline') ? 'probe-scan' : 'scan')
-      : basename(argv[0]) === 'skillspector-gate.mts' ? 'gate' : 'probe';
+      : SCRIPTS[basename(argv[0])] ?? assert.fail(`the scan ran an unknown script: ${argv[0]}`);
     const call = { kind, program, argv, options };
     calls.push(call);
     return { status: 0, signal: null, stdout: '', stderr: '', ...answer(call) };

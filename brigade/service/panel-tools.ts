@@ -2,9 +2,11 @@
 // as the client is told of them: the lead's own four, and the
 // panel's, which the app hides from the model.
 
+import { APPS } from '../apps.mjs'
 import { ASK_TYPES, GOAL_MAX, LEVEL_NAMES, MAX_ENTRIES, STOP_KINDS } from '../decisions.ts'
 import { CARD_PRS_SCHEMA, LOOSE_PRS_SCHEMA, MAX_LINK, MAX_TEXT, OLD_IDLE, PR_NUMBER, PR_STATES, REPO_ANY, STATUSES, TODO_LINK_ANY } from '../roster.ts'
 import { AUTONOMY, PLAN_KEYS } from './usage.ts'
+import { entryOf } from './hosts.ts'
 import type { Host } from './wire.ts'
 import { MAX_READ } from './members.ts'
 import { APP_WORDS } from './words.ts'
@@ -33,7 +35,7 @@ export const LEAD_TOOLS: Tool[] = [
     name: 'open_brigade',
     description: APP_WORDS.antigravity.opens,
     inputSchema: schema({}),
-    _meta: { ui: { resourceUri: PANEL_URI }, 'com.google.antigravity/ui': { entrypoints: [{ type: 'aux_pane', title: 'Brigade' }] } },
+    _meta: entryOf('antigravity', PANEL_URI, 'Brigade'),
   },
   {
     name: 'set_roster',
@@ -159,7 +161,7 @@ const CODEX: { [name: string]: (tool: Tool) => Partial<Tool> } = {
     description: APP_WORDS.codex.opens,
     annotations: READS_ONLY,
     // The owner opens it from the app's own list too, for the chat they are in.
-    _meta: { ui: { resourceUri: PANEL_URI }, 'openai/ui': { entrypoints: [{ type: 'thread' }] } },
+    _meta: entryOf('codex', PANEL_URI, 'Brigade'),
   }),
   set_roster: () => ({ annotations: OWN_STATE }),
   log_decision: () => ({ annotations: OWN_STATE }),
@@ -167,12 +169,11 @@ const CODEX: { [name: string]: (tool: Tool) => Partial<Tool> } = {
   panel_snapshot: ({ inputSchema }) => ({ inputSchema: { ...inputSchema, properties: { ...inputSchema.properties, countsOnly: { type: 'boolean' } } } }),
 }
 
+/** The way into a browser is offered only in an app whose page opens one. */
+const offeredIn = (host: Host) => [...LEAD_TOOLS, ...APP_TOOLS].filter(({ name }) => name !== 'panel_open_browser' || APPS[host].page.opensBrowser)
+
 /** All the tools that go with the panel, as each app is told of them. */
 export const TOOLS_FOR: { [host in Host]: Tool[] } = {
-  antigravity: [...LEAD_TOOLS, ...APP_TOOLS],
-  // The way into a browser is not offered in Codex. Its page delivers the lead's queue as
-  // Antigravity's does (brigade-panel C42 to C45).
-  codex: [...LEAD_TOOLS, ...APP_TOOLS]
-    .filter(({ name }) => name !== 'panel_open_browser')
-    .map(tool => ({ ...tool, ...CODEX[tool.name]?.(tool) })),
+  antigravity: offeredIn('antigravity'),
+  codex: offeredIn('codex').map(tool => ({ ...tool, ...CODEX[tool.name]?.(tool) })),
 }

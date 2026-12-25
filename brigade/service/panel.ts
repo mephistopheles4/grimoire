@@ -7,6 +7,7 @@
 // (brigade-panel C31).
 
 import { createHash } from 'node:crypto'
+import { APPS, nameOf, pageOf } from '../apps.mjs'
 import { entryKey, LEVEL_NAMES, MAX_ENTRIES } from '../decisions.ts'
 import type { DecisionEntry, Wanted } from '../decisions.ts'
 import { RESOURCE_MIME_TYPE } from '../panel/app-library.ts'
@@ -24,8 +25,8 @@ import { openHolds } from './holds.ts'
 import { openOwnerLines } from './owner-lines.ts'
 import type { LineOutcome } from './owner-lines.ts'
 import type { HeldFor } from './holds.ts'
-import { metaOfChat } from './hosts.ts'
-import { goalFor, hasPanel, isLevel, isOfModel, metaOf } from './leads.ts'
+import { lookOf, metaFor } from './hosts.ts'
+import { goalFor, hasPanel, isLevel, isOfModel } from './leads.ts'
 import type { Checked, Leads } from './leads.ts'
 import { openLeadView } from './lead-view.ts'
 import { OPEN_TERMINAL, OWNER_ENTRY, TAKE_BACK } from './members.ts'
@@ -73,14 +74,9 @@ export type Panel = {
 }
 
 const MIME = RESOURCE_MIME_TYPE
-/** How the page wants to be shown. Codex draws it in the chat unless it asks to stand beside it. */
-const lookFor = ({ host }: Caller) => ({
-  ui: { prefersBorder: false },
-  ...(host === 'codex' ? { 'openai/ui': { availableDisplayModes: ['inline', 'fullscreen'], preferredDisplayMode: 'fullscreen' } } : {}),
-})
 
 /** What `resources/list` answers a caller that gets the panel. */
-export const panelResources = (who: Caller) => [{ uri: PANEL_URI, name: 'Brigade panel', mimeType: MIME, _meta: lookFor(who) }]
+export const panelResources = (who: Caller) => [{ uri: PANEL_URI, name: 'Brigade panel', mimeType: MIME, _meta: lookOf(who.host) }]
 
 /** The tools that go with the panel, for one caller. One that it is not offered is none. */
 export const panelTools = (who: Caller): Tool[] =>  hasPanel(who) ? TOOLS_FOR[who.host as Host] : []
@@ -89,9 +85,6 @@ const MARKS = { read: 'read', flag: 'flagged', unflag: 'unflagged' } as const
 
 /** All that a page in a browser may call. A new tool of the panel is not in it by itself. */
 const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan']
-/** What the owner calls each app in the list of leads. A Claude Code lead has a seat. */
-const APP_NAMES: Record<Host, string> = { antigravity: 'Antigravity', codex: 'Codex' }
-const SEAT_NAME = 'Claude Code'
 /** What the mod of a Claude Code lead does. The service does the rest, as for any lead. */
 const PRESSED = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo']
 
@@ -120,8 +113,6 @@ const wroteMark = ({ messages }: Kept) => {
 
 /** How long the page's wait for its next line lasts when no wake engine runs, as the engine's own does. */
 const NEXT_MS = 20 * 1000
-/** The pages that deliver a lead's queue into its chat (brigade-panel C42 to C45). */
-const isDeliveringHost = ({ host }: Caller) => host === 'antigravity' || host === 'codex'
 
 /** The links of a snapshot as a page has it: of its to-dos and its pull requests, a stack's layers too. */
 const linksOf = ({ todos, pullRequests: { open, draft, merged, closed } }: Pick<View, 'todos' | 'pullRequests'>) =>
@@ -129,9 +120,6 @@ const linksOf = ({ todos, pullRequests: { open, draft, merged, closed } }: Pick<
 
 /** By lead, the requests that a page was shown. */
 type Asked = Map<string, Map<string, { firstSeenAt: number; isLoaded: boolean }>>
-
-/** What names a lead to ./members.ts as its own app would. */
-const metaFor = ({ host }: Caller, lead: string) => (host === 'codex' ? metaOfChat(lead) : metaOf(lead))
 
 /** Who presses, and for which lead. Each host has its own way to find that out, and what is done goes by this alone. */
 export type Asker = {
@@ -172,7 +160,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
 
   function read(who: Caller, uri: unknown): object[] | undefined {
     if (uri !== PANEL_URI) return undefined
-    return [{ uri: PANEL_URI, mimeType: MIME, text: (page ??= panelPage(depsDir)).replaceAll(HOST_MARK, who.host ?? ''), _meta: lookFor(who) }]
+    return [{ uri: PANEL_URI, mimeType: MIME, text: (page ??= panelPage(depsDir)).replaceAll(HOST_MARK, who.host ?? ''), _meta: lookOf(who.host) }]
   }
 
   /**
@@ -185,8 +173,8 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     codes.set(lead, code)
     return code
   }
-  /** The tag each line the page takes into the chat begins with. In Codex it carries the code the owner's sentence names. */
-  const tagOf = (who: Caller, lead: string) => (who.host === 'codex' ? `[brigade ${codeOf(lead)}]` : '[brigade]')
+  /** The tag each line the page takes into the chat begins with. Where the app needs one, it carries the code the owner's sentence names. */
+  const tagOf = (who: Caller, lead: string) => (pageOf(who.host)?.needsCode ? `[brigade ${codeOf(lead)}]` : '[brigade]')
 
   /**
    * The page's wait for the next line of its lead's queue (brigade-panel C44): a line the owner pressed in a browser
@@ -209,12 +197,12 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
       const line = ownerLines.next(lead)
       if (line) {
         wakes?.waking(lead)
-        return { wake: { id: line.id, text: `${who.host === 'codex' ? ownerLineOf(codeOf(lead)) : ''}${line.text}` } }
+        return { wake: { id: line.id, text: `${pageOf(who.host)?.needsCode ? ownerLineOf(codeOf(lead)) : ''}${line.text}` } }
       }
       const [first] = members.deliverable(who, lead, 1)
       // A line that wakes the lead lets the routine wake notes held for it go next (routine.ts; GRIM-425).
       if (first && first.routine === undefined) wakes?.waking(lead)
-      return first && { wake: { id: `m${first.n}`, text: first.voice && who.host !== 'codex' ? first.text : `${tagOf(who, lead)} ${first.text}` } }
+      return first && { wake: { id: `m${first.n}`, text: first.voice && !pageOf(who.host)?.needsCode ? first.text : `${tagOf(who, lead)} ${first.text}` } }
     }
     const now = entry()
     if (now) return now
@@ -249,7 +237,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     }
     if (lead === undefined) return { refused: PANEL_REFUSALS.noConversation }
     if (tool === 'read_autonomy') return levelOf(lead)
-    if (who.host === 'codex') leads.noteCodex(lead)
+    leads.noteHost(who, lead)
     if (tool === 'log_decision') {
       const logged = leads.logDecision(lead, args)
       return 'error' in logged ? { refused: logged.error } : { text: logged.value }
@@ -297,9 +285,9 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     const lead = from.lead ?? (args.lead as string | undefined)
     const asked = askedInApp.get(who) ?? new Map()
     askedInApp.set(who, asked)
-    const asker: Asker | undefined = lead === undefined ? undefined : { lead, who, meta: metaFor(who, lead), asked, sources, isModel }
+    const asker: Asker | undefined = lead === undefined ? undefined : { lead, who, meta: metaFor(who.host, lead), asked, sources, isModel }
     if (tool === 'panel_next_wake' || tool === 'panel_wake_sent') {
-      if (!isDeliveringHost(who)) return { refused: PANEL_REFUSALS.notInApp }
+      if (!pageOf(who.host)) return { refused: PANEL_REFUSALS.notInApp }
       if (from.lead === undefined) return { refused: PANEL_REFUSALS.noConversation }
       if (tool === 'panel_next_wake') return done(await nextForChat(who, from.lead, signal))
       if (typeof args.id !== 'string' || args.id === '' || !['taken', 'refused', 'silent', 'deferred'].includes(args.how as string)) {
@@ -320,7 +308,11 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
         if (there && lead !== undefined && !there.some(one => one.lead === lead)) return { refused: PANEL_REFUSALS.lead }
         return snapshot(asker, args, {
           fallbackMode,
-          ...(there || from.lead === undefined ? { leads: there ?? [] } : who.host === 'antigravity' ? { canWake: true, ...(web.canOpen() ? { canOpenBrowser: true } : {}) } : { canWake: true, sentence: panelSentenceOf(codeOf(from.lead)), linePrefix: ownerLineOf(codeOf(from.lead)) }),
+          ...(there || from.lead === undefined ? { leads: there ?? [] } : {
+            canWake: true,
+            ...(pageOf(who.host)?.opensBrowser && web.canOpen() ? { canOpenBrowser: true } : {}),
+            ...(pageOf(who.host)?.needsCode ? { sentence: panelSentenceOf(codeOf(from.lead)), linePrefix: ownerLineOf(codeOf(from.lead)) } : {}),
+          }),
           ...(args.includeMic === true ? { mic: shownMic() } : {}),
         })
       })
@@ -347,7 +339,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     const seat = who ? undefined : seats.of(lead)
     // A page in a browser allows as the pane does, by the owner's word (GRIM-369; brigade-panel C24).
     return who
-      ? { lead, who, meta: metaFor(who, lead), asked, sources, isBrowser: true }
+      ? { lead, who, meta: metaFor(who.host, lead), asked, sources, isBrowser: true }
       : // Its calls name no conversation, so its members have the connection alone as their lead.
         seat && { lead, who: seat.who, meta: undefined, asked, sources: { usage, ...seat.sources }, press: seat.press, isBrowser: true }
   }
@@ -438,8 +430,8 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
 
   const liveLeads = () =>
     [
-      ...leads.live().map(one => ({ ...one, harness: APP_NAMES[leads.callerOf(one.lead)?.host as Host] })),
-      ...seats.live().filter(({ lead }) => !leads.callerOf(lead)).map(one => ({ ...one, harness: SEAT_NAME })),
+      ...leads.live().map(one => ({ ...one, harness: nameOf(leads.callerOf(one.lead)?.host) })),
+      ...seats.live().filter(({ lead }) => !leads.callerOf(lead)).map(one => ({ ...one, harness: APPS['claude-code'].name })),
     ].sort((a, b) => b.updatedAt - a.updatedAt)
 
   // --- and what is done, for a page of any host ---
@@ -615,7 +607,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   function setLevel({ who, lead }: Asker, { level, goal }: Args): PanelAnswer {
     if (goal !== undefined && typeof goal !== 'string') return { refused: PANEL_REFUSALS.input }
     // It can be the first that is kept of a chat.
-    if (who.host === 'codex') leads.noteCodex(lead)
+    leads.noteHost(who, lead)
     // The level lasts as long as a connection holds it, and a chosen lead has none that it called on.
     leads.hold(who, lead)
     return kept(leads.setAutonomy(lead, level, goal), set => {
@@ -708,7 +700,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     letGo: holds.letGo,
     view: openLeadView({ sources, members, snapshots, reports, canOpenChats: () => opener.canOpenApp(), failed: files.error }),
     call: (tool, who, args, signal, meta) => {
-      if (!isDeliveringHost(who) && (tool === 'panel_next_wake' || tool === 'panel_wake_sent')) return Promise.resolve({ refused: PANEL_REFUSALS.notInApp })
+      if (!pageOf(who.host) && (tool === 'panel_next_wake' || tool === 'panel_wake_sent')) return Promise.resolve({ refused: PANEL_REFUSALS.notInApp })
       return checked(TOOLS_FOR[who.host as Host], tool, args, async () => {
         if (!LEAD_TOOLS.some(({ name }) => name === tool)) return callOfPage(tool, who, args, signal, meta)
         const { data, ...said } = await callOfLead(tool, who, args, meta)

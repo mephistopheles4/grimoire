@@ -507,7 +507,7 @@
 
   // --- who is in the room (GRIM-624): there only while a second chat is, or was until its link dropped ---
 
-  // A copy of APP_NAMES in brigade/mic-view.ts: keep them the same.
+  // A copy of the names in brigade/apps.mjs: keep them the same.
   const APPS = { 'claude-code': 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
   const CHAT_IS = { answering: 'answering', busy: 'busy', gone: 'can’t be reached' };
   /** Each chat with its app and what it does. Remove is on this computer's page alone. */

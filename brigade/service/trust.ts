@@ -7,6 +7,7 @@
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { App } from '../apps.mjs'
 import { samePath } from '../start.ts'
 import { localPath } from './local-files.ts'
 import { codexHome, PLATFORM } from './ports.ts'
@@ -89,10 +90,7 @@ function claudeProjects(folder: string): string[] {
   }
 }
 
-/** An app whose list counts, for a caller in that app alone. */
-export type App = 'claude-code' | 'codex' | 'antigravity'
-
-/** The folders an app's list says yes and no to, where the app keeps it. A file that can't be read names none. */
+/** The folders an app's list says yes and no to, where the app keeps it. It counts for a caller in that app alone. A file that can't be read names none. */
 const LISTS: { [app in App]: (home: string) => { yes: string[]; no: string[] } } = {
   'claude-code': home => ({ yes: claudeProjects(process.env.CLAUDE_CONFIG_DIR || home), no: [] }),
   codex: home => {

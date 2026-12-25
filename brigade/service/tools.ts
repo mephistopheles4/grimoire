@@ -5,6 +5,7 @@
 // The steering tools go to ./members.ts, the code tools to ./code.ts and the panel's to ./panel.ts,
 // for a caller whose client can show it. Which conversations a connection speaks for is told to ./leads.ts.
 
+import { pageOf } from '../apps.mjs'
 import { SESSION_ID } from '../roster.ts'
 import { CODE_TOOLS } from './code.ts'
 import type { Code } from './code.ts'
@@ -235,7 +236,7 @@ export type McpService = {
 
 // Codex asks the owner before a call of a tool that says nothing of itself. These change nothing, or what is the lead's alone.
 const CODEX_HINTS = new Map<string, object>([['status', READS_ONLY], ['view', READS_ONLY], ['wait', READS_ONLY], ['read', OWN_STATE]])
-const steeringOf = (who: Caller): Tool[] => (isCodexLead(who) ? STEERING.map(one => (CODEX_HINTS.has(one.name) ? { ...one, annotations: CODEX_HINTS.get(one.name) } : one)) : STEERING)
+const steeringOf = (who: Caller): Tool[] => (pageOf(who.host)?.needsHints && !who.member && !who.isStranger ? STEERING.map(one => (CODEX_HINTS.has(one.name) ? { ...one, annotations: CODEX_HINTS.get(one.name) } : one)) : STEERING)
 
 const said = (text: string, isError = false) => ({ content: [{ type: 'text' as const, text }], ...(isError ? { isError } : {}) })
 
@@ -344,7 +345,7 @@ async function callToolFor(
     !isAppTool &&
     !who.isStranger &&
     !who.member &&
-    (who.host === 'antigravity' || who.host === 'codex') &&
+    pageOf(who.host) !== undefined &&
     !('refused' in from) &&
     from.lead !== undefined &&
     !args.engine

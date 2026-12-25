@@ -8,6 +8,7 @@
 import { homedir } from 'node:os'
 import { connect } from 'node:net'
 import type { Socket } from 'node:net'
+import type { App } from '../apps.mjs'
 import { readChannel } from './mic.ts'
 import { parse } from './wire.ts'
 import type { Message } from './wire.ts'
@@ -33,7 +34,7 @@ const MAX_PART = 500
 
 /** The tool a chat in the room speaks with. */
 export const VOICE_ROOM = 'voice_room'
-export type VoiceApp = 'claude-code' | 'codex' | 'antigravity'
+export type VoiceApp = App
 
 type Part = { speaker: string; to: string | null; text: string }
 export type Turn = {

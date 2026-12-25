@@ -19,6 +19,7 @@ import { sweepTicks, ticksFrom, toggleTick } from '../view.ts'
 import { originRepository } from './checkout.ts'
 import { count, each, openFiles, shape } from './files.ts'
 import type { Args, Caller } from './members.ts'
+import { drawsPage } from './hosts.ts'
 import { setGitHome } from './member-git.ts'
 import { PLATFORM } from './ports.ts'
 import { LEAD_REFUSALS, NEXT_LINE } from './words.ts'
@@ -26,7 +27,7 @@ import { LEAD_REFUSALS, NEXT_LINE } from './words.ts'
 export { conversationOf, isOfModel, metaOf } from './hosts.ts'
 
 /** Whether a caller gets the panel: a lead in an app that says it can show it. */
-export const hasPanel = ({ host, hasPage, member, isStranger }: Caller): boolean => (host === 'antigravity' || (host === 'codex' && hasPage === true)) && !member && !isStranger
+export const hasPanel = ({ host, hasPage, member, isStranger }: Caller): boolean => drawsPage(host, hasPage) && !member && !isStranger
 
 export type Checked<T> = { value: T } | { error: string }
 
@@ -57,8 +58,8 @@ export type Listed = { lead: string; label: string; updatedAt: number }
 export type Leads = {
   /** The leads there are files of, the last changed first. Codex chats are left out: the panel that picks from these is another app's. */
   all(): Listed[]
-  /** Notes that a lead is a Codex chat. */
-  noteCodex(lead: string): void
+  /** Notes a lead as a Codex chat when its caller is in Codex. It notes no other app. */
+  noteHost(who: Caller, lead: string): void
   /** The live leads: those that an open connection with a panel has called for. In the same order. */
   live(): Listed[]
   /** The connection that makes a lead live. With several it is the one that called for it last. */
@@ -290,8 +291,8 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     if (pinnedRepo !== undefined && now?.workspace === workspace && now.pinnedRepo === undefined) saveMeta(lead, { pinnedRepo })
   }
 
-  function noteCodex(lead: string): void {
-    if (meta(lead)?.host !== 'codex') saveMeta(lead, { host: 'codex' })
+  function noteHost({ host }: Caller, lead: string): void {
+    if (host === 'codex' && meta(lead)?.host !== 'codex') saveMeta(lead, { host: 'codex' })
   }
 
   const all = () => listed(readdirSync(home).filter(name => SESSION_ID.test(name) && meta(name)?.host !== 'codex'))
@@ -499,5 +500,5 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
   mkdirSync(home, { recursive: true })
   for (const lead of readdirSync(home)) if (SESSION_ID.test(lead)) reset(lead)
 
-  return { all, noteCodex, live: () => listed([...callers.keys()]), callerOf: lead => callers.get(lead)?.at(-1), roster, setRoster, ticks, toggleTodo, decisions, logDecision, marks, mark: (lead, state, entries) => mark(lead, state, entries), review, toReview, markAllRead, autonomy, setAutonomy, meta, seen, hold, release }
+  return { all, noteHost, live: () => listed([...callers.keys()]), callerOf: lead => callers.get(lead)?.at(-1), roster, setRoster, ticks, toggleTodo, decisions, logDecision, marks, mark: (lead, state, entries) => mark(lead, state, entries), review, toReview, markAllRead, autonomy, setAutonomy, meta, seen, hold, release }
 }
