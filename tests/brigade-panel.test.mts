@@ -768,12 +768,12 @@ test('GRIM-159 claim 4: one press of Open in Codex opens it, and a refusal stand
 
 test('GRIM-678 lines 10 to 12: a Claude Code card with no member shows its figures, model and last report, and Open in Claude names it by its title', async () => {
   const hostile = '<b>done</b>';
-  const lone = card('dock-plan', { member: undefined, settings: undefined, graph: graph(), model: 'opus', report: { at: '10:05', line: hostile }, canOpen: true });
+  const lone = card('dock-plan', { member: undefined, settings: 'sonnet, high', graph: graph(), model: 'opus', report: { at: '10:05', line: hostile }, canOpen: true });
   const { app, press, seen, root, callsOf } = await openPage({ cards: [lone] });
   app.tools.panel_open_member = () => ({});
   await press('dock-plan');
   assert.match(seen(), /Context284k of 400k71%/);
-  assert.match(seen(), /Modelopus/);
+  assert.match(seen(), /Settingssonnet, highModelopus/);
   assert.ok(seen().includes(`Last report10:05 ${hostile}`));
   assert.equal(root.querySelectorAll('.card b').length, 0);
   await press('Open in Claude');
@@ -1764,7 +1764,6 @@ test('GRIM-678 line 13: Decisions says how many archived ones are left out, also
   for (const [decisions, left, line] of [[given.decisions, 12, '12 archived decisions are left out until you review older ones.'], [none, 1, '1 archived decision is left out until you review older ones.']]) {
     const { press, seen } = await openPage({ ...given, decisions, header: { ...headerOf(), omitted: [{ at: 'decisions.archive', kept: 5, total: 5 + left, why: 'cap' }] } });
     await press('tab-decisions');
-    await press(`History${decisions.counts.history}`);
     assert.ok(seen().includes(line), seen());
   }
 });

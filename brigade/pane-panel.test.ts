@@ -113,7 +113,7 @@ test('GRIM-678 line 3: bare /brigade typed anywhere but at the computer answers 
   expect([w.open, s.calls, seen, w.registered]).toEqual([false, 0, [], []])
 })
 
-test('GRIM-678 line 9: after a reload a session that never led starts no reads, and one that leads keeps the word that they run', async ($, on) => {
+test('GRIM-678 line 9: after a reload a session that never led starts no reads, and one that leads keeps the word that it does', async ($, on) => {
   const w = world(on, w => {
     w.dirs(BRIGADE)
     w.put(FILE, { type: 'file', data: { text: JSON.stringify(GOOD) } })
@@ -126,20 +126,21 @@ test('GRIM-678 line 9: after a reload a session that never led starts no reads, 
   await w.clock.advance(30_000)
   await w.clock.settle()
   expect(reads(w)).toBe(quiet)
-  expect(w.states.filter(([key]) => key === 'reading')).toEqual([])
+  expect(w.states.filter(([key]) => key === 'leading')).toEqual([])
   expect((await call($, GOOD)).ok).toBe(true)
   await w.clock.settle()
-  expect(w.states.filter(([key]) => key === 'reading').at(-1)?.[1]).toBe('true')
+  expect(w.states.filter(([key]) => key === 'leading').at(-1)?.[1]).toBe('true')
 })
 
-test('GRIM-678 line 9: a module that loads with the word that its reads ran starts them, with no view and no tool called', async ($, on) => {
+test('GRIM-678 line 9: a module that loads with the word that its session led starts the reads, with no view and no tool called', async ($, on) => {
   const w = world(on, w => {
     w.dirs(BRIGADE)
     w.put(FILE, { type: 'file', data: { text: JSON.stringify(GOOD) } })
   })
   // A reload takes the module's memory, so this one starts fresh and finds the word in plugin state.
-  on('state.get', (_: any, e: any, next: any) => (e.key === 'reading' ? { value: { value: true, version: 1 } } : next(e)))
+  on('state.get', (_: any, e: any, next: any) => (e.key === 'leading' ? { value: { value: true, version: 1 } } : next(e)))
   await start($)
+  await reloadMod($, w)
   await w.clock.advance(10_000)
   await w.clock.settle()
   const early = reads(w)
@@ -149,17 +150,26 @@ test('GRIM-678 line 9: a module that loads with the word that its reads ran star
   expect(w.open).toBe(false)
 })
 
-test('GRIM-678 line 9: reads that end with a pane nobody closed say so, so a reload starts none', async ($, on) => {
-  const w = world(on)
+test('GRIM-678 line 9: after a reload a session that only had a view stops reading once that is gone, and never leads', async ($, on) => {
+  const w = world(on, w => {
+    w.dirs(BRIGADE)
+    w.put(FILE, { type: 'file', data: { text: JSON.stringify(GOOD) } })
+  })
   await start($)
   await brigade($)
+  await reloadMod($, w)
+  await w.clock.advance(10_000)
   await w.clock.settle()
-  const said = () => w.states.filter(([key]) => key === 'reading').at(-1)?.[1]
-  expect(said()).toBe('true')
+  const open = reads(w)
+  expect(open).toBeGreaterThan(0)
   w.open = false
-  await w.clock.advance(5000)
+  await w.clock.advance(10_000)
   await w.clock.settle()
-  expect(said()).toBe('false')
+  const gone = reads(w)
+  await w.clock.advance(30_000)
+  await w.clock.settle()
+  expect(reads(w)).toBe(gone)
+  expect(w.states.filter(([key]) => key === 'leading')).toEqual([])
 })
 
 test('GRIM-678 line 13: the report says how many archived decisions it had no room for', async ($, on) => {

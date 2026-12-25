@@ -195,7 +195,7 @@ C6. A card with no `word` has a status the service does not know, and it is not 
 
 C7. The PR is a small icon of its state (K10) and `#212`. It is a link when `pullRequests` has a row with the same `cardTitle` and number and a `url`. Otherwise it is plain text.
 
-C8. Pressing a title, or the dial beside it, **opens** the row: the whole work text, the figures of C16, the settings, or the model where the card names none, the session's last report, the repository, the issue, and the acts that fit, in this order:
+C8. Pressing a title, or the dial beside it, **opens** the row: the whole work text, the figures of C16, the settings, the model where the card names no settings or has no member, the session's last report, the repository, the issue, and the acts that fit, in this order:
 
 | The session | Act |
 | --- | --- |
@@ -326,7 +326,7 @@ D7. The acts are **Read, next**, **Flag** and **Skip**, in a row that stays just
 
 D8. **Mark all as read** stands beside the heading `To review`. It asks in place: `Mark all 4 as read without opening them? They stay in History.` with **Mark as read** and **Cancel**. The number is `markAllCount`. While a search is on, it adds `This includes those the search hides.` If `markAllDigest` changes while the question is open, the question closes and says `The list changed, so nothing was marked.`
 
-D9. **History** shows 50 rows and **Show 50 more**. When the snapshot cut older rows for room, `Older decisions are left out. Search to find them.` stands in the button's place. When the lead's report left archived ones out, a last line says how many: `12 archived decisions are left out until you review older ones.` A row has the pick, who decided, the work and the time. An unread row is in weight 600. A waiting question reads `Asked you`, and adds `: ` and the answer when a loaded row answers it. Pressing a row opens the whole decision under it. **Flagged** rows look the same, and an open one has **Unflag**. Their number is all there are, and when the snapshot cut older ones for room, `Older flagged decisions are left out until you unflag some.` stands under the rows.
+D9. **History** shows 50 rows and **Show 50 more**. When the snapshot cut older rows for room, `Older decisions are left out. Search to find them.` stands in the button's place. When the lead's report left archived ones out, a line under the groups says how many: `12 archived decisions are left out until you review older ones.` A row has the pick, who decided, the work and the time. An unread row is in weight 600. A waiting question reads `Asked you`, and adds `: ` and the answer when a loaded row answers it. Pressing a row opens the whole decision under it. **Flagged** rows look the same, and an open one has **Unflag**. Their number is all there are, and when the snapshot cut older ones for room, `Older flagged decisions are left out until you unflag some.` stands under the rows.
 
 D10. **Search** filters all three parts. It asks the service 300 ms after the last key. The box has a cross that clears it. With no match: `No unread decision matches. Without the search, 4 are unread.` and `Nothing matches.` under the other two.
 

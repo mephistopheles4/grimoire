@@ -22,7 +22,7 @@ listener's small run files from its first draw in a session. What it reads and w
 - Nothing opens a view but the owner. `/brigade` opens the Brigade page in a browser, and a
   head-chef load opens nothing.
 - The mod's reads for a lead start when a view opens, at the first call of a lead tool or at a
-  head-chef load. After a reload of the plugin, reads that ran start again.
+  head-chef load. After a reload of the plugin, a session that led leads again.
   They stop when the pane closes, unless the session leads or the browser panel holds them.
   A session that never leads, with no pane or browser panel open, starts none of them.
 - The lead's tools are offered in every session and need no pane.

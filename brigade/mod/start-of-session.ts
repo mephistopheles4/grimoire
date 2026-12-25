@@ -36,7 +36,7 @@ import { askPaneKey, keyReached, startKeyOver, syncHold } from './key.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { leads, offerTool, paneOpen } from './seat.ts'
 
-const reading = atom({ plugin: 'grimoire', key: 'reading' } as const, false)
+const leading = atom({ plugin: 'grimoire', key: 'leading' } as const, false)
 // The engine's record of a session's start, the last one raised; writer.ts reads the same key.
 const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId: '', transcript: '' })
 
@@ -131,11 +131,11 @@ export async function sessionStarted($: EngineInterface, e: Args<'session.start'
   // reset counts it as a level above 1, so its Owner entry is followed by a Pane one.
   await restoreLevel($).catch(() => undefined)
   shared.raising.clear()
-  // Reads that ran before a reload of the module start again, with a view or
+  // A session that led before a reload of the module leads again, with a view or
   // without one (GRIM-678). The lead's tools are offered in every session
   // (GRIM-346); in one that never led, the reads wait for a lead tool's call.
   if (await paneOpen($)) await arm($)
-  if (await read($, reading)) leads($)
+  if (await read($, leading)) leads($)
   try {
     await offerTool($)
   } catch {

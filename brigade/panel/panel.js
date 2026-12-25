@@ -1279,7 +1279,7 @@
               h('div', { class: 'small pull-facts' }, reviewMark(pull.review, true) ?? h('span', { class: 'soft' }, 'no review'), h('span', { class: 'soft' }, `#${pull.number}`)),
               noteAt(`${place} ${pull.repo}#${pull.number}`))))),
           figures(one),
-          h('dl', { class: 'details small' }, [['Settings', settings], ['Model', !settings && model], ['Last report', report && `${report.at} ${report.line}`], ['Repository', member?.repository], ['Issue', member?.issue]].filter(([, text]) => text).map(([name, text]) => [h('dt', { class: 'soft' }, name), h('dd', { class: 'any' }, text)])),
+          h('dl', { class: 'details small' }, [['Settings', settings], ['Model', (!member || !settings) && model], ['Last report', report && `${report.at} ${report.line}`], ['Repository', member?.repository], ['Issue', member?.issue]].filter(([, text]) => text).map(([name, text]) => [h('dt', { class: 'soft' }, name), h('dd', { class: 'any' }, text)])),
           member?.isLive && member.leadGone && small(`This session lost its lead when the app or the service restarted. What it waits for shows once you take it over.`),
           member?.inTerminal !== undefined && small(canDo('take_back')
             ? 'You have it open in a terminal. Close it there, or press Take back. If you start another conversation in that window, Brigade takes back this one. It keeps a model or effort that you pick there. In Claude Code and Antigravity, the pick counts after one message.'
@@ -1822,8 +1822,8 @@
       group('history', 'History', counts.history, { folds: true },
         history.length > 0 ? h('ul', { class: 'rows' }, history.map(entry => entryRow('history', entry, loaded))) : none,
         // Older rows that were cut for room come with no press: asking for more pages gives the same.
-        isCut('decisions.history') ? h('p', { class: 'empty' }, 'Older decisions are left out. Search to find them.') : hasMoreHistory && button('Show 50 more', showMore, { off: isWaiting('history') }),
-        older),
+        isCut('decisions.history') ? h('p', { class: 'empty' }, 'Older decisions are left out. Search to find them.') : hasMoreHistory && button('Show 50 more', showMore, { off: isWaiting('history') })),
+      older,
     ];
   }
 

@@ -43,7 +43,7 @@ import { where } from './host.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { PANE } from '../register.tsx'
 
-const reading = atom({ plugin: 'grimoire', key: 'reading' } as const, false)
+const leading = atom({ plugin: 'grimoire', key: 'leading' } as const, false)
 const armed = atom({ plugin: 'grimoire', key: 'armed' } as const, false)
 const viewAtom = atom({ plugin: 'grimoire', key: 'view' } as const, FIRST_VIEW)
 const dismissed = atom({ plugin: 'grimoire', key: 'dismissed' } as const, [])
@@ -61,8 +61,8 @@ export async function paneOpen($: EngineInterface): Promise<boolean> {
 }
 
 // Whether this session leads: set at the first call of a lead tool past its
-// guards (GRIM-346), at a head-chef load, and after a reload that found the
-// reads running (GRIM-678). The lead's tools need no view: the pane and the
+// guards (GRIM-346), at a head-chef load, and after a reload of a
+// session that led (GRIM-678). The lead's tools need no view: the pane and the
 // browser panel only show what the reads keep.
 export let isLead = false
 
@@ -78,6 +78,7 @@ export async function armQuietly($: EngineInterface) {
 // The first call of a lead tool, or a head-chef load, makes the session a lead and
 // starts the reads once. Neither waits for them.
 export function leads($: EngineInterface) {
+  if (!isLead) void update($, leading, () => true).catch(() => undefined)
   isLead = true
   if (timers.length === 0) armQuietly($).catch(() => undefined)
 }
@@ -349,7 +350,6 @@ export async function headChefCall<E extends Args<'tool.call'>, R>($: EngineInte
 export async function paneShut($: EngineInterface, e: Args<'ui.close'>, next: Next<'ui.close'>) {
   paneClosed({ seatHolds, shutFooter, disarm, leaveBrowser: () => leaveBrowser($) })
   await update($, armed, () => false)
-  if (timers.length === 0) await update($, reading, () => false)
   return next(e)
 }
 
