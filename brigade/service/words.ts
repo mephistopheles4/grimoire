@@ -410,6 +410,7 @@ export const VOICE_PAGE_SAYS = {
   failed: 'The browser could not be opened on this machine.',
   unsupported: 'The Incantation page cannot be opened on this system yet. The mic band in the chat has the same switches.',
   notSetUp: 'Incantation is not set up on this computer yet. Type /incantation install in the chat.',
+  noChat: 'No chat on the computer has used voice yet. Type /incantation in a chat first, at the computer or over Remote Control.',
   unmuted: 'That could not be passed on. Use the mic band in the chat.',
   unstopped: 'Incantation did not answer, so the mic may still be open. Look in the chat.',
   unremoved: 'That chat may still be in the room. Ask for it in the chat, or stop voice.',
@@ -426,7 +427,7 @@ export const PHONE_SAYS = {
   /** A phone's mute or unmute of the computer's mic or voice: a phone mutes only itself, its mic and its speaker, on its own page. */
   unmute: "A phone mutes only itself, its mic and its speaker, on its own page. The computer's mic and voice are muted and unmuted at the computer.",
   noSocket: 'This phone lost its line to the computer. Press Use this phone again.',
-  voiceOff: 'Voice is off. Start it in a chat at the computer.',
+  voiceOff: 'Voice is off. Press Start listening first.',
   /** A seventh phone mic: the phone goes on hearing on `/listen`. */
   talking: 'Six phones are talking already. Wait for one to close its mic, or press Listen.',
   failed: 'The computer did not answer. Try again.',

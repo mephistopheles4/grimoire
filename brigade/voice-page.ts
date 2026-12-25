@@ -2,9 +2,13 @@ import { atom, read } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
 import {
-  BROWSER_SAYS, PANE_TOOL, SHOW_TOOL, askPage, hasPane, showInPane,
+  BROWSER_SAYS, PANE_TOOL, SHOW_TOOL, askPage, hasPane, isTypedAway, showInPane,
 // @ts-ignore TS5097: Node needs the extension.
 } from './browser-panel.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { phoneSigner } from './mod/members.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { mayCommand, pageLink } from './phone-commands.ts'
 import {
   parseStart, startFile,
 // @ts-ignore TS5097: Node needs the extension.
@@ -56,7 +60,7 @@ const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId:
 export const PAGE_MIC_SAYS = {
   on: "The page's mic is on. From the next voice start, the Incantation page in a browser hears you while it is open.",
   off: "The page's mic is off. From the next voice start, the PC's mic alone hears you. To forget it, remove this site's mic permission in the browser.",
-  elsewhere: "Type it at the computer: it changes how this computer's mic is opened.",
+  elsewhere: 'Only what you type, at this computer or over Remote Control, changes it.',
   failed: 'That could not be kept, so it is as it was. Try again.',
 } as const
 
@@ -66,9 +70,9 @@ export function pageMicCommand(args: unknown): 'on' | 'off' | undefined {
   return asked ? (asked[1]!.toLowerCase() as 'on' | 'off') : undefined
 }
 
-/** Writes `pageMic` through the listener's own command, which needs no listener running; no file is written from here (the contract on GRIM-267). Counts only typed at this computer. */
+/** Writes `pageMic` through the listener's own command, which needs no listener running; no file is written from here (the contract on GRIM-267). Counts only typed, here or over Remote Control. */
 async function setPageMic($: EngineInterface, asked: 'on' | 'off', origin: { kind?: string } | undefined): Promise<string> {
-  if (origin?.kind !== 'composer') return PAGE_MIC_SAYS.elsewhere
+  if (!mayCommand(origin)) return PAGE_MIC_SAYS.elsewhere
   try {
     const ran = await $.process.run(['node', listenScript($.plugin.root), `page-mic-${asked}`], { timeoutMs: 15_000 })
     return ran.exitCode === 0 ? PAGE_MIC_SAYS[asked] : PAGE_MIC_SAYS.failed
@@ -173,11 +177,17 @@ export async function takeStart($: EngineInterface, home: string, now: number): 
   await $.command.run({ command: 'grimoire:incantation' })
 }
 
-/** Typed at this computer, at the prompt or in an app that hosts the chat. From a phone the page would open where nobody is. */
+/** Typed at this computer, at the prompt or in an app that hosts the chat. Anywhere else the page would open where nobody is. */
 const isHere = (origin: { kind?: string } | undefined) => origin?.kind === 'composer' || origin?.kind === 'sdk'
 
 async function reply($: EngineInterface, asked: 'open' | 'default' | 'on' | 'off', origin: { kind?: string } | undefined): Promise<string> {
   if (asked === 'open' || asked === 'default') {
+    if (isTypedAway(origin)) {
+      // The phone's Start listening then starts voice in this chat.
+      const at = await place($)
+      if (at !== undefined) await ask($, at, { isThere: { session: at.id, isSent: true } }).catch(() => undefined)
+      return (await pageLink($, await phoneSigner($), '')).text
+    }
     if (!isHere(origin)) return BROWSER_SAYS.elsewhere
     // The owner's last choice of where the page goes is kept for the band's Open page and for voice's start. Unkept, it still opens.
     try {

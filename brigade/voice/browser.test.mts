@@ -156,6 +156,30 @@ test('claim 3: Start listening asks the chat that opened the page, or the one th
   assert.deepEqual(await call('voice_start'), { refused: VOICE_PAGE_SAYS.notSetUp });
 });
 
+test('GRIM-724: a phone starts voice in the chat that used it last or that sent the phone here, stops it for everyone, and with no such chat is told what to do', async () => {
+  const { mod, service, run, on } = await serve();
+  const byPhone = (tool: string) => service!.voice.page({ tool, inputs: {} });
+  const asked = () => readFileSync(join(run, 'start'), 'utf8').trim().split(' ')[1];
+  assert.deepEqual(await byPhone('voice_start'), { refused: VOICE_PAGE_SAYS.noChat });
+  await mod({ isThere: { session: CHAT } });
+  assert.deepEqual(await byPhone('voice_start'), { refused: VOICE_PAGE_SAYS.noChat }, 'a chat that only asks is not the one');
+  await mod({ isThere: { session: CHAT, isSent: true } });
+  assert.deepEqual(await byPhone('voice_start'), { data: {} });
+  assert.equal(asked(), CHAT);
+  await mod({ started: { session: OTHER } });
+  await byPhone('voice_start');
+  assert.equal(asked(), OTHER);
+  on();
+  const heard: string[] = [];
+  const listener = net.createServer(socket => socket.setEncoding('utf8').on('data', data => { heard.push(String(data)); socket.end('stopped\n'); }));
+  await new Promise<void>(done => listener.listen(0, '127.0.0.1', done));
+  open.push(() => void listener.close());
+  const token = 'a'.repeat(64);
+  writeFileSync(join(run, 'listen.json'), JSON.stringify({ port: (listener.address() as AddressInfo).port, token }));
+  assert.deepEqual(await byPhone('voice_stop'), { data: {} });
+  assert.deepEqual(heard, [`stop ${token}\n`], 'the listener is asked to end');
+});
+
 test('claim 4: the page hears within a second that voice started and ended, and the mod that a page is there', async t => {
   const { mod, signIn, on, off } = await serve();
   assert.deepEqual(await mod({ started: { session: CHAT } }), { isThere: false });
@@ -1646,7 +1670,7 @@ test('docs/spec/incantation/03-modules.md, S8.7.3, the page\'s client: the PC\'s
   mic.voiceIs(false);
 });
 
-test('browser voice_settings writes in the Browser pane and the default browser, relabels chat lines, and refuses phones even while on', async () => {
+test('browser voice_settings writes in the Browser pane and the default browser, relabels chat lines, and does the same for a phone', async () => {
   const { mod, signIn, service, on, run } = await serve();
   const settingsFile = join(run, '..', 'settings.json');
   writeFileSync(settingsFile, JSON.stringify({ engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: '0123456789abcdef' }, recorder: process.platform === 'win32' ? 'C:\\fake\\ffmpeg.exe' : '/fake/ffmpeg', name: 'Pip' }));
@@ -1669,9 +1693,11 @@ test('browser voice_settings writes in the Browser pane and the default browser,
   const bView = await call('voice_view');
   assert.equal(bView.data.wisp.name, 'Nova');
   assert.equal(bView.data.lines.find((l: any) => l.from === 'chat')?.who, 'Nova', 'browser view relabels chat lines dynamically');
-  // Phone listener refuses voice_settings and omits wisp from voice_view both while ready and while on.
-  assert.deepEqual(await service!.voice.page({ tool: 'voice_settings', inputs: {} }), { refused: VOICE_PAGE_SAYS.tool });
-  assert.equal((await service!.voice.page({ tool: 'voice_view', inputs: {} }) as { data: any }).data.wisp, undefined);
+  // GRIM-724: a joined phone edits them too, and its view shows them.
+  const byPhone = async (tool: string, inputs = {}) => (await service!.voice.page({ tool, inputs }) as { data: any }).data;
+  assert.equal((await byPhone('voice_settings', { name: 'Robin' })).wisp.name, 'Robin');
+  assert.equal((await byPhone('voice_view')).wisp.name, 'Robin');
+  assert.equal(JSON.parse(readFileSync(settingsFile, 'utf8')).name, 'Robin');
 });
 
 test('incantation C28, GRIM-326: the page in the Browser pane shows the pop-out button, and its press opens the default browser and ends the pane\'s copy', async () => {

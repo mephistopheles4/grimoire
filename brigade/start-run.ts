@@ -67,7 +67,7 @@ export type VoiceInput = {
   /** `setup` opens the page on the setup's summary, for `/incantation install` (incantation C64). */
   open?: { session: string; isInPane?: boolean; setup?: boolean }
   started?: { session: string; pageKey?: string }
-  isThere?: { session: string }
+  isThere?: { session: string; isSent?: true }
   /** One heard line of the chat that holds voice, or the end of its voice (incantation C48). */
   heard?: { session: string; text?: string; ended?: true }
 }

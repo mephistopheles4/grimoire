@@ -211,7 +211,7 @@ function createMultiplayer(given) {
     }
     return h('div', { key: 'code', class: 'code' },
       qr.size > 0 && h('svg', { key: 'qr', viewBox: `0 0 ${qr.size} ${qr.size}`, role: 'img', 'aria-label': 'QR code of the link below', 'shape-rendering': 'crispEdges' }, h('path', { d: qr.path, fill: '#000' })),
-      h('p', { class: 'small' }, "Scan it with a phone's camera, or open this link there. The phone's browser first shows a certificate warning: tell whoever joins to go past it."),
+      h('p', { class: 'small' }, "Scan it with a phone's camera, or open this link there. The phone's browser shows a certificate warning the first time, and again " + (state.oneNetwork ? 'each time the room is turned on. Go past it only on the same network as this computer.' : 'about once a week. Go past it only on your home network or its VPN.') + ' To be sure, compare its SHA-256 with the one /incantation phones gives.'),
       h('div', { class: 'address' },
         h('input', {
           key: 'link', class: 'find', type: 'text', readonly: true, autocomplete: 'off', value: link, translate: 'no', 'aria-label': 'The link that joins',
@@ -219,10 +219,7 @@ function createMultiplayer(given) {
           onfocus: event => event.target.select(), onclick: event => event.target.select(),
         }),
         !inFrame && h('button', { key: 'copy', type: 'button', class: 'text-button', onclick: copy }, hasCopied ? 'Copied' : 'Copy')),
-      state.code && h('p', { key: 'join-code', class: 'join-code small soft' }, 'Code, to type it: ', h('span', { class: 'line', translate: 'no' }, state.code)),
-      h('p', { class: 'small soft' }, state.oneNetwork
-        ? 'The warning comes back each time the room is turned on.'
-        : 'The warning comes back about once a week.'));
+      state.code && h('p', { key: 'join-code', class: 'join-code small soft' }, 'Code, to type it: ', h('span', { class: 'line', translate: 'no' }, state.code)));
   }
 
   // The phone of the Joined rows: the same drawn sign as a phone's line in What was said (I34).
@@ -344,8 +341,7 @@ function createMultiplayer(given) {
         // A phone stays paired with the room off or blocked, so it can be removed there too.
         ((isOn && !why) || joined.length > 0) && joinedList(joined),
         isPhone && isOn && ownerName(),
-        // A phone's page has no settings of the voice.
-        !room && !isPhone && groupRules(w),
+        !room && groupRules(w),
         state.controls && keptData(),
         inFrame && popOut && h('div', { key: 'popout', class: 'kept' },
           h('p', { class: 'small soft' }, 'Renewing the certificate and erasing saved data are on this page in your browser.'),

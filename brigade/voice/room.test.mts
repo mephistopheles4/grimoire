@@ -32,7 +32,7 @@ type Pressed = Omit<Room, 'multiplayer' | 'phonePage'> & {
   multiplayer: (change: RoomChange, press?: RoomPress) => Promise<Multiplayer>;
   phonePage: (ask: { tool: string; inputs: object }, tag?: string, after?: (act: () => Promise<unknown>) => void) => Promise<{ data: any }>;
 };
-type Opened = { room: Pressed; folder: string; home: string; port: number; told: { changed: boolean[]; failed: string[]; removed: number }; voiceOff: () => boolean };
+type Opened = { room: Pressed; folder: string; home: string; port: number; told: { changed: boolean[]; failed: string[]; removed: number; stopped: number; settings: object[] }; voiceOff: () => boolean };
 
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gvr-')));
@@ -72,14 +72,16 @@ async function room({ make = async () => true, erase = () => {}, voice = voiceOf
   mkdirSync(folder);
   mkdirSync(home);
   const port = await freePort();
-  const told: Opened['told'] = { changed: [], failed: [], removed: 0 };
+  const told: Opened['told'] = { changed: [], failed: [], removed: 0, stopped: 0, settings: [] };
   let isVoiceOn = true;
   const made = openRoom({
     ws: WS,
     depsDir: DEPS,
     home, folder, port,
     at: () => undefined,
-    voice: () => ({ isOn: () => voice.isOn() && isVoiceOn, view: voice.view, removeJoined: async () => (told.removed++, true) }) as unknown as RoomVoice,
+    voice: () => ({ isOn: () => voice.isOn() && isVoiceOn, view: voice.view, removeJoined: async () => (told.removed++, true),
+      stop: () => { told.stopped++; isVoiceOn = false; },
+      settings: async (inputs: object) => (told.settings.push(inputs), { data: { wisp: inputs } }) }) as unknown as RoomVoice,
     app: 'codex',
     chatName: () => 'Wisp',
     changed: isOn => told.changed.push(isOn),
@@ -186,7 +188,7 @@ test('while another live process holds the lock the room opens nothing, and its 
     ws: WS,
     depsDir: DEPS,
     home: work, folder, port: await freePort(), at: () => undefined,
-    voice: () => ({ isOn: () => true, view: () => ({}), removeJoined: async () => true }),
+    voice: () => ({ isOn: () => true, view: () => ({}), removeJoined: async () => true, stop: () => {}, settings: async () => ({ data: {} }) }),
     app: 'codex',
     chatName: () => 'Wisp', changed: () => {}, failed: () => {},
     phone: { oneNetwork: false, readNetwork: async () => ({ address: ADDRESS, name: NAME }), interfaces: () => 'a', lock: openHostLock(folder, { pid: 802, isAlive: () => true }) },
@@ -211,20 +213,21 @@ test('closing the room frees its port, lets the lock go and tells the chat, and 
   assert.equal(next.isOn(), false);
 });
 
-test('a phone\'s view holds the lines, the speakers\' names and the host, and never the sentence, a label, missed, notices, wisp or micFrom', async () => {
+test('a phone\'s view holds the lines, the speakers\' names, the host and the Wisp settings, and never the sentence, a label, missed, notices or micFrom', async () => {
   const { room: made } = await room();
   await made.access().setOwnerName('Sam');
   const { data } = await made.phonePage({ tool: 'voice_view', inputs: {} });
-  for (const never of ['sentence', 'missed', 'notices', 'wisp', 'micFrom', 'label', 'line']) {
+  for (const never of ['sentence', 'missed', 'notices', 'micFrom', 'label', 'line']) {
     if (never === 'missed' || never === 'notices') assert.deepEqual(data[never], [], never);
     else assert.equal(data[never], undefined, never);
   }
   assert.equal(data.host, 'Sam');
+  assert.equal(data.wisp.name, 'Wisp', 'GRIM-724: what its Wisp settings button edits');
   assert.deepEqual(data.lines, [{ from: 'mic', who: 'Sam (host)', text: 'the purple walrus' }, { from: 'chat', who: 'Wisp', text: 'Hello.' }]);
   assert.doesNotMatch(JSON.stringify(data), /lost words|stt-dropped|Voice is on|\[voice/);
 });
 
-test('GRIM-429 claim 18: while debugTrace is on, a phone\'s view in this room carries debug alone, voice on or off, and off it has none', async () => {
+test('GRIM-429 claim 18: while debugTrace is on, a phone\'s view in this room carries debug, voice on or off, and off it has none', async () => {
   const { room: made, home, voiceOff } = await room();
   const settings = join(home, '.grimoire', 'incantation', 'settings.json');
   mkdirSync(join(home, '.grimoire', 'incantation'), { recursive: true });
@@ -232,7 +235,6 @@ test('GRIM-429 claim 18: while debugTrace is on, a phone\'s view in this room ca
   writeFileSync(settings, JSON.stringify({ ...base, debugTrace: true }));
   const on = (await made.phonePage({ tool: 'voice_view', inputs: {} })).data;
   assert.equal(on.debug, true, 'a guest\'s page is told their words are kept');
-  assert.equal(on.wisp, undefined, 'and learns none of the settings beside it');
   voiceOff();
   assert.equal((await made.phonePage({ tool: 'voice_view', inputs: {} })).data.debug, true, 'and while voice is off too');
   writeFileSync(settings, JSON.stringify(base));
@@ -254,9 +256,21 @@ test('GRIM-625: a phone\'s view says who is in the voice room, and names each sp
 test('a phone\'s wait answers whether voice is on and nothing else, and a call that is not a phone\'s is refused', async () => {
   const { room: made } = await room();
   assert.deepEqual(await made.phonePage({ tool: 'voice_next', inputs: { isOn: false } }), { data: { isOn: true } });
-  for (const tool of ['voice_sent', 'voice_start', 'voice_stop', 'voice_settings', 'phone_take']) {
+  for (const tool of ['voice_sent', 'voice_setup', 'voice_sound', 'phone_take']) {
     assert.deepEqual(await made.phonePage({ tool, inputs: {} }), { refused: PHONE_HOST_SAYS.service }, tool);
   }
+});
+
+test('GRIM-724: a phone changes the Wisp settings and stops voice as the page at the computer does, and is answered before the room ends with voice', async () => {
+  const { room: made, told } = await room();
+  assert.deepEqual(await made.phonePage({ tool: 'voice_settings', inputs: { name: 'Pip' } }), { data: { wisp: { name: 'Pip' } } });
+  assert.deepEqual(told.settings, [{ name: 'Pip' }]);
+  assert.deepEqual(await made.phonePage({ tool: 'voice_start', inputs: {} }), { data: {} }, 'voice is on already');
+  const later: (() => Promise<unknown>)[] = [];
+  assert.deepEqual(await made.phonePage({ tool: 'voice_stop', inputs: {} }, undefined, act => later.push(act)), { data: {} });
+  assert.equal(told.stopped, 0, 'the answer goes first');
+  for (const act of later) await act();
+  assert.equal(told.stopped, 1);
 });
 
 test('the room\'s errors are fixed words: no error text, address, port, path, name, code or ticket', async t => {

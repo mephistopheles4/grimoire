@@ -32,6 +32,10 @@ export type RoomVoice = {
   isOn(): boolean
   /** Sends the second chat out of the voice room. Answers whether it went. */
   removeJoined(): Promise<boolean>
+  /** Ends voice for everyone, and with it this room. */
+  stop(): void
+  /** Reads, changes or previews the Wisp settings, as the app's page does. */
+  settings(inputs: unknown): Promise<object>
   /** "What was said" and the mic, as the PC's page has them, with no notice, mark, code or label. */
   view(): { mic?: Mic | null; said?: string[]; lines?: readonly Line[] }
 }
@@ -119,14 +123,15 @@ export function openRoom({ ws, depsDir, home, folder, port, at, voice, app, chat
 
   /**
    * A phone's view of the page (S6.3): the lines, the speakers and the owner's display name. Never the sentence, a label
-   * or its code, `missed`, `notices`, `wisp`, `micFrom`, or a line taken from the queue to the chat.
+   * or its code, `missed`, `notices`, `micFrom`, or a line taken from the queue to the chat.
    */
   function phoneView(me: string | undefined): object {
     const host = { host: ownerName() ?? NO_OWNER_NAME }
-    // GRIM-429 S3.3a: while debug mode is on, a phone's page shows the badge; the phone learns this flag alone.
-    const debug = readWispSettings(home).debugTrace ? { debug: true } : {}
+    const wisp = readWispSettings(home)
+    // GRIM-429 S3.3a: while debug mode is on, a phone's page shows the badge.
+    const debug = wisp.debugTrace ? { debug: true } : {}
     const now = voice()
-    if (!now?.isOn()) return { data: { state: 'ready', ...host, ...debug } }
+    if (!now?.isOn()) return { data: { state: 'ready', ...host, wisp, ...debug } }
     const { mic: own, said, lines } = now.view()
     const mic = own && micOfRoom(own)
     const isHearing = mic?.word === 'hearing'
@@ -135,7 +140,7 @@ export function openRoom({ ws, depsDir, home, folder, port, at, voice, app, chat
       data: {
         state: 'on', mic, heard: '', said: [...(said ?? [])],
         lines: namedLines(lines ?? [], ownerName(), chatName(), true),
-        missed: [], notices: [], ...inRoom(app, home), ...host, ...speakers, ...debug,
+        missed: [], notices: [], ...inRoom(app, home), ...host, ...speakers, wisp, ...debug,
       },
     }
   }
@@ -166,6 +171,16 @@ export function openRoom({ ws, depsDir, home, folder, port, at, voice, app, chat
       const answer = await multiplayer(change, { hasControls: true, after })
       return 'refused' in answer ? answer : { data: answer }
     }
+    if (tool === 'voice_settings') return (await voice()?.settings(inputs ?? {})) ?? { refused: PHONE_HOST_SAYS.service }
+    if (tool === 'voice_stop') {
+      // The room ends with voice, so the phone gets its answer first.
+      const stop = async () => voice()?.stop()
+      if (after) after(stop)
+      else await stop()
+      return { data: {} }
+    }
+    // This room is here only while voice is on.
+    if (tool === 'voice_start' && voice()?.isOn()) return { data: {} }
     if (tool === 'voice_remove') return (await voice()?.removeJoined()) ? { data: {} } : { refused: VOICE_PAGE_SAYS.unremoved }
     return { refused: PHONE_HOST_SAYS.service }
   }

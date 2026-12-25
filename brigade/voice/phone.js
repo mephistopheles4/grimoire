@@ -4,7 +4,6 @@
 // code's link carries after '#' or the person types. Join gives two halves of a
 // key: the listener keeps one in a cookie the page cannot read, and the page keeps the other in its
 // localStorage and sends it as a header. What differs from the page on the PC:
-//   voice_start                 is not sent: a phone cannot start voice (S7.6).
 //   opened                      waits until the person has joined.
 //   voice_mute mute and unmute  this phone's own mute, never the computer's: it sends silence while it holds the mic (S8.3).
 //   voice_mute mute-voice       this phone's own speaker, its Sound switch, never the computer's voice (S8.3, GRIM-327).
@@ -213,7 +212,7 @@ function connectHost() {
     lost: 'This phone lost its line to the computer. Press Use this phone again.',
     reconnecting: 'Reconnecting…',
     reconnectingOpen: "Reconnecting… This phone's mic is still open.",
-    voiceOff: 'Voice is off. Start it in a chat at the computer.',
+    voiceOff: 'Voice is off. Press Start listening first.',
     talking: 'Six phones are talking already. Wait for one to close its mic, or press Listen.',
     ended: 'Voice ended at the PC.',
     mutedAtPc: 'The computer is muted, so nobody hears this phone. Unmute at the computer to be heard.',
@@ -714,13 +713,6 @@ function connectHost() {
       if (!isLook) return {};
       await joining;
     }
-    // A phone cannot start voice: say so here, as the listener refuses it.
-    if (tool === 'voice_start') return { refused: SAYS.voiceOff };
-    // A phone's Stop is the door: it leaves the room, this phone's mic and sound, and voice goes on for everyone else (revision 16).
-    if (tool === 'voice_stop') {
-      void leave();
-      return { data: {} };
-    }
     // A phone's mute is its own: it sends silence while it holds the mic, and the computer's mic is not touched (S8.3).
     if (tool === 'voice_mute' && (inputs?.act === 'mute' || inputs?.act === 'unmute')) {
       sound.isMuted = inputs.act === 'mute';
@@ -766,8 +758,9 @@ function connectHost() {
     noView: () => (isRoomOff
       ? { title: 'The room is off', says: 'The room is off. Once it is on again at the computer or over Remote Control, this page goes on.' }
       : { title: 'The computer does not answer', says: 'The computer does not answer. The page keeps trying.' }),
-    /** The page draws its Stop as the door (revision 16). It is never off: a person whose line is lost can leave too. */
+    /** The page draws the door beside its Stop (revision 16): this phone's mic and sound leave the room, and voice goes on. It is never off: a person whose line is lost can leave too. */
     hasDoor: true,
+    leaveRoom: () => void leave(),
     /**
      * The button beside Stop voice that opens this phone's popover (revision 16), drawn by page.js with its own `h`; `render`
      * redraws the page. It is lit while this phone holds the mic.

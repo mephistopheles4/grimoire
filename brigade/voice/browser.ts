@@ -378,7 +378,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     const mic = pcMic && isPhone ? micOfRoom(pcMic) : pcMic
     // A phone's page says whose session it is (docs/spec/incantation/03-modules.md).
     const host = isPhone ? { host: ownerName() ?? NO_OWNER_NAME } : {}
-    const wisp = isPhone ? {} : { wisp: readWispSettings(home ?? homedir()) }
+    const wisp = { wisp: readWispSettings(home ?? homedir()) }
     // Debug mode is on (GRIM-429 S3.3a): every page shows its badge, a phone's included. The flag alone, never the setting's other keys.
     const debug = readWispSettings(home ?? homedir()).debugTrace ? { debug: true } : {}
     // The page in the Browser pane shows its pop-out sign (incantation C28, GRIM-326).
@@ -437,7 +437,9 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       case 'voice_remove':
         return (await removeJoined(home)) ? { data: {} } : { refused: VOICE_PAGE_SAYS.unremoved }
       case 'voice_start':
-        return isOnNow() || (chat !== undefined && askStart(chat, home)) ? { data: {} } : { refused: VOICE_PAGE_SAYS.notSetUp }
+        if (isOnNow()) return { data: {} }
+        if (chat === undefined) return { refused: VOICE_PAGE_SAYS.noChat }
+        return askStart(chat, home) ? { data: {} } : { refused: VOICE_PAGE_SAYS.notSetUp }
       case 'voice_sound':
         // Only by the page on 127.0.0.1: `page` below, which the phone listener answers with, refuses it.
         return isPhone || caller === undefined ? { refused: VOICE_PAGE_SAYS.tool } : soundTicket(caller)
@@ -462,7 +464,6 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
         if (isPhone) return { refused: VOICE_PAGE_SAYS.tool }
         return wizard.answer((inputs ?? {}) as Args)
       case 'voice_settings': {
-        if (isPhone) return { refused: VOICE_PAGE_SAYS.tool }
         const action = validateWispAction((inputs ?? {}) as Args)
         if (!action) return { refused: REFUSED.input }
         const targetHome = home ?? homedir()
@@ -565,8 +566,8 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     if (typeof session !== 'string' || !SESSION_ID.test(session)) return { refused: SEAT_REFUSALS.session }
     const asker = { connection: who.connection, chat: session }
     if (heard) return hear(asker, heard)
-    // A chat that only asks whether a page is there has started nothing.
-    if (wanted || started) chat = session
+    // A chat that only asks whether a page is there has started nothing, but one that sends a phone here is the one to start.
+    if (wanted || started || isThere?.isSent) chat = session
     if (started) {
       // A new holder, or a new voice of the same chat: the list starts empty (incantation C48).
       holder = asker
@@ -593,7 +594,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       }
     },
     answering: () => web.answering() - waiting.size,
-    page: (body, tag, after) => (['voice_sound', 'voice_settings', 'voice_popout', 'voice_setup'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true, undefined, tag, after)),
+    page: (body, tag, after) => (['voice_sound', 'voice_popout', 'voice_setup'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true, undefined, tag, after)),
     close: () => {
       wizard.close()
       emptyLines()
