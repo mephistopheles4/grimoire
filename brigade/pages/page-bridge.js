@@ -29,6 +29,8 @@
     connected: false,
     /* The page is open in another tab or window, and this copy waits (GRIM-473). */
     elsewhere: false,
+    hasSaved: false,
+    isLost: false,
     /* The next connection takes the page from another copy: a load or the person's press does, a reconnect never. */
     takes: true,
     paused: false,
@@ -257,7 +259,7 @@
     }
     refs.elsewhereBanner.hidden = !state.elsewhere;
     refs.elsewhereText.textContent = state.elsewhere
-      ? (surface === 'mcp-app' ? 'This page is open in another card of this chat.' : state.opening ? 'This page is now open in your browser.' : 'This page is open in another tab or window.') + ' This copy is paused, so nothing changed here is kept.'
+      ? (surface === 'mcp-app' ? 'This page is open in another card of this chat.' : state.opening ? 'This page is now open in your browser.' : 'This page is open in another tab or window.') + ' This copy is paused, so nothing changed here is kept.' + (state.isLost ? ' ' + LOST + 'Press Use it here, and make the change again.' : '')
       : '';
   }
 
@@ -872,6 +874,8 @@
   var CANT_REACH = "This page can't reach grimoire from here. NEXT: Ask in the chat to open it in the browser.";
   var ANSWER_WAIT_MS = 5000;
   var SENT = 'Sent to chat.';
+  /* For a change that came to the service after the page had moved, and after a newer change in the card that has it. */
+  var LOST = 'Your last change here came too late and was not kept. NEXT: ';
   /* The service's words for a page that is not there for this chat: noPage and notForLead in service/words.ts. */
   var IS_GONE = /^Refused: (No skill page with that id is open|That skill page belongs to another chat)\./;
 
@@ -904,7 +908,8 @@
     if (view) args.view = view;
     return appNow().callServerTool({ name: 'skill_page_sync', arguments: args }, NO_TIMEOUT).then(function (res) {
       var answer = answerOf(res);
-      if (answer.elsewhere && args.op !== 'init' && state.view === view) pauseHere();
+      /* A call that a paused copy made has nothing to pause, and its answer can come after the person took the page back. */
+      if (answer.elsewhere && view && args.op !== 'init' && state.view === view) pauseHere();
       return answer;
     });
   }
@@ -1026,6 +1031,18 @@
       showSent();
       return callSync({ op: 'ack', pageId: state.pageId, requestId: cmd.id, ok: true });
     }
+    if (cmd.kind === 'state') {
+      /* The last save of the card that had the page came after the page did. What the person changed here since is newer. */
+      var isNewest = !state.hasSaved;
+      if (isNewest) {
+        state.starting = true;
+        state.sentMark = cmd.sentMark || '';
+        applySavedState(cmd.savedState, 'back');
+        state.starting = false;
+        showSent();
+      }
+      return callSync({ op: 'ack', pageId: state.pageId, requestId: cmd.id, ok: isNewest, code: isNewest ? undefined : 'newer' });
+    }
     if (cmd.kind === 'sent') {
       state.sentMark = cmd.sentMark;
       showSent();
@@ -1145,6 +1162,8 @@
 
   function start(res) {
     state.connected = true;
+    state.hasSaved = false;
+    state.isLost = false;
     state.view = String(res.view || '');
     state.sentMark = String(res.sentMark || '');
     state.starting = true;
@@ -1284,11 +1303,21 @@
     if (surface === 'browser') {
       return Promise.resolve(sendWs({ type: 'state', state: state.savedState, reset: reset }));
     }
+    state.hasSaved = true;
     if (reset) state.sentMark = '';
     showSent();
     if (!state.pageId) return Promise.resolve(false);
+    var hadPage = Boolean(state.view);
     return callSync({ op: 'state', pageId: state.pageId, state: state.savedState, reset: reset }).then(
-      function (res) { return !res.refused && !res.elsewhere; },
+      function (res) {
+        if (res.elsewhere && !res.isKept && hadPage) {
+          if (state.elsewhere) {
+            state.isLost = true;
+            updateBar();
+          } else setBarNotice(LOST + 'Make the change again.');
+        }
+        return !res.refused && (!res.elsewhere || Boolean(res.isKept));
+      },
       function () { return false; }
     );
   }

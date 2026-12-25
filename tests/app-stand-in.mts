@@ -32,6 +32,10 @@ export async function openAppHost({ ask, html, openings, hostContext = {} }: { a
     problems,
     /** By its `op`, what a call of the page gets in place of the service's answer. */
     answers: {} as Record<string, object | undefined>,
+    /** Each call of the page and each answer, in their order, as one short line, for a failed wait to tell. */
+    trail: [] as string[],
+    /** Which calls of the page wait before they go to the service, and for what: a call that is slow on its way. */
+    holds: (_args: any): Promise<unknown> | undefined => undefined,
     /** Until a test says that the person acted, the page is only loading, and may send nothing. */
     personActed: false,
     /** Where the page of an opening is mounted: its `pageId`, or the opening's place in the list. */
@@ -100,8 +104,14 @@ export async function openAppHost({ ask, html, openings, hostContext = {} }: { a
     }
     const op = call.arguments?.op;
     if (op === 'submit' && !host.personActed) problems.push('a send while the page was only loading');
+    const { view, take } = call.arguments ?? {};
+    const named = `${op}${take ? ' take' : ''} ${String(view ?? 'no view').slice(0, 4)}`;
+    host.trail.push(`> ${named}`);
+    await host.holds(call.arguments ?? {});
     if (host.answers[op]) return { result: host.answers[op] };
     const { structuredContent, ...text } = await ask('tools/call', { name: call.name, arguments: call.arguments });
+    const { ok, elsewhere, view: given } = structuredContent ?? {};
+    host.trail.push(`< ${named} ${JSON.stringify({ ok, elsewhere, given: given?.slice(0, 4) })}`);
     return { result: strip || !structuredContent ? text : { ...text, structuredContent } };
   };
 

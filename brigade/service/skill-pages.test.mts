@@ -963,6 +963,7 @@ test('one card has the page: the newest, or the one the person takes it to; the 
   assert.deepEqual(await held, { elsewhere: true }, 'a held poll of the older card ends');
   assert.notEqual(second.view, first.view);
 
+  assert.deepEqual(await ask({ op: 'state', pageId, view: second.view, state: { sel: 'new' } }), { ok: true });
   // An older card that loads again shows the page, and does not take it.
   const again = await ask({ op: 'init', card: 'card-1' });
   assert.deepEqual([again.title, again.elsewhere, again.view], ['Box', true, undefined]);
@@ -975,16 +976,101 @@ test('one card has the page: the newest, or the one the person takes it to; the 
   const alone = await codex('skill_page_read', { pageId });
   assert.match(alone.content[0].text, /^Refused: The skill page is not connected\./, 'an older card does not stand in for the live one');
   const here = await ask({ op: 'init', card: 'card-1', take: true });
-  assert.deepEqual([here.savedState, here.poppedOut, here.sentMark], [null, false, undefined], 'the older card changed the page');
+  assert.deepEqual([here.savedState, here.poppedOut, here.sentMark], [{ sel: 'new' }, false, undefined], 'the older card changed the page');
   assert.ok(here.view);
   assert.deepEqual(await ask({ op: 'poll', pageId, view: second.view }), { elsewhere: true });
 
   // Loading the newest card again takes the page back.
   assert.ok((await ask({ op: 'init', card: 'card-2' })).view);
-  assert.deepEqual(await ask({ op: 'state', pageId, view: here.view, state: {} }), { elsewhere: true });
+  assert.deepEqual(await ask({ op: 'state', pageId, view: second.view, state: {} }), { elsewhere: true }, 'a card from before the last one saves nothing');
 
   await codex('skill_page_close', { pageId });
   assert.match((await pane({ op: 'init', card: 'card-2' })).content[0].text, /^Refused: No skill page with that id is open\./);
+});
+
+test('a save that comes after the page moved is kept, from the card that had the page just before and until the new one saves (GRIM-755)', async () => {
+  const { codex, pane } = pageTools();
+  const ask = async (args: Args) => (await pane(args)).structuredContent!;
+  const open = async () => (await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } })).structuredContent!.pageId;
+  const [pageId, other] = [await open(), await open()];
+  const take = async (id = pageId) => (await ask({ op: 'init', pageId: id, take: true })).view;
+  const save = (view: string, sel: string, id = pageId) => ask({ op: 'state', pageId: id, view, state: { sel } });
+  /** The card with `view` takes its one command, and answers it with `ack`. */
+  const answers = async (view: string, sel: string, ack: Args) => {
+    const { commands } = await ask({ op: 'poll', pageId, view });
+    assert.deepEqual(commands.map((one: any) => [one.kind, one.savedState]), [['state', { sel }]]);
+    await ask({ op: 'ack', pageId, view, requestId: commands[0].id, ...ack });
+  };
+  const [eldest, first, second] = [await take(), await take(), await take()];
+
+  assert.deepEqual(await save(eldest, 'eldest'), { elsewhere: true }, 'only the card just before');
+  const otherView = await take(other);
+  assert.deepEqual(await ask({ op: 'state', pageId: other, view: undefined, state: { sel: 'none' } }), { elsewhere: true }, 'not with no view');
+  await take(other);
+  assert.deepEqual(await save(otherView, 'other'), { elsewhere: true }, 'only for the page it had');
+  assert.deepEqual(await save(first, 'first', other), { elsewhere: true }, 'only for the page it had');
+
+  const kept = save(first, 'late');
+  await answers(second, 'late', { ok: true });
+  assert.deepEqual(await kept, { elsewhere: true, isKept: true });
+  const lost = save(first, 'later');
+  await answers(second, 'later', { ok: false, code: 'newer' });
+  assert.deepEqual(await lost, { elsewhere: true, isKept: false }, 'the new card has a change of its own on its way');
+
+  assert.deepEqual(await save(second, 'new'), { ok: true });
+  assert.deepEqual(await save(first, 'too late'), { elsewhere: true });
+  const third = await ask({ op: 'init', pageId, take: true });
+  assert.deepEqual(third.savedState, { sel: 'new' });
+
+  const again = save(second, 'again');
+  await answers(third.view, 'again', { ok: true });
+  assert.deepEqual(await again, { elsewhere: true, isKept: true }, 'the saves of the card before do not count for the new one');
+});
+
+test('a late save that the live card did not take is not kept, and does not come up later (GRIM-755)', async () => {
+  const opened = async (options = {}) => {
+    const { codex, pane } = pageTools(options);
+    const { pageId } = (await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } })).structuredContent!;
+    const ask = async (args: Args) => (await pane({ pageId, ...args })).structuredContent!;
+    const take = () => ask({ op: 'init', take: true });
+    const save = (view: string, sel: string) => ask({ op: 'state', view, state: { sel } });
+    const [first, second] = [(await take()).view, (await take()).view];
+    /** The commands that wait for the card with `view`, of which the last is one of the model. */
+    const waiting = async (view: string) => {
+      void codex('skill_page_act', { pageId, op: 'press', label: 'One' });
+      return (await ask({ op: 'poll', view })).commands.map((one: any) => one.kind);
+    };
+    // Its app has asked for commands before.
+    await waiting(second);
+    return { ask, take, save, first, second, waiting };
+  };
+  const lost = { elsewhere: true, isKept: false };
+
+  const moved = await opened();
+  const queued = moved.save(moved.first, 'late');
+  assert.deepEqual(await moved.save(moved.second, 'newer'), { ok: true });
+  const third = await moved.take();
+  assert.deepEqual([await queued, third.savedState], [lost, { sel: 'newer' }], 'the page moved before the live card asked');
+  assert.deepEqual(await moved.waiting(third.view), ['act']);
+  const taken = moved.save(moved.second, 'late');
+  assert.deepEqual(await moved.waiting(third.view), ['state', 'act']);
+  assert.deepEqual([(await moved.take()).savedState, await taken], [{ sel: 'newer' }, lost], 'the page moved before the live card answered');
+
+  const silent = await opened({ ackTimeoutMs: 1 });
+  assert.deepEqual(await silent.save(silent.first, 'late'), lost, 'the live card does not answer');
+  assert.deepEqual(await silent.waiting(silent.second), ['act']);
+
+  const out = await opened();
+  await out.ask({ op: 'popout', view: out.second });
+  assert.deepEqual(await out.save(out.first, 'late'), { elsewhere: true }, 'the page is in the browser');
+  assert.equal((await out.take()).savedState, null);
+
+  const ahead = await opened();
+  const late = ahead.save(ahead.first, 'late');
+  const { commands } = await ahead.ask({ op: 'poll', view: ahead.second });
+  await ahead.save(ahead.second, 'late and more');
+  await ahead.ask({ op: 'ack', view: ahead.second, requestId: commands[0].id, ok: true });
+  assert.deepEqual([await late, (await ahead.take()).savedState], [{ elsewhere: true, isKept: true }, { sel: 'late and more' }], 'the save that has the change in it stays');
 });
 
 test('without card ids the last copy that starts has the page, and a command that a copy did not finish is not run again (GRIM-719)', async () => {

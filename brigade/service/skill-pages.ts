@@ -74,6 +74,7 @@ export type SkillPageCommand =
   | { id: string; kind: 'reload'; title: string; kindName: string; data: unknown; extra?: Record<string, unknown>; savedState: unknown; sentMark?: string }
   | { id: string; kind: 'popout_state' }
   | { id: string; kind: 'sent'; sentMark: string }
+  | { id: string; kind: 'state'; savedState: unknown; sentMark: string | undefined }
   | { id: string; kind: 'wake'; wakeText: string }
   | { id: string; kind: 'close' }
 
@@ -116,6 +117,10 @@ export type SkillPageSession = {
   newestCard?: string
   /** The copy in the app that has the page: its calls carry this, and the calls of any other change nothing. */
   view?: string
+  /** The view before it, whose card may still have a save on its way. */
+  formerView?: string
+  /** Whether the card that has the page has saved. Then its answers are the newer ones. */
+  hasSaved?: boolean
   /** What the page calls the answers of the last send that was taken: its own digest of them, never their text. In memory alone. */
   sentMark?: string
   builder: SkillBuilderModule
@@ -335,7 +340,11 @@ export function openSkillPages(options: SkillPagesOptions) {
 
   /** Gives the page to a copy that starts. A command that the copy before took and did not finish is not run again. */
   function giveView(session: SkillPageSession): string {
+    session.formerView = session.view
+    session.hasSaved = false
     session.view = randomUUID()
+    // A late change is about the copy that had the page then, and the next one may start with newer answers.
+    session.appCommands = session.appCommands.filter(one => one.kind !== 'state')
     const waiting = new Set(session.appCommands.map(one => one.id))
     for (const [id, ack] of [...session.pendingAcks]) {
       if (waiting.has(id)) continue
@@ -476,7 +485,10 @@ export function openSkillPages(options: SkillPagesOptions) {
       poppedOut: session.poppedOut,
       paneDetached: session.paneDetached,
       onSubmit: (text, payload) => handleSubmission(session, text, payload),
-      onState: (nextState, reset) => keepState(session, nextState, reset),
+      onState: (nextState, reset) => {
+        session.hasSaved = true
+        keepState(session, nextState, reset)
+      },
       ...(session.skill === 'page'
         ? {}
         : {
@@ -896,7 +908,9 @@ export function openSkillPages(options: SkillPagesOptions) {
         return { ok: true, sentMark: session.sentMark }
       }
 
-      if (args.view !== session.view) return { elsewhere: true }
+      // The person changed an answer and the page moved before the save came here. The card that has the page now hears of it.
+      const isLateSave = op === 'state' && args.view !== undefined && args.view === session.formerView && !session.hasSaved && !session.poppedOut
+      if (args.view !== session.view && !isLateSave) return { elsewhere: true }
 
       if (op === 'poll') {
         session.appAttached = true
@@ -972,8 +986,22 @@ export function openSkillPages(options: SkillPagesOptions) {
             next: SKILL_PAGE_REFUSAL_NEXTS.submissionTooLarge,
           }
         }
+        if (isLateSave) {
+          // It is kept only once the live card shows it. That card may have a change of its own on its way, lose the page, or not answer.
+          let sent = ''
+          const told = await sendAppCommandRpc(session, id => ({ id: (sent = id), kind: 'state', savedState: args.state ?? null, sentMark: reset ? undefined : session.sentMark }))
+          session.appCommands = session.appCommands.filter(one => one.id !== sent)
+          if (!told.ok || session.poppedOut) return { elsewhere: true, isKept: false }
+          // What that card saved since has this change in it.
+          if (!session.hasSaved) {
+            if (reset) forgetSent(session)
+            keepState(session, args.state, reset)
+          }
+          return { elsewhere: true, isKept: true }
+        }
         if (reset) forgetSent(session)
         keepState(session, args.state, reset)
+        session.hasSaved = true
         return { ok: true }
       }
 
@@ -988,7 +1016,10 @@ export function openSkillPages(options: SkillPagesOptions) {
 
       if (op === 'popout') {
         // The pane shows only a card for a page of the kind `page`, so the state it names is none of the page's.
-        if (args.state !== undefined && session.skill !== 'page') keepState(session, args.state, false)
+        if (args.state !== undefined && session.skill !== 'page') {
+          session.hasSaved = true
+          keepState(session, args.state, false)
+        }
         session.poppedOut = true
         const opened = session.browserUrl ? { url: session.browserUrl, port: webOf(session).port() ?? 0 } : await registerBrowserSurface(session)
         const { url } = opened

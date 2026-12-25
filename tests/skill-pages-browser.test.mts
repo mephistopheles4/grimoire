@@ -670,8 +670,11 @@ async function openPaneHost(client: Client, openings: Opening[], hostContext: ob
   assert.notEqual(html, page, 'the page has a head to put the timers in');
   const host = await openAppHost({ ask: client.ask, html, openings, hostContext });
   cleanups.push(() => host.close());
+  lastHost = host;
   return host;
 }
+/** The app of the test that runs, whose calls a wait that ran out tells. */
+let lastHost: AppHost | undefined;
 
 test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque origin, contract memStore hydration + Reset/Undo, eagle-eye & groundtrack mount', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
@@ -1482,22 +1485,108 @@ const CHANGES = {
   contract: [PICKS_JOB, 'JSON.stringify(window.__skillPageHost.getState().answers.map(([id, one]) => [id, one.fields]))'],
   groundtrack: ["document.querySelector('#next').click()", 'String(window.__skillPageHost.getState().move)'],
 } as const;
-/** From here on the page keeps each of its saves, and `SAVED` settles when the service has answered them all. */
-const WATCH_SAVES = `(() => {
-  const { saveState } = window.pageLink;
-  window.__saves = [];
-  window.pageLink.saveState = (...args) => {
-    const save = saveState(...args);
-    window.__saves.push(save);
-    return save;
-  };
-})()`;
-const SAVED = 'Promise.all(window.__saves)';
 /** The commands that the page's cards say they ran. A command that two cards ran is in it twice. */
 const ranOf = (host: AppHost) => host.hostCalls.filter(call => call.arguments?.op === 'ack').map(call => call.arguments.requestId);
 const TITLE = "document.getElementById('title').textContent";
 const statusIn = (pane: Tab) => pane.iframeJs("document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent");
-const isNow = (pane: Tab, status: string, what: string) => waitFor(async () => (await statusIn(pane)) === status, what);
+/** `waitFor`, which tells the page's last calls when it runs out. */
+const waitInCard = (fn: () => Promise<unknown>, what: string) =>
+  waitFor(fn, what).catch(error => {
+    throw new Error(`${error.message}; the last calls: ${lastHost?.trail.slice(-30).join(' | ')}`, { cause: error });
+  });
+const isNow = (pane: Tab, status: string, what: string) => {
+  let said: unknown;
+  return waitInCard(async () => (said = await statusIn(pane)) === status, what).catch(error => {
+    throw new Error(`the card said ${said}: ${error.message}`, { cause: error });
+  });
+};
+const elsewhereIn = (pane: Tab): Promise<string> => pane.iframeJs("document.querySelector('#sp-elsewhere-banner').textContent");
+const NOT_KEPT = 'Your last change here came too late and was not kept. NEXT: ';
+/** From here on the page keeps each of its saves, and `SAVED` settles when the service has answered them all. */
+const WATCH_SAVES = `(() => {
+  const { saveState } = window.pageLink;
+  window.__saves = [];
+  window.pageLink.saveState = (...args) => { const saved = saveState(...args); window.__saves.push(saved); return saved; };
+})()`;
+const SAVED = 'Promise.all(window.__saves)';
+
+const GROUNDTRACK_PATH = SKILL_PAGES.find(([skill]) => skill === 'groundtrack')![1];
+
+/** Two cards of one page, of which the second has it. */
+async function twoCards(skill: keyof typeof CHANGES, path: string, holds?: AppHost['holds']) {
+  const { client } = await openServiceAndClient();
+  const openTab = await getBrowser();
+  const openAs = (card: string, more = {}) => client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app', ...more }, _meta: { 'claudecode/toolUseId': card } });
+  const opened = await openAs('card-1');
+  const { pageId } = opened.structuredContent;
+  const host = await openPaneHost(client, [opened]);
+  const cardOf = async (card: string) => {
+    const pane = await openTab(host.urlOf(0, { card }));
+    cleanups.push(() => pane.close());
+    return pane;
+  };
+  const first = await cardOf('card-1');
+  await waitFor(() => opsOf(host).includes('poll'), 'the first card asks for its commands');
+  if (holds) host.holds = holds;
+  await openAs('card-2', { pageId });
+  if (holds) await waitFor(() => opsOf(host).includes('ack'), 'the first card answers a command');
+  const second = await cardOf('card-2');
+  await isNow(second, 'Live', 'the second card is live');
+  if (!holds) await isNow(first, 'Open elsewhere', 'the first card pauses');
+  return { first, second, host, pageId };
+}
+
+test('in the app a card that takes the page back stays live when the answer to an earlier call of it comes late', IN_CHROME, async () => {
+  const [ack, poll, init] = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  let isAsked = false;
+  const { first, host } = await twoCards('groundtrack', GROUNDTRACK_PATH, args => {
+    if (args.op === 'ack') return ack.promise;
+    // The card heard that it is paused, and asks for its commands once more, now with no place of its own.
+    if (args.op === 'poll' && !args.view) return (isAsked = true, poll.promise);
+    return args.take ? init.promise : undefined;
+  });
+  ack.resolve();
+  await isNow(first, 'Open elsewhere', 'the first card pauses');
+  await waitFor(() => isAsked, 'the paused card asks once more');
+  await first.iframeJs(pressing('Use it here'));
+  await waitFor(() => host.hostCalls.some(call => call.arguments?.take), 'the press asks for the page');
+  await first.iframeJs(`void addEventListener('message', ({ data }) => { if (data?.result?.structuredContent?.elsewhere) window.__hasLateAnswer = true; })`);
+  poll.resolve();
+  await waitFor(() => first.iframeJs('window.__hasLateAnswer'), 'the late answer is in the card');
+  init.resolve();
+  await isNow(first, 'Live', 'the first card is live again');
+});
+
+for (const isOnItsWay of [false, true]) {
+  test(`in the app a change that comes after a newer one in the other card${isOnItsWay ? ', itself still on its way,' : ''} is not kept, and its card says so`, IN_CHROME, async () => {
+    const [change, shows] = CHANGES.groundtrack;
+    const { first, second, host } = await twoCards('groundtrack', GROUNDTRACK_PATH);
+    const [late, newer] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const saves = () => host.hostCalls.filter(call => call.arguments?.op === 'state').map(call => call.arguments.view);
+    host.holds = args => (args.op !== 'state' ? undefined : args.view === saves()[0] ? late.promise : isOnItsWay ? newer.promise : undefined);
+    await second.iframeJs(change);
+    await waitFor(() => saves().length > 0, 'the late save is on its way');
+    await first.iframeJs(pressing('Use it here'));
+    await isNow(first, 'Live', 'the first card has the page');
+    await first.iframeJs(change);
+    await first.iframeJs(change);
+    const newest = await first.iframeJs(shows);
+    assert.notEqual(newest, await second.iframeJs(shows));
+    await waitFor(() => saves().some(view => view !== saves()[0]), 'the newer change is saved');
+    if (!isOnItsWay) await waitFor(() => host.trail.some(line => line.startsWith('< state') && line.includes('"ok":true')), 'the service has the newer change');
+    late.resolve();
+    await waitInCard(async () => (await elsewhereIn(second)).includes(NOT_KEPT), 'the paused card says that its change was not kept');
+    newer.resolve();
+    assert.equal(await first.iframeJs(shows), newest);
+    assert.equal(await statusIn(first), 'Live');
+
+    await second.iframeJs(pressing('Use it here'));
+    await isNow(second, 'Live', 'the second card has the page again');
+    await first.iframeJs(pressing('Use it here'));
+    await isNow(second, 'Open elsewhere', 'the second card pauses again');
+    assert.ok(!(await elsewhereIn(second)).includes(NOT_KEPT), 'the words are about the last time');
+  });
+}
 
 for (const [skill, path] of SKILL_PAGES) {
   test(`in the app one card of a page is live, a command runs in it alone, and Use it here moves the page with its answers: ${skill}`, IN_CHROME, async () => {
@@ -1535,16 +1624,14 @@ for (const [skill, path] of SKILL_PAGES) {
         assert.notEqual(await first.iframeJs(TITLE), data.title);
       }
       const before = await second.iframeJs(shows);
-      await second.iframeJs(WATCH_SAVES);
       await second.iframeJs(change);
       await waitFor(async () => (await second.iframeJs(shows)) !== before, `${what}: the change shows`);
       const changed = await second.iframeJs(shows);
-      const saves: boolean[] = await second.iframeJs(SAVED);
-      assert.ok(saves.length > 0 && saves.every(Boolean), `${what}: the service has the change: ${saves}`);
       assert.equal(await first.iframeJs(pressing('Use it here')), true);
       await isNow(first, 'Live', `${what}: the first card is live again`);
       await isNow(second, 'Open elsewhere', `${what}: the second card pauses`);
-      assert.equal(await first.iframeJs(shows), changed, `${what}: the page came without its answers`);
+      // The save may still be on its way when the page moves, and then comes after it.
+      await waitFor(async () => (await first.iframeJs(shows)) === changed, `${what}: the page comes with its answers`);
       assert.equal(await first.iframeJs('[...document.body.children].some(node => node.inert)'), false);
       if (skill === 'eagle-eye') assert.equal(await first.iframeJs(TITLE), 'A newer draft', `${what}: the page came without its newer draft`);
       const actAgain = await client.ask('tools/call', { name: 'skill_page_act', arguments: { pageId, op: 'scroll', direction: 'top' } });
@@ -1563,6 +1650,33 @@ for (const [skill, path] of SKILL_PAGES) {
       assert.ok(ran.length >= 2, `${what}: the cards ran the commands`);
       assert.deepEqual(ran, [...new Set(ran)], `${what}: one card alone ran each command`);
       await client.ask('tools/call', { name: 'skill_page_close', arguments: { pageId } });
+    }
+  });
+
+  test(`in the app an answer whose save is still on its way when the page moves to another card comes with it: ${skill}`, IN_CHROME, async () => {
+    const [change, shows] = CHANGES[skill];
+    const { first, second, host } = await twoCards(skill, path);
+    // Back again too: the card that takes the page then has saved before. How a card counts its saves is the same for every skill.
+    for (const [from, to] of skill === 'groundtrack' ? [[second, first], [first, second]] : [[second, first]]) {
+      const before = await to.iframeJs(shows);
+      const save = Promise.withResolvers<void>();
+      const asked = host.hostCalls.length;
+      host.holds = args => (args.op === 'state' ? save.promise : undefined);
+      await from.iframeJs(WATCH_SAVES);
+      await from.iframeJs(change);
+      await waitFor(() => opsOf(host).slice(asked).includes('state'), 'the save is on its way');
+      const changed = await from.iframeJs(shows);
+      assert.notEqual(changed, before);
+      await to.iframeJs(pressing('Use it here'));
+      await isNow(to, 'Live', 'the other card has the page');
+      assert.equal(await to.iframeJs(shows), before, 'the page moved before the save');
+      save.resolve();
+      await waitInCard(async () => (await to.iframeJs(shows)) === changed, 'the answer comes with the page');
+      const saved: boolean[] = await from.iframeJs(SAVED);
+      assert.ok(saved.length > 0 && saved.every(Boolean), `the card hears that its change is kept: ${saved}`);
+      await isNow(from, 'Open elsewhere', 'the card that had the page pauses');
+      assert.equal(await statusIn(to), 'Live');
+      assert.ok(!(await elsewhereIn(from)).includes(NOT_KEPT));
     }
   });
 
