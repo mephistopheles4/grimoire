@@ -1136,6 +1136,14 @@ test('GRIM-749: a dropped link takes one chat out, and its turn goes to Wisp onc
   assert.deepEqual(joinedIn(r).map(({ name, is }: any) => [name, is]), [['Pippa', 'answering'], ['Trevor', null], ['Chef', null]], 'it is back');
 });
 
+test('GRIM-749: a chat that comes back under the name of another that is gone takes its place, so no name is there twice', async t => {
+  const r = await roomRig(t);
+  for (const one of [await r.join(CHEF), await r.join(PIPPA, 'pippa')]) one.socket.destroy();
+  await until(() => joinedIn(r)?.filter(({ is }: any) => is === 'gone').length === 2, 'both are gone');
+  await r.join({ ...PIPPA, name: 'Chef' });
+  assert.deepEqual(joinedIn(r).map(({ name, is }: any) => [name, is]), [['Chef', null]]);
+});
+
 test('GRIM-749: a turn that a dropped link gives back to Wisp ends the wait for an answer to Wisp', async t => {
   const r = await roomRig(t);
   const s = await r.join();

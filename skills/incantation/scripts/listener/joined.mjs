@@ -170,7 +170,7 @@ export function makeJoined(voice, parts) {
     from.key = key;
     state.links.set(key, from);
     lanes[key] = parts.speak.makeLane();
-    const others = state.goneChats.filter(gone => gone.chat !== chat);
+    const others = state.goneChats.filter(gone => gone.chat !== chat && nameKey(gone.name) !== nameKey(called));
     state.goneChats = others.length === state.goneChats.length ? others.slice(1) : others;
     parts.show.writeJoined();
     from.answer(id, `in ${called}`);
