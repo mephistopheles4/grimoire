@@ -55,7 +55,8 @@
     sentMark: '',
     submitSeq: 1,
     submitPending: Object.create(null),
-    activeSkill: ''
+    activeSkill: '',
+    hasStarted: false
   };
 
   /* The tab's own history entry keeps the secret, where a reload finds it and the address does not show it (GRIM-658). */
@@ -1213,6 +1214,8 @@
   }
 
   function start(res) {
+    /* `connected` goes back to false when the app holds a call. Asking again then would bring older answers over the person's. */
+    state.hasStarted = true;
     if (res.inBrowser) {
       endAsInBrowser(res.isShown);
       return;
@@ -1269,7 +1272,7 @@
           return;
         }
         /* The card's id may have brought the page already. Asking again would take it from this very copy. */
-        if (state.connected) return;
+        if (state.hasStarted) return;
         if (!state.pageId) state.pageId = String(opening.pageId);
         askInit();
       } else if (result.isError) {
@@ -1295,7 +1298,7 @@
       followTheme();
       keepClear(context.safeAreaInsets || {});
       updateBar();
-      setTimeout(function () { if (!state.connected && !wasRefused) askInit(); }, cardNow() ? OPENING_WAIT_MS : 0);
+      setTimeout(function () { if (!state.hasStarted && !wasRefused) askInit(); }, cardNow() ? OPENING_WAIT_MS : 0);
       if (typeof ResizeObserver === 'function' && document.body) {
         var ro = new ResizeObserver(function () {
           var rect = document.documentElement.getBoundingClientRect();

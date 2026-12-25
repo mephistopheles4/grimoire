@@ -1507,6 +1507,7 @@ test('in a Claude chat a drawn page whose call the app held keeps its answers, a
   assert.equal(await pane.iframeJs(shows), changed);
   const polls = opsOf(host).filter(op => op === 'poll' || op === 'ack');
   assert.deepEqual(polls.slice(0, 3), ['poll', 'poll', 'ack'], 'a held page asked by itself');
+  assert.equal(opsOf(host).filter(op => op === 'init').length, 1, 'a held page asked for itself again, which brings older answers back');
 });
 
 const BLOCKED = { isError: true, content: [{ type: 'text', text: 'Refused: Blocked in test.' }] };
