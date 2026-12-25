@@ -49,6 +49,12 @@
   /* The tab's own history entry keeps the secret, where a reload finds it and the address does not show it (GRIM-658). */
   var KEPT = 'skillPageSecret';
 
+  /* The secret in the address, and not a link to a part of the page. */
+  function secretInAddress() {
+    var found = /^#(?:secret=)?([0-9a-f]{64})$/.exec(window.location.hash);
+    return found ? found[1] : '';
+  }
+
   function wasReloaded() {
     try {
       return window.performance.getEntriesByType('navigation')[0].type === 'reload';
@@ -65,6 +71,7 @@
   function dropSecret() {
     state.secret = '';
     if (!keptSecret()) return;
+    /* The page may have fields of its own there. */
     var rest = Object.assign({}, window.history.state);
     delete rest[KEPT];
     try {
@@ -73,11 +80,8 @@
   }
 
   if (surface === 'browser') {
-    var rawHash = String(window.location.hash || '');
-    if (rawHash.charAt(0) === '#') rawHash = rawHash.slice(1);
-    if (rawHash.indexOf('secret=') === 0) rawHash = rawHash.slice(7);
-    state.secret = rawHash;
-    if (window.location.hash && window.history && typeof window.history.replaceState === 'function') {
+    state.secret = secretInAddress();
+    if (state.secret) {
       try {
         var entry = {};
         entry[KEPT] = state.secret;
@@ -85,7 +89,13 @@
       } catch (_) {}
     } else if (wasReloaded()) {
       state.secret = keptSecret();
+    } else {
+      dropSecret();
     }
+    /* The link pasted into a closed tab changes only the hash, which loads nothing. */
+    window.addEventListener('hashchange', function () {
+      if (state.closed && secretInAddress()) window.location.reload();
+    });
   }
 
   /* -- DOM helpers (textContent only, no style= attributes) -- */
@@ -771,7 +781,7 @@
       if (ev && ev.code === 4401) {
         state.closed = true;
         dropSecret();
-        setBarNotice('This page could not sign in again, so it is closed. NEXT: Open its link in the chat, or ask there to open the page again.');
+        setBarNotice('This tab could not connect to the chat, so the page is closed here. NEXT: Open the link from the chat, or ask there to open the page again.');
         updateBar();
         return;
       }

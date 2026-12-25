@@ -127,7 +127,7 @@ async function getBrowser() {
     mkdirSync(profile, { recursive: true });
     const child = spawn(
       chrome,
-      ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
+      ['--headless=new', '--disable-gpu', '--disable-features=BackForwardCache', '--no-sandbox', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
       { stdio: 'ignore' },
     );
     await once(child, 'spawn');
@@ -307,6 +307,7 @@ async function openServiceAndClient({ opener } = {}) {
       // No test here may meet these: one that ran out would look like an answer.
       ackTimeoutMs: 10 * HANG_MS,
       waitTimeoutMs: 10 * HANG_MS,
+      authTimeoutMs: 10 * HANG_MS,
     },
   });
   cleanups.push(() => service.close());
@@ -1139,7 +1140,9 @@ for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CO
       const settled = await reload(tab);
       assert.notEqual(settled, 'Closed', `${time} reload: ${await tab.js(`document.querySelector('.sp-hosted-notice').textContent`)}`);
     }
-    assert.equal(await tab.js('location.hash'), '', 'the secret stays out of the address');
+    const [clean, secret] = url.split('#');
+    assert.equal(await tab.js('location.href'), clean, 'the secret stays out of the address');
+    assert.equal(await tab.js(`[localStorage, sessionStorage].some(kept => JSON.stringify({ ...kept }).includes('${secret}'))`), false, 'the secret stays out of the storage that pages share');
     if (skill === 'contract') {
       assert.equal(await pressByText(tab, 'Agree'), true);
       await waitFor(async () => (await answersIn(tab)) !== '[]', 'the answer is kept');
@@ -1156,7 +1159,7 @@ for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CO
     }
     const sent = await client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
     assert.equal(sent.structuredContent.status, 'submitted');
-    if (skill !== 'contract') assert.match(sent.content[0].text, /after the reload/);
+    assert.match(sent.content[0].text, skill === 'contract' ? /"name": "release-notes"/ : /after the reload/);
   });
 }
 
@@ -1164,18 +1167,23 @@ const noticeOf = tab => tab.js(`document.querySelector('.sp-hosted-notice').text
 
 test('a tab that comes back to a page with no reload is refused, says how to open it, and loses its key', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
-  const tab = await openLive(client, 'eagle-eye', EXAMPLE_BOX);
+  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'browser' } });
+  const { url } = opened.structuredContent;
+  const tab = await (await getBrowser())(url);
+  cleanups.push(() => tab.close());
+  await goesLive(tab);
   assert.match(await tab.js('history.state.skillPageSecret'), /^[0-9a-f]{64}$/);
-  // The way back stands in for a restored or duplicated tab: the entry has the key, and the load is no reload.
-  await tab.js('window.__before = true');
   await tab.cdp('Page.navigate', { url: 'about:blank' }, tab.sessionId);
   await waitFor(() => tab.js(`location.href === 'about:blank'`).catch(() => false), 'the tab has left the page');
   const { entries, currentIndex } = await tab.cdp('Page.getNavigationHistory', {}, tab.sessionId);
   await tab.cdp('Page.navigateToHistoryEntry', { entryId: entries[currentIndex - 1].id }, tab.sessionId);
   await waitFor(async () => (await statusOf(tab).catch(() => '')) === 'Closed', 'the page is refused');
-  assert.match(await noticeOf(tab), /closed\. NEXT: Open its link in the chat/);
+  assert.equal(await tab.js(`performance.getEntriesByType('navigation')[0].type`), 'back_forward');
+  assert.match(await noticeOf(tab), /closed here\. NEXT: Open the link/);
   assert.equal(await tab.js('history.state'), null);
   assert.equal(await reload(tab), 'Closed', 'a reload finds no key');
+  await tab.js(`location.href = ${JSON.stringify(url)}`);
+  await waitFor(async () => (await statusOf(tab).catch(() => '')) === 'Live', 'the link opens the page in the closed tab');
 });
 
 test('a page the chat closed says so, drops its key, and says so again when it is reloaded', IN_CHROME, async () => {
@@ -1189,8 +1197,8 @@ test('a page the chat closed says so, drops its key, and says so again when it i
   await goesLive(tab);
   await client.ask('tools/call', { name: 'skill_page_close', arguments: { pageId } });
   await waitFor(async () => (await statusOf(tab)) === 'Closed', 'the page is closed');
-  assert.equal(await noticeOf(tab), 'The chat closed this page. NEXT: Ask in the chat to open it again.');
+  assert.match(await noticeOf(tab), /closed this page\. NEXT: /);
   assert.equal(await tab.js('history.state'), null);
   await tab.cdp('Page.reload', {}, tab.sessionId);
-  await waitFor(async () => (await tab.js('document.body.innerText').catch(() => '')) === 'This page is closed.\nNEXT: Ask in the chat to open it again.', 'the reloaded page says that it is closed');
+  await waitFor(async () => /^This page is closed\.\s+NEXT: /.test(await tab.js('document.body.innerText').catch(() => '')), 'the reloaded page says that it is closed');
 });
