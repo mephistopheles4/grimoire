@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { HANG_MS } from '../brigade/service/wait.mts';
-import { failedTests, filesFor, repeat, runNode } from '../scripts/repeat-changed-tests.mts';
+import { failedTests, filesFor, modFailures, repeat, runNode } from '../scripts/repeat-changed-tests.mts';
 import type { Run } from '../scripts/repeat-changed-tests.mts';
 
 /** A test file on disk that fails each time its count of runs comes to a multiple of `every`. */
@@ -35,6 +35,22 @@ test('a planted test that fails one time in three is caught, with its name and i
   assert.equal(said[1], `FAILED: ${file} failed 1 of 5 runs: the planted one`);
   assert.match(said.at(-1)!, /^NEXT: /);
   assert.equal(runs(), 5);
+});
+
+test('a test that fails early in a long file is named with its whole message, and the output stays short', t => {
+  const folder = mkdtempSync(join(tmpdir(), 'grimoire-repeat-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = join(folder, 'long.test.mjs');
+  writeFileSync(file, `import { test } from 'node:test';
+test('the early one', () => { throw new Error(Array.from({ length: 200 }, (_, i) => 'line ' + i + ' of the message').join('\\n')); });
+for (let i = 0; i < 400; i++) test('fine ' + i, () => console.log('chatter'));
+`);
+  const said: string[] = [];
+  assert.equal(repeat({ files: [file], run: runNode, say: line => said.push(line), budgetMs: 600_000 }), false);
+  const log = said.join('\n');
+  assert.match(log, /not ok \d+ - the early one/);
+  assert.deepEqual(Array.from({ length: 200 }, (_, i) => i).filter(i => !log.includes(`line ${i} of the message`)), []);
+  assert.ok(log.split('\n').length < 450, `${log.split('\n').length} lines`);
 });
 
 /** Runs `files` on a clock of its own: each run takes the time `takes` gives next, or is cut off at its limit. */
@@ -101,8 +117,10 @@ test('the script itself exits 1 on a pull request whose new test fails, and 0 on
   assert.deepEqual([green.status, /ok: tests\/new\.test\.mjs passed 5 of 5 runs/.test(green.stdout)], [0, true], green.stdout + green.stderr);
 });
 
-test("a failed test of the mod is named from Claude Code's own output", () => {
-  assert.deepEqual(failedTests('brigade/a.test.ts:\n(pass) panes > it opens [2.92ms]\n(fail) panes > it shuts [1.73ms]\n  Error: now and then\n\n 1 pass\n 1 fail\n'), ['panes > it shuts']);
+test("a failed test of the mod is named, and its message kept, from Claude Code's own output", () => {
+  const output = 'brigade/a.test.ts:\n(pass) panes > it opens [2.92ms]\n(fail) panes > it shuts [1.73ms]\n  Error: now and then\n\n 1 pass\n 1 fail\n';
+  assert.deepEqual(failedTests(output), ['panes > it shuts']);
+  assert.equal(modFailures(output), 'brigade/a.test.ts:\n(fail) panes > it shuts [1.73ms]\n  Error: now and then\n\n 1 pass\n 1 fail\n');
 });
 
 test('each job repeats the changed tests that it runs', () => {

@@ -29,13 +29,19 @@ const GRACE_MS = 30_000;
 const NODE_TEST = /\.test\.m[jt]s$/;
 const MOD_TEST = /^brigade\/[^/]+\.test\.tsx?$/;
 
-/** One run of a file: whether it passed, or `undefined` when its time ended first, and what it printed. */
-export type Run = { passed: boolean | undefined; output: string };
+/**
+ * One run of a file: whether it passed, or `undefined` when its time ended first, what it printed, and its failed tests
+ * alone, each with its whole message.
+ */
+export type Run = { passed: boolean | undefined; output: string; failures?: string };
 type Given = { files: string[]; run: (file: string, limitMs: number) => Run; say?: (line: string) => void; now?: () => number; budgetMs?: number };
 
 /** The names of the tests that failed, from Node's TAP output or from Claude Code's `(fail) name [2.10ms]`. */
 export const failedTests = (output: string) =>
   [...new Set([...output.matchAll(/^\s*(?:not ok \d+ - (.+?)(?: # .*)?|\(fail\) (.+?)(?: \[[\d.]+m?s\])?)$/gm)].map(([, node, mod]) => node ?? mod))];
+
+/** What Claude Code printed of the mod's failed tests: it says each message under its test, so all but the tests that passed. */
+export const modFailures = (output: string) => output.replace(/^\(pass\) .*\r?\n/gm, '');
 
 /** How many tests a run skipped, as one that waits for a program or a setting the job does not give it. */
 const skipped = (output: string) => Number(/^# skipped (\d+)$/m.exec(output)?.[1] ?? 0);
@@ -49,11 +55,12 @@ export function repeat({ files, run, say = console.log, now = Date.now, budgetMs
     let failed = 0;
     let longest = 0;
     let firstFailure = '';
+    let messages = '';
     let skips = 0;
     while (runs < TIMES && now() + longest < end) {
       const began = now();
       const left = end + GRACE_MS - began;
-      const { passed, output } = run(file, runs === 0 ? left : Math.min(left, Math.max(GRACE_MS, 10 * longest)));
+      const { passed, output, failures = '' } = run(file, runs === 0 ? left : Math.min(left, Math.max(GRACE_MS, 10 * longest)));
       const took = now() - began;
       // Cut off. It failed if a test had, or if it took far longer than the runs before it. Else the file is too long for the time left.
       const isHung = passed === undefined && runs > 0 && took > 2 * longest;
@@ -62,11 +69,16 @@ export function repeat({ files, run, say = console.log, now = Date.now, budgetMs
       skips = skipped(output);
       if (!isHung) longest = Math.max(longest, took);
       if (passed) continue;
-      if (failed++ === 0) firstFailure = isHung ? `${output}\nThe run did not end in ${Math.round(took / 1000)} s, and the longest before it took ${Math.round(longest / 1000)} s.` : output;
+      if (failed++ > 0) continue;
+      messages = failures.trimEnd();
+      firstFailure = isHung ? `${output}\nThe run did not end in ${Math.round(took / 1000)} s, and the longest before it took ${Math.round(longest / 1000)} s.` : output;
     }
     if (failed > 0) {
       isClean = false;
-      say(firstFailure.split('\n').slice(-150).join('\n'));
+      // The end of the output, for what the tests and the runner said last, then every message whole: in a long file they stand
+      // far above that end (GRIM-754).
+      const ending = firstFailure.split('\n').slice(-150).join('\n');
+      say(messages ? `${ending}\nThe failed tests of that run, each with its whole message:\n${messages}` : ending);
       say(`FAILED: ${file} failed ${failed} of ${runs} runs: ${failedTests(firstFailure).join('; ') || 'its output is above'}`);
     } else if (runs > 0) say(`ok: ${file} passed ${runs} of ${runs} runs${skips > 0 ? `, each with ${skips} skipped` : ''}`);
     if (runs < TIMES) say(runs === 0 ? `LEFT OUT: ${file}, as the time for this step was over` : `NOTE: ${file} ran ${runs} times and not ${TIMES}, as the time for this step was over`);
@@ -86,10 +98,10 @@ export function filesFor(job: string, changed: string[], workflow: string): stri
   return tests.filter(file => named.has(file));
 }
 
-const ranAs = ({ status, signal, error, stdout, stderr }: ReturnType<typeof spawnSync>): Run => {
+const ranAs = ({ status, signal, error, stdout, stderr }: ReturnType<typeof spawnSync>, failures: string): Run => {
   const isOver = (error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT';
   if (error && !isOver) throw error;
-  return { passed: isOver ? undefined : status === 0 && signal === null, output: `${stdout}${stderr}` };
+  return { passed: isOver ? undefined : status === 0 && signal === null, output: `${stdout}${stderr}`, failures };
 };
 const MOST_OUTPUT = 64 * 1024 * 1024;
 
@@ -98,8 +110,11 @@ export function runNode(file: string, limitMs: number): Run {
   // The runner reads this variable as "a runner started me", which is so in a test of this script.
   const { NODE_TEST_CONTEXT: _, ...env } = process.env;
   const watch = new URL('./lib/hang-watch.mts', import.meta.url).href;
-  return ranAs(spawnSync(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', `--import=${watch}`, '--test', '--test-timeout=300000', '--test-reporter=tap', file],
-    { encoding: 'utf8', timeout: limitMs, maxBuffer: MOST_OUTPUT, env: { ...env, GRIMOIRE_IN_TEST: '1' } }));
+  const failedOnly = new URL('./lib/failed-only.mts', import.meta.url).href;
+  const ran = spawnSync(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', `--import=${watch}`, '--test', '--test-timeout=300000',
+    '--test-reporter=tap', '--test-reporter-destination=stdout', `--test-reporter=${failedOnly}`, '--test-reporter-destination=stderr', file],
+    { encoding: 'utf8', timeout: limitMs, maxBuffer: MOST_OUTPUT, env: { ...env, GRIMOIRE_IN_TEST: '1' } });
+  return ranAs({ ...ran, stderr: '' }, ran.stderr);
 }
 
 /** Runs of one test file of the mod. Claude Code runs every test file of a folder, so each runs in a copy that holds no other. */
@@ -111,7 +126,8 @@ function modRunner(copy: string) {
   return (file: string, limitMs: number): Run => {
     clear();
     cpSync(file, join(copy, file));
-    return ranAs(spawnSync('claude', ['plugin', 'test', '.'], { cwd: copy, encoding: 'utf8', timeout: limitMs, maxBuffer: MOST_OUTPUT }));
+    const ran = spawnSync('claude', ['plugin', 'test', '.'], { cwd: copy, encoding: 'utf8', timeout: limitMs, maxBuffer: MOST_OUTPUT });
+    return ranAs(ran, modFailures(ran.stdout ?? ''));
   };
 }
 
