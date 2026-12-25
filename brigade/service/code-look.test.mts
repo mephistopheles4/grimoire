@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { loadBrigadeDeps } from './deps.ts';
-import { installFakes, plantTypescript } from './fake-language-server.mts';
+import { installFakes, plantTypescript, serversEnded } from './fake-language-server.mts';
 import { openLanguageServers } from './language-servers.ts';
 import { DEFAULTS } from './names.ts';
 import { problemsOf } from './problems.ts';
@@ -20,7 +20,10 @@ const WINDOWS = process.platform === 'win32';
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbl-')));
 let at, home, repo, lead, count = 0;
 
-after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+after(async () => {
+  await serversEnded(join(at.folder, 'tools'));
+  rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+});
 
 /** A test with a service and a lead of its own. Its home folder holds the list of trusted folders, so the real one is not read. */
 const test = (name, run) =>

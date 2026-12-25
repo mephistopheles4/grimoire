@@ -23,12 +23,11 @@ test('a turn goes through the engine and a waiter is told what was heard, with t
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
+  assert.match(await wait(r.home), /^ready 42 voice everly$/m);
   r.turn();
-  await written(r, 1);
   const out = await wait(r.home);
   assert.match(out, /^Heard: "hello there"$/m);
   assert.match(out, /^timing: wait 300 stt \d+$/m);
-  assert.match(out, /^ready 42 voice everly$/m);
   assert.equal(r.engine.calls, 1);
   assert.deepEqual(r.recorder.spawned[0].file, RECORDER);
 });
@@ -188,12 +187,12 @@ test('T10: a turn cut at a breath is joined to the next; one that is left hangin
   t.after(() => l.stop());
   assert.match(await wait(r.home), /^ready /m);
   r.turn();
-  await until(() => r.engine.calls === 1, 'the first half is written out');
+  await written(r, 1);
   r.turn();
   const joined = await wait(r.home);
   assert.match(joined, /^Heard: "and then rename the parse helper, please\."$/m);
   r.turn();
-  await until(() => r.engine.calls === 3, 'the turn is written out');
+  await written(r, 3);
   const left = wait(r.home);
   const [{ socket: waits }] = await asked(r.home);
   t.mock.timers.tick(149);
@@ -287,6 +286,7 @@ test('ping answers alive, never the token, and takes no queued turn; a second st
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
+  assert.match(await wait(r.home), /^ready /m);
   r.turn();
   await until(() => r.engine.calls === 1, 'the turn is heard');
   const channel = readChannel(r.home);
@@ -424,8 +424,8 @@ test('no file under the fixture home or the temp folder holds audio or heard tex
   assert.ok(r.home.startsWith(own), "the home is in this test's temp folder");
   t.after(r.cleanup);
   const l = await r.start();
+  assert.match(await wait(r.home), /^ready /m);
   r.turn();
-  await written(r, 1);
   assert.match(await wait(r.home), new RegExp(marker));
   await l.stop();
   const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
@@ -1002,7 +1002,7 @@ test('working answers held, and leaves the state, while words are heard, written
   assert.equal(await r.ask('working'), 'working', 'delivered');
   delivery = r.ask('wait');
   r.voice();
-  await until(() => r.engine.calls === 2, 'the first half is written out');
+  await until(() => r.engine.answered === 2, 'the first half is written out');
   await isHeld('a first half waits for its second');
   r.voice();
   assert.match(await delivery, /^Heard: "and then the rest\."/);
@@ -1046,7 +1046,7 @@ test('with a holder, an "unmute" heard near a line does not open the muted mic, 
   const r = await held(t, { engineOptions: { text: () => 'Unmute.' } });
   await r.ask('mute');
   const heard = async n => {
-    await until(() => r.engine.calls === n, `turn ${n} is written out`);
+    await until(() => r.engine.answered === n, `turn ${n} is written out`);
     // Its words have been acted on by the time a later ask is answered.
     assert.equal(await r.ask('dip-on'), 'dip-on');
     return statusOf(r.home);
@@ -1228,8 +1228,8 @@ test('incantation C61: a turn in another language than the voice\'s tells the mo
     t.after(r.cleanup);
     const l = await r.start();
     t.after(() => l.stop());
+    assert.match(await wait(r.home), /^ready /m);
     r.turn();
-    await written(r, 1);
     const out = await wait(r.home);
     assert.match(out, /^Heard: "/m);
     if (line) assert.match(out, new RegExp(`^${line}$`, 'm'));

@@ -9,7 +9,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { installFakes, plantTypescript } from './fake-language-server.mts';
+import { installFakes, plantTypescript, serversEnded } from './fake-language-server.mts';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, ofChat, standIn } from './stand-in.mts';
@@ -19,7 +19,10 @@ const WINDOWS = process.platform === 'win32';
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbw-')));
 let at, home, repo, lead, count = 0;
 
-after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+after(async () => {
+  await serversEnded(join(at.folder, 'tools'));
+  rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+});
 
 /** A test with a service and a lead of its own. Its home folder holds the lists of trusted folders, so no real one is read. */
 const test = (name, run) =>

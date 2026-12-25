@@ -11,7 +11,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { newProblems } from './edits-check.ts';
-import { installFakes, plantTypescript } from './fake-language-server.mts';
+import { installFakes, plantTypescript, serversEnded } from './fake-language-server.mts';
 import { DEFAULTS, readSettings, VERSION } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, ofChat, request, standIn } from './stand-in.mts';
@@ -31,7 +31,10 @@ const LATE_MS = 60_000;
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbe-')));
 let at, tools, home, repo, claude, harness, service, count = 0;
 
-after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+after(async () => {
+  await serversEnded(join(at.folder, 'tools'));
+  rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+});
 
 /**
  * A test with a service, and a chat of Claude Code in a checkout. The check after an edit has an hour here, so a slow
