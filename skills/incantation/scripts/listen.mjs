@@ -39,18 +39,18 @@ import { pathToFileURL } from 'node:url';
 import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } from './capture/ffmpeg.mjs';
 import { isEngine, loadEngine } from './engines/index.mjs';
 import { normalizeSpeech } from './engines/sherpa.mjs';
-import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, heardNotice, heardPart, isBackchannel, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord, isWait, levelDb, playedPart } from './gate.mjs';
+import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, heardNotice, heardPart, isBackchannel, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord, levelDb, playedPart } from './gate.mjs';
 import { DEFAULT_NAME, FAMILIAR_PRESETS, RETIRED_CUES, SETTINGS_DEFAULTS, WISP_CUES, checkFile, cleanCueText, cleanText, commandPath, deviceDigest, isName, isNameAddressed, joinedPath, joinedVoice, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, readWispSettings, runDir, ensureState, spokenLine, spokenPath, statusPath, typedPath, voiceLanguage, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
 import { liftWav, makeDip } from './dip.mjs';
 import { openHolder } from './holder.mjs';
+import { makeJoined } from './listener/joined.mjs';
 import { makeState } from './listener/state.mjs';
 import { METER, Meter, Speakers, levelsLine } from './meter.mjs';
 import { findPlayer, makePlayer } from './player.mjs';
 import { RefFeed, isEcho, makeAec, wavTo16k } from './echo.mjs';
 import { makeTrace, traceHasWords, wordCount } from './trace.mjs';
 import { makeOutput, makeSpeech, wavSamples } from './stream.mjs';
-import { openLink } from './room-link.mjs';
-import { APPS, LINK_VERSION, NO_NAME_NEEDED, Room, backgroundLines, isAddressed } from './room.mjs';
+import { APPS, NO_NAME_NEEDED, Room, backgroundLines, isAddressed } from './room.mjs';
 import { TAG, lineMs, micPath, openPhonePipe, phonePath, shareOf, voicesPath } from './phone.mjs';
 import { TurnHold, makeTurnJudge } from './turn.mjs';
 
@@ -360,7 +360,6 @@ export async function startListener(options = {}) {
     const joiner = new Joiner(gateKnobs);
     // The voice room (GRIM-622): its rules. Its link and the turns that wait to be placed are in `state`.
     const room = new Room({ knobs, name: () => state.settings.name ?? DEFAULT_NAME });
-    let isInviting = false;
     const notices = new Map();
     const token = randomBytes(32);
     const parentPid = options.parentPid ?? process.ppid;
@@ -651,7 +650,7 @@ export async function startListener(options = {}) {
       if (word === 'mute' || word === 'unmute') setMuted(word === 'mute', { agoMs: Math.max(0, Date.now() - st.mtimeMs) });
       // The band's second button: the listener's own voice, apart from the mic.
       if (word === 'mute-voice' || word === 'unmute-voice') setVoiceMuted(word === 'mute-voice');
-      if (word === 'remove') remove();
+      if (word === 'remove') parts.joined.remove();
     };
 
     const done = new Promise(r => (state.resolveDone = r));
@@ -712,7 +711,7 @@ export async function startListener(options = {}) {
 
     const serve = () => {
       if (state.finished) return;
-      placeTurns();
+      parts.joined.placeTurns();
       if (!state.waiter) return;
       const now = Date.now();
       // A PC turn a phone may have heard too waits, and the turns after it with it, so their order holds (S8.3).
@@ -853,7 +852,7 @@ export async function startListener(options = {}) {
       const at = joiner.nextAt();
       if (at === null) return;
       state.joinTimer = setTimeout(() => {
-        for (const item of joiner.due(Date.now())) enqueue(item);
+        for (const item of joiner.due(Date.now())) parts.joined.enqueue(item);
         armJoin();
         serve();
       }, Math.max(at - Date.now(), 0) + 5);
@@ -872,7 +871,7 @@ export async function startListener(options = {}) {
 
     // The held part of a cut turn goes on now: its continuation will not come, or was lost.
     const releaseHeld = chain => {
-      for (const out of joiner.flush(Date.now(), chain)) enqueue(out);
+      for (const out of joiner.flush(Date.now(), chain)) parts.joined.enqueue(out);
       armJoin();
     };
 
@@ -938,205 +937,7 @@ export async function startListener(options = {}) {
       return 'working\n';
     };
 
-    // --- the voice room (GRIM-622; room.mjs, docs/spec/incantation/03-modules.md) ---
-
-    // The words and numbers of the room in the trace, while a chat is in.
-    const traceRoom = record => {
-      if (room.chat) trace.write({ at: Date.now(), ...record });
-    };
     const guestOf = tag => (!tag || isOwnerTag(tag) ? null : /^\[voice from (.*) on "/.exec(tag)[1]);
-
-    // A kept turn for a chat: the lines of that chat that wait were written without it.
-    const overtake = (chat, backchannel = false) => {
-      if (!backchannel) lanes[chat].epoch++;
-      lanes[chat].turns++;
-      if (chat !== 'room') return;
-      state.isAsking = false;
-      state.workingUntil = null;
-    };
-
-    // A turn on its way to a chat. With one in the room it waits until nobody can have heard it twice, since what a phone
-    // heard too is a guest's and not the owner's, and words that a chat got can't be taken back.
-    const enqueue = item => {
-      if (room.chat) return void state.incoming.push(item);
-      const { marks } = placeOf(item);
-      queue.push({ ...item, marks });
-    };
-    const placeOf = item => {
-      const main = voiceLanguage(ownProfile);
-      const spokenIn = (item.langs ?? []).find(lang => lang !== main);
-      const said = {
-        item,
-        text: cleanText(item.text, knobs.maxText * 16),
-        guest: guestOf(item.tag),
-        from: item.from,
-        isClosing: isClosing(item.text),
-        isWait: isWait(item.text),
-        isUnsure: !item.tag && (isOverGuest(item) || (isGroupRoom() && ((item.holdUntil ?? 0) > 0 || item.passes) && (isPhoneBusy() || isOnHeldPhone(item)))),
-        isFirst: item.isFirst === true,
-        backchannel: item.backchannel,
-        continued: item.continued,
-        chain: item.chain,
-        more: item.cut && !endedChains.has(item.chain),
-        interrupted: lanes.joined.cut,
-        language: main && spokenIn ? [spokenIn, main] : null,
-      };
-      return { said, ...room.place(said, { now: clock(), isGroup: isGroupRoom(), isProactive: state.settings.proactiveGroup === true }) };
-    };
-    const placeTurns = () => {
-      if (!state.incoming.length) return;
-      const now = Date.now();
-      // The turns after one that waits wait with it, so their order holds. A command word goes past them.
-      const kept = room.chat ? state.incoming.findIndex(item => !item.passes && ((item.holdUntil ?? 0) > now || isOnHeldPhone(item))) : -1;
-      // The owner's "wait" takes what they said before it along, or the chat would hear the request after the stop.
-      const stop = state.incoming.findLastIndex(item => item.passes && guestOf(item.tag) === null && isWait(item.text));
-      const ready = kept < 0 ? state.incoming : state.incoming.filter((item, i) => i < Math.max(kept, stop) || item.passes);
-      state.incoming = state.incoming.filter(item => !ready.includes(item));
-      for (const item of ready) placeTurn(item);
-      clearTimeout(state.placeTimer);
-      const until = state.incoming[0]?.holdUntil ?? 0;
-      if (until > now) state.placeTimer = setTimeout(serve, until - now + 5);
-    };
-    const placeTurn = item => {
-      const { said, n, to, rule, marks, turn } = placeOf(item);
-      traceRoom({ kind: 'turn', n, for: to, rule, waitMs: Math.round(item.waitMs) });
-      state.cueFor = to;
-      if (to === 'room' || to === 'both') toRoom(item, said, marks);
-      if (turn) toJoined(turn, item.tag);
-    };
-    const toRoom = (item, said, marks) => {
-      overtake('room', item.backchannel);
-      // With no chat in the room, the queue itself waits for a copy from a phone.
-      queue.push({ ...item, holdUntil: room.chat ? 0 : item.holdUntil, said, marks });
-    };
-    const toJoined = (turn, tag) => {
-      overtake('joined');
-      lanes.joined.heard = [];
-      lanes.joined.cut = null;
-      state.link.send(turn);
-      holder?.joined?.({ turn: { to: room.chat.name, text: turn.heard, tag: tag ?? null, isHanded: turn.handed !== null } });
-      writeJoined();
-    };
-
-    // The room chat hands over the last turn it was given.
-    const pass = () => {
-      if (room.chat && hasWords()) return releaseTurns(), 'held\n';
-      const given = room.passable;
-      const { word, turn } = room.pass(clock());
-      if (turn) {
-        traceRoom({ kind: 'turn', n: turn.n, for: 'joined', rule: 'handed', waitMs: 0 });
-        state.cueFor = 'joined';
-        toJoined(turn, given.item.tag);
-      }
-      return `${word}\n`;
-    };
-    // Turns that the joined chat did not get, for the room chat.
-    const giveBack = turns => {
-      for (const { marks, ...said } of turns) {
-        holder?.joined?.({ lost: { text: said.text, tag: said.item.tag ?? null } });
-        toRoom({ ...said.item, at: Date.now() }, said, marks);
-      }
-    };
-    // The chat is out, however it went. A dropped link gives the turns it had not taken back; every other way throws them away.
-    const chatLeaves = ({ isDropped = false } = {}) => {
-      state.leftName = room.chat.name;
-      state.isAsking ||= room.waiting.room;
-      state.link = null;
-      lanes.joined.epoch++;
-      if (isDropped) state.goneChat = { name: room.chat.name, app: room.chat.app, is: 'gone' };
-      if (isDropped) giveBack(room.drop());
-      else room.leave();
-      writeJoined();
-      serve();
-    };
-    const remove = () => {
-      if (!state.link) return 'nobody\n';
-      if (state.current && state.playingLine.line.by === 'joined') stopLine();
-      state.link.end({ type: 'out', why: 'removed' });
-      chatLeaves();
-      return 'out\n';
-    };
-
-    // Why a chat may not join now, or null.
-    const refusal = name => {
-      if (state.finished || state.ending || !state.isWarm) return 'voice-off';
-      if (state.link || isInviting) return 'full';
-      const key = text => text.normalize('NFC').toLowerCase();
-      // The page, the band and the background name the owner `You` or `the owner`.
-      return [state.settings.name ?? DEFAULT_NAME, 'You', 'Owner'].some(taken => key(name) === key(taken)) ? 'name-taken' : null;
-    };
-    const takeInvite = async (from, { id, chat, name, app }) => {
-      const refuse = word => from.end({ type: 'answer', id, word });
-      const why = refusal(name);
-      if (why) return refuse(why);
-      isInviting = true;
-      const voice = joinedVoice(ownProfile);
-      const voices = await Promise.resolve().then(() => state.engine.profiles()).catch(() => []);
-      isInviting = false;
-      if (from.isGone) return;
-      if (!voices.some(v => v.id === voice)) return refuse('no-voice');
-      if (state.finished || state.ending) return refuse('voice-off');
-      state.link = from;
-      lanes.joined = makeLane();
-      room.join({ id: chat, name: name.normalize('NFC'), app }, clock(), { isWaiting: state.isAsking });
-      state.goneChat = null;
-      writeJoined();
-      from.answer(id, 'in');
-      sayOwn(`${room.chat.name} here.`, () => state.link !== from, voice);
-      makeCues('joined', voice).catch(() => {});
-    };
-    const takeJoinedSay = (from, { id, text: raw, ask: isAsk, after }) => {
-      const answer = word => from.answer(id, word);
-      const word = state.link === from ? room.sayWord(after) : 'off';
-      if (word) return answer(word);
-      const text = cleanText(raw, knobs.maxSayChars);
-      const line = { by: 'joined', name: room.chat.name, text, ask: isAsk, after, from, voice: joinedVoice(ownProfile), reply: answer };
-      if (!text || (!state.voiceMuted && !player.available) || lanes.joined.inSay >= 1 + knobs.sayQueueMax) return answer('say-failed');
-      const counts = state.voiceMuted ? () => (lineCounts(line), showLine(text, line.name), answer('muted')) : undefined;
-      queueLine({ ...line, counts, started: () => (answer('speaking'), () => {}) });
-    };
-    // May the joined chat act? Words that nobody has placed yet can be for it, a "no, wait" included, so its answer waits for them.
-    const takeJoinedWorking = async (from, { id, after }) => {
-      const waitedFrom = Date.now();
-      const isHearing = () => state.link === from && hearingTurn();
-      while (isHearing() && Date.now() - waitedFrom <= knobs.holdSayMs) await new Promise(r => setTimeout(r, knobs.holdPollMs));
-      from.answer(id, state.link !== from ? 'off' : isHearing() ? 'held' : room.workingWord(after));
-    };
-    const takeState = ({ turn: n, is }) => {
-      traceRoom({ kind: 'state', n, is });
-      if (is === 'taken') room.took(n);
-      else if (is === 'waits') room.waits(n);
-      else {
-        giveBack(room.lost(n));
-        serve();
-      }
-    };
-    const takeMessage = (from, message) => {
-      if (message.type === 'invite') return void takeInvite(from, message);
-      if (message.type === 'say') return void takeJoinedSay(from, message);
-      if (message.type === 'working') return void takeJoinedWorking(from, message);
-      if (message.type === 'state') return void (state.link === from && takeState(message));
-      from.end({ type: 'answer', id: message.id, word: 'out' });
-      if (state.link === from) chatLeaves();
-    };
-    const takeLink = (socket, version, rest) => {
-      if (version !== LINK_VERSION) return void socket.end(`${JSON.stringify({ type: 'out', why: 'version' })}\n`);
-      socket.write(`${JSON.stringify({ type: 'room', version: LINK_VERSION })}\n`);
-      openLink(socket, rest, {
-        take: takeMessage,
-        gone(from) {
-          from.isGone = true;
-          if (state.link === from && !state.finished) chatLeaves({ isDropped: true });
-        },
-      });
-    };
-    // What the time does in the room: the floor and an open question lapse, and a turn waits for a chat that is busy.
-    const tickRoom = () => {
-      if (!room.chat) return;
-      room.tick(clock());
-      writeJoined();
-      if (room.takeBusyDue(clock())) sayOwn(`${room.chat.name} is busy, and gets this next.`, () => !room.isBusy);
-    };
 
     // The four mute words, from the channel or the holder, and what each answers.
     const MUTES = {
@@ -1293,7 +1094,7 @@ export async function startListener(options = {}) {
     // What every frame does, whichever mic it came from.
     const beat = () => {
       tickHolds();
-      tickRoom();
+      parts.joined.tickRoom();
       checkCue();
       checkProgress();
     };
@@ -1533,7 +1334,7 @@ export async function startListener(options = {}) {
       // and the next delivery says `interrupted`. With a chat in the room, only the says of the chat that the turn
       // is for are, once it is placed.
       if (state.current && !backchannel) stopLine();
-      if (!room.chat) overtake('room', backchannel);
+      if (!room.chat) parts.joined.overtake('room', backchannel);
       armIdle();
       state.thinkingUntil = Date.now() + knobs.thinkingMs;
       const src = ++keptCount;
@@ -1560,7 +1361,7 @@ export async function startListener(options = {}) {
         continued: !!turn.continued,
         chain: turn.chain,
       };
-      for (const out of joiner.offer(item, Date.now())) enqueue(out);
+      for (const out of joiner.offer(item, Date.now())) parts.joined.enqueue(out);
       armJoin();
       writeStatus();
       serve();
@@ -1989,8 +1790,8 @@ export async function startListener(options = {}) {
         setWorking();
         return void asked.end('working\n');
       }
-      if (asked.verb === 'pass') return void asked.end(pass());
-      if (asked.verb === 'remove') return void asked.end(remove());
+      if (asked.verb === 'pass') return void asked.end(parts.joined.pass());
+      if (asked.verb === 'remove') return void asked.end(parts.joined.remove());
       if (asked.verb === 'reload') {
         reloadSettings();
         return void asked.end('reloaded\n');
@@ -2008,6 +1809,43 @@ export async function startListener(options = {}) {
       }
     };
 
+    // --- the parts ---
+    // What every part may use and nobody replaces. What is replaced is in `state`.
+    const voice = { clock, endedChains, holder, knobs, lanes, ownProfile, queue, room, state, trace };
+    const parts = {};
+    parts.joined = makeJoined(voice, parts);
+    // These parts are still in this function. Some of their functions are declared further down, so each is reached when it is called.
+    parts.hear = {
+      guestOf: (...given) => guestOf(...given),
+      isOnHeldPhone: (...given) => isOnHeldPhone(...given),
+      isOverGuest: (...given) => isOverGuest(...given),
+      isPhoneBusy: (...given) => isPhoneBusy(...given),
+    };
+    parts.phones = {
+      isGroupRoom: (...given) => isGroupRoom(...given),
+    };
+    parts.deliver = {
+      hasWords: (...given) => hasWords(...given),
+      hearingTurn: (...given) => hearingTurn(...given),
+      releaseTurns: (...given) => releaseTurns(...given),
+      serve: (...given) => serve(...given),
+    };
+    parts.show = {
+      showLine: (...given) => showLine(...given),
+      writeJoined: (...given) => writeJoined(...given),
+    };
+    parts.speak = {
+      lineCounts: (...given) => lineCounts(...given),
+      makeLane: (...given) => makeLane(...given),
+      player,
+      queueLine: (...given) => queueLine(...given),
+      sayOwn: (...given) => sayOwn(...given),
+      stopLine: (...given) => stopLine(...given),
+    };
+    parts.cues = {
+      makeCues: (...given) => makeCues(...given),
+    };
+    // --- the parts are connected ---
     // A connection says `wait`, `stop`, `ping` and the other one-word commands, or
     // `say` with its byte count and text, with the token, within 2 s, or it is
     // closed. Until then it holds no slot. With a holder nobody hears or speaks here:
@@ -2034,7 +1872,7 @@ export async function startListener(options = {}) {
         const joins = /^room ([0-9a-f]{64}) (\d{1,9})\r?$/.exec(pending.slice(0, nl));
         if (joins) {
           if (!sameToken(joins[1], token)) return socket.destroy();
-          return void takeLink(socket, Number(joins[2]), Buffer.from(pending.slice(nl + 1), 'latin1'));
+          return void parts.joined.takeLink(socket, Number(joins[2]), Buffer.from(pending.slice(nl + 1), 'latin1'));
         }
         const progress = /^progress ([0-9a-f]{64}) (\d{1,5})\r?$/.exec(pending.slice(0, nl));
         if (progress) {
@@ -2062,10 +1900,10 @@ export async function startListener(options = {}) {
           return void socket.end('reloaded\n');
         }
         if (Object.hasOwn(MUTES, m[1])) return void socket.end(MUTES[m[1]]());
-        if (m[1] === 'remove') return void socket.end(remove());
+        if (m[1] === 'remove') return void socket.end(parts.joined.remove());
         if (m[1] === 'stop') return void finish('stopped').then(() => socket.end('stopped\n'));
         if (holder) return void socket.end({ wait: 'listener error waiting\n', idle: 'idle-timeout\n', working: '', 'work-on': '', pass: 'refused\n' }[m[1]]);
-        if (m[1] === 'pass') return void socket.end(pass());
+        if (m[1] === 'pass') return void socket.end(parts.joined.pass());
         if (m[1] === 'work-on') return void socket.end(workOn());
         if (m[1] === 'working') {
           if (room.waiting.room) return void socket.end('waiting\n');

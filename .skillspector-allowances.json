@@ -218,6 +218,15 @@
     },
     {
       "skill": "incantation",
+      "path": "scripts/listener/joined.mjs",
+      "reason_code": "static_parse_limit",
+      "analyzers": [
+        "static_patterns_tool_misuse"
+      ],
+      "reason": "The voice listener's part for a second chat in the voice room, moved out of scripts/listen.mjs with nothing changed in it (GRIM-656). The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. The entry also accepts a marker-pass give-up inside that one check, which the scanner reports under this code. Read by hand on 2026-12-24 (GRIM-656): the file starts no program, holds no rm, del or erase in any spelling, no eval, no Function constructor and no shell string, and writes and deletes no file itself; it answers on the socket of the chat that joins, and has the listener's other parts speak and write."
+    },
+    {
+      "skill": "incantation",
       "path": "scripts/trace.mjs",
       "reason_code": "static_parse_limit",
       "analyzers": [
