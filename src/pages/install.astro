@@ -7,24 +7,24 @@ import '../styles/doc.css';
 const host = id => HOSTS.find(h => h.id === id);
 const cmds = id => host(id).commands;
 ---
-<Page title="Install grimoire" description="Install grimoire's six agent skills in Claude Code, Codex, Antigravity, or any agent that reads skill folders, and what each install gives you." current="Install">
+<Page title="Install grimoire" description="Install grimoire's seven agent skills in Claude Code, Codex, Antigravity, or any agent that reads skill folders, and what each install gives you." current="Install">
   <main id="content">
     <InstallBand>
       <Fragment slot="title">Install grimoire</Fragment>
-      <Fragment slot="sub">Every route gives you all six skills. The plugins also bring the Brigade pane and voice. Pick your agent.</Fragment>
+      <Fragment slot="sub">Every route gives you all seven skills. The plugins also bring the Brigade page and voice. Pick your agent.</Fragment>
     </InstallBand>
     <div class="body">
       <section id="claude-code">
         <h2>Claude Code</h2>
         <pre class="cmd">{cmds('claude').map((c, i) => <Fragment><b>$ </b>{c}{i ? '' : '\n'}</Fragment>)}</pre>
-        <p>The plugin gives you the six skills, the Brigade pane with <code>/brigade</code>, and incantation’s mic band. Inside Claude Code you can type the same as <code>/plugin marketplace add mephistopheles4/grimoire</code> and <code>/plugin install grimoire@mephistopheles4</code>.</p>
+        <p>The plugin gives you the seven skills, the Brigade page, which <code>/brigade</code> opens in your browser, and incantation’s mic band. Inside Claude Code you can type the same as <code>/plugin marketplace add mephistopheles4/grimoire</code> and <code>/plugin install grimoire@mephistopheles4</code>.</p>
         <p>A plugin’s skills carry its name: <code>/grimoire:incantation</code>, <code>/grimoire:head-chef</code>, and so on. head-chef needs <code>node</code> 24 on your PATH.</p>
         <p class="note">Don’t open a Claude Code session in the plugin’s install folder. It holds a hook meant for people working on grimoire, and a session opened there loads it. From any other folder it never loads.</p>
       </section>
       <section id="codex">
         <h2>Codex</h2>
         <pre class="cmd">{cmds('codex').map((c, i) => <Fragment><b>$ </b>{c}{i ? '' : '\n'}</Fragment>)}</pre>
-        <p>Then restart the Codex app. Every chat, the command line’s too, then has the six skills.</p>
+        <p>Then restart the Codex app. Every chat, the command line’s too, then has the seven skills.</p>
         <p>In the app, a chat that loads head-chef leads, with the Brigade panel beside it. To talk with a chat by voice, type <code>$incantation</code> and send the sentence its page shows. The command line has no panel and no voice.</p>
         <p>It needs <code>node</code> 24 on the Codex app’s PATH. It was built with the Codex desktop app on Windows; the app on macOS is untried.</p>
         <h3>Update and remove</h3>
@@ -34,14 +34,14 @@ const cmds = id => host(id).commands;
       <section id="antigravity">
         <h2>Antigravity</h2>
         <p><a href={host('antigravity').readme.href}>Copy the command from the README</a>, under Antigravity. It names the latest release.</p>
-        <p>A session then has the six skills and can lead sessions on Antigravity and Claude Code. The app has the Brigade panel: open it from the side pane’s + menu, under Plugins. To talk with a chat by voice, type <code>/incantation</code> in it.</p>
+        <p>A session then has the seven skills and can lead sessions on Antigravity and Claude Code. The app has the Brigade panel: open it from the side pane’s + menu, under Plugins. To talk with a chat by voice, type <code>/incantation</code> in it.</p>
         <p>It needs <code>node</code> 24 on your PATH. To update, copy the command again and run it.</p>
       </section>
       <section id="any-agent">
         <h2>Any agent</h2>
         <pre class="cmd"><b>$ </b>{cmds('any')[0]}</pre>
         <p>That is the <a href="https://github.com/vercel-labs/skills"><code>skills</code> installer</a>. It asks which skills you want and which agents to put them in, then copies those folders. It knows Claude Code, Cursor, Codex, Gemini CLI, Copilot, Windsurf, Zed, opencode and about seventy more agents. The skills keep their plain names: <code>/incantation</code>, <code>/head-chef</code>.</p>
-        <p>Skill folders carry no pane and no mic band. To get those, install the plugin for your agent.</p>
+        <p>Skill folders carry no Brigade page and no mic band. To get those, install the plugin for your agent.</p>
         <h3>Pinned to one commit</h3>
         <p>For a copy that changes only when you choose, give the full 40-character commit SHA:</p>
         <pre class="cmd"><b>$ </b>npx skills@latest add mephistopheles4/grimoire#&lt;commit-sha&gt;</pre>

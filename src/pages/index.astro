@@ -7,14 +7,14 @@ import '../styles/wisp.css';
 
 const mark = slug => MARKS[slug].replace('<svg ', '<svg class="mk" aria-hidden="true" focusable="false" ');
 ---
-<Page title="grimoire · a spellbook of agent skills" description="Six agent skills for Claude Code, Codex, Antigravity and any agent that reads skill folders: voice, a lead for your sessions, a contract for your own skills, two that draw what you can only hold in your head, and a quiet partner for the big picture.">
+<Page title="grimoire · a spellbook of agent skills" description="Seven agent skills for Claude Code, Codex, Antigravity and any agent that reads skill folders: voice, a lead for your sessions, a contract for your own skills, two that draw what you can only hold in your head, a quiet partner for the big picture, and a mirror for how you think.">
   <main id="content">
     <InstallBand>
       <Fragment slot="title">A spellbook<br />for AI agents</Fragment>
-      <Fragment slot="sub">Six skills today. Skill folders work with any agent; the plugin also brings the Brigade pane and the mic band. <a href={url('install/')}>Every way to install, and what each needs</a>.</Fragment>
+      <Fragment slot="sub">Seven skills today. Skill folders work with any agent; the plugin also brings the Brigade page and the mic band. <a href={url('install/')}>Every way to install, and what each needs</a>.</Fragment>
     </InstallBand>
     <div class="intro" id="skills">
-      <p>A <strong>skill</strong> is a folder of instructions your coding agent reads when the moment calls for it. grimoire holds six, one to a plate below.</p>
+      <p>A <strong>skill</strong> is a folder of instructions your coding agent reads when the moment calls for it. grimoire holds seven, one to a plate below.</p>
       <a href={url('examples/')}>All example pages →</a>
     </div>
     {SKILLS.map((s, i) => (
