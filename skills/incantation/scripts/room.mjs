@@ -1,6 +1,6 @@
 // The voice room's rules, while a second chat is in it (GRIM-622; docs/spec/incantation/03-modules.md): which chat a
 // turn is for, whose question is open, who may speak, and what each chat is told. Pure: time comes in with each call,
-// and nothing here reads a clock, a file or the network. The listener (listen.mjs) hears, speaks and holds the link.
+// and nothing here reads a clock, a file or the network. The listener hears and speaks (listen.mjs) and holds the link (listener/joined.mjs).
 //
 // The key `room` is the room chat, the one that runs voice, and `joined` the chat that was brought in.
 
