@@ -40,7 +40,9 @@ const covered = new Set<string>()
 // empty name for the lead's own on a card that names none, and the state `gh` gave it, or its card, when that is known. One whose
 // `repo` fails the check is left out, and so is a card the owner dismissed on the Brigade page (GRIM-733). Then the roster's pull requests with no session (GRIM-581): one in the
 // lead's own repository goes under the empty name too, so that repository is read once.
-type ShownPr = { title: string; repo: string; n: number; state: string | undefined }
+// `isOver` is by GitHub's answer alone, for a card's own word can be old.
+type ShownPr = { title: string; repo: string; n: number; state: string | undefined; isOver: boolean }
+const hasEnded = (state: string | undefined) => state === 'merged' || state === 'closed'
 // GRIM-646: a card that names none is in its member's repository when the snapshot says so. While the snapshot does not
 // tell, its pull request is left out, so no note tells the lead of another repository's.
 const repoShown = (p: CardPr, said: ReturnType<PullsSaid>, own: string | undefined): string | undefined => {
@@ -61,23 +63,31 @@ const shownPrs = (cards: readonly Card[], loose: Roster['prs'], own: string | un
       const repo = repoShown(p, said, own)
       if (repo === undefined) continue
       // GitHub's answer has no row for a fork's, so the card says whether that one is over, as the service takes it.
-      shown.push({ title: c.title, repo, n: Number(p.pr), state: said?.state ?? p.prState })
+      shown.push({ title: c.title, repo, n: Number(p.pr), state: said?.state ?? p.prState, isOver: hasEnded(said?.state) })
     }
   }
   for (const { repo: named, number: n } of loosePulls(loose, placedCards(cards), own)) {
     const repo = named === own ? '' : named
     const { state } = looseSaid(leadView, named, n)
-    shown.push({ title: noSession(named), repo, n, state })
+    shown.push({ title: noSession(named), repo, n, state, isOver: hasEnded(state) })
   }
   return shown
 }
+
+/** The name a pull request goes under in the watch. */
+const keyOf = ({ repo, n }: ShownPr, own: string | undefined) => `${repo === '' ? (own ?? '') : repo}#${n}`
+// The pull requests that the last roster read shows, each with its state in the newest snapshot.
+let shownNow: () => ShownPr[] = () => []
+/** Whether GitHub is known to say that a pull request merged or closed. One whose state can't be read now is not over. */
+const isOverNow = (key: string) => shownNow().some(one => one.isOver && keyOf(one, shared.watchedRepo?.toLowerCase()) === key)
 
 /** What the shown cards carry, as `prNote` takes it. */
 function carried(shown: readonly ShownPr[], own: string | undefined) {
   const members = new Map<string, string>()
   const cardsOf = new Map<string, string[]>()
-  for (const { title, repo, n, state } of shown) {
-    const key = `${repo === '' ? (own ?? '') : repo}#${n}`
+  for (const one of shown) {
+    const { title, repo, state } = one
+    const key = keyOf(one, own)
     if (!members.has(key)) members.set(key, title)
     // A card with several pull requests is named once in its repository's list. One whose pull request is known merged is
     // not one to keep a timer for.
@@ -102,7 +112,7 @@ function notePrs($: EngineInterface, { members, cardsOf }: ReturnType<typeof car
       if (!isLanded) prReleased(prWatch, note)
     },
     isRoutineNote(note),
-    () => titles.some(title => leadView?.watch?.dismissed?.includes(drawnTitle(title))),
+    () => titles.some(title => leadView?.watch?.dismissed?.includes(drawnTitle(title))) || note.prs.some(({ key }) => isOverNow(key)),
   )
 }
 
@@ -119,7 +129,8 @@ export async function takeWatch($: EngineInterface, live: () => boolean, { at, r
   const given = repos.find(({ isOwn }) => isOwn)?.repo
   shared.watchedRepo ??= given
   const own = shared.watchedRepo?.toLowerCase()
-  const shown = shownPrs(cards, loose, own)
+  shownNow = () => shownPrs(cards, loose, own)
+  const shown = shownNow()
   const found: WatchedPr[] = []
   // One result for each name, or a good one would clear the failed one's count.
   const isRead = new Map<string, boolean>()
@@ -127,7 +138,7 @@ export async function takeWatch($: EngineInterface, live: () => boolean, { at, r
     found.push(...prs.map(pr => watchedFrom(repo, pr)))
     // A card can name the lead's own repository too, and is then counted under that name.
     for (const name of repo === own ? ['', repo] : [repo]) {
-      isRead.set(name, !shown.some(one => one.repo === name && one.state !== 'merged' && one.state !== 'closed' && unread.includes(one.n)))
+      isRead.set(name, !shown.some(one => one.repo === name && !hasEnded(one.state) && unread.includes(one.n)))
     }
   }
   // The folder's origin was changed since the session's first snapshot, so the lead's own repository was not read.
@@ -157,7 +168,8 @@ export async function missWatch($: EngineInterface, live: () => boolean) {
   const { cards, prs: loose } = await read($, roster)
   if (!live()) return
   const own = shared.watchedRepo?.toLowerCase()
-  const prs = shownPrs(cards, loose, own)
+  shownNow = () => shownPrs(cards, loose, own)
+  const prs = shownNow()
   const shown = carried(prs, own)
   // The cards already told of, by a repository's failure too, are not named again.
   const told = new Set([...prWatch.told.values()].flatMap(titles => [...titles]))
@@ -168,7 +180,7 @@ export async function missWatch($: EngineInterface, live: () => boolean) {
   shown.cardsOf.set(NO_SERVICE, ofService)
   if (wasHeard) {
     prWatch.fails.delete(NO_SERVICE)
-    const open = new Set(prs.filter(({ state }) => state !== 'merged' && state !== 'closed').map(({ repo }) => repo))
+    const open = new Set(prs.filter(({ state }) => !hasEnded(state)).map(({ repo }) => repo))
     for (const repo of open) if (!newlyRead.has(repo)) readDone(prWatch, repo, false)
   } else readDone(prWatch, NO_SERVICE, false)
   notePrs($, shown, [], !shared.leadTurns.running)
