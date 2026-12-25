@@ -341,6 +341,8 @@ export async function startListener(options = {}) {
     if (!(await whileHeld(state.engine.health()))) stop('engine');
     const tailMs = Math.min(Math.max(state.engine.tailMs ?? knobs.tailMs, 0), 1500);
     const gateKnobs = { ...knobs, tailMs };
+    const size = frameBytes(knobs); // of one frame of a mic
+    const zero = Buffer.alloc(size);
 
     // The PC's own mic's gate. Each phone that opens its mic gets its own beside it (docs/spec/incantation/03-modules.md).
     const gate = new Gate({ silenceMs: state.settings.endOfSpeechMs, knobs: gateKnobs, t: clock() });
@@ -1832,9 +1834,7 @@ export async function startListener(options = {}) {
       () => finish('warm'),
     );
 
-    const size = frameBytes(knobs);
     const silentFrames = Math.ceil(knobs.silentStartMs / knobs.frameMs);
-    const zero = Buffer.alloc(size);
     let framesSeen = 0;
     let anySound = false;
     let micProved = false; // once any recorder has given sound, never reset: S4.1 asks this of the first start only
@@ -2124,6 +2124,13 @@ export async function startListener(options = {}) {
       armIdle();
       writeStatus(true);
     };
+    // The pipe to the service went: every phone goes with it, and the page.
+    const phonesLost = () => {
+      roomPeers = 0;
+      for (const n of [...phones.keys()]) phoneCloses(n);
+      pageGone();
+    };
+    const takePeers = peers => { roomPeers = peers; };
     // The PC's page takes the PC's mic (incantation C28), only from the recorder, and only while
     // the person allows it. A phone's open mic never stops it (docs/spec/incantation/03-modules.md).
     // Its frames are the owner's own words, as the recorder's are; a mute the person set holds.
@@ -2162,17 +2169,12 @@ export async function startListener(options = {}) {
     const openSource = pickSource({ holder, phone: options.phone === true, given: options.source });
     if (openSource) {
       try {
-        const lost = () => {
-          roomPeers = 0;
-          for (const n of [...phones.keys()]) phoneCloses(n);
-          pageGone();
-        };
         state.phonePipe = await openSource({
           home,
           platform,
           handshakeMs: knobs.handshakeMs,
           held: holder !== null,
-          on: { open: phoneOpens, retag: phoneRetags, samples: phoneSamples, close: n => phoneCloses(n), room: peers => { roomPeers = peers; }, pageTake: pageTakes, pageLeave: () => pageGone(), lost, mismatch: () => sayVoices('mismatch') },
+          on: { open: phoneOpens, retag: phoneRetags, samples: phoneSamples, close: n => phoneCloses(n), room: takePeers, pageTake: pageTakes, pageLeave: () => pageGone(), lost: phonesLost, mismatch: () => sayVoices('mismatch') },
         });
       } catch {
         state.phonePipe = null; // no phone this time; the PC's mic works as before
