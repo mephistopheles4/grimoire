@@ -89,6 +89,46 @@ test('GRIM-292: the list names the ids of this connection\'s own members, and no
   assert.deepEqual((await two.pane({ waiting: true })).own, [recordOf('theirs').id]);
 });
 
+test('GRIM-725: a chat on an older copy still lists what waits, and each press there says where to answer', async () => {
+  await serve();
+  const old = await lead({ paneKey: 1, version: '0.0.0' });
+  const now = await lead({ paneKey: 1, version: '0.0.1' });
+  for (const [chat, name] of [[old, 'theirs'], [old, 'ended'], [now, 'mine']] as const) await chat.call('start', request({ folder, name }));
+  await old.pane({ key: true });
+  // Of both leads: one request passed to the owner, and one held.
+  const passed = asks('theirs');
+  await old.call('answer', { request: passed.id, decision: 'owner', note: 'Yours.' });
+  await now.call('answer', { request: asks('mine').id, decision: 'owner' });
+  const held = asks('theirs');
+  asks('mine');
+  await old.call('stop', { member: 'ended' });
+  const rejoin = /[0-9a-f]{32}/.exec(await (await lead({})).call('rejoin', { member: 'ended' }))?.[0];
+  const { items, sendNonce, terminalNonce } = await old.pane({ waiting: true });
+  const theirs = { member: recordOf('theirs').id, name: 'theirs', kind: 'execute', title: 'Run npm test', lines: 1, length: INPUT.length, isCut: false, isKept: true };
+  assert.deepEqual(items, [
+    { id: held.id, is: 'request', ...theirs, view: held.id },
+    { id: passed.id, is: 'entry', ...theirs, note: 'Yours.', why: 'passed', view: passed.id },
+    { id: rejoin, is: 'rejoin', member: recordOf('ended').id, name: 'ended', kind: '', title: '', lines: 0, length: 0, isCut: false, isKept: true, app: items[2]?.app, conversation: false, inWorktree: false, view: rejoin },
+  ]);
+  assert.equal(typeof items[2].app, 'string');
+  const mac = '0'.repeat(64);
+  // The 0.331.0 pane sends no message and no terminal press without these, and drops the refusal of a rejoin's Show input.
+  const member = theirs.member;
+  for (const nonce of [sendNonce, terminalNonce]) assert.match(nonce, /^[0-9a-f]{1,64}$/);
+  const { nonce, ...shown } = await old.pane({ show: { id: rejoin, nonce: rejoin, mac } });
+  assert.match(nonce, /^[0-9a-f]{1,64}$/);
+  assert.deepEqual(shown, { input: '', isCut: false, isKept: true });
+  for (const act of [
+    ...[held.id, passed.id].map(id => ({ show: { id, nonce: id, mac } })),
+    ...items.map(({ id }) => ({ press: { id, decision: 'allow', nonce, mac } })),
+    { send: { member, text: 'hi', nonce: sendNonce, mac } },
+    { terminal: { member, act: 'terminal', nonce: terminalNonce, mac } },
+  ] satisfies PaneInput[]) assert.equal(await old.pane(act), refused(PANE_KEY_REFUSALS.older), Object.keys(act)[0]);
+  assert.deepEqual([held.given, harness.members.get('theirs')!.sent], [[], []]);
+  assert.equal((await old.pane({ waiting: true })).items.length, 3);
+  assert.deepEqual((await now.pane({ waiting: true })).items, []);
+});
+
 test('claim 17: a connection gets one key, on its first ask, never again; another connection gets its own', async () => {
   await serve();
   const one = await lead();
