@@ -665,6 +665,25 @@ test('GRIM-726: a list of joined phones that does not read is set aside, and the
   assert.equal('isListLost' in access.status(), false);
 });
 
+test('GRIM-735: a saved phone whose name is refused now stays joined with its key, under the name of one that gave none, and so do the others', () => {
+  for (const refused of ['Anna \u0531', 'Gio \u10d2', 'Kim\u3164']) {
+    const folder = folderNow();
+    const store = openPhoneStore(folder);
+    const keys = [store.join('Maya', 'Pixel', ADDRESS, 1), store.join('', 'Tab', ADDRESS, 1), store.join('Bo', 'Slate', ADDRESS, 1)].map(joined => joined!.key);
+    // As a version saved it that took such names, with the mark of the owner's own phone.
+    asBefore(folder, person => person === 'Bo');
+    const file = join(folder, 'phones.json');
+    writeFileSync(file, readFileSync(file, 'utf8').replace('"Bo"', JSON.stringify(refused)).replace('"Slate"', JSON.stringify(refused)));
+    const now = openPhoneStore(folder);
+    assert.deepEqual(now.list().map(({ person, phone, isGuest }) => [person, phone, isGuest]), [['Maya', 'Pixel', false], ['Guest 1', 'Tab', true], ['Guest 2', 'Phone', true]]);
+    assert.equal(now.owner(), undefined, 'a refused name is not the display name either');
+    assert.equal(now.hasBad(), false);
+    for (const key of keys) assert.ok(now.find(key, 2));
+    assert.equal(now.join('', '', ADDRESS, 2)!.phone.person, 'Guest 3');
+    assert.ok(!readFileSync(file, 'utf8').includes(refused), 'the next write drops it');
+  }
+});
+
 test('GRIM-724: a phone that an older version marked as the owner\'s takes the computer\'s display name once; with none set, its name becomes that name', () => {
   const folder = folderNow();
   const people = () => openPhoneStore(folder).list().map(({ person }) => person);

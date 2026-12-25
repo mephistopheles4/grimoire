@@ -37,6 +37,8 @@ export const UNUSED_MS = 90 * 24 * 60 * 60 * 1000
 /** At most this many phones are joined at once, so a flood of joins cannot grow the file without end. */
 export const MAX_PHONES = 32
 const MAX_NAME = 32
+/** What a phone goes by that gave no name of its own. */
+const NO_PHONE_NAME = 'Phone'
 
 /** Letters, digits, spaces and hyphens only, so a name cannot close the tag or pass as an instruction of its own (S9.1). */
 const NAME = /^[\p{L}\p{N} -]*$/u
@@ -96,15 +98,32 @@ const half = () => randomBytes(16).toString('base64url')
 /** A key half as the page sends it: base64url of 16 bytes. */
 const HALF = /^[A-Za-z0-9_-]{22}$/
 
+/** Whether this is a phone's record, whatever its two names are. */
 function isPhone(value: unknown): value is Phone {
   const p = value as Phone
   return (
     typeof p === 'object' && p !== null &&
-    typeof p.id === 'string' && nameOf(p.person) === p.person && p.person !== '' && typeof p.isGuest === 'boolean' &&
-    nameOf(p.phone) === p.phone && p.phone !== '' && typeof p.mine === 'boolean' &&
+    typeof p.id === 'string' && typeof p.person === 'string' && typeof p.isGuest === 'boolean' &&
+    typeof p.phone === 'string' && typeof p.mine === 'boolean' &&
     typeof p.keyHash === 'string' && /^[0-9a-f]{64}$/.test(p.keyHash) && typeof p.address === 'string' &&
     Number.isFinite(p.joinedAt) && Number.isFinite(p.seenAt)
   )
+}
+
+const isAllowed = (name: string) => name !== '' && nameOf(name) === name
+
+/** The highest number a `Guest <n>` of these phones has. */
+const mostGuests = (phones: Phone[]) =>
+  phones.reduce((most, { person, isGuest }) => (isGuest ? Math.max(most, Number(/\d+$/.exec(person)?.[0] ?? 0)) : most), 0)
+
+/** The phones as saved, each name that is refused now replaced by the one a phone gets that gave none (GRIM-735). */
+function withAllowedNames(saved: Phone[]): Phone[] {
+  let guests = mostGuests(saved.filter(({ person }) => isAllowed(person)))
+  return saved.map(phone => ({
+    ...phone,
+    ...(isAllowed(phone.person) ? {} : { person: `Guest ${++guests}`, isGuest: true }),
+    ...(isAllowed(phone.phone) ? {} : { phone: NO_PHONE_NAME }),
+  }))
 }
 
 export type PhoneStore = {
@@ -145,13 +164,13 @@ export function openPhoneStore(folder: string): PhoneStore {
   /** The display name came from a phone that an older version marked, and is in no file yet. */
   let isOwnerUnsaved = false
   let phones: Phone[] = brought(read())
-  let guests = phones.reduce((most, { person, isGuest }) => (isGuest ? Math.max(most, Number(/\d+$/.exec(person)?.[0] ?? 0)) : most), 0)
+  let guests = mostGuests(phones)
 
   function read(): Phone[] {
     if (!existsSync(file)) return []
     try {
       const parsed = JSON.parse(readFileSync(file, 'utf8')) as unknown
-      if (Array.isArray(parsed) && parsed.every(isPhone)) return parsed
+      if (Array.isArray(parsed) && parsed.every(isPhone)) return withAllowedNames(parsed)
     } catch {}
     // Everyone joins again.
     renameSync(file, join(folder, BAD_FILE))
@@ -210,7 +229,7 @@ export function openPhoneStore(folder: string): PhoneStore {
       if (phones.length >= MAX_PHONES) return null
       const isGuest = person === ''
       const key = { cookie: half(), header: half() }
-      const record: Phone = { id: randomUUID(), person: isGuest ? `Guest ${++guests}` : person, isGuest, phone: phone || 'Phone', mine: true, isEqual: true, keyHash: hashOf(key), address, joinedAt: now, seenAt: now }
+      const record: Phone = { id: randomUUID(), person: isGuest ? `Guest ${++guests}` : person, isGuest, phone: phone || NO_PHONE_NAME, mine: true, isEqual: true, keyHash: hashOf(key), address, joinedAt: now, seenAt: now }
       phones.push(record)
       write()
       return { phone: { ...record }, key }
@@ -265,7 +284,7 @@ export function openPhoneStore(folder: string): PhoneStore {
       owner = readOwner()
       isOwnerUnsaved = false
       phones = brought(read())
-      guests = phones.reduce((most, { person, isGuest }) => (isGuest ? Math.max(most, Number(/\d+$/.exec(person)?.[0] ?? 0)) : most), 0)
+      guests = mostGuests(phones)
     },
     clear() {
       phones = []
