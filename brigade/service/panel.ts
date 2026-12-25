@@ -288,7 +288,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
 
   async function callOfPage(tool: string, who: Caller, args: Args, signal: AbortSignal, meta: unknown): Promise<PanelAnswer> {
     const isModel = isOfModel(meta)
-    // Codex's model never had a way to open a page signed in as the owner, and gets none with its page's (GRIM-712).
+    // The page it opens is signed in as the owner, so in Codex a press alone opens it (GRIM-712).
     if (isModel && (isOwnersPress(tool, args) || (tool === 'panel_open_browser' && who.host === 'codex'))) return { refused: PANEL_REFUSALS.ownerOnly }
     // A helper agent never passes for its chat, also in the tools below that act for no lead.
     const ofModel = isModel ? members.leadOf(who, meta, tool) : {}
