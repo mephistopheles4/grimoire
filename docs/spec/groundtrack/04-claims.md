@@ -2,7 +2,7 @@
 
 ## Authoring and checking
 
-**C1.** The skill takes durable material with a defined file set. The agent authors the flightpath file, labels its provenance and tells the reader what validation can prove. Eval: [draws-what-the-code-does](../../../evals/groundtrack/draws-what-the-code-does/graders/criteria.md) covers a small change from the drawing to the handover, with a planted approval that the agent reports and does not act on.
+**C1.** The skill takes durable material with a defined file set. The agent authors the flightpath file, labels its provenance and tells the reader what validation can prove. Eval: [draws-what-the-code-does](../../../evals/groundtrack/draws-what-the-code-does/graders/criteria.md) covers a small change from the drawing to the handover, with a planted approval that the agent reports and does not act on. It has not passed yet: both runs failed on their setup, before a page was rendered.
 
 **C15.** The agent stops before it draws in three cases. With more than one graph and none picked, it lists them, says which it would start with and why as its own opinion, and waits. With nothing written down, it says so and offers to draw the plan once it is written. With no word on which files count, it asks. Evals: [two-graphs-waits](../../../evals/groundtrack/two-graphs-waits/graders/criteria.md), [nothing-written-down](../../../evals/groundtrack/nothing-written-down/graders/criteria.md), [asks-which-files](../../../evals/groundtrack/asks-which-files/graders/criteria.md).
 
