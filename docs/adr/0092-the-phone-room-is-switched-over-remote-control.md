@@ -15,6 +15,8 @@ it from a phone, with an address they can tap in chat.
 - `/incantation phone link` answers a link that works once, for 10 minutes, and
   joins a guest. The service keeps its hash, in memory alone, and takes `link`
   only with the mod's proof, as it takes `on`.
+- `/brigade` typed over Remote Control answers a one-time link to the Brigade page
+  (GRIM-712), and the room's popup on the computer copies one, by **Copy join link**.
 - Asked for the phone's address, the agent gives the plain address, never a code
   or a one-time link.
 
@@ -26,7 +28,8 @@ is accepted (the lead's decision 919, for the owner to review).
 **Alternatives.** Keeping the gate at the keyboard leaves a person away from the
 computer unable to open the room.
 
-In Codex and Antigravity the room is switched on the voice page alone.
+In Codex and Antigravity the room is switched on a page: the voice page for the voice
+server's room, and the Brigade page for the Brigade service's.
 
 ## How this was decided
 

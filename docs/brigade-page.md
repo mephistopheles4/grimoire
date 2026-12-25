@@ -15,6 +15,7 @@ The detail behind the [head-chef section of the root README](../README.md): what
   - [In the Antigravity app](#in-the-antigravity-app)
   - [In the Codex app](#in-the-codex-app)
   - [In a browser](#in-a-browser)
+  - [On a phone](#on-a-phone)
 - [The skill's own pages](#the-skills-own-pages)
 - [Usage summaries, and the limits of what the page draws](#usage-summaries-and-the-limits-of-what-the-page-draws)
 
@@ -198,16 +199,15 @@ it loads head-chef. It belongs to the chat it stands beside, and the Codex comma
   moment. Press **Expand** to open it beside the chat.
 - **Your presses go to the chat once you have sent the page's sentence there.** Until then **Ask lead**, Merge and Clean up,
   and the line that tells the lead of a lower level, are there to copy. A lower level holds at once, also without its line.
-- There is no **Open in browser**.
 - Messages to the lead, and notes on a member or a pull request, go into the chat by themselves only after you
   have sent the sentence that the page shows there. Until then the lead works as before.
 
 ### In a browser
 
 On Windows, macOS and Linux you can have the Brigade panel in your ordinary browser, as wide as you like, for the Antigravity app, the
-Codex app and Claude Code. In the Antigravity app press **Open in browser** at the end of **Sessions**. In a Claude Code
+Codex app and Claude Code. In the Antigravity or the Codex app press **Open in browser** at the end of **Sessions**. In a Claude Code
 lead type `/brigade` or `/brigade browser` at the prompt, on that computer. Plain `/brigade` also gives the lead a turn to send its roster, once a minute
-at most; `/brigade browser` wakes nobody. From a phone neither opens anything. The Codex app opens none, but its chats are in the list. The
+at most; `/brigade browser` wakes nobody. Typed from your phone, both answer with a link for the phone ([below](#on-a-phone)). The
 page starts on the lead that opened it, and **Change** lists the others.
 
 Each chat can have its own page open beside the others, up to eight pages in all. Opening the panel again from the same chat ends
@@ -219,7 +219,7 @@ the other, and **Sign out** ends only the one you press it on. Pressing the arro
 of the one it opened before.
 Outside Claude Desktop, or when the Browser pane does not take the page, it opens in your default browser.
 
-An Antigravity conversation or a Codex chat is in the list while it is open. A Claude Code lead joins when you type `/brigade` in it, and is there as long as the page is signed in. The lead's Brigade tools work
+An Antigravity conversation or a Codex chat is in the list while it is open. A Claude Code lead joins when you type `/brigade` in it, and is there as long as a page is signed in or a phone is in the room. The lead's Brigade tools work
 with no page open; the page only shows what they keep, up to 15 seconds later. The other sessions there are the lead's own, and one that another lead left behind when a card
 is about it. A Claude Code session's own permission prompt is not there: answer it in that session.
 
@@ -238,6 +238,21 @@ Desktop's Browser pane stays signed in after you press its arrow, and an agent m
 too when you don't need it. Before you let an agent drive a browser, press **Sign out** on each page that is open in it. An agent can read and press there what you
 can, a level with a goal included. What the page can reach:
 [the Brigade panel in a browser](security/brigade.md#the-brigade-panel-in-a-browser).
+
+### On a phone
+
+A phone on your home network, or on its VPN, can have the page too.
+
+- **From the computer:** press **Phone room** on the page and turn it on. Scan the QR code, or press **Copy join link**
+  and send the link to one person: it lets one phone in, once, for 10 minutes. In the Codex and the Antigravity app the
+  popup turns the room on and shows the address; the QR code and the link are on the page in your browser.
+- **Away from the computer:** type `/brigade` in a Claude Code lead over Remote Control. While the room is on, the answer
+  is a link to open on the phone. While it is off, type `/incantation phone on` first. The link is in the chat, so
+  claude.ai and your model's provider get it.
+- **From a phone that is in:** press **Share this room** to let another one scan the code.
+
+Whoever joins can press what you can, under their own name. When the phone loses the network the page says that nothing
+answers, and goes on by itself once it is back.
 
 ## The skill's own pages
 

@@ -293,8 +293,8 @@ test("claim 4: a tool of the panel is hidden from the model; the model's call is
   assert.deepEqual(listed.at(-1).inputSchema.properties.command.enum, ['mute', 'unmute', 'stop']);
 
   const args: Record<string, Args> = { panel_set_autonomy: { level: 3 }, panel_toggle_todo: { id: 't1' }, panel_wake_sent: { id: '1-abcd', how: 'taken' }, panel_mic_command: { command: 'mute' }, panel_answer_request: { request: 'r1', decision: 'allow' }, panel_answer_entry: { entry: 'e1', decision: 'leave' }, panel_answer_rejoin: { request: 'j1', decision: 'refuse' }, panel_send_member: { member: 'm1', text: 'hi' }, panel_open_terminal: { member: 'm1' }, panel_take_back: { member: 'm1' }, panel_dismiss: { cards: [], isDismissed: true } };
-  const OWNERS = ['panel_set_autonomy', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_dismiss', 'panel_open_browser', 'panel_room'];
-  const REACH_OUT = ['panel_open_plan', 'panel_mic_command', 'panel_open_member', 'panel_next_wake'];
+  const OWNERS = ['panel_set_autonomy', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_dismiss', 'panel_room'];
+  const REACH_OUT = ['panel_open_browser', 'panel_open_plan', 'panel_mic_command', 'panel_open_member', 'panel_next_wake'];
   for (const name of OF_PAGE) {
     for (const params of [ofModel(B, A), { _meta: { [ROOT]: A } }, { _meta: { [CONVERSATION]: A, [ROOT]: null } }]) isRefused(await lead.tool(name, args[name] ?? {}, params), OWNERS.includes(name) ? PANEL_REFUSALS.ownerOnly : REFUSALS.subagent);
     // The tools that reach out of the service (a browser, the mic, the plan file) or wait are run as the model in their own tests.

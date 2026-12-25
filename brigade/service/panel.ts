@@ -99,7 +99,7 @@ const UNNAMED: readonly string[] = ['panel_mark_decision', 'panel_toggle_todo', 
 
 /** The presses that stay the owner's: a model's call of one is refused. */
 const isOwnersPress = (tool: string, args: Args) =>
-  tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || tool === 'panel_answer_rejoin' || tool === 'panel_send_member' || tool === 'panel_open_terminal' || tool === 'panel_take_back' || tool === 'panel_dismiss' || tool === 'panel_room' || tool === 'panel_open_browser' || (tool === 'panel_answer_request' && args.decision === 'allow') ||
+  tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || tool === 'panel_answer_rejoin' || tool === 'panel_send_member' || tool === 'panel_open_terminal' || tool === 'panel_take_back' || tool === 'panel_dismiss' || tool === 'panel_room' || (tool === 'panel_answer_request' && args.decision === 'allow') ||
   (tool === 'panel_open_plan' && args.harness === AUTONOMY)
 
 const isNamed = (v: unknown): v is Named => {
@@ -288,7 +288,8 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
 
   async function callOfPage(tool: string, who: Caller, args: Args, signal: AbortSignal, meta: unknown): Promise<PanelAnswer> {
     const isModel = isOfModel(meta)
-    if (isModel && isOwnersPress(tool, args)) return { refused: PANEL_REFUSALS.ownerOnly }
+    // Codex's model never had a way to open a page signed in as the owner, and gets none with its page's (GRIM-712).
+    if (isModel && (isOwnersPress(tool, args) || (tool === 'panel_open_browser' && who.host === 'codex'))) return { refused: PANEL_REFUSALS.ownerOnly }
     // A helper agent never passes for its chat, also in the tools below that act for no lead.
     const ofModel = isModel ? members.leadOf(who, meta, tool) : {}
     if ('refused' in ofModel) return ofModel
