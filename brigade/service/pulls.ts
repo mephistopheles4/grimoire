@@ -266,8 +266,10 @@ export function openPullRequests({ folder, leads, members, runs = run, everyMs =
       if (isTokenRefused || !hasToken() || !isRefusedSignIn(ran) || closing.signal.aborted) return { ran }
       // `gh` puts a token before every sign-in it keeps, and an agent identity's token is one that only its own shell can use (GRIM-721).
       const own = await askAs(NO_TOKEN)
-      isTokenRefused = hasData(own)
-      return { ran: isTokenRefused ? own : ran }
+      if (hasData(own)) isTokenRefused = true
+      // With no sign-in kept, or that one refused too, the first refusal is the answer. Else it is the kept one's, no answer in time included:
+      // the repositories are then asked one by one, and a slow one doesn't keep the others from their turn.
+      return { ran: isRefusedSignIn(own) || own?.exitCode === 4 ? ran : own }
     } catch (thrown) {
       // Some programs cannot even be started, and then it throws.
       return { problem: thrown instanceof Error ? thrown : new Error('gh did not start') }

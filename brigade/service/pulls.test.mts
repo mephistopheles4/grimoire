@@ -62,8 +62,8 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-/** Gives the service other variables for one test. The other files' tests run in this process too. */
 const OWN_ENV = { ...process.env };
+/** Gives the service other variables for one test. The other files' tests run in this process too. */
 function withEnv(t: TestContext, changes: Record<string, string>) {
   // As the file found it: a test that changes a name twice has it restored in the order of the changes.
   const before = Object.keys(changes).map(name => [name, OWN_ENV[name]] as const);
@@ -869,6 +869,20 @@ test('GRIM-721: once the token was refused and the kept sign-in answered, the ne
   await pass(t, 130, () => pulls.look(APP, A));
   assert.deepEqual(withToken.slice(0, 3), [true, false, false]);
   assert.ok(!withToken.slice(1).includes(true));
+});
+
+test('GRIM-721: where the token is refused, a slow repository does not keep the others from the kept sign-in', async t => {
+  plant(A, [card('m1', { pr: '1', repo: 'owner/fine' }), card('m2', { pr: '1', repo: 'owner/slow' })]);
+  withEnv(t, { PATH: bin, GH_TOKEN: 'made-up-refused' });
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_800_000_000_000 });
+  const github = fakeGithub({ 'owner/fine': [pull('owner/fine', 1)], 'owner/slow': { broken: 'late' } });
+  const pulls = openPullRequests({
+    folder: data, leads: openLeads({ folder: data, prune: () => {} }), members: { of: () => [] },
+    runs: async (argv, options) => 'GH_TOKEN' in options.env! ? github.runs(argv, options) : { exitCode: 1, stdout: '{"message":"Bad credentials","status":"401"}', stderr: '', isStdoutTruncated: false },
+  });
+  open.push(pulls);
+  await pass(t, 130, () => pulls.look(APP, A));
+  assert.equal(pulls.look(APP, A).answers.named?.get('owner/fine')?.size, 1);
 });
 
 test('GRIM-721: only a refused sign-in is asked again: spent points, a 403, a 404, no network and no answer in time keep the token and the first answer, and so does a kept sign-in that fails too', async t => {
