@@ -145,7 +145,7 @@ export function makeSpeak(voice, parts) {
 
   // A person who talks over a reply lowers it (GRIM-429 S6.1, incantation C17): the line plays on, lowerDb
   // down on every device, and the lines behind it stay. Each turn heard over it decides when it is
-  // transcribed (`settle`, in listen.mjs): one with a word beyond the backchannels stops it, and anything else lets it up.
+  // transcribed (`settle`, in hear.mjs): one with a word beyond the backchannels stops it, and anything else lets it up.
   // Voice on any device lowers the line on every device (S6.1a); this computer's mute holds over its own mic alone.
   const lower = (isPhone = false) => {
     if (!isPhone && parts.mutes.silenced()) return;

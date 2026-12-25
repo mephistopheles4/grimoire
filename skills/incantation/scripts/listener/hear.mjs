@@ -63,8 +63,6 @@ export function makeHear(voice, parts) {
     const line = { at: Math.round(Date.now() - (clock() - e.openedAt)), from, voiceMs: e.voiceMs ?? null, lengthMs: e.lengthMs, waitMs: e.waitMs ?? null, pauseMs: e.pauseMs ?? null, gate: e.type, ...(e.reason && { reason: e.reason }), ...NO_STAGES };
     trace.write(line);
   };
-  // A turn's lines, one for each gate turn in it, with what became of it. The words only in debug mode, and
-  // never those heard while this computer's mic was muted.
   // The settings file, not the last reload, says whether words are kept (GRIM-429 S3.4): a listener that missed the
   // reload after debug mode went off clears the trace here and keeps no more words.
   const wordsKept = () => {
@@ -75,6 +73,8 @@ export function makeHear(voice, parts) {
     for (const g of parts.mic.gates()) g.nearMiss = false;
     return false;
   };
+  // A turn's lines, one for each gate turn in it, with what became of it. The words only in debug mode, and
+  // never those heard while this computer's mic was muted.
   const traceTurn = (turn, outcome, text = null) => {
     const keep = text !== null && outcome !== 'muted' && wordsKept();
     for (const r of turn.traces ?? []) {
@@ -183,12 +183,12 @@ export function makeHear(voice, parts) {
   // decides alone, so an echoed "yes" never counts as a yes.
   const isPerson = turn => (turn.personMs ?? 0) >= 3 * knobs.frameMs;
 
-  // One turn's text, and what it does (the body of `heard`, after the turns before it).
   // Nothing of this turn is delivered. Was it the rest of a cut one, that part goes as it is.
   const endRest = turn => {
     if (turn.continued) parts.deliver.releaseHeld(turn.chain);
     parts.deliver.serve();
   };
+  // One turn's text, and what it does (the body of `heard`, after the turns before it).
   const settle = async (turn, said) => {
     if (state.finished) return;
     // A turn the gate cut for length, or the rest of one: the two are joined, and
