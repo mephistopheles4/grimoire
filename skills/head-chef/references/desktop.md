@@ -17,7 +17,7 @@ Follow `references/starting.md` for steps 1 and 2 (the warning and the name). Fo
    background session with Remote Control": the session, its issue, how it
    runs, what the owner must do, and the 5-hour and weekly usage, read with Desktop's
    usage tool. Usage figures go in this chat only.
-4. **Update the Brigade pane** in the same step, as "The Brigade pane" in
+4. **Update the roster** in the same step, as "The Brigade page" in
    `SKILL.md` says. Give the card the Desktop id as `desktopId`.
 
 When Desktop's start tool refuses a start, say so in one line, say the

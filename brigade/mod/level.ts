@@ -1,4 +1,4 @@
-// The autonomy level: its store, the slider's press, the owner's mode command, the
+// The autonomy level: its store, a press on the page, the owner's mode command, the
 // resets, and the poll that looks after them. read_autonomy is in level-tool.ts.
 
 import { atom, read, update } from 'claude-code'
@@ -11,11 +11,9 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 import type { DecisionEntry, EntryInput, Level } from '../decisions.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { OPEN_WAIT_MS, SESSION_ID } from '../roster.ts'
+import { SESSION_ID } from '../roster.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { redraw, shared } from './state.ts'
-// @ts-ignore TS5097: Node needs the extension.
-import { shutFooter } from './footer.tsx'
 // @ts-ignore TS5097: Node needs the extension.
 import { where } from './host.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -38,7 +36,7 @@ export const LEVEL_NOT_WOKEN = 'The lead was not woken: send it a message.'
 // --- the autonomy level (spec 402, S5.1, S5.3 and S5.4) ---------------------------
 //
 // The level a lead reads with read_autonomy, 1 Manual, 2 Auto or 3 Turbo,
-// which a press on the Decisions tab's slider or in the footer's popover, or
+// which a press on the page, or
 // the owner's level command, sets. The level is kept in plugin state, keyed by
 // this session's checked id, and a stored value of any other shape reads as 1.
 // A 3's press time and a command's goal live in `shared`, and are written
@@ -48,18 +46,16 @@ export const LEVEL_NOT_WOKEN = 'The lead was not woken: send it a message.'
 // set; the log writes they cause go through the log's queue outside the lock,
 // so a write that never returns holds no lowering.
 
-// An Owner entry's key in `ownerWrote`.
-export const ownerKey = (sid: string, e: { id: string; at: number; level: number; pick: string }) => `${sid} ${e.id} ${e.at} ${e.level} ${e.pick}`
-// A reset's Pane entry waiting to be logged: why the level was reset, whether
-// its write is under way, and whether the pane says it is late. One stands for
+// A reset's Pane entry waiting to be logged: why the level was reset, and whether
+// its write is under way. One stands for
 // every reset made while it waits. A compaction resets nothing, so only a
 // reload waits; logs written before issue 504 may hold a compaction's entry.
-export type PaneWait = { why: ResetWhy; writing: boolean; late: boolean }
+export type PaneWait = { why: ResetWhy; writing: boolean }
 export type ResetWhy = 'reload'
 export async function offered($: EngineInterface) {
   return shared.toolsOfferedFor !== undefined && (await levelSid($).catch(() => undefined)) === shared.toolsOfferedFor
 }
-// The level's own poll, apart from the pane's timers: it is never the pane's
+// The level's own poll, apart from the mod's timers: it is never the mod's
 // reads, and runs only while something about the level needs looking at.
 const LEVEL_MS = 5000
 let levelTimer: Timer | undefined
@@ -67,7 +63,6 @@ let levelStarting = false
 // Moves on at every press and every change to the levels, so a raise whose
 // entry was written applies only when nothing came in between.
 let levelTurns = 0
-export const RAISE_FAILED = 'Not changed: the decision log could not be written'
 
 let levelLock: Promise<unknown> = Promise.resolve()
 export function levelTurn<T>(work: () => Promise<T>): Promise<T> {
@@ -128,7 +123,7 @@ async function setLevel($: EngineInterface, sid: string, l: Level, set: { pressA
   ])
 }
 
-// One of the pane's own entries, in this session's own log through the log's
+// One of the mod's own entries, in this session's own log through the log's
 // queue, stamped with the level given: the entry written, or none.
 function appendFixed($: EngineInterface, sid: string, raw: EntryInput, level: Level): Promise<DecisionEntry | undefined> {
   return logTurn(async () => {
@@ -137,7 +132,6 @@ function appendFixed($: EngineInterface, sid: string, raw: EntryInput, level: Le
       if ('error' in at || at.id !== sid) return undefined
       const r = await appendToLog($, at, raw, { level, fixed: true })
       if (!('entry' in r)) return undefined
-      if (r.entry.source === 'owner') shared.ownerWrote.add(ownerKey(sid, r.entry))
       return r.entry
     } catch {
       return undefined
@@ -145,24 +139,16 @@ function appendFixed($: EngineInterface, sid: string, raw: EntryInput, level: Le
   })
 }
 
-// Logs a reset's Pane entry that waits for this session. One whose write is
-// still under way, or failed, is late: the pane says so, and the next poll
-// tries again, never while a write is under way. The write is marked under way
+// Logs a reset's Pane entry that waits for this session. One whose write
+// failed is tried again at the next poll, never while a write is under way. The write is marked under way
 // before its first await, so a poll that comes before it ends starts no second one.
 async function flushPane($: EngineInterface, sid: string) {
   const w = shared.paneWaits.get(sid)
-  if (w === undefined) return
-  if (w.writing) {
-    w.late = true
-    await redraw($)
-    return
-  }
+  if (w === undefined || w.writing) return
   w.writing = true
   const r = await appendFixed($, sid, paneEntry(w.why), 1)
   w.writing = false
-  if (r === undefined) w.late = true
-  else if (shared.paneWaits.get(sid) === w) shared.paneWaits.delete(sid)
-  await redraw($)
+  if (r !== undefined && shared.paneWaits.get(sid) === w) shared.paneWaits.delete(sid)
 }
 
 // At each tick of the level poll: a reset still waiting lands first, a
@@ -193,7 +179,7 @@ async function levelPollNeeded($: EngineInterface): Promise<boolean> {
 
 // Starts the level poll when it has something to look at and is not running.
 // Called after a press or a reset, at a session start, and by the tools, the
-// band and the pane's draw. Never throws.
+// band. Never throws.
 export async function ensureLevelPoll($: EngineInterface) {
   if (levelTimer !== undefined || levelStarting) return
   levelStarting = true
@@ -222,24 +208,19 @@ export function stopLevelPoll() {
   levelTimer = undefined
 }
 
-// A press on the slider. A press on the level that is both in force and last pressed does nothing; a press
-// above the level in force needs to pass its caller's check of where it was made, or is dropped
-// before it takes a turn; a press at or below the level in force, or below the
+// A press on the page. A press on the level that is both in force and last pressed does nothing; a press
+// above the level in force is a raise; a press at or below the level in force, or below the
 // last-pressed one (while the level in force is below it), is a lowering, which happens at once and is logged after; a
 // raise logs what waits first, happens only once its Owner entry is written,
 // and only when no press or change came in between. A press on the level a raise still being logged
 // goes to, with nothing in between, does nothing. A 3 keeps its press time.
-export async function pressLevel($: EngineInterface, l: Level, placed: () => Promise<boolean>) {
+export async function pressLevel($: EngineInterface, l: Level) {
   // A reset still waiting lands before the press, so it never undoes one.
   await landWaitingReset($)
   if (shared.resetWaits !== undefined) return
   const sid = await levelSid($)
   if (sid === undefined) return
   const now = await $.clock.now()
-  // Read before the press takes its turn, so a press dropped by that check
-  // voids no raise still being logged (#430's C10, from the
-  // scoped read's q5d), and never inside the lock.
-  const isPlaced = await placedWithin($, placed)
   const step = await levelTurn(async () => {
     const live = shared.raising.get(sid)
     if (live !== undefined && live.turn === levelTurns && live.to === l) return { kind: 'none' as const }
@@ -250,11 +231,6 @@ export async function pressLevel($: EngineInterface, l: Level, placed: () => Pro
       if (l === 3 && shared.bandDismissed?.sid === sid) shared.bandDismissed = undefined
       return { kind: 'none' as const }
     }
-    // Above the level in force, even below the last press, the press must pass
-    // its caller's check of where it was made: the pane's stops need the pane
-    // listed and placed, the footer's popover needs it listed, and the browser
-    // panel's need neither. One that fails is dropped.
-    if (l > inForce && !isPlaced) return { kind: 'dropped' as const }
     const turn = ++levelTurns
     if (l <= inForce || l < pressed) {
       await setLevel($, sid, l)
@@ -265,10 +241,6 @@ export async function pressLevel($: EngineInterface, l: Level, placed: () => Pro
   })
   shared.raiseFailed = false
   if (step.kind === 'lower') await appendFixed($, sid, ownerEntry(l), l)
-  if (step.kind === 'dropped') {
-    await redraw($)
-    return
-  }
   if (step.kind === 'raise') {
     // What waits to be logged goes first, so the log never ends on a reset made
     // before this raise. One that could not be written fails the raise; one
@@ -292,7 +264,7 @@ export async function pressLevel($: EngineInterface, l: Level, placed: () => Pro
 }
 
 // The owner's mode command (issue 464, spec v5 S4.2), past the origin gate:
-// the slider's path with no pane check and the command's own Owner entry. A
+// the page's path with the command's own Owner entry. A
 // 1 or a 2 below the level in force, or below the last press, is a lowering,
 // at once and logged after; one already in force does nothing, unless the 2
 // carries a goal, which then sets it again. A 3, and a 2 above the level in
@@ -334,7 +306,7 @@ export async function commandLevel($: EngineInterface, l: Level, goal: string | 
   // A 3's goal comes last, after a fixed fence, as in read_autonomy's answer.
   // A raise to 3 never wakes the lead, so its reply says so before the sentence
   // that ends with the goal: nothing follows the goal (issue 513, S14).
-  const ENDS = `It lasts through compactions and reloads of the plugin; a slider press, another mode command, a clear or a resume ends it.`
+  const ENDS = `It lasts through compactions and reloads of the plugin; a press on the page, another mode command, a clear or a resume ends it.`
   const set =
     l === 3
       ? `Autonomy set to ${LEVEL_NAMES[3]}. ${ENDS} ${LEVEL_NOT_WOKEN} The goal, as it landed, is everything after this colon: ${goal ?? ''}`
@@ -347,7 +319,7 @@ export async function commandLevel($: EngineInterface, l: Level, goal: string | 
     await redraw($)
     return { line: set, landed: true }
   }
-  // What waits to be logged goes first, as for a raise from the slider.
+  // What waits to be logged goes first, as for a raise from the page.
   await flushPane($, sid)
   const stuck = shared.paneWaits.get(sid)?.writing === false
   const entry = stuck ? undefined : await appendFixed($, sid, entryOf(l), step.from)
@@ -391,26 +363,11 @@ export async function levelCommand($: EngineInterface, origin: unknown, args: st
   }
 }
 
-// The pane check, bounded on the engine clock: an answer that has not come
-// within OPEN_WAIT_MS, or a failure, counts as not placed, so a pane list
-// that never answers still lets a lowering act (#430's C10, from q7).
-export async function placedWithin($: EngineInterface, placed: () => Promise<boolean>): Promise<boolean> {
-  let timer: Timer | undefined
-  const waited = new Promise<false>(res => {
-    timer = $.clock.after(OPEN_WAIT_MS, () => res(false))
-  })
-  try {
-    return await Promise.race([placed(), waited]).catch(() => false)
-  } finally {
-    timer?.cancel()
-  }
-}
-
 // A clear or a resume resets the level to 1, a press's or a command's, the same
 // id included (issue 504, S1): the level, its press time, any command 3 and the
 // stored level go, and a raise still being logged never applies. No entry is
 // written: a reload is the only reason a Pane entry is still written; the
-// slider shows the reset.
+// page shows the reset.
 export async function resetPressed($: EngineInterface) {
   await levelTurn(async () => {
     shared.pressedAt.clear()
@@ -419,7 +376,6 @@ export async function resetPressed($: EngineInterface) {
     shared.commandsVoided++
     levelTurns++
     shared.bandDismissed = undefined
-    shutFooter()
     const stored: unknown = await read($, autonomy)
     if (Array.isArray(stored) && stored.length > 0) await update($, autonomy, () => [])
   })
@@ -499,7 +455,7 @@ export async function restoreLevel($: EngineInterface) {
 // entry may land before it in the log's queue. Any reset clears the press time,
 // which a dismissal is keyed by, so it ends one too. The level is lowered
 // before the Pane entry is written, which is not awaited: one that fails is
-// said in the pane and tried again on the level poll. A reset that cannot read
+// tried again on the level poll. A reset that cannot read
 // the session id, or a step of which throws, waits in `resetWaits`, reading 1,
 // and is tried again at each tick of the level poll until it lands.
 async function resetLevel($: EngineInterface, why: ResetWhy) {
@@ -519,7 +475,7 @@ async function resetLevel($: EngineInterface, why: ResetWhy) {
         if (stored === 1 && !raised) return false
         await setLevel($, sid, 1)
         if (stored > 1 || raised) {
-          if (!shared.paneWaits.has(sid)) shared.paneWaits.set(sid, { why, writing: false, late: false })
+          if (!shared.paneWaits.has(sid)) shared.paneWaits.set(sid, { why, writing: false })
           return true
         }
         return false

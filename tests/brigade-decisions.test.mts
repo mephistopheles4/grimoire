@@ -16,15 +16,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
 const d = await import('../brigade/decisions.ts');
-const {
-  MAX_ENTRIES, MAX_LOG_BYTES, MAX_MARKS, MAX_MARKS_BYTES, HISTORY_PAGE,
-  appendEntry, checkInput, mapInput, SHAPE_TAIL, checkLog, checkMarks, emptyLog, addMarks, mergeMarks, markKey,
-  reviewQueue, flaggedRows, historyRows, matchesSearch, searchWords, serializeLog, serializeMarks,
-  sha256Hex, projectDigest, sourceLabel, writerName, missingIds,
-  levelFrom, storedLevel, levelInForce, ownerEntry, paneEntry, alarmEntry, inFixedShape, clockTime,
-  drawnLogs, markAllSet, parseMarkAllKey,
-  levelOption, commandEntry, parseLevelCommand, isLevelCommand, levelOriginAllowed, commandHolds, LEVEL_REPLIES,
-} = d;
+const { MAX_ENTRIES, MAX_LOG_BYTES, MAX_MARKS, MAX_MARKS_BYTES, HISTORY_PAGE, appendEntry, checkInput, mapInput, SHAPE_TAIL, checkLog, checkMarks, emptyLog, addMarks, mergeMarks, markKey, reviewQueue, flaggedRows, historyRows, matchesSearch, searchWords, serializeLog, serializeMarks, sha256Hex, projectDigest, writerName, levelFrom, storedLevel, levelInForce, ownerEntry, paneEntry, alarmEntry, inFixedShape, clockTime, drawnLogs, markAllSet, levelOption, commandEntry, parseLevelCommand, isLevelCommand, levelOriginAllowed, commandHolds, LEVEL_REPLIES } = d;
 
 const SID = '11111111-2222-3333-4444-555555555555';
 const OTHER = '66666666-7777-8888-9999-000000000000';
@@ -420,13 +412,6 @@ test('claim 6: the writer is the session name for that id, or an ended session',
   assert.equal(writerName([{ name: 'x\u{202E}y', status: 'idle', sessionId: SID }], SID), 'xy');
 });
 
-test('claim 10: Lead, Relayed by the writer, and a waiting entry draw as their sources say', () => {
-  const e = logOf(1).entries[0];
-  assert.equal(sourceLabel({ ...e, source: 'lead' }, 'lead-a'), 'Lead');
-  assert.equal(sourceLabel({ ...e, source: 'relayed' }, 'lead-a'), 'Relayed by lead-a');
-  assert.equal(sourceLabel({ ...e, source: 'relayed' }, 'an ended session'), 'Relayed by an ended session');
-});
-
 // --- the autonomy level (ticket 4) ------------------------------------------------
 
 test('claim 11: a stored level other than the number 1, 2 or 3 reads as 1, and only this session\'s own counts', () => {
@@ -446,7 +431,7 @@ test('issue 504: the level in force is the last level set, 1 while a Pane entry 
   assert.equal(levelInForce({ pressed: 1, pressAt: undefined, waiting: false }), 1);
 });
 
-test('claim 10: the Owner, Pane and alarm entries are built in one fixed shape each, pass the log\'s check, and draw as their sources', () => {
+test('claim 10: the Owner, Pane and alarm entries are built in one fixed shape each and pass the log\'s check', () => {
   let log = emptyLog(null);
   for (const raw of [ownerEntry(3), paneEntry('shown'), paneEntry('reload'), alarmEntry(2)]) {
     const r = appendEntry(log, raw, { at: NOW, level: 1, read: new Map(), fixed: true });
@@ -455,15 +440,10 @@ test('claim 10: the Owner, Pane and alarm entries are built in one fixed shape e
   }
   assert.ok('value' in checkLog(JSON.stringify(log)));
   const [owner, shown, reload, alarm] = log.entries;
-  assert.deepEqual([owner.question, owner.options, owner.pick, owner.why], ['Autonomy level', ['1 Manual', '2 Auto', '3 Turbo'], '3 Turbo', 'Moved in the pane']);
+  assert.deepEqual([owner.question, owner.options, owner.pick, owner.why], ['Autonomy level', ['1 Manual', '2 Auto', '3 Turbo'], '3 Turbo', 'Set on the Brigade page']);
   assert.deepEqual([shown.pick, shown.why, reload.why], ['1 Manual', 'The pane was shown again', 'The Brigade mod was reloaded']);
   assert.deepEqual([alarm.pick, alarm.why], ['2 Auto', 'Changed, not from a press']);
   for (const e of log.entries) assert.equal(inFixedShape(e), true, e.source);
-  assert.equal(sourceLabel(owner, 'lead-a', true), 'Owner');
-  assert.equal(sourceLabel(owner, 'lead-a', false), 'Owner (as recorded)');
-  assert.equal(sourceLabel(owner, 'lead-a'), 'Owner (as recorded)');
-  assert.equal(sourceLabel(shown, 'lead-a'), 'Pane');
-  assert.equal(sourceLabel(alarm, 'lead-a'), 'Not from a press');
   // The tool's own entries are never held to these shapes.
   assert.equal(inFixedShape(logOf(1).entries[0]), true);
 });
@@ -480,7 +460,7 @@ test("claim 25: a compaction's Pane entry has its own fixed shape, and each of t
     return r.value.log.entries[0];
   };
   const compacted = base(paneEntry('compact'));
-  assert.deepEqual([compacted.source, compacted.pick, compacted.why, compacted.undo], ['pane', '1 Manual', "The lead's context was compacted", 'Move the slider in the pane']);
+  assert.deepEqual([compacted.source, compacted.pick, compacted.why, compacted.undo], ['pane', '1 Manual', "The lead's context was compacted", 'Set the level on the Brigade page']);
   assert.ok('value' in checkLog(JSON.stringify({ ...emptyLog(null), next: 2, entries: [compacted] })));
   for (const why of ['The pane was shown again', 'The Brigade mod was reloaded', "The lead's context was compacted"]) {
     assert.equal(inFixedShape({ ...compacted, why }), true, why);
@@ -535,7 +515,7 @@ test('claim 9: Dismiss adds every picked mark in one file; past the cap old mark
   const before = JSON.stringify(file);
   const oldest = file.marks[0].at;
   const picked = [0, 1, 2].map(i => ({ log: SID, id: String(i + 1), entryAt: NOW, state: 'unflagged', at: NOW + 9000 }));
-  // Every old mark is for an entry the pane read, so the new marks are the only
+  // Every old mark is for an entry the mod read, so the new marks are the only
   // unknown ones: a cap rule that let a new mark drop would take one first.
   const known = new Set(file.marks.map(x => markKey(x.log, x.id, x.entryAt)));
   const next = addMarks(file, picked, known);
@@ -575,17 +555,6 @@ test('claim 19: History holds every entry newest first, at most 50 a page until 
   assert.equal(one.rows[0].entry.id, '120');
   assert.equal(historyRows(ls, [], 2).rows.length, 100);
   assert.equal(historyRows(ls, [], 3).more, false);
-});
-
-// --- the dim line ------------------------------------------------------------------------------
-
-test('the dim line counts the ids missing below next that the cap rule does not explain', () => {
-  const log = logOf(5);
-  assert.equal(missingIds(log), 0);
-  assert.equal(missingIds({ ...log, entries: log.entries.filter(e => e.id !== '3') }), 1);
-  const full = logOf(MAX_ENTRIES);
-  const r = appendEntry(full, input(), { at: NOW + 999, level: 1, read: readAll(full), sid: SID });
-  assert.equal(missingIds(r.value.log), 0);
 });
 
 // --- the SHA-256 the project digest takes (S5.1, tested as S6 says) ----------------------------
@@ -645,15 +614,6 @@ test("issue 509 C5: the tab draws this session's log alone: no entry of another 
   assert.deepEqual(drawnLogs(ls, SID).map(l => l.sid), [SID]);
   assert.deepEqual(drawnLogs(ls, SID)[0].log.entries.length, 3);
   assert.deepEqual(drawnLogs([ls[1]], SID), [], 'with no log of its own, nothing is drawn');
-});
-
-test('spec 444 claim 8: the Mark all as read key matches whole, from 1 to 500', () => {
-  const h = 'abcdef0123456789';
-  assert.deepEqual(parseMarkAllKey(`dmarkall-3-${h}`), { n: 3, hash: h });
-  assert.deepEqual(parseMarkAllKey(`dmarkall-500-${h}`), { n: 500, hash: h });
-  for (const bad of [`dmarkall-0-${h}`, `dmarkall-501-${h}`, `dmarkall-03-${h}`, `dmarkall-1000-${h}`, `dmarkall-3-${h}x`, ` dmarkall-3-${h}`, `dmarkall-3-${h.toUpperCase()}`, `dmarkall-3-${h.slice(1)}`, `dmarkall-3-${h}\n`]) {
-    assert.equal(parseMarkAllKey(bad), undefined, bad);
-  }
 });
 
 test('spec 444 claim 10: the marks cap is 256 KiB and a press of 500 fits beside the count cap', () => {
@@ -759,7 +719,7 @@ test('spec 447 claim 8 (Test round 1, q3 A), issue 509: a write that pushes out 
   const after = addMarks(live, added, known, [], NOW + 5000);
   assert.equal(after.marks.length, MAX_MARKS, 'the oldest live read mark dropped');
   assert.equal(dropsLiveMark(live, after, [], known, marked, NOW + 5000), true);
-  // The same marks for entries in no log read drop first and change nothing the pane reads.
+  // The same marks for entries in no log read drop first and change nothing the mod reads.
   const after2 = addMarks(live, added, new Set(), [], NOW + 5000);
   assert.equal(dropsLiveMark(live, after2, [], new Set(), marked, NOW + 5000), false);
   // A dropped mark that a newer mark in another file supersedes changes no state either.
@@ -774,7 +734,7 @@ test('spec 447 claim 8 (Test round 1, q3 A), issue 509: a write that pushes out 
 //
 // Each test names the acceptance claim of spec 448 (S8) it backs.
 
-const { reviewCards, parsePairKey } = d;
+const { reviewCards } = d;
 // This session's log: a plain Lead entry, a waiting entry W, a Relayed entry A
 // that answers W, and a later plain entry; and another log's own pair.
 const pairLogs = () => {
@@ -846,15 +806,6 @@ test('spec 448 claim 2: a pair counts as skipped when its waiting entry is, and 
   // Every card skipped: the first again.
   const all = new Set([0, 1, 3].map(i => keyOf(SID, ls[0].log.entries[i])));
   assert.equal(reviewCards(ls, SID, new Map(), all, []).n, 1);
-});
-
-test('spec 448 claim 3: a pair key matches whole, naming both entries by id and time', () => {
-  assert.deepEqual(parsePairKey('dnext-2-100-3-110'), { verb: 'dnext', id: '2', at: 100, answerId: '3', answerAt: 110 });
-  assert.deepEqual(parsePairKey('dflag-2-0-3-1'), { verb: 'dflag', id: '2', at: 0, answerId: '3', answerAt: 1 });
-  assert.deepEqual(parsePairKey('dskip-9999999999999999-9999999999999999-1-1')?.verb, 'dskip');
-  for (const bad of ['dnext-2-100', 'dnext-0-100-3-110', 'dnext-2-100-03-110', 'dnext-2-100-3-110-4', ' dnext-2-100-3-110', 'dnext-2-100-3-110\n', 'dread-2-100-3-110', 'dnext-2-100-3-', 'dnext-2-100-3-12345678901234567', 'dmarkall-2-100-3-110']) {
-    assert.equal(parsePairKey(bad), undefined, bad);
-  }
 });
 
 test('issue 466, issue 509: Mark all as read takes everything under To review, of every kind of this session\'s log, with a hash that moves when the set does', () => {
@@ -1067,19 +1018,21 @@ test("GRIM-54: an Auto goal counts as set by the command while the level in forc
   assert.equal(commandHolds({ commanded, pressAt: undefined, level: 1, raising: false }), false);
 });
 
-test("C1, C15: the command's Owner entry has its own fixed shape, holds no goal, and draws as Owner only when this pane wrote it", () => {
+test("C1, C15: the command's Owner entry has its own fixed shape and holds no goal", () => {
   const e = fixedOf(commandEntry(3));
   assert.deepEqual([e.source, e.question, e.options, e.pick, e.why, e.undo, e.revisit, e.answers], [
-    'owner', 'Autonomy level', ['1 Manual', '2 Auto', '3 Turbo'], '3 Turbo', "Set by the owner's command", 'Type /brigade manual, or move the slider', '', '',
+    'owner', 'Autonomy level', ['1 Manual', '2 Auto', '3 Turbo'], '3 Turbo', "Set by the owner's command", 'Type /brigade manual, or set it on the Brigade page', '', '',
   ]);
   // A log written before the mode names holds the old undo, read and never written.
   for (const l of [1, 2, 3]) assert.equal(inFixedShape({ ...fixedOf(commandEntry(l)), undo: 'Type /brigade level 1, or move the slider' }), true, String(l));
+  // As the drawn pane's slider wrote them (GRIM-678).
+  assert.equal(inFixedShape({ ...fixedOf(ownerEntry(2)), why: 'Moved in the pane', undo: 'Move the slider back' }), true);
+  assert.equal(inFixedShape({ ...fixedOf(commandEntry(2)), undo: 'Type /brigade manual, or move the slider' }), true);
+  assert.equal(inFixedShape({ ...fixedOf(paneEntry('reload')), undo: 'Move the slider in the pane' }), true);
   assert.equal(inFixedShape({ ...fixedOf(ownerEntry(2)), undo: 'Type /brigade level 1, or move the slider' }), false);
   for (const l of [1, 2, 3]) assert.equal(inFixedShape(fixedOf(commandEntry(l))), true, String(l));
   assert.ok('value' in checkLog(JSON.stringify({ ...emptyLog(null), next: 2, entries: [e] })));
-  assert.equal(sourceLabel(e, 'lead-a', true), 'Owner');
-  assert.equal(sourceLabel(e, 'lead-a'), 'Owner (as recorded)');
-  // Out of shape in any one field, and never with the slider's undo beside the command's why.
+  // Out of shape in any one field, and never with the page's undo beside the command's why.
   for (const over of [{ undo: 'Move the slider back' }, { why: 'Moved in the pane' }, { work: 'issue 464' }, { pick: '3 Full throttle' }]) {
     assert.equal(inFixedShape({ ...e, ...over }), false, JSON.stringify(over));
   }

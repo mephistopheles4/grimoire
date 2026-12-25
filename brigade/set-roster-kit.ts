@@ -1,13 +1,13 @@
-// What the tests of the mod's pane and tools share: the stand-in for the engine's file system and host, and the helpers
+// What the tests of the mod's reads and tools share: the stand-in for the engine's file system and host, and the helpers
 // that more than one of these files uses:
 //
-//   set-roster.test.ts      the set_roster tool, Open in app, usage and the top row
+//   set-roster.test.ts      the set_roster tool
 //   tool-log.test.ts        the log_decision tool
 //   tool-start-stop.test.ts the tools that start and stop a session
-//   pane-cards.test.ts      the cards, their menus, chips and links
-//   pane-decisions.test.ts  the views, the live poll, how the pane opens, and the Decisions tab
-//   pane-levels.test.ts     the autonomy slider and the levels
-//   pane-panel.test.ts      the panel in a browser, reminders, quick actions and the footer
+//   pane-cards.test.ts      the cards as the mod reads and writes them
+//   pane-decisions.test.ts  the live poll, a head-chef load, and the decision log
+//   pane-levels.test.ts     the autonomy levels
+//   pane-panel.test.ts      the page in a browser, its presses, reminders and quick actions
 //   pane-watches.test.ts    the watches, the pane's key and the timers
 //
 // They are apart because `claude plugin test .` runs each file in a process of its own and ends one that takes ten
@@ -21,7 +21,7 @@
 // config folder is a made-up one, reached through the transcript path the
 // session start reports, as in a session; nothing here touches a real one.
 //
-// Each test checks what the owner and the pane would see: the file's text
+// Each test checks what the owner and the mod would see: the file's text
 // after the call, and the text the call returns.
 
 import type { FsEntry, On, RenderSurface, ToolInfo } from 'claude-code'
@@ -32,18 +32,18 @@ import { mergeMarks, sha256Hex, shownDecisions, withArchive, withLeadFlags } fro
 import { liveOf, memberCards, memberOf, memberWord, readMembers, recordsFolder } from './dispatch.ts'
 import type { Member } from './dispatch.ts'
 import { WAKE_HEAD } from './lead-relay.ts'
-import { hmacSha256Hex, keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf, reportMessage, viewMessage } from './pane-key.ts'
+import { hmacSha256Hex, keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf, reportMessage } from './pane-key.ts'
 import { quickAction, quickDigest } from './quick.ts'
 import { RECORDED } from './recorded-stats.ts'
 import { commandNote, LEVEL3_ENDED_NOTE, LEVEL3_PRESSED_NOTE } from './reminder.ts'
-import { answerFor, appLink, openerArgv, parsePrList, statRejection } from './roster.ts'
+import { answerFor, parsePrList, statRejection } from './roster.ts'
 import type { GhPr } from './roster.ts'
 import { folderRefusal, originRefusal } from './start-run.ts'
 import { nameKnown, resolveProgram, worktreeFolder } from './start.ts'
 import { cardLook } from './view-model.mjs'
 import { VIEW_SCHEMA } from './view-shape.mjs'
 import type { ViewMember } from './view-shape.mjs'
-import { cardPrs, cardRepo, drawnTitle, loosePulls, prRows, readCompactWindow, shownPulls, shownRows } from './view.ts'
+import { cardPrs, cardRepo, loosePulls, prRows, readCompactWindow, shownPulls, shownRows } from './view.ts'
 
 export const TOOL = 'mcp__grimoire__set_roster'
 export const OPEN_TOOL = 'mcp__ccd_window__open_session_in'
@@ -187,7 +187,7 @@ export function makeFs() {
 export const ENOENT = RECORDED.rejections.missing.replace(/^.*\) /, '')
 
 export const WINDOWS = { OS: 'Windows_NT', SystemRoot: 'C:\\Windows', windir: 'C:\\Windows' }
-// GRIM-204: every gh run the pane starts names the owner's own gh folder, the one gh picks
+// GRIM-204: every gh run the mod starts names the owner's own gh folder, the one gh picks
 // on Windows with GH_CONFIG_DIR unset, over whatever folder Claude Code's environment names.
 export const FAKE_APPDATA = 'C:\\fake\\AppData\\Roaming'
 export const OWN_GH = { GH_CONFIG_DIR: 'C:\\fake\\AppData\\Roaming\\GitHub CLI' }
@@ -214,28 +214,12 @@ export type World = ReturnType<typeof makeFs> & {
   failCheck: boolean
   /** Every offer fails, or only the named tool's. */
   failRegister: boolean | string
-  /** While the pane is open, `ui.panes` rejects. */
-  failPanes: boolean
-  /** While the pane is closed, `ui.panes` rejects. */
-  failPanesClosed: boolean
-  /** While true, `ui.panes` never answers. */
-  hangPanes: boolean
-  /** The open answers, but the engine never lists the pane. */
-  unlisted: boolean
-  /** The open answers that the pane is not placed. */
-  unplaced: boolean
-  /** The next open places a pane that was listed but not placed. */
-  placeOnOpen: boolean
-  /** The open opens the pane, then rejects. */
-  rejectOpen: boolean
   /** The engine's compaction answers a skip. */
   compactSkip: boolean
   /** What the engine's compaction answers in place of the messages it was given. */
   compactResult: unknown
   /** The compaction the engine was last handed. */
   compactSeen: any
-  /** How many times the pane list was asked. */
-  panesCalls: number
   holdWrite: boolean
   /** A path whose next write the engine refuses, once. */
   failWriteOnce?: string
@@ -246,13 +230,10 @@ export type World = ReturnType<typeof makeFs> & {
   sid: string
   checks: string[]
   checkInputs: unknown[]
-  stall: '' | 'tool list' | 'verdict'
   surfaces: string[]
   tools: unknown
-  failList: boolean
   lists: number
   mcp: (args: Record<string, unknown>) => unknown
-  mcpCalls: { server: string; tool: string; args: Record<string, unknown> }[]
   /** Whether the plugin's own MCP server is connected. */
   isServed: boolean
   /** A test's own answer for the Brigade service, in place of `serviceStandIn`. */
@@ -263,53 +244,34 @@ export type World = ReturnType<typeof makeFs> & {
   holdStart?: Promise<void>
   /** The lead id `serviceStandIn` answers the mod's `status({engine: {lead: true}})` with, none when undefined, and the name of its lead record. */
   leadId?: string
-  leadRecordName?: string
   /** How many times the mod asked for its lead's id. */
   leadAsks: number
   /** While set, the engine's answer for the OS variable, which the host rule asks inside a start's queue turn, waits on it. */
   holdHost?: Promise<void>
   /** How many times the engine was asked for the OS variable. */
   osAsked: number
-  /** What the service says of this chat's copy, for the pane. */
+  /** What the service says of this chat's copy, for the mod. */
   copy: Record<string, unknown>
   /** The service's answer to a call for Waiting on you by the pane's key: an object said as JSON, a string refused. With none, every such call is refused. */
   pane?: (given: any, config: unknown) => unknown
-  /** The stand-in for what the service answers the pane, which a test's own `pane` can pass a call on to. */
+  /** The stand-in for what the service answers the mod, which a test's own `pane` can pass a call on to. */
   serve: (given: any) => Promise<unknown>
   paneCalls: any[]
   procs: string[][]
   env: Record<string, string>
-  failEnv: boolean
   probes: Record<string, Probe>
-  probed: string[]
-  inits: unknown[]
-  failRun: boolean
-  holdRun: boolean
-  releaseRun: () => void
   order: string[]
   usage: unknown
-  /** Another plugin that rewrites the pane's state as it is set, as row 15 names. */
+  /** Another plugin that rewrites the mod's state as it is set, as row 15 names. */
   plant?: (key: string, value: any) => any
   /** The keys of the state writes that asked to last with the transcript (GRIM-523). */
   lasting: string[]
   /** What the stand-in service read of the cards' sessions at each read: `live`, `warmth`, `meters` and `links`, each a list by card title. */
   said: [string, string][]
-  /** What the pane asked the stand-in service to open, and what it answers in place of opening it: a refusal, nothing, or a wait. */
+  /** What the mod asked the stand-in service to open, and what it answers in place of opening it: a refusal, nothing, or a wait. */
   opens: string[]
-  openSays?: (asked: string) => unknown
-  /** While set, no state write lands, so no drawing is drawn again. */
-  noRedraw?: boolean
-  /** With `noRedraw`, the level's own write still lands, for a test that reads
-   *  the level a late pick set. */
-  levelLands?: boolean
-  /** Every value the pane set, by key, as JSON. */
+  /** Every value the mod set, by key, as JSON. */
   states: [string, string][]
-  /** How many times the pane listed a folder other than the sessions folder,
-   *  and a message to refuse those listings with. */
-  listings: number
-  listDeny: string
-  /** Whether the pane is the shown tab, as `$.ui.panes()` says. */
-  shown: boolean
   /** The usage the bottom of `turn.step` answers with, and how many session
    *  usage calls the plugins made. */
   stepUsage: unknown
@@ -336,9 +298,6 @@ export type World = ReturnType<typeof makeFs> & {
   ghOut: string
   ghExit: number
   ghErr: string
-  ghDeny: string
-  /** The shape the stand-in service names in its snapshot, and what it answers in place of one. */
-  viewSchema: string
   lookSays: unknown
   lastView: unknown
   /** The repository of the lead's folder, as the stand-in service reads it; whether it has not asked `gh` yet; and while `holdLook`, an ask waits for `releaseLook`. */
@@ -365,10 +324,6 @@ export type World = ReturnType<typeof makeFs> & {
   watchOut: Record<string, string>
   /** The watch's read of one pull request by its number (GRIM-419), by that number; none answers an empty list. */
   watchOneBy: Record<string, string>
-  ghInits: unknown[]
-  /** While true, a `gh` run waits for `releaseGh`. */
-  holdGh: boolean
-  releaseGh: () => void
   /** A test's own answer for a process, asked after the run is recorded: a value
    *  answers it, undefined leaves it to the answers below. */
   procHook?: (e: any) => unknown | Promise<unknown>
@@ -391,7 +346,7 @@ export type World = ReturnType<typeof makeFs> & {
   top: any
 }
 
-// The engine beneath the plugin: the file system, the pane record, the
+// The engine beneath the plugin: the file system, the mod record, the
 // session id, the verdict, and the record of what the plugin registered and
 // set. Registered before the test's first call on `$`.
 export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}plugins`)): World {
@@ -408,17 +363,9 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     existsCalls: [] as string[],
     failCheck: false,
     failRegister: false,
-    failPanes: false,
-    failPanesClosed: false,
-    hangPanes: false,
-    unlisted: false,
-    unplaced: false,
-    placeOnOpen: false,
-    rejectOpen: false,
     compactSkip: false,
     compactResult: undefined,
     compactSeen: undefined,
-    panesCalls: 0,
     holdWrite: false,
     release: () => {},
     errors: [] as string[],
@@ -427,38 +374,26 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     sid: SID,
     checks: [] as string[],
     checkInputs: [] as unknown[],
-    stall: '' as World['stall'],
     surfaces: ['desktop'],
     tools: [{ name: OPEN_TOOL, description: 'Open a session', mcp: true }] as unknown,
-    failList: false,
     lists: 0,
     mcp: (() => ({ value: { content: [{ type: 'text', text: 'Opened session in a split pane (pane 1) beside this one.' }], isError: false } })) as World['mcp'],
-    mcpCalls: [] as World['mcpCalls'],
     isServed: true,
     asked: [] as string[],
     started: [] as Record<string, unknown>[],
     leadId: LEAD_ID as string | undefined,
     leadAsks: 0,
     procs: [] as string[][],
-    // APPDATA (a made-up path) names the owner's own gh folder for the pane's gh runs (GRIM-204).
+    // APPDATA (a made-up path) names the owner's own gh folder for the mod's gh runs (GRIM-204).
     env: { ...WINDOWS, APPDATA: FAKE_APPDATA, [ON_WINDOWS ? 'USERPROFILE' : 'HOME']: HOME } as Record<string, string>,
-    failEnv: false,
     osAsked: 0,
     probes: {} as Record<string, Probe>,
-    probed: [] as string[],
-    inits: [] as unknown[],
-    failRun: false,
-    holdRun: false,
-    releaseRun: () => {},
     order: [] as string[],
     usage: undefined as unknown,
     states: [] as [string, string][],
     lasting: [] as string[],
     said: [] as [string, string][],
     opens: [] as string[],
-    listings: 0,
-    shown: true,
-    listDeny: '',
     stepUsage: null as unknown,
     usageCalls: 0,
     idCalls: 0,
@@ -473,8 +408,6 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     ghOut: '[]',
     ghExit: 0,
     ghErr: '',
-    ghDeny: '',
-    viewSchema: VIEW_SCHEMA,
     lookSays: undefined as unknown,
     serve: async () => undefined,
     lastView: undefined as unknown,
@@ -493,9 +426,6 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     releaseWatch: () => {},
     watchOut: {} as Record<string, string>,
     watchOneBy: {} as Record<string, string>,
-    ghInits: [] as unknown[],
-    holdGh: false,
-    releaseGh: () => {},
     notes: [] as string[],
     rowsAtTurn: [] as string[][],
     onAppend: undefined,
@@ -523,8 +453,7 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     // with the drive letter dropped and its separators made `/`.
     const probe = asProbe(e.path)
     if (probe !== undefined) {
-      w.probed.push(probe)
-      const p = w.probes[probe]
+        const p = w.probes[probe]
       if (p === undefined) return { deny: ENOENT }
       if ('reject' in p) return { deny: p.reject }
       return { value: p }
@@ -556,9 +485,7 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     // session's subagents folder (GRIM-578) are listed at each poll or tick; the count is the transcript finder's.
     const at = worldPath(String(e.path))
     const sessions = at.endsWith('\\sessions') || at.endsWith('\\plugins\\data') || at.endsWith('\\subagents') || /\\brigade\\(?:decisions|marks)$/i.test(at)
-    if (!sessions) w.listings++
     w.log.push(`list ${e.path}`)
-    if (w.listDeny !== '' && !sessions) return { deny: w.listDeny }
     const l = w.list(e.path)
     const ghosts = at.endsWith('\\sessions') ?w.ghosts.map(name => ({ name, kind: RECORDED.list.entries.file.kind as FsEntry['kind'], isLink: RECORDED.list.entries.file.isLink, size: 10, mtimeMs: 1 })) : []
     return l === undefined ? { deny: ENOENT } : { value: [...l, ...ghosts] }
@@ -570,19 +497,7 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
   })
   on('ui.open', () => {
     w.open = true
-    if (w.rejectOpen) return { deny: 'forced open failure' }
-    if (w.placeOnOpen) {
-      w.placeOnOpen = false
-      w.unplaced = false
-    }
-    return { value: w.unplaced ? { isPlaced: false, reason: 'the pane is too narrow' } : { isPlaced: true } }
-  })
-  on('ui.panes', () => {
-    w.panesCalls++
-    if (w.hangPanes) return new Promise<never>(() => {})
-    return (w.open ? w.failPanes : w.failPanesClosed)
-      ? { deny: 'forced panes failure' }
-      : { value: w.open && !w.unlisted ? [{ id: 'brigade', title: 'Brigade', isShown: w.shown, isFocused: false, isPlaced: !w.unplaced }] : [] }
+    return { value: { isPlaced: true } }
   })
   on('ui.toast', ($, e: any) => {
     w.toasts.push(String(e.text))
@@ -606,7 +521,6 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     if (e.tool === 'Skill') return { decision: 'allow' }
     w.checks.push(String(e.tool))
     w.checkInputs.push(e.input)
-    if (w.stall === 'verdict') return new Promise<never>(() => {})
     if (w.failCheck) throw new Error('forced')
     return w.verdict
   })
@@ -618,7 +532,6 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     return { value: { tool: `mcp__grimoire__${e.name}` } }
   })
   on('state.set', ($, e: any, next: any) => {
-    if (w.noRedraw && !(w.levelLands && e.key === 'autonomy')) return { value: { isSet: true, version: 1 } } as any
     if (w.plant !== undefined) e = { ...e, value: w.plant(e.key, e.value) }
     w.states.push([String(e.key), JSON.stringify(e.value) ?? ''])
     if (e.lasts !== undefined) w.lasting.push(String(e.key))
@@ -711,15 +624,13 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
   on('turn.complete', async (_$: any, e: any) => ({ text: e.answer, usage: undefined }))
   on('tool.list', () => {
     w.lists++
-    if (w.stall === 'tool list') return new Promise<never>(() => {})
-    return w.failList ? { deny: 'forced list failure' } : { value: w.tools as ToolInfo[] }
+    return { value: w.tools as ToolInfo[] }
   })
   on('env.get', async ($, e: any) => {
     if (e.name === 'OS') {
       w.osAsked += 1
       await w.holdHost
     }
-    if (w.failEnv) return { deny: 'forced env failure' }
     return { value: Object.hasOwn(w.env, e.name) ? w.env[e.name] : undefined }
   })
   on('mcp.connect', ($, e: any) => ({ value: w.isServed && e.server === 'brigade' ? { isConnected: true, server: BRIGADE_SERVER } : { isConnected: false, reason: 'failed', message: 'SECRET' } }) as any)
@@ -747,20 +658,18 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
       return (w.service ?? service)($, e) as any
     }
     w.order.push('mcp')
-    w.mcpCalls.push({ server: e.server, tool: e.tool, args: e.args })
     return w.mcp(e.args) as any
   })
   // Every process, an opener among them, is recorded, with what it was started with. An opener can be made to fail
   // to start, or to run until released.
   const run = async (_: unknown, e: any) => {
     w.procs.push([...e.argv])
-    w.inits.push(e.init)
     const answered = await w.procHook?.(e)
     if (answered !== undefined) return { value: answered } as any
     if (e.argv[0] === 'gh' && e.argv[1] === 'api') {
       w.watchCalls.push({ argv: [...e.argv], init: e.init })
       const repo = e.init?.env?.GH_REPO === 'o/r' ? undefined : e.init?.env?.GH_REPO
-      // Unless a test says otherwise, what the pane's own list gave, with nothing to note.
+      // Unless a test says otherwise, what the mod's own list gave, with nothing to note.
       const same = () => JSON.stringify(JSON.parse(repo === undefined ? w.ghOut : (w.ghOutBy[repo] ?? w.ghOut)).map((p: any) => watchedPr(p.number, 'o/r', { url: p.url, isDraft: p.isDraft === true, mergeStateStatus: 'BLOCKED' })))
       const one = e.argv.find((a: string) => a.startsWith('pr='))
       const stdout = one !== undefined ? (w.watchOneBy[one.slice(3)] ?? '[]') : (w.watchOut[repo ?? ''] ?? same())
@@ -769,17 +678,12 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     }
     if (e.argv[0] === 'gh') {
       w.ghCalls.push([...e.argv])
-      w.ghInits.push(e.init)
-      if (w.holdGh) await new Promise<void>(res => { const before = w.releaseGh; w.releaseGh = () => { before(); res() } })
-      if (w.ghDeny !== '') return { deny: w.ghDeny }
-      return { value: { exitCode: w.ghExit, stdout: '', stderr: w.ghErr, isStdoutTruncated: false, isStderrTruncated: false } }
+            return { value: { exitCode: w.ghExit, stdout: '', stderr: w.ghErr, isStdoutTruncated: false, isStderrTruncated: false } }
     }
     if (OPENERS.includes(e.argv[0])) {
       w.order.push(`run ${e.argv[0]}`)
-      if (w.failRun) return { deny: 'spawn failed: SECRET_TOKEN=abc123' }
-      // One release lets every held opener go.
-      if (w.holdRun) await new Promise<void>(res => { const before = w.releaseRun; w.releaseRun = () => { before(); res() } })
-    }
+        // One release lets every held opener go.
+      }
     return { value: { exitCode: e.argv[0] === 'explorer.exe' ? 1 : 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   }
   on('process.run', run as any)
@@ -789,7 +693,7 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
 }
 
 // A stand-in for the service's snapshot of a lead (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md), from its
-// mod's last report and what `gh` would print: the pull requests, the quick actions and each card's session and member, which are what the pane takes
+// mod's last report and what `gh` would print: the pull requests, the quick actions and each card's session and member, which are what the mod takes
 // from it, formed by the service's own rules in view.ts and card-sessions.ts. The sessions and records are read from this
 // world's files, as often as the service reads them. `leadRepo` is the repository of the lead's folder. What the service
 // asks `gh`, and how often, is tested in brigade/service/pulls.test.mts and members.test.mts.
@@ -870,18 +774,10 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
       },
     }
   }
-  /** A press on Open, with the opener this world's host has. */
-  const opened = async ({ card: title, member: id }: any): Promise<unknown> => {
-    const card = state.roster.cards.find((c: any) => drawnTitle(c.title) === title)
-    const link = id === undefined ? card && appLink(card, memory.links.get(title)) : own.find(m => m.id === id)?.chat
-    if (link === undefined) return 'Refused: no chat.'
-    const ran = await on.run(undefined, { argv: openerArgv(w.env.OS === 'Windows_NT' ? 'windows' : w.probes[MAC_PROBE] === A_FILE ? 'macos' : 'linux', link) })
-    return 'deny' in ran ? 'Refused: the app could not be opened on this machine.' : {}
-  }
   let state: any
   let stateText = ''
   let [version, before] = [0, '']
-  /** The asks whose signature was checked, and what the last snapshot was made from: the pane asks every second of the mock clock. */
+  /** The asks whose signature was checked, and what the last snapshot was made from: the mod asks every second of the mock clock. */
   const signed = new Set<string>()
   let [madeFrom, made]: [string, unknown] = ['', undefined]
   /** By repository, the last answer, which stays while `gh` gives none. */
@@ -918,7 +814,7 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
     // The service answers its first look from what it knows, and asks `gh` after it.
     const isDown = !w.isCold && [...wanted].map(([repo, numbers]) => lookedUp(repo, numbers)).includes(false)
     const [base, pinned, moves] = [known.get(w.leadRepo.toLowerCase()) ?? new Map<number, GhPr>(), [...(known.get(w.leadRepo.toLowerCase())?.values() ?? [])][0]?.repo ?? w.leadRepo, movesOf(cards, own, memory.found, now)]
-    const groups = prRows(cards, new Set(), base, now, moves, known, undefined, pinned, loose)
+    const groups = prRows(cards, base, now, moves, known, pinned, loose)
     const rows = [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed].flatMap(r => r.stack ?? [r])
     return {
       cards: [...cards.map((c, i) => {
@@ -933,7 +829,7 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
   /** The snapshot, numbered by what it holds. */
   const snapshot = ({ epoch, version: _, ...wanted }: any) => {
     // Ages are told by the minute, so one made in this minute from the same answers still holds.
-    const from = JSON.stringify([stateText, Math.floor(w.clock.now() / 60000), w.ghOut, w.ghOutBy, w.ghOneBy, w.ghExit, w.leadRepo, w.isCold, w.viewSchema, wanted, [...memory.found], [...memory.links], own, [...liveExtras]])
+    const from = JSON.stringify([stateText, Math.floor(w.clock.now() / 60000), w.ghOut, w.ghOutBy, w.ghOneBy, w.ghExit, w.leadRepo, w.isCold, wanted, [...memory.found], [...memory.links], own, [...liveExtras]])
     if (from === madeFrom) return made
     madeFrom = from
     made = newSnapshot(wanted)
@@ -944,7 +840,7 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
     // As the service numbers it: another session's report is another snapshot, also when it draws the same.
     const text = JSON.stringify([state?.session, sections])
     if (text !== before) [version, before] = [version + 1, text]
-    const header = { schema: w.viewSchema, epoch: 'e1', version, lead: LEAD_ID, audience: 'page', builtAt: w.clock.now(), omitted: [], errors: sections.decisions ? {} : { decisions: LOG_DAMAGED } }
+    const header = { schema: VIEW_SCHEMA, epoch: 'e1', version, lead: LEAD_ID, audience: 'page', builtAt: w.clock.now(), omitted: [], errors: sections.decisions ? {} : { decisions: LOG_DAMAGED } }
     return { header, autonomy: { level: 1, setAt: 0 }, todos: [], requests: [], ownerList: [], usage: [], ...sections }
   }
   return async (asked: any): Promise<unknown> => {
@@ -953,11 +849,6 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
       stateText = asked.report.state
       state = JSON.parse(stateText)
       return {}
-    }
-    if (asked.open !== undefined) {
-      expect(asked.open.mac).toBe(hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, `open\n${sha256Hex(asked.open.asked)}`))
-      w.opens.push(asked.open.asked)
-      return w.openSays ? w.openSays(asked.open.asked) : opened(JSON.parse(asked.open.asked))
     }
     if (asked.look === undefined) return undefined
     if (w.lookSays !== undefined) return w.lookSays
@@ -1018,7 +909,7 @@ export function serviceStandIn(w: World, onStat: (_: unknown, e: any) => Promise
     if (origin !== undefined) return said({ refused: origin })
     const live = w.started.map(one => String(one.name))
     if (live.some(name => name.toLowerCase() === input.name.toLowerCase())) return said({ refused: 'name: a live member already has this name' })
-    const own = w.leadRecordName === undefined ? [] : [w.leadRecordName]
+    const own: string[] = []
     const known = { titles: [...engine.titles, ...live], sessionNames: [...engine.sessionNames, ...own], tried: engine.tried, isComplete: engine.isComplete }
     const fresh = nameKnown(input.name, known)
     if ('why' in fresh) return said({ refused: fresh.why })
@@ -1031,13 +922,13 @@ export function serviceStandIn(w: World, onStat: (_: unknown, e: any) => Promise
 // log's, the level's and cleanup's two: every session offers the first at each
 // start, and warning.test.tsx tests it; the other five are offered with
 // set_roster at each of its sites, and the decision log's, cleanup's and
-// slider's tests at the end check that. Any other
+// level's tests at the end check that. Any other
 // tool offered still shows here.
 export const OFFERED_WITH = ['show_permission_warning', 'log_decision', 'read_autonomy', 'stop_background_session', 'start_background_session', 'read_context']
 export const rosterOffers = (w: { registered: string[] }) => w.registered.filter(name => !OFFERED_WITH.includes(name))
 export const start = ($: any) => $.classic.SessionStart({ source: 'startup', session_id: SID, transcript_path: TRANSCRIPT })
-/** Opens the pane: a `/brigade` with no words opens the page (GRIM-678). */
-export const brigade = ($: any) => $.command.run({ command: 'brigade', args: 'pane' })
+/** Makes the session a lead, as a load of the head-chef skill does: its reads start, with no view. */
+export const brigade = ($: any) => load($)
 // Every refusal of a tool says what failed, then its next step on a line of its own (AGENTS.md,
 // "Every refusal names its way out"). A deny is checked for that line and cut there, so a test pins
 // what failed; the step is kept in lastNext for a test that pins it too.
@@ -1056,8 +947,8 @@ export const call = async ($: any, input: Record<string, unknown>): Promise<{ ok
 }
 
 // The live sessions, as the engine keeps them: one file each in the config
-// folder's sessions folder, which the pane reads every poll (#347). Each file
-// also holds the kinds of field the pane never reads; earlier files go.
+// folder's sessions folder, which the mod reads every poll (#347). Each file
+// also holds the kinds of field the mod never reads; earlier files go.
 export const SESSIONS = `${CONFIG}${SEP}sessions`
 export const liveRows = (w: World, rows: Record<string, unknown>[]) => {
   w.dirs(SESSIONS)
@@ -1082,13 +973,7 @@ export const SEEDED = {
   ],
   todos: [{ id: 't1', text: 'look', session: 'alpha' }],
 }
-export const LINK = `claude://claude.ai/epitaxy/${DESKTOP}`
 
-// The pane drawn on the desktop, so a press reaches a Button it drew.
-export const PANE_PROPS = { title: 'Brigade', isFocused: false, bodyColumns: 80, placement: 'dock' as const, scroll: { offset: 0, bodyRows: 200 }, view: {} }
-export let mounted: any
-/** Sets `mounted` from a test file: an import is read-only there. */
-export const setMounted = (value: any) => { mounted = value }
 export async function pane(on: On, $: any, surface: 'terminal' | 'desktop' = 'desktop', setup: (w: World) => void = () => {}) {
   const w = world(on, w => {
     w.dirs(BRIGADE)
@@ -1098,36 +983,10 @@ export async function pane(on: On, $: any, surface: 'terminal' | 'desktop' = 'de
   await start($)
   await brigade($)
   await w.clock.settle()
-  mounted = await $.ui.mount({ plugin: 'grimoire', surface, component: 'Pane', requestId: 'brigade', props: PANE_PROPS })
   return w
 }
-export const press = (_$: any, key: string) => mounted.press({ key })
-// Desktop's card actions sit in the `⋯` menu (issue 513, S5): `act` opens it and
-// presses the item (Open there is `openlink`), `has` opens it, looks, and closes it.
-// Any other surface keeps its own buttons.
-export const MENU_KEY = /^(open|openlink|split|dismiss)-(\d+)-(.+)$/
-export const menuItem = (verb: string) => (verb === 'open' ? 'openlink' : verb)
-export async function act(m: any, surface: string, key: string) {
-  const k = MENU_KEY.exec(key)
-  // A finished card's Dismiss is on its row (GRIM-170), so no menu is opened for it.
-  if (surface !== 'desktop' || k === null || (await m.find({ key })) !== undefined) return m.press({ key })
-  await m.press({ key: `menu-${k[2]}-${k[3]}` })
-  return m.press({ key: `${menuItem(k[1])}-${k[2]}-${k[3]}` })
-}
-export async function has(m: any, surface: string, key: string) {
-  const k = MENU_KEY.exec(key)
-  if (surface !== 'desktop' || k === null || (await m.find({ key })) !== undefined) return m.find({ key })
-  const opener = `menu-${k[2]}-${k[3]}`
-  if ((await m.find({ key: opener })) === undefined) return undefined
-  await m.press({ key: opener })
-  const found = await m.find({ key: `${menuItem(k[1])}-${k[2]}-${k[3]}` })
-  await m.press({ key: opener })
-  return found
-}
-export const explorer = (w: World) => w.procs.filter(p => p[0] === 'explorer.exe')
 export const answer = (text: unknown, isError: unknown = false, type = 'text') => ({ value: { content: [{ type, text }], isError } })
 export const BG_ID = '99999999-8888-7777-6666-555555555555'
-export const openers = (w: World) => w.procs.filter(p => OPENERS.includes(p[0]))
 
 // A Unix host has HOME, which names the owner's own gh folder (GRIM-204); a made-up path.
 export const UNIX_HOME = { HOME: '/fake/home' }
@@ -1135,14 +994,6 @@ export const macos = (w: World) => {
   w.env = { ...UNIX_HOME }
   w.probes = { [MAC_PROBE]: A_FILE }
 }
-// The macOS probe file is missing, so it rejects with ENOENT.
-export const linux = (w: World) => {
-  w.env = { ...UNIX_HOME }
-  w.probes = { [LINUX_PROBE]: A_FILE }
-}
-
-export const SURFACES = ['terminal', 'desktop'] as const
-export const D1 = 'local_11111111-1111-1111-1111-111111111111'
 // Every status, out of group order, so the groups have to sort them.
 export const ALL = {
   cards: [
@@ -1154,7 +1005,6 @@ export const ALL = {
   ],
   todos: [],
 }
-
 export async function grouped(on: On, $: any, roster: unknown, plant?: (key: string, value: any) => any) {
   const w = world(on, w => {
     w.dirs(BRIGADE)
@@ -1168,38 +1018,8 @@ export async function grouped(on: On, $: any, roster: unknown, plant?: (key: str
   await w.clock.settle()
   return w
 }
-// One mount per test: a second mount of the same pane is refused, so a test
-// redraws the one it holds after a press, and reads it again.
-export const mountOn = ($: any, surface: string) =>
-  $.ui.mount({ plugin: 'grimoire', surface, component: 'Pane', requestId: 'brigade', props: PANE_PROPS })
-export const textOf = async (m: any): Promise<string> => {
-  await m.redraw(PANE_PROPS)
-  return String((await m.findAll({}))[0]?.text ?? '')
-}
-// The drawn text from the first section bar on.
-export const groupsOf = async (m: any): Promise<string> => {
-  const text = await textOf(m)
-  return text.slice(Math.max(0, text.search(/[▾▸] Waiting on you/)))
-}
 export const MINUTE = 60000
-export const HOSTILE_TITLE = 'a<b>&amp;"q"\'s\'</svg><script>x</script>z'
-export const warmCall = (name: string, idleMs: number, now: number, tokens = 150000, windowMs: number | null = 60 * MINUTE) =>
-  windowMs === null ? { name, kind: 'call', at: now - idleMs, tokens } : { name, kind: 'call', at: now - idleMs, tokens, windowMs }
-export const nodes = async (m: any): Promise<Drawn[]> => {
-  await m.redraw(PANE_PROPS)
-  return (await m.findAll({})) as Drawn[]
-}
-export const texts = (all: Drawn[], text: string) => all.filter(n => n.type === 'Text' && n.text === text)
 
-export type Drawn = { type: string; props: Record<string, any>; text?: string; children: any[] }
-export const drawnOf = async (m: any): Promise<Drawn[]> => {
-  await m.redraw(PANE_PROPS)
-  return (await m.findAll({})) as Drawn[]
-}
-export const imagesOf = (nodes: Drawn[]) => nodes.filter(n => n.type === 'Svg')
-export const imageBy = (nodes: Drawn[], alt: RegExp) => imagesOf(nodes).find(n => alt.test(String(n.props.alt)))
-// The Box that holds a node as a direct child.
-export const boxAround = (nodes: Drawn[], child: (c: any) => boolean) => nodes.find(n => n.type === 'Box' && n.children.some(child))
 
 export const MID = '55555555-6666-4777-8888-999999999999'
 export const LAUNCH = `${CONFIG}${SEP}projects${SEP}C--work`
@@ -1217,8 +1037,7 @@ export const callAt = (at: number) =>
       usage: { input_tokens: 6, cache_creation_input_tokens: 1000, cache_read_input_tokens: 150000, output_tokens: 300, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 1000 } },
     },
   })
-export const bridge = (id: string) => JSON.stringify({ type: 'system', subtype: 'bridge_status', url: `https://claude.ai/code/session_${id}` })
-// The pane with one idle card, `gamma`, whose session file names the
+// The mod with one idle card, `gamma`, whose session file names the
 // launch folder, and a poll after `setup` plants its files.
 export async function moved(on: On, $: any, setup: (w: World) => void) {
   const w = await grouped(on, $, { cards: [card('gamma', { status: 'idle' })], todos: [] })
@@ -1229,28 +1048,6 @@ export async function moved(on: On, $: any, setup: (w: World) => void) {
   await w.clock.settle()
   return w
 }
-export const METER_LIVE: Record<string, string> = { 'need-low': 'idle', 'need-over': 'idle', 'work-amber': 'busy', 'work-unknown': 'busy', 'done-full': 'idle' }
-export const thirty = () => Array.from({ length: 30 }, () => 0)
-export const meterRec = (name: string, at: number, tokens: number, window: number | null = 1000000) =>
-  window === null ? { name, at, burn: thirty(), context: [5000, tokens] } : { name, at, window, burn: thirty(), context: [5000, tokens] }
-
-// Plants the live states, warmth records and meters once the clock is known,
-// then runs one more poll so they are stored.
-export async function metered(on: On, $: any, roster: { cards: { title: string }[]; todos?: unknown[] }, meters: (now: number) => unknown, live: Record<string, string> = METER_LIVE) {
-  let now: number | undefined
-  const w = await grouped(on, $, roster, (key, value) => {
-    if (now === undefined) return value
-    if (key === 'meters') return meters(now)
-    if (key === 'warmth') return Object.keys(live).map(name => warmCall(name, 10 * MINUTE, now as number))
-    if (key === 'live') return Object.entries(live).map(([name, v]) => ({ name, value: v }))
-    return value
-  })
-  now = w.clock.now() + 10000
-  await w.clock.advance(10000)
-  await w.clock.settle()
-  return w
-}
-export const spoken = (n: any): string => (typeof n === 'string' ? n : n?.text ?? (n?.children ?? []).map(spoken).join(''))
 
 // A transcript whose rows pass every check while their id, model and every
 // other string field hold text shaped like a path or a secret.
@@ -1301,31 +1098,6 @@ export const PRS = {
 export const listRuns = (w: World) => w.watchCalls.filter(c => !c.argv.some(a => a.startsWith('pr=')))
 export const asked = (w: World) => listRuns(w).length
 
-export const MENU_CARDS = {
-  cards: [
-    card('waiter', { status: 'idle', settings: 'opus, high' }),
-    card('worker', { status: 'working', desktopId: DESKTOP, settings: 'opus, high' }),
-    card('linked', { status: 'working', url: 'https://claude.ai/code/session_ABC123', settings: '' }),
-    card('finisher', { status: 'done', settings: 'sonnet, medium' }),
-  ],
-  todos: [],
-}
-export const itemKeys = async (m: any) =>
-  (await nodes(m)).filter(n => n.type === 'Button' && /^(openlink|split|dismiss)-/.test(String(n.props.key))).map(n => String(n.props.key))
-export const layerRows = async (m: any) => (await nodes(m)).filter(n => n.type === 'Button' && String(n.props.key).startsWith('outside-')).length
-
-export const WAITING = {
-  cards: [card('asker', { status: 'idle' }), card('other', { status: 'idle' }), card('worker', { status: 'working' })],
-  todos: [],
-}
-export const isShown = async (m: any, title: string) => (await textOf(m)).includes(title)
-
-// What a pill press can open: Desktop's press layers by key, any other surface's links by address (issue 513, S1).
-export const openable = (all: Drawn[], surface: string) => (surface === 'desktop' ? pillKeys(all) : all.filter(n => n.type === 'Link').map(l => l.props.href).sort())
-export const pillKeys = (all: Drawn[]) => all.filter(n => n.type === 'Button' && typeof n.props.key === 'string' && n.props.key.startsWith('pill-')).map(n => n.props.key)
-// GRIM-204: a pill press hands the page's address to the host's opener and runs no `gh`.
-export const pageOpens = (w: World) => w.procs.filter(p => OPENERS.includes(p[0]!))
-
 export const S1 = 'aaaaaaaa-1111-4222-8333-444444444444'
 
 // The Brigade service's dispatch records (brigade-panel C34), as it writes them.
@@ -1341,15 +1113,6 @@ export const idRow = (over: Record<string, unknown> = {}) => ({ name: FULL, stat
 export const poll = async (w: World) => {
   await w.clock.advance(10000)
   await w.clock.settle()
-}
-export const groupText = async (m: any, group: string) => {
-  const text = await groupsOf(m)
-  const heads = ['Waiting on you', 'Working', 'Done and stopped', 'Open', 'Merged', 'Closed']
-  const at = text.search(new RegExp(`[▾▸] ${group}`))
-  if (at < 0) return ''
-  const rest = text.slice(at + 2)
-  const next = Math.min(...heads.filter(h => h !== group).map(h => { const i = rest.search(new RegExp(`[▾▸] ${h}`)); return i < 0 ? Infinity : i }))
-  return rest.slice(0, next)
 }
 
 export const SKILL_TEXT = 'THE HEAD-CHEF SKILL TEXT'
@@ -1401,30 +1164,50 @@ export const parsed = (w: World, path: string) => JSON.parse(w.text(path) ?? 'nu
 export const writesTo = (w: World, path: string) => w.log.filter(l => l.toLowerCase().startsWith(`write ${path.toLowerCase()} `)).length
 export const readsOf = (w: World, path: string) => w.log.filter(l => l.toLowerCase() === `read ${path.toLowerCase()}`).length
 
-// The pane on a surface, switched to the Decisions tab, with the files the
+// The mod on a surface, switched to the Decisions tab, with the files the
 // test seeds and this session's own row in the sessions folder.
+/** The world of the last lead started, and the page that is open on it. */
+let led: World
+let page: { w: World; s: ReturnType<typeof browserService> } | undefined
+let pagePresses = 0
+/** The owner picks a level on the page, which opens first when none is. */
+export async function pageLevel($: any, level: 1 | 2 | 3, says?: string): Promise<number> {
+  const w = led
+  if (page?.w !== w) {
+    page = { w, s: browserService(w, $) }
+    await typedBrowser($)
+  }
+  const { s } = page
+  const id = String(++pagePresses).padStart(32, '0')
+  s.presses.push({ id, act: 'level', level })
+  const isHeld = () => w.holdStat || w.holdWrite
+  const result = () => s.results.find(r => r.id === id)?.result
+  await answered(w, () => isHeld() || result() !== undefined)
+  if (result() === undefined && !isHeld()) throw new Error(`the press of ${level} on the page got no answer`)
+  if (says !== undefined) expect(result()).toBe(says)
+  return s.pressedAt
+}
 export async function decisionsPane(on: On, $: any, surface: 'terminal' | 'desktop' | 'mobile' = 'desktop', setup: (w: World) => void = () => {}) {
-  const w = world(on, w => {
+  led = world(on, w => {
     w.dirs(`${CONFIG}${SEP}plugins`)
     w.dirs(DECISIONS)
     w.dirs(MARKS)
     liveRows(w, [{ name: 'lead-a', status: 'idle', sessionId: SID }])
     setup(w)
   })
+  const w = led
   await start($)
   await brigade($)
   await w.clock.settle()
-  mounted = await $.ui.mount({ plugin: 'grimoire', surface, component: 'Pane', requestId: 'brigade', props: PANE_PROPS })
-  await press($, 'view-decisions')
   return w
 }
-export const shows = async (text: RegExp) => (await mounted.find({ type: 'Text', text })) !== undefined
 
-export const markAllKeys = async () => (await mounted.findAll({ type: 'Button' })).map((b: any) => String(b.key)).filter((k: string) => k.startsWith('dmarkall-'))
+
+
 
 export const flagMark = (log: string, id: string, entryAt: number, state = 'flagged', at = 5) => ({ log, id, entryAt, state, at })
 export const ownMarks = (w: World) => parsed(w, OWN_MARKS)?.marks ?? []
-// The pane with the clock moved on a second, so a press's mark is dated after
+// The mod with the clock moved on a second, so a press's mark is dated after
 // the marks the test seeds.
 export async function flagPane(on: On, $: any, surface: 'terminal' | 'desktop' | 'mobile', setup: (w: World) => void) {
   const w = await decisionsPane(on, $, surface, setup)
@@ -1445,8 +1228,7 @@ export const LEVEL_2 = 'Autonomy level: Auto.'
 // A pressed 3 names its press time.
 export const level3Text = (at: number) => `Autonomy level: Turbo, set by a press at ${new Date(at).toISOString()}. Act at Turbo toward the goal in the owner's words in this chat.`
 export const level3 = (at: number) => new RegExp(`^${level3Text(at).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
-export const NOT_CHANGED = /^Not changed: the decision log could not be written$/
-// The pane's own entries, as the log keeps them, by source, pick, why and level.
+// The mod's own entries, as the log keeps them, by source, pick, why and level.
 export const ownEntries = (w: World): string[] => (parsed(w, LOG)?.entries ?? []).map((e: any) => `${e.source} ${e.pick} · ${e.why} · level ${e.level}`)
 
 export const NEW_SID = '77777777-8888-9999-aaaa-bbbbbbbbbbbb'
@@ -1505,7 +1287,7 @@ export const GOAL = 'mephistopheles4/grimoire issue 464'
 // The owner's own run by default; any other origin by its kind, or none at all.
 export const typedLevel = ($: any, args: string, kind: string | null = 'composer') =>
   $.command.run({ command: 'brigade', args, ...(kind === null ? {} : { origin: kind === 'plugin' ? { kind, name: 'other' } : { kind } }) })
-export const SET_3 = (goal = GOAL) => `Autonomy set to Turbo. It lasts through compactions and reloads of the plugin; a slider press, another mode command, a clear or a resume ends it. The lead was not woken: send it a message. The goal, as it landed, is everything after this colon: ${goal}`
+export const SET_3 = (goal = GOAL) => `Autonomy set to Turbo. It lasts through compactions and reloads of the plugin; a press on the page, another mode command, a clear or a resume ends it. The lead was not woken: send it a message. The goal, as it landed, is everything after this colon: ${goal}`
 // A command 3 at a fresh time, answering that time.
 export const command3 = async ($: any, w: World, goal = GOAL) => {
   await w.clock.advance(1000)
@@ -1611,10 +1393,26 @@ export async function startWorld(on: On, $: any, planted: unknown = undefined, o
 }
 
 export const BROWSER_OPENED = 'Opened the Brigade panel in your browser.'
+// The presses, and what the mod answered for them at the `listen` after.
+/** Two seconds at least, and up to four until the page has its answer. */
+async function answered(w: World, isDone: () => boolean) {
+  for (let n = 0; n < 4 && (n < 2 || !isDone()); n++) {
+    await w.clock.advance(1000)
+    await w.clock.settle()
+  }
+}
+export async function browserPress(w: World, s: ReturnType<typeof browserService>, ...presses: unknown[]) {
+  s.results.length = 0
+  s.presses.push(...presses)
+  await answered(w, () => s.results.length >= presses.length)
+  return s.results.map(r => r.result)
+}
 export const typedBrowser = ($: any, kind: string | null = 'composer') => typedLevel($, 'browser', kind)
 
 // A service with one seat: it keeps what the mod reported under its key, and answers each `listen`
 // with the presses the test put in.
+/** The seat's key, in the shape the mod keeps over a reload. */
+export const PAGE_SEAT = '5ea7'.repeat(8)
 export function browserService(w: World, $: any) {
   w.top = $
   w.pane = given => {
@@ -1628,7 +1426,7 @@ export function browserService(w: World, $: any) {
     s.order.push('state')
     return w.serve(given)
   }
-  const s = { seat: 'seat-key', calls: 0, isOld: false, reported: undefined as string | undefined, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], isOver: false, opened: { said: BROWSER_OPENED, seat: 'seat-key' } as Record<string, unknown>, inPane: undefined as Record<string, unknown> | undefined }
+  const s = { seat: PAGE_SEAT, calls: 0, isOld: false, reported: undefined as string | undefined, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], pressedAt: 0, isOver: false, opened: { said: BROWSER_OPENED, seat: PAGE_SEAT } as Record<string, unknown>, inPane: undefined as Record<string, unknown> | undefined }
   const says = (answer: unknown) => ({ value: { content: [{ type: 'text', text: JSON.stringify(answer) }], isError: false } })
   w.service = (_$, e) => {
     s.calls++
@@ -1642,6 +1440,7 @@ export function browserService(w: World, $: any) {
     s.listens++
     if (b.listen.results.length > 0) s.order.push('results')
     s.results.push(...b.listen.results)
+    if (s.presses.length > 0) s.pressedAt = w.clock.now()
     return says({ presses: s.presses.splice(0) })
   }
   return s
@@ -1711,26 +1510,20 @@ export const PANE_KEY = 'ab'.repeat(32)
 export const RENEWED_KEY = 'cd'.repeat(32)
 export const RENEWED_AGAIN = 'ef'.repeat(32)
 export const RENEW_NONCE = 'b'.repeat(32)
-export const WAIT_ID = '0123456789abcdef'
-export const LONG_LINE = 'L'.repeat(1500)
-// A 1,500-character line, a carriage return, an escape sequence and a bidirectional override.
-export const WAIT_INPUT = `${LONG_LINE}\nrm -rf build\r\necho \u001b[31mred\u001b[0m ‮txt.exe \\u{202E}`
-export const waitItem = (over: Record<string, unknown> = {}) => ({ id: WAIT_ID, is: 'request', member: 'f'.repeat(32), name: 'worker', kind: 'execute', title: 'Run the build', lines: 3, length: WAIT_INPUT.length, isCut: false, isKept: true, ...over })
 
-// A service for the pane's key: one key on the first ask; the list, with a nonce for Show input while the key is held;
-// the input only for a view signed with the key, with a fresh nonce for a press; and the presses kept.
+// A service for the pane's key: one key on the first ask, then the list.
 // `hasKey` false stands for a service that started again and holds no key for this connection.
-export function keyService(w: World, { keyAsks = 0, item = {} as Record<string, unknown>, more = [] as Record<string, unknown>[] } = {}) {
+export function keyService(w: World, { keyAsks = 0 } = {}) {
   const s = {
-    presses: [] as any[], nonces: [] as string[], views: [] as string[], keyAsks, hasKey: false, key: PANE_KEY,
+    keyAsks, hasKey: false, key: PANE_KEY,
     // brigade-service C30: a restarted service offers a nonce for a renewal; `renewals` are the asks it got, and `unreached` how many to drop first.
     // `secret` is the shim's: the first from the first key, moved on after each renewal it said yes to. `lists` drops that many lists,
     // and `tag`, when set, is listed in place of the key's own, as for a key that is another connection's.
     renewNonce: undefined as string | undefined, renewals: [] as any[], unreached: 0, secret: renewSecretOf(keyOf(PANE_KEY) as Uint8Array),
     lists: 0, tag: undefined as string | undefined,
+    /** How many signed calls counted under the key held now. */
+    heard: 0,
   }
-  let view = 0
-  const viewNonce = () => `a${String(view).padStart(31, '0')}`
   w.pane = (given, config) => {
     if (config !== CONFIG) return 'Refused: not the mod.'
     if (given.key === true && given.renew !== undefined) {
@@ -1749,24 +1542,20 @@ export function keyService(w: World, { keyAsks = 0, item = {} as Record<string, 
     if (given.waiting === true) {
       if (s.lists > 0) return s.lists--, UNREACHED
       const keyTag = s.tag ?? keyTagOf(keyOf(s.key) as Uint8Array)
-      return { hasKey: s.hasKey, items: [waitItem({ ...item, ...(s.hasKey ? { view: viewNonce() } : {}) }), ...more.map(waitItem)], ...(s.renewNonce ? { renewNonce: s.renewNonce } : {}), ...(s.hasKey ? { keyTag } : {}) }
+      return { hasKey: s.hasKey, items: [], ...(s.renewNonce ? { renewNonce: s.renewNonce } : {}), ...(s.hasKey ? { keyTag } : {}) }
     }
-    if (given.show !== undefined) {
-      const { id, nonce, mac } = given.show as Record<string, string>
+    for (const [what, text] of [['report', given.report?.state], ['look', given.look?.asked]]) {
+      if (text === undefined) continue
       if (!s.hasKey) return 'Refused: this connection holds no key.'
-      if (id !== WAIT_ID || nonce !== viewNonce() || mac !== hmacSha256Hex(keyOf(s.key) as Uint8Array, viewMessage(nonce, id))) return 'Refused: not signed.'
-      view++
-      s.views.push(nonce)
-      const next = String(s.nonces.length + 1).padStart(32, '0')
-      s.nonces.push(next)
-      return { id: WAIT_ID, input: WAIT_INPUT, isCut: item.isCut === true, isKept: true, nonce: next }
+      if (given[what].mac !== hmacSha256Hex(keyOf(s.key) as Uint8Array, `${what}\n${sha256Hex(text)}`)) return "Refused: it is not signed with this connection's key."
+      s.heard++
+      return what === 'report' ? {} : 'Refused: no report of this lead.'
     }
-    if (given.press !== undefined) return s.presses.push(given.press), { said: 'Allowed request 0123456789abcdef of worker, once.' }
     return 'Refused: no.'
   }
   return s
 }
-export const OPENED = 'Brigade pane opened. `set_roster` is ready: call it with the full roster.'
+export const NO_SUCH_WORDS = 'Nothing was done: `/brigade` does not take those words.\nNEXT: type /brigade alone to open the Brigade page, or /brigade manual, auto or turbo to set the level.'
 // /brigade with its args and origin: the owner's own at the prompt by default, any other by its kind, or none.
 export const typedBrigade = ($: any, args = '', kind: string | null = 'composer') =>
   $.command.run({ command: 'brigade', args, ...(kind === null ? {} : { origin: kind === 'plugin' ? { kind, name: 'other' } : { kind } }) })

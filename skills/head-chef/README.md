@@ -44,7 +44,7 @@ in chat instead, and it cannot start a background session, because the start
 tool is part of the plugin. It offers the Desktop start then.
 
 It needs Claude Code, Claude Desktop and git. For the pull request features on
-GitHub, such as merging and the pane's pull request states, it also needs the
+GitHub, such as merging and the page's pull request states, it also needs the
 GitHub command line (`gh`) installed and signed in. Without it, sessions still
 start, report, hand off and clean up. The background start needs Claude Code 2.1.328 or
 later, which the Brigade service runs through an ACP adapter it installs itself.
@@ -118,13 +118,13 @@ page in your browser. Loading the skill opens nothing.
   an act the lead does itself, such as a merge.
 - **Decides small questions** your direction already covers, and tells you in
   one line.
-- **Hears when a session stops** (since 1.0.0). The Brigade pane watches for
+- **Hears when a session stops** (since 1.0.0). The Brigade mod watches for
   a member that stops with no report (since 2.18.0) or sits idle for 20
   minutes (since 2.68.0), and tells the lead, so the lead neither polls nor
   subscribes. A session
   that waits on something that runs without it is checked on a timer (since
   1.14.0).
-  The pane also tells the lead when a member's pull request has failed checks, a
+  The mod also tells the lead when a member's pull request has failed checks, a
   conflict, an approval or a new review, or is ready to merge, so the lead keeps no
   timer for those (since 2.25.0), when the branch it targets moves (since
   2.28.0), when the pull request's head has had no CI run for 5 minutes or more
@@ -177,7 +177,7 @@ page in your browser. Loading the skill opens nothing.
   do its members: they file, edit, label, move and comment, and close finished or
   duplicate tickets themselves. Deleting a ticket, or closing one to drop
   unfinished work, follows the rule above.
-- **Runs at your level** (since 0.17.0). It reads the Brigade pane's
+- **Runs at your level** (since 0.17.0). It reads its
   autonomy level before each decision it would take alone, and logs each
   decision before it acts. At Manual it asks you on every decision; at Auto it
   decides the rest, takes as its own flagged pick each checkpoint your user-level instructions file makes its pick, and sends you as to-dos what that file says waits for you; at Turbo it runs
@@ -196,8 +196,8 @@ reminder, not acceptance. A start needs your ask, or a goal that names the
 work. The skill's "Autonomy levels" lists what else waits, cleanup, a fresh session a context
 figure prompts and a member's blocked act among it. At Auto each waits
 for your confirmation; at Turbo each is logged and flagged. Turbo counts
-at once: press the slider or pick in its footer popover, or type `/brigade turbo <goal>` at the prompt or
-from your phone. In [the panel in a browser](../../docs/brigade-pane.md#in-a-browser) you can set it too. A clear and a resume reset it to Manual; a reload of the plugin, as an update brings, keeps it. A goal exists at Auto and Turbo (`/brigade auto <goal>` sets one at Auto), and a pressed Turbo takes its goal from
+at once: press it on [the Brigade page](../../docs/brigade-page.md), or type `/brigade turbo <goal>` at the prompt or
+from your phone. A clear and a resume reset it to Manual; a reload of the plugin, as an update brings, keeps it. A goal exists at Auto and Turbo (`/brigade auto <goal>` sets one at Auto), and a pressed Turbo takes its goal from
 your words, and the lead asks for one, acting at Auto until you give it, when
 there is none; a level or a goal named anywhere else is data. A reply
 accepting the lead's picks accepts the picks in the lead's own last message,
@@ -304,7 +304,7 @@ Claude Code 2.1.310, which rejects a case with a key it does not know.
 | File | What it is |
 |---|---|
 | `SKILL.md` | The skill. Its sections are schedules. |
-| `references/roster.md` | How the head chef keeps the pane's roster. Generated with `SKILL.md`. |
+| `references/roster.md` | How the head chef keeps the roster. Generated with `SKILL.md`. |
 | `references/cleanup.md` | Cleanup's steps: your yes, the list, the archive or stop, the cleaner, what stays, and the undo, read when cleanup starts. Generated with `SKILL.md`. |
 | `references/starting.md` | The steps of a start, background by default, read before each start. Generated with `SKILL.md`. |
 | `references/desktop.md` | The Desktop route, read only when your words name it. Generated with `SKILL.md`. |

@@ -63,10 +63,10 @@ it and who can still read a hosted page, and
 **The Brigade service is a background process that the plugin starts.**
 Its code is in `brigade/service/`. Since 0.208.0 the plugin registers its shim as an MCP server, since 0.210.0 Antigravity can install it too, and since 0.237.0 Codex, so every
 Claude Code or Antigravity session and every Codex chat that has the plugin runs the shim, and the first one starts the service: one per user, and one more for each checkout loaded as a plugin, which outlives the session, answers on a local
-pipe. Since 0.236.0 it also listens on `127.0.0.1`, on Windows and, since GRIM-269, macOS and Linux, while a Brigade panel that the owner opened in a browser is signed in: one page for each chat and at most 8 at once, each on a port of its own and let in by a link that works once ([detail](docs/security/brigade.md#the-brigade-panel-in-a-browser)). A press in the Antigravity app opens it, or, since 0.252.0, `/brigade browser`, and since GRIM-678 `/brigade` alone, typed at a Claude Code lead's prompt, or, since 0.288.0, a press on **Open in browser** in that lead's Brigade pane while the pane is shown: while a page is signed in, the lead's mod takes a level with its goal, marks and ticks from it. With or without a page, the mod of a Claude Code session that leads a brigade, or has the pane or a page open, tells the service what its pane has whenever that changes, and the service keeps the last of it in memory until that session's connection ends. Since 0.275.0 a second page has a port and a sign-in of its own in the same way: Incantation's page for a Claude Code chat, which opens when voice starts there, unless the owner switched that off. Since GRIM-269 it can hold the PC's mic while voice is on in that chat, in the default browser and never in Claude Desktop's Browser pane, and its sound goes only to the listener; it shows the mic's state and what Claude said, and can mute, unmute and stop the listener and ask the chat to start it ([detail](docs/security/brigade.md#the-incantation-page-in-a-browser)). Otherwise the service opens no network port. It keeps a record of each member it starts and two logs
-in its data folder, and since 0.220.0 has a `leads/` folder there for each lead's roster, to-do ticks, decisions, marks and autonomy level, which stays until the owner deletes it. Since 0.222.0 a lead in the Antigravity app fills it through the tools of the Brigade panel, whose inputs and answers go to the provider of that conversation's model ([detail](docs/security/brigade.md#the-brigade-panel)). Since 0.241.0 a lead in the Codex app does too, and they go to OpenAI or the provider Codex's settings name; the panel there shows a waiting permission request's text too, and what the app keeps or sends of that is not known; since 0.245.0 the owner also acts there, and the service goes by the marks that Codex puts on a call, which Codex does not promise, to tell the owner's press from the model's call ([detail](docs/security/brigade.md#the-panel-in-codex)). While such a panel is open the service runs `gh pr list` for the pull requests on that lead's roster, under the owner's GitHub sign-in. Since 0.292.0 Brigade deliberately ignores any `GH_CONFIG_DIR` in Claude Code's environment, an agent identity's included, for its own reads: the service leaves `GH_CONFIG_DIR` out of its run's environment, and the pane's runs set it to the folder `gh` picks for the owner (`XDG_CONFIG_HOME`'s `gh`, else `%AppData%\GitHub CLI` on Windows, else `~/.config/gh`), or run nothing when none can be worked out. Claude Code hands its own environment to both, and an identity such as the pact's names a folder whose token is a placeholder that only its own shell shim replaces, so every read failed. The reads now reach any repository the owner's login can read, chosen by the roster a lead writes and by the working folder's remote, and their pull requests' state words and numbers reach the lead's transcript: the owner's accepted risk (GRIM-204), since the reads only read and the pane is the owner's own view of their agents. It can start members on Claude Code, on Antigravity, on Codex through an adapter the owner installs, and on
+pipe. Since 0.236.0 it also listens on `127.0.0.1`, on Windows and, since GRIM-269, macOS and Linux, while a Brigade panel that the owner opened in a browser is signed in: one page for each chat and at most 8 at once, each on a port of its own and let in by a link that works once ([detail](docs/security/brigade.md#the-brigade-panel-in-a-browser)). A press in the Antigravity app opens it, or, since 0.252.0, `/brigade browser`, and since GRIM-678 `/brigade` alone, typed at a Claude Code lead's prompt: while a page is signed in, the lead's mod takes a level with its goal, marks and ticks from it. With or without a page, the mod of a Claude Code session that leads a brigade, or has a page open, tells the service its roster, to-dos, level, decisions and marks whenever they change, and the service keeps the last of it in memory until that session's connection ends. Since 0.275.0 a second page has a port and a sign-in of its own in the same way: Incantation's page for a Claude Code chat, which opens when voice starts there, unless the owner switched that off. Since GRIM-269 it can hold the PC's mic while voice is on in that chat, in the default browser and never in Claude Desktop's Browser pane, and its sound goes only to the listener; it shows the mic's state and what Claude said, and can mute, unmute and stop the listener and ask the chat to start it ([detail](docs/security/brigade.md#the-incantation-page-in-a-browser)). Otherwise the service opens no network port. It keeps a record of each member it starts and two logs
+in its data folder, and since 0.220.0 has a `leads/` folder there for each lead's roster, to-do ticks, decisions, marks and autonomy level, which stays until the owner deletes it. Since 0.222.0 a lead in the Antigravity app fills it through the tools of the Brigade panel, whose inputs and answers go to the provider of that conversation's model ([detail](docs/security/brigade.md#the-brigade-panel)). Since 0.241.0 a lead in the Codex app does too, and they go to OpenAI or the provider Codex's settings name; the panel there shows a waiting permission request's text too, and what the app keeps or sends of that is not known; since 0.245.0 the owner also acts there, and the service goes by the marks that Codex puts on a call, which Codex does not promise, to tell the owner's press from the model's call ([detail](docs/security/brigade.md#the-panel-in-codex)). While such a panel is open the service runs `gh pr list` for the pull requests on that lead's roster, under the owner's GitHub sign-in. Since 0.292.0 Brigade deliberately ignores any `GH_CONFIG_DIR` in Claude Code's environment, an agent identity's included, for its own reads: the service leaves `GH_CONFIG_DIR` out of its run's environment, and the mod's runs set it to the folder `gh` picks for the owner (`XDG_CONFIG_HOME`'s `gh`, else `%AppData%\GitHub CLI` on Windows, else `~/.config/gh`), or run nothing when none can be worked out. Claude Code hands its own environment to both, and an identity such as the pact's names a folder whose token is a placeholder that only its own shell shim replaces, so every read failed. The reads now reach any repository the owner's login can read, chosen by the roster a lead writes and by the working folder's remote, and their pull requests' state words and numbers reach the lead's transcript: the owner's accepted risk (GRIM-204), since the reads only read and the page is the owner's own view of their agents. It can start members on Claude Code, on Antigravity, on Codex through an adapter the owner installs, and on
 agents the owner names in its settings file. An Antigravity member starts in Antigravity's own auto mode: Antigravity's checker approves most of its edits and commands, and the session that leads it sees only what that mode still asks. A Codex member starts in Codex's `agent` mode or not at all: Codex's own reviewer decides most requests there, and a command it approves leaves Codex's sandbox with nobody asked. A Codex member starts only in a folder that Codex's own settings trust, and those settings, `config.toml` in `CODEX_HOME` or else in `.codex` in the home folder, can hold keys; the service keeps only the project entries while it checks. The output of a Codex member's commands goes to OpenAI too, or to the provider that Codex's settings or a variable of the session that started the service names, and those commands can read almost any file of the owner's. A member's task, its messages and the code it reads
-go to that agent's provider. What a member writes and asks for also goes to its lead's provider, and the name and repository of every member to the provider of any session that asks for the status: for Antigravity, Google or the provider of another model picked there, and for Codex, OpenAI or the provider Codex's settings name. Codex gives the service a short environment, so one that a Codex chat started can make every session's members use the sign-ins in the home folder ([detail](docs/security/brigade.md#the-brigade-service)). The service has the environment of the session that started it for as long as it runs, secrets included, and gives it, less the variables that name a session, and for every agent but Claude Code less git's own variables, to the members it starts for any session. So a member works under the API key, gateway or provider that this environment chooses, which can be another than that of the session that asked. Since GRIM-259 it runs a Claude Code member itself, as it runs the others, through the ACP adapter `@agentclientprotocol/claude-agent-acp`, and no longer runs `claude agents --json`. Unless the owner names an adapter of their own, it installs that adapter into its data folder at a start, and so it does Codex's, `@agentclientprotocol/codex-acp`: `npm ci` of the lockfile the plugin carries, each package pinned by its sha512, with no install script run, from the registry the owner's npm settings name. The adapter runs with the owner's rights and sees each member's prompts, tool calls and answers; that download and its dependencies are an open issue for the owner ([detail](docs/security/brigade.md#claude-code-members)). A Claude Code member keeps git's own variables, so an identity the owner gives through them reaches its commits, and its whole text, its replies to what the owner types on a Remote Control device and to other sessions included, now reaches its lead's transcript and the pane: a new flow, open until the owner answers. Its code tools run a language server over a project. In Claude Code, in a folder that you trust there, that is the project's own TypeScript when it has one, so a look runs the project's code, a branch of someone else's included, with the service's environment and the secrets in it; any other app gets the service's copy. Any chat with the plugin can have them read any git checkout on this machine, and what they answer goes to that chat's model provider. After an agent's edit, hooks ask for the errors that it brought with no call of the agent's, and they go to the same provider; for this the service's own TypeScript runs, never the project's. A rename, a quick fix and a move write files in the chat's own worktree, or in a folder that the owner trusts in that chat's app, which the service learns from that app's own files, `.claude.json` among them; they do nothing until one is installed in the service's tools folder. `install_language_server` puts one there when a session asks: it downloads the latest packages from npm (of TypeScript, the latest 6), held to no exact version and no hash, and the code tools then run them. The [Brigade page](docs/security/brigade.md#the-brigade-service) has the detail.
+go to that agent's provider. What a member writes and asks for also goes to its lead's provider, and the name and repository of every member to the provider of any session that asks for the status: for Antigravity, Google or the provider of another model picked there, and for Codex, OpenAI or the provider Codex's settings name. Codex gives the service a short environment, so one that a Codex chat started can make every session's members use the sign-ins in the home folder ([detail](docs/security/brigade.md#the-brigade-service)). The service has the environment of the session that started it for as long as it runs, secrets included, and gives it, less the variables that name a session, and for every agent but Claude Code less git's own variables, to the members it starts for any session. So a member works under the API key, gateway or provider that this environment chooses, which can be another than that of the session that asked. Since GRIM-259 it runs a Claude Code member itself, as it runs the others, through the ACP adapter `@agentclientprotocol/claude-agent-acp`, and no longer runs `claude agents --json`. Unless the owner names an adapter of their own, it installs that adapter into its data folder at a start, and so it does Codex's, `@agentclientprotocol/codex-acp`: `npm ci` of the lockfile the plugin carries, each package pinned by its sha512, with no install script run, from the registry the owner's npm settings name. The adapter runs with the owner's rights and sees each member's prompts, tool calls and answers; that download and its dependencies are an open issue for the owner ([detail](docs/security/brigade.md#claude-code-members)). A Claude Code member keeps git's own variables, so an identity the owner gives through them reaches its commits, and its whole text, its replies to what the owner types on a Remote Control device and to other sessions included, now reaches its lead's transcript and the Brigade page: a new flow, open until the owner answers. Its code tools run a language server over a project. In Claude Code, in a folder that you trust there, that is the project's own TypeScript when it has one, so a look runs the project's code, a branch of someone else's included, with the service's environment and the secrets in it; any other app gets the service's copy. Any chat with the plugin can have them read any git checkout on this machine, and what they answer goes to that chat's model provider. After an agent's edit, hooks ask for the errors that it brought with no call of the agent's, and they go to the same provider; for this the service's own TypeScript runs, never the project's. A rename, a quick fix and a move write files in the chat's own worktree, or in a folder that the owner trusts in that chat's app, which the service learns from that app's own files, `.claude.json` among them; they do nothing until one is installed in the service's tools folder. `install_language_server` puts one there when a session asks: it downloads the latest packages from npm (of TypeScript, the latest 6), held to no exact version and no hash, and the code tools then run them. The [Brigade page](docs/security/brigade.md#the-brigade-service) has the detail.
 
 **The voice server is a second program that Antigravity and Codex start.** Since 0.246.0
 `mcp_config.json` registers `brigade/voice/main.ts`, and since 0.248.0 `.codex-plugin/mcp.json` does, so Antigravity runs one for the app and Codex one for each chat, with the `node` from the app's `PATH`, wherever the plugin is installed. It ends when the app closes its input. Claude Code does not get it.
@@ -93,13 +93,12 @@ session, never kept. It never opens the key file
 beside each by name; a hard link to it is not caught, as for transcripts, and
 nothing is kept from a file that is not a session file. The files are the
 engine's and undocumented, read as Claude Code 2.1.304 writes them (the background-session fields were measured on 2.1.302); one that
-fails its checks gives nothing. Since 0.67.0
-the pane no longer runs `claude agents --json`, which made every running session do
+fails its checks gives nothing. Since 0.67.0 the mod no longer runs `claude agents --json`, which made every running session do
 work at once. Since 0.209.0 it also reads the Brigade service's dispatch records, one file a member in
 `.grimoire/brigade-service/records` in your home folder (a checkout loaded as a plugin: its own `.grimoire/brigade-test-<id>/records`), for each member's name, harness, repository, issue and state, whichever session started it,
 and keeps nothing of a permission request in them. It also reads the lead session's roster file from the plugin's
 data folder.
-What the cards say of their sessions comes from the Brigade service (GRIM-442): while the pane or the panel shows a lead, or its `view` tool is called, the service reads
+What the cards say of their sessions comes from the Brigade service (GRIM-442): while the Brigade page shows a lead, or its `view` tool is called, the service reads
 the same session files, each member's session id and worktree path from its record, the summary files below, and those sessions' transcripts, to find a session's Remote Control link, which it keeps in memory and opens only on your press,
 and its model calls' usage, which gives each card its cache-warmth line and,
 since 0.55.0, its context meter, and since 0.56.0, its burn rate and context
@@ -114,23 +113,15 @@ where a resolving `stat` places it inside that folder.
 For warmth and the context meter, a transcript is read again only when it
 changes, and never when it is over 4 MiB. A working session's transcript is
 read at most once a minute, and at most 5 of them a poll. For the link, a
-transcript is read again only when its found path changes. The pane also reads this session's own usage, its rate limits and context, when the
-pane opens and, while it stays open, each time the engine measures the
-session, and once more for a typed head-chef load where the security default
+transcript is read again only when its found path changes. The mod also reads this session's own usage
+once for a typed head-chef load where the security default
 skips `skill.prompt`, to read the skill list; it asks only for
 the local summary estimate of the context breakdown, which sends no request.
-On an Open in app press it reads three environment variables, `OS`,
-`SystemRoot` and `windir`, only to tell whether each is set or `OS` is
-`Windows_NT`; it never stores, shows or sends them. (0.117.0 also read
-`HOME` or `USERPROFILE` for the cleaner command's replies; since 0.118.0 it
-does not.)
-It makes no network request of its own, apart from the `gh` call below; its
-one tool call, below, goes to whatever connected server answers to the name
-`ccd_window`. Besides each session's own usage summary, and since 0.81.0 the decision log and the owner's marks and from 0.83.0 to 0.168.0 the lead hand-off, all below, it writes one file, the lead session's roster,
+It makes no network request of its own, apart from the `gh` call below. Besides each session's own usage summary, and since 0.81.0 the decision log and the owner's marks and from 0.83.0 to 0.168.0 the lead hand-off, all below, it writes one file, the lead session's roster,
 through a tool the model calls, `set_roster`, which skips Claude Code's
 permission prompt. So that write has no human and no classifier review; every
 call is still recorded in the transcript as the tool's result. The tool exists
-in every session, pane or not, since GRIM-346, on the owner's words "we should remove the guards for the Brigade tools completely, right?", and
+in every session since GRIM-346, on the owner's words "we should remove the guards for the Brigade tools completely, right?", and
 refuses a subagent's call, a deny verdict, an owner's ask rule, any input
 outside the roster's shape and size, and a path with the wrong kind of entry on
 the way to the file. It
@@ -139,7 +130,7 @@ location, else from the session-start record it keeps in plugin state, else from
 Desktop's synced install folder. A deny rule for `mcp__grimoire__set_roster` removes it
 from the session; the owner's own hooks do not stop it. The second tool,
 `show_permission_warning`, is offered in every session from its start, so the
-head chef can call it before its first launch with or without the pane. It
+head chef can call it before its first launch. It
 takes no input and writes no file: it draws the head chef's permission
 warning above the prompt. It refuses a subagent's call, a deny verdict and an
 owner's ask rule that names it. When the owner ticks "Don't show again" and
@@ -147,29 +138,14 @@ presses "I understand", it writes the time and a hash of the warning's
 wording to the plugin's own store, under `permission-warning-ack`, and the
 band stays hidden in later sessions until the wording changes. The band draws
 that stored time only as a date. The store keeps it unencrypted until it is
-removed, and the mod mirrors it in plugin state, which other plugins can read. When the owner presses
-Open in app on a card with a Desktop id, it first calls the Claude Desktop
-app's own tool, `open_session_in` on the server named `ccd_window`, sending
-only that card's checked session id and the fixed target `split`, so the app
-shows the session beside the lead. That call also skips the permission prompt,
-and the owner's own hooks do not see it. It is made only where the Desktop app
-draws the session, and only when the engine lists
-`mcp__ccd_window__open_session_in` by that exact name and the engine's verdict
-for it is not a deny or an ask naming a rule, so a deny or ask rule for that
-tool stops it. An exact deny rule was seen to stop it on Desktop 2.1.289; a
-rule for the whole server, `mcp__ccd_window`, rests on the engine matching it
-the same way, which was not tried there. When that call is refused,
-fails or takes over 5 seconds in all, or the card has no Desktop id, its one
-other process, besides `gh`, is the host's opener, given a `claude://` link: `explorer.exe`
-on Windows, as before, `/usr/bin/open` on macOS and `/usr/bin/xdg-open` on
-Linux, the last two by absolute path. The absolute path pins only the opener:
-on Linux it then starts its desktop helper, or a fallback browser, by name on
-the inherited PATH. On a host it cannot identify it runs nothing.
-**Since 0.64.0 the pane runs `gh`.** Since GRIM-443 the details it draws of a
-pull request come from the Brigade service, which runs `gh pr list` for the cards the pane
-reports to it ([detail](docs/security/brigade.md#the-brigade-service)). They reach the pane in the
+removed, and the mod mirrors it in plugin state, which other plugins can read. The mod
+opens no session: **Open in Claude** on the Brigade page is a `claude://` link that the
+browser hands on ([detail](docs/security/brigade.md#the-brigade-panel-in-a-browser)).
+**Since 0.64.0 the mod runs `gh`.** Since GRIM-443 the details the page shows of a
+pull request come from the Brigade service, which runs `gh pr list` for the cards the mod
+reports to it ([detail](docs/security/brigade.md#the-brigade-service)). They reach the mod in the
 lead's whole snapshot, which holds its roster, decisions, level and usage, and what waits on you without
-its input; the pane keeps the last one in memory. The pane
+its input; the mod keeps the last one in memory. The mod
 runs one `gh` query of its own, for the lead's note. While the mod's reads run and a shown card
 carries a pull request not known to have ended, it runs
 `gh api graphql` with one fixed query: it only reads, and asks for each open pull request's checks,
@@ -183,17 +159,14 @@ minute, beside the service's 6 for all leads. Since GRIM-419 a card's pull reque
 newest open) lacks is read by its number, the one variable argument, checked as 1 to 7
 digits: `gh pr view <number>` with the list's fixed fields and filter, or the query for one
 pull request. At most five such reads follow a repository's run, and one found merged or
-closed is not read again. From it the pane hands the lead one note, in fixed words, when a
+closed is not read again. From it the mod hands the lead one note, in fixed words, when a
 member's pull request has failed checks, a conflict, an approval or a new review, has
 had no CI run on its head, is ready to merge, is
 approved and green but still a draft or blocked, had its target branch move, or can't be read: so anyone who can review a pull request on a card can
 start a lead turn, at most one every 15 reads on each pull request, with none of
-their own text in it, and so can anyone who can push to the branch it targets. The lead then sends the member to read that review. A press of a pull request
-pill runs no `gh` (since GRIM-204; from 0.122.0 it ran `gh pr view <number> --web`): it gives the page's address,
-`https://github.com/<owner>/<name>/pull/<number>`, built from the card's checked pull request number and the
-repository `gh` answered with, else the card's own, else that of the lead's folder as the service knows it, to the host opener Open in app uses, as one argument with no
-shell. It has the 15-second limit and no rate limit, and the program the host's opener starts inherits the
-session's environment, as the `claude://` opener does (an open issue of the threat model). Since 0.136.0 a press of a to-do's pull request link button on Desktop runs `gh pr view <number> --web`, a second fixed list: the number and the owner/name come from a link in one closed github.com pattern that the lead writes in the roster, so the lookup can be in any github.com repository, under your GitHub sign-in (widened, waiting on the owner's confirmed merge). A to-do's link may also be an issue, or one comment or review on such an issue or pull request, with a numeric `#` fragment; the pane draws it as the engine's link on every surface, Desktop included, runs no process for it, and the Desktop app's own opener, not `gh`, picks the browser (widened by issue 567, accepted by the lead at Turbo in decision 487 and flagged big). A to-do's link may be a Linear identifier; with `GRIMOIRE_LINEAR_SLUG` set, a press on Desktop gives the built `https://linear.app/<slug>/issue/<identifier>` address, as one argument, to the host opener Open in app uses, and with none set it is plain text. Since 0.85.0 a card may carry `repo`,
+their own text in it, and so can anyone who can push to the branch it targets. The lead then sends the member to read that review. The page's links to pull requests, issues, comments and
+other `https` pages are plain links that the owner's browser opens on a press; no press runs `gh`. A to-do's Linear identifier is a
+link only with `GRIMOIRE_LINEAR_SLUG` set. Since 0.85.0 a card may carry `repo`,
 the repository of its pull request when that is not the lead's own: an owner/name on GitHub,
 or a host/path on another host, which is drawn and never reaches `gh`; `set_roster` refuses any other value, and a roster file holding one fails
 its read. The roster file keeps the field at rest with the rest of the card,
@@ -208,15 +181,14 @@ from the system path, not a stub in the working folder. On macOS and Linux an
 empty or relative entry on the inherited PATH is not refused, so one can let a
 file in the project folder run in `gh`'s place. For the details of
 the cards that name none, the service takes the repository of the card's member, else the `origin` of the lead's
-folder, and the pane's query uses the same, the `origin` as it was first told it, for the session.
-With no service the environment and the working folder's git remotes choose it, and the pane pins the first
+folder, and the mod's query uses the same, the `origin` as it was first told it, for the session.
+With no service the environment and the working folder's git remotes choose it, and the mod pins the first
 answer's repository for the session. A repository's answer counts only when every pull request
 in it names that repository. A named card's Pull requests row names the
 repository the card names, and links to its pull request there, before `gh` has
 answered for it too. The titles and
-repository names it gets, private ones included, are drawn on every surface;
-its error text is never shown or stored.
-Everything it reads is checked and drawn as text, in the usage image too, except two addresses the pane rebuilds itself from a checked parse and draws as links: a pull request row's page off Desktop, and a to-do's `link`.
+repository names it gets, private ones included, are shown on the page; its error text is never shown or stored.
+Everything it reads is checked and drawn as text, except the addresses that are rebuilt from a checked parse and drawn as links: a pull request row's page, and a to-do's `link`.
 
 **Since 0.60.0 every session that has the plugin writes its own usage
 summary file**, whether or not it is in a brigade, from its first model call.
@@ -267,7 +239,7 @@ What follows from the summary file:
   them too. The owner can delete the `brigade/usage/` folder by hand. A revert
   to an older version leaves sessions already running writing until they are
   restarted; delete the folder after that.
-- **Links:** the write and the pane's read follow a link, as the roster's do,
+- **Links:** the write and the mod's read follow a link, as the roster's do,
   so a link planted under the config folder moves them; that is the machine's.
   A hard link at the file's place is not caught: the write lands on whatever file
   it names.
@@ -281,16 +253,14 @@ What follows from the summary file:
   hour, and a stopped writer leaves a card reading colder once the member is
   idle, with its meter and burn frozen, and it can draw a hand-off nudge on a
   warm cache. The 1-hour window's known limit, in the README, still applies.
-  Three more gaps: one out of scope, one open issue and one reliability note:
-  - other plugins can read and rewrite the pane's list of refused summary
-    files, and so plant or hide a refusal line (another plugin's, outside the
-    threat model's scope);
+  Two more gaps, one open issue and one reliability note:
+
   - a session named like a card, or holding its id, feeds that card from its own summary file,
     a session with no working folder included (an open issue of the threat model, not accepted);
   - a writer whose files keep failing a check with fresh times freezes its
     card on the last good record with no line to say so (a reliability note, not a threat).
 
-**Since 0.81.0 a lead writes a decision log, and the pane writes the
+**Since 0.81.0 a lead writes a decision log, and the mod writes the
 owner's marks** (spec 402, ticket 1;
 [ADR 0010](docs/adr/0010-the-mod-keeps-decision-text-in-plain-files.md)).
 The mod offers a third tool, `log_decision`, wherever it offers `set_roster`.
@@ -308,8 +278,7 @@ and leaves out any of them that an input carries. A source other than
 characters are taken out; the answer says what it changed. A field over its
 length limit is refused. Like `set_roster`
 it skips the permission prompt in every mode, works only once the mod has
-offered it to this session since its last reload, and since 0.88.0 with the pane shown,
-behind another tab or closed alike, and refuses a subagent's call, a
+offered it to this session since its last reload, and refuses a subagent's call, a
 deny verdict, an owner's ask rule and an organisation ceiling below allow;
 each refusal is fixed words naming the rule, never a path, a verdict's reason
 or an engine message. A deny rule for `mcp__grimoire__log_decision` removes it.
@@ -324,68 +293,43 @@ file, by its own path and with no listing (since 0.121.0, issue 509; from 0.89.0
 first, up to 8 MiB in total, a file over its cap taking nothing from the bound
 and the rest counting as unread, which failed safe). A mark held in another
 session's marks file, as panes from 0.90.0 to 0.120.0 wrote for entries they
-carried from this log, counts for nothing from 0.121.0. When the owner presses "✓ Read,
-next", "⚑ Flag" or "⚑ Unflag" in the pane's Decisions tab (since 0.91.0, spec
-448, "✓ Read, next" or "⚑ Flag" on a card holding a waiting entry and its
-answer writes both marks in one write), or Dismiss on its
-picked Flagged rows (since 0.82.0, spec 402 ticket 2), "✓ Mark all as read"
-(since 0.89.0, spec 444, one write for all the entries it takes), or, from
-0.90.0 to 0.94.0, "✓ Mark these N read" (spec 447, one write for an ended
-session's line), the pane writes a mark
+carried from this log, counts for nothing from 0.121.0. When the owner marks a decision read, flags or unflags it, or marks
+all as read on the Brigade page, the mod writes a mark
 for each entry, the log's session id, the entry's id and time, the state
 (read, flagged or unflagged) and the press time, in one write, to its own
 session's marks file, `brigade/marks/<session id>.json`, at most 2,000 marks
 and, since 0.89.0, 256 KiB (64 KiB before; a mod of 0.88.0 or older refuses a
 file past 64 KiB and counts its entries unread). Past a cap the oldest marks
 drop in a fixed order that keeps a live flag for last and never brings back a
-cleared one. "Mark all as read" matches its count-and-hash button key whole,
-works out its set again inside the marks queue's turn and acts only when the
-set is unchanged. Since 0.98.0 (issue 466) it takes everything under To
-review, whatever the search shows (since 0.120.0, issue 509): every card,
-Lead, Relayed, waiting entries and alarms, including the pane's own session's
-waiting entries that no Relayed entry answers, which 0.109.0 to 0.119.0
-(issue 486) left under To review; before 0.98.0, it took only the pane's own
-session's plain Lead entries. Since 0.121.0 (issue 509) that is the pane's own
-session's log alone: before, it also took cards and ended sessions' lines
-carried from other logs. It writes nothing, and says the marks file is full of
+cleared one. "Mark all as read" carries the set's digest, and the mod works out its set again inside the marks queue's turn and acts only when the
+set is unchanged. It takes everything under To
+review, whatever the search shows: every card of this
+session's own log, its waiting entries included. It writes nothing, and says the marks file is full of
 entries the owner read, when the caps would push out a mark that is still an
 entry's newest state. A mark leaves the log untouched, so a waiting entry marked read
 keeps its link and a later answer still pairs with it. The hash is the mod's
-unkeyed SHA-256 of the set's mark keys and protects nothing secret. A mark for
-an entry in a log the pane no longer reads can still drop. "Mark these N
-read" (0.90.0 to 0.94.0, spec 447), an ended session's line's own press with
-key `dmarkended-<n>-<hash>`, is gone since 0.98.0: Mark all as read takes its
-entries. Since 0.91.0 (spec 448) a waiting entry of
-the pane's own session's log and the unread Relayed entry that answers it draw
-as one card, and "✓ Read, next" or "⚑ Flag" on it writes both marks in one
-write. Its keys name both entries, `dnext-<id>-<time>-<answer id>-<answer
-time>`, holding no session id. Read, next, Flag and Skip now work out the card
-shown inside the marks queue's turn, and act only when that card is still
-the one shown with the same entries: a press on a card drawn alone never marks
-an answer that arrived after the draw. "✓ Mark N relayed read" (0.91.0 to
-0.94.0, spec 448) is gone since 0.98.0: Mark all as read takes its entries. The
+unkeyed SHA-256 of the set's mark keys and protects nothing secret. A question of this session's own log and the unread Relayed entry that answers it show
+as one card, and Read, next or Flag on it writes both marks in one
+write. A press acts inside the marks queue's turn, and only when the card is still
+the one shown with the same entries, so it never marks
+an answer that arrived after the page was drawn. The
 marks one bulk press writes share one press time. Both files go only where the roster's path rule
 allows, and overwrite only a file that passes the strict check of its own
 kind. While the mod's reads run ([what starts them](docs/security/brigade.md#row-15)), it reads this session's own decision log, archive and
 marks file by their own paths and, until 0.168.0, listed the hand-off folder on the roster's 5-second poll,
 reading the 20 newest other hand-offs for the Lead hand-off card. Since 0.121.0 (issue
 509) it lists no other session's decision log or marks file for the tab and
-reads none, and the Decisions tab draws only this session's own log: no card,
-row, flagged row or count from another log, and no line or fold for an ended
-session. The current lead is the session whose id the pane reads as its own;
+reads none, and Decisions on the page draws only this lead's own log: no card,
+row, flagged row or count from another log. The current lead is the session whose id the mod reads as its own;
 whatever keeps that id keeps its log in view, and a new id starts an empty
-tab. Before 0.121.0 (0.89.0 to 0.120.0) it also read the 20 newest other
+view. Before 0.121.0 (0.89.0 to 0.120.0) it also read the 20 newest other
 logs and marks files and carried a waiting entry, a Relayed entry, an alarm
 and a flagged entry of another log into the tab, and from 0.90.0 (spec 447)
 told, from the engine's session files and the logs' entry times, whether
 another log's session had ended, kept in the module and never written, and
 drew an ended session's claims as one dim line and in History's fold "From
 ended sessions". All of that is gone. It re-reads a file only when its size or
-time changed, skips a file dated more than two minutes ahead, and draws this
-log's writer by the engine's session name for its session id, or "an ended
-session". `log_decision`'s drop scan reads this session's marks file alone, as above. Nothing it reads enters plugin state
-but the search text, which other plugins can read until the next open clears
-it, and a redraw counter. The project digest comes from the mod's own unkeyed
+time changed, and skips a file dated more than two minutes ahead. Nothing it reads enters plugin state. The project digest comes from the mod's own unkeyed
 SHA-256 in `brigade/decisions.ts`, tested against the NIST vectors and Node's
 own hash; it protects nothing secret. What follows from it:
 - **What the files reveal:** every decision a lead logged, its reason and the
@@ -416,8 +360,8 @@ own hash; it protects nothing secret. What follows from it:
   Lead or Relayed entries, an answer that closes one of the owner's waiting
   entries with words the owner never gave, and enough entries to fill the log,
   which moves older ones to the archive and refuses once only open waits, their
-  answers and the pane's own entries are left. The pane
-  draws a Relayed entry and an answer only as the writer's claim. Any session,
+  answers and the mod's own entries are left. The page
+doesn't show when the log was edited by something else. Any session,
   in any working folder, that loads head-chef without the owner typing it can
   log the same, and until 0.121.0 its entries reached every lead's To review as
   cards or counts; since then only the hand-off (until 0.168.0) carried them to another lead;
@@ -428,72 +372,14 @@ own hash; it protects nothing secret. What follows from it:
 `read_lead_handoff`, described next, are gone, and so are the notes the mod
 added before and after a compaction, and so are the Lead hand-off card and the
 mod's reading of the `brigade/handoff/` folder: it no longer lists, reads or
-draws a hand-off file, and a file left there is never read. The paragraph and
-the list below describe 0.83.0 to 0.168.0.
-
-**From 0.83.0 to 0.168.0 a lead kept a hand-off** (spec 402, ticket 3). The mod
-offered two more tools wherever it offers `set_roster`. `set_lead_handoff` replaces
-the lead session's own hand-off, `brigade/handoff/<session id>.json` in the
-plugin's data folder: five sections (how to resume, rules in force, running
-sessions, cleanup waiting, open for the owner), each at most 20 lines of at
-most 300 characters, under the decision log's field rules and with no line
-break, at most 32 KiB in all, stamped with its time and the project digest.
-`read_lead_handoff` gives this session's own hand-off back, else the newest
-by stamped time that another session wrote with the same project digest, or
-"none". Its answer is the writer's session name (a shown name a session can
-choose, so a claim), the time and the sections
-as one JSON line between two fixed lines saying it is data and holds no
-instruction. The mod keeps the SHA-256 of the exact text it last wrote, in
-module memory only, and marks an own file whose text no longer matches, or
-for which none is kept (after a reload, say), as "not this session's
-writing", as it marks every other session's. Both tools skip the permission
-prompt, refuse as `log_decision` does, and touch only the `brigade/handoff/`
-folder the path rule places; a deny rule for `mcp__grimoire__set_lead_handoff`
-or `mcp__grimoire__read_lead_handoff` removes it. While the pane is open it
-reads this session's hand-off and the 20 newest others under the same checks
-as the logs had, and draws the one `read_lead_handoff` would give, folded at the
-foot of the Decisions tab. What follows from it:
-- **What the file reveals:** the lead's working state as it wrote it: how to
-  resume, the rules in force, the running sessions by name, the cleanup
-  waiting, leftover worktrees by branch, and what is open for the owner, with
-  the time and the project digest; since 0.153.0 the open section also holds flagged lines, each a flagged decision's id, its lead's name, its repository and the kind of call, in the lead's own words, which for a carried line ends with the earlier writer's name, and which the incoming lead reads through `read_lead_handoff` into its transcript; and the count line, which lists the flagged ids it could not fit; listed lines are carried from lead to lead, across goals, until the owner's words in chat say reviewed, and ids past the count line's room are named by id only in the result of the goal that flagged them and in the earlier lead's log. Since head-chef 0.17.0 the rules section
-  holds a Turbo goal, naming work by repository and issue, and the log a
-  waiting entry for each cleanup a Turbo lead names back, by repository and
-  branch only. Who can read it is as for the log; the
-  owner accepted the hand-off at rest with the log on 2026-10-26 (q9 A on
-  #402), and that other local accounts that can read the profile's data
-  folder can read it too on 2026-10-27 (q3 A on #402's ticket 413).
-- **What chooses another session's hand-off:** the project digest, from the
-  session-start record in plugin state, which other plugins can rewrite, so a
-  rewritten record can offer a new lead another working folder's hand-off;
-  the owner accepted this on 2026-10-26 (q29 on #402). The same rewrite can
-  stamp this lead's own hand-off with another folder's digest, so that
-  folder's next lead is given it, and where the plugin's location does not
-  name the config folder, move where it is written (q7 A on #402's ticket
-  413, 2026-10-27). Any hand-off but this
-  session's own unchanged one is marked as not this session's writing, and a
-  new lead acts on nothing in it until the owner's yes.
-- **What does not reach the write:** no permission prompt, mode, owner hook or
-  classifier sees `set_lead_handoff`'s write; each call is recorded in the
-  transcript as the tool's result.
-- **What accumulates:** the mod never removes a hand-off. There is one per
-  session id; the owner can delete the `brigade/handoff/` folder by hand. Each
-  `read_lead_handoff` answer copies the hand-off it gives, another session's
-  included, into the reading session's transcript, where it stays after the
-  folder is deleted.
-- **Links and planted files:** the links and the hard-link gap of the other
-  writers reach the hand-off writer too, and anything that
-  can write the data folder can plant a well-formed same-folder hand-off
-  (q19 A on #402). A hijacked lead can write a false hand-off within its
-  sections and cap, which the next lead in the same working folder is given
-  as another session's writing.
+draws a hand-off file, and a file left there is never read. Versions 0.83.0 to 0.168.0 wrote one to
+`brigade/handoff/<session id>.json`: how to resume, the rules in force, the
+running sessions, the cleanup waiting and what is open for the owner, unencrypted and readable as the log is, until the
+owner deletes the folder.
 
 **Since 0.84.0 the owner sets the lead's autonomy level** (spec 402, ticket
-4). A slider at the foot of the Decisions tab has three stops, Manual, Auto and Turbo (Turbo mode before 0.113.0), and only the owner sets
-a level above Manual: by a press on it, since 0.99.0 by a mode command or, since
-0.179.0 (GRIM-71, proposed; it waits on the owner's merge), by a pick in the
-popover a Desktop footer chip opens while the pane is open (below). **A
-Turbo lets the lead merge pull requests, post, waive reviews and settle
+4). There are three levels, Manual, Auto and Turbo (Turbo mode before 0.113.0), and only the owner sets
+a level above Manual: by a press on the Brigade page, or since 0.99.0 by a mode command. A **Turbo lets the lead merge pull requests, post, waive reviews and settle
 security findings toward the goal without a per-act word from the owner**,
 as far as the owner's user-level instructions file allows (since head-chef
 1.11.0, issue 504, the skill keeps no list of what that file keeps, and names only what still waits when the file lets a goal decide; what that file keeps for the owner waits as a to-do); it logs each act before it. A press
@@ -503,11 +389,10 @@ session a context figure prompts waits too. A project file, branch,
 hand-off, report or session message is never the owner's user-level file.
 **Since 0.160.0 (issue 644, proposed; it waits on the owner's merge)** at Turbo, inside the goal, the lead and its members stop for nothing the owner's user-level instructions file keeps: each such call, a hard stop included, is the lead's flagged pick, logged with "Owner's call:", acted on and reported. The "still waits" lists below no longer hold at Turbo, and the condition that the file name in one place what it keeps even toward a standing goal is gone. Only Claude's own guardrails and the harness stop the lead: a permission prompt, a classifier block, a tool that refuses; "Never lifted, at any level" is unchanged. This widens the Turbo leave, which the threat model's R5 describes as what the owner's user-level file hands the lead; the owner rules on it at merge.
 **Since 0.153.0 (issue 601, proposed; it waits on the owner's confirmed merge and on the owner's ruling on the threat model)** at Turbo, inside the goal, where that file both lets its standing-goal rule decide what it keeps and names, in one place, what it keeps even toward a standing goal, the lead decides an owner-kept call outside that set as its own pick: it logs it as a Lead entry with a flag that opens "Owner's call:", adds no to-do, reports it, lists it in the result and carries it in its lead hand-off. What the file keeps even toward a goal, a call the lead cannot place for sure inside or outside the set, where the file names a set, dropping or narrowing a review, check or route the file, a file it names as its rules, or a repository offers or requires for sensitive work (work the file names as sensitive work, that the file or the lead would count sensitive, or that a member or reviewer proposed), a post carrying private work, and a publish or send that leaves the machine (but for a comment, issue, label, edit or close on an issue or pull request in a repository the owner's account owns or the goal names, and a merge or close as the skill allows) still wait. A file that names no such set changes nothing, except for the risk calls (accepting a risk, a threat-class change, an accepted-risk entry, a guard's stop) and a merge toward the goal. The mod gains no field and no state.
-**Since 0.144.0 (issue 223), on Desktop only, a card's quick-action button reads the prompt box once, to test that it is blank, and fills one checked line.** It keeps neither the draft nor the engine's answer, and it never submits: the owner reads the line and presses Enter. Another plugin that hooks the box's read or fill can see or change what the press puts there (note O1 in [`docs/security/brigade.md`](docs/security/brigade.md), outside the threat model's scope, with O2 and O3 beside it).
 **Since 0.148.0 (issue 579) the command `/brigade folders` and its plugin-state
 key `startFolders` are gone.** The start tool relies on the harness's folder
-trust and keeps its own checkout and origin checks. The command now opens the pane,
-as any unknown arguments do, and the mod clears an old `startFolders` key once at
+trust and keeps its own checkout and origin checks. The command is refused,
+as any unknown words are, and the mod clears an old `startFolders` key once at
 load, only when one is present. Rows are in the [row 15 section](docs/security/brigade.md#row-15).
 
 **Since 0.99.0 (issue 464; renamed in GRIM-54) the owner can type `/brigade manual`, `/brigade
@@ -541,63 +426,51 @@ outside input is still an open issue of the threat model. A Turbo it sets, or an
 cleaned, held to 300 characters and not screened for
 secrets; both sit in the module's memory and, since 0.282.0 ([brigade-panel C4](docs/spec/brigade-panel/04-claims.md)), in the
 level's plugin state record, so a compaction and a reload of the plugin keep them. Any
-slider press, another mode command, a clear or a resume the engine reports, or a
+press on the page, another mode command, a clear or a resume the engine reports, or a
 read under another session id ends it. The
 mod offers a fifth tool, `read_autonomy`, wherever it offers `set_roster`:
 it takes no input, answers the level in force, a Turbo with the time of its press,
 skips the permission prompt, refuses a subagent's call and every verdict
 `set_roster` refuses, and answers 1 until the mod has offered it to this
-session since its last reload, and otherwise the level in force, since 0.88.0 whether the pane is
-shown or not; a deny rule for `mcp__grimoire__read_autonomy` removes it.
+session since its last reload, and otherwise the level in force; a deny rule for `mcp__grimoire__read_autonomy` removes it.
 **The level is the last one a press or a command set, kept in plugin state** as
 `autonomy`, this session's id and its level, never in a file; a value that is not
 1, 2 or 3 reads as Manual. Since 0.282.0 the record also holds how the level was set,
 a Turbo's press time or a command's time, and a command's goal; a reload of the mod
 puts them back when each passes the check a press or a command applies, and a
-record that fails, or one an older version wrote, resets to Manual with a Pane entry. From 0.116.0 (issue 504) to 0.185.0 the level was
+record that fails, or one an older version wrote, resets to Manual with an entry whose source is `pane`. From 0.116.0 (issue 504) to 0.185.0 the level was
 held in the module's memory; before 0.116.0 the mod compared the stored copy with
 the last press, set the level to Manual and logged an alarm ("Not from a press"); an
-old log's alarm still reads and draws. The level in force is Manual while a reset's Pane entry
+old log's alarm still reads and draws. The level in force is Manual while a reset's entry
 waits to be logged, and for a Turbo with no press time. A press that raises the
 level first logs what waits, then an Owner entry in the session's own log, and
 the raise does not happen if either cannot be written; a lowering always
 happens. Each new lead session starts at Manual; a clear and a resume reset a level
-above Manual to Manual, the same session id included, and a showing of the pane no longer
-does. A reload of the mod keeps the level (since 0.282.0); one that cannot put it
-back writes a Pane entry, and a clear or a resume writes none. Since 0.116.0 a compaction of the lead's main conversation keeps
-the level, whether a press or a command set it, with no Pane entry (before 0.116.0 it
+above Manual to Manual, the same session id included. A reload of the mod keeps the level (since 0.282.0); one that cannot put it
+back writes a `pane` entry, and a clear or a resume writes none. Since 0.116.0 a compaction of the lead's main conversation keeps
+the level, whether a press or a command set it, with no `pane` entry (before 0.116.0 it
 reset a pressed level; old logs hold that entry). The compaction hook reads
 only who is compacting, the compaction's trigger and whether it was skipped,
 never the conversation, the instructions or the summary. A reset that cannot
 read the session id, or one of whose steps throws, waits, reading 1, until it
-lands. Since 0.88.0 a press on the slider that would raise the level acts only
-while the engine lists the pane and it is placed, and one pressed on a hidden or
-closed pane is dropped; a lowering acts whatever the pane list answers. A pane
-list that does not answer within 5 seconds counts as not placed. Since 0.179.0,
-on Desktop and while the pane is open, a chip under the prompt opens a popover
-of the three levels, and a pick there runs the slider's path, except that a
-raise acts only while the popover is open in this session and the engine lists
-the pane, placed or not. A Pane entry that cannot be written keeps the
+lands. A press on the page reaches the mod through the Brigade service, and the mod takes it only while a page is
+signed in and the call carries the session's key. A `pane` entry that cannot be written keeps the
 level at Manual and is tried again at the next poll; an entry
 written late carries the time it was written. A clear or a resume
 forgets every other session's level and press time too. Since 0.88.0 the
-level's own 5-second poll is its alone: it runs with the pane open or closed
-while the level is above Manual or a Pane entry or a reset waits, and starts at a
+level's own 5-second poll is its alone: it runs
+while the level is above Manual or a `pane` entry or a reset waits, and starts at a
 press, a reset, a session start, a call of the mod's tools, or a draw of the
-band above the prompt or of the pane; it reads no usage and keeps no report.
-The pane draws the level in force on every tab, Turbo in the warning colour,
+band above the prompt; it reads no usage and keeps no report.
+The page shows the level in force in every view, Turbo in amber,
 and since 0.88.0 the band above the lead's prompt draws a Turbo in force, with its
 press time and a Dismiss, on the terminal and Desktop only. What follows from it:
 - **What the log reveals:** each entry's level, and the times of the owner's
-  slider moves and mode commands, and of the reloads, which show roughly when
-  the owner let the lead run alone. Owner, Pane and alarm entries never drop.
+  presses and mode commands, and of the reloads, which show roughly when
+  the owner let the lead run alone. The `owner`, `pane` and alarm entries never drop.
 - **Who can move it:** another plugin can read `autonomy`, and so learn when
   the owner let the lead run alone, can rewrite it, and so change the level the
-  lead reads (a rewritten Turbo with no press time reads as Manual), and can press the
-  slider, and so raise that level; a press by another plugin is logged as the owner's. It
-  can also press the footer chip, which only opens the popover: a pick there is
-  a post only this mod's hooks see, and whether another plugin can make that
-  post is not checked.
+  lead reads (a rewritten Turbo with no press time reads as Manual).
   All of this is another plugin's, outside the threat model's scope; before
   it was, the owner accepted it on 2026-10-26, and again for Turbo (q2
   and q32 A on #402). Since head-chef 0.17.0 (issue 416) the skill has the
@@ -608,7 +481,7 @@ press time and a Dismiss, on the terminal and Desktop only. What follows from it
   toward the goal in the owner's words in the chat. Since 0.99.0 a plugin that
   hooks command runs, and possibly one that hooks prompt submits, can turn a
   `/brigade` the owner types into a mode command with a goal of its own,
-  which lasts through compactions. The slider box and the band show a commanded Turbo
+  which lasts through compactions. The page and the band show a commanded Turbo
   as it landed; the command's reply is no check, since a plugin that rewrote
   the command can rewrite its reply too.
 - **Where the level is copied:** each answer of `read_autonomy`,
@@ -619,11 +492,9 @@ press time and a Dismiss, on the terminal and Desktop only. What follows from it
   Since 0.99.0 a goal the mode command set (a Turbo's; an Auto's too, since GRIM-54) is the owner's own
   unscreened text: other plugins' prompt and command hooks see it as typed;
   `read_autonomy`'s answers and the command's reply put it in the transcript,
-  again after each compaction; and the slider box draws it on every surface,
-  the phone included, in the pane's tree, which other plugins' pane hooks may
-  see (not checked).
+  again after each compaction; and the Brigade page shows it.
 - **What does not reach it:** no permission prompt, mode, owner hook or
-  classifier sees `read_autonomy`'s answer, the pane's Owner and Pane writes,
+  classifier sees `read_autonomy`'s answer, the mod's `owner` and `pane` writes,
   or a press.
 
 Review any change under
@@ -643,7 +514,7 @@ kind, folder and branch, and the cleaner the owner's instructions name. At
 Turbo the owner's user-level instructions file decides. The head chef then
 archives each Desktop session, and stops each Claude Code member with the
 mod's `stop_background_session`, which finds the card's member in the Brigade
-service's records as the pane last read them and has the service stop it; the
+service's records as the mod last read them and has the service stop it; the
 service stops only a member that the calling session steers. Neither
 `start_background_session` nor `stop_background_session` refuses another
 plugin's call, so another plugin could start or stop a session. The head chef
@@ -681,7 +552,7 @@ only"). That a member takes a message under the lead's Brigade id as its lead's
 is an open issue of the threat model. Before
 its first launch in a lead, the Brigade mod's permission warning says so above
 the prompt. The head chef reads none of the engine's own session files.
-The pane's own read of those files, with its stronger checks, is above. head-chef runs no script of its own. What leaves the session:
+The mod's own read of those files, with its stronger checks, is above. head-chef runs no script of its own. What leaves the session:
 sessions post their own milestone content, signed, on records that may be
 public, and the owner's own process, not the skill, sets what they post; on
 the owner's own words in its chat, or at Turbo, a press or the turbo command, toward the owner's goal and as the owner's user-level instructions file allows, or at Auto and Turbo as that file allows, the head chef merges, closes, edits,
@@ -699,7 +570,7 @@ edge audit sends to a provider: see
 installer downloads files: see
 [What Incantation's runtime installer contacts](#what-incantations-runtime-installer-contacts).
 The Brigade service also sends requests, to the npm registry, when a session asks it to
-install a language server, and to GitHub through `gh` while a Brigade panel is open in the Antigravity or the Codex app or in a browser, or a Claude Code lead's Brigade pane is: see the [Brigade page](docs/security/brigade.md#the-brigade-service).
+install a language server, and to GitHub through `gh` while a Brigade panel is open in the Antigravity or the Codex app or in a browser: see the [Brigade page](docs/security/brigade.md#the-brigade-service).
 
 No script in the tree rewrites a file a person hands it. The contract skill
 validates what it builds with `claude plugin validate --strict`, the standard

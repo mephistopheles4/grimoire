@@ -7,9 +7,7 @@ import type { On } from 'claude-code'
 
 import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, MAP_NOTES, SHAPE_TAIL, STOP_KINDS } from './decisions.ts'
 import {
-  ARCHIVE, ARCHIVE_1, brigade, BRIGADE, command3, CONFIG, decide, DECISIONS, decisionsPane, ENTRY, FILE_RULE, GOAL,
-  kept, lastNext, LOG, logText, MARKS, marksText, mounted, NEW_SID, OWN_MARKS, parsed, PEER_MARKS, poll, press,
-  readsOf, seed, SEP, shows, SID, start, switchTo, textOf, toolAnswer, WAIT, world,
+  ARCHIVE, ARCHIVE_1, brigade, BRIGADE, command3, CONFIG, decide, DECISIONS, decisionsPane, ENTRY, FILE_RULE, GOAL, kept, lastNext, LOG, logText, MARKS, marksText, NEW_SID, OWN_MARKS, pageLevel, parsed, PEER_MARKS, poll, readsOf, seed, SEP, SID, start, switchTo, toolAnswer, WAIT, world,
 } from './set-roster-kit.ts'
 import type { World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
@@ -116,17 +114,6 @@ test('claims 3 and 24: until the mod has offered it, log_decision refuses and wr
   expect((await decide($)).ok).toBe(true)
 })
 
-test('claim 24: a pane offered while listed but not placed logs, and so does one closed since', async ($, on) => {
-  const w = world(on)
-  await start($)
-  w.unplaced = true
-  await brigade($)
-  expect((await decide($)).ok).toBe(true)
-  w.open = false
-  expect((await decide($)).ok).toBe(true)
-  expect(parsed(w, LOG).entries.length).toBe(2)
-})
-
 test("claim 4: a full log drops its oldest read entry, its mark read from this session's marks file; a mark only in a file that fails its check counts as unread", async ($, on) => {
   const full = Array.from({ length: 500 }, (_, i) => kept(i + 1, i + 1))
   const w = world(on, w => {
@@ -154,7 +141,7 @@ test("claim 4: a full log drops its oldest read entry, its mark read from this s
   expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
 })
 
-test('a log of 500 unread entries takes a 501st call, answers Logged, and draws the moved entry in To review', async ($, on) => {
+test('a log of 500 unread entries takes a 501st call, answers Logged, and moves the first to the archive', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => {
     seed(w, LOG, logText(Array.from({ length: 500 }, (_, i) => kept(i + 1, i + 1))))
     w.dirs(ARCHIVE)
@@ -163,10 +150,6 @@ test('a log of 500 unread entries takes a 501st call, answers Logged, and draws 
   expect(r.ok).toBe(true)
   expect(r.text).toMatch(/^Logged decision 501 /)
   expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
-  await poll(w)
-  // Every entry is under To review, the archived one included, through a read of the files.
-  expect(await shows(/^1 of 501$/)).toBe(true)
-  expect((await textOf(mounted)).includes('History 501')).toBe(true)
 })
 
 test('a damaged part is never written, the next number takes the moved entries, and a refused folder refuses', async ($, on) => {
@@ -210,12 +193,12 @@ test('a log of open waits only refuses in fixed words', async ($, on) => {
   await brigade($)
   const before = w.text(LOG)
   expect((await decide($)).text).toBe(
-    "log_decision refused: the decision log is full of open waits and the pane's own entries: answer them in the Decisions tab. The decision log is unchanged.",
+    "log_decision refused: the decision log is full of open waits and the level's own entries: answer them on the Brigade page. The decision log is unchanged.",
   )
   expect(w.text(LOG)).toBe(before)
 })
 
-test('a failed log write after the archive write leaves each entry drawn once', async ($, on) => {
+test('a log write that fails after the archive write says that it may not hold the entry, which the archive does', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => {
     seed(w, LOG, logText(Array.from({ length: 500 }, (_, i) => kept(i + 1, i + 1))))
     w.dirs(ARCHIVE)
@@ -224,8 +207,6 @@ test('a failed log write after the archive write leaves each entry drawn once', 
   const r = await decide($)
   expect(r.text).toBe('log_decision failed after the write began. The log may or may not hold the entry.')
   expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
-  await poll(w)
-  expect(await shows(/^1 of 500$/)).toBe(true)
 })
 
 test('claim 5: an own log that fails its strict check is never overwritten, and the refusal names no path', async ($, on) => {
@@ -345,16 +326,16 @@ test('claim 24: a call queued while the tool was offered is refused at its turn 
 
 test("the level in force is stamped on each log_decision entry and named in its answer", async ($, on) => {
   const w = await decisionsPane(on, $)
-  await press($, 'level-2')
+  await pageLevel($, 2)
   const r = await decide($)
   expect(r.text).toMatch(/^Logged decision 2 at .*, at Auto\.$/)
   expect(parsed(w, LOG).entries[1].level).toBe(2)
   // A 3 counts for the stamp as read_autonomy answers it.
   await w.clock.advance(1000)
-  await press($, 'level-3')
+  await pageLevel($, 3)
   // A 3 is named with the same words read_autonomy gives it, never bare.
   expect((await decide($)).text.endsWith(`, at Turbo, set by a press. ${FILE_RULE}`)).toBe(true)
-  await press($, 'level-1')
+  await pageLevel($, 1)
   expect((await decide($)).text).toMatch(/, at Manual\.$/)
   expect(parsed(w, LOG).entries.at(-1).level).toBe(1)
 })
@@ -375,7 +356,7 @@ const GATE = "log_decision refused: wait: the entry's ask, stop or question does
 
 test('618 C2: at level 3 a wait with a stop outside STOP_KINDS gets the form answer through the tool, and nothing is written', async ($, on) => {
   const w = await decisionsPane(on, $)
-  await press($, 'level-3')
+  await pageLevel($, 3)
   const before = entryCount(w)
   for (const stop of ['x', '', 'Merge']) {
     const r = await decide($, { ...WAIT, ask: 'question', stop })
@@ -386,7 +367,7 @@ test('618 C2: at level 3 a wait with a stop outside STOP_KINDS gets the form ans
 
 test('618 C2: at level 3 a wait with neither ask nor stop gets the form answer, with ask alone the no-stop answer, and neither names level 1', async ($, on) => {
   const w = await decisionsPane(on, $)
-  await press($, 'level-3')
+  await pageLevel($, 3)
   const before = entryCount(w)
   expect([await decide($, WAIT), lastNext]).toEqual([{ ok: false, text: GATE }, ASK_FORM])
   expect([await decide($, { ...WAIT, stop: 'merge' }), lastNext]).toEqual([{ ok: false, text: GATE }, ASK_FORM])
@@ -399,7 +380,7 @@ test('618 C2: at level 3 a wait with neither ask nor stop gets the form answer, 
 
 test('630 C3: the level-3 gate judges the mapped call: a wait sent as the text "true" or with a cased key still needs its ask and stop', async ($, on) => {
   const w = await decisionsPane(on, $)
-  await press($, 'level-3')
+  await pageLevel($, 3)
   const before = entryCount(w)
   expect([await decide($, { ...WAIT, waiting: 'true' }), lastNext]).toEqual([{ ok: false, text: GATE }, ASK_FORM])
   expect([await decide($, { ...WAIT, Waiting: true, ASK: 'review' }), lastNext]).toEqual([{ ok: false, text: GATE }, ASK_NO_STOP])
@@ -409,7 +390,7 @@ test('630 C3: the level-3 gate judges the mapped call: a wait sent as the text "
 
 test('618 C2, C3: a valid ask and stop at level 3 lands, and the log keeps neither key', async ($, on) => {
   const w = await decisionsPane(on, $)
-  await press($, 'level-3')
+  await pageLevel($, 3)
   const r = await decide($, { ...WAIT, ask: 'question', stop: 'owner-file-keeps' })
   expect(r.ok).toBe(true)
   const last = parsed(w, LOG).entries.at(-1)
@@ -424,8 +405,8 @@ test('618 C2, C3: a valid ask and stop at level 3 lands, and the log keeps neith
 
 test('618 C2: at levels 1 and 2 a wait lands with or without ask and stop, and a stop on an entry that does not wait is refused', async ($, on) => {
   const w = await decisionsPane(on, $)
-  for (const key of ['level-1', 'level-2']) {
-    await press($, key)
+  for (const level of [1, 2] as const) {
+    await pageLevel($, level)
     expect((await decide($, WAIT)).ok).toBe(true)
     expect((await decide($, { ...WAIT, ask: 'review', stop: 'carried' })).ok).toBe(true)
     expect([await decide($, { ...ENTRY, stop: 'carried' }), lastNext]).toEqual([{ ok: false, text: GATE }, ASK_FORM])
@@ -436,7 +417,7 @@ test('618 C2: at levels 1 and 2 a wait lands with or without ask and stop, and a
 
 test("618 C5: each of the skill's own wait forms, logged at level 3, is accepted, and each STOP_KINDS member lands", async ($, on) => {
   const w = await decisionsPane(on, $)
-  await press($, 'level-3')
+  await pageLevel($, 3)
   const forms: [string, string][] = [
     ['a carried decision', 'carried'],
     ['a cleanup the file keeps', 'owner-file-keeps'],

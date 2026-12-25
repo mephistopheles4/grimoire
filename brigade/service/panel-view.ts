@@ -130,7 +130,7 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
     ...('error' in list ? { sessions: list.error, pullRequests: list.error } : 'error' in ticks ? { sessions: ticks.error } : {}),
     ...('error' in decisions ? { decisions: decisions.error } : {}),
   }
-  const groups = prRows(looked.cards, new Set(), looked.answers.base, now, moves, looked.answers.named, undefined, looked.answers.pinned, looked.loose)
+  const groups = prRows(looked.cards, looked.answers.base, now, moves, looked.answers.named, looked.answers.pinned, looked.loose)
   // GRIM-415: each card's own pull requests, in the card's order, for its chip and its opened list. A stack's
   // layers are their own cards' rows here. The rest of each is in its row alone, so nothing is in the snapshot twice:
   // its repository says which row, when the card names one or has the same number in two.

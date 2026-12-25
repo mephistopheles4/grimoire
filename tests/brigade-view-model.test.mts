@@ -1,5 +1,4 @@
-// The view rules the Brigade pane and the Brigade panel share
-// (brigade-panel C40).
+// The view rules of the Brigade page (brigade-panel C40).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -77,16 +76,13 @@ test("C3: a member's state gives a card its word and group (S3.3, 3)", () => {
   assert.deepEqual(look('needs-you'), [undefined, undefined]);
 });
 
-test('C3: the Sessions groups are titled the same on both surfaces (S3.3, 1)', () => {
+test('C3: the Sessions groups keep their titles and order (S3.3, 1)', () => {
   assert.deepEqual([...vm.SESSION_GROUPS.values()], ['Waiting on you', 'Working and idle', 'Done and stopped']);
 });
 
-test('C3: Dismiss is offered per surface (S3.3, 4)', () => {
-  const offered = surface => ['working', 'idle', 'done', 'stopped', 'failed', 'not answering'].filter(word => vm.canDismiss(word, surface));
-  assert.deepEqual(offered('desktop'), ['working', 'idle', 'done', 'stopped', 'failed', 'not answering']);
-  assert.deepEqual(offered('terminal'), ['working', 'done', 'stopped', 'failed', 'not answering']);
-  assert.deepEqual(offered('panel'), ['idle', 'done', 'stopped', 'failed']);
-  assert.equal(vm.canDismiss(undefined, 'desktop'), false);
+test('C3: Dismiss is offered on a card that is idle or has ended, and on none that works (S3.3, 4)', () => {
+  const words = ['working', 'idle', 'done', 'stopped', 'failed', 'not answering', 'toString', undefined];
+  assert.deepEqual(words.filter(word => vm.canDismiss(word)), ['idle', 'done', 'stopped', 'failed']);
 });
 
 test('C3: a dismissed card shows again when it works or waits again (S3.3, 5)', () => {
@@ -113,16 +109,14 @@ test("C3: the levels' names, and one line each in the panel's words (S3.3, 6)", 
   });
 });
 
-test('C3: a reset in its long form for the pane and its short form for the panel (S3.3, 7)', () => {
-  assert.equal(vm.resetsIn(NOW + 125 * MIN, NOW), 'Resets in 2 hr 5 min');
-  assert.equal(vm.resetsIn(NOW - 5 * MIN, NOW), 'Resets in 0 min');
-  assert.equal(vm.resetsIn(NOW + 125 * MIN, NOW, { short: true }), 'resets in 2h');
-  assert.equal(vm.resetsIn(NOW + 10, NOW, { short: true }), 'resets in 1m');
-  assert.equal(vm.resetsIn(NOW + (2 * 1440 + 60) * MIN, NOW, { short: true }), 'resets in 2d');
+test('C3: a reset as its largest whole unit, never under a minute (S3.3, 7)', () => {
+  assert.equal(vm.resetsIn(NOW + 125 * MIN, NOW), 'resets in 2h');
+  for (const at of [NOW + 10, NOW - 5 * MIN]) assert.equal(vm.resetsIn(at, NOW), 'resets in 1m');
+  assert.equal(vm.resetsIn(NOW + (2 * 1440 + 60) * MIN, NOW), 'resets in 2d');
   for (const bad of [undefined, NaN, '2026-12-05T12:00:00Z']) assert.equal(vm.resetsIn(bad, NOW), undefined);
 });
 
-test("C3: an age, with the pane's checks (S3.3, 8)", () => {
+test("C3: an age, with its checks (S3.3, 8)", () => {
   assert.equal(vm.ageText(NOW - 30000, NOW), 'now');
   assert.equal(vm.ageText(NOW - 5 * MIN, NOW), '5m');
   assert.equal(vm.ageText(NOW - 3 * 60 * MIN, NOW), '3h');
@@ -152,7 +146,7 @@ const ROWS = [
 ];
 
 test('C5: the Sessions tree has its three groups in order, with titles, counts and rows in the order given, and a row of no known group in none', () => {
-  const tree = vm.sessionsView({ surface: 'desktop', rows: ROWS, todos: [{}, { done: true }, { ticked: true }], hidden: 2 });
+  const tree = vm.sessionsView({ rows: ROWS, todos: [{}, { done: true }, { ticked: true }], hidden: 2 });
   assert.deepEqual(tree.groups.map(({ key, count }) => [key, count]), [['waiting', 1], ['working', 3], ['finished', 1]]);
   for (const g of tree.groups) assert.equal(g.title, vm.SESSION_GROUPS.get(g.key), g.key);
   assert.deepEqual(tree.groups[1].rows.map(({ item }) => item), ['a', 'c', 'e']);
@@ -169,21 +163,16 @@ test('C5: in Working and idle, the working rows come first and each part keeps t
     { item: 'idle 2', word: 'idle', group: 'working' },
     { item: 'done', word: 'done', group: 'finished' },
   ];
-  const [, working, finished] = vm.sessionsView({ surface: 'panel', rows }).groups;
+  const [, working, finished] = vm.sessionsView({ rows }).groups;
   assert.deepEqual(working.rows.map(({ item }) => item), ['work 1', 'work 2', 'idle 1', 'failed', 'idle 2']);
   assert.deepEqual([working.count, working.working], [5, 2]);
   assert.deepEqual(finished.rows.map(({ item }) => item), ['done']);
-  assert.equal(vm.sessionsView({ surface: 'desktop', rows: [] }).groups[1].working, 0);
+  assert.equal(vm.sessionsView({ rows: [] }).groups[1].working, 0);
 });
 
-test('C5: Waiting on you counts the open to-dos and the requests a surface gives, and each surface keeps its empty hints', () => {
-  assert.equal(vm.sessionsView({ surface: 'panel', rows: [], todos: [{}, {}], requests: 3 }).groups[0].count, 5);
-  const hints = surface => vm.sessionsView({ surface, rows: [] }).groups.map(({ hint }) => hint);
-  // The pane's surfaces share one set of hints, one for each group; the panel's has none for its finished group.
-  assert.ok(hints('desktop').every(h => typeof h === 'string' && h !== ''));
-  assert.equal(new Set(hints('desktop')).size, hints('desktop').length, 'each group has its own hint');
-  assert.deepEqual(hints('terminal'), hints('desktop'));
-  assert.equal(hints('panel').length, 3);
-  assert.equal(hints('panel')[2], '');
-  assert.ok(hints('panel').slice(0, 2).every(h => h !== ''));
+test('C5: Waiting on you counts the open to-dos and the requests given, and an empty group says so, but for the finished one', () => {
+  assert.equal(vm.sessionsView({ rows: [], todos: [{}, {}], requests: 3 }).groups[0].count, 5);
+  const [waiting, working, finished] = vm.sessionsView({ rows: [] }).groups.map(({ hint }) => hint);
+  assert.ok(waiting !== '' && working !== '' && waiting !== working);
+  assert.equal(finished, '');
 });

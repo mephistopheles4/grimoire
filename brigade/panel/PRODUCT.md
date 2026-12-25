@@ -2,7 +2,7 @@
 
 <!-- impeccable:product-schema 1 -->
 
-This is the product record of the Brigade panel and the Brigade pane. The panel's look is in [DESIGN.md](DESIGN.md). Behaviour and safety are in [the part's specs](../../docs/spec/brigade-panel/01-philosophy.md), which hold where the two differ. Facts marked *unconfirmed* are inferred from the specs and the code (GRIM-415, 2026-12-10), and the owner has not confirmed them yet. *Owner, relayed* marks the owner's words as the lead passed them on.
+This is the product record of the Brigade panel. The panel's look is in [DESIGN.md](DESIGN.md). Behaviour and safety are in [the part's specs](../../docs/spec/brigade-panel/01-philosophy.md), which hold where the two differ. Facts marked *unconfirmed* are inferred from the specs and the code (GRIM-415, 2026-12-10), and the owner has not confirmed them yet. *Owner, relayed* marks the owner's words as the lead passed them on.
 
 ## Platform
 
@@ -20,13 +20,12 @@ It succeeds when nothing that waits for the owner goes unseen. That covers a per
 
 ## Positioning
 
-One person can lead sessions in several agent apps from one view. Every app reads the same groups, words and levels from one shared file, so it is one product everywhere, and each surface keeps its own drawing ([ADR 0048](../../docs/adr/0048-the-pane-and-the-panel-share-one-view.md)). The lead is told when something moves and never has to poll for it ([spec philosophy](../../docs/spec/brigade-panel/01-philosophy.md)).
+One person can lead sessions in several agent apps from one view. It is the same page in every app, so it is one product everywhere ([ADR 0096](../../docs/adr/0096-the-brigade-page-is-the-one-view.md)). The lead is told when something moves and never has to poll for it ([spec philosophy](../../docs/spec/brigade-panel/01-philosophy.md)).
 
 ## Operating Context
 
-- **The Brigade pane** in Claude Code, which the Brigade mod draws (`brigade/mod/draw*.tsx`) on Desktop and in the terminal.
 - **The Brigade panel** in the Antigravity and Codex apps, a page that the Brigade service serves beside the chat (`brigade/panel/`).
-- **The browser page**, the same panel opened in an ordinary browser on this machine or in Claude Desktop's Browser pane ([the security notes](../../docs/security/brigade.md#the-brigade-panel-in-a-browser)).
+- **The browser page**, the one view of a Claude Code lead and open to the other leads too: the same panel opened in an ordinary browser on this machine or in Claude Desktop's Browser pane ([the security notes](../../docs/security/brigade.md#the-brigade-panel-in-a-browser)).
 - It shows one lead at a time, and only that lead's own members and decision log.
 - Pull request details come from `gh`, read once a minute while the view is open.
 

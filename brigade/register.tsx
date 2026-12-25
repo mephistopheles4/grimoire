@@ -28,9 +28,7 @@ import { registerWarning } from './warning.tsx'
 // @ts-ignore TS5097: Node needs the extension.
 import { shared } from './mod/state.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { measureUsage, timers } from './mod/reads.ts'
-// @ts-ignore TS5097: Node needs the extension.
-import { searchTyped } from './mod/log.ts'
+import { timers } from './mod/reads.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { registerLogTool } from './mod/log-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -40,7 +38,7 @@ import { registerBand } from './mod/band.tsx'
 // @ts-ignore TS5097: Node needs the extension.
 import { registerContextTool } from './mod/context-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { registerFooter, registerWakeRow } from './mod/footer.tsx'
+import { registerWakeRow } from './mod/wake-row.tsx'
 // @ts-ignore TS5097: Node needs the extension.
 import { levelNoteTurn, onLeadNoteTurn, registerLevelTool } from './mod/level-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -50,45 +48,13 @@ import { registerStartTool } from './mod/start-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { registerStopTool } from './mod/stop-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { SEND_KEY, phoneTyped, sendOwner } from './mod/members.ts'
+import { phoneTyped } from './mod/members.ts'
 import {
-  brigadeFailed, brigadeTyped, headChefCall, headChefPrompt, paneShut, reportHeard, seatedLoad, wrapLoad,
+  brigadeFailed, brigadeTyped, headChefCall, headChefPrompt, reportHeard, seatedLoad, wrapLoad,
 // @ts-ignore TS5097: Node needs the extension.
 } from './mod/seat.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { messageSent, serviceSent } from './mod/sends.ts'
-// @ts-ignore TS5097: Node needs the extension.
-import { pressed } from './mod/press.ts'
-// @ts-ignore TS5097: Node needs the extension.
-import { drawPane } from './mod/draw-pane.tsx'
-
-// The Brigade pane: one compact row per session a lead session started, in
-// three foldable groups (Waiting on you, Working, Done and stopped) behind a
-// switch to a Pull requests view and a Decisions view. A row shows its status dot, title,
-// live busy or idle state, age, PR pill and latest report, and on an idle
-// or working row the cache warmth, context bar and the burn and Context trend views;
-// the owner's to-dos sit under Waiting on you, each ticked with a press that a
-// second press undoes; at the foot are the selection bar and this session's
-// own rate limits and context. The pane reads the roster file while it is
-// open, and the Brigade service gives the pull requests' details. The head chef fills
-// the roster through the set_roster tool (mod/roster-tool.ts), which writes the file for it
-// with no permission prompt; the head chef writes no file itself. The usage
-// section is worked out in view.ts, as plain values; mod/reads.ts reads and
-// stores the reading, and mod/draw-pane.tsx turns the view's result into elements.
-//
-// What a session's start does is in mod/start-of-session.ts: it opens no view, and
-// starts the reads only when a reload finds the pane open or a session that led. The usage summary
-// writer's hooks (writer.ts) record each step and write this session's own summary
-// file; ADR 0019 records why each session writes it. /brigade
-// alone opens the Brigade page in a browser, and the pane opens only on /brigade
-// with words that name nothing else. A load of the plugin's own or the owner's
-// own head-chef skill opens nothing and starts the reads. Closing the pane stops
-// every timer unless the session leads or the browser panel holds them (GRIM-346).
-// The lead's tools are offered in every session and need no pane: the first
-// call of one also makes the session a lead and starts the reads, so a session that
-// never leads polls nothing. A message from another session never opens it directly.
-
-export const PANE = 'brigade'
 
 export const register: Register = on => {
   // Incantation's relay and permission nudge, bound to the session that ran its listener
@@ -109,8 +75,6 @@ export const register: Register = on => {
   // The level-3 band above the lead's prompt, outermost of this plugin's band
   // hooks, so the permission warning draws beneath it.
   registerBand(on)
-  // The footer's level chip and its popover, on Desktop.
-  registerFooter(on)
   // The lead relay's wake, drawn as one dim line.
   registerWakeRow(on)
   // The head chef's permission warning, above the prompt in a lead session.
@@ -160,10 +124,6 @@ export const register: Register = on => {
   registerStopTool(on)
   registerStartTool(on)
   registerContextTool(on)
-  // The Decisions tab's search box: its text, cut to 200 characters, is the
-  // search. The text is shown back only in the box.
-  on('ui.input', { plugin: 'grimoire', requestId: PANE, element: 'dsearch' }, async ($, e, next) => searchTyped($, e, next))
-
   on('tool.call', { tool: 'Skill' }, async ($, e, next) => headChefCall($, e, next))
   // A typed load ran only when core answered it with its `ref`: a hook beneath
   // that answers the command in its place expanded no skill.
@@ -203,28 +163,5 @@ export const register: Register = on => {
   // The Brigade service's `send`, as this plugin's MCP server names it to the lead.
   on('tool.call', { tool: 'mcp__plugin_grimoire_brigade__send' }, async ($, e, next) => serviceSent($, e, next))
 
-  on('ui.close', { id: PANE }, async ($, e, next) => paneShut($, e, next))
-
-  // The engine measured the session and a figure moved. This does nothing
-  // unless the mod's reads run, which it takes from their own
-  // timers (mod/reads.ts). It passes the event on, unchanged, on every path, and does not wait for the
-  // read: a reading that hung would otherwise hold up every hook after it.
-  on('session.measure', ($, e, next) => {
-    if (timers.length > 0) void measureUsage($)
-    return next(e)
-  })
-
   on('session.receive', async ($, e, next) => reportHeard($, e, next))
-
-  on('ui.press', { plugin: 'grimoire', requestId: PANE }, async ($, e, next) => pressed($, e))
-
-  // The owner's box under a member's messages (GRIM-541): a change is the engine's alone, and Enter sends.
-  on('ui.input', { plugin: 'grimoire', requestId: PANE }, async ($, e, next) => {
-    const id = SEND_KEY.exec(e.element)?.[1]
-    if (id === undefined) return next(e)
-    if (e.kind === 'submit') await sendOwner($, id, e.value)
-    return { element: e.element, value: e.value }
-  })
-
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => drawPane($, e))
 }

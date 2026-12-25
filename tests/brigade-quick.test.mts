@@ -6,8 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { FILL_FAILED, SEND_FAILED, SEND_WAITS, SENT, TITLE, pressInto, quickAction, quickDigest, quickPress, quickSurface } = await import('../brigade/quick.ts');
-const { slug } = await import('../brigade/view.ts');
+const { TITLE, quickAction } = await import('../brigade/quick.ts');
 
 const card = (title, over = {}) => ({ title, work: 'w', settings: 's', status: 'working', since: 0, ...over });
 const gh = (n, over = {}) => ({ number: n, title: 't', state: 'open', additions: 1, deletions: 1, updatedAt: 1, repo: 'o/r', ...over });
@@ -127,90 +126,4 @@ test('claim 5: a gh repository that fails REPO or the dot rule, or is not the pi
   }
   assert.equal(quickAction(c, answers([gh(18, { repo: 'other/r' })]), new Map()), undefined);
   assert.equal(quickAction(c, answers([gh(18)], { pinned: undefined }), new Map()), undefined);
-});
-
-test('claim 11: quickSurface is true for desktop alone', () => {
-  assert.equal(quickSurface('desktop'), true);
-  for (const surface of ['terminal', 'mobile', 'vscode', '', undefined, null, 'Desktop', 7]) assert.equal(quickSurface(surface), false, String(surface));
-});
-
-test('claim 7: quickPress returns undefined when the place, slug, action or digest no longer matches', () => {
-  const cards = [card('alpha', { status: 'done', pr: '18' })];
-  const a = answers([gh(18)]);
-  const d = quickDigest('merge', 'alpha', 'Merge PR #18 in o/r.');
-  assert.match(d, /^[0-9a-f]{16}$/);
-  const press = (over = {}) => {
-    const p = { cards, place: 0, slugged: 'alpha', action: 'merge', digest: d, answers: a, ...over };
-    return quickPress(p.cards, p.place, p.slugged, p.action, p.digest, c => quickAction(c, p.answers, new Map()));
-  };
-  assert.equal(press(), 'Merge PR #18 in o/r.');
-  assert.equal(press({ place: 1 }), undefined);
-  assert.equal(press({ slugged: 'beta' }), undefined);
-  assert.equal(press({ action: 'cleanup' }), undefined);
-  assert.equal(press({ digest: '0'.repeat(16) }), undefined);
-  assert.equal(press({ digest: undefined }), undefined);
-  // The PR number changed since the draw.
-  assert.equal(press({ cards: [card('alpha', { status: 'done', pr: '19' })], answers: answers([gh(19)]) }), undefined);
-  // The card is no longer in a state that gets this action.
-  assert.equal(press({ cards: [card('alpha', { status: 'working', pr: '18' })] }), undefined);
-  assert.equal(press({ answers: answers([gh(18, { state: 'merged' })]) }), undefined);
-});
-
-test('claim 7: a rename from ab-c to abc keeps the slug, and the digest still refuses the press, even for Merge, whose line holds no title', () => {
-  assert.equal(slug('ab-c'), slug('abc'));
-  const actionOf = c => quickAction(c, answers([gh(18)]), new Map());
-  const d = quickDigest('merge', 'ab-c', 'Merge PR #18 in o/r.');
-  assert.equal(quickPress([card('ab-c', { status: 'done', pr: '18' })], 0, 'abc', 'merge', d, actionOf), 'Merge PR #18 in o/r.');
-  assert.equal(quickPress([card('abc', { status: 'done', pr: '18' })], 0, 'abc', 'merge', d, actionOf), undefined);
-});
-
-// --- the press ---
-//
-// The engine's stand-in puts its own text in what `prompt.fill` answers, and only presses a key its surface drew, so
-// these two cases are held here, on the press itself. The rest of it runs in brigade/pane-panel.test.ts.
-
-const SECRET = 'sk-SECRET-draft-0123456789';
-
-/** One press, with what it asked, what it said and every field it read off the fill's answer. */
-async function pressed(surface, { answer = { isFilled: true, text: SECRET } } = {}) {
-  const seen = { asked: [], toasts: [], fields: [], printed: [] };
-  const watched = new Proxy(answer, {
-    get: (of, field) => (field !== 'then' && seen.fields.push(String(field)), of[field]),
-    ownKeys: of => (seen.fields.push('every field'), Reflect.ownKeys(of)),
-  });
-  const kept = new Map(['log', 'info', 'warn', 'error', 'debug'].map(name => [name, console[name]]));
-  for (const name of kept.keys()) console[name] = (...said) => seen.printed.push(said);
-  try {
-    const given = await pressInto({
-      surface,
-      line: async () => (seen.asked.push('line'), 'Merge PR #18 in o/r.'),
-      read: async () => (seen.asked.push('read'), { text: '' }),
-      fill: async what => (seen.asked.push(what), watched),
-      toast: text => seen.toasts.push(text),
-    });
-    assert.equal(given, undefined, 'the press hands nothing back');
-  } finally {
-    for (const [name, own] of kept) console[name] = own;
-  }
-  return seen;
-}
-
-test('claim 11: a press that reports any surface but Desktop asks nothing, fills nothing and says nothing', async () => {
-  for (const surface of ['terminal', 'mobile', 'vscode', undefined]) assert.deepEqual(await pressed(surface), { asked: [], toasts: [], fields: [], printed: [] }, String(surface));
-});
-
-test("claims 9 and 12: the press reads only isFilled off the fill's answer, which holds the owner's text, and says nothing of it", async () => {
-  const good = await pressed('desktop');
-  assert.deepEqual(good, { asked: ['line', 'read', { text: ' Merge PR #18 in o/r.', mode: 'append' }], toasts: [], fields: ['isFilled'], printed: [] });
-  const failed = await pressed('desktop', { answer: { isFilled: 'yes', text: SECRET } });
-  assert.deepEqual([failed.toasts, failed.fields, failed.printed], [[FILL_FAILED('Merge PR #18 in o/r.')], ['isFilled'], []]);
-});
-
-test('GRIM-566: with a send, a press sends the line and says so, and leaves the prompt box alone; one that fails gives the line to type', async () => {
-  for (const [isSent, said] of [[true, SENT], [false, SEND_FAILED('What does "a" need from me?')], ['waiting', SEND_WAITS]]) {
-    const [sent, toasts] = [[], []];
-    const never = async () => assert.fail('the box is the owner\'s');
-    await pressInto({ surface: 'desktop', line: async () => 'What does "a" need from me?', send: async line => (sent.push(line), isSent), read: never, fill: never, toast: text => toasts.push(text) });
-    assert.deepEqual([sent, toasts], [['What does "a" need from me?'], [said]]);
-  }
 });

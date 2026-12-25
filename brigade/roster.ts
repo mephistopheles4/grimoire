@@ -277,7 +277,7 @@ const isWhole = (v: unknown): v is number => typeof v === 'number' && Number.isS
 function card(i: number, v: unknown, source: Source): Checked<Card> {
   const where = `card ${i + 1}`
   if (source === 'tool' && isRecord(v) && Object.hasOwn(v, 'since')) {
-    return { error: `${where} since is stamped by the pane, not sent by the tool` }
+    return { error: `${where} since is stamped by the mod, not sent by the tool` }
   }
   // `phase` is gone (issue 504): a tool call that holds it is refused in words
   // that say so, and a roster file that holds it loads with the key dropped.
@@ -614,21 +614,6 @@ export function missingPrs(wanted: Iterable<number>, listed: ReadonlyMap<number,
  *  and, for a card's repository, that owner/name as GH_REPO, the only
  *  variable set. */
 export type GhRun = { argv: readonly string[]; init: { timeoutMs: number; env?: { GH_REPO?: string; GH_CONFIG_DIR?: string } } }
-
-/** A to-do's pull request link press (issues 560 and the-pact#580; the pill
- *  press used it too until GRIM-204): the second fixed list, `gh pr view <number> --web`, with the
- *  repository always set as GH_REPO, behind a constant github.com host, and the
- *  same 15-second limit. The repository is the to-do link's parse. The number is on the command line and has passed `PR_NUMBER`
- *  here; the repository has passed `REPO`. Either failing builds no run. The
- *  kind is the one word `pr`: no run opens an issue. */
-export function ghViewRun(number: unknown, repo: unknown, kind: unknown = 'pr'): GhRun | undefined {
-  if (typeof number !== 'string' || !PR_NUMBER.test(number)) return undefined
-  if (typeof repo !== 'string' || !REPO.test(repo)) return undefined
-  if (kind !== 'pr') return undefined
-  // The host is pinned: gh takes `[HOST/]OWNER/REPO`, so GH_HOST and gh's own
-  // default cannot move the page off github.com (the only host an answer draws for).
-  return { argv: ['gh', 'pr', 'view', number, '--web'], init: { timeoutMs: 15000, env: { GH_REPO: `github.com/${repo}` } } }
-}
 
 /** The owner's own `gh` folder (GRIM-204): the one `gh` itself picks with
  *  GH_CONFIG_DIR unset, in `gh`'s own order: XDG_CONFIG_HOME's `gh`, then, on
@@ -1178,22 +1163,7 @@ export function appLink(c: Card, found: string | undefined): string | undefined 
 /** The host systems the link route has an opener for. */
 export type HostOs = 'windows' | 'macos' | 'linux'
 
-// The link route's programs. Windows' is looked up by name, as measured in
-// `docs/security/brigade.md` row 15. The other two are absolute, root-owned on a normal
-// install, so neither the user's PATH nor the project folder can supply a
-// stand-in for the opener itself. On Linux the opener then starts its desktop
-// helper, or a fallback browser, by name on the inherited PATH, from the
-// session's working folder.
-export const EXPLORER = 'explorer.exe'
-export const MAC_OPEN = '/usr/bin/open'
 export const XDG_OPEN = '/usr/bin/xdg-open'
-
-/** The command the link route runs on a host: its program and the link, as
- *  one argument with no shell. The link is always one that the pane
- *  built, with a scheme first, so it never starts with `-`. */
-export function openerArgv(os: HostOs, link: string): string[] {
-  return [os === 'windows' ? EXPLORER : os === 'macos' ? MAC_OPEN : XDG_OPEN, link]
-}
 
 /** The files that prove a Unix host, in order: macOS' own version file, then
  *  Linux's opener itself. */
@@ -1219,32 +1189,6 @@ export function probeHost(os: 'macos' | 'linux', s: StatAnswer): HostOs | 'next'
   return 'failed' in s || s.found.kind !== 'file' ? undefined : os
 }
 
-// Open in app through the Desktop app's own tool, which shows a session this
-// lead started beside it. The tool, its server and the target are constants:
-// no roster text names any of them, and only a checked Desktop id is sent.
-export const OPEN_TOOL = 'mcp__ccd_window__open_session_in'
-export const OPEN_SERVER = 'ccd_window'
-export const OPEN_NAME = 'open_session_in'
-export const OPEN_TARGET = 'split'
-export const OPEN_WAIT_MS = 5000
-export const OPENED = 'Opened in the app.'
-export const NOT_OPENED = 'The app did not open it: '
-
-/** The session id a press asks the Desktop app's tool to show, or undefined
- *  when the card takes the link route alone: only a Desktop id of the checked
- *  shape. A background card, a Remote Control link or any other text in the
- *  card never reaches the tool. */
-export function toolSession(c: Card): string | undefined {
-  return c.desktopId !== undefined && DESKTOP_ID.test(c.desktopId) ? c.desktopId : undefined
-}
-
-/** Whether the engine lists the Desktop app's tool by exactly its name. The
- *  owner's rules are matched on that name, so the press asks about no other;
- *  the terminal lists none. The list is read as untrusted. */
-export function listsOpenTool(tools: unknown): boolean {
-  return Array.isArray(tools) && tools.some(t => isRecord(t) && t.name === OPEN_TOOL)
-}
-
 /** Whether the owner's rules let a press call the tool, from the engine's
  *  verdict, read as untrusted: `allow`, or an `ask` that names no rule, which
  *  is a mode's; and an organisation's ceiling, where the engine reports one, of
@@ -1255,28 +1199,6 @@ export function rulesAllowTool(verdict: unknown): boolean {
   if (verdict.ceiling !== undefined && verdict.ceiling !== 'allow') return false
   if (verdict.decision === 'allow') return true
   return verdict.decision === 'ask' && verdict.rule === undefined
-}
-
-// The first line of a text block, made safe to draw and cut to the pane's
-// one-line length. The line is taken before cleaning, which folds breaks.
-const firstLine = (text: string) => oneLine(text.split(/\r\n|[\n\r\u{2028}\u{2029}]/u)[0] ?? '', 200)
-
-/** What the Desktop app's answer means, read as untrusted, since another
- *  plugin can answer in the app's place. Exactly one of three outcomes:
- *  opened with the answer's first line to show; opened with no text, shown as
- *  a fixed line; or not opened, with the app's own reason when it gave one as
- *  text. Nothing in it throws. */
-export function readOpenAnswer(answer: unknown): { opened: true; toast: string } | { opened: false; reason?: string } {
-  try {
-    if (!isRecord(answer) || !Array.isArray(answer.content) || typeof answer.isError !== 'boolean') return { opened: false }
-    const first: unknown = answer.content[0]
-    const text = isRecord(first) && first.type === 'text' && typeof first.text === 'string' ? firstLine(first.text) : ''
-    if (answer.isError === false) return { opened: true, toast: text === '' ? OPENED : text }
-    return text === '' ? { opened: false } : { opened: false, reason: `${NOT_OPENED}${text}` }
-  } catch {
-    // A field that throws when read is not an answer.
-    return { opened: false }
-  }
 }
 
 // The wrapper the engine puts round a message from another session. Only a

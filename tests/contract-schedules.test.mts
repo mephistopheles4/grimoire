@@ -287,7 +287,7 @@ const HEAD_CHEF_PENDING = [
   'SKILL.md: The decision log',
   'SKILL.md: Asking the owner',
   "SKILL.md: Actions that need the owner's yes",
-  'SKILL.md: The Brigade pane',
+  'SKILL.md: The Brigade page',
   'SKILL.md: Leading from the Antigravity or the Codex app',
   'SKILL.md: Rules',
   'SKILL.md: Additional resources',

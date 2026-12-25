@@ -1,5 +1,5 @@
 // The lead's `view` tool (docs/adr/0076-a-snapshot-is-capped-and-names-what-it-left-out.md): the
-// caller's own lead as its pane and panel draw it, in the snapshot's form for a lead, whole or by
+// caller's own lead as its page draws it, in the snapshot's form for a lead, whole or by
 // section. It names no lead in its input, so it answers for none but the caller.
 
 import { HISTORY_PAGE, MAX_ENTRIES } from '../decisions.ts'

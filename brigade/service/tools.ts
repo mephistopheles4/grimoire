@@ -130,7 +130,7 @@ const STEERING: Tool[] = [
   ),
   tool(
     'view',
-    "Answers what your Brigade pane or panel shows of your own brigade, as one JSON snapshot: cards with each member's state and context, to-dos, waiting requests, the owner's list, open requests to rejoin, pull requests, decisions, usage, the worktrees that ended members left behind, and the level. It is at most 24 KiB. header.omitted names each thing left out and header.errors each part that could not be read. Use section for one part with more of its rows. For a Claude Code lead whose Brigade mod has reported nothing yet it has no roster, to-dos, pull requests, decisions or level, and says so there. It never has a pull request's title or a request's input. Take the level to act by from read_autonomy, not from here.",
+    "Answers what your Brigade page shows of your own brigade, as one JSON snapshot: cards with each member's state and context, to-dos, waiting requests, the owner's list, open requests to rejoin, pull requests, decisions, usage, the worktrees that ended members left behind, and the level. It is at most 24 KiB. header.omitted names each thing left out and header.errors each part that could not be read. Use section for one part with more of its rows. For a Claude Code lead whose Brigade mod has reported nothing yet it has no roster, to-dos, pull requests, decisions or level, and says so there. It never has a pull request's title or a request's input. Take the level to act by from read_autonomy, not from here.",
     {},
     { section: 'One part alone: cards, todos, requests, ownerList, rejoins, pullRequests, decisions, usage or leftovers.' },
   ),
@@ -377,7 +377,7 @@ async function callToolFor(
     if (name === 'status' && engine?.phone !== undefined) return { result: toResult(await service.phone.call(who, engine, rawMeta)) }
     // And for its Claude Code lead's queue, which it takes into the chat (brigade-service C54).
     if (name === 'status' && engine?.queue !== undefined) return { result: toResult('refused' in from ? from : await service.members.queue(who, from.lead, engine, signal)) }
-    // And its question for the pane: what the owner reads of this chat's copy.
+    // And its question for the mod: what the owner reads of this chat's copy.
     if (name === 'status' && engine?.copy !== undefined) {
       const words = who.olderCopy ? chatCopyIsOld(who.olderCopy) : who.version !== undefined ? service.newerCopy(who.version) : undefined
       return { result: said(JSON.stringify(words === undefined ? {} : { said: words })) }

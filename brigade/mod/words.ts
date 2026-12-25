@@ -12,7 +12,7 @@ export const ENVELOPE = ['tool', 'tool_use_id', 'agentId', 'consent']
 export type Progress = { written: boolean }
 
 // Refused until the mod has offered the tools to this session id since its
-// last reload: a session whose pane never opened has none of them (#430's C9, from the build's q1).
+// last reload: one that it never offered them to has none of them (#430's C9, from the build's q1).
 export const OFFER_RULE = 'offer: the Brigade mod has not offered this tool to this session since it last loaded'
 export const RULES_RULE = "the owner's rules: a deny verdict, an ask rule or an organisation ceiling covers this tool"
 // The next steps the mod's own tools give after a refusal (AGENTS.md, "Every refusal names its way out").

@@ -33,7 +33,7 @@ export type Reports = {
   of(who: Caller): Report | undefined
   /**
    * Waits until the repository of the lead's folder is known, or known to be none, and its sessions were read once: a
-   * snapshot made before that says of each card that its session is gone, which ends the owner's dismissals in the pane.
+   * snapshot made before that says of each card that its session is gone, which ends the owner's dismissals.
    */
   settled(who: Caller): Promise<void>
   release(who: Caller): void
@@ -107,7 +107,7 @@ async function repositoryAt(folder: string): Promise<string | undefined> {
   return worktree === undefined ? undefined : originRepository(worktree)
 }
 
-/** A search finds an entry by the lead's own name too, as the pane's always did. */
+/** A search finds an entry by the lead's own name too, as the log's writer. */
 function reviewOf(lead: string, writer: string, log: LeadState['log'] | undefined, archive: LeadState['archive'], marks: LeadState['marks']) {
   const logs = withArchive(lead, writer, log ?? undefined, archive ? [{ n: 1, part: archive }] : [])
   return { logs, states: withLeadFlags(mergeMarks([marks], Date.now()), logs, lead) }

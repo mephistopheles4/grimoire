@@ -36,7 +36,7 @@ register with the Brigade service, which then wakes it.
 _Avoid_: second lead, supervisor
 
 **Sitting note**:
-The note the Brigade service or the Brigade pane gives a lead when a member has
+The note the Brigade service or the Brigade mod gives a lead when a member has
 sat idle for 20 minutes.
 _Avoid_: idle ping, heartbeat, poll
 
@@ -56,7 +56,7 @@ _Avoid_: PR alert, Auto-fix event
 **Autonomy level**:
 How far the lead may decide on its own in one lead session: Manual, Auto
 or Turbo. Only the owner sets it: by a
-press of the slider, in the Brigade pane or in the popover its Desktop footer chip opens, or with the `/brigade manual`, `/brigade auto` or `/brigade turbo` command.
+press on the Brigade page, or with the `/brigade manual`, `/brigade auto` or `/brigade turbo` command.
 _Avoid_: auto mode, autonomy switch
 
 **Decision log**:
@@ -70,7 +70,7 @@ parts the Decisions tab still draws, until the owner reads them without flagging
 _Avoid_: overflow, backlog
 
 **Decision source**:
-Who a decision log entry says decided: Owner (a press of the slider, or the
+Who a decision log entry says decided: Owner (a press on the Brigade page, or the
 owner's `/brigade manual`, `/brigade auto` or `/brigade turbo` command), Pane (a level reset at a reload of the mod that could not keep it), Not from a press (a level change no press made; the mod reads
 it in an old log and writes none), Lead (the lead's own pick) or Relayed (the
 owner's answer as the lead passed it on).

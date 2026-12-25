@@ -167,13 +167,16 @@ counts as cut off. The service does not turn Remote Control on.
 
 A member's permission request is held whole. The lead reads it and denies it
 with a reason or passes it to the owner; either way the member carries on. Only
-the owner's press in the Brigade panel or pane allows, with a key the service
-gave that pane alone, and the pass covers exactly the input the owner saw.
+the owner's press on the Brigade page allows, and the pass covers exactly the
+input the owner saw.
 The service's own allow covers two fixed cases: a member code tool, called by
 an Antigravity member or by a Claude Code member under the plugin's adapter, and
 `voice_room`, called by a member that is in the voice room ([below](#a-voice-rooms-turn-takes-the-routes-a-message-takes-and-none-of-its-rules)).
 
-**The pane's key after a restart.** The service forgets its keys when it ends,
+**The pane key after a restart.** A Claude Code lead's mod signs its report, its
+asks for the snapshot and the owner's phone commands with a key, the pane key,
+which has its name from the Brigade pane that used it first. The service forgets
+its keys when it ends,
 and a first key is given to whoever asks first on a connection. After a restart
 a lead's model has had turns, so the first ask then may be the model's. The mod
 therefore proves that it held the key before:
@@ -190,14 +193,14 @@ therefore proves that it held the key before:
    cannot use it again.
 
 Each connection has one try. A second key ask on a connection contests its key,
-and a contested connection renews nothing. In each failed case Allow is off in
-that pane, and every place that says so names one step, from one source in the
-mod: restart Claude for a new key. An app restart starts a new shim, whose first
+and a contested connection renews nothing. In each failed case the lead's page and
+phone commands are off, and every place that says so names one step, from one
+source in the mod: restart Claude for a new key. An app restart starts a new shim, whose first
 connection gets a key, an older running service included, so the step works in
 the contested and the spent state alike; a chat whose copy the service says is
 not its own is told to update the plugin too if the key stays off. No step names
 `restart` with `confirm`, which ends members and which a model can ask for
-(GRIM-561). That favours security over keeping Allow: no business driver decides
+(GRIM-561). That favours security over keeping the page: no business driver decides
 it, and allowing more tries later is easy.
 [Owner allows](../../adr/0036-only-the-owner-allows-a-members-request.md) ·
 [Pane key](../../adr/0045-a-pane-key-comes-back-only-by-the-shims-proof.md) ·
@@ -251,7 +254,7 @@ nothing more, and what it could do before does not change.
   or after a confirmed restart; until then it may not. A request open while the
   member has no lead shows once a lead takes the member over, and the take-over
   leaves it open. With two or more requests open the lead can only refuse, and
-  the owner's own press, under Waiting on you in the pane or the panel, chooses
+  the owner's own press, under Waiting on you on the page, chooses
   one and refuses the others. The owner may also press where the lead could
   decide. Nothing admits by itself.
 
@@ -395,29 +398,28 @@ reads it:
 
 - The page holds one call at a time, in an app and in a browser.
 - A Claude Code lead's mod reports its state, signed with its pane key, when it
-  changed, with or without a page. The panel in a browser, the lead's own `view` and the
-  pane read it.
+  changed, with or without a page. The page in a browser and the lead's own `view`
+  read it.
 - The lead's `view` answers for a lead on every harness. It says
   that the roster, log and level are not there for a lead that names no
   conversation and whose mod has reported nothing.
-- The Claude Code pane asks for its lead's snapshot, signed with its pane key,
-  holding one call at a time, and its three tabs draw from it. The pane keeps its
-  own roster and finds in the snapshot each card's session and each pull
-  request's row. The decisions, with the search, the skipped ones and History's
-  pages that the pane names in its ask, are the service's work on the log,
-  archive and marks in the mod's report. The level, which `read_autonomy`
-  answers, and this session's own usage stay the mod's.
+- A Claude Code lead's mod asks for its lead's snapshot too, signed with its pane
+  key, holding one call at a time. It draws nothing from it: `read_context` takes
+  the members' figures from it, and the pull request watch the repositories. The
+  level, which `read_autonomy` answers, stays the mod's.
+- The decisions, with the search, the skipped ones and History's pages that the
+  page names in its ask, are the service's work on the log, archive and marks in
+  the mod's report.
 - The service gathers what the Sessions tab draws of a Claude Code lead's cards:
   each session's live word and name, its model, its cache, its context and burn,
-  and its last report. They are in the snapshot of a page and of the pane, and the
+  and its last report. They are in the snapshot of a page and of the mod, and the
   lead's own `view` leaves them out and says so.
 - The pull request watch, which writes the lead's notes, keeps its own `gh`
   query in the mod: it asks for other fields, draws nothing, and goes on with no
   service.
 - A mod that holds no pane key, as when another call asked for the connection's
-  key first, can neither report nor ask. The Sessions and Pull requests tabs then
-  draw the roster's own words, the Decisions tab draws none, and each has one line
-  that names the step back to a key (GRIM-561). A plugin reload keeps the key: the mod takes it back
+  key first, can neither report nor ask. `/brigade` then says that the page did not
+  open and names the step back to a key (GRIM-561). A plugin reload keeps the key: the mod takes it back
   from its session state (GRIM-523).
 
 ## A change is told by a held call

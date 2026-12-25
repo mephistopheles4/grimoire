@@ -22,11 +22,9 @@ import { writerEpoch, writerSession } from '../writer.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { shared } from './state.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { shutFooter } from './footer.tsx'
-// @ts-ignore TS5097: Node needs the extension.
 import { compacted, ensureLevelPoll, forgetOtherLevels, resetPressed, restoreLevel, stopLevelPoll } from './level.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { arm, quietRows, watch } from './reads.ts'
+import { quietRows, watch } from './reads.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { clearOldFolders } from './start-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -34,7 +32,7 @@ import { reportLead, seatHolds } from './browser.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { askPaneKey, keyReached, startKeyOver, syncHold } from './key.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { leads, offerTool, paneOpen } from './seat.ts'
+import { leads, offerTool } from './seat.ts'
 
 const leading = atom({ plugin: 'grimoire', key: 'leading' } as const, false)
 // The engine's record of a session's start, the last one raised; writer.ts reads the same key.
@@ -89,7 +87,7 @@ export async function sessionStarted($: EngineInterface, e: Args<'session.start'
   // And the Brigade lead's queue comes into this chat (lead-relay.ts; brigade-panel C45).
   void leadRelayStart($, folder => void $.clock.now().then(now => heardIn(watch, shared.loadedCards, quietRows, folder, now), () => undefined)).catch(() => undefined)
   // The pane's key, asked for first, so that no turn of a model runs before it (brigade-service C29).
-  // A service that does not answer within 10 s leaves the pane with no Allow.
+  // A service that does not answer within 10 s leaves the mod with no key.
   // A load takes back what an earlier one of this session kept, as its first key ask (GRIM-523). A second start in one
   // module, as the tests raise a reload, starts the key's memory over as a fresh module would.
   if (shared.isStarted) await startKeyOver()
@@ -107,7 +105,7 @@ export async function sessionStarted($: EngineInterface, e: Args<'session.start'
     argumentHint: HINT,
   })
   // The permission warning's tool, offered in every session: the head chef
-  // calls it before its first launch, with or without the pane.
+  // calls it before its first launch.
   await warningStart($)
   await clearOldFolders($)
   // A module reload keeps the stored level, its time and a command's goal
@@ -115,13 +113,11 @@ export async function sessionStarted($: EngineInterface, e: Args<'session.start'
   // level above 1 to 1 with a Pane entry, before any read starts. What the
   // module knew of the level starts over, as it does in a reload's fresh module.
   shared.pressedAt.clear()
-  shared.ownerWrote.clear()
   shared.paneWaits.clear()
   shared.commanded.clear()
   shared.levelNoted = false
   shared.lastLevelSid = undefined
   shared.bandDismissed = undefined
-  shutFooter()
   shared.resetWaits = undefined
   shared.toolsOfferedFor = undefined
   shared.lastWake = undefined
@@ -131,10 +127,8 @@ export async function sessionStarted($: EngineInterface, e: Args<'session.start'
   // reset counts it as a level above 1, so its Owner entry is followed by a Pane one.
   await restoreLevel($).catch(() => undefined)
   shared.raising.clear()
-  // A session that led before a reload of the module leads again, with a view or
-  // without one (GRIM-678). The lead's tools are offered in every session
+  // A session that led before a reload of the module leads again (GRIM-678). The lead's tools are offered in every session
   // (GRIM-346); in one that never led, the reads wait for a lead tool's call.
-  if (await paneOpen($)) await arm($)
   if (await read($, leading)) leads($)
   try {
     await offerTool($)
@@ -148,7 +142,7 @@ export async function sessionStarted($: EngineInterface, e: Args<'session.start'
 // place the config folder can be read from when the plugin's location does
 // not name it (else Desktop's synced install folder). A clear or a resume fires this again with the new id,
 // and session.start does not, so the lead's tools are offered again here,
-// pane or not (GRIM-346); registering a name again replaces it.
+// page or not (GRIM-346); registering a name again replaces it.
 export async function sessionStartedAnew($: EngineInterface, e: Args<'classic.SessionStart'>, next: Next<'classic.SessionStart'>) {
   writerSession(e.session_id)
   // Where session.start could not name the config folder yet, the key is asked for here,
@@ -174,7 +168,7 @@ export async function sessionStartedAnew($: EngineInterface, e: Args<'classic.Se
   }
   await warningOfferAgain($)
   // A Pane entry still waiting for this id is logged by the level poll, with
-  // the pane open or closed.
+  // whether the reads run or not.
   await ensureLevelPoll($)
   return next(e)
 }

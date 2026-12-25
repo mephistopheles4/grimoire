@@ -7,13 +7,11 @@ import type { Card, Roster } from '../types'
 // @ts-ignore TS5097: Node needs the extension.
 import { cardPrs, cardRepo, groupCards, loosePulls, looseSaid } from '../view.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import type { CardPr, Moves, PullsSaid } from '../view.ts'
+import type { CardPr, PullsSaid } from '../view.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { MAX_ONE_READS, rotate, withGhConfig } from '../roster.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { GhRun } from '../roster.ts'
-// @ts-ignore TS5097: Node needs the extension.
-import { awayTitles } from '../dispatch.ts'
 import {
   isNone, isRoutineNote, newPrWatch, noSession, parseWatch, prNote, prReleased, readDone, watchHereRun, watchOneRun,
   watchRun,
@@ -26,15 +24,11 @@ import { leadPost } from '../lead-relay.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { shared } from './state.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { awayRowsOf, movesOf, waitHiddenOf } from './cards.ts'
-// @ts-ignore TS5097: Node needs the extension.
 import { hostTold, ownGhConfigNow } from './host.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { leadView, saidOf, viewLack } from './lead-view.ts'
+import { leadView, saidOf, viewLack, movesOf } from './lead-view.ts'
 
 const roster = atom({ plugin: 'grimoire', key: 'roster' } as const, { cards: [], todos: [] })
-const dismissed = atom({ plugin: 'grimoire', key: 'dismissed' } as const, [])
-const putAway = atom({ plugin: 'grimoire', key: 'putAway' } as const, [])
 
 // How often the watch reads.
 export const GH_MS = 60000
@@ -55,7 +49,7 @@ let watchedLast: string | undefined
 // By repository and number, the ones it found to have ended: while no newer snapshot comes, this says so.
 export const watchEnded = new Set<string>()
 // At most this many named repositories a minute, besides the base one: 6 runs a minute in all, the number README.md,
-// SECURITY.md, docs/brigade-pane.md and the threat model's detail page brigade.md (R6 and the engine-calls table)
+// SECURITY.md, docs/brigade-page.md and the threat model's detail page brigade.md (R6 and the engine-calls table)
 // give. Change them together. Past those, each may read up to MAX_ONE_READS pull requests by number (GRIM-419).
 const NAMED_RUNS = 5
 // The pull request watch (brigade-panel C14): module memory. The base
@@ -77,8 +71,8 @@ const repoShown = (p: CardPr, said: ReturnType<PullsSaid>, own: string | undefin
 }
 /** The cards, each pull request with the repository it is known to be in, for `loosePulls`. */
 export const placedCards = (cards: readonly Card[]) => cards.map(c => ({ prs: cardPrs(c).map((p, k) => ({ ...p, repo: p.repo ?? saidOf(c, p, k)?.repo })) }))
-const shownPrs = (cards: readonly Card[], loose: Roster['prs'], hidden: ReadonlySet<unknown>, moves: Moves): ShownPr[] => {
-  const g = groupCards(cards, hidden, moves, waitHiddenOf(cards))
+const shownPrs = (cards: readonly Card[], loose: Roster['prs']): ShownPr[] => {
+  const g = groupCards(cards, movesOf(cards))
   const shown: ShownPr[] = []
   const own = shared.watchedRepo?.toLowerCase()
   for (const { c } of [...g.working, ...g.finished]) {
@@ -185,9 +179,8 @@ export async function watchPulls($: EngineInterface, open: () => boolean, tick: 
   const turns = shared.leadTurns.running ? undefined : shared.leadTurns.started
   const idle = () => shared.leadTurns.started === turns
   try {
-    const [{ cards, prs: loose }, hid, moves] = await Promise.all([read($, roster), read($, dismissed), movesOf($)])
-    const away = awayTitles(await read($, putAway), awayRowsOf(cards))
-    const shown = shownPrs(cards, loose, new Set([...hid, ...away]), moves)
+    const { cards, prs: loose } = await read($, roster)
+    const shown = shownPrs(cards, loose)
     const found: WatchedPr[] = []
     // A repository whose shown pull requests have all ended is not read.
     const wanted = new Map<string, ShownPr[]>()

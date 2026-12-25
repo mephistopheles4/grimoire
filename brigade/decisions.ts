@@ -18,7 +18,7 @@ import {
 // tests these rules as they are.
 
 /** The sources an entry may carry. Only `lead` and `relayed` come from the
- *  tool; the pane writes the other three, for the autonomy slider. */
+ *  tool; the mod writes the other three, for the autonomy level. */
 export type Source = 'owner' | 'pane' | 'alarm' | 'lead' | 'relayed'
 const SOURCES: readonly string[] = ['owner', 'pane', 'alarm', 'lead', 'relayed']
 // The tool's sources, and the only ones an append may drop.
@@ -71,11 +71,6 @@ export const MAX_MARKS = 2000
 export const MAX_MARKS_BYTES = 256 * 1024
 /** History's page: the rows it draws before, and for each, "Show more". */
 export const HISTORY_PAGE = 50
-// The most one entry can take as JSON: 5,316 characters of text at six bytes
-// each, the escape of an unpaired surrogate (issue 459, Test round 1, q8 A),
-// with its keys. The dim line reads a log this close to the byte cap as one
-// the cap rule may have dropped from.
-const MAX_ENTRY_BYTES = 32 * 1024
 
 type Checked<T> = { value: T } | { error: string }
 
@@ -424,7 +419,7 @@ export function checkAsk(v: unknown, level: Level): string | undefined {
   return undefined
 }
 
-// The pane's own fixed entries (ticket 4) take the same rules with any source.
+// The mod's own fixed entries (ticket 4) take the same rules with any source.
 function checkFixed(v: unknown): Checked<EntryInput> {
   if (!isRecord(v)) return { error: 'the entry is not an object' }
   return fieldsOf(v, SOURCES, false)
@@ -444,7 +439,7 @@ function checkEntry(i: number, v: unknown): Checked<DecisionEntry> {
   return { value: { id: v.id, at: v.at, level: v.level, ...f.value } }
 }
 
-/** A log file's text, checked strictly, as the pane reads it and as the
+/** A log file's text, checked strictly, as the mod reads it and as the
  *  writer does before it overwrites one: exactly the five keys, kind
  *  `decisions`, version 1, every entry of its shape, ids rising and below
  *  `next`, and an `answers` that names an earlier entry, waiting if it is
@@ -516,7 +511,7 @@ const isRead = (s: MarkState | undefined) => s !== undefined
 
 /** What an append needs from outside: the engine clock's time, the level in
  *  force, the merged marks (`read`, keyed by `markKey`) and this log's session
- *  id. `fixed` is the pane's own Owner, Pane and alarm entries: written past
+ *  id. `fixed` is the mod's own Owner, Pane and alarm entries: written past
  *  the entry cap and never past the byte cap, which alone drops entries for
  *  them, so a log that log_decision keeps full still takes them (#497). */
 export type AppendOptions = { at: number; level: 1 | 2 | 3; read: ReadonlyMap<string, MarkState>; sid?: string; fixed?: boolean }
@@ -618,7 +613,7 @@ export function appendEntry(log: DecisionLog, raw: unknown, o: AppendOptions): C
 }
 
 /** An append's refusal when nothing can drop or move (brigade-panel C9): fixed words the tool answers with. */
-export const FULL = "the decision log is full of open waits and the pane's own entries: answer them in the Decisions tab"
+export const FULL = "the decision log is full of open waits and the level's own entries: answer them on the Brigade page"
 
 // --- the archive (brigade-panel C10) ------------------------------------------------------
 
@@ -708,15 +703,6 @@ export function reportedLogs(logs: readonly ReadLog[], max = MAX_REPORTED_ARCHIV
   return { logs: [...logs.filter(l => l.part === undefined), { ...first, log: { ...first.log, next, entries } }], left: all.length - entries.length }
 }
 
-/** The ids missing below `next` that the cap rule does not explain: none when
- *  the log sits at a cap, where drops happen; else every gap. */
-export function missingIds(log: DecisionLog): number {
-  const missing = log.next - 1 - log.entries.length
-  if (missing <= 0) return 0
-  const nearCap = log.entries.length >= MAX_ENTRIES || bytes(JSON.stringify(log)) > MAX_LOG_BYTES - MAX_ENTRY_BYTES
-  return nearCap ? 0 : missing
-}
-
 // --- marks (S5.4) -----------------------------------------------------------------
 
 function checkMark(i: number, v: unknown): Checked<Mark> {
@@ -779,7 +765,7 @@ export function mergeMarks(files: readonly MarksFile[], now: number): Map<string
 /** The file with several marks added at once, as Dismiss and Mark all as read
  *  write them. None of the new marks drops. Past the caps, the old marks drop
  *  one at a time in this order (spec 444 S4), until the file fits:
- *  1. a mark for an entry in no log the pane read (not in `known`);
+ *  1. a mark for an entry in no log the mod read (not in `known`);
  *  2. a mark a newer counted mark for the same entry supersedes, in this file
  *     or in `others`, the other marks files read;
  *  3. a mark whose entry's newest counted state is not flagged, unless it is
@@ -842,7 +828,7 @@ export function addMarks(
  *  that mark. Mark all as read writes nothing when this holds (spec 447,
  *  Test round 1, q3 A), so a bulk press never undoes the owner's own reads.
  *  Since issue 509 only this session's log is read, which holds at most 500
- *  entries the tool wrote, so the pane's own press cannot push out a mark for one of them; marks
+ *  entries the tool wrote, so the mod's own press cannot push out a mark for one of them; marks
  *  the file already holds for entries of other logs are no longer known and go
  *  first when the caps bite. The guard stays. */
 export function dropsLiveMark(
@@ -861,7 +847,7 @@ export function dropsLiveMark(
 
 // --- what the tab draws (S5.4) --------------------------------------------------
 
-/** One log as the pane read it: its session id, the writer's drawn name and the
+/** One log as the mod read it: its session id, the writer's drawn name and the
  *  log; for one of the log's archive parts (brigade-panel C10), its number as `part`. */
 export type ReadLog = { sid: string; writer: string; log: DecisionLog; part?: number }
 /** One entry in the tab, with its log's session id and writer. */
@@ -873,10 +859,6 @@ export function writerName(rows: readonly SessionRow[], sid: string): string {
   const row = rows.find(r => r.sessionId === sid)
   return row === undefined ? 'an ended session' : oneLine(row.name, 80)
 }
-
-/** A field's lines, each made safe to draw: its line breaks kept, and each
- *  line cleaned as the roster's one-line text is. */
-export const cleanLines = (text: string): string[] => text.split(/\n/).map(l => oneLine(l, 1000))
 
 /** The words of a search, folded: each must appear in an entry. */
 export const searchWords = (query: string): string[] =>
@@ -896,7 +878,7 @@ const oldestFirst = (a: Row, b: Row) => a.entry.at - b.entry.at || (a.sid < b.si
 
 /** To review: every unread entry across the logs read that matches the
  *  search, oldest first (Owner and Pane entries count as read by their
- *  source), and the one shown, the first not skipped in this pane's life, or
+ *  source), and the one shown, the first not skipped in this mod's life, or
  *  the first again once all were skipped, with its place as "n of N". */
 export function reviewQueue(logs: readonly ReadLog[], states: ReadonlyMap<string, MarkState>, skipped: ReadonlySet<string>, words: readonly string[]) {
   const order = rowsOf(logs)
@@ -938,17 +920,8 @@ export function reviewCards(logs: readonly ReadLog[], sid: string, states: Reado
   return { cards, shown, head: card?.row, answer: card?.answer, n: i + 1, total: cards.length }
 }
 
-const PAIR_KEY = /^(dnext|dflag|dskip)-([1-9][0-9]{0,15})-([0-9]{1,16})-([1-9][0-9]{0,15})-([0-9]{1,16})$/
-/** A pair card's Read, next, Flag or Skip key, matched whole: the verb, then
- *  the waiting entry's id and time, then its answer's (spec 448 S4). */
-export function parsePairKey(key: string): { verb: string; id: string; at: number; answerId: string; answerAt: number } | undefined {
-  const m = PAIR_KEY.exec(key)
-  if (m === null) return undefined
-  return { verb: m[1] as string, id: m[2] as string, at: Number(m[3]), answerId: m[4] as string, answerAt: Number(m[5]) }
-}
-
 /** This lead's flagged entries' mark keys (issue 459): only the log of this
- *  pane's session id `sid` carries them, so another log's flag is only
+ *  lead's session id `sid` carries them, so another log's flag is only
  *  counted, as its plain picks are (Test round 1, q5 A). */
 export const leadFlagKeys = (logs: readonly ReadLog[], sid: string): Set<string> =>
   new Set(rowsOf(logs.filter(l => l.sid === sid)).filter(r => r.entry.flag !== undefined).map(rowKey))
@@ -984,7 +957,7 @@ export function historyRows(logs: readonly ReadLog[], words: readonly string[], 
 /** An entry's name in a view and in a page's press: its number and its time, without the lead's session, which a mark's own key has. */
 export const entryKey = ({ id, at }: { id: string; at: number }) => `${id} ${at}`
 
-/** What a page or the pane chose of what there is to see. `skipped` holds entry keys. */
+/** What a page chose of what there is to see. `skipped` holds entry keys. */
 export type Wanted = { historyPages?: unknown; search?: unknown; skipped?: unknown }
 
 /** The decisions of a lead's view, out of its own log and archive and the states of their entries. */
@@ -1019,9 +992,9 @@ export function shownDecisions({ logs, states }: { logs: readonly ReadLog[]; sta
 //
 // The Decisions tab draws this session's decision log and nothing from any
 // other log: no carried card, no ended session's line, no fold, no count of
-// another log's entries. Other logs stay on disk, untouched, in their own pane.
+// another log's entries. Other logs stay on disk, untouched, in their own lead's view.
 
-/** The logs as each view of the tab draws them, for the pane's session id
+/** The logs as each view of the tab draws them, for the mod's session id
  *  `sid`: this session's own log alone, whole in To review, Flagged to
  *  revisit and History alike. Whatever else is handed in is left out, so no
  *  other log reaches a draw or a press even if one was read. */
@@ -1065,43 +1038,24 @@ export function markAllSet(cards: readonly ReviewCard[]) {
 // set's mark keys, sorted and joined by line breaks.
 const setHash = (rows: readonly Row[]) => sha256Hex(rows.map(rowKey).sort().join('\n')).slice(0, 16)
 
-const MARK_ALL_KEY = /^dmarkall-([1-9][0-9]{0,2})-([0-9a-f]{16})$/
-/** A Mark all as read button's key, matched whole: its count (1 to 500) and hash. */
-export function parseMarkAllKey(key: string): { n: number; hash: string } | undefined {
-  const m = MARK_ALL_KEY.exec(key)
-  const n = Number(m?.[1])
-  return m === null || n > MAX_ENTRIES ? undefined : { n, hash: m[2] as string }
-}
-
-/** The source as the tab draws it. An Owner entry draws plain "Owner" only
- *  when `mine` says this pane wrote it in this module's life, by its id, time
- *  and pick; any other draws "as recorded". */
-export function sourceLabel(e: DecisionEntry, writer: string, mine = false): string {
-  if (e.source === 'lead') return 'Lead'
-  if (e.source === 'relayed') return `Relayed by ${writer}`
-  if (e.source === 'owner') return mine ? 'Owner' : 'Owner (as recorded)'
-  if (e.source === 'pane') return 'Pane'
-  return 'Not from a press'
-}
-
 // --- the autonomy level (S5.1, S5.2 and S5.4) ------------------------------------
 //
-// The level a lead reads, set by a press on the Decisions tab's slider or the
+// The level a lead reads, set by a press on the page or the
 // owner's mode command. mod/level.ts keeps the last level set in plugin state,
 // and a 3's press time in `shared` (mod/state.ts) with a copy beside the level;
 // these rules read them.
-// The pane's own log entries, Owner, Pane and alarm, each have one fixed
+// The mod's own log entries, Owner, Pane and alarm, each have one fixed
 // shape, built and checked from the same words, so an entry in any other
-// shape is skipped. The pane no longer writes an alarm; an old log's stays
+// shape is skipped. The mod no longer writes an alarm; an old log's stays
 // readable.
 
 export type Level = 1 | 2 | 3
 // Level 3 was "Full throttle" until issue 464 renamed it "Turbo mode", and
 // "Turbo mode" until issue 496 renamed it "Turbo".
-// The levels' names are the pane's and the panel's both (brigade-panel C40).
+// The levels' names are the mod's and the panel's both (brigade-panel C40).
 import { LEVEL_NAMES } from './view-model.mjs'
 export { LEVEL_NAMES }
-/** A level as an option of the pane's entries: "1 Manual", "2 Auto", "3 Turbo". */
+/** A level as an option of the mod's entries: "1 Manual", "2 Auto", "3 Turbo". */
 export const levelOption = (l: Level) => `${l} ${LEVEL_NAMES[l]}`
 const LEVEL_OPTIONS = ([1, 2, 3] as const).map(levelOption)
 // The options as logs written before each rename hold them, read and never
@@ -1164,24 +1118,33 @@ export function levelInForce(o: { pressed: Level; pressAt: number | undefined; w
   return o.pressed
 }
 
-const SLIDER_WORK = 'Autonomy slider'
-const SLIDER_QUESTION = 'Autonomy level'
-const OWNER_WHY = 'Moved in the pane'
-const OWNER_UNDO = 'Move the slider back'
-const PANE_UNDO = 'Move the slider in the pane'
+const LEVEL_WORK = 'Autonomy level'
+const LEVEL_QUESTION = 'Autonomy level'
+const OWNER_WHY = 'Set on the Brigade page'
+const OWNER_UNDO = 'Set the level back'
+const PANE_UNDO = 'Set the level on the Brigade page'
 // "Shown again" is no longer written since 0.88.0 (spec 402 rev 6.2), nor a compaction's since 0.116.0 (issue 504), but both stay readable in older logs.
 const PANE_WHYS = { shown: 'The pane was shown again', reload: 'The Brigade mod was reloaded', compact: "The lead's context was compacted" } as const
 type PaneWhy = keyof typeof PANE_WHYS
 const ALARM_WHY = 'Changed, not from a press'
 const COMMAND_WHY = "Set by the owner's command"
-const COMMAND_UNDO = 'Type /brigade manual, or move the slider'
-// The undo a command entry held before the mode names (GRIM-54), read and never written.
-const OLD_COMMAND_UNDO = 'Type /brigade level 1, or move the slider'
+const COMMAND_UNDO = 'Type /brigade manual, or set it on the Brigade page'
+// The same words as an older log holds them, read and never written: from while Claude Code drew a pane with
+// a slider (GRIM-678), and from before the mode names (GRIM-54).
+const OLD_WORDS: ReadonlyMap<string, string> = new Map([
+  ['Autonomy slider', LEVEL_WORK],
+  ['Moved in the pane', OWNER_WHY],
+  ['Move the slider back', OWNER_UNDO],
+  ['Move the slider in the pane', PANE_UNDO],
+  ['Type /brigade manual, or move the slider', COMMAND_UNDO],
+  ['Type /brigade level 1, or move the slider', COMMAND_UNDO],
+])
+const wordsNow = (text: string) => OLD_WORDS.get(text) ?? text
 
 const fixedEntry = (source: Source, pick: string, why: string, undo: string): EntryInput => ({
-  source, waiting: false, work: SLIDER_WORK, question: SLIDER_QUESTION, options: [...LEVEL_OPTIONS], pick, why, undo, revisit: '', answers: '',
+  source, waiting: false, work: LEVEL_WORK, question: LEVEL_QUESTION, options: [...LEVEL_OPTIONS], pick, why, undo, revisit: '', answers: '',
 })
-/** A slider press's Owner entry, with the new level as pick. */
+/** A press's Owner entry, with the new level as pick. */
 export const ownerEntry = (l: Level) => fixedEntry('owner', levelOption(l), OWNER_WHY, OWNER_UNDO)
 /** A level command's Owner entry (issue 464), with the new level as pick. It holds no goal. */
 export const commandEntry = (l: Level) => fixedEntry('owner', levelOption(l), COMMAND_WHY, COMMAND_UNDO)
@@ -1189,7 +1152,7 @@ export const commandEntry = (l: Level) => fixedEntry('owner', levelOption(l), CO
  *  0.116.0 (issue 504), a compaction of the lead, or, in a log written before
  *  0.88.0 (spec 402 rev 6.2), at a new showing of the pane. */
 export const paneEntry = (why: PaneWhy) => fixedEntry('pane', levelOption(1), PANE_WHYS[why], PANE_UNDO)
-/** An alarm's entry, with the level found as pick. The pane stopped writing
+/** An alarm's entry, with the level found as pick. The mod stopped writing
  *  these in issue 504; the shape stays so an old log's alarm still reads. */
 export const alarmEntry = (found: Level) => fixedEntry('alarm', levelOption(found), ALARM_WHY, PANE_UNDO)
 
@@ -1213,15 +1176,15 @@ export function inFixedShape(e: DecisionEntry): boolean {
   return (
     options.includes(e.pick) &&
     e.pick === want.pick &&
-    // Only an Owner entry carries a level above 1; the pane writes Pane and alarm entries at 1.
+    // Only an Owner entry carries a level above 1; the mod writes Pane and alarm entries at 1.
     (e.source === 'owner' || e.level === 1) &&
     e.waiting === want.waiting &&
-    e.work === want.work &&
+    wordsNow(e.work) === want.work &&
     e.question === want.question &&
     e.options.length === want.options.length &&
     e.options.every((o, i) => o === want.options[i]) &&
-    e.why === want.why &&
-    (e.undo === want.undo || (e.source === 'owner' && e.why === COMMAND_WHY && e.undo === OLD_COMMAND_UNDO)) &&
+    wordsNow(e.why) === want.why &&
+    wordsNow(e.undo) === want.undo &&
     e.revisit === want.revisit &&
     e.answers === want.answers
   )
@@ -1259,7 +1222,7 @@ const LEVEL_ARGS = new RegExp(`^(${[...MODES, 'level'].join('|')})(?:\\s+([\\s\\
 export const isLevelCommand = (args: unknown): boolean => typeof args === 'string' && LEVEL_ARGS.test(args.trim())
 
 /** The mode command in `/brigade`'s args, or undefined when the args are not
- *  one (today's path, which opens the pane). The goal is cleaned as `oneLine`
+ *  one (another word after `/brigade` is refused). The goal is cleaned as `oneLine`
  *  cleans, with nothing cut: one past GOAL_MAX characters refuses. A goal that
  *  cleans to nothing is none: bare `auto` is fine, bare `turbo` is refused. */
 export function parseLevelCommand(args: string): { level: Level; goal?: string } | { refused: string } | undefined {

@@ -25,8 +25,8 @@ import {
 
 // The usage summary writer. Every session with the plugin keeps its own usage
 // numbers as it works and writes them, numbers only, to its own summary file,
-// brigade/usage/<session id>.json in the plugin's data folder, so the lead's
-// pane can draw a member whose transcript is too large to read. No pane, no
+// brigade/usage/<session id>.json in the plugin's data folder, so the
+// page can show a member whose transcript is too large to read. No page, no
 // /brigade and no tool is needed for it to run.
 //
 // A `turn.step` hook starts an unawaited read of the session id, passes the

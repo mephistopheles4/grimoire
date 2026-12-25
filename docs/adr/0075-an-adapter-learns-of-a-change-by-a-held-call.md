@@ -3,7 +3,8 @@
 Decided in GRIM-426, and built in GRIM-438.
 
 **The need.** The panel's page asked for the whole snapshot every 2.5
-seconds, and the pane ran five timers of its own. Each adapter asking on a
+seconds, and Claude Code's Brigade pane, since taken out, ran five timers of its
+own. Each adapter asking on a
 timer costs work while nothing changes, and is late when something does.
 
 **Decision.** The service gives each answer a `version`, a number that names its
@@ -50,3 +51,4 @@ at most twice a second.
 - **GRIM-426.** The decision. GRIM-438 built it.
 - **GRIM-615.** Usage is read every 30 minutes, where it was every five.
 - **2026-12-23.** GRIM-613 took in the pace of the usage reads.
+- **2026-12-25.** GRIM-678 took the Brigade pane out, and its words here with it.

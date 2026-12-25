@@ -13,8 +13,6 @@ elsewhere, go on the owner's list for a day.
 
 **Only the owner's press allows:**
 
-- in the Claude Code pane, signed with the pane's key, once **Show input** has shown the
-  input;
 - in an app's panel, whose tools are declared for the app alone, and where the service
   refuses a call that the app marks as its model's;
 - in a page of the panel in a browser, which cannot tell the owner's press from that of a
@@ -47,7 +45,7 @@ reach. A Claude Code permission hook routed requests on one harness only.
 Holding a passed request until its time runs out, in case the owner is there, kept the
 member waiting on them. A denial that ends the member's turn would bring the reason at once,
 and cost it the rest of its turn. Standing allow rules were not built: a process on the
-machine can get a pane's key, and a rule would give it more than one pass. An allow by voice
+machine can drive a page, and a rule would give it more than one pass. An allow by voice
 was not built either: the owner's voice reaches the lead as text in its own chat, so it
 would be the lead's own call.
 
@@ -59,5 +57,7 @@ would be the lead's own call.
   such a page allowed nothing.
 - **2026-12-23.** GRIM-613 rewrote the page to what holds: an Allow on a held request is no
   pass, and a long input needs no load first.
+- **2026-12-25.** GRIM-678 took the Brigade pane out, where a press was signed with the pane's
+  key ([ADR 0096](0096-the-brigade-page-is-the-one-view.md)).
 - **GRIM-623** (pull request 1235) had the service answer every request that names the voice
   room's tool itself.

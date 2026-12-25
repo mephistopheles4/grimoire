@@ -14,7 +14,7 @@ These documents say what each part does today and the intent behind it. See the
   the code tools. See the [patterns](brigade-service/02-design-patterns.md),
   [modules](brigade-service/03-modules.md) and [claims](brigade-service/04-claims.md).
 - [Brigade panel](brigade-panel/01-philosophy.md) — the panel in the apps and
-  in a browser, and the Brigade mod and pane in Claude Code. See the
+  in a browser, and the Brigade mod in Claude Code. See the
   [patterns](brigade-panel/02-design-patterns.md), [modules](brigade-panel/03-modules.md)
   and [claims](brigade-panel/04-claims.md).
 - [Head-chef](head-chef/01-philosophy.md) — the skill that lets one chat lead several sessions. See the [patterns](head-chef/02-design-patterns.md), [modules](head-chef/03-modules.md) and [claims](head-chef/04-claims.md).

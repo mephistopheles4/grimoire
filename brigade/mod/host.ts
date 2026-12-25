@@ -45,13 +45,12 @@ export function statPath($: EngineInterface, path: string): Promise<StatAnswer> 
 }
 
 // `gh` and the stop's `claude` run by name, and a start looks its programs up;
-// each needs a host the pane can tell. The host is worked out on each call, here
-// and at Open in app, or is none.
+// each needs a host the mod can tell. The host is worked out on each call,
+// or is none.
 // The engine gives a mod no platform field. Windows is known first, by its
 // environment; then each probe in turn, as `probeHost` judges it. A read that
 // fails means no host, never unset. Each name is spelled at its call, so
-// `claude plugin validate` lists what the pane reads. The same reads are in
-// `hostOpen` (open.ts), which needs the host itself.
+// `claude plugin validate` lists what the mod reads.
 export async function hostTold($: EngineInterface): Promise<boolean> {
   try {
     if (windowsEnv('OS', await $.env.get('OS')) || windowsEnv('SystemRoot', await $.env.get('SystemRoot')) || windowsEnv('windir', await $.env.get('windir'))) return true
@@ -66,10 +65,10 @@ export async function hostTold($: EngineInterface): Promise<boolean> {
   }
 }
 
-// The owner's own `gh` folder for each `gh` run the pane starts (GRIM-204), worked
+// The owner's own `gh` folder for each `gh` run the mod starts (GRIM-204), worked
 // out by `ownGhConfig` from Claude Code's environment as it is now. Claude Code
 // hands that environment to the mod's runs, and its GH_CONFIG_DIR may name an agent
-// identity's folder that only the identity's shell shim can use; the pane's reads
+// identity's folder that only the identity's shell shim can use; the mod's reads
 // are the owner's own, by the owner's accepted risk. Any failed read is no folder,
 // and then the caller builds no run. The value is set in the child's environment
 // alone: it is never kept, shown or logged.

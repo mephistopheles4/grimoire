@@ -1,6 +1,6 @@
 # Design of the Brigade panel
 
-This is the visual design of the panel. The owner approved it on 2026-12-03, and the dials, the plan usage and their colours on 2026-12-04. It covers the page in the apps, with what Codex adds, which the owner has not approved yet: R1 to R3. [In Claude Code](#in-claude-code) records how the Brigade pane, which the Brigade mod draws in Claude Code, departs from this panel; those are facts of the code, not rules the owner approved here. The [part documents](../../../docs/spec/brigade-panel/01-philosophy.md) own behaviour and safety. Where this file and one of them differ, that document holds, except for the picks in [What the owner approved](#what-the-owner-approved).
+This is the visual design of the panel. The owner approved it on 2026-12-03, and the dials, the plan usage and their colours on 2026-12-04. It covers the page in the apps, with what Codex adds, which the owner has not approved yet: R1 to R3. The [part documents](../../../docs/spec/brigade-panel/01-philosophy.md) own behaviour and safety. Where this file and one of them differ, that document holds, except for the picks in [What the owner approved](#what-the-owner-approved).
 
 Each rule has a letter and a number, so a review or a test can name it.
 
@@ -28,7 +28,6 @@ Each rule has a letter and a number, so a review or a test can name it.
   - [The lead picker](#the-lead-picker)
   - [In the chat](#in-the-chat)
   - [In a browser](#in-a-browser)
-  - [In Claude Code](#in-claude-code)
   - [Errors, waiting and old data](#errors-waiting-and-old-data)
   - [Keyboard, screen readers and movement](#keyboard-screen-readers-and-movement)
   - [What it wrote](#what-it-wrote)
@@ -158,7 +157,7 @@ Every box a person chooses or ticks with is one shape, a round box (GRIM-417): a
 
 ### Sessions
 
-C1. Three groups: **Waiting on you**, **Working and idle**, and **Done and stopped**. The second's title says its count holds idle sessions beside working ones, as the pane's group does (GRIM-292). Its working sessions come first, then the idle, failed and not answering ones, each part in the roster's order, on the pane and the panel alike. When it holds both kinds, its count adds how many work: `5 · 3 working` (GRIM-530). The last is folded at first, and the fold shows its count.
+C1. Three groups: **Waiting on you**, **Working and idle**, and **Done and stopped**. The second's title says its count holds idle sessions beside working ones (GRIM-292). Its working sessions come first, then the idle, failed and not answering ones, each part in the roster's order. When it holds both kinds, its count adds how many work: `5 · 3 working` (GRIM-530). The last is folded at first, and the fold shows its count.
 
 C2. **Waiting on you** always shows. Requests come first, the oldest at the top, then to-dos in the lead's order. A new request goes under the requests already there. A session that asks to rejoin stands after the requests and the owner's list, in the request's look: its facts, what is unverified about them, and **Admit** and **Refuse**. Empty: `Nothing. Permissions and to-dos show here.`
 
@@ -191,7 +190,7 @@ The lead writes the card and the service writes the member's state, so the two c
 
 The acts in C8 follow what is drawn. The quick action is always the one in the data.
 
-C6. A card with no `word` has a status the service does not know, and it is not drawn. The Claude Desktop pane does the same. A card is known by its title and, when it has one, its `member.id`. Two cards can share a title, for example a failed session and the one that replaced it. A card that gains or loses its member stays the same card, as long as no other has its title.
+C6. A card with no `word` has a status the service does not know, and it is not drawn. A card is known by its title and, when it has one, its `member.id`. Two cards can share a title, for example a failed session and the one that replaced it. A card that gains or loses its member stays the same card, as long as no other has its title.
 
 C7. The PR is a small icon of its state (K10) and `#212`. It is a link when `pullRequests` has a row with the same `cardTitle` and number and a `url`. Otherwise it is plain text.
 
@@ -440,28 +439,6 @@ B7. **What is not there:** Incantation's line, because what the microphone hears
 
 B8. **Back and forward**, of the browser or the mouse, go through the places the owner was at: a lead, a tab and an open chat. A fold, an opened card and a search are no places, and the list of leads is one only until a lead is chosen there. Neither undoes or repeats an act. A place that is gone is skipped. A chat closed by its button does not come back at the next back. When it was opened from another chat, that one does. From the first place back leaves the page, and coming back shows it at its place. The address stays the same. In an app the panel has no history.
 
-### In Claude Code
-
-In Claude Code the same product is the Brigade pane, which the Brigade mod draws in `brigade/mod/draw*.tsx` with the engine's own parts: boxes, text, buttons, links, and images where the surface draws them. It reads the same groups, words and levels from `brigade/view-model.mjs` ([ADR 0048](../../../docs/adr/0048-the-pane-and-the-panel-share-one-view.md)) and keeps its own drawing. These rules say where that drawing differs from this panel's. They record the code as it stands; change the code and this section together.
-
-N1. **Two surfaces.** On Desktop the pane draws images and takes the pointer. In the terminal it draws text alone: no images, no tooltips, and each control is a word. Every N rule below names the surface it holds for.
-
-N2. **Colours come from the host's theme keys**, not from the tokens at the top of [DESIGN.md](../DESIGN.md): `success`, `error`, `warning`, `inactive`, `suggestion` and `text`, with `primary` on the chosen view. A session's state has one key each: working `suggestion`, idle `warning`, done `success`, stopped `inactive`, in the owner's terminal `suggestion`. Images cannot read the theme, so they carry fixed colours of their own (`STYLE` in `brigade/view.ts`), light and dark, and follow the computer's setting. On Desktop the pane's fills are fixed dark values (`DARK_FILLS`), the owner's call at the rebuild's visual check, and so the pane reads poorly in a light theme.
-
-N3. **A session on Desktop** is two blocks. The first line has the state's dot, the title (semibold, bold when it waits on the owner), the state word, the age, then **Dismiss** on an ended card and `⋯`. Under it, the harness and the work line at the left, then the last report in footnote size, and at the right the settings label, with the PR pill under it. For a live member that is not on what it started on, or whose start was not kept, the label comes from the service's line and ends in `!`. A card gets a round border and a fill under the pointer.
-
-N4. **A session in the terminal** has a checkbox, the state's glyph, the title, **Open** and **Dismiss**, the PR pill, its repository when it is not the lead's own, the state word and the age on one line, and `harness · id` under it.
-
-N5. **The PR pill.** On Desktop it is an image 18 px high and as wide as its text: a round tint of the state, its mark (`⇄` open, `◌` draft, `⎇` merged, `⊘` closed) and `#` with the number, 11 px at weight 500, in the state's ink. A clear button over it opens the pull request, and an arrow `↗` beside it where a link can hold no image. In the terminal the pill is the number in the state's theme key. A review mark follows the number, in the mark's colour: `✔` approved by you, `✓` approved, `±` changes asked, `❞` commented (GRIM-415). A card may carry up to three pull requests (GRIM-415). With one, the card keeps its pill, and the browser panel draws it as a pill in the chip's shape. With two or more, the card draws one chip instead: `⇄`, `N PRs` and a count of each mark. Its press opens a list with one row for each pull request: its pill with its mark, the mark in words or `no review`, and its title. The terminal says the chip in words, `3 PRs · 1 approved by you · 1 changes asked`. Each pull request also has its row in Pull requests.
-
-N6. **Pull requests on Desktop.** The same four groups as G1. A row has the title on its first line, and on its second the pill with its review mark, `repository · card · age` in dim text, and the changed lines at the right, `+` in `success` and `−` in `error`. In the terminal the pill and the title share the first line. A stack (G2a) reads `Stack of N`, then `repository · card · age`, then a line for each layer from the top down: its pill with its mark, which opens it, and its title.
-
-N7. **The views** are a row of three buttons: icons with tooltips on Desktop (`◫` Sessions, `⎇` Pull requests, `⚖` Decisions), words in the terminal. A group's heading on Desktop is a round bar with `▸` or `▾` and its count; in the terminal it is bold text. The level lives in the footer chip, `Brigade: <level>`, and its popover.
-
-N8. **Icons are characters**, never an icon font: the views' `◫ ⎇ ⚖`, a card's own views `◆` cache, `↯` burn and `∿` trend, `▣` a member in the owner's terminal, and `○ ✓ ⋯ ↗`. Images are kept for the pill, the card's bars and the usage. When a card's Messages are open, a live member with a `▸ Stage:` line shows `Stage: <text>` directly under `▾ Messages`, and a working member with a live step shows `◐ <label> · <elapsed>` below the messages (GRIM-585).
-
-N9. **Open in terminal** and **Take back** stand beside **Messages** on a member's row, on both surfaces, with the questions of C9b and C9c under the row. The command to paste has no **Copy** there: the owner selects it. A phone gets **Take back** alone, and neither the question to open nor the command, also when they stand on another surface.
-
 ### Errors, waiting and old data
 
 E1. **The service restarted.** The page goes on with the new one by itself. The level is Manual then (A8), and sessions other than Claude Code's have ended.
@@ -541,7 +518,6 @@ The design draws only what `panel_snapshot` holds. These things would help the o
 | Missing | What the panel does instead |
 | --- | --- |
 | The latest report of a session, and how many there are | It shows the work, the status and the age. The owner asks the lead. |
-| A link that opens a session | None. Claude Desktop's pane has **Open** and **Split**, and this panel does not. |
 | Why a session failed | It says `failed` only. |
 | Which repository GitHub did not answer for | One sentence for all of them (G3). |
 | A later answer to a waiting question that is not loaded | It says `The lead asked you` (D6). |
@@ -549,7 +525,6 @@ The design draws only what `panel_snapshot` holds. These things would help the o
 | A code on a refusal | It compares the exact words of one refusal (L5). |
 | Whether the lead was told of a lower level, after the panel was closed | Nothing. The warning ends with the page (A6). |
 | The lead's name outside fallback mode | It shows none (L6). |
-| Antigravity's and Codex's plans in Claude Desktop's own Brigade pane | That pane's Usage shows its own session's Claude plan. The other plans are in this panel, which a Claude Code lead opens in a browser. |
 | Which colours Antigravity sends | Not known until the panel runs there. K4 works for all cases. |
 
 ## Where the safety rules are
@@ -573,7 +548,7 @@ The owner approved these beyond the first spec of the panel, which Git keeps (do
 1. The order of the tabs: Sessions, Decisions, Pull requests (F3). That spec listed Pull requests second.
 2. Turbo takes two presses, because the goal comes first (A2).
 3. **Mark all as read** asks once before it marks (D8).
-4. After the card changes, the panel says `The card changed, so nothing was sent.` (Q2). That spec named the Desktop pane's text, which speaks of a prompt box that this panel does not have.
+4. After the card changes, the panel says `The card changed, so nothing was sent.` (Q2).
 5. The half second starts again when the buttons move or the page comes back (P3).
 6. **Allow once** stands under the input drawn, with no scrolling box (P2).
 7. The app's colours are used as a full set or not at all (K4).

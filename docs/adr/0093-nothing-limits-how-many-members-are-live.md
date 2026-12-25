@@ -27,7 +27,7 @@ guard. A person who set a low limit on purpose loses it, and nothing at run
 time says so.
 
 What still stands: depth 2 ends a chain of members that start members, and
-`status` lists a lead's live members. The pane draws up to 50 that have no
+`status` lists a lead's live members. The page draws up to 50 that have no
 roster card and counts the rest. To stop a runaway, stop the member that starts
 the helpers first, then each helper: a lead cannot stop a helper while its
 starter lives, though the owner's Stop in the panel can. A confirmed `restart`
@@ -40,3 +40,4 @@ the point where it refuses.
 ## How this was decided
 
 - **GRIM-233.** The limit of 8 went.
+- **2026-12-25.** GRIM-678 took the Brigade pane out, and its words here with it.

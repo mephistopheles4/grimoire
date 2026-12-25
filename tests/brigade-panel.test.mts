@@ -3075,7 +3075,7 @@ test('GRIM-224: an entry reads as passed or timed out, and one whose title was n
   assert.ok(timedOut.find('Leave'));
 });
 
-test('GRIM-369: in a browser a held request and an entry show with Allow, Deny and Leave, as in the pane', async () => {
+test('GRIM-369: in a browser a held request and an entry show with Allow, Deny and Leave', async () => {
   const opened = await openInBrowser({ requests: [request('npm test')], ownerList: [entry('npm publish')] });
   await opened.passed(HALF + 20);
   assert.ok(opened.find('Allow once'));

@@ -1,10 +1,5 @@
-// What the Claude Code pane works out today from its own reads, beside what the view snapshot says
-// of the same lead (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md;
-// docs/spec/brigade-panel/04-claims.md, C70). The pane switches to the snapshot one tab at a time
-// (GRIM-442, GRIM-443, GRIM-444), each only while its test here passes, and that change removes the tab's part here.
-// Every tab has switched. The tests here hold what the pane finds in the snapshot to the snapshot itself, and the level,
-// which the pane draws from the mod's own state, to the level in the snapshot.
-// Not compared here: usage, which the pane draws from the engine's own reading of this session (GRIM-444).
+// What the mod holds of a Claude Code lead, beside what the view snapshot says of the same lead
+// (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md; docs/spec/brigade-panel/04-claims.md, C70).
 //
 // Each state is given to both the way it reaches them: the members as the service's records on disk,
 // and the rest as the mod holds it, which the service gets through `stateOf` and the mod's report.
@@ -102,7 +97,7 @@ const STATES = {
 
 const whole = state => ({ records: [], cards: [], todos: [], done: [], ticking: [], base: new Map(), named: new Map(), entries: undefined, marks: [], level: { level: 1, at: undefined, goal: undefined }, isDown: false, ...state });
 
-// --- the pane's own way ---
+// --- the mod's own way ---
 
 const kindOf = stat => (stat.isDirectory() ? 'dir' : 'file');
 const io = {
@@ -172,9 +167,9 @@ test("C99: the snapshot has the decisions of the mod's report: the archive with 
   assert.equal((await snapshotOf(state, { search: 'lead' })).decisions.counts.history, 6);
 });
 
-// The pane draws its own roster, and finds what `gh` said of each pull request in the snapshot (GRIM-443).
+// The mod keeps its own roster, and finds what `gh` said of each pull request in the snapshot (GRIM-443).
 for (const [name, given] of Object.entries(STATES).filter(([, { cards = [] }]) => cards.some(one => one.pr || one.prs))) {
-  test(`C70: the pane's pull requests and quick actions, found in the snapshot, are what gh answered for its own cards: ${name}`, async () => {
+  test(`C70: the mod's pull requests and quick actions, found in the snapshot, are what gh answered for its own cards: ${name}`, async () => {
     const state = whole(given);
     const { cards, base, named } = state;
     const read = await polled(state);
@@ -183,7 +178,7 @@ for (const [name, given] of Object.entries(STATES).filter(([, { cards = [] }]) =
     // A stack's entry is one of its own layers.
     const flat = groups => plain(Object.values(groups).map(rows => rows.map(row => [row, ...(row.stack ?? [])].map(one => ({ ...one, stack: undefined })))));
     for (const hidden of [new Set(), new Set(cards.slice(0, 1).map(one => one.title)), new Set(cards.slice(1, 2).map(one => one.title))]) {
-      const [found, answered] = [prRowsOf(cards, hidden, read.moves, new Set(), saidOf), prRows(cards, hidden, base, NOW, read.moves, named, new Set(), 'acme/harbour')];
+      const [found, answered] = [prRowsOf(cards, read.moves, saidOf), prRows(cards, base, NOW, read.moves, named, 'acme/harbour')];
       assert.deepEqual(flat(found), flat(answered));
     }
     for (const one of cards) {
@@ -200,13 +195,13 @@ const FAILING = {
   records: [record(1, { state: 'failed' }), record(2, { heartbeat: NOW - 10 * MINUTE }), record(3, { state: 'failed' }), record(4, { state: 'failed' })],
   cards: [card(1), card(2), card(3, { status: 'done' })],
 };
-// The pane draws its own roster, and finds what is said of each card's session, and the members with no card, in the snapshot (GRIM-442).
+// The mod keeps its own roster, and finds what is said of each card's session, and the members with no card, in the snapshot (GRIM-442).
 for (const [name, given] of Object.entries({ ...STATES, 'members that failed or do not answer': FAILING })) {
-  test(`C64: the pane draws each card and member with the word and in the group that the snapshot has: ${name}`, async () => {
+  test(`C64: the mod finds each card and member in the snapshot with its word and group: ${name}`, async () => {
     const state = whole(given);
     const view = checkView(plain(await snapshotOf(state))).view;
     const said = sessionsSaidBy(view, state.cards);
-    const placed = groupCards([...state.cards, ...said.members], new Set(), said.moves, new Set());
+    const placed = groupCards([...state.cards, ...said.members], said.moves);
     const drawn = ['working', 'finished'].flatMap(group => placed[group].map(({ c }) => [drawnTitle(c.member?.name ?? c.title), (movedLook(c, said.moves) ?? statusOf(c.status)).word, group]));
     const inOrder = list => list.map(one => one.join(', ')).sort();
     assert.deepEqual(inOrder(drawn), inOrder(view.cards.filter(({ word }) => word).map(({ title, word, group }) => [title, word, group])));

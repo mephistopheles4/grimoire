@@ -19,7 +19,7 @@ const autonomy = atom({ plugin: 'grimoire', key: 'autonomy' } as const, [])
 // Above the lead's prompt, on the terminal and Desktop: while level 3 is in
 // force, one line with its press time and a Dismiss. Fixed
 // words, with only a level from the fixed set and times from the engine's
-// clock filled in. It reads the pane's redraw counter, so a press or a
+// clock filled in. It reads the mod's redraw counter, so a press or a
 // dismissal redraws it. It draws its lines above what
 // lies beneath it, so the permission warning still shows; a throw in its own
 // work draws only what lies beneath. It draws above a survey too, the

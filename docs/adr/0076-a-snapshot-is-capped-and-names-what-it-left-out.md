@@ -58,8 +58,8 @@ model, cache, meter, report and whether it can open, and its member's current
 step and stage. How many archived decisions a report left out goes from the
 lead's snapshot with no entry, since only the page draws it. A request's
 whole input and a member's messages stay reads of their own. A Claude Code
-lead's pane gets the page's snapshot, less the input of what waits, listed the
-same way: there an input comes only on Show input, for a proof used once.
+lead's mod gets the page's snapshot, less the input of what waits, listed the
+same way.
 
 **By section.** The lead may ask for one section. It gets the header, the level
 and that section, with the whole cap for it, and `omitted` tells of it and the

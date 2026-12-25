@@ -41,7 +41,7 @@ const roster = atom({ plugin: 'grimoire', key: 'roster' } as const, { cards: [],
 export const STOP_TOOL = 'stop_background_session'
 export const STOP_NAME = 'mcp__grimoire__stop_background_session'
 export const STOP_DESCRIPTION =
-  "Takes one card's title and stops that card's member through the Brigade service, which cancels its turn and ends its program. It works with the Brigade pane open or closed, removes nothing, and its refusal names the rule that failed. A member started before Claude Code members moved to ACP is stopped the same way."
+  "Takes one card's title and stops that card's member through the Brigade service, which cancels its turn and ends its program. It works with the Brigade page open or closed, removes nothing, and its refusal names the rule that failed. A member started before Claude Code members moved to ACP is stopped the same way."
 export const STOP_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -54,7 +54,7 @@ const BG_ONLY = "member: this card names a background session that no member of 
 const BG_ONLY_NEXT = 'Ask the owner to stop it with claude stop.'
 /** The service ended, failed or was cut off before it answered, so the member may have stopped. */
 const STOP_UNKNOWN = {
-  deny: 'stop_background_session refused: error: the Brigade service did not answer, so it may or may not have stopped. Nothing else was done.\nNEXT: Look at its card in the Brigade pane, and tell the owner when it still runs.',
+  deny: 'stop_background_session refused: error: the Brigade service did not answer, so it may or may not have stopped. Nothing else was done.\nNEXT: Look at its card on the Brigade page, and tell the owner when it still runs.',
 }
 
 // The background stop: the model's own call on the main loop. No output or error text of anything is shown.
@@ -71,7 +71,7 @@ export async function stopBackground($: EngineInterface, e: Record<string, unkno
   if (card === undefined) return refuseStop('title: no roster card has this title', 'Call again with the title of a card as the roster shows it.')
   // A poll that could not read every record may have missed this card's member.
   if (membersUnread) return refuseStop("records: the Brigade service's records were not read yet", 'Call again in a moment.')
-  // The member as the pane's last poll read its record: by the member id or older job id the card's bgId holds, else by its title.
+  // The member as the mod's last poll read its record: by the member id or older job id the card's bgId holds, else by its title.
   const member = memberOf(card, members, await $.clock.now())
   // A card that names a background session by a job id alone has no member the service knows: the service stops only by a job id it kept.
   // A member id in bgId (GRIM-298) is not a job id: with no record it has no member, as below.

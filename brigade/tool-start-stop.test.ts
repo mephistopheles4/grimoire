@@ -5,7 +5,7 @@ import type { On } from 'claude-code'
 import { expect } from 'claude-code/testing'
 import {
   asRun, BIN, brigade, BRIGADE, call, card, DESKTOP, exe, FOLDERS_KEY, lastNext, LEAD_ID, LEAD_NAME,
-  liveRows, ON_WINDOWS, OPENED, ORIGIN_OK, putRecord, reminders, REPO_DIR, ROOT, S1, sent, SEP, SERVICE_RECORDS,
+  liveRows, ON_WINDOWS, NO_SUCH_WORDS, ORIGIN_OK, putRecord, reminders, REPO_DIR, ROOT, S1, sent, SEP, SERVICE_RECORDS,
   settleUntil, SID, start, START_TOOL_NAME, startArgs, startTool, startWorld, submits, toolAnswer, TRANSCRIPT,
   turnEnd, typedBrigade, world,
 } from './set-roster-kit.ts'
@@ -21,12 +21,12 @@ const STOP_TOOL_NAME = 'mcp__grimoire__stop_background_session'
 const ARCHIVE_TOOL_NAME = 'mcp__ccd_session_mgmt__archive_session'
 const stopTool = ($: any, input: Record<string, unknown> = { title: 'gamma' }) => toolAnswer($, STOP_TOOL_NAME, input)
 
-test('516 C1: /brigade done and /brigade cleaner answer as any other args do: the pane opens, nothing else happens', async ($, on) => {
+test('516 C1: /brigade done and /brigade cleaner answer as any other words do: nothing is done', async ($, on) => {
   const w = world(on)
   const seen = submits(on)
   await start($)
   for (const args of ['done x', 'done all', 'done none', 'cleaner y', 'cleaner', 'cleaner none']) {
-    for (const kind of ['composer', 'bridge', 'plugin', null]) expect((await typedBrigade($, args, kind)).text).toBe(OPENED)
+    for (const kind of ['composer', 'bridge', 'plugin', null]) expect((await typedBrigade($, args, kind)).text).toBe(NO_SUCH_WORDS)
   }
   await sent(w)
   expect(seen).toEqual([])
@@ -99,7 +99,7 @@ test("the stop asks the Brigade service to stop the card's member, by its id, an
   expect(stops).toEqual([])
 })
 
-test('a host the pane cannot tell, or records it has not read, stop nothing and ask the service nothing', async ($, on) => {
+test('a host the mod cannot tell, or records it has not read, stop nothing and ask the service nothing', async ($, on) => {
   const { w, asked } = await stopWorld(on, $)
   // A record that can't be read leaves the records incomplete at the next poll.
   w.put(`${SERVICE_RECORDS}${SEP}${'9'.padStart(32, '0')}.json`, { type: 'file', data: { text: '{', mtimeMs: 1 } })
@@ -147,7 +147,7 @@ test('a member from before the move is stopped through the service, by its id, a
   expect([stops, asked]).toEqual([[], [['stop', { member: '2'.padStart(32, '0') }]]])
 })
 
-test("516 C2: the stop tool refuses a subagent's call, the rules and any other input, each in its fixed words, and works with the pane closed (GRIM-346)", async ($, on) => {
+test("516 C2: the stop tool refuses a subagent's call, the rules and any other input, each in its fixed words, and one the service cannot take", async ($, on) => {
   const { w, stops, asked } = await stopWorld(on, $)
   expect((await stopTool($, { title: 'gamma', agentId: 'a-subagent' })).text).toBe("stop_background_session refused: subagent: only the lead session's own turns stop a session. Nothing was stopped.")
   w.verdict = { decision: 'deny', reason: 'SECRET managed policy' }
@@ -157,7 +157,6 @@ test("516 C2: the stop tool refuses a subagent's call, the rules and any other i
   w.verdict = { decision: 'allow' }
   expect((await stopTool($, { title: 'gamma', extra: 1 })).text).toBe('stop_background_session refused: shape: send `title`, one card title. Nothing was stopped.')
   expect([stops, asked]).toEqual([[], []])
-  w.open = false
   w.isServed = false
   expect((await stopTool($)).text).toBe('stop_background_session refused: service: the brigade MCP server is not connected; the owner can look in /mcp. Nothing was stopped.')
   expect(stops).toEqual([])
@@ -200,7 +199,7 @@ test('C2, C24: the stop tool checks its guards in order, so the first that fails
   expect(asked.length).toBe(1)
 })
 
-test('516 C3: a cleaner path left in the store by 0.117.0 is never read, written or deleted; a session starts, /brigade opens and the stop answers', async ($, on) => {
+test('516 C3: a cleaner path left in the store by 0.117.0 is never read, written or deleted; a session starts and the stop answers', async ($, on) => {
   const keys: string[] = []
   const data = new Map<string, unknown>([['cleaner-path', `${ROOT}${SEP}tools${SEP}old.mjs`]])
   on('store.get', ($, e: any) => {
@@ -217,7 +216,6 @@ test('516 C3: a cleaner path left in the store by 0.117.0 is never read, written
   await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
   expect(keys.length).toBeGreaterThan(0)
   expect(keys).toContain('permission-warning-ack')
-  expect((await typedBrigade($, 'pane')).text).toBe(OPENED)
   expect((await stopTool($)).text).toBe('gamma is stopped.')
   expect(stops).toEqual([])
   expect(keys.filter(k => k === 'cleaner-path')).toEqual([])
@@ -284,7 +282,7 @@ test('543 C8: where two guards fail, the first gives its words', async ($, on) =
   expect([runs(), w.asked]).toEqual([[], []])
 })
 
-test('543 C8: a host the pane cannot tell asks the service nothing', async ($, on) => {
+test('543 C8: a host the mod cannot tell asks the service nothing', async ($, on) => {
   const { w, runs } = await startWorld(on, $)
   if (!ON_WINDOWS) {
     // No Windows variable and no probe file: the host cannot be told.
@@ -447,6 +445,7 @@ test('GRIM-47: no cap on starts: six inside a minute, a refused one among them, 
 
 test('543 C10: the tool writes no file, no store key and no roster, and a start leaves the roster reminder owing', async ($, on) => {
   const { w, sets } = await startWorld(on, $)
+  await w.clock.settle()
   const wrote = () => w.log.filter(l => l.startsWith('write '))
   const before = wrote().length
   const roster = w.roster.length
@@ -497,14 +496,12 @@ test('one tool that cannot be offered leaves the others offered', async ($, on) 
   }
 })
 
-test('579 C3: /brigade folders in any form opens the pane, whoever types it, and writes no store key', async ($, on) => {
+test('579 C3: /brigade folders in any form does nothing, whoever types it, and writes no store key', async ($, on) => {
   const { store, sets } = await startWorld(on, $)
   const before = sets.length
   for (const args of [`add ${REPO_DIR}`, `remove ${REPO_DIR}`, 'list', 'frob', '']) {
     for (const kind of ['composer', 'plugin', 'sdk', null]) {
-      const r = await typedBrigade($, `folders ${args}`.trimEnd(), kind)
-      expect(r.text).toMatch(/^Brigade pane opened\./)
-      expect(r.text).not.toContain('usage')
+      expect((await typedBrigade($, `folders ${args}`.trimEnd(), kind)).text).toBe(NO_SUCH_WORDS)
     }
   }
   expect(sets.length).toBe(before)
@@ -526,7 +523,7 @@ test('579 C3: a startFolders key present at a session.start is deleted once, and
 
 // --- 543, Test round 1: the gaps the three lenses found ------------------------------
 
-test('543 C8: a call made before the pane has offered the tool refuses with the offer rule and runs nothing', async ($, on) => {
+test('543 C8: a call made before the mod has offered the tool refuses with the offer rule and runs nothing', async ($, on) => {
   const { w, runs } = await startWorld(on, $, undefined, false)
   expect((await startTool($)).text).toBe(refusedStart('offer: the Brigade mod has not offered this tool to this session since it last loaded'))
   expect([runs(), w.asked]).toEqual([[], []])

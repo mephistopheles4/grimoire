@@ -13,7 +13,6 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { watchOneRun, watchRun } from '../brigade/prs.ts';
 import { LEAD_TOOLS } from '../brigade/service/panel-tools.ts';
 
 const roster = await import('../brigade/roster.ts');
@@ -25,7 +24,7 @@ const card = (title, over = {}) => ({ title, work: '', settings: '', status: 'wo
 
 // --- the shape check ------------------------------------------------------------
 
-test('the pane reads a missing list as empty; the strict check refuses it', () => {
+test('the mod reads a missing list as empty; the strict check refuses it', () => {
   assert.deepEqual(checkRoster('{}'), { value: { cards: [], todos: [] } });
   assert.deepEqual(checkRoster('{}', true), { error: 'the roster has no "cards" list' });
   assert.deepEqual(checkRoster('{"cards":[]}', true), { error: 'the roster has no "todos" list' });
@@ -214,24 +213,8 @@ test('case is folded for Windows paths and macOS homes and volumes only', () => 
 // by brigade/set-roster.test.ts under the engine's runner; the ceiling is held
 // here, since the 2.1.289 engine declares none on a verdict.
 
-const { appLink, listsOpenTool, readOpenAnswer, rulesAllowTool, toolSession } = roster;
+const { appLink, rulesAllowTool } = roster;
 const LOCAL = 'local_0123abcd-4567-89ab-cdef-0123456789ab';
-
-test('only a Desktop id of the checked shape goes to the tool; every other card shape takes the link alone', () => {
-  assert.equal(toolSession(card('a', { desktopId: LOCAL })), LOCAL);
-  for (const over of [
-    {},
-    { url: 'https://claude.ai/code/session_ABC123' },
-    { bgId: 'bg1' },
-    { desktopId: 'local_NOT-HEX' },
-    { desktopId: `${LOCAL}\n` },
-    { desktopId: `local_${'a'.repeat(81)}` },
-    { desktopId: 'session_ABC123' },
-    { desktopId: `x${LOCAL}` },
-  ]) {
-    assert.equal(toolSession(card('a', over)), undefined, JSON.stringify(over));
-  }
-});
 
 test('appLink is unchanged: a checked Desktop id, else a Remote Control link, else none', () => {
   assert.equal(appLink(card('a', { desktopId: LOCAL }), undefined), `claude://claude.ai/epitaxy/${LOCAL}`);
@@ -246,16 +229,7 @@ test('appLink is unchanged: a checked Desktop id, else a Remote Control link, el
 // what a probe's answer says. The host reads themselves are held by
 // brigade/set-roster.test.ts under the engine's runner.
 
-const { HOST_PROBES, openerArgv, probeHost, windowsEnv } = roster;
-
-test('openerArgv gives the one program for each host and the link, as two entries', () => {
-  for (const link of ['claude://claude.ai/epitaxy/' + LOCAL, 'claude://claude.ai/code/session_ABC123']) {
-    assert.deepEqual(openerArgv('windows', link), ['explorer.exe', link]);
-    assert.deepEqual(openerArgv('macos', link), ['/usr/bin/open', link]);
-    assert.deepEqual(openerArgv('linux', link), ['/usr/bin/xdg-open', link]);
-    for (const os of ['windows', 'macos', 'linux']) assert.equal(openerArgv(os, link).length, 2);
-  }
-});
+const { HOST_PROBES, probeHost, windowsEnv } = roster;
 
 test('Windows is named by its environment alone: OS=Windows_NT, or SystemRoot or windir set', () => {
   assert.equal(windowsEnv('OS', 'Windows_NT'), true);
@@ -283,23 +257,6 @@ test('a probe names its host for a file; missing asks the next; anything else is
   assert.equal(probeHost('macos', { failed: 'EACCES' }), undefined);
   assert.equal(probeHost('linux', answer('dir')), undefined);
   assert.equal(probeHost('linux', answer('other')), undefined);
-});
-
-test('the tool is listed only under its exact name, in a list', () => {
-  assert.equal(listsOpenTool([{ name: 'mcp__ccd_window__open_session_in', description: '', mcp: true }]), true);
-  assert.equal(listsOpenTool([{ name: 'Bash' }, { name: 'mcp__ccd_window__open_session_in' }]), true);
-  for (const tools of [
-    [],
-    [{ name: 'mcp__ccd_window__open_session_in_v2' }],
-    [{ name: 'mcp__ccd window__open_session_in' }],
-    [{ name: 'MCP__CCD_WINDOW__OPEN_SESSION_IN' }],
-    [null, 'mcp__ccd_window__open_session_in'],
-    { name: 'mcp__ccd_window__open_session_in' },
-    undefined,
-    'mcp__ccd_window__open_session_in',
-  ]) {
-    assert.equal(listsOpenTool(tools), false, JSON.stringify(tools));
-  }
 });
 
 test("the owner's rules: allow and a mode's ask go on; a deny, a rule's ask, a lower ceiling or anything else stops", () => {
@@ -330,55 +287,6 @@ test("the owner's rules: allow and a mode's ask go on; a deny, a rule's ask, a l
   ]) {
     assert.equal(rulesAllowTool(v), false, JSON.stringify(v));
   }
-});
-
-test("the app's answer has exactly one of three outcomes, and nothing in reading it throws", () => {
-  const text = (t, isError = false) => ({ content: [{ type: 'text', text: t }], isError });
-  assert.deepEqual(readOpenAnswer(text('Opened session in a split pane.\nMore')), { opened: true, toast: 'Opened session in a split pane.' });
-  assert.deepEqual(readOpenAnswer(text('Opened\r\nMore')), { opened: true, toast: 'Opened' });
-  assert.deepEqual(readOpenAnswer(text('Opened\u{2028}More')), { opened: true, toast: 'Opened' });
-  // Success without text: the fixed line.
-  for (const content of [[], [{ type: 'image', data: '', mimeType: 'image/png' }], [{ type: 'text', text: 7 }], [{ type: 'text' }], [null], [{ type: 'text', text: '' }], [{ type: 'text', text: '\nlater' }]]) {
-    assert.deepEqual(readOpenAnswer({ content, isError: false }), { opened: true, toast: 'Opened in the app.' }, JSON.stringify(content));
-  }
-  // Not a success: the link route, with the app's words when it refused in text.
-  assert.deepEqual(readOpenAnswer(text('was not started from this session.\nUse window', true)), {
-    opened: false,
-    reason: 'The app did not open it: was not started from this session.',
-  });
-  for (const answer of [
-    { content: [], isError: true },
-    { content: [{ type: 'image' }], isError: true },
-    { content: [{ type: 'text', text: 'ok' }] },
-    { content: [{ type: 'text', text: 'ok' }], isError: 'false' },
-    { content: [{ type: 'text', text: 'ok' }], isError: 0 },
-    { content: 'ok', isError: false },
-    { content: { 0: { type: 'text', text: 'ok' } }, isError: false },
-    null,
-    undefined,
-    'Opened',
-    [],
-  ]) {
-    assert.deepEqual(readOpenAnswer(answer), { opened: false }, JSON.stringify(answer));
-  }
-});
-
-test("the app's text is cleaned and cut to 200 characters, whether it opened or refused", () => {
-  const raw = `\u{1B}[31mOpened\u{7}\u{200B} \u{2066}split\u{2069}\u{202E}\t${'x'.repeat(400)}`;
-  const opened = readOpenAnswer({ content: [{ type: 'text', text: raw }], isError: false });
-  assert.equal(opened.opened, true);
-  assert.equal([...opened.toast].length, 200);
-  assert.ok(opened.toast.startsWith('[31mOpened split xxx'), opened.toast);
-  assert.ok(opened.toast.endsWith('…'));
-  assert.doesNotMatch(opened.toast, /[\u{0}-\u{1F}\u{7F}-\u{9F}\u{200B}\u{202E}\u{2066}\u{2069}]/u);
-  const refused = readOpenAnswer({ content: [{ type: 'text', text: raw }], isError: true });
-  assert.equal(refused.reason, `The app did not open it: ${opened.toast}`);
-});
-test('an answer whose field throws when read is not an answer, and the reader does not throw', () => {
-  const answer = { content: [], get isError() { throw new Error('planted'); } };
-  assert.deepEqual(readOpenAnswer(answer), { opened: false });
-  const block = { get type() { throw new Error('planted'); } };
-  assert.deepEqual(readOpenAnswer({ content: [block], isError: false }), { opened: false });
 });
 // --- the summary path (#311) ----------------------------------------------------
 //
@@ -866,7 +774,7 @@ test('the gh title is cleaned and cut to 80 characters', () => {
 // --- a head-chef load where the security default is seated (#380) ------------
 //
 // spec rev 3 on #380, S3, and the owner's q5 and q6 there: a typed load opens
-// the pane only when core answered it, and the session's local skill listing
+// the mod only when core answered it, and the session's local skill listing
 // shows one copy of the name, and it is ours. A model's Skill load counts as
 // run only when the Skill tool says it succeeded.
 
@@ -906,7 +814,7 @@ test('a Skill load ran only when the Skill tool says it succeeded', () => {
 
 // --- issue 415: a card's repository and the per-repository gh run ----------------
 
-const { GH_ARGV, REPO, REPO_ANY, answerFor, ghViewRun, repositoryPlace, rotate } = roster;
+const { REPO, REPO_ANY, answerFor, repositoryPlace, rotate } = roster;
 
 // None is an owner/name on github.com, so no `gh` run is built for one: a host part, a dotted owner, a
 // leading hyphen or dot, `.` and `..`, an owner over 39 or a name over 100,
@@ -972,14 +880,6 @@ test('GRIM-287: a pull request with no session stays on github.com, as owner/nam
   }
 });
 
-test('GRIM-287: no gh run is ever built for a repository on another host', () => {
-  for (const repo of [...HOST_REPOS, 'github.com/o/r', ...BAD_CARD_REPOS]) {
-    assert.equal(ghViewRun('341', repo), undefined, JSON.stringify(repo));
-    assert.equal(watchRun(repo), undefined, JSON.stringify(repo));
-    assert.equal(watchOneRun(repo, '341'), undefined, JSON.stringify(repo));
-  }
-});
-
 test("GRIM-287: the service's tool offers the schema on a card and on each of its pull requests, and it takes what the check takes", () => {
   const { properties } = LEAD_TOOLS.find(({ name }) => name === 'set_roster').inputSchema;
   const offered = properties.cards.items.properties;
@@ -1021,17 +921,7 @@ test('the owner/name pattern matches the whole value', () => {
   assert.ok(REPO.source.startsWith('^') && REPO.source.endsWith('$'));
 });
 
-test('C1, #560: the view run, which only a to-do link press uses since GRIM-204, builds gh pr view <number> --web with GH_REPO always set, the 15-second limit and nothing else', () => {
-  const run = ghViewRun('341', 'other/proj');
-  assert.deepEqual(run, { argv: ['gh', 'pr', 'view', '341', '--web'], init: { timeoutMs: 15000, env: { GH_REPO: 'github.com/other/proj' } } });
-  assert.deepEqual(Object.keys(run.init.env), ['GH_REPO']);
-  // A number or a repository that fails its check builds no run.
-  for (const repo of BAD_REPOS) assert.equal(ghViewRun('341', repo), undefined, JSON.stringify(repo));
-  for (const n of ['', '12345678', '1a', '-1', '--web', ' 1', '1\n', 7, undefined, null]) assert.equal(ghViewRun(n, 'o/r'), undefined, JSON.stringify(n));
-  assert.equal(ghViewRun('341'), undefined);
-});
-
-// GRIM-204: the pane's gh runs read the owner's own gh folder, the one gh picks with
+// GRIM-204: the mod's gh runs read the owner's own gh folder, the one gh picks with
 // GH_CONFIG_DIR unset, whatever folder Claude Code's environment names. Made-up paths.
 test('GRIM-204 C1: the owner\'s own gh folder follows gh\'s order: XDG_CONFIG_HOME, then AppData on Windows, then the home folder', () => {
   const { ownGhConfig } = roster;
@@ -1061,17 +951,6 @@ test('GRIM-204 C2: no folder when none is set, or a value is not an absolute pat
   // A bad XDG_CONFIG_HOME is no folder: gh would use it, so nothing below it stands in.
   assert.equal(ownGhConfig({ windows: false, xdg: 'relative', appData: undefined, home: '/fake/home' }), undefined);
   assert.equal(ownGhConfig({ windows: true, xdg: 'relative', appData: 'C:\\fake\\AppData', home: 'C:\\fake\\home' }), undefined);
-});
-
-test('GRIM-204 C3: a run with the owner\'s folder sets GH_CONFIG_DIR over its own variables and changes nothing else', () => {
-  const { withGhConfig } = roster;
-  const dir = 'C:\\fake\\AppData\\Roaming\\GitHub CLI';
-  const base = { argv: GH_ARGV, init: { timeoutMs: 15000 } };
-  assert.deepEqual(withGhConfig(base, dir), { argv: GH_ARGV, init: { timeoutMs: 15000, env: { GH_CONFIG_DIR: dir } } });
-  const view = withGhConfig(ghViewRun('341', 'o/r'), dir);
-  assert.deepEqual(view, { argv: ['gh', 'pr', 'view', '341', '--web'], init: { timeoutMs: 15000, env: { GH_REPO: 'github.com/o/r', GH_CONFIG_DIR: dir } } });
-  assert.equal(withGhConfig(undefined, dir), undefined);
-  assert.equal(withGhConfig(base, undefined), undefined);
 });
 
 const ghRow = (number, repo, over = {}) => ({ number, title: `PR ${number}`, state: 'open', additions: 1, deletions: 1, updatedAt: 0, repo, ...over });
@@ -1247,19 +1126,6 @@ test('#567 C8: the longest GitHub link is 203 characters, MAX_LINK is 400 for pl
   assert.ok(parseLink(longestIssue));
 });
 
-test("#560 C3, the-pact#580: every accepted pull request link builds a Desktop run (the link's name set is the run's); an issue link builds none", () => {
-  for (const link of GOOD_LINKS) {
-    const p = parseLink(link);
-    const run = ghViewRun(p.number, p.repo, p.kind);
-    if (p.kind === 'issue') {
-      assert.equal(run, undefined, link);
-      continue;
-    }
-    assert.ok(run, link);
-    assert.deepEqual(run.argv, ['gh', 'pr', 'view', p.number, '--web']);
-  }
-});
-
 test('#560 C6: the label names the repository and the number, from the parse alone', () => {
   assert.equal(linkLabel(parseLink('https://github.com/mephistopheles4/grimoire/issues/560')), '#560 mephistopheles4/grimoire');
   assert.equal(linkLabel(parseLink('https://github.com/o/r/pull/18')), 'PR 18 o/r');
@@ -1272,13 +1138,6 @@ test('#567 C7: each anchored label is built from the parse alone, names the repo
   assert.equal(linkLabel(parseLink('https://github.com/o/r/pull/18#discussion_r9')), 'PR 18 review comment o/r');
   // A look-alike repository shows in the label.
   assert.equal(linkLabel(parseLink('https://github.com/mephistopheles/grimoire/pull/18#issuecomment-5')), 'PR 18 comment mephistopheles/grimoire');
-});
-
-test('#560 C4, the-pact#580: a pull request press builds gh pr view <number> --web with GH_REPO pinned behind github.com; an issue press builds no run, and the kind is one word', () => {
-  assert.deepEqual(ghViewRun('18', 'o/r', 'pr'), { argv: ['gh', 'pr', 'view', '18', '--web'], init: { timeoutMs: 15000, env: { GH_REPO: 'github.com/o/r' } } });
-  // The pill's call keeps its two arguments and its kind.
-  assert.deepEqual(ghViewRun('18', 'o/r'), ghViewRun('18', 'o/r', 'pr'));
-  for (const kind of ['issue', '', 'merge', 'pull', 'issues', '--web', 7, null]) assert.equal(ghViewRun('18', 'o/r', kind), undefined, JSON.stringify(kind));
 });
 
 test('#560 C2: the text of a to-do of 300 characters is accepted and one of 301 is refused, from the file and from the tool', () => {

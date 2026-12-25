@@ -65,8 +65,6 @@ export type Panel = {
   callInBrowser(body: unknown, page: object): Promise<{ data?: object } | { refused: string }>
   /** Answers the ask of a Claude Code lead's own pane for its snapshot. ./pane-keys.ts takes only one that the pane's key signed. */
   lookOfPane(who: Caller, args: Args, signal: AbortSignal): Promise<PanelAnswer>
-  /** Opens a chat on a press in that pane: `card` is a card's title as the snapshot has it and `member` a member's id. ./pane-keys.ts takes only one that the pane's key signed. */
-  openOfPane(who: Caller, args: Args): Promise<PanelAnswer>
   /** How many calls wait for a change of what they show. They hold up no restart. */
   held(kind: HeldFor): number
   /** Answers each of those now. */
@@ -337,7 +335,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   function browserAsker(lead: string, asked: Asked): Asker | undefined {
     const who = leads.callerOf(lead)
     const seat = who ? undefined : seats.of(lead)
-    // A page in a browser allows as the pane does, by the owner's word (GRIM-369; brigade-panel C24).
+    // A page in a browser allows by the owner's word (GRIM-369; brigade-panel C24).
     return who
       ? { lead, who, meta: metaFor(who.host, lead), asked, sources, isBrowser: true }
       : // Its calls name no conversation, so its members have the connection alone as their lead.
@@ -379,7 +377,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   }
 
   /**
-   * The pane's pop-out sign (docs/security/brigade.md, "The Brigade panel in a browser"): the page opens in the default browser on the lead it shows, and this
+   * The Browser pane's pop-out sign (docs/security/brigade.md, "The Brigade panel in a browser"): the page opens in the default browser on the lead it shows, and this
    * one stays. Only the page in the pane has it.
    */
   async function popOut(args: Args, page: object): Promise<PanelAnswer> {
@@ -399,7 +397,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   }
 
   /**
-   * A press on a link of the page in the pane, which opens no tab itself: the default browser opens this service's own copy
+   * A press on a link of the page in the Browser pane, which opens no tab itself: the default browser opens this service's own copy
    * of that link, if the page's newest snapshot of the lead has it, or the message that it names, of one of that lead's own members
    * (docs/security/brigade.md, "The Brigade panel in a browser").
    */
@@ -492,15 +490,8 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     }
   }
 
-  async function openOfPane(who: Caller, { card: title, member: id }: Args): Promise<PanelAnswer> {
-    const held = reports.of(who)?.sources
-    if (!held) return { refused: PANE_KEY_REFUSALS.noReport }
-    if (id !== undefined) return openChat(held.members.of(who.connection).find(one => one.id === id))
-    return openCard(held, one => drawnTitle(one) === title)
-  }
-
   /** Opens the session of a Claude Code lead's card in the Claude app. The link is made here of the card's own ids, in
-   *  the two forms that `appLink` knows, so nothing that a page or the pane sends is ever in it. */
+   *  the two forms that `appLink` knows, so nothing that a page sends is ever in it. */
   async function openCard({ leads: { roster }, sessions }: Pick<Sources, 'leads' | 'sessions'>, isCard: (title: string) => boolean): Promise<PanelAnswer> {
     const list = roster('')
     const card = 'value' in list ? list.value?.cards.find(({ title }) => isCard(title)) : undefined
@@ -558,12 +549,12 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     // For the page alone: the lead's own view has it not.
     if (!isPane && usage.isAutonomyShut()) beside = { ...beside, isAutonomyShut: true }
     const gathered: Gathered = { ...viewOf(sources, who.connection, lead, args as Wanted, opener.canOpenApp(), opener.canOpen()), requests: shownRequests(asker), ownerList: shownEntries(asker) }
-    // The pane gets a waiting input on Show input alone, for a proof used once (brigade-panel C24).
+    // The mod gets no waiting input: it draws none (brigade-panel C24).
     if (isPane) leaveOutInputs(gathered)
     const reading = new Set(Array.isArray(args.reading) ? args.reading.slice(0, MAX_ENTRIES) : [])
     for (const { member } of gathered.cards) if (member && reading.has(member.id)) member.wrote = wroteOf(member.id)
     // A Claude Code lead's calls name no conversation.
-    // `lead` counts in its number: after a clear the pane must hear of the new session's snapshot, also when it draws the same.
+    // `lead` counts in its number: after a clear the mod must hear of the new session's snapshot, also when it draws the same.
     const view = snapshots.seal(members.leadIdOf(who, press || isPane ? undefined : lead), 'page', gathered, { ...beside, linearSlug, lead })
     // A page that was open before the snapshot had a header reads `errors` here.
     return done({ ...beside, activeLead: lead, linearSlug, errors: view.header.errors, ...view })
@@ -704,7 +695,6 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   return {
     read,
     lookOfPane,
-    openOfPane,
     held: holds.count,
     letGo: holds.letGo,
     view: openLeadView({ sources, members, snapshots, reports, canOpenChats: () => opener.canOpenApp(), failed: files.error }),

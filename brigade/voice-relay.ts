@@ -19,7 +19,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './lead-relay.ts'
 
-// Incantation's relay and nudge, in grimoire's own mod. Three jobs, none of them drawn in the pane,
+// Incantation's relay and nudge, in grimoire's own mod. Three jobs, none of them drawn on the page,
 // and no lead tool reads them. Its turn and tool-call hooks also carry the Brigade lead relay (lead-relay.ts),
 // and its prompts go one at a time with that relay's:
 //
