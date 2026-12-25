@@ -25,6 +25,7 @@ import { startService } from './service.ts';
 import { connect, modOf } from './stand-in.mts';
 import { comes, passing, shortTmp, until } from './wait.mts';
 import { loadBrigadeDeps } from './deps.ts';
+import { freePort } from './free-port.mts';
 import type { networkInterfaces } from 'node:os';
 import type { Certificate, Network } from './room-door.ts';
 import type { Made } from './x509.ts';
@@ -182,14 +183,6 @@ const folderNow = () => {
   mkdirSync(folder);
   return folder;
 };
-
-async function freePort() {
-  const probe = net.createServer().listen(0, ADDRESS);
-  await once(probe, 'listening');
-  const { port } = probe.address() as net.AddressInfo;
-  await new Promise(done => probe.close(done));
-  return port;
-}
 
 /** What a test changes under an open listener, and reads of it. */
 type Held = { network: Network; interfaces: string; now: number; reads: number; counted: string[]; codes: number; gate: (() => Promise<unknown>) | undefined };

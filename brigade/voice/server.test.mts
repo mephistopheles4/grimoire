@@ -18,7 +18,6 @@ import { LISTEN_ARGS, openListener, runListener } from './listener.ts';
 import { speakerOf } from './voice.ts';
 import { ELSEWHERE, POPPED_OUT, REFUSED } from './tools.ts';
 import { bodies, connection, metaOf, pass, read, relay, settle, voiceOn } from './stand-in.mts';
-import type { AddressInfo } from 'node:net';
 import type { Mic } from '../service/mic.ts';
 import type { Opener } from '../service/opener.ts';
 import type { Asked, ConnectionOptions, Line, StandInListener } from './stand-in.mts';
@@ -1311,12 +1310,9 @@ const joins = (port: number, { cert }: { cert: string }) => new Promise((resolve
 async function roomOptions(): Promise<{ folder: string; tls: { cert: string }; room: NonNullable<ConnectionOptions['room']> }> {
   const { fakeCertificate } = await import('../service/fake-certificate.mts');
   const { openHostLock } = await import('../service/room-door.ts');
-  const net = await import('node:net');
+  const { freePort } = await import('../service/free-port.mts');
   const folder = mkdtempSync(join(tmpdir(), 'gvs-'));
-  const probe = net.createServer().listen(0, '127.0.0.1');
-  await new Promise(done => probe.once('listening', done));
-  const { port } = probe.address() as AddressInfo;
-  await new Promise(done => probe.close(done));
+  const port = await freePort();
   const cert = fakeCertificate(['testpc.local', '127.0.0.1']);
   return {
     folder,

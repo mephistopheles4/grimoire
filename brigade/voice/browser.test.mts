@@ -23,6 +23,7 @@ import { SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAGE_SAYS } f
 import { Duplex, PassThrough } from 'node:stream';
 import { takeSocket } from '../service/sound-socket.ts';
 import { loadBrigadeDeps } from '../service/deps.ts';
+import { freePort } from '../service/free-port.mts';
 import { POP_OUT_SAYS, addedTo } from './browser.ts';
 import { REFUSED } from './tools.ts';
 import { chromeTold, comes, shortTmp, until as wait } from '../service/wait.mts';
@@ -1222,12 +1223,14 @@ test('claim 7: no sound or ticket is in a file, a log or a run file, and a malfo
 });
 
 test("GRIM-479: a new Incantation link ends the page before it, also another chat's, and takes the kept port", async () => {
-  const { mod, signIn, links } = await serve();
+  const { mod, signIn, links, place } = await serve();
+  const port = await freePort();
+  writeFileSync(join(place.folder, 'page-port.json'), JSON.stringify({ port }));
   await mod({ open: { session: CHAT } });
   const first = await signIn();
   assert.ok((await first.call('voice_view')).data);
   await mod({ open: { session: OTHER } });
-  assert.equal(links.at(-1)!.port, links[0].port);
+  assert.deepEqual(links.map(link => Number(link.port)), [port, port]);
   const second = await signIn();
   assert.ok((await second.call('voice_view')).data);
   assert.equal(await first.call('voice_view'), '', "the first page's token gets nothing on that port");
@@ -1240,8 +1243,12 @@ test('claim 8: the page listens on the port kept in page-port.json, at each link
   const first = kept();
   assert.ok(Number.isInteger(first) && first >= 20000 && first <= 29999, String(first));
   assert.equal(Number(links.at(-1)!.port), first);
-  await mod({ open: { session: CHAT } });
-  assert.equal(Number(links.at(-1)!.port), first, 'after a second link');
+  const port = await freePort();
+  writeFileSync(join(place.folder, 'page-port.json'), JSON.stringify({ port }));
+  for (const at of ['at a link', 'after a second link']) {
+    await mod({ open: { session: CHAT } });
+    assert.equal(Number(links.at(-1)!.port), port, at);
+  }
   rmSync(join(place.folder, 'page-port.json'));
   await mod({ open: { session: CHAT } });
   assert.equal(Number(links.at(-1)!.port), kept());

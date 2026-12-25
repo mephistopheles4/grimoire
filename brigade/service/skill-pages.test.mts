@@ -16,6 +16,7 @@ import { WAKE_HEAD, wakeLine } from '../lead-relay.ts';
 import { appLibrary } from '../panel/app-library.ts';
 import { assembleSkillPageApp, assembleSkillPageBrowser, scanHtmlTagBlocks } from '../pages/assemble.ts';
 import { loadBrigadeDeps } from './deps.ts';
+import { freePort } from './free-port.mts';
 import { leadOfTool } from './hosts.ts';
 import { openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
@@ -229,6 +230,8 @@ test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified
 test('skill-web.ts starts lazily, keeps port across reopens, falls back on EADDRINUSE, enforces Host/Origin/CSP/auth/maxPayload', async () => {
   const dir = nextDir();
   const portFile = join(dir, 'skill-pages-port.json');
+  // A port of this file's own, as the server closes and opens again on it.
+  writeFileSync(portFile, JSON.stringify({ port: await freePort() }));
   const web = openSkillWeb({ portFile, ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
   cleanupTasks.push(() => web.close());
 
@@ -598,10 +601,7 @@ test('service.ts wires skill-page extension end-to-end: resource read, held app 
   const harness = standIn();
   const opened = [];
   // One number in both port files, as after a restart by chance: a page of the kind page must not open on it.
-  const free = net.createServer();
-  await new Promise<void>(resolve => free.listen(0, '127.0.0.1', resolve));
-  const { port } = free.address() as AddressInfo;
-  await new Promise(resolve => free.close(resolve));
+  const port = await freePort();
   for (const name of ['skill-pages-port.json', 'outside-pages-port.json']) writeFileSync(join(dir, name), JSON.stringify({ port }));
   const service = await startService({
     place: { folder: dir, address: pipe },

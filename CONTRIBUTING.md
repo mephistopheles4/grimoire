@@ -367,7 +367,9 @@ every test file and test helper (GRIM-491, GRIM-554). What to do instead, in thi
   `hurry` runs its timers a hundred times sooner.
 - For "it is fast", count the work: the reads, the parses, the calls.
 
-Put a socket under `shortTmp()`, since macOS caps a socket path at 104 bytes. Import these
+Put a socket under `shortTmp()`, since macOS caps a socket path at 104 bytes. Listen on port 0; where the port
+must be known first, or a server closes and opens again on it, take it from `freePort()` in
+`brigade/service/free-port.mts`, since another test file can be given a port that a test let go (GRIM-704). Import these
 helpers rather than copy them, and give every `spawnSync`, `execFileSync` and `execSync` a
 `timeout` of a minute or more. A test that can be shown in none of these ways goes to the owner by name, with
 what you tried and the time it takes.
