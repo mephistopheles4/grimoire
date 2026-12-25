@@ -792,7 +792,6 @@ export async function startListener(options = {}) {
       if (state.aecPending === 0) ended();
       else state.aecChain = state.aecChain.then(ended);
     };
-    let pageGone = () => {};
     // The page as the PC's mic that sends no frame this long is let go.
     const armPageQuiet = () => {
       clearTimeout(state.phoneQuiet);
@@ -822,7 +821,7 @@ export async function startListener(options = {}) {
     // The page left, closed, went still for the quiet time, or the service went (S4.5): the turn heard so
     // far ends as a turn, a line still playing on the page fails, and the recorder holds the mic again.
     // No mute: the page and the recorder are the same computer's mic. On `quiet` alone, tell the service with `d`.
-    pageGone = why => {
+    const pageGone = why => {
       if (state.finished || state.micFrom !== 'page') return;
       if (why === 'quiet') state.phonePipe?.dropped(0);
       clearTimeout(state.phoneQuiet);
