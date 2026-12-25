@@ -7,7 +7,7 @@ import { QUIET_MAX_MS } from './lead-relay.ts'
 import { keyOf, renewSecretOf } from './pane-key.ts'
 import { PHONE_COMMAND_SAYS } from './phone-commands.ts'
 import {
-  BETA, brigade, BRIGADE, BROWSER_OPENED, browserService, call, card, decisionsPane, FILE, ghPr, GOOD, kept, keyService, liveRows, namedPane, otherPr, pageLevel, PANE_KEY, PR_NOTE, PR_SAYS, prNotes, putRecord, readLevel, readsOf, reloadMod, RENEW_NONCE, RENEWED_AGAIN, RENEWED_KEY, roster, SEEDED, sendingWorld, sendTo, SEP, SERVICE_RECORDS, SESSIONS, SID, start, submits, typedBrowser, typedLevel, UNREACHED, watchedPr, watchWorld, world,
+  ALPHA, BETA, brigade, BRIGADE, BROWSER_OPENED, browserService, call, card, decisionsPane, FILE, ghPr, GOOD, kept, keyService, liveRows, namedPane, otherPr, pageLevel, PANE_KEY, PR_NOTE, PR_SAYS, prNotes, putRecord, readLevel, readsOf, reloadMod, RENEW_NONCE, RENEWED_AGAIN, RENEWED_KEY, roster, SEEDED, sendingWorld, sendTo, SEP, SERVICE_RECORDS, SESSIONS, SID, start, submits, typedBrowser, typedLevel, UNREACHED, watchedPr, watchWorld, world,
 } from './set-roster-kit.ts'
 import type { World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
@@ -152,8 +152,12 @@ for (const [label, setup, recover, who] of [
 // GRIM-403: a reminder that only a target branch moved is routine. It wakes no idle lead until 15 minutes pass, and goes
 // with a prompt that wakes it before.
 const MOVE_NOTE = `Brigade (plugin note): the target branch moved for alpha PR 341 (green, behind). A reminder, ${PR_SAYS}`
-async function movedWorld(on: On, $: any) {
-  const { w, seen } = await watchWorld(on, $, w => { w.watchOut[''] = JSON.stringify([watchedPr(341, 'o/r', { mergeStateStatus: 'BLOCKED' })]) })
+async function movedWorld(on: On, $: any, alpha = ALPHA) {
+  const { w, seen } = await loosePane(on, $, { cards: [alpha, BETA], todos: [] }, w => {
+    w.ghOut = JSON.stringify([ghPr(341)])
+    w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7)])
+    w.watchOut[''] = JSON.stringify([watchedPr(341, 'o/r', { mergeStateStatus: 'BLOCKED' })])
+  })
   w.watchOut[''] = JSON.stringify([watchedPr(341, 'o/r', { mergeStateStatus: 'BEHIND', tip: '2'.repeat(40) })])
   await w.clock.advance(120000)
   return { w, seen }
@@ -202,6 +206,39 @@ test('GRIM-737: a reminder that waits when its card is dismissed never wakes the
   Object.assign(w.watchOut, both({ mergeStateStatus: 'BEHIND', tip: '2'.repeat(40) }))
   await w.clock.advance(180000)
   w.dismissed = ['alpha one']
+  await w.clock.advance(2 * QUIET_MAX_MS + 240000)
+  const text = prNotes(seen).map(e => e.text).join('\n')
+  expect(text).toContain('the target branch moved for beta PR 7')
+  expect(text).not.toContain('PR 341')
+})
+
+for (const [what, goes, change, alpha] of [
+  ['merges goes nowhere', false, w => { w.ghOut = JSON.stringify([ghPr(341, { state: 'MERGED' })]) }],
+  ['closes goes nowhere', false, w => { w.ghOut = JSON.stringify([ghPr(341, { state: 'CLOSED' })]) }],
+  ['has no state in the snapshot still goes', true, w => { w.ghOut = '[]' }],
+  ['has no state there still goes, though its card says merged', true, w => { w.ghOut = '[]' }, card('alpha', { status: 'working', pr: '341', prState: 'merged' })],
+  ['is asked about in vain still goes', true, w => { w.lookSays = UNREACHED }],
+] as [string, boolean, (w: World) => void, typeof ALPHA?][]) {
+  test(`GRIM-750: a reminder that waits for a busy lead while its pull request ${what}`, async ($, on) => {
+    const { w, seen } = await movedWorld(on, $, alpha)
+    await w.clock.advance(60000)
+    const turn = leadTurn($)
+    await turn.start()
+    change(w)
+    await w.clock.advance(60000)
+    await turn.end()
+    await w.clock.advance(2 * QUIET_MAX_MS)
+    expect(prNotes(seen).some(e => String(e.text).includes(MOVE_NOTE))).toBe(goes)
+  })
+}
+
+test('GRIM-750: of two pull requests in a reminder that waits, the one that merges is let go of and the other is told of later', async ($, on) => {
+  const both = (over: Record<string, unknown>) => ({ '': JSON.stringify([watchedPr(341, 'o/r', over)]), 'other/proj': JSON.stringify([LOOSE_PR(7, over)]) })
+  const { w, seen } = await watchWorld(on, $, w => { Object.assign(w.watchOut, both({ mergeStateStatus: 'BLOCKED' })) })
+  await w.clock.advance(120000)
+  Object.assign(w.watchOut, both({ mergeStateStatus: 'BEHIND', tip: '2'.repeat(40) }))
+  await w.clock.advance(180000)
+  w.ghOut = JSON.stringify([ghPr(341, { state: 'MERGED' })])
   await w.clock.advance(2 * QUIET_MAX_MS + 240000)
   const text = prNotes(seen).map(e => e.text).join('\n')
   expect(text).toContain('the target branch moved for beta PR 7')
