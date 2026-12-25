@@ -83,7 +83,12 @@ export type ViewLimit = { percent: number; resetsAt?: number }
 export type ViewPlan = { key?: string; harness: string; name: string; isOpen: boolean; readAt: number; hours?: ViewLimit; week?: ViewLimit }
 export type ViewLeftover = { member: string; name: string; repository: string; branch: string; state: string; endedAt: number }
 export type ViewRejoin = { id: string; member: string; name: string; openedAt: number; expiresAt: number; app: string; conversation: boolean; inWorktree: boolean }
+/** An open pull request as the watch's rules read it: `formOf` in prs.ts makes it. It has no title, login or review text. */
 export type ViewWatched = { number: number; head: string; base?: { name: string; tip: string }; behind: boolean; stands: string[]; unknown: string[]; reviews: { id: string; kind: string }[] }
+/**
+ * What the service's last full pass read of this lead's open pull requests. `at` is when that pass started, and 0 while none
+ * has. `isOwn` marks the repository of the lead's folder, and `unread` has the numbers that could not be read whole.
+ */
 export type ViewWatch = { at: number; repos: { repo: string; isOwn?: boolean; prs: ViewWatched[]; unread: number[] }[] }
 export type ViewSections = {
   autonomy: { level: 1 | 2 | 3; setAt: number; goal?: string; /** The guest of the phone room who set it, by name. */ guest?: string }

@@ -102,11 +102,6 @@ const ENTRY = {
 }
 /** A worktree that a member of this lead left when it ended. `branch` is the one its start made. */
 const LEFTOVER = { member: TEXT, name: TEXT, repository: TEXT, branch: TEXT, state: TEXT, endedAt: NUMBER }
-/** An open pull request as the watch's rules read it: `formOf` in prs.ts makes it. It has no title, login or review text. */
-const WATCHED = {
-  number: NUMBER, head: TEXT, base: maybe(shape({ name: TEXT, tip: TEXT })), behind: FLAG,
-  stands: list(TEXT), unknown: list(TEXT), reviews: list(shape({ id: TEXT, kind: TEXT })),
-}
 /** An open request to rejoin as a member that ended (brigade-service C33). `app`, `conversation` and `inWorktree` are the asker's own word. */
 const REJOIN = { id: TEXT, member: TEXT, name: TEXT, openedAt: NUMBER, expiresAt: NUMBER, app: TEXT, conversation: FLAG, inWorktree: FLAG }
 const LIMIT = { percent: NUMBER, resetsAt: maybe(NUMBER) }
@@ -128,10 +123,10 @@ const SECTIONS = {
   leftovers: maybe(list(shape(LEFTOVER))),
   // Added within the major too (GRIM-252).
   rejoins: maybe(list(shape(REJOIN))),
-  // Added within the major too, for the mod of a Claude Code lead alone (GRIM-691): what the service's last full pass read of
-  // this lead's open pull requests. `at` is when that pass started, and 0 while none has. `isOwn` marks the repository of the
-  // lead's folder, and `unread` has the numbers that could not be read whole.
-  watch: maybe(shape({ at: NUMBER, repos: list(shape({ repo: TEXT, isOwn: maybe(FLAG), prs: list(shape(WATCHED)), unread: list(NUMBER) })) })),
+  // Added within the major too, for a Claude Code lead's mod alone (GRIM-691).
+  watch: maybe(shape({ at: NUMBER, repos: list(shape({ repo: TEXT, isOwn: maybe(FLAG), unread: list(NUMBER), prs: list(shape({
+    number: NUMBER, head: TEXT, base: maybe(shape({ name: TEXT, tip: TEXT })), behind: FLAG, stands: list(TEXT), unknown: list(TEXT), reviews: list(shape({ id: TEXT, kind: TEXT })),
+  })) })) })),
 }
 
 /** What every snapshot has and no reader can do without. */

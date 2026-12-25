@@ -216,7 +216,8 @@ test("GRIM-691: over its cap, a mod's snapshot keeps the newest 5 reviews of eac
   const watch = { at: 1, repos: [{ repo: 'owner/repository', prs: [{ number: 1, head: 'a', behind: false, stands: [], unknown: [], reviews }], unread: [] }] };
   const seal = (state?: State) => openSnapshots(() => {}).seal(ID, 'page', { ...gathered(state), watch });
   assert.equal(seal().watch!.repos[0]!.prs[0]!.reviews.length, 30);
-  const full = seal(fullLead());
+  const long = 'x'.repeat(4000);
+  const full = seal({ ownerList: Array.from({ length: 100 }, (_, n) => ({ ...request(n), input: long, lines: 1, why: 'passed', at: NOW, isCut: false, isKept: true })) });
   assert.deepEqual(full.watch!.repos[0]!.prs[0]!.reviews.map(({ id }) => id), ['r25', 'r26', 'r27', 'r28', 'r29']);
   assert.deepEqual(cutOf(full, 'watch.reviews'), { at: 'watch.reviews', kept: 5, total: 30, why: 'cap' });
   const { view, failed } = checkView({ ...seal(), watch: { at: 1, repos: [{ repo: 7 }] } });

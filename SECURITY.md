@@ -168,7 +168,7 @@ can read. The service asks github.com alone.
 GitHub credential to GitHub, and it inherits the environment of the session that started the
 service, `GH_TOKEN` and other secrets included. For the details of
 the cards that name none, the service takes the repository of the card's member, else the `origin` of the lead's
-folder. The mod takes notes of the first `origin` it was told for the whole session: a reading of another one counts as a failed read.
+folder. For its notes the mod keeps the first `origin` it was told for the whole session: a reading of another one counts as a failed read.
 A repository's answer counts only when every pull request
 in it names that repository. A named card's Pull requests row names the
 repository the card names, and links to its pull request there, before `gh` has
