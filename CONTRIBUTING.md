@@ -677,7 +677,8 @@ The lockfile holds the compiler for Linux on x64 alone, as the image does. On an
 A file that imports `claude-code` needs [the engine's types](#the-code-tools-on-this-repository),
 and without them the script refuses to run, so no file is left out. They are Anthropic's
 text, so they are not in the tree. `scripts/engine-types.mts` has the `claude` on your PATH
-write them, with an empty config folder and no key, so no model is called.
+write them, in an empty folder with an empty config folder and none of your Claude or Anthropic
+variables, so nobody is signed in and no model is called.
 The first line of the file names the Claude Code version that wrote it. CI uses
 [the version it pins](docs/security/scanners.md#the-pin), and decides when the two differ.
 
