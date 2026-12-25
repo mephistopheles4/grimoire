@@ -71,7 +71,7 @@ export function standInListener(phone?: unknown) {
     },
     hears: (text: string, { plays = 0, mark = '', more = [], from = null }: { plays?: number; mark?: string; more?: string[]; from?: string | null } = {}) => it.deliverFrom(from, `Heard${mark}: "${text}"`, 'timing: wait 1500 stt 80', `plays ${plays}`, ...more),
     /** What the joined chat was told, or says (skills/incantation/scripts/holder.mjs). */
-    joined(what: string) {
+    joined(what: unknown) {
       write({ joined: what });
       return settle();
     },

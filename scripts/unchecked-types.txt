@@ -45,9 +45,6 @@ brigade/service/wakes.test.mts
 brigade/service/web.test.mts
 brigade/service/worktree.test.mts
 brigade/service/x509.test.mts
-brigade/voice/browser.test.mts
-brigade/voice/server.test.mts
-brigade/voice/wizard.test.mts
 tests/brigade-activity.test.mts
 tests/brigade-command-hint.test.mts
 tests/brigade-decisions.test.mts
@@ -72,4 +69,3 @@ tests/brigade-view.test.mts
 tests/brigade-voice-relay.test.mts
 tests/brigade-voice.test.mts
 tests/incantation-page-mic.test.mts
-tests/incantation-page.test.mts

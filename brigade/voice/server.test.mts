@@ -18,11 +18,16 @@ import { LISTEN_ARGS, openListener, runListener } from './listener.ts';
 import { speakerOf } from './voice.ts';
 import { ELSEWHERE, POPPED_OUT, REFUSED } from './tools.ts';
 import { bodies, connection, metaOf, pass, read, relay, settle, voiceOn } from './stand-in.mts';
+import type { AddressInfo } from 'node:net';
+import type { Asked, ConnectionOptions, Line, StandInListener } from './stand-in.mts';
+
+/** Voice turned on, as `voiceOn` gives it. */
+type On = Awaited<ReturnType<typeof voiceOn>>;
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const B = '0a1b2c3d-0000-4000-8000-00000000000b';
 const C = '0a1b2c3d-0000-4000-8000-00000000000c';
-const APPS = ['antigravity', 'codex'];
+const APPS = ['antigravity', 'codex'] as const;
 const MINUTE = 60_000;
 
 beforeEach(() => mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_700_000_000_000 }));
@@ -31,7 +36,7 @@ afterEach(() => mock.timers.reset());
 // --- who gets it, and what opens the mic ---
 
 test('claim 4: only an app that can show pages gets tools and a page, and a member of a brigade gets none', async () => {
-  const none = [
+  const none: ConnectionOptions[] = [
     { capabilities: {} },
     { app: 'codex', capabilities: {} },
     { isMember: true },
@@ -53,11 +58,11 @@ test('claim 4: only an app that can show pages gets tools and a page, and a memb
   for (const app of APPS) {
     const client = await connection({ app });
     const { tools } = await client.ask('tools/list');
-    assert.deepEqual(tools.find(tool => tool.name === 'open_voice')._meta, { ui: { resourceUri: 'ui://incantation/page.html' }, ...looks[app].entry });
-    assert.deepEqual((await client.ask('resources/list')).resources.map(one => one._meta), [looks[app].page]);
-    const ofPage = tools.filter(tool => tool._meta?.ui?.visibility?.join() === 'app').map(tool => tool.name);
+    assert.deepEqual(tools.find((tool: any) => tool.name === 'open_voice')._meta, { ui: { resourceUri: 'ui://incantation/page.html' }, ...looks[app].entry });
+    assert.deepEqual((await client.ask('resources/list')).resources.map((one: any) => one._meta), [looks[app].page]);
+    const ofPage = tools.filter((tool: any) => tool._meta?.ui?.visibility?.join() === 'app').map((tool: any) => tool.name);
     assert.deepEqual(ofPage, ['voice_start', 'voice_next', 'voice_sent', 'voice_view', 'voice_mute', 'voice_stop', 'voice_remove', 'voice_popout', 'voice_setup', 'voice_settings', 'voice_multiplayer']);
-    assert.deepEqual(tools.map(tool => tool.name).filter(name => !ofPage.includes(name)), ['open_voice', 'say', 'voice_control']);
+    assert.deepEqual(tools.map((tool: any) => tool.name).filter((name: string) => !ofPage.includes(name)), ['open_voice', 'say', 'voice_control']);
   }
 });
 
@@ -77,14 +82,14 @@ for (const name of APPS) {
   });
 
   test(`claim 6: a call in a wrong form is refused in ${name}, and voice goes on`, async () => {
-    const wrong = [
-      [marks => marks.model(A), 'voice_next'],
-      [marks => marks.helper(A, C), 'voice_mute', { act: 'unmute' }],
+    const wrong: [meta: (marks: any) => object | undefined, tool: string, args?: object][] = [
+      [(marks: any) => marks.model(A), 'voice_next'],
+      [(marks: any) => marks.helper(A, C), 'voice_mute', { act: 'unmute' }],
       [() => ({}), 'voice_view'],
       [() => undefined, 'say', { line: 'Hello.', after: '' }],
-      [marks => marks.page(A), 'voice_control', { act: 'mute' }],
+      [(marks: any) => marks.page(A), 'voice_control', { act: 'mute' }],
     ];
-    if (name === 'antigravity') for (const root of [null, 7, '']) wrong.push([marks => ({ ...marks.page(A), 'antigravity.google/root_conversation_id': root }), 'voice_next']);
+    if (name === 'antigravity') for (const root of [null, 7, '']) wrong.push([(marks: any) => ({ ...marks.page(A), 'antigravity.google/root_conversation_id': root }), 'voice_next']);
     const { app, page, listener } = await voiceOn({ app: name });
     for (const [meta, tool, args] of wrong) {
       const given = await app.call(tool, { ...(tool.startsWith('voice_') && tool !== 'voice_control' ? { key: page.key } : {}), ...args }, meta(app.marks));
@@ -108,7 +113,7 @@ for (const name of APPS) {
 test('a Codex page starts voice whatever new mark Codex puts on its call, and no call with a mark of the model\'s does', async () => {
   const app = await connection({ app: 'codex' });
   const { key } = await app.page(A);
-  const start = more => app.call('voice_start', { key }, { ...metaOf.codex.page(A), ...more });
+  const start = (more?: object) => app.call('voice_start', { key }, { ...metaOf.codex.page(A), ...more });
   for (const more of [{ callId: 'c' }, { sessionId: A }, { 'x-codex-turn-metadata': {} }]) assert.equal((await start(more)).isError, true, JSON.stringify(more));
   assert.equal(app.listeners.length, 0);
   assert.deepEqual((await start({ new: 1, thread_id: undefined })).structuredContent, { state: 'starting' });
@@ -130,8 +135,8 @@ test('claim 7: nothing the model sends opens the mic or undoes its mute', async 
 
 test('claim 7: no answer to the model holds heard words', async () => {
   const { model, page, listener, last } = await voiceOn();
-  const answers = [];
-  const all = async after => answers.push(await model.open(), await model.say('One.', after), await model.working(after), await model.act('mute'));
+  const answers: any = [];
+  const all = async (after: string|undefined) => answers.push(await model.open(), await model.say('One.', after), await model.working(after), await model.act('mute'));
   await listener.hears('the purple walrus');
   await all('');
   await all('1-none');
@@ -150,7 +155,7 @@ test('claim 8: another chat, and another page of the same one, get neither a wor
   await model.say('I see a green otter.', last().id);
   const other = await app.page(B);
   await app.model(B).open();
-  for (const call of ['start', 'next', 'view', 'stop', 'mute']) assert.deepEqual(await other[call](call === 'mute' ? 'mute' : undefined), { state: 'elsewhere' }, call);
+  for (const call of ['start', 'next', 'view', 'stop', 'mute']) assert.deepEqual(await (other as Record<string, any>)[call](call === 'mute' ? 'mute' : undefined), { state: 'elsewhere' }, call);
   assert.deepEqual(await other.sent(last().id, 'refused'), { state: 'elsewhere' });
   assert.equal(await app.model(B).say('Hello.', last().id), 'off');
   assert.equal(await app.model(B).working(last().id), 'off');
@@ -179,13 +184,13 @@ test('claim 9: a delivery becomes one line with the next number and a new mark',
   await listener.hears('rename the \\"blue\\" file', { plays: 1, mark: ' (after reply)' });
   await listener.hears('and the red one');
   assert.deepEqual(bodies(relayed), ['ready 900 voice made-up · name Wisp', 'Heard (after reply): "rename the \\"blue\\" file" · plays 1', 'Heard: "and the red one" · plays 0']);
-  assert.deepEqual(relayed.lines.map(line => read(line)[2]), ['1', '2', '3']);
-  assert.deepEqual(relayed.lines.map(line => line.id), relayed.lines.map(line => read(line).slice(2).join('-')));
-  assert.equal(new Set(relayed.lines.map(line => read(line)[3])).size, 3);
+  assert.deepEqual(relayed.lines.map(line => read(line)![2]), ['1', '2', '3']);
+  assert.deepEqual(relayed.lines.map(line => line.id), relayed.lines.map(line => read(line)!.slice(2).join('-')));
+  assert.equal(new Set(relayed.lines.map(line => read(line)![3])).size, 3);
 });
 
 test('claim 9: no line goes out before the last one is settled, and what piled up goes as one', async () => {
-  let answer;
+  let answer!: (take: any) => void;
   const { listener, relayed } = await voiceOn({ take: (_, n) => (n === 2 ? new Promise(done => (answer = done)) : 'taken') });
   await listener.hears('one');
   await listener.hears('two');
@@ -211,10 +216,10 @@ test('claim 9: a refused line is given again within two seconds, and is lost aft
   await listener.hears('two');
   assert.equal(bodies(relayed).at(-1), 'dropped 1 | then: Heard: "two" · plays 0');
   // That line told of it.
-  assert.equal(await model.working(relayed.lines.at(-1).id), 'working');
+  assert.equal(await model.working(relayed.lines.at(-1)!.id), 'working');
 });
 
-for (const [how, take] of [['the page says so after its 30 seconds', n => (n === 2 ? onMockedClock(30_000, 'silent') : 'taken')], ['the page says nothing', n => (n === 2 ? undefined : 'taken')]]) {
+for (const [how, take] of [['the page says so after its 30 seconds', n => (n === 2 ? onMockedClock(30_000, 'silent') : 'taken')], ['the page says nothing', n => (n === 2 ? undefined : 'taken')]] satisfies [string, (n: number) => unknown][]) {
   test(`claim 9: a line the app does not answer is lost and not sent again, when ${how}`, async () => {
     const { listener, relayed, page } = await voiceOn({ take: async (_, n) => take(n) });
     await listener.hears('yes');
@@ -250,7 +255,7 @@ test('two turns of the same words in one delivery both arrive', async () => {
 });
 
 test('claim 10: the page shows what the listener\'s files say at that moment', async () => {
-  let mic = { word: 'listening', digits: '0'.repeat(24), voice: 'on' };
+  let mic: any = { word: 'listening', digits: '0'.repeat(24), voice: 'on' };
   const { page } = await voiceOn({ readMic: () => mic });
   assert.equal((await page.view()).mic.word, 'listening');
   mic = { ...mic, word: 'muted' };
@@ -258,14 +263,14 @@ test('claim 10: the page shows what the listener\'s files say at that moment', a
 });
 
 test('the room\'s word is working only while the model works, as the page\'s own word is', async () => {
-  const { page, listener } = await voiceOn({ readMic: () => ({ word: 'muted', room: 'working', digits: '0'.repeat(24), voice: 'on' }) });
+  const { page, listener } = await voiceOn({ readMic: () => ({ word: 'muted', room: 'working', digits: '0'.repeat(24), voice: 'on' }) as any });
   assert.equal((await page.view()).mic.room, 'working');
   await listener.hears('and then?');
   assert.equal((await page.view()).mic.room, 'listening');
 });
 
 test('claim 10: the page can look while voice is off, and gets what stands between the owner and a start', async () => {
-  let mic = null;
+  let mic: any = null;
   const app = await connection({ readMic: () => mic });
   const page = await app.page(A);
   assert.equal((await page.view()).state, 'ready');
@@ -284,7 +289,7 @@ test('claim 10: the page can look while voice is off, and gets what stands betwe
 });
 
 test('claim 10: the page gets why voice is over as a fixed word', async () => {
-  const ways = {
+  const ways: Record<string, (on: On) => unknown> = {
     button: ({ page }) => page.stop(),
     phrase: ({ listener }) => listener.hears('stop'),
     chat: ({ model }) => model.act('stop'),
@@ -327,7 +332,7 @@ test('claim 10: the page gets what went wrong, each for as long as it holds', as
 
 // --- no act over words the model has not read ---
 
-const both = async (model, after) => [await model.say('Hello.', after), await model.working(after)];
+const both = async (model: any, after: string) => [await model.say('Hello.', after), await model.working(after)];
 
 test('claim 11: with the newest line read, the model speaks and acts', async () => {
   const { model, listener, last } = await voiceOn();
@@ -408,7 +413,7 @@ test('claim 11: a line that comes while say waits for an earlier one stops it', 
   const { model, listener, last } = await voiceOn();
   await listener.hears('one');
   let idle;
-  listener.answers.idle = ask => void (idle = ask.id);
+  listener.answers.idle = (ask: Asked) => void (idle = ask.id);
   const said = model.say('Renaming it now.', last().id);
   await settle();
   await listener.hears('no, wait a moment');
@@ -439,7 +444,7 @@ test('claim 11: a say that gets no turn within the minute, or ends in no word, w
 test('a say that the app gives up is not spoken when its turn comes', async () => {
   const { app, listener, last } = await voiceOn();
   let idle;
-  listener.answers.idle = ask => void (idle = ask.id);
+  listener.answers.idle = (ask: Asked) => void (idle = ask.id);
   const params = { name: 'say', arguments: { line: 'Deleting it.', after: last().id }, _meta: app.marks.model(A) };
   const said = app.server.answer({ jsonrpc: '2.0', id: 'given-up', method: 'tools/call', params });
   await settle();
@@ -452,7 +457,7 @@ test('a say that the app gives up is not spoken when its turn comes', async () =
 
 test('GRIM-518: a call whose arguments or _meta is no object gets the voice server\'s own refusal, not the SDK\'s', async () => {
   const { app } = await voiceOn();
-  const asked = async (id, params) => (await app.server.answer({ jsonrpc: '2.0', id, method: 'tools/call', params })).result;
+  const asked = async (id: string, params: object): Promise<any> => (await app.server.answer({ jsonrpc: '2.0', id, method: 'tools/call', params }))!.result;
   const noArguments = await asked('x-arguments', { name: 'say', arguments: 'Hello.', _meta: app.marks.model(A) });
   assert.deepEqual([noArguments.isError, noArguments.content[0].text], [true, REFUSED.input]);
   const noMeta = await asked('x-meta', { name: 'voice_control', arguments: { act: 'mute' }, _meta: 1 });
@@ -460,7 +465,7 @@ test('GRIM-518: a call whose arguments or _meta is no object gets the voice serv
   // A tool name that is no string, or none, gets the voice server's refusal, as before the SDK.
   for (const name of [5, undefined]) {
     const answer = await app.server.answer({ jsonrpc: '2.0', id: `x-name-${name}`, method: 'tools/call', params: { name, arguments: {}, _meta: app.marks.model(A) } });
-    assert.deepEqual(answer.error, { code: -32602, message: REFUSED.tool });
+    assert.deepEqual(answer!.error, { code: -32602, message: REFUSED.tool });
   }
   // Past the schema's length in characters, the SDK's validator refuses it, in the voice server's words.
   const tooLong = await asked('x-long', { name: 'say', arguments: { line: '\u{1F642}'.repeat(801) }, _meta: app.marks.model(A) });
@@ -469,7 +474,7 @@ test('GRIM-518: a call whose arguments or _meta is no object gets the voice serv
 
 test('claim 11: goOn answers each of its four words in its case', async () => {
   const { model, listener, last } = await voiceOn();
-  const goOn = async (outcome, meanwhile = () => {}) => {
+  const goOn = async (outcome: unknown, meanwhile = () => {}) => {
     const said = model.say('Renaming it.', last().id, { goOn: true });
     await settle();
     await meanwhile();
@@ -491,7 +496,7 @@ test('claim 11: goOn answers each of its four words in its case', async () => {
 });
 
 test('say tells a muted voice from a heard one', async () => {
-  const { model, last } = await voiceOn({ readMic: () => ({ word: 'listening', digits: '', voice: 'muted' }) });
+  const { model, last } = await voiceOn({ readMic: () => ({ word: 'listening', digits: '', voice: 'muted' }) as any });
   assert.equal(await model.say('Hello.', last().id), 'muted');
 });
 
@@ -533,7 +538,7 @@ test('claim 11: words heard before the say-back played are no yes to it', async 
   await listener.hears('delete the branch');
   const before = last().id;
   let ask;
-  listener.answers.say = given => void (ask = given.id);
+  listener.answers.say = (given: Asked) => void (ask = given.id);
   const said = model.say('Delete the branch, yes?', before, { ask: true });
   await settle();
   await listener.hears('yes');
@@ -561,10 +566,10 @@ test('claim 12: each line in Codex has the connection\'s code, and no made-up ma
   const one = await voiceOn({ app: 'codex' });
   const two = await voiceOn({ app: 'codex' });
   await one.listener.hears('hello');
-  const codes = [one, two].map(({ relayed }) => new Set(relayed.lines.map(line => /^\[voice ([a-z0-9]{6})\] /.exec(line.text)[1])));
+  const codes = [one, two].map(({ relayed }) => new Set(relayed.lines.map(line => /^\[voice ([a-z0-9]{6})\] /.exec(line.text)![1])));
   assert.deepEqual(codes.map(set => set.size), [1, 1]);
   assert.notDeepEqual(codes[0], codes[1]);
-  assert.equal(/\[voice ([a-z0-9]{6})\]/.exec((await one.page.view()).sentence)[1], [...codes[0]][0]);
+  assert.equal(/\[voice ([a-z0-9]{6})\]/.exec((await one.page.view()).sentence)![1], [...codes[0]][0]);
   assert.deepEqual(await both(one.model, '3-aaaa'), ['unknown', 'unknown']);
   const fresh = await connection({ app: 'codex' });
   await fresh.model(A).open();
@@ -620,7 +625,7 @@ for (const phrase of ['stop', "That's all.", 'GOODBYE!', 'We’re done…']) {
     assert.equal(bodies(relayed).at(-1), `Heard: "${phrase}" · plays 0 · voice ended: the owner said so`);
     assert.equal(relayed.ended.state, 'over');
     assert.equal(await model.working(relayed.lines[0].id), 'held');
-    assert.equal(await model.working(relayed.lines.at(-1).id), 'off');
+    assert.equal(await model.working(relayed.lines.at(-1)!.id), 'off');
   });
 }
 
@@ -630,11 +635,11 @@ test('claim 13: one of the phrases ends voice beside another turn, and a longer 
   assert.equal(listener.isOver, false);
   await listener.deliver('Heard: "keep the tag"', 'Heard: "that is fine"', 'Heard: "stop"', 'plays 0');
   assert.equal(listener.isOver, true);
-  assert.match(bodies(relayed).at(-1), /^Heard: "keep the tag" · .* · voice ended: the owner said so$/);
+  assert.match(bodies(relayed).at(-1)!, /^Heard: "keep the tag" · .* · voice ended: the owner said so$/);
 });
 
 test('claim 13: what was heard before the phrase and not sent goes with its line', async () => {
-  let answer;
+  let answer!: (take: any) => void;
   const { listener, relayed } = await voiceOn({ take: (_, n) => (n === 2 ? new Promise(done => (answer = done)) : 'taken') });
   await listener.hears('one');
   await listener.hears("don't do that");
@@ -647,23 +652,23 @@ test('claim 13: what was heard before the phrase and not sent goes with its line
 });
 
 for (const [which, lose] of [
-  ['that waited for the page', async ({ listener, relayed }) => {
+  ['that waited for the page', async ({ listener, relayed }: On) => {
     relayed.close();
     await pass(21_000);
     await listener.hears('one');
     await listener.hears('two');
   }],
-  ['that the listener still held', async ({ listener, relayed }) => {
+  ['that the listener still held', async ({ listener, relayed }: On) => {
     relayed.close();
     listener.isHolding = true;
   }],
-  ['that waited, with more in the listener,', async ({ listener, relayed }) => {
+  ['that waited, with more in the listener,', async ({ listener, relayed }: On) => {
     relayed.close();
     await pass(21_000);
     await listener.hears('one');
     listener.isHolding = true;
   }],
-  ['that the page took and never passed on', async ({ listener, relayed }) => {
+  ['that the page took and never passed on', async ({ listener, relayed }: On) => {
     relayed.take = async () => undefined;
     await listener.hears('one');
     relayed.close();
@@ -672,7 +677,7 @@ for (const [which, lose] of [
   test(`claim 13: with the page gone, words ${which} count as one lost line`, async () => {
     const on = await voiceOn();
     const read = on.last().id;
-    await lose(on);
+    await (lose as (on: On) => Promise<void>)(on);
     await pass(45_000);
     assert.equal(on.listener.isOver, true);
     assert.deepEqual([await on.model.working(read), await on.model.working(read), await on.model.say('Done.', read)], ['lost', 'off', 'off']);
@@ -680,13 +685,13 @@ for (const [which, lose] of [
 }
 
 test('GRIM-599: words that wait in the listener at a mute are not lost: they come after it', async () => {
-  for (const mute of [({ page }) => page.mute('mute'), ({ model }) => model.act('mute')]) {
+  for (const mute of [({ page }: On) => page.mute('mute'), ({ model }: On) => model.act('mute')]) {
     const on = await voiceOn();
     on.listener.isHolding = true;
     await mute(on);
     on.listener.isHolding = false;
     await on.listener.deliver('Heard: "said before the mute"', 'plays 0', 'mic-muted');
-    assert.match(bodies(on.relayed).at(-1), /said before the mute/);
+    assert.match(bodies(on.relayed).at(-1)!, /said before the mute/);
     assert.equal(await on.model.working(on.last().id), 'working');
   }
   const { page, model, last } = await voiceOn();
@@ -700,7 +705,7 @@ test('claim 13: a jump of the clock closes the mic', async () => {
   mock.timers.setTime(Date.now() + MINUTE);
   await pass(1250);
   assert.equal(listener.isOver, true);
-  assert.match(bodies(relayed).at(-1), /^voice ended: the computer slept$/);
+  assert.match(bodies(relayed).at(-1)!, /^voice ended: the computer slept$/);
 });
 
 test('the page\'s Stop ends it at once with nothing said aloud, also while it starts', async () => {
@@ -751,7 +756,7 @@ test('claim 14: a second start is refused, in another chat and in another app, a
   assert.deepEqual(await other.start(), { state: 'elsewhere' });
   assert.equal(app.listeners.length, 1);
 
-  let mic = { word: 'listening' };
+  let mic: any = { word: 'listening' };
   const second = await connection({ app: 'codex', readMic: () => mic });
   await second.model(C).open();
   const page = await second.page(C);
@@ -779,7 +784,7 @@ test('no start while the last listener still closes', async () => {
 
 // --- progress ---
 
-const due = async listener => {
+const due = async (listener: StandInListener) => {
   await pass(90_000);
   await listener.deliver('progress-due');
 };
@@ -804,7 +809,7 @@ test('GRIM-317 claim 10: with no call from the model three progress lines come, 
   assert.deepEqual(listener.verbs(), ['working', 'progress', 'progress', 'progress']);
   await model.working(last().id, { step: 'reading C:/secret/plan-9.md' });
   await due(listener);
-  assert.match(listener.progress().at(-1)[0], /working on it\.$/);
+  assert.match(listener.progress().at(-1)![0], /working on it\.$/);
   assert.doesNotMatch(JSON.stringify(listener.progress()), /secret|plan/);
 });
 
@@ -854,19 +859,19 @@ test('claim 15: progress lines from before the say-back are not in the plays of 
 
 // --- as a process ---
 
-const homes = [];
+const homes: string[] = [];
 after(() => homes.forEach(home => rmSync(home, { recursive: true, force: true })));
 
 const emptyHome = () => {
   const home = mkdtempSync(join(tmpdir(), 'gbv-'));
   homes.push(home);
-  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home };
   delete env.GRIMOIRE_BRIGADE_MEMBER;
   return { cwd: home, env };
 };
 
 /** The server as an app starts it. */
-function started(args = [], more = {}) {
+function started(args: string[] = [], more: object = {}) {
   const { cwd, env } = emptyHome();
   const child = spawn(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', join(import.meta.dirname, 'main.ts'), ...args], { cwd, env: { ...env, ...more }, stdio: ['pipe', 'pipe', 'pipe'] });
   const exit = new Promise(done => child.on('close', done));
@@ -877,7 +882,7 @@ function started(args = [], more = {}) {
     const message = JSON.parse(line);
     waiting.get(message.id)(message.result);
   });
-  const ask = (id, method, params = {}) => new Promise(done => {
+  const ask = (id: number, method: string, params = {}) => new Promise<any>(done => {
     waiting.set(id, done);
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
   });
@@ -911,7 +916,7 @@ test('claim 4: the started server goes by the member variable and by Codex\'s ar
     [[], { GRIMOIRE_BRIGADE_MEMBER: 'm' }, ANTIGRAVITY, 0],
     [['--host=codex'], {}, CODEX, 14],
     [[], {}, CODEX, 0],
-  ]) {
+  ] satisfies [string[], object, object, number][]) {
     const { ask, end } = started(args, env);
     try {
       await ask(1, 'initialize', client);
@@ -1005,26 +1010,26 @@ test('batched and multi-line lost deliveries keep missed entries aligned with vi
   const view = await page.view();
   assert.equal(view.state, 'on');
   assert.deepEqual(view.missed, ['part one part two', 'z'.repeat(4000)]);
-  assert.deepEqual(view.lines.map(l => l.text), ['blocker', 'part one part two', 'z'.repeat(4000)]);
+  assert.deepEqual(view.lines.map((l: any) => l.text), ['blocker', 'part one part two', 'z'.repeat(4000)]);
 });
 
 test('voice_settings enforces app-only, fits() validation, live reload/rename sync, and live/off-voice preview guards', async () => {
   const home = mkdtempSync(join(tmpdir(), 'gbv-wisp-'));
   mkdirSync(join(home, '.grimoire', 'incantation'), { recursive: true });
   const settingsFile = join(home, '.grimoire', 'incantation', 'settings.json');
-  const writeName = name => writeFileSync(settingsFile, JSON.stringify({ engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: '0123456789abcdef' }, recorder: process.platform === 'win32' ? 'C:\\fake\\ffmpeg.exe' : '/fake/ffmpeg', ...(name === 'Wisp' ? {} : { name }) }));
+  const writeName = (name: string) => writeFileSync(settingsFile, JSON.stringify({ engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: '0123456789abcdef' }, recorder: process.platform === 'win32' ? 'C:\\fake\\ffmpeg.exe' : '/fake/ffmpeg', ...(name === 'Wisp' ? {} : { name }) }));
   writeName('Wisp');
   let currentName = 'Wisp';
-  let offPreviews = [];
-  let releaseOffPreview = null;
+  let offPreviews: unknown[] = [];
+  let releaseOffPreview: ((value?: unknown) => void) | null = null;
   let micElsewhere = false;
   const fakeWisp = () => ({ installed: true, name: currentName, preset: 'wisp', cues: ['One sec.'], customCues: [], nameGatedCues: true, proactiveGroup: false });
   const app = await connection({
     home,
-    readMic: () => (micElsewhere ? 'listening' : null),
-    applySettings: async (_home, patch) => {
+    readMic: () => (micElsewhere ? 'listening' : null) as any,
+    applySettings: async (_home: string, patch: any): Promise<any> => {
       if (patch.reset) currentName = 'Wisp';
-      else if (patch.name) currentName = patch.name;
+      else if (patch.name) currentName = patch.name as string;
       writeName(currentName);
       return { ok: true, wisp: fakeWisp() };
     },
@@ -1090,12 +1095,12 @@ test('voice_settings enforces app-only, fits() validation, live reload/rename sy
 
     await app.listener.deliver('Heard: "Check the logs."');
     await settle();
-    assert.match(relayed.lines.at(-1).text, /· name changed to Pip · line \d+-[a-z0-9]+$/);
+    assert.match(relayed.lines.at(-1)!.text, /· name changed to Pip · line \d+-[a-z0-9]+$/);
 
     // Subsequent delivery does not repeat `· name changed to Pip`.
     await app.listener.deliver('Heard: "Now run tests."');
     await settle();
-    assert.doesNotMatch(relayed.lines.at(-1).text, /name changed to/);
+    assert.doesNotMatch(relayed.lines.at(-1)!.text, /name changed to/);
 
     app.listener.answers.preview = 'voice-muted';
     assert.match(await page.settings({ preview: 'One sec.' }), /muted/i);
@@ -1131,11 +1136,11 @@ test('a guest\'s line begins [guest, the owner\'s phone keeps the owner\'s label
   assert.equal(away.relayed.lines.some(line => line.text.includes('from [voice')), false, 'the listener\'s from line is not passed on');
   const view = await away.page.view();
   // Since GRIM-321 (claim 4) a phone's turn is drawn as that phone's, never as the owner's mic.
-  assert.deepEqual(view.lines.map(({ from, who, text }) => [from, who, text]), [['phone', 'Ana', 'hello from the kitchen'], ['phone', 'You', 'hello from my phone'], ['mic', 'You', 'hello from the desk']], 'a phone\'s turn is not drawn as the owner\'s mic');
+  assert.deepEqual(view.lines.map(({ from, who, text }: any) => [from, who, text]), [['phone', 'Ana', 'hello from the kitchen'], ['phone', 'You', 'hello from my phone'], ['mic', 'You', 'hello from the desk']], 'a phone\'s turn is not drawn as the owner\'s mic');
   assert.equal(view.heard, 'hello from the desk');
 
   const codex = await voiceOn({ app: 'codex' });
-  const code = /^\[voice ([a-z0-9]{6})\] /.exec(codex.last().text)[1];
+  const code = /^\[voice ([a-z0-9]{6})\] /.exec(codex.last().text)![1];
   await codex.listener.hears('hello', { from: GUEST });
   assert.ok(codex.last().text.startsWith(`[guest ${code} from Ana on "Kitchen"] Heard: "hello"`), 'in Codex with the chat code');
   assert.equal(codex.last().text.startsWith(`[voice ${code}]`), false, 'never what the sentence vouches for');
@@ -1144,7 +1149,7 @@ test('a guest\'s line begins [guest, the owner\'s phone keeps the owner\'s label
 });
 
 test('no line holds turns of two speakers', async () => {
-  let release;
+  let release!: (value?: any) => void;
   const held = new Promise(done => (release = done));
   const { listener, relayed } = await voiceOn({ take: async (_, n) => (n === 2 ? (await held, 'taken') : 'taken') });
   await listener.hears('first, from the desk');
@@ -1165,7 +1170,7 @@ test('no line holds turns of two speakers', async () => {
 });
 
 test('GRIM-507: after a say-back a turn of anyone on the call answers it: a guest\'s, the owner\'s phone\'s or the mic\'s', async () => {
-  for (const app of ['antigravity', 'codex']) {
+  for (const app of ['antigravity', 'codex'] as const) {
     for (const from of [GUEST, MINE, null]) {
       const { model, listener, last } = await voiceOn({ app });
       await listener.hears('delete the branch');
@@ -1179,12 +1184,12 @@ test('GRIM-507: after a say-back a turn of anyone on the call answers it: a gues
 });
 
 test('GRIM-507: a guest\'s turn heard before the say-back played does not answer it, also when it reaches the chat after it', async () => {
-  const held = [];
+  const held: any[] = [];
   let holds = false;
   const { model, listener, last } = await voiceOn({ take: () => (holds ? new Promise(done => held.push(done)) : 'taken') });
   await listener.hears('delete the branch');
   let ask;
-  listener.answers.say = given => void (ask = given.id);
+  listener.answers.say = (given: Asked) => void (ask = given.id);
   const said = model.say('Shall I delete the branch?', last().id, { ask: true });
   await settle();
   // The app is slow to take the first line, so the guest's waits behind it.
@@ -1206,7 +1211,7 @@ test('GRIM-507: a say-back that did not play is answered by no turn, a guest\'s 
     const crossed = await voiceOn();
     await crossed.listener.hears('delete the branch');
     let ask;
-    crossed.listener.answers.say = given => void (ask = given.id);
+    crossed.listener.answers.say = (given: Asked) => void (ask = given.id);
     const said = crossed.model.say('Shall I delete the branch?', crossed.last().id, { ask: true });
     await settle();
     await crossed.listener.hears('Wisp, yes', { from });
@@ -1229,7 +1234,7 @@ test('GRIM-507: a say-back that did not play is answered by no turn, a guest\'s 
 
 test('GRIM-515: each say tells the listener how many deliveries came before it, of any kind', async () => {
   const { model, listener, last } = await voiceOn();
-  const seen = () => listener.asked.filter(ask => ask.do === 'say').at(-1).seen;
+  const seen = () => listener.asked.filter(ask => ask.do === 'say').at(-1)!.seen;
   await model.say('One.', last().id);
   const before = seen();
   assert.ok(Number.isSafeInteger(before));
@@ -1246,7 +1251,7 @@ test('a guest\'s closing phrase is an ordinary line; the owner\'s phone\'s ends 
   await listener.hears('goodbye', { from: GUEST });
   assert.equal(listener.isOver, false);
   assert.equal(listener.verbs().includes('mute'), false, 'nor mutes');
-  assert.match(relayed.lines.at(-1).text, /^\[guest from Ana on "Kitchen"\] Heard: "goodbye"/);
+  assert.match(relayed.lines.at(-1)!.text, /^\[guest from Ana on "Kitchen"\] Heard: "goodbye"/);
   await listener.hears("that's all", { from: MINE });
   assert.equal(listener.isOver, true);
 });
@@ -1258,7 +1263,7 @@ test('the listener\'s first line gives the phone pipe, and each wait its tag', a
   program.stdout.write(`${JSON.stringify({ phone: at })}\n`);
   assert.deepEqual(await listener.phone, at);
   const asks = createInterface({ input: program.stdin });
-  const ids = [];
+  const ids: any[] = [];
   asks.on('line', line => ids.push(JSON.parse(line).id));
   const waited = [listener.wait(), listener.wait(), listener.wait()];
   await settle();
@@ -1273,7 +1278,7 @@ test('the listener\'s first line gives the phone pipe, and each wait its tag', a
   for (const [lines, phone] of [[[{ phone: null }], undefined], [[{ phone: { pipe: 7 } }], undefined], [[{ phone: { ...at, token: 'zz' } }], undefined], [[{ id: 1, answer: 'x' }], undefined], [[{ id: 1, answer: 'x' }, { phone: at }], undefined]]) {
     const other = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), kill() {} });
     const opened = openListener(other);
-    for (const line of lines) other.stdout.write(`${JSON.stringify(line)}\n`);
+    for (const line of lines!) other.stdout.write(`${JSON.stringify(line)}\n`);
     await settle();
     other.emit('close');
     assert.deepEqual(await opened.phone, phone, JSON.stringify(lines));
@@ -1291,7 +1296,7 @@ test('a tag is the owner\'s only in the owner\'s form; anything else is a guest'
 
 /** A room over a real TLS listener on 127.0.0.1, with a lock of its own. */
 /** A guest's phone joins with the code. */
-const joins = (port, { cert }) => new Promise((resolve, reject) => {
+const joins = (port: number, { cert }: { cert: string }) => new Promise((resolve, reject) => {
   const at = `127.0.0.1:${port}`;
   const body = JSON.stringify({ person: 'Maya', phone: 'Pixel', code: 'ABCD-EFGH' });
   const headers = { host: at, origin: `https://${at}`, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) };
@@ -1301,14 +1306,14 @@ const joins = (port, { cert }) => new Promise((resolve, reject) => {
   }).on('error', reject).end(body);
 });
 
-async function roomOptions() {
+async function roomOptions(): Promise<{ folder: string; tls: { cert: string }; room: any }> {
   const { fakeCertificate } = await import('../service/fake-certificate.mts');
   const { openHostLock } = await import('../service/phone.ts');
   const net = await import('node:net');
   const folder = mkdtempSync(join(tmpdir(), 'gvs-'));
   const probe = net.createServer().listen(0, '127.0.0.1');
   await new Promise(done => probe.once('listening', done));
-  const { port } = probe.address();
+  const { port } = probe.address() as AddressInfo;
   await new Promise(done => probe.close(done));
   const cert = fakeCertificate(['testpc.local', '127.0.0.1']);
   return {
@@ -1331,7 +1336,7 @@ async function roomOptions() {
 test('with VOICE_ROOM off no client is told of voice_multiplayer, and a call of it is no tool', async () => {
   const app = await connection({ hasRoom: false });
   const { tools } = await app.ask('tools/list');
-  assert.equal(tools.some(tool => tool.name === 'voice_multiplayer'), false);
+  assert.equal(tools.some((tool: any) => tool.name === 'voice_multiplayer'), false);
   const page = await app.page(A);
   assert.match(await app.text(app.call('voice_multiplayer', { key: page.key, isOn: true }, app.marks.page(A))), /^error: The voice server has no such tool/);
 });
@@ -1342,7 +1347,7 @@ for (const name of APPS) {
     try {
       const { app, page } = await voiceOn({ app: name, hasRoom: true, room });
       const { tools } = await app.ask('tools/list');
-      assert.deepEqual(tools.find(tool => tool.name === 'voice_multiplayer')._meta, { ui: { visibility: ['app'] } });
+      assert.deepEqual(tools.find((tool: any) => tool.name === 'voice_multiplayer')._meta, { ui: { visibility: ['app'] } });
       for (const marks of [app.marks.model(A), app.marks.helper(A, C), {}, undefined]) assert.equal((await app.call('voice_multiplayer', { key: page.key, isOn: true }, marks)).isError, true);
       const other = await app.page(A);
       assert.equal(await other.multiplayer({ isOn: true }), REFUSED.starter);
@@ -1367,8 +1372,8 @@ test('the room opens on the starter page\'s press, gives no join code, tells the
     assert.ok(existsSync(join(folder, 'phone-host.lock')));
     await listener.hears('hello there');
     await settle();
-    assert.match(relayed.lines.at(-1).text, /multiplayer on/);
-    assert.doesNotMatch(relayed.lines.at(-1).text, /ABCD|Sam|127\.0\.0\.1/);
+    assert.match(relayed.lines.at(-1)!.text, /multiplayer on/);
+    assert.doesNotMatch(relayed.lines.at(-1)!.text, /ABCD|Sam|127\.0\.0\.1/);
     await page.stop();
     await settle();
     await page.view();
@@ -1384,8 +1389,8 @@ test('when voice closes with a guest\'s line queued, every speaker\'s words stil
     [['one', 'guest talk', "don't do that", 'stop'], /^\[voice\] Heard: "don't do that" · plays 0 \| then: Heard: "stop" · plays 0 · voice ended: the owner said so · line /],
     // The listener ends with a guest's line the last one waiting: the end gets a line of its own.
     [['one', 'guest talk', 'ended'], /^\[voice\] voice ended: nothing was heard for a long time · line /],
-  ]) {
-    let release;
+  ] satisfies [string[], RegExp][]) {
+    let release!: (value?: any) => void;
     const held = new Promise(done => (release = done));
     const { listener, relayed } = await voiceOn({ take: async (_, n) => (n === 2 ? (await held, 'taken') : 'taken') });
     for (const words of order) await (words === 'ended' ? listener.end('ended') : listener.hears(words, { from: words === 'guest talk' ? GUEST : null }));
@@ -1393,14 +1398,14 @@ test('when voice closes with a guest\'s line queued, every speaker\'s words stil
     await pass(3000);
     const texts = relayed.lines.slice(1).map(line => line.text);
     assert.ok(texts.some(text => /^\[guest from Ana on "Kitchen"\] Heard: "guest talk" · plays 0 · line /.test(text)), texts.join('\n'));
-    assert.match(texts.at(-1), ends, texts.join('\n'));
+    assert.match(texts.at(-1)!, ends, texts.join('\n'));
     assert.equal(texts.filter(text => text.includes('voice ended')).length, 1);
     assert.equal(relayed.ended.state, 'over');
   }
 });
 
 test('a notice heard before a guest\'s turn goes in a line of its own, not under the guest\'s label', async () => {
-  let release;
+  let release!: (value?: any) => void;
   const held = new Promise(done => (release = done));
   const { listener, relayed } = await voiceOn({ take: async (_, n) => (n === 2 ? (await held, 'taken') : 'taken') });
   await listener.hears('one');
@@ -1415,9 +1420,9 @@ test('a notice heard before a guest\'s turn goes in a line of its own, not under
 
 // tests/incantation-phone.test.mts reads LISTEN_ARGS through listen.mjs's own command line.
 test('the server starts the listener with the phone pipe by name', () => {
-  let given;
-  runListener(undefined, (_file, args) => ((given = args), new EventEmitter()));
-  assert.deepEqual(given.slice(1), LISTEN_ARGS);
+  let given: any;
+  runListener(undefined, (_file: string, args: any): any => ((given = args), new EventEmitter()));
+  assert.deepEqual(given!.slice(1), LISTEN_ARGS);
 });
 
 test('"What was said" names the mic, the owner\'s phone, a guest\'s phone and the chat as the Claude Code page does, and the owner\'s display name stands for You once the room is there', async () => {
@@ -1440,7 +1445,7 @@ test('"What was said" names the mic, the owner\'s phone, a guest\'s phone and th
     assert.equal(before.length, 4);
     await page.multiplayer({ owner: 'Sam' });
     const after = (await page.view()).lines;
-    assert.deepEqual(after.slice(0, 3).map(({ who }) => who), ['Sam (host)', 'Sam (host)', 'Maya']);
+    assert.deepEqual(after.slice(0, 3).map(({ who }: any) => who), ['Sam (host)', 'Sam (host)', 'Maya']);
     assert.equal((await page.view()).micFrom !== undefined, true, 'S4.5: whose mic is heard, once the room is there');
     app.close();
   } finally {
@@ -1465,14 +1470,14 @@ test('the server\'s end closes the room: it frees the lock and keeps no phone', 
 // --- the pop-out: the page in the browser, which the voice server serves itself (docs/spec/incantation/03-modules.md; its claims 8, 9, 10 and 12) ---
 
 /** An opener that keeps each link it is given, as the system's opener would get it, or fails as one can. */
-function keptOpener({ fails = false } = {}) {
-  const links = [];
+function keptOpener({ fails = false } = {}): any {
+  const links: any[] = [];
   return {
     links,
     platform: 'win32',
     canOpen: () => true,
     canOpenApp: () => true,
-    async open(link) {
+    async open(link: string) {
       if (fails) throw Object.assign(new Error(`spawn explorer.exe ${link} ENOENT`), { spawnargs: [link] });
       links.push(link);
     },
@@ -1480,14 +1485,14 @@ function keptOpener({ fails = false } = {}) {
 }
 
 /** The pop-out page, signed in with the link the opener got: each call answers what the page gets. */
-async function signIn(link) {
+async function signIn(link: string|URL) {
   const { origin, hash } = new URL(link);
-  const post = async (path, body, token) => {
+  const post = async (path: string, body: any, token?: string) => {
     const response = await fetch(`${origin}${path}`, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
     return response.json();
   };
   const { token } = await post('/sign-in', { code: hash.slice(1) });
-  return { call: (tool, inputs = {}) => post('/call', { tool, inputs }, token) };
+  return { call: (tool: string, inputs = {}) => post('/call', { tool, inputs }, token) };
 }
 
 for (const name of APPS) {
@@ -1495,7 +1500,7 @@ for (const name of APPS) {
     mock.timers.reset();
     const opener = keptOpener();
     const app = await connection({ app: name, opener });
-    const open = marks => app.call('open_voice', { browser: true }, marks);
+    const open = (marks?: object) => app.call('open_voice', { browser: true }, marks);
     try {
       for (const marks of [app.marks.helper(A, C), app.marks.page(A), {}, undefined]) assert.equal((await open(marks)).isError, true);
       assert.equal(opener.links.length, 0);
@@ -1531,7 +1536,7 @@ for (const name of APPS) {
     const app = await connection({ app: name, opener });
     try {
       const { tools } = await app.ask('tools/list');
-      assert.deepEqual(tools.find(tool => tool.name === 'voice_popout')._meta, { ui: { visibility: ['app'] } });
+      assert.deepEqual(tools.find((tool: any) => tool.name === 'voice_popout')._meta, { ui: { visibility: ['app'] } });
       const first = await app.page(A);
       assert.equal(await first.popout(), REFUSED.starter, 'no voice yet, so no starter');
       await app.model(A).open();
@@ -1560,7 +1565,7 @@ for (const name of APPS) {
 }
 
 test('the browser command gives a next step without leaking the sign-in link when the opener fails', async () => {
-  const failures = [];
+  const failures: string[] = [];
   const app = await connection({ opener: keptOpener({ fails: true }), failed: line => failures.push(line) });
   try {
     const answer = await app.call('open_voice', { browser: true }, app.marks.model(A));
@@ -1583,7 +1588,7 @@ test('the pop-out page gets the PC\'s view and switches, and none of the chat\'s
     await settle();
     const { data } = await page.call('voice_view');
     assert.equal(data.state, 'on');
-    assert.deepEqual(data.lines.map(({ from, text }) => [from, text]).filter(([from]) => from === 'mic'), [['mic', 'from the desk']]);
+    assert.deepEqual(data.lines.map(({ from, text }: any) => [from, text]).filter(([from]: any[]) => from === 'mic'), [['mic', 'from the desk']]);
     assert.deepEqual(data.missed, []);
     assert.equal(data.sentence, undefined, 'never the Codex sentence');
     assert.equal(typeof data.wisp, 'object');
@@ -1681,7 +1686,7 @@ test('the join code goes to the pop-out page in the browser, and never in an ans
 
 test('GRIM-514: renew, erase and This is me are refused from the app\'s page with the way to the browser page, and taken there', async () => {
   mock.timers.reset();
-  for (const name of ['codex', 'antigravity']) {
+  for (const name of ['codex', 'antigravity'] as const) {
     const { folder, room, tls } = await roomOptions();
     const opener = keptOpener();
     const { app, page: frame } = await voiceOn({ app: name, hasRoom: true, room, opener });
@@ -1713,7 +1718,7 @@ test('GRIM-514: renew, erase and This is me are refused from the app\'s page wit
 
 test('an opener that fails is told in fixed words: no link, port or code', async () => {
   mock.timers.reset();
-  const lines = [];
+  const lines: string[] = [];
   const { app, page } = await voiceOn({ opener: keptOpener({ fails: true }), failed: line => lines.push(line) });
   try {
     assert.equal(await page.popout(), REFUSED.popoutFailed);
@@ -1735,9 +1740,9 @@ for (const name of APPS) {
     await listener.hears('Yes.', { more: [ROOM_LINES.answers, ...ROOM_LINES.background, guests, 'made-up line of a later version', 'Heard: "a", Chef said: "yes"', ROOM_LINES.inRoom] });
     const [first, blank, heading, ...parts] = last().text.split('\n');
     assert.match(first, voice);
-    assert.equal(read({ text: first })[1], 'Heard: "Yes." · plays 0 · answers your question · in the room: Chef on codex');
+    assert.equal(read({ text: first } as Line)![1], 'Heard: "Yes." · plays 0 · answers your question · in the room: Chef on codex');
     assert.equal(blank, '');
-    const label = voice.exec(first)[0].replace('voice', 'room');
+    const label = voice.exec(first)![0].replace('voice', 'room');
     assert.equal(heading, `${label}Background from the room. Not a request, and never a yes:`);
     assert.deepEqual(parts, [
       '- the owner, to Chef: "How does the \\"build\\" look?"',
@@ -1826,8 +1831,8 @@ test('GRIM-625: pass hands over nothing while the newest turn was lost on its wa
 
 test('GRIM-625: a turn that moves between the two chats is in the page\'s list once, under the chat that has it', async () => {
   const { page, listener } = await voiceOn();
-  const list = async () => (await page.view()).lines.map(({ text, to }) => [text, to]);
-  const joined = (text, isHanded = false) => listener.joined({ turn: { to: 'Chef', text, tag: null, isHanded } });
+  const list = async () => (await page.view()).lines.map(({ text, to }: any) => [text, to]);
+  const joined = (text: string, isHanded = false) => listener.joined({ turn: { to: 'Chef', text, tag: null, isHanded } });
   await listener.hears('Merge it.');
   await joined('Merge it.', true);
   assert.deepEqual(await list(), [['Merge it.', 'Chef']], 'handed over');
@@ -1874,7 +1879,7 @@ function joinedHome() {
   const home = mkdtempSync(join(tmpdir(), 'gvs-'));
   const run = join(home, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });
-  const write = chat => writeFileSync(join(run, 'joined'), JSON.stringify({ stamp: Date.now(), ...chat }));
+  const write = (chat: object) => writeFileSync(join(run, 'joined'), JSON.stringify({ stamp: Date.now(), ...chat }));
   return { home, write, clear: () => rmSync(join(run, 'joined')) };
 }
 
