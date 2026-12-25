@@ -89,6 +89,8 @@ function createMultiplayer(given) {
     if (typeof data?.isOn !== 'boolean') return false;
     const joined = Array.isArray(data.joined) ? data.joined.filter(one => typeof one?.person === 'string' && typeof one?.phone === 'string' && typeof one?.ref === 'string') : [];
     const code = typeof data.code === 'string' && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(data.code) ? data.code : undefined;
+    // The room makes a new code when it is switched on and when a phone is removed, and either ends the link.
+    if (code !== state.code) handLink = '';
     const owner = typeof data.owner === 'string' && NAME.test(data.owner) ? data.owner : undefined;
     state = { isOn: data.isOn, oneNetwork: data.oneNetwork === true, link: typeof data.link === 'string' ? data.link : undefined, code, why: WHY[data.why] ? data.why : undefined, owner, joined, controls: data.controls === true, steers: data.steers === true };
     // The field opens with the saved name, and keeps what the owner is typing.

@@ -1087,6 +1087,9 @@ test('GRIM-712: Copy join link copies a one-time link, and shows it to select wh
   server.isClipboardShut = true;
   await pressIn(pop, 'Copy join link');
   assert.ok(pop.textContent.includes(link));
+  for (let i = 0; i < 2; i++) await pressIn(pop, 'switch');
+  assert.match(pop.textContent, /Code ABCD-EFGH/);
+  assert.ok(!pop.textContent.includes('#once='), 'off ended the link');
 });
 
 test("the popup's Your name opens with the saved name, saves the name alone, says why one was not saved, and marks the owner's phone (host)", async () => {
