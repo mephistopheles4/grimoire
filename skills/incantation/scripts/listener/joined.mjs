@@ -1,10 +1,13 @@
-// The second chat in the voice room (GRIM-622, docs/spec/incantation/03-modules.md): who may join, which turns and lines
-// are its own, and what happens when it goes. `room.mjs` decides whose turn it is, and `room-link.mjs` reads and writes the link's lines.
+// The joined chat, the second one in the voice room (GRIM-622, docs/spec/incantation/03-modules.md): who may join, how its turns
+// and lines reach it, and what happens when it goes. `room.mjs` decides which chat a turn is for, and `room-link.mjs` reads and
+// writes the link's lines.
 import { isClosing, isWait } from '../gate.mjs';
 import { DEFAULT_NAME, cleanText, joinedVoice, voiceLanguage } from '../lib.mjs';
 import { openLink } from '../room-link.mjs';
 import { LINK_VERSION } from '../room.mjs';
 
+// `voice` holds what is never replaced, so it may be taken apart; `state` in it may not. `parts` is not full yet when this
+// runs: write `parts.<part>.<function>()` where it is used, and never take one out up here.
 export function makeJoined(voice, parts) {
   const { clock, endedChains, holder, knobs, lanes, ownProfile, queue, room, state, trace } = voice;
 

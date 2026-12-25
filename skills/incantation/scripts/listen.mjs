@@ -1846,6 +1846,7 @@ export async function startListener(options = {}) {
       makeCues: (...given) => makeCues(...given),
     };
     // --- the parts are connected ---
+
     // A connection says `wait`, `stop`, `ping` and the other one-word commands, or
     // `say` with its byte count and text, with the token, within 2 s, or it is
     // closed. Until then it holds no slot. With a holder nobody hears or speaks here:
