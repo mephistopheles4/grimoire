@@ -1,10 +1,10 @@
-// Tests of how listen.mjs opens the recorder and how the recorder ends (incantation C5), with real processes. CI runs this file
+// Tests of how the listener and the setup wizard open the recorder, and how it ends (incantation C5 and C62), with real processes. CI runs this file
 // on Linux, macOS and Windows.
 
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import type { AddressInfo, Socket } from 'node:net';
@@ -15,36 +15,52 @@ import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { openWith } from '../skills/incantation/scripts/listen.mjs';
 import { isRunning } from '../brigade/service/wait.mts';
-import { LISTEN, cli, comes, makeHome, until } from './incantation-listen-fixture.mts';
+import { cli, comes, makeHome, until } from './incantation-listen-fixture.mts';
+
+const urlOf = (path: string) => JSON.stringify(pathToFileURL(join(import.meta.dirname, path)).href);
+
+// It ends as the command line does. Windows runs no script by its first line, so there Node opens the recorder.
+const LISTENER = `
+  import { openWith } from ${urlOf('../skills/incantation/scripts/listen.mjs')};
+  import { fakeRecorder, rig } from ${urlOf('incantation-listen-fixture.mts')};
+  const recorder = fakeRecorder({ path: process.env.TEST_RECORDER });
+  if (process.platform !== 'win32') delete recorder.spawn;
+  else recorder.spawn = file => openWith(process.execPath, [file], { cwd: process.env.TEST_HOME, platform: 'win32' });
+  const listener = await rig({ home: process.env.TEST_HOME, recorder }).start();
+  process.on('SIGINT', () => listener.stop('ended'));
+  process.stdout.write('ready');
+  await listener.done;
+  process.exit();`;
+
+// The wizard at the mic's level, for the first mic of its own list.
+const WIZARD = `
+  import { dirname } from 'node:path';
+  import { runSetup } from ${urlOf('../skills/incantation/scripts/setup.mjs')};
+  import { fakeRecorder } from ${urlOf('incantation-listen-fixture.mts')};
+  const [home, recorder] = [process.env.TEST_HOME, process.env.TEST_RECORDER];
+  const options = { home, startDir: home, pathValue: dirname(recorder), fs: { isFile: p => p === recorder, realpath: p => p }, list: fakeRecorder().list };
+  const { stamp } = JSON.parse((await runSetup(['wizard', 'devices'], options)).lines.at(-1));
+  void runSetup(['wizard', 'level', '0', stamp], options);
+  process.stdout.write('ready');`;
 
 /**
- * Runs a listener as a program of its own, and lets `end` end it once its recorder is on. The recorder gives one sound and no
+ * Runs `code` as a program of its own, and lets `end` end it once its recorder is on. The recorder gives one sound and no
  * more, and holds a connection to this test, which closes with it. Gives the signal that the recorder was told to stop with, or ''.
  */
-async function toldAtEnd(t: TestContext, end: (program: ChildProcess, home: string) => unknown) {
+async function toldAtEnd(t: TestContext, code: string, end: (program: ChildProcess, home: string) => unknown) {
   const server = createServer();
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const connected = once(server, 'connection');
   const home = makeHome();
-  const recorder = join(home, 'a $(exit 9); recorder.cjs'); // sh reads none of its name as script
+  const folder = join(home, 'a $(exit 9); folder'); // sh reads none of its name as script
+  mkdirSync(folder);
+  const recorder = join(folder, 'ffmpeg');
   writeFileSync(recorder, `#!${process.execPath}
     process.stdout.on('error', () => {});
     process.stdout.write('.');
     for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => test.end(signal));
     const test = require('node:net').connect(${(server.address() as AddressInfo).port}, '127.0.0.1').on('close', () => process.exit());`, { mode: 0o755 });
-  // It ends as the command line does. Windows runs no script by its first line, so there Node opens the recorder.
-  const code = `
-    import { openWith } from ${JSON.stringify(pathToFileURL(LISTEN).href)};
-    import { fakeRecorder, rig } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'incantation-listen-fixture.mts')).href)};
-    const recorder = fakeRecorder({ path: process.env.TEST_RECORDER });
-    if (process.platform !== 'win32') delete recorder.spawn;
-    else recorder.spawn = file => openWith(process.execPath, [file], { cwd: process.env.TEST_HOME, platform: 'win32' });
-    const listener = await rig({ home: process.env.TEST_HOME, recorder }).start();
-    process.on('SIGINT', () => listener.stop('ended'));
-    process.stdout.write('ready');
-    await listener.done;
-    process.exit();`;
   const program = spawn(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, TEST_HOME: home, TEST_RECORDER: recorder }, stdio: ['ignore', 'pipe', 'ignore'], detached: process.platform !== 'win32', windowsHide: true });
   const ready = once(program.stdout!, 'data');
   let recorderSide: Socket | undefined;
@@ -55,7 +71,7 @@ async function toldAtEnd(t: TestContext, end: (program: ChildProcess, home: stri
     rmSync(home, { recursive: true, force: true });
   });
   [recorderSide] = (await comes(connected, 'the recorder is on')) as [Socket];
-  await comes(ready, 'the listener is up');
+  await comes(ready, 'the program is up');
   let told = '';
   recorderSide.on('error', () => {});
   recorderSide.on('data', d => (told += d));
@@ -67,14 +83,18 @@ async function toldAtEnd(t: TestContext, end: (program: ChildProcess, home: stri
 }
 
 test('GRIM-697: the recorder ends when its program is gone', async t => {
-  assert.equal(await toldAtEnd(t, program => program.kill('SIGKILL')), '');
+  assert.equal(await toldAtEnd(t, LISTENER, program => program.kill('SIGKILL')), '');
+});
+
+test('GRIM-698: the setup wizard\'s recorder ends when its program is gone', { skip: process.platform === 'win32' && 'the wizard finds only an ffmpeg.exe there' }, async t => {
+  assert.equal(await toldAtEnd(t, WIZARD, program => program.kill('SIGKILL')), '');
 });
 
 test('GRIM-697: a stop and a Ctrl+C in the terminal tell the recorder to stop', { skip: process.platform === 'win32' && 'Windows has no such signals' }, async t => {
   const signal = process.platform === 'darwin' ? 'SIGINT' : 'SIGTERM';
-  assert.equal(await toldAtEnd(t, (_, home) => cli(home, 'stop')), signal);
+  assert.equal(await toldAtEnd(t, LISTENER, (_, home) => cli(home, 'stop')), signal);
   // A terminal sends its Ctrl+C to the whole group of the program.
-  assert.equal(await toldAtEnd(t, program => process.kill(-program.pid!, 'SIGINT')), signal);
+  assert.equal(await toldAtEnd(t, LISTENER, program => process.kill(-program.pid!, 'SIGINT')), signal);
 });
 
 test('GRIM-697: nothing of a recorder is left once it has ended', { skip: process.platform === 'win32' && 'Windows has no process groups' }, async t => {
