@@ -22,7 +22,7 @@ the chat, with control over when listening begins and whose approval counts.
 - **The voice path keeps no recording, and keeps heard words only in debug
   mode.** Heard words go into the chat, where the app can retain them and send
   them to its provider. The turn trace keeps timings and outcomes, and keeps
-  the words only while the owner has debug mode on. Temporary reply files
+  the words only while debug mode is on. Temporary reply files
   support the mic band and fallback playback. [Data flows](../../security/brigade.md#what-leaves-the-machine) · [Turn trace decision](../../adr/0087-incantation-keeps-a-turn-trace-with-words-only-in-debug-mode.md)
 - **Joining is the only gate.** Whoever joined the phone room can do and say
   yes to everything the person at the computer can. Names are shown, and limit

@@ -59,7 +59,8 @@ export type BrowserInput =
  * What the mod asks for the Incantation page in a browser, in `engine: { config, voice }`
  * (incantation C27): to open one, where `isInPane` asks for its link
  * in place of a browser, or whether one is there. `started` also makes this chat the one that
- * **Start listening** asks, as voice has started in it. `isThere` changes nothing. Both are answered with
+ * **Start listening** asks, as voice has started in it. `isThere` changes nothing, but with
+ * `isSent`, from a chat that sent its owner's phone to the page, a phone's **Start listening** asks that chat. Both are answered with
  * `isPageMicOff` too, when the person turned the page's mic off (incantation C28). The answer to `open` holds a
  * `pageKey`, and `started` gives it back: by it a chat on a new connection takes its open page over (incantation C48).
  */
@@ -67,7 +68,7 @@ export type VoiceInput = {
   /** `setup` opens the page on the setup's summary, for `/incantation install` (incantation C64). */
   open?: { session: string; isInPane?: boolean; setup?: boolean }
   started?: { session: string; pageKey?: string }
-  isThere?: { session: string }
+  isThere?: { session: string; isSent?: true }
   /** One heard line of the chat that holds voice, or the end of its voice (incantation C48). */
   heard?: { session: string; text?: string; ended?: true }
 }

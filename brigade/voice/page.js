@@ -29,12 +29,12 @@
   const creature = createCreature(canvas);
   const typed = host.app === 'codex' ? '$incantation' : '/incantation';
   const isBrowser = host.app === undefined;
-  // Wisp settings: on every PC page (Antigravity, Codex, and Claude Code browser), never on phones (incantation C56).
+  // Wisp settings: on every page, a phone's included (incantation C56).
   let multi;
   const wisp = typeof createWispSettings === 'function'
-    ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed, setup: () => setup, blocked: () => changeBlock(), stopVoice: () => stopForChange() })
+    ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed, isPhone: host.hasDoor === true, setup: () => setup, blocked: () => changeBlock(), stopVoice: () => stopForChange() })
     : undefined;
-  // Multiplayer voice: on every PC page whose script has it (docs/spec/incantation/03-modules.md).
+  // Multiplayer voice: on every page whose script has it, a phone's included (docs/spec/incantation/03-modules.md).
   multi = typeof createMultiplayer === 'function'
     ? createMultiplayer({ h, fill, call: host.call, render: () => render(), onOpen: () => wisp?.close(), wisp: () => view?.wisp, onWisp: next => { if (view && next) view = { ...view, wisp: next }; wisp?.sync(next); }, isPhone: !!host.hasDoor, ...(!isBrowser && { inFrame: true, popOut: () => popOutOfFrame(), isLive: () => view?.multiplayer === true }) })
     : undefined;
@@ -425,7 +425,7 @@
     mic: [h('rect', { x: 8.75, y: 2.75, width: 6.5, height: 11.5, rx: 3.25 }), h('path', { d: 'M5.25 11a6.75 6.75 0 0 0 13.5 0M12 17.75v3.5M8.75 21.25h6.5' })],
     voice: h('path', { d: 'M3.25 9.25v5.5H7l5.25 4.5V4.75L7 9.25zM15.75 9.25a4 4 0 0 1 0 5.5M18.25 6.5a7.75 7.75 0 0 1 0 11' }),
     stop: h('rect', { x: 6, y: 6, width: 12, height: 12, rx: 2.25 }),
-    // A phone's Stop leaves the room (incantation C37): a door, for no label is drawn.
+    // A phone's way out of the room (incantation C37): a door, for no label is drawn.
     door: h('path', { d: 'M3.75 20.75h16.5M6.25 20.75V4.75a1.5 1.5 0 0 1 1.5-1.5h8.5a1.5 1.5 0 0 1 1.5 1.5v16M14 12v.5' }),
   };
   let areTipsAway = false; // Escape was pressed, until the pointer or the focus goes on
@@ -544,8 +544,9 @@
         wisp?.button(),
         // A phone's popover of its own mic and sharing, where the PC's page has its QR button (incantation C37).
         host.button?.(h, () => render()),
-        // On a phone, Stop leaves the room, and voice goes on for everyone else (incantation C37).
-        host.hasDoor ? signButton('door', 'Leave the room', stop, {}) : signButton('stop', 'Stop voice', stop, {})),
+        // On a phone the door leaves the room, and voice goes on for everyone else (incantation C37).
+        host.hasDoor && signButton('door', 'Leave the room', host.leaveRoom, {}),
+        signButton('stop', host.hasDoor ? 'Stop voice for everyone' : 'Stop voice', stop, {})),
       roomNow(),
       versionsLine(),
       pageMicLine(),
@@ -660,12 +661,14 @@
 
   // --- before and after (I13 to I15) ---
 
-  const OPEN_MIC = isBrowser
+  const OPEN_MIC = host.hasDoor
+    ? 'Voice starts on the computer, for everyone in the room. Its mic stays open until someone stops voice. What it hears goes into the chat that started voice and to its model’s provider.'
+    : isBrowser
     ? 'The mic stays open until you stop it, also when you look at another chat. Closing this page does not stop the mic. What it hears goes into the chat that started voice and to its model’s provider.'
     : 'The mic stays open until you stop it, also when you look at another chat. Closing this tab stops it. What it hears goes into this chat and to its model’s provider.';
   const ASKED = 'The chat was asked to start voice. It starts when the chat is free. If nothing happens, look in the chat.';
   const WHY = {
-    button: 'You stopped it.',
+    button: 'Stop voice was pressed, here or on a joined phone.',
     phrase: 'You ended it by voice.',
     chat: 'The chat ended it.',
     outside: 'It was stopped from outside this chat, for example in the Brigade panel.',
@@ -686,7 +689,7 @@
   const startButton = () => (host.canSend() || isBrowser
     ? [
         wisp
-          ? h('div', { key: 'start-actions', class: 'start-actions' }, button('Start listening', start, { key: 'main', off: !isStill() || busy.has('start'), look: 'button main' }), wisp.button(true))
+          ? h('div', { key: 'start-actions', class: 'start-actions' }, button('Start listening', start, { key: 'main', off: !isStill() || busy.has('start'), look: 'button main' }), wisp.button(true), host.hasDoor && multi.button())
           : button('Start listening', start, { key: 'main', off: !isStill() || busy.has('start'), look: 'button main' }),
         noteAt('start'),
       ]
@@ -762,7 +765,7 @@
     if (setup?.isShown() && view.state !== 'elsewhere') return setup.draw();
     if (isSummaryComing) return !isAhead(openedAt + HALF_SECOND) && whole('Voice setup', h('p', { class: 'soft' }, 'Looking at what this computer has.'));
     // With voice on it is in the band.
-    return [PARTS[view.state]?.(), host.hasDoor && multi && h('div', { key: 'room', class: 'room' }, multi.button())];
+    return [PARTS[view.state]?.(), host.hasDoor && multi && !mayStart() && h('div', { key: 'room', class: 'room' }, multi.button())];
   }
 
   // --- what starts it all ---

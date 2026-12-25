@@ -44,7 +44,7 @@ import { sayAsOwner } from './quick-press.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { armQuietly, isLead } from './seat.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { brigadeLink } from '../phone-commands.ts'
+import { pageLink } from '../phone-commands.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { phoneSigner } from './members.ts'
 
@@ -271,7 +271,7 @@ async function linkToPhone($: EngineInterface): Promise<string> {
   if ('error' in at) return BROWSER_SAYS.noFolder
   const unshown = await reportForPage($)
   if (unshown !== undefined) return unshown
-  const { text, isLinked } = await brigadeLink($, await phoneSigner($))
+  const { text, isLinked } = await pageLink($, await phoneSigner($), 'brigade')
   if (!isLinked) return text
   const before = shared.browserSeat
   const answer = await askPage($, { config: at.config, browser: { sit: { session: at.id }, ...(before && { seat: before.key }) } })

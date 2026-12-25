@@ -107,6 +107,7 @@ show as your messages and are not repeated.
 | `/incantation mute-voice` / `unmute-voice` | Silences spoken audio while keeping transcript turns and chat replies active |
 | `/incantation dip off` / `dip on` | Stops or starts turning other programs' sound down while Claude speaks (or ask aloud: `"stop turning my music down"`); on at first |
 | `/incantation browser` | Opens the Incantation page beside the chat where Claude Desktop has the Browser pane, and else in your browser, also while voice is off ([more](#the-page-in-a-browser)) |
+| `/incantation browser` over Remote Control | Answers with the link that opens the page on your phone, while multiplayer is on |
 | `/incantation browser default` | Opens it in your default browser, and keeps it there |
 | `/incantation browser off` / `browser on` | Stops or lets the page open by itself when voice starts, in every chat; on at first |
 | `/incantation page-mic off` / `page-mic on` | Stops or lets the page in a browser hear you in place of the listener's own mic; on at first |
@@ -144,7 +145,8 @@ stop there, and start voice again with **Start listening**.
   closing the page does not stop the mic. Press **Stop voice**, or say `"that's all"`.
 - **To keep the page off the mic,** type `/incantation page-mic off`. It counts from the next
   voice start; `/incantation page-mic on` undoes it.
-- **Start listening** asks the chat that opened the page, or the one that started voice since.
+- **Start listening** asks the chat that opened the page, or the one that started voice since. On a phone, it asks
+  the chat where you typed `/incantation browser` over Remote Control, if that was later.
   It starts when that chat is free. If nothing happens, look in the chat.
 - **To have voice in one place,** press **Hide** in the mic band. The band comes back when the
   page is closed, and each time voice starts.
@@ -313,6 +315,9 @@ network can join while the room is on. They talk to Claude, which can run comman
 computer, their yes counts as yours, and in Claude Code they steer every lead and member on the Brigade
 page. The names say who is who, and limit nobody. A joined phone has the same popup as your
 own page: it lets others in, removes a phone, renews and erases, and turns the room off.
+In a Claude Code chat it starts voice too, and in every app it stops voice for everyone and
+changes **Wisp settings**. **Leave the room** takes only that phone out. Setting voice up, or
+changing the hearing model, the voice or the mic, stays at the computer.
 **Remove** disconnects a phone and changes the link; so does turning the room on.
 Everyone who
 joins hears the others live and sees what was said, and what they say goes to your
@@ -322,6 +327,8 @@ In Claude Code, `/incantation phone on` also works over Remote Control, so you c
 open the room from your phone when you are away from the computer. Be on your home
 network or its VPN to reach it. Its reply and `/incantation phone link` give the link
 that joins. The link is then in the chat, so claude.ai and your model's provider get it.
+`/incantation browser` gives the same link once multiplayer is on, and **Start listening** on
+the phone then starts voice in that chat.
 
 | | Windows | macOS and Linux |
 |---|---|---|

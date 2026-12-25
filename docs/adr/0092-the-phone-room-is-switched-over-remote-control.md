@@ -13,8 +13,8 @@ it from a phone, with an address they can tap in chat.
   at the computer (`composer`), whichever command it is. Every other origin is refused.
 - There is one join link: the room's address with the join code after `#join=`. It is
   the QR code, the line under it and its **Copy**, the reply to `/incantation phone on` and
-  to `/incantation phone link`, and, for the Brigade page, the reply to `/brigade` typed over
-  Remote Control. Opening it and pressing **Join** is all that joining takes.
+  to `/incantation phone link`, and, typed over Remote Control, the reply to `/brigade` for the
+  Brigade page and to `/incantation browser` for the voice page. Opening it and pressing **Join** is all that joining takes.
 - The code after `#` never goes to a server in the address, and the phone's page takes it
   off its address at once. The service's `status` tool gives the link only with the mod's
   proof; a page's link rests on the page's sign-in, the phone's key or, in an app, on the app's
@@ -47,4 +47,5 @@ server's room, and the Brigade page for the Brigade service's.
 - **2026-12-25.** GRIM-724 put the join code in the link and took the one-time link out. The
   owner: "Can we put the code of joining the room directly in the QR code and in the link to
   join it? Right now, it's really hard to join the room when things are like that." It also
-  let `renew` and `erase` count over Remote Control.
+  let `renew` and `erase` count over Remote Control, and `/incantation browser` answer with the
+  link there.

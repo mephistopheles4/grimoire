@@ -1,9 +1,8 @@
-// Wisp settings popover for PC Incantation pages (incantation C56).
-// Loaded in MCP App (Antigravity/Codex) and default PC browser; never loaded on phones.
+// Wisp settings popover (incantation C56), on every Incantation page: in Codex and Antigravity, in a browser and on a phone.
 
 function createWispSettings(given) {
   'use strict';
-  const { h, fill, showHidden, call, render, onOpen, typed = '/incantation', setup = () => undefined, blocked = () => undefined, stopVoice = async () => undefined } = given;
+  const { h, fill, showHidden, call, render, onOpen, typed = '/incantation', setup = () => undefined, isPhone = false, blocked = () => undefined, stopVoice = async () => undefined } = given;
 
   const WISP_CUES = [
     'Listening.', 'One sec.', 'Let me see.', 'On it.', 'Looking into it.',
@@ -184,7 +183,7 @@ function createWispSettings(given) {
     redraw();
     const res = await call('voice_settings', { preview: phrase });
     previewing = false;
-    if (res?.data?.previewed) statusText = `Previewed “${phrase}”.`;
+    if (res?.data?.previewed) statusText = `Previewed “${phrase}”${isPhone ? ' at the computer' : ''}.`;
     else errorText = typeof res?.refused === 'string' ? res.refused : 'Could not preview cue.';
     redraw();
   }
@@ -312,8 +311,8 @@ function createWispSettings(given) {
           'aria-disabled': disabled ? 'true' : undefined,
           onclick: () => !disabled && save({ debugTrace: !state.debugTrace }, state.debugTrace ? 'Debug mode is off. The trace is deleted.' : 'Debug mode is on.'),
         })),
-      h('p', { id: 'wisp-debug-note', class: 'small soft' }, 'Keeps the words heard, guests’ words included, on this computer.'),
-      state.debugTrace && h('p', { key: 'debug-on', class: 'debug-on' }, 'Debug mode is on: the words heard in this room are being kept on this computer.'));
+      h('p', { id: 'wisp-debug-note', class: 'small soft' }, `Keeps the words heard, guests’ words included, on ${isPhone ? 'the host’s' : 'this'} computer.`),
+      state.debugTrace && h('p', { key: 'debug-on', class: 'debug-on' }, `Debug mode is on: the words heard in this room are being kept on ${isPhone ? 'the host’s' : 'this'} computer.`));
   }
 
   function place() {

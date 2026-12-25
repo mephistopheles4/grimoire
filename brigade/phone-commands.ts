@@ -10,6 +10,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import {
+  CERTIFICATE_SAYS,
   PHONE_WHY_SAYS,
   RENEW_MS,
   homeFrom,
@@ -90,8 +91,8 @@ function offSays({ phones: { length } }: PhoneStatus): string {
 
 export const PHONE_COMMAND_SAYS = {
   elsewhere: 'Multiplayer is switched only by what you type, at this computer or over Remote Control. Nothing was changed.',
-  away: 'Be on your home network or its VPN before you open this.\nIf this phone has joined before and you see a certificate warning, stop: you may not be at your computer\'s page.',
-  awayOneNetwork: 'Be on the same network as this computer before you open this.\nA certificate warning is expected after each on: before you accept it, compare its SHA-256 with the one /incantation phones gives.',
+  away: `Be on your home network or its VPN before you open this.\n${CERTIFICATE_SAYS.usual} ${CERTIFICATE_SAYS.compare}`,
+  awayOneNetwork: `Be on the same network as this computer before you open this.\n${CERTIFICATE_SAYS.oneNetwork} ${CERTIFICATE_SAYS.compare}`,
   mic: "This computer's mic is on: people near it are heard on the phones.",
   noLink: 'Multiplayer is off, so there is no link. Type /incantation phone on first.',
   noPage: 'The phone room is off, so there is no link to the page.\nNEXT: Type /incantation phone on, then /brigade again.',
@@ -182,13 +183,13 @@ async function awaySays($: EngineInterface, { oneNetwork }: PhoneStatus): Promis
   return `\n\n${oneNetwork ? PHONE_COMMAND_SAYS.awayOneNetwork : PHONE_COMMAND_SAYS.away}${(await isMicOpen($)) ? `\n${PHONE_COMMAND_SAYS.mic}` : ''}`
 }
 
-/** `/brigade` over Remote Control (GRIM-712): the link that joins on the Brigade page, or why there is none. */
-export async function brigadeLink($: EngineInterface, sign: Signer): Promise<{ text: string; isLinked: boolean }> {
+/** `/brigade` and `/incantation browser` over Remote Control (GRIM-712, GRIM-724): the link that joins on the Brigade page or the voice page, or why there is none. */
+export async function pageLink($: EngineInterface, sign: Signer, path: '' | 'brigade'): Promise<{ text: string; isLinked: boolean }> {
   const proof = sign('link')
   const given = await ask($, { link: {}, ...(proof ? { proof } : {}) })
   if ('refused' in given) return { text: refusal(given), isLinked: false }
   const isLinked = joinLink(given) !== undefined
-  return { text: `${linkSays(given, Date.now(), 'brigade')}${isLinked ? await awaySays($, given) : ''}`, isLinked }
+  return { text: `${linkSays(given, Date.now(), path)}${isLinked ? await awaySays($, given) : ''}`, isLinked }
 }
 
 const refusal = ({ refused, next }: { refused: string; next?: string }) => `${refused.endsWith('.') ? refused : `${refused}.`}${next === undefined ? '' : `\nNEXT: ${next}`}`

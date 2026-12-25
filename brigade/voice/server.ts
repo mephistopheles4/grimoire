@@ -176,7 +176,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
       folder,
       port: roomGiven.port ?? readSettings(folder).phonePort,
       at: () => phoneAt,
-      voice: () => (own && voice === own ? { isOn: own.isOn, view: own.view, removeJoined: async () => !('refused' in asPage(await removeJoined(own))) } : undefined),
+      voice: () => (own && voice === own ? { isOn: own.isOn, view: own.view, removeJoined: async () => !('refused' in asPage(await removeJoined(own))), stop: () => own.close(ENDS.button), settings: async inputs => asPage(await handleSettings(inputs as Args)) } : undefined),
       app: ownApp,
       chatName: () => readWispSettings(home).name,
       // The page shows it, and the next line to the chat carries the notice, with no code or name (S4.6).
