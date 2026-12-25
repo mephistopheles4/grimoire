@@ -7,7 +7,7 @@ Decided in GRIM-714.
 says when a case earns its place, and each skill has a budget. No other runner starts an
 agent to test a skill.
 
-- **A run is clean.** The person's own settings, instructions, skills and connectors don't
+- **A run is clean.** The person's own settings, instructions, skills and MCP servers don't
   load, so a result is about the skill. A reply that exists only to get past somebody's own
   instructions never goes into a case. Claude Code's own bundled skills stay.
 - **A fixed grader comes first.** A pattern, a tool call or a file decides what it can, at no
@@ -25,6 +25,8 @@ agent to test a skill.
 - The whole plugin loads, so no case shows a skill alone.
 - No case adds a known conflict back, such as the owner's own instructions, so a skill that
   fails only beside them fails in use first.
+- One run of a case is the rule, to save cost, where the practice cases had to pass three
+  times out of three. So a pass doesn't show how often the skill gets it right.
 - A case is one message. A later turn is told in the prompt or read from a saved conversation.
 - A case that needs a shell runs only where Claude Code has an operating-system sandbox. On
   Windows, that is WSL2.

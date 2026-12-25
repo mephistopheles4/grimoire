@@ -1306,6 +1306,6 @@ const Interview = (() => {
     return { high, proposal: shown, fields: shown };
   }
 
-  return { LIMITS, cutSection, save, restore, redraft, forget, readBack, exportContract, checkDraft, shapesIn, mask, quoted, folded, KEY_SHAPES, blockOf, blockText, checkBlock, tally, view, sentence, reveal };
+  return { LIMITS, cutSection, save, restore, redraft, forget, readBack, exportContract, checkDraft, shapesIn, mask, quoted, folded, blockOf, blockText, checkBlock, tally, view, sentence, reveal };
 })();
 if (typeof module !== 'undefined') module.exports = Interview;
