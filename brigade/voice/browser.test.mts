@@ -1243,6 +1243,8 @@ test('claim 8: the page listens on the port kept in page-port.json, at each link
   const first = kept();
   assert.ok(Number.isInteger(first) && first >= 20000 && first <= 29999, String(first));
   assert.equal(Number(links.at(-1)!.port), first);
+  await mod({ open: { session: CHAT } });
+  assert.equal(kept(), first, 'a second link picks no other');
   const port = await freePort();
   writeFileSync(join(place.folder, 'page-port.json'), JSON.stringify({ port }));
   for (const at of ['at a link', 'after a second link']) {

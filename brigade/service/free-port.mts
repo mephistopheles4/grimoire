@@ -9,7 +9,7 @@ import net from 'node:net';
 
 const ADDRESS = '127.0.0.1';
 export const PORTS = { from: 10000, to: 19999 } as const;
-const BLOCK = 100;
+export const BLOCK = 100;
 
 /** A listener on this port, or undefined where another program has it, or Windows keeps it for itself. */
 const listenerOn = (port: number) => new Promise<net.Server | undefined>((done, failed) => {
