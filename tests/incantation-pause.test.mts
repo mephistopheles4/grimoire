@@ -12,7 +12,7 @@ import { Gate, Joiner } from '../skills/incantation/scripts/gate.mjs';
 import { messageOf, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
 import { readChannel, sendProgress } from '../skills/incantation/scripts/listen.mjs';
 import { TurnHold } from '../skills/incantation/scripts/turn.mjs';
-import { HANG_MS, cli, fakeEngine, heldRig, joinPipe, rig, spoken, until, wait } from './incantation-listen-fixture.mts';
+import { HANG_MS, byNow, cli, fakeEngine, heldRig, joinPipe, rig, spoken, until, wait } from './incantation-listen-fixture.mts';
 import type { HeldRig, Rig, RigOptions } from './incantation-listen-fixture.mts';
 
 const ANA = '[voice from Ana on "Kitchen"]';
@@ -27,14 +27,18 @@ const tone = (amp: number) => {
   for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
   return b;
 };
-/** The band's click: a file whose time, `agoMs` back, is when it was made. */
-const click = async (r: Rig, word: string, agoMs: number) => {
+/** The band's click: a file whose time, `agoMs` back, is when it was made. It does not wait for the listener to read it. */
+const press = (r: Rig, word: string, agoMs: number) => {
   const path = commandPath(r.home);
   writeFileSync(`${path}.new`, word);
   const made = (Date.now() - agoMs) / 1000;
   utimesSync(`${path}.new`, made, made);
   renameSync(`${path}.new`, path);
-  await until(() => !existsSync(path), 'the click is read');
+};
+/** A click that the listener's timer reads. */
+const click = async (r: Rig, word: string, agoMs: number) => {
+  press(r, word, agoMs);
+  await until(() => !existsSync(commandPath(r.home)), 'the click is read');
 };
 const deliveredTexts = (r: PauseRig) => r.trace().filter(line => line.outcome === 'delivered').map(line => line.text);
 /** The turns of the next delivery, which holds all that the listener has kept from one speaker so far. */
@@ -562,6 +566,71 @@ test('GRIM-599 claim 6: a click made before a long talk is cut ends the part at 
   assert.ok(line.voiceMs <= 3300 - 210, `nothing after the click is in it: ${line.voiceMs}`);
 });
 
+for (const change of ['takes the mic', 'leaves']) {
+  test(`GRIM-703: a mute click just before the voice page ${change} counts from the moment of the click`, async t => {
+    const r = await room(t, { phones: true, knobs: { commandPollMs: HANG_MS, commandFreshMs: HANG_MS } });
+    const sent = (type: string, body = Buffer.alloc(0)) => r.pipe.socket.write(messageOf(type, body));
+    const take = async () => {
+      sent('g');
+      await until(() => r.recorder.killed, 'the page has the mic');
+    };
+    const says = async (amp: number, ms: number, isPage = change === 'leaves') => {
+      if (!isPage) return r.frames(amp, framesFor(ms));
+      for (let i = 0; i < framesFor(ms); i++) {
+        sent('s', Buffer.concat([numberOf(0), tone(amp)]));
+        r.t += FRAME;
+        await r.pipe.heard();
+        await r.lands();
+      }
+    };
+    if (change === 'leaves') await take();
+    await says(ROOM, 1020);
+    await says(VOICE, 1500);
+    press(r, 'mute', 600);
+    if (change === 'leaves') {
+      const { length } = r.recorder.spawned;
+      sent('l');
+      await until(() => r.recorder.spawned.length > length, 'the recorder has the mic again');
+    } else await take();
+    await says(ROOM, 3000, change !== 'leaves');
+    const [line] = r.trace();
+    assert.equal(line.outcome, 'delivered', 'the words before the click');
+    assert.ok(line.voiceMs <= 1500 - 540, `the click is 600 ms back, less two frames: ${line.voiceMs}`);
+    assert.equal(r.trace().length, 1);
+    assert.equal(await cli(r.home, 'status'), 'muted\n');
+  });
+}
+
+// The mutes come from the command line or, with a holder, over its pipe.
+for (const held of [false, true]) {
+  const from = held ? 'the pipe' : 'the command line';
+  const asks = (r: PauseRig, word: string) => (held ? r.ask(word) : cli(r.home, word));
+  for (const [clicked, asked, isMuted] of [['unmute', 'mute', true], ['mute', 'unmute', false]] satisfies [string, string, boolean][]) {
+    test(`GRIM-703: "${asked}" from ${from} after a click on "${clicked}" counts, though the click was not read yet`, async t => {
+      // The ask reads the click. The talk past softTurnMs is there so that the file is read in any case, as the timer would.
+      const r = await room(t, { held, knobs: { softTurnMs: 300, commandPollMs: HANG_MS, commandFreshMs: HANG_MS } });
+      if (isMuted) await asks(r, 'mute');
+      press(r, clicked, 100);
+      await asks(r, asked);
+      await r.say(900);
+      assert.equal(existsSync(commandPath(r.home)), false, 'the click is read by now');
+      assert.match(await cli(r.home, 'status'), isMuted ? /^muted\n$/ : /^(?!muted)[a-z]/);
+    });
+  }
+
+  test(`GRIM-703: with a mute click and then "unmute" from ${from}, the part before the click is what is delivered`, async t => {
+    const r = await room(t, { held, knobs: { commandPollMs: HANG_MS, commandFreshMs: HANG_MS } });
+    await r.say(1500);
+    press(r, 'mute', 600);
+    await asks(r, 'unmute');
+    await r.still(3000);
+    const [line] = r.trace();
+    assert.equal(line.outcome, 'delivered');
+    assert.ok(line.voiceMs <= 1500 - 540, `the click is 600 ms back, less two frames: ${line.voiceMs}`);
+    assert.equal(r.trace().length, 1);
+  });
+}
+
 test('GRIM-599 claim 6: a click outranks a spoken mute or unmute said before it, however late its text is', async t => {
   for (const textMs of [300, 900]) {
     const start = (texts: string[]) => room(t, { texts, textMs, settings: { debugTrace: true } });
@@ -662,6 +731,50 @@ test('GRIM-599: the end of voice throws away what is still on its way, so its go
     await r.still(1500);
     await until(() => r.player.plays.length === 1, `the goodbye plays, ${still} ms after the last word`);
   }
+});
+
+test('GRIM-703: the first sound after an unmute click is dropped also when the voice page takes the mic with the canceller behind', async t => {
+  const behind: (() => void)[] = [];
+  let isBehind = false;
+  const aec = { active: true, close() {}, process: (frame: Buffer) => (isBehind ? new Promise(done => behind.push(() => done(frame))) : Promise.resolve(frame)) };
+  const r = await room(t, { aec, phones: true, knobs: { commandPollMs: HANG_MS, commandFreshMs: HANG_MS } });
+  const page = async (amp: number, ms: number) => {
+    for (let i = 0; i < framesFor(ms); i++) {
+      r.pipe.socket.write(messageOf('s', Buffer.concat([numberOf(0), tone(amp)])));
+      r.t += FRAME;
+      await r.pipe.heard();
+      await r.lands();
+    }
+  };
+  await cli(r.home, 'mute');
+  await r.say(600);
+  isBehind = true;
+  await r.say(FRAME);
+  press(r, 'unmute', 0);
+  r.pipe.socket.write(messageOf('g', Buffer.alloc(0)));
+  await until(() => r.recorder.killed, 'the page has the mic');
+  while (behind.length) {
+    behind.shift()!();
+    await r.lands();
+  }
+  await page(VOICE, 900);
+  await page(ROOM, 3000);
+  const line = r.trace().find(one => one.outcome === 'delivered');
+  // captureMs, 120 ms, is dropped after the click: a frame of it was in the canceller at the most.
+  assert.ok(line.voiceMs <= 900 - 90 && line.voiceMs >= 600, `the sound after the unmute: ${line.voiceMs}`);
+});
+
+test('GRIM-703: the end of voice throws away the held part of a long talk, also with a mute click not read yet', async t => {
+  const r = await room(t, { held: true, texts: ['The long part.'], knobs: { softTurnMs: 3000, commandPollMs: HANG_MS, commandFreshMs: HANG_MS } });
+  const next = r.ask('wait');
+  await r.say(3300);
+  await r.still(450);
+  assert.deepEqual(r.trace().map(line => line.outcome), ['delivered'], 'the long part is held for its rest');
+  press(r, 'mute', 100);
+  assert.equal(await r.ask('mute-end'), 'mic-muted');
+  await r.still(1500);
+  assert.equal(existsSync(commandPath(r.home)), false, 'the click is read');
+  assert.equal(await byNow(next), 'pending', 'nothing of it came');
 });
 
 test('GRIM-599 claim 6: words that wait in the text joiner are never joined over a mute', () => {

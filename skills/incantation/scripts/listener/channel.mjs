@@ -54,11 +54,17 @@ export function makeChannel(voice, parts) {
       state.incoming = [];
       joiner.take();
       state.cue = null;
+      pollCommand(); // only now, since a mute click hands on the held part of a long talk
       parts.mutes.setMuted(true);
       return 'mic-muted\n';
     },
     'mute-voice': () => (parts.mutes.setVoiceMuted(true), 'voice-muted\n'),
     'unmute-voice': () => (parts.mutes.setVoiceMuted(false), 'voice-unmuted\n'),
+  };
+  // Reads a waiting click first: it was made before this ask, and the person's last act counts.
+  const takeMute = word => {
+    if (word !== 'mute-end') pollCommand();
+    return MUTES[word]();
   };
 
   // The bytes that a header counted, within the handshake time.
@@ -157,7 +163,7 @@ export function makeChannel(voice, parts) {
       asked.last = 'preview-failed\n';
       return void parts.cues.previewCue(asked.text).then(ans => asked.end(ans));
     }
-    if (Object.hasOwn(MUTES, asked.verb)) return void asked.end(MUTES[asked.verb]());
+    if (Object.hasOwn(MUTES, asked.verb)) return void asked.end(takeMute(asked.verb));
     try {
       writeDip(home, asked.verb === 'dip-on');
       asked.end(`${asked.verb}\n`);
@@ -219,7 +225,7 @@ export function makeChannel(voice, parts) {
         reloadSettings();
         return void socket.end('reloaded\n');
       }
-      if (Object.hasOwn(MUTES, m[1])) return void socket.end(MUTES[m[1]]());
+      if (Object.hasOwn(MUTES, m[1])) return void socket.end(takeMute(m[1]));
       if (m[1] === 'remove') return void socket.end(parts.joined.remove());
       if (m[1] === 'stop') return void finish('stopped').then(() => socket.end('stopped\n'));
       if (holder) return void socket.end({ wait: 'listener error waiting\n', idle: 'idle-timeout\n', working: '', 'work-on': '', pass: 'refused\n' }[m[1]]);
