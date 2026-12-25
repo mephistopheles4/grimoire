@@ -25,13 +25,17 @@ import { fileURLToPath } from 'node:url';
 import { stateDir } from './lib.mjs';
 import { namedEnv, pythonExe, workerEnv } from './runtime/install.mjs';
 
+// The words of a text, also in a language written without spaces and in one that mixes languages.
+const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' });
 const words = text =>
-  String(text)
-    .toLowerCase()
-    .replace(/['’]/g, '')
-    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-    .split(/\s+/)
+  [...segmenter.segment(String(text).normalize('NFKC').toLowerCase().replace(/['’]/g, ''))]
+    .flatMap(part => part.segment.split(/[^\p{L}\p{M}\p{N}]+/u))
     .filter(Boolean);
+
+// The same in smaller parts, which stay the same when a word is added next to them: split at each apostrophe, and into
+// characters in Chinese and Japanese.
+const CHARACTERS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
+const parts = text => words(String(text).replace(/['’]/g, ' ').replace(CHARACTERS, ' $& '));
 
 /** Is the heard text mostly words of a line just spoken? At least 70% of its
  *  words, and never on nothing. */
@@ -54,11 +58,11 @@ export function isHeldIn(text, texts, share = 0.7) {
     left.set(word, count - 1);
     return count > 0;
   });
-  const saysAllOf = said => {
-    const rest = [...own];
-    return words(said).every(word => rest.includes(word) && rest.splice(rest.indexOf(word), 1));
+  const saysMoreThan = said => {
+    const rest = parts(text);
+    return parts(said).every(word => rest.includes(word) && rest.splice(rest.indexOf(word), 1)) && rest.length > 0;
   };
-  const saysMore = held.length < own.length && texts.every(saysAllOf);
+  const saysMore = held.length < own.length && texts.every(saysMoreThan);
   return own.length > 0 && !saysMore && held.length / own.length >= share;
 }
 
