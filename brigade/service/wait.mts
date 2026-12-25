@@ -63,17 +63,33 @@ export async function comes<T>(promise: Promise<T>, what: string, ...more: never
  * fails with the command's name when no answer comes by the deadline or the connection closes. Each command after that fails
  * with the same words at once, so that a wait that asks again and again ends too. When `t`'s own limit comes first, the log
  * names the commands still unanswered (GRIM-661). A command that Chrome refuses, or whose script throws in the page, fails
- * alone, with Chrome's words (GRIM-684).
+ * alone, with Chrome's words (GRIM-684). So does one to a page that crashed, was closed or shows a dialog: Chrome leaves
+ * those unanswered. At the deadline the words say whether Chrome and that page still answer, and what the page last told of
+ * itself, for one that has `Page.enable` (GRIM-694).
  */
 export function chromeTold(socket: WebSocket, t: Pick<TestContext, 'signal' | 'diagnostic'>) {
   let last = 0;
   let broken: unknown;
-  const asked = new Map<number, { what: string; done: (result: any) => void; failed: (error: Error) => void }>();
+  const asked = new Map<number, { what: string; sessionId?: string; done: (result: any) => void; failed: (error: Error) => void }>();
+  /** Why a page can answer nothing more, by its session. */
+  const gone = new Map<string, string>();
+  /** The names of the last events of each page. No address: a page's can hold its secret. */
+  const told = new Map<string, string[]>();
+  const hear = (method: string, params: any, sessionId = '') => {
+    if (method.startsWith('Page.')) told.set(sessionId, [...(told.get(sessionId) ?? []), method].slice(-6));
+    const session = method === 'Target.detachedFromTarget' ? params.sessionId : sessionId;
+    const why = { 'Inspector.targetCrashed': 'its page crashed', 'Target.detachedFromTarget': 'its page was closed', 'Page.javascriptDialogOpening': 'its page shows a dialog' }[method];
+    if (method === 'Page.javascriptDialogClosed' || method === 'Inspector.targetReloadedAfterCrash') gone.delete(session);
+    if (!why) return;
+    gone.set(session, why);
+    for (const [id, one] of asked) if (one.sessionId === session && asked.delete(id)) one.failed(new Error(`${one.what}, and it cannot: ${why}`));
+  };
   t.signal.addEventListener('abort', () => {
     for (const { what } of asked.values()) t.diagnostic(`still unanswered: ${what}`);
   });
   socket.addEventListener('message', ({ data }) => {
-    const { id, result, error } = JSON.parse(data);
+    const { id, result, error, method, params, sessionId } = JSON.parse(data);
+    if (method) return hear(method, params, sessionId);
     const one = asked.get(id);
     asked.delete(id);
     const thrown = result?.exceptionDetails;
@@ -83,20 +99,34 @@ export function chromeTold(socket: WebSocket, t: Pick<TestContext, 'signal' | 'd
   });
   socket.addEventListener('close', () => {
     for (const { what, failed } of asked.values()) failed(new Error(`the connection to Chrome closed before ${what}`));
+    asked.clear();
     broken ??= new Error('the connection to Chrome closed');
   });
+  /** Whether a command that takes no time still has an answer, for the words of one that had none. */
+  const answers = async (method: string, params: object, sessionId?: string) => {
+    const id = ++last;
+    const answered = new Promise<boolean>(done => asked.set(id, { what: method, sessionId, done: () => done(true), failed: () => done(true) }));
+    socket.send(JSON.stringify({ id, method, params, sessionId }));
+    return (await Promise.race([answered, pause(5_000).then(() => asked.delete(id) && false)])) ? 'still answers' : 'answers nothing';
+  };
   return async (method: string, params = {}, sessionId?: string) => {
     if (broken) throw broken;
-    const id = ++last;
     const what = `Chrome answers ${method} ${JSON.stringify(params).slice(0, 200)}`;
-    const answer = new Promise<any>((done, failed) => asked.set(id, { what, done, failed }));
+    const why = gone.get(sessionId ?? '');
+    // A Page command can bring it back: one answers the dialog, and one loads the page again.
+    if (why && !method.startsWith('Page.')) throw new Error(`${what}, and it cannot: ${why}`);
+    const id = ++last;
+    const answer = new Promise<any>((done, failed) => asked.set(id, { what, sessionId, done, failed }));
     socket.send(JSON.stringify({ id, method, params, sessionId }));
     try {
       return await comes(answer, what);
     } catch (error) {
       // One that Chrome answered is off the list already, and says nothing of the next command.
-      if (asked.delete(id)) broken = error;
-      throw error;
+      if (!asked.delete(id)) throw error;
+      broken = error;
+      const page = sessionId && answers('Runtime.evaluate', { expression: '1' }, sessionId);
+      const state = `; Chrome ${await answers('Browser.getVersion', {})}${page ? `, its page ${await page}${told.has(sessionId) ? ` and last told of ${told.get(sessionId)!.join(', ')}` : ''}` : ''}`;
+      throw (broken = new Error(`${(error as Error).message}${state}`, { cause: error }));
     }
   };
 }
