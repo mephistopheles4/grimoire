@@ -1103,10 +1103,22 @@ test('a Claude chat that draws is offered the page with its tool, and one that d
   }
 });
 
+test('a Claude chat that does not draw gets the whole answer, and a Codex card relays also for a page in the browser (GRIM-719)', async () => {
+  const { claude, codex, pane } = pageTools();
+  const plain = (await claude('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } })).structuredContent!;
+  assert.ok(NO_DATA.every(key => key in plain));
+  assert.deepEqual([plain.data.title, 'inBrowser' in plain, /^http:/.test(plain.url)], ['Box', false, true]);
+
+  const { pageId } = (await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'browser' })).structuredContent!;
+  const started = (await pane({ op: 'init', pageId })).structuredContent!;
+  assert.deepEqual([Boolean(started.view), started.inBrowser, started.relays], [true, undefined, true]);
+});
+
 test("in Claude only a call with the page's own mark reaches skill_page_sync, and any other changes nothing (GRIM-719)", async () => {
   const { ext, call, page } = claudeTools();
   const { pageId } = (await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'mcp-app' }, 'toolu_1')).structuredContent!;
-  const { view } = (await page({ op: 'init', card: 'toolu_1' })).structuredContent!;
+  const { view, relays } = (await page({ op: 'init', card: 'toolu_1' })).structuredContent!;
+  assert.equal(relays, false);
   const session = () => JSON.stringify(ext.pages.getSession(pageId), (_key, value) => (value instanceof Map || value instanceof Set ? [...value] : value));
   const before = session();
   for (const by of ['toolu_01AbC', 'toolu_plugin_1', 'toolu_', 'call_toolu_mcp_call_1', '', 7, ['toolu_mcp_call_1'], undefined]) {
@@ -1161,12 +1173,21 @@ test('a Claude chat opens a page in the chat only when the call asks for that by
 test('in Claude the card of a page in the browser leaves the browser copy the live one, and Open in browser gives the link only when nothing opened (GRIM-719)', async () => {
   let opens: () => unknown = () => undefined;
   const { call, page, openedUrls } = claudeTools({ opener: () => opens() });
-  const { pageId } = (await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } }, 'toolu_1')).structuredContent!;
+  const opened = await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } }, 'toolu_1');
+  const { pageId } = opened.structuredContent!;
   const { ws } = await signIn(openedUrls[0]!);
   assert.deepEqual((await page({ op: 'init', card: 'toolu_1', take: true })).structuredContent, { ok: true, pageId, inBrowser: true });
   const ack = nextMessage(ws);
   ws.send(JSON.stringify({ type: 'submit', id: 'one', text: 'from the browser' }));
   assert.deepEqual(await ack, { type: 'submit_ack', id: 'one', ok: true });
+
+  // An answer holds the link only while no copy is in a browser.
+  const reload = () => call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, pageId }, 'toolu_again');
+  assert.doesNotMatch(JSON.stringify([opened, await reload()]), /url|127\.0\.0\.1/);
+  const gone = waitClose(ws);
+  ws.close();
+  await gone;
+  await until(async () => (await reload()).structuredContent!.url === openedUrls[0], 'the link is there for a person who closed the tab');
 
   const { pageId: inChat } = (await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'mcp-app' }, 'toolu_2')).structuredContent!;
   const { view } = (await page({ op: 'init', card: 'toolu_2' })).structuredContent!;

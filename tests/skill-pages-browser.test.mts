@@ -1384,6 +1384,8 @@ test('in the app no card stays without words: no opening result, a refused openi
   }
 });
 
+const BY_APP = { isError: true, content: [{ type: 'text', text: 'The user does not want to run this tool.' }] };
+const HELD = 'The app did not let this page reach grimoire. NEXT: Press Try again and allow it, or ask in the chat to open the page in the browser.';
 const CLAUDE_DRAWS = { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } }, clientInfo: { name: 'claude-code' } };
 const OF_CLAUDE_PAGE = { 'claudecode/toolUseId': 'toolu_mcp_call_1' };
 const inClaude = (card: string) => ({ _meta: { 'claudecode/toolUseId': card } });
@@ -1438,12 +1440,47 @@ test('in a Claude chat the card of a page in the browser says where the page is 
   const { host, says } = await mounted({ opening: 'never' });
   await says(IN_BROWSER, true);
   assert.deepEqual(opsOf(host), ['init']);
+  // The service's own refusal may pass, so the card asks again by itself. The app's may be a person's no, so it waits for a press.
   const blocked = await mounted({ opening: 'never' }, { init: BLOCKED });
   await blocked.says(CANT_REACH, true);
+  const held = await mounted({ opening: 'never' }, { init: BY_APP });
+  await held.says(HELD, true);
+  await held.pane.iframeJs(RUN_DUE);
+  await held.says(HELD);
+  assert.equal(await held.pane.iframeJs(pressing('Try again')), true);
+  await waitFor(() => opsOf(held.host).length === 2, 'a press asks once more');
+  held.host.answers.init = undefined;
+  await waitFor(() => held.pane.iframeJs(pressing('Try again')), 'the card can be asked again');
+  await held.says(IN_BROWSER);
+  assert.deepEqual(opsOf(held.host), ['init', 'init', 'init'], 'a held card asked by itself');
 
   assert.equal(await copy.js("document.querySelector('#sp-hosted-bar .sp-hosted-status').textContent"), 'Live', 'the copy in the browser stays the live one');
   const read = await client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId: opened.structuredContent.pageId } });
   assert.equal(read.isError, undefined, JSON.stringify(read));
+});
+
+test('in a Claude chat a drawn page whose call the app held keeps its answers, and asks for its commands again only at a press', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
+  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' }, ...inClaude('toolu_1') });
+  const host = await openPaneHost(client, [opened], {}, OF_CLAUDE_PAGE);
+  host.answers.poll = BY_APP;
+  const pane = await (await getBrowser())(host.urlOf(0, { card: 'toolu_1' }));
+  cleanups.push(() => pane.close());
+  await isNow(pane, 'Not connected', 'the page says that it is held');
+  const [change, shows] = CHANGES['eagle-eye'];
+  const before = await pane.iframeJs(shows);
+  await pane.iframeJs(change);
+  const changed = await pane.iframeJs(shows);
+  assert.notEqual(changed, before);
+  await pane.iframeJs(RUN_DUE);
+  host.answers.poll = undefined;
+  assert.equal(await pane.iframeJs(pressing('Try again')), true);
+  const read = await client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId: opened.structuredContent.pageId } });
+  assert.equal(read.isError, undefined, JSON.stringify(read));
+  await isNow(pane, 'Live', 'the page is live again');
+  assert.equal(await pane.iframeJs(shows), changed);
+  const polls = opsOf(host).filter(op => op === 'poll' || op === 'ack');
+  assert.deepEqual(polls.slice(0, 3), ['poll', 'poll', 'ack'], 'a held page asked by itself');
 });
 
 const BLOCKED = { isError: true, content: [{ type: 'text', text: 'Refused: Blocked in test.' }] };

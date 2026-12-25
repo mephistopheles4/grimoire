@@ -50,6 +50,7 @@
     starting: false,
     inBrowser: false,
     relays: true,
+    again: null,
     /* The mark of the answers that the chat took last. */
     sentMark: '',
     submitSeq: 1,
@@ -210,6 +211,16 @@
     elsewhereBanner.appendChild(elsewhereText);
     elsewhereBanner.appendChild(hereBtn);
     dock.appendChild(elsewhereBanner);
+    var heldBanner = el('div', 'sp-elsewhere-banner');
+    heldBanner.id = 'sp-held-banner';
+    heldBanner.setAttribute('role', 'status');
+    heldBanner.hidden = true;
+    var againBtn = el('button', 'sp-hosted-btn', 'Try again');
+    againBtn.type = 'button';
+    againBtn.addEventListener('click', tryAgain);
+    heldBanner.appendChild(el('span', '', 'The app did not let this page reach grimoire. What you did here is still here.'));
+    heldBanner.appendChild(againBtn);
+    dock.appendChild(heldBanner);
     dock.appendChild(bar);
     document.body.appendChild(dock);
     reserveDockRoom(dock);
@@ -225,7 +236,8 @@
       popoutLabel: popoutLabel,
       detachedBanner: detachedBanner,
       elsewhereBanner: elsewhereBanner,
-      elsewhereText: elsewhereText
+      elsewhereText: elsewhereText,
+      heldBanner: heldBanner
     };
     return barRefs;
   }
@@ -244,7 +256,7 @@
       refs.dot.textContent = state.poppedOut ? 'Popped out' : 'Live';
       refs.dot.className = 'sp-hosted-status sp-status-live';
     } else {
-      refs.dot.textContent = surface === 'browser' ? 'Reconnecting...' : 'Connecting...';
+      refs.dot.textContent = surface === 'browser' ? 'Reconnecting...' : state.again ? 'Not connected' : 'Connecting...';
       refs.dot.className = 'sp-hosted-status';
     }
     if (refs.openBtn) {
@@ -260,6 +272,7 @@
       refs.detachedBanner.hidden = !state.paneDetached || state.elsewhere;
     }
     refs.elsewhereBanner.hidden = !state.elsewhere;
+    refs.heldBanner.hidden = !state.again || state.closed || state.elsewhere;
     refs.elsewhereText.textContent = state.elsewhere
       ? (surface === 'mcp-app' ? 'This page is open in another card of this chat.' : state.opening ? 'This page is now open in your browser.' : 'This page is open in another tab or window.') + ' This copy is paused, so nothing changed here is kept.' + (state.isLost ? ' ' + LOST + 'Press Use it here, and make the change again.' : '')
       : '';
@@ -868,6 +881,7 @@
 
   /* What stands where the page would be, while it is not drawn: a card is never blank (GRIM-719). */
   var CANT_REACH = "This page can't reach grimoire from here. NEXT: Ask in the chat to open it in the browser.";
+  var HELD = 'The app did not let this page reach grimoire. NEXT: Press Try again and allow it, or ask in the chat to open the page in the browser.';
   var ANSWER_WAIT_MS = 5000;
   /* How long a card with an id waits for the opening's result, which may say that the page is in the browser. */
   var OPENING_WAIT_MS = 1000;
@@ -1065,6 +1079,26 @@
     return Promise.resolve();
   }
 
+  /* What an app that asks the person says of a call it did not pass on. The service's and its shim's own words are neither. */
+  function isHeldByApp(error) {
+    return Boolean(cardNow()) && !/^Refused: |Brigade service/.test(String(error && error.message || error));
+  }
+
+  /* Such an app may ask the person at each call, so a call it held is made again only at their press. */
+  function holdCalls(again) {
+    state.again = again;
+    state.connected = false;
+    sayInPlace(HELD);
+    updateBar();
+  }
+
+  function tryAgain() {
+    var again = state.again;
+    state.again = null;
+    updateBar();
+    if (again) again();
+  }
+
   function pollLoop() {
     if (surface !== 'mcp-app' || !state.pageId || state.closed || state.polling) return;
     state.polling = true;
@@ -1091,6 +1125,10 @@
           if (state.view) pollLoop();
           return;
         }
+        if (!state.connected) {
+          state.connected = true;
+          updateBar();
+        }
         if (res && res.epoch) state.pollEpoch = String(res.epoch);
         if (res && typeof res.version === 'number') state.pollVersion = res.version;
         if (res && res.closed) {
@@ -1111,8 +1149,9 @@
         }, Promise.resolve()).then(function () {
           setTimeout(step, 0);
         });
-      }).catch(function () {
-        if (!state.closed) setTimeout(step, 500);
+      }).catch(function (error) {
+        if (!state.closed && isHeldByApp(error)) holdCalls(step);
+        else if (!state.closed) setTimeout(step, 500);
         else state.polling = false;
       });
     })();
@@ -1149,7 +1188,14 @@
         return;
       }
       start(res);
-    }).catch(function () {
+    }).catch(function (error) {
+      if (isHeldByApp(error)) {
+        holdCalls(function () {
+          state.asking = false;
+          askInit(take);
+        });
+        return;
+      }
       setTimeout(function () {
         state.asking = false;
         askInit(take);
@@ -1214,7 +1260,7 @@
     var app = appNow();
     document.documentElement.classList.add('sp-in-app');
     var wasRefused = false;
-    setTimeout(function () { if (!state.closed && !wasRefused) sayInPlace(CANT_REACH); }, ANSWER_WAIT_MS);
+    setTimeout(function () { if (!state.closed && !wasRefused && !state.again) sayInPlace(CANT_REACH); }, ANSWER_WAIT_MS);
     app.addEventListener('toolresult', function (result) {
       var opening = openingOf(result);
       if (opening) {

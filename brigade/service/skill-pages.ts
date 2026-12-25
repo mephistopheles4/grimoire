@@ -540,7 +540,7 @@ export function openSkillPages(options: SkillPagesOptions) {
       host: Host | undefined
       hasPanel: boolean
       /** A Claude Code chat that draws pages: a page opens there only when the call asks for `mcp-app` by name. */
-      drawsInChat?: boolean
+      isClaudeThatDraws?: boolean
       skill: unknown
       sourcePath?: unknown
       data?: unknown
@@ -609,6 +609,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         const check = ownSession(args.leadId, replacePageId)
         if ('refused' in check) return check
         const existing = check.session
+        const isInBrowser = existing.surface === 'browser' || existing.poppedOut
         noteCard(existing, args.card)
         if (JSON.stringify(existing.data) !== JSON.stringify(loaded.data)) forgetSent(existing)
         existing.skill = args.skill
@@ -623,7 +624,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         existing.shared = isShared
         existing.savedState = loadPersistedState(loaded.stateKey)
         existing.builder = builder
-        if (existing.surface === 'browser' || existing.poppedOut) {
+        if (isInBrowser) {
           options.skillWeb.updatePage(existing.pageId, { title: existing.title })
           options.skillWeb.sendReload(existing.pageId, {
             title: existing.title,
@@ -654,6 +655,7 @@ export function openSkillPages(options: SkillPagesOptions) {
           summary: existing.summary,
           surface: existing.poppedOut ? ('browser' as const) : existing.surface,
           url: existing.browserUrl,
+          isShown: isInBrowser && webOf(existing).isConnected(existing.pageId),
           structuredContent: {
             pageId: existing.pageId,
             skill: existing.skill,
@@ -670,7 +672,7 @@ export function openSkillPages(options: SkillPagesOptions) {
 
       // A pane runs no script that was not built into it, so there a page of the kind `page` opens popped out.
       const poppedOut = args.skill === 'page' && args.hasPanel
-      const isInApp = poppedOut || (args.drawsInChat ? args.surface === 'mcp-app' && args.skill !== 'page' : args.hasPanel && args.surface !== 'browser')
+      const isInApp = poppedOut || (args.isClaudeThatDraws ? args.surface === 'mcp-app' && args.skill !== 'page' : args.hasPanel && args.surface !== 'browser')
       const surface: 'browser' | 'mcp-app' = isInApp ? 'mcp-app' : 'browser'
       const pageId = randomUUID()
       const savedState = args.skill === 'page' ? null : loadPersistedState(loaded.stateKey)
@@ -705,11 +707,12 @@ export function openSkillPages(options: SkillPagesOptions) {
       sessions.set(pageId, session)
       noteCard(session, args.card)
 
+      let isShown = false
       if (surface === 'browser' || poppedOut) {
         const { url } = await registerBrowserSurface(session)
         if (args.openBrowser !== false && options.opener) {
           try {
-            await options.opener(url)
+            isShown = (await options.opener(url)) !== false
           } catch {
             return {
               refused: 'Could not open the skill page in a browser.\nNEXT: Open the link manually or try skill_page_open again.',
@@ -729,6 +732,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         summary: session.summary,
         surface: session.poppedOut ? ('browser' as const) : session.surface,
         url: session.browserUrl,
+        isShown,
         structuredContent: {
           pageId: session.pageId,
           skill: session.skill,
@@ -900,7 +904,7 @@ export function openSkillPages(options: SkillPagesOptions) {
           version: session.version,
           sentMark: session.sentMark,
           // Whether what is sent from the browser copy goes into the chat through this card.
-          relays: viewOf(session.host ?? 'claude-code')?.delivers === true,
+          relays: viewOf(session.host)?.delivers === true,
           ...(takes ? { view: giveView(session) } : { elsewhere: true }),
         }
       }

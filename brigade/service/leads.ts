@@ -28,10 +28,10 @@ import { LEAD_REFUSALS, NEXT_LINE } from './words.ts'
 export { conversationOf, isOfModel, metaOf } from './hosts.ts'
 
 /** Whether a caller is a Claude Code chat that draws pages. Its `host` stays unset, so it keeps its seat, its pane and its phone, and gets no wakes of an app lead. */
-export const drawsInChat = ({ host, client, hasPage, member, isStranger }: Caller): boolean => host === undefined && client === 'claude-code' && hasPage === true && !member && !isStranger
+export const isClaudeThatDraws = ({ host, client, hasPage, member, isStranger }: Caller): boolean => host === undefined && client === 'claude-code' && hasPage === true && !member && !isStranger
 
 /** Whether a caller gets the skill pages drawn in its chat, whichever of the three apps it is in. */
-export const drawsPages = (who: Caller): boolean => hasPanel(who) || drawsInChat(who)
+export const getsSkillPages = (who: Caller): boolean => hasPanel(who) || isClaudeThatDraws(who)
 
 /** Whether a caller gets the panel: a lead in an app that says it can show it. */
 export const hasPanel = ({ host, hasPage, member, isStranger }: Caller): boolean => drawsPage(host, hasPage) && !member && !isStranger
