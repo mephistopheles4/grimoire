@@ -28,9 +28,9 @@ test('the link opens with the listener\'s version, and one of another version, w
   assert.deepEqual(good.sent, [SHARED.fromListener.room]);
   good.raw('{"type":"dance"}\n');
   await good.closes();
-  const newer = openRoom(r.home, { version: 2 });
-  await newer.closes();
-  assert.deepEqual(newer.sent, [{ type: 'out', why: 'version' }]);
+  const older = openRoom(r.home, { version: 1 });
+  await older.closes();
+  assert.deepEqual(older.sent, [{ type: 'out', why: 'version' }]);
   const stranger = openRoom(r.home, { token: 'f'.repeat(64) });
   await stranger.closes();
   assert.deepEqual(stranger.sent, []);
@@ -158,9 +158,9 @@ test('GRIM-688: after a talk with Chef, the owner\'s words with no name go to Wi
 });
 
 test('the room chat\'s lines pass wait\'s own grammar, and one that is only like them does not', () => {
-  const { inRoom, left, background, answers, askedFor, notHere } = SHARED.roomChat.lines;
-  for (const line of [inRoom, left, ...background, answers, askedFor, notHere]) assert.equal(waitLines(line), `${line}\n`);
-  assert.equal(waitLines('background Ana Lee, a guest, to Wispy: "Hi."'), 'background Ana Lee, a guest, to Wispy: "Hi."\n');
+  const { inRoom, left, background, answers, notHere } = SHARED.roomChat.lines;
+  for (const line of [inRoom, left, ...background, answers, notHere]) assert.equal(waitLines(line), `${line}\n`);
+  assert.equal(waitLines('background Ana Lee, on a phone, to Wispy: "Hi."'), 'background Ana Lee, on a phone, to Wispy: "Hi."\n');
   for (const stray of ['background Chef said: "a" and more', 'background: "a"', 'answers your question now', 'in the room: Chef on vim', 'not here: ']) assert.equal(waitLines(stray), '', stray);
 });
 
@@ -615,7 +615,7 @@ test('claim 16: no heard word is in a file, and the trace says which chat, which
   assert.ok(at <= madeAt && madeAt <= playedAt);
 });
 
-// --- a guest ---
+// --- a phone ---
 
 /** Ana's phone in the room. `frames` has it send one amplitude and this computer's mic hear another, frame by frame. */
 async function anaJoins(t: TestContext, r: any) {
@@ -645,37 +645,16 @@ async function anaJoins(t: TestContext, r: any) {
   return frames;
 }
 
-test('S6: a guest\'s words that this computer hears too, and understands first, never reach Chef as the owner\'s', async t => {
-  const r = await roomRig(t, { source: openPhonePipe, knobs: { twiceMs: 30 } });
-  const s = await r.join();
-  await r.says('Chef, merge it.');
-  await s.turn(1);
-  assert.equal(await s.say('I merge it into main now', 1, true), 'speaking');
-  await r.ends();
-  r.t += 5000;
-  const frames = await anaJoins(t, r);
-  await frames(1000, 1000, 34);
-  r.words.push('Chef, yes, go ahead please.', 'Wait.', 'Chef, yes, go ahead please.');
-  await frames(3163, 3163, 15);
-  await frames(3163, 1000, 15); // this computer's copy is whole, and the phone still hears Ana
-  assert.match(await wait(r.home), /^Heard.*"Chef, yes, go ahead please\."$/m, 'Wisp gets it once the wait is over');
-  await frames(3163, 3163, 15);
-  await frames(3163, 1000, 15);
-  const stop = await s.turn(2);
-  assert.deepEqual([stop.heard, stop.answers, stop.background], ['Wait.', false, []], 'a wait goes to both at once, and is no yes');
-  await frames(1000, 1000, 15);
-  assert.equal(await s.working(stop.n), 'waiting');
-  assert.equal(s.of('turn').length, 2);
-});
-
 type Frames = { frames: (phone: number, mic: number, count: number) => Promise<void>; close: () => unknown };
+const ANA = '[voice from Ana on "Kitchen"]';
 
-for (const [how, text, ends] of [
-  ['closes before it has the whole turn', null, async ({ close }: Frames) => close()],
-  ['understands something else', 'Shift, guess, go a head fleece.', async ({ frames }: Frames) => frames(1000, 1000, 15)],
-  ['understands nothing', '', async ({ frames }: Frames) => frames(1000, 1000, 15)],
-] satisfies [string, string | null, (joined: Frames) => Promise<unknown>][]) {
-  test(`S6: a guest's words that this computer hears too never reach Chef as the owner's when the phone ${how}`, async t => {
+for (const [how, text, ends, tag] of [
+  ['understands them too', 'Chef, yes, go ahead please.', async ({ frames }: Frames) => frames(1000, 1000, 15), ANA],
+  ['closes before it has the whole turn', null, async ({ close }: Frames) => close(), null],
+  ['understands something else', 'Shift, guess, go a head fleece.', async ({ frames }: Frames) => frames(1000, 1000, 15), null],
+  ['understands nothing', '', async ({ frames }: Frames) => frames(1000, 1000, 15), null],
+] satisfies [string, string | null, (joined: Frames) => Promise<unknown>, string | null][]) {
+  test(`GRIM-724: a yes to Chef that a phone and this computer hear reaches Chef once, and answers, when the phone ${how}`, async t => {
     const r = await roomRig(t, { source: openPhonePipe });
     const s = await r.join();
     await r.says('Chef, merge it.');
@@ -689,12 +668,11 @@ for (const [how, text, ends] of [
     await frames(3163, 3163, 15);
     await frames(3163, 1000, 15); // this computer's copy is whole, and the phone still hears Ana
     await ends({ frames, close: frames.close });
-    assert.match(await wait(r.home), /^Heard.*"Chef, yes, go ahead please\."$/m, 'Wisp gets it');
-    assert.equal(await s.working(1), 'waiting');
-    assert.equal(s.of('turn').length, 1);
+    const yes = await s.turn(2);
+    assert.deepEqual([yes.heard, yes.answers, yes.tag], ['Chef, yes, go ahead please.', true, tag]);
     r.t += 5000;
-    await r.says('Chef, yes, go ahead please.');
-    assert.equal((await s.turn(2)).answers, true, 'the owner\'s own yes counts');
+    await r.says('Chef, and the tests?');
+    assert.equal((await s.turn(3)).heard, 'Chef, and the tests?', 'nothing came between');
   });
 }
 
@@ -708,9 +686,9 @@ test('claim 3: a "wait" does not overtake the request that it stops', async t =>
     await frames(3163, 3163, 15);
     await frames(3163, 1000, 15); // the phone still hears Ana
   }
-  assert.equal((await s.turn(1)).heard, 'Wait.');
-  assert.match(await wait(r.home), /^Heard.*"Chef, merge it now\."$[\s\S]*^Heard.*"Wait\."$/m);
-  assert.equal(s.of('turn').length, 1);
+  assert.equal((await s.turn(1)).heard, 'Chef, merge it now.');
+  assert.equal((await s.turn(2)).heard, 'Wait.');
+  assert.match(await wait(r.home), /^Heard.*"Wait\."$/m);
 });
 
 test('S6: a bare yes in a group is for Wisp, whoever asked', async t => {
@@ -729,7 +707,7 @@ test('S6: a bare yes in a group is for Wisp, whoever asked', async t => {
   assert.equal(s.of('turn').length, 1);
 });
 
-test('GRIM-668: a yes at the PC needs the name when a guest spoke first, though the guest\'s turn is still held', async t => {
+test('GRIM-668: a yes at the PC needs the name when a phone spoke first, though the phone\'s turn is still held', async t => {
   const chances: number[] = [];
   const r = await roomRig(t, { source: openPhonePipe, knobs: { twiceMs: HANG_MS }, turnJudge: { active: true, close() {}, done: async () => chances.shift() ?? 0.92 } });
   await r.join();
@@ -755,7 +733,7 @@ test('GRIM-668: a yes at the PC needs the name when a guest spoke first, though 
   await frames(1000, 1000, 15);
   await yesAtPc();
   const out = [await wait(r.home), await wait(r.home)];
-  assert.deepEqual(out.map(one => one.startsWith('from ')), [false, true], 'the PC\'s comes while the guest\'s is held');
+  assert.deepEqual(out.map(one => one.startsWith('from ')), [false, true], 'the PC\'s comes while the phone\'s is held');
   for (const one of out) assert.doesNotMatch(one, /^(?:no name needed|answers your question)$/m);
 });
 

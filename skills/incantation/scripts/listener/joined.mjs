@@ -27,8 +27,8 @@ export function makeJoined(voice, parts) {
     state.workingUntil = null;
   };
 
-  // A turn on its way to a chat. With one in the room it waits until nobody can have heard it twice, since what a phone
-  // heard too is a guest's and not the owner's, and words that a chat got can't be taken back.
+  // A turn on its way to a chat. With one in the room it waits until nobody can have heard it twice, since words
+  // that a chat got can't be taken back.
   const enqueue = item => {
     if (room.chat) return void state.incoming.push(item);
     const { marks } = placeOf(item);
@@ -40,11 +40,11 @@ export function makeJoined(voice, parts) {
     const said = {
       item,
       text: cleanText(item.text, knobs.maxText * 16),
-      guest: parts.hear.guestOf(item.tag),
+      person: parts.hear.personOf(item.tag),
+      tag: item.tag ?? null,
       from: item.from,
       isClosing: isClosing(item.text),
       isWait: isWait(item.text),
-      isUnsure: !item.tag && (parts.hear.isOverGuest(item) || (parts.phones.isGroupRoom() && ((item.holdUntil ?? 0) > 0 || item.passes) && (parts.hear.isPhoneBusy() || parts.hear.isOnHeldPhone(item)))),
       isFirst: item.isFirst === true,
       backchannel: item.backchannel,
       continued: item.continued,
@@ -60,8 +60,8 @@ export function makeJoined(voice, parts) {
     const now = Date.now();
     // The turns after one that waits wait with it, so their order holds. A command word goes past them.
     const kept = room.chat ? state.incoming.findIndex(item => !item.passes && ((item.holdUntil ?? 0) > now || parts.hear.isOnHeldPhone(item))) : -1;
-    // The owner's "wait" takes what they said before it along, or the chat would hear the request after the stop.
-    const stop = state.incoming.findLastIndex(item => item.passes && parts.hear.guestOf(item.tag) === null && isWait(item.text));
+    // A "wait" takes what they said before it along, or the chat would hear the request after the stop.
+    const stop = state.incoming.findLastIndex(item => item.passes && isWait(item.text));
     const ready = kept < 0 ? state.incoming : state.incoming.filter((item, i) => i < Math.max(kept, stop) || item.passes);
     state.incoming = state.incoming.filter(item => !ready.includes(item));
     for (const item of ready) placeTurn(item);

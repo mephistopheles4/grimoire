@@ -17,9 +17,8 @@ export function makeHear(voice, parts) {
 
   let sttFails = 0;
   let transcribing = Promise.resolve();
-  const isOwnerTag = tag => typeof tag === 'string' && tag.startsWith('[voice from the owner on "');
-
-  const guestOf = tag => (!tag || isOwnerTag(tag) ? null : /^\[voice from (.*) on "/.exec(tag)[1]);
+  // Who speaks on a phone, by the name in its tag; null for the computer's mic.
+  const personOf = tag => (tag ? /^\[voice from (.*) on "/.exec(tag)[1] : null);
 
   // Each device's turns wait for what follows them (S5.8, turn.mjs) in a hold of its own, so
   // nobody's words join another's; with no judge running, turns pass straight to `heard`.
@@ -191,22 +190,6 @@ export function makeHear(voice, parts) {
   const isPhoneBusy = () => parts.phones.phonesHearing() || state.phoneUnheard > 0 || phonesHolding();
   // A phone holds a turn that overlaps this one of the PC's: they may be the same words, so the PC's waits for the hold's end.
   const isOnHeldPhone = item => !item.tag && item.from !== undefined && phoneHolds().some(hold => hold.turns.some(turn => overlaps(item, turn)));
-  // When guests' phones heard speech. A PC turn over it may be a guest's own words, also when the phone's copy never comes
-  // or reads otherwise, so it is not surely the owner's. Kept as long as a joined
-  // talk may last and then wait for its delivery, which says so.
-  let guestSpeech = [];
-  const noteGuest = (phone, events) => {
-    if (guestOf(phone.tag) === null) return;
-    const { turn, lastVoiceAt } = phone.gate;
-    const last = guestSpeech.findLast(span => span.phone === phone);
-    if (turn && last?.from === turn.openedAt) last.to = lastVoiceAt;
-    else if (turn) guestSpeech = [...guestSpeech.filter(span => clock() - span.to < knobs.ageMs + 240_000), { phone, from: turn.openedAt, to: lastVoiceAt }];
-    // What its gate dropped as too short was no speech.
-    for (const e of events) if (e.type === 'short') guestSpeech = guestSpeech.filter(span => span.phone !== phone || span.from !== e.openedAt);
-  };
-  const isOverGuest = item => item.parts.some(part => guestSpeech.some(span => overlaps(part, span)));
-  // For the notice any overlap counts, and `phoneTailMs` after it: two devices hear one word at slightly different times.
-  const mayBeGuests = item => !item.tag && item.parts.some(part => guestSpeech.some(span => part.from < span.to + knobs.phoneTailMs && part.to > span.from));
   // When each phone gave speech, by its speech detector: a phone's voice plays here from its first word, before its gate has
   // measured the room. With no detector, while its gate has a turn open, for all of it plays. An unmute that this mic hears
   // then is not taken.
@@ -368,6 +351,6 @@ export function makeHear(voice, parts) {
   };
 
   return {
-    isOwnerTag, guestOf, makeHold, offer, isPartDue, pcHold, phonesHolding, tickHolds, traceRecord, traceGate, isPhoneBusy, isOnHeldPhone, noteGuest, noteSound, isOverGuest, mayBeGuests, liftTwice,
+    personOf, makeHold, offer, isPartDue, pcHold, phonesHolding, tickHolds, traceRecord, traceGate, isPhoneBusy, isOnHeldPhone, noteSound, liftTwice,
   };
 }

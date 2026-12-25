@@ -283,7 +283,7 @@ export async function modOf(who: Awaited<ReturnType<typeof connect>>, config: st
  * Incantation's listener for a home folder, as its end of the voice room's link (GRIM-623): it lets a chat in with the word
  * `invite`, and answers nothing else until a test tells it to. `greets` false is one too old to know the link.
  */
-export async function voiceListener(home: string, { invite = 'in', greets = { type: 'room', version: 1 } }: { invite?: string; greets?: { type: string; [more: string]: unknown } | false } = {}) {
+export async function voiceListener(home: string, { invite = 'in', greets = { type: 'room', version: 2 } }: { invite?: string; greets?: { type: string; [more: string]: unknown } | false } = {}) {
   const token = randomBytes(32).toString('hex');
   const run = join(home, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });

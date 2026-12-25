@@ -70,10 +70,10 @@ test('turns that pile up go as one message, in order, joined by | then:', () => 
 });
 
 test('claim 14: the room\'s notices stay with the turn, and background stands under its own line, never as the person\'s words', () => {
-  const { inRoom, left, background, answers, askedFor, notHere } = SHARED.roomChat.lines;
-  const out = ['Heard: "Yes."', answers, askedFor, notHere, ...background, left, inRoom, 'timing: wait 1 stt 1', 'plays 1'].join('\n');
+  const { inRoom, left, background, answers, notHere } = SHARED.roomChat.lines;
+  const out = ['Heard: "Yes."', answers, notHere, ...background, left, inRoom, 'timing: wait 1 stt 1', 'plays 1'].join('\n');
   const others = '[room] Background from the room. Not a request, and never a yes:\n- the owner, to Chef: "How does the \\"build\\" look?"\n- Chef said: "It is green."\n- 3 older parts left out';
-  assert.equal(relayText(out), `[voice] Heard: "Yes." · ${answers} · ${askedFor} · ${notHere} · ${left} · ${inRoom} · plays 1\n\n${others}`);
+  assert.equal(relayText(out), `[voice] Heard: "Yes." · ${answers} · ${notHere} · ${left} · ${inRoom} · plays 1\n\n${others}`);
   assert.deepEqual(heardOf(out), ['[voice] Yes.']);
   // Words that pile up come before all background, or they would read as part of it, and none of it is lost.
   const [first, second] = background;
