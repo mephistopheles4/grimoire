@@ -33,7 +33,7 @@ export function markTypedOn(now: number): void {
 }
 
 /** The conversation's note when multiplayer turns on (S4.6). The file it is drawn from holds no code, so it says where the link is. */
-export const ON_NOTE = 'Multiplayer is on. Anyone on this Wi-Fi with the link can join, and anyone who joins can do everything you can, here and on the Brigade page. The link and its QR code are on the page where it was turned on, and /incantation phone link gives the link here. Type /incantation phone off to stop it.'
+export const ON_NOTE = 'Multiplayer is on. Anyone with the link who can reach this computer can join, and anyone who joins can do everything you can, here and on the Brigade page. The link and its QR code are on the page where it was turned on, and /incantation phone link gives the link here. Type /incantation phone off to stop it.'
 let beat = -Infinity
 let starting = false
 

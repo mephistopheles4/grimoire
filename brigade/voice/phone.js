@@ -139,7 +139,7 @@ function connectHost() {
         el('h2', { id: 'join-title' }, 'Join this voice session'),
         el('p', {}, 'Your words go to the chat on the computer, with your name. Everyone in the session hears what it says.'),
         el('label', { for: 'join-person' }, 'Your name (optional)'), person,
-        el('p', { class: 'hint small soft' }, isBack ? 'Leave it empty to keep the name you have.' : 'Leave it empty to join as a guest.'),
+        el('p', { class: 'hint small soft' }, isBack ? 'Leave it empty to keep the name you have.' : 'Leave it empty to show as Guest and a number.'),
         ...(isBack ? [] : [el('label', { for: 'join-phone' }, "This phone's name (optional)"), phone, codePart]), said, button);
       form.addEventListener('submit', async event => {
         event.preventDefault();
@@ -232,7 +232,7 @@ function connectHost() {
    */
   const sound = { takes: 0, leaves: 0, down: undefined, mark: undefined, mic: undefined, isMine: false, isMuted: false, isMutedAtPc: false, isBusy: false, ctx: undefined, stream: undefined, socket: undefined, plays: new Map(), voices: new Map(), isOn: localStorage.getItem('sound') !== 'off' };
   const person = el('input', { id: 'phone-person', class: 'find', autocomplete: 'off', maxlength: '32', enterkeyhint: 'go' });
-  const asked = el('div', { class: 'asked' }, el('label', { for: 'phone-person' }, "Who's speaking?"), person, el('p', { class: 'hint small soft' }, 'Leave it empty to stay a guest.'));
+  const asked = el('div', { class: 'asked' }, el('label', { for: 'phone-person' }, "Who's speaking?"), person, el('p', { class: 'hint small soft' }, 'Leave it empty to stay Guest and a number.'));
   const useButton = el('button', { class: 'button main', type: 'button' }, 'Use this phone');
   // A page that opened with no press hears nothing until one: Listen opens its sound and no mic (S8.7.4).
   const listenButton = el('button', { class: 'button', type: 'button' }, 'Listen');
@@ -764,7 +764,7 @@ function connectHost() {
     canSend: () => false,
     /** What the page says while no view comes: a title, and what goes on. */
     noView: () => (isRoomOff
-      ? { title: 'The room is off', says: 'The room is off. Once it is on again at the computer, this page goes on.' }
+      ? { title: 'The room is off', says: 'The room is off. Once it is on again at the computer or over Remote Control, this page goes on.' }
       : { title: 'The computer does not answer', says: 'The computer does not answer. The page keeps trying.' }),
     /** The page draws its Stop as the door (revision 16). It is never off: a person whose line is lost can leave too. */
     hasDoor: true,

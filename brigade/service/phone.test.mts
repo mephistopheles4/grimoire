@@ -539,7 +539,7 @@ test('S6.1: a name holds only letters, digits, spaces and hyphens, up to 32; a p
   assert.equal((await joined(port, '', 'Tab')).answer.json.person, 'Guest 2');
 });
 
-test('claim 13: a phone line is tagged with its person and phone, and only a phone marked This is me speaks as the owner', async () => {
+test('claim 13: a phone line is tagged with its person and phone, and each line says who spoke', async () => {
   assert.equal(tagOf({ person: 'Maya', phone: 'Pixel 8' }), '[voice from Maya on "Pixel 8"]');
   assert.equal(tagOf({ person: 'Guest 3', phone: 'Phone' }), '[voice from Guest 3 on "Phone"]');
   const { access, port } = await serve();
@@ -564,7 +564,7 @@ test('claim 8: phones.json holds only what S6.4 names, and no key', async () => 
   const text = readFileSync(join(folder, 'phones.json'), 'utf8');
   assert.ok(!text.includes(cookie) && !text.includes(key));
   const [phone] = JSON.parse(text);
-  assert.deepEqual(Object.keys(phone).sort(), ['address', 'id', 'isEqual', 'isGuest', 'joinedAt', 'keyHash', 'mine', 'person', 'phone', 'seenAt']);
+  assert.deepEqual(Object.keys(phone).sort(), ['address', 'id', 'isGuest', 'isUnmarked', 'joinedAt', 'keyHash', 'mine', 'person', 'phone', 'seenAt']);
 });
 
 test('claim 8: the counts are fixed words, with no address, name or key', async () => {
@@ -632,7 +632,7 @@ test('claim 9: after off nothing listens and the phones that joined are kept; af
 const asBefore = (folder: string, isMarked: (person: string) => boolean) => {
   const file = join(folder, 'phones.json');
   const phones = JSON.parse(readFileSync(file, 'utf8')) as { [key: string]: unknown }[];
-  writeFileSync(file, JSON.stringify(phones.map(({ isEqual, ...phone }) => ({ ...phone, mine: isMarked(phone.person as string) }))));
+  writeFileSync(file, JSON.stringify(phones.map(({ isUnmarked, ...phone }) => ({ ...phone, mine: isMarked(phone.person as string) }))));
 };
 
 test('GRIM-726: after an update from any older version the room stays on and an unmarked phone stays joined, with its key', async () => {
@@ -692,8 +692,12 @@ test('GRIM-724: a phone that an older version marked as the owner\'s takes the c
   store.setOwner('Ali');
   asBefore(folder, person => person === 'Sam');
   assert.deepEqual(people(), ['Ali', 'Maya']);
+  // Cleared before anything else is written, it stays cleared.
+  openPhoneStore(folder).setOwner('');
+  assert.equal(openPhoneStore(folder).owner(), undefined);
+  for (const { id, person } of openPhoneStore(folder).list()) if (person === 'Ali') openPhoneStore(folder).rename(id, 'Sam');
+  asBefore(folder, person => person === 'Sam');
   // Nothing is set: the marked phone's name is the computer's from then on, and clearing it lasts.
-  store.setOwner('');
   const brought = openPhoneStore(folder);
   assert.deepEqual([brought.owner(), people()], ['Sam', ['Sam', 'Maya']]);
   brought.setOwner('');
@@ -911,6 +915,7 @@ test("GRIM-680: a joined phone's presses reach the lead under its person's name,
   const port = await freePort();
   const config = process.env.CLAUDE_CONFIG_DIR;
   process.env.CLAUDE_CONFIG_DIR = work;
+  let renewals = 0;
   const inBrowser = browser();
   const service = await startService({
     place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder, web: inBrowser.web,
@@ -919,7 +924,7 @@ test("GRIM-680: a joined phone's presses reach the lead under its person's name,
       readNetwork: async () => ({ address: ADDRESS, name: NAME }),
       interfaces: () => 'a',
       newCode: () => CODE,
-      certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
+      certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => (renewals++, true), erase: () => {} },
     },
   });
   const who = await connect(place, { folder: work, paneKey: 1 });
@@ -946,7 +951,9 @@ test("GRIM-680: a joined phone's presses reach the lead under its person's name,
     // A model presses nothing, and its look at the room holds neither the code nor the address.
     const byModel = await inChat('panel_room', { isOn: false }, true);
     assert.match(byModel.content[0].text, /^Refused: only a press in the Brigade panel/);
-    const seen = JSON.stringify(await inChat('panel_room', {}, true));
+    const look = await inChat('panel_room', {}, true);
+    assert.match(look.content[0].text, /^Refused: only a press in the Brigade panel/);
+    const seen = JSON.stringify(look);
     for (const held of [CODE, ADDRESS]) assert.ok(!seen.includes(held), seen);
     assert.equal((await pc.call('panel_room')).data.isOn, true);
     for (const isOn of [false, true]) assert.equal((await inChat('panel_room', { isOn })).structuredContent.isOn, isOn);
@@ -987,6 +994,15 @@ test("GRIM-680: a joined phone's presses reach the lead under its person's name,
     assert.equal((await brigade(phone, 'panel_snapshot')).status, 401, 'one that was sent away');
 
     // Off from a phone: its answer comes whole, and then the room closes.
+    // What ends the phone's own line runs once its answer is out.
+    const erasing = await joined(port);
+    assert.deepEqual((await brigade(erasing, 'panel_room', { erase: true })).json, { data: { isOn: false, steers: true, controls: true, joined: [] } });
+    await waitFor(() => !existsSync(join(folder, 'phones.json')), 'the data is erased');
+    await pc.call('panel_room', { isOn: true });
+    const renewing = await joined(port);
+    assert.deepEqual((await brigade(renewing, 'panel_room', { renew: true })).json, { data: { isOn: true, steers: true, controls: true, joined: [] } });
+    await waitFor(() => renewals === 1, 'the certificate is renewed');
+    await waitFor(async () => (await pc.call('panel_room')).data.link !== undefined, 'the room is open again');
     const again = await joined(port);
     assert.deepEqual((await brigade(again, 'panel_room', { isOn: false })).json, { data: { isOn: false, steers: true, controls: true, joined: [] } });
     await waitFor(() => !existsSync(join(folder, 'phone.on')), 'the room is off');
@@ -1207,7 +1223,11 @@ test('claim 2, S4.1, GRIM-724: the popup\'s calls are the same from the page on 
     assert.deepEqual((await call('voice_multiplayer', { remove: maya.ref })).data.joined, [], 'Remove disconnects that phone');
     assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view' }) })).status, 401, 'its key is refused at once');
     assert.deepEqual(await call('voice_multiplayer', { isOn: 'yes' }), { refused: VOICE_PAGE_SAYS.tool });
-    assert.deepEqual(await call('voice_multiplayer', { isOn: false }), { data: { isOn: false, steers: true, controls: true, joined: [] } });
+    // Off from a phone's voice page: the phone gets its answer, then the room closes.
+    const last = await joined(port);
+    assert.deepEqual((await ask(port, '/call', { ...last, body: JSON.stringify({ tool: 'voice_multiplayer', inputs: { isOn: false } }) })).json, { data: { isOn: false, steers: true, controls: true, joined: [] } });
+    await wait(async () => (await call('voice_multiplayer')).data.isOn === false, 'the room is off');
+    assert.deepEqual((await call('voice_multiplayer')).data.joined.map(({ person }: { person: string }) => person), ['Maya'], 'and it stays paired');
     assert.ok(await isRefused(ask(port, '/')));
   } finally {
     who.close?.();
@@ -2572,7 +2592,7 @@ test('GRIM-575 claim 15: the service\'s log names each kind of drop with a count
 
 // --- who may ask, and what stays paired (the claims are those of the GRIM-575 spec) ---
 
-test('GRIM-575 claim 3: the service takes on, link, me, renew and erase only with the mod\'s proof, and off, disconnect and not-me without one', async t => {
+test('GRIM-575 claim 3: the service takes on, link, renew and erase only with the mod\'s proof, and off and disconnect without one', async t => {
   const folder = join(work, `proof-${places++}`);
   mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
   const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-proof-${process.pid}-${places}` : join(folder, 's') };

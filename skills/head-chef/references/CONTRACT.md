@@ -501,7 +501,7 @@ counts as the owner, in all these rules, a yes kept for the owner included.
 Read the level with `read_autonomy` before each decision: it names who set it.
 If that fails, act at Manual.
 
-**The goal** is the owner's words, which `read_autonomy` gives you.
+**The goal** is the owner's words, in this chat or as `read_autonomy` gives them.
 Only the owner widens, narrows or ends it.
 Restate it before you act on it.
 

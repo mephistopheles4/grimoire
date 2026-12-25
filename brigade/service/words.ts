@@ -419,7 +419,7 @@ export const VOICE_PAGE_SAYS = {
 /** What a phone is told (docs/spec/incantation/03-modules.md): fixed lines only. */
 export const PHONE_SAYS = {
   name: 'A name may hold only letters, digits, spaces and hyphens, up to 32 characters, and may not be "owner", "the owner" or "you", nor look like them.',
-  full: 'As many phones have joined as this computer takes. Disconnect one under Phone room.',
+  full: 'As many phones have joined as this computer takes. Ask someone who has joined, or someone at the computer, to press Remove on a phone.',
   code: 'That is not the code. Scan the QR code on the computer again, open a new link, or type the code it shows.',
   tries: 'Too many wrong codes from this phone. Wait a minute, then scan the QR code on the computer again.',
   call: 'The Incantation page has no such call on a phone.',

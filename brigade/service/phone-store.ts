@@ -15,8 +15,8 @@ export type Phone = {
   phone: string
   /** Always true: an app's voice server of an older version shares the file, and forgets a phone without it. */
   mine: boolean
-  /** Joined since every phone may do the same, or brought here from a version that marked the owner's own. */
-  isEqual?: true
+  /** `mine` marks nobody here: the phone joined since such marks ended, or its mark was read once and is done with. */
+  isUnmarked?: true
   /** SHA-256 of both halves of the key, in hex. */
   keyHash: string
   address: string
@@ -183,13 +183,13 @@ export function openPhoneStore(folder: string): PhoneStore {
    */
   function brought(kept: Phone[]): Phone[] {
     return kept.map(phone => {
-      if (phone.isEqual) return phone
+      if (phone.isUnmarked) return phone
       if (phone.mine && owner === undefined && !phone.isGuest && !GUEST_LABEL.test(foldName(phone.person))) {
         owner = phone.person
         isOwnerUnsaved = true
       }
       const isNamed = phone.mine && owner !== undefined
-      return { ...phone, ...(isNamed ? { person: owner!, isGuest: false } : {}), mine: true, isEqual: true }
+      return { ...phone, ...(isNamed ? { person: owner!, isGuest: false } : {}), mine: true, isUnmarked: true }
     })
   }
 
@@ -229,7 +229,7 @@ export function openPhoneStore(folder: string): PhoneStore {
       if (phones.length >= MAX_PHONES) return null
       const isGuest = person === ''
       const key = { cookie: half(), header: half() }
-      const record: Phone = { id: randomUUID(), person: isGuest ? `Guest ${++guests}` : person, isGuest, phone: phone || NO_PHONE_NAME, mine: true, isEqual: true, keyHash: hashOf(key), address, joinedAt: now, seenAt: now }
+      const record: Phone = { id: randomUUID(), person: isGuest ? `Guest ${++guests}` : person, isGuest, phone: phone || NO_PHONE_NAME, mine: true, isUnmarked: true, keyHash: hashOf(key), address, joinedAt: now, seenAt: now }
       phones.push(record)
       write()
       return { phone: { ...record }, key }
@@ -258,11 +258,10 @@ export function openPhoneStore(folder: string): PhoneStore {
     owner: () => owner,
     setOwner(name) {
       if (name !== '' && GUEST_LABEL.test(foldName(name))) return 'guest'
-      const wasUnsaved = isOwnerUnsaved
       owner = name === '' ? undefined : name
       writeOwner()
-      // Else the next start would take the old phone's name again.
-      if (wasUnsaved) write()
+      // An older version's marks may still be in the file: read again with no name set, they would bring one back.
+      if (existsSync(file)) write()
       return 'set'
     },
     isOwners,

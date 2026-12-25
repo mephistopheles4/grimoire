@@ -205,7 +205,6 @@ export async function startService({ place, version, settings, harnesses = new M
   /** Whether this service wrote the run/network that is there now. */
   let hasPhoneFile = false
   let phoneCalls: PhoneCalls
-  // The popup's handle of each joined phone, for as long as the service runs: random, so no store id reaches the page (docs/spec/incantation/03-modules.md).
   let sound: SharedSound
   let finish: (why: Ended) => void
   const done = new Promise<Ended>(resolve => (finish = resolve))

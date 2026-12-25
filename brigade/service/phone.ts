@@ -42,7 +42,7 @@ export type PhoneOptions = DoorOptions & VoiceRoomOptions & { brigade?: BrigadeR
 const REPLACED_MS = 1000
 /** Bytes a phone may leave unread before the next frame cuts it off: one line of the longest (32 MiB). */
 const MAX_UNREAD = 32 * 1024 * 1024
-/** What a phone may call (S7.6). `voice_start` and `voice_stop` are not here yet: its door leaves the room. */
+/** What a phone may call (S7.6). `voice_start` and `voice_stop` are not among them: Stop on a phone leaves the room, for that phone alone. */
 const PAGE_CALLS = new Set(['voice_view', 'voice_next', 'voice_mute', 'voice_multiplayer', 'voice_remove'])
 
 /** The phone room as both its hosts open it: the door, with the voice and the Brigade page behind it. */

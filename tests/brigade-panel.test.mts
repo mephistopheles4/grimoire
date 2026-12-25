@@ -2241,17 +2241,21 @@ test('S3.2: a page that is loaded again goes on with its token and its lead, unt
 
 // --- the phone room (GRIM-680) ---
 
+/** The link that joins, as the popover's box holds it. */
+const linkIn = (pop: any) => pop.querySelectorAll('.address')[0].kids[0].value;
+
 test('GRIM-680: the room is switched from the page in the browser through a call of its own, and nothing of it is asked before the popup opens', async () => {
   const { app, page, press } = await openInBrowser({}, undefined, { tools: { panel_room: ({ isOn = false }) => ({ isOn, steers: true, joined: [], ...(isOn ? { link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' } : {}) }) } });
   assert.ok(!app.calls.some(({ tool }: any) => tool === 'panel_room'));
   await press('Phone room');
   const pop = page.getElementById('multiplayer');
-  assert.match(pop.textContent, /^Phone roomAnyone on this Wi-Fi with the link can join, and anyone who joins can do everything you can: .* and steer every lead and member on the Brigade page\./);
+  assert.match(pop.textContent, /^Phone roomAnyone with the link who can reach this computer can join, and anyone who joins can do everything you can: .* and steer every lead and member on the Brigade page\./);
   assert.doesNotMatch(pop.textContent, /Group rooms/);
   pop.querySelectorAll('.switch')[0].onclick({});
   await settle();
   // The Brigade page's own address: the voice page asks for a mic.
-  assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/brigade#join=ABCD-EFGH.*Code, to type it: ABCD-EFGH/);
+  assert.equal(linkIn(pop), 'https://192.168.1.23:47613/brigade#join=ABCD-EFGH');
+  assert.match(pop.textContent, /Code, to type it: ABCD-EFGH/);
   const qr = new Function(`${qrLibrary(deps.dir)}; return { qrModules, qrPath };`)();
   const [picture] = pop.querySelectorAll('.code')[0].kids;
   assert.equal(picture.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/brigade#join=ABCD-EFGH')));
@@ -2264,7 +2268,7 @@ test('GRIM-712: a page in the Browser pane switches the room as one in the brows
   pop.querySelectorAll('.switch')[0].onclick({});
   await settle();
   assert.deepEqual(callsOf('panel_room').at(-1), { tool: 'panel_room', isOn: true });
-  assert.match(pop.textContent, /brigade#join=ABCD-EFGH/);
+  assert.match(linkIn(pop), /brigade#join=ABCD-EFGH$/);
 });
 
 test("GRIM-712, GRIM-724: the app's page switches the room, and shows the QR code and the link that joins", async () => {
@@ -2278,7 +2282,7 @@ test("GRIM-712, GRIM-724: the app's page switches the room, and shows the QR cod
     pop.querySelectorAll('.switch')[0].onclick({});
     await settle();
     assert.equal(callsOf('panel_room').at(-1).isOn, true);
-    assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/brigade#join=ABCD-EFGH/);
+    assert.equal(linkIn(pop), 'https://192.168.1.23:47613/brigade#join=ABCD-EFGH');
     assert.equal(pop.querySelectorAll('.code')[0].kids[0].tag, 'svg');
     assert.ok(!pop.querySelectorAll('button').some((node: any) => node.textContent === 'Copy'), 'the frame\'s clipboard is refused');
   }
@@ -2352,6 +2356,22 @@ test('GRIM-680: a phone joins before anything is asked, keeps its key, and sends
   assert.match(phone.seen(), /harbour/);
   assert.match(phone.seen(), /Phone room/);
   assert.doesNotMatch(phone.seen(), /Sign out/);
+});
+
+test('GRIM-724: the code field shows only once the link\'s code is refused, and then the typed code goes', async () => {
+  let isRight = false;
+  const phone = await openOnPhone({ hash: '#join=ABCD-EFGH', answers: path => (path === '/join' ? { body: isRight ? { key: 'the-key' } : { refused: 'That is not the code.' } } : undefined) });
+  const code = phone.page.getElementById('join-code');
+  const isShown = () => !code.parentNode.hidden;
+  assert.equal(isShown(), false);
+  await phone.join('', '');
+  assert.match(phone.form().textContent, /That is not the code\./);
+  assert.equal(isShown(), true);
+  isRight = true;
+  code.value = 'JKLM-NPQR';
+  await phone.join('', '');
+  assert.deepEqual(phone.posts.filter(({ path }) => path === '/join').map(({ body }) => body.code), ['ABCD-EFGH', 'JKLM-NPQR']);
+  assert.equal(phone.form(), undefined);
 });
 
 test('GRIM-680: a phone whose room closed ends, says so and keeps its key', async () => {
@@ -2451,7 +2471,7 @@ test('GRIM-724: a phone\'s Brigade page has the computer\'s popup, whose off end
   const pop = phone.page.getElementById('multiplayer');
   const qr = new Function(`${qrLibrary(deps.dir)}; return { qrModules, qrPath };`)();
   assert.equal(pop.querySelectorAll('.code')[0].kids[0].kids[0].getAttribute('d'), qr.qrPath(qr.qrModules(`${ORIGIN}/brigade#join=WXYZ-2345`)));
-  assert.match(pop.textContent, /MayaPixel \(phone a1b2\)Remove.*Renew certificate.*Erase multiplayer data/);
+  assert.match(pop.textContent, /MayaPixel \(phone a1b2\)Remove.*Renew certificate.*Erase saved data/);
   pop.querySelectorAll('.switch')[0].onclick({});
   await settle();
   assert.deepEqual(phone.posts.at(-1), { path: '/brigade/call', key: 'the-key', body: { tool: 'panel_room', inputs: { isOn: false } } });
@@ -2462,12 +2482,12 @@ test('GRIM-680: the page names the guest who set the level, under Autonomy and i
   const guest = '"Maya" on "Pixel" (phone 3f2a)';
   const entry = { ...LOGGED, source: 'owner', guest };
   const { seen, press } = await openPage({ ...full(), decisions: { ...full().decisions!, flagged: [], history: [entry] }, autonomy: { level: 2, setAt: 1, guest } });
-  assert.ok(seen().includes(`Set by a guest, ${guest}.`));
+  assert.ok(seen().includes(`Set by someone who joined the phone room, ${guest}.`));
   await press('tab-decisions');
   await press('History1');
-  assert.ok(seen().includes(`The level, set by a guest, ${guest}`));
+  assert.ok(seen().includes(`The level, set by someone who joined the phone room, ${guest}`));
   assert.ok(!seen().includes('The level, set by you'));
-  assert.doesNotMatch((await openPage()).seen(), /Set by a guest/);
+  assert.doesNotMatch((await openPage()).seen(), /Set by someone who joined/);
 });
 
 // --- back and forward in a browser (GRIM-598, B8) ---

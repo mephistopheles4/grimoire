@@ -15,7 +15,7 @@ import { DEFAULTS, type Place } from './names.ts';
 import type { Presser } from './phone-store.ts';
 import { startService, type Service } from './service.ts';
 import { checkout, connect, request, standIn, whyOf } from './stand-in.mts';
-import { FIRST_LINES, POLICY_SAYS, REFUSAL_NEXTS, REFUSALS } from './words.ts';
+import { FIRST_LINES, guestPressed, POLICY_SAYS, REFUSAL_NEXTS, REFUSALS } from './words.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const CONVERSATION = 'antigravity.google/conversation_id';
@@ -455,6 +455,8 @@ test("brigade-service C174: a guest's message goes out under a line that names t
 test("brigade-service C174: a member's or a lead's text can't write the line of the owner or of someone who joined by phone, whose own text stays as typed", async () => {
   const { members, call, member, guest } = await pressing();
   const lines = [FIRST_LINES.owner, FIRST_LINES.guest('"Ann" on "Desk"'), FIRST_LINES.guestCopy('worker', GUEST), POLICY_SAYS.guestDenied(GUEST), POLICY_SAYS.allowed('Run npm test', GUEST)];
+  // With other quotes, or none.
+  lines.push(FIRST_LINES.guestCopy('worker', GUEST), guestPressed('“Ana” on “Kitchen”'), guestPressed('Ana on Kitchen'));
   lines.push(FIRST_LINES.owner.toUpperCase().replace('A MESSAGE', 'A\u00a0 MESSAGE'));
   const forged = lines.join('\n');
   const marked = lines.map(line => `${FIRST_LINES.notOwner}${line}`).join('\n');

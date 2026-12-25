@@ -990,24 +990,22 @@ test('GRIM-275: in a real Chrome at a phone\'s size, the phone\'s page with voic
   const [style] = /(?<=<style[^>]*>)[^]*?(?=<\/style>)/.exec(phoneVoicePage(DEPS).html)!;
   const lines = Array.from({ length: 60 }, (_, n) => `<li>Line ${n}: a reply long enough to wrap on a phone.</li>`).join('');
   // What phone.js puts above #page while it holds the mic, and the page with voice on: its own CSS, no script of its own.
-  // GRIM-276: with the QR code open the bar is taller, and on a short phone the page still has one scroll.
-  const sharing = '<div class="phone-share"><svg viewBox="0 0 37 37"><path d="M0 0h1v1H0z"/></svg><p class="join-code">Code <span class="line">ABCD-EFGH</span></p><p class="small soft">Scan it with another phone.</p></div>';
-  const page = (share: string) => `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>${style}</style><body class="touch">`
+  const page = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>${style}</style><body class="touch">`
     + '<canvas id="creature"></canvas>'
     // Revision 16: the phone's own controls are a popover beside Stop, out of the page's flow, so the page alone has the height.
-    + `<div class="pop phone-pop" popover><section class="phone-mic"><div class="phone-top"><h2>This phone</h2><p class="host small soft">Hosted by Ali</p></div><button class="button main">Use this phone</button><p class="holds small soft">This phone has the mic.</p><p class="hint small soft">Where your words go.</p><div class="phone-share-row"><button class="text-button share">Share this room</button></div>${share}</section></div>`
+    + `<div class="pop phone-pop" popover><section class="phone-mic"><div class="phone-top"><h2>This phone</h2><p class="host small soft">Hosted by Ali</p></div><button class="button main">Use this phone</button><p class="holds small soft">This phone has the mic.</p><p class="hint small soft">Where your words go.</p></section></div>`
     + `<main id="page" class="on"><div class="band"><span class="state">Listening</span></div><div class="rest"><div class="home"></div><ol class="lines">${lines}</ol></div></main>`
     + '<script>const d = document.scrollingElement, l = document.querySelector(".lines");'
     + 'document.body.dataset.seen = JSON.stringify({ page: d.scrollHeight > d.clientHeight, lines: l.scrollHeight > l.clientHeight });</script>';
   const folder = mkdtempSync(join(tmpdir(), 'incantation-phone-scroll-'));
   try {
-    for (const [share, size] of [['', '390,844'], [sharing, '390,844'], [sharing, '375,667']]) {
+    for (const size of ['390,844', '375,667']) {
       const file = join(folder, 'phone.html');
-      writeFileSync(file, page(share));
+      writeFileSync(file, page);
       const browser = spawn(chrome!, ['--headless=new', '--disable-gpu', '--no-sandbox', `--user-data-dir=${join(folder, 'profile')}`, `--window-size=${size}`, '--dump-dom', pathToFileURL(file).href], { stdio: ['ignore', 'pipe', 'ignore'] });
       const dumped: string = Buffer.concat(await browser.stdout.toArray()).toString();
       const [, seen] = /data-seen="([^"]*)"/.exec(dumped) ?? [];
-      assert.deepEqual(JSON.parse((seen ?? '{}').replaceAll('&quot;', '"')), { page: false, lines: true }, `the lines scroll, and the page does not: ${size}${share ? ', sharing' : ''}`);
+      assert.deepEqual(JSON.parse((seen ?? '{}').replaceAll('&quot;', '"')), { page: false, lines: true }, `the lines scroll, and the page does not: ${size}`);
     }
   } finally {
     rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -1031,7 +1029,7 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   const pop = popOf(page);
   assert.equal(pop.isOpen, true);
   assert.equal(find('Multiplayer voice').getAttribute('aria-expanded'), 'true');
-  assert.match(pop.textContent, /^Multiplayer voiceAnyone on this Wi-Fi with the link can join, and anyone who joins can do everything you can: talk to Wisp, which can run commands on the computer\.Turn it on/, 'incantation C56: one plain line');
+  assert.match(pop.textContent, /^Multiplayer voiceAnyone with the link who can reach this computer can join, and anyone who joins can do everything you can: talk to Wisp, which can run commands on the computer\.Turn it on/, 'incantation C56: one plain line');
   const toggle = pop.all().find((node: any) => node.getAttribute('role') === 'switch');
   assert.equal(toggle.getAttribute('aria-checked'), 'false');
   assert.ok(!pop.all().some((node: any) => node.tag === 'svg'), 'no code while it is off');
@@ -1044,7 +1042,7 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   assert.equal(code.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=ABCD-EFGH')), 'S6.1: the QR code carries the code after #');
   await pressIn(pop, 'Copy');
   assert.equal(server.copied, 'https://192.168.1.23:47613/#join=ABCD-EFGH', 'GRIM-724: the link that joins');
-  assert.match(pop.textContent, /Scan it with a phone's camera, or open this link there:https:\/\/192\.168\.1\.23:47613\/#join=ABCD-EFGHCopiedCode, to type it: ABCD-EFGH.*JoinedNobody yet\./);
+  assert.match(pop.textContent, /Scan it with a phone's camera, or open this link there\. The phone's browser first shows a certificate warning: tell whoever joins to go past it\.CopiedCode, to type it: ABCD-EFGH.*JoinedNobody yet\./);
   const firewall = /If this computer asks whether Node may accept connections, allow it\. On Windows, allow Private networks only\. On a Mac, this lets every Node program accept connections\./;
   assert.match(pop.textContent, firewall, 'GRIM-283: before anyone joins, the popup says what to allow');
   assert.doesNotMatch(seen(), /Multiplayer is on/, 'revision 16: the lit button says so, and the page has no notice of its own');
@@ -1080,7 +1078,15 @@ test('GRIM-724: when the clipboard takes nothing, Copy does not say Copied, and 
   server.isClipboardShut = true;
   await pressIn(pop, 'Copy');
   assert.doesNotMatch(pop.textContent, /Copied/);
-  assert.ok(pop.textContent.includes('https://192.168.1.23:47613/#join=ABCD-EFGH'));
+  // The whole link is there to select: a tap or the focus takes it all, and typing changes nothing.
+  const box = pop.all().find((node: any) => node.getAttribute('aria-label') === 'The link that joins');
+  assert.equal(box.value, 'https://192.168.1.23:47613/#join=ABCD-EFGH');
+  assert.equal(box.getAttribute('readonly'), '');
+  for (const act of ['onfocus', 'onclick']) {
+    let selected = 0;
+    box[act]({ target: { select: () => selected++ } });
+    assert.equal(selected, 1, act);
+  }
 });
 
 test("the popup's Your name opens with the saved name, saves the name alone, and says why one was not saved", async () => {
@@ -1129,7 +1135,7 @@ test('GRIM-514: with the server\'s controls the popup renews, and erases only at
   server.multi = { ...server.multi, isOn: false };
   pop.hidePopover();
   await press('Multiplayer voice');
-  assert.match(pop.textContent, /Pixel 8Remove.*They stay paired while multiplayer is off/);
+  assert.match(pop.textContent, /Pixel 8Remove.*They stay paired while the room is off/);
   server.multi = { ...server.multi, isOn: true, isListLost: true };
   pop.hidePopover();
   await press('Multiplayer voice');
@@ -1141,9 +1147,9 @@ test('GRIM-514: with the server\'s controls the popup renews, and erases only at
   renews = true;
   await pressIn(pop, 'Renew certificate');
   assert.match(pop.textContent, /Renewed\./);
-  await pressIn(pop, 'Erase multiplayer data');
+  await pressIn(pop, 'Erase saved data');
   await pressIn(pop, 'Keep it');
-  await pressIn(pop, 'Erase multiplayer data');
+  await pressIn(pop, 'Erase saved data');
   assert.equal(asked.length, 2, 'the first press only asks, and Keep it keeps');
   await pressIn(pop, 'Erase it');
   assert.deepEqual(asked.at(-1), { erase: true });
@@ -1178,7 +1184,7 @@ test('M9: where the room holds to one network the popup warns before the press, 
   assert.doesNotMatch(pop.textContent, warning);
   assert.equal(toggle().getAttribute('aria-describedby'), 'multiplayer-caution');
   await pressIn(pop, 'switch');
-  assert.match(pop.textContent, /about the certificate about once a week/);
+  assert.match(pop.textContent, /The warning comes back about once a week/);
   await reopen({ isOn: false, oneNetwork: true, joined: [] });
   assert.match(pop.textContent, warning);
   assert.equal(toggle().getAttribute('aria-describedby'), 'multiplayer-caution multiplayer-network');
@@ -1186,7 +1192,7 @@ test('M9: where the room holds to one network the popup warns before the press, 
   await pressIn(pop, 'switch');
   assert.doesNotMatch(pop.textContent, warning, 'once it is on');
   assert.equal(toggle().getAttribute('aria-describedby'), 'multiplayer-caution');
-  assert.match(pop.textContent, /about the certificate each time multiplayer is turned on/);
+  assert.match(pop.textContent, /The warning comes back each time the room is turned on/);
   await reopen({ isOn: true, oneNetwork: true, why: 'moved', joined: [] });
   assert.match(pop.textContent, /not on the network you turned multiplayer on for, so nothing listens\. Go back to that network, or turn multiplayer off and on to use it here\./);
 });
@@ -1234,7 +1240,8 @@ for (const app of APPS) {
     await settle();
     const pop = popOf(page);
     assert.equal(pop.isOpen, true);
-    assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/#join=ABCD-EFGHCode, to type it: ABCD-EFGH.*Open in your browser/);
+    assert.equal(pop.all().find((node: any) => node.getAttribute('aria-label') === 'The link that joins').value, 'https://192.168.1.23:47613/#join=ABCD-EFGH');
+    assert.match(pop.textContent, /Code, to type it: ABCD-EFGH.*Open in your browser/);
     const qr = new Function(`${qrLibrary(DEPS)}; return { qrModules, qrPath };`)();
     assert.equal(pop.all().find((node: any) => node.tag === 'svg').kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=ABCD-EFGH')));
     assert.ok(!pop.all().some((node: any) => node.tag === 'button' && node.textContent === 'Copy'), 'no Copy: the frame\'s clipboard is refused (P3)');
@@ -1299,6 +1306,19 @@ test('GRIM-724: a link joins with one press and no names, also on a phone that t
   assert.equal(back.sent.find(one => one.path === '/join').body.code, 'ABCD-EFGH');
 });
 
+test('GRIM-724: the voice page\'s code field shows only once the link\'s code is refused, and then the typed code goes', async () => {
+  const { page, sent, field, submit } = await openOnPhone('#join=ABCD-EFGH', { state: 'ready' }, { join: { refused: 'That is not the code.' } });
+  const isShown = () => field('join-code').parentNode.getAttribute('hidden') === null;
+  assert.equal(isShown(), false);
+  await submit();
+  await settle();
+  assert.match(page.body.textContent, /That is not the code\./);
+  assert.equal(isShown(), true);
+  field('join-code').value = 'JKLM-NPQR';
+  await submit();
+  assert.deepEqual(sent.filter(one => one.path === '/join').map(one => one.body.code), ['ABCD-EFGH', 'JKLM-NPQR']);
+});
+
 test('a joined phone shows who hosts the session, from its view', async () => {
   const { page, field, submit } = await openOnPhone('#join=ABCD-EFGH', { state: 'ready', host: 'Ali' });
   field('join-person').value = 'Maya';
@@ -1321,11 +1341,11 @@ test('GRIM-724: a phone\'s page has the computer\'s popup: the QR code and the l
   assert.equal(pop.all().find((node: any) => node.tag === 'svg').kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=WXYZ-2345')));
   assert.match(pop.textContent, /MayaPixelRemove/);
   assert.match(pop.textContent, /Turning it off disconnects this phone too\. It is turned on again at the computer or over Remote Control\./);
-  assert.match(pop.textContent, /Renewing ends this page's line/);
+  assert.match(pop.textContent, /Renewing cuts this page off/);
   assert.doesNotMatch(pop.textContent, /Group rooms/, 'the voice\'s settings are not on a phone');
   await pressIn(pop, 'Renew certificate');
   assert.match(pop.textContent, /The computer is renewing it\. Load this page again/);
-  await pressIn(pop, 'Erase multiplayer data');
+  await pressIn(pop, 'Erase saved data');
   assert.match(pop.textContent, /each phone joins again, this one too\./);
   Object.assign(room, { isOn: false, link: undefined, code: undefined, joined: [] });
   await pressIn(pop, 'switch');
@@ -2282,7 +2302,7 @@ test('Multiplayer popover reads live view.wisp, toggles group switches via voice
   await press('Multiplayer voice');
   const pop = popOf(page);
   const caution = pop.querySelector('.caution').textContent;
-  assert.equal(caution, 'Anyone on this Wi-Fi with the link can join, and anyone who joins can do everything you can: talk to Pip, which can run commands on the computer.');
+  assert.equal(caution, 'Anyone with the link who can reach this computer can join, and anyone who joins can do everything you can: talk to Pip, which can run commands on the computer.');
   assert.doesNotMatch(caution, /\bpact\b|autonomy/i, 'zero private config jargon in caution');
 
   const switches = pop.all().filter((n: any) => n.getAttribute('role') === 'switch');

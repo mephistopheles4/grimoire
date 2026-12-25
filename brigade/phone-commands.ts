@@ -110,7 +110,7 @@ export const PHONE_COMMAND_SAYS = {
 /** The address with the room's code after '#', which the phone's page reads and no request carries: opening it is enough to join. */
 const joinLink = ({ link, code }: PhoneStatus, path = ''): string | undefined => (link && code ? `${link}${path}#join=${code}` : undefined)
 
-const linkLine = (link: string): string => `Open this on each phone that should join, on this Wi-Fi: ${link}\n${PHONE_COMMAND_SAYS.everyone} The link works until multiplayer is off or you disconnect a phone.`
+const linkLine = (link: string): string => `Open this on each phone that should join, on this Wi-Fi or your home network's VPN: ${link}\n${PHONE_COMMAND_SAYS.everyone} The link works until multiplayer is off or you disconnect a phone.`
 
 /** That multiplayer is on, with the link where the answer has it (S4.6), or why nothing listens. */
 export function onSays(status: PhoneStatus, now: number): string {

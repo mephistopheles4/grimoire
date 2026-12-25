@@ -1715,7 +1715,7 @@
 
   const WHO = { lead: "The lead's own pick", relayed: 'Your answer, as the lead relayed it', owner: 'The level, set by you', pane: 'The level, reset', alarm: 'Not from a press' };
 
-  const whoOf = ({ source, guest }) => (guest === undefined ? WHO[source] : `The level, set by a guest, ${guest}`);
+  const whoOf = ({ source, guest }) => (guest === undefined ? WHO[source] : `The level, set by someone who joined the phone room, ${guest}`);
 
   /** One decision, or a question with the entry that answers it. */
   function decision(entry, answer, place) {
@@ -2012,7 +2012,7 @@
       ui.goal === undefined
         ? h('div', { key: 'says', class: 'says small' },
           h('p', { class: 'explains' }, wasReset && 'Set back to Manual when the app or the service restarted. ', LEVEL_LINES[level]),
-          guest !== undefined && h('p', { class: 'any' }, `Set by a guest, ${guest}.`),
+          guest !== undefined && h('p', { class: 'any' }, `Set by someone who joined the phone room, ${guest}.`),
           (level === 3 || goal) && h('p', { class: 'goal any' }, goal ? `Goal: ${goal}` : 'No goal set here, so the lead asks you for one in its chat.', ' ',
             level === 3 && button(goal ? 'Change goal' : 'Add a goal', openGoal, { key: 'change', off, look: 'text-button inline' })))
         : h('div', { key: 'goal', class: 'goal-box' },

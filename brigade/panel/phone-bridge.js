@@ -62,7 +62,7 @@ function connectHost() {
     const form = el('form', { class: 'join', 'aria-labelledby': 'join-title' },
       el('h2', { id: 'join-title' }, 'Join on this phone'),
       el('p', { class: 'soft' }, 'You see the work of every lead open on the computer, and can steer it. Your name stays in their messages and logs, and goes to their AI providers with this phone\'s name and what you write.'),
-      person.part, el('p', { class: 'small soft' }, 'Leave it empty to join as a guest.'), phone.part, code.part, said, button);
+      person.part, el('p', { class: 'small soft' }, 'Leave it empty to show as Guest and a number.'), phone.part, code.part, said, button);
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (button.getAttribute('aria-disabled')) return;

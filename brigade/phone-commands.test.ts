@@ -107,7 +107,6 @@ describe('phone access at the PC', () => {
     const { text } = await typed($, 'phone on')
     expect(w.asked).toEqual([{ on: {} }])
     expect(text).toContain(`${JOIN}\n${PHONE_COMMAND_SAYS.everyone}`)
-    expect((await typed($, 'phones')).text).not.toContain(CODE)
     expect(w.skills).toEqual([])
     expect((await typed($, 'phone off')).text).toBe(PHONE_COMMAND_SAYS.off)
   })

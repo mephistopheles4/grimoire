@@ -10,8 +10,8 @@ decision records.
 
 1. **Everyone who joins can instruct and steer the session.** Steering is the
    reason multiplayer exists, and not a risk that comes with it. The popup says it
-   before multiplayer is turned on: anyone on this Wi-Fi with the code can join
-   and talk to the assistant, which can run commands on this PC.
+   before multiplayer is turned on: anyone with the link who can reach this computer can
+   join, and anyone who joins can do everything the person at the computer can.
 2. **Whoever joined counts as the owner there.** The agent acts on their words as it
    acts on the owner's, a yes that the session's rules keep for the owner included. It never asks the owner to vouch for
    them or to pass them on. Each line comes in tagged with who said it and on

@@ -30,9 +30,9 @@ type Given = {
 /** The room, each of whose presses and page asks a test expects to be answered and not refused. */
 type Pressed = Omit<Room, 'multiplayer' | 'phonePage'> & {
   multiplayer: (change: RoomChange, press?: RoomPress) => Promise<Multiplayer>;
-  phonePage: (ask: { tool: string; inputs: object }) => Promise<{ data: any }>;
+  phonePage: (ask: { tool: string; inputs: object }, tag?: string, after?: (act: () => Promise<unknown>) => void) => Promise<{ data: any }>;
 };
-type Opened = { room: Pressed; folder: string; home: string; port: number; told: { changed: boolean[]; failed: string[] }; voiceOff: () => boolean };
+type Opened = { room: Pressed; folder: string; home: string; port: number; told: { changed: boolean[]; failed: string[]; removed: number }; voiceOff: () => boolean };
 
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gvr-')));
@@ -72,14 +72,14 @@ async function room({ make = async () => true, erase = () => {}, voice = voiceOf
   mkdirSync(folder);
   mkdirSync(home);
   const port = await freePort();
-  const told: Opened['told'] = { changed: [], failed: [] };
+  const told: Opened['told'] = { changed: [], failed: [], removed: 0 };
   let isVoiceOn = true;
   const made = openRoom({
     ws: WS,
     depsDir: DEPS,
     home, folder, port,
     at: () => undefined,
-    voice: () => ({ isOn: () => voice.isOn() && isVoiceOn, view: voice.view }) as unknown as RoomVoice,
+    voice: () => ({ isOn: () => voice.isOn() && isVoiceOn, view: voice.view, removeJoined: async () => (told.removed++, true) }) as unknown as RoomVoice,
     app: 'codex',
     chatName: () => 'Wisp',
     changed: isOn => told.changed.push(isOn),
@@ -124,6 +124,28 @@ test('GRIM-724: every answer to the popup has the code while the room is on, and
   for (const answer of answers) assert.equal(answer.code, CODE, JSON.stringify(answer));
   assert.equal(answers[2].owner, 'Sam');
   assert.ok(!JSON.stringify(await made.phonePage({ tool: 'voice_view', inputs: {} })).includes(CODE));
+});
+
+test('GRIM-724: a phone presses the popup and takes the second chat out in this room too, and what ends its line waits for the answer', async () => {
+  const made: string[] = [];
+  const { room: it, port, told } = await room({ make: async () => (made.push('make'), true), erase: () => made.push('erase') });
+  await it.multiplayer({ isOn: true });
+  assert.equal(await joins(port), 200);
+  const later: (() => Promise<unknown>)[] = [];
+  const press = async (inputs: object) => (await it.phonePage({ tool: 'voice_multiplayer', inputs }, undefined, act => later.push(act))).data;
+  const seen = await press({});
+  assert.deepEqual([seen.isOn, seen.controls, seen.code, seen.joined.length], [true, true, CODE, 1]);
+  assert.equal(later.length, 0, 'a look ends nothing');
+  for (const [inputs, isOn, act] of [[{ renew: true }, true, 'make'], [{ isOn: false }, false, undefined], [{ erase: true }, false, 'erase']] satisfies [object, boolean, string | undefined][]) {
+    made.length = 0;
+    await it.multiplayer({ isOn: true });
+    assert.deepEqual(await press(inputs), { isOn, controls: true, joined: [] });
+    assert.deepEqual([it.isOn(), made], [true, []], 'nothing yet');
+    await later.pop()!();
+    assert.deepEqual([it.isOn(), made], [isOn, act === undefined ? [] : [act]]);
+  }
+  assert.deepEqual(await it.phonePage({ tool: 'voice_remove', inputs: {} }), { data: {} });
+  assert.equal(told.removed, 1);
 });
 
 test('GRIM-514: the page in a browser alone renews the certificate and erases', async () => {

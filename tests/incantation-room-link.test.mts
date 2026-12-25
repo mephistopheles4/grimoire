@@ -28,9 +28,11 @@ test('the link opens with the listener\'s version, and one of another version, w
   assert.deepEqual(good.sent, [SHARED.fromListener.room]);
   good.raw('{"type":"dance"}\n');
   await good.closes();
-  const older = openRoom(r.home, { version: 1 });
-  await older.closes();
-  assert.deepEqual(older.sent, [{ type: 'out', why: 'version' }]);
+  for (const version of [SHARED.version - 1, SHARED.version + 1]) {
+    const other = openRoom(r.home, { version });
+    await other.closes();
+    assert.deepEqual(other.sent, [{ type: 'out', why: 'version' }], `version ${version}`);
+  }
   const stranger = openRoom(r.home, { token: 'f'.repeat(64) });
   await stranger.closes();
   assert.deepEqual(stranger.sent, []);
@@ -618,13 +620,15 @@ test('claim 16: no heard word is in a file, and the trace says which chat, which
 // --- a phone ---
 
 /** Ana's phone in the room. `frames` has it send one amplitude and this computer's mic hear another, frame by frame. */
-async function anaJoins(t: TestContext, r: any) {
+async function anaJoins(t: TestContext, r: any, { others }: { others?: number } = {}) {
   const { pipe, token } = JSON.parse(readFileSync(phonePath(r.home), 'utf8'));
   const { socket, heard } = await joinPipe(r.home, pipe);
   t.after(() => socket.destroy());
   socket.write(messageOf('k', Buffer.from(token, 'hex')));
   socket.write(messageOf('v', Buffer.from([2])));
   socket.write(messageOf('o', Buffer.concat([numberOf(1), Buffer.from('[voice from Ana on "Kitchen"]')])));
+  // How many people are here beside the person at the computer, as the service counts them.
+  if (others !== undefined) socket.write(messageOf('u', numberOf(others)));
   const frame = (amp: number) => {
     const b = Buffer.alloc(960);
     for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
@@ -675,6 +679,27 @@ for (const [how, text, ends, tag] of [
     assert.equal((await s.turn(3)).heard, 'Chef, and the tests?', 'nothing came between');
   });
 }
+
+test('GRIM-724: a bare yes that a phone of the person at the computer and this computer both hear answers Chef once', async t => {
+  const r = await roomRig(t, { source: openPhonePipe });
+  const s = await r.join();
+  await r.says('Chef, merge it.');
+  await s.turn(1);
+  assert.equal(await s.say('I merge it into main now', 1, true), 'speaking');
+  await r.ends();
+  r.t += 5000;
+  const frames = await anaJoins(t, r, { others: 0 });
+  await frames(1000, 1000, 34);
+  r.words.push('Yes.', 'Yes.');
+  await frames(3163, 3163, 15);
+  await frames(3163, 1000, 15);
+  await frames(1000, 1000, 15);
+  const yes = await s.turn(2);
+  assert.deepEqual([yes.heard, yes.answers], ['Yes.', true]);
+  r.t += 5000;
+  await r.says('Chef, and the tests?');
+  assert.equal((await s.turn(3)).heard, 'Chef, and the tests?', 'nothing came between');
+});
 
 test('claim 3: a "wait" does not overtake the request that it stops', async t => {
   const r = await roomRig(t, { source: openPhonePipe });

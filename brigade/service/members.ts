@@ -548,7 +548,7 @@ type Pass = { member: string; kind: string; digest: string; until: number }
 export const MAX_READ = 20000
 const HOUR_MS = 60 * 60 * 1000
 /** The start of the owner's line, of a guest's, of what a guest denied or allowed, of the copy's and of a line the owner pressed: no sender but the service writes them (GRIM-538, GRIM-566). */
-const OWNER_LINES = [FIRST_LINES.owner, FIRST_LINES.guest('').split(',')[0], POLICY_SAYS.guestDenied('').split(',')[0] + ', "', FIRST_LINES.voice, FIRST_LINES.ownerCopy('', 'app').split(' of what the ')[0], PRESSED_BY_OWNER]
+const OWNER_LINES = [FIRST_LINES.owner, FIRST_LINES.guest('').split(',')[0], POLICY_SAYS.guestDenied('').split(',')[0], FIRST_LINES.voice, FIRST_LINES.ownerCopy('', 'app').split(' of what the ')[0], PRESSED_BY_OWNER]
 /** The tag that stands before a pressed line in Codex, whatever its code. */
 const TAG = /^\s*(?:\[brigade[^\]]*\]\s*)?/
 /** A line as it reads: no unseen characters, plain letters in one case, and one space for any run of them. */

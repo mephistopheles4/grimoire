@@ -34,8 +34,7 @@
   const wisp = typeof createWispSettings === 'function'
     ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed, setup: () => setup, blocked: () => changeBlock(), stopVoice: () => stopForChange() })
     : undefined;
-  // Multiplayer voice: on every PC page whose script has it (docs/spec/incantation/03-modules.md). In an app's
-  // frame it shows the join address alone, and the QR code and the join code only on the page in the browser (docs/spec/incantation/03-modules.md).
+  // Multiplayer voice: on every PC page whose script has it (docs/spec/incantation/03-modules.md).
   multi = typeof createMultiplayer === 'function'
     ? createMultiplayer({ h, fill, call: host.call, render: () => render(), onOpen: () => wisp?.close(), wisp: () => view?.wisp, onWisp: next => { if (view && next) view = { ...view, wisp: next }; wisp?.sync(next); }, isPhone: !!host.hasDoor, ...(!isBrowser && { inFrame: true, popOut: () => popOutOfFrame(), isLive: () => view?.multiplayer === true }) })
     : undefined;

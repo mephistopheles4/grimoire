@@ -17,7 +17,8 @@ it from a phone, with an address they can tap in chat.
   Remote Control. Opening it and pressing **Join** is all that joining takes.
 - The code after `#` never goes to a server in the address, and the phone's page takes it
   off its address at once. The service's `status` tool gives the link only with the mod's
-  proof; a page's link rests on the page's sign-in or the phone's key.
+  proof; a page's link rests on the page's sign-in, the phone's key or, in an app, on the app's
+  mark of who called.
 - **Remove** and turning the room on make a new code, which ends the links before it.
 - Asked for the phone's address, the agent gives the plain address, and names the command
   that gives the link.

@@ -41,7 +41,7 @@ For typed `/incantation phones`, `phone on`, `phone off`,
 For `on` or `off`, point to the **Multiplayer voice** switch, and for `link` to
 the QR code and the link under it. For
 `disconnect`, point to **Remove** next to the intended phone. For `renew`,
-point to **Renew certificate**, and for `erase` to **Erase multiplayer data**, which
+point to **Renew certificate**, and for `erase` to **Erase saved data**, which
 asks once more. These two show on the page in the browser and on a joined phone. The person
 uses the controls directly: never press one for them. If the page says to start listening first,
 pass on that step. To join, scan the QR code on the page, or open the link under it.

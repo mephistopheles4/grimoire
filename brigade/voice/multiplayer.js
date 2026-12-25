@@ -19,7 +19,7 @@ function createMultiplayer(given) {
   const isLit = () => (isOpen() || !looksOpenOnly ? state.isOn : isPhone || isLive?.() === true);
 
   const LOOK_MS = 5000;
-  // The same reasons as PHONE_WHY_SAYS in ../mic-view.ts, which the replies use; here they say "in the chat".
+  // The same reasons as PHONE_WHY_SAYS in ../mic-view.ts, which the replies use.
   const WHY = {
     public: 'This network is not marked Private in Windows, so nothing listens. Mark it Private in Windows settings, or use another network.',
     adapter: 'Multiplayer needs one Wi-Fi or Ethernet network. Nothing listens.',
@@ -57,7 +57,7 @@ function createMultiplayer(given) {
   let said = ''; // what went wrong with the last press
   let localWisp; // fallback when view.wisp is updated via group switches before next poll
   const removing = new Set(); // the handles of phones whose Remove has no answer yet (S4.6)
-  let hasRemoved = false; // a Remove went through while this on lasts: the popup says the code still works (S4.6)
+  let hasRemoved = false; // a Remove went through while this on lasts: the popup says they can join again (S4.6)
   let acting = ''; // 'renew' or 'erase', until the answer comes
   let isErasing = false; // Erase was pressed once, and asks once more
   let done = ''; // what the last renew or erase did
@@ -171,13 +171,13 @@ function createMultiplayer(given) {
       h('h3', { id: 'kept-title' }, 'Certificate and saved data'),
       isErasing
         ? h('div', { key: 'sure', class: 'kept-row', role: 'group', 'aria-labelledby': 'erase-sure' },
-          h('p', { id: 'erase-sure', class: 'small' }, `Erase the joined phones, ${isPhone ? "the computer's" : 'your'} name and the certificate? Multiplayer turns off, and each phone joins again${isPhone ? ', this one too' : ''}.`),
+          h('p', { id: 'erase-sure', class: 'small' }, `Erase the joined phones, ${isPhone ? "the computer's" : 'your'} name and the certificate? The room turns off, and each phone joins again${isPhone ? ', this one too' : ''}.`),
           h('button', { key: 'yes', type: 'button', class: 'text-button remove', 'aria-disabled': off, onclick: () => act('erase', { erase: true }, "Erased. Clear this site's data in each phone's browser too.") }, 'Erase it'),
           h('button', { key: 'no', id: 'multiplayer-safe', type: 'button', class: 'text-button', onclick: () => { isErasing = false; redraw(); } }, 'Keep it'))
         : h('div', { key: 'acts', class: 'kept-row' },
           state.isOn && h('button', { key: 'renew', type: 'button', class: 'text-button', 'aria-disabled': off, onclick: () => act('renew', { renew: true }, isPhone ? 'The computer is renewing it. Load this page again, and go past the warning once more.' : 'Renewed. Each phone goes past the warning once more.') }, acting === 'renew' ? 'Renewing' : 'Renew certificate'),
-          h('button', { key: 'erase', type: 'button', class: 'text-button remove', 'aria-disabled': off, onclick: () => { if (busy || acting) return; isErasing = true; done = ''; redraw(); toSafe(); } }, acting === 'erase' ? 'Erasing' : 'Erase multiplayer data')),
-      isPhone && !isErasing && !done && h('p', { key: 'phone-says', class: 'small soft' }, 'Renewing ends this page\'s line: load the page again after it.'),
+          h('button', { key: 'erase', type: 'button', class: 'text-button remove', 'aria-disabled': off, onclick: () => { if (busy || acting) return; isErasing = true; done = ''; redraw(); toSafe(); } }, acting === 'erase' ? 'Erasing' : 'Erase saved data')),
+      isPhone && !isErasing && !done && h('p', { key: 'phone-says', class: 'small soft' }, 'Renewing cuts this page off: load it again afterwards.'),
       done && h('p', { key: 'done', class: 'small soft', role: 'status' }, done));
   }
 
@@ -211,14 +211,18 @@ function createMultiplayer(given) {
     }
     return h('div', { key: 'code', class: 'code' },
       qr.size > 0 && h('svg', { key: 'qr', viewBox: `0 0 ${qr.size} ${qr.size}`, role: 'img', 'aria-label': 'QR code of the link below', 'shape-rendering': 'crispEdges' }, h('path', { d: qr.path, fill: '#000' })),
-      h('p', { class: 'small' }, "Scan it with a phone's camera, or open this link there:"),
+      h('p', { class: 'small' }, "Scan it with a phone's camera, or open this link there. The phone's browser first shows a certificate warning: tell whoever joins to go past it."),
       h('div', { class: 'address' },
-        h('span', { class: 'line', translate: 'no' }, link),
+        h('input', {
+          key: 'link', class: 'find', type: 'text', readonly: true, value: link, translate: 'no', 'aria-label': 'The link that joins',
+          // The whole link at once, for a clipboard that takes nothing from Copy, and for an app's frame, which has no Copy.
+          onfocus: event => event.target.select(), onclick: event => event.target.select(),
+        }),
         !inFrame && h('button', { key: 'copy', type: 'button', class: 'text-button', onclick: copy }, hasCopied ? 'Copied' : 'Copy')),
       state.code && h('p', { key: 'join-code', class: 'join-code small soft' }, 'Code, to type it: ', h('span', { class: 'line', translate: 'no' }, state.code)),
       h('p', { class: 'small soft' }, state.oneNetwork
-        ? 'The phone warns about the certificate each time multiplayer is turned on: go past it to join.'
-        : 'The phone warns about the certificate about once a week: go past it to join.'));
+        ? 'The warning comes back each time the room is turned on.'
+        : 'The warning comes back about once a week.'));
   }
 
   // The phone of the Joined rows: the same drawn sign as a phone's line in What was said (I34).
@@ -246,7 +250,7 @@ function createMultiplayer(given) {
             }, isGoing ? 'Removing' : 'Remove'));
         })),
       hasRemoved && h('p', { key: 'again', class: 'small soft' }, 'They can join again with the new link.'),
-      joined.length > 0 && !state.oneNetwork && h('p', { key: 'stay', class: 'small soft' }, 'They stay paired while multiplayer is off, for up to 90 days unused, until you press Remove.'));
+      joined.length > 0 && !state.oneNetwork && h('p', { key: 'stay', class: 'small soft' }, 'They stay paired while the room is off, for up to 90 days unused, until you press Remove.'));
   }
 
   const currentWisp = () => wisp?.() ?? localWisp;
@@ -308,7 +312,7 @@ function createMultiplayer(given) {
           onkeydown: event => event.key === 'Enter' && save(),
         }),
         h('button', { type: 'button', class: 'button', 'aria-disabled': busy ? 'true' : undefined, onclick: save }, 'Save')),
-      h('p', { class: 'small soft' }, isPhone ? 'Everyone in the room sees it for what the computer hears.' : 'People who join see this name until you clear it.'),
+      h('p', { class: 'small soft' }, isPhone ? "Everyone in the room sees it beside what the computer's microphone hears." : 'People who join see this name until you clear it.'),
       nameSaid && h('p', { key: 'name-said', class: 'note small any warn', role: 'alert' }, nameSaid));
 
   function body() {
@@ -325,7 +329,7 @@ function createMultiplayer(given) {
       h('div', { class: 'pop-body' },
         // The up-front notice, in one plain line (incantation C56).
         h('p', { key: 'caution', id: 'multiplayer-caution', class: 'caution' },
-          `Anyone on this Wi-Fi with the link can join, and anyone who joins can do everything you can: talk to ${familiarName}, which can run commands on the computer${state.steers ? ', and steer every lead and member on the Brigade page' : ''}.`),
+          `Anyone with the link who can reach this computer can join, and anyone who joins can do everything you can: talk to ${familiarName}, which can run commands on the computer${state.steers ? ', and steer every lead and member on the Brigade page' : ''}.`),
         isPhone && isOn && h('p', { key: 'phone-off', class: 'small soft' }, OFF_HERE),
         isPhone && !isOn && h('p', { key: 'phone-over', class: 'blocked', role: 'status' }, 'The room is off, and this phone with it. Turn it on again at the computer or over Remote Control.'),
         state.isListLost && h('p', { key: 'lost', class: 'blocked' }, 'The list of joined phones could not be read, so it starts empty. Join again on each phone, with the link.'),

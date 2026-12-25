@@ -91,7 +91,7 @@ show as your messages and are not repeated.
   mod says plain words for the tool instead (`"I'm changing a file."`). For a connected
   service's tool they come from the tool's name (`"I'm updating the comment."`). A name
   can still be spoken when it is in small letters, comes first or is in up to five
-  capitals, and so can a secret made only of letters. With a joined phone in the room
+  capitals, and so can a secret made only of letters. With the phone of anyone else in the room
   the line never holds a description or a connected service's words. No page lists the
   progress lines, and muting the voice stops them. A waiting permission prompt nudges
   `"I need your OK on screen."` at most once every `20 s`. Voice never answers
