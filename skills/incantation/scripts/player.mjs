@@ -60,7 +60,11 @@ export function makePlayer({ platform = process.platform, recorder, exists = exi
       const settle = outcome => {
         if (settled) return;
         settled = true;
-        if (path) rm(path, { force: true });
+        try {
+          if (path) rm(path, { force: true });
+        } catch {
+          // It stays: the line is over all the same (GRIM-692).
+        }
         resolveDone(outcome);
       };
       try {

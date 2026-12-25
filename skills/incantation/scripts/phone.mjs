@@ -26,10 +26,9 @@
 // It keeps no sound, word or tag in a file. Only the newest authenticated client is heard.
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
-import { runDir, writeWhole } from './lib.mjs';
+import { removeIfPossible, runDir, writeWhole } from './lib.mjs';
 
 /** Where the pipe's name and token are, while the listener runs. */
 export const phonePath = home => join(runDir(home), 'phone');
@@ -321,8 +320,8 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
       client?.destroy();
       client = null;
       server.close();
-      rmSync(phonePath(home), { force: true });
-      if (platform !== 'win32') rmSync(address, { force: true });
+      removeIfPossible(phonePath(home));
+      if (platform !== 'win32') removeIfPossible(address);
     },
   };
 }

@@ -15,7 +15,7 @@ import { execFile, spawn } from 'node:child_process';
 import { ask, readChannel, say, sendProgress, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { observeDir, oldTracePath, patchSettings, runDir, settingsPath, tracePath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
-import { messageOf, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
+import { messageOf, micPath, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
 import { sidesAt } from '../brigade/service/stand-in.mts';
 import { LISTEN, RECORDER, LOOPBACK_ONLY, makeHome, shortTmp, fakeEngine, fakePlayer, fakeRecorder, heldRig, joinPipe, rig, HANG_MS, asked, byNow, comes, passing, quiet, written, wait, until, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mts';
 import type { Socket } from 'node:net';
@@ -328,6 +328,43 @@ test('stop reaches the listener only through the channel; its recorder has exite
   assert.equal(r.recorder.exited, true, 'the recorder had exited before stopped was sent');
   assert.equal(await l.done, 'stopped');
   assert.equal(existsSync(join(runDir(r.home), 'listen.json')), false);
+});
+
+test('GRIM-692: a stop goes on to its end when run files cannot be deleted', async t => {
+  const r = rig({ defaultSource: true });
+  t.after(r.cleanup);
+  const l = await r.start();
+  assert.match(await wait(r.home), /^ready /m);
+  const stuck = [phonePath(r.home), ...['status', 'voice', 'levels', 'speakers'].map(name => join(runDir(r.home), name))];
+  await until(() => stuck.every(path => existsSync(path)), 'the listener shows its state');
+  // A folder in a file's place can't be deleted as a file, on any platform.
+  for (const path of [...stuck, micPath(r.home)]) {
+    rmSync(path, { force: true });
+    mkdirSync(path);
+  }
+  const isOver = await l.stop('stopped').then(() => true, () => false);
+  assert.equal(r.recorder.exited, true, 'the recorder was told to stop, and exited');
+  assert.equal(isOver, true, 'the stop went through');
+  assert.equal(await l.done, 'stopped');
+  assert.equal(existsSync(join(runDir(r.home), 'listen.json')), false, 'the files after them are deleted');
+});
+
+test('GRIM-692: a stop tells the recorder before it deletes a file', async t => {
+  const r = rig({ defaultSource: true });
+  t.after(r.cleanup);
+  const l = await r.start();
+  assert.match(await wait(r.home), /^ready /m);
+  const files = [phonePath(r.home), join(runDir(r.home), 'status')];
+  await until(() => files.every(path => existsSync(path)), 'the listener shows its state');
+  const { kill } = r.recorder.child;
+  let filesWhenTold: string[] = [];
+  r.recorder.child.kill = (signal: string) => {
+    filesWhenTold = files.filter(path => existsSync(path));
+    return kill(signal);
+  };
+  await l.stop('stopped');
+  assert.deepEqual(filesWhenTold, files, 'the files are still there when the recorder is told');
+  assert.deepEqual(files.filter(path => existsSync(path)), [], 'and gone after the stop');
 });
 
 test('it ends within 1 s of the parent ending, or of its ppid changing, with a waiter connected, and drops its queue', async t => {

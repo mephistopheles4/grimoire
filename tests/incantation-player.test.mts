@@ -153,6 +153,22 @@ test('a file player gets a private temp file that is gone once it ends, is kille
   }
 });
 
+test('GRIM-692: a line played from a file is over when its file cannot be deleted', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'incantation-play-'));
+  try {
+    const s = fakeSpawn();
+    const rm = () => {
+      throw new Error('EBUSY');
+    };
+    const player = makePlayer({ platform: 'darwin', recorder: NIX_REC, exists: only('/usr/bin/afplay'), spawn: s.spawn, tempDir: dir, rm } as object);
+    const h = player.play(WAV);
+    s.calls[0].child.emit('exit', 0, null);
+    assert.equal(await h!.done, 'ended');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('on Windows the file name goes to the player in the environment, not in the command text', () => {
   const dir = mkdtempSync(join(tmpdir(), 'incantation-play-'));
   try {
