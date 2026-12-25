@@ -62,11 +62,15 @@ test('a voice file over 16 bytes gives no reading, though its word is a good one
   assert.equal(readMic(home, NOW), null);
 });
 
-test('each of the four words is written whole, over one the listener has not read yet', () => {
-  for (const word of ['unmute', 'mute', 'unmute-voice', 'mute-voice']) {
+test('each of the four words is written whole, over one of the same switch that the listener has not read yet, and beside one of the other', () => {
+  for (const [word, file] of [['unmute', 'command'], ['mute', 'command'], ['unmute-voice', 'command-voice'], ['mute-voice', 'command-voice']]) {
     assert.deepEqual(writeMicCommand(word, home), { written: word });
-    assert.equal(readFileSync(join(run, 'command'), 'utf8'), word);
+    assert.equal(readFileSync(join(run, file), 'utf8'), word);
   }
+  assert.equal(readFileSync(join(run, 'command'), 'utf8'), 'mute');
+  rmSync(join(run, 'command'));
+  assert.deepEqual(writeMicCommand('unmute-voice', home), { written: 'unmute-voice' });
+  assert.equal(readFileSync(join(run, 'command'), 'utf8'), 'unmute-voice', 'the first file, once it is read');
 });
 
 test('any other command is refused and nothing is written', () => {

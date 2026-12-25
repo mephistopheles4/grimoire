@@ -868,14 +868,16 @@ test('run/joined stays fresh while nothing changes, or the page and the band wou
   assert.ok(shownIn(r, 'joined').stamp > stamp);
 });
 
-test('the band\'s word sends the joined chat away', async t => {
-  const r = await roomRig(t);
-  const s = await r.join();
-  writeFileSync(join(runDir(r.home), 'command'), 'remove');
-  await s.closes();
-  assert.deepEqual(s.sent.at(-1), { type: 'out', why: 'removed' });
-  await until(() => joinedIn(r) === null, 'nobody is in');
-});
+for (const file of ['command', 'command-room']) {
+  test(`the band\'s word in run/${file} sends the joined chat away`, async t => {
+    const r = await roomRig(t);
+    const s = await r.join();
+    writeFileSync(join(runDir(r.home), file), 'remove');
+    await s.closes();
+    assert.deepEqual(s.sent.at(-1), { type: 'out', why: 'removed' });
+    await until(() => joinedIn(r) === null, 'nobody is in');
+  });
+}
 
 test('run/joined says gone when the link dropped, until another comes in, and goes with the listener', async t => {
   const r = await roomRig(t);

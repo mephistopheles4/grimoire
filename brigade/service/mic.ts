@@ -9,7 +9,7 @@ import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { commandFile, joinedFile, levelsFile, micFile, parseJoined, parseLevels, parseRoomWord, parseSpeakers, parseSpoken, speakersFile, spokenFile, startFile, voiceFile } from '../mic-view.ts'
+import { clickFile, commandFile, joinedFile, levelsFile, micFile, parseJoined, parseLevels, parseRoomWord, parseSpeakers, parseSpoken, speakersFile, spokenFile, startFile, voiceFile } from '../mic-view.ts'
 import type { JoinedChat, MicFrame, MicWord } from '../mic-view.ts'
 import { parse } from './wire.ts'
 import { MIC_REFUSALS } from './words.ts'
@@ -119,13 +119,24 @@ export function askStart(chat: string, home = homedir(), now = Date.now()): bool
   }
 }
 
+/** The click that waits for the listener, if one does. */
+function readWaiting(home: string): string | undefined {
+  try {
+    return readSmall(commandFile(home), MAX_VOICE_BYTES)
+  } catch {
+    return undefined
+  }
+}
+
 /** Leaves one of the four words for the listener, which reads it once and removes it. */
 export function writeMicCommand(command: unknown, home = homedir()): { written: string } | { refused: string } {
   if (!COMMANDS.includes(command)) return { refused: MIC_REFUSALS.command }
-  const path = commandFile(home)
   try {
-    if (!statSync(dirname(path), { throwIfNoEntry: false })?.isDirectory()) return { refused: MIC_REFUSALS.noFolder }
-    if (!(statSync(path, { throwIfNoEntry: false })?.isFile() ?? true)) return { refused: MIC_REFUSALS.unwritten }
+    if (!statSync(dirname(commandFile(home)), { throwIfNoEntry: false })?.isDirectory()) return { refused: MIC_REFUSALS.noFolder }
+    const isPlain = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? true
+    if (!isPlain(commandFile(home))) return { refused: MIC_REFUSALS.unwritten }
+    const path = clickFile(home, command as string, readWaiting(home))
+    if (!isPlain(path)) return { refused: MIC_REFUSALS.unwritten }
     writeFileSync(path, command as string)
     return { written: command as string }
   } catch {

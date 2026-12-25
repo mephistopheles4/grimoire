@@ -550,6 +550,54 @@ test('GRIM-599 claim 5: a mute click at the computer leaves a phone its cue', as
   assert.equal(r.cues(), 1);
 });
 
+for (const [clicked, agoMs, kept] of [['after the sound has stopped', 150, 900], ['before the sound stops', 5150, 750]] satisfies [string, number, number][]) {
+  test(`GRIM-708: a mute click ${clicked} keeps the words said before the click and no later one`, async t => {
+    const r = await room(t, { knobs: { commandPollMs: 5, commandFreshMs: HANG_MS } });
+    await r.say(900);
+    r.t += 5000; // no frame comes in this time
+    await click(r, 'mute', agoMs);
+    await r.still(1500);
+    const [line] = r.trace();
+    assert.equal(line.outcome, 'delivered');
+    // The click's age is real time: a slow machine takes a little more back, never less.
+    assert.ok(kept < 900 ? line.voiceMs <= kept + FRAME && line.voiceMs > 0 : line.voiceMs === kept, `${line.voiceMs}`);
+  });
+}
+
+test('GRIM-708: a mute click keeps the words said before it, also when the sound stops and comes again after the click', async t => {
+  const r = await room(t, { knobs: { commandPollMs: HANG_MS, commandFreshMs: HANG_MS } });
+  await r.say(900);
+  r.t += 5000; // no frame comes in this time
+  await r.say(90);
+  press(r, 'mute', 2000);
+  assert.equal(await cli(r.home, 'mute'), 'mic-muted\n');
+  await r.still(1500);
+  assert.deepEqual(r.trace().map(line => [line.outcome, line.voiceMs]), [['delivered', 900]]);
+});
+
+test('GRIM-708: a click made while another is being read counts too', async t => {
+  const r = await room(t, { knobs: { commandPollMs: 5, commandFreshMs: HANG_MS } });
+  const path = commandPath(r.home);
+  const { readFileSync } = fs;
+  let isSwapped = false;
+  const read = t.mock.method(fs, 'readFileSync', (...given: Parameters<typeof readFileSync>) => {
+    const text = readFileSync(...given);
+    if (given[0] === path && !isSwapped) {
+      isSwapped = true;
+      press(r, 'unmute', 0);
+    }
+    return text;
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    read.mock.restore();
+    syncBuiltinESMExports();
+  });
+  press(r, 'mute', 1000);
+  await until(() => isSwapped && !existsSync(path), 'both are read');
+  assert.equal(await cli(r.home, 'status'), 'listening\n');
+});
+
 test('GRIM-599 claim 6: a click made before a long talk is cut ends the part at the click', async t => {
   // The timer never looks for the click here: the talk's own frames do.
   const r = await room(t, { texts: ['The long part.'], knobs: { softTurnMs: 3000, commandPollMs: HANG_MS, commandFreshMs: HANG_MS } });

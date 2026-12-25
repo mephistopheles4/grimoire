@@ -129,9 +129,9 @@ test('claim 2: a mute press leaves its word for the listener, and Stop says when
   await mod({ open: { session: CHAT } });
   const { call } = await signIn();
   on();
-  for (const act of ['mute', 'unmute', 'mute-voice', 'unmute-voice']) {
+  for (const [act, file] of [['mute', 'command'], ['unmute', 'command'], ['mute-voice', 'command-voice'], ['unmute-voice', 'command-voice']]) {
     assert.deepEqual(await call('voice_mute', { act }), { data: {} });
-    assert.equal(readFileSync(join(run, 'command'), 'utf8'), act);
+    assert.equal(readFileSync(join(run, file), 'utf8'), act);
   }
   assert.deepEqual(await call('voice_mute', { act: 'stop' }), { refused: VOICE_PAGE_SAYS.unmuted });
   assert.deepEqual(await call('voice_stop'), { refused: VOICE_PAGE_SAYS.unstopped });

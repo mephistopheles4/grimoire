@@ -22,6 +22,8 @@ export const speakersPath = home => join(runDir(home), 'speakers');
 // Who was brought into the voice room and what that chat does now, as JSON, with no word of what is said (GRIM-624).
 export const joinedPath = home => join(runDir(home), 'joined');
 export const commandPath = home => join(runDir(home), 'command');
+// Every file a click may be in (`clickFile` in brigade/mic-view.ts picks it).
+export const commandPaths = home => ['command', 'command-mic', 'command-voice', 'command-room'].map(name => join(runDir(home), name));
 export const spokenPath = home => join(runDir(home), 'spoken'); // the newest lines said and where the current group begins, as JSON, for the band
 export const typedPath = home => join(runDir(home), 'typed'); // the mod's mark that the person sent a typed message; removed when read
 // The turn trace and the one it rolled over from (GRIM-429 S3; trace.mjs writes them).
