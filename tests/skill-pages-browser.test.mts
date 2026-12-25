@@ -889,6 +889,18 @@ const openLive = async (client: Client, skill: string, path: string) => {
   return tab;
 };
 
+/** Where the bar is now and in each of the next 10 frames, with what could move it: the window's size, and the room a sideways scroll bar takes. */
+const nextFrames = (tab: Tab): Promise<string> => tab.js(`(async () => {
+  const page = document.documentElement;
+  const frames = [];
+  for (let i = 0; i <= 10; i++) {
+    const bottom = document.getElementById('sp-hosted-bar').getBoundingClientRect().bottom;
+    frames.push('bar ' + bottom + ', window ' + innerWidth + 'x' + innerHeight + ', without scroll bars ' + page.clientWidth + 'x' + page.clientHeight + ', content ' + page.scrollWidth + ' wide');
+    await new Promise(requestAnimationFrame);
+  }
+  return frames.filter((frame, i) => frame !== frames[i - 1]).join(' | ');
+})()`);
+
 test('the hosted bar stays at the bottom edge of every skill page, and the page ends above it', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
   for (const [skill, path, sheet] of [
@@ -915,7 +927,10 @@ test('the hosted bar stays at the bottom edge of every skill page, and the page 
           return end.sheetBottom <= end.dockTop + 1;
         }, `${where}: the end of the page is under the bar`);
         for (const y of [0, 1e6]) {
-          assert.ok(Math.abs((await look(y)).barBottom - height) <= 1, `${where}: the bar is not at the bottom edge`);
+          const { barBottom } = await look(y);
+          // Read once, with no wait: a reader sees a bar that comes late. One was out of place on macOS, for a cause not known,
+          // so the message says where it was, how large the window was then, and where the next frames had it (GRIM-736).
+          if (Math.abs(barBottom - height) > 1) assert.fail(`${where}, scrolled to ${y}: the bar's bottom is at ${barBottom} and not at ${height}; then, frame by frame: ${await nextFrames(tab)}`);
         }
       }
     }
