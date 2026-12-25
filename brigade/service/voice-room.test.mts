@@ -337,6 +337,17 @@ test('claims 15 and 16: a paused member loses its turn at once, one that ends le
 /** Every file under a folder, as text. */
 const filesOf = (dir: string) => (readdirSync(dir, { recursive: true }) as string[]).map(name => join(dir, name)).filter(path => statSync(path).isFile()).map(path => readFileSync(path, 'latin1'));
 
+test('brigade-service C183: while a restart waits, what is said in the voice room still reaches an idle member, and a lead\'s message is held', async () => {
+  const { lead, member } = await joined();
+  await start(lead, 'busy');
+  harness.members.get('busy')!.events.state('working');
+  assert.match(await lead.call('restart', { confirm: 'yes', wait: 'yes' }), /^The Brigade service restarts once these turns have ended: busy\./);
+  assert.match(await lead.call('send', { member: 'worker', message: 'later' }), /^held: the Brigade service waits to restart\./);
+  listener.tell(turn);
+  await until(() => member.sent.length === 1, 'the turn reaches the member');
+  assert.deepEqual(member.sent, [deliveryText(turn, 'Chef', true)]);
+});
+
 test('claims 13 and 16: turns taken, waiting and lost leave no heard word in any file of the service, the lead\'s inbox or the member\'s messages', async () => {
   const { lead, events, member } = await joined();
   listener.tell(turnOf(4));
@@ -349,7 +360,7 @@ test('claims 13 and 16: turns taken, waiting and lost leave no heard word in any
   assert.ok(!(await lead.call('read', { member: 'worker' })).includes(SPOKEN));
   const newer = await connect(at, { folder, version: '9.9.9' });
   newer.restart();
-  await until(async () => /Nothing restarts until/.test(await lead.call('restart')), 'a restart waits');
+  await until(async () => /is installed\. Nothing restarts until/.test(await lead.call('restart')), 'a restart waits');
   await lead.call('restart', { confirm: 'yes' });
   assert.equal(await service.done, 'restart');
   await until(() => listener.isClosed, 'the listener finds the link closed');

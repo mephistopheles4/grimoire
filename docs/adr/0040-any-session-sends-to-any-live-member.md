@@ -13,7 +13,9 @@ memory. A member idle for over an hour takes another session's send only from a
 lead, and only when the first line is `COLD WAKE: <reason>`, so a stale session
 does not wake by accident. The owner's own message from the Brigade panel wakes
 it with no such line. Other members' messages wake one member at most 30 times an hour;
-past that they wait, and a lead's message goes at once.
+past that they wait, and a lead's message goes at once. While a confirmed restart waits for
+turns to end, every message to a member is held ([ADR
+0039](0039-the-service-restarts-on-the-owners-word.md)).
 
 A lead has an inbox of its own, with no cold-wake rule
 ([ADR 0052](0052-brigade-lines-reach-the-leads-chat-by-incantations-path.md)).
@@ -60,3 +62,4 @@ and a security review of its own.
 - **2026-12-09.** GRIM-374 recorded the decision.
 - **2026-12-23.** GRIM-612 folded in ADRs 0089 and 0090 and what still held of
   ADR 0013, and corrected which session can wake a cold member: a lead, never a peer.
+- **2026-12-25.** GRIM-741: messages are held while a restart waits.

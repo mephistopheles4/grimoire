@@ -24,6 +24,9 @@ message as the next prompt, or `pause` it. A pause lasts until that lead's next 
 until the member begins a turn of its own; a message from the owner or a peer does not end
 it. Both keep the member's session.
 
+While a confirmed restart waits for turns to end, no message is taken into a turn, and an
+interrupt's message is held too ([ADR 0039](0039-the-service-restarts-on-the-owners-word.md)).
+
 **What it costs.** A member reads a message mid-task, so a careless one can derail good
 work. `agy` refuses a second prompt while a permission request waits, so a message sent then
 is held until the member is idle. A second prompt that `agy` neither takes nor refuses in 5
@@ -38,6 +41,7 @@ Letting any session interrupt would let members stop each other.
 - **GRIM-489.** Claude Code members are steered only through adapter 0.117.0 or later (ADR
   0084).
 - **2026-12-23.** GRIM-613 took that into this page.
+- **2026-12-25.** GRIM-741: messages are held while a restart waits.
 - **GRIM-629.** Antigravity members take a message mid-work. It was tried on Windows
   with `agy` 1.6.3, during a shell command, between commands and while it wrote, and with
   1.6.4, during a shell command and while a permission request waited. Release notes after

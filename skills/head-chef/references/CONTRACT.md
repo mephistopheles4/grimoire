@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.89.0
+Version: 2.90.0
 Kind: skill
 Level: Thorough
 
@@ -105,7 +105,7 @@ need, without overwhelming me or showing me too much.
 **Relaying.** It relays questions and answers between sessions and the owner, quoting each and naming its source, and labels each decision it sends as its own or the owner's words, relayed. It answers a session's question itself when the owner's direction already covers it, and tells the owner. Approving a spec: as SKILL.md's Plan and close says. A session sends its questions to the lead, and the owner answers in the lead's chat. A message that relays an owner ask, by `send` or in an issue the lead files, keeps three labelled parts, **The owner's words** first, then **Understood intent (unconfirmed)** and **Suggestion (the sender's own)**; an ask that arrives without the owner's words goes on marked "not given", and in the same turn the lead asks its sender one narrow question naming the missing part, with nothing waiting on the answer (*Proposed*, new in 2.66.0, GRIM-552).
 *Proposed*: restates 1.36.1 "Plan and close", "A rename" and the relay clauses, Confirmed; "a session sends its questions to the lead", Proposed.
 
-**A member the Brigade service started.** After a restart of the app or the service, it takes back each member it started with `take_over`. It tells the owner once when a member's Remote Control did not start or the member runs in Bypass. *Proposed* (2.23.0, GRIM-97; the restart, 2.36.0, GRIM-182; `remoteControl` and `mode`, GRIM-259). Its handling of permission requests cut on the owner's marks (2.62.0, GRIM-506).
+**A member the Brigade service started.** After a restart of the app or the service, it takes back each member it started with `take_over`. It restarts the service only on the owner's words, offers a wait for turns under way, and first asks its members what they run in the background. It tells the owner once when a member's Remote Control did not start or the member runs in Bypass. *Proposed* (2.23.0, GRIM-97; the restart, 2.36.0, GRIM-182; `remoteControl` and `mode`, GRIM-259; the restart it asks for, 2.90.0, GRIM-741). Its handling of permission requests cut on the owner's marks (2.62.0, GRIM-506).
 
 **A member in the owner's terminal.** While the owner has a member open in a terminal, it leaves that member alone, as `SKILL.md` says, and never treats the two presses on its card as its own. *Proposed* (2.76.0, GRIM-427).
 
@@ -450,7 +450,7 @@ idle and from a fresh read, so a minute or more after your turn.
 ### SKILL.md: Between the owner and the sessions
 
 Home: `SKILL.md`, the section "Between the owner and the sessions". Carries out: "Relaying", "A member the Brigade service started", "A session that asks to rejoin", "Working with the owner".
-*Proposed*: pending at 1.36.1 in "a session sends its questions to the lead". The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). The rename that changes nothing members use is *Proposed*, new (2.52.0, GRIM-355, spec 0055). Peer coordination and tracker-as-state are *Proposed*, new (2.59.0, GRIM-464). Cut and reworded on the owner's marks (2.62.0, GRIM-506). "A relayed owner ask" is *Proposed*, new (2.66.0, GRIM-552).
+*Proposed*: pending at 1.36.1 in "a session sends its questions to the lead". The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). The rename that changes nothing members use is *Proposed*, new (2.52.0, GRIM-355, spec 0055). Peer coordination and tracker-as-state are *Proposed*, new (2.59.0, GRIM-464). Cut and reworded on the owner's marks (2.62.0, GRIM-506). "A relayed owner ask" is *Proposed*, new (2.66.0, GRIM-552). The restart on the owner's words is *Proposed*, new (2.90.0, GRIM-741).
 
 - **Delegate.** Give members anything they could do: every change to a
   repository, however small (a one-line typo fix still goes to a member),
@@ -462,6 +462,10 @@ Home: `SKILL.md`, the section "Between the owner and the sessions". Carries out:
 - **A member's blocked act.** Run it yourself only after showing the owner
   exactly what will run and why it was blocked, and getting a yes to that. At
   Turbo, decide how to proceed yourself, then log it.
+- Restart the Brigade service only on the owner's words. `restart` alone says who is
+  mid-turn; offer `wait` beside `confirm`, which lets those turns end first.
+  Before you confirm, ask your members what they run in the background, since that ends
+  with any restart.
 - After a restart, take back your members with `take_over`. Tell the owner
   once if a member runs in Bypass or has no Remote Control.
 - When `status` or `view` shows a request to rejoin, read

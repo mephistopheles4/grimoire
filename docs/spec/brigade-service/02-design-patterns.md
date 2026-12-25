@@ -41,6 +41,17 @@ and held still from one look to the next, the service counts as an older copy:
 it waits until no member is live and ends, and the next service starts from the
 new files. A lead whose copy is another build of the running version can also
 restart the service from its own copy with `restart`, on the owner's word.
+When none of these holds, a confirmed `restart` starts the service's own copy again:
+the service starts the next one itself, so its environment is the one this
+service had, and it tells no chat's shim to start one. It does the same when
+the chat whose copy would start the next service has closed by then.
+
+With `wait` beside `confirm`, a restart lets the turns under way end first. It
+looks each time a member's state changes, and restarts once no member is
+mid-turn or starting. Until then a message to a member is held, for an idle one
+too, and none is steered into a turn; service notices and what is said in the
+voice room still go out. After 15 minutes it gives up, hands out what was held
+and tells each lead that asked.
 
 A confirmed restart ends the members that speak the Agent Client Protocol.
 Once their programs have ended, it writes the hand-over file, `hand-over.json`,

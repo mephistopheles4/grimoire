@@ -15,7 +15,7 @@ import { hasPanel } from './leads.ts'
 import type { EditsCheck } from './edits-check.ts'
 import type { Leads } from './leads.ts'
 import type { RequestHandlerExtra, SdkModule } from './mcp-types.ts'
-import { LEAD_ONLY } from './members.ts'
+import { LEAD_ONLY, TURNS_MS } from './members.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import { SERVER_NAME } from './names.ts'
 import { panelResources, panelTools } from './panel.ts'
@@ -199,9 +199,12 @@ const STEERING: Tool[] = [
 /** A lead's alone (brigade-service C4 and C5). It has no Codex hint, so Codex asks the owner before each call too. */
 const RESTART: Tool = tool(
   'restart',
-  "Restarts the Brigade service as the newer version a plugin update installed, which otherwise waits until no member is live, or from this chat's copy when that is another build of the same version. Without confirm it changes nothing and says what restarting now would end: live members, what they wrote that you have not read, requests to rejoin and rejoined sessions, and calls not answered yet. Call it with confirm only on the owner's own words, after they have seen that.",
+  "Restarts the Brigade service as the newer version a plugin update installed, which otherwise waits until no member is live, from this chat's copy when that is another build of the same version, or else as the same copy again. Without confirm it changes nothing and says what restarting now would end: live members, which of them are mid-turn, what they wrote that you have not read, requests to rejoin and rejoined sessions, and calls not answered yet. Call it with confirm only on the owner's own words, after they have seen that.",
   {},
-  { confirm: "yes, to restart now. Only on the owner's own words." },
+  {
+    confirm: "yes, to restart now. Only on the owner's own words.",
+    wait: 'yes, with confirm: the turns under way end first, new messages to members are held until after the restart, and past 15 minutes nothing restarts and you are told who is still mid-turn.',
+  },
 )
 
 /** What a service tells its tools of a restart that a newer shim asked for. */
@@ -213,7 +216,7 @@ export type Restart = {
   newer?: string
   /** The calls not answered yet, the asking one left out. */
   open(): number
-  /** Restarts once this call is answered. */
+  /** Restarts once the calls under way are answered. */
   now(): void
 }
 
@@ -354,7 +357,7 @@ async function callToolFor(
   if (trackActivity && leadUuid) service.wakes.activity(leadUuid, 'start')
   try {
     if (name === 'open_brigade' && isTrackedLeadCall && leadUuid) service.wakes.opened(leadUuid)
-    if (name === RESTART.name) return { result: toResult(restart(who, from, args.confirm, service)) }
+    if (name === RESTART.name) return { result: toResult(restart(who, from, args, service)) }
     if (isPanel) {
       const { data, ...given } = await service.panel.call(name, who, args, signal, rawMeta)
       return { result: { ...toResult(given), ...(data ? { structuredContent: data } : {}) } }
@@ -597,26 +600,36 @@ export function openMcpConnection({ sdk, transport, service, who, onRequestStart
   }
 }
 
-function restart(who: Caller, from: { lead?: string } | { refused: string }, confirm: unknown, { version, restart, members }: { version: string; restart: Restart; members: Members }): Answer {
+function restart(who: Caller, from: { lead?: string } | { refused: string }, { confirm, wait }: Args, { version, restart, members }: { version: string; restart: Restart; members: Members }): Answer {
   if (who.member || who.isStranger) return { refused: REFUSALS.leadOnly }
   if ('refused' in from) return from
   const oracle = members.oracleTo(who, from.lead)
   if (oracle === 'self') return { refused: REFUSALS.oracle }
-  if (!restart.waits && !restart.otherBuild) return { text: RESTART_SAYS.none(version) }
   const ending = members.holding()
   // Toward a copy of this version or newer the next service takes the hand-over file (GRIM-559 D4); toward an older one, today's list alone.
   const handsOver = restart.newer === undefined || !isNewer(version, restart.newer)
   // An older copy would let a lead's resume put a second program on a session that the owner has in a terminal (docs/adr/0094).
   if (!handsOver && members.terminals() > 0) return { refused: REFUSALS.terminalRestart }
+  // Messages held for that long would be lost there (GRIM-741).
+  if (!handsOver && wait === 'yes') return { refused: REFUSALS.waitOlder }
   const ends = RESTART_SAYS.ends(ending, members.held() - members.terminals() - ending.length, restart.open(), oracle === 'other', handsOver, members.rejoining())
-  // A restart asked for goes as it would. With none, the caller's own copy starts the next service (GRIM-300).
-  if (confirm !== 'yes') return { text: restart.waits ? RESTART_SAYS.ask(version, restart.newer, ends) : RESTART_SAYS.askBuild(version, ends) }
-  const wasWaiting = restart.waits
-  // The next service resumes the members this one ends now (brigade-service C98).
-  // Toward a copy older than this one, which does not read the hand-over file, only today's list is written (GRIM-559 D4).
-  members.forRestart(handsOver)
-  restart.now()
-  return { text: wasWaiting ? RESTART_SAYS.now(restart.newer, ends) : RESTART_SAYS.nowBuild(ends) }
+  // A restart asked for goes as it would. With none, the caller's copy starts the next service when it is another build (GRIM-300), else the service's own does (GRIM-741).
+  if (confirm !== 'yes') {
+    const shown = handsOver && ending.some(({ isMidTurn }) => isMidTurn) ? `${ends} ${RESTART_SAYS.canWait}` : ends
+    return { text: restart.waits ? RESTART_SAYS.ask(version, restart.newer, shown) : restart.otherBuild ? RESTART_SAYS.askBuild(version, shown) : RESTART_SAYS.askSame(version, shown) }
+  }
+  // Said as it is now: `restart.now` changes what waits.
+  const text = restart.waits ? RESTART_SAYS.now(restart.newer, ends) : restart.otherBuild ? RESTART_SAYS.nowBuild(ends) : RESTART_SAYS.nowSame(version, ends)
+  const go = () => {
+    // The next service resumes the members this one ends now (brigade-service C98).
+    // Toward a copy older than this one, which does not read the hand-over file, only today's list is written (GRIM-559 D4).
+    members.forRestart(handsOver)
+    restart.now()
+  }
+  const midTurn = wait === 'yes' ? members.afterTurns(who, from.lead, go) : []
+  if (midTurn.length > 0) return { text: RESTART_SAYS.waitsForTurns(midTurn, TURNS_MS / 60000) }
+  go()
+  return { text }
 }
 
 function toResult(given: Answer) {

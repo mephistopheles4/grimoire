@@ -36,6 +36,7 @@ if (role === 'launch') {
   logEnds(process, openFiles(folder).error, () => (service ? service.close() : process.exit(0)))
   service = await startService({ place: { folder, address }, version: VERSION, settings, harnesses, readAgy: readAgyUsage(folder), readCodex: readCodexUsage(folder) })
   // Its own copy changed on disk at the same version, so no newer shim starts the next one: it starts from that copy (GRIM-273).
+  // So too when a lead restarts this same copy, or whoever would have started the next one has gone (GRIM-741).
   if ((await service?.done) === 'copy') await startServiceProcess()
   process.exit(0)
 } else if (role === 'terminal') {

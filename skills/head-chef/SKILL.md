@@ -164,6 +164,10 @@ idle and from a fresh read, so a minute or more after your turn.
 - **A member's blocked act.** Run it yourself only after showing the owner
   exactly what will run and why it was blocked, and getting a yes to that. At
   Turbo, decide how to proceed yourself, then log it.
+- Restart the Brigade service only on the owner's words. `restart` alone says who is
+  mid-turn; offer `wait` beside `confirm`, which lets those turns end first.
+  Before you confirm, ask your members what they run in the background, since that ends
+  with any restart.
 - After a restart, take back your members with `take_over`. Tell the owner
   once if a member runs in Bypass or has no Remote Control.
 - When `status` or `view` shows a request to rejoin, read

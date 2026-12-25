@@ -614,7 +614,7 @@ for (const isConfirmed of [true, false]) test(`claims 8 and 11: a service that $
   assert.match(await lead.call('send', { member: 'worker', message: 'say two' }), /held/);
   if (isConfirmed) {
     lead.restart('9.9.9');
-    await until(async () => /resumes these/.test(await lead.call('restart')), 'the restart says it resumes the member');
+    await until(async () => /is installed\. .*resumes these/.test(await lead.call('restart')), 'the restart says it resumes the member');
     await lead.call('restart', { confirm: 'yes' });
     assert.equal(await service!.done, 'restart');
   } else await service!.close();

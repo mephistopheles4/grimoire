@@ -33,7 +33,8 @@ import { SCRIPT, startApart } from './start-apart.ts';
 import { createHmac } from 'node:crypto';
 import { keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf } from '../pane-key.ts';
 import { checkout, connect, request, standIn, whyOf } from './stand-in.mts';
-import { INBOX_SAYS, nextOf, REFUSALS } from './words.ts';
+import { TURNS_MS } from './members.ts';
+import { INBOX_SAYS, nextOf, REFUSALS, RESTART_SAYS } from './words.ts';
 import type { Place } from './names.ts';
 import type { StartFields } from './stand-in.mts';
 
@@ -500,27 +501,27 @@ test('GRIM-273: a service whose own copy changed on disk at the same version say
   const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), copy: { print: read, lookMs: LOOK_MS } });
   const lead = await connect(at, { folder: work });
   await lead.call('start', request({ folder: checkout(join(work, 'copy-waits')), name: 'keeper' }));
-  const nothing = 'The Brigade service is version 0.0.2, and no newer copy of the plugin has asked it to restart. Nothing to restart.';
+  const same = /, and no newer copy of the plugin has asked it to restart\. A restart starts the same copy again\./;
   look(5);
   assert.ok(looks >= 6, 'the mocked clock moves the looks: one read at the start, and one at each look');
-  assert.equal(await lead.call('restart'), nothing);
-  // A print that can't be read, and one that has not held still, restart nothing.
+  assert.match(await lead.call('restart'), same);
+  // A print that can't be read, and one that has not held still, change nothing.
   for (const state of ['unread', 'changing']) {
     print = state;
     look(4);
-    assert.equal(await lead.call('restart'), nothing, state);
+    assert.match(await lead.call('restart'), same, state);
   }
 
   print = 'rewritten';
   look(2);
   await waitFor('the restart waits', async () => /^The Brigade service is version 0\.0\.2, and a newer copy is installed\. Nothing restarts until you call restart again with confirm yes\. It ends these members: keeper\./.test(await lead.call('restart')));
   assert.ok(await answers(at), 'it serves while a member lives');
-  const same = shim(at, { version: '0.0.2' });
-  assert.match((await same.open()).result.instructions, /A newer copy of the Brigade service is installed, and this one, 0\.0\.2, goes on serving: its restart waits until no member is live\./);
+  const beside = shim(at, { version: '0.0.2' });
+  assert.match((await beside.open()).result.instructions, /A newer copy of the Brigade service is installed, and this one, 0\.0\.2, goes on serving: its restart waits until no member is live\./);
   await lead.call('stop', { member: 'keeper' });
   assert.equal(await old!.done, 'copy');
   assert.ok(lead.told.includes('bye'), 'its connections are told it ends for a restart');
-  await same.close();
+  await beside.close();
 });
 
 test('GRIM-300: a lead whose copy is another build of the running version restarts the service from its copy, on confirm', LIMIT, async () => {
@@ -529,15 +530,15 @@ test('GRIM-300: a lead whose copy is another build of the running version restar
   const other = 'b'.repeat(64);
   const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS, copy: { print: () => running } });
   const restart = async (session: Shim, args: { confirm?: string } = {}): Promise<string> => whyOf((await session.ask('tools/call', { name: 'restart', arguments: args })).result.content[0].text) as string;
-  const nothing = 'The Brigade service is version 0.0.2, and no newer copy of the plugin has asked it to restart. Nothing to restart.';
-  // The same build, a build of an older version and a build that is no print restart nothing.
+  const sameCopy = /, and no newer copy of the plugin has asked it to restart\. A restart starts the same copy again\./;
+  // The same build, a build of an older version and a build that is no print are no other build of this version.
   const same = shim(at, { version: '0.0.2', build: running });
   await same.open();
-  assert.equal(await restart(same), nothing);
+  assert.match(await restart(same), sameCopy);
   const older = await connect(at, { folder: work, version: '0.0.1', build: other });
-  assert.equal(await older.call('restart', { confirm: 'yes' }), nothing);
+  assert.match(await older.call('restart'), sameCopy);
   const odd = await connect(at, { folder: work, version: '0.0.2', build: 'not a print' });
-  assert.equal(await odd.call('restart', { confirm: 'yes' }), nothing);
+  assert.match(await odd.call('restart'), sameCopy);
 
   const lead = shim(at, { version: '0.0.2', build: other });
   assert.equal((await lead.open()).result.instructions, undefined, 'another build alone restarts nothing by itself');
@@ -604,7 +605,6 @@ test('GRIM-222: a lead learns what a restart now would end, and restarts the wai
   const harness = standIn();
   const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]) });
   const lead = await connect(at, { folder: work });
-  assert.equal(await lead.call('restart', { confirm: 'yes' }), 'The Brigade service is version 0.0.2, and no newer copy of the plugin has asked it to restart. Nothing to restart.');
   await lead.call('start', request({ folder: checkout(join(work, 'forced')), name: 'keeper' }));
   const newer = shim(at);
   const { result } = await newer.open();
@@ -696,6 +696,99 @@ test('brigade-service C142: during those seconds a wait answers at once, and the
   const carried = JSON.parse(readFileSync(join(at.folder, 'hand-over.json'), 'utf8')).members.map(({ id }: { id: string }) => id);
   assert.deepEqual(carried.sort(), ['busy', 'late'].map(name => harness.members.get(name)!.id).sort());
   await Promise.all([caller.close(), newer.close()]);
+});
+
+/** A lead whose member `busy` is in a turn of a harness that takes messages mid-work, and whose member `idler` is idle. */
+async function busyAndIdle(name: string) {
+  const at = place();
+  const harness = standIn();
+  harness.midWork = true;
+  const service = await startService({ place: at, version: '0.0.2', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]) });
+  // Another build of an older version is no other build of this one, so its shim starts nothing.
+  const lead = await connect(at, { folder: work, version: '0.0.1', build: 'b'.repeat(64) });
+  for (const member of ['busy', 'idler']) await lead.call('start', request({ folder: checkout(join(work, `${name}-${member}`)), name: member }));
+  const [busy, idler] = ['busy', 'idler'].map(member => harness.members.get(member)!);
+  busy.events.state('working');
+  idler.events.state('idle');
+  return { service: service!, lead, busy, idler, at, harness };
+}
+
+test('brigade-service C184 (GRIM-741): past 15 minutes nothing restarts, what was held goes out at once, and each lead that asked is told who is mid-turn', LIMIT, async t => {
+  const { service, lead, busy, idler, at } = await busyAndIdle('limit');
+  let isOver = false;
+  cutShort(t, TURNS_MS, () => isOver, 'the test ends the wait');
+  assert.match(await lead.call('restart', { confirm: 'yes', wait: 'yes' }), /^The Brigade service restarts once these turns have ended: busy\. .* 15 minutes after the first such call, nothing restarts/);
+  const second = await connect(at, { folder: work });
+  assert.match(await second.call('restart', { confirm: 'yes', wait: 'yes' }), /^The Brigade service restarts once these turns have ended: busy\./);
+  assert.equal(await lead.call('send', { member: 'busy', message: 'for busy' }), RESTART_SAYS.holding('busy', false));
+  assert.equal(await lead.call('send', { member: 'idler', message: 'for idler' }), RESTART_SAYS.holding('idler', false));
+  assert.deepEqual([busy.steered, idler.sent], [[], []]);
+  isOver = true;
+  await waitFor('what was held goes out', () => busy.steered.length === 1 && idler.sent.length === 1);
+  for (const asked of [lead, second]) assert.match((await asked.ask('tools/call', { name: 'status', arguments: {} })).content.map(({ text }: { text: string }) => text).join('\n'), /The Brigade service did not restart: after 15 minutes these are still mid-turn: busy\. What was held for members goes out now\.\nNEXT: /);
+  // The turn that ends later restarts nothing.
+  busy.events.state('idle');
+  assert.equal(await lead.call('send', { member: 'busy', message: 'later' }), 'delivered');
+  assert.ok(await serves(at));
+  await service.close();
+});
+
+test('brigade-service C183: a restart confirmed without waiting overtakes one that waits, and one with no turn under way waits for nothing', LIMIT, async () => {
+  const waits = await busyAndIdle('overtaken');
+  waits.busy.events.asks({ kind: 'execute', title: 'Run', input: 'npm test', options: ['Allow once', 'Reject'], answer: () => true });
+  assert.match(await waits.lead.call('restart', { confirm: 'yes', wait: 'yes' }), /once these turns have ended: busy\./, 'a request within a turn is part of it');
+  assert.match(await waits.lead.call('restart', { confirm: 'yes' }), /^The Brigade service restarts now as the same version, 0\.0\.2\./);
+  assert.equal(await waits.service.done, 'copy', 'the next service starts from this one\'s copy');
+  await waitFor('the lead is told it ends', () => waits.lead.told.includes('bye'));
+  assert.ok(waits.lead.controls.every(said => said.start === undefined), 'the chat of the lead starts nothing');
+
+  const quiet = await busyAndIdle('quiet');
+  quiet.busy.events.state('idle');
+  assert.match(await quiet.lead.call('restart', { confirm: 'yes', wait: 'yes' }), /^The Brigade service restarts now as the same version/);
+  assert.equal(await quiet.service.done, 'copy');
+});
+
+test('brigade-service C183: a restart that waits lets a start under way finish, and the turn it began', LIMIT, async () => {
+  const { service, lead, busy, at, harness } = await busyAndIdle('starting');
+  busy.events.state('idle');
+  const start = harness.start;
+  let isAsked = false;
+  let letStart = () => {};
+  const held = new Promise<void>(done => (letStart = done));
+  harness.start = async function (...given) {
+    isAsked = true;
+    await held;
+    return start.apply(this, given);
+  };
+  const starting = lead.call('start', request({ folder: checkout(join(work, 'starting-late')), name: 'late' }));
+  await waitFor('the harness is asked', () => isAsked);
+  assert.match(await lead.call('restart', { confirm: 'yes', wait: 'yes' }), /^The Brigade service restarts once these turns have ended: late\./);
+  letStart();
+  assert.match(await starting, /^Started late/);
+  assert.ok(await serves(at), 'its first turn is under way');
+  harness.members.get('late')!.events.state('idle');
+  assert.equal(await service.done, 'copy');
+});
+
+test('brigade-service C183: when the chat whose copy would start the next service has closed during the wait, the service starts its own', LIMIT, async () => {
+  for (const asks of ['another build', 'a newer copy']) {
+    const at = place();
+    const harness = standIn();
+    const service = await startService({ place: at, version: '0.0.2', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), copy: { print: () => 'a'.repeat(64) } });
+    const stays = await connect(at, { folder: work });
+    await stays.call('start', request({ folder: checkout(join(work, `left-${asks.replaceAll(' ', '-')}`)), name: 'busy' }));
+    const { events } = harness.members.get('busy')!;
+    events.state('working');
+    const closes = await connect(at, { folder: work, version: asks === 'another build' ? '0.0.2' : '9.9.9', build: 'b'.repeat(64) });
+    if (asks === 'a newer copy') {
+      closes.restart('9.9.9');
+      await waitFor('its restart waits', () => closes.told.includes('waits'));
+    }
+    assert.match(await closes.call('restart', { confirm: 'yes', wait: 'yes' }), /once these turns have ended: busy\./);
+    await closes.close();
+    events.state('idle');
+    assert.equal(await service!.done, 'copy', asks);
+  }
 });
 
 test('GRIM-224: the service says its tools can change, and tells a session that reached it again to list them anew', LIMIT, async () => {
