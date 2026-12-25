@@ -14,7 +14,7 @@ import { askPane, askPaneKey, keyGone, listTurn, paneKey, takeKept } from './key
 
 // The mod's proof for a phone act the owner typed (incantation S3.3): the pane's key over a nonce the service's list
 // gives, the act and, for This is me, the phone's id. With no key there is none, and the service refuses the act.
-async function phoneSigner($: EngineInterface): Promise<Signer> {
+export async function phoneSigner($: EngineInterface): Promise<Signer> {
   const listNow = () => listTurn(async () => {
     const listed = await askPane($, { waiting: true })
     return typeof listed === 'string' ? waitsOf(listed) : undefined

@@ -100,6 +100,8 @@ export type Multiplayer = {
   renewed?: boolean
   /** The room works on the network it was turned on for and no other, as on macOS and Linux (docs/adr/0086). */
   oneNetwork?: true
+  /** A new one-time link's token, in the answer to the press that asked for it alone: it joins one phone, once, within 10 minutes. */
+  once?: string
   /** Each joined phone, with the handle **Remove** sends back (S4.6). */
   joined: { person: string; phone: string; host?: true; mine?: true; ref: string; mark?: string }[] }
 /** A handle of S4.6, as the service makes it. */
@@ -139,14 +141,16 @@ export const NO_OWNER_NAME = 'the owner'
 /** A coarse cap on what the page passes on, room for spaces around a name; `nameOf` in the service holds S6.1's 32. */
 const MAX_OWNER = 64
 
+export type PageRoomChange = { isOn?: boolean; owner?: string; remove?: string; link?: true }
 /** One press of the phone room's switch, as this page and the Brigade page send it: at most one change, or undefined for anything else. */
-export function roomChange(inputs: unknown): { isOn?: boolean; owner?: string; remove?: string } | undefined {
-  const { isOn, owner, remove } = (inputs ?? {}) as Args
-  // The name alone, the switch alone or one Remove alone: one press changes one thing (S6.8.1, S4.6).
-  if ([isOn, owner, remove].filter(one => one !== undefined).length > 1) return undefined
+export function roomChange(inputs: unknown): PageRoomChange | undefined {
+  const { isOn, owner, remove, link } = (inputs ?? {}) as Args
+  // The name alone, the switch alone, one Remove or one new link alone: one press changes one thing (S6.8.1, S4.6).
+  if ([isOn, owner, remove, link].filter(one => one !== undefined).length > 1) return undefined
   if (isOn !== undefined) return typeof isOn === 'boolean' ? { isOn } : undefined
   if (owner !== undefined) return typeof owner === 'string' && owner.length <= MAX_OWNER ? { owner } : undefined
   if (remove !== undefined) return typeof remove === 'string' && REF.test(remove) ? { remove } : undefined
+  if (link !== undefined) return link === true ? { link } : undefined
   return {}
 }
 

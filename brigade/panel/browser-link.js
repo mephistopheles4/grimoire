@@ -40,8 +40,6 @@ function connectHost() {
       if (status === 401) forget();
       return status === 401;
     },
-    // The service on this computer is slow, not gone, when a call takes this long.
-    silence: 0,
     ended: () => {},
     opened: signIn(),
     leave: () => {

@@ -79,8 +79,8 @@ export type Room = {
   close(): Promise<void>
 }
 
-/** One change of the popup's. `renew`, `erase` and `mark` with `mine` come from the pop-out page alone. */
-export type RoomChange = { isOn?: boolean; owner?: string; remove?: string; renew?: true; erase?: true; mark?: string; mine?: boolean }
+/** One change of the popup's. `renew`, `erase`, `link` and `mark` with `mine` come from the pop-out page alone. */
+export type RoomChange = { isOn?: boolean; owner?: string; remove?: string; renew?: true; erase?: true; mark?: string; mine?: boolean; link?: true }
 
 export function openRoom({ ws, depsDir, home, folder, port, at, voice, app, chatName, changed, failed, sound: shared, phone: given = {} }: RoomOptions): Room {
   /** The popup's handle of each joined phone, for this room alone: random, so no store id reaches the page (docs/spec/incantation/03-modules.md). */
@@ -170,7 +170,7 @@ export function openRoom({ ws, depsDir, home, folder, port, at, voice, app, chat
   }
 
   return {
-    async multiplayer({ isOn, owner, remove, renew, erase, mark, mine }, isPopOut = false) {
+    async multiplayer({ isOn, owner, remove, renew, erase, mark, mine, link }, isPopOut = false) {
       if (isClosed) return { refused: PHONE_HOST_SAYS.service }
       const elsewhere = access.elsewhere()
       if (elsewhere) return { refused: elsewhere }
@@ -193,13 +193,14 @@ export function openRoom({ ws, depsDir, home, folder, port, at, voice, app, chat
       }
       // Only while voice is on (S9: no phone room while voice is off).
       const wantsOn = isOn === true && voice()?.isOn() === true
-      const status = isOn === undefined ? access.status() : wantsOn ? await access.on() : await access.off()
+      const status = isPopOut && link ? await access.link() : isOn === undefined ? access.status() : wantsOn ? await access.on() : await access.off()
       const name = ownerName()
       const code = isPopOut ? access.joinCode() : undefined
       return {
         isOn: status.isOn,
         ...(status.oneNetwork ? { oneNetwork: status.oneNetwork } : {}),
         ...(code ? { code } : {}),
+        ...(isPopOut && status.once ? { once: status.once } : {}),
         ...(isPopOut ? { controls: true as const } : {}),
         ...(isPopOut && renew ? { renewed: made !== undefined && made !== old } : {}),
         ...(status.link ? { link: status.link } : {}),

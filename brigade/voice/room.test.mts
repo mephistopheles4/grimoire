@@ -140,9 +140,10 @@ test('GRIM-514: the pop-out page alone marks a phone as the owner\'s and undoes 
   const [{ ref, mine }] = first.joined;
   assert.equal(mine, undefined, 'a phone joins as a guest');
   // The app's own page asks for the same and changes nothing.
-  for (const change of [{ mark: ref, mine: true }, { renew: true }, { erase: true }] satisfies RoomChange[]) {
+  for (const change of [{ mark: ref, mine: true }, { renew: true }, { erase: true }, { link: true }] satisfies RoomChange[]) {
     const answer = await it.multiplayer(change);
     assert.equal(answer.controls, undefined);
+    assert.equal(answer.once, undefined);
     assert.equal(answer.joined.length, 1);
   }
   assert.deepEqual(made, []);
@@ -151,6 +152,9 @@ test('GRIM-514: the pop-out page alone marks a phone as the owner\'s and undoes 
   assert.match(it.access().tagOf(it.access().status().phones[0].id)!, /^\[voice from the owner on /);
   assert.equal((await it.multiplayer({ mark: ref, mine: false }, true)).joined[0].mine, undefined);
   assert.equal((await it.multiplayer({ renew: true }, true)).renewed, false, 'the old certificate goes on serving');
+  const { once } = await it.multiplayer({ link: true }, true);
+  assert.match(once!, /^[A-Za-z0-9_-]{22}$/);
+  assert.equal((await it.multiplayer({}, true)).once, undefined, 'the press that asked alone has it');
   makes = true;
   assert.equal((await it.multiplayer({ renew: true }, true)).renewed, true);
   assert.deepEqual(made, ['make', 'make']);

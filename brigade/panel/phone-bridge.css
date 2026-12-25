@@ -11,3 +11,7 @@
 .room-ways { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 16px 0; }
 .room-ways p { margin: 0; }
 .room-ways a { display: inline-flex; align-items: center; min-height: 44px; }
+/* Sharing the room, as on the voice page (../voice/share.css). Join hides it with the page. */
+.room-share { padding: 0 16px; }
+.room-share .share { min-height: 44px; }
+.room-share .bad:empty, .room-share [hidden], .room-share:has(+ .join) { display: none; }

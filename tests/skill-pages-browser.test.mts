@@ -18,7 +18,7 @@ import { DEFAULTS } from '../brigade/service/names.ts';
 import { startService } from '../brigade/service/service.ts';
 import { SKILL_PAGE_URI } from '../brigade/service/skill-page-tools.ts';
 import { connect, standIn } from '../brigade/service/stand-in.mts';
-import { chromeTold, comes, HANG_MS, until as wait } from '../brigade/service/wait.mts';
+import { answeringChrome, chromeTold, comes, HANG_MS, until as wait } from '../brigade/service/wait.mts';
 import { SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS } from '../brigade/service/words.ts';
 import { loadPageInput as loadContract, validateContractAnswers } from '../skills/contract/scripts/page.mjs';
 import { loadPageInput as loadEagleEye, renderStaticHtml as renderEagleStatic } from '../skills/eagle-eye/lib/page.mjs';
@@ -51,6 +51,11 @@ const nextDir = () => {
 };
 
 const cleanups: (() => unknown)[] = [];
+/** Closes a test's own server. Chrome can hold a connection open that it sent nothing on, and Node 24 waits for that one, for minutes (GRIM-739). */
+const closed = (server: http.Server) => new Promise<void>(done => {
+  server.close(() => done());
+  server.closeAllConnections();
+});
 let stopChrome: (() => unknown) | null = null;
 afterEach(async () => {
   try {
@@ -69,7 +74,7 @@ after(async () => {
   await wait(() => (rmSync(work, { recursive: true, force: true }), true), 'the last part of Chrome has let go of its files');
 });
 
-// One wait that runs out fails its test, and no other: the next test gets a new Chrome, as it does after one that ended (GRIM-694). When that one's wait runs out
+// One wait that runs out fails its test, and no other, but for a new Chrome's first silence, which `answeringChrome` meets with another Chrome: the next test gets a new Chrome, as it does after one that ended (GRIM-694). When that one's wait runs out
 // too, each later test fails at once: a Chrome that never works would else cost every test its whole deadline and use up the job's.
 let hung: Error | undefined;
 let givenUp: Error | undefined;
@@ -166,17 +171,20 @@ type OpenTab = (url: string, how?: { apart?: boolean; beside?: Pick<Tab, 'contex
 async function getBrowser() {
   assert.ok(chrome, 'the runner has a Chrome');
   if (givenUp) throw new Error(`an earlier wait ran out: ${givenUp.message}`, { cause: givenUp });
-  const made: Promise<OpenTab> = (chromePromise ??= (async () => {
+  /** Starts one, driven over its own debugging connection. */
+  const start = async () => {
     // One of its own, for Chrome leaves the file with its port behind.
     const profile = mkdtempSync(join(work, 'chrome-profile-'));
+    // On a Mac, `--use-mock-keychain` keeps Chrome from waiting on a keychain dialog that nobody sees. That this is what silenced one is not shown (GRIM-694).
     const child = spawn(
       chrome,
-      ['--headless=new', '--disable-gpu', '--disable-features=BackForwardCache', '--no-sandbox', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
+      ['--headless=new', '--disable-gpu', '--disable-features=BackForwardCache', '--no-sandbox', '--no-first-run', '--use-mock-keychain', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
       { stdio: 'ignore' },
     );
     await once(child, 'spawn');
     const exited = new Promise(done => child.once('exit', done));
-    stopChrome = () => (child.kill('SIGKILL'), comes(exited, 'Chrome has ended'));
+    const end = () => (child.kill('SIGKILL'), comes(exited, 'Chrome has ended'));
+    stopChrome = end;
     const portFile = join(profile, 'DevToolsActivePort');
     const portLines = await waitFor(() => {
       if (!existsSync(portFile)) return null;
@@ -192,10 +200,15 @@ async function getBrowser() {
       }),
       'Chrome takes the debugging connection',
     ));
-    socket.once('close', forget);
+    let isReplaced = false;
+    socket.once('close', () => isReplaced || forget());
     const events: any[] = [];
     socket.on('message', raw => events.push(JSON.parse(String(raw))));
     const tell = chromeTold(socket as unknown as WebSocket, CHROME_OUTLIVES_ITS_TEST);
+    return { tell, socket, events, end: () => ((isReplaced = true), end()) };
+  };
+  const made: Promise<OpenTab> = (chromePromise ??= (async () => {
+    const { tell, socket, events } = await marksHang(answeringChrome(start, { diagnostic: text => console.log(text) }));
     const cdp: typeof tell = (...command) => marksHang(tell(...command));
 
     // `apart` opens the page as another browser would: with storage of its own. `beside` opens it in that tab's browser.
@@ -480,7 +493,7 @@ test('browser HTTP/WS security invariants: headers, CSP, #secret hash scrub, Hos
   let reached = 0;
   const outside = http.createServer((_req, res) => { reached++; res.writeHead(200, { 'Access-Control-Allow-Origin': '*' }).end('outside'); });
   await new Promise<void>(resolveListen => outside.listen(0, '127.0.0.1', resolveListen));
-  cleanups.push(() => new Promise<void>(r => outside.close(() => r())));
+  cleanups.push(() => closed(outside));
   const fetched = await tab.js(`fetch('http://127.0.0.1:${(outside.address() as AddressInfo).port}/').then(() => 'let through', () => 'blocked')`);
   assert.deepEqual([fetched, reached], ['blocked', 0], 'CSP connect-src blocks a fetch to another origin');
   const reqs = tab.requests().filter((r: string) => !r.startsWith('data:') && !r.startsWith('blob:'));
@@ -701,7 +714,7 @@ async function openPaneHost(client: Client, opened: Opened[], hostContext: objec
     res.writeHead(404).end();
   });
   await new Promise<void>(resolveListen => bridgeServer.listen(0, '127.0.0.1', resolveListen));
-  cleanups.push(() => new Promise<void>(r => bridgeServer.close(() => r())));
+  cleanups.push(() => closed(bridgeServer));
   const { port } = bridgeServer.address() as AddressInfo;
   host.urlOf = pageId => `http://127.0.0.1:${port}/host?pageId=${encodeURIComponent(pageId)}`;
   return host;
@@ -881,6 +894,18 @@ const openLive = async (client: Client, skill: string, path: string) => {
   return tab;
 };
 
+/** Where the bar is now and in each of the next 10 frames, with what could move it: the window's size, and the room a sideways scroll bar takes. */
+const nextFrames = (tab: Tab): Promise<string> => tab.js(`(async () => {
+  const page = document.documentElement;
+  const frames = [];
+  for (let i = 0; i <= 10; i++) {
+    const bottom = document.getElementById('sp-hosted-bar').getBoundingClientRect().bottom;
+    frames.push('bar ' + bottom + ', window ' + innerWidth + 'x' + innerHeight + ', without scroll bars ' + page.clientWidth + 'x' + page.clientHeight + ', content ' + page.scrollWidth + ' wide');
+    await new Promise(requestAnimationFrame);
+  }
+  return frames.filter((frame, i) => frame !== frames[i - 1]).join(' | ');
+})()`);
+
 test('the hosted bar stays at the bottom edge of every skill page, and the page ends above it', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
   for (const [skill, path, sheet] of [
@@ -907,11 +932,28 @@ test('the hosted bar stays at the bottom edge of every skill page, and the page 
           return end.sheetBottom <= end.dockTop + 1;
         }, `${where}: the end of the page is under the bar`);
         for (const y of [0, 1e6]) {
-          assert.ok(Math.abs((await look(y)).barBottom - height) <= 1, `${where}: the bar is not at the bottom edge`);
+          const { barBottom } = await look(y);
+          // Read once, with no wait: a reader sees a bar that comes late, as one did for a frame on macOS and Windows (GRIM-736).
+          if (Math.abs(barBottom - height) > 1) assert.fail(`${where}, scrolled to ${y}: the bar's bottom is at ${barBottom} and not at ${height}; then, frame by frame: ${await nextFrames(tab)}`);
         }
       }
     }
   }
+});
+
+test('groundtrack has its compact frame at a phone\'s width before its script says so, so no frame is wider than the window', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const tab = await openLive(client, 'groundtrack', EXAMPLE_FLIGHTPATH);
+  await resizeTo(tab, 400, 800);
+  await waitFor(() => tab.js(`document.getElementById('zones').classList.contains('vl-zones--compact')`), 'the script has seen the width');
+  const [said, unsaid] = await tab.js(`(() => {
+    const zones = document.getElementById('zones');
+    const widths = () => [getComputedStyle(zones).gridTemplateColumns, document.getElementById('root').getBoundingClientRect().width];
+    const said = widths();
+    zones.classList.remove('vl-zones--compact');
+    return [said, widths()];
+  })()`);
+  assert.deepEqual(unsaid, said);
 });
 
 test('groundtrack puts the note and its button on one row at one height, with no sideways scroll', IN_CHROME, async () => {

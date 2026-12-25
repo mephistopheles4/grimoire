@@ -130,7 +130,7 @@ function dismissIn(snapshot: Snapshot, { cards, isDismissed }: Dismiss) {
 type Answers = (path: string) => { status?: number; body?: unknown } | undefined;
 /** How a test opens the page, beside what the stand-in takes. */
 type PageOptions = Omit<Partial<Parameters<typeof openDocument>[0]>, 'script' | 'roots' | 'data'> & {
-  host?: string; isSilent?: boolean; answers?: Answers; hash?: string; kept?: Map<string, string>; trail?: Trail;
+  host?: string; isSilent?: boolean; answers?: Answers; copied?: string[]; hash?: string; kept?: Map<string, string>; trail?: Trail;
 };
 /** What `panel_next_wake` answers: a note for the chat, why there is none, or the end of them. */
 type Wake = { wake?: { id: string; text: string }; refused?: string; hasEnded?: boolean; drop?: string[] };
@@ -141,7 +141,7 @@ type Page = Awaited<ReturnType<typeof openPage>>;
  * With `answers` it is the page for a browser, whose every request `answers(path)` may answer
  * with `{ status, body }` in the server's place. `app.posts` then holds what it sent.
  */
-async function openPage(changes: Partial<Snapshot> = {}, { host = 'antigravity', isSilent = false, tools = {}, answers, hash = '#the-code', kept = new Map(), trail = trailOf(), ...options }: PageOptions = {}) {
+async function openPage(changes: Partial<Snapshot> = {}, { host = 'antigravity', isSilent = false, tools = {}, answers, copied, hash = '#the-code', kept = new Map(), trail = trailOf(), ...options }: PageOptions = {}) {
   const snapshot = snapshotOf(changes);
   const around = (window: any, app: any) => {
     const call = async ({ tool, inputs }: { tool: string; inputs: Record<string, unknown> }) => {
@@ -152,6 +152,7 @@ async function openPage(changes: Partial<Snapshot> = {}, { host = 'antigravity',
     Object.assign(app, { posts: [], addresses: [] });
     Object.assign(window, {
       sessionStorage: { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: string) => kept.set(name, value), clear: () => kept.clear() },
+      ...(copied ? { navigator: { platform: 'Win32', clipboard: { writeText: async (text: string) => void copied.push(text) } } } : {}),
       location: { hash }, history: trail.on(window, app), AbortSignal: { timeout: (patience: number) => ({ patience }) },
       fetch: async (path: string, { headers, body, ...options }: { headers: { Authorization?: string }; body: string; keepalive?: boolean; signal: { patience: number } }) => {
         assert.equal(app.addresses[0], '/', 'the code is out of the address before anything is sent');
@@ -2256,14 +2257,55 @@ test('GRIM-680: the room is switched from the page in the browser through a call
   assert.equal(picture.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/brigade#join=ABCD-EFGH')));
 });
 
-test('GRIM-680: a page in the Browser pane or in an app has no switch of the room', async () => {
-  const { app, root, press } = await openInBrowser({ inPane: true });
+test('GRIM-712: a page in the Browser pane switches the room as one in the browser does', async () => {
+  const { page, press, callsOf } = await openInBrowser({ inPane: true }, undefined, { tools: { panel_room: ({ isOn = false }) => ({ isOn, steers: true, joined: [], ...(isOn ? { link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' } : {}) }) } });
   await press('Phone room');
-  assert.deepEqual(root.querySelectorAll('.note').map((node: any) => node.textContent), ['To let phones in, open this page in your browser.']);
-  assert.ok(!app.calls.some(({ tool }: any) => tool === 'panel_room'));
-  assert.doesNotMatch((await openPage()).seen(), /Phone room/);
+  const pop = page.getElementById('multiplayer');
+  pop.querySelectorAll('.switch')[0].onclick({});
+  await settle();
+  assert.deepEqual(callsOf('panel_room').at(-1), { tool: 'panel_room', isOn: true });
+  assert.match(pop.textContent, /Code ABCD-EFGH/);
 });
 
+test("GRIM-712: the app's page switches the room, shows the address alone, and sends the owner to the browser for the code", async () => {
+  for (const host of ['antigravity', 'codex']) {
+    const { page, press, callsOf, seen } = await openPage({ canOpenBrowser: true }, { host, context: { displayMode: 'fullscreen' }, tools: {
+      panel_room: ({ isOn = false }: { isOn?: boolean }) => ({ isOn, steers: true, joined: [], ...(isOn ? { link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' } : {}) }),
+      panel_open_browser: () => ({ isOpen: true, said: WEB_SAYS.opened }),
+    } });
+    assert.equal(callsOf('panel_room').length, 0, 'nothing is asked before the popup opens');
+    await press('Phone room');
+    const pop = page.getElementById('multiplayer');
+    pop.querySelectorAll('.switch')[0].onclick({});
+    await settle();
+    assert.equal(callsOf('panel_room').at(-1).isOn, true);
+    assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/brigade/);
+    assert.doesNotMatch(pop.textContent, /Copy|Code /);
+    pop.querySelectorAll('button').find((node: any) => node.textContent === 'Open in your browser').onclick({});
+    await settle();
+    assert.equal(callsOf('panel_open_browser').length, 1);
+    assert.ok(seen().includes(WEB_SAYS.opened));
+  }
+});
+
+test('GRIM-712: Copy join link asks for a one-time link and copies it with the Brigade page\'s address; Copy keeps the address alone', async () => {
+  const copied: string[] = [];
+  const once = 'AbCdEfGhIjKlMnOpQrStUv';
+  const { page, press, callsOf } = await openInBrowser({}, undefined, {
+    copied,
+    tools: { panel_room: ({ link }: any) => ({ isOn: true, steers: true, joined: [], link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', ...(link ? { once } : {}) }) },
+  });
+  await press('Phone room');
+  const pop = page.getElementById('multiplayer');
+  for (const words of ['Copy', 'Copy join link']) {
+    pop.querySelectorAll('button').find((node: any) => node.textContent === words).onclick({});
+    await settle();
+  }
+  assert.deepEqual(copied, ['https://192.168.1.23:47613/brigade', `https://192.168.1.23:47613/brigade#once=${once}`]);
+  assert.deepEqual(callsOf('panel_room').at(-1), { tool: 'panel_room', link: true });
+});
+
+const ORIGIN = 'https://192.168.1.23:47613';
 /** The page on a phone: what it kept, what it was linked with, and what the door answers to each post. */
 async function openOnPhone({ kept = new Map(), hash = '', answers }: { kept?: Map<string, string>; hash?: string; answers: (path: string, body: any, key: string) => { status?: number; body?: unknown } | undefined }) {
   const page = phonePanelPage(deps.dir);
@@ -2275,7 +2317,7 @@ async function openOnPhone({ kept = new Map(), hash = '', answers }: { kept?: Ma
     script: scriptOf(page.html), roots: ['panel', 'live'], data: { 'page-host': '' }, hasForms: true,
     around: (window, app) => {
       app.addresses = [];
-      const own = { hash, pathname: '/brigade', reload: () => void loads.again++ };
+      const own = { hash, pathname: '/brigade', origin: ORIGIN, host: ORIGIN.slice('https://'.length), reload: () => void loads.again++ };
       const listen = window.addEventListener;
       Object.assign(window, {
         addEventListener: (name: string, act: any) => (name === 'storage' ? stored.push(act) : listen(name, act)),
@@ -2305,6 +2347,7 @@ async function openOnPhone({ kept = new Map(), hash = '', answers }: { kept?: Ma
   return { ...opened, posts, kept, form, join, joinElsewhere, loads };
 }
 const OUT = /^This phone is out of the room\./;
+const STALE = /The service does not answer\. The panel keeps trying\./;
 
 test('GRIM-680: a phone joins before anything is asked, keeps its key, and sends it with each call', async () => {
   const phone = await openOnPhone({ hash: '#join=ABCD-EFGH', answers: path => (path === '/join' ? { body: { key: 'the-key', isGuest: true } } : undefined) });
@@ -2326,9 +2369,13 @@ test('GRIM-680: a phone whose room closed ends, says so and keeps its key', asyn
   let isOff = false;
   const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: () => (isOff ? { status: 403 } : undefined) });
   assert.match(phone.seen(), /harbour/);
+  const { addresses } = phone.app;
+  const before = addresses.length;
   isOff = true;
   await phone.passed(10_000);
   assert.match(phone.seen(), OUT);
+  assert.deepEqual(addresses.slice(before), ['/brigade'], 'no lead or member stays in the tab');
+  assert.doesNotMatch(phone.seen(), /Share this room/);
   assert.match(phone.seen(), /The room is off/);
   assert.doesNotMatch(phone.seen(), /harbour/);
   assert.equal(phone.form(), undefined, 'no Join: the key may still be good');
@@ -2390,21 +2437,50 @@ test('GRIM-680: a phone with a key the computer forgot joins anew with a new lin
   assert.equal(phone.posts.at(-1)!.key, 'new');
 });
 
-test('GRIM-680: a phone whose computer is silent for two calls in a row ends, and one silent call alone does not', async () => {
-  let isSilent = false;
-  const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: () => { if (isSilent) throw new DOMException('', 'TimeoutError'); return undefined; } });
+test('GRIM-712: a phone whose computer is silent or out of reach says so, keeps trying, and goes on once it answers', async () => {
+  let fails: Error | undefined;
+  const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: () => { if (fails) throw fails; return undefined; } });
   const askedFor = async (count: number) => { for (let i = 0; i < 50 && phone.posts.length < count; i++) await phone.passed(1000); assert.ok(phone.posts.length >= count, 'the page asked again'); };
-  isSilent = true;
-  await askedFor(phone.posts.length + 1);
-  isSilent = false;
-  await askedFor(phone.posts.length + 1);
-  assert.match(phone.seen(), /harbour/);
-  isSilent = true;
-  await askedFor(phone.posts.length + 2);
-  await phone.passed(1000);
-  assert.match(phone.seen(), OUT);
-  assert.equal(phone.app.addresses.at(-1), '/brigade', 'no lead or member stays in the tab');
+  for (const fault of [new DOMException('', 'TimeoutError'), new TypeError('Failed to fetch')]) {
+    fails = fault;
+    // Twelve failures in a row end a page on the computer.
+    for (let i = 0; i < 14; i++) await askedFor(phone.posts.length + 1);
+    assert.doesNotMatch(phone.seen(), OUT);
+    assert.match(phone.seen(), STALE);
+    fails = undefined;
+    await askedFor(phone.posts.length + 1);
+    await phone.passed(1000);
+    assert.match(phone.seen(), /harbour/);
+    assert.doesNotMatch(phone.seen(), STALE);
+  }
   assert.equal(phone.kept.get('key'), 'the-key');
+});
+
+test('GRIM-712: a phone shares the room from its Brigade page: the QR code and the code, or why there is none', async () => {
+  let share: { status?: number; body?: unknown } = { body: { refused: 'Multiplayer is off at the computer.' } };
+  const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: path => (path === '/call' ? share : undefined) });
+  const share$ = () => phone.page.body.all().find((node: any) => node.tag === 'button' && node.textContent === 'Share this room');
+  const press = async () => {
+    for (const act of share$().listeners.get('click')) await act({});
+    await settle();
+  };
+  const box = phone.page.getElementById('phone-share');
+  await press();
+  assert.notEqual(box.getAttribute('hidden'), null);
+  assert.match(phone.page.body.textContent, /Multiplayer is off at the computer\./);
+  share = { body: { data: { code: 'WXYZ-2345' } } };
+  await press();
+  assert.deepEqual(phone.posts.filter(({ path }) => path === '/call').at(-1), { path: '/call', key: 'the-key', body: { tool: 'phone_share' } });
+  assert.equal(box.getAttribute('hidden'), null);
+  assert.match(box.textContent, /Code WXYZ-2345/);
+  const qr = new Function(`${qrLibrary(deps.dir)}; return { qrModules, qrPath };`)();
+  const picture = box.all().find((node: any) => node.tag === 'svg');
+  assert.equal(picture.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules(`${ORIGIN}/brigade#join=WXYZ-2345`)));
+  await press();
+  assert.ok(!phone.page.body.textContent.includes('WXYZ-2345'), 'a second press takes the code off the page');
+  share = { status: 401 };
+  await press();
+  assert.ok(phone.form(), 'a refused key gets Join');
 });
 
 test('GRIM-680: the page names the guest who set the level, under Autonomy and in the decision log', async () => {
@@ -3049,7 +3125,7 @@ const IN_MOTION = {
   opens: ['fades and travels, 280', 'fill: fades and travels, 280', 'travels, 280'],
   folds: ['fill: fades and travels, 280', 'gone: fades and travels, 280', 'travels, 280'],
   'group opens': ['fades and travels, 280', 'travels, 280'],
-  'group folds': ['gone: fades and travels, 280'],
+  'group folds': ['gone: fades and travels, 280', 'travels, 280'], // The button under the last group.
   'chat opens': ['fades and travels, 280'],
   message: ['fades and travels, 320', 'travels, 320'],
   now: ['fades and travels, 240', 'gone: fades and travels, 240'],
@@ -3744,15 +3820,16 @@ test('C10b: a dismiss from Done and stopped shows Undo under the last group, and
 
 test('C10b: in Chrome dismissing a failed row far down a long list leaves the page where it was', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
-  const cards = [...Array.from({ length: 16 }, (_, n) => card(`tide-${n}`)), failedCard('berth-planner'), failedCard('quay-lights')];
-  const { 420: { before, after, focused } } = await measure(t, snapshotOf({ cards }), [420], '.quit', () => {
+  const cards = [...Array.from({ length: 16 }, (_, n) => card(`tide-${n}`)), failedCard('berth-planner'), ...Array.from({ length: 12 }, (_, n) => failedCard(`quay-${n}`))];
+  const { 420: { before, after, focused, most } } = await measure(t, snapshotOf({ cards }), [420], '.quit', () => {
     const sign = document.querySelector<HTMLElement>('.quit');
     sign!.scrollIntoView({ block: 'center' });
     const before = scrollY;
     sign!.click();
-    return { before, after: scrollY, focused: document.activeElement!.id };
+    return { before, after: scrollY, focused: document.activeElement!.id, most: document.documentElement.scrollHeight - innerHeight };
   });
   assert.ok(before > 300, `the row is far down: ${before}`);
+  assert.ok(before < most, 'the page goes on below, so its end moves nothing');
   assert.deepEqual([after, focused], [before, 'undo']);
 });
 

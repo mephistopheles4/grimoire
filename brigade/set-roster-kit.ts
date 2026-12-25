@@ -1423,11 +1423,12 @@ export const typedBrowser = ($: any, kind: string | null = 'composer') => typedL
 // with the presses the test put in.
 /** The seat's key, in the shape the mod keeps over a reload. */
 export const PAGE_SEAT = '5ea7'.repeat(8)
+export const PHONE_NONCE = 'cd'.repeat(16)
 export function browserService(w: World, $: any) {
   w.top = $
   w.pane = given => {
     if (given.key === true) return { key: PANE_KEY }
-    if (given.waiting === true) return { hasKey: true, items: [], keyTag: keyTagOf(keyOf(PANE_KEY) as Uint8Array), ...(s.reported === undefined ? {} : { reported: s.reported }) }
+    if (given.waiting === true) return { hasKey: true, items: [], keyTag: keyTagOf(keyOf(PANE_KEY) as Uint8Array), phoneNonce: PHONE_NONCE, ...(s.reported === undefined ? {} : { reported: s.reported }) }
     if (given.look !== undefined && !s.isOld) return w.serve(given)
     const { state, mac } = given.report ?? {}
     if (s.isOld || typeof state !== 'string' || mac !== hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, reportMessage(sha256Hex(state)))) return 'Refused: input: not what the Brigade mod sends.'
@@ -1436,13 +1437,15 @@ export function browserService(w: World, $: any) {
     s.order.push('state')
     return w.serve(given)
   }
-  const s = { seat: PAGE_SEAT, calls: 0, isOld: false, reported: undefined as string | undefined, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], pressedAt: 0, isOver: false, opened: { said: BROWSER_OPENED, seat: PAGE_SEAT } as Record<string, unknown>, inPane: undefined as Record<string, unknown> | undefined }
+  const s = { seat: PAGE_SEAT, calls: 0, isOld: false, reported: undefined as string | undefined, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], pressedAt: 0, isOver: false, opened: { said: BROWSER_OPENED, seat: PAGE_SEAT } as Record<string, unknown>, inPane: undefined as Record<string, unknown> | undefined, phone: { isOn: false, phones: [] } as Record<string, unknown>, phones: [] as any[], sits: [] as any[] }
   const says = (answer: unknown) => ({ value: { content: [{ type: 'text', text: JSON.stringify(answer) }], isError: false } })
   w.service = (_$, e) => {
     s.calls++
+    if (e.args.engine?.phone !== undefined) return s.phones.push(e.args.engine.phone), says(s.phone)
     const b = e.args.engine?.browser
     if (e.tool !== 'status' || b === undefined || e.args.engine.config !== CONFIG) return { deny: 'not a browser call' }
     if ('open' in b) return s.opens.push(b), says((b.open.isInPane && s.inPane) || s.opened)
+    if ('sit' in b) return s.sits.push(b), says({ seat: s.seat })
     if (b.seat !== s.seat) return { deny: 'no such seat' }
     if (s.isOver) return s.listens++, says({ isOver: true })
     if ('move' in b) return s.moves.push(b.move), says({})

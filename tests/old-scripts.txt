@@ -21,6 +21,7 @@ brigade/voice/page-mic.js
 brigade/voice/page.js
 brigade/voice/phone.js
 brigade/voice/qr.js
+brigade/voice/share.js
 brigade/voice/wisp-settings.js
 brigade/voice/wizard.js
 brigade/voice/worklet.js

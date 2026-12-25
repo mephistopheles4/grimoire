@@ -82,7 +82,7 @@ for (const [ends, command, back] of [
   });
 }
 
-test('a command with no answer says whether Chrome and its page still answer and what the page last told, and not the address it is at (GRIM-694)', async t => {
+test('a command with no answer says whether Chrome, its page and the others still answer, what the page last told, how busy Chrome is and who asked, and not the address it is at (GRIM-694)', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   // A copy of its own: wait.mts takes its timers as it loads, so this one waits on the mocked clock.
   const copy = '../brigade/service/wait.mts?mocked';
@@ -90,15 +90,23 @@ test('a command with no answer says whether Chrome and its page still answer and
   const says = (message: object) => socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
   let asksAfter: () => void;
   const bothAsked = new Promise<void>(done => (asksAfter = done));
+  let cpuTime = 2;
   const socket = Object.assign(new EventTarget(), {
     send(command: string) {
-      const { id, method } = JSON.parse(command);
+      const { id, method, sessionId } = JSON.parse(command);
+      if (method === 'SystemInfo.getProcessInfo') {
+        const processInfo = [{ type: 'browser', cpuTime: 50 }, { type: 'renderer', cpuTime: (cpuTime += 4.5) }];
+        queueMicrotask(() => says({ id, result: { processInfo } }));
+      }
+      if (method === 'Page.enable' || sessionId === 'two') queueMicrotask(() => says({ id, sessionId, result: {} }));
       if (method === 'Browser.getVersion') queueMicrotask(() => (says({ id, result: {} }), asksAfter()));
     },
   });
   const tell = mocked.chromeTold(socket as unknown as WebSocket, t);
+  for (const page of ['one', 'two', 'three']) await tell('Page.enable', {}, page);
   const failed = assert.rejects(tell('Runtime.evaluate', { expression: 'document.title' }, 'one'), (error: Error) => {
-    assert.match(error.message, /Runtime\.evaluate.*; Chrome still answers, its page answers nothing and last told of Page\.frameStartedNavigating$/);
+    assert.match(error.message, /Runtime\.evaluate.*; Chrome still answers, its page answers nothing and last told of Page\.frameStartedNavigating; it was page 1 of 3 and had answered 1 commands; 1 of 2 other pages answer, and Chrome's page processes worked 4\.5 s meanwhile$/);
+    assert.match(error.stack!, /test-hygiene\.test\.mts/);
     assert.doesNotMatch(error.message, /secret/);
     return true;
   });
@@ -109,8 +117,67 @@ test('a command with no answer says whether Chrome and its page still answer and
   await failed;
 });
 
+/** A Chrome that answers its first `answers` commands and then `how`, in place of a real one; `isEnded` says whether it was ended. */
+function madeUpChrome(told: typeof waits.chromeTold, t: TestContext, answers: number, how: 'silent' | 'refuses' | 'closes' | 'crashes' | 'closes late' = 'silent') {
+  const chrome = { isEnded: false };
+  const says = (message: object) => queueMicrotask(() => socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) })));
+  const socket = Object.assign(new EventTarget(), {
+    send(command: string) {
+      const { id, method } = JSON.parse(command);
+      const left = answers-- > 0 ? { result: { targetId: 'tab', sessionId: 'one' } } : how === 'refuses' ? { error: { message: 'no' } } : undefined;
+      if (left) says({ id, ...left });
+      else if (how === 'crashes') says({ method: 'Inspector.targetCrashed', params: {}, sessionId: 'one' });
+      // The last one ends only once it is asked whether it still answers, after the deadline.
+      else if (how === 'closes' || (how === 'closes late' && method === 'Browser.getVersion')) queueMicrotask(() => socket.dispatchEvent(new Event('close')));
+    },
+  });
+  return Object.assign(chrome, { tell: told(socket as unknown as WebSocket, t), end: async () => { chrome.isEnded = true; } });
+}
+
+/** What comes of Chromes that start in turn: which were started, what the log says, and the one that is given or the error. */
+async function startsInTurn(t: TestContext, name: string, ...made: Parameters<typeof madeUpChrome> extends [any, any, ...infer Rest] ? Rest[] : never) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  // A copy of its own, which waits on the mocked clock.
+  const copy = `../brigade/service/wait.mts?${name}`;
+  const mocked: typeof waits = await import(copy);
+  const started: ReturnType<typeof madeUpChrome>[] = [];
+  const log: string[] = [];
+  let isOver = false;
+  const over = mocked.answeringChrome(async () => {
+    const chrome = madeUpChrome(mocked.chromeTold, t, ...made[started.length]!);
+    started.push(chrome);
+    return chrome;
+  }, { diagnostic: text => void log.push(text) }).then(given => ({ given, error: undefined }), (error: Error) => ({ given: undefined, error })).finally(() => (isOver = true));
+  await waits.until(() => (t.mock.timers.tick(waits.HANG_MS), isOver), 'the Chrome is given or refused');
+  return { started, log, ...(await over) };
+}
+
+test('a new Chrome that never answers its first tab is ended and replaced once, and the log says so (GRIM-694)', async t => {
+  const { started, log, given } = await startsInTurn(t, 'one-silent', [2], [9]);
+  assert.equal(started.length, 2);
+  assert.equal(given, started[1]);
+  assert.deepEqual(started.map(chrome => chrome.isEnded), [true, false]);
+  assert.equal(log.length, 1);
+  assert.match(log[0]!, /another is started, once.*Page\.enable.*Chrome answers nothing, its page answers nothing/);
+});
+
+test('a second silent Chrome fails the test, and a third is not started (GRIM-694)', async t => {
+  const { started, error } = await startsInTurn(t, 'two-silent', [2], [0], [9]);
+  assert.equal(started.length, 2);
+  assert.match(error!.message, /^not within .*Target\.createTarget/);
+});
+
+for (const [how, why] of [['refuses', /refused: no/], ['closes', /connection to Chrome closed/], ['crashes', /its page crashed/], ['closes late', /^not within /]] as const) {
+  test(`a Chrome that ${how} at its first tab fails the test, with no other started (GRIM-694)`, async t => {
+    const { started, log, error } = await startsInTurn(t, how, [2, how], [9]);
+    assert.equal(started.length, 1);
+    assert.match(error!.message, why);
+    assert.deepEqual(log, []);
+  });
+}
+
 test('the shared waits take no time from their caller, and nothing else there can wait (GRIM-491)', async () => {
-  assert.deepEqual(Object.keys(waits).sort(), ['HANG_MS', 'chromeTold', 'comes', 'cutShort', 'endLeft', 'hurry', 'isRunning', 'onMockedClock', 'passing', 'shortTmp', 'sleepsAsked', 'stayOpen', 'until', 'untilEnded']);
+  assert.deepEqual(Object.keys(waits).sort(), ['HANG_MS', 'answeringChrome', 'chromeTold', 'comes', 'cutShort', 'endLeft', 'hurry', 'isRunning', 'onMockedClock', 'passing', 'shortTmp', 'sleepsAsked', 'stayOpen', 'until', 'untilEnded']);
   assert.ok(waits.HANG_MS >= LONG_MS);
   await assert.rejects(waits.until(() => true, 'it', 70 as never), /takes no time of its own/);
   await assert.rejects(waits.comes(Promise.resolve(), 'it', 70 as never), /takes no time of its own/);
