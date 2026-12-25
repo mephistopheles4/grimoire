@@ -23,6 +23,7 @@ import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import { findings } from '../skills/groundtrack/scripts/page.mjs';
 import { root, groundtrack, examples, exampleFlightpath, layeredFlightpath, run, errorPastTwoSites, scriptBlocks } from './helpers.mts';
+import type { Program, RunResult } from './helpers.mts';
 
 const work = mkdtempSync(join(tmpdir(), 'grimoire-groundtrack-'));
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -39,7 +40,7 @@ const base = () => {
 
 /** Write a derived program to the scratch directory and return its path. */
 let n = 0;
-function derive(mutate) {
+function derive(mutate: (prog: Program) => unknown) {
   const prog = base();
   mutate(prog);
   const p = join(work, `case-${n++}.flightpath.json`);
@@ -47,7 +48,7 @@ function derive(mutate) {
   return p;
 }
 
-const check = file => run(groundtrack, [file, '--check']);
+const check = (file: string) => run(groundtrack, [file, '--check']);
 
 /** The largest real sheet, which the size limits are measured against. */
 const realtimeShadows = join(root, 'docs', 'examples', 'realtime-shadows.flightpath.json');
@@ -55,8 +56,8 @@ const realtimeShadows = join(root, 'docs', 'examples', 'realtime-shadows.flightp
 // The small example states one change and one graph, and every mutator below
 // reaches into that graph's runs. Named so the reshape reads as one thing
 // rather than as a hundred index changes.
-const only = prog => prog.graphs[0];
-const runs = prog => prog.graphs[0].presets;
+const only = (prog: Program) => prog.graphs[0];
+const runs = (prog: Program) => prog.graphs[0].presets;
 
 /**
  * Give a derived program a second entry point, sharing the one node map.
@@ -65,7 +66,7 @@ const runs = prog => prog.graphs[0].presets;
  * small example has one. The second graph's run takes the first graph's name
  * on purpose: uniqueness is per graph.
  */
-function addSecondGraph(prog) {
+function addSecondGraph(prog: Program) {
   prog.nodes.applyPanel = {
     name: 'applyPanel',
     role: 'handler',
@@ -144,9 +145,9 @@ test('a refusal in a walk names the path, then the graph, the run and the move',
   // unwinds, and greet's call step catches it. Claim the error reached the top
   // instead, and the file contradicts itself: greet is still suspended at that
   // guarded call.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     const w = runs(prog)[1].trace.steps;
-    const at = w.findIndex(m => m.k === 'catch');
+    const at = w.findIndex((m: any) => m.k === 'catch');
     w.splice(at, w.length - at, { k: 'uncaught', tag: 'NoSuchUser', message: 'no row', cause: 'fail' });
   });
   const r = check(file);
@@ -161,7 +162,7 @@ test('a refusal in the file shape names a path into the document, and no run', (
   // A top-level unknown key is refused before a walk is read, so there is no
   // graph, no run and no move to name. A refusal that named one anyway would
   // be naming something that does not exist.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     prog.presests = [];
   });
   const r = check(file);
@@ -177,7 +178,7 @@ test('two graphs may share a run name, and a refusal names the second graph', ()
   const clean = derive(addSecondGraph);
   assert.equal(check(clean).code, 0, check(clean).stderr);
 
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     addSecondGraph(prog);
     prog.graphs[1].presets[0].trace.steps[0].to = 'greet'; // the step targets lookupName
   });
@@ -196,16 +197,16 @@ test('a refusal names the move that emptied the frame stack, not the first to no
   // One measured run went 34 errors, then 36, then 36, then 36, and finished
   // blaming the checker — when the whole fault was one spurious unwind, a
   // single move earlier than the refusal pointed.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     const walk = runs(prog)[0].trace.steps;
-    const i = walk.findIndex(m => m.k === 'return');
+    const i = walk.findIndex((m: any) => m.k === 'return');
     walk.splice(i, 0, { k: 'propagate' }, { k: 'propagate' });
   });
   const r = check(file);
   assert.equal(r.code, 1);
   assert.match(r.stderr, /emptied the frame stack, and move \d+ \(\w+\) then ran with none open/);
-  const named = Number(/move (\d+): \w+ emptied the frame stack/.exec(r.stderr)[1]);
-  const noticed = Number(/emptied the frame stack, and move (\d+)/.exec(r.stderr)[1]);
+  const named = Number(/move (\d+): \w+ emptied the frame stack/.exec(r.stderr)![1]);
+  const noticed = Number(/emptied the frame stack, and move (\d+)/.exec(r.stderr)![1]);
   assert.ok(named < noticed, 'the refusal blames the earlier move');
 });
 
@@ -252,11 +253,11 @@ const cases = [
   ['a next the step cannot reach', p => { runs(p)[0].trace.steps[0].next = 5; }, /no edge from 0 \(comment\) to 5/],
   ['a call whose target is not the step target', p => { runs(p)[0].trace.steps[1].to = 'greet'; }, /call to "greet", but step 1 targets "lookupName"/],
   ['an effect carrying next and raised at once', p => {
-    const m = runs(p)[0].trace.steps.find(x => x.k === 'effect');
+    const m = runs(p)[0].trace.steps.find((x: any) => x.k === 'effect');
     m.raised = { tag: 'X', message: 'y', cause: 'die' };
   }, /an effect carries next or raised, never both/],
   ['a catch its step does not declare', p => {
-    const m = runs(p)[1].trace.steps.find(x => x.k === 'catch');
+    const m = runs(p)[1].trace.steps.find((x: any) => x.k === 'catch');
     m.goto = 'named';
     m.next = 3;
   }, /its onError does not name "named"/],
@@ -280,7 +281,7 @@ const cases = [
   ['a catch whose goto is declared for another tag', p => {
     p.nodes.greet.steps[1].onError.push({ tag: 'Other', goto: 'named' });
     const w = runs(p)[1].trace.steps;
-    const m = w.find(x => x.k === 'catch');
+    const m = w.find((x: any) => x.k === 'catch');
     m.goto = 'named';
     m.next = 3;
   }, /which greet declares for "Other", and the error travelling is "NoSuchUser"/],
@@ -289,7 +290,7 @@ const cases = [
     // catches. Drop the catch and let the caller return instead, and the trace
     // has thrown an error away with no catch and no top.
     const w = runs(p)[1].trace.steps;
-    const at = w.findIndex(x => x.k === 'catch');
+    const at = w.findIndex((x: any) => x.k === 'catch');
     w.splice(at, 1);
   }, /ran while "NoSuchUser" was still travelling \(raised at move \d+\)/],
   ['a done that arrives while an error is travelling', p => {
@@ -312,7 +313,7 @@ const cases = [
     const w = runs(p)[0].trace.steps;
     w.splice(w.length - 2, 1);
   }, /done arrived with 1 frame\(s\) still open/],
-];
+] satisfies [string, (prog: Program) => unknown, RegExp][];
 
 for (const [what, mutate, expected] of cases) {
   test(`refuses ${what}`, () => {
@@ -324,13 +325,13 @@ for (const [what, mutate, expected] of cases) {
 
 /* -- a fail is in the contract, a die never is ---------------------------- */
 
-const throwAsDie = prog => {
+const throwAsDie = (prog: Program) => {
   prog.nodes.lookupName.steps[3].cause = 'die';
   for (const r of runs(prog)) for (const m of r.trace.steps) if (m.k === 'throw') m.cause = 'die';
 };
 
 test('a node that throws a fail names the tag in its error list', () => {
-  const file = derive(prog => { prog.nodes.lookupName.channels.error = []; });
+  const file = derive((prog: Program) => { prog.nodes.lookupName.channels.error = []; });
   const r = check(file);
   assert.equal(r.code, 1, r.stdout);
   assert.match(r.stderr, /nodes\.lookupName\.steps\[3\]: throws "NoSuchUser" as a fail, and lookupName's error list does not name it/);
@@ -346,14 +347,14 @@ test('a node that throws a die does not name the tag in its error list', () => {
 test('a fail that leaves a node uncaught is in that node\'s error list', () => {
   // SendFailed is raised by an effect, not thrown by a step, so only the trace
   // can say it leaves greet.
-  const file = derive(prog => { prog.nodes.greet.channels.error = ['NoSuchUser']; });
+  const file = derive((prog: Program) => { prog.nodes.greet.channels.error = ['NoSuchUser']; });
   const r = check(file);
   assert.equal(r.code, 1, r.stdout);
   assert.match(r.stderr, /presets\[2\]\.trace\.steps\[9\]: graph "greet", run "the post fails", move 9: "SendFailed" is a fail and leaves greet, but greet's error list does not name it/);
 });
 
 test('a die that leaves a node is not in that node\'s error list', () => {
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     for (const m of runs(prog)[2].trace.steps) {
       if (m.raised) m.raised.cause = 'die';
       if (m.k === 'uncaught') m.cause = 'die';
@@ -369,7 +370,7 @@ test('a fail that leaves a node by propagate is in that node\'s error list', () 
   // returning. A propagate pops the lookupName frame before the uncaught at
   // the top pops greet's — so this exercises the leaves() call on propagate,
   // not the one on uncaught that the other tests above already cover.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     const w = runs(prog)[0].trace.steps;
     w[2] = { k: 'effect', at: 0, kind: 'db.get', desc: 'read the name row', raised: { tag: 'StoreDown', message: 'store down', cause: 'fail' } };
     w.splice(3, w.length - 3, { k: 'propagate' }, { k: 'uncaught', tag: 'StoreDown', message: 'store down', cause: 'fail' });
@@ -381,7 +382,7 @@ test('a fail that leaves a node by propagate is in that node\'s error list', () 
 });
 
 test('catching a die is legal, and worth seeing', () => {
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     throwAsDie(prog);
     prog.nodes.lookupName.channels.error = [];
     prog.nodes.greet.channels.error = ['SendFailed'];
@@ -396,9 +397,9 @@ test('catching a die is legal, and worth seeing', () => {
 test('a throw move whose cause does not match its step\'s cause is refused', () => {
   // "no such user": lookupName.steps[3] throws NoSuchUser as a fail, and the
   // throw move at move 4 repeats that cause. Misstate it there.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     const w = runs(prog)[1].trace.steps;
-    const at = w.findIndex(m => m.k === 'throw');
+    const at = w.findIndex((m: any) => m.k === 'throw');
     w[at].cause = 'die';
   });
   const r = check(file);
@@ -412,7 +413,7 @@ test('a throw move whose cause does not match its step\'s cause is refused', () 
 test('an uncaught move whose cause does not match the error travelling is refused', () => {
   // "the post fails": the effect's raised.cause is "fail". Leave it, and
   // misstate the cause on the uncaught move that carries the same tag.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     const w = runs(prog)[2].trace.steps;
     w[w.length - 1].cause = 'die';
   });
@@ -429,10 +430,10 @@ test('an uncaught move whose cause does not match the error travelling is refuse
 // lookupName returns "Ada" at move 4 of "a known user" and of "the post
 // fails". Declare its success channel void, and those two moves contradict
 // the node's own contract. Its return step is step 2.
-const voidLookup = prog => {
+const voidLookup = (prog: Program) => {
   prog.nodes.lookupName.channels.success = 'void';
 };
-const voidRefusals = stderr => stderr.split('\n').filter(l => /whose success channel is void/.test(l));
+const voidRefusals = (stderr: string) => stderr.split('\n').filter((l: string) => /whose success channel is void/.test(l));
 
 test('a return move carrying a value out of a void node is refused, in the walk-refusal shape', () => {
   const r = check(derive(voidLookup));
@@ -448,7 +449,7 @@ test('a return move carrying null out of a void node is refused too', () => {
   // Present and null is still a value handed back. Only the first run keeps
   // its move's value key, set to null; the third run's is dropped.
   const r = check(
-    derive(prog => {
+    derive((prog: Program) => {
       voidLookup(prog);
       runs(prog)[0].trace.steps[4].value = null;
       delete runs(prog)[2].trace.steps[4].value;
@@ -462,7 +463,7 @@ test('a return move carrying null out of a void node is refused too', () => {
 
 test('a return move with no value out of a void node passes', () => {
   const r = check(
-    derive(prog => {
+    derive((prog: Program) => {
       voidLookup(prog);
       for (const p of runs(prog)) for (const m of p.trace.steps) if (m.k === 'return' && m.at === 2) delete m.value;
     }),
@@ -480,7 +481,7 @@ test('a return move carrying a value out of a node that is not void passes', () 
 
 test('only the exact word void is reserved', () => {
   for (const word of ['Void', 'undefined', 'VoidResult', ' void']) {
-    const r = check(derive(prog => { prog.nodes.lookupName.channels.success = word; }));
+    const r = check(derive((prog: Program) => { prog.nodes.lookupName.channels.success = word; }));
     assert.equal(r.code, 0, `${JSON.stringify(word)}:\n${r.stderr}`);
   }
 });
@@ -489,7 +490,7 @@ test('the void refusal never prints the value the move carries', () => {
   // A value is recorded run data and can hold anything.
   const sentinel = 'recorded-7f3a9c41-never-printed';
   const r = check(
-    derive(prog => {
+    derive((prog: Program) => {
       voidLookup(prog);
       runs(prog)[0].trace.steps[4].value = { token: sentinel };
       runs(prog)[2].trace.steps[4].value = sentinel;
@@ -513,7 +514,7 @@ test('the pre-fix pr-313 shape is refused at each return out of worldSpaceUvs, a
 
   const prog = JSON.parse(readFileSync(layeredFlightpath, 'utf8'));
   assert.equal(prog.nodes.worldSpaceUvs.channels.success, 'void');
-  const graph = prog.graphs.find(g => g.id === 'first-paint');
+  const graph = prog.graphs.find((g: any) => g.id === 'first-paint');
   let added = 0;
   for (const p of graph.presets) {
     const frames = [graph.entry];
@@ -547,9 +548,9 @@ test('the pre-fix pr-313 shape is refused at each return out of worldSpaceUvs, a
  * text, threw inside --check itself. Each one is now a refusal that names the
  * field, and never a stack trace. */
 
-const regexLiteral = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const regexLiteral = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** A refusal line for this path and reason, and no stack trace anywhere. */
-function refusedAt(r, path, why) {
+function refusedAt(r: RunResult, path: string, why: string) {
   assert.equal(r.code, 1, `expected a refusal, got:\n${r.stdout}${r.stderr}`);
   assert.match(r.stderr, new RegExp(`: ${regexLiteral(path)}: ${regexLiteral(why)}$`, 'm'));
   assert.doesNotMatch(r.stderr, /TypeError|\n\s+at /, r.stderr);
@@ -587,7 +588,7 @@ const listCases = [
   ['a null sheet', p => { p.sheet = null; }, 'sheet', 'expected an object'],
   ['a sheet that is a list', p => { p.sheet = ['one graph per entry point']; }, 'sheet', 'expected an object'],
   ['a null layer override', p => { p.layers.tests.nodes.lookupName = null; }, 'layers.tests.nodes.lookupName', 'expected an object'],
-];
+] satisfies [string, (prog: Program) => unknown, string, string][];
 
 for (const [what, mutate, path, why] of listCases) {
   test(`refuses ${what}, by path and with no stack trace`, () => {
@@ -596,7 +597,7 @@ for (const [what, mutate, path, why] of listCases) {
 }
 
 test('a list with two bad entries gets one refusal per entry', () => {
-  const r = check(derive(p => { p.nodes.lookupName.params = [1, null]; }));
+  const r = check(derive((p: Program) => { p.nodes.lookupName.params = [1, null]; }));
   refusedAt(r, 'nodes.lookupName.params[0]', notString);
   refusedAt(r, 'nodes.lookupName.params[1]', notString);
   assert.match(r.stderr, /: 2 refusal\(s\)/);
@@ -604,7 +605,7 @@ test('a list with two bad entries gets one refusal per entry', () => {
 
 test('a list-field refusal never prints the bad value', () => {
   const marker = 'listed-5c2e81d0-never-printed';
-  const r = check(derive(p => { p.nodes.lookupName.params = [{ name: marker }]; }));
+  const r = check(derive((p: Program) => { p.nodes.lookupName.params = [{ name: marker }]; }));
   refusedAt(r, 'nodes.lookupName.params[0]', notString);
   assert.ok(!r.stderr.includes(marker), r.stderr);
   assert.ok(!r.stdout.includes(marker), r.stdout);
@@ -614,14 +615,14 @@ test('valid list fields still pass, empty ones included', () => {
   // Each of these keys is required, so "none" is an empty list: params [] is
   // a node that takes nothing.
   const cases = [
-    p => { p.nodes.lookupName.params = []; },
-    p => { p.nodes.lookupName.params = ['id', 'locale = "en"', '...rest']; },
-    p => { p.nodes.greet.enteredBy = []; },
-    p => { p.nodes.greet.touches = []; },
-    p => { p.nodes.greet.touches = ['src/greet.ts', 'src/greet.css']; },
-    p => { p.sheet.graphsNotDrawn = ['the admin graph']; },
-    p => { p.nodes.greet.channels.requirements = []; },
-    p => { p.layers.tests.nodes.lookupName.requirements = ['the name store → a fixed map', 'a clock']; },
+    (p: Program) => { p.nodes.lookupName.params = []; },
+    (p: Program) => { p.nodes.lookupName.params = ['id', 'locale = "en"', '...rest']; },
+    (p: Program) => { p.nodes.greet.enteredBy = []; },
+    (p: Program) => { p.nodes.greet.touches = []; },
+    (p: Program) => { p.nodes.greet.touches = ['src/greet.ts', 'src/greet.css']; },
+    (p: Program) => { p.sheet.graphsNotDrawn = ['the admin graph']; },
+    (p: Program) => { p.nodes.greet.channels.requirements = []; },
+    (p: Program) => { p.layers.tests.nodes.lookupName.requirements = ['the name store → a fixed map', 'a clock']; },
   ];
   cases.forEach((mutate, i) => {
     const r = check(derive(mutate));
@@ -640,7 +641,7 @@ test('valid list fields still pass, empty ones included', () => {
 const throwsAsText = () => ({ toString: 0 });
 const notNumber = 'expected a number';
 /** The shipped example's tour, which `base` drops: the tour fields need one. */
-const withShippedTour = p => { p.tour = JSON.parse(readFileSync(exampleFlightpath, 'utf8')).tour; };
+const withShippedTour = (p: Program) => { p.tour = JSON.parse(readFileSync(exampleFlightpath, 'utf8')).tour; };
 /* The shipped example's three runs, in order: "a known user", "no such
  * user" and "the post fails". */
 const known = 'graphs[0].presets[0].trace.steps';
@@ -706,10 +707,10 @@ const typeCases = [
   ['files[0].why', p => { p.files[0].why = throwsAsText(); }, notString],
   ['files[0].adds', p => { p.files[0].adds = throwsAsText(); }, notNumber],
   ['files[0].dels', p => { p.files[0].dels = throwsAsText(); }, notNumber],
-  ...['region', 'run', 'now'].map(k => [`tour[0].${k}`, p => { withShippedTour(p); p.tour[0][k] = throwsAsText(); }, notString]),
-  ...['graph', 'tab', 'view', 'layer'].map(k => [`tour[0].${k}`, p => { withShippedTour(p); p.tour[0][k] = throwsAsText(); }, notString]),
+  ...['region', 'run', 'now'].map((k): [string, (prog: Program) => unknown, string] => [`tour[0].${k}`, p => { withShippedTour(p); p.tour[0][k] = throwsAsText(); }, notString]),
+  ...['graph', 'tab', 'view', 'layer'].map((k): [string, (prog: Program) => unknown, string] => [`tour[0].${k}`, p => { withShippedTour(p); p.tour[0][k] = throwsAsText(); }, notString]),
   ['tour[0].move', p => { withShippedTour(p); p.tour[0].move = throwsAsText(); }, notNumber],
-];
+] satisfies [string, (prog: Program) => unknown, string][];
 
 test('a field of the wrong type is refused by path, with no stack trace, under --check and --out', () => {
   for (const [path, mutate, why] of typeCases) {
@@ -726,7 +727,7 @@ test('a plain object in a text field is refused, and never prints as [object Obj
     ['blurb', p => { p.blurb = {}; }],
     ['graphs[0].blurb', p => { only(p).blurb = {}; }],
     ['sheet.scopeRule', p => { p.sheet.scopeRule = {}; }],
-  ];
+  ] satisfies [string, (prog: Program) => unknown][];
   for (const [path, mutate] of cases) {
     const r = check(derive(mutate));
     refusedAt(r, path, notString);
@@ -736,11 +737,11 @@ test('a plain object in a text field is refused, and never prints as [object Obj
 
 test('an op or a move kind named like a built-in object member is refused as unknown', () => {
   for (const name of ['constructor', 'toString', '__proto__']) {
-    const op = check(derive(p => { p.nodes.greet.steps[0].op = name; }));
+    const op = check(derive((p: Program) => { p.nodes.greet.steps[0].op = name; }));
     assert.equal(op.code, 1, op.stderr);
     assert.match(op.stderr, new RegExp(`: nodes\\.greet\\.steps\\[0\\]: op "${name}" is not one of `));
     assert.doesNotMatch(op.stderr, /TypeError|\n\s+at /, op.stderr);
-    const k = check(derive(p => { runs(p)[0].trace.steps[0].k = name; }));
+    const k = check(derive((p: Program) => { runs(p)[0].trace.steps[0].k = name; }));
     assert.equal(k.code, 1, k.stderr);
     assert.match(k.stderr, new RegExp(`: ${regexLiteral(known)}\\[0\\]: k "${name}" is not a move kind`));
     assert.doesNotMatch(k.stderr, /TypeError|\n\s+at /, k.stderr);
@@ -755,11 +756,11 @@ test('an op or a move kind named like a built-in object member is refused as unk
  * shows each control and invisible character as an escape. */
 
 /** Every refusal on its own line, each starting with the file label. */
-function oneLineEach(r, file) {
+function oneLineEach(r: RunResult, file: string) {
   assert.equal(r.code, 1, r.stderr);
   const lines = r.stderr.replace(/\r?\n$/, '').split(/\r?\n/);
   // The refusals, their count, then the next step (AGENTS.md, "Refusals").
-  assert.match(lines.pop(), /^NEXT: \S/, r.stderr);
+  assert.match(lines.pop()!, /^NEXT: \S/, r.stderr);
   const count = Number(/: (\d+) refusal\(s\)$/.exec(lines[lines.length - 1])?.[1]);
   assert.ok(count > 0, r.stderr);
   assert.equal(lines.length, count + 1, r.stderr);
@@ -768,7 +769,7 @@ function oneLineEach(r, file) {
 }
 
 test('a layer name holding a line break prints one refusal per line', () => {
-  const file = derive(p => {
+  const file = derive((p: Program) => {
     const layer = p.layers.tests;
     delete p.layers.tests;
     p.layers['tests\nfake.flightpath.json: nodes.greet: forged'] = layer;
@@ -780,14 +781,14 @@ test('a layer name holding a line break prints one refusal per line', () => {
 });
 
 test('a node id holding a control character prints one refusal per line', () => {
-  const file = derive(p => { p.nodes['bad\u{1b}[2Kid\u{7}'] = structuredClone(p.nodes.lookupName); });
+  const file = derive((p: Program) => { p.nodes['bad\u{1b}[2Kid\u{7}'] = structuredClone(p.nodes.lookupName); });
   const r = check(file);
   oneLineEach(r, file);
   assert.match(r.stderr, /nodes\.bad\\u001b\[2Kid\\u0007: a node id must be plain/);
 });
 
 test('a run name holding a line break prints one walk refusal per line', () => {
-  const file = derive(p => {
+  const file = derive((p: Program) => {
     runs(p)[0].name = 'a known user\nfake.flightpath.json: graphs[0]: forged';
     runs(p)[0].trace.steps[0].at = 99;
   });
@@ -795,7 +796,7 @@ test('a run name holding a line break prints one walk refusal per line', () => {
 });
 
 test('a title and a tag holding a line break print the ok line, a finding and the tree one line each', () => {
-  const file = derive(p => {
+  const file = derive((p: Program) => {
     p.title = 'greet a user\nok: forged — 9 node(s)';
     p.nodes.greet.channels.error.push('Ghost\nforged finding');
   });
@@ -813,11 +814,11 @@ test('a title and a tag holding a line break print the ok line, a finding and th
   // A long name is shortened where it enters a line, so the line's own end
   // still prints: the real counts, the real reason, the rest of the row.
   const long = 'x'.repeat(3000);
-  const titled = check(derive(p => { p.title = long; }));
+  const titled = check(derive((p: Program) => { p.title = long; }));
   assert.match(titled.stderr, /^ok: x{200}… \(3,000 characters\) — 2 node\(s\), 1 graph\(s\), 3 run\(s\), 0 finding\(s\)$/m);
-  const walked = check(derive(p => { runs(p)[0].name = long; runs(p)[0].trace.steps[0].at = 99; }));
+  const walked = check(derive((p: Program) => { runs(p)[0].name = long; runs(p)[0].trace.steps[0].at = 99; }));
   assert.match(walked.stderr, /run "x{200}… \(3,000 characters\)", move 0: comment at 99 is not a step of greet$/m);
-  const named = run(groundtrack, [derive(p => { p.nodes.lookupName.name = long; }), '--text']);
+  const named = run(groundtrack, [derive((p: Program) => { p.nodes.lookupName.name = long; }), '--text']);
   assert.match(named.stdout, /-> x{1000}… \(3,000 characters\) {2}\[io\] {2}\S/);
 
   // The file's own name reaches the fixed lines too, where a file system
@@ -835,7 +836,7 @@ test('a title and a tag holding a line break print the ok line, a finding and th
 
 test('a line past 2,000 characters is cut, with its length and digest, before it is escaped', () => {
   const id = '\u{7f}'.repeat(50000);
-  const file = derive(p => { p.nodes[id] = structuredClone(p.nodes.lookupName); });
+  const file = derive((p: Program) => { p.nodes[id] = structuredClone(p.nodes.lookupName); });
   const r = check(file);
   oneLineEach(r, file);
   const line = r.stderr.split(/\r?\n/)[0];
@@ -848,7 +849,7 @@ test('a line past 2,000 characters is cut, with its length and digest, before it
 
   // An astral character across the cut prints whole or not at all.
   const lead = `${file}: nodes.`.length;
-  const astral = derive(p => { p.nodes[`${'a'.repeat(1999 - lead)}\u{1f600}!`] = structuredClone(p.nodes.lookupName); });
+  const astral = derive((p: Program) => { p.nodes[`${'a'.repeat(1999 - lead)}\u{1f600}!`] = structuredClone(p.nodes.lookupName); });
   const a = check(astral);
   oneLineEach(a, astral);
   // A lone surrogate is written out as U+FFFD, so that is what would show.
@@ -901,7 +902,7 @@ const planted = 'zq-planted-7e2';
 const flagged = 'is an absolute path, and the page prints it: write it relative to the repository root';
 
 test('an absolute path is a finding that names the field, never the path, and the page still renders', () => {
-  const file = derive(p => {
+  const file = derive((p: Program) => {
     p.nodes.greet.loc = `C:\\Users\\${planted}\\repo\\src\\greet.ts:1`;
     p.nodes.greet.touches = [`/home/${planted}/repo/src/greet.ts`, `\\\\server\\${planted}\\repo\\src\\greet.css`];
     p.nodes.lookupName.enteredBy = [`file:///C:/Users/${planted}/repo/name-store.test.ts`, ` C:\\Users\\${planted}\\a.test.ts`];
@@ -925,7 +926,7 @@ test('an absolute path is a finding that names the field, never the path, and th
 });
 
 test('the findings that print a changed file name its field instead when the path is absolute', () => {
-  const r = check(derive(p => {
+  const r = check(derive((p: Program) => {
     p.nodes.greet.touches = [`/home/${planted}/a.ts`];
     p.nodes.lookupName.touches = [`/home/${planted}/a.ts`];
     p.files[1].path = `D:/${planted}/b.ts`;
@@ -940,10 +941,10 @@ test('the old one-graph shape is refused, and the message names graphs', () => {
   // A file states one change, not one graph. Accepting both shapes would be
   // two ways to say one thing, so a stale file fails loudly rather than
   // rendering half of what it means.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     prog.entry = prog.graphs[0].entry;
     prog.presets = prog.graphs[0].presets;
-    delete prog.graphs;
+    delete (prog as Partial<Program>).graphs;
   });
   const r = check(file);
   assert.equal(r.code, 1);
@@ -955,7 +956,7 @@ test('the old one-graph shape is refused, and the message names graphs', () => {
 });
 
 test('a file carrying only a top-level presets is refused the same way', () => {
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     prog.presets = prog.graphs[0].presets;
   });
   const r = check(file);
@@ -967,13 +968,13 @@ test('an absent optional field is not refused, and the empty one is', () => {
   // Leave a field out rather than write it empty. "files": [] claims a change
   // that touched nothing, which is a different statement from saying nothing
   // about changed files.
-  const absent = derive(prog => {
+  const absent = derive((prog: Program) => {
     delete prog.files;
     delete prog.layers;
     delete prog.sheet;
   });
   assert.equal(check(absent).code, 0);
-  assert.equal(check(derive(p => { p.files = []; })).code, 1);
+  assert.equal(check(derive((p: Program) => { p.files = []; })).code, 1);
 });
 
 /* -- three size limits ------------------------------------------------------
@@ -985,7 +986,7 @@ test('an absent optional field is not refused, and the empty one is', () => {
  * only that a huge file is refused in the end. Every boundary is the exact
  * count the refusal names. */
 
-const node = (id, overrides) => ({
+const node = (id: string, overrides: object) => ({
   name: id, role: 'pure', loc: 'src/g.ts:1', params: [],
   channels: { success: 'void', error: [], requirements: [] },
   touches: ['src/g.ts'], enteredBy: [],
@@ -996,7 +997,7 @@ const node = (id, overrides) => ({
  *  long, and one layer renaming `tokens` distinct tokens that match nothing.
  *  The search for cut calls then costs `tokens` times (`argChars` + 1): the
  *  argument characters plus the one call step. */
-function withCutEdgesWork(prog, tokens, argChars) {
+function withCutEdgesWork(prog: Program, tokens: number, argChars: number) {
   const args = { a: 'z'.repeat(argChars - '{"a":""}'.length) };
   assert.equal(JSON.stringify(args).length, argChars);
   prog.nodes = {
@@ -1014,10 +1015,10 @@ function withCutEdgesWork(prog, tokens, argChars) {
 
 test('finding cut calls may cost 1,000,000 units of work, and 1,000,001 is refused by the limit', () => {
   // 1,000 tokens x (999 argument characters + 1 call step) = 1,000,000.
-  const atLimit = check(derive(p => withCutEdgesWork(p, 1000, 999)));
+  const atLimit = check(derive((p: Program) => withCutEdgesWork(p, 1000, 999)));
   assert.equal(atLimit.code, 0, atLimit.stderr);
   // 1,000,001 = 101 x 9,901: 101 tokens x (9,900 argument characters + 1).
-  const overLimit = check(derive(p => withCutEdgesWork(p, 101, 9900)));
+  const overLimit = check(derive((p: Program) => withCutEdgesWork(p, 101, 9900)));
   assert.equal(overLimit.code, 1);
   assert.match(overLimit.stderr, /this file's layers would cost 1,000,001 units of work to find the calls they cut, more than the 1,000,000 groundtrack allows/);
 });
@@ -1026,7 +1027,7 @@ test('argument characters count toward the cut search once per layer that rename
   // One call with a long argument, renamed under many layers. Each layer
   // searches the whole argument again, so the cost is per layer.
   // 400 layers x 1 token x (2,499 characters + 1 call step) = 1,000,000.
-  const file = count => derive(p => {
+  const file = (count: number) => derive((p: Program) => {
     withCutEdgesWork(p, 1, 2499);
     p.layers = {};
     for (let l = 0; l < count; l++) p.layers[`L${l}`] = { nodes: { leaf: { requirements: [`q${l} -> w`] } } };
@@ -1043,9 +1044,9 @@ test('argument characters count toward the cut search once per layer that rename
  *  entering n1 for real would force the run to call n2 in turn and so on
  *  all the way down. This isolates the graph's own call structure, read
  *  with no trace at all. */
-function withGraphDepth(prog, calls) {
+function withGraphDepth(prog: Program, calls: number) {
   delete prog.layers;
-  const nodes = {};
+  const nodes: Program['nodes'] = {};
   for (let i = 1; i <= calls; i++) {
     const last = i === calls;
     nodes[`n${i}`] = node(`n${i}`, { steps: last ? [{ op: 'return', expr: 'null' }] : [{ op: 'call', target: `n${i + 1}` }, { op: 'return', expr: 'null' }] });
@@ -1058,9 +1059,9 @@ function withGraphDepth(prog, calls) {
 }
 
 test('a call structure 1,000 calls deep validates, and 1,001 is refused by the limit', () => {
-  const atLimit = check(derive(p => withGraphDepth(p, 1000))); // 1,001 nodes
+  const atLimit = check(derive((p: Program) => withGraphDepth(p, 1000))); // 1,001 nodes
   assert.equal(atLimit.code, 0, atLimit.stderr);
-  const overLimit = check(derive(p => withGraphDepth(p, 1001))); // 1,002 nodes
+  const overLimit = check(derive((p: Program) => withGraphDepth(p, 1001))); // 1,002 nodes
   assert.equal(overLimit.code, 1);
   assert.match(overLimit.stderr, /\b1,000\b/);
 });
@@ -1069,7 +1070,7 @@ test("a node whose steps are not a list is refused by name, before the tree's wa
   // The limits walk a graph's tree before the rest of validation has judged
   // the file, so the walk reads `steps` defensively. Without that, a number
   // here threw a stack trace instead of a refusal.
-  const r = check(derive(p => { p.nodes[only(p).entry].steps = 5; }));
+  const r = check(derive((p: Program) => { p.nodes[only(p).entry].steps = 5; }));
   assert.equal(r.code, 1);
   assert.match(r.stderr, /steps/);
   assert.doesNotMatch(r.stderr, /TypeError|\n\s+at /);
@@ -1079,7 +1080,7 @@ test('three nodes that each call themselves and each other validate', () => {
   // Every call back into a node already open is a repeat row, and the node
   // stays on the path until the frame that opened it closes. Sixteen rows,
   // three calls deep.
-  const knotted = derive(p => {
+  const knotted = derive((p: Program) => {
     delete p.layers;
     const calls = { a: ['a', 'b', 'c'], b: ['b', 'a', 'c'], c: ['c', 'a', 'b'] };
     p.nodes = {};
@@ -1096,9 +1097,9 @@ test('three nodes that each call themselves and each other validate', () => {
  *  depth — so the tree view draws `leaves + 1` rows while the call
  *  structure itself is only two calls deep. This reaches the row limit
  *  without also tripping the graph-depth limit above it. */
-function withTreeRows(prog, leaves) {
+function withTreeRows(prog: Program, leaves: number) {
   delete prog.layers;
-  const nodes = {};
+  const nodes: Program['nodes'] = {};
   const steps = [];
   for (let i = 0; i < leaves; i++) {
     nodes[`leaf${i}`] = node(`leaf${i}`, { steps: [{ op: 'return', expr: 'null' }] });
@@ -1121,9 +1122,9 @@ function withTreeRows(prog, leaves) {
 }
 
 test('a call graph that draws 20,000 tree rows validates, and 20,001 is refused by the limit', () => {
-  const atLimit = check(derive(p => withTreeRows(p, 19999))); // 19,999 leaves + entry = 20,000 rows
+  const atLimit = check(derive((p: Program) => withTreeRows(p, 19999))); // 19,999 leaves + entry = 20,000 rows
   assert.equal(atLimit.code, 0, atLimit.stderr);
-  const overLimit = check(derive(p => withTreeRows(p, 20000))); // 20,001 rows
+  const overLimit = check(derive((p: Program) => withTreeRows(p, 20000))); // 20,001 rows
   assert.equal(overLimit.code, 1);
   assert.match(overLimit.stderr, /this graph's tree view would draw more than 20,000 rows/);
 });
@@ -1151,10 +1152,10 @@ test('a node id named after a prototype member is a finding, not a stack trace',
   // for a node called `constructor`, the fallback never fires, and `new Set`
   // is handed something it cannot iterate — a stack trace where a finding
   // belongs.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     prog.nodes.constructor = JSON.parse(JSON.stringify(prog.nodes.lookupName));
-    prog.nodes.constructor.name = 'constructor';
-    prog.nodes.constructor.touches = ['src/greet.ts'];
+    (prog.nodes.constructor as any).name = 'constructor';
+    (prog.nodes.constructor as any).touches = ['src/greet.ts'];
   });
   const r = check(file);
   assert.equal(r.code, 0, `${r.stdout}${r.stderr}`);
@@ -1169,7 +1170,7 @@ test('a goto to a label named after a prototype member is refused where the faul
   // plain object that test is false for `constructor`, so the refusal never
   // fires and the fault surfaces two moves later as a walk that cannot make
   // its own edge — the author is told their walk is wrong when their node is.
-  const at = p => { p.nodes.greet.steps[4].to = 'constructor'; };
+  const at = (p: Program) => { p.nodes.greet.steps[4].to = 'constructor'; };
   const r = check(derive(at));
   assert.equal(r.code, 1);
   assert.match(r.stderr, /to "constructor" is not a label in greet/);
@@ -1178,11 +1179,11 @@ test('a goto to a label named after a prototype member is refused where the faul
 
   // The same mistake spelled anything else already read this way, and still
   // does. This is the comparison that shows the two had diverged.
-  const plain = check(derive(p => { p.nodes.greet.steps[4].to = 'nowhere'; }));
+  const plain = check(derive((p: Program) => { p.nodes.greet.steps[4].to = 'nowhere'; }));
   assert.match(plain.stderr, /to "nowhere" is not a label in greet/);
   // Normalised for the tag and for the fixture's own name, which differ by
   // construction and are not what is under test.
-  const shape = (s, tag) => s.replace(tag, 'X').replace(/case-\d+/g, 'case-N');
+  const shape = (s: string, tag: RegExp) => s.replace(tag, 'X').replace(/case-\d+/g, 'case-N');
   assert.equal(
     shape(r.stderr, /"constructor"/g),
     shape(plain.stderr, /"nowhere"/g),
@@ -1199,7 +1200,7 @@ test('a call to a node that does not exist is refused, even named after a protot
   // The failure is not a crash. Put the call on a step no walk runs, and the
   // file validates clean and exits zero — a validator accepting a file that
   // contradicts its own graph, which is the one thing it exists to prevent.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     prog.nodes.lookupName.steps.push({ op: 'call', target: 'constructor', label: 'ghost' });
   });
   const r = check(file);
@@ -1211,7 +1212,7 @@ test('a walk calling a node that does not exist is refused for the right reason'
   // Reached through a walk the same fault surfaced as three walk refusals
   // saying the move disagreed with its step — pointing at the walks, when what
   // is wrong is that the step targets a node the file has not got.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     prog.nodes.greet.steps[1].target = 'constructor';
   });
   const r = check(file);
@@ -1223,7 +1224,7 @@ test("a node no graph's entry reaches is a finding, and the file still validates
   // Legal, and worth seeing: a node the author wrote and has not connected yet
   // is a work in progress, not a contradiction. Refusing it would refuse a
   // file that says exactly what its author meant.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     prog.nodes.orphan = { ...JSON.parse(JSON.stringify(prog.nodes.lookupName)), name: 'orphan' };
   });
   const r = check(file);
@@ -1235,7 +1236,7 @@ test('the unaccounted-files finding reads every node of the change', () => {
   // A file another graph covers is not reported. Per graph this finding was
   // true of one sheet and silent about the rest, so a reader holding two files
   // got two answers that did not add up.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     prog.files.push({ path: 'src/panel.ts', change: 'new', why: 'the second entry point', adds: 40, dels: 0 });
     addSecondGraph(prog);
   });
@@ -1246,7 +1247,7 @@ test('the unaccounted-files finding reads every node of the change', () => {
 });
 
 test('an E tag nothing beneath the node can produce is a finding', () => {
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     prog.nodes.greet.channels.error.push('NeverRaised');
   });
   const r = check(file);
@@ -1259,7 +1260,7 @@ test('a 20,000-node chain no entry reaches gives findings, not a crash', () => {
   // graph's depth bounds how deep it goes. Every link declares the tag only
   // the last one throws, so each link asks what the whole chain below it can
   // produce.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     const links = 20000;
     for (let i = 0; i < links; i++) {
       const last = i === links - 1;
@@ -1283,7 +1284,7 @@ test('a 20,000-node chain no entry reaches gives findings, not a crash', () => {
 test('a tag thrown inside a call cycle is produced for every node in it, and one nothing throws is not', () => {
   // ping and pong call each other, and pong throws Lost. Grouping the cycle
   // must give ping pong's tags, not stop at the first node it reopens.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     prog.nodes.ping = node('ping', {
       channels: { success: 'void', error: ['Lost', 'Never'], requirements: [] },
       steps: [{ op: 'call', target: 'pong' }, { op: 'return', expr: 'null' }],
@@ -1304,13 +1305,13 @@ test('a --check that prints far more than a pipe holds prints every finding it c
   // is asynchronous, and a renderer that exited straight after printing cut
   // the output off after the first chunk. Windows writes synchronously, so
   // this test only proves itself on a POSIX runner: CI is where it bites.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     for (let i = 0; i < 20000; i++) prog.nodes[`far${i}`] = node(`far${i}`, { steps: [{ op: 'return', expr: 'null' }] });
   });
   const r = run(groundtrack, [file, '--check'], { maxBuffer: 16 * 1024 * 1024 });
   assert.equal(r.code, 0, r.stderr);
   assert.ok(r.stdout.length > 1024 * 1024, `only ${r.stdout.length} bytes of stdout`);
-  const counted = Number(/(\d+) finding\(s\)/.exec(r.stderr)[1]);
+  const counted = Number(/(\d+) finding\(s\)/.exec(r.stderr)![1]);
   const printed = r.stdout.split('\n').filter(Boolean);
   assert.equal(printed.length, counted);
   assert.ok(printed.includes("no graph's entry reaches far19999, so no sheet draws it"));
@@ -1319,7 +1320,7 @@ test('a --check that prints far more than a pipe holds prints every finding it c
 test('a pure node that runs an effect is a finding naming the node and its first effect step', () => {
   // lookupName's effect is its step 0. A second effect after it must not
   // move the finding, and must not print a second one.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     prog.nodes.lookupName.role = 'pure';
     prog.nodes.lookupName.steps.push({ op: 'effect', kind: 'log.write', desc: 'note the lookup', label: 'late' });
   });
@@ -1336,14 +1337,14 @@ test('a pure node with no effect step, and an effect under any other role, are n
   // Pure and effect-free: the claim holds, so there is nothing to say. The
   // pull-request example has three such nodes and effects under io.
   const layered = JSON.parse(readFileSync(layeredFlightpath, 'utf8'));
-  const pure = Object.values(layered.nodes).filter(x => x.role === 'pure');
-  assert.ok(pure.length && pure.every(x => !x.steps.some(s => s.op === 'effect')), 'the fixture still has effect-free pure nodes');
+  const pure = Object.values<any>(layered.nodes).filter((x: any) => x.role === 'pure');
+  assert.ok(pure.length && pure.every(x => !x.steps.some((s: any) => s.op === 'effect')), 'the fixture still has effect-free pure nodes');
   const r = check(layeredFlightpath);
   assert.equal(r.code, 0, r.stderr);
   assert.doesNotMatch(r.stdout, /is marked pure/);
 
   // The rule reads the exact word and no other.
-  const near = check(derive(prog => { prog.nodes.lookupName.role = 'Pure'; }));
+  const near = check(derive((prog: Program) => { prog.nodes.lookupName.role = 'Pure'; }));
   assert.doesNotMatch(near.stdout, /is marked pure/);
 });
 
@@ -1352,8 +1353,8 @@ test('a pure node with no effect step, and an effect under any other role, are n
  * greet's step 1 calls lookupName with { id }, and lookupName's params are
  * [id]. Each test below changes one side. */
 
-const argLines = stdout => stdout.split('\n').filter(l => / with args its params do not name: /.test(l));
-const greetArgs = args => prog => {
+const argLines = (stdout: string) => stdout.split('\n').filter((l: string) => / with args its params do not name: /.test(l));
+const greetArgs = (args: unknown) => (prog: Program) => {
   prog.nodes.greet.steps[1].args = args;
 };
 
@@ -1371,16 +1372,16 @@ test('a call whose args all match its callee is no finding', () => {
 
 test('a param written with a default matches the arg of its name', () => {
   for (const param of ['id = DEFAULT_ID', '  id=null  ', 'id = a = b']) {
-    const r = check(derive(prog => { prog.nodes.lookupName.params = [param]; }));
+    const r = check(derive((prog: Program) => { prog.nodes.lookupName.params = [param]; }));
     assert.equal(r.code, 0, r.stderr);
     assert.deepEqual(argLines(r.stdout), [], JSON.stringify(param));
   }
 });
 
 test('a rest param accepts any arg name', () => {
-  for (const params of [['...rest'], ['first', '...others'], ['...opts = {}'], ['  ...rest']]) {
+  for (const params of [['...rest'], ['first', '...others'], ['...opts = {}'], ['  ...rest']] satisfies string[][]) {
     const r = check(
-      derive(prog => {
+      derive((prog: Program) => {
         prog.nodes.lookupName.params = params;
         greetArgs({ id: 'userId', anything: 'x', at: 'y' })(prog);
       }),
@@ -1391,7 +1392,7 @@ test('a rest param accepts any arg name', () => {
 });
 
 test('a callee that takes nothing and is passed args is a finding', () => {
-  const r = check(derive(prog => { prog.nodes.lookupName.params = []; }));
+  const r = check(derive((prog: Program) => { prog.nodes.lookupName.params = []; }));
   assert.equal(r.code, 0, r.stderr);
   assert.deepEqual(argLines(r.stdout), ['greet[1] calls lookupName with args its params do not name: "id"']);
 });
@@ -1409,7 +1410,7 @@ test('a call whose args are a string, a list or null is not compared', () => {
 
 test('a param holding a long run of = signs reads as the name before the first one', () => {
   // Read by cutting at the first `=`, never by splitting at every one.
-  const r = check(derive(prog => { prog.nodes.lookupName.params = [`id ${'='.repeat(2000000)}`]; }));
+  const r = check(derive((prog: Program) => { prog.nodes.lookupName.params = [`id ${'='.repeat(2000000)}`]; }));
   assert.equal(r.code, 0, r.stderr);
   assert.deepEqual(argLines(r.stdout), []);
 });
@@ -1419,7 +1420,7 @@ test('a callee whose params are not a list of strings is refused before args are
   // a line. Until #247 these were skipped; now the shape pass refuses them,
   // so the comparison never sees one.
   for (const params of [null, 'id', [1], ['id', 2], [null]]) {
-    const file = derive(prog => {
+    const file = derive((prog: Program) => {
       prog.nodes.lookupName.params = params;
       greetArgs({ id: 'userId', via: 'the cache' })(prog);
     });
@@ -1443,7 +1444,7 @@ test('an arg or param named after a prototype member neither crashes nor misrepo
 
   // Named as params too, it matches.
   const named = check(
-    derive(prog => {
+    derive((prog: Program) => {
       greetArgs(prototypeArgs())(prog);
       prog.nodes.lookupName.params = ['id', 'constructor'];
     }),
@@ -1462,8 +1463,8 @@ test('an arg or param named after a prototype member neither crashes nor misrepo
   // A callee whose id is a prototype member is read through the own-property
   // test, on a step no walk runs.
   const callee = check(
-    derive(prog => {
-      prog.nodes.constructor = node('constructor', { params: ['x'], steps: [{ op: 'return', expr: 'null' }] });
+    derive((prog: Program) => {
+      (prog.nodes as any).constructor = node('constructor', { params: ['x'], steps: [{ op: 'return', expr: 'null' }] });
       prog.nodes.lookupName.steps.push({ op: 'call', target: 'constructor', label: 'ghost', args: { x: '1', y: '2' } });
     }),
   );
@@ -1480,15 +1481,15 @@ test('an arg name holding a line break prints as one quoted finding line', () =>
   const printed = r.stdout.split('\n').filter(Boolean);
   assert.deepEqual(argLines(r.stdout), [`greet[1] calls lookupName with args its params do not name: ${JSON.stringify(name)}`]);
   assert.ok(!printed.includes("no graph's entry reaches greet, so no sheet draws it"), r.stdout);
-  assert.equal(printed.length, Number(/(\d+) finding\(s\)/.exec(r.stderr)[1]));
+  assert.equal(printed.length, Number(/(\d+) finding\(s\)/.exec(r.stderr)![1]));
 });
 
 test('a name past 16,383 characters matches only itself, and prints bounded', () => {
   // Past that length a name is held by its digest. Two names of one length
   // that differ only in the last character must still be told apart.
-  const long = end => `${'a'.repeat(19999)}${end}`;
+  const long = (end: string) => `${'a'.repeat(19999)}${end}`;
   const r = check(
-    derive(prog => {
+    derive((prog: Program) => {
       prog.nodes.lookupName.params = ['id', long('b')];
       greetArgs({ id: 'userId', [long('b')]: 'x', [long('c')]: 'y' })(prog);
     }),
@@ -1503,9 +1504,9 @@ test('a name past 16,383 characters matches only itself, and prints bounded', ()
 
 test('two long names that differ only in an unpaired surrogate are told apart', () => {
   // Hashed as UTF-8, both would turn into U+FFFD and share a digest.
-  const long = unit => `${'a'.repeat(20000)}${String.fromCharCode(unit)}`;
+  const long = (unit: number) => `${'a'.repeat(20000)}${String.fromCharCode(unit)}`;
   const r = check(
-    derive(prog => {
+    derive((prog: Program) => {
       prog.nodes.lookupName.params = ['id', long(0xd800)];
       greetArgs({ id: 'userId', [long(0xdc00)]: 'x' })(prog);
     }),
@@ -1518,7 +1519,7 @@ test('an arg name of millions of escaped characters prints a bounded line', () =
   // Escaped whole, each DEL prints as six characters, and a long enough name
   // passed V8's string limit and ended the command in a stack trace.
   const name = String.fromCharCode(0x7f).repeat(1000000);
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     delete prog.layers;
     greetArgs({ id: 'userId', [name]: 'x' })(prog);
   });
@@ -1547,7 +1548,7 @@ test('an arg name holding a character JSON leaves raw prints it escaped', () => 
   assert.equal(r.code, 0, r.stderr);
   const lines = argLines(r.stdout);
   assert.equal(lines.length, 1, r.stdout);
-  const escaped = c => [...c].flatMap(ch => [...Array(ch.length).keys()].map(i => `\\u${ch.charCodeAt(i).toString(16).padStart(4, '0')}`)).join('');
+  const escaped = (c: string) => [...c].flatMap(ch => [...Array(ch.length).keys()].map(i => `\\u${ch.charCodeAt(i).toString(16).padStart(4, '0')}`)).join('');
   for (const p of points) {
     const c = String.fromCodePoint(p);
     assert.ok(!r.stdout.includes(c), `U+${p.toString(16)} printed raw`);
@@ -1555,7 +1556,7 @@ test('an arg name holding a character JSON leaves raw prints it escaped', () => 
   }
   // The printed token reads back as the name.
   assert.equal(JSON.parse(lines[0].split(': ')[1]), name);
-  assert.equal(r.stdout.split(/\r\n|[\n\r\u{85}\u{2028}\u{2029}]/u).filter(Boolean).length, Number(/(\d+) finding\(s\)/.exec(r.stderr)[1]));
+  assert.equal(r.stdout.split(/\r\n|[\n\r\u{85}\u{2028}\u{2029}]/u).filter(Boolean).length, Number(/(\d+) finding\(s\)/.exec(r.stderr)![1]));
 });
 
 test('realtime-shadows still validates, and its call sites are compared with their callees', () => {
@@ -1570,8 +1571,8 @@ test('realtime-shadows still validates, and its call sites are compared with the
   // the rule that moves either number should say why.
   const lines = argLines(r.stdout);
   assert.equal(lines.length, 20, lines.join('\n'));
-  assert.equal(lines.reduce((sum, l) => sum + l.split(': ')[1].split(', ').length, 0), 38, lines.join('\n'));
-  assert.equal(r.stdout.split('\n').filter(Boolean).length, Number(/(\d+) finding\(s\)/.exec(r.stderr)[1]));
+  assert.equal(lines.reduce((sum: number, l: string) => sum + l.split(': ')[1].split(', ').length, 0), 38, lines.join('\n'));
+  assert.equal(r.stdout.split('\n').filter(Boolean).length, Number(/(\d+) finding\(s\)/.exec(r.stderr)![1]));
   // A word naming a route, and an options object's fields: the two kinds the
   // finding is expected to report on a real file.
   assert.ok(lines.includes('panel-apply[0] calls apply-live with args its params do not name: "via"'), lines.join('\n'));
@@ -1580,7 +1581,7 @@ test('realtime-shadows still validates, and its call sites are compared with the
   // describe-fallback and notice-for `addressAsksForShadows = false`, and
   // write-settings `base = DEFAULT_SETTINGS`. Their call sites print nothing.
   for (const site of ['remount-in-place[0] ', 'black-box-tick[2] ', 'tell[4] ', 'panel-apply[2] ']) {
-    assert.ok(!lines.some(l => l.startsWith(site)), `${site}\n${lines.join('\n')}`);
+    assert.ok(!lines.some((l: string) => l.startsWith(site)), `${site}\n${lines.join('\n')}`);
   }
 });
 
@@ -1599,7 +1600,7 @@ test('comparing args with params costs their sum, not their product', () => {
   // rather than a Set (1.49 s on the two-callee file; 18.5 s against 1.9 s on
   // an 8 MB file built for it).
   const calls = 28300;
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     delete prog.layers;
     const params = Array.from({ length: calls }, (_, i) => `p${i} = ${i}`);
     prog.nodes.wide = node('wide', { params, steps: [{ op: 'return', expr: 'null' }] });
@@ -1640,7 +1641,7 @@ test('the text prints one row per call site and lists the runs it did not print'
 
 test('the text suggests the longest walk', () => {
   const prog = JSON.parse(readFileSync(layeredFlightpath, 'utf8'));
-  const longest = runs(prog).reduce((a, b) => (b.trace.steps.length > a.trace.steps.length ? b : a));
+  const longest = runs(prog).reduce((a: any, b: any) => (b.trace.steps.length > a.trace.steps.length ? b : a));
   const r = run(groundtrack, [layeredFlightpath, '--text', ...firstPaint]);
   assert.match(r.stdout, new RegExp(`run "${longest.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`));
 });
@@ -1766,7 +1767,7 @@ test('a repeated node is marked and stopped rather than expanded forever', () =>
   // lookupName, and lookupName is given a call back to greet. The call goes on
   // the end of the node so no step index moves and every shipped walk still
   // fits.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     prog.nodes.lookupName.steps.push({ op: 'call', target: 'greet', label: 'again' });
   });
   const r = run(groundtrack, [file, '--text']);
@@ -1791,7 +1792,7 @@ test('a tag the file gives no kind for prints bare', () => {
   // The page invents nothing. An E channel may name a tag no throw step and no
   // walk accounts for — the check reports it as a finding, and the row still
   // has to print it.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     prog.nodes.greet.channels.error.push('Ghost');
   });
   const r = run(groundtrack, [file, '--text']);
@@ -1804,7 +1805,7 @@ test('a tag named after a property of every object prints, rather than crashing 
   // kind up in a plain object answers "constructor" with a function, and the
   // row then asks the function for its kinds. The tag has no kind, so it
   // prints bare, exactly like any other tag the file says nothing about.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     prog.nodes.greet.channels.error.push('constructor', 'toString');
   });
   const r = run(groundtrack, [file, '--text']);
@@ -1822,7 +1823,7 @@ test('a tag raised with two kinds prints both, fail before die', () => {
   // names SendFailed, because the shipped "the post fails" run raises it as a
   // fail there, and a fail and a die for one tag cannot both be true of one
   // node.)
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     prog.nodes.lookupName.steps.push({ op: 'throw', tag: 'SendFailed', message: 'a defect, not a fail', cause: 'die' });
   });
   assert.equal(check(file).code, 0, check(file).stderr);
@@ -1837,13 +1838,13 @@ test('the text says where the walks came from, above everything', () => {
 });
 
 /** The text's rows, one block of lines per row, split at each row's head. */
-const textRows = stdout =>
-  stdout.split('\n').reduce((rows, line) => {
+const textRows = (stdout: string) =>
+  stdout.split('\n').reduce<string[][]>((rows, line) => {
     if (/^ *(-> )?\S+ {2}\[/.test(line)) rows.push([line]);
     else if (rows.length) rows[rows.length - 1].push(line);
     return rows;
   }, []);
-const errorLines = stdout => textRows(stdout).map(b => (b.find(l => l.includes('error path:')) || '').trim());
+const errorLines = (stdout: string) => textRows(stdout).map((b: any) => (b.find((l: string) => l.includes('error path:')) || '').trim());
 
 /** Where each row stands when StoreDown reaches the top: greet, loadProfile,
  *  the lookup by id, the lookup by alias. */
@@ -1863,18 +1864,18 @@ test('the text marks where each row stood on an error that is still live at the 
   // The row that threw is the lookup by alias. The lookup by id is the same
   // node from another call site, and it took no part.
   const rows = textRows(r.stdout);
-  assert.ok(rows[3].some(l => l.includes('by alias')));
-  assert.ok(rows[2].some(l => l.includes('by id')));
+  assert.ok(rows[3].some((l: string) => l.includes('by alias')));
+  assert.ok(rows[2].some((l: string) => l.includes('by id')));
 });
 
 test('a walk that leaves the propagates out marks the same frames as one that writes them', () => {
   // The move that reaches the top propagates every frame still open, so a
   // propagate per crossed frame is optional. Drop both from the three-frame
   // run: the file is still legal, and the text reads exactly as it did.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     errorPastTwoSites(prog);
-    const trace = runs(prog).find(p => p.name === 'the store is down').trace;
-    trace.steps = trace.steps.filter(m => m.k !== 'propagate');
+    const trace = runs(prog).find((p: any) => p.name === 'the store is down').trace;
+    trace.steps = trace.steps.filter((m: any) => m.k !== 'propagate');
   });
   assert.equal(check(file).code, 0, check(file).stderr);
   const r = run(groundtrack, [file, '--text', 'the store is down']);
@@ -1910,7 +1911,7 @@ test('a layer note prints once for a node the tree draws in more than one row', 
   // repeating the same note, is what turned a normal-sized note into text
   // too large for one string to hold. One node, two call sites, is enough
   // to prove the fix prints the note once rather than once per row.
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     prog.nodes = {
       caller: node('caller', {
         steps: [
@@ -1948,7 +1949,7 @@ test('a layer note prints once for a node the tree draws in more than one row', 
 
 /* -- the page as a string ------------------------------------------------- */
 
-const pageOf = file => {
+const pageOf = (file: string) => {
   const out = join(work, `page-${n++}.html`);
   const r = run(groundtrack, [file, '--out', out]);
   assert.equal(r.code, 0, r.stderr);
@@ -1972,10 +1973,10 @@ test('the sheet sits in the zone border, with the réseau on its field and not u
     'sheet-root vl-grid vl-zones-field', 'vl-zones-edge vl-zones-edge--right', 'vl-zones-edge vl-zones-edge--bottom']);
   assert.match(html, /<div class="vl-zones vl-paper" id="zones">/);
   // Drawing sheets skip I and O, so a zone letter never reads as a figure.
-  assert.equal(html.match(/LETTERS = '([A-Z]+)'/)[1], 'ABCDEFGHJKLMNPQRSTUVWX');
+  assert.equal(html.match(/LETTERS = '([A-Z]+)'/)![1], 'ABCDEFGHJKLMNPQRSTUVWX');
   // The loop count is the one text drawn on the bare plan, so it carries the
   // surface under its glyphs.
-  const rule = html.match(/\.wire-count \{[^}]*\}/)[0];
+  const rule = html.match(/\.wire-count \{[^}]*\}/)![0];
   assert.match(rule, /stroke: var\(--vl-surface\)/);
   assert.match(rule, /paint-order: stroke/);
 });
@@ -2070,10 +2071,10 @@ test('the drawing outlines a box on the stack with the state rule, which holds 3
   assert.doesNotMatch(html, /\.nd--active\b[^{]*\{[^}]*--vl-ink-30/, 'and no longer for ink 30');
   // The ratio, from the page's own tokens: ink at the state-rule alpha laid
   // over the theme's paper. Dark has one palette for both themes.
-  const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-  const token = name => {
+  const lin = (c: number) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const lum = ([r, g, b]: number[]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const hex = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const token = (name: string) => {
     const m = html.match(new RegExp(`--vl-${name}:\\s*([^;]+);`));
     assert.ok(m, `the page declares --vl-${name}`);
     return m[1].trim();
@@ -2092,7 +2093,7 @@ test('the drawing outlines a box on the stack with the state rule, which holds 3
 
 test('a cut, an error on its way back and a failed effect part from the rest without a hue', () => {
   const html = pageOf(exampleFlightpath);
-  const dash = cls => html.match(new RegExp(`\\.${cls} \\{[^}]*stroke-dasharray: ([^;]+);`))?.[1];
+  const dash = (cls: string) => html.match(new RegExp(`\\.${cls} \\{[^}]*stroke-dasharray: ([^;]+);`))?.[1];
   assert.ok(dash('wire--cut') && dash('wire--err'), 'both wires are broken lines');
   assert.notEqual(dash('wire--cut'), dash('wire--err'), 'and not the same one');
   assert.match(html, /\.fx--fail \.fx-dot \{[^}]*border-radius: var\(--vl-radius\)/, 'a failed effect has a square point');
@@ -2120,7 +2121,7 @@ test('the open box keeps its outline when it is also on the stack', () => {
   // Both rules have the same weight, so the later one wins. The open box is
   // on the stack on every step, and drawn alike it cannot be told apart.
   const html = pageOf(exampleFlightpath);
-  const at = sel => html.indexOf(`\n${sel} {`);
+  const at = (sel: string) => html.indexOf(`\n${sel} {`);
   assert.ok(at('.nd--active') > 0 && at('.nd--sel') > 0, 'both rules are declared');
   assert.ok(at('.nd--sel') > at('.nd--active'), 'the open outline is declared after the on-stack one');
 });
@@ -2157,11 +2158,11 @@ test('the page prints the programming words, and none of the old ones', () => {
  *  page that draws no picker still contains the source of the function that
  *  would have drawn one, so the whole page cannot answer "is there a control
  *  here" — only the markup can. */
-const between = (html, from, to) => {
+const between = (html: string, from: string, to: string) => {
   const at = html.indexOf(from);
   return html.slice(at, html.indexOf(to, at));
 };
-const headOf = html => between(html, '<div class="head">', '<div class="plan');
+const headOf = (html: string) => between(html, '<div class="head">', '<div class="plan');
 
 test('a one-graph file draws no sheet control', () => {
   // A control that does nothing is worse than no control, so a file with one
@@ -2241,7 +2242,7 @@ test('a one-graph file still gets the second row, with the run picker on it', ()
 });
 
 test('a graph title reaches the page as text', () => {
-  const head = headOf(pageOf(derive(prog => {
+  const head = headOf(pageOf(derive((prog: Program) => {
     addSecondGraph(prog);
     prog.graphs[1].title = 'panel & <script>alert("x")</script>';
   })));
@@ -2300,8 +2301,8 @@ test('the page reads its graph through an accessor, not off the file root', () =
 
 /** The plan pane's markup, and the rail head's, sliced out of the page for the
  *  reason headOf gives: only the markup can say where a control is. */
-const planOf = html => between(html, '<div class="plan vl-grid"', '<div class="side"');
-const railHeadOf = html => between(html, '<div class="side-head"', '<div class="blk"');
+const planOf = (html: string) => between(html, '<div class="plan vl-grid"', '<div class="side"');
+const railHeadOf = (html: string) => between(html, '<div class="side-head"', '<div class="blk"');
 
 test('no tool sits on the plan pane: the drawing and the tree own all of it', () => {
   // A block laid over the pane cost the drawing a pan to clear a node, and
@@ -2335,10 +2336,10 @@ test('the plan carries its own réseau, and it pans and zooms with the drawing',
   // cross it sat on whatever the zoom. Opaque paper, so the sheet's own
   // crosses never show through as a second lattice.
   const html = pageOf(exampleFlightpath);
-  const rule = html.match(/\.plan \{([^}]*)\}/)[1];
+  const rule = html.match(/\.plan \{([^}]*)\}/)![1];
   assert.match(rule, /background-color: var\(--vl-paper\)/);
   assert.match(html, /<div class="plan vl-grid" id="plan">/, "the crosses are Vellum's");
-  const apply = html.match(/const applyTransform = \(\) => \{([\s\S]*?)\n  \};/)[1];
+  const apply = html.match(/const applyTransform = \(\) => \{([\s\S]*?)\n  \};/)![1];
   // Two layers, one for each arm, both on the drawing's own origin and scale.
   assert.match(apply, /x = S\.panX \+ 60 \* S\.zoom, y = S\.panY \+ 60 \* S\.zoom/);
   assert.match(apply, /backgroundPosition = \(x - 6\) \+ 'px ' \+ y \+ 'px, ' \+ x \+ 'px ' \+ \(y - 6\) \+ 'px'/);
@@ -2348,7 +2349,7 @@ test('the plan carries its own réseau, and it pans and zooms with the drawing',
 
 test('the plain wheel zooms the plan about the pointer, with no key held', () => {
   const html = pageOf(exampleFlightpath);
-  const wheel = html.match(/\$\('plan'\)\.addEventListener\('wheel', function \(e\) \{([\s\S]*?)\n  \}, \{ passive: false \}\);/)[1];
+  const wheel = html.match(/\$\('plan'\)\.addEventListener\('wheel', function \(e\) \{([\s\S]*?)\n  \}, \{ passive: false \}\);/)![1];
   assert.doesNotMatch(wheel, /ctrlKey|metaKey|shiftKey/, 'no modifier decides what the wheel does');
   assert.match(wheel, /S\.zoom = z;/);
   // About the pointer: the canvas point under it is kept under it.
@@ -2357,7 +2358,7 @@ test('the plain wheel zooms the plan about the pointer, with no key held', () =>
   // And the drawing and its crosses are redrawn, without a full render.
   assert.match(wheel, /applyTransform\(\);\s*$/);
   // A drag pans through the same transform, so the crosses follow it too.
-  const move = html.match(/plan\.addEventListener\('pointermove', function \(e\) \{([\s\S]*?)\n  \}\);/)[1];
+  const move = html.match(/plan\.addEventListener\('pointermove', function \(e\) \{([\s\S]*?)\n  \}\);/)![1];
   assert.match(move, /applyTransform\(\);\s*$/);
 });
 
@@ -2432,9 +2433,9 @@ test("the page and Vellum's script agree on the scheme, the tabs and the help no
   // The hash holds Vellum's half. These are the names the page's half must use.
   const html = pageOf(exampleFlightpath);
   const vellum = readFileSync(join(groundtrack, '..', '..', 'assets', 'vellum.behaviours.js'), 'utf8');
-  const key = vellum.match(/SCHEME_KEY = '([^']+)'/)[1];
+  const key = vellum.match(/SCHEME_KEY = '([^']+)'/)![1];
   assert.equal(key, 'vellum-scheme');
-  assert.doesNotMatch(html.match(/<html[^>]*>/)[0], /data-vl-scheme/, 'light is the default');
+  assert.doesNotMatch(html.match(/<html[^>]*>/)![0], /data-vl-scheme/, 'light is the default');
   const first = between(html, '<script>', '</script>');
   assert.ok(first.includes(`localStorage.getItem('${key}')==='dark'`), 'the saved choice is read before first paint');
   assert.ok(first.includes("setAttribute('data-vl-scheme','dark')"));
@@ -2502,14 +2503,14 @@ test('file text that spells a placeholder lands as text, not as a template inser
   // the title, and its own slot stayed empty. The fills now happen in one
   // pass, so text that one fill inserts is never searched again.
   const spellings = '/*DATA*/ /*MODULE*/ /*FONTS*/ /*VELLUM*/ /*VELLUM_JS*/ <!--SHEETS--> <!--TOUR-->';
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     prog.title = `T ${spellings}`;
     prog.nodes.greet.steps[1].aside = spellings;
   });
   const html = pageOf(file);
 
-  assert.equal(/<title>groundtrack — ([\s\S]*?)<\/title>/.exec(html)[1], `T ${spellings}`.replace(/[<>&]/g, ''), 'the title holds the file title and nothing spliced in');
-  const prog = JSON.parse(/const PROG = Groundtrack\.hardenKeys\((.*)\);\n/.exec(html)[1]);
+  assert.equal(/<title>groundtrack — ([\s\S]*?)<\/title>/.exec(html)![1], `T ${spellings}`.replace(/[<>&]/g, ''), 'the title holds the file title and nothing spliced in');
+  const prog = JSON.parse(/const PROG = Groundtrack\.hardenKeys\((.*)\);\n/.exec(html)![1]);
   assert.equal(prog.nodes.greet.steps[1].aside, spellings, 'the aside reaches the page as itself');
   assert.doesNotMatch(html, /<script>\/\*MODULE\*\/<\/script>/, 'the module slot is filled');
 });
@@ -2520,11 +2521,11 @@ test('a key named __proto__ is refused anywhere in a flightpath file', () => {
   // the prototype, so a layer, an ambient value or an argument the check saw
   // was gone from the page. So the key is refused wherever it sits, including
   // the author-keyed maps that no key check reads.
-  const own = (obj, value) => Object.defineProperty(obj, '__proto__', { value, enumerable: true, writable: true, configurable: true });
+  const own = (obj: object, value: unknown) => Object.defineProperty(obj, '__proto__', { value, enumerable: true, writable: true, configurable: true });
   const cases = {
-    'a layer name': prog => own(prog.layers, { nodes: {} }),
-    'an ambient value': prog => own(prog.env, 'x'),
-    "a call's arguments": prog => own(prog.nodes.greet.steps[1].args, 'userId'),
+    'a layer name': (prog: Program) => own(prog.layers, { nodes: {} }),
+    'an ambient value': (prog: Program) => own(prog.env, 'x'),
+    "a call's arguments": (prog: Program) => own(prog.nodes.greet.steps[1].args, 'userId'),
   };
   for (const [where, mutate] of Object.entries(cases)) {
     const file = derive(mutate);
@@ -2539,7 +2540,7 @@ test('author text reaches the page as text, in every field the page shows', () =
   // One field left out of this fixture is one field with no coverage, which is
   // how the incumbent shipped a row name that reached the page as markup.
   const POISON = '<img src=x onerror=alert(1)> & "quoted" </script><script>alert(2)</script>';
-  const file = derive(prog => {
+  const file = derive((prog: Program) => {
     prog.title = `T ${POISON}`;
     prog.blurb = `B ${POISON}`;
     only(prog).title = `GT ${POISON}`; // a graph's title — the sheet picker's label
@@ -2598,14 +2599,14 @@ test('a file whose text opens an HTML comment leaves the player block parseable'
   // nothing.
   // The player block then runs on to the end of the page and stops parsing.
   const text = 'a reason holding <!--<script> as plain text';
-  const file = derive(prog => { prog.nodes.greet.steps[1].aside = text; });
+  const file = derive((prog: Program) => { prog.nodes.greet.steps[1].aside = text; });
   const blocks = scriptBlocks(pageOf(file));
   assert.equal(blocks.length, scriptBlocks(pageOf(exampleFlightpath)).length, 'the page keeps every script block it ships');
 
   const player = blocks.find(s => s.includes('const PROG ='));
   assert.ok(player, 'the player block is there');
   assert.doesNotThrow(() => new vm.Script(player), 'the player block parses as script');
-  const json = /const PROG = Groundtrack\.hardenKeys\((.*)\);\n/.exec(player)[1];
+  const json = /const PROG = Groundtrack\.hardenKeys\((.*)\);\n/.exec(player)![1];
   assert.ok(!json.includes('<'), 'every "<" in the data is escaped, not only one before "!" or "/"');
   assert.equal(JSON.parse(json).nodes.greet.steps[1].aside, text, 'the text reaches the page as itself');
 });
@@ -2717,7 +2718,7 @@ test('--out naming a second name for the input file is refused too', t => {
   } catch (e) {
     // A hard link needs the two names on one volume, and some environments
     // refuse it outright. Say which, rather than pass in silence.
-    t.skip(`this filesystem would not make a hard link: ${e.code}`);
+    t.skip(`this filesystem would not make a hard link: ${(e as NodeJS.ErrnoException).code}`);
     return;
   }
   const r = run(groundtrack, [src, '--out', alias]);
@@ -2787,7 +2788,7 @@ test('a page is named as given, from ~ under the home folder, whether it was wri
     ['page.html', /^wrote page\.html$/m],
     [join('gone', 'page.html'), /^cannot write gone[\\/]page\.html: ENOENT$/m],
     [home, /^cannot write ~: EISDIR$/m],
-  ];
+  ] satisfies [string, RegExp][];
   if (process.platform === 'win32') outs.push([`${home.replaceAll('\\', '/')}/slash.html`, /^wrote ~[\\/]slash\.html$/m]);
   for (const [out, line] of outs) {
     const r = run(groundtrack, [prog, '--out', out], { cwd: home, env });
@@ -2817,12 +2818,12 @@ test('the renderer run through a linked skill directory answers as it does throu
     // ignored elsewhere, where this is an ordinary directory symlink.
     symlinkSync(join(groundtrack, '..', '..'), link, 'junction');
   } catch (e) {
-    t.skip(`this filesystem would not make a directory link: ${e.code}`);
+    t.skip(`this filesystem would not make a directory link: ${(e as NodeJS.ErrnoException).code}`);
     return;
   }
   const linked = join(link, 'scripts', 'render.mjs');
-  const refusedFile = derive(prog => {
-    for (const node of Object.values(prog.nodes)) delete node.touches;
+  const refusedFile = derive((prog: Program) => {
+    for (const node of Object.values<any>(prog.nodes)) delete node.touches;
   });
 
   // Each real-path run is pinned to a known outcome as well, so two silent
@@ -2850,7 +2851,7 @@ test('the renderer run through a linked skill directory answers as it does throu
  */
 
 const stop = (over = {}) => ({ region: 'callStack', run: 'no such user', move: 5, now: 'lookupName has just thrown.', ...over });
-const withTour = (...stops) => derive(p => { p.tour = stops; });
+const withTour = (...stops: object[]) => derive((p: Program) => { p.tour = stops; });
 
 test('a tour stop that names a region the page has is accepted', () => {
   const r = check(withTour(stop()));
@@ -2864,7 +2865,7 @@ test('a tour stop that names a region the page does not have is refused', () => 
 });
 
 test('a tour that is not a list, or an empty one, is refused', () => {
-  const notList = check(derive(p => { p.tour = { stop: stop() }; }));
+  const notList = check(derive((p: Program) => { p.tour = { stop: stop() }; }));
   assert.equal(notList.code, 1);
   assert.match(notList.stderr, /: tour: expected an array/);
   const empty = check(withTour());
@@ -2902,7 +2903,7 @@ test('a tour stop names a run of its graph by name, and nothing else resolves', 
 });
 
 test('a tour stop names its graph when the file states more than one, and only a graph it has', () => {
-  const two = stops => derive(p => { addSecondGraph(p); p.tour = stops; });
+  const two = (stops: object[]) => derive((p: Program) => { addSecondGraph(p); p.tour = stops; });
   const unnamed = check(two([stop()]));
   assert.equal(unnamed.code, 1);
   assert.match(unnamed.stderr, /tour\[0\]\.graph: this file states 2 graphs, so a stop names the one it is on/);
@@ -2946,7 +2947,7 @@ test('a tour stop may open a tab, a view and a layer the page has, and no other'
   const layer = check(withTour(stop({ layer: 'constructor' })));
   assert.equal(layer.code, 1);
   assert.match(layer.stderr, /tour\[0\]\.layer: "constructor" is not a layer this file declares/);
-  const none = check(derive(p => { delete p.layers; p.tour = [stop({ layer: 'tests' })]; }));
+  const none = check(derive((p: Program) => { delete p.layers; p.tour = [stop({ layer: 'tests' })]; }));
   assert.equal(none.code, 1);
   assert.match(none.stderr, /tour\[0\]\.layer: "tests" is not a layer this file declares/);
 });
@@ -2964,13 +2965,13 @@ test('the text prints the tour, one line per stop, and a file with no tour print
     '  2. cutaway · run "a known user" · move 0 · tab files — The files this change touches.',
     '     what it is: One node opened up: its source, the files it changes, or its contract.',
   ]);
-  const bare = run(groundtrack, [derive(p => { delete p.tour; }), '--text']);
+  const bare = run(groundtrack, [derive((p: Program) => { delete p.tour; }), '--text']);
   assert.equal(bare.code, 0, bare.stderr);
   assert.doesNotMatch(bare.stdout, /tour of this file/);
 });
 
 test('the page offers the tour when the file carries one, and says why not when it does not', () => {
-  const page = file => {
+  const page = (file: string) => {
     const out = join(work, `page-${n++}.html`);
     const r = run(groundtrack, [file, '--out', out]);
     assert.equal(r.code, 0, r.stderr);
@@ -2978,12 +2979,12 @@ test('the page offers the tour when the file carries one, and says why not when 
   };
   // The page inlines the module, whose source holds the same markup as a
   // quoted string. Only an element in the document counts, not that string.
-  const buttons = html => html.match(/(?<!')<button[^>]*id="tour"[^>]*>/g) || [];
+  const buttons = (html: string) => html.match(/(?<!')<button[^>]*id="tour"[^>]*>/g) || [];
   const on = buttons(page(withTour(stop(), stop({ region: 'errorPath', move: 6 }))));
   assert.equal(on.length, 1);
   assert.doesNotMatch(on[0], /aria-disabled/);
   assert.match(on[0], /2 stops/);
-  const off = buttons(page(derive(p => { delete p.tour; })));
+  const off = buttons(page(derive((p: Program) => { delete p.tour; })));
   assert.equal(off.length, 1);
   assert.match(off[0], /aria-disabled="true"/);
   assert.match(off[0], /carries no tour/);
@@ -2993,11 +2994,11 @@ test('a tour stop framing the sheet picker needs a file that has one', () => {
   const r = check(withTour(stop({ region: 'sheet' })));
   assert.equal(r.code, 1);
   assert.match(r.stderr, /tour\[0\]\.region: this file states one graph, so the page has no sheet picker to frame/);
-  const two = check(derive(p => { addSecondGraph(p); p.tour = [stop({ region: 'sheet', graph: 'greet' })]; }));
+  const two = check(derive((p: Program) => { addSecondGraph(p); p.tour = [stop({ region: 'sheet', graph: 'greet' })]; }));
   assert.equal(two.code, 0, two.stderr);
 });
 test('a tour on a graph whose runs are malformed is refused, never a stack trace', () => {
-  const r = check(derive(p => { delete only(p).presets; p.tour = [stop()]; }));
+  const r = check(derive((p: Program) => { delete only(p).presets; p.tour = [stop()]; }));
   assert.equal(r.code, 1);
   assert.match(r.stderr, /graphs\[0\]\.presets: expected an array/);
   assert.doesNotMatch(r.stderr, /TypeError|at shape|at tourShape/);

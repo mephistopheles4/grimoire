@@ -53,7 +53,6 @@ brigade/voice/server.test.mts
 brigade/voice/setup.test.mts
 brigade/voice/stand-in.mts
 brigade/voice/wizard.test.mts
-tests/audit.test.mts
 tests/brigade-activity.test.mts
 tests/brigade-command-hint.test.mts
 tests/brigade-decisions.test.mts
@@ -77,11 +76,6 @@ tests/brigade-view-parity.test.mts
 tests/brigade-view.test.mts
 tests/brigade-voice-relay.test.mts
 tests/brigade-voice.test.mts
-tests/contract-interview.test.mts
-tests/contract-page.test.mts
-tests/contract-render.test.mts
-tests/groundtrack-fold.test.mts
-tests/groundtrack-render.test.mts
 tests/incantation-barge.test.mts
 tests/incantation-capture.test.mts
 tests/incantation-creature.test.mts
@@ -115,8 +109,3 @@ tests/incantation-voices-mix.test.mts
 tests/incantation-voices.test.mts
 tests/incantation-wiring.test.mts
 tests/incantation-wizard.test.mts
-tests/page-stand-in.mts
-tests/practice.test.mts
-tests/render.test.mts
-tests/skill-pages-browser.test.mts
-tests/skillspector-gate.test.mts

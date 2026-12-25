@@ -20,6 +20,7 @@ import {
   root, examples, exampleFlightpath, layeredFlightpath,
   errorPastTwoSites, repeatedSubtree, selfRecursive, callGraph,
 } from './helpers.mts';
+import type { Program } from './helpers.mts';
 
 const require = createRequire(import.meta.url);
 const G = require(join(root, 'skills', 'groundtrack', 'scripts', 'groundtrack.js'));
@@ -29,10 +30,10 @@ const G = require(join(root, 'skills', 'groundtrack', 'scripts', 'groundtrack.js
 // graph's entry and runs on it. That is the shape the fold, the tree and the
 // page all take, and it is why none of the tests under it had to change when
 // the container did.
-const view = (path, i = 0) => G.graphView(JSON.parse(readFileSync(path, 'utf8')), i);
+const view = (path: string, i = 0) => G.graphView(JSON.parse(readFileSync(path, 'utf8')), i);
 const greet = view(exampleFlightpath);
 const layered = view(layeredFlightpath);
-const runNamed = (prog, name) => prog.presets.find(p => p.name === name);
+const runNamed = (prog: Program, name: string) => prog.presets.find((p: any) => p.name === name);
 
 /* -- the escape ----------------------------------------------------------- */
 
@@ -240,7 +241,7 @@ test('the shipped two-graph example shares its node map rather than repeating it
   // ever met a two-node greet has not met a real change.
   const prog = JSON.parse(readFileSync(layeredFlightpath, 'utf8'));
   assert.equal(prog.graphs.length, 2);
-  const [first, second] = prog.graphs.map(g => G.reachable(prog, g.entry));
+  const [first, second] = prog.graphs.map((g: any) => G.reachable(prog, g.entry));
   const shared = [...first].filter(id => second.has(id));
   assert.ok(shared.length >= 2, `the two entries reach ${shared.length} node(s) in common`);
   for (const id of shared) {
@@ -283,8 +284,8 @@ test('the tab\'s three groups cover every file the change states', () => {
     { path: 'src/shout.ts', change: 'edit', why: 'the other entry', adds: 1, dels: 0 },
     { path: 'docs/none.md', change: 'edit', why: 'no node at all', adds: 1, dels: 0 },
   ];
-  const stated = prog.files.map(x => x.path);
-  for (const [i, id] of [[0, 'greet'], [1, 'shout']]) {
+  const stated = prog.files.map((x: any) => x.path);
+  for (const [i, id] of [[0, 'greet'], [1, 'shout']] satisfies [number, string][]) {
     const f = G.filesOf(G.graphView(prog, i), id);
     const all = [...f.mine, ...f.others, ...f.unaccounted];
     // Restricted to what the change states, because the first two groups read
@@ -294,7 +295,7 @@ test('the tab\'s three groups cover every file the change states', () => {
     assert.deepEqual([...covered].sort(), stated.slice().sort(), `sheet ${i} covers them all`);
     // The third group is the disjoint one: it is what no node here touches, so
     // nothing in it can also be in a group read from `touches`.
-    assert.deepEqual(f.unaccounted.filter(p => f.mine.includes(p) || f.others.includes(p)), [],
+    assert.deepEqual(f.unaccounted.filter((p: any) => f.mine.includes(p) || f.others.includes(p)), [],
       `sheet ${i}'s third group holds nothing the first two do`);
   }
   // And the overlap the first two are allowed: the open node changes it, the
@@ -432,7 +433,7 @@ test('the fold seeds the entry frame with the cursor at zero, before any move', 
   // A walk begins in the entry node with the cursor at zero. No move says so,
   // so the seed state has to.
   const s = G.fold(greet, runNamed(greet, 'a known user').trace);
-  assert.deepEqual(s[0].frames.map(f => [f.nodeId, f.pc]), [['greet', 0]]);
+  assert.deepEqual(s[0].frames.map((f: any) => [f.nodeId, f.pc]), [['greet', 0]]);
   assert.deepEqual(s[0].ledger, []);
   assert.equal(s[0].ended, null);
 });
@@ -445,9 +446,9 @@ test('one state per cursor position, and one more than there are moves', () => {
 test('a call pushes a frame at step zero and parks the caller at its own next', () => {
   const walk = runNamed(greet, 'a known user').trace;
   const s = G.fold(greet, walk);
-  const i = walk.steps.findIndex(m => m.k === 'call');
+  const i = walk.steps.findIndex((m: any) => m.k === 'call');
   const after = s[i + 1];
-  assert.deepEqual(after.frames.map(f => [f.nodeId, f.pc]), [['greet', 2], ['lookupName', 0]]);
+  assert.deepEqual(after.frames.map((f: any) => [f.nodeId, f.pc]), [['greet', 2], ['lookupName', 0]]);
   // The caller's cursor is already past its own guard while the callee runs.
   // That is exactly what the uncaught check has to get right.
   assert.equal(after.frames[0].callAt, 1);
@@ -456,20 +457,20 @@ test('a call pushes a frame at step zero and parks the caller at its own next', 
 test('a return pops the frame and clears the caller from its call', () => {
   const walk = runNamed(greet, 'a known user').trace;
   const s = G.fold(greet, walk);
-  const i = walk.steps.findIndex(m => m.k === 'return');
-  assert.deepEqual(s[i + 1].frames.map(f => f.nodeId), ['greet']);
+  const i = walk.steps.findIndex((m: any) => m.k === 'return');
+  assert.deepEqual(s[i + 1].frames.map((f: any) => f.nodeId), ['greet']);
   assert.equal(s[i + 1].frames[0].callAt, undefined);
 });
 
 test('a propagate pops the frame and keeps the error travelling', () => {
   const walk = runNamed(greet, 'no such user').trace;
   const s = G.fold(greet, walk);
-  const i = walk.steps.findIndex(m => m.k === 'propagate');
-  assert.deepEqual(s[i + 1].frames.map(f => f.nodeId), ['greet']);
+  const i = walk.steps.findIndex((m: any) => m.k === 'propagate');
+  assert.deepEqual(s[i + 1].frames.map((f: any) => f.nodeId), ['greet']);
   // The caller is still suspended at the call it made, which is the case the
   // uncaught check exists for.
   assert.equal(s[i + 1].frames[0].callAt, 1);
-  assert.ok(s[i + 1].errorPath.some(e => e.how === 'propagated'));
+  assert.ok(s[i + 1].errorPath.some((e: any) => e.how === 'propagated'));
 });
 
 test('an effect mark outlives the frame that produced it', () => {
@@ -491,7 +492,7 @@ test('the ledger grows one row per effect, in order, with what the walk claims',
   const walk = runNamed(greet, 'a known user').trace;
   const s = G.fold(greet, walk);
   const end = s[s.length - 1];
-  assert.deepEqual(end.ledger.map(l => [l.nodeId, l.kind, l.outcome]), [
+  assert.deepEqual(end.ledger.map((l: any) => [l.nodeId, l.kind, l.outcome]), [
     ['lookupName', 'db.get', 'returned'],
     ['greet', 'http.post', 'returned'],
   ]);
@@ -501,7 +502,7 @@ test('a failing effect is one move, and it lands in the ledger as threw', () => 
   const walk = runNamed(greet, 'the post fails').trace;
   const s = G.fold(greet, walk);
   const end = s[s.length - 1];
-  const failed = end.ledger.filter(l => l.outcome === 'threw');
+  const failed = end.ledger.filter((l: any) => l.outcome === 'threw');
   assert.equal(failed.length, 1);
   assert.equal(failed[0].raised.tag, 'SendFailed');
   assert.equal(end.ended, 'uncaught');
@@ -511,8 +512,8 @@ test('a failing effect is one move, and it lands in the ledger as threw', () => 
 test('a catch moves the cursor and records the catch on the error path', () => {
   const walk = runNamed(greet, 'no such user').trace;
   const s = G.fold(greet, walk);
-  const i = walk.steps.findIndex(m => m.k === 'catch');
-  assert.ok(s[i + 1].errorPath.some(e => e.how === 'caught'));
+  const i = walk.steps.findIndex((m: any) => m.k === 'catch');
+  assert.ok(s[i + 1].errorPath.some((e: any) => e.how === 'caught'));
   assert.equal(s[i + 1].frames[0].pc, walk.steps[i].next);
 });
 
@@ -523,8 +524,8 @@ test('every error-path entry that names a node carries the call site of its fram
   // while it holds the frame.
   const walk = runNamed(greet, 'no such user').trace;
   const s = G.fold(greet, walk);
-  const i = walk.steps.findIndex(m => m.k === 'catch');
-  assert.deepEqual(s[i + 1].errorPath.map(e => [e.how, e.nodeId, e.site]), [
+  const i = walk.steps.findIndex((m: any) => m.k === 'catch');
+  assert.deepEqual(s[i + 1].errorPath.map((e: any) => [e.how, e.nodeId, e.site]), [
     ['thrown', 'lookupName', 'greet#1'],
     ['propagated', 'lookupName', 'greet#1'],
     ['caught', 'greet', '@entry'],
@@ -537,7 +538,7 @@ test('an error that reaches the top propagates the frames still open, then names
   // and then the error left it.
   const s = G.fold(greet, runNamed(greet, 'the post fails').trace);
   const path = s[s.length - 1].errorPath;
-  assert.deepEqual(path.map(e => [e.how, e.nodeId, e.site]), [
+  assert.deepEqual(path.map((e: any) => [e.how, e.nodeId, e.site]), [
     ['thrown', 'greet', '@entry'],
     ['propagated', 'greet', '@entry'],
     ['reached the top uncaught', null, undefined],
@@ -551,10 +552,10 @@ test('an error that reaches the top with frames open puts every frame it crossed
   // own frame's call site, and the top comes last.
   const prog = G.graphView(errorPastTwoSites(JSON.parse(readFileSync(exampleFlightpath, 'utf8'))), 0);
   const walk = runNamed(prog, 'the store is down').trace;
-  walk.steps.splice(walk.steps.findIndex(m => m.k === 'propagate'), 1);
-  assert.equal(walk.steps.filter(m => m.k === 'propagate').length, 1);
+  walk.steps.splice(walk.steps.findIndex((m: any) => m.k === 'propagate'), 1);
+  assert.equal(walk.steps.filter((m: any) => m.k === 'propagate').length, 1);
   const end = G.fold(prog, walk).slice(-1)[0];
-  assert.deepEqual(end.errorPath.map(e => [e.how, e.nodeId, e.site, e.chain && e.chain.join('/')]), [
+  assert.deepEqual(end.errorPath.map((e: any) => [e.how, e.nodeId, e.site, e.chain && e.chain.join('/')]), [
     ['thrown', 'lookupName', 'loadProfile#1', '@entry/greet#0/loadProfile#1'],
     ['propagated', 'lookupName', 'loadProfile#1', '@entry/greet#0/loadProfile#1'],
     ['propagated', 'loadProfile', 'greet#0', '@entry/greet#0'],
@@ -565,7 +566,7 @@ test('an error that reaches the top with frames open puts every frame it crossed
   // And the tree marks every crossed row, while the row that threw keeps its
   // own word.
   const rows = G.treeRows(prog, walk, null, undefined, G.fold(prog, walk));
-  assert.deepEqual(rows.map(r => [r.site ? r.site.aside : null, r.errorPath ? r.errorPath.how : null, r.path]), [
+  assert.deepEqual(rows.map((r: any) => [r.site ? r.site.aside : null, r.errorPath ? r.errorPath.how : null, r.path]), [
     [null, ['propagated'], 'propagated'],
     ['the only call that can fail', ['propagated'], 'propagated'],
     ['by id', null, null],
@@ -598,7 +599,7 @@ test('stepping backward returns the state stepping forward produced, move for mo
 test('stepping back over a call redraws it callee to caller', () => {
   const walk = runNamed(greet, 'a known user').trace;
   const s = G.fold(greet, walk);
-  const i = walk.steps.findIndex(m => m.k === 'call') + 1;
+  const i = walk.steps.findIndex((m: any) => m.k === 'call') + 1;
   assert.deepEqual(s[i].moved, { from: 'greet', to: 'lookupName', dir: 'call' });
   assert.deepEqual(G.back(s, i).redraw, { from: 'lookupName', to: 'greet', dir: 'uncall' });
 });
@@ -606,7 +607,7 @@ test('stepping back over a call redraws it callee to caller', () => {
 test('stepping back over a return redraws it caller to callee', () => {
   const walk = runNamed(greet, 'a known user').trace;
   const s = G.fold(greet, walk);
-  const i = walk.steps.findIndex(m => m.k === 'return') + 1;
+  const i = walk.steps.findIndex((m: any) => m.k === 'return') + 1;
   assert.deepEqual(s[i].moved, { from: 'lookupName', to: 'greet', dir: 'return' });
   assert.deepEqual(G.back(s, i).redraw, { from: 'greet', to: 'lookupName', dir: 'unreturn' });
 });
@@ -628,7 +629,7 @@ test('the shipped layer-carrying example cuts no edge', () => {
 
 test('a renamed token in a call step argument cuts that edge', () => {
   const prog = JSON.parse(JSON.stringify(layered));
-  const call = prog.nodes.buildShelf.steps.find(s => s.op === 'call' && s.target === 'bindSheet');
+  const call = prog.nodes.buildShelf.steps.find((s: any) => s.op === 'call' && s.target === 'bindSheet');
   call.args = { loader: 'THREE.TextureLoader' };
   const cuts = G.cutEdges(prog);
   assert.equal(cuts.length, 1);
@@ -643,7 +644,7 @@ test('two overrides in one layer naming the same token cut a call once, not twic
   // plays no part in it — so two different overrides in one layer that both
   // rename the same token must not cut the same call site twice over.
   const prog = JSON.parse(JSON.stringify(layered));
-  const call = prog.nodes.buildShelf.steps.find(s => s.op === 'call' && s.target === 'bindSheet');
+  const call = prog.nodes.buildShelf.steps.find((s: any) => s.op === 'call' && s.target === 'bindSheet');
   call.args = { loader: 'THREE.TextureLoader' };
   prog.layers.tests.nodes.bindSheet.requirements = ['THREE.TextureLoader -> fake()'];
   prog.layers.tests.nodes.applyWoodFibre.requirements = ['THREE.TextureLoader -> fake()'];
@@ -667,18 +668,18 @@ test('both arrow spellings name the same renamed token', () => {
 
 test('one row is a call site, so a node called twice appears twice', () => {
   const rows = G.treeRows(layered, runNamed(layered, 'the sheet 404s').trace);
-  assert.equal(rows.filter(r => r.id === 'bindSheet').length, 2);
+  assert.equal(rows.filter((r: any) => r.id === 'bindSheet').length, 2);
   // And the two carry different end marks, which is what makes the second row
   // worth printing.
-  const [first, second] = rows.filter(r => r.id === 'bindSheet');
-  assert.notDeepEqual(first.effects.map(e => e.mark), second.effects.map(e => e.mark));
+  const [first, second] = rows.filter((r: any) => r.id === 'bindSheet');
+  assert.notDeepEqual(first.effects.map((e: any) => e.mark), second.effects.map((e: any) => e.mark));
 });
 
 test('the tree marks a repeat and stops, so a cycle terminates', () => {
   const prog = JSON.parse(JSON.stringify(greet));
   prog.nodes.lookupName.steps.push({ op: 'call', target: 'greet', label: 'again' });
   const rows = G.treeRows(prog, runNamed(prog, 'a known user').trace);
-  assert.ok(rows.some(r => r.repeat));
+  assert.ok(rows.some((r: any) => r.repeat));
   assert.ok(rows.length < 10, 'the walk terminated');
 });
 
@@ -688,8 +689,8 @@ test('the tree reads its marks at the cursor, not only at the end', () => {
   const states = G.fold(greet, walk);
   const atStart = G.treeRows(greet, walk, null, 0, states);
   const atEnd = G.treeRows(greet, walk, null, undefined, states);
-  assert.equal(atStart.find(r => r.id === 'lookupName').state, 'not called');
-  assert.equal(atEnd.find(r => r.id === 'lookupName').state, 'returned');
+  assert.equal(atStart.find((r: any) => r.id === 'lookupName').state, 'not called');
+  assert.equal(atEnd.find((r: any) => r.id === 'lookupName').state, 'returned');
 });
 
 /* -- the error path, on the tree -------------------------------------------
@@ -700,15 +701,15 @@ test('the tree reads its marks at the cursor, not only at the end', () => {
 
 const twoSites = G.graphView(errorPastTwoSites(JSON.parse(readFileSync(exampleFlightpath, 'utf8'))), 0);
 /** Each row as [node, the site's aside, where it stands on the error path]. */
-const errorRows = (prog, name, at) => {
+const errorRows = (prog: Program, name: string, at?: number) => {
   const walk = runNamed(prog, name).trace;
-  return G.treeRows(prog, walk, null, at, G.fold(prog, walk)).map(r => [
+  return G.treeRows(prog, walk, null, at, G.fold(prog, walk)).map((r: any) => [
     r.id,
     r.site ? r.site.aside : null,
     r.errorPath ? r.errorPath.how : null,
   ]);
 };
-const cursorAfter = (prog, name, k) => runNamed(prog, name).trace.steps.findIndex(m => m.k === k) + 1;
+const cursorAfter = (prog: Program, name: string, k: string) => runNamed(prog, name).trace.steps.findIndex((m: any) => m.k === k) + 1;
 
 test('a row on the error path says where it stands: thrown, propagated, or caught', () => {
   const at = cursorAfter(twoSites, 'the alias is missing', 'catch');
@@ -728,8 +729,8 @@ test('the row the error started at says so, and not also that it propagated', ()
   const walk = runNamed(twoSites, 'the alias is missing').trace;
   const at = cursorAfter(twoSites, 'the alias is missing', 'catch');
   const path = G.fold(twoSites, walk)[at].errorPath;
-  assert.deepEqual(path.filter(e => e.site === 'loadProfile#1').map(e => e.how), ['thrown', 'propagated']);
-  const [, , thrower] = errorRows(twoSites, 'the alias is missing', at).find(([, aside]) => aside === 'by alias');
+  assert.deepEqual(path.filter((e: any) => e.site === 'loadProfile#1').map((e: any) => e.how), ['thrown', 'propagated']);
+  const [, , thrower] = errorRows(twoSites, 'the alias is missing', at).find(([, aside]: string[]) => aside === 'by alias');
   assert.deepEqual(thrower, ['thrown']);
 });
 
@@ -773,7 +774,7 @@ test('the row carries one word for where its frame ended up, beside the full pat
   const walk = runNamed(twoSites, 'the alias is missing').trace;
   const rows = G.treeRows(twoSites, walk, null, at, G.fold(twoSites, walk));
   assert.deepEqual(
-    rows.map(r => [r.site ? r.site.aside : null, r.path]),
+    rows.map((r: any) => [r.site ? r.site.aside : null, r.path]),
     [[null, 'caught'], ['the only call that can fail', 'propagated'], ['by id', null], ['by alias', 'thrown']],
   );
 });
@@ -781,27 +782,27 @@ test('the row carries one word for where its frame ended up, beside the full pat
 test('one open frame is running, and the rest are waiting under it', () => {
   const name = 'the alias is missing';
   const trace = runNamed(twoSites, name).trace;
-  const at = trace.steps.findIndex(m => m.k === 'throw');
+  const at = trace.steps.findIndex((m: any) => m.k === 'throw');
   const rows = G.treeRows(twoSites, trace, null, at, G.fold(twoSites, trace));
-  const open = rows.filter(r => r.state === 'running' || r.state === 'waiting');
+  const open = rows.filter((r: any) => r.state === 'running' || r.state === 'waiting');
   assert.ok(open.length > 1, 'more than one frame is open at the throw');
-  assert.equal(rows.filter(r => r.state === 'running').length, 1, 'exactly one frame is running');
+  assert.equal(rows.filter((r: any) => r.state === 'running').length, 1, 'exactly one frame is running');
   assert.equal(open[open.length - 1].state, 'running', 'and it is the deepest');
   // `top` still marks the running row, for the page's rule weight.
-  assert.deepEqual(rows.map(r => r.top), rows.map(r => r.state === 'running'));
+  assert.deepEqual(rows.map((r: any) => r.top), rows.map((r: any) => r.state === 'running'));
 });
 
 test('the error path marks nothing before the raise and nothing after the return that ends it', () => {
   const name = 'the alias is missing';
   const walk = runNamed(twoSites, name).trace;
-  const marked = at => errorRows(twoSites, name, at).filter(r => r[2]).length;
-  const thrownAt = walk.steps.findIndex(m => m.k === 'throw');
+  const marked = (at: number) => errorRows(twoSites, name, at).filter((r: any) => r[2]).length;
+  const thrownAt = walk.steps.findIndex((m: any) => m.k === 'throw');
   assert.equal(marked(0), 0, 'before the first move');
   assert.equal(marked(thrownAt), 0, 'the cursor on the throw, not yet past it');
   assert.equal(marked(thrownAt + 1), 1, 'past the throw, only the row that threw');
   const caughtAt = cursorAfter(twoSites, name, 'catch');
   assert.equal(marked(caughtAt), 3, 'the catch, and every frame the error crossed');
-  const endsAt = walk.steps.map(m => m.k).lastIndexOf('return') + 1;
+  const endsAt = walk.steps.map((m: any) => m.k).lastIndexOf('return') + 1;
   assert.equal(marked(endsAt), 0, 'the return after the catch ends the error');
   // Stepping back is an index lookup, so every cursor reads the same forward
   // and back. Held across the whole walk anyway: no mark survives a cursor
@@ -851,9 +852,9 @@ test('the error path is a second signal, independent of the walk state', () => {
 
 const twoCopies = G.graphView(repeatedSubtree(JSON.parse(readFileSync(exampleFlightpath, 'utf8'))), 0);
 /** The two lookupName rows, which are the copies, in tree order. */
-const copies = (prog, name, at) => {
+const copies = (prog: Program, name: string, at?: number) => {
   const walk = runNamed(prog, name).trace;
-  return G.treeRows(prog, walk, null, at, G.fold(prog, walk)).filter(r => r.id === 'lookupName');
+  return G.treeRows(prog, walk, null, at, G.fold(prog, walk)).filter((r: any) => r.id === 'lookupName');
 };
 
 test('a copy of a repeated subtree carries only what happened under it', () => {
@@ -871,16 +872,16 @@ test('a copy that returned reads returned while the other copy is still in', () 
 test('one row is the frame the walk is in, however many copies share its call step', () => {
   const walk = runNamed(twoCopies, 'the second copy fails').trace;
   const rows = G.treeRows(twoCopies, walk, null, undefined, G.fold(twoCopies, walk));
-  assert.equal(rows.filter(r => r.top).length, 1, 'exactly one row');
-  const [first, second] = rows.filter(r => r.id === 'lookupName');
+  assert.equal(rows.filter((r: any) => r.top).length, 1, 'exactly one row');
+  const [first, second] = rows.filter((r: any) => r.id === 'lookupName');
   assert.equal(second.top, true, 'and it is the copy the walk is in');
   assert.equal(first.top, false);
 });
 
 test('an effect mark answers for its own copy', () => {
   const [first, second] = copies(twoCopies, 'the second copy fails');
-  assert.deepEqual(first.effects.map(e => e.mark), ['returned'], 'the copy that found its row');
-  assert.deepEqual(second.effects.map(e => e.mark), ['threw'], 'the copy the store was down for');
+  assert.deepEqual(first.effects.map((e: any) => e.mark), ['returned'], 'the copy that found its row');
+  assert.deepEqual(second.effects.map((e: any) => e.mark), ['threw'], 'the copy the store was down for');
 });
 
 /* -- deeper than the tree draws --------------------------------------------
@@ -898,7 +899,7 @@ test('the tree draws a repeated node once more and stops, however deep the walk 
   const end = G.fold(recursive, walk).pop();
   assert.equal(end.frames.length, 3, 'the walk is three frames down');
   const rows = G.treeRows(recursive, walk, null, undefined, G.fold(recursive, walk));
-  assert.deepEqual(rows.map(r => r.repeat), [false, true], 'and the tree draws two rows');
+  assert.deepEqual(rows.map((r: any) => r.repeat), [false, true], 'and the tree draws two rows');
 });
 
 test('a failure below the last row drawn is carried by the row that stopped', () => {
@@ -907,7 +908,7 @@ test('a failure below the last row drawn is carried by the row that stopped', ()
   const repeat = rows[rows.length - 1];
   assert.equal(repeat.repeat, true);
   assert.equal(repeat.path, 'thrown', 'the repeat row says the error started under it');
-  assert.deepEqual(repeat.effects.map(e => e.mark), ['threw'], 'and carries the mark of the frame that failed');
+  assert.deepEqual(repeat.effects.map((e: any) => e.mark), ['threw'], 'and carries the mark of the frame that failed');
   assert.equal(repeat.top, true, 'the walk is somewhere inside that subtree');
 });
 
@@ -920,7 +921,7 @@ test('no mark the walk made is missing from the tree', () => {
   const entered = Object.keys(end.sites).filter(k => end.sites[k].entered);
   assert.equal(entered.length, 3, 'three frames went in');
   const marks = G.treeRows(recursive, walk, null, undefined, G.fold(recursive, walk))
-    .flatMap(r => r.effects.map(e => e.mark));
+    .flatMap((r: any) => r.effects.map((e: any) => e.mark));
   assert.ok(marks.includes('threw'), 'the deepest frame failed and the tree says so');
 });
 
@@ -933,7 +934,7 @@ test('a failure is not hidden by a frame that succeeded at the same step', () =>
   const rows = G.treeRows(recursive, walk, null, undefined, G.fold(recursive, walk));
   const repeat = rows[rows.length - 1];
   assert.equal(repeat.path, 'thrown', 'the row says an error started under it');
-  assert.deepEqual(repeat.effects.map(e => e.mark), ['threw'], 'so it must not also say the step recorded cleanly');
+  assert.deepEqual(repeat.effects.map((e: any) => e.mark), ['threw'], 'so it must not also say the step recorded cleanly');
 });
 
 /* -- what one state says, whatever the others do --------------------------
@@ -979,7 +980,7 @@ const everyRun = () => {
   for (const run of recursive.presets) runs.push({ name: `recursive / ${run.name}`, prog: recursive, walk: run.trace });
   for (const path of [join(examples, 'map-300-woodwork.flightpath.json'), join(root, 'docs', 'examples', 'realtime-shadows.flightpath.json')]) {
     const file = G.hardenKeys(JSON.parse(readFileSync(path, 'utf8')));
-    file.graphs.forEach((g, i) => {
+    file.graphs.forEach((g: any, i: number) => {
       const v = G.graphView(file, i);
       for (const run of v.presets) runs.push({ name: `${path} / ${g.id} / ${run.name}`, prog: v, walk: run.trace });
     });
@@ -1000,7 +1001,7 @@ test('the states of one run print byte for byte what they printed before the fol
 
 test('a node is listed as visited once, however many times the walk enters it', () => {
   for (const { name, prog, walk } of everyRun()) {
-    G.fold(prog, walk).forEach((s, n) => assert.equal(new Set(s.visited).size, s.visited.length, `${name} / cursor ${n}: ${s.visited.join(', ')}`));
+    G.fold(prog, walk).forEach((s: any, n: number) => assert.equal(new Set(s.visited).size, s.visited.length, `${name} / cursor ${n}: ${s.visited.join(', ')}`));
   }
 });
 
@@ -1025,7 +1026,7 @@ test('a table lists its keys in the order moves first entered them', () => {
   // way in both folds, so the order is pinned on its own: each state's keys
   // are the state before's, in the same order, with any new ones after. The
   // entry is entered before any move, so it comes first.
-  const startsWith = (after, before) => before.length <= after.length && before.every((key, i) => after[i] === key);
+  const startsWith = (after: string[], before: string[]) => before.length <= after.length && before.every((key, i) => after[i] === key);
   for (const { name, prog, walk } of everyRun()) {
     const states = G.fold(prog, walk);
     assert.equal(Object.keys(states[0].sites)[0], '@entry', name);
@@ -1048,8 +1049,8 @@ test('no reader can change a frame\'s chain, in any state or on any error path e
   // could change would change it for every state at once. This file is a
   // module and so strict, like the page's script, and a write there throws.
   for (const { name, prog, walk } of everyRun()) {
-    G.fold(prog, walk).forEach((s, n) => {
-      const chains = s.frames.map(f => f.chain).concat(s.errorPath.filter(e => e.chain).map(e => e.chain));
+    G.fold(prog, walk).forEach((s: any, n: number) => {
+      const chains = s.frames.map((f: any) => f.chain).concat(s.errorPath.filter((e: any) => e.chain).map((e: any) => e.chain));
       for (const chain of chains) {
         const was = chain.join('/');
         assert.throws(() => { chain[0] = 'x'; }, TypeError, `${name} / cursor ${n}`);
@@ -1066,9 +1067,9 @@ test('writing into one state\'s views reaches no other state', () => {
   // has been read, and into the last state after every earlier one has.
   // `siteTree` is not printed, so each state is read as its JSON and its
   // site tree together.
-  const read = s => JSON.stringify(s) + JSON.stringify(s.siteTree.map(t => [t.link, t.entered, t.returned, t.effects]));
+  const read = (s: any) => JSON.stringify(s) + JSON.stringify(s.siteTree.map((t: any) => [t.link, t.entered, t.returned, t.effects]));
   const expected = G.fold(loop, loopWalk).map(read);
-  const scribble = s => {
+  const scribble = (s: any) => {
     for (const key of Object.keys(s.sites)) {
       s.sites[key].entered = 99;
       s.sites[key].effects.injected = 'threw';
@@ -1081,9 +1082,9 @@ test('writing into one state\'s views reaches no other state', () => {
     s.visited.push('injected');
     s.edges.push('injected>injected');
     s.errorPath.push({ nodeId: 'injected', how: 'thrown' });
-    s.frames.forEach(f => { f.pc = 99; });
+    s.frames.forEach((f: any) => { f.pc = 99; });
     s.frames.push({ nodeId: 'injected' });
-    s.siteTree.forEach(t => {
+    s.siteTree.forEach((t: any) => {
       t.entered = 99;
       t.effects.injected = 'threw';
     });
@@ -1092,23 +1093,23 @@ test('writing into one state\'s views reaches no other state', () => {
 
   const early = G.fold(loop, loopWalk);
   scribble(early[2]);
-  early.forEach((s, n) => n !== 2 && assert.equal(read(s), expected[n], `after writing into cursor 2, cursor ${n}`));
+  early.forEach((s: any, n: number) => n !== 2 && assert.equal(read(s), expected[n], `after writing into cursor 2, cursor ${n}`));
 
   const late = G.fold(loop, loopWalk);
   late.forEach(read);
   scribble(late[late.length - 1]);
-  late.slice(0, -1).forEach((s, n) => assert.equal(read(s), expected[n], `after writing into the last cursor, cursor ${n}`));
+  late.slice(0, -1).forEach((s: any, n: number) => assert.equal(read(s), expected[n], `after writing into the last cursor, cursor ${n}`));
 });
 
 test("siteTree lists a state's sites parent first, and each printed key is its parent's key, a slash and its link", () => {
   // The tree view and the call counts read `siteTree`; the printed table is
   // `sites`. The golden file cannot see `siteTree`, so this ties the two.
   for (const { name, prog, walk } of everyRun()) {
-    G.fold(prog, walk).forEach((s, n) => {
+    G.fold(prog, walk).forEach((s: any, n: number) => {
       const keys = Object.keys(s.sites);
       const keyOf = new Map();
       assert.equal(s.siteTree.length, keys.length, `${name} / cursor ${n}`);
-      s.siteTree.forEach((site, k) => {
+      s.siteTree.forEach((site: any, k: number) => {
         if (site.parent === null) assert.equal(site.link, '@entry', `${name} / cursor ${n}`);
         else assert.ok(keyOf.has(site.parent), `${name} / cursor ${n}: ${site.link} comes before its parent`);
         const key = site.parent === null ? site.link : `${keyOf.get(site.parent)}/${site.link}`;
@@ -1122,7 +1123,7 @@ test("siteTree lists a state's sites parent first, and each printed key is its p
 
 test('siteTree is not enumerable, so JSON and a spread both leave it out', () => {
   const s = G.fold(greet, runNamed(greet, 'a known user').trace).pop();
-  assert.equal(Object.getOwnPropertyDescriptor(s, 'siteTree').enumerable, false);
+  assert.equal(Object.getOwnPropertyDescriptor(s, 'siteTree')!.enumerable, false);
   assert.ok(s.siteTree.length > 0);
   assert.ok(!Object.keys(s).includes('siteTree'));
   assert.ok(!JSON.stringify(s).includes('siteTree'));
@@ -1155,8 +1156,8 @@ test('a call step sums its copies, because the listing shows a node and not a pa
  * a handler caught the error and the walk ran on past it (#83). */
 
 /** The word each row reads at the cursor, as [node, walk state]. */
-const stateRows = (prog, walk, at) =>
-  G.treeRows(prog, walk, null, at, G.fold(prog, walk)).map(r => [r.id, r.state]);
+const stateRows = (prog: Program, walk: any, at?: number) =>
+  G.treeRows(prog, walk, null, at, G.fold(prog, walk)).map((r: any) => [r.id, r.state]);
 
 test('a frame that left by throwing reads threw, not returned', () => {
   // The shipped example's own case: greet raises SendFailed and nothing
@@ -1222,11 +1223,11 @@ test('the other four states are unchanged by threw', () => {
   const walk = runNamed(greet, 'a known user').trace;
   assert.deepEqual(stateRows(greet, walk), [['greet', 'returned'], ['lookupName', 'returned']]);
   assert.deepEqual(stateRows(greet, walk, 0), [['greet', 'running'], ['lookupName', 'not called']]);
-  const inLookup = walk.steps.findIndex(m => m.k === 'call') + 1;
+  const inLookup = walk.steps.findIndex((m: any) => m.k === 'call') + 1;
   assert.deepEqual(stateRows(greet, walk, inLookup), [['greet', 'waiting'], ['lookupName', 'running']]);
   const post = runNamed(greet, 'the post fails').trace;
   // The cursor just past the raise: greet threw, but its frame is still open.
-  const raisedAt = post.steps.findIndex(m => m.raised) + 1;
+  const raisedAt = post.steps.findIndex((m: any) => m.raised) + 1;
   assert.deepEqual(stateRows(greet, post, raisedAt), [['greet', 'running'], ['lookupName', 'returned']]);
 });
 
@@ -1265,7 +1266,7 @@ test('the fold keeps the counts again by node, for the drawing', () => {
   // counts summed over every site that entered the node — the nodeEffects
   // pattern, for the same reason.
   const end = G.fold(twoCopies, copiesToTheTop()).pop();
-  const counts = id => [end.nodeCalls[id].entered, end.nodeCalls[id].returned];
+  const counts = (id: string) => [end.nodeCalls[id].entered, end.nodeCalls[id].returned];
   assert.deepEqual(counts('greet'), [1, 0]);
   assert.deepEqual(counts('loadProfile'), [2, 1]);
   assert.deepEqual(counts('lookupName'), [2, 1]);
@@ -1281,14 +1282,14 @@ test('the tree, the drawing and the text agree on the word for every row of ever
   // box, and the per-row rule above is what governs it.
   for (const file of readdirSync(examples).filter(f => f.endsWith('.flightpath.json'))) {
     const prog = JSON.parse(readFileSync(join(examples, file), 'utf8'));
-    prog.graphs.forEach((g, gi) => {
+    prog.graphs.forEach((g: any, gi: number) => {
       const v = G.graphView(prog, gi);
       for (const run of g.presets) {
         const states = G.fold(v, run.trace);
         for (let at = 0; at < states.length; at++) {
           const rows = G.treeRows(v, run.trace, null, at, states);
           for (const row of rows) {
-            if (rows.filter(r => r.id === row.id).length > 1) continue;
+            if (rows.filter((r: any) => r.id === row.id).length > 1) continue;
             assert.equal(G.nodeState(states[at], row.id), row.state, `${file} / ${g.id} / ${run.name} / cursor ${at} / ${row.id}`);
           }
         }
@@ -1299,7 +1300,7 @@ test('the tree, the drawing and the text agree on the word for every row of ever
 
 test('the tree carries the layer rename on the row', () => {
   const rows = G.treeRows(greet, runNamed(greet, 'a known user').trace, 'tests');
-  const row = rows.find(r => r.id === 'lookupName');
+  const row = rows.find((r: any) => r.id === 'lookupName');
   assert.ok(row.rename && row.rename.length, 'the row carries the renamed tokens');
 });
 
@@ -1347,7 +1348,7 @@ test('a handler is not a source of a kind', () => {
   // failure stops, never what kind of failure it was. Catch a tag that nothing
   // throws and no trace raises, and the handler is the only place it appears.
   const prog = JSON.parse(JSON.stringify(greet));
-  const call = prog.nodes.greet.steps.find(s => s.onError);
+  const call = prog.nodes.greet.steps.find((s: any) => s.onError);
   call.onError.push({ tag: 'OnlyCaught', goto: 'plain' });
   assert.equal(G.failureKinds(prog).OnlyCaught, undefined);
 });
@@ -1369,7 +1370,7 @@ test('a kind supplied only by another graph\'s trace still reaches this sheet', 
   // invisible in every one-graph file that ships. The whole file is one
   // change, so what the change says about a tag holds on every sheet of it.
   const prog = JSON.parse(JSON.stringify(greet));
-  const fails = prog.graphs[0].presets.find(p => p.trace.steps.some(m => m.k === 'effect' && m.raised));
+  const fails = prog.graphs[0].presets.find((p: any) => p.trace.steps.some((m: any) => m.k === 'effect' && m.raised));
   const dies = JSON.parse(JSON.stringify(fails));
   for (const m of dies.trace.steps) if (m.k === 'effect' && m.raised) m.raised.cause = 'die';
 
@@ -1397,7 +1398,7 @@ test('a tag named after a property of every object is still just a tag', () => {
     assert.equal(table[tag], undefined, `${tag} has no kind`);
   }
   const rows = G.treeRows(prog, runNamed(prog, 'a known user').trace);
-  const entry = rows.find(r => r.id === 'greet');
+  const entry = rows.find((r: any) => r.id === 'greet');
   for (const tag of ['constructor', 'toString', '__proto__']) {
     assert.equal(entry.kinds[tag], undefined, `${tag} carries no kind onto the row`);
   }
@@ -1409,7 +1410,7 @@ test('a tag raised with two kinds keeps both, fail before die', () => {
   // A tag that fails in one place and dies in another is two facts, and
   // flattening them to one would lose the one the reader came for.
   const prog = JSON.parse(JSON.stringify(greet));
-  const fails = prog.presets.find(p => p.trace.steps.some(m => m.k === 'effect' && m.raised));
+  const fails = prog.presets.find((p: any) => p.trace.steps.some((m: any) => m.k === 'effect' && m.raised));
   const dies = JSON.parse(JSON.stringify(fails));
   dies.name = 'the post dies';
   for (const m of dies.trace.steps) if (m.k === 'effect' && m.raised) m.raised.cause = 'die';
@@ -1423,8 +1424,8 @@ test('a tag raised with two kinds keeps both, fail before die', () => {
 
 test('the tree row carries the kinds of the tags it prints, and nothing else', () => {
   const rows = G.treeRows(greet, runNamed(greet, 'a known user').trace);
-  const entry = rows.find(r => r.id === 'greet');
-  const callee = rows.find(r => r.id === 'lookupName');
+  const entry = rows.find((r: any) => r.id === 'greet');
+  const callee = rows.find((r: any) => r.id === 'lookupName');
   assert.deepEqual({ ...entry.kinds }, { NoSuchUser: ['fail'], SendFailed: ['fail'] });
   assert.deepEqual({ ...callee.kinds }, { NoSuchUser: ['fail'] });
   // The error list is still the list of tags it always was.
@@ -1461,7 +1462,7 @@ test('a node that both throws a tag and catches it says both', () => {
 test('the suggested run is the longest walk', () => {
   for (const prog of [greet, layered]) {
     const i = G.suggestRun(prog);
-    const longest = Math.max(...prog.presets.map(p => p.trace.steps.length));
+    const longest = Math.max(...prog.presets.map((p: any) => p.trace.steps.length));
     assert.equal(prog.presets[i].trace.steps.length, longest);
   }
 });
@@ -1475,14 +1476,14 @@ test('a node with one caller sits straight beneath it', () => {
   const l = G.layout(layered);
   assert.equal(l.pos.fibreMapFor.x, l.pos.applyWoodFibre.x);
   // Placing by caller never lets two boxes in a row overlap.
-  const byRow = {};
-  for (const p of Object.values(l.pos)) (byRow[p.y] = byRow[p.y] || []).push(p.x);
+  const byRow: Record<string, number[]> = {};
+  for (const p of Object.values<any>(l.pos)) (byRow[p.y] = byRow[p.y] || []).push(p.x);
   for (const xs of Object.values(byRow)) {
-    xs.sort((a, b) => a - b);
+    xs.sort((a: number, b: number) => a - b);
     for (let i = 1; i < xs.length; i++) assert.ok(xs[i] - xs[i - 1] >= l.width, 'two boxes in one row overlap');
   }
   // And nothing runs off the right edge of the canvas.
-  for (const p of Object.values(l.pos)) assert.ok(p.x + l.width <= l.canvasW);
+  for (const p of Object.values<any>(l.pos)) assert.ok(p.x + l.width <= l.canvasW);
 });
 
 test('the layout places every node of the sheet and draws every call edge once', () => {
@@ -1494,7 +1495,7 @@ test('the layout places every node of the sheet and draws every call edge once',
   assert.deepEqual(Object.keys(l.pos).sort(), [
     'applyWoodFibre', 'bindSheet', 'buildShelf', 'fibreMapFor', 'resolveWoodwork', 'worldSpaceUvs',
   ]);
-  const pairs = l.edges.map(e => `${e.from}>${e.to}`);
+  const pairs = l.edges.map((e: any) => `${e.from}>${e.to}`);
   assert.equal(new Set(pairs).size, pairs.length, 'no edge is drawn twice');
   assert.ok(l.canvasW > 0 && l.canvasH > 0);
 });
@@ -1505,17 +1506,17 @@ test('the layout places every node of the sheet and draws every call edge once',
 // small one. Four shapes: a node that calls itself, a mutual pair, the pair
 // beside a plain branch — where the caller's sibling sits on its row — and a
 // node that both calls itself and sits in a mutual pair.
-const shaped = (entry, calls, errors) =>
+const shaped = (entry: string, calls: Record<string,string[]>, errors: string[]|undefined) =>
   G.graphView(callGraph(JSON.parse(readFileSync(exampleFlightpath, 'utf8')), entry, calls, errors), 0);
 const selfCall = () => G.graphView(selfRecursive(JSON.parse(readFileSync(exampleFlightpath, 'utf8'))), 0);
 const mutualPair = () => shaped('a', { a: ['b'], b: ['a'] }, ['a']);
 const pairBesideBranch = () => shaped('a', { a: ['b', 'c'], b: ['a'], c: ['d'], d: [] }, ['a', 'd']);
 const selfAndPair = () => shaped('a', { a: ['b'], b: ['b', 'a'] }, ['a', 'b']);
-const edgeOf = (l, from, to) => l.edges.find(e => e.from === from && e.to === to);
+const edgeOf = (l: any, from: string, to: string) => l.edges.find((e: any) => e.from === from && e.to === to);
 
 test('a node that calls itself is drawn on the first row, centred like any entry', () => {
   const l = G.layout(selfCall());
-  assert.equal(l.pos.scan.y, Math.min(...Object.values(l.pos).map(p => p.y)));
+  assert.equal(l.pos.scan.y, Math.min(...Object.values<any>(l.pos).map(p => p.y)));
   assert.equal(l.pos.scan.x, (l.canvasW - l.width) / 2);
 });
 
@@ -1525,7 +1526,7 @@ test('no shipped drawing moves: an acyclic graph lays out as it did before back 
   // recursive, so the rule for a back edge must not move one box or one wire
   // of them. An edit to an example that moves its drawing changes its digest
   // too — which is a drawing change, and one a reviewer should see.
-  const before = {
+  const before: Record<string, string> = {
     'greet.flightpath.json#greet': '5cfa79b14ad3f38c20ce1f12f6b9357fd765e85eb2436bdb9b22e491637d29ae',
     'map-300-woodwork.flightpath.json#ship-the-woodwork': '24929b648f8ba3e4b8c0742f48873384cc40c71db51010612795f5040f73a457',
     'pr-313.flightpath.json#first-paint': '7b65f40072c10f562531f8a921bbf0194236ef4677ed5d751043f9e6b4edc243',
@@ -1534,8 +1535,8 @@ test('no shipped drawing moves: an acyclic graph lays out as it did before back 
   for (const key of Object.keys(before)) {
     const [file, id] = key.split('#');
     const prog = JSON.parse(readFileSync(join(examples, file), 'utf8'));
-    const l = G.layout(G.graphView(prog, prog.graphs.findIndex(g => g.id === id)));
-    assert.ok(l.edges.every(e => !e.back), key);
+    const l = G.layout(G.graphView(prog, prog.graphs.findIndex((g: any) => g.id === id)));
+    assert.ok(l.edges.every((e: any) => !e.back), key);
     assert.equal(createHash('sha256').update(JSON.stringify(l)).digest('hex'), before[key], key);
   }
 });
@@ -1549,20 +1550,20 @@ test('a pair beside a plain branch keeps the entry on top and every forward wire
   // Before back edges were dropped from depth, a climbed below c, which is not
   // in the cycle, and no node was left at depth 0.
   const l = G.layout(pairBesideBranch());
-  assert.equal(l.pos.a.y, Math.min(...Object.values(l.pos).map(p => p.y)));
+  assert.equal(l.pos.a.y, Math.min(...Object.values<any>(l.pos).map(p => p.y)));
   assert.ok(l.pos.b.y > l.pos.a.y);
   assert.equal(l.pos.c.y, l.pos.b.y);
   assert.ok(l.pos.d.y > l.pos.c.y);
-  for (const e of l.edges.filter(e => !e.back)) assert.ok(l.pos[e.to].y > l.pos[e.from].y, `${e.from}>${e.to} runs upward`);
+  for (const e of l.edges.filter((e: any) => !e.back)) assert.ok(l.pos[e.to].y > l.pos[e.from].y, `${e.from}>${e.to} runs upward`);
 });
 
 /* An orthogonal wire as its points, read off the M and L commands the layout
  * writes. Nothing else appears in a wire's path. */
-const points = d => [...d.matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)].map(m => ({ x: +m[1], y: +m[2] }));
+const points = (d: any) => [...d.matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)].map(m => ({ x: +m[1], y: +m[2] }));
 
 /* Whether one straight leg of a wire enters a box's interior. A leg may end
  * on the box's edge — that is how a wire attaches — but never cross into it. */
-const legCrosses = (p, q, box, w) => {
+const legCrosses = (p: any, q: any, box: any, w: number) => {
   const x0 = Math.min(p.x, q.x), x1 = Math.max(p.x, q.x), y0 = Math.min(p.y, q.y), y1 = Math.max(p.y, q.y);
   return x0 < box.x + w && x1 > box.x && y0 < box.y + box.h && y1 > box.y;
 };
@@ -1633,15 +1634,15 @@ test('a back edge\'s lane keeps clear of the forward wires it climbs beside', ()
   // The nearest lane right of a can land in the column where a's call into c
   // comes down, between that call and its error wire. Eight is the least room
   // that still reads as two lines.
-  const uprights = d => {
+  const uprights = (d: any) => {
     const pts = points(d);
     return pts.slice(1).map((q, i) => [pts[i], q]).filter(([p, q]) => p.x === q.x)
       .map(([p, q]) => ({ x: p.x, top: Math.min(p.y, q.y), bottom: Math.max(p.y, q.y) }));
   };
-  for (const [name, make] of [['pair', mutualPair], ['pair beside a branch', pairBesideBranch], ['self and pair', selfAndPair]]) {
+  for (const [name, make] of [['pair', mutualPair], ['pair beside a branch', pairBesideBranch], ['self and pair', selfAndPair]] satisfies [string, () => Program][]) {
     const l = G.layout(make());
-    const fwd = l.edges.filter(e => !e.back).flatMap(e => uprights(e.call).concat(uprights(e.err)));
-    for (const e of l.edges.filter(e => e.back && !e.self)) {
+    const fwd = l.edges.filter((e: any) => !e.back).flatMap((e: any) => uprights(e.call).concat(uprights(e.err)));
+    for (const e of l.edges.filter((e: any) => e.back && !e.self)) {
       for (const u of uprights(e.call).concat(uprights(e.err))) {
         for (const f of fwd) {
           if (u.top >= f.bottom || u.bottom <= f.top) continue;
@@ -1663,15 +1664,15 @@ test('no two back edges draw along the same line', () => {
   sameLineFree(G.layout(shaped('a', { a: ['b', 'c', 'e', 'f'], b: ['a'], c: ['x'], x: ['y', 'c'], y: ['c'], e: ['a'], f: [] }, ['a'])));
 });
 
-function sameLineFree(l) {
+function sameLineFree(l: any) {
   const legs = [];
-  for (const e of l.edges.filter(e => e.back)) {
+  for (const e of l.edges.filter((e: any) => e.back)) {
     for (const d of [e.call, e.err]) {
       const pts = points(d);
       for (let i = 1; i < pts.length; i++) legs.push({ p: pts[i - 1], q: pts[i], who: `${e.from}>${e.to}` });
     }
   }
-  const span = (a, b) => [Math.min(a, b), Math.max(a, b)];
+  const span = (a: number, b: any) => [Math.min(a, b), Math.max(a, b)];
   for (let i = 0; i < legs.length; i++) {
     for (let j = i + 1; j < legs.length; j++) {
       const [s, t] = [legs[i], legs[j]];
@@ -1687,15 +1688,15 @@ function sameLineFree(l) {
 }
 
 test('no back-edge wire, or its error wire, crosses a box', () => {
-  for (const [name, make] of [['self', selfCall], ['pair', mutualPair], ['pair beside a branch', pairBesideBranch], ['self and pair', selfAndPair]]) {
+  for (const [name, make] of [['self', selfCall], ['pair', mutualPair], ['pair beside a branch', pairBesideBranch], ['self and pair', selfAndPair]] satisfies [string, () => Program][]) {
     const l = G.layout(make());
-    const backs = l.edges.filter(e => e.back);
+    const backs = l.edges.filter((e: any) => e.back);
     assert.ok(backs.length > 0, name);
     for (const e of backs) {
       for (const d of [e.call, e.err]) {
         const pts = points(d);
         for (let i = 1; i < pts.length; i++) {
-          for (const [id, box] of Object.entries(l.pos)) {
+          for (const [id, box] of Object.entries<any>(l.pos)) {
             assert.ok(!legCrosses(pts[i - 1], pts[i], box, l.width), `${name}: ${e.from}>${e.to} crosses ${id}`);
           }
         }
@@ -1875,23 +1876,23 @@ test('a file that states no changed files leaves nothing unaccounted for', () =>
 
 test('paths group under their directories, in first-appearance order', () => {
   const rows = G.fileTree(G.filesOf(layered, 'bindSheet').unaccounted);
-  const dirs = rows.filter(r => !r.path).map(r => r.label);
+  const dirs = rows.filter((r: any) => !r.path).map((r: any) => r.label);
   assert.deepEqual(dirs, ['gates', 'packages/site/src/shelf', 'docs', 'adr']);
   // Every path put in comes back out exactly once, and nothing else does.
-  const files = rows.filter(r => r.path);
+  const files = rows.filter((r: any) => r.path);
   assert.equal(files.length, 14);
-  assert.equal(new Set(files.map(r => r.path)).size, 14);
+  assert.equal(new Set(files.map((r: any) => r.path)).size, 14);
 });
 
 test('a directory holding one thing collapses into the line below it', () => {
   const rows = G.fileTree(G.filesOf(layered, 'bindSheet').unaccounted);
   // docs/log holds one file, so it is one row and not a header plus a row.
-  const log = rows.filter(r => r.label.startsWith('log/'));
+  const log = rows.filter((r: any) => r.label.startsWith('log/'));
   assert.equal(log.length, 1);
   assert.equal(log[0].path, 'docs/log/2026-08-30-the-species-menu-and-the-read-back.md');
   assert.equal(log[0].label, 'log/2026-08-30-the-species-menu-and-the-read-back.md');
   // And a chain of one-child directories is one header, not four.
-  assert.equal(rows.filter(r => r.label === 'packages').length, 0);
+  assert.equal(rows.filter((r: any) => r.label === 'packages').length, 0);
 });
 
 test('a lone path is one line with no header above it', () => {
@@ -2015,7 +2016,7 @@ test('a file that states no changed files draws no tree of them, and a note inst
 
 const WIN = { width: 1280, height: 820 };
 const CARD = { width: 360, height: 150 };
-const boxAt = (left, top, width, height) => ({ left, top, right: left + width, bottom: top + height });
+const boxAt = (left: number, top: number, width: number, height: number) => ({ left, top, right: left + width, bottom: top + height });
 
 test('a tour card hangs below its region, from the region\'s left edge', () => {
   const at = G.tourCardAt(boxAt(316, 76, 561, 30), CARD, WIN);
@@ -2047,7 +2048,7 @@ test('a region with no room on any side keeps the card inside its corner, and in
 test('each tour stop carries forward the tab and layer the stops before it set', () => {
   const prog = JSON.parse(readFileSync(exampleFlightpath, 'utf8'));
   const stops = G.tourStops(prog);
-  const at = i => ({ tab: stops[i].tab, layer: stops[i].layer, view: stops[i].view });
+  const at = (i: number) => ({ tab: stops[i].tab, layer: stops[i].layer, view: stops[i].view });
   assert.deepEqual(at(0), { tab: undefined, layer: undefined, view: undefined }, 'before any stop names one, the page keeps its own');
   assert.deepEqual(at(6), { tab: 'source', layer: undefined, view: undefined });
   assert.deepEqual(at(8), { tab: 'files', layer: 'tests', view: undefined }, 'stop 9 names only the layer');
@@ -2062,7 +2063,7 @@ test('each tour stop carries forward the tab and layer the stops before it set',
  * row does. The tree and the renderer's limit read one walker, so each test
  * pins the count itself, not only that the two agree. */
 const noMoves = { provenance: 'authored', steps: [] };
-const walkRows = prog => G.boundedGraphWalk(prog, prog.entry, 1e6, 1e6).rows;
+const walkRows = (prog: Program) => G.boundedGraphWalk(prog, prog.entry, 1e6, 1e6).rows;
 
 test('a self-call beside sibling calls counts the rows the tree draws', () => {
   // a calls a, then b; b calls a. Both calls back to a are repeat rows.
@@ -2089,7 +2090,7 @@ test("three nodes that each call themselves and each other stay far inside the d
 });
 
 test('the walk counts depth in calls: the entry is 0 calls deep', () => {
-  const calls = {};
+  const calls: Record<string, string[]> = {};
   for (let i = 0; i < 1000; i++) calls[`n${i}`] = [`n${i + 1}`];
   calls.n1000 = [];
   const atLimit = shaped('n0', calls, []); // 1,001 nodes, 1,000 calls deep

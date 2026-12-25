@@ -12,10 +12,14 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { contractModule, measurementDraft, root } from './helpers.mts';
 
+/** A clause of a draft, and an answer of a block. */
+type Clause = { id: string; fields?: any };
+type Answer = { id: string; mark: string; restored?: boolean };
+
 const Interview = createRequire(import.meta.url)(contractModule);
 const kindsPath = join(root, 'skills', 'contract', 'scripts', 'kinds.json');
 const kinds = JSON.parse(readFileSync(kindsPath, 'utf8'));
-const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const sha = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 const hashes = { draft: sha(readFileSync(measurementDraft)), kinds: sha(readFileSync(kindsPath)) };
 const base = () => JSON.parse(readFileSync(measurementDraft, 'utf8'));
 
@@ -33,7 +37,7 @@ const answers = () => new Map([
 
 test('marks follow the rules for every way an answer is made', () => {
   const block = Interview.blockOf(base(), kinds, hashes, { answers: answers(), edits: [] });
-  const mark = new Map(block.answers.map(a => [a.id, a.mark]));
+  const mark = new Map(block.answers.map((a: Answer) => [a.id, a.mark]));
   assert.equal(mark.get('job'), 'Confirmed', 'an unchanged low-stakes pick');
   assert.equal(mark.get('near-miss'), 'Confirmed', 'a low-stakes pick of the proposal');
   assert.equal(mark.get('sign-off-1'), 'Proposed', 'an unchanged high-stakes pick stays Proposed until restated in chat');
@@ -44,8 +48,8 @@ test('marks follow the rules for every way an answer is made', () => {
   assert.equal(mark.get('why'), 'Decided', 'why is always Decided');
   const restored = Interview.blockOf(base(), kinds, hashes, { answers: new Map([['duty-1', { fields: { text: 'x' }, restored: true }]]), edits: [] });
   assert.deepEqual(restored.answers[0], { id: 'duty-1', fields: { text: 'x' }, mark: 'Proposed', restored: true }, 'an untouched restored answer is Proposed, whatever it was');
-  const stop = base().parts.roles.find(c => c.id === 'stop-1').fields;
-  const edited = Interview.blockOf(base(), kinds, hashes, { answers: new Map([['stop-1', { fields: { ...stop, when: 'the person has not said yes' } }], ['stop-2', { fields: base().parts.roles.find(c => c.id === 'stop-2').fields }]]), edits: [] });
+  const stop = base().parts.roles.find((c: Clause) => c.id === 'stop-1').fields;
+  const edited = Interview.blockOf(base(), kinds, hashes, { answers: new Map([['stop-1', { fields: { ...stop, when: 'the person has not said yes' } }], ['stop-2', { fields: base().parts.roles.find((c: Clause) => c.id === 'stop-2').fields }]]), edits: [] });
   assert.equal(edited.answers[0].mark, 'Decided', 'any edit makes a high-stakes clause Decided');
   assert.equal(edited.answers[1].mark, 'Proposed', 'a high-stakes clause agreed as drafted stays Proposed');
 });
@@ -72,7 +76,7 @@ const quick = () => {
   d.parts.rules = [];
   d.parts.writing = [];
   d.parts.open = [];
-  d.questions = d.questions.filter(q => q.clause !== 'rule-33');
+  d.questions = d.questions.filter((q: { clause: string }) => q.clause !== 'rule-33');
   return d;
 };
 
@@ -83,7 +87,7 @@ test('the export matches the template: its title block, the nine parts in order,
   const block = Interview.blockOf(d, kinds, hashes, { answers: kept, edits: [] });
   const md = Interview.exportContract(d, kinds, block);
   assert.match(md, /^# Contract: contract\n\nVersion: 1\.0\.0\nKind: skill\nLevel: Quick\n/);
-  const headings = md.split('\n').filter(l => l.startsWith('## '));
+  const headings = md.split('\n').filter((l: string) => l.startsWith('## '));
   assert.deepEqual(headings, ['## purpose', '## why', '## good', '## roles', '## tools', '## rules', '## writing', '## open', '## schedules']);
   assert.match(md, /## rules\n\n## writing\n\n## open\n\n## schedules\n$/);
   assert.match(md, /Because people forget why they decided\. \*\*Decided\*\*/);
@@ -135,18 +139,18 @@ test('the export escapes a backslash, a pipe and a line break in a table cell, a
  *  every key read, and every listing of key names through length or key(i). */
 function memoryStore(seed = {}) {
   const m = new Map(Object.entries(seed));
-  const reads = [];
+  const reads: string[] = [];
   return {
     reads,
     map: m,
     get length() { reads.push('(length)'); return m.size; },
-    key: i => { reads.push(`(key ${i})`); return [...m.keys()][i] ?? null; },
-    getItem: k => { reads.push(k); return m.has(k) ? m.get(k) : null; },
-    setItem: (k, v) => { m.set(k, String(v)); },
-    removeItem: k => { m.delete(k); },
+    key: (i: number) => { reads.push(`(key ${i})`); return [...m.keys()][i] ?? null; },
+    getItem: (k: string) => { reads.push(k); return m.has(k) ? m.get(k) : null; },
+    setItem: (k: string, v: unknown) => { m.set(k, String(v)); },
+    removeItem: (k: string) => { m.delete(k); },
   };
 }
-const keyOf = (d, h) => `contract-interview:${d.type}:${d.name}:${h}`;
+const keyOf = (d: any, h: string) => `contract-interview:${d.type}:${d.name}:${h}`;
 const saved = () => new Map([['job', { option: 'job-b' }], ['near-miss', { option: 'near-miss-a' }], ['duty-1', { fields: { text: 'my words' } }]]);
 
 test('restore: saved answers survive a reload, come back marked restored and counted, and go into the block as Proposed', () => {
@@ -157,7 +161,7 @@ test('restore: saved answers survive a reload, come back marked restored and cou
   assert.deepEqual([...r.state.answers.keys()], ['job', 'near-miss', 'duty-1']);
   assert.ok([...r.state.answers.values()].every(a => a.restored === true));
   const block = Interview.blockOf(base(), kinds, hashes, r.state);
-  assert.ok(block.answers.every(a => a.mark === 'Proposed' && a.restored === true));
+  assert.ok(block.answers.every((a: Answer) => a.mark === 'Proposed' && a.restored === true));
   // Folder edits come back marked restored too: each is pushed back, and a
   // restored add or none exports Proposed, never as the person's own.
   const edits = [
@@ -169,7 +173,7 @@ test('restore: saved answers survive a reload, come back marked restored and cou
   const withEdits = memoryStore();
   Interview.save(withEdits, base(), kinds, hashes, { answers: saved(), edits });
   const back = Interview.restore(withEdits, base(), kinds, hashes);
-  assert.ok(back.state.edits.length === 4 && back.state.edits.every(e => e.restored === true), 'each edit is marked restored');
+  assert.ok(back.state.edits.length === 4 && back.state.edits.every((e: { restored?: boolean }) => e.restored === true), 'each edit is marked restored');
   const again = Interview.blockOf(base(), kinds, hashes, back.state);
   assert.deepEqual(Interview.checkBlock(again, base(), kinds, hashes).refusals, []);
   const read = Interview.readBack(again, base(), kinds);
@@ -177,7 +181,7 @@ test('restore: saved answers survive a reload, come back marked restored and cou
   assert.ok(read.changes.includes('  edit (restored): removed roles/duty-2'));
   assert.ok(read.changes.includes('  edit (restored): agreed none for the purpose schedule of stays-out'));
   assert.ok(read.changes.includes('  edit (restored): re-kinded roles/duty-3 from duty to stop'));
-  for (const at of ['rules/added-1', 'roles/duty-2', 'purpose/(stays-out)', 'roles/duty-3']) assert.ok(read.pushback.some(l => l.startsWith(`  ${at}:`) && l.includes('a restored edit')), `${at} pushed back\n${read.pushback.join('\n')}`);
+  for (const at of ['rules/added-1', 'roles/duty-2', 'purpose/(stays-out)', 'roles/duty-3']) assert.ok(read.pushback.some((l: string) => l.startsWith(`  ${at}:`) && l.includes('a restored edit')), `${at} pushed back\n${read.pushback.join('\n')}`);
   const md = Interview.exportContract(base(), kinds, again);
   assert.ok(md.includes('| one | a slip | potential | *Proposed* |'), 'a restored add exports Proposed');
   assert.match(md, /\*\*Not its job\*\*\n\n- None\. \*Proposed\*/, 'a restored none exports Proposed');
@@ -188,7 +192,7 @@ test('restore drops saved answers that fail the block check, and survives a stor
   const store = memoryStore();
   Interview.save(store, base(), kinds, hashes, { answers: saved(), edits: [] });
   const k = keyOf(base(), hashes.draft);
-  const entry = JSON.parse(store.map.get(k));
+  const entry = JSON.parse(store.map.get(k) as string);
   entry.block.answers[0].mark = 'Decided';
   store.map.set(k, JSON.stringify(entry));
   const r = Interview.restore(store, base(), kinds, hashes);
@@ -204,7 +208,7 @@ test('restore drops saved answers that fail the block check, and survives a stor
 
 /** The measurement draft redrafted: `previous` names the first, and option B
  *  of the job question is reworded. */
-const redrafted = mutate => {
+const redrafted = (mutate?: (draft: any) => unknown) => {
   const d = base();
   d.previous = { type: d.type, name: d.name, hash: hashes.draft };
   d.questions[0].options[1].fields.does = 'writes the file from what the person said';
@@ -244,7 +248,7 @@ test('redraft: a reworded option drops its saved pick and names it, adopts the u
     Interview.save(s, base(), kinds, hashes, { answers: new Map([['near-miss', { option: 'near-miss-a', chip: 0 }]]), edits: [] });
     return s;
   };
-  const r1 = Interview.redraft(chipped(), redrafted(d => (d.questions.find(q => q.clause === 'near-miss').chips = ['a new chip'])), kinds, newHashes, { shared: false });
+  const r1 = Interview.redraft(chipped(), redrafted((d: any) => (d.questions.find((q: { clause: string }) => q.clause === 'near-miss').chips = ['a new chip'])), kinds, newHashes, { shared: false });
   assert.deepEqual([r1.adopted, r1.dropped], [[], ['near-miss']]);
   const kept = chipped();
   const r3 = Interview.redraft(kept, redrafted(), kinds, newHashes, { shared: false });
@@ -254,7 +258,7 @@ test('redraft: a reworded option drops its saved pick and names it, adopts the u
   // its text, before chips were kept by place) leave the old entry, and the
   // note says whether Reset here clears it.
   const old = memoryStore();
-  Interview.save(old, base(), kinds, hashes, { answers: new Map([['near-miss', { option: 'near-miss-a', chip: base().questions.find(q => q.clause === 'near-miss').chips[0] }]]), edits: [] });
+  Interview.save(old, base(), kinds, hashes, { answers: new Map([['near-miss', { option: 'near-miss-a', chip: base().questions.find((q: { clause: string }) => q.clause === 'near-miss').chips[0] }]]), edits: [] });
   const r2 = Interview.redraft(old, redrafted(), kinds, newHashes, { shared: false });
   assert.deepEqual(r2.adopted, []);
   assert.ok(old.map.has(keyOf(base(), hashes.draft)));
@@ -266,7 +270,7 @@ test('redraft: a reworded option drops its saved pick and names it, adopts the u
 test('redraft: a draft that changes its name adopts from the old name\'s key, and no key under the old name remains', () => {
   const store = memoryStore();
   Interview.save(store, base(), kinds, hashes, { answers: saved(), edits: [] });
-  const d = redrafted(x => (x.name = 'contract-two'));
+  const d = redrafted((x: any) => (x.name = 'contract-two'));
   const r = Interview.redraft(store, d, kinds, newHashes, { shared: false });
   assert.deepEqual(r.adopted, ['near-miss', 'duty-1']);
   assert.ok(![...store.map.keys()].some(k => k.startsWith('contract-interview:skill:contract:')));
@@ -286,7 +290,7 @@ test('redraft on a shared page whose previous names another contract adopts noth
   const store = memoryStore();
   Interview.save(store, base(), kinds, hashes, { answers: saved(), edits: [] });
   store.reads.length = 0;
-  const d = redrafted(x => (x.name = 'contract-two'));
+  const d = redrafted((x: any) => (x.name = 'contract-two'));
   const r = Interview.redraft(store, d, kinds, newHashes, { shared: true });
   assert.deepEqual(r.adopted, []);
   assert.match(r.note, /another name were left alone/);
@@ -336,18 +340,18 @@ test('the measurement draft is the one the limits were measured on', () => {
 test('kinds.json holds the schedules part last in every level, and the schedule kind with the strings every kind carries', () => {
   assert.equal(kinds.parts.at(-1), 'schedules');
   assert.equal(kinds.parts.length, 9);
-  for (const [level, list] of Object.entries(kinds.levels)) assert.equal(list.at(-1), 'schedules', `${level} asks the schedules part last`);
-  const k = kinds.kinds.find(x => x.id === 'schedule');
+  for (const [level, list] of Object.entries<string[]>(kinds.levels)) assert.equal(list.at(-1), 'schedules', `${level} asks the schedules part last`);
+  const k = kinds.kinds.find((x: any) => x.id === 'schedule');
   assert.ok(k, 'the schedule kind');
   assert.equal(k.part, 'schedules');
   assert.equal(k.stakes, 'high');
-  assert.deepEqual(k.fields.map(f => f.name), ['name', 'home', 'text']);
+  assert.deepEqual(k.fields.map((f: { name: string }) => f.name), ['name', 'home', 'text']);
   for (const key of ['kind', 'exports', 'hiring', 'plain']) assert.equal(typeof k[key], 'string', key);
   for (const frame of ['hiring', 'plain']) assert.equal(k[frame].split('___').length - 1, 3, `${frame} has a blank for each field`);
 });
 
 /** A schedule clause; `duty-1` is a body clause of the measurement draft. */
-const schedule = (fields = {}, over = {}) => ({
+const schedule = (fields = {}, over = {}): Clause & { kind: string; mark: string; refs?: string[] } => ({
   id: 'sched-1',
   kind: 'schedule',
   fields: { name: 'Starting a session', home: 'SKILL.md', text: 'Run the steps.\n\nThen stop.', ...fields },
@@ -355,10 +359,10 @@ const schedule = (fields = {}, over = {}) => ({
   refs: ['duty-1'],
   ...over,
 });
-const withSchedules = (...list) => { const d = base(); d.parts.schedules = list; return d; };
-const refusalsOf = d => Interview.checkDraft(d, kinds).refusals;
+const withSchedules = (...list: object[]) => { const d = base(); d.parts.schedules = list; return d; };
+const refusalsOf = (d: any) => Interview.checkDraft(d, kinds).refusals;
 /** The reason refused at exactly this path, or undefined. */
-const at = (d, path) => (refusalsOf(d).find(([p]) => p === path) || [])[1];
+const at = (d: any, path: string) => (refusalsOf(d).find(([p]: string[]) => p === path) || [])[1];
 
 test('a draft with no schedules key loads as an empty part, and a draft with schedules passes', () => {
   const old = base();
@@ -500,10 +504,10 @@ test('the same field checks hold wherever a schedule\'s fields come from: a ques
   assert.match(at(d, `questions[${d.questions.length - 1}].options[1].fields.home`), /contract or its change log/);
   d.questions.pop();
   const h = { draft: 'a'.repeat(64), kinds: hashes.kinds };
-  const block = fields => ({ format: 1, draft: h.draft, kinds: h.kinds, answers: [{ id: 'sched-1', fields, mark: 'Decided' }], edits: [] });
+  const block = (fields: object) => ({ format: 1, draft: h.draft, kinds: h.kinds, answers: [{ id: 'sched-1', fields, mark: 'Decided' }], edits: [] });
   const ok = { name: 'Starting a session', home: 'SKILL.md', text: 'ok' };
   assert.deepEqual(Interview.checkBlock(block(ok), d, kinds, h).refusals, []);
-  const refused = (b, path) => (Interview.checkBlock(b, d, kinds, h).refusals.find(([p]) => p === path) || [])[1];
+  const refused = (b: object, path: string) => (Interview.checkBlock(b, d, kinds, h).refusals.find(([p]: string[]) => p === path) || [])[1];
   assert.match(refused(block({ ...ok, home: 'references/CON.md' }), 'answers[0].fields.home'), /Windows device name/);
   assert.match(refused(block({ ...ok, text: '# no' }), 'answers[0].fields.text'), /heading line/);
   assert.match(refused(block({ ...ok, name: '# no' }), 'answers[0].fields.name'), /start with #/);
@@ -518,8 +522,8 @@ test('the same field checks hold wherever a schedule\'s fields come from: a ques
 test('a clause a schedule carries out cannot be removed on the page, by id or with the rest of its kind, unless the schedule goes first', () => {
   const d = withSchedules(schedule({}, { refs: ['duty-1', 'job'] }));
   const h = { draft: 'a'.repeat(64), kinds: hashes.kinds };
-  const block = edits => ({ format: 1, draft: h.draft, kinds: h.kinds, answers: [], edits });
-  const refused = (edits, path) => (Interview.checkBlock(block(edits), d, kinds, h).refusals.find(([p]) => p === path) || [])[1];
+  const block = (edits: object[]) => ({ format: 1, draft: h.draft, kinds: h.kinds, answers: [], edits });
+  const refused = (edits: object[], path: string) => (Interview.checkBlock(block(edits), d, kinds, h).refusals.find(([p]: string[]) => p === path) || [])[1];
   assert.match(refused([{ op: 'remove', id: 'duty-1' }], 'edits[0].id'), /schedule sched-1 carries out duty-1, so it cannot go while the schedule stands/);
   assert.match(refused([{ op: 'remove', part: 'roles', kind: 'duty' }], 'edits[0].kind'), /schedule sched-1 carries out duty-1/);
   assert.match(refused([{ op: 'none', part: 'roles', kind: 'duty' }], 'edits[0].kind'), /schedule sched-1 carries out duty-1/);
@@ -533,8 +537,8 @@ test('a clause a schedule carries out cannot be removed on the page, by id or wi
 test('a rename on the page is one line, so a label cannot carry a schedule into the export', () => {
   const d = withSchedules(schedule({}, { refs: ['duty-1', 'job'] }));
   const h = { draft: 'a'.repeat(64), kinds: hashes.kinds };
-  const rename = name => ({ format: 1, draft: h.draft, kinds: h.kinds, answers: [], edits: [{ op: 'rename', part: 'roles', kind: 'duty', name }] });
-  const refused = name => (Interview.checkBlock(rename(name), d, kinds, h).refusals.find(([p]) => p === 'edits[0].name') || [])[1];
+  const rename = (name: string) => ({ format: 1, draft: h.draft, kinds: h.kinds, answers: [], edits: [{ op: 'rename', part: 'roles', kind: 'duty', name }] });
+  const refused = (name: string) => (Interview.checkBlock(rename(name), d, kinds, h).refusals.find(([p]: string[]) => p === 'edits[0].name') || [])[1];
   const payload = 'What it owns"' + ' '.repeat(300) + '\n\n### references/notes.md: X\n\ntext';
   for (const name of [payload, 'a\nb', 'a\r\nb', '# Heading', 'a <!-- b', 'a <?x', 'a <!x']) assert.ok(refused(name), `refused: ${JSON.stringify(name.slice(0, 20))}`);
   for (const name of ['What it owns', 'a # b', 'Stop 1 < no']) assert.equal(refused(name), undefined, `accepted: ${name}`);
@@ -542,7 +546,7 @@ test('a rename on the page is one line, so a label cannot carry a schedule into 
 });
 
 test('the schedule kind is for skills: an agent or a CLAUDE.md draft refuses one, and an edit cannot add one there', () => {
-  const kind = kinds.kinds.find(k => k.id === 'schedule');
+  const kind = kinds.kinds.find((k: { id: string }) => k.id === 'schedule');
   assert.deepEqual(kind.types, ['skill']);
   const h = { draft: 'a'.repeat(64), kinds: hashes.kinds };
   for (const type of ['agent', 'CLAUDE.md']) {
@@ -550,13 +554,13 @@ test('the schedule kind is for skills: an agent or a CLAUDE.md draft refuses one
     d.type = type;
     assert.match(at(d, 'parts.schedules[0].kind'), /this draft's type cannot hold this kind; it is for skill$/, type);
     const add = { format: 1, draft: h.draft, kinds: h.kinds, answers: [], edits: [{ op: 'add', id: 'sched-none', part: 'schedules', kind: 'schedule', none: true }] };
-    assert.match((Interview.checkBlock(add, d, kinds, h).refusals.find(([p]) => p === 'edits[0].kind') || [])[1], /it is for skill$/, type);
+    assert.match((Interview.checkBlock(add, d, kinds, h).refusals.find(([p]: string[]) => p === 'edits[0].kind') || [])[1], /it is for skill$/, type);
   }
   assert.equal(at(withSchedules(schedule()), 'parts.schedules[0].kind'), undefined, 'a skill draft holds one');
 });
 
 test('pieces of a split section are named (n of m) and must form a complete run in order', () => {
-  const piece = (n, m, extra = {}) => schedule({ name: `Autonomy levels (${n} of ${m})`, text: `part ${n}` }, { id: `sched-${n}`, ...extra });
+  const piece = (n: number, m: number, extra = {}) => schedule({ name: `Autonomy levels (${n} of ${m})`, text: `part ${n}` }, { id: `sched-${n}`, ...extra });
   assert.deepEqual(refusalsOf(withSchedules(piece(1, 3), piece(2, 3), piece(3, 3))), []);
   assert.match(at(withSchedules(piece(1, 3), piece(2, 3)), 'parts.schedules[1].fields.name'), /not followed by piece 3 of 3/);
   assert.match(at(withSchedules(piece(2, 3), piece(3, 3)), 'parts.schedules[0].fields.name'), /piece 2 of 3 does not follow piece 1 of 3/);
@@ -574,9 +578,9 @@ test('pieces of a split section are named (n of m) and must form a complete run 
 /* -- the export of the schedules part ----------------------------------------- */
 
 /** The contract the draft and its answers make. */
-const exported = (d, answered = new Map(), edits = []) => Interview.exportContract(d, kinds, Interview.blockOf(d, kinds, hashes, { answers: answered, edits }));
+const exported = (d: any, answered = new Map<string, unknown>(), edits: object[] = []) => Interview.exportContract(d, kinds, Interview.blockOf(d, kinds, hashes, { answers: answered, edits }));
 /** The text under one schedule's title, as the export wrote it. */
-const textOf = (md, title) => {
+const textOf = (md: string, title: string) => {
   const head = `### ${title}\n\n`;
   const from = md.indexOf(head);
   assert.ok(from >= 0, `the export holds ${title}`);
@@ -584,7 +588,7 @@ const textOf = (md, title) => {
   const lines = rest.slice(0, rest.search(/\n\n(?:#{2,3} |$)/));
   // Home and mark lines, a blank line, then the text.
   const body = lines.split('\n');
-  const mark = body.findIndex(l => /^\*Proposed\*$|^\*\*(?:Confirmed|Decided)\*\*$/.test(l));
+  const mark = body.findIndex((l: string) => /^\*Proposed\*$|^\*\*(?:Confirmed|Decided)\*\*$/.test(l));
   assert.ok(mark > 0, 'a mark line');
   return { home: body.slice(0, mark).join('\n'), mark: body[mark], text: lines.split('\n').slice(mark + 2).join('\n') };
 };
@@ -596,7 +600,7 @@ test('the export writes ## schedules after ## open, one ### <home>: <name> sched
   );
   const md = exported(d);
   assert.ok(md.indexOf('## open') < md.indexOf('## schedules'), 'schedules come after open');
-  assert.equal(md.split('\n').filter(l => l.startsWith('## ')).at(-1), '## schedules');
+  assert.equal(md.split('\n').filter((l: string) => l.startsWith('## ')).at(-1), '## schedules');
   const part = md.slice(md.indexOf('## schedules'));
   assert.equal(part, [
     '## schedules',
@@ -663,13 +667,13 @@ test('a section longer than one field is cut on an empty line outside a code fen
   for (const p of pieces) assert.equal((p.match(/^```/gm) || []).length % 2, 0, 'a fence cut in two');
   assert.equal(pieces.join('\n\n'), text, 'the pieces join back to the section');
   // Through the draft: pieces named (n of m), exported as one schedule, byte for byte.
-  const named = pieces.map((p, i) => schedule({ name: `Autonomy levels (${i + 1} of ${pieces.length})`, text: p }, { id: `sched-${i + 1}` }));
+  const named = pieces.map((p: string, i: number) => schedule({ name: `Autonomy levels (${i + 1} of ${pieces.length})`, text: p }, { id: `sched-${i + 1}` }));
   const d = withSchedules(...named);
   assert.deepEqual(refusalsOf(d), []);
   const md = exported(d);
   const got = textOf(md, 'SKILL.md: Autonomy levels');
   assert.equal(got.text, text, 'the exported schedule holds the section byte for byte');
-  assert.equal(md.split('\n').filter(l => l.startsWith('### ')).length, 1, 'the pieces are one schedule');
+  assert.equal(md.split('\n').filter((l: string) => l.startsWith('### ')).length, 1, 'the pieces are one schedule');
   assert.match(got.home, /the section "Autonomy levels"\./, 'the suffix is stripped from the section name');
   // A section that fits is one piece, unchanged.
   assert.deepEqual(Interview.cutSection('short\n\ntext'), ['short\n\ntext']);
@@ -721,8 +725,8 @@ test('a fence behind a list indent or a quote marker is never cut either', () =>
 test('a joined schedule takes the weakest of its pieces\' marks', () => {
   const pieces = ['one', 'two', 'three'].map((text, i) => schedule({ name: `Tools (${i + 1} of 3)`, text }, { id: `p-${i + 1}` }));
   const d = withSchedules(...pieces);
-  const change = i => [`p-${i}`, { fields: { ...pieces[i - 1].fields, text: `${pieces[i - 1].fields.text}!` } }];
-  const mark = answered => textOf(exported(d, new Map(answered)), 'SKILL.md: Tools').mark;
+  const change = (i: number): [string, object] => [`p-${i}`, { fields: { ...pieces[i - 1].fields, text: `${pieces[i - 1].fields.text}!` } }];
+  const mark = (answered: [string, object][]) => textOf(exported(d, new Map(answered)), 'SKILL.md: Tools').mark;
   assert.equal(mark([change(1), change(2), change(3)]), '**Decided**', 'every piece Decided');
   assert.equal(mark([change(1), change(3)]), '*Proposed*', 'one piece never answered');
   assert.equal(mark([change(1), change(2), ['p-3', { fields: pieces[2].fields }]]), '*Proposed*', 'one piece taken as drafted');
@@ -732,13 +736,13 @@ test('a joined schedule takes the weakest of its pieces\' marks', () => {
   // Pieces of another home or name are separate schedules, each with its own mark.
   const apart = withSchedules(schedule({ name: 'A (1 of 2)', text: 'a1' }, { id: 'a-1' }), schedule({ name: 'A (2 of 2)', text: 'a2' }, { id: 'a-2' }), schedule({ name: 'B', home: 'references/b.md', text: 'b' }, { id: 'b-1' }));
   const md = exported(apart, new Map([['a-1', { fields: { ...apart.parts.schedules[0].fields, text: 'a1!' } }]]));
-  assert.equal(md.split('\n').filter(l => l.startsWith('### ')).join('|'), '### SKILL.md: A|### references/b.md: B');
+  assert.equal(md.split('\n').filter((l: string) => l.startsWith('### ')).join('|'), '### SKILL.md: A|### references/b.md: B');
 });
 
 test('a run of pieces the edits left incomplete is written as it stands, suffix and all, so the drift test sees it', () => {
   const d = withSchedules(...[1, 2, 3].map(n => schedule({ name: `Tools (${n} of 3)`, text: `t${n}` }, { id: `p-${n}` })));
   const md = exported(d, new Map(), [{ op: 'remove', id: 'p-2' }]);
-  assert.deepEqual(md.split('\n').filter(l => l.startsWith('### ')), ['### SKILL.md: Tools (1 of 3)', '### SKILL.md: Tools (3 of 3)']);
+  assert.deepEqual(md.split('\n').filter((l: string) => l.startsWith('### ')), ['### SKILL.md: Tools (1 of 3)', '### SKILL.md: Tools (3 of 3)']);
 });
 
 /* -- the contract skill's own text (#604, T1, C3) ----------------------------- */

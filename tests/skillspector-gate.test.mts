@@ -21,6 +21,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { root, run as runScript } from './helpers.mts';
+import type { RunOptions } from './helpers.mts';
 
 const gate = join(root, 'scripts', 'skillspector-gate.mts');
 const work = mkdtempSync(join(tmpdir(), 'grimoire-gate-'));
@@ -29,19 +30,22 @@ after(() => rmSync(work, { recursive: true, force: true }));
 // Every run below clears GITHUB_STEP_SUMMARY unless a test sets it. This suite
 // runs inside the `check` job on a runner, where the variable names that job's
 // real summary page, and every red case here would otherwise land on it.
-const run = (script, args = [], opts = {}) =>
+const run = (script: string, args: string[] = [], opts: RunOptions = {}) =>
   runScript(script, args, { ...opts, env: { GITHUB_STEP_SUMMARY: null, ...opts.env } });
 
 let n = 0;
-function report(value) {
+function report(value: unknown) {
   const p = join(work, `report-${n++}.json`);
   writeFileSync(p, typeof value === 'string' ? value : JSON.stringify(value, null, 2));
   return p;
 }
 
+/** A report as a test builds it, then breaks. */
+type Report = Record<string, any>;
+
 // A scan that found nothing, completed, and succeeded. Every failing case
 // below is this object with exactly one thing changed.
-const clean = () => ({
+const clean = (): Report => ({
   skill: { name: 'grimoire', source: '.', scanned_at: '2026-09-02T00:00:00Z' },
   risk_assessment: { score: 0, severity: 'LOW', recommendation: 'SAFE' },
   issues: [],
@@ -61,7 +65,7 @@ const clean = () => ({
   },
 });
 
-function assertPasses(path) {
+function assertPasses(path: string) {
   const r = run(gate, [path]);
   assert.equal(r.code, 0, `expected a pass, got:\n${r.stdout}${r.stderr}`);
   return r;
@@ -69,7 +73,7 @@ function assertPasses(path) {
 
 // Fails with this message, rather than merely fails. A gate that goes red for
 // the wrong reason is a gate nobody can act on.
-function assertFails(path, pattern) {
+function assertFails(path: string, pattern: RegExp) {
   const r = run(gate, [path]);
   assert.equal(r.code, 1, `expected a failure, got:\n${r.stdout}${r.stderr}`);
   assert.match(r.stderr, pattern);
@@ -392,7 +396,7 @@ test('a second report path fails with usage rather than judging one of them', ()
 // variable set, the file read back.
 
 const summaryPath = () => join(work, `summary-${n++}.md`);
-function gateWithSummary(path, file, args = []) {
+function gateWithSummary(path: string, file: string, args: string[] = []) {
   return run(gate, [path, ...args], { env: { GITHUB_STEP_SUMMARY: file } });
 }
 
@@ -489,7 +493,7 @@ const allowance = () => ({
   ],
   references: [{ skill: 'demo', from: 'SKILL.md', target: 'lib/long.mjs', count: 1 }],
 });
-function allowanceFile(value) {
+function allowanceFile(value: unknown) {
   const p = join(work, `allow-${n++}.json`);
   writeFileSync(p, typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`);
   return p;
@@ -526,13 +530,13 @@ const accepted = () => {
   r.issues = [ae1()];
   return r;
 };
-const withAllowance = (r, a = allowance(), label = 'skills/demo') => run(gate, [report(r), '--label', label, '--allowances', allowanceFile(a)]);
-function allowedPasses(r, a) {
+const withAllowance = (r: Report, a: object = allowance(), label = 'skills/demo') => run(gate, [report(r), '--label', label, '--allowances', allowanceFile(a)]);
+function allowedPasses(r: Report, a?: object) {
   const out = withAllowance(r, a);
   assert.equal(out.code, 0, `expected a pass, got:\n${out.stdout}${out.stderr}`);
   return out;
 }
-function allowedFails(r, pattern, a, label) {
+function allowedFails(r: Report, pattern: RegExp, a?: object, label?: string) {
   const out = withAllowance(r, a, label);
   assert.equal(out.code, 1, `expected a failure, got:\n${out.stdout}${out.stderr}`);
   assert.match(out.stderr, pattern);

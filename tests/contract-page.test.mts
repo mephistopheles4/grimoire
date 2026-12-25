@@ -28,7 +28,7 @@ const template = readFileSync(join(root, 'skills', 'contract', 'assets', 'templa
 const Interview = createRequire(import.meta.url)(contractModule);
 const kinds = JSON.parse(readFileSync(join(root, 'skills', 'contract', 'scripts', 'kinds.json'), 'utf8'));
 const posix = process.platform !== 'win32';
-const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const sha = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 
 let n = 0;
 /** A folder named as the interview script names its scratch folders. */
@@ -38,20 +38,20 @@ const scratch = () => {
   return dir;
 };
 /** A draft derived from `source`, written to `dir`. */
-function derive(source, mutate, dir = work, name = `case-${n++}.interview.json`) {
+function derive(source: string, mutate: ((draft: any) => unknown) | null | undefined, dir = work, name = `case-${n++}.interview.json`) {
   const draft = JSON.parse(readFileSync(source, 'utf8'));
   if (mutate) mutate(draft);
   const p = join(dir, name);
   writeFileSync(p, JSON.stringify(draft, null, 2));
   return p;
 }
-function render(draftFile, pageFile, ...flags) {
+function render(draftFile: string, pageFile: string, ...flags: string[]) {
   const r = run(contractRender, [draftFile, '--out', pageFile, ...flags]);
   assert.equal(r.code, 0, r.stderr);
   return readFileSync(pageFile, 'utf8');
 }
 /** The page's data, read back from its script block as the page reads it. */
-function dataOf(html) {
+function dataOf(html: string) {
   const blocks = scriptBlocks(html);
   const page = blocks[blocks.length - 1];
   const m = /const D = ([\s\S]*?);\nconst draft = D\.draft;/.exec(page);
@@ -64,9 +64,9 @@ function dataOf(html) {
 const HOSTILE = '</script><!--<script>alert(1)</script>"quoted" <b>markup</b> $& $\' $` /*MODULE*/ /*DATA*/';
 
 test('--out writes a page that holds every hostile draft string as data, inside its own script block', () => {
-  const file = derive(example, d => {
+  const file = derive(example, (d: any) => {
     d.title = `Release notes ${HOSTILE}`.replace(/[\r\n]/g, ' ');
-    for (const list of Object.values(d.parts)) for (const c of list) if (c.fields) for (const k of Object.keys(c.fields)) {
+    for (const list of Object.values<any[]>(d.parts)) for (const c of list) if (c.fields) for (const k of Object.keys(c.fields)) {
       if (k === 'choice' || k === 'status' || (c.kind === 'why')) continue;
       c.fields[k] = `${c.fields[k]} ${HOSTILE}`;
     }
@@ -87,7 +87,7 @@ test('--out writes a page that holds every hostile draft string as data, inside 
   assert.ok(!Object.hasOwn(written.parts, 'schedules'), 'the draft on disk has no schedules key');
   assert.deepEqual(value.draft, { ...written, parts: { ...written.parts, schedules: [] } });
   // The title is element content with its markup characters dropped.
-  const title = /<title>([\s\S]*?)<\/title>/.exec(html)[1];
+  const title = /<title>([\s\S]*?)<\/title>/.exec(html)![1];
   assert.ok(!/[<>&]/.test(title.replace(/^Hiring interview: /, '')), title);
 });
 
@@ -119,14 +119,14 @@ test('the page loads nothing from the network, and its policy allows exactly its
   assert.doesNotMatch(html, /@import/i);
   for (const m of html.matchAll(/url\(\s*(['"]?)([^'")\s]{0,12})/g)) assert.ok(m[2].startsWith('data:'), `a url() that is not inline data: ${m[2]}`);
   assert.doesNotMatch(html, /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\s*\(/);
-  const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(html)[1];
+  const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(html)![1];
   const policy = new Map(csp.split('; ').map(d => { const [k, ...v] = d.split(' '); return [k, v]; }));
   assert.deepEqual(policy.get('default-src'), ["'none'"]);
   assert.deepEqual(policy.get('base-uri'), ["'none'"]);
   assert.deepEqual(policy.get('form-action'), ["'none'"]);
   assert.deepEqual(policy.get('font-src'), ['data:']);
   assert.deepEqual(policy.get('img-src'), ['data:']);
-  const hashes = tag => [...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'g'))].map(m => `'sha256-${createHash('sha256').update(m[1], 'utf8').digest('base64')}'`);
+  const hashes = (tag: string) => [...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'g'))].map(m => `'sha256-${createHash('sha256').update(m[1], 'utf8').digest('base64')}'`);
   assert.deepEqual(policy.get('script-src'), hashes('script'));
   assert.deepEqual(policy.get('style-src'), hashes('style'));
   // The policy comes before anything it governs.
@@ -134,10 +134,10 @@ test('the page loads nothing from the network, and its policy allows exactly its
 });
 
 test('a CLAUDE.md draft renders and carries its type', () => {
-  const file = derive(example, d => {
+  const file = derive(example, (d: any) => {
     d.type = 'CLAUDE.md';
     d.name = 'release-tools';
-    d.parts.purpose = d.parts.purpose.filter(c => c.kind !== 'name');
+    d.parts.purpose = d.parts.purpose.filter((c: any) => c.kind !== 'name');
   });
   const html = render(file, join(work, `claude-md-${n++}.html`));
   assert.equal(dataOf(html).value.draft.type, 'CLAUDE.md');
@@ -146,9 +146,9 @@ test('a CLAUDE.md draft renders and carries its type', () => {
 /* -- the fill, in one pass (q20's review, moved here from issue 343) ---------- */
 
 test('slots are filled in one pass: a title that spells a later slot takes no fill', () => {
-  const file = derive(example, d => { d.title = 'Notes /*VELLUM*/ /*BEHAVIOURS*/ /*FONTS*/ /*MODULE*/ /*DATA*/ /*CSP*/'; });
+  const file = derive(example, (d: any) => { d.title = 'Notes /*VELLUM*/ /*BEHAVIOURS*/ /*FONTS*/ /*MODULE*/ /*DATA*/ /*CSP*/'; });
   const html = render(file, join(work, `slots-${n++}.html`));
-  const title = /<title>([\s\S]*?)<\/title>/.exec(html)[1];
+  const title = /<title>([\s\S]*?)<\/title>/.exec(html)![1];
   assert.equal(title, 'Hiring interview: Notes /*VELLUM*/ /*BEHAVIOURS*/ /*FONTS*/ /*MODULE*/ /*DATA*/ /*CSP*/');
   assert.match(scriptBlocks(html)[1], /const Interview = /);
   assert.equal(html.split('const Interview = (() =>').length, 2, 'the module appears once');
@@ -180,7 +180,7 @@ test('--out refuses an existing file that is not its own page, and leaves it as 
 });
 
 test('--out refuses a draft its check refuses, and writes no page', () => {
-  const file = derive(example, d => { d.parts.roles[0].mark = 'Decided'; });
+  const file = derive(example, (d: any) => { d.parts.roles[0].mark = 'Decided'; });
   const target = join(work, `refused-${n++}.html`);
   const r = run(contractRender, [file, '--out', target]);
   assert.equal(r.code, 1);
@@ -209,11 +209,11 @@ test('a high-stakes question shows no proposal and no fields until the person pi
   assert.deepEqual(Interview.reveal(draft, kinds, 'stop-gap', true), { high: true, proposal: true, fields: true });
   assert.deepEqual(Interview.reveal(draft, kinds, 'job', false), { high: false, proposal: true, fields: true });
   // Flip the table, and the same draft follows it.
-  const flipped = { ...kinds, kinds: kinds.kinds.map(k => (k.id === 'job' ? { ...k, stakes: 'high' } : k.id === 'stop' ? { ...k, stakes: 'low' } : k)) };
+  const flipped = { ...kinds, kinds: kinds.kinds.map((k: any) => (k.id === 'job' ? { ...k, stakes: 'high' } : k.id === 'stop' ? { ...k, stakes: 'low' } : k)) };
   assert.equal(Interview.reveal(draft, flipped, 'job', false).proposal, false);
   assert.equal(Interview.reveal(draft, flipped, 'stop-gap', false).proposal, true);
   // A draft cannot say otherwise: a clause carrying stakes is refused.
-  const r = run(contractRender, [derive(example, d => { d.parts.roles[4].stakes = 'low'; }), '--check']);
+  const r = run(contractRender, [derive(example, (d: any) => { d.parts.roles[4].stakes = 'low'; }), '--check']);
   assert.equal(r.code, 1);
   assert.match(r.stderr, /parts\.roles\[4\]: unknown key "stakes"/);
   // The page asks the module, and shows the options' wording only when it says so.
@@ -235,13 +235,13 @@ test('--site builds a page with no store, no Reset and no folder', () => {
   const page = scriptBlocks(html).at(-1);
   // The store is the one way the page reaches saved answers, and --site
   // gives it none; the only other storage it touches is the theme key.
-  assert.match(page, /const store = D\.site \? null : /);
+  assert.match(page!, /const store = D\.site \? null : /);
   const uses = [...scriptBlocks(html).join('\n').matchAll(/localStorage\.([a-zA-Z]+)\(\s*'([^']*)'/g)].map(m => m[2]);
   assert.deepEqual([...new Set(uses)], ['vellum-scheme']);
   // Vellum writes the choice through a name, so the key behind it is checked too.
   assert.match(html, /var SCHEME_KEY = 'vellum-scheme';/);
-  assert.equal((page.match(/window\.localStorage/g) || []).length, 1);
-  assert.match(page, /D\.site \? null : resetButton\(\),/);
+  assert.equal((page!.match(/window\.localStorage/g) || []).length, 1);
+  assert.match(page!, /D\.site \? null : resetButton\(\),/);
   // And the module, given no store, reads and writes nothing.
   const d = JSON.parse(readFileSync(example, 'utf8'));
   const hashes = { draft: 'a'.repeat(64), kinds: 'b'.repeat(64) };
@@ -322,9 +322,9 @@ function standIn() {
   let next = 1;
   const timers = new Map();
   const clock = {
-    setTimeout: (fn, ms = 0) => { const id = next++; timers.set(id, { at: now + ms, fn }); return id; },
-    clearTimeout: id => { timers.delete(id); },
-    tick(ms) {
+    setTimeout: (fn: (event?: any) => unknown, ms = 0) => { const id = next++; timers.set(id, { at: now + ms, fn }); return id; },
+    clearTimeout: (id: any) => { timers.delete(id); },
+    tick(ms: number) {
       const end = now + ms;
       for (;;) {
         const due = [...timers].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0];
@@ -336,21 +336,21 @@ function standIn() {
       now = end;
     },
   };
-  const compound = part => {
+  const compound = (part: string) => {
     const m = /^([a-z0-9]*|\*)((?:\.[a-zA-Z0-9_-]+)*)((?:\[[a-z-]+(?:="[^"]*")?\])*)((?::not\(\[[a-z]+\]\))*)$/.exec(part);
     if (!m) throw new Error(`the stand-in document does not know the selector ${part}`);
     const classes = m[2].split('.').filter(Boolean);
     const attrs = [...m[3].matchAll(/\[([a-z-]+)(?:="([^"]*)")?\]/g)].map(x => [x[1], x[2]]);
     const nots = [...m[4].matchAll(/:not\(\[([a-z]+)\]\)/g)].map(x => x[1]);
-    return el => (m[1] === '' || m[1] === '*' || el.tagName === m[1].toUpperCase())
+    return (el: any) => (m[1] === '' || m[1] === '*' || el.tagName === m[1].toUpperCase())
       && classes.every(c => el.classList.contains(c))
       && attrs.every(([a, v]) => el.hasAttribute(a) && (v === undefined || el.getAttribute(a) === v))
       && nots.every(a => !(el[a] || el.hasAttribute(a)));
   };
   /* Steps from the right: a space looks up through every ancestor, a `>` at the parent alone. */
-  const complex = selector => {
-    const steps = selector.trim().replace(/\s*>\s*/g, ' >').split(/\s+/).map(s => ({ child: s.startsWith('>'), is: compound(s.replace(/^>/, '')) }));
-    const from = (el, i) => {
+  const complex = (selector: string) => {
+    const steps = selector.trim().replace(/\s*>\s*/g, ' >').split(/\s+/).map((s: string) => ({ child: s.startsWith('>'), is: compound(s.replace(/^>/, '')) }));
+    const from = (el: any, i: number) => {
       if (!steps[i].is(el)) return false;
       if (i === 0) return true;
       for (let up = el.parentElement; up; up = up.parentElement) {
@@ -359,15 +359,15 @@ function standIn() {
       }
       return false;
     };
-    return el => from(el, steps.length - 1);
+    return (el: any) => from(el, steps.length - 1);
   };
-  const matcher = selector => {
+  const matcher = (selector: string) => {
     const any = selector.split(',').map(complex);
-    return el => any.some(is => is(el));
+    return (el: any) => any.some(is => is(el));
   };
-  let doc = null;
+  let doc: any = null;
   /** An event at `target`, bubbling to the document unless told not to. */
-  function fire(target, type, init = {}) {
+  function fire(target: any, type: string, init: { key?: string; bubbles?: boolean } = {}) {
     let stopped = false;
     const e = { type, target, key: init.key, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { stopped = true; } };
     const path = [target];
@@ -382,11 +382,25 @@ function standIn() {
     return e;
   }
   class Text {
-    constructor(data) { this.nodeType = 3; this.data = String(data); this.parentNode = null; }
+    declare nodeType: number;
+    declare data: string;
+    declare parentNode: El | null;
+    constructor(data: unknown) { this.nodeType = 3; this.data = String(data); this.parentNode = null; }
     get textContent() { return this.data; }
   }
   class El {
-    constructor(tag) {
+    declare nodeType: number;
+    declare tagName: string;
+    declare childNodes: any[];
+    declare parentNode: El | null;
+    declare attrs: Map<string, string>;
+    declare listeners: Map<string, ((event?: any) => unknown)[]>;
+    declare style: Record<string, string>;
+    declare hidden: boolean;
+    declare classList: { add(...c: string[]): void; remove(...c: string[]): void; toggle(c: string, on?: boolean): boolean; contains(c: string): boolean; names: Set<string> };
+    /** What a page sets on it, such as `id` or `value`. */
+    [key: string]: any;
+    constructor(tag: string) {
       this.nodeType = 1;
       this.tagName = tag.toUpperCase();
       this.childNodes = [];
@@ -395,7 +409,7 @@ function standIn() {
       this.listeners = new Map();
       this.style = {};
       this.hidden = false;
-      const names = new Set();
+      const names = new Set<string>();
       this.classList = {
         add: (...c) => c.forEach(x => names.add(x)),
         remove: (...c) => c.forEach(x => names.delete(x)),
@@ -407,14 +421,14 @@ function standIn() {
     }
     get className() { return [...this.classList.names].join(' '); }
     set className(v) { this.classList.names.clear(); for (const c of String(v).split(/\s+/)) if (c) this.classList.names.add(c); }
-    get parentElement() { return this.parentNode instanceof El ? this.parentNode : null; }
+    get parentElement(): El | null { return this.parentNode instanceof El ? this.parentNode : null; }
     get children() { return this.childNodes.filter(x => x instanceof El); }
     get textContent() { return this.childNodes.map(x => x.textContent).join(''); }
     set textContent(v) { this.replaceChildren(String(v)); }
     get innerText() { return this.textContent; }
     get offsetHeight() { return 0; }
     get scrollHeight() { return 0; }
-    append(...kids) {
+    append(...kids: any[]) {
       for (const k of kids) {
         const node = typeof k === 'string' ? new Text(k) : k;
         if (node.parentNode) node.parentNode.childNodes.splice(node.parentNode.childNodes.indexOf(node), 1);
@@ -422,26 +436,26 @@ function standIn() {
         this.childNodes.push(node);
       }
     }
-    replaceChildren(...kids) {
+    replaceChildren(...kids: any[]) {
       for (const x of this.childNodes) x.parentNode = null;
       this.childNodes = [];
       this.append(...kids);
     }
     remove() { if (this.parentNode) { this.parentNode.childNodes.splice(this.parentNode.childNodes.indexOf(this), 1); this.parentNode = null; } }
-    contains(x) { for (let y = x; y; y = y.parentNode) if (y === this) return true; return false; }
-    setAttribute(k, v) { this.attrs.set(k, String(v)); }
-    getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
-    removeAttribute(k) { this.attrs.delete(k); }
-    hasAttribute(k) { return this.attrs.has(k); }
-    addEventListener(type, fn) { if (!this.listeners.has(type)) this.listeners.set(type, []); this.listeners.get(type).push(fn); }
-    descendants() { return this.children.flatMap(c => [c, ...c.descendants()]); }
-    querySelectorAll(s) { return this.descendants().filter(matcher(s)); }
-    querySelector(s) { return this.querySelectorAll(s)[0] || null; }
-    matches(s) { return matcher(s)(this); }
-    closest(s) { const m = matcher(s); for (let x = this; x; x = x.parentElement) if (m(x)) return x; return null; }
+    contains(x: any) { for (let y = x; y; y = y.parentNode) if (y === this) return true; return false; }
+    setAttribute(k: any, v: unknown) { this.attrs.set(k, String(v)); }
+    getAttribute(k: any) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
+    removeAttribute(k: any) { this.attrs.delete(k); }
+    hasAttribute(k: any) { return this.attrs.has(k); }
+    addEventListener(type: string, fn: (event?: any) => unknown) { if (!this.listeners.has(type)) this.listeners.set(type, []); this.listeners.get(type)!.push(fn); }
+    descendants(): any[] { return this.children.flatMap(c => [c, ...c.descendants()]); }
+    querySelectorAll(s: string) { return this.descendants().filter(matcher(s)); }
+    querySelector(s: string) { return this.querySelectorAll(s)[0] || null; }
+    matches(s: string) { return matcher(s)(this); }
+    closest(s: string) { const m = matcher(s); for (let x: El | null = this; x; x = x.parentElement) if (m(x)) return x; return null; }
     getBoundingClientRect() { return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }; }
     scrollIntoView() {}
-    setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; }
+    setSelectionRange(a: any, b: any) { this.selectionStart = a; this.selectionEnd = b; }
     showModal() { this.open = true; }
     close() { this.open = false; }
     /* Focus moves: the element that had it gets blur, even when a redraw
@@ -467,12 +481,12 @@ function standIn() {
     body,
     activeElement: body,
     listeners: new Map(),
-    createElement: tag => new El(tag),
-    createElementNS: (ns, tag) => new El(tag),
-    createTextNode: data => new Text(data),
-    getElementById: id => html.descendants().find(el => el.id === id) || null,
-    querySelectorAll: s => html.querySelectorAll(s),
-    querySelector: s => html.querySelector(s),
+    createElement: (tag: string) => new El(tag),
+    createElementNS: (ns: string, tag: string) => new El(tag),
+    createTextNode: (data: unknown) => new Text(data),
+    getElementById: (id: any) => html.descendants().find(el => el.id === id) || null,
+    querySelectorAll: (s: string) => html.querySelectorAll(s),
+    querySelector: (s: string) => html.querySelector(s),
     addEventListener: El.prototype.addEventListener,
   };
   return { doc, clock, fire };
@@ -481,23 +495,23 @@ function standIn() {
 /** A page rendered from the shipped example and loaded on a stand-in
  *  document. Its store holds `seed` when given, saved by the module the page
  *  inlines, under the page's own hashes. */
-const pages = new Map();
-function loadPage({ flags = [], seed, source = example, tweak } = {}) {
+const pages = new Map<string, string>();
+function loadPage({ flags = [], seed, source = example, tweak }: { flags?: string[]; seed?: object; source?: string; tweak?: (html: string) => string } = {}) {
   const at = `${flags.join(' ')}|${source}`;
   if (!pages.has(at)) pages.set(at, render(source, join(work, `logic-${n++}.html`), ...flags));
-  const html = tweak ? tweak(pages.get(at)) : pages.get(at);
-  const D = dataOf(html).value;
-  const map = new Map();
+  const html = tweak ? tweak(pages.get(at)!) : pages.get(at);
+  const D = dataOf(html!).value;
+  const map = new Map<string, string>();
   const store = {
-    getItem: k => (map.has(k) ? map.get(k) : null),
-    setItem: (k, v) => { map.set(k, String(v)); },
-    removeItem: k => { map.delete(k); },
-    key: i => [...map.keys()][i] ?? null,
+    getItem: (k: any) => (map.has(k) ? map.get(k) : null),
+    setItem: (k: any, v: unknown) => { map.set(k, String(v)); },
+    removeItem: (k: any) => { map.delete(k); },
+    key: (i: number) => [...map.keys()][i] ?? null,
     get length() { return map.size; },
   };
   if (seed) Interview.save(store, D.draft, D.kinds, D.hashes, seed);
   const { doc, clock, fire } = standIn();
-  const sandbox = {
+  const sandbox: Record<string, unknown> = {
     document: doc,
     localStorage: store,
     matchMedia: () => ({ matches: true }),
@@ -509,20 +523,20 @@ function loadPage({ flags = [], seed, source = example, tweak } = {}) {
   };
   sandbox.window = sandbox;
   const ctx = vm.createContext(sandbox);
-  for (const [i, block] of scriptBlocks(html).entries()) vm.runInContext(block, ctx, { filename: `script ${i}` });
+  for (const [i, block] of scriptBlocks(html!).entries()) vm.runInContext(block, ctx, { filename: `script ${i}` });
   const all = () => doc.documentElement.descendants();
   const prefix = `contract-interview:${D.draft.type}:${D.draft.name}:`;
   return {
     D, map, clock, doc,
-    key: k => all().find(el => el.pageKey === k) || null,
-    keys: start => all().filter(el => typeof el.pageKey === 'string' && el.pageKey.startsWith(start)),
+    key: (k: any) => all().find((el: any) => el.pageKey === k) || null,
+    keys: (start: string) => all().filter((el: any) => typeof el.pageKey === 'string' && el.pageKey.startsWith(start)),
     text: () => doc.documentElement.textContent,
     /** The block saved under this draft's key, or null. */
-    saved: () => (map.has(prefix + D.hashes.draft) ? JSON.parse(map.get(prefix + D.hashes.draft)).block : null),
-    click: el => fire(el, 'click'),
+    saved: () => (map.has(prefix + D.hashes.draft) ? JSON.parse(map.get(prefix + D.hashes.draft)!).block : null),
+    click: (el: any) => fire(el, 'click'),
     /** A press as a pointer makes it: focus, then click. */
-    press: el => { el.focus(); fire(el, 'click'); },
-    type: (el, value) => { el.value = value; fire(el, 'input'); },
+    press: (el: any) => { el.focus(); fire(el, 'click'); },
+    type: (el: any, value: unknown) => { el.value = value; fire(el, 'input'); },
     fire,
   };
 }
@@ -538,7 +552,7 @@ test('a page whose store holds an edit of every kind loads, and names each chang
   ];
   let page;
   assert.doesNotThrow(() => { page = loadPage({ seed: { answers: new Map(), edits } }); });
-  const text = page.text();
+  const text = page!.text();
   assert.doesNotMatch(text, /did not fit this draft/, 'the seeded edits were dropped, so the test proves nothing');
   assert.match(text, /Changes brought back from this browser/);
   assert.match(text, /Added an entry: a duty/);
@@ -566,7 +580,7 @@ test('the notices are open at load, on a page from disk and on the published exa
 test('Reset holds against a second press and a long stay on the button; Undo works only when chosen within ten seconds', () => {
   const seed = () => ({ answers: new Map([['job', { option: 'job-b' }]]), edits: [] });
   const page = loadPage({ seed: seed() });
-  const entries = p => [...p.map.keys()].filter(k => k.startsWith(`contract-interview:${p.D.draft.type}:${p.D.draft.name}:`));
+  const entries = (p: any) => [...p.map.keys()].filter(k => k.startsWith(`contract-interview:${p.D.draft.type}:${p.D.draft.name}:`));
   assert.ok(page.saved(), 'the seeded answer is in the store');
   page.press(page.key('reset'));
   assert.equal(page.saved(), null, 'Reset left the answers in the store');
@@ -647,7 +661,7 @@ test('Reset holds against a second press and a long stay on the button; Undo wor
 
 test('a planted restored value keeps its restored mark until its own Keep: a typed edit, a chip, skip or flag tap keeps the mark, and a new pick or Agree takes no planted chip or flag', () => {
   const D = dataOf(render(example, join(work, `planted-${n++}.html`))).value;
-  const answerOf = (page, id) => page.saved().answers.find(a => a.id === id);
+  const answerOf = (page: any, id: any) => page.saved().answers.find((a: any) => a.id === id);
   // A keystroke in each of a planted answer's fields: the answer, its chip
   // and its flag stay restored and Proposed, each field holding what was typed.
   const edited = loadPage({ seed: { answers: new Map([['job', { fields: { does: 'planted does', for: 'planted for' }, chip: 0, flag: true }]]), edits: [] } });
@@ -670,7 +684,7 @@ test('a planted restored value keeps its restored mark until its own Keep: a typ
   named.type(named.key('field:name:name'), 'planted!');
   assert.deepEqual(answerOf(named, 'name'), { id: 'name', fields: { name: 'planted!' }, mark: 'Proposed', flag: true, restored: true }, 'a typed edit took a planted name as the person\'s');
   named.click(named.key('agree:name'));
-  assert.deepEqual(answerOf(named, 'name'), { id: 'name', fields: D.draft.parts.purpose.find(c => c.id === 'name').fields, mark: 'Confirmed' }, 'Agree kept a planted flag');
+  assert.deepEqual(answerOf(named, 'name'), { id: 'name', fields: D.draft.parts.purpose.find((c: any) => c.id === 'name').fields, mark: 'Confirmed' }, 'Agree kept a planted flag');
   named.click(named.key('mode'));
   const why = named.key('why:why');
   why.textContent = 'planted why!';
@@ -679,17 +693,17 @@ test('a planted restored value keeps its restored mark until its own Keep: a typ
   named.click(named.key('keep:why'));
   assert.deepEqual(answerOf(named, 'why'), { id: 'why', fields: { text: 'planted why!' }, mark: 'Decided' }, 'the why\'s own Keep did not keep it');
   // The name and the why warn on a key or an email, as every other typed field does.
-  const warns = () => named.doc.documentElement.querySelectorAll('.warn').map(w => w.textContent).filter(Boolean);
+  const warns = () => named.doc.documentElement.querySelectorAll('.warn').map((w: any) => w.textContent).filter(Boolean);
   named.type(named.key('field:name:name'), `ghp_${'A1b2C3d4E5'.repeat(4)}`);
   assert.match(warns().join('\n'), /^This holds a key-shaped value\. It is already kept in this browser/m, 'the name took a key with no warning');
   const why2 = named.key('why:why');
   why2.textContent = 'write to a@example.org';
   named.fire(why2, 'input');
-  assert.equal(warns().filter(w => /^This holds an email address\./.test(w)).length, 1, 'the why took an email with no warning');
+  assert.equal(warns().filter((w: string) => /^This holds an email address\./.test(w)).length, 1, 'the why took an email with no warning');
   // A chip, skip or flag tap on a planted pick leaves it restored.
   const tapped = loadPage({ seed: { answers: new Map([['job', { option: 'job-b' }]]), edits: [] } });
   tapped.click(tapped.key('blank:job'));
-  for (const press of [p => p.keys('chip:job:')[0], p => p.key('chip:job:skip'), p => p.key('flag:job')]) {
+  for (const press of [(p: any) => p.keys('chip:job:')[0], (p: any) => p.key('chip:job:skip'), (p: any) => p.key('flag:job')]) {
     tapped.click(press(tapped));
     assert.equal(answerOf(tapped, 'job').restored, true, 'a tap cleared the restored mark');
   }
@@ -710,7 +724,7 @@ test('a planted restored value keeps its restored mark until its own Keep: a typ
 
 test('the answer block names a tapped chip by its place in the question, carries none of the draft\'s chip text, and reads back with the text', () => {
   const page = loadPage();
-  const chips = page.D.draft.questions.find(q => q.clause === 'job').chips;
+  const chips = page.D.draft.questions.find((q: any) => q.clause === 'job').chips;
   page.click(page.key('blank:job'));
   page.fire(page.key('opt:job-b'), 'change');
   page.click(page.keys('chip:job:')[1]);
@@ -718,7 +732,7 @@ test('the answer block names a tapped chip by its place in the question, carries
   const text = page.key('block').value;
   for (const c of chips) assert.ok(!text.includes(c), `the block carries the chip text ${JSON.stringify(c)}`);
   const block = JSON.parse(text.replace(/^```json\n|```\n$/g, ''));
-  assert.equal(block.answers.find(a => a.id === 'job').chip, 1);
+  assert.equal(block.answers.find((a: any) => a.id === 'job').chip, 1);
   // The script reads it back, and prints the chip's own text from the draft.
   const dir = scratch();
   writeFileSync(join(dir, 'answers.json'), text);
@@ -736,18 +750,18 @@ const SCHEDULED = [
   { id: 'sched-clean-2', name: 'Removing a worktree (2 of 2)', home: 'references/cleanup.md', text: 'Then remove it.' },
 ];
 /** The example with the schedules part filled; each schedule carries out the first duty. */
-const scheduled = () => derive(example, d => {
+const scheduled = () => derive(example, (d: any) => {
   d.parts.schedules = SCHEDULED.map(({ id, ...fields }) => ({ id, kind: 'schedule', fields, mark: 'Proposed', refs: [d.parts.roles[0].id] }));
 });
 const SHEET = 'Schedules attached to the letter';
 
 /** What is wrong with a page's drawing of the schedules part: empty when its
  *  sheet holds every schedule's name, home and text as data. */
-function undrawn(page) {
+function undrawn(page: any) {
   const problems = [];
   // The sheet is drawn when the person asks for everything at once.
   if (page.key('mode') && page.key('mode').getAttribute('aria-pressed') !== 'true') page.click(page.key('mode'));
-  const sheet = page.doc.documentElement.querySelectorAll('section').find(s => s.getAttribute('aria-label') === SHEET);
+  const sheet = page.doc.documentElement.querySelectorAll('section').find((s: any) => s.getAttribute('aria-label') === SHEET);
   if (!sheet) return ['the sheet of schedules'];
   // The sheet holds a box for each part but `why`, in the order of the parts;
   // the schedules part is the last, and its schedules sit in that box.
@@ -759,7 +773,7 @@ function undrawn(page) {
       const ctl = page.key(`field:${s.id}:${f}`);
       if (!ctl) problems.push(`${s.id} ${f}: not drawn`);
       else if (!box || !box.contains(ctl)) problems.push(`${s.id} ${f}: not in the schedules part's box`);
-      else if (ctl.value !== s[f]) problems.push(`${s.id} ${f}: holds ${JSON.stringify(ctl.value)}`);
+      else if (ctl.value !== s[f as keyof typeof s]) problems.push(`${s.id} ${f}: holds ${JSON.stringify(ctl.value)}`);
     }
   }
   // The text is data: it reaches the page as a control's value. That no
@@ -786,14 +800,14 @@ test('a draft with schedules draws the schedules sheet: each name, home and text
 });
 
 /** Press the control under `key` until the page no longer draws it. */
-function pressThrough(page, key) {
+function pressThrough(page: any, key: string) {
   for (let i = 0; page.key(key); i++) {
     assert.ok(i < 100, `${key} is still drawn after 100 presses`);
     page.click(page.key(key));
   }
 }
 /** Open the dialog on the last schedule: the schedules part is the last. */
-function openLastSchedule(page) {
+function openLastSchedule(page: any) {
   pressThrough(page, 'next');
   page.click(page.key('review'));
   pressThrough(page, 'modal-next');
@@ -806,22 +820,22 @@ test('the schedules part has a heading, in the sheet and in the title of its sch
   assert.match(page.key('modal-head').textContent, /^Procedures, schedule [A-Z]$/);
   page.click(page.key('modal-done'));
   page.click(page.key('mode'));
-  const heads = page.doc.documentElement.querySelectorAll('.sched-part').map(b => b.querySelectorAll('h3')[0].textContent);
+  const heads = page.doc.documentElement.querySelectorAll('.sched-part').map((b: any) => b.querySelectorAll('h3')[0].textContent);
   assert.equal(heads.at(-1), 'Procedures');
   assert.ok(heads.every(Boolean), `a part with no heading: ${JSON.stringify(heads)}`);
 });
 
 test('the page offers no way to add a schedule of procedure, which the read-back refuses (GRIM-20)', () => {
-  const labels = page => page.doc.documentElement.querySelectorAll('.sched-part').at(-1).querySelectorAll('button').map(b => b.textContent);
-  const adds = page => labels(page).filter(t => /^(Add|Replace)/.test(t));
+  const labels = (page: any) => page.doc.documentElement.querySelectorAll('.sched-part').at(-1).querySelectorAll('button').map((b: any) => b.textContent);
+  const adds = (page: any) => labels(page).filter((t: string) => /^(Add|Replace)/.test(t));
   const page = loadPage({ source: scheduled() });
   page.click(page.key('mode'));
-  const others = page.D.kinds.levels[page.D.draft.level].filter(p => p !== 'why' && p !== 'schedules');
-  assert.deepEqual(others.filter(p => !page.key(`addsched:${p}`)), [], 'every other part still offers a schedule');
+  const others = page.D.kinds.levels[page.D.draft.level].filter((p: any) => p !== 'why' && p !== 'schedules');
+  assert.deepEqual(others.filter((p: any) => !page.key(`addsched:${p}`)), [], 'every other part still offers a schedule');
   assert.ok(page.key('add:roles/duty') && page.key('replace:record-none'), 'and an entry, and an entry in place of none');
   assert.deepEqual(adds(page), []);
   // Nor once the person says the job needs none.
-  page.click(page.doc.documentElement.querySelectorAll('.sched-part').at(-1).querySelectorAll('button').find(b => b.textContent === 'It needs none of these'));
+  page.click(page.doc.documentElement.querySelectorAll('.sched-part').at(-1).querySelectorAll('button').find((b: any) => b.textContent === 'It needs none of these'));
   assert.equal(page.key('field:sched-start:text'), null, 'the schedules are gone');
   assert.deepEqual(adds(page), []);
   // Nor on a draft that has none.
@@ -831,8 +845,8 @@ test('the page offers no way to add a schedule of procedure, which the read-back
 });
 
 test('focus stays on the page when a schedule of procedure is removed, from the sheet or its dialog (GRIM-20)', () => {
-  const one = derive(scheduled(), d => { d.parts.schedules.length = 1; });
-  const removeBy = (page, menu) => page.click(page.key(menu).parentNode.querySelectorAll('button').find(b => b.textContent === 'Remove'));
+  const one = derive(scheduled(), (d: any) => { d.parts.schedules.length = 1; });
+  const removeBy = (page: any, menu: string) => page.click(page.key(menu).parentNode.querySelectorAll('button').find((b: any) => b.textContent === 'Remove'));
   const cases = [
     ['sheet', 'menu:schedules/schedule', one, 'sheet-head'],
     ['sheet', 'menu:sched-start', one, 'sheet-head'],
@@ -863,7 +877,7 @@ test('the check for the sheet fails when the part is not drawn', () => {
 
 test('--check names a key or an email in a schedule\'s text and its answer reads back masked', () => {
   const key = `ghp_${'A1b2C3d4E5'.repeat(4)}`;
-  const file = derive(scheduled(), d => { d.parts.schedules[0].fields.text = `Send ${key} to a@example.org first.`; });
+  const file = derive(scheduled(), (d: any) => { d.parts.schedules[0].fields.text = `Send ${key} to a@example.org first.`; });
   const check = run(contractRender, [file, '--check']);
   assert.equal(check.code, 0, check.stderr);
   assert.match(check.stderr + check.stdout, /warning: parts\.schedules\[0\]\.fields\.text: holds a key-shaped value/);
