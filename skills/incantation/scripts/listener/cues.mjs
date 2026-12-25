@@ -1,5 +1,5 @@
 // The spinner word said while the chat thinks: made ahead in each chat's voice, played, and known when a mic hears it back.
-// The exported `makeCues` makes this part; the `makeCues` inside it makes one chat's clips,
+// The exported `makeCues` makes what this file holds; the `makeCues` inside it makes one chat's clips,
 // and `voice` there is the voice that speaks them.
 import { normalizeSpeech } from '../engines/sherpa.mjs';
 import { FAMILIAR_PRESETS, RETIRED_CUES, WISP_CUES, cleanCueText, joinedVoice } from '../lib.mjs';

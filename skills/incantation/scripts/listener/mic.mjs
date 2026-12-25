@@ -72,9 +72,8 @@ export function makeMic(voice, parts) {
   let anySound = false;
   let micProved = false; // once any recorder has given sound, never reset: S4.1 asks this of the first start only
   let carry = Buffer.alloc(0);
-  // A frame with no mic in it (the phone's own mute sends silence, and no mic at all while the
-  // phone has left): the player and the reference go on, and the gate is not fed, so the room's
-  // level it keeps is not dragged down to nothing.
+  // A frame with no mic in it (a page whose mic is muted sends silence): the player and the reference
+  // go on, and the gate is not fed, so the room's level it keeps is not dragged down to nothing.
   const quietFrame = () => {
     if (state.finished) return;
     beat();
@@ -85,9 +84,9 @@ export function makeMic(voice, parts) {
     parts.show.writeStatus();
   };
   // Frames reach the gate in order, through the echo canceller while it runs
-  // (`clean` is the cleaned frame, `raw` the one the mic gave). A phone's frames
-  // pass no canceller: its browser has its own (docs/spec/incantation/03-modules.md). Nor do the
-  // PC's page's: the browser that plays the lines cancels them (incantation C28).
+  // (`clean` is the cleaned frame, `raw` the one the mic gave). The PC's page's
+  // frames pass no canceller here: the browser that plays the lines cancels them (incantation C28).
+  // A phone's frames never come here: phones.mjs reads them with the phone's own gate.
   const onFrame = (clean, raw, tag = null, cancelled = false, at = frameAt) => {
     if (state.finished) return;
     if (state.lateFrames > 0) {
@@ -128,7 +127,7 @@ export function makeMic(voice, parts) {
     parts.speak.raiseWhenDecided();
     parts.show.writeStatus();
   };
-  // One frame from the mic that is heard: the recorder's, the PC's page's (`tag` null for both) or a phone's.
+  // One frame from the mic that is heard: the recorder's or the PC's page's, both with `tag` null.
   const takeFrame = (frame, tag) => {
     stream?.pump(knobs.frameMs); // the mic's clock paces the player and the reference
     const ref = refFeed.take(frame.length / 2);
@@ -188,7 +187,7 @@ export function makeMic(voice, parts) {
       if (state.child === made && state.micFrom === 'pc') feed(d, null);
     });
   };
-  // Closed while a phone holds the mic, so the PC's mic is not open (docs/spec/incantation/03-modules.md).
+  // Closed while the PC's page holds the mic, so only one of the two is open (incantation C28).
   const closeRecorder = () => {
     const [was, exited] = [state.child, state.childExited];
     state.child = null;

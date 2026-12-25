@@ -1,4 +1,4 @@
-// What the parts of the voice listener share and change (docs/spec/incantation/03-modules.md).
+// What the voice listener's files share and change (docs/spec/incantation/03-modules.md).
 // One object for each listener: tests start several in one process, so nothing here may sit at the top of a file.
 // Read it as `state.current` at the moment of use, and never take it apart: a name taken out keeps the old value.
 export function makeState() {

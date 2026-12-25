@@ -411,7 +411,7 @@ export async function startListener(options = {}) {
     const chainNamed = new Set();
 
     // --- the parts ---
-    // What every part may use and nobody replaces. What is replaced is in `state`.
+    // What every file of the listener may use and nobody replaces. What is replaced is in `state`.
     // A function that is set or declared further down is reached when it is called.
     const voice = {
       aec, chainNamed, clock, cues, debugOn, device, dip, endedChains, finish: (...given) => finish(...given), gate, gateKnobs, holder, home, idlers, joiner,
