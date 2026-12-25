@@ -70,7 +70,7 @@ const PY = { 'pyproject.toml': '', 'a.py': 'def total(): add() //doc Adds up.\nd
 const IN = 'in the project at the top of the worktree';
 const NO_PYTHON = '\nNo Python interpreter is set in the settings, so packages outside the project may be unknown.';
 
-const look = (kind: string, file: string, line: number, symbol: string) => lead.call('code_symbol', { file, line, symbol, kind });
+const look = (kind: 'definition' | 'implementations' | 'callers' | 'calls' | 'about', file: string, line: number, symbol: string) => lead.call('code_symbol', { file, line, symbol, kind });
 
 for (const version of ['6', '7']) {
   test(`claim 20: code_symbol answers each of its kinds for TypeScript ${version}`, async () => {
@@ -108,7 +108,7 @@ test('no result is an answer of its own, and so is a symbol that nothing can cal
     assert.equal(await look('definition', 'a.ts', 1, 'gone'), 'gone has no definitions in the worktree.');
     assert.equal(await look('implementations', 'a.ts', 6, 'Nobody'), `Nobody has no implementations ${IN}.`);
     assert.equal(await look('about', 'a.ts', 1, 'gone'), 'The language server says nothing about gone.');
-    for (const kind of ['callers', 'calls']) assert.equal(await look(kind, 'a.ts', 5, 'value'), 'The language server finds no function, class or method at this value. Where it is imported from a package, ask at a call of it.');
+    for (const kind of ['callers', 'calls'] as const) assert.equal(await look(kind, 'a.ts', 5, 'value'), 'The language server finds no function, class or method at this value. Where it is imported from a package, ask at a call of it.');
   }
 });
 

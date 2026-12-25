@@ -4,11 +4,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { EngineInterface } from 'claude-code';
+import type { ServiceAnswer } from '../brigade/service-client.ts';
 
 const { askStatus } = await import('../brigade/service-client.ts');
 
 /** An answer that is no data. */
-type Failed = { failed: string; refused: string; next: string };
+type Failed = Extract<ServiceAnswer, { refused: string }>;
 type How = { isConnected?: boolean; call: () => unknown };
 
 /** The engine as a mod meets it: `call` is what becomes of the one call it makes. */
@@ -28,7 +29,7 @@ test('C63: a service that is not there, a refusal and an answer that does not pa
   const gone = engine({ isConnected: false, call: said('{}') });
   const { next, ...none } = await askStatus(gone as unknown as EngineInterface, {}) as Failed;
   assert.deepEqual([none, gone.asked], [{ failed: 'no service', refused: 'service: the brigade MCP server is not connected; the owner can look in /mcp' }, []]);
-  assert.match(next, /\/mcp/);
+  assert.match(next!, /\/mcp/);
   assert.deepEqual(await ask({ call: said('The Brigade service did not start.', true) }), { failed: 'no service', refused: 'The Brigade service did not start' });
   const stopped = await ask({ call: () => { throw new Error('refused: not now'); } }) as Failed;
   assert.deepEqual([stopped.failed, stopped.refused], ['no service', 'Claude Code did not pass the call on to the Brigade service: refused: not now']);

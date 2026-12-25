@@ -553,7 +553,7 @@ test('M8: the end of the room\'s host leaves no joined phone, and neither does i
 
 // --- both hosts ---
 
-async function service({ folder = folderNow(), phone = {} } = {}) {
+async function service({ folder = folderNow(), phone = {} }: { folder?: string; phone?: NonNullable<Parameters<typeof startService>[0]['phone']> } = {}) {
   mkdirSync(dirname(phoneFile(folder)), { recursive: true });
   const held = { network: at(HOME) };
   const port = await freePort();

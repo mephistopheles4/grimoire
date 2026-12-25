@@ -11,6 +11,7 @@ import { openSnapshots, type ViewPart } from './snapshot.ts';
 import type { Audience } from '../view-shape.mjs';
 import type { DispatchRecord } from './files.ts';
 import type { DecisionEntry } from '../decisions.ts';
+import type { Members } from './members.ts';
 import type { Card } from '../types/index.d.ts';
 
 const LEAD = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -32,7 +33,7 @@ type Logs = Parameters<typeof withLeadFlags>[1];
 /** A view or a state, seen as its lists by name. */
 type Lists = Partial<Record<'cards' | 'todos' | 'requests' | 'ownerList' | 'leftovers' | 'rejoins', unknown[]>>;
 /** What a test puts in a lead's state. */
-type State = Partial<Record<'cards' | 'todos' | 'done' | 'records' | 'entries' | 'plans' | 'requests' | 'ownerList' | 'left' | 'rejoins', any[]>> & { figures?: object; rows?: Map<number, any>; isDown?: boolean; terminal?: object };
+type State = Partial<Record<'cards' | 'todos' | 'done' | 'records' | 'entries' | 'plans' | 'requests' | 'ownerList' | 'left' | 'rejoins', any[]>> & { figures?: Partial<NonNullable<ReturnType<Members['figures']>>>; rows?: Map<number, unknown>; isDown?: boolean; terminal?: ReturnType<Members['terminal']> };
 
 /** What ./panel-view.ts makes of a lead's own state. */
 function gathered({ cards = [], todos = [], done = [], records = [], entries = [], plans = [], requests = [], ownerList = [], figures, rows = new Map(), isDown = false, left = [], rejoins = [], terminal = {} }: State = {}, wanted: Parameters<typeof viewOf>[3] = {}) {

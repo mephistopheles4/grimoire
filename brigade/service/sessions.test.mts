@@ -13,6 +13,7 @@ import { openSessions } from './sessions.ts';
 import type { Audience, ViewCard } from '../view-shape.mjs';
 import { openSnapshots } from './snapshot.ts';
 import { until } from './wait.mts';
+import type { SessionOfCard } from '../card-sessions.ts';
 import type { Caller } from './members.ts';
 import type { Card } from '../types/index.d.ts';
 
@@ -139,7 +140,7 @@ test('C97: a transcript that is a link, or lies under one, is not read', { skip:
 
 const figures = { session: { state: 'busy', name: 'own name' }, model: 'opus', cache: { kind: 'call', at: 5, tokens: 10 }, meter: { at: 6, window: 200_000, burn: [1, 2], context: [3, 4] } };
 /** The view of a lead whose mod reported these cards and lines, over what its sessions are said to be. */
-function viewed(cards: ReturnType<typeof card>[], reports: unknown, found: Record<string, any>, { canOpenCards = true, more = {} }: { canOpenCards?: boolean; more?: { archiveLeft?: unknown } } = {}) {
+function viewed(cards: ReturnType<typeof card>[], reports: unknown, found: Record<string, Partial<Record<keyof SessionOfCard, unknown>>>, { canOpenCards = true, more = {} }: { canOpenCards?: boolean; more?: { archiveLeft?: unknown } } = {}) {
   const members = { of: () => [], leftovers: () => [], figures: () => undefined, rejoins: () => [], terminal: () => ({}), isInVoiceRoom: () => false };
   const pullRequests = { look: () => ({ cards: [], answers: { base: new Map() }, isDown: false }) };
   const opened = openReports({ members, pullRequests: pullRequests as unknown as Parameters<typeof openReports>[0]['pullRequests'], sessions: { look: (_lead: object, given: any[]) => ({ found: new Map(given.flatMap(({ title }) => (found[title] ? [[title, found[title]]] : []))), links: new Map([['one', 'https://claude.ai/code/session_01SECRETLINK']]) }) } as unknown as Parameters<typeof openReports>[0]['sessions'] });

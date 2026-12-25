@@ -122,7 +122,7 @@ test('a roster card is matched to its member by its job, else by its title, a li
   const claude = save({ harness: 'claude-code', job: 'ab12cd34' , name: 'other' });
   save({ name: 'again', state: 'done', stateAt: NOW - DAY });
   const { members } = await load();
-  const match = (card: any) => memberOf({ title: 'worker', ...card }, members, NOW)?.id;
+  const match = (card: Partial<Card>) => memberOf({ title: 'worker', ...card }, members, NOW)?.id;
   assert.equal(match({}), live.id);
   assert.equal(match({ title: 'renamed', bgId: 'ab12cd34' }), claude.id);
   assert.equal(match({ bgId: '99999999' }), undefined);
@@ -137,7 +137,7 @@ test('GRIM-298: a card is matched to its member by the member id its bgId holds,
   const live = save({ name: 'other' });
   save();
   const { members } = await load();
-  const match = (card: any) => memberOf({ title: 'worker', ...card }, members, NOW)?.id;
+  const match = (card: Partial<Card>) => memberOf({ title: 'worker', ...card }, members, NOW)?.id;
   assert.equal(match({ bgId: live.id }), live.id);
   assert.equal(match({ title: 'renamed', bgId: ended.id }), ended.id);
   assert.equal(match({ bgId: live.id, desktopId: 'local_1' }), undefined);
@@ -158,7 +158,7 @@ test("a roster card takes its member's state when no session file can give one, 
   save({ name: 'silent', heartbeat: NOW - 3 * MINUTE });
   save({ name: 'claude', harness: 'claude-code', heartbeat: NOW - 3 * MINUTE });
   const { members } = await load();
-  const said = (title: string, status = 'working') => liveOf({ title, status }, members, NOW);
+  const said = (title: string, status: Card['status'] = 'working') => liveOf({ title, status }, members, NOW);
   assert.deepEqual(said('worker'), { value: 'waiting', move: 'waiting' });
   assert.deepEqual(said('worker', 'done'), { value: 'waiting' });
   assert.deepEqual(said('silent'), { value: 'not answering' });

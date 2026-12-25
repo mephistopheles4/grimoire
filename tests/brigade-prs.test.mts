@@ -489,7 +489,7 @@ const IN_CONFLICT = `${NO_RUN}: it conflicts with its target branch`;
 // What a repository's merged pull requests show, as { e: workflow event, a: app }. A commit status has neither.
 const RUN = { e: 'pull_request', a: 'github-actions' };
 const CODEQL = [{ e: 'dynamic', a: 'github-actions' }, { e: null, a: 'github-advanced-security' }];
-const DEPLOY = { e: null, a: 'cloudflare-workers-and-pages' };
+const DEPLOY = { e: null, a: 'cloudflare-workers-and-pages' } satisfies CheckFields;
 const STATUS = { e: null, a: null };
 const MERGED = { merged: [...CODEQL, DEPLOY, RUN] };
 // PR 933's shape in the-pact: no check at all, in conflict.
