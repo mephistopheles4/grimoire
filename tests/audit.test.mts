@@ -756,11 +756,12 @@ test('the edge audit names exactly two provider hosts in its source, over https'
 
 const PROVIDER_VAR = 'EAGLE_EYE_AUDIT_PROVIDER';
 
+/** What a stand-in for the Clef tool prints and ends with, or that there is none. */
+type ClefHome = { out?: string | string[]; err?: string; code?: number; script?: boolean };
+
 // `out` is what each call prints; an array gives the n-th call its n-th entry,
 // and the last entry to every call after it. Each call records its
 // arguments, its working folder, and the names of the variables it got.
-/** What a stand-in for the Clef tool prints and ends with, or that there is none. */
-type ClefHome = { out?: string | string[]; err?: string; code?: number; script?: boolean };
 function clefHome({ out = '', err = '', code = 0, script = true }: ClefHome = {}) {
   const home = mkdtempSync(join(work, 'home-'));
   const tools = join(home, '.pact', 'tools');

@@ -39,7 +39,7 @@ class Element {
   setAttribute(name: string, value: unknown) { this.attributes.set(name, String(value)); }
   getAttribute(name: string) { return this.attributes.get(name) ?? null; }
   removeAttribute(name: string) { this.attributes.delete(name); }
-  insertBefore(node: Element | Text, at: this | null) {
+  insertBefore(node: Element | Text, at?: Element | Text | null) {
     node.remove();
     this.kids.splice(at ? this.kids.indexOf(at) : this.kids.length, 0, node);
     node.parent = this;
@@ -74,7 +74,7 @@ class Element {
 }
 
 class Text {
-  declare data: string;
+  declare data: unknown;
   declare parent: Element | undefined;
   constructor(data: any) { this.data = data; }
   get nextSibling() { return this.parent!.kids[this.parent!.kids.indexOf(this) + 1] ?? null; }

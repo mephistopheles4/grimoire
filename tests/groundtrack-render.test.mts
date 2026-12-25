@@ -1379,7 +1379,7 @@ test('a param written with a default matches the arg of its name', () => {
 });
 
 test('a rest param accepts any arg name', () => {
-  for (const params of [['...rest'], ['first', '...others'], ['...opts = {}'], ['  ...rest']] satisfies [string, string?][]) {
+  for (const params of [['...rest'], ['first', '...others'], ['...opts = {}'], ['  ...rest']] satisfies string[][]) {
     const r = check(
       derive((prog: Program) => {
         prog.nodes.lookupName.params = params;
@@ -1874,7 +1874,7 @@ test('a walk that leaves the propagates out marks the same frames as one that wr
   // run: the file is still legal, and the text reads exactly as it did.
   const file = derive((prog: Program) => {
     errorPastTwoSites(prog);
-    const trace = runs(prog).find((p: Program) => p.name === 'the store is down').trace;
+    const trace = runs(prog).find((p: any) => p.name === 'the store is down').trace;
     trace.steps = trace.steps.filter((m: any) => m.k !== 'propagate');
   });
   assert.equal(check(file).code, 0, check(file).stderr);

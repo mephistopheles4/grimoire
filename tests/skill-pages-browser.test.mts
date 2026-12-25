@@ -120,7 +120,7 @@ async function staysQuiet(copies: Pick<Tab, 'js'>[], skill: string) {
   for (const copy of copies) assert.deepEqual(await copy.js('window.__changes'), [], `${skill}: a copy did not stay quiet`);
 }
 
-let chromePromise;
+let chromePromise: Promise<OpenTab> | undefined;
 /** A connection to the service; what it answers is JSON. */
 type Client = { ask: (method: string, params?: object) => Promise<any>; close: () => unknown };
 /** What `skill_page_open` answers. */
@@ -128,7 +128,16 @@ type Opened = { structuredContent: { pageId: string; [key: string]: unknown } };
 /** What a skill's `loadPageInput` answers, as a test reads it. */
 type Loaded = { ok: boolean; error?: any; next?: any; data?: any };
 /** One page that the tests drive. */
-type Tab = Awaited<ReturnType<Awaited<ReturnType<typeof getBrowser>>>>;
+type Tab = {
+  js: (expression: string, userGesture?: boolean) => Promise<any>;
+  iframeJs: (expression: string, userGesture?: boolean) => Promise<any>;
+  click: (selector: string) => Promise<void>;
+  requests: () => string[]; exceptions: string[]; consoleErrors: string[];
+  close: () => Promise<void>; sessionId: string;
+  cdp: (method: string, params?: object, sessionId?: string) => Promise<any>;
+  context: { browserContextId?: string };
+};
+type OpenTab = (url: string, how?: { apart?: boolean; beside?: Pick<Tab, 'context'> }) => Promise<Tab>;
 async function getBrowser() {
   assert.ok(chrome, 'the runner has a Chrome');
   return (chromePromise ??= (async () => {
@@ -193,7 +202,7 @@ async function getBrowser() {
     };
 
     // `apart` opens the page as another browser would: with storage of its own. `beside` opens it in that tab's browser.
-    return async (url: string, { apart = false, beside }: { apart?: boolean; beside?: { context?: { browserContextId?: string } } } = {}) => {
+    return async (url: string, { apart = false, beside }: { apart?: boolean; beside?: Pick<Tab, 'context'> } = {}) => {
       const context = apart ? await cdp('Target.createBrowserContext') : (beside?.context ?? {});
       const { targetId } = await cdp('Target.createTarget', { url: 'about:blank', ...context });
       const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
@@ -341,7 +350,7 @@ test('shared page.mjs builders validate, refuse bad/__proto__ inputs with NEXT:,
   assert.match(gtBad.error!, /__proto__/);
   assert.ok(gtBad.next!.length > 0);
 
-  const cBad = await loadContract({ sourcePath: join(work, 'missing.interview.json') } as object);
+  const cBad = await loadContract({ sourcePath: join(work, 'missing.interview.json') } satisfies { sourcePath: string } as object);
   assert.equal(cBad.ok, false);
   assert.ok(cBad.next!.length > 0);
 
@@ -357,7 +366,7 @@ test('shared page.mjs builders validate, refuse bad/__proto__ inputs with NEXT:,
   assert.ok(eeHtml.includes('const BOX ='), 'static eagle-eye HTML preserves const BOX =');
 
   // validateContractAnswers checks draft hash and masks secret-shaped fields
-  const cLoaded = await loadContract({ sourcePath: EXAMPLE_CONTRACT } as object);
+  const cLoaded = await loadContract({ sourcePath: EXAMPLE_CONTRACT } satisfies { sourcePath: string } as object);
   assert.equal(cLoaded.ok, true);
   const badHash = validateContractAnswers({
     draftPath: EXAMPLE_CONTRACT,
@@ -368,7 +377,7 @@ test('shared page.mjs builders validate, refuse bad/__proto__ inputs with NEXT:,
       answers: [],
       edits: [],
     }),
-  } as object);
+  } satisfies { draftPath: string; answersText: string } as object);
   assert.equal(badHash.ok, false);
   assert.ok(badHash.next!.length > 0);
 
@@ -382,7 +391,7 @@ test('shared page.mjs builders validate, refuse bad/__proto__ inputs with NEXT:,
       answers: [{ id: 'why', mark: 'Decided', fields: { text: `secret ${secretTok}` } }],
       edits: [],
     }),
-  } as object);
+  } satisfies { draftPath: string; answersText: string } as object);
   assert.equal(goodBlock.ok, true, goodBlock.error);
   assert.ok(!goodBlock.summary!.includes(secretTok), 'validateContractAnswers masks secret-shaped values');
 });

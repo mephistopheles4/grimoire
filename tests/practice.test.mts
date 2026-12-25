@@ -24,6 +24,8 @@ after(() => rmSync(work, { recursive: true, force: true }));
 let n = 0;
 const fwd = (p: string) => p.replace(/\\/g, '/');
 
+type Sandbox = ReturnType<typeof sandbox>;
+
 // A fresh home, temp folder and probe skill. `env` is the runner's own
 // environment: the fake as the program, and no config folder of the
 // developer's leaking in.
@@ -31,7 +33,6 @@ const fwd = (p: string) => p.replace(/\\/g, '/');
 // Each sandbox runs its own copy of the runner, in a stand-in repository. The
 // runner backs up the skills folder of the repository it sits in, so this
 // keeps every test away from the real one.
-type Sandbox = ReturnType<typeof sandbox>;
 function sandbox(extraEnv: Env = {}) {
   const dir = join(work, `case-${n++}`);
   const home = join(dir, 'home');
