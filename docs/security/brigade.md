@@ -6,7 +6,8 @@ This page holds the detail behind the threat model's R5, R6 and R7: the bounds o
 
 Sources: `brigade/service/`, `brigade/voice/`, `brigade/register.tsx`, `brigade/mod/`, `brigade/stop.ts`, `skills/head-chef/references/CONTRACT.md` and `skills/head-chef/references/cleanup.md`, ADR 0010 and ADR 0019.
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [Summary, part 1: the mod's calls and their bounds](#summary-part-1-the-mods-calls-and-their-bounds)
 - [Summary, part 2: the head chef's guards](#summary-part-2-the-head-chefs-guards)
@@ -34,7 +35,7 @@ Sources: `brigade/service/`, `brigade/voice/`, `brigade/register.tsx`, `brigade/
   - [Tags](#tags-1)
 - [Row 15, the engine calls behind its write and its tool call](#row-15-the-engine-calls-behind-its-write-and-its-tool-call)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## Summary, part 1: the mod's calls and their bounds
 

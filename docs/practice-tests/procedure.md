@@ -9,7 +9,8 @@ This is maintainer material. No skill installs it.
 [ADR 0007](../adr/0007-practice-tests-run-on-a-clean-baseline.md) records the
 standard it follows.
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [Words used here](#words-used-here)
 - [Before you start](#before-you-start)
@@ -31,7 +32,7 @@ standard it follows.
 - [Handling output](#handling-output)
 - [Not tested yet](#not-tested-yet)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## Words used here
 

@@ -1,0 +1,11 @@
+{
+  "name": "grimoire-toc",
+  "private": true,
+  "description": "doctoc, which writes and checks the docs' tables of contents (GRIM-670). Installed only in CI and by contributors, never on a user's machine.",
+  "devDependencies": {
+    "doctoc": "2.5.0"
+  },
+  "overrides": {
+    "domutils": "4.1.0"
+  }
+}

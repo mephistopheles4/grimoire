@@ -23,3 +23,10 @@ tests/container/skillspector* text eol=lf
 # Vellum's files in groundtrack, kept byte for byte: a test holds their hashes.
 skills/groundtrack/assets/vellum.* -text
 skills/groundtrack/assets/OFL.txt text eol=lf
+
+# The docs doctoc reads (the `toc` script in package.json). It mixes line endings
+# in a file that ends its lines in CRLF.
+/*.md text eol=lf
+brigade/**/*.md text eol=lf
+docs/**/*.md text eol=lf
+skills/incantation/references/*.md text eol=lf

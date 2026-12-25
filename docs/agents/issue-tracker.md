@@ -5,7 +5,8 @@ Issues live on Linear, in team `Grimoire` (key `GRIM`), project `grimoire`
 `mephistopheles4/grimoire`; pass `-R mephistopheles4/grimoire` to every `gh`
 command that takes it.
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [Where a vulnerability goes](#where-a-vulnerability-goes)
 - [Conventions](#conventions)
@@ -23,7 +24,7 @@ command that takes it.
 - [Older GitHub issues](#older-github-issues)
 - [Whose text counts](#whose-text-counts)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## Where a vulnerability goes
 

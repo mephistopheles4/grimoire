@@ -15,12 +15,11 @@ session write the next hand-rolled parser.
   by a lockfile, installed with `--ignore-scripts`, loaded by resolved path
   ([ADR 0081](0081-skill-pages-on-brigade-mcp-and-mcp-apps.md)), and audited in
   CI (GRIM-522). `scripts/check.mjs` rule 6 says where a manifest may sit.
-- **`scripts/toc.mjs` loads its packages from `pact/deps`.** The script, that
-  folder's `package.json` and its lockfile are unchanged copies from one commit of
-  the pact, so an update copies all three again. The manifest is the pact's whole
-  one: 19 direct packages, of which the script loads five. By hand, they are
-  installed with `npm ci --prefix pact/deps --ignore-scripts`. CI installs them outside the
-  checkout, moves them in, and audits them.
+- **doctoc writes the docs' tables of contents** (GRIM-670), and CI fails on a stale
+  one. It is pinned in a locked folder of its own, `scripts/toc`, which only CI and
+  contributors install; an override there lifts its old `domutils` to a fixed
+  release. It reads only docs that already have a table: made to
+  find long docs itself, it would also put empty markers in every short one.
 - **A skill still runs from its folder with no install.** A skill is copied,
   vendored or installed as a plugin, and nothing installs its packages. So a
   skill script's "Zero dependencies" records a requirement and stays. The same
@@ -44,3 +43,6 @@ rule around it.
 - **2026-12-23.** GRIM-614 moved that history here.
 - **2026-12-24.** GRIM-633 added `pact/deps`, because the pact's table of contents
   script now reads Markdown with packages.
+- **2026-12-24.** GRIM-670 took `pact/deps` and the copied script out again: the check
+  belongs to this repository, and doctoc covers it. A long doc with no
+  table, or with a marker line gone, no longer fails CI, as the copied script made it.

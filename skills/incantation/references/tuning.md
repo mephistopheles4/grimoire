@@ -9,7 +9,8 @@ rename goes, which `SKILL.md` points to.
 It holds no stop words and no listener setting, and of the yes rules only the group
 room's. The rest stay fixed in `SKILL.md`.
 
-<!-- toc -->
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [The speak gate](#the-speak-gate)
 - [The progress beat](#the-progress-beat)
@@ -22,7 +23,7 @@ room's. The rest stay fixed in `SKILL.md`.
 - [Renaming you](#renaming-you)
 - [Example phrases](#example-phrases)
 
-<!-- /toc -->
+<!-- END doctoc -->
 
 ## The speak gate
 
