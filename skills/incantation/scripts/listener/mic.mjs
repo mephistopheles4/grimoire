@@ -141,6 +141,8 @@ export function makeMic(voice, parts) {
     // A long talk is cut at its next lull and sent, so a click made before that lull is read first.
     if (gate.turn && gate.turn.frames.length * knobs.frameMs >= knobs.softTurnMs) parts.channel.pollCommand();
     const at = (state.arrivedAt = clock());
+    state.arrivals.push(at);
+    while (at - state.arrivals[0] > knobs.commandFreshMs) state.arrivals.shift();
     // Without a canceller the frame goes straight on, in the same turn of the loop.
     if (!cancel && state.aecPending === 0) return void onFrame(frame, frame, tag, false, at);
     state.aecPending++;

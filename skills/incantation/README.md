@@ -610,7 +610,8 @@ representing the loudest frame per quarter second — no audio, no text; of the 
 Claude's own line while it plays one and you don't talk over it) and
 `run/voice` (`muted` or `on`), and writes `mute`, `unmute`, `mute-voice`, or
 `unmute-voice` to `run/command` on click, which the listener reads once and
-deletes. While no listener runs, a band whose chat has opened the page also reads
+deletes. A press of one button before the listener has read another's goes beside it, to
+`run/command-mic`, `run/command-voice` or `run/command-room`. While no listener runs, a band whose chat has opened the page also reads
 `run/start`: a press on **Start listening** writes the time and the chat's id there, and
 that chat then starts voice. A request counts once, and for 10 seconds.
 Anyone with access to the run folder can click for you (as they could

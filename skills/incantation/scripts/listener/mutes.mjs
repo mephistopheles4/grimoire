@@ -22,6 +22,8 @@ export function makeMutes(voice, parts) {
     // The click's time is worked out now: by the time the canceller has caught up, the clock has moved on.
     const now = clock();
     const at = (lastClickAt = Math.max(lastClickAt, Math.min(state.arrivedAt, now - agoMs)));
+    // The frames that came since the click. Never more than its age holds: late frames can come many at once.
+    const sinceMs = Math.min(agoMs, state.arrivals.filter(arrival => arrival > now - agoMs).length * knobs.frameMs);
     const line = { at: Infinity, muted }; // after all that was heard so far, until the canceller has handed that on
     drawLine(line);
     followLines();
@@ -30,7 +32,7 @@ export function makeMutes(voice, parts) {
       muteLines.splice(muteLines.indexOf(line), 1);
       drawLine(Object.assign(line, { at }));
       // A spoken "mute" whose text is still to come makes any unmute a change.
-      if (muted || isNews || state.pcUnheard > 0 || parts.hear.pcHold.turns.length > 0) cutHere(muted, agoMs, now);
+      if (muted || isNews || state.pcUnheard > 0 || parts.hear.pcHold.turns.length > 0) cutHere(muted, agoMs, sinceMs, now);
       followLines();
     };
     if (state.aecPending === 0) end();
@@ -87,10 +89,11 @@ export function makeMutes(voice, parts) {
     for (let i = 0; open.hearing && i < Math.ceil(parts.mic.endWait() / knobs.frameMs) + 2; i++) feedSilence();
     if (floor !== null) open.floor = floor;
   };
-  // A click ends the turn open now, and nothing said after it joins what was said before.
-  const cutHere = (muted, agoMs, now) => {
+  // A click ends the turn open now, and nothing said after it joins what was said before. Only the frames that came since
+  // the click, `sinceMs` of them, are taken back.
+  const cutHere = (muted, agoMs, sinceMs, now) => {
     state.lateFrames = 0;
-    const since = gate.takeBack(agoMs, now);
+    const since = gate.takeBack(sinceMs, now);
     endOpenTurn(gate, () => parts.mic.onFrame(zero, zero));
     gate.roll = muted || agoMs > knobs.lateClickMs ? [] : since;
     // The first frames after an unmute still hold sound from before it.

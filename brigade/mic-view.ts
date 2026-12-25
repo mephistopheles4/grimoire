@@ -7,7 +7,7 @@
 // quarter second: no audio and no text. The band
 // reads that line and run/voice (`muted` or `on`), and a click on a button
 // writes one of four words, `mute`, `unmute`, `mute-voice` or `unmute-voice`,
-// to run/command, which the listener reads once and removes. It also reads
+// to run/command, or beside it (`clickFile`), which the listener reads once and removes. It also reads
 // run/spoken, the newest lines Claude has said and where the current group of
 // them begins, as JSON; never the person's own words. The band holds no
 // path of the plugin and runs no process: it only reads and writes those
@@ -77,6 +77,14 @@ const runFile = (home: string, name: string): string => {
 }
 export const levelsFile = (home: string): string => runFile(home, 'levels')
 export const commandFile = (home: string): string => runFile(home, 'command')
+const switchOf = (word: string): 'mic' | 'voice' | 'room' | undefined =>
+  word === 'mute' || word === 'unmute' ? 'mic' : word === 'mute-voice' || word === 'unmute-voice' ? 'voice' : word === 'remove' ? 'room' : undefined
+/** Where a click's word goes. `waiting` is what `commandFile` holds now: a press of another switch that the listener has not
+ *  read yet is left alone, and this one goes beside it. Else it goes to `commandFile`, the one file an older listener reads. */
+export const clickFile = (home: string, word: string, waiting: unknown): string => {
+  const other = typeof waiting === 'string' ? switchOf(waiting.trim()) : undefined
+  return other === undefined || other === switchOf(word) ? commandFile(home) : runFile(home, `command-${switchOf(word)}`)
+}
 /** `muted` or `on`: whether the listener's voice is muted, written by the listener. */
 export const voiceFile = (home: string): string => runFile(home, 'voice')
 

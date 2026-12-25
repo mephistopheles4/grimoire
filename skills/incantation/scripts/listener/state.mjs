@@ -75,6 +75,7 @@ export function makeState() {
     // is heard beside it, each under its own tag, in `phones` (listen.mjs) by its number on the pipe (S8.2).
     micFrom: 'pc',
     arrivedAt: -Infinity, // when this computer's last frame came in
+    arrivals: [], // and when each came, for as long as a click may be old
     aecChain: Promise.resolve(), // this computer's frames on their way through the echo canceller, in order
     aecPending: 0,
     // --- the start and the end ---

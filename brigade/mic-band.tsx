@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On, Timer } from 'claude-code'
 
 import {
-  EASE_MS, EASE_STEPS, SLOW_EVERY, SPOKEN_STEP, TICK_MS, WORDS, advanceLine, colorAt, commandFile, fullWidth, homeFrom, isTyped, joinedFile, labelOf, levelsFile, micFile, micNote, parseJoined, parseLevels, parseSpoken, roomLine, spokenFile, spokenWindow, toggleFor, typedFile, voiceFile, voiceToggleFor, voicesFile, voicesNote,
+  EASE_MS, EASE_STEPS, SLOW_EVERY, SPOKEN_STEP, TICK_MS, WORDS, advanceLine, clickFile, colorAt, commandFile, fullWidth, homeFrom, isTyped, joinedFile, labelOf, levelsFile, micFile, micNote, parseJoined, parseLevels, parseSpoken, roomLine, spokenFile, spokenWindow, toggleFor, typedFile, voiceFile, voiceToggleFor, voicesFile, voicesNote,
 // @ts-ignore TS5097: Node needs the extension.
 } from './mic-view.ts'
 import type { JoinedChat, Line, MicFrame, MicWord } from './mic-view.ts'
@@ -93,6 +93,17 @@ let seen = -Infinity
 let wasBound = false
 let saidRaw = ''
 let said = parseSpoken('')
+
+// Leaves a click's word for the listener, one press after another. No waiting click, or one that will not read, is none to go beside.
+let pressed: Promise<unknown> = Promise.resolve()
+async function press($: EngineInterface, dir: string, word: string) {
+  const mine = pressed.then(async () => {
+    const waiting = await $.fs.read(commandFile(dir)).then(String, () => undefined)
+    await $.fs.write(clickFile(dir, word, waiting), word)
+  })
+  pressed = mine.catch(() => {})
+  await mine
+}
 
 // What run/spoken holds now. A file that is not there is no lines; one that will
 // not read (a rename mid-write on Windows) changes nothing. New lines open at the newest.
@@ -356,7 +367,7 @@ export function registerMic(on: On) {
                   const dir = await homeOf($)
                   const now = (await read($, frameAtom)) as MicFrame | null
                   if (dir === undefined || now === null) return
-                  await $.fs.write(commandFile(dir), toggleFor(wordOf(now.word)).command)
+                  await press($, dir, toggleFor(wordOf(now.word)).command)
                 }}
               />
               <Button
@@ -366,7 +377,7 @@ export function registerMic(on: On) {
                   const dir = await homeOf($)
                   const now = (await read($, frameAtom)) as MicFrame | null
                   if (dir === undefined || now === null) return
-                  await $.fs.write(commandFile(dir), voiceToggleFor(Boolean(await read($, voiceAtom))).command)
+                  await press($, dir, voiceToggleFor(Boolean(await read($, voiceAtom))).command)
                 }}
               />
               {/* From a phone it would open where nobody is. */}
@@ -394,7 +405,7 @@ export function registerMic(on: On) {
                   label="Remove"
                   onPress={async () => {
                     const dir = await homeOf($)
-                    if (dir !== undefined && (await read($, frameAtom)) !== null) await $.fs.write(commandFile(dir), 'remove')
+                    if (dir !== undefined && (await read($, frameAtom)) !== null) await press($, dir, 'remove')
                   }}
                 />
               )}

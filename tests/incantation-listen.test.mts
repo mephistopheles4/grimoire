@@ -17,6 +17,7 @@ import { ask, readChannel, say, sendProgress, waitLines } from '../skills/incant
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { observeDir, oldTracePath, patchSettings, runDir, settingsPath, tracePath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
 import { messageOf, micPath, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
+import { writeMicCommand } from '../brigade/service/mic.ts';
 import { sidesAt } from '../brigade/service/stand-in.mts';
 import { endLeft } from '../brigade/service/wait.mts';
 import { LISTEN, RECORDER, LOOPBACK_ONLY, makeHome, shortTmp, fakeEngine, fakePlayer, fakeRecorder, heldRig, joinPipe, rig, HANG_MS, asked, byNow, comes, passing, quiet, written, wait, until, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mts';
@@ -729,6 +730,58 @@ test('T16: a click file holding mute or unmute is read once, removed, and acts l
   assert.match(out, /^mic-unmuted$/m);
 });
 
+for (const [first, second] of [['mute', 'mute-voice'], ['mute-voice', 'mute']]) {
+  test(`GRIM-708: "${first}" and "${second}" pressed one after the other both count, and the last press of each does`, async t => {
+    t.mock.timers.enable({ apis: ['setInterval'] });
+    const r = rig({ knobs: { commandPollMs: COMMAND_POLL_MS, commandFreshMs: HANG_MS } });
+    t.after(r.cleanup);
+    const l = await r.start();
+    t.after(() => l.stop());
+    const voice = () => readFileSync(join(runDir(r.home), 'voice'), 'utf8').trim();
+    for (const word of [first, second]) assert.deepEqual(writeMicCommand(word, r.home), { written: word });
+    await polled(t, () => statusOf(r.home) === 'muted' && voice() === 'muted', 'both count');
+    for (const word of [first, second, `un${first}`, `un${second}`]) writeMicCommand(word, r.home);
+    await polled(t, () => statusOf(r.home) === 'listening' && voice() === 'on', 'the last of each counts');
+    assert.deepEqual(readdirSync(runDir(r.home)).filter(name => name.startsWith('command')), [], 'read once and removed');
+  });
+}
+
+test('GRIM-708: of two presses of one button the later counts, whichever file each is in', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const r = rig({ knobs: { commandPollMs: COMMAND_POLL_MS, commandFreshMs: HANG_MS } });
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  const [first, beside] = ['command', 'command-mic'].map(name => join(runDir(r.home), name));
+  for (const [older, newer] of [[beside, first], [first, beside]]) {
+    writeFileSync(older, 'mute');
+    const made = new Date(Date.now() - 1000);
+    utimesSync(older, made, made);
+    writeFileSync(newer, 'unmute');
+    await polled(t, () => !existsSync(first) && !existsSync(beside), 'both are read');
+    assert.equal(statusOf(r.home), 'listening');
+  }
+});
+
+test('GRIM-708: a click file is read once its word is there, and an old one without a word is removed', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const r = rig({ knobs: { commandPollMs: COMMAND_POLL_MS, commandFreshMs: HANG_MS } });
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  const click = join(runDir(r.home), 'command');
+  writeFileSync(click, '');
+  t.mock.timers.tick(3 * COMMAND_POLL_MS);
+  assert.equal(existsSync(click), true, 'its word may be on its way');
+  writeFileSync(click, 'mute');
+  await polled(t, () => statusOf(r.home) === 'muted', 'the click mutes');
+  writeFileSync(click, '');
+  const old = new Date(Date.now() - 2 * HANG_MS);
+  utimesSync(click, old, old);
+  await polled(t, () => !existsSync(click), 'an old empty one is removed');
+  assert.equal(statusOf(r.home), 'muted');
+});
+
 test('T16: a click file that is anything else is removed and acts on nothing: wrong words, too big, stale, or a link', async t => {
   // The command polls run on the test's own clock, and each look moves it on by one poll (GRIM-529).
   t.mock.timers.enable({ apis: ['setInterval'] });
@@ -738,7 +791,7 @@ test('T16: a click file that is anything else is removed and acts on nothing: wr
   t.after(() => l.stop());
   const click = join(runDir(r.home), 'command');
   // The third is `mute` but for its size: 16 bytes are the most that are read.
-  for (const body of ['stop', 'mute now', 'mute'.padEnd(17, ' '), '']) {
+  for (const body of ['stop', 'mute now', 'mute'.padEnd(17, ' ')]) {
     writeFileSync(click, body);
     await polled(t, () => !existsSync(click), `removed: ${JSON.stringify(body.slice(0, 8))}`);
     assert.equal(statusOf(r.home), 'listening');

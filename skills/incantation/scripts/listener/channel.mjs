@@ -1,9 +1,9 @@
 // Who may ask the listener, and what each ask does. `takeSocket` answers the token channel, and `takeAsk` the holder, whose asks
 // `holder.mjs` reads. They share the mute words and the idle wait; some asks differ, such as `working`. `pollCommand` takes the
-// band's command file.
+// band's command files.
 import { timingSafeEqual } from 'node:crypto';
 import { lstatSync, readFileSync } from 'node:fs';
-import { commandPath, removeIfPossible, writeDip } from '../lib.mjs';
+import { commandPaths, removeIfPossible, writeDip } from '../lib.mjs';
 
 const sameToken = (given, token) => {
   if (!/^[0-9a-f]{64}$/.test(given)) return false;
@@ -19,28 +19,40 @@ export function makeChannel(voice, parts) {
 
   // The band's click (T16): a file holding exactly one of `mute`, `unmute`, `mute-voice`, `unmute-voice` and `remove`, written
   // to the run folder, read once and removed. A link, a big file or a stale one is removed unread. One that can't be removed counts once (GRIM-695).
-  let acted = null; // the last click whose word was read: its file may stay
-  const pollCommand = () => {
-    const path = commandPath(home);
-    let st;
+  // One with no word yet stays until it is stale.
+  const acted = new Map(); // for each file, the last click whose word was read: the file may stay
+  const statOf = path => {
     try {
-      st = lstatSync(path);
+      const st = lstatSync(path);
+      return { st, id: `${st.ino} ${st.mtimeMs}` };
     } catch {
-      return;
+      return null;
     }
-    const click = `${st.ino} ${st.mtimeMs}`;
+  };
+  const takeClick = path => {
+    const found = statOf(path);
+    if (!found) return null;
+    const { st, id } = found;
+    const isFresh = st.isFile() && Date.now() - st.mtimeMs <= knobs.commandFreshMs;
+    if (isFresh && st.size === 0) return null;
     let word = '';
     try {
-      if (click !== acted && st.isFile() && !st.isSymbolicLink() && st.size <= 16 && Date.now() - st.mtimeMs <= knobs.commandFreshMs) word = readFileSync(path, 'utf8').trim();
+      if (id !== acted.get(path) && isFresh && st.size <= 16) word = readFileSync(path, 'utf8').trim();
     } catch {
       // Unreadable: removed below, unread.
     }
-    if (word) acted = click;
-    removeIfPossible(path);
-    if (word === 'mute' || word === 'unmute') parts.mutes.setMuted(word === 'mute', { agoMs: Math.max(0, Date.now() - st.mtimeMs) });
-    // The band's second button: the listener's own voice, apart from the mic.
-    if (word === 'mute-voice' || word === 'unmute-voice') parts.mutes.setVoiceMuted(word === 'mute-voice');
-    if (word === 'remove') parts.joined.remove();
+    if (word) acted.set(path, id);
+    if (statOf(path)?.id === id) removeIfPossible(path); // a newer click in its place is read at the next look
+    return { word, at: st.mtimeMs };
+  };
+  const pollCommand = () => {
+    const clicks = commandPaths(home).map(takeClick).filter(Boolean).sort((a, b) => a.at - b.at);
+    for (const { word, at } of clicks) {
+      if (word === 'mute' || word === 'unmute') parts.mutes.setMuted(word === 'mute', { agoMs: Math.max(0, Date.now() - at) });
+      // The band's second button: the listener's own voice, apart from the mic.
+      if (word === 'mute-voice' || word === 'unmute-voice') parts.mutes.setVoiceMuted(word === 'mute-voice');
+      if (word === 'remove') parts.joined.remove();
+    }
   };
 
   // The mute words, from the channel or the holder, and what each answers. `mute-end` comes from the holder alone.
