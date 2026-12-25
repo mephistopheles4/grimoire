@@ -14,12 +14,23 @@ function connectHost() {
   /** The Join that every call waits for while this phone has no key. */
   let joining = Promise.resolve();
 
+  /** Join is up here and another tab of this phone has joined: the page starts again with that key. */
+  const isJoinedElsewhere = () => key === undefined && localStorage.getItem('key') !== null && location.reload();
+  addEventListener('storage', isJoinedElsewhere);
+  document.addEventListener('visibilitychange', isJoinedElsewhere);
+
   async function post(path, body, options) {
     const used = key;
     const answer = await fetch(path, {
       method: 'POST', body: JSON.stringify(body), credentials: 'same-origin', ...options,
       headers: { 'Content-Type': 'application/json', ...(used === undefined ? {} : { 'X-Grimoire-Phone': used }) },
     });
+    const kept = localStorage.getItem('key');
+    if (answer.status === 401 && used !== undefined && kept !== null && kept !== used) {
+      // Another tab of this phone joined since: its key is this phone's key now.
+      key = kept;
+      return post(path, body, options);
+    }
     // The computer no longer takes this key: Join takes the page's place, once for all the calls it refused.
     if (answer.status === 401 && used !== undefined && used === key) {
       key = undefined;

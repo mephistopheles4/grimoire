@@ -1342,7 +1342,7 @@ test('S6.1: with no code in the address the phone asks for it, and sends what wa
 
 /** The computer, as the phone's page reaches it. */
 type FakeRoom = {
-  mark: string; isDown: boolean; isUnjoined: boolean; isOff?: boolean; holds?: boolean; fails: string[]; hangs: string[]; open: number; most: number;
+  mark: string; isDown: boolean; isUnjoined: boolean; knows?: string; isOff?: boolean; holds?: boolean; fails: string[]; hangs: string[]; open: number; most: number;
   held: ((value?: unknown) => void)[]; failsOnce?: string;
 };
 /** What the page did with the made-up mic, and with the sound it plays. */
@@ -1364,6 +1364,9 @@ async function openWithMic({ guest = false, answers = {}, joined = true, isUnjoi
   // The wake locks asked for, and the page's `online` listeners.
   const locks: any[] = [];
   const online: any[] = [];
+  // Its `storage` listeners, and how often it loaded itself again.
+  const stored: any[] = [];
+  const loads = { again: 0 };
   const kept = new Map<string, any>([...(joined ? [['key', 'k'.repeat(22)] as const] : []), ...(guest ? [['guest', 'yes'] as const] : [])]);
   // `log` holds each ask and each stop in order, and `heard` the stream the page last listened to.
   // `open` holds each mic still open, and an ask is answered once `answer` is in.
@@ -1452,12 +1455,12 @@ async function openWithMic({ guest = false, answers = {}, joined = true, isUnjoi
   };
   const listening = (window: any) => {
     const listen = window.addEventListener;
-    return (name: string, act: any) => (name === 'online' ? online.push(act) : listen(name, act));
+    return (name: string, act: any) => (name === 'online' ? online.push(act) : name === 'storage' ? stored.push(act) : listen(name, act));
   };
   const around = (window: any) => Object.assign(window, {
     addEventListener: listening(window),
     localStorage: { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: unknown) => kept.set(name, value), removeItem: (name: string) => kept.delete(name) },
-    location: { hash: '', pathname: '/', search: '', host: '192.168.1.23:47613' },
+    location: { hash: '', pathname: '/', search: '', host: '192.168.1.23:47613', reload: () => void loads.again++ },
     history: { replaceState() {} },
     AbortSignal: { timeout: () => undefined },
     navigator: { platform: 'Linux', wakeLock: { request: async (type: string) => { const lock = { type, released: false, release: async () => void (lock.released = true) }; locks.push(lock); return lock; } }, mediaDevices: { getUserMedia: async (constraints: any) => {
@@ -1475,7 +1478,7 @@ async function openWithMic({ guest = false, answers = {}, joined = true, isUnjoi
     DataView,
     TextDecoder,
     AbortController,
-    fetch: async (path: string, { body, signal }: { body: string; signal: AbortSignal }) => {
+    fetch: async (path: string, { body, signal, headers }: { body: string; signal: AbortSignal; headers: Record<string, string> }) => {
       const asked = JSON.parse(body);
       sent.push({ path, body: asked });
       server.most = Math.max(server.most, ++server.open);
@@ -1490,7 +1493,7 @@ async function openWithMic({ guest = false, answers = {}, joined = true, isUnjoi
           server.failsOnce = undefined;
           throw new TypeError('Failed to fetch');
         }
-        if (server.isUnjoined) return { status: 401, ok: false, json: async () => ({}) };
+        if (server.isUnjoined || (server.knows && path !== '/join' && headers['X-Grimoire-Phone'] !== server.knows)) return { status: 401, ok: false, json: async () => ({}) };
         if (server.isOff) return { status: 403, ok: false, json: async () => ({}) };
         const given = path === '/join' ? answers.join ?? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : path === '/ticket' ? { ticket: 't'.repeat(43), mark: server.mark } : answers[asked.tool] ?? (asked.tool === 'phone_take' ? { data: { person: asked.inputs?.person ?? 'Guest 1', isGuest: !asked.inputs?.person && guest } } : { data: { state: 'ready' } });
         return { status: 200, ok: true, json: async () => given };
@@ -1535,10 +1538,17 @@ async function openWithMic({ guest = false, answers = {}, joined = true, isUnjoi
     for (const act of online) act();
     for (let i = 0; i < 4; i++) await settle();
   };
+  /** Another tab of this phone joined, and keeps `key`. */
+  const joinElsewhere = async (key: string) => {
+    server.knows = key;
+    kept.set('key', key);
+    for (const act of stored) act({ key: 'key' });
+    await settle();
+  };
   const tickets = () => sent.filter(one => one.path === '/ticket').length;
   /** A frame from the phone's mic, as the worklet posts one. */
   const frame = () => audio.worklet.port.onmessage({ data: new ArrayBuffer(4) });
-  return { ...opened, sent, kept, mic, audio, sockets, button, click, bar, calls, join, comeBack, server, locks, drop, backOnline, tickets, frame };
+  return { ...opened, sent, kept, mic, audio, sockets, button, click, bar, calls, join, comeBack, server, locks, drop, backOnline, joinElsewhere, loads, tickets, frame };
 }
 
 /** The worklet of /worklet.js, run at `rate` with the frames it posts kept. */
@@ -2935,8 +2945,8 @@ test('GRIM-711: calls refused together show one Join, and one refused after the 
   const forms = () => page.page.body.all().filter((node: any) => node.tag === 'form').length;
   page.server.holds = true;
   await page.passed(3000);
-  const [first, late, ...more] = page.server.held.splice(0);
-  assert.ok(first && late && more.length === 0, 'the page has its two calls out');
+  assert.equal(page.server.held.length, 2, 'the page has its two calls out');
+  const [first, late] = page.server.held.splice(0);
   page.server.holds = false;
   page.server.isUnjoined = true;
   first();
@@ -2969,8 +2979,42 @@ test('GRIM-711: a phone whose ticket is refused gets Join too, and a room that i
   await off.passed(3000);
   off.server.isOff = true;
   await off.passed(10_000);
-  assert.equal(off.page.getElementById('join-code'), null);
+  assert.ok(!off.page.getElementById('join-code'), 'no Join');
   assert.equal(off.kept.get('key'), 'k'.repeat(22));
+});
+
+test('GRIM-711: a tab whose phone joined in another tab takes that key, with no second Join', async () => {
+  const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
+  const page = await openWithMic({ answers: { voice_view: on } });
+  await page.passed(3000);
+  await page.joinElsewhere('n'.repeat(22));
+  assert.equal(page.loads.again, 0, 'a page in use is not loaded again');
+  await page.click('Use this phone');
+  await page.passed(3000);
+  assert.ok(!page.page.getElementById('join-code'), 'no Join');
+  assert.equal(page.kept.get('key'), 'n'.repeat(22));
+  assert.match(page.bar().textContent, /This phone's mic is on\./, 'the press went on with the new key');
+  const waiting = await openWithMic({ isUnjoined: true });
+  await waiting.passed(3000);
+  assert.ok(waiting.page.getElementById('join-code'));
+  assert.equal(waiting.loads.again, 0);
+  await waiting.joinElsewhere('n'.repeat(22));
+  assert.equal(waiting.loads.again, 1, 'its Join gives way to the page');
+});
+
+test('GRIM-711: with the room off or the computer silent, a phone says so in its own words', async () => {
+  const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
+  for (const [fails, says] of [['isOff', /The room is off\./], ['isDown', /The computer does not answer\./]] as const) {
+    const page = await openWithMic({ answers: { voice_view: on } });
+    await page.passed(3000);
+    page.server[fails] = true;
+    await page.passed(30_000);
+    assert.match(page.seen(), says);
+    assert.doesNotMatch(page.seen(), /Brigade service|mic band|in the chat/);
+    page.server[fails] = false;
+    await page.passed(30_000);
+    assert.doesNotMatch(page.seen(), says, 'it goes on by itself');
+  }
 });
 
 test('GRIM-575 claim 12: the page never has more than two calls open at once, a ticket included', async () => {

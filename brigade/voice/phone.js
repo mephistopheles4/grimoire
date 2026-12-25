@@ -62,15 +62,28 @@ function connectHost() {
     }
   }
 
+  /** Another tab of this phone joined since `used` went out: its key is this phone's key now. */
+  function hasNewer(used) {
+    const kept = localStorage.getItem('key');
+    if (used === undefined || kept === null || kept === used) return false;
+    key = kept;
+    return true;
+  }
+  /** Join is up here and another tab has joined: the page starts again with that key. */
+  const isJoinedElsewhere = () => key === undefined && localStorage.getItem('key') !== null && location.reload();
+  addEventListener('storage', isJoinedElsewhere);
+  document.addEventListener('visibilitychange', isJoinedElsewhere);
+
   async function post(path, body) {
     if (running < MAX_CALLS) running++;
     else await new Promise(go => waiting[rank(body)].push(go));
     try {
-      return await send(path, body).catch(problem => {
+      const answer = await send(path, body).catch(problem => {
         // One that never reached the computer is tried once more. A join is not: it would join twice.
         if (path === '/join' || problem.name === 'TimeoutError' || problem.name === 'AbortError') throw problem;
         return send(path, body);
       });
+      return answer.status === 401 && hasNewer(answer.used) ? await send(path, body) : answer;
     } finally {
       const go = waiting.find(list => list.length > 0)?.shift();
       if (go) go();
@@ -739,6 +752,9 @@ function connectHost() {
     shown(hostLine, true);
   }
 
+  /** Whether the computer answered last that its room is off. */
+  let isRoomOff = false;
+
   async function ask(tool, inputs) {
     const isLook = tool === 'voice_view' || tool === 'voice_next';
     if (key === undefined) {
@@ -770,11 +786,13 @@ function connectHost() {
       const takes = sound.takes;
       const { status, used, given } = await post('/call', { tool, inputs });
       slowAt = 0;
+      isRoomOff = status === 403;
       if (tool === 'voice_view') showHost(given?.data?.host);
       if (status !== 401) return tool === 'voice_view' ? seen(given, takes) : given;
       refused(used);
       return isLook ? ask(tool, inputs) : {};
     } catch {
+      isRoomOff = false;
       slowAt ||= Date.now() + SLOW_MS;
       return {};
     }
@@ -791,6 +809,10 @@ function connectHost() {
       return ask(tool, inputs);
     },
     canSend: () => false,
+    /** What the page says while no view comes: a title, and what goes on. */
+    noView: () => (isRoomOff
+      ? { title: 'The room is off', says: 'The room is off. Once it is on again at the computer, this page goes on.' }
+      : { title: 'The computer does not answer', says: 'The computer does not answer. The page keeps trying.' }),
     canShare: false,
     /** The page draws its Stop as the door (revision 16). It is never off: a person whose line is lost can leave too. */
     hasDoor: true,
