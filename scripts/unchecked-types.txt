@@ -73,12 +73,7 @@ tests/brigade-voice-relay.test.mts
 tests/brigade-voice.test.mts
 tests/incantation-echo.test.mts
 tests/incantation-gate.test.mts
-tests/incantation-listen.test.mts
 tests/incantation-page-mic.test.mts
 tests/incantation-page.test.mts
 tests/incantation-pause.test.mts
 tests/incantation-phone.test.mts
-tests/incantation-player.test.mts
-tests/incantation-room.test.mts
-tests/incantation-runtime.test.mts
-tests/incantation-wizard.test.mts

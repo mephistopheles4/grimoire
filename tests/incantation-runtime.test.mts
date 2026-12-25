@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
+import type { AddressInfo } from 'node:net';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
@@ -16,16 +17,21 @@ import { checkRuntime, download, findUv, installRuntime, namedEnv, partState, pa
 import { VOICES, ensureState, phononVoiceId } from '../skills/incantation/scripts/lib.mjs';
 import { fetchOptional, specOf } from '../skills/incantation/scripts/runtime/install.mjs';
 
-const sha256 = b => createHash('sha256').update(b).digest('hex');
-const sha512 = b => createHash('sha512').update(b).digest('base64');
+const sha256 = (b: any) => createHash('sha256').update(b).digest('hex');
+const sha512 = (b: any) => createHash('sha512').update(b).digest('base64');
 // The install runs for the platform the test runs on (Windows or Linux), x64, so
 // the fake uv's path, the interpreter's path and the pinned key all agree.
 const platform = process.platform;
 const arch = 'x64';
 const KEY = `${platform}-${arch}`;
 
+/** The tables an install goes by, as `pins.mjs` holds the real ones. */
+type Pins = NonNullable<Parameters<typeof partState>[3]>;
+/** One request that the fake origins got. */
+type Asked = { host: string; path: string; headers: Record<string, string> };
+
 // A tar entry: 512-byte header, then the data padded to 512.
-function tar(entries) {
+function tar(entries: { name: string; data?: Buffer; type?: string }[]) {
   const blocks = [];
   for (const { name, data = Buffer.alloc(0), type = '0' } of entries) {
     const h = Buffer.alloc(512);
@@ -38,7 +44,7 @@ function tar(entries) {
   return gzipSync(Buffer.concat(blocks));
 }
 
-const rows = map => Object.entries(map).map(([f, d]) => [f, d.length, sha256(d)]);
+const rows = (map: Record<string, Buffer>) => Object.entries(map).map(([f, d]) => [f, d.length, sha256(d)]);
 const DATA = {
   parakeet: { 'enc.bin': Buffer.from('encoder bytes'), 'tokens.txt': Buffer.from('a b c') },
   vad: { 'v.onnx': Buffer.from('vad') },
@@ -51,7 +57,7 @@ const NODE_TGZ = tar([
   { name: 'package/extra.txt', data: Buffer.from('not in the table') },
 ]);
 const WIN_TGZ = tar([{ name: 'package/addon.node', data: Buffer.from('native') }]);
-const archive = (name, platformKey, dest, tgz, files) => ({ name, url: `/${name}/-/${name}.tgz`, platform: platformKey, dest, size: tgz.length, sha256: sha256(tgz), sha512: sha512(tgz), files });
+const archive = (name: string, platformKey: string | null, dest: string, tgz: Buffer, files: ReturnType<typeof rows>) => ({ name, url: `/${name}/-/${name}.tgz`, platform: platformKey, dest, size: tgz.length, sha256: sha256(tgz), sha512: sha512(tgz), files });
 const PINS = {
   ARCHIVES: [
     archive('node-pkg', null, 'node_modules/node-pkg', NODE_TGZ, rows({ 'index.js': Buffer.from('module.exports = 1;') })),
@@ -64,18 +70,18 @@ const PINS = {
     { part: 'phonon', src: 'hf', base: '/o/ph/resolve/abc/', dest: 'hf/hub/m/snapshots/abc/', files: rows(DATA.phonon) },
   ],
   LOCKS: { [KEY]: 'lock-test.txt' },
-};
+} as unknown as Pins;
 
 // What the fake origins serve, by `host + path`.
 function served() {
   const m = new Map();
   m.set('registry.npmjs.org/node-pkg/-/node-pkg.tgz', NODE_TGZ);
   m.set('registry.npmjs.org/win-pkg/-/win-pkg.tgz', WIN_TGZ);
-  for (const g of PINS.FILES) for (const [f] of g.files) m.set(`${g.src === 'hf' ? 'huggingface.co' : 'github.com'}${g.base}${f}`, Object.values(DATA).map(d => d[f]).find(Boolean));
+  for (const g of PINS.FILES) for (const [f] of g.files) m.set(`${g.src === 'hf' ? 'huggingface.co' : 'github.com'}${g.base}${f}`, Object.values(DATA).map(d => (d as Record<string, Buffer>)[f as string]).find(Boolean));
   return m;
 }
-const reply = (status, body, headers = {}) => ({ status, headers, body: (async function* () { if (body) yield body; })() });
-const fakeTransport = (map, log = []) => async (url, headers) => {
+const reply = (status: number, body: any, headers = {}) => ({ status, headers, body: (async function* () { if (body) yield body; })() });
+const fakeTransport = (map: Map<string, any>, log: Asked[] = []) => async (url: URL, headers: any) => {
   log.push({ host: url.host, path: url.pathname, headers });
   const b = map.get(`${url.host}${url.pathname}`);
   return b ? reply(200, b) : reply(404, null);
@@ -84,7 +90,7 @@ const fakeTransport = (map, log = []) => async (url, headers) => {
 const win = process.platform === 'win32';
 const BIN = win ? 'C:\\fake\\bin' : '/fake/bin';
 const UV = win ? win32.join(BIN, 'uv.exe') : posix.join(BIN, 'uv');
-const fakeFs = { isFile: p => p === UV, realpath: p => p };
+const fakeFs = { isFile: (p: any) => p === UV, realpath: (p: any) => p };
 const pathValue = BIN;
 
 function fixture() {
@@ -95,7 +101,7 @@ function fixture() {
 
 // A fake uv: `venv` makes the folder and an interpreter file; `pip install`
 // puts one package file in it; `cache dir` answers a folder.
-const fakeUv = calls => async (file, args, opts) => {
+const fakeUv = (calls: any[]) => async (file: string, args: any, opts: any) => {
   calls.push({ file, args, opts });
   if (args[0] === 'cache') return { code: 0, stdout: win ? 'C:\\fake\\uvcache\n' : '/fake/uvcache\n' };
   if (args[0] === 'venv') {
@@ -111,7 +117,7 @@ const fakeUv = calls => async (file, args, opts) => {
   return { code: 0, stdout: '' };
 };
 
-const install = (f, over = {}) =>
+const install = (f: any, over = {}) =>
   installRuntime({ home: f.home, platform, arch, pathValue, startDir: join(tmpdir(), 'elsewhere'), fs: fakeFs, env: {}, pins: PINS, lockDir: tmpdir(), free: () => Infinity, runUv: fakeUv([]), transport: fakeTransport(served()), ...over });
 
 test('claim 14: every part is fetched, checked and renamed into place; verify then reports ok', async () => {
@@ -133,8 +139,8 @@ test('claim 14: a rerun skips what is current, and fetches again a file changed 
   const locks = mkdtempSync(join(tmpdir(), 'incantation-locks-'));
   try {
     writeFileSync(join(locks, 'lock-test.txt'), 'wheel-a --hash=sha256:aa\n');
-    const calls = [];
-    const log = [];
+    const calls: any[] = [];
+    const log: Asked[] = [];
     const again = () => install(f, { lockDir: locks, runUv: fakeUv(calls), transport: fakeTransport(served(), log) });
     await again();
     calls.length = 0;
@@ -162,7 +168,7 @@ test('claim 14: a rerun skips what is current, and fetches again a file changed 
 });
 
 test('claim 14: a file whose size or sha256 differs from its pin is not kept, and the part fails naming that file', async () => {
-  for (const [label, mutate] of [['sha256', b => Buffer.from(b.toString().toUpperCase())], ['size', b => Buffer.concat([b, Buffer.from('+')])]]) {
+  for (const [label, mutate] of [['sha256', b => Buffer.from(b.toString().toUpperCase())], ['size', b => Buffer.concat([b, Buffer.from('+')])]] satisfies [string, (b: any) => unknown][]) {
     const f = fixture();
     try {
       const map = served();
@@ -212,7 +218,7 @@ test('claim 14: an archive entry that is a link, absolute, has a drive, a backsl
 
 test('claim 14: a redirect to a host the table does not name, or over http, is refused; a named one is followed', async () => {
   const body = Buffer.from('payload');
-  const run = (location, origins) =>
+  const run = (location: string, origins?: string[]) =>
     download({
       src: 'hf',
       urlPath: '/o/r/resolve/abc/f',
@@ -220,8 +226,8 @@ test('claim 14: a redirect to a host the table does not name, or over http, is r
       sha256: sha256(body),
       out: join(tmpdir(), `incantation-dl-${process.pid}-${Math.random().toString(16).slice(2)}`),
       origins,
-      transport: async url => (url.host === 'huggingface.co' ? reply(302, null, { location }) : reply(200, body)),
-    });
+      transport: async (url: URL) => (url.host === 'huggingface.co' ? reply(302, null, { location }) : reply(200, body)),
+    } as any);
   assert.deepEqual(await run('https://evil.example/f'), { ok: false, why: 'redirect host' });
   assert.deepEqual(await run('http://us.aws.cdn.hf.co/f'), { ok: false, why: 'redirect' });
   assert.deepEqual(await run('https://us.aws.cdn.hf.co/f'), { ok: true });
@@ -235,14 +241,14 @@ test('claim 14: with HTTPS_PROXY and NODE_USE_ENV_PROXY set at start, the fake p
     hits.push(1);
     sock.destroy();
   });
-  await new Promise(res => proxy.listen(0, '127.0.0.1', res));
-  const child = label =>
+  await new Promise<void>(res => proxy.listen(0, '127.0.0.1', res));
+  const child = (label: string) =>
     new Promise(res => {
       const code = `import { request } from 'node:https'; import { makeTransport } from ${JSON.stringify(new URL('../skills/incantation/scripts/runtime/install.mjs', import.meta.url).href)};
         const url = new URL('https://example.invalid/x');
         if (process.argv[1] === 'control') { const r = request(url); r.on('error', () => process.exit(0)); r.end(); }
         else makeTransport()(url, {}).catch(() => process.exit(0));`;
-      const p = spawn(process.execPath, ['--input-type=module', '-e', code, label], { env: { ...process.env, HTTPS_PROXY: `http://127.0.0.1:${proxy.address().port}`, HTTP_PROXY: `http://127.0.0.1:${proxy.address().port}`, NODE_USE_ENV_PROXY: '1' }, stdio: 'ignore' });
+      const p = spawn(process.execPath, ['--input-type=module', '-e', code, label], { env: { ...process.env, HTTPS_PROXY: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`, HTTP_PROXY: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`, NODE_USE_ENV_PROXY: '1' }, stdio: 'ignore' });
       p.on('exit', res);
     });
   try {
@@ -259,7 +265,7 @@ test('claim 14: with HTTPS_PROXY and NODE_USE_ENV_PROXY set at start, the fake p
 test('claim 14: no request carries a cookie, a token or an authorization header', async () => {
   const f = fixture();
   try {
-    const log = [];
+    const log: Asked[] = [];
     await install(f, { transport: fakeTransport(served(), log) });
     assert.ok(log.length > 5);
     for (const l of log) assert.deepEqual(Object.keys(l.headers).sort(), ['accept-encoding', 'user-agent']);
@@ -271,7 +277,7 @@ test('claim 14: no request carries a cookie, a token or an authorization header'
 test('claim 14: nothing in runtime.partial is run; uv runs from the runtime folder with the fixed flags and a named environment', async () => {
   const f = fixture();
   try {
-    const calls = [];
+    const calls: any[] = [];
     const env = { PATH: BIN, SystemRoot: 'C:\\Windows', TEMP: 'T', UV_INDEX_URL: 'https://evil.example', PIP_INDEX_URL: 'https://evil.example', HTTPS_PROXY: 'http://evil.example', HF_TOKEN: 'hf_secret', USERPROFILE: f.home };
     await install(f, { runUv: fakeUv(calls), env });
     const pip = calls.find(c => c.args[0] === 'pip');
@@ -284,7 +290,7 @@ test('claim 14: nothing in runtime.partial is run; uv runs from the runtime fold
     assert.ok(calls.find(c => c.args[0] === 'venv').args.includes('--managed-python'));
     assert.equal(pip.opts.cwd, runtimeDir(f.home));
     assert.deepEqual(Object.keys(pip.opts.env).sort(), ['PATH', ...(win ? ['SYSTEMROOT'] : []), 'TEMP', 'USERPROFILE', 'UV_CACHE_DIR'].sort());
-    for (const c of calls) assert.ok(!c.args.some(a => String(a).includes('runtime.partial')), 'uv never touches runtime.partial');
+    for (const c of calls) assert.ok(!c.args.some((a: any) => String(a).includes('runtime.partial')), 'uv never touches runtime.partial');
   } finally {
     f.remove();
   }
@@ -292,11 +298,11 @@ test('claim 14: nothing in runtime.partial is run; uv runs from the runtime fold
 
 test('claim 14: uv from a relative PATH entry or the working folder is never run', () => {
   const start = win ? 'C:\\work' : '/work';
-  const fsAt = place => ({ isFile: p => p === place, realpath: p => p });
+  const fsAt = (place: string) => ({ isFile: (p: any) => p === place, realpath: (p: any) => p });
   const inWork = win ? win32.join(start, 'uv.exe') : posix.join(start, 'uv');
-  assert.equal(findUv({ platform: process.platform, pathValue: `${start}${win ? ';' : ':'}.${win ? ';' : ':'}bin`, startDir: start, fs: fsAt(inWork) }), null);
-  assert.equal(findUv({ platform: process.platform, pathValue: 'relative', startDir: start, fs: fsAt(win ? 'relative\\uv.exe' : 'relative/uv') }), null);
-  assert.equal(findUv({ platform: process.platform, pathValue: BIN, startDir: start, fs: fsAt(UV) }), UV);
+  assert.equal(findUv({ platform: process.platform, pathValue: `${start}${win ? ';' : ':'}.${win ? ';' : ':'}bin`, startDir: start, fs: fsAt(inWork) } as any), null);
+  assert.equal(findUv({ platform: process.platform, pathValue: 'relative', startDir: start, fs: fsAt(win ? 'relative\\uv.exe' : 'relative/uv') } as any), null);
+  assert.equal(findUv({ platform: process.platform, pathValue: BIN, startDir: start, fs: fsAt(UV) } as any), UV);
 });
 
 test('claim 14: namedEnv passes the named list and nothing else', () => {
@@ -321,7 +327,7 @@ test('claim 14: the real table holds no .bz2, only https sources, full commits a
   for (const g of FILES) {
     assert.ok(Object.hasOwn(SOURCES, g.src));
     if (g.src === 'hf') assert.match(g.base, /\/resolve\/[0-9a-f]{40}\/$/);
-    for (const [file, size, hash] of g.files) {
+    for (const [file, size, hash] of g.files as [string, number, string][]) {
       assert.ok(!file.endsWith('.bz2'));
       assert.ok(Number.isInteger(size) && size >= 0);
       assert.match(hash, /^[0-9a-f]{64}$/);
@@ -360,9 +366,9 @@ test('claim 15: plan prints each part\'s state and size and whether uv was found
 test('claim 15: with no uv or too little disk, install refuses early via log with code 1 and downloads nothing', async () => {
   const f = fixture();
   try {
-    const log = [];
-    const logged = [];
-    const { lines, code } = await install(f, { pathValue: '', transport: fakeTransport(served(), log), log: l => logged.push(l) });
+    const log: Asked[] = [];
+    const logged: string[] = [];
+    const { lines, code } = await install(f, { pathValue: '', transport: fakeTransport(served(), log), log: (l: string) => logged.push(l) });
     assert.equal(code, 1);
     assert.deepEqual(lines, ['python failed no uv']);
     assert.deepEqual(logged, ['python failed no uv']);
@@ -371,8 +377,8 @@ test('claim 15: with no uv or too little disk, install refuses early via log wit
     assert.equal(existsSync(join(runtimeDir(f.home), 'parakeet')), false);
     const g = fixture();
     try {
-      const shortLog = [];
-      const short = await install(g, { free: () => 10, transport: fakeTransport(served(), log), log: l => shortLog.push(l) });
+      const shortLog: string[] = [];
+      const short = await install(g, { free: () => 10, transport: fakeTransport(served(), log), log: (l: string) => shortLog.push(l) });
       assert.equal(short.code, 1);
       assert.match(short.lines[0], /not enough free disk space/);
       assert.deepEqual(shortLog, short.lines);
@@ -435,10 +441,10 @@ test('claim 15: nothing installed reads as absent for every part, and nothing is
 
 // ---- platforms (GRIM-56) -------------------------------------------------
 
-const LOCK_TEXT = name => readFileSync(new URL(`../skills/incantation/scripts/runtime/${name}`, import.meta.url), 'utf8');
-const pinned = text => [...text.matchAll(/^([a-z0-9-]+)==(\S+) \\$/gm)].map(m => `${m[1]}==${m[2]}`);
+const LOCK_TEXT = (name: string) => readFileSync(new URL(`../skills/incantation/scripts/runtime/${name}`, import.meta.url), 'utf8');
+const pinned = (text: string) => [...text.matchAll(/^([a-z0-9-]+)==(\S+) \\$/gm)].map(m => `${m[1]}==${m[2]}`);
 // A lock's pins and hashes, by package, with uv's "via" comments dropped.
-const lockBody = text => {
+const lockBody = (text: string) => {
   const out = new Map();
   let pkg = null;
   for (const line of text.split('\n')) {
@@ -454,10 +460,10 @@ test('GRIM-56: every platform with a lock has a pinned addon, and the locks pin 
   for (const key of Object.keys(LOCKS)) assert.ok(ARCHIVES.some(a => a.platform === key), `no addon pinned for ${key}`);
   const base = lockBody(LOCK_TEXT(LOCKS['linux-x64']));
   assert.ok(base.has('onnxruntime==1.32.0'));
-  for (const key of ['win32-x64', 'linux-arm64', 'darwin-arm64']) assert.deepEqual(lockBody(LOCK_TEXT(LOCKS[key])), base, key);
+  for (const key of ['win32-x64', 'linux-arm64', 'darwin-arm64']) assert.deepEqual(lockBody(LOCK_TEXT(LOCKS[key as keyof typeof LOCKS])), base, key);
   const intel = lockBody(LOCK_TEXT(LOCKS['darwin-x64']));
   for (const [p, hashes] of base) if (!p.startsWith('onnxruntime==')) assert.deepEqual(intel.get(p), hashes, p);
-  const name = p => p.split('==')[0];
+  const name = (p: any) => p.split('==')[0];
   const added = pinned(LOCK_TEXT(LOCKS['darwin-x64'])).filter(p => !base.has(p)).map(name).sort();
   assert.deepEqual(added, ['coloredlogs', 'humanfriendly', 'mpmath', 'onnxruntime', 'sympy']);
   assert.ok(intel.has('onnxruntime==1.23.2'));
@@ -479,11 +485,11 @@ test('GRIM-56: on Apple Silicon, Intel macOS and Linux ARM the plan holds the wh
 test('GRIM-56: below the wheels\' macOS floor the plan marks ok false, names the floor and its upstream reason, and plans no turn or Phonon model', () => {
   const f = fixture();
   try {
-    for (const [a, release, floor, why] of [['arm64', '22.6.0', 'macOS 14', /onnxruntime 1\.32\.0/], ['x64', '21.6.0', 'macOS 13', /onnxruntime 1\.23\.2/]]) {
+    for (const [a, release, floor, why] of [['arm64', '22.6.0', 'macOS 14', /onnxruntime 1\.32\.0/], ['x64', '21.6.0', 'macOS 13', /onnxruntime 1\.23\.2/]] satisfies [string, string, string, RegExp][]) {
       const plan = planRuntime({ home: f.home, platform: 'darwin', arch: a, release, uv: UV });
       assert.equal(plan.ok, false);
       const py = plan.lines.find(l => l.startsWith('python '));
-      assert.ok(py.startsWith(`python unavailable needs ${floor}: `) && why.test(py), py);
+      assert.ok(py!.startsWith(`python unavailable needs ${floor}: `) && why.test(py!), py);
       assert.ok(plan.lines.includes('turn skipped no python layer') && plan.lines.includes('phonon skipped no python layer'), plan.lines.join(' | '));
       assert.ok(plan.lines.some(l => /^addon missing \d+ MB$/.test(l)));
     }
@@ -510,11 +516,11 @@ test('GRIM-56: Windows on ARM and unsupported platforms set ok false and say why
 test('GRIM-56: install below the floor or on an unsupported platform refuses early via log without downloading anything', async () => {
   const f = fixture();
   try {
-    const calls = [];
-    const log = [];
-    const logged = [];
+    const calls: any[] = [];
+    const log: Asked[] = [];
+    const logged: string[] = [];
     const floor = { [KEY]: { release: 99, name: 'Test OS 99', why: 'the test wheel needs it' } };
-    const { lines, code } = await install(f, { pins: { ...PINS, PYTHON_FLOOR: floor }, release: '20.1.0', runUv: fakeUv(calls), transport: fakeTransport(served(), log), log: l => logged.push(l) });
+    const { lines, code } = await install(f, { pins: { ...PINS, PYTHON_FLOOR: floor }, release: '20.1.0', runUv: fakeUv(calls), transport: fakeTransport(served(), log), log: (l: string) => logged.push(l) });
     assert.equal(code, 1);
     assert.deepEqual(lines, ['python failed needs Test OS 99: the test wheel needs it']);
     assert.deepEqual(logged, lines);
@@ -557,7 +563,7 @@ test('GRIM-56: install below the floor or on an unsupported platform refuses ear
 // ---- the hearing model (incantation C59) -------------------------------
 
 const COHERE = { 'tokenizer.json': Buffer.from('{"model":{}}'), 'onnx/enc.onnx': Buffer.from('cohere encoder') };
-const PINS_BOTH = { ...PINS, FILES: [...PINS.FILES, { part: 'hearing', model: 'cohere', src: 'hf', base: '/o/c/resolve/abc/', dest: 'cohere-nano/', files: rows(COHERE) }] };
+const PINS_BOTH = { ...PINS, FILES: [...PINS.FILES, { part: 'hearing', model: 'cohere', src: 'hf', base: '/o/c/resolve/abc/', dest: 'cohere-nano/', files: rows(COHERE) }] } as unknown as Pins;
 function servedBoth() {
   const m = served();
   for (const [f, d] of Object.entries(COHERE)) m.set(`huggingface.co/o/c/resolve/abc/${f}`, d);
@@ -568,9 +574,9 @@ test('incantation C59: the real table holds one hearing group per model, Cohere\
   const hearing = FILES.filter(g => g.part === 'hearing');
   assert.deepEqual(hearing.map(g => g.model).sort(), ['cohere', 'parakeet']);
   const cohere = hearing.find(g => g.model === 'cohere');
-  assert.equal(cohere.base, '/onnx-community/cohere-transcribe-2.0-nano-ONNX/resolve/772ddbc4c50b683b944afd58dc48e1bbc9040797/');
-  assert.equal(cohere.dest, 'cohere-nano/');
-  assert.deepEqual(cohere.files, [
+  assert.equal(cohere!.base, '/onnx-community/cohere-transcribe-2.0-nano-ONNX/resolve/772ddbc4c50b683b944afd58dc48e1bbc9040797/');
+  assert.equal(cohere!.dest, 'cohere-nano/');
+  assert.deepEqual(cohere!.files, [
     ['tokenizer.json', 1816684, 'e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5'],
     ['onnx/encoder_model_q4.onnx', 963817, '785079b9d128be0c60875457f9d532d54a3877f9872a508618951c5806341030'],
     ['onnx/encoder_model_q4.onnx_data', 423022036, '455bd3e0856f847048a851f46bdbd1ae1b4e270ba2b1f0e9268bfc94a5e4cfaa'],
@@ -596,7 +602,7 @@ test('incantation C59: with no model named, a table holding both models installs
 test('incantation C59: with Cohere named, the hearing part is Cohere\'s files alone, and Parakeet\'s are neither needed nor touched', async () => {
   const f = fixture();
   try {
-    const log = [];
+    const log: Asked[] = [];
     const plan = planRuntime({ home: f.home, platform, arch, uv: UV, pins: PINS_BOTH, hearing: 'cohere' });
     const bytes = Object.values(COHERE).reduce((n, d) => n + d.length, 0);
     assert.ok(plan.lines.includes(`hearing missing ${Math.max(1, Math.ceil(bytes / 1e6))} MB`));
@@ -641,19 +647,19 @@ test('incantation C65: a part that gained a pinned file fetches that file alone,
     await install(f);
     const voice = Buffer.alloc(2_000_000, 7);
     const phonon = PINS.FILES.find(g => g.part === 'phonon');
-    const grown = { ...PINS, FILES: PINS.FILES.map(g => (g === phonon ? { ...g, files: [...g.files, ['voices/b.safetensors', voice.length, sha256(voice)]] } : g)) };
+    const grown = { ...PINS, FILES: PINS.FILES.map(g => (g === phonon ? { ...g, files: [...g.files, ['voices/b.safetensors', voice.length, sha256(voice)]] } : g)) } as unknown as Pins;
     assert.equal(partState(f.home, 'phonon', KEY, grown), 'damaged', 'the guard sees the part as incomplete');
     const plan = planRuntime({ home: f.home, platform, arch, uv: UV, pins: grown });
     assert.ok(plan.lines.includes('phonon missing 2 MB'), plan.lines.join('\n'));
     assert.ok(plan.lines.includes('hearing present 1 MB'));
-    assert.match(plan.lines.find(l => l.startsWith('total download ')), /^total download 2 MB, /);
+    assert.match(plan.lines.find(l => l.startsWith('total download '))!, /^total download 2 MB, /);
     const map = served();
-    map.set(`huggingface.co${phonon.base}voices/b.safetensors`, voice);
-    const log = [];
+    map.set(`huggingface.co${phonon!.base}voices/b.safetensors`, voice);
+    const log: Asked[] = [];
     const { code, lines } = await install(f, { pins: grown, transport: fakeTransport(map, log) });
     assert.equal(code, 0, lines.join('\n'));
-    assert.deepEqual(log.map(l => l.path), [`${phonon.base}voices/b.safetensors`], 'only the new file is fetched');
-    const dest = join(runtimeDir(f.home), ...phonon.dest.split('/'));
+    assert.deepEqual(log.map(l => l.path), [`${phonon!.base}voices/b.safetensors`], 'only the new file is fetched');
+    const dest = join(runtimeDir(f.home), ...phonon!.dest.split('/'));
     assert.equal(readFileSync(join(dest, 'model.safetensors'), 'utf8'), 'phonon', 'the kept file is in place');
     assert.equal(readFileSync(join(dest, 'voices', 'b.safetensors')).length, voice.length);
     assert.equal(checkRuntime(f.home, KEY, grown).ok, true);
@@ -664,25 +670,25 @@ test('incantation C65: a part that gained a pinned file fetches that file alone,
 
 test('incantation C65: the real table pins the file of every English voice offered, from Phonon\'s voice catalog at its full commit, and the Phonon part is about 113 MB', () => {
   const catalog = FILES.find(g => g.part === 'phonon' && g.base.startsWith('/gradium/phonon-voices/'));
-  assert.equal(catalog.base, '/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/');
-  const pinned = new Set(catalog.files.map(([file]) => file));
+  assert.equal(catalog!.base, '/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/');
+  const pinned = new Set(catalog!.files.map(([file]) => file));
   assert.ok(pinned.has('voices.jsonl'));
   assert.equal(Object.keys(VOICES).length, 37);
   for (const id of Object.keys(VOICES)) assert.ok(pinned.has(`voices/${phononVoiceId(id)}.safetensors`), id);
-  assert.equal(catalog.files.length, 38, 'the catalog and one file per voice offered, nothing more');
+  assert.equal(catalog!.files.length, 38, 'the catalog and one file per voice offered, nothing more');
   // Everly's file is required with the catalog; every other voice's is optional, so an install with Everly alone works.
-  assert.deepEqual(catalog.files.filter(r => r[3] !== true).map(([file]) => file), ['voices.jsonl', `voices/${phononVoiceId('everly')}.safetensors`]);
-  assert.ok(catalog.files.filter(r => r[3] === true).length === 36);
+  assert.deepEqual(catalog!.files.filter(r => r[3] !== true).map(([file]) => file), ['voices.jsonl', `voices/${phononVoiceId('everly')}.safetensors`]);
+  assert.ok(catalog!.files.filter(r => r[3] === true).length === 36);
   assert.equal(Math.ceil(specOf('phonon', 'win32-x64').bytes / 1_000_000), 113);
 });
 
 // GRIM-388: the test table with Phonon's other voices as optional files, served beside the required ones.
 const OPTIONAL = { 'voices/z.safetensors': Buffer.alloc(1_500_000, 3), 'voices/y.safetensors': Buffer.from('y voice') };
 const PHONON = PINS.FILES.find(g => g.part === 'phonon');
-const PINS_OPT = { ...PINS, FILES: PINS.FILES.map(g => (g === PHONON ? { ...g, files: [...g.files, ...Object.entries(OPTIONAL).map(([f, d]) => [f, d.length, sha256(d), true])] } : g)) };
+const PINS_OPT = { ...PINS, FILES: PINS.FILES.map(g => (g === PHONON ? { ...g, files: [...g.files, ...Object.entries(OPTIONAL).map(([f, d]) => [f, d.length, sha256(d), true])] } : g)) } as unknown as Pins;
 function servedOpt() {
   const m = served();
-  for (const [f, d] of Object.entries(OPTIONAL)) m.set(`huggingface.co${PHONON.base}${f}`, d);
+  for (const [f, d] of Object.entries(OPTIONAL)) m.set(`huggingface.co${PHONON!.base}${f}`, d);
   return m;
 }
 
@@ -695,14 +701,14 @@ test('incantation C65: an install with no optional voice works as before; the pl
     assert.deepEqual(verifyRuntime({ home: f.home, platform, arch, pins: PINS_OPT }).code, 0, 'an optional file not on disk is not a fault');
     const plan = planRuntime({ home: f.home, platform, arch, uv: UV, pins: PINS_OPT });
     assert.ok(plan.lines.includes('phonon present 2 MB') && plan.lines.includes('phonon optional missing 2 MB'), plan.lines.join('\n'));
-    assert.match(plan.lines.find(l => l.startsWith('total download ')), /^total download 2 MB, /);
-    const log = [];
+    assert.match(plan.lines.find(l => l.startsWith('total download '))!, /^total download 2 MB, /);
+    const log: Asked[] = [];
     const { code } = await install(f, { pins: PINS_OPT, transport: fakeTransport(servedOpt(), log) });
     assert.equal(code, 0);
-    assert.deepEqual(log.map(l => l.path).sort(), Object.keys(OPTIONAL).map(n => `${PHONON.base}${n}`).sort(), 'only the optional voices are fetched');
+    assert.deepEqual(log.map(l => l.path).sort(), Object.keys(OPTIONAL).map(n => `${PHONON!.base}${n}`).sort(), 'only the optional voices are fetched');
     assert.ok(!planRuntime({ home: f.home, platform, arch, uv: UV, pins: PINS_OPT }).lines.some(l => l.includes('optional')));
     // A voice file that is there is checked as any other.
-    writeFileSync(join(runtimeDir(f.home), ...PHONON.dest.split('/'), 'voices', 'y.safetensors'), 'Y VOICE');
+    writeFileSync(join(runtimeDir(f.home), ...PHONON!.dest.split('/'), 'voices', 'y.safetensors'), 'Y VOICE');
     assert.deepEqual(verifyRuntime({ home: f.home, platform, arch, pins: PINS_OPT }).lines.find(l => l.startsWith('phonon')), 'phonon failed voices/y.safetensors');
   } finally {
     f.remove();
@@ -712,8 +718,8 @@ test('incantation C65: an install with no optional voice works as before; the pl
 test('incantation C65: fetchOptional brings one optional voice, checked, and nothing else; it refuses a required file and a part not on disk', async () => {
   const f = fixture();
   try {
-    const log = [];
-    const one = file => fetchOptional({ home: f.home, platform, arch, part: 'phonon', file, pins: PINS_OPT, transport: fakeTransport(servedOpt(), log) });
+    const log: Asked[] = [];
+    const one = (file: string) => fetchOptional({ home: f.home, platform, arch, part: 'phonon', file, pins: PINS_OPT, transport: fakeTransport(servedOpt(), log) });
     assert.equal(await one('voices/y.safetensors'), false, 'Phonon is not on disk');
     assert.deepEqual(log, []);
     await install(f);
@@ -721,13 +727,13 @@ test('incantation C65: fetchOptional brings one optional voice, checked, and not
     assert.equal(await one('voices/../model.safetensors'), false);
     assert.deepEqual(log, []);
     assert.equal(await one('voices/y.safetensors'), true);
-    assert.deepEqual(log.map(l => l.path), [`${PHONON.base}voices/y.safetensors`]);
-    const dir = join(runtimeDir(f.home), ...PHONON.dest.split('/'), 'voices');
+    assert.deepEqual((log as Asked[]).map(l => l.path), [`${PHONON!.base}voices/y.safetensors`]);
+    const dir = join(runtimeDir(f.home), ...PHONON!.dest.split('/'), 'voices');
     assert.deepEqual(readdirSync(dir), ['y.safetensors'], 'in place, and no partial file left');
     assert.equal(await one('voices/y.safetensors'), true, 'one already there');
     assert.equal(log.length, 1, 'is not fetched again');
     const bad = servedOpt();
-    bad.set(`huggingface.co${PHONON.base}voices/z.safetensors`, Buffer.alloc(1_500_000, 4));
+    bad.set(`huggingface.co${PHONON!.base}voices/z.safetensors`, Buffer.alloc(1_500_000, 4));
     assert.equal(await fetchOptional({ home: f.home, platform, arch, part: 'phonon', file: 'voices/z.safetensors', pins: PINS_OPT, transport: fakeTransport(bad) }), false, 'bytes that miss the pin are refused');
     assert.deepEqual(readdirSync(dir), ['y.safetensors'], 'and leave nothing behind');
   } finally {
