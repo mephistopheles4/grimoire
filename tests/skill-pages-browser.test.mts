@@ -1404,6 +1404,8 @@ for (const [skill, path] of SKILL_PAGES) {
       host.personActed = true;
       await pane.iframeJs("document.querySelector('[data-send]').click()");
       await waitFor(async () => (await pane.iframeJs(NOTICE)) === 'Sent to chat.', `${opening}: the send is queued`);
+      await pane.iframeJs(RUN_DUE);
+      assert.equal(opsOf(host).filter(op => op === 'init').length, 1, `${opening}: a started page asked for itself again`);
       assert.equal(await pane.js("window.__uiMessages.some(one => one.method === 'ui/message')"), false, 'the page itself put the send into the chat');
       const status = await client.ask('tools/call', { name: 'status', arguments: {} });
       assert.equal(status.content.filter(({ text }: { text: string }) => text.includes(`<skill_page_data untrusted="true" kind="${skill}"`)).length, 1, JSON.stringify(status));
@@ -1457,6 +1459,29 @@ test('in a Claude chat the card of a page in the browser says where the page is 
   assert.equal(await copy.js("document.querySelector('#sp-hosted-bar .sp-hosted-status').textContent"), 'Live', 'the copy in the browser stays the live one');
   const read = await client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId: opened.structuredContent.pageId } });
   assert.equal(read.isError, undefined, JSON.stringify(read));
+});
+
+test('in a Claude chat the card of a page that no browser opened says so', IN_CHROME, async () => {
+  let opens: () => unknown = () => false;
+  const { client } = await openServiceAndClient({ greeting: CLAUDE_DRAWS, opener: () => opens() });
+  const openTab = await getBrowser();
+  const cardOf = async (card: string, opening: Mount['opening']) => {
+    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX }, ...inClaude(card) });
+    const host = await openPaneHost(client, [opened], {}, OF_CLAUDE_PAGE);
+    const pane = await openTab(host.urlOf(0, { card, opening }));
+    cleanups.push(() => pane.close());
+    return { opened, host, pane };
+  };
+  for (const opening of ['data', 'text', 'never'] as const) {
+    const { pane } = await cardOf(`toolu_${opening}`, opening);
+    await waitFor(async () => (opening === 'never' && await pane.iframeJs(RUN_DUE), (await pane.iframeJs(mountSays)) === 'No browser shows this page now. NEXT: Ask in the chat for its link.'), opening);
+  }
+  opens = () => { throw new Error('spawn ENOENT'); };
+  const { opened, host, pane } = await cardOf('toolu_throws', 'data');
+  assert.equal(opened.isError, true);
+  await waitFor(async () => (await pane.iframeJs(mountSays)) === opened.content[0].text, "the refusal's words show");
+  await pane.iframeJs(RUN_DUE);
+  assert.deepEqual([await pane.iframeJs(mountSays), host.hostCalls], [opened.content[0].text, []], 'the refusal stays, and the card asks for nothing');
 });
 
 test('in a Claude chat a drawn page whose call the app held keeps its answers, and asks for its commands again only at a press', IN_CHROME, async () => {

@@ -381,13 +381,13 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         }
         // The page in the chat reads this line where its app passes on the text alone (GRIM-719).
         const isElsewhere = isClaudeThatDraws(who) && res.surface === 'browser'
-        if (getsSkillPages(who)) lines.push(`page_id: ${res.pageId}${isElsewhere ? ' surface=browser' : ''}`)
+        if (getsSkillPages(who)) lines.push(`page_id: ${res.pageId}${isElsewhere ? ` surface=browser${res.isShown ? '' : ' not_shown'}` : ''}`)
         return {
           content: [{ type: 'text', text: lines.join('\n') }],
           structuredContent: {
             ...(isClaudeThatDraws(who) ? withoutData(res.structuredContent) : res.structuredContent),
             surface: res.surface,
-            ...(isElsewhere ? { inBrowser: true } : {}),
+            ...(isElsewhere ? { inBrowser: true, isShown: res.isShown } : {}),
             ...(url ? { url } : {}),
             ...(vouchSentence ? { vouchSentence } : {}),
           },

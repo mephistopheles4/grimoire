@@ -107,6 +107,8 @@ export type SkillPageSession = {
   surface: 'browser' | 'mcp-app'
   browserUrl?: string
   poppedOut: boolean
+  /** The opener started a browser for it as it opened. */
+  isShown?: boolean
   paneDetached: boolean
   appAttached: boolean
   closed: boolean
@@ -713,6 +715,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         if (args.openBrowser !== false && options.opener) {
           try {
             isShown = (await options.opener(url)) !== false
+            session.isShown = isShown
           } catch {
             return {
               refused: 'Could not open the skill page in a browser.\nNEXT: Open the link manually or try skill_page_open again.',
@@ -881,7 +884,7 @@ export function openSkillPages(options: SkillPagesOptions) {
       if (op === 'init') {
         if (session.closed) return { closed: true, pageId: session.pageId }
         // Its copy in the browser stays the live one, and the card says where the page is. The other apps' card relays what is sent there.
-        if (session.surface === 'browser' && !pageOf(session.host)) return { ok: true, pageId: session.pageId, inBrowser: true }
+        if (session.surface === 'browser' && !pageOf(session.host)) return { ok: true, pageId: session.pageId, inBrowser: true, isShown: session.isShown || webOf(session).isConnected(session.pageId) }
         // An older card that loads again, as it does when the person scrolls back to it, does not take the page.
         const takes = args.take === true || session.newestCard === undefined || card === session.newestCard
         if (takes) {

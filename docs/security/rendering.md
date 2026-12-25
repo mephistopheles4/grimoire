@@ -159,9 +159,10 @@ and `set_state`). No command runs arbitrary script in the page (`eval` and
   Codex (`io.modelcontextprotocol/ui`) UI apps, `skill_page_open` renders inside
   the host's MCP App pane (`ui://brigade/pages/skill-page.html`,
   `connect-src 'none'`, `require-trusted-types-for 'script'`, `'sha256-...'`
-  script hashes), synced through app-only `skill_page_sync`. So it does in a Claude Code chat whose
-  app says that it draws pages, when the call names `mcp-app`. Otherwise in Claude Code,
-  in CLI hosts, and pop-outs from an MCP App pane, `skill-web.ts` serves
+  script hashes), synced through app-only `skill_page_sync`. The same holds in a
+  Claude Code chat whose app says that it draws pages, when the call names `mcp-app`. For
+  every other call in Claude Code, for CLI hosts, and for pop-outs from an MCP App pane,
+  `skill-web.ts` serves
   concurrent pages on `127.0.0.1` on a kept port (`<data>/skill-pages-port.json`,
   falling back to port `0` on `EADDRINUSE`).
 - **The address and secret.** `skill-web.ts` listens strictly on `127.0.0.1`
@@ -225,11 +226,14 @@ and `set_state`). No command runs arbitrary script in the page (`eval` and
 
 **What a page in a Claude chat passes through.** Each call between the page and the
 service goes through Claude Desktop, Claude Code and the hooks of the owner's own programs, which
-see it and may keep it: the answers, and words not yet sent. The answers to an opening and
+see it and may keep it: the page's draft and its folder's path, the answers, and words not yet sent. The answers to an opening and
 a reload hold none of that, since Claude keeps those in the transcript and with the card
 (page-link C38). Such a page has no port, link or secret until the person presses
-**Open in browser**, and the answer to that holds the link only when the service could
-not open it. The page may also show on the owner's other devices, with its buttons.
+**Open in browser**. An answer to that, to an opening or to a reload holds the link only
+when the service could not start a browser or no copy in one is connected. The page may also show on the owner's other devices, with its
+buttons; nobody has measured that ([open issues](threat-model.md#open-issues)).
+The mark of a page's call says that a page the app drew made it, not that the page is ours or
+that a person pressed.
 
 **What nothing holds.** An extension that may read every site, and a model that
 drives the browser, can read a hosted browser page, type in it, and press its

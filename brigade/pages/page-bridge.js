@@ -1204,17 +1204,17 @@
   }
 
   /* The person works on the page in their browser, so this card asks for nothing and says where the page is. */
-  function endAsInBrowser() {
+  function endAsInBrowser(isShown) {
     state.closed = true;
     state.connected = false;
-    state.inBrowser = true;
+    state.inBrowser = isShown === true;
     updateBar();
-    sayInPlace('This page is open in your browser.');
+    sayInPlace(isShown ? 'This page is open in your browser.' : 'No browser shows this page now. NEXT: Ask in the chat for its link.');
   }
 
   function start(res) {
     if (res.inBrowser) {
-      endAsInBrowser();
+      endAsInBrowser(res.isShown);
       return;
     }
     state.connected = true;
@@ -1247,13 +1247,13 @@
   /* The page's id, from the opening's data or from the line of its own in its text. */
   function openingOf(result) {
     var data = result.structuredContent;
-    if (data && data.pageId) return { pageId: data.pageId, inBrowser: data.inBrowser === true };
+    if (data && data.pageId) return { pageId: data.pageId, inBrowser: data.inBrowser === true, isShown: data.isShown === true };
     var text = result.content && result.content[0] && result.content[0].text;
     /* The last such line is the service's own: a title above it can hold one too. */
-    var lines = String(text || '').match(/^page_id: \S+( surface=browser)?$/gm);
+    var lines = String(text || '').match(/^page_id: \S+( surface=browser( not_shown)?)?$/gm);
     if (!lines) return null;
     var words = lines[lines.length - 1].split(' ');
-    return { pageId: words[1], inBrowser: words.length > 2 };
+    return { pageId: words[1], inBrowser: words.length > 2, isShown: words.length === 3 };
   }
 
   function startMcpApp() {
@@ -1265,7 +1265,7 @@
       var opening = openingOf(result);
       if (opening) {
         if (opening.inBrowser && !state.connected) {
-          endAsInBrowser();
+          endAsInBrowser(opening.isShown);
           return;
         }
         /* The card's id may have brought the page already. Asking again would take it from this very copy. */
@@ -1295,7 +1295,7 @@
       followTheme();
       keepClear(context.safeAreaInsets || {});
       updateBar();
-      setTimeout(askInit, cardNow() ? OPENING_WAIT_MS : 0);
+      setTimeout(function () { if (!state.connected && !wasRefused) askInit(); }, cardNow() ? OPENING_WAIT_MS : 0);
       if (typeof ResizeObserver === 'function' && document.body) {
         var ro = new ResizeObserver(function () {
           var rect = document.documentElement.getBoundingClientRect();

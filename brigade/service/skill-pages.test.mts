@@ -1155,7 +1155,7 @@ test('a Claude chat opens a page in the chat only when the call asks for that by
     if (args.skill === 'page') continue;
     const first = (await page({ op: 'init', pageId })).structuredContent!;
     if (!opens) await page({ op: 'state', pageId, view: first.view, state: { answers: 'ANSWER-ON-PAGE' } });
-    else assert.deepEqual(first, { ok: true, pageId, inBrowser: true });
+    else assert.deepEqual(first, { ok: true, pageId, inBrowser: true, isShown: true });
     holdsNothing(await call('skill_page_open', { ...args, pageId }, 'toolu_again' + before + opens), `${what}, again`);
     if (opens) continue;
 
@@ -1176,7 +1176,7 @@ test('in Claude the card of a page in the browser leaves the browser copy the li
   const opened = await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } }, 'toolu_1');
   const { pageId } = opened.structuredContent!;
   const { ws } = await signIn(openedUrls[0]!);
-  assert.deepEqual((await page({ op: 'init', card: 'toolu_1', take: true })).structuredContent, { ok: true, pageId, inBrowser: true });
+  assert.deepEqual((await page({ op: 'init', card: 'toolu_1', take: true })).structuredContent, { ok: true, pageId, inBrowser: true, isShown: true });
   const ack = nextMessage(ws);
   ws.send(JSON.stringify({ type: 'submit', id: 'one', text: 'from the browser' }));
   assert.deepEqual(await ack, { type: 'submit_ack', id: 'one', ok: true });
@@ -1195,6 +1195,9 @@ test('in Claude the card of a page in the browser leaves the browser copy the li
   assert.ok(!('url' in (await popout())));
   opens = () => false;
   assert.match((await popout()).url, /^http:\/\/127\.0\.0\.1:/);
+  const unopened = await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } }, 'toolu_3');
+  assert.match(unopened.content[0].text, /\npage_id: \S+ surface=browser not_shown$/);
+  assert.match(unopened.structuredContent!.url, /^http:\/\/127\.0\.0\.1:/);
   opens = () => { throw new Error('spawn ENOENT'); };
   assert.match((await popout()).url, /^http:\/\/127\.0\.0\.1:/);
 });
