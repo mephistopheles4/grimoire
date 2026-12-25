@@ -30,7 +30,8 @@ panes.
   Trusted-Types-strict CSP (`connect-src 'none'`, `sha256-...` script hashes)
   and communicates with the service through the app-only tool `skill_page_sync`
   (`_meta.ui.visibility: ['app']`, `init`, `poll` via `openHolds`, `ack`,
-  `state`, `submit`, `popout`, `detach`).
+  `state`, `submit`, `sent`, `popout`, `detach`). One card of a page is live at a
+  time (page-link C33).
 - **Multi-page loopback browser host (`skill-web.ts` + `page-bridge.js`):**
   Hosts with no MCP App pane (`claude-code`, CLI hosts) and popped-out MCP App
   pages open on `http://127.0.0.1:<keptPort>/p/<pageId>#<secret>` over HTTP and
@@ -122,3 +123,5 @@ listener on another address than `127.0.0.1`. Each is a new decision by the owne
 - **2026-12-13.** GRIM-465 moved the pages from the per-skill servers to the Brigade service.
 - **2026-12-23.** GRIM-612 took in what still held of ADR 0022.
 - **2026-12-24.** GRIM-657 added pages that grimoire did not write, on the owner's yes to what they can do.
+- **2026-12-25.** GRIM-719 gave a page in an app one live card, since two cards of a page took each other's
+  commands, and `sent`, by which the page says that the app took its send.

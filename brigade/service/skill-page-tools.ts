@@ -125,12 +125,17 @@ const MODEL_TOOLS: Tool[] = [
 
 const SYNC_TOOL: Tool = {
   name: 'skill_page_sync',
-  description: 'For the hosted skill-page MCP App alone. Synchronizes init, poll, ack, state, submit, popout, and detach.',
+  description: 'For the hosted skill-page MCP App alone. Synchronizes init, poll, ack, state, submit, sent, popout, and detach.',
   inputSchema: {
     type: 'object',
     properties: {
-      op: { type: 'string', enum: ['init', 'poll', 'ack', 'state', 'submit', 'popout', 'detach'] },
+      op: { type: 'string', enum: ['init', 'poll', 'ack', 'state', 'submit', 'sent', 'popout', 'detach'] },
       pageId: textProp,
+      card: textProp,
+      take: { type: 'boolean' },
+      view: textProp,
+      mark: textProp,
+      submission: { type: 'integer', minimum: 0 },
       lead: textProp,
       epoch: textProp,
       version: { type: 'integer', minimum: 0 },
@@ -146,7 +151,7 @@ const SYNC_TOOL: Tool = {
       text: textProp,
       payload: {},
     },
-    required: ['op', 'pageId'],
+    required: ['op'],
     additionalProperties: false,
   },
   _meta: { ui: { visibility: ['app'] } },
@@ -167,6 +172,12 @@ const CODEX_TOOL_META: Record<string, Partial<Tool>> = {
 }
 
 const ANTIGRAVITY_OPEN_META = entryOf('antigravity', SKILL_PAGE_URI, 'Skill Page')
+
+/** The app's id of the call, which it also gives the card that the call draws. Claude alone sends one today. */
+function cardOf(meta: unknown): string | undefined {
+  const id = (meta as Record<string, unknown> | undefined)?.['claudecode/toolUseId']
+  return typeof id === 'string' && id ? id : undefined
+}
 
 function errorResult(refused: string): ExtraToolCallResult {
   return {
@@ -296,6 +307,11 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
           leadId: resolved.leadId,
           op: args.op,
           pageId: args.pageId,
+          card: args.card,
+          take: args.take,
+          view: args.view,
+          mark: args.mark,
+          submission: args.submission,
           epoch: args.epoch,
           version: args.version,
           requestId: args.requestId,
@@ -328,6 +344,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
           leadId: resolved.leadId,
           host: who.host,
           hasPanel: hasPanel(who),
+          card: cardOf(meta),
           skill: args.skill,
           sourcePath,
           data: args.data,

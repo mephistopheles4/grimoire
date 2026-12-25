@@ -29,6 +29,8 @@
     connected: false,
     /* The page is open in another tab or window, and this copy waits (GRIM-473). */
     elsewhere: false,
+    hasSaved: false,
+    isLost: false,
     /* The next connection takes the page from another copy: a load or the person's press does, a reconnect never. */
     takes: true,
     paused: false,
@@ -41,6 +43,13 @@
     pollEpoch: '',
     pollVersion: 0,
     polling: false,
+    /* In an app: what makes this copy the live one. The service gives it, every call carries it, and it ends when the service gives the page to another copy. */
+    view: '',
+    asking: false,
+    /* The page is being drawn from what the service holds, so a save that the drawing sets off would only send older answers back. */
+    starting: false,
+    /* The mark of the answers that the chat took last. */
+    sentMark: '',
     submitSeq: 1,
     submitPending: Object.create(null),
     activeSkill: ''
@@ -124,7 +133,8 @@
   function reserveDockRoom(dock) {
     var root = document.documentElement;
     function measure() {
-      root.style.setProperty('--sp-dock-h', dock.offsetHeight + 'px');
+      /* The room is taken off the window's height, so what the app covers at the top is in it too. */
+      root.style.setProperty('--sp-dock-h', 'calc(' + dock.offsetHeight + 'px + var(--sp-safe-top, 0px))');
     }
     root.classList.add('sp-hosted');
     measure();
@@ -241,7 +251,7 @@
       refs.openBtn.setAttribute('aria-disabled', String(!state.connected || state.opening));
     }
     if (refs.popoutBtn) {
-      refs.popoutBtn.hidden = !state.pageId || state.closed;
+      refs.popoutBtn.hidden = !state.pageId || state.closed || state.elsewhere;
       refs.popoutLabel.textContent = state.poppedOut ? 'Reopen in browser' : 'Open in browser';
     }
     if (refs.detachedBanner) {
@@ -249,7 +259,7 @@
     }
     refs.elsewhereBanner.hidden = !state.elsewhere;
     refs.elsewhereText.textContent = state.elsewhere
-      ? (state.opening ? 'This page is now open in your browser.' : 'This page is open in another tab or window.') + ' This copy is paused, so nothing changed here is kept.'
+      ? (surface === 'mcp-app' ? 'This page is open in another card of this chat.' : state.opening ? 'This page is now open in your browser.' : 'This page is open in another tab or window.') + ' This copy is paused, so nothing changed here is kept.' + (state.isLost ? ' ' + LOST + 'Press Use it here, and make the change again.' : '')
       : '';
   }
 
@@ -280,8 +290,10 @@
     state.elsewhere = false;
     state.opening = false;
     state.takes = true;
+    if (surface === 'mcp-app') state.connected = false;
     updateBar();
-    connectBrowserWs();
+    if (surface === 'mcp-app') askInit(true);
+    else connectBrowserWs();
   }
 
   function setBarNotice(text) {
@@ -834,6 +846,17 @@
     if (ev.target.closest && ev.target.closest('[data-vl-scheme-toggle]')) schemeChosen = true;
   }, true);
 
+  /* The app's own controls may cover the page's edges: the page keeps clear of them (GRIM-719). */
+  function keepClear(insets) {
+    ['top', 'right', 'bottom', 'left'].forEach(function (side) {
+      var px = Number(insets[side]);
+      window.pageLink.safeArea[side] = px > 0 ? px : 0;
+      document.documentElement.style.setProperty('--sp-safe-' + side, window.pageLink.safeArea[side] + 'px');
+    });
+    /* What is placed against the window is placed again. */
+    window.dispatchEvent(new Event('resize'));
+  }
+
   function appNow() {
     if (!mcpApp) mcpApp = new McpApps.App({ name: 'grimoire-skill-page', version: '1.0.0' }, { availableDisplayModes: ['inline', 'fullscreen'] }, { autoResize: false });
     return mcpApp;
@@ -850,6 +873,9 @@
   /* What stands where the page would be, while it is not drawn: a card is never blank (GRIM-719). */
   var CANT_REACH = "This page can't reach grimoire from here. NEXT: Ask in the chat to open it in the browser.";
   var ANSWER_WAIT_MS = 5000;
+  var SENT = 'Sent to chat.';
+  /* For a change that came to the service after the page had moved, and after a newer change in the card that has it. */
+  var LOST = 'Your last change here came too late and was not kept. NEXT: ';
   /* The service's words for a page that is not there for this chat: noPage and notForLead in service/words.ts. */
   var IS_GONE = /^Refused: (No skill page with that id is open|That skill page belongs to another chat)\./;
 
@@ -876,17 +902,65 @@
     else setBarNotice(words);
   }
 
-  /* A refusal comes back as { refused: its words }. */
+  /* A refusal comes back as { refused: its words }. A copy that is no longer the live one gets { elsewhere: true }, and pauses. */
   function callSync(args) {
+    var view = state.view;
+    if (view) args.view = view;
     return appNow().callServerTool({ name: 'skill_page_sync', arguments: args }, NO_TIMEOUT).then(function (res) {
-      var text = res && res.content && res.content[0] && res.content[0].text;
-      if (res && res.isError) return { refused: String(text || 'Refused: The service gave no reason. NEXT: Ask in the chat to open the page again.') };
-      if (res && res.structuredContent) return res.structuredContent;
-      if (typeof text === 'string') {
-        try { return JSON.parse(text); } catch (_) { return { text: text }; }
-      }
-      return res || {};
+      var answer = answerOf(res);
+      /* A call that a paused copy made has nothing to pause, and its answer can come after the person took the page back. */
+      if (answer.elsewhere && view && args.op !== 'init' && state.view === view) pauseHere();
+      return answer;
     });
+  }
+
+  function answerOf(res) {
+    var text = res && res.content && res.content[0] && res.content[0].text;
+    if (res && res.isError) return { refused: String(text || 'Refused: The service gave no reason. NEXT: Ask in the chat to open the page again.') };
+    if (res && res.structuredContent) return res.structuredContent;
+    if (typeof text === 'string') {
+      try { return JSON.parse(text); } catch (_) { return { text: text }; }
+    }
+    return res || {};
+  }
+
+  function pauseHere() {
+    state.view = '';
+    state.elsewhere = true;
+    setPaused(true);
+    setBarNotice('');
+    updateBar();
+  }
+
+  /* What each page's send is about, as it stands in the page's state. What the person only looks at is left out where the send leaves it out. */
+  var ANSWERS = {
+    'eagle-eye': ['sel'],
+    contract: ['answers', 'edits'],
+    groundtrack: ['graphId', 'runIndex', 'move', 'tab', 'view', 'layer']
+  };
+
+  /* A digest of the page's answers, by which it knows them again when it comes back. The service keeps this and never the answers. */
+  function answersMark() {
+    var host = window.__skillPageHost;
+    var keys = ANSWERS[state.activeSkill];
+    if (!keys || !host) return '';
+    var now = host.getState();
+    /* An answer that came back is marked `restored`, and its fields can come in another order; it is still the same answer. */
+    var text = JSON.stringify(keys.map(function (key) { return now[key]; }), function (_, value) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+      return Object.keys(value).sort().filter(function (name) { return name !== 'restored'; }).map(function (name) { return [name, value[name]]; });
+    });
+    var hash = 0x811c9dc5;
+    for (var i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+    return state.activeSkill + '-' + text.length + '-' + (hash >>> 0).toString(16);
+  }
+
+  /* "Sent to chat." stands for as long as the page shows the answers that were sent. */
+  function showSent() {
+    var said = ensureHostedBar().noticeEl.textContent;
+    var isSame = Boolean(state.sentMark) && state.sentMark === answersMark();
+    if (isSame && !said) setBarNotice(SENT);
+    if (!isSame && said === SENT) setBarNotice('');
   }
 
   function mountMcpSkillView(payload) {
@@ -953,7 +1027,26 @@
     }
     if (cmd.kind === 'reload') {
       applyReload(cmd);
+      state.sentMark = cmd.sentMark || '';
+      showSent();
       return callSync({ op: 'ack', pageId: state.pageId, requestId: cmd.id, ok: true });
+    }
+    if (cmd.kind === 'state') {
+      /* The last save of the card that had the page came after the page did. What the person changed here since is newer. */
+      var isNewest = !state.hasSaved;
+      if (isNewest) {
+        state.starting = true;
+        state.sentMark = cmd.sentMark || '';
+        applySavedState(cmd.savedState, 'back');
+        state.starting = false;
+        showSent();
+      }
+      return callSync({ op: 'ack', pageId: state.pageId, requestId: cmd.id, ok: isNewest, code: isNewest ? undefined : 'newer' });
+    }
+    if (cmd.kind === 'sent') {
+      state.sentMark = cmd.sentMark;
+      showSent();
+      return Promise.resolve();
     }
     if (cmd.kind === 'popout_state') {
       state.poppedOut = true;
@@ -995,6 +1088,12 @@
           endAsGone();
           return;
         }
+        if (res && res.elsewhere) {
+          state.polling = false;
+          /* This copy may have taken the page back while the poll was on its way. */
+          if (state.view) pollLoop();
+          return;
+        }
         if (res && res.epoch) state.pollEpoch = String(res.epoch);
         if (res && typeof res.version === 'number') state.pollVersion = res.version;
         if (res && res.closed) {
@@ -1022,42 +1121,70 @@
     })();
   }
 
-  /* The page draws from the opening's data when it came, and else from what the service answers. */
-  function initMcpFromPayload(payload) {
-    if (payload.pageId) state.pageId = String(payload.pageId);
-    if (payload.data) {
-      state.connected = true;
-      mountMcpSkillView(payload);
-    }
-    askInit();
+  /* The app's id of this card, where it gives one. */
+  function cardNow() {
+    var info = (appNow().getHostContext() || {}).toolInfo;
+    return info && info.id !== undefined && info.id !== null ? String(info.id) : '';
   }
 
-  function askInit() {
+  /* Asks the service for the page, by the card's id or the page's own. The page draws from this answer alone, never from the
+     opening's data, which may be old by now. `take`: the person pressed Use it here. */
+  function askInit(take) {
     var pageId = state.pageId;
-    callSync({ op: 'init', pageId: pageId }).then(function (res) {
-      if (state.pageId !== pageId || state.closed) return;
+    var card = cardNow();
+    if (state.asking || state.closed || !(pageId || card)) return;
+    state.asking = true;
+    var ask = { op: 'init' };
+    if (pageId) ask.pageId = pageId;
+    if (card) ask.card = card;
+    if (take) ask.take = true;
+    callSync(ask).then(function (res) {
+      if (res.refused && !IS_GONE.test(res.refused)) throw new Error(res.refused);
+      state.asking = false;
+      if (state.closed) return;
+      if (res.unknown) {
+        /* The opening result, with the page's id, came meanwhile or is still to come. */
+        if (state.pageId !== pageId) askInit(take);
+        return;
+      }
       if (res.refused || res.closed) {
-        if (res.refused && !IS_GONE.test(res.refused)) throw new Error(res.refused);
         endAsGone();
         return;
       }
-      state.connected = true;
-      if (state.activeSkill) {
-        /* What the person changed before this answer came is newer than what the service kept. */
-        if (state.ownSave) void saveState(state.savedState, state.ownSave);
-        else if (res.savedState !== undefined) applySavedState(res.savedState);
-        if (res.poppedOut) {
-          state.poppedOut = true;
-          showPopoutCard();
-        }
-        updateBar();
-      } else {
-        mountMcpSkillView(res);
-      }
-      pollLoop();
+      start(res);
     }).catch(function () {
-      if (state.pageId === pageId && !state.closed) setTimeout(askInit, ANSWER_WAIT_MS);
+      setTimeout(function () {
+        state.asking = false;
+        askInit(take);
+      }, ANSWER_WAIT_MS);
     });
+  }
+
+  function start(res) {
+    state.connected = true;
+    state.hasSaved = false;
+    state.isLost = false;
+    state.view = String(res.view || '');
+    state.sentMark = String(res.sentMark || '');
+    state.starting = true;
+    if (state.activeSkill) {
+      /* Back from another card, whose answers and draft are the newer ones. */
+      applyReload(res);
+      applySavedState(res.savedState, 'back');
+      state.poppedOut = Boolean(res.poppedOut);
+      if (state.poppedOut) showPopoutCard();
+    } else {
+      mountMcpSkillView(res);
+    }
+    state.starting = false;
+    if (res.elsewhere) {
+      pauseHere();
+      return;
+    }
+    setPaused(false);
+    updateBar();
+    showSent();
+    pollLoop();
   }
 
   /* The page's id, from the opening's data or from the line of its own in its text. */
@@ -1071,18 +1198,23 @@
 
   function startMcpApp() {
     var app = appNow();
+    document.documentElement.classList.add('sp-in-app');
     var wasRefused = false;
     setTimeout(function () { if (!state.closed && !wasRefused) sayInPlace(CANT_REACH); }, ANSWER_WAIT_MS);
     app.addEventListener('toolresult', function (result) {
       var opening = openingOf(result);
       if (opening) {
-        initMcpFromPayload(opening);
+        /* The card's id may have brought the page already. Asking again would take it from this very copy. */
+        if (state.connected) return;
+        if (!state.pageId) state.pageId = String(opening.pageId);
+        askInit();
       } else if (result.isError) {
         wasRefused = true;
         sayInPlace(result.content && result.content[0] && result.content[0].text || CANT_REACH);
       }
     });
     app.addEventListener('hostcontextchanged', function (changes) {
+      if (changes.safeAreaInsets) keepClear(changes.safeAreaInsets);
       if (!changes.theme) return;
       appTheme = changes.theme;
       followTheme();
@@ -1094,9 +1226,12 @@
     };
 
     app.connect(new McpApps.PostMessageTransport(window.parent, window.parent)).then(function () {
-      appTheme = (app.getHostContext() || {}).theme || '';
+      var context = app.getHostContext() || {};
+      appTheme = context.theme || '';
       followTheme();
+      keepClear(context.safeAreaInsets || {});
       updateBar();
+      askInit();
       if (typeof ResizeObserver === 'function' && document.body) {
         var ro = new ResizeObserver(function () {
           var rect = document.documentElement.getBoundingClientRect();
@@ -1108,6 +1243,14 @@
         ro.observe(document.body);
       }
     }, function () {});
+  }
+
+  /* The person may have changed an answer since the send: then the bar says nothing. */
+  function saySent(mark) {
+    state.sentMark = mark;
+    setBarNotice('');
+    showSent();
+    return true;
   }
 
   /* -- Public pageLink API -- */
@@ -1126,20 +1269,27 @@
         }
       });
     }
-    return callSync({ op: 'submit', pageId: state.pageId, text: txt, payload: payload }).then(function (res) {
+    var mark = answersMark();
+    return callSync({ op: 'submit', pageId: state.pageId, text: txt, payload: payload, mark: mark }).then(function (res) {
+      if (res && res.elsewhere) return false;
       if (res && (res.refused || res.ok === false)) {
         sayRefused(res.refused || res.error || 'Submission refused.');
         return false;
       }
       if (res && res.wakeText) {
         return sendToChat(res.wakeText).then(function (taken) {
-          setBarNotice(taken ? 'Sent to chat.' : res.ifRefused.error + ' NEXT: ' + res.ifRefused.next);
           window.pageLink.wasKept = !taken;
-          return taken;
+          if (!taken) {
+            setBarNotice(res.ifRefused.error + ' NEXT: ' + res.ifRefused.next);
+            return false;
+          }
+          /* The service knows whether Reset or another draft came while the app took the send. */
+          return callSync({ op: 'sent', pageId: state.pageId, submission: res.submission }).then(function (kept) {
+            return kept.ok ? String(kept.sentMark || '') : mark;
+          }, function () { return mark; }).then(saySent);
         });
       }
-      setBarNotice('Sent to chat.');
-      return true;
+      return saySent(mark);
     }, function () {
       setBarNotice('Failed to send.');
       return false;
@@ -1147,15 +1297,27 @@
   }
 
   function saveState(nextState, opts) {
+    if (state.starting) return Promise.resolve(true);
     var reset = Boolean(opts && opts.reset);
     state.savedState = nextState === undefined ? null : nextState;
     if (surface === 'browser') {
       return Promise.resolve(sendWs({ type: 'state', state: state.savedState, reset: reset }));
     }
-    state.ownSave = { reset: reset };
+    state.hasSaved = true;
+    if (reset) state.sentMark = '';
+    showSent();
     if (!state.pageId) return Promise.resolve(false);
+    var hadPage = Boolean(state.view);
     return callSync({ op: 'state', pageId: state.pageId, state: state.savedState, reset: reset }).then(
-      function (res) { return !res.refused; },
+      function (res) {
+        if (res.elsewhere && !res.isKept && hadPage) {
+          if (state.elsewhere) {
+            state.isLost = true;
+            updateBar();
+          } else setBarNotice(LOST + 'Make the change again.');
+        }
+        return !res.refused && (!res.elsewhere || Boolean(res.isKept));
+      },
       function () { return false; }
     );
   }
@@ -1188,6 +1350,8 @@
     send: sendSubmission,
     /* The last send did not reach the chat, but Brigade kept it and the bar says what to do, so the page offers no copy. */
     wasKept: false,
+    /* The edges, in px, that the app's own controls cover. A page that places a box against the window keeps it inside them. */
+    safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
     saveState: saveState,
     loadState: loadState
   };

@@ -15,6 +15,8 @@ export type Mount = {
   opening?: 'data' | 'text' | 'never';
   /** Takes `structuredContent` out of each answer to the page, as Claude does where a plugin watches its calls. */
   strip?: boolean;
+  /** The app's id of the card, which it tells the page; left out where an app gives none. */
+  card?: string;
 };
 export type AppHost = Awaited<ReturnType<typeof openAppHost>>;
 
@@ -30,12 +32,16 @@ export async function openAppHost({ ask, html, openings, hostContext = {} }: { a
     problems,
     /** By its `op`, what a call of the page gets in place of the service's answer. */
     answers: {} as Record<string, object | undefined>,
+    /** Each call of the page and each answer, in their order, as one short line, for a failed wait to tell. */
+    trail: [] as string[],
+    /** Which calls of the page wait before they go to the service, and for what: a call that is slow on its way. */
+    holds: (_args: any): Promise<unknown> | undefined => undefined,
     /** Until a test says that the person acted, the page is only loading, and may send nothing. */
     personActed: false,
     /** Where the page of an opening is mounted: its `pageId`, or the opening's place in the list. */
-    urlOf: (page: string | number, { opening = 'data', strip = false }: Mount = {}) => {
+    urlOf: (page: string | number, { opening = 'data', strip = false, card = '' }: Mount = {}) => {
       const index = typeof page === 'number' ? page : openings.findIndex(one => one.structuredContent?.pageId === page);
-      return `http://127.0.0.1:${(server.address() as AddressInfo).port}/host?${new URLSearchParams({ index: String(index), opening, strip: String(strip) })}`;
+      return `http://127.0.0.1:${(server.address() as AddressInfo).port}/host?${new URLSearchParams({ index: String(index), opening, strip: String(strip), card })}`;
     },
     close: async () => {
       server.closeAllConnections();
@@ -47,6 +53,8 @@ export async function openAppHost({ ask, html, openings, hostContext = {} }: { a
   const pageOf = (query: URLSearchParams) => {
     const { content, structuredContent, isError } = openings[Number(query.get('index'))]!;
     const text = { content, ...(isError ? { isError } : {}) };
+    const card = query.get('card');
+    const context = { ...hostContext, ...(card ? { toolInfo: { id: card, tool: { name: 'skill_page_open', inputSchema: { type: 'object' } } } } : {}) };
     const opened = { data: { ...text, structuredContent }, text, never: undefined }[query.get('opening') as 'data' | 'text' | 'never'];
     return `<!doctype html><html><body>
       <iframe id="app" sandbox="allow-scripts"></iframe>
@@ -61,6 +69,8 @@ export async function openAppHost({ ask, html, openings, hostContext = {} }: { a
           note.send(what);
         };
         let isReady = false;
+        // An app passes a page's saves on in their order, which requests side by side would not keep.
+        let lastSave = Promise.resolve();
         window.__uiMessages = [];
         window.__messageAnswer = { result: {} };
         window.addEventListener('message', async ({ data: msg, source }) => {
@@ -69,13 +79,14 @@ export async function openAppHost({ ask, html, openings, hostContext = {} }: { a
           if (msg.jsonrpc !== '2.0') broke('a message that is not JSON-RPC 2.0');
           if (!isReady && /^(tools|resources)\\/|^ui\\/(message|open-link|request-display-mode)$/.test(msg.method ?? '')) broke(msg.method + ' before ui/notifications/initialized');
           if (msg.method === 'ui/initialize') {
-            tell({ id: msg.id, result: { protocolVersion: '2026-01-26', hostInfo: { name: 'test-host', version: '1.0' }, hostCapabilities: {}, hostContext: ${inScript(hostContext)} } });
+            tell({ id: msg.id, result: { protocolVersion: '2026-01-26', hostInfo: { name: 'test-host', version: '1.0' }, hostCapabilities: {}, hostContext: ${inScript(context)} } });
           } else if (msg.method === 'ui/notifications/initialized') {
             isReady = true;
             if (opened) tell({ method: 'ui/notifications/tool-result', params: opened });
           } else if (msg.method === 'tools/call') {
-            const answer = await fetch('/call?strip=${query.get('strip')}', { method: 'POST', body: JSON.stringify(msg.params) });
-            tell({ id: msg.id, ...(await answer.json()) });
+            const call = () => fetch('/call?strip=${query.get('strip')}', { method: 'POST', body: JSON.stringify(msg.params) }).then(answer => answer.json());
+            const answer = msg.params.arguments?.op === 'state' ? (lastSave = lastSave.then(call, call)) : call();
+            tell({ id: msg.id, ...(await answer) });
           } else if (msg.method === 'ui/message' && window.__messageAnswer) {
             tell({ id: msg.id, ...window.__messageAnswer });
           }
@@ -93,8 +104,14 @@ export async function openAppHost({ ask, html, openings, hostContext = {} }: { a
     }
     const op = call.arguments?.op;
     if (op === 'submit' && !host.personActed) problems.push('a send while the page was only loading');
+    const { view, take } = call.arguments ?? {};
+    const named = `${op}${take ? ' take' : ''} ${String(view ?? 'no view').slice(0, 4)}`;
+    host.trail.push(`> ${named}`);
+    await host.holds(call.arguments ?? {});
     if (host.answers[op]) return { result: host.answers[op] };
     const { structuredContent, ...text } = await ask('tools/call', { name: call.name, arguments: call.arguments });
+    const { ok, elsewhere, view: given } = structuredContent ?? {};
+    host.trail.push(`< ${named} ${JSON.stringify({ ok, elsewhere, given: given?.slice(0, 4) })}`);
     return { result: strip || !structuredContent ? text : { ...text, structuredContent } };
   };
 

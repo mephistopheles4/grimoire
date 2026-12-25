@@ -29,16 +29,21 @@ export const escapeScriptJson = (value: unknown): string =>
     .replace(/\u2028/g, '\\u2028')
     .replace(/\u2029/g, '\\u2029')
 
-// The bar is docked to the bottom edge, and `--sp-dock-h`, which page-bridge.js keeps at the dock's
-// height, is the room it takes: pages sized to the window end above it, and the last control
-// scrolls clear of it. The dock stays below the pages' menus (20) and Vellum's tour and tips (40),
-// which place themselves against the whole window. `html body` is weak on purpose: it undoes
+// The bar is docked to the bottom edge. `--sp-dock-h`, which page-bridge.js sets, is what a page takes
+// off the window's height: the dock's height, and what the app's own controls cover at the top edge
+// (`--sp-safe-*`, page-link C35). Pages sized to the window end above the bar, and the last control
+// scrolls clear of it. The dock stays below the pages' menus (20) and Vellum's tour and tips (40); the
+// menus and tips place themselves against the whole window. `html body` is weak on purpose: it undoes
 // eagle-eye's `height:100%`, which would end the page a window down, and loses to groundtrack's own.
 const HOSTED_BAR_CSS = `
-html.sp-hosted{padding-bottom:var(--sp-dock-h,0px);scroll-padding-bottom:var(--sp-dock-h,0px)}
+html.sp-hosted{padding:var(--sp-safe-top,0px) var(--sp-safe-right,0px) calc(var(--sp-dock-h,0px) - var(--sp-safe-top,0px)) var(--sp-safe-left,0px);scroll-padding:var(--sp-safe-top,0px) 0 calc(var(--sp-dock-h,0px) - var(--sp-safe-top,0px))}
+html.sp-in-app dialog:modal{inset:var(--sp-safe-top,0px) var(--sp-safe-right,0px) var(--sp-safe-bottom,0px) var(--sp-safe-left,0px);max-width:calc(100vw - var(--sp-safe-left,0px) - var(--sp-safe-right,0px));max-height:calc(100vh - var(--sp-safe-top,0px) - var(--sp-safe-bottom,0px) - 24px)}
+html.sp-in-app dialog:modal>.vl-tool-sheet{max-height:calc(100vh - var(--sp-safe-top,0px) - var(--sp-safe-bottom,0px) - 24px)}
+html.sp-in-app .vl-tour{width:min(44ch,calc(100vw - var(--sp-safe-left,0px) - var(--sp-safe-right,0px) - 2*var(--vl-s2)));max-height:calc(100vh - var(--sp-safe-top,0px) - var(--sp-safe-bottom,0px) - 2*var(--vl-s2))}
+html.sp-in-app :is(.sp-hosted-bar,.sp-hosted-left,.sp-hosted-right){flex-wrap:wrap}
 html.sp-hosted,html body{height:auto}
 html.sp-hosted body,html.sp-hosted .vl-tool{min-height:calc(100vh - var(--sp-dock-h,0px))}
-.sp-hosted-dock{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--vl-paper,#fffdf7)}
+.sp-hosted-dock{position:fixed;left:0;right:0;bottom:0;z-index:10;padding:0 var(--sp-safe-right,0px) var(--sp-safe-bottom,0px) var(--sp-safe-left,0px);background:var(--vl-paper,#fffdf7)}
 .sp-hosted-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 14px;background:var(--vl-surface,#f6f4ee);border-top:1px solid var(--vl-ink-30,#c8c3b8);font-family:var(--vl-font-sans,system-ui,sans-serif);font-size:12px;color:var(--vl-ink,#1c1b18)}
 .sp-hosted-left,.sp-hosted-right{display:flex;align-items:center;gap:8px;min-width:0}
 .sp-hosted-badge{text-transform:uppercase;letter-spacing:.06em;font-weight:600;font-size:11px;padding:2px 6px;border:1px solid var(--vl-ink-30,#c8c3b8);border-radius:3px}

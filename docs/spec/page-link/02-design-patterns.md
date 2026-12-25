@@ -68,13 +68,14 @@ from the file.
   `_meta.ui.resourceUri = 'ui://brigade/pages/skill-page.html'` and opens inside
   the host's MCP App pane. `page-bridge.js` communicates with the service via
   app-only `skill_page_sync` (`init`, held `poll` via `openHolds`, `ack`,
-  `state`, `submit`, `popout`, `detach`) and delivers submissions via
+  `state`, `submit`, `sent`, `popout`, `detach`) and delivers submissions via
   `ui/message` (with `[brigade <code>]` vouching on Codex). It speaks to the
   host through the `App` class of `@modelcontextprotocol/ext-apps`, whose
   browser build goes inline before it (`brigade/panel/app-library.ts`), and ends
-  its page on the host's `ui/resource-teardown`. A page starts from the data of
-  its opening, or from the line `page_id: <id>` in the opening's text when the
-  host passes on the text alone, and then asks the service with `init`. An answer
+  its page on the host's `ui/resource-teardown`. A page learns its id from
+  the data of its opening, or from the line `page_id: <id>` in the opening's text
+  when the host passes on the text alone. Where the host gives a card id, it can ask
+  by that. It then asks the service with `init`, and draws from that answer alone. An answer
   whose data the host took out is read from its text (GRIM-719).
 - **Pop-out and browser hosts (`claude-code`, CLI hosts):** `skill-web.ts`
   serves `http://127.0.0.1:<keptPort>/p/<pageId>#<secret>` over HTTP and `ws`
@@ -136,6 +137,17 @@ copy, so two copies never take it from each other in turn (GRIM-473).
 
 A copy that takes the page over shows the service's saved state, not what its
 own browser had kept.
+
+In an app, `init` answers a random `view`, and every later call carries it. A
+call with another view gets `{ elsewhere: true }` and changes nothing, and its card
+pauses as a paused browser copy does. The one exception is `sent`, for a send that the
+app took after the page had moved: the service hands it to the live card. The newest card of the page gets the view when
+it starts, and an older one only at a press of **Use it here**. The service knows the
+cards by the id of the call that drew them (`claudecode/toolUseId`, the page's
+`toolInfo.id`). Codex and Antigravity give none, so there each start takes the page.
+
+A command that a card took and did not finish may have been done in part. The next
+card does not run it again, and the model is told to read the page.
 
 ## The way to the default browser
 

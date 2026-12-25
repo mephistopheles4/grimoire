@@ -179,9 +179,12 @@ and `set_state`). No command runs arbitrary script in the page (`eval` and
   nothing once the page is closed. Until then the secret lives as long as the
   entry, and the browser may write it to disk with its saved session. The scripts
   of the page itself can read it there.
-- **One copy at a time.** The service takes messages from one copy of a page:
-  the one that signed in last. It closes the other with `4409`, and that copy
-  waits for a press on **Use it here**, which signs in as before.
+- **One copy at a time.** In a browser, the service takes messages from one copy
+  of a page: the one that signed in last. It closes the other with `4409`, and
+  that copy waits for a press on **Use it here**, which signs in as before. In an
+  app, each call carries the random `view` of the live card, and a call with
+  another gets `{ elsewhere: true }` and changes nothing, but for `sent`, which can
+  only mark a send that the service already holds (page-link C33).
 - **Open in your browser.** Every live copy in a browser shows this icon, the one
   in the default browser included. A signed-in page may ask the service to open
   that same page in the default browser (`open_in_browser`). It names no address:
