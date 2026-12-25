@@ -43,11 +43,19 @@ async function rig(t, { text = 'hello there', ...layers } = {}) {
   writeWhole(settingsPath(home), JSON.stringify({ engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: STAMP }, recorder: RECORDER, endOfSpeechMs: 300 }));
   const engine = {
     calls: 0,
+    answered: 0,
     tailMs: 300,
     health: async () => true,
     warm: async () => 42,
     synthesize: async () => Buffer.from('RIFF-made-up-audio'),
-    transcribe: async () => (engine.calls++, typeof text === 'function' ? text(engine.calls) : text),
+    transcribe: async () => {
+      engine.calls++;
+      try {
+        return await (typeof text === 'function' ? text(engine.calls) : text);
+      } finally {
+        engine.answered++;
+      }
+    },
   };
   const child = new EventEmitter();
   child.stdout = new PassThrough();

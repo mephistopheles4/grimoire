@@ -9,7 +9,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { installFakes, plantTypescript } from './fake-language-server.mts';
+import { installFakes, plantTypescript, serversEnded } from './fake-language-server.mts';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, ofChat, standIn } from './stand-in.mts';
@@ -40,6 +40,7 @@ const test = (name, run) =>
       // Each has language servers, and together they need more memory than the container has.
       await service.close();
       for (const [one, value] of Object.entries(before)) if (value !== undefined) process.env[one] = value;
+      await serversEnded(join(at.folder, 'tools'));
     }
   });
 

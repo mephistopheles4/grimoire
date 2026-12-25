@@ -249,9 +249,9 @@ test('claim 18: a turn whose words are slower to find still comes in before a tu
   }
   await s.heard();
   r.push(1000, 15);
-  await written(r, 1);
+  await until(() => r.engine.calls === 1, 'the engine is asked for the turn of the PC');
   r.phone(1000, 15);
-  await written(r, 2);
+  await written(r, 1); // Ana's, the only one with its words yet
   found();
   const said = [await wait(r.home), await wait(r.home)].join('\n---\n');
   assert.deepEqual([...said.matchAll(/^Heard: "(.*)"$/gm)].map(m => m[1]), ['From the PC.', 'From Ana.']);
