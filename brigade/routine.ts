@@ -1,6 +1,6 @@
 // The routine rule (GRIM-403, GRIM-425), one copy for the mod and the service: what counts as routine, and when what
 // waits may wake the lead. A routine line waits for the lead's next turn, a line that wakes the lead, or QUIET_MAX_MS;
-// any other line wakes the lead. The mod's lead relay (lead-relay.ts), the service's lead inbox (service/members.ts) and
+// any other line wakes the lead. The mod's lead relay (lead-relay.ts), the service's lead inbox (service/lead-inbox.ts) and
 // the service's wake notes for the Codex and Antigravity pages (service/wakes.ts) all hold to it. Plain TypeScript with
 // no engine import, so Node runs it.
 
@@ -9,7 +9,7 @@ export const QUIET_MAX_MS = 15 * 60 * 1000
 
 /**
  * The routine kinds of a member's words to its lead, a closed list. A message the same as one the member sent this lead
- * in the last hour that went out is a repeat, routine too (service/members.ts). A lead's message is never routine.
+ * in the last hour that went out is a repeat, routine too (service/lead-inbox.ts). A lead's message is never routine.
  */
 export const ROUTINE = {
   /** The whole answer head-chef's check asks a waiting member for. */
