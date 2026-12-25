@@ -14,20 +14,31 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import type { Checked } from '../brigade/roster.ts';
+import type { ArchivePart, DecisionEntry, DecisionLog, Mark, MarkState, MarksFile, ReadLog } from '../brigade/decisions.ts';
 
-const d = await import('../brigade/decisions.ts');
+type Module = typeof import('../brigade/decisions.ts');
+/** An answer that is a value or a refusal, read for either: a test reads the one it counts on, and fails when it is not there. */
+type Either<Answer> = [Answer] extends [Checked<infer Value>] ? { value: Value; error: string } : Answer;
+type Opened = { [Name in keyof Module]: Module[Name] extends (...args: infer Args) => infer Answer ? (...args: Args) => Either<Answer> : Module[Name] };
+const d = (await import('../brigade/decisions.ts')) as unknown as Opened;
 const { MAX_ENTRIES, MAX_LOG_BYTES, MAX_MARKS, MAX_MARKS_BYTES, HISTORY_PAGE, appendEntry, checkInput, mapInput, SHAPE_TAIL, checkLog, checkMarks, emptyLog, addMarks, mergeMarks, markKey, reviewQueue, flaggedRows, historyRows, matchesSearch, searchWords, serializeLog, serializeMarks, sha256Hex, projectDigest, writerName, levelFrom, storedLevel, levelInForce, ownerEntry, paneEntry, alarmEntry, inFixedShape, clockTime, drawnLogs, markAllSet, levelOption, commandEntry, parseLevelCommand, isLevelCommand, levelOriginAllowed, commandHolds, LEVEL_REPLIES } = d;
 
 const SID = '11111111-2222-3333-4444-555555555555';
 const OTHER = '66666666-7777-8888-9999-000000000000';
 const NOW = 1_800_000_000_000;
 
-const input = (over = {}) => ({
+/** Names no entry has, which a test sends to see what becomes of them. */
+type Odd = 'colour' | 'shade' | 'decision' | 'PICK' | 'Pick' | 'WHY' | 'WORK' | 'Tool' | ' tool_use_id' | 'tool' | 'tool_use_id' | 'agentId' | 'requestMeta' | 'consent';
+/** The fields of an entry as a test sets them, of any value: a wrong one is what the check is for. */
+type Fields = { [Name in keyof DecisionEntry | 'ask' | 'stop' | Odd]?: unknown };
+
+const input = (over: Fields = {}): Fields => ({
   source: 'lead', work: 'issue 411', question: 'Which tier?', options: ['Thorough', 'Standard'],
   pick: 'Thorough', why: 'It is sensitive.', undo: 'Re-propose the tier.', ...over,
 });
 // A log built through the append, as the tool builds it, one entry a millisecond.
-const logOf = (n, over = () => ({})) => {
+const logOf = (n: number, over: (i: number) => Fields = () => ({})) => {
   let log = emptyLog(null);
   for (let i = 0; i < n; i++) {
     const r = appendEntry(log, input(over(i)), { at: NOW + i, level: 1, read: new Map() });
@@ -36,7 +47,7 @@ const logOf = (n, over = () => ({})) => {
   }
   return log;
 };
-const readAll = (log, state = 'read') => new Map(log.entries.map(e => [markKey(SID, e.id, e.at), state]));
+const readAll = (log: DecisionLog, state: MarkState = 'read') => new Map(log.entries.map(e => [markKey(SID, e.id, e.at), state]));
 
 // --- claim 2: the mod stamps id, at and level; the lead may not ---------------------
 
@@ -64,8 +75,8 @@ test('claim 2: an input carrying id, at or level, or a source other than lead or
     [{ source: 'alarm' }, /source is not lead or relayed/],
     [{ source: undefined }, /source is not lead or relayed/],
     [{ colour: 'red' }, /a field the decision log does not use: colour/],
-    [{ constructor: 1 }, /a field the decision log does not use: constructor/],
-  ]) {
+    [{ constructor: 1 } as unknown as Fields, /a field the decision log does not use: constructor/],
+  ] satisfies [Fields, RegExp][]) {
     const r = checkInput({ ...input(), ...over });
     assert.ok('error' in r, JSON.stringify(over));
     assert.match(r.error, rule);
@@ -121,7 +132,7 @@ test('claim 14: options must be distinct after case folding, the pick one of the
 });
 
 test('claim 14: the lengths S5.2 sets hold', () => {
-  const long = n => 'x'.repeat(n);
+  const long = (n: number) => 'x'.repeat(n);
   assert.ok('error' in checkInput(input({ work: '' })));
   assert.ok('error' in checkInput(input({ work: long(301) })));
   assert.ok('value' in checkInput(input({ work: long(300) })));
@@ -177,7 +188,7 @@ test('claim 4: a read Relayed answer never drops while the waiting entry it answ
   for (let i = 2; i < MAX_ENTRIES; i++) log = appendEntry(log, input(), { at: NOW + i, level: 1, read: new Map() }).value.log;
   // Only the answer is read: the waiting entry is unread, so nothing may drop;
   // the answered wait moves to the archive (brigade-panel C10), and its answer stays.
-  const read = new Map([[markKey(SID, '2', NOW + 1), 'read']]);
+  const read = new Map<string, MarkState>([[markKey(SID, '2', NOW + 1), 'read']]);
   const r = appendEntry(log, input(), { at: NOW + 999, level: 1, read, sid: SID });
   assert.deepEqual(r.value.moved.map(e => e.id), ['1']);
   assert.equal(r.value.log.entries[0].id, '2');
@@ -190,7 +201,7 @@ test('claim 4: a read Relayed answer never drops while the waiting entry it answ
 test('claim 4: an unread, flagged or unanswered waiting entry never drops; a flagged one moves to the archive instead (brigade-panel C10)', () => {
   const log = logOf(MAX_ENTRIES, i => (i % 3 === 0 ? { waiting: true, pick: '' } : {}));
   // Every entry is read, but each is flagged or an unanswered waiting one.
-  const read = new Map(log.entries.map(e => [markKey(SID, e.id, e.at), e.waiting ? 'read' : 'flagged']));
+  const read = new Map<string, MarkState>(log.entries.map(e => [markKey(SID, e.id, e.at), e.waiting ? 'read' : 'flagged']));
   const before = serializeLog(log).value;
   const r = appendEntry(log, input(), { at: NOW + 999, level: 1, read, sid: SID });
   assert.deepEqual(r.value.moved.map(e => e.id), ['2'], 'the oldest flagged entry moves, the waiting one before it stays');
@@ -202,7 +213,7 @@ test('claim 4: an unread, flagged or unanswered waiting entry never drops; a fla
 
 test('claim 4: a read waiting entry drops only once a later entry answers it', () => {
   let log = logOf(MAX_ENTRIES - 1, i => (i === 0 ? { waiting: true, pick: '' } : {}));
-  const keepAllButFirst = new Map(log.entries.map(e => [markKey(SID, e.id, e.at), e.id === '1' ? 'read' : 'flagged']));
+  const keepAllButFirst = new Map<string, MarkState>(log.entries.map(e => [markKey(SID, e.id, e.at), e.id === '1' ? 'read' : 'flagged']));
   log = appendEntry(log, input(), { at: NOW + 900, level: 1, read: new Map() }).value.log;
   keepAllButFirst.set(markKey(SID, String(MAX_ENTRIES), NOW + 900), 'flagged');
   const unanswered = appendEntry(log, input(), { at: NOW + 901, level: 1, read: keepAllButFirst, sid: SID });
@@ -245,7 +256,7 @@ test('claim 4: Owner, Pane and alarm entries never drop, are written past the en
   for (let i = 0; i < 2000 && refused === undefined; i++) {
     const a = appendEntry(big, { ...input({ why: wide, question: wide }), source: 'owner' }, { at: NOW + i, level: 1, read: new Map(), sid: SID, fixed: true });
     if ('error' in a) refused = a.error;
-    else big = a.value.log;
+    else big = (a as { value: { log: DecisionLog } }).value.log;
   }
   assert.match(refused ?? '', /the decision log is full/);
   assert.ok(new TextEncoder().encode(serializeLog(big).value).length <= MAX_LOG_BYTES);
@@ -270,7 +281,7 @@ test('claim 4 (#497): past the byte cap, a fixed append drops read lead entries,
   assert.ok('value' in r, JSON.stringify(r.error));
   assert.equal(r.value.log.entries[0].source, 'pane');
   assert.equal(r.value.log.entries[1].id, '3');
-  assert.equal(r.value.log.entries.at(-1).source, 'owner');
+  assert.equal(r.value.log.entries.at(-1)!.source, 'owner');
   assert.ok(new TextEncoder().encode(serializeLog(r.value.log).value).length <= MAX_LOG_BYTES);
 });
 
@@ -335,7 +346,7 @@ test('claim 5: the strict marks check takes only a marks file', () => {
 // --- claim 7: marks ---------------------------------------------------------------------
 
 test('claim 7: the latest mark by time wins across marks files, a mark over two minutes ahead is ignored, and a mark never applies to another at', () => {
-  const m = (state, at, entryAt = NOW) => ({ log: SID, id: '1', entryAt, state, at });
+  const m = (state: MarkState, at: number, entryAt = NOW): Mark => ({ log: SID, id: '1', entryAt, state, at });
   const states = mergeMarks([{ kind: 'marks', v: 1, marks: [m('read', NOW + 10)] }, { kind: 'marks', v: 1, marks: [m('unflagged', NOW + 20)] }], NOW + 30);
   assert.equal(states.get(markKey(SID, '1', NOW)), 'unflagged');
   // In the other order of files too: the time decides, never the order read.
@@ -350,9 +361,9 @@ test('claim 7: the latest mark by time wins across marks files, a mark over two 
 
 test('claim 7: a marks file past its cap drops marks for entries in no log read first, then the oldest', () => {
   const known = new Set([markKey(SID, '1', NOW)]);
-  const mark = i => ({ log: i === 0 ? SID : OTHER, id: String(i + 1), entryAt: NOW, state: 'read', at: NOW + i });
+  const mark = (i: number): Mark => ({ log: i === 0 ? SID : OTHER, id: String(i + 1), entryAt: NOW, state: 'read', at: NOW + i });
   // The known entry's mark is the oldest; the count cap bites at 2,000 marks.
-  let file = { kind: 'marks', v: 1, marks: [] };
+  let file: MarksFile = { kind: 'marks', v: 1, marks: [] };
   for (let i = 0; i < MAX_MARKS + 50; i++) file = addMarks(file, [mark(i)], known);
   const kept = file.marks.length;
   assert.equal(kept, MAX_MARKS);
@@ -364,14 +375,14 @@ test('claim 7: a marks file past its cap drops marks for entries in no log read 
   const next = addMarks(file, [mark(MAX_MARKS + 5)], all);
   assert.equal(next.marks.length, kept);
   assert.ok(!next.marks.some(x => x.log === SID && x.id === '1'));
-  assert.equal(next.marks.at(-1).at, NOW + MAX_MARKS + 5);
+  assert.equal(next.marks.at(-1)!.at, NOW + MAX_MARKS + 5);
   // The count cap holds on its own too.
   assert.ok('error' in serializeMarks({ kind: 'marks', v: 1, marks: Array.from({ length: MAX_MARKS + 1 }, (_, i) => ({ ...mark(1), at: i })) }));
 });
 
 // --- claim 6: the review queue -----------------------------------------------------------
 
-const logs = () => {
+const logs = (): ReadLog[] => {
   const a = logOf(3);
   const b = logOf(2, () => ({}));
   b.entries = b.entries.map((e, i) => ({ ...e, at: NOW - 10 + i }));
@@ -386,13 +397,13 @@ test('claim 6: reviewQueue puts the oldest unread entry of the logs it is given 
   ls[0].log.entries.push({ ...ls[0].log.entries[0], id: '9', at: NOW - 100, source: 'owner' }, { ...ls[0].log.entries[0], id: '10', at: NOW - 99, source: 'pane' });
   const q = reviewQueue(ls, new Map(), new Set(), []);
   assert.equal(q.total, 5);
-  assert.equal(q.head.sid, OTHER);
-  assert.equal(q.head.entry.at, NOW - 10);
+  assert.equal(q.head!.sid, OTHER);
+  assert.equal(q.head!.entry.at, NOW - 10);
   assert.equal(q.n, 1);
-  const states = new Map([[markKey(OTHER, '1', NOW - 10), 'read']]);
+  const states = new Map<string, MarkState>([[markKey(OTHER, '1', NOW - 10), 'read']]);
   const q2 = reviewQueue(ls, states, new Set(), []);
   assert.equal(q2.total, 4);
-  assert.equal(q2.head.entry.at, NOW - 9);
+  assert.equal(q2.head!.entry.at, NOW - 9);
 });
 
 test('claim 6: Skip shows the next unread without marking, and wraps once every unread was skipped', () => {
@@ -401,7 +412,7 @@ test('claim 6: Skip shows the next unread without marking, and wraps once every 
   const q = reviewQueue(ls, new Map(), skipped, []);
   assert.equal(q.n, 2);
   assert.equal(q.total, 5);
-  assert.equal(q.head.entry.at, NOW - 9);
+  assert.equal(q.head!.entry.at, NOW - 9);
   const all = new Set(reviewQueue(ls, new Map(), new Set(), []).order.map(o => markKey(o.sid, o.entry.id, o.entry.at)));
   assert.equal(reviewQueue(ls, new Map(), all, []).n, 1);
 });
@@ -454,7 +465,7 @@ test("C12, Test round 1's q3g: a clock time is kept only as a whole number of mi
 });
 
 test("claim 25: a compaction's Pane entry has its own fixed shape, and each of the three whys reads only as itself", () => {
-  const base = (raw) => {
+  const base = (raw: unknown) => {
     const r = appendEntry(emptyLog(null), raw, { at: NOW, level: 1, read: new Map(), fixed: true });
     assert.ok('value' in r);
     return r.value.log.entries[0];
@@ -472,7 +483,7 @@ test("claim 25: a compaction's Pane entry has its own fixed shape, and each of t
 });
 
 test('claim 10: an Owner, Pane or alarm entry that differs from its fixed shape in any field is out of shape', () => {
-  const base = (raw) => {
+  const base = (raw: unknown) => {
     const r = appendEntry(emptyLog(null), raw, { at: NOW, level: 1, read: new Map(), fixed: true });
     assert.ok('value' in r);
     return r.value.log.entries[0];
@@ -487,7 +498,7 @@ test('claim 10: an Owner, Pane or alarm entry that differs from its fixed shape 
     [pane, { pick: '3 Turbo' }], [pane, { why: 'Moved in the pane' }], [pane, { undo: 'Move the slider back' }],
     [alarm, { why: 'Moved in the pane' }], [alarm, { undo: 'Move the slider back' }],
     [pane, { level: 2 }], [alarm, { level: 3 }],
-  ];
+  ] satisfies [DecisionEntry, Partial<DecisionEntry>][];
   for (const [e, over] of bent) assert.equal(inFixedShape({ ...e, ...over }), false, `${e.source} ${JSON.stringify(over)}`);
 });
 
@@ -496,7 +507,7 @@ test('claim 10: an Owner, Pane or alarm entry that differs from its fixed shape 
 test('claim 9: Flagged holds the entries whose latest mark is flagged, oldest first across the logs, and the search filters it', () => {
   const ls = logs();
   ls[0].log.entries[2].work = 'needle';
-  const m = (sid, id, at, state, when) => ({ log: sid, id, entryAt: at, state, at: when });
+  const m = (sid: string, id: string, at: number, state: MarkState, when: number): Mark => ({ log: sid, id, entryAt: at, state, at: when });
   const states = mergeMarks([
     { kind: 'marks', v: 1, marks: [m(SID, '3', NOW + 2, 'flagged', NOW + 5), m(OTHER, '2', NOW - 9, 'flagged', NOW + 5), m(SID, '1', NOW, 'flagged', NOW + 5)] },
     // Unflagged later, in another file: no longer flagged.
@@ -509,12 +520,12 @@ test('claim 9: Flagged holds the entries whose latest mark is flagged, oldest fi
 });
 
 test('claim 9: Dismiss adds every picked mark in one file; past the cap old marks drop, never a new one, and the file given is unchanged', () => {
-  const mark = i => ({ log: OTHER, id: String(i + 1), entryAt: NOW, state: 'read', at: NOW + i });
-  let file = { kind: 'marks', v: 1, marks: [] };
+  const mark = (i: number): Mark => ({ log: OTHER, id: String(i + 1), entryAt: NOW, state: 'read', at: NOW + i });
+  let file: MarksFile = { kind: 'marks', v: 1, marks: [] };
   for (let i = 0; i < MAX_MARKS; i++) file = addMarks(file, [mark(i)], new Set());
   const before = JSON.stringify(file);
   const oldest = file.marks[0].at;
-  const picked = [0, 1, 2].map(i => ({ log: SID, id: String(i + 1), entryAt: NOW, state: 'unflagged', at: NOW + 9000 }));
+  const picked: Mark[] = [0, 1, 2].map(i => ({ log: SID, id: String(i + 1), entryAt: NOW, state: 'unflagged', at: NOW + 9000 }));
   // Every old mark is for an entry the mod read, so the new marks are the only
   // unknown ones: a cap rule that let a new mark drop would take one first.
   const known = new Set(file.marks.map(x => markKey(x.log, x.id, x.entryAt)));
@@ -563,7 +574,7 @@ test('the SHA-256 matches the NIST vectors and Node at the block boundaries, ast
   assert.equal(sha256Hex(''), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
   assert.equal(sha256Hex('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
   assert.equal(sha256Hex('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq'), '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1');
-  const node = t => createHash('sha256').update(t, 'utf8').digest('hex');
+  const node = (t: string) => createHash('sha256').update(t, 'utf8').digest('hex');
   for (const n of [0, 55, 56, 63, 64, 65, 119, 120, 32 * 1024]) assert.equal(sha256Hex('a'.repeat(n)), node('a'.repeat(n)), String(n));
   for (const t of ['é', '日本語', '\u{1F600}\u{1F680}', 'C--src-grimoire']) assert.equal(sha256Hex(t), node(t), t);
   let seed = 7;
@@ -584,12 +595,12 @@ test('the project digest is the SHA-256 of the transcript folder name, only for 
 
 // --- spec 444: one lead's log, Mark all as read, the marks cap order ------------
 
-const mk = (sid, id, at, state, when) => ({ log: sid, id, entryAt: at, state, at: when });
+const mk = (sid: string, id: string, at: number, state: MarkState, when: number): Mark => ({ log: sid, id, entryAt: at, state, at: when });
 // This session's log (3 plain leads) and another's: two waiting entries (one answered), the answer, a plain lead, a relayed, an alarm and an Owner entry.
 const tabLogsFor = () => {
   const own = { sid: SID, writer: 'lead-a', log: logOf(3) };
   let ol = emptyLog(null);
-  const add = (raw, at, fixed) => {
+  const add = (raw: unknown, at: number, fixed?: boolean) => {
     const r = appendEntry(ol, raw, { at, level: 1, read: new Map(), fixed });
     assert.ok('value' in r, JSON.stringify(r));
     ol = r.value.log;
@@ -603,7 +614,7 @@ const tabLogsFor = () => {
   add(ownerEntry(2), NOW - 84, true);
   return [own, { sid: OTHER, writer: 'an ended session', log: ol }];
 };
-const keyOf = (sid, e) => markKey(sid, e.id, e.at);
+const keyOf = (sid: string, e: DecisionEntry) => markKey(sid, e.id, e.at);
 
 // Issue 509 (ADR 0017, S5.2): the tab draws this session's log and nothing from another.
 test("issue 509 C5: the tab draws this session's log alone: no entry of another log, of any kind, flag or answer, is drawn or counted, whatever its marks say", () => {
@@ -619,7 +630,7 @@ test("issue 509 C5: the tab draws this session's log alone: no entry of another 
 test('spec 444 claim 10: the marks cap is 256 KiB and a press of 500 fits beside the count cap', () => {
   assert.equal(d.MAX_MARKS_BYTES, 256 * 1024);
   const added = Array.from({ length: 500 }, (_, i) => mk(SID, String(1_000_000_000_000_000 + i), NOW, 'read', NOW + 1));
-  const file = { kind: 'marks', v: 1, marks: Array.from({ length: MAX_MARKS - 500 }, (_, i) => mk(OTHER, String(i + 1), NOW, 'read', NOW + 2)) };
+  const file: MarksFile = { kind: 'marks', v: 1, marks: Array.from({ length: MAX_MARKS - 500 }, (_, i) => mk(OTHER, String(i + 1), NOW, 'read', NOW + 2)) };
   const known = new Set([...file.marks, ...added].map(m => markKey(m.log, m.id, m.entryAt)));
   const next = addMarks(file, added, known);
   assert.equal(next.marks.length, MAX_MARKS);
@@ -627,10 +638,10 @@ test('spec 444 claim 10: the marks cap is 256 KiB and a press of 500 fits beside
 });
 
 test('spec 444 claim 10: at wide ids the byte cap binds before the count cap, and the order of the drops still holds', () => {
-  const wide = (log, i, at) => mk(log, String(1_000_000_000_000_000 + i), NOW, 'unflagged', at);
+  const wide = (log: string, i: number, at: number) => mk(log, String(1_000_000_000_000_000 + i), NOW, 'unflagged', at);
   const old = Array.from({ length: MAX_MARKS - 500 }, (_, i) => wide(OTHER, i, NOW + i));
   const added = Array.from({ length: 500 }, (_, i) => wide(SID, 10_000 + i, NOW + 5000));
-  const file = { kind: 'marks', v: 1, marks: old };
+  const file: MarksFile = { kind: 'marks', v: 1, marks: old };
   const known = new Set([...old, ...added].map(m => markKey(m.log, m.id, m.entryAt)));
   assert.ok(Buffer.byteLength(JSON.stringify({ kind: 'marks', v: 1, marks: [...old, ...added] })) > d.MAX_MARKS_BYTES, 'the count alone would not fit');
   const next = addMarks(file, added, known);
@@ -642,7 +653,7 @@ test('spec 444 claim 10: at wide ids the byte cap binds before the count cap, an
 
 test('spec 444 claim 10: past the cap a superseded mark drops before a live one, so no cleared flag comes back', () => {
   const marks = [mk(SID, '1', NOW, 'flagged', NOW + 1), mk(SID, '1', NOW, 'unflagged', NOW + 2), ...Array.from({ length: MAX_MARKS - 2 }, (_, i) => mk(SID, String(i + 2), NOW, 'read', NOW + 3 + i))];
-  const file = { kind: 'marks', v: 1, marks };
+  const file: MarksFile = { kind: 'marks', v: 1, marks };
   const known = new Set(marks.map(m => markKey(m.log, m.id, m.entryAt)));
   const added = [mk(SID, '9999', NOW, 'read', NOW + 5000)];
   const next = addMarks(file, added, known, [], NOW + 6000);
@@ -655,7 +666,7 @@ test('spec 444 claim 10: past the cap a superseded mark drops before a live one,
 test('spec 444 claim 10: a superseded mark drops before a live one that is older than it', () => {
   // A live read mark for entry A is the oldest; B's flag is superseded by B's later unflag. Oldest-first would drop A's.
   const marks = [mk(SID, '1', NOW, 'read', NOW + 1), mk(SID, '2', NOW, 'flagged', NOW + 2), mk(SID, '2', NOW, 'unflagged', NOW + 3), ...Array.from({ length: MAX_MARKS - 3 }, (_, i) => mk(SID, String(i + 3), NOW, 'read', NOW + 10 + i))];
-  const file = { kind: 'marks', v: 1, marks };
+  const file: MarksFile = { kind: 'marks', v: 1, marks };
   const known = new Set(marks.map(m => markKey(m.log, m.id, m.entryAt)));
   const next = addMarks(file, [mk(SID, '9999', NOW, 'read', NOW + 9000)], known, [], NOW + 20000);
   assert.ok(next.marks.some(m => m.id === '1'), 'the older live mark stays');
@@ -663,9 +674,9 @@ test('spec 444 claim 10: a superseded mark drops before a live one that is older
 });
 
 test('spec 444 claim 10: a newest mark whose older flag sits in another file is kept past step 3, and unknown entries drop first', () => {
-  const flagOther = { kind: 'marks', v: 1, marks: [mk(OTHER, '1', NOW, 'flagged', NOW + 1)] };
+  const flagOther: MarksFile = { kind: 'marks', v: 1, marks: [mk(OTHER, '1', NOW, 'flagged', NOW + 1)] };
   const marks = [mk(OTHER, '1', NOW, 'unflagged', NOW + 2), ...Array.from({ length: MAX_MARKS - 1 }, (_, i) => mk(SID, String(i + 1), NOW, 'read', NOW + 10 + i))];
-  const file = { kind: 'marks', v: 1, marks };
+  const file: MarksFile = { kind: 'marks', v: 1, marks };
   const known = new Set(marks.map(m => markKey(m.log, m.id, m.entryAt)));
   const added = [mk(SID, '9000', NOW, 'read', NOW + 9000), mk(SID, '9001', NOW, 'read', NOW + 9000)];
   const next = addMarks(file, added, known, [flagOther], NOW + 20000);
@@ -676,7 +687,7 @@ test('spec 444 claim 10: a newest mark whose older flag sits in another file is 
 });
 
 test('issue 459 claim 5: past the marks cap, the owner\'s newest mark on a lead-flagged entry is kept past step 3, so the lead\'s flag never comes back', () => {
-  for (const state of ['unflagged', 'read']) {
+  for (const state of ['unflagged', 'read'] as const) {
     const marks = [mk(OTHER, '1', NOW, state, NOW + 2), ...Array.from({ length: MAX_MARKS - 1 }, (_, i) => mk(SID, String(i + 1), NOW, 'read', NOW + 10 + i))];
     const known = new Set(marks.map(m => markKey(m.log, m.id, m.entryAt)));
     const leadFlags = new Set([markKey(OTHER, '1', NOW)]);
@@ -688,7 +699,7 @@ test('issue 459 claim 5: past the marks cap, the owner\'s newest mark on a lead-
 
 test('spec 444 claim 10: a mark dated one minute ahead is inside the allowance, so it supersedes and the older flag of its entry drops first', () => {
   const now = NOW + 20000;
-  const soon = { kind: 'marks', v: 1, marks: [mk(SID, '1', NOW, 'unflagged', now + 60 * 1000)] };
+  const soon: MarksFile = { kind: 'marks', v: 1, marks: [mk(SID, '1', NOW, 'unflagged', now + 60 * 1000)] };
   const marks = [mk(SID, '1', NOW, 'flagged', NOW + 1), ...Array.from({ length: MAX_MARKS - 1 }, (_, i) => mk(SID, String(i + 2), NOW, 'read', NOW + 10 + i))];
   const known = new Set(marks.map(m => markKey(m.log, m.id, m.entryAt)));
   const next = addMarks({ kind: 'marks', v: 1, marks }, [mk(SID, '9000', NOW, 'read', NOW + 9000)], known, [soon], now);
@@ -697,9 +708,9 @@ test('spec 444 claim 10: a mark dated one minute ahead is inside the allowance, 
 });
 
 test('spec 444 claim 10: a mark dated over two minutes ahead supersedes nothing, and a live flag drops after the plain reads', () => {
-  const future = { kind: 'marks', v: 1, marks: [mk(SID, '1', NOW, 'unflagged', NOW + 10 * 60 * 1000)] };
+  const future: MarksFile = { kind: 'marks', v: 1, marks: [mk(SID, '1', NOW, 'unflagged', NOW + 10 * 60 * 1000)] };
   const marks = [mk(SID, '1', NOW, 'flagged', NOW + 1), ...Array.from({ length: MAX_MARKS - 1 }, (_, i) => mk(SID, String(i + 2), NOW, 'read', NOW + 10 + i))];
-  const file = { kind: 'marks', v: 1, marks };
+  const file: MarksFile = { kind: 'marks', v: 1, marks };
   const known = new Set(marks.map(m => markKey(m.log, m.id, m.entryAt)));
   const added = [mk(SID, '9000', NOW, 'read', NOW + 9000)];
   const next = addMarks(file, added, known, [future], NOW + 20000);
@@ -713,7 +724,7 @@ const { dropsLiveMark } = d;
 
 test('spec 447 claim 8 (Test round 1, q3 A), issue 509: a write that pushes out a mark still its entry\'s newest state is caught; one that drops a mark for no log read is not', () => {
   const known = new Set(Array.from({ length: MAX_MARKS }, (_, i) => markKey(OTHER, String(i + 1), NOW)));
-  const live = { kind: 'marks', v: 1, marks: Array.from({ length: MAX_MARKS }, (_, i) => mk(OTHER, String(i + 1), NOW, 'read', NOW + i)) };
+  const live: MarksFile = { kind: 'marks', v: 1, marks: Array.from({ length: MAX_MARKS }, (_, i) => mk(OTHER, String(i + 1), NOW, 'read', NOW + i)) };
   const added = [mk(SID, '1', NOW, 'read', NOW + 5000)];
   const marked = new Set([markKey(SID, '1', NOW)]);
   const after = addMarks(live, added, known, [], NOW + 5000);
@@ -723,7 +734,7 @@ test('spec 447 claim 8 (Test round 1, q3 A), issue 509: a write that pushes out 
   const after2 = addMarks(live, added, new Set(), [], NOW + 5000);
   assert.equal(dropsLiveMark(live, after2, [], new Set(), marked, NOW + 5000), false);
   // A dropped mark that a newer mark in another file supersedes changes no state either.
-  const elsewhere = { kind: 'marks', v: 1, marks: [mk(OTHER, '1', NOW, 'read', NOW + 9000)] };
+  const elsewhere: MarksFile = { kind: 'marks', v: 1, marks: [mk(OTHER, '1', NOW, 'read', NOW + 9000)] };
   const after3 = addMarks(live, added, known, [elsewhere], NOW + 9000);
   assert.equal(dropsLiveMark(live, after3, [elsewhere], known, marked, NOW + 9000), false);
   // The entries the write marks are its own business.
@@ -739,7 +750,7 @@ const { reviewCards } = d;
 // that answers W, and a later plain entry; and another log's own pair.
 const pairLogs = () => {
   let own = emptyLog(null);
-  const add = (raw, at) => {
+  const add = (raw: unknown, at: number) => {
     own = appendEntry(own, raw, { at, level: 1, read: new Map() }).value.log;
   };
   add(input({ work: 'plain first' }), NOW + 1);
@@ -775,8 +786,8 @@ test('spec 448 claim 3: when only one of the pair is unread it draws alone', () 
   const [, w, a] = ls[0].log.entries;
   const v = drawnLogs(ls, SID);
   for (const [read, alone] of [[w, a], [a, w]]) {
-    for (const state of ['read', 'flagged']) {
-      const states = new Map([[keyOf(SID, read), state]]);
+    for (const state of ['read', 'flagged'] as const) {
+      const states = new Map<string, MarkState>([[keyOf(SID, read), state]]);
       const own = reviewCards(v, SID, states, new Set(), []).cards.filter(c => c.row.sid === SID);
       assert.deepEqual(own.map(c => [c.row.entry.id, c.answer]), [['1', undefined], [alone.id, undefined], ['4', undefined]], `${read.work} ${state}`);
     }
@@ -855,7 +866,7 @@ test('issue 509: Mark all as read takes an own unanswered waiting entry too', ()
   assert.deepEqual(set.rows, cards.shown);
   assert.deepEqual([set.n, set.total], [cards.cards.length, cards.cards.length]);
   assert.equal(set.hash, createHash('sha256').update(set.rows.map(r => keyOf(r.sid, r.entry)).sort().join('\n')).digest('hex').slice(0, 16));
-  const after = new Map(set.rows.map(r => [keyOf(r.sid, r.entry), 'read']));
+  const after = new Map<string, MarkState>(set.rows.map(r => [keyOf(r.sid, r.entry), 'read']));
   const left = d.reviewCards(drawnLogs(ls, SID), SID, after, new Set(), []);
   assert.equal(left.total, 0);
   assert.deepEqual(markAllSet(left.cards), { rows: [], n: 0, total: 0, hash: '' });
@@ -882,7 +893,7 @@ test('issue 459 claim 1: a flag is one line of 1 to 300 characters on a Lead ent
     [input({ flag: 7 }), /^flag is not text$/],
     [input({ source: 'relayed', flag: 'Unsure.' }), /^flag: only a Lead entry that does not wait may carry one$/],
     [input({ waiting: true, pick: '', flag: 'Unsure.' }), /^flag: only a Lead entry that does not wait may carry one$/],
-  ];
+  ] satisfies [Fields, RegExp][];
   for (const [v, re] of refused) assert.match(checkInput(v).error ?? '', re, JSON.stringify(v.flag));
   const r = appendEntry(emptyLog(null), input({ flag: 'Unsure.' }), { at: NOW, level: 3, read: new Map() });
   assert.equal(r.value.entry.flag, 'Unsure.');
@@ -904,11 +915,11 @@ test('issue 459 claim 2: the strict log check takes an entry with or without a f
 });
 
 test('issue 459 claim 3: this lead\'s flagged entry sits in Flagged and never in To review until the owner marks it; another log\'s flag is not drawn', () => {
-  const add = (log, over, at) => appendEntry(log, input(over), { at, level: 3, read: new Map() }).value.log;
+  const add = (log: DecisionLog, over: Fields, at: number) => appendEntry(log, input(over), { at, level: 3, read: new Map() }).value.log;
   const own = add(add(emptyLog(null), { work: 'plain' }, NOW), { work: 'mine flagged', flag: 'Unsure.' }, NOW + 1);
   const other = add(add(emptyLog(null), { source: 'relayed', work: 'claim' }, NOW - 5), { work: 'theirs flagged', flag: 'Unsure too.' }, NOW - 4);
   const ls = [{ sid: SID, writer: 'lead-a', log: own }, { sid: OTHER, writer: 'an ended session', log: other }];
-  const view = marks => {
+  const view = (marks: Map<string, MarkState>) => {
     const states = d.withLeadFlags(marks, ls, SID);
     const v = drawnLogs(ls, SID);
     const cards = d.reviewCards(v, SID, states, new Set(), []);
@@ -940,7 +951,7 @@ test('issue 459 claim 3: this lead\'s flagged entry sits in Flagged and never in
 // Each test names the claim of spec v5 (S7) it backs at this seam; the same
 // claims are driven through the engine in brigade/pane-levels.test.ts.
 
-const fixedOf = (raw) => {
+const fixedOf = (raw: unknown) => {
   const r = appendEntry(emptyLog(null), raw, { at: NOW, level: 1, read: new Map(), fixed: true });
   assert.ok('value' in r, JSON.stringify(r));
   return r.value.log.entries[0];
@@ -1024,13 +1035,13 @@ test("C1, C15: the command's Owner entry has its own fixed shape and holds no go
     'owner', 'Autonomy level', ['1 Manual', '2 Auto', '3 Turbo'], '3 Turbo', "Set by the owner's command", 'Type /brigade manual, or set it on the Brigade page', '', '',
   ]);
   // A log written before the mode names holds the old undo, read and never written.
-  for (const l of [1, 2, 3]) assert.equal(inFixedShape({ ...fixedOf(commandEntry(l)), undo: 'Type /brigade level 1, or move the slider' }), true, String(l));
+  for (const l of [1, 2, 3] as const) assert.equal(inFixedShape({ ...fixedOf(commandEntry(l)), undo: 'Type /brigade level 1, or move the slider' }), true, String(l));
   // As the drawn pane's slider wrote them (GRIM-678).
   assert.equal(inFixedShape({ ...fixedOf(ownerEntry(2)), why: 'Moved in the pane', undo: 'Move the slider back' }), true);
   assert.equal(inFixedShape({ ...fixedOf(commandEntry(2)), undo: 'Type /brigade manual, or move the slider' }), true);
   assert.equal(inFixedShape({ ...fixedOf(paneEntry('reload')), undo: 'Move the slider in the pane' }), true);
   assert.equal(inFixedShape({ ...fixedOf(ownerEntry(2)), undo: 'Type /brigade level 1, or move the slider' }), false);
-  for (const l of [1, 2, 3]) assert.equal(inFixedShape(fixedOf(commandEntry(l))), true, String(l));
+  for (const l of [1, 2, 3] as const) assert.equal(inFixedShape(fixedOf(commandEntry(l))), true, String(l));
   assert.ok('value' in checkLog(JSON.stringify({ ...emptyLog(null), next: 2, entries: [e] })));
   // Out of shape in any one field, and never with the page's undo beside the command's why.
   for (const over of [{ undo: 'Move the slider back' }, { why: 'Moved in the pane' }, { work: 'issue 464' }, { pick: '3 Full throttle' }]) {
@@ -1068,7 +1079,7 @@ test('C15a, #496: level 3 is named Turbo, and logs written before either rename 
 
 const FORM = d.ASK_FORM;
 const NO_STOP = d.ASK_NO_STOP;
-const waits = (over = {}) => input({ waiting: true, pick: '', ...over });
+const waits = (over: Fields = {}) => input({ waiting: true, pick: '', ...over });
 
 test('618 C5: STOP_KINDS lists the thirteen kinds S4 names, in its order', () => {
   assert.deepEqual([...d.STOP_KINDS], [
@@ -1111,7 +1122,7 @@ const ASK_ROWS = [
   ['level 3 wait, review and a listed stop', waits({ ask: 'review', stop: 'outside-goal' }), 3, undefined],
   ['a non-waiting entry with neither, level 3', input(), 3, undefined],
   ['a notify that does not wait, level 3', input({ ask: 'notify' }), 3, undefined],
-];
+] satisfies [string, Fields, 1 | 2 | 3, string | undefined][];
 
 for (const [label, entry, level, answer] of ASK_ROWS) {
   test(`618 C2: checkAsk, ${label}`, () => {
@@ -1121,7 +1132,7 @@ for (const [label, entry, level, answer] of ASK_ROWS) {
 
 test('618 C3: a stored log holding ask or stop fails the strict check, and an old level-3 waiting entry still loads and takes an append', () => {
   const entry = { id: '1', at: NOW, level: 3, source: 'lead', waiting: true, work: 'issue 1', question: 'Which?', options: ['A', 'B'], pick: '', why: 'Because.', undo: 'Undo.', revisit: '', answers: '' };
-  const text = over => JSON.stringify({ kind: 'decisions', v: 1, next: 2, project: null, entries: [{ ...entry, ...over }] });
+  const text = (over: Fields) => JSON.stringify({ kind: 'decisions', v: 1, next: 2, project: null, entries: [{ ...entry, ...over }] });
   for (const over of [{ ask: 'question' }, { stop: 'merge' }]) assert.ok('error' in checkLog(text(over)), JSON.stringify(over));
   const old = checkLog(text({}));
   assert.ok('value' in old);
@@ -1134,8 +1145,8 @@ test('618 C3: a stored log holding ask or stop fails the strict check, and an ol
 // mapInput maps the call before checkInput judges it, so the entry written is always valid;
 // only a field over its limit, or more than six options, is left for checkInput to refuse.
 
-const mapped = over => checkInput(mapInput({ ...input(), ...over }));
-const lng = n => 'x'.repeat(n);
+const mapped = (over: Fields) => checkInput(mapInput({ ...input(), ...over }));
+const lng = (n: number) => 'x'.repeat(n);
 
 test('630 C6: a source in any case, an unknown source, a stamped or unused field and a field in another case all land', () => {
   assert.equal(mapped({ source: 'Lead' }).value.source, 'lead');
@@ -1219,10 +1230,10 @@ const TEXT = {
   ...d.MAP_NOTES,
   unused1: d.MAP_NOTES.unused(1),
   unused2: d.MAP_NOTES.unused(2),
-  given: names => d.MAP_NOTES.given(names.split(', ')),
+  given: (names: string) => d.MAP_NOTES.given(names.split(', ')),
 };
-const notesOf = v => {
-  const notes = [];
+const notesOf = (v: unknown) => {
+  const notes: string[] = [];
   mapInput(v, notes);
   return notes;
 };
@@ -1256,7 +1267,7 @@ test('GRIM-25 claim 1: a clean call gets no note, the engine\'s fields beside it
 
 test('GRIM-25 claim 2: a missing pick on an entry that does not wait is "not given", never the first option', () => {
   for (const over of [{ pick: undefined }, { pick: '' }, { pick: '\u{200B}' }, { pick: {} }]) {
-    const notes = [];
+    const notes: string[] = [];
     const m = mapInput(input(over), notes);
     assert.equal(m.pick, 'not given', JSON.stringify(over));
     assert.deepEqual(m.options, ['Thorough', 'Standard', 'not given']);
@@ -1325,7 +1336,7 @@ const BASE = 'Logged decision 2 at 2027-01-15T08:00:00.000Z, at Manual.';
 test('GRIM-25 claim 3: a call sending decision, id, source owner and no pick logs lead and "not given", and the answer says so', () => {
   const sent = input({ decision: 'merge', id: '7', source: 'owner' });
   delete sent.pick;
-  const notes = [];
+  const notes: string[] = [];
   const m = mapInput(sent, notes);
   assert.equal(m.source, 'lead');
   assert.equal(m.pick, 'not given');
@@ -1337,7 +1348,7 @@ test('GRIM-25 claim 3: a call sending decision, id, source owner and no pick log
 
 test('GRIM-25 claim 5: the answer is the base alone, or the base and words for each unpaired and suffixed case, then the notes', () => {
   assert.equal(d.logAnswer(BASE, [], {}), BASE);
-  const cases = [{ unpaired: 'none' }, { unpaired: 'answered' }, { unpaired: 'none', suffixed: false }, { unpaired: 'answered', suffixed: false }];
+  const cases = [{ unpaired: 'none' }, { unpaired: 'answered' }, { unpaired: 'none', suffixed: false }, { unpaired: 'answered', suffixed: false }] satisfies Parameters<Module['logAnswer']>[2][];
   const said = cases.map(c => d.logAnswer(BASE, [], c));
   for (const t of said) assert.ok(t.startsWith(`${BASE} `) && !t.includes('\n'), t);
   assert.equal(new Set(said).size, cases.length, 'each case says something of its own');
@@ -1348,9 +1359,9 @@ test('GRIM-25 claim 5: the answer is the base alone, or the base and words for e
   assert.ok(all.startsWith(`${said[0]} `) && all.includes(every.join('; ')), all);
 });
 
-const relayed = (answers, over = {}) => input({ source: 'relayed', answers, ...over });
-const append = (log, raw) => appendEntry(log, raw, { at: NOW + 50, level: 1, read: new Map() });
-const bracket = id => ` [named entry ${id}, which is no open wait in this log]`;
+const relayed = (answers: string, over: Fields = {}) => input({ source: 'relayed', answers, ...over });
+const append = (log: DecisionLog, raw: unknown) => appendEntry(log, raw, { at: NOW + 50, level: 1, read: new Map() });
+const bracket = (id: string) => ` [named entry ${id}, which is no open wait in this log]`;
 // Entry 1 waits and is answered by entry 2; entry 3 does not wait; entry 4 is an open wait.
 const mixedLog = () => {
   let log = emptyLog(null);
@@ -1374,7 +1385,7 @@ test('GRIM-25 claim 6: an answer to a missing id, an entry that does not wait or
 });
 
 test('GRIM-25 claim 6: a wait the caps dropped, its answer still in the log, is unpaired as none', () => {
-  const log = { ...emptyLog(null), next: 3, entries: [{ id: '2', at: NOW, level: 1, ...checkInput(relayed('1')).value }] };
+  const log: DecisionLog = { ...emptyLog(null), next: 3, entries: [{ id: '2', at: NOW, level: 1, ...checkInput(relayed('1')).value }] };
   const r = append(log, relayed('1'));
   assert.equal(r.value.unpaired, 'none');
   assert.ok('value' in checkLog(serializeLog(r.value.log).value));
@@ -1408,7 +1419,7 @@ test('GRIM-25 claim 7: an answer to an open wait pairs as at the base', () => {
 // --- brigade-panel C10: the archive -----------------------------------------------------------------
 
 const { FULL, MAX_ARCHIVE_ENTRIES, MAX_ARCHIVE_BYTES, checkArchive, serializeArchive, archiveMove, pruneArchive, withArchive } = d;
-const partOf = (entries, next = 1 + Math.max(0, ...entries.map(e => Number(e.id)))) => ({ kind: 'archive', v: 1, next, project: null, entries });
+const partOf = (entries: DecisionEntry[], next = 1 + Math.max(0, ...entries.map(e => Number(e.id)))): ArchivePart => ({ kind: 'archive', v: 1, next, project: null, entries });
 
 test('a full log of unread entries moves its oldest to the archive and logs the new one', () => {
   const log = logOf(MAX_ENTRIES);
@@ -1425,7 +1436,7 @@ test('a full log of unread entries moves its oldest to the archive and logs the 
 
 test('read, unflagged entries drop and are never moved; flagged and unread ones move', () => {
   const log = logOf(MAX_ENTRIES);
-  const read = new Map([[markKey(SID, '1', NOW), 'flagged'], [markKey(SID, '2', NOW + 1), 'read']]);
+  const read = new Map<string, MarkState>([[markKey(SID, '1', NOW), 'flagged'], [markKey(SID, '2', NOW + 1), 'read']]);
   const r = appendEntry(log, input(), { at: NOW + 999, level: 1, read, sid: SID });
   assert.deepEqual(r.value.moved, []);
   assert.ok(!r.value.log.entries.some(e => e.id === '2'), 'the read entry dropped');
@@ -1480,7 +1491,7 @@ test('a part is a decision log of kind archive, held to its own strict check and
 test('brigade-panel C10: archiveMove adds to the newest part, keeps ids and marks, prunes it, leaves out copies, and opens a new part past the caps', () => {
   const log = logOf(6);
   const [e1, e2, e3, e4, e5, e6] = log.entries;
-  const o = { next: 7, project: null, read: new Map([[markKey(SID, '1', e1.at), 'read'], [markKey(SID, '2', e2.at), 'flagged']]), sid: SID };
+  const o = { next: 7, project: null, read: new Map<string, MarkState>([[markKey(SID, '1', e1.at), 'read'], [markKey(SID, '2', e2.at), 'flagged']]), sid: SID };
   // No part yet: a first part.
   assert.deepEqual(archiveMove(undefined, [e1], o), { added: partOf([e1], 7) });
   // The newest part loses its read entry, keeps the flagged one, and takes the new ones, but not a copy.
@@ -1492,13 +1503,13 @@ test('brigade-panel C10: archiveMove adds to the newest part, keeps ids and mark
   const move = { ...e6, id: String(MAX_ARCHIVE_ENTRIES + 1) };
   const over = archiveMove(partOf(many), [move], { ...o, next: MAX_ARCHIVE_ENTRIES + 2, read: new Map() });
   assert.equal(over.newest, undefined);
-  assert.deepEqual(over.added.entries, [move]);
+  assert.deepEqual(over.added!.entries, [move]);
   // Past the byte cap with few entries: serializeArchive refuses, and the moved go into a new part.
   const big = Array.from({ length: 1200 }, (_, i) => ({ ...e5, id: String(i + 1), at: NOW + i, why: 'w'.repeat(1000) }));
   assert.ok('error' in serializeArchive(partOf(big)));
   const heavy = archiveMove(partOf(big), [move], { ...o, next: MAX_ARCHIVE_ENTRIES + 2, read: new Map() });
   assert.equal(heavy.newest, undefined);
-  assert.deepEqual(heavy.added.entries, [move]);
+  assert.deepEqual(heavy.added!.entries, [move]);
   // Nothing to add and nothing pruned: nothing to write.
   assert.deepEqual(archiveMove(partOf([e2], 3), [e2], o), {});
 });
@@ -1506,8 +1517,8 @@ test('brigade-panel C10: archiveMove adds to the newest part, keeps ids and mark
 test('brigade-panel C100: a report holds the oldest of an archive over its room, as one part with the log beside it, and counts the rest', () => {
   const [e1, e2, e3, e4] = [1, 2, 3, 4].map(n => ({ ...logOf(1).entries[0], id: String(n), at: NOW + n }));
   const logs = withArchive(SID, 'lead', { ...d.emptyLog(null), next: 5, entries: [e4] }, [{ n: 1, part: partOf([e1, e2]) }, { n: 2, part: partOf([e3]) }]);
-  const size = e => Buffer.byteLength(JSON.stringify(e)) + 1;
-  const held = max => {
+  const size = (e: DecisionEntry) => Buffer.byteLength(JSON.stringify(e)) + 1;
+  const held = (max?: number) => {
     const { logs: kept, left } = d.reportedLogs(logs, max);
     return [kept.map(l => [l.part, l.log.entries.map(e => e.id)]), left];
   };
@@ -1516,10 +1527,10 @@ test('brigade-panel C100: a report holds the oldest of an archive over its room,
   assert.deepEqual(held(size(e1) + size(e2) - 1), [[[undefined, ['4']], [1, ['1']]], 2]);
   assert.deepEqual(d.reportedLogs(logs.slice(0, 1)), { logs: logs.slice(0, 1), left: 0 });
   // A question whose answer has no room stays out with it, and does not seem to wait.
-  const asked = { ...e1, waiting: true, pick: '' };
-  const answer = { ...e4, source: 'relayed', answers: '1' };
+  const asked: DecisionEntry = { ...e1, waiting: true, pick: '' };
+  const answer: DecisionEntry = { ...e4, source: 'relayed', answers: '1' };
   const pair = withArchive(SID, 'lead', undefined, [{ n: 1, part: partOf([asked, e2, e3, answer]) }]);
-  const idsIn = max => d.reportedLogs(pair, max).logs[0].log.entries.map(e => e.id);
+  const idsIn = (max: number) => d.reportedLogs(pair, max).logs[0].log.entries.map(e => e.id);
   assert.deepEqual([idsIn(size(asked) + size(answer) + size(e2)), idsIn(size(asked) + size(e2))], [['1', '2', '4'], []]);
   // A later part can hold older entries, and the service takes them by id alone.
   const crossed = d.reportedLogs(withArchive(SID, 'lead', undefined, [{ n: 1, part: partOf([e3]) }, { n: 2, part: partOf([e1, e2]) }]));
@@ -1531,7 +1542,7 @@ test('brigade-panel C100: a report holds the oldest of an archive over its room,
 test('pruneArchive drops archived entries read and not flagged, and gives back the same part when none drop', () => {
   const entries = logOf(4).entries;
   const part = partOf(entries);
-  const read = new Map([[markKey(SID, '1', entries[0].at), 'read'], [markKey(SID, '2', entries[1].at), 'unflagged'], [markKey(SID, '3', entries[2].at), 'flagged']]);
+  const read = new Map<string, MarkState>([[markKey(SID, '1', entries[0].at), 'read'], [markKey(SID, '2', entries[1].at), 'unflagged'], [markKey(SID, '3', entries[2].at), 'flagged']]);
   assert.deepEqual(pruneArchive(part, read, SID).entries.map(e => e.id), ['3', '4']);
   assert.equal(pruneArchive(part, new Map(), SID), part);
   // A mark for another session's entry is not this one's.

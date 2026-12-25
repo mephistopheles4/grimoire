@@ -16,14 +16,21 @@ import { startService } from './service.ts';
 import { checkout, connect, request, standIn } from './stand-in.mts';
 import { comes, until } from './wait.mts';
 import { PANE_KEY_REFUSALS, REFUSALS, SEAT_REFUSALS } from './words.ts';
+import type { Place } from './names.ts';
+import type { Events } from './members.ts';
+import type { Service, ServiceOptions } from './service.ts';
+import type { Hello } from './stand-in.mts';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbk-')));
 // The mod proves it is one by naming Claude Code's config folder, as it does for the browser panel:
 // the one the service sees when called, which another suite in the same run may have set.
 const config = () => ownConfig();
 const folder = checkout(join(work, 'repo'));
-const open = [];
-let at, harness, count = 0;
+/** What the mod sends on its lead's connection. A test sends wrong values on purpose, so only the names are held. */
+type PaneInput = { [Name in 'key' | 'renew' | 'report' | 'look' | 'waiting' | 'show' | 'press' | 'send' | 'terminal' | 'open']?: unknown };
+type Lead = Awaited<ReturnType<typeof lead>>;
+const open: Service[] = [];
+let at: Place, harness: ReturnType<typeof standIn>, count = 0;
 
 beforeEach(() => {
   const data = join(work, `data-${count++}`);
@@ -37,35 +44,35 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-async function serve(options = {}) {
+async function serve(options: Partial<ServiceOptions> = {}) {
   const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), ...options });
-  open.push(service);
+  open.push(service!);
   return service;
 }
 
 /** A Claude Code lead's connection: `pane` is its mod's call, `call` its model's. */
-async function lead(hello = { paneKey: 1 }, options = {}) {
+async function lead(hello: Hello = { paneKey: 1 }, options: Parameters<typeof connect>[2] = {}) {
   const client = await connect(at, { folder, ...hello }, options);
   await client.ask('initialize', {});
-  const pane = async (given, named = config()) => {
+  const pane = async (given: PaneInput, named: ReturnType<typeof config> | null = config()) => {
     const text = await client.call('status', { engine: { ...(named === null ? {} : { config: named }), pane: given } });
     return text.startsWith('Refused: ') ? text : JSON.parse(text);
   };
   return { ...client, pane };
 }
 
-const recordOf = name => readdirSync(join(at.folder, 'records')).map(file => JSON.parse(readFileSync(join(at.folder, 'records', file), 'utf8'))).find(record => record.name === name);
-const sha = text => createHash('sha256').update(text).digest('hex');
-const refused = words => `Refused: ${words}.`;
-const signed = (key, word, text) => createHmac('sha256', Buffer.from(key, 'hex')).update(`${word}\n${sha(text)}`).digest('hex');
+const recordOf = (name: string) => readdirSync(join(at.folder, 'records')).map(file => JSON.parse(readFileSync(join(at.folder, 'records', file), 'utf8'))).find(record => record.name === name);
+const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+const refused = (words: string) => `Refused: ${words}.`;
+const signed = (key: string, word: string, text: string) => createHmac('sha256', Buffer.from(key, 'hex')).update(`${word}\n${sha(text)}`).digest('hex');
 /** The state a mod reports of its lead, as text. */
 const stateOf = (session = '0a1b2c3d-0000-4000-8000-000000000001') => JSON.stringify({ session, name: 'lead', roster: null, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] } });
 const INPUT = JSON.stringify({ rawInput: { command: 'npm test' } });
 
 /** Makes `name` ask; `given` collects the answers it got, true for an allow. */
-function asks(name, fields = {}) {
-  const given = [];
-  harness.members.get(name).events.asks({ kind: 'execute', title: 'Run npm test', input: INPUT, options: ['Allow once', 'Deny'], answer: allow => (given.push(allow), true), ...fields });
+function asks(name: string, fields: Partial<Parameters<Events['asks']>[0]> = {}) {
+  const given: boolean[] = [];
+  harness.members.get(name)!.events.asks({ kind: 'execute', title: 'Run npm test', input: INPUT, options: ['Allow once', 'Deny'], answer: (allow: boolean) => (given.push(allow), true), ...fields });
   return { id: recordOf(name).request?.id, given };
 }
 
@@ -100,7 +107,7 @@ test('claim 17: a connection gets one key, on its first ask, never again; anothe
   assert.equal(await (await lead({})).pane({ key: true }), refused(PANE_KEY_REFUSALS.given));
   // A member is no lead, and asks for nothing.
   await one.call('start', request({ folder, name: 'worker' }));
-  const member = await connect(at, { folder, member: harness.members.get('worker').id });
+  const member = await connect(at, { folder, member: harness.members.get('worker')!.id });
   assert.equal(await member.call('status', { engine: { config: config(), pane: { key: true } } }), refused(SEAT_REFUSALS.client));
 });
 
@@ -116,9 +123,9 @@ test("GRIM-443: the snapshot the pane's key opens has what waits without its inp
   assert.deepEqual(await one.pane({ report: { state, mac: signed(key, 'report', state) } }), {});
   const asked = JSON.stringify({ page: 'pane' });
   const view = await one.pane({ look: { asked, mac: signed(key, 'look', asked) } });
-  assert.deepEqual([view.requests, view.ownerList].map(list => list.map(({ title, fullLength, input }) => [title, fullLength, input])), [[['Run npm test', 14, undefined]], [['Run npm test', 16, undefined]]]);
+  assert.deepEqual([view.requests, view.ownerList].map(list => list.map(({ title, fullLength, input }: { title: string; fullLength: number; input?: string }) => [title, fullLength, input])), [[['Run npm test', 14, undefined]], [['Run npm test', 16, undefined]]]);
   assert.equal(view.requests[0].id, second.id);
-  assert.deepEqual(view.header.omitted.map(({ at: where, why }) => [where, why]), [['requests.input', 'audience'], ['ownerList.input', 'audience']]);
+  assert.deepEqual(view.header.omitted.map(({ at: where, why }: { at: string; why: string }) => [where, why]), [['requests.input', 'audience'], ['ownerList.input', 'audience']]);
   assert.ok(!/the (held|passed) input/.test(JSON.stringify(view)));
   assert.equal(await one.pane({ look: { asked: state, mac: signed(key, 'report', state) } }), refused(PANE_KEY_REFUSALS.look));
 });
@@ -127,7 +134,7 @@ test("brigade-panel C99: a report of another session gives the mod's snapshot an
   await serve();
   const one = await lead();
   const { key } = await one.pane({ key: true });
-  const report = session => {
+  const report = (session: string) => {
     const state = stateOf(session);
     return one.pane({ report: { state, mac: signed(key, 'report', state) } });
   };
@@ -152,7 +159,7 @@ test("GRIM-678: a press, a Show input, a send, an open or a terminal act that a 
   assert.deepEqual((await one.pane({ waiting: true })).items, []);
   const nonce = 'a'.repeat(32);
   const member = recordOf('worker').id;
-  const sign = message => createHmac('sha256', Buffer.from(key, 'hex')).update(message).digest('hex');
+  const sign = (message: string) => createHmac('sha256', Buffer.from(key, 'hex')).update(message).digest('hex');
   const asked = JSON.stringify({ card: 'one' });
   for (const act of [
     { show: { id, nonce, mac: sign(`view\n${nonce}\n${id}`) } },
@@ -161,7 +168,7 @@ test("GRIM-678: a press, a Show input, a send, an open or a terminal act that a 
     { terminal: { member, act: 'terminal', nonce, mac: sign(`terminal\n${nonce}\nterminal\n${member}`) } },
     { open: { asked, mac: signed(key, 'open', asked) } },
   ]) assert.equal(await one.pane(act), refused(PANE_KEY_REFUSALS.input), Object.keys(act)[0]);
-  assert.deepEqual([given, recordOf('worker').state, harness.members.get('worker').sent], [[], 'waiting', []]);
+  assert.deepEqual([given, recordOf('worker').state, harness.members.get('worker')!.sent], [[], 'waiting', []]);
 });
 
 test('claim 17: a report or an ask for the snapshot counts only under the key of its own connection, and only over its own text', async () => {
@@ -173,11 +180,11 @@ test('claim 17: a report or an ask for the snapshot counts only under the key of
   const keyless = await lead();
   const state = stateOf();
   const asked = JSON.stringify({ page: 'pane' });
-  const report = (who, mac) => who.pane({ report: { state, mac } });
-  const look = (who, mac) => who.pane({ look: { asked, mac } });
+  const report = (who: Lead, mac: string) => who.pane({ report: { state, mac } });
+  const look = (who: Lead, mac: string) => who.pane({ look: { asked, mac } });
   assert.equal(await report(keyless, signed(key, 'report', state)), refused(PANE_KEY_REFUSALS.noKey));
   assert.equal(await look(keyless, signed(key, 'look', asked)), refused(PANE_KEY_REFUSALS.noKey));
-  for (const [why, by, text] of [['a wrong key', '00'.repeat(32)], ["another connection's key", otherKey], ['another text', key, 'another text']]) {
+  for (const [why, by, text] of [['a wrong key', '00'.repeat(32)], ["another connection's key", otherKey], ['another text', key, 'another text']] satisfies [string, string, string?][]) {
     assert.equal(await report(one, signed(by, 'report', text ?? state)), refused(PANE_KEY_REFUSALS.report), why);
     assert.equal(await look(one, signed(by, 'look', text ?? asked)), refused(PANE_KEY_REFUSALS.look), why);
   }
@@ -201,27 +208,27 @@ test("S5.2: after the service started again, a lead's own connection gets no key
 
 const RENEWS = { paneKey: 1, renews: 1 };
 const AGAIN = { ...RENEWS, again: true, canRenew: true };
-const secretOf = key => renewSecretOf(keyOf(key));
-const renewMac = (secret, nonce) => createHmac('sha256', Buffer.from(secret, 'hex')).update(renewMessage(nonce)).digest('hex');
+const secretOf = (key: string) => renewSecretOf(keyOf(key)!);
+const renewMac = (secret: string, nonce: string) => createHmac('sha256', Buffer.from(secret, 'hex')).update(renewMessage(nonce)).digest('hex');
 /** A shim's check (brigade-service C30), under `secret`, once per connection. */
-const shimCheck = secret => {
+const shimCheck = (secret: string) => {
   let isAnswered = false;
-  return ({ nonce, mac: sent }) => {
+  return ({ nonce, mac: sent }: { nonce?: unknown; mac?: unknown }) => {
     const ok = !isAnswered && typeof nonce === 'string' && sent === renewMac(secret, nonce);
     isAnswered = true;
     return ok;
   };
 };
-const controls = (client, kind) => client.lines.filter(line => line.brigade === kind);
+const controls = (client: Lead, kind: string) => client.lines.filter(line => line.brigade === kind);
 /** The renewal the mod sends: the list's nonce, signed under the renewal secret it holds, in hex. */
-async function renew(client, secret, nonce) {
+async function renew(client: Lead, secret: string, nonce?: string) {
   const given = nonce ?? (await client.pane({ waiting: true })).renewNonce;
   return client.pane({ key: true, renew: { nonce: given, mac: renewMac(secret, given) } });
 }
 
 test('the secret, the next secret, the proof and the key tag match fixed values, so a shim and a mod of different builds agree', () => {
   // Worked out apart from pane-key.ts, with node:crypto alone.
-  const key = keyOf('ab'.repeat(32));
+  const key = keyOf('ab'.repeat(32))!;
   const first = renewSecretOf(key);
   assert.equal(first, '90a1eab136142b7d61eedbf8c987cda24053e7404bbefa50204fcebc0b531eaa');
   assert.equal(nextRenewSecret(first, 'b'.repeat(32)), 'fb6af97029f0427cedc2ced5df10e58d4a40af76ac8a8ec36456b86f8d795cac');
@@ -240,7 +247,7 @@ test('after a restart the mod renews its key through the shim\'s check, the shim
   assert.deepEqual(controls(one, 'renew'), [{ brigade: 'renew', secret: secretOf(key) }]);
   assert.equal('renew' in (await one.pane({ waiting: true })), false);
 
-  await first.close();
+  await first!.close();
   const second = await serve();
   const again = await lead(AGAIN, { check: shimCheck(secretOf(key)) });
   const listed = await again.pane({ waiting: true });
@@ -251,7 +258,7 @@ test('after a restart the mod renews its key through the shim\'s check, the shim
   assert.notEqual(renewed.key, key);
   assert.deepEqual(controls(again, 'renew'), [], 'a renewal sends the shim no secret');
   assert.equal(controls(again, 'check').length, 1);
-  assert.equal((await again.pane({ waiting: true })).keyTag, keyTagOf(keyOf(renewed.key)), 'the list carries the tag of the connection\'s key');
+  assert.equal((await again.pane({ waiting: true })).keyTag, keyTagOf(keyOf(renewed.key)!), 'the list carries the tag of the connection\'s key');
   // The lead's report counts under the new key, and no longer under the old one.
   const state = stateOf();
   assert.equal(await again.pane({ report: { state, mac: signed(key, 'report', state) } }), refused(PANE_KEY_REFUSALS.report));
@@ -260,7 +267,7 @@ test('after a restart the mod renews its key through the shim\'s check, the shim
 
   // A second restart renews under the next secret, which the shim and the mod each work out; the old one proves nothing.
   const next = nextRenewSecret(secretOf(key), listed.renewNonce);
-  await second.close();
+  await second!.close();
   await serve();
   const stale = await lead(AGAIN, { check: shimCheck(next) });
   assert.equal(await renew(stale, secretOf(key)), refused(PANE_KEY_REFUSALS.renew));
@@ -309,7 +316,7 @@ test('a shim that does not answer the check within 5 seconds gives no key', asyn
   await serve();
   const old = 'cd'.repeat(32);
   const silent = await lead(AGAIN, { check: () => undefined });
-  let answer;
+  let answer: unknown;
   const renewed = renew(silent, secretOf(old)).then(said => (answer = said));
   await until(() => controls(silent, 'check').length === 1, 'the shim is asked');
   t.mock.timers.tick(4999);
@@ -328,7 +335,7 @@ test('brigade-service C30: a second key ask on a connection that gave a key cont
   assert.equal(await one.pane({ key: true }), refused(PANE_KEY_REFUSALS.given));
   assert.deepEqual(controls(one, 'renew'), [{ brigade: 'renew', secret: secretOf(key) }, { brigade: 'renew', secret: null }]);
   // After a restart on a new connection, a model that renewed with the stolen key is contested by the mod's next plain ask.
-  await first.close();
+  await first!.close();
   await serve();
   const again = await lead(AGAIN, { check: shimCheck(secretOf(key)) });
   const renewed = await renew(again, secretOf(key));
@@ -357,7 +364,7 @@ test('no file the service writes, its log included, holds a key or a renewal sec
   const first = await serve();
   const one = await lead(RENEWS);
   const { key } = await one.pane({ key: true });
-  await first.close();
+  await first!.close();
   await serve();
   const again = await lead({ ...AGAIN, canRenew: { secret: secretOf(key) } }, { check: shimCheck(secretOf(key)) });
   const odd = await lead(AGAIN, { check: shimCheck(secretOf(key)) });
@@ -367,8 +374,8 @@ test('no file the service writes, its log included, holds a key or a renewal sec
   const goodNonce = (await good.pane({ waiting: true })).renewNonce;
   const renewed = await renew(good, secretOf(key), goodNonce);
   await again.pane({ waiting: true });
-  const all = [];
-  const walk = dir => {
+  const all: string[] = [];
+  const walk = (dir: string) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) walk(path);
