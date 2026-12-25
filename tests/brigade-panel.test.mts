@@ -2267,6 +2267,27 @@ test('GRIM-712: a page in the Browser pane switches the room as one in the brows
   assert.match(pop.textContent, /Code ABCD-EFGH/);
 });
 
+test("GRIM-712: the app's page switches the room, shows the address alone, and sends the owner to the browser for the code", async () => {
+  for (const host of ['antigravity', 'codex']) {
+    const { page, press, callsOf, seen } = await openPage({ canOpenBrowser: true }, { host, context: { displayMode: 'fullscreen' }, tools: {
+      panel_room: ({ isOn = false }: { isOn?: boolean }) => ({ isOn, steers: true, joined: [], ...(isOn ? { link: 'https://192.168.1.23:47613/' } : {}) }),
+      panel_open_browser: () => ({ isOpen: true, said: WEB_SAYS.opened }),
+    } });
+    assert.equal(callsOf('panel_room').length, 0, 'nothing is asked before the popup opens');
+    await press('Phone room');
+    const pop = page.getElementById('multiplayer');
+    pop.querySelectorAll('.switch')[0].onclick({});
+    await settle();
+    assert.equal(callsOf('panel_room').at(-1).isOn, true);
+    assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/brigade/);
+    assert.doesNotMatch(pop.textContent, /Copy|Code /);
+    pop.querySelectorAll('button').find((node: any) => node.textContent === 'Open in your browser').onclick({});
+    await settle();
+    assert.equal(callsOf('panel_open_browser').length, 1);
+    assert.ok(seen().includes(WEB_SAYS.opened));
+  }
+});
+
 test('GRIM-712: Copy join link asks for a one-time link and copies it with the Brigade page\'s address; Copy keeps the address alone', async () => {
   const copied: string[] = [];
   const once = 'AbCdEfGhIjKlMnOpQrStUv';
@@ -3100,7 +3121,7 @@ const IN_MOTION = {
   opens: ['fades and travels, 280', 'fill: fades and travels, 280', 'travels, 280'],
   folds: ['fill: fades and travels, 280', 'gone: fades and travels, 280', 'travels, 280'],
   'group opens': ['fades and travels, 280', 'travels, 280'],
-  'group folds': ['gone: fades and travels, 280'],
+  'group folds': ['gone: fades and travels, 280', 'travels, 280'], // The button under the last group.
   'chat opens': ['fades and travels, 280'],
   message: ['fades and travels, 320', 'travels, 320'],
   now: ['fades and travels, 240', 'gone: fades and travels, 240'],
@@ -3796,15 +3817,16 @@ test('C10b: a dismiss from Done and stopped shows Undo under the last group, and
 test('C10b: in Chrome dismissing a failed row far down a long list leaves the page where it was', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const cards = [...Array.from({ length: 16 }, (_, n) => card(`tide-${n}`)), failedCard('berth-planner'), failedCard('quay-lights')];
-  const { 420: { before, after, focused } } = await measure(t, snapshotOf({ cards }), [420], '.quit', () => {
+  const { 420: { before, after, focused, most } } = await measure(t, snapshotOf({ cards }), [420], '.quit', () => {
     const sign = document.querySelector<HTMLElement>('.quit');
     sign!.scrollIntoView({ block: 'center' });
     const before = scrollY;
     sign!.click();
-    return { before, after: scrollY, focused: document.activeElement!.id };
+    return { before, after: scrollY, focused: document.activeElement!.id, most: document.documentElement.scrollHeight - innerHeight };
   });
   assert.ok(before > 300, `the row is far down: ${before}`);
-  assert.deepEqual([after, focused], [before, 'undo']);
+  // Undo is lower than the row was, so a page that stood at its end cannot stay further down than its new end.
+  assert.deepEqual([after, focused], [Math.min(before, most), 'undo']);
 });
 
 test('GRIM-390: in Working, Select boxes the idle and failed rows alone, picks the failed in one press, and dismisses them with their count', async () => {

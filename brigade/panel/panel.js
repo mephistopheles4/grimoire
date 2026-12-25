@@ -1638,6 +1638,8 @@
         someLeft && small(leftovers.length > 0 ? 'Older ones are left out.' : 'They are left out, as this page has too much to show.')),
       gone > 0 && button(`Show ${gone} dismissed`, showAll, { key: 'dismissed', look: 'text-button' }),
       snap.canOpenBrowser && button('Open in browser', openBrowser, { key: 'browser', off: isWaiting('browser'), look: 'text-button' }),
+      // Where the page has a lead bar, it stands there.
+      host.app && !snap.fallbackMode && phoneRoom(),
       noteAt('browser'),
     ];
   }
@@ -2082,7 +2084,7 @@
 
   /** The phone room, on every page of this computer (GRIM-712). */
   const room = typeof createMultiplayer === 'function'
-    ? createMultiplayer({ h, fill, call: host.call, render: () => {}, room: { tool: 'panel_room', title: 'Phone room', path: 'brigade' } })
+    ? createMultiplayer({ h, fill, call: host.call, render: () => {}, ...(host.app && { popOut: () => { room.close(); openBrowser(); } }), room: { tool: 'panel_room', title: 'Phone room', path: 'brigade' } })
     : undefined;
   const phoneRoom = () => room?.button();
 

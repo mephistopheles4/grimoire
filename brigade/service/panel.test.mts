@@ -51,7 +51,7 @@ const PAGE = 'ui://brigade/panel.html';
 const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } };
 const TODAY = ['start', 'send', 'interrupt', 'pause', 'read', 'wait', 'status', 'view', 'stop', 'answer', 'take_over', 'join_as_lead', 'rejoin', 'admit', 'voice_room', 'report', 'resume', 'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server', 'restart'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
-const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_send_member', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss', 'panel_open_browser', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'];
+const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_send_member', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss', 'panel_open_browser', 'panel_room', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'];
 const OF_SKILL_PAGE = ['skill_page_open', 'skill_page_read', 'skill_page_act', 'skill_page_wait', 'skill_page_close'];
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbu-')));
@@ -184,8 +184,8 @@ test('claim 2: the page is one document whose policy names its own script and st
   assert.deepEqual([...new Set(own.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https:', 'https://']);
   assert.doesNotMatch(own, /\{\{|\r|\ssrc=|@import|url\(/);
   assert.doesNotMatch(library, /\{\{\w+\}\}|\r/, 'no mark of the page stands in the build');
-  // 172 KiB since the page names the guest who set a level (GRIM-680); it had under 200 characters left of its 168.
-  assert.ok(own.length < 172 * 1024, `the page's own part is ${own.length} characters`);
+  // 200 KiB since the page has the phone room's popup, 26 KiB with its style (GRIM-712).
+  assert.ok(own.length < 200 * 1024, `the page's own part is ${own.length} characters`);
   // No translation service of the app reads the page or what the owner types in it (GRIM-540, DESIGN.md M5).
   assert.match(page.text, /<html[^>]*\btranslate="no"/);
   delete process.env.BRIGADE_PANEL_HTML;
@@ -197,7 +197,7 @@ test('GRIM-390: the page leaves out the comments of its files and their indentat
   assert.equal(slim('/* a */\np { color: red; } /* b */\n', 'style'), 'p { color: red; } \n');
   assert.throws(() => slim('const t = `one\n// two`;\n', 'script'), /template runs over lines/);
   assert.throws(() => slim("p::after { content: '/*'; }\n", 'style'), /quoted value/);
-  for (const page of [assemblePage(), browserPanelPage(deps.dir).html.replace(markdownLibrary(deps.dir), '').replace(qrPackage(deps.dir), ''), phonePanelPage(deps.dir).html.replace(markdownLibrary(deps.dir), '')]) {
+  for (const page of [assemblePage(), browserPanelPage(deps.dir).html.replace(markdownLibrary(deps.dir), '').replace(qrPackage(deps.dir), ''), phonePanelPage(deps.dir).html.replace(markdownLibrary(deps.dir), '').replace(qrPackage(deps.dir), '')]) {
     const [style, script] = ['style', 'script'].map(element => new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(page)![1]);
     assert.doesNotMatch(style, /\/\*/);
     assert.doesNotMatch(script, /^[ \t]*(\/\/|\/\*)/m);
@@ -293,8 +293,8 @@ test("claim 4: a tool of the panel is hidden from the model; the model's call is
   assert.deepEqual(listed.at(-1).inputSchema.properties.command.enum, ['mute', 'unmute', 'stop']);
 
   const args: Record<string, Args> = { panel_set_autonomy: { level: 3 }, panel_toggle_todo: { id: 't1' }, panel_wake_sent: { id: '1-abcd', how: 'taken' }, panel_mic_command: { command: 'mute' }, panel_answer_request: { request: 'r1', decision: 'allow' }, panel_answer_entry: { entry: 'e1', decision: 'leave' }, panel_answer_rejoin: { request: 'j1', decision: 'refuse' }, panel_send_member: { member: 'm1', text: 'hi' }, panel_open_terminal: { member: 'm1' }, panel_take_back: { member: 'm1' }, panel_dismiss: { cards: [], isDismissed: true } };
-  const OWNERS = ['panel_set_autonomy', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_dismiss'];
-  const REACH_OUT = ['panel_open_browser', 'panel_open_plan', 'panel_mic_command', 'panel_open_member', 'panel_next_wake'];
+  const OWNERS = ['panel_set_autonomy', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_dismiss', 'panel_open_browser', 'panel_room'];
+  const REACH_OUT = ['panel_open_plan', 'panel_mic_command', 'panel_open_member', 'panel_next_wake'];
   for (const name of OF_PAGE) {
     for (const params of [ofModel(B, A), { _meta: { [ROOT]: A } }, { _meta: { [CONVERSATION]: A, [ROOT]: null } }]) isRefused(await lead.tool(name, args[name] ?? {}, params), OWNERS.includes(name) ? PANEL_REFUSALS.ownerOnly : REFUSALS.subagent);
     // The tools that reach out of the service (a browser, the mic, the plan file) or wait are run as the model in their own tests.
@@ -1375,8 +1375,9 @@ test('claim 8: a page in a browser has the seventeen tools, with their inputs ch
   const lead = await app();
   await run(lead, 'worker');
   const page = await inBrowser(web, lead);
-  const allowed = OF_PAGE.filter(name => !['panel_open_browser', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'].includes(name));
-  for (const name of [...TODAY, ...OF_LEAD, ...OF_PAGE, 'toString', undefined].filter(one => !allowed.includes(one as string))) says(await page.call(name, { lead: A }), PANEL_REFUSALS.notInBrowser);
+  const allowed = OF_PAGE.filter(name => !['panel_open_browser', 'panel_room', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'].includes(name));
+  // The room's switch is no tool of the panel there: the service answers it (GRIM-680).
+  for (const name of [...TODAY, ...OF_LEAD, ...OF_PAGE, 'toString', undefined].filter(one => one !== 'panel_room' && !allowed.includes(one as string))) says(await page.call(name, { lead: A }), PANEL_REFUSALS.notInBrowser);
   assert.equal(allowed.length, 17);
   for (const name of allowed) says(await page.call(name, { lead: A, more: 1 }), PANEL_REFUSALS.input);
   assert.equal(web.links.length, 1);
@@ -1606,7 +1607,7 @@ test('S8: a Codex chat is a live lead in a browser too, where the owner acts for
   const { leads } = await page.snapshot();
   const press = (name: string, args?: Args) => codex.ask('tools/call', { _meta: { thread_id: B, threadId: B }, name, arguments: args });
   const { structuredContent: own } = await press('panel_snapshot');
-  assert.deepEqual([own.activeLead, own.canOpenBrowser], [B, undefined], 'the app itself has no way into the browser');
+  assert.deepEqual([own.activeLead, own.canOpenBrowser], [B, true]);
   // GRIM-159, claim 2: but one to a member's chat.
   const member = await runCodex(codex, 'with-chat', CHAT, ofChat(B));
   assert.deepEqual((await press('panel_open_member', { member })).structuredContent, {});

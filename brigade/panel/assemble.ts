@@ -71,6 +71,8 @@ export function slim(text: string, kind: 'script' | 'style'): string {
 }
 
 const panelStyle = () => slim(sharedStyle(), 'style')
+/** The popup's own look holds inside it alone: the panel has classes of the same names. */
+const roomStyle = () => slim(`${voicePart('pop.css')}\n#multiplayer {\n${voicePart('multiplayer.css')}}\n`, 'style')
 const panelScript = (way: string) => slim(way + viewModelScript() + viewShapeScript() + messageMarkdownScript() + read('motion.js') + read('panel.js'), 'script')
 
 /** The whole page, with `HOST_MARK` in place of the app. */
@@ -81,7 +83,7 @@ export function assemblePage(style = panelStyle(), script = panelScript(sharedSc
 }
 
 /** The Brigade panel's page for an app, with the ext-apps App class its bridge speaks through and the Markdown lexer, from the deps folder `depsDir`. */
-export const panelPage = (depsDir: string) => assemblePage(panelStyle(), appLibrary(depsDir) + markdownLibrary(depsDir) + panelScript(sharedScript()))
+export const panelPage = (depsDir: string) => assemblePage(panelStyle() + roomStyle(), appLibrary(depsDir) + markdownLibrary(depsDir) + panelScript(sharedScript() + popoverScript() + voicePart('multiplayer.js')))
 
 /** The same of a page in a browser. */
 export const browserScript = () => read('browser.js') + read('browser-link.js') + read('draw.js')
@@ -103,8 +105,7 @@ export const qrPackage = (depsDir: string) => readFileSync(join(depsDir, 'node_m
 /** The Brigade panel's page for a browser, with the Markdown lexer and the QR code's package from the deps folder `depsDir`. */
 export const browserPanelPage = (depsDir: string) =>
   assembleBrowserPage(
-    // The popup's own look holds inside it alone: the panel has classes of the same names.
-    panelStyle() + slim(`${voicePart('pop.css')}\n#multiplayer {\n${voicePart('multiplayer.css')}}\n`, 'style'),
+    panelStyle() + roomStyle(),
     markdownLibrary(depsDir) + `${qrPackage(depsDir)}\n` +
       panelScript(browserScript() + popoverScript() + voicePart('qr.js') + voicePart('multiplayer.js')),
   )

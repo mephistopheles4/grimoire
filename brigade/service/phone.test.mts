@@ -899,7 +899,16 @@ test("GRIM-680: a joined phone's presses reach the lead under its guest's name, 
     assert.equal((await pc.call('panel_room')).data.once, undefined, 'the press that asked alone has it');
     assert.ok(!JSON.stringify(await pc.snapshot()).includes(once));
     assert.ok(!JSON.stringify(await pc.snapshot()).includes(CODE));
-    assert.notEqual((await inChat('panel_room')).error, undefined, 'no tool of the service');
+    // The app's page switches the same room, and its answers, which the app may keep, hold no code and no link that joins (GRIM-712).
+    const inApp = (await inChat('panel_room')).structuredContent;
+    assert.deepEqual([inApp.isOn, inApp.link], [true, `https://${ADDRESS}:${port}/`]);
+    assert.ok(!('code' in inApp) && !('once' in inApp));
+    const asked = await inChat('panel_room', { link: true });
+    assert.equal(asked.isError, true);
+    const byModel = await inChat('panel_room', { isOn: false }, true);
+    assert.match(byModel.content[0].text, /^Refused: only a press in the Brigade panel/);
+    assert.equal((await pc.call('panel_room')).data.isOn, true);
+    for (const isOn of [false, true]) assert.ok(!JSON.stringify(await inChat('panel_room', { isOn })).includes(CODE));
 
     const page = await ask(port, '/brigade', { method: 'GET' });
     assert.equal(page.status, 200);

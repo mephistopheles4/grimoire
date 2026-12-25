@@ -10,11 +10,11 @@ export const APPS = {
   'claude-code': { name: 'Claude Code' },
   antigravity: {
     name: 'Antigravity',
-    page: { mustSayItDraws: false, needsCode: false, needsHints: false, opensBrowser: true, docks: false },
+    page: { mustSayItDraws: false, needsCode: false, needsHints: false, docks: false },
   },
   codex: {
     name: 'Codex',
-    page: { mustSayItDraws: true, needsCode: true, needsHints: true, opensBrowser: false, docks: true },
+    page: { mustSayItDraws: true, needsCode: true, needsHints: true, docks: true },
   },
 };
 
