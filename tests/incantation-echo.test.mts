@@ -53,9 +53,11 @@ test('claim 9: the text guard drops a turn that mostly repeats a line just spoke
 });
 
 for (const [text, texts, isHeld] of [
-  ['one two three four five six seven eight nine ten', ['one two three four five six seven'], true],
-  ['one two three four five six seven eight nine ten', ['one two three four five six'], false],
-  ['one two three four five six seven eight nine ten', ['one two three four', 'five six seven'], true],
+  ['one two three four five six seven eight nine ten', ['one two three four five six seven zero'], true],
+  ['one two three four five six seven eight nine ten', ['one two three four five six zero'], false],
+  ['one two three four five six seven eight nine ten', ['one two three four', 'five six seven zero'], true],
+  ['one two three four five six seven eight nine ten', ['one two three four five six seven eight nine'], false],
+  ['one two three four five', ['one two', 'three four'], false],
   ['yes yes yes', ['yes'], false],
   ['yes', ['yes yes yes'], true],
   ['', ['yes'], false],
