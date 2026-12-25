@@ -17,7 +17,7 @@ const FRAME_MS = 30;
 const LEAD_MS = 300; // as makeOutput sets it
 
 // A 16-bit mono WAV of `parts`: how loud, and for how many seconds.
-function wavOf(...parts) {
+function wavOf(...parts: number[][]) {
   const samples = parts.flatMap(([amp, seconds]) => Array.from({ length: OUT_RATE * seconds }, (_, i) => (i % 2 ? amp : -amp)));
   const b = Buffer.alloc(44 + samples.length * 2);
   b.write('RIFF', 0, 'latin1');
@@ -29,15 +29,18 @@ function wavOf(...parts) {
   return b;
 }
 
-const frame = amp => {
+const frame = (amp: number) => {
   const b = Buffer.alloc(960);
   for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
   return b;
 };
 
+type Speaker = { queue: number[]; from: number; playedAt: number | null; heard: any; played: number; drain: () => void; spawn: () => any };
+type FakeChild = EventEmitter & { stderr: EventEmitter; stdin: EventEmitter & { write: (buf: Buffer) => any; end: () => void }; kill: () => void };
+
 /** A made-up ffplay: its output takes the samples written, in order, at OUT_RATE of `now()`. */
-function speaker(now) {
-  const out = { queue: [], from: 0, playedAt: null, heard: null, played: 0 };
+function speaker(now: () => number) {
+  const out = { queue: [], from: 0, playedAt: null, heard: null, played: 0 } as unknown as Speaker;
   // Plays what is due by now: a sample is heard at `playedAt`, and an empty queue lets time pass in silence.
   out.drain = () => {
     if (out.playedAt === null) return;
@@ -49,9 +52,9 @@ function speaker(now) {
     }
   };
   out.spawn = () => {
-    const kid = new EventEmitter();
+    const kid = new EventEmitter() as FakeChild;
     kid.stderr = new EventEmitter();
-    kid.stdin = new EventEmitter();
+    kid.stdin = new EventEmitter() as FakeChild['stdin'];
     kid.stdin.write = buf => {
       out.drain();
       out.playedAt ??= now();
@@ -68,21 +71,21 @@ function speaker(now) {
 }
 
 // The line is 8 at its loud part; the room in these frames is 5.
-const loudNow = home => /8$/.test(readFileSync(join(runDir(home), 'levels'), 'utf8').trim());
+const loudNow = (home: string) => /8$/.test(readFileSync(join(runDir(home), 'levels'), 'utf8').trim());
 
 test('GRIM-294: after the mic stalls and catches up in a burst, the voice from the PC is heard when the levels show it, not seconds later', async t => {
-  let r;
+  let r: any;
   const now = () => r?.t ?? 0; // the rig's clock, which starts at 0
   const out = speaker(now);
   // The canceller's reference, at 16 kHz: it is handed out as the stream is due to play, skipped time as silence.
   let reference = 0;
-  const stream = makeStreamPlayer({ ffplay: 'ffplay', exists: () => true, spawn: out.spawn, now, timers: false, leadMs: LEAD_MS, onWrite: s => (reference += s.length) });
+  const stream = makeStreamPlayer({ ffplay: 'ffplay', exists: () => true, spawn: out.spawn, now, timers: false, leadMs: LEAD_MS, onWrite: (s: Int16Array) => (reference += s.length) } as object);
   r = rig({ engineOptions: { synth: () => wavOf([0, 1], [8000, 2]) }, output: { stream, loopback: { active: false, close() {} }, close() {} } });
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
   let pumped = 0;
-  const frames = async (n, { burst = false } = {}) => {
+  const frames = async (n: number, { burst = false } = {}) => {
     for (let i = 0; i < n; i++, pumped++) {
       r.recorder.child.stdout.write(frame(1000));
       if (!burst) r.t += FRAME_MS;

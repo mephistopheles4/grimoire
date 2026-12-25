@@ -16,20 +16,20 @@ import { LINES, RUNTIME_NEXT, runSetup } from '../skills/incantation/scripts/set
 const win = process.platform === 'win32';
 const BIN = win ? 'C:\\fake\\bin' : '/fake/bin';
 const RECORDER = win ? win32.join(BIN, 'ffmpeg.exe') : posix.join(BIN, 'ffmpeg');
-const fs = { isFile: p => p === RECORDER, realpath: p => p };
+const fs = { isFile: (p: any) => p === RECORDER, realpath: (p: any) => p };
 const LISTING = {
   win32: '[in#0 @ 0] "Desk Mic One" (audio)\n[in#0 @ 0] "Headset Mic Two" (audio)\n',
   darwin: '[AVFoundation indev @ 0x1] AVFoundation audio devices:\n[AVFoundation indev @ 0x1] [0] Desk Mic One\n[AVFoundation indev @ 0x1] [1] Headset Mic Two\n',
   linux: '* made_up.one [Desk Mic One]\n  made_up.two [Headset Mic Two]\n',
-}[process.platform] ?? '* made_up.one [Desk Mic One]\n  made_up.two [Headset Mic Two]\n';
+}[process.platform as string] ?? '* made_up.one [Desk Mic One]\n  made_up.two [Headset Mic Two]\n';
 const DEVICES = {
   win32: [{ name: 'Desk Mic One', id: 'Desk Mic One' }, { name: 'Headset Mic Two', id: 'Headset Mic Two' }],
   darwin: [{ name: 'Desk Mic One', id: ':0' }, { name: 'Headset Mic Two', id: ':1' }],
-}[process.platform] ?? [{ name: 'Desk Mic One', id: 'made_up.one' }, { name: 'Headset Mic Two', id: 'made_up.two' }];
+}[process.platform as string] ?? [{ name: 'Desk Mic One', id: 'made_up.one' }, { name: 'Headset Mic Two', id: 'made_up.two' }];
 const STAMP = stampOf(DEVICES);
 const engine = { profiles: async () => [{ id: 'everly', name: 'Everly', engine: 'phonon' }, { id: 'bad id!', name: 'x', engine: '' }] };
 
-function setup(argv, over = {}) {
+function setup(argv: string[], over = {}) {
   const home = mkdtempSync(join(tmpdir(), 'incantation-setup-'));
   const done = runSetup(argv, { home, pathValue: BIN, startDir: home, fs, list: async () => LISTING, engine, ...over });
   return done.then(r => ({ ...r, home, remove: () => rmSync(home, { recursive: true, force: true }) }));
@@ -57,7 +57,7 @@ test('choose writes settings whose every key is in range, with the pinned record
   const s = parseSettings(text);
   const key = readKey(r.home);
   assert.ok(key, 'the key is made at the first choose');
-  assert.deepEqual(s.device, { index: 1, stamp: STAMP, id: deviceDigest(key, DEVICES[1].id), name: deviceDigest(key, DEVICES[1].name) });
+  assert.deepEqual((s as Record<string, any>).device, { index: 1, stamp: STAMP, id: deviceDigest(key, DEVICES[1].id), name: deviceDigest(key, DEVICES[1].name) });
   assert.deepEqual({ ...s, device: null }, { engine: 'sherpa', endOfSpeechMs: 1500, profile: 'everly', device: null, recorder: RECORDER });
   assert.ok(!text.includes(DEVICES[1].name) && !text.includes(DEVICES[1].id), 'no device name or id is kept in the file');
 });
@@ -74,7 +74,7 @@ test('a second choose keeps the key, so the digests stay comparable', async t =>
 test('a second choose keeps the dip turned off', async t => {
   const r = await setup(['choose', '1', STAMP, 'everly']);
   t.after(r.remove);
-  const read = () => parseSettings(readFileSync(settingsPath(r.home), 'utf8')).dip;
+  const read = () => (parseSettings(readFileSync(settingsPath(r.home), 'utf8')) as Record<string, any>).dip;
   assert.equal(read(), undefined);
   writeDip(r.home, false);
   await runSetup(['choose', '0', STAMP, 'everly'], { home: r.home, pathValue: BIN, startDir: r.home, fs, list: async () => LISTING, engine });
@@ -83,14 +83,14 @@ test('a second choose keeps the dip turned off', async t => {
 
 test('settings with a mic id or name that is not a digest, or an extra key, are refused', () => {
   const base = { engine: 'sherpa', profile: 'everly', recorder: RECORDER };
-  const device = d => JSON.stringify({ ...base, device: d });
+  const device = (d: any) => JSON.stringify({ ...base, device: d });
   assert.doesNotThrow(() => parseSettings(device({ index: 0, stamp: STAMP })), 'settings from before');
   assert.doesNotThrow(() => parseSettings(device({ index: 0, stamp: STAMP, id: 'a'.repeat(64), name: 'b'.repeat(64) })));
   for (const bad of [{ id: 'Desk Mic One' }, { name: 'a'.repeat(63) }, { id: 'A'.repeat(64) }, { id: 5 }, { other: 'x' }]) assert.throws(() => parseSettings(device({ index: 0, stamp: STAMP, ...bad })), { message: 'settings' }, JSON.stringify(bad));
 });
 
 // Writes a new name file as the session does with its file tool, and gives its 8 hex digits.
-function nameFile(home, text) {
+function nameFile(home: string, text: string) {
   const hex = randomBytes(4).toString('hex');
   writeFileSync(join(observeDir(home), `name-${hex}.txt`), text);
   return hex;
@@ -98,16 +98,16 @@ function nameFile(home, text) {
 
 test('settings keep a valid name and refuse any other', () => {
   const base = { engine: 'sherpa', profile: 'everly', recorder: RECORDER, device: { index: 0, stamp: STAMP } };
-  const named = name => JSON.stringify({ ...base, name });
-  for (const good of ['Wisp', 'Ember', 'Little Ember', "O'Neil", 'Jean-Luc', 'Zoë', `Zoe${String.fromCharCode(0x308)}`, 'ミコ', 'a'.repeat(24)]) assert.equal(parseSettings(named(good)).name, good, good);
-  assert.equal(parseSettings(JSON.stringify(base)).name, undefined, 'settings from before have no name');
-  for (const bad of ['', 'R2D2', 'Ember!', ' Ember', 'Ember ', 'Little  Ember', 'Ember-', "'Ember", 'a'.repeat(25), 'Em\u200dber', 'Em\nber', 'Em\u0000ber', 5, null]) assert.throws(() => parseSettings(named(bad)), { message: 'settings' }, JSON.stringify(bad));
+  const named = (name: string) => JSON.stringify({ ...base, name });
+  for (const good of ['Wisp', 'Ember', 'Little Ember', "O'Neil", 'Jean-Luc', 'Zoë', `Zoe${String.fromCharCode(0x308)}`, 'ミコ', 'a'.repeat(24)]) assert.equal((parseSettings(named(good)) as Record<string, any>).name, good, good);
+  assert.equal((parseSettings(JSON.stringify(base)) as Record<string, any>).name, undefined, 'settings from before have no name');
+  for (const bad of ['', 'R2D2', 'Ember!', ' Ember', 'Ember ', 'Little  Ember', 'Ember-', "'Ember", 'a'.repeat(25), 'Em\u200dber', 'Em\nber', 'Em\u0000ber', 5, null]) assert.throws(() => parseSettings(named(bad as string)), { message: 'settings' }, JSON.stringify(bad));
 });
 
 test('name sets the name, keeps the other keys, and with no name prints the current one', async t => {
   const r = await setup(['choose', '1', STAMP, 'everly']);
   t.after(r.remove);
-  const run = argv => runSetup(argv, { home: r.home, pathValue: BIN, startDir: r.home, fs, list: async () => LISTING, engine });
+  const run = (argv: string[]) => runSetup(argv, { home: r.home, pathValue: BIN, startDir: r.home, fs, list: async () => LISTING, engine });
   const before = parseSettings(readFileSync(settingsPath(r.home), 'utf8'));
   assert.deepEqual(await run(['name']), { lines: ['name Wisp'], code: 0 });
   const done = nameFile(r.home, 'Little Ember\n');
@@ -132,10 +132,10 @@ test('name sets the name, keeps the other keys, and with no name prints the curr
 test('a second choose keeps the name, and name before install refuses without writing', async t => {
   const r = await setup(['choose', '1', STAMP, 'everly']);
   t.after(r.remove);
-  const run = (argv, home = r.home) => runSetup(argv, { home, pathValue: BIN, startDir: home, fs, list: async () => LISTING, engine });
+  const run = (argv: string[], home = r.home) => runSetup(argv, { home, pathValue: BIN, startDir: home, fs, list: async () => LISTING, engine });
   await run(['name', nameFile(r.home, 'Ember')]);
   await run(['choose', '0', STAMP, 'everly']);
-  assert.equal(parseSettings(readFileSync(settingsPath(r.home), 'utf8')).name, 'Ember');
+  assert.equal((parseSettings(readFileSync(settingsPath(r.home), 'utf8')) as Record<string, any>).name, 'Ember');
   const home = mkdtempSync(join(tmpdir(), 'incantation-setup-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   assert.deepEqual(await run(['name'], home), { lines: ['name Wisp'], code: 0 });
@@ -160,7 +160,7 @@ test('choose refuses a stale stamp, an out-of-range index, an unknown profile an
     [['runtime', 'verify', 'phonon'], LINES.usage],
     [['runtime'], LINES.usage],
     [['runtime', 'plan', ''], LINES.usage],
-  ];
+  ] satisfies [string[], string][];
   for (const [argv, line] of cases) {
     const r = await setup(argv);
     assert.deepEqual(r.lines, [line], argv.join(' '));
@@ -175,31 +175,31 @@ test('no trusted recorder, no microphone, or no installed voice each give a fixe
     [['devices'], { pathValue: '' }, LINES.recorder],
     [['devices'], { list: async () => 'nothing here\n' }, LINES.devices],
     [['profiles'], { engine: { profiles: async () => [] } }, LINES.voices],
-  ]) {
+  ] satisfies [string[], { pathValue?: string; list?: () => Promise<string>; engine?: object }, string][]) {
     const r = await setup(argv, over);
     assert.deepEqual(r.lines, [line]);
     r.remove();
   }
-  assert.equal(LINES.voicebox, undefined);
+  assert.equal((LINES as Record<string, string>).voicebox, undefined);
 });
 
 const UV = win ? win32.join(BIN, 'uv.exe') : posix.join(BIN, 'uv');
-const fsUv = { ...fs, isFile: p => p === RECORDER || p === UV };
+const fsUv = { ...fs, isFile: (p: any) => p === RECORDER || p === UV };
 const ARCH = 'x64';
-const basesOf = part => FILES.filter(g => g.part === part).map(g => g.base);
-const notFound = log => async url => (log.push(url.pathname), { status: 404, headers: {}, body: (async function* () {})() });
+const basesOf = (part: string) => FILES.filter(g => g.part === part).map(g => g.base);
+const notFound = (log: any[]) => async (url: URL) => (log.push(url.pathname), { status: 404, headers: {}, body: (async function* () {})() });
 const failingUv = async () => ({ code: 1, stdout: '' });
 
-function put(home, rel, size) {
+function put(home: string, rel: string, size: number) {
   const p = join(runtimeDir(home), ...rel.split('/'));
   mkdirSync(join(p, '..'), { recursive: true });
   writeFileSync(p, '');
   truncateSync(p, size);
 }
-const lay = (home, part) => {
+const lay = (home: string, part: string) => {
   if (part === 'addon') {
     const key = platformKey(process.platform, process.arch);
-    for (const a of ARCHIVES.filter(a => a.platform === null || a.platform === key)) for (const [f, size] of a.files) put(home, `${a.dest}/${f}`, size);
+    for (const a of ARCHIVES.filter(a => a.platform === null || a.platform === key)) for (const [f, size] of a.files) put(home, `${a.dest}/${f}`, size as number);
     return;
   }
   if (part === 'python') {
@@ -208,7 +208,7 @@ const lay = (home, part) => {
     writeFileSync(join(runtimeDir(home), 'py.manifest.json'), JSON.stringify({ files: [[py, 0]] }));
     return;
   }
-  for (const g of FILES.filter(g => g.part === part)) for (const [f, size] of g.files) put(home, `${g.dest}${f}`, size);
+  for (const g of FILES.filter(g => g.part === part)) for (const [f, size] of g.files) put(home, `${g.dest}${f}`, size as number);
 };
 
 test('runtime plan checks all six unified parts and exits 1 without uv', async () => {
@@ -216,7 +216,7 @@ test('runtime plan checks all six unified parts and exits 1 without uv', async (
   bare.remove();
   assert.equal(bare.code, 0);
   assert.ok(bare.lines.includes('uv found'), bare.lines.join('\n'));
-  for (const part of PARTS) assert.ok(bare.lines.some(l => l.startsWith(`${part} `) && !l.includes('skipped')), part);
+  for (const part of PARTS) assert.ok(bare.lines.some((l: string) => l.startsWith(`${part} `) && !l.includes('skipped')), part);
   const noUv = await setup(['runtime', 'plan'], { fs: fsUv, arch: ARCH, pathValue: '' });
   noUv.remove();
   assert.equal(noUv.code, 1);
@@ -227,12 +227,12 @@ test('runtime plan checks all six unified parts and exits 1 without uv', async (
 
 test('runtime install fetches all shared parts with uv and refuses early without uv or disk', async () => {
   const install = async (over = {}) => {
-    const log = [];
+    const log: any[] = [];
     const r = await setup(['runtime', 'install'], { fs: fsUv, arch: ARCH, transport: notFound(log), runUv: failingUv, free: () => Infinity, env: {}, ...over });
     r.remove();
     return { ...r, log };
   };
-  const asked = (log, part) => log.some(p => basesOf(part).some(b => p.startsWith(b)));
+  const asked = (log: any[], part: string) => log.some((p: any) => basesOf(part).some(b => p.startsWith(b)));
 
   const withUv = await install();
   assert.ok(asked(withUv.log, 'hearing') && asked(withUv.log, 'detector'));
@@ -259,7 +259,7 @@ test('runtime verify reports every part as not installed on an empty home, and f
   lay(home, 'detector');
   const r = await runSetup(['runtime', 'verify'], { home, arch: ARCH });
   assert.equal(r.code, 1);
-  const [[file]] = FILES.find(g => g.part === 'detector').files;
+  const [[file]] = FILES.find(g => g.part === 'detector')!.files;
   assert.ok(r.lines.includes(`detector failed ${file}`), r.lines.join('\n'));
   assert.equal(r.lines.at(-1), RUNTIME_NEXT.verify);
 });
@@ -370,10 +370,10 @@ test('setup preview --stdin refuses pre-install without mkdir and synthesizes+pl
   const res = await runSetup(['preview', '--stdin'], {
     home: r.home,
     stdinText: JSON.stringify({ text: 'One sec.' }),
-    loadEngine: async (_name, opts) => {
+    loadEngine: async (_name: string, opts: any) => {
       gotTtsOnly = opts.ttsOnly === true;
       return {
-        synthesize: async text => Buffer.from(`RIFF${text}`),
+        synthesize: async (text: string) => Buffer.from(`RIFF${text}`),
         close: () => { closed = true; },
       };
     },
@@ -394,7 +394,7 @@ test('setup preview --stdin refuses pre-install without mkdir and synthesizes+pl
 
 test('incantation C59: hearing is a known settings key whose only value is cohere', () => {
   const base = { engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: STAMP }, recorder: RECORDER };
-  assert.equal(parseSettings(JSON.stringify({ ...base, hearing: 'cohere' })).hearing, 'cohere');
+  assert.equal((parseSettings(JSON.stringify({ ...base, hearing: 'cohere' })) as Record<string, any>).hearing, 'cohere');
   for (const bad of ['parakeet', 'whisper', '', 1, null]) assert.throws(() => parseSettings(JSON.stringify({ ...base, hearing: bad })), /settings/, String(bad));
 });
 
@@ -404,7 +404,7 @@ test('incantation C59: choose writes cohere when named, keeps it, and removes it
   assert.deepEqual(r.lines, [LINES.saved]);
   const read = () => JSON.parse(readFileSync(settingsPath(r.home), 'utf8'));
   assert.equal(read().hearing, 'cohere');
-  const again = (...extra) => runSetup(['choose', '0', STAMP, 'everly', ...extra], { home: r.home, pathValue: BIN, startDir: r.home, fs, list: async () => LISTING, engine });
+  const again = (...extra: (string|undefined)[]) => runSetup(['choose', '0', STAMP, 'everly', ...extra], { home: r.home, pathValue: BIN, startDir: r.home, fs, list: async () => LISTING, engine });
   await again();
   assert.equal(read().hearing, 'cohere', 'kept');
   await again('parakeet');
@@ -414,8 +414,8 @@ test('incantation C59: choose writes cohere when named, keeps it, and removes it
 });
 
 test('incantation C59: choose loads the engine with the model being chosen', async t => {
-  const asked = [];
-  const loadEngine = async (_name, opts) => (asked.push(opts.hearing), engine);
+  const asked: any[] = [];
+  const loadEngine = async (_name: string, opts: any) => (asked.push(opts.hearing), engine);
   const r = await setup(['choose', '1', STAMP, 'everly', 'cohere'], { engine: undefined, loadEngine });
   t.after(r.remove);
   assert.deepEqual(r.lines, [LINES.saved]);
@@ -437,9 +437,9 @@ test('incantation C59: runtime and choose refuse another model word with the usa
 });
 
 test('incantation C59: runtime plan takes the model named, else the settings\' model, else Parakeet', async t => {
-  const size = model => {
+  const size = (model: any) => {
     const g = FILES.find(g => g.part === 'hearing' && g.model === model);
-    return `hearing missing ${Math.ceil(g.files.reduce((n, [, b]) => n + b, 0) / 1e6)} MB`;
+    return `hearing missing ${Math.ceil(g!.files.reduce((n, [, b]) => n + (b as number), 0) / 1e6)} MB`;
   };
   const bare = await setup(['runtime', 'plan'], { fs: fsUv, arch: ARCH });
   t.after(bare.remove);
@@ -462,7 +462,7 @@ test('incantation C101: phone-link prints the plain address and nothing else the
   t.after(off.remove);
   assert.deepEqual([off.code, off.lines], [1, [LINES.phoneOff]]);
   mkdirSync(join(off.home, '.grimoire', 'incantation', 'run'), { recursive: true });
-  const ask = async written => {
+  const ask = async (written: string|NodeJS.ArrayBufferView<ArrayBufferLike>) => {
     writeFileSync(join(off.home, '.grimoire', 'incantation', 'run', 'network'), written);
     return (await runSetup(['phone-link'], { home: off.home })).lines;
   };

@@ -3,16 +3,18 @@
 // each say the real command.
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { existsSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { say } from '../skills/incantation/scripts/listen.mjs';
 import { observeDir } from '../skills/incantation/scripts/lib.mjs';
 import { LISTEN, rig, wait, cli, asked, quiet, spoken, until, HANG_MS } from './incantation-listen-fixture.mts';
 
-const live = async (t, text) => {
+const live = async (t: TestContext, text: string) => {
   const r = rig({ engineOptions: { text } });
   t.after(r.cleanup);
   const l = await r.start();
@@ -21,13 +23,13 @@ const live = async (t, text) => {
   return r;
 };
 const HEX = '0123abcd';
-const fileOf = r => join(observeDir(r.home), `say-${HEX}.txt`);
-const write = (r, offset = 0) => {
+const fileOf = (r: any) => join(observeDir(r.home), `say-${HEX}.txt`);
+const write = (r: any, offset = 0) => {
   writeFileSync(fileOf(r), 'An answer to the older words.');
   const at = (Date.now() + offset + 0.5) / 1000; // a real file's time has parts of a millisecond
   utimesSync(fileOf(r), at, at);
 };
-const sayFile = r =>
+const sayFile = (r: any) =>
   new Promise(res => {
     execFile(process.execPath, [LISTEN, 'say', HEX], { env: { ...process.env, HOME: r.home, USERPROFILE: r.home }, encoding: 'utf8', timeout: HANG_MS }, (_, out) => res(out));
   });
@@ -74,9 +76,9 @@ test('GRIM-602: "mhm" over a line holds no line written before it', async t => {
 });
 
 // A listener from before the time was sent: it closes on any other say line, and answers a ping. `answers` false never answers a say.
-async function oldListener(t, answers) {
+async function oldListener(t: TestContext, answers: any) {
   const token = 'a'.repeat(64);
-  const says = [];
+  const says: string[] = [];
   const server = createServer(socket => {
     socket.on('error', () => {});
     socket.once('data', d => {
@@ -89,20 +91,20 @@ async function oldListener(t, answers) {
     });
   });
   t.after(() => new Promise(done => server.close(done)));
-  await new Promise(done => server.listen(0, '127.0.0.1', done));
-  return { channel: { port: server.address().port, token }, says };
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+  return { channel: { port: (server.address() as AddressInfo).port, token }, says };
 }
 
 test('GRIM-602: a listener still running from before the update is sent the line without its time', async t => {
   const { channel, says } = await oldListener(t, true);
-  assert.equal(await say(channel, 'Hello.', HANG_MS, Date.now()), 'speaking\n');
+  assert.equal(await say(channel, 'Hello.', HANG_MS, Date.now() as unknown as undefined), 'speaking\n');
   assert.equal(says.length, 2);
 });
 
 test('GRIM-602: a say that ran out of time is not sent again, so no line plays twice', async t => {
   const { channel, says } = await oldListener(t, false);
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const said = say(channel, 'Hello.', HANG_MS, Date.now());
+  const said = say(channel, 'Hello.', HANG_MS, Date.now() as unknown as undefined);
   await until(() => says.length === 1, 'the listener has the line');
   t.mock.timers.tick(HANG_MS);
   assert.equal(await said, null);

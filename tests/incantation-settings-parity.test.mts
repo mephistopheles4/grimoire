@@ -111,7 +111,7 @@ test('readWispSettings handles pre-install, valid, corrupt, and stat-cached upda
   // GRIM-326: an older file that still holds the retired hum stays valid, and both sides leave the hum out.
   writeFileSync(path, JSON.stringify({ ...base, name: 'Hum', cues: ['Mm-hmm.', 'One sec.'] }));
   assert.deepEqual(bReadWispSettings(home), libReadWispSettings(home));
-  assert.equal(libReadWispSettings(home).corrupt, undefined, 'still valid');
+  assert.equal((libReadWispSettings(home) as { corrupt?: boolean }).corrupt, undefined, 'still valid');
   assert.deepEqual(libReadWispSettings(home).cues, ['One sec.']);
 
   // Overwrite with different size WITHOUT invalidating cache: stat-cache must refresh automatically.

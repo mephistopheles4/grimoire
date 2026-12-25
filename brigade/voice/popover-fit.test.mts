@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 
 const source = readFileSync(new URL('./wisp-settings.js', import.meta.url), 'utf8');
 const { popRight } = new Function(`${source}; return { popRight };`)();
-const width = (view) => Math.min(340, view - 24);
+const width = (view: number) => Math.min(340, view - 24);
 
 for (const view of [320, 413, 1280]) {
   test(`at ${view} px, a popover by a button anywhere lies inside the window`, () => {

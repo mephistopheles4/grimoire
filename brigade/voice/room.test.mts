@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import https from 'node:https';
 import net from 'node:net';
+import type { AddressInfo } from 'node:net';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,12 +16,26 @@ import { HOST_LOCK, openHostLock } from '../service/phone.ts';
 import { PHONE_HOST_SAYS } from '../service/words.ts';
 import { until } from '../service/wait.mts';
 import { openRoom } from './room.ts';
+import type { Room, RoomChange, RoomOptions, RoomVoice } from './room.ts';
+import type { Line, Multiplayer } from './browser.ts';
 import { loadBrigadeDeps } from '../service/deps.ts';
+
+/** What a test changes of the room it opens. */
+type Given = {
+  make?: () => Promise<boolean>; erase?: () => unknown; voice?: ReturnType<typeof voiceOf>; pid?: number; alive?: () => boolean;
+  load?: () => Promise<{ tls: { cert: string; key: string | Buffer }; endsAt: number; sha256: string }>;
+};
+/** The room, each of whose presses and page asks a test expects to be answered and not refused. */
+type Pressed = Omit<Room, 'multiplayer' | 'phonePage'> & {
+  multiplayer: (change: RoomChange, isPopOut?: boolean) => Promise<Multiplayer>;
+  phonePage: (ask: { tool: string; inputs: object }) => Promise<{ data: any }>;
+};
+type Opened = { room: Pressed; folder: string; home: string; port: number; told: { changed: boolean[]; failed: string[] }; voiceOff: () => boolean };
 
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gvr-')));
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
-const rooms = [];
+const rooms: Room[] = [];
 afterEach(async () => Promise.all(rooms.splice(0).map(room => room.close())));
 /** The folder of the pinned packages, and `ws`, which reads the phones' sockets. */
 const { dir: DEPS, ws: WS } = await loadBrigadeDeps();
@@ -36,7 +51,7 @@ let folders = 0;
 async function freePort() {
   const probe = net.createServer().listen(0, ADDRESS);
   await once(probe, 'listening');
-  const { port } = probe.address();
+  const { port } = probe.address() as AddressInfo;
   await new Promise(done => probe.close(done));
   return port;
 }
@@ -44,11 +59,11 @@ async function freePort() {
 /** A voice that the test holds: on or off, with what its page view says. */
 const voiceOf = (view = {}) => {
   const it = { on: true, view: () => ({ mic: { word: 'hearing' }, said: ['Hello.'], lines: [{ from: 'mic', who: 'You', text: 'the purple walrus' }, { from: 'chat', who: 'Chat', text: 'Hello.' }], missed: ['lost words'], notices: [{ what: 'stt-dropped' }], sentence: 'Voice is on', wisp: {}, micFrom: 'pc', ...view }) };
-  return { ...it, isOn: () => it.on, set: on => (it.on = on) };
+  return { ...it, isOn: () => it.on, set: (on: boolean) => (it.on = on) };
 };
 
 /** A guest's phone joins with the code. */
-const joins = port => new Promise((resolve, reject) => {
+const joins = (port: number) => new Promise((resolve, reject) => {
   const body = JSON.stringify({ person: 'Maya', phone: 'Pixel', code: CODE });
   const headers = { host: `${ADDRESS}:${port}`, origin: `https://${ADDRESS}:${port}`, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) };
   https.request({ host: ADDRESS, port, path: '/join', method: 'POST', headers, ca: CERT.cert, servername: `${NAME}.local`, agent: false }, answer => {
@@ -57,20 +72,20 @@ const joins = port => new Promise((resolve, reject) => {
   }).on('error', reject).end(body);
 });
 
-async function room({ make = async () => true, erase = () => {}, voice = voiceOf(), load, pid = 777, alive = () => true } = {}) {
+async function room({ make = async () => true, erase = () => {}, voice = voiceOf(), load, pid = 777, alive = () => true }: Given = {}): Promise<Opened> {
   const folder = join(work, String(folders++));
   const home = join(work, `home-${folders}`);
   mkdirSync(folder);
   mkdirSync(home);
   const port = await freePort();
-  const told = { changed: [], failed: [] };
+  const told: Opened['told'] = { changed: [], failed: [] };
   let isVoiceOn = true;
   const made = openRoom({
     ws: WS,
     depsDir: DEPS,
     home, folder, port,
     at: () => undefined,
-    voice: () => ({ isOn: () => voice.isOn() && isVoiceOn, view: voice.view }),
+    voice: () => ({ isOn: () => voice.isOn() && isVoiceOn, view: voice.view }) as unknown as RoomVoice,
     app: 'codex',
     chatName: () => 'Wisp',
     changed: isOn => told.changed.push(isOn),
@@ -80,12 +95,12 @@ async function room({ make = async () => true, erase = () => {}, voice = voiceOf
       readNetwork: async () => ({ address: ADDRESS, name: NAME }),
       interfaces: () => 'a',
       newCode: () => CODE,
-      certificate: { load: load ?? (async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 })), make, erase },
+      certificate: { load: load ?? (async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 })), make, erase } as unknown as NonNullable<NonNullable<RoomOptions['phone']>['certificate']>,
       lock: openHostLock(folder, { pid, isAlive: alive, settleMs: 5 }),
     },
   });
   rooms.push(made);
-  return { room: made, folder, home, port, told, voiceOff: () => (isVoiceOn = false) };
+  return { room: made as unknown as Pressed, folder, home, port, told, voiceOff: () => (isVoiceOn = false) };
 }
 
 test('the room is off at its start, opens on the owner\'s press while voice is on, and tells the chat each change', async () => {
@@ -93,7 +108,7 @@ test('the room is off at its start, opens on the owner\'s press while voice is o
   assert.equal(made.isOn(), false);
   const on = await made.multiplayer({ isOn: true });
   assert.equal(on.isOn, true);
-  assert.equal(on.link, `https://${ADDRESS}:${(made.access().listening()).port}/`);
+  assert.equal(on.link, `https://${ADDRESS}:${(made.access().listening())!.port}/`);
   assert.ok(existsSync(join(folder, HOST_LOCK)));
   assert.equal(existsSync(join(folder, 'phone.on')), false, 'the switch is in memory alone');
   const off = await made.multiplayer({ isOn: false });
@@ -117,7 +132,7 @@ test('the join code is in no page answer while the safe form of S6.2 stands', as
 });
 
 test('GRIM-514: the pop-out page alone marks a phone as the owner\'s and undoes it, renews the certificate, and erases', async () => {
-  const made = [];
+  const made: any = [];
   let sha256 = CERT.sha256;
   let makes = false; // whether Windows makes the certificate this time
   const { room: it, port } = await room({
@@ -133,7 +148,7 @@ test('GRIM-514: the pop-out page alone marks a phone as the owner\'s and undoes 
   const [{ ref, mine }] = first.joined;
   assert.equal(mine, undefined, 'a phone joins as a guest');
   // The app's own page asks for the same and changes nothing.
-  for (const change of [{ mark: ref, mine: true }, { renew: true }, { erase: true }]) {
+  for (const change of [{ mark: ref, mine: true }, { renew: true }, { erase: true }] satisfies RoomChange[]) {
     const answer = await it.multiplayer(change);
     assert.equal(answer.controls, undefined);
     assert.equal(answer.joined.length, 1);
@@ -141,7 +156,7 @@ test('GRIM-514: the pop-out page alone marks a phone as the owner\'s and undoes 
   assert.deepEqual(made, []);
   assert.equal(it.access().status().phones[0].mine, false);
   assert.equal((await it.multiplayer({ mark: ref, mine: true }, true)).joined[0].mine, true);
-  assert.match(it.access().tagOf(it.access().status().phones[0].id), /^\[voice from the owner on /);
+  assert.match(it.access().tagOf(it.access().status().phones[0].id)!, /^\[voice from the owner on /);
   assert.equal((await it.multiplayer({ mark: ref, mine: false }, true)).joined[0].mine, undefined);
   assert.equal((await it.multiplayer({ renew: true }, true)).renewed, false, 'the old certificate goes on serving');
   makes = true;
@@ -174,7 +189,7 @@ test('while another live process holds the lock the room opens nothing, and its 
 test('closing the room frees its port, lets the lock go and tells the chat, and the next room starts off', async () => {
   const { room: made, folder, told } = await room();
   await made.multiplayer({ isOn: true });
-  const { port } = made.access().listening();
+  const { port } = made.access().listening()!;
   await made.close();
   assert.equal(existsSync(join(folder, HOST_LOCK)), false);
   assert.deepEqual(told.changed, [true, false]);
@@ -222,7 +237,7 @@ test('GRIM-625: a phone\'s view says who is in the voice room, and names each sp
   mkdirSync(run, { recursive: true });
   writeFileSync(join(run, 'joined'), JSON.stringify({ stamp: Date.now(), name: 'Chef', app: 'antigravity', is: 'answering' }));
   assert.deepEqual((await view()).inRoom, [{ name: 'Wisp', app: 'codex' }, { name: 'Chef', app: 'antigravity', is: 'answering', isJoined: true }]);
-  assert.deepEqual((await view()).lines.map(({ who, to }) => [who, to]), [['(host)', 'Chef'], ['Chef', undefined], ['Wisp', undefined]]);
+  assert.deepEqual((await view()).lines.map(({ who, to }: Line) => [who, to]), [['(host)', 'Chef'], ['Chef', undefined], ['Wisp', undefined]]);
 });
 
 test('a phone\'s wait answers whether voice is on and nothing else, and every other call is refused', async () => {

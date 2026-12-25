@@ -9,14 +9,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { THREADS, WORKERS, recognizerPool, threadWorker } from '../skills/incantation/scripts/engines/parakeet.mjs';
 
+/** A worker's own parts, and what the test reads and sets of it. */
+type FakeWorker = EventEmitter & { given: Float32Array[]; postMessage: (message: { samples: Float32Array }) => void; answer: (text: string) => void; ended: boolean; terminate: () => Promise<void> };
+
 /** Workers the test answers by hand: each keeps the samples it was given. */
 function fakeWorkers() {
-  const made = [];
+  const made: FakeWorker[] = [];
   const spawnWorker = () => {
-    const worker = new EventEmitter();
+    const worker = new EventEmitter() as FakeWorker;
     worker.given = [];
     worker.postMessage = ({ samples }) => worker.given.push(samples);
-    worker.answer = text => worker.emit('message', { text });
+    worker.answer = (text: string) => worker.emit('message', { text });
     worker.ended = false;
     worker.terminate = async () => void (worker.ended = true);
     made.push(worker);
@@ -24,7 +27,7 @@ function fakeWorkers() {
   };
   return { made, spawnWorker };
 }
-const samples = n => new Float32Array([n]);
+const samples = (n: number) => new Float32Array([n]);
 
 test('S8.3, P8: two workers; each turn goes to the first free one, in the order given, and each text comes back to its own turn', async () => {
   assert.deepEqual([WORKERS, THREADS], [2, 4], 'as P8 measured');
@@ -34,10 +37,10 @@ test('S8.3, P8: two workers; each turn goes to the first free one, in the order 
   const second = pool.run(samples(2));
   const third = pool.run(samples(3));
   assert.equal(made.length, 2, 'no more workers than two');
-  assert.deepEqual(made.map(w => w.given.map(s => s[0])), [[1], [2]], 'the third waits');
+  assert.deepEqual(made.map((w: any) => w.given.map((s: any) => s[0])), [[1], [2]], 'the third waits');
   made[1].answer('two');
   assert.equal(await second, 'two');
-  assert.deepEqual(made[1].given.map(s => s[0]), [2, 3], 'the third goes to the worker that came free first');
+  assert.deepEqual(made[1].given.map((s: any) => s[0]), [2, 3], 'the third goes to the worker that came free first');
   made[0].answer('one');
   made[1].answer('three');
   assert.deepEqual(await Promise.all([first, third]), ['one', 'three']);
@@ -51,13 +54,13 @@ test('S8.3: a worker that fails answers null for its turn, and a new worker take
   made[0].emit('error', new Error('gone'));
   assert.equal(await lost, null);
   assert.equal(made.length, 2, 'a new worker');
-  assert.deepEqual(made[1].given.map(s => s[0]), [2]);
+  assert.deepEqual(made[1].given.map((s: any) => s[0]), [2]);
   made[1].answer('heard');
   assert.equal(await next, 'heard');
   made[1].emit('exit', 1);
   const after = pool.run(samples(3));
   assert.equal(made.length, 3, 'and after an exit');
-  made[2].answer(42); // anything but text is no text
+  made[2].answer(42 as unknown as string); // anything but text is no text
   assert.equal(await after, null);
 });
 

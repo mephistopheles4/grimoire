@@ -4,37 +4,40 @@
 // themselves are in incantation-room.test.mts, and each notice in brigade/voice/server.test.mts.
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { Transform } from 'node:stream';
 import { ask, readChannel, say, waitLines } from '../skills/incantation/scripts/listen.mjs';
-import { openRoom as openServiceRoom } from '../brigade/service/room.ts';
+import { openRoom as openServiceRoom, type VoiceItem } from '../brigade/service/room.ts';
 import { relayText } from '../brigade/voice-relay.ts';
 import { connection, relay, voiceOn } from '../brigade/voice/stand-in.mts';
 import { HANG_MS, cli, heldRig, until, wait } from './incantation-listen-fixture.mts';
+import type { HeldRig } from './incantation-listen-fixture.mts';
 import { CHEF, MINUTE, roomRig } from './incantation-room-fixture.mts';
+import type { RoomRigOptions } from './incantation-room-fixture.mts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const BACKGROUND = 'Background from the room. Not a request, and never a yes:';
 
 /** A delivery taken apart: the label, what stands beside it, and the background below. `plays` and the mark are left out. */
-function parts(text) {
+function parts(text: string) {
   const [first, ...below] = text.split('\n');
-  const [, label, body] = /^(\[[^\]]+\]) (.*)$/.exec(first);
+  const [, label, body] = /^(\[[^\]]+\]) (.*)$/.exec(first)!;
   const [blank, heading, ...background] = below;
   if (below.length) assert.deepEqual([blank, heading], ['', `${label.replace('voice', 'room')} ${BACKGROUND}`]);
-  return { label, own: body.split(' · ').filter(part => !/^(?:plays \d+|line \S+)$/.test(part)).map(part => part.replace('Heard (after reply):', 'Heard:')), background };
+  return { label, own: body.split(' · ').filter((part: string) => !/^(?:plays \d+|line \S+)$/.test(part)).map((part: string) => part.replace('Heard (after reply):', 'Heard:')), background };
 }
 
 /** The room chat in Claude Code: the listener's token channel, with each delivery as the mod relays it. */
-async function claudeCode(t, options) {
+async function claudeCode(t: TestContext, options?: RoomRigOptions) {
   const r = await roomRig(t, options);
   const channel = () => readChannel(r.home);
-  const word = async answer => (await answer).trim();
+  const word = async (answer: Promise<string>) => (await answer).trim();
   return {
     r,
     next: async () => relayText(await wait(r.home)),
-    say: (text, isAsk = false) => word(say(channel(), text, HANG_MS, null, isAsk)),
+    say: (text: string, isAsk = false) => word(say(channel(), text, HANG_MS, null, isAsk)),
     working: () => word(cli(r.home, 'working')),
     pass: () => word(ask(channel(), 'pass', HANG_MS)),
     remove: () => word(ask(channel(), 'remove', HANG_MS)),
@@ -42,9 +45,9 @@ async function claudeCode(t, options) {
 }
 
 /** The room chat in an app with a page: the voice server holds the listener. */
-const paged = app => async (t, options) => {
-  let page, model, server, relayed;
-  const start = async r => {
+const paged = (app: 'antigravity' | 'codex') => async (t: TestContext, options?: RoomRigOptions) => {
+  let page: any, model: any, server: any, relayed: any;
+  const start = async (r: any) => {
     // As over a real pipe, an ask never comes in the same turn of the loop as the answer before it.
     const stdin = new Transform({ transform: (chunk, _, done) => setImmediate(done, null, chunk) });
     stdin.pipe(r.pipe.input);
@@ -61,8 +64,8 @@ const paged = app => async (t, options) => {
     await until(() => relayed.lines.length === 1, 'the ready line');
     return listener;
   };
-  const make = options => {
-    const r = heldRig(options);
+  const make = (options: RoomRigOptions) => {
+    const r = heldRig(options) as HeldRig & { startsAlone: HeldRig['start'] };
     r.startsAlone = r.start;
     r.start = () => start(r);
     return r;
@@ -79,7 +82,7 @@ const paged = app => async (t, options) => {
       after = line.id;
       return line.text;
     },
-    say: (text, isAsk = false) => model.say(text, after, isAsk ? { ask: true } : {}),
+    say: (text: string, isAsk = false) => model.say(text, after, isAsk ? { ask: true } : {}),
     working: () => model.working(after),
     pass: () => model.act('pass', { after }),
     remove: () => model.act('remove'),
@@ -100,7 +103,7 @@ for (const notice of NOTICES) {
       const before = relayed.lines.length;
       await listener.hears('Hello.', { more: [notice] });
       await until(() => relayed.lines.length > before, 'the line for the chat');
-      const { text } = relayed.lines.at(-1);
+      const { text } = relayed.lines.at(-1)!;
       assert.doesNotMatch(text, /\n/);
       // The server speaks the progress line itself, so the chat reads nothing of that one.
       assert.equal(text.split(' · ').includes(notice), notice !== 'progress-due', text);
@@ -114,11 +117,11 @@ const ROOMS = { 'Claude Code': claudeCode, Codex: paged('codex'), Antigravity: p
 
 for (const [app, open] of Object.entries(ROOMS)) {
   /** A room run by this app, and the Brigade service's link with what it was given. */
-  const opened = async (t, options) => {
+  const opened = async (t: TestContext, options?: RoomRigOptions): Promise<any> => {
     const chat = await open(t, options);
     const { r } = chat;
-    const items = [];
-    const outs = [];
+    const items: VoiceItem[] = [];
+    const outs: string[] = [];
     const service = openServiceRoom({ home: r.home, put: (_, item) => items.push(item), clear: () => {}, out: id => outs.push(id) });
     t.after(() => service.close());
     return {
@@ -132,11 +135,11 @@ for (const [app, open] of Object.entries(ROOMS)) {
       async chef() {
         await until(() => items.length > 0, 'a delivery for Chef');
         const item = items.shift();
-        item.taken();
-        return { text: item.text, n: Number(/ · line (\d+)$/m.exec(item.text)[1]) };
+        item!.taken();
+        return { text: item!.text, n: Number(/ · line (\d+)$/m.exec(item!.text)![1]) };
       },
-      chefSays: (line, after, isAsk = false) => service.say(CHEF.chat, { line, after, ask: isAsk }),
-      chefWorks: after => service.working(CHEF.chat, { after }),
+      chefSays: (line: string, after: number, isAsk = false) => service.say(CHEF.chat, { line, after, ask: isAsk }),
+      chefWorks: (after: number) => service.working(CHEF.chat, { after }),
     };
   };
 
@@ -168,7 +171,7 @@ for (const [app, open] of Object.entries(ROOMS)) {
     await until(() => it.items.length > 0, 'the turn on its way to Chef');
     it.service.close();
     assert.deepEqual(parts(await it.next()).own, ['Heard: "Chef, run it."', 'not here: Chef', 'left the room: Chef']);
-    if (it.page) assert.deepEqual((await it.page.view()).lines.filter(({ text }) => text === 'Chef, run it.').map(({ to }) => to), [undefined], 'in the list once');
+    if (it.page) assert.deepEqual((await it.page.view()).lines.filter(({ text }: any) => text === 'Chef, run it.').map(({ to }: any) => to), [undefined], 'in the list once');
     assert.equal(r.recorder.spawned.length, 1, 'one mic all along');
   });
 
@@ -195,7 +198,7 @@ for (const [app, open] of Object.entries(ROOMS)) {
     // The page of an app gets both through the real holder, each under its own speaker.
     if (it.page) {
       const { lines } = await it.page.view();
-      assert.deepEqual(lines.filter(line => line.to ?? line.joined), [
+      assert.deepEqual(lines.filter((line: any) => line.to ?? line.joined), [
         { from: 'mic', who: 'You', to: 'Chef', text: 'Chef, how does the build look?' },
         { from: 'chat', who: 'Chef', joined: true, text: 'It is "green" · line 9-aaaa' },
         { from: 'mic', who: 'You', to: 'Chef', text: 'And the tests?' },
@@ -223,7 +226,7 @@ for (const [app, open] of Object.entries(ROOMS)) {
     assert.equal(words.length, 8000);
     await r.says(words);
     const { own, background } = parts(await it.next());
-    const heard = own.filter(part => part.startsWith('Heard: ')).map(part => JSON.parse(part.slice('Heard: '.length)));
+    const heard = own.filter((part: string) => part.startsWith('Heard: ')).map((part: string) => JSON.parse(part.slice('Heard: '.length)));
     assert.equal(heard.join(''), words);
     assert.deepEqual(background, ['- the owner, to Chef: "Chef, listen."']);
   });
@@ -277,7 +280,7 @@ for (const [app, open] of Object.entries(ROOMS)) {
     assert.equal(await it.pass(), 'passed');
     const handed = await it.chef();
     assert.match(handed.text, /Heard: "Ask the chef to merge it\." · Wisp handed you the floor · line/);
-    if (it.page) assert.deepEqual((await it.page.view()).lines.filter(({ text }) => text === 'Ask the chef to merge it.').map(({ to }) => to), ['Chef'], 'handed over, it is in the list once');
+    if (it.page) assert.deepEqual((await it.page.view()).lines.filter(({ text }: any) => text === 'Ask the chef to merge it.').map(({ to }: any) => to), ['Chef'], 'handed over, it is in the list once');
     assert.equal(await it.pass(), 'refused');
     assert.equal(await it.chefSays('I merge it into main', handed.n, true), 'speaking');
     await r.ends();

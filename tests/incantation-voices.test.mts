@@ -5,49 +5,54 @@
 // service on the pipe, speaking pipe version 2. Tones and silence only.
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ask, readChannel } from '../skills/incantation/scripts/listen.mjs';
 import { messageOf, numberOf, openPhonePipe, phonePath, readMessages, voicesPath } from '../skills/incantation/scripts/phone.mjs';
 import { HANG_MS, joinPipe, rig, until, wait } from './incantation-listen-fixture.mts';
+import type { Rig, RigOptions } from './incantation-listen-fixture.mts';
 
 const TAG = '[voice from Ana on "Kitchen"]';
 const ROOM = 1000;
 const SPEECH = 3163;
 
-const frame = amp => {
+const frame = (amp: number) => {
   const b = Buffer.alloc(960);
   for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
   return b;
 };
-const ampOf = f => Math.abs(f.readInt16LE(2));
+const ampOf = (f: any) => Math.abs(f.readInt16LE(2));
 // A speech detector that hears speech in a frame louder than the room's level, before or after the halving canceller.
-const detector = () => f => ampOf(f) > 1200;
+const detector = () => (f: any) => ampOf(f) > 1200;
+
+type Voice = { n: number; frame: Buffer };
+type Phones = { voices: Voice[]; send: (type: string, body?: Buffer) => void; of: (n: number) => Voice[] };
 
 /** The test as the service: it joins the pipe and keeps every voice sent down, as { n, frame }. */
-async function service(home) {
+async function service(home: string) {
   const given = JSON.parse(readFileSync(phonePath(home), 'utf8'));
   const pipeEnds = await joinPipe(home, given.pipe);
   const { socket } = pipeEnds;
-  const s = { ...pipeEnds, voices: [] };
-  readMessages(socket, (type, body) => {
+  const s = { ...pipeEnds, voices: [] } as unknown as typeof pipeEnds & Phones;
+  readMessages(socket, (type: string, body: any) => {
     if (type === 'y') s.voices.push({ n: body.readUInt32BE(0), frame: Buffer.from(body.subarray(4)) });
   }, { max: 1 << 24 });
   socket.write(messageOf('k', Buffer.from(given.token, 'hex')));
   socket.write(messageOf('v', Buffer.from([2])));
-  s.send = (type, body = Buffer.alloc(0)) => socket.write(messageOf(type, body));
-  s.of = n => s.voices.filter(v => v.n === n);
+  s.send = (type: string, body: any = Buffer.alloc(0)) => socket.write(messageOf(type, body));
+  s.of = (n: number) => s.voices.filter(v => v.n === n);
   return s;
 }
 
 /** The PC's steady output, faked: it keeps every voice it is given. */
 const fakeOutput = () => {
   const stream = {
-    voices: [],
+    voices: [] as Voice[],
     pump() {},
     play: () => ({ done: Promise.resolve('ended'), stop() {} }),
-    voice(n, f) {
+    voice(n: number, f: any) {
       stream.voices.push({ n, frame: Buffer.from(f) });
     },
   };
@@ -57,15 +62,18 @@ const fakeOutput = () => {
 const halving = () => ({
   active: true,
   close() {},
-  process: async f => {
+  process: async (f: any) => {
     const out = Buffer.alloc(f.length);
     for (let i = 0; i < f.length; i += 2) out.writeInt16LE(Math.trunc(f.readInt16LE(i) / 2), i);
     return out;
   },
 });
 
-async function voicesRig(t, options = {}) {
-  const r = rig({ source: openPhonePipe, speech: detector(), phoneSpeech: detector, settings: { nameGatedCues: false }, ...options });
+/** A rig with a phone: `phone` sends frames of its mic, `opens` lets the room's level in, and `words` reads what the band shows. */
+type VoicesRig = Rig & { phone: (amp: number, count?: number, n?: number) => void; opens: (n?: number) => Promise<void>; words: () => string[] };
+
+async function voicesRig(t: TestContext, options: RigOptions = {}) {
+  const r = rig({ source: openPhonePipe, speech: detector(), phoneSpeech: detector, settings: { nameGatedCues: false }, ...options }) as VoicesRig;
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
@@ -73,7 +81,7 @@ async function voicesRig(t, options = {}) {
   r.push(ROOM, 34);
   const s = await service(r.home);
   t.after(() => s.socket.destroy());
-  r.phone = (amp, count = 1, n = 1) => {
+  r.phone = (amp: number, count = 1, n = 1) => {
     for (let i = 0; i < count; i++) {
       s.send('s', Buffer.concat([numberOf(n), frame(amp)]));
       r.t += 30;
@@ -153,12 +161,12 @@ test('claim 17: with an echo canceller, the PC\'s voice goes down as voice 0 aft
 });
 
 test('claim 17: sound the canceller still holds when the PC is unmuted does not go down as voice 0', async t => {
-  let held = null; // the frames wait while this is set
+  let held: Promise<unknown>|null = null; // the frames wait while this is set
   const aec = halving();
-  const { r, s } = await voicesRig(t, { aec: { ...aec, process: async f => (await held, aec.process(f)) } });
+  const { r, s } = await voicesRig(t, { aec: { ...aec, process: async (f: any) => (await held, aec.process(f)) } });
   await r.opens(1);
   assert.equal(await ask(readChannel(r.home), 'mute', HANG_MS), 'mic-muted\n');
-  let release;
+  let release!: (value?: any) => void;
   held = new Promise(done => (release = done));
   r.push(SPEECH, 15); // said while muted
   assert.equal(await ask(readChannel(r.home), 'unmute', HANG_MS), 'mic-unmuted\n');
@@ -177,7 +185,7 @@ test('claim 17: with no speech detector, a device\'s voice goes down while its g
   await s.settled();
   assert.equal(s.of(1).length, room, 'the room\'s level alone sends nothing more');
   r.phone(SPEECH, 15);
-  await until(() => s.of(1).some(v => ampOf(v.frame) === SPEECH), 'speech the gate hears goes down');
+  await until(() => s.of(1).some((v: any) => ampOf(v.frame) === SPEECH), 'speech the gate hears goes down');
   r.phone(ROOM, 40);
   await s.settled();
   const after = s.of(1).length;
@@ -195,8 +203,8 @@ test('claim 17: no voice frame is written to a file', async t => {
   r.push(ROOM, 15);
   r.phone(ROOM, 15);
   await until(() => s.of(0).length >= 25 && s.of(1).length >= 25, 'both voices go down');
-  const files = [];
-  const walk = dir => {
+  const files: string[] = [];
+  const walk = (dir: string) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, e.name);
       if (e.isDirectory()) walk(p);
@@ -223,7 +231,7 @@ test('claim 17: while the PC\'s page is its mic and its output, its voice goes d
   await r.opens(1);
   s.send('g');
   await s.settled();
-  const page = (amp, count) => {
+  const page = (amp: number, count: number) => {
     for (let i = 0; i < count; i++) {
       s.send('s', Buffer.concat([numberOf(0), frame(amp)]));
       r.t += 30;

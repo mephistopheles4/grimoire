@@ -20,11 +20,11 @@ const RECORDER = win ? win32.join(BIN, 'ffmpeg.exe') : posix.join(BIN, 'ffmpeg')
 const PLANTED = 'sk-planted-fake-key-0123456789abcdef';
 
 const fakeFs = {
-  isFile: p => p === RECORDER,
-  realpath: p => p,
+  isFile: (p: any) => p === RECORDER,
+  realpath: (p: any) => p,
 };
 
-function fixture({ settings = {}, claude, project } = {}) {
+function fixture({ settings = {}, claude, project }: { settings?: object; claude?: unknown; project?: unknown } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'incantation-guard-'));
   ensureState(home);
   writeWhole(settingsPath(home), JSON.stringify({ engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: '0123456789abcdef' }, recorder: RECORDER, endOfSpeechMs: 1000, ...settings }));
@@ -37,10 +37,10 @@ function fixture({ settings = {}, claude, project } = {}) {
 
 const engine = (over = {}) => ({ name: 'sherpa', health: async () => true, ...over });
 
-const guard = (f, over = {}) =>
+const guard = (f: any, over = {}) =>
   runGuard({ home: f.home, projectDir: f.projectDir, pathValue: BIN, startDir: f.projectDir, fs: fakeFs, engine: engine(), checkRuntime: () => ({ damaged: [], ok: true, states: {} }), ...over });
 
-const noValues = line => {
+const noValues = (line: string) => {
   assert.ok(!/127\.0\.0\.1|17493|fake|[\\/]Users|[\\/]home|sk-/.test(line), line);
   assert.ok(Object.values(LINES).includes(line) || line === 'ok', line);
 };
@@ -70,7 +70,7 @@ test('each check fails with its fixed line and no value, including pre-retiremen
     [{}, { pathValue: '' }, 'recorder'],
     [{}, { checkRuntime: () => ({ damaged: ['hearing'], ok: false, states: {} }) }, 'runtime'],
     [{}, { engine: engine({ health: async () => false }) }, 'runtime'],
-  ];
+  ] satisfies [{ settings?: object }, { nodeVersion?: string; pathValue?: string; checkRuntime?: () => object; engine?: object }, keyof typeof LINES][];
   for (const [fx, over, key] of cases) {
     const f = fixture(fx);
     const line = await guard(f, over);
@@ -78,8 +78,8 @@ test('each check fails with its fixed line and no value, including pre-retiremen
     assert.equal(line, LINES[key], `${key}: ${line}`);
     noValues(line);
   }
-  assert.equal(LINES.health, undefined);
-  assert.equal(LINES.reach, undefined);
+  assert.equal((LINES as Record<string, string>).health, undefined);
+  assert.equal((LINES as Record<string, string>).reach, undefined);
 });
 
 test('it gives the late line when a check is still running at its deadline', async t => {
@@ -109,15 +109,15 @@ test('with the real sherpa engine, all six runtime parts pass and any missing or
   const f = fixture();
   t.after(f.remove);
   const root = runtimeDir(f.home);
-  const put = (rel, size) => {
+  const put = (rel: string, size: number) => {
     const p = join(root, ...rel.split('/'));
     mkdirSync(join(p, '..'), { recursive: true });
     writeFileSync(p, '');
     truncateSync(p, size);
   };
   const key = platformKey(process.platform, process.arch);
-  for (const a of ARCHIVES.filter(a => a.platform === null || a.platform === key)) for (const [file, size] of a.files) put(`${a.dest}/${file}`, size);
-  for (const g of FILES) for (const [file, size] of g.files) put(`${g.dest}${file}`, size);
+  for (const a of ARCHIVES.filter(a => a.platform === null || a.platform === key)) for (const [file, size] of a.files) put(`${a.dest}/${file}`, size as number);
+  for (const g of FILES) for (const [file, size] of g.files) put(`${g.dest}${file}`, size as number);
   const python = win ? 'Scripts/python.exe' : 'bin/python';
   put(`py/${python}`, 0);
   assert.equal(join(root, 'py', ...python.split('/')), pythonExe(f.home));
@@ -134,11 +134,11 @@ test('never reads Claude Code\'s own config', async t => {
     assert.equal(await guard(f), 'ok');
     f.remove();
   }
-  assert.equal(LINES.mcp, undefined);
+  assert.equal((LINES as Record<string, string>).mcp, undefined);
 });
 
 // A link in place of a folder: a junction on Windows, a symlink elsewhere.
-const linkFolder = (target, path) => symlinkSync(target, path, win ? 'junction' : 'dir');
+const linkFolder = (target: string, path: string) => symlinkSync(target, path, win ? 'junction' : 'dir');
 
 test('the state check follows a link or junction in place of the folder, takes any mode, and still fails on a file in its place', async t => {
   const outside = mkdtempSync(join(tmpdir(), 'incantation-outside-'));
@@ -151,7 +151,7 @@ test('the state check follows a link or junction in place of the folder, takes a
   if (!win) {
     const f = fixture();
     t.after(f.remove);
-    for (const [path, mode] of [[join('.grimoire', 'incantation'), 0o755], [join('.grimoire', 'incantation', 'run'), 0o750], [join('.grimoire', 'incantation', 'settings.json'), 0o644]]) chmodSync(join(f.home, path), mode);
+    for (const [path, mode] of [[join('.grimoire', 'incantation'), 0o755], [join('.grimoire', 'incantation', 'run'), 0o750], [join('.grimoire', 'incantation', 'settings.json'), 0o644]] satisfies [string, number][]) chmodSync(join(f.home, path), mode);
     assert.equal(await guard(f), 'ok', 'looser modes');
   }
   const file = fixture();
@@ -165,7 +165,7 @@ test('the command line exits 1 on a failed check, and prints only its fixed line
   const home = mkdtempSync(join(tmpdir(), 'incantation-guard-cli-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const GUARD = fileURLToPath(new URL('../skills/incantation/scripts/guard.mjs', import.meta.url));
-  const r = await new Promise(res => execFile(process.execPath, [GUARD], { cwd: home, env: { HOME: home, USERPROFILE: home, PATH: '' }, encoding: 'utf8', timeout: HANG_MS }, (e, stdout) => res({ code: e ? e.code : 0, stdout })));
+  const r = await new Promise<{ code: unknown; stdout: string }>(res => execFile(process.execPath, [GUARD], { cwd: home, env: { HOME: home, USERPROFILE: home, PATH: '' }, encoding: 'utf8', timeout: HANG_MS }, (e, stdout) => res({ code: e ? e.code : 0, stdout })));
   assert.equal(r.code, 1);
   assert.ok(Object.values(LINES).includes(r.stdout.trimEnd()), r.stdout);
 });
@@ -181,25 +181,25 @@ test('incantation C59: with hearing cohere, the guard checks the runtime for Coh
   const f = fixture({ settings: { hearing: 'cohere' } });
   t.after(f.remove);
   const root = runtimeDir(f.home);
-  const put = (rel, size) => {
+  const put = (rel: string, size: number) => {
     const p = join(root, ...rel.split('/'));
     mkdirSync(join(p, '..'), { recursive: true });
     writeFileSync(p, '');
     truncateSync(p, size);
   };
   const key = platformKey(process.platform, process.arch);
-  for (const a of ARCHIVES.filter(a => a.platform === null || a.platform === key)) for (const [file, size] of a.files) put(`${a.dest}/${file}`, size);
-  for (const g of FILES.filter(g => g.model !== 'parakeet')) for (const [file, size] of g.files) put(`${g.dest}${file}`, size);
+  for (const a of ARCHIVES.filter(a => a.platform === null || a.platform === key)) for (const [file, size] of a.files) put(`${a.dest}/${file}`, size as number);
+  for (const g of FILES.filter(g => g.model !== 'parakeet')) for (const [file, size] of g.files) put(`${g.dest}${file}`, size as number);
   const python = win ? 'Scripts/python.exe' : 'bin/python';
   put(`py/${python}`, 0);
   writeWhole(join(root, 'py.manifest.json'), JSON.stringify({ files: [[python, 0]] }));
   const run = () => runGuard({ home: f.home, projectDir: f.projectDir, pathValue: BIN, startDir: f.projectDir, fs: fakeFs });
   assert.equal(await run(), 'ok', 'Cohere\'s files alone are a whole runtime when Cohere is the model');
   const parakeet = FILES.find(g => g.model === 'parakeet');
-  put(`${parakeet.dest}${parakeet.files[0][0]}`, 1);
+  put(`${parakeet!.dest}${parakeet!.files[0][0]}`, 1);
   assert.equal(await run(), 'ok', 'a short Parakeet file left on disk is not damage while Cohere is the model');
   const cohere = FILES.find(g => g.model === 'cohere');
-  put(`${cohere.dest}${cohere.files[0][0]}`, 1);
+  put(`${cohere!.dest}${cohere!.files[0][0]}`, 1);
   assert.equal(await run(), LINES.runtime, 'a short Cohere file fails');
   const g = fixture({ settings: { hearing: 'whisper' } });
   t.after(g.remove);

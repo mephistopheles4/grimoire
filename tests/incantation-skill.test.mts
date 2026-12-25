@@ -16,17 +16,17 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SKILL = join(ROOT, 'skills', 'incantation');
 const text = readFileSync(join(SKILL, 'SKILL.md'), 'utf8');
 
-const filesUnder = dir => readdirSync(dir, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => join(e.parentPath ?? e.path, e.name));
+const filesUnder = (dir: string) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => join(e.parentPath ?? (e as unknown as { path: string }).path, e.name));
 
 // The skill's prose files: SKILL.md and every markdown file under references/.
 const prose = () => [['SKILL.md', text], ...filesUnder(join(SKILL, 'references')).filter(f => f.endsWith('.md')).map(f => [f.slice(SKILL.length + 1), readFileSync(f, 'utf8')])];
-const section = (from, to) => text.slice(text.indexOf(from), to ? text.indexOf(to) : undefined);
+const section = (from: string, to: any) => text.slice(text.indexOf(from), to ? text.indexOf(to) : undefined);
 
 test('claim 1: incantation is a skill of grimoire, not a second plugin, and neither manifest takes a dependency', () => {
   const manifest = JSON.parse(readFileSync(join(ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
   const market = JSON.parse(readFileSync(join(ROOT, '.claude-plugin', 'marketplace.json'), 'utf8'));
-  assert.equal(market.plugins.find(p => p.name === 'incantation'), undefined, 'incantation is a skill of grimoire, not a second plugin');
-  const entry = market.plugins.find(p => p.name === 'grimoire');
+  assert.equal(market.plugins.find((p: any) => p.name === 'incantation'), undefined, 'incantation is a skill of grimoire, not a second plugin');
+  const entry = market.plugins.find((p: any) => p.name === 'grimoire');
   for (const holder of [entry, manifest]) for (const key of ['dependencies', 'requires', 'peerDependencies']) assert.equal(holder[key], undefined, key);
 });
 
@@ -45,7 +45,7 @@ const ALLOWED = [
   /^setup\.mjs choose <index> <stamp> <profile id>$/,
   /^setup\.mjs name( <8 hex>)?$/,
 ];
-export function claim15(name, body) {
+export function claim15(name: string, body: any) {
   const out = [];
   for (const m of body.matchAll(/scripts\/([A-Za-z0-9._-]+\.mjs)([^`\n]*)/g)) {
     const [, script, rest] = m;
@@ -93,7 +93,7 @@ test('claim 15: the check fails on each thing it forbids', () => {
 test('setup.mjs is run in the Install section, and elsewhere only for the name (incantation C45); Install stops the listener before the plan (incantation C57)', () => {
   const install = section('## Install', '## Start');
   const start = section('## Start', '## Speaking');
-  const runs = body => [...body.matchAll(/`node <skill base>\/scripts\/(setup\.mjs[^`]*)`/g)].map(m => m[1]);
+  const runs = (body: any) => [...body.matchAll(/`node <skill base>\/scripts\/(setup\.mjs[^`]*)`/g)].map(m => m[1]);
   // The one other is the read of the room's address (incantation C101).
   assert.deepEqual(runs(text.replace(install, '').replace(start, '')), ['setup.mjs phone-link'], 'no other setup.mjs run outside Install and Start');
   assert.deepEqual(runs(start).filter(s => !/^setup\.mjs name( <8 hex>)?$/.test(s)), [], 'Start runs setup.mjs only for the name');
@@ -130,7 +130,7 @@ test('T8, T11 and T14: the notices SKILL.md reads are ones the listener sends', 
 
 test('the skill is under 500 lines and its frontmatter holds only the keys the check allows', () => {
   assert.ok(text.split('\n').length < 500);
-  const front = /^---\n([\s\S]*?)\n---\n/.exec(text)[1];
+  const front = /^---\n([\s\S]*?)\n---\n/.exec(text)![1];
   const keys = [...front.matchAll(/^([A-Za-z-]+):/gm)].map(m => m[1]);
   assert.deepEqual(keys, ['name', 'description', 'argument-hint', 'disable-model-invocation']);
   // The frontmatter keeps the model from starting the skill on its own.
@@ -138,9 +138,9 @@ test('the skill is under 500 lines and its frontmatter holds only the keys the c
   // Codex doesn't read that key: this file is its switch (GRIM-642).
   assert.equal(readFileSync(join(SKILL, 'agents', 'openai.yaml'), 'utf8').replaceAll('\r\n', '\n'), 'policy:\n  allow_implicit_invocation: false\n');
   // GRIM-172: the hint after the typed name holds the words the description says start it, in order. Then come the mod's own, for the page in a browser (GRIM-176, GRIM-304) and its mic (GRIM-269).
-  const words = /typed \/incantation, \/incantation ([^.]+)\./.exec(front)[1].split(/, | or /);
-  assert.equal(/^argument-hint: "(.+)"$/m.exec(front)[1], `[${[...words, 'browser', 'browser default', 'browser off', 'browser on', 'page-mic on', 'page-mic off'].join(' | ')}]`);
-  assert.ok(/description: (.+)/.exec(front)[1].length <= 1024);
+  const words = /typed \/incantation, \/incantation ([^.]+)\./.exec(front)![1].split(/, | or /);
+  assert.equal(/^argument-hint: "(.+)"$/m.exec(front)![1], `[${[...words, 'browser', 'browser default', 'browser off', 'browser on', 'page-mic on', 'page-mic off'].join(' | ')}]`);
+  assert.ok(/description: (.+)/.exec(front)![1].length <= 1024);
 });
 
 // docs/spec/incantation/03-modules.md: where an app shows the Incantation page, references/apps.md takes the place of the listener's steps.
@@ -149,7 +149,7 @@ test('references/apps.md names every voice tool and every voice_control act the 
   const { modelTools } = await import('../brigade/voice/tools.ts');
   const tools = modelTools('antigravity');
   for (const { name } of tools) assert.ok(apps.includes(`\`${name}\``), name);
-  for (const act of tools.find(({ name }) => name === 'voice_control').inputSchema.properties.act.enum) assert.ok(apps.includes(`\`${act}\``), act);
+  for (const act of tools.find(({ name }) => name === 'voice_control')!.inputSchema.properties.act.enum!) assert.ok(apps.includes(`\`${act}\``), act);
 });
 
 // docs/spec/incantation/03-modules.md: what differs in Codex. The sentence is the server's, so the reference holds the server's own.
