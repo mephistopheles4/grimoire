@@ -35,6 +35,38 @@ export const TEXT_BYTES = 400;
  */
 const END_MS = 60_000;
 
+/** One process of the system's list, with the one that started it. `startedAt` is in milliseconds, and only Windows gives it. */
+export type Row = { pid: number; parent: number; startedAt?: number; command: string };
+
+/** The processes in the text of the system's list, as hang-watch-thread.mts asks for it. A start that Windows did not tell is NaN. */
+export function rowsOf(text: string, platform: string = process.platform): Row[] {
+  const isWindows = platform === 'win32';
+  const line = isWindows ? /^\s*(\d+)\s+(\d+)\s+(\d+|unknown)\s*(.*?)\s*$/ : /^\s*(\d+)\s+(\d+)()\s*(.*?)\s*$/;
+  return text.split('\n').flatMap(one => {
+    const m = line.exec(one);
+    return m ? [{ pid: Number(m[1]), parent: Number(m[2]), startedAt: isWindows ? Number(m[3]) : undefined, command: m[4] }] : [];
+  });
+}
+
+/**
+ * Every process of `rows` under `root`, parents first. One whose parent has ended is not found. Windows keeps the number of
+ * that parent and gives it out again, so one that started before its parent, or at a time not told, is no child. Without
+ * that, a test file that got such a number ended the machine's own programs, GitHub's runner too (GRIM-671).
+ */
+export function under(rows: Row[], root: number) {
+  const found: Row[] = [];
+  const parents = rows.filter(row => row.pid === root);
+  for (const parent of parents) {
+    for (const row of rows) {
+      if (row.parent !== parent.pid || parents.includes(row)) continue;
+      if (row.startedAt !== undefined && !(row.startedAt >= parent.startedAt!)) continue;
+      found.push(row);
+      parents.push(row);
+    }
+  }
+  return found;
+}
+
 /** Starts the thread that watches this file, and tells it of each test's start and end. */
 async function watchFile(file: string) {
   const { afterEach, beforeEach } = await import('node:test');
