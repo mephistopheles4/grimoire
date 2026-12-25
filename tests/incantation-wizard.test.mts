@@ -52,7 +52,13 @@ function fakeMic(frames: number, amp = 8000, ends = true) {
   return mic;
 }
 
-async function wizard(args: string[], over: Record<string, any> = {}) {
+/** What a test puts in place of the wizard's own parts. A closed list: a misspelt name would run the real part. */
+type WizardOptions = {
+  home?: string; startDir?: string; pathValue?: string; fs?: typeof fs; list?: () => Promise<string>; capture?: FakeMic['capture'];
+  stdinEnded?: () => Promise<unknown>; stdinFirst?: () => Promise<string>; clock?: () => number; levelMs?: number; hearMs?: number;
+  loadEngine?: (...given: any[]) => unknown; runtimeOk?: (model: string) => boolean; player?: { play: (...given: any[]) => unknown }; fetchOptional?: (...given: any[]) => unknown; random?: () => number;
+};
+async function wizard(args: string[], over: WizardOptions = {}) {
   const home = over.home ?? mkdtempSync(join(tmpdir(), 'incantation-wizard-'));
   const emitted: any[] = [];
   const r = await runSetup(['wizard', ...args], { home, pathValue: BIN, startDir: home, fs, list: async () => LISTING, engine, emit: (v: any) => emitted.push(v), ...over });

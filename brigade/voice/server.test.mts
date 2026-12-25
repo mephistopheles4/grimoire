@@ -19,6 +19,8 @@ import { speakerOf } from './voice.ts';
 import { ELSEWHERE, POPPED_OUT, REFUSED } from './tools.ts';
 import { bodies, connection, metaOf, pass, read, relay, settle, voiceOn } from './stand-in.mts';
 import type { AddressInfo } from 'node:net';
+import type { Mic } from '../service/mic.ts';
+import type { Opener } from '../service/opener.ts';
 import type { Asked, ConnectionOptions, Line, StandInListener } from './stand-in.mts';
 
 /** Voice turned on, as `voiceOn` gives it. */
@@ -83,13 +85,13 @@ for (const name of APPS) {
 
   test(`claim 6: a call in a wrong form is refused in ${name}, and voice goes on`, async () => {
     const wrong: [meta: (marks: any) => object | undefined, tool: string, args?: object][] = [
-      [(marks: any) => marks.model(A), 'voice_next'],
-      [(marks: any) => marks.helper(A, C), 'voice_mute', { act: 'unmute' }],
+      [marks => marks.model(A), 'voice_next'],
+      [marks => marks.helper(A, C), 'voice_mute', { act: 'unmute' }],
       [() => ({}), 'voice_view'],
       [() => undefined, 'say', { line: 'Hello.', after: '' }],
-      [(marks: any) => marks.page(A), 'voice_control', { act: 'mute' }],
+      [marks => marks.page(A), 'voice_control', { act: 'mute' }],
     ];
-    if (name === 'antigravity') for (const root of [null, 7, '']) wrong.push([(marks: any) => ({ ...marks.page(A), 'antigravity.google/root_conversation_id': root }), 'voice_next']);
+    if (name === 'antigravity') for (const root of [null, 7, '']) wrong.push([marks => ({ ...marks.page(A), 'antigravity.google/root_conversation_id': root }), 'voice_next']);
     const { app, page, listener } = await voiceOn({ app: name });
     for (const [meta, tool, args] of wrong) {
       const given = await app.call(tool, { ...(tool.startsWith('voice_') && tool !== 'voice_control' ? { key: page.key } : {}), ...args }, meta(app.marks));
@@ -255,23 +257,23 @@ test('two turns of the same words in one delivery both arrive', async () => {
 });
 
 test('claim 10: the page shows what the listener\'s files say at that moment', async () => {
-  let mic: any = { word: 'listening', digits: '0'.repeat(24), voice: 'on' };
-  const { page } = await voiceOn({ readMic: () => mic });
+  let mic: Partial<Mic> | null = { word: 'listening', digits: '0'.repeat(24), voice: 'on' };
+  const { page } = await voiceOn({ readMic: () => mic as Mic | null });
   assert.equal((await page.view()).mic.word, 'listening');
   mic = { ...mic, word: 'muted' };
   assert.equal((await page.view()).mic.word, 'muted');
 });
 
 test('the room\'s word is working only while the model works, as the page\'s own word is', async () => {
-  const { page, listener } = await voiceOn({ readMic: () => ({ word: 'muted', room: 'working', digits: '0'.repeat(24), voice: 'on' }) as any });
+  const { page, listener } = await voiceOn({ readMic: () => ({ word: 'muted', room: 'working', digits: '0'.repeat(24), voice: 'on' }) satisfies Partial<Mic> as Mic });
   assert.equal((await page.view()).mic.room, 'working');
   await listener.hears('and then?');
   assert.equal((await page.view()).mic.room, 'listening');
 });
 
 test('claim 10: the page can look while voice is off, and gets what stands between the owner and a start', async () => {
-  let mic: any = null;
-  const app = await connection({ readMic: () => mic });
+  let mic: Partial<Mic> | null = null;
+  const app = await connection({ readMic: () => mic as Mic | null });
   const page = await app.page(A);
   assert.equal((await page.view()).state, 'ready');
   app.state.guard = 'guard: ffmpeg is not where setup found it.';
@@ -496,7 +498,7 @@ test('claim 11: goOn answers each of its four words in its case', async () => {
 });
 
 test('say tells a muted voice from a heard one', async () => {
-  const { model, last } = await voiceOn({ readMic: () => ({ word: 'listening', digits: '', voice: 'muted' }) as any });
+  const { model, last } = await voiceOn({ readMic: () => ({ word: 'listening', digits: '', voice: 'muted' }) satisfies Partial<Mic> as Mic });
   assert.equal(await model.say('Hello.', last().id), 'muted');
 });
 
@@ -756,8 +758,8 @@ test('claim 14: a second start is refused, in another chat and in another app, a
   assert.deepEqual(await other.start(), { state: 'elsewhere' });
   assert.equal(app.listeners.length, 1);
 
-  let mic: any = { word: 'listening' };
-  const second = await connection({ app: 'codex', readMic: () => mic });
+  let mic: Partial<Mic> | null = { word: 'listening' };
+  const second = await connection({ app: 'codex', readMic: () => mic as Mic | null });
   await second.model(C).open();
   const page = await second.page(C);
   await page.start();
@@ -1306,7 +1308,7 @@ const joins = (port: number, { cert }: { cert: string }) => new Promise((resolve
   }).on('error', reject).end(body);
 });
 
-async function roomOptions(): Promise<{ folder: string; tls: { cert: string }; room: any }> {
+async function roomOptions(): Promise<{ folder: string; tls: { cert: string }; room: NonNullable<ConnectionOptions['room']> }> {
   const { fakeCertificate } = await import('../service/fake-certificate.mts');
   const { openHostLock } = await import('../service/phone.ts');
   const net = await import('node:net');
@@ -1326,7 +1328,7 @@ async function roomOptions(): Promise<{ folder: string; tls: { cert: string }; r
         readNetwork: async () => ({ address: '127.0.0.1', name: 'testpc' }),
         interfaces: () => 'a',
         newCode: () => 'ABCD-EFGH',
-        certificate: { load: async () => ({ tls: { cert: cert.cert, key: cert.key }, endsAt: cert.endsAt, sha256: cert.sha256 }), make: async () => true, erase: () => {} },
+        certificate: { load: async () => ({ tls: { cert: cert.cert, key: cert.key as string }, endsAt: cert.endsAt, sha256: cert.sha256 }), make: async () => true, erase: () => {} },
         lock: openHostLock(folder, { pid: 4242, isAlive: () => true }),
       },
     },
@@ -1470,7 +1472,7 @@ test('the server\'s end closes the room: it frees the lock and keeps no phone', 
 // --- the pop-out: the page in the browser, which the voice server serves itself (docs/spec/incantation/03-modules.md; its claims 8, 9, 10 and 12) ---
 
 /** An opener that keeps each link it is given, as the system's opener would get it, or fails as one can. */
-function keptOpener({ fails = false } = {}): any {
+function keptOpener({ fails = false } = {}): Opener & { links: string[] } {
   const links: any[] = [];
   return {
     links,
@@ -1481,7 +1483,7 @@ function keptOpener({ fails = false } = {}): any {
       if (fails) throw Object.assign(new Error(`spawn explorer.exe ${link} ENOENT`), { spawnargs: [link] });
       links.push(link);
     },
-  };
+  } as Opener & { links: string[] };
 }
 
 /** The pop-out page, signed in with the link the opener got: each call answers what the page gets. */
@@ -1701,7 +1703,7 @@ test('GRIM-514: renew, erase and This is me are refused from the app\'s page wit
       await frame.popout();
       const page = await signIn(opener.links[0]);
       for (const bad of [{ renew: 'yes' }, { mark: ref }, { mine: true }, { renew: true, erase: true }, { mark: '../x', mine: true }]) assert.equal((await page.call('voice_multiplayer', bad)).data, undefined, JSON.stringify(bad));
-      assert.equal(await joins(room.port, tls), 200);
+      assert.equal(await joins(room.port!, tls), 200);
       const phone = (await page.call('voice_multiplayer', {})).data.joined[0];
       assert.equal((await page.call('voice_multiplayer', { mark: phone.ref, mine: true })).data.joined[0].mine, true);
       assert.ok(!JSON.stringify(await frame.multiplayer({})).includes('mine'), 'nothing of the mark through the app');

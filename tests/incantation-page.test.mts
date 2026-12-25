@@ -37,12 +37,12 @@ const script = scriptOf(voicePage(VOICE_ROOM, DEPS));
 const mic = (word = 'listening', voice = 'on') => ({ stamp: 1, word, digits: '012345670123456701234567', voice });
 const on = (more = {}) => ({ state: 'on', mic: mic(), heard: 'rename the file', said: ['Hi. I am listening.'], missed: [], notices: [], ...more });
 
-/** The voice page, drawn and connected. A test changes `server.view`, and gives a line with `server.give`. */
 /** What a test gives the page it opens: the app it is in, and what else `openDocument` takes. */
 type PageOptions = Partial<Parameters<typeof openDocument>[0]> & { app?: string };
 /** The stand-in's side of the page: what `voice_view` answers, and the calls that wait for a line. */
-type FakeServer = { view: any; waiting: ((data?: unknown) => void)[]; give: (data?: unknown) => Promise<void>; status?: number; multi?: any; poppedOut?: number };
+type FakeServer = { view: any; waiting: ((data?: unknown) => void)[]; give: (data?: unknown) => Promise<void>; multi?: any; poppedOut?: number };
 
+/** The voice page, drawn and connected. A test changes `server.view`, and gives a line with `server.give`. */
 async function openPage(view: any, { app = 'antigravity', context = app === 'codex' ? DOCKED : {}, ...options }: PageOptions = {}) {
   const server: FakeServer = { view, waiting: [], give: (data?: unknown) => { server.waiting.shift()!(data); return settle(); } };
   const tools = {

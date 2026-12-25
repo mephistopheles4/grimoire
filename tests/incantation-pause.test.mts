@@ -721,7 +721,9 @@ test('GRIM-599 claim 6: a phone that leaves has its held turn delivered when the
   assert.deepEqual(await heardNext(r), ['From Ana.']);
 });
 
-const turnOf = (words: string, more = {}) => ({ pcm: Buffer.from(words), voiceMs: 5000, waitMs: 720, ...more });
+/** What a turn can say of itself beside its words. */
+type TurnFlags = { pcm?: Buffer; cut?: boolean; continued?: boolean; chain?: number; openedAt?: number; from?: number; personMs?: number };
+const turnOf = (words: string, more: TurnFlags = {}) => ({ pcm: Buffer.from(words), voiceMs: 5000, waitMs: 720, ...more });
 const holdOf = (chances: number[], more = {}) => {
   const released: any[] = [];
   return { released, hold: new TurnHold({ judge: { done: async () => chances.shift() ?? 0.9 }, release: (turn: any) => released.push(turn), finishedWaitMs: () => 1200, ...more }) };

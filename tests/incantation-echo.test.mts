@@ -3,7 +3,6 @@
 // failing, and every worker is started the one way the spec names.
 
 import { test } from 'node:test';
-import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
@@ -23,7 +22,7 @@ function fakeChild(onIn: (d: Buffer, child: FakeChild) => unknown = () => {}) {
   child.stdin = new PassThrough();
   child.stdout = new PassThrough();
   child.stderr = new PassThrough();
-  child.stdin.on('data', (d: any) => onIn(d, child));
+  child.stdin.on('data', d => onIn(d, child));
   child.kill = () => {};
   child.exitCode = null;
   return child;
@@ -146,7 +145,7 @@ test('claim 9: the steady player writes what is due, hands the reference out at 
   assert.equal(makeStreamPlayer({ ffplay: 'nowhere', exists: () => false } as object), null);
   const written: any[] = [];
   const child = fakeChild();
-  child.stdin.on('data', (d: any) => written.push(d));
+  child.stdin.on('data', d => written.push(d));
   const ref: any[] = [];
   const started: any[] = [];
   // The clock moves with the mic, as a sound card's does. On the wall clock, six pumps in one
@@ -188,7 +187,7 @@ test('claim 9: the pumped player starts ffplay on the first mic frame', () => {
 
 test('claim 9: the pumped player runs the lead ahead of the mic from the first frame on', async () => {
   const written: any[] = [];
-  const child = fakeChild((d: any) => written.push(d));
+  const child = fakeChild(d => written.push(d));
   // A mic's frames come 30 ms apart; all at one moment they are a burst, whose excess is not written (GRIM-294).
   let t = 0;
   const player = makeStreamPlayer({ ffplay: 'ffplay', exists: always, spawn: () => child, timers: false, leadMs: 300, now: () => t } as object);
@@ -220,10 +219,10 @@ const statsLine = (clock: string, kb: number) => `   ${clock} M-A:  0.000 fd=   
 /** An ffplay that a test drives: what it was given, and what its status line says next. */
 type Kid = FakeChild & { args: string[]; got: number[]; clock: string; kb: number; killed: boolean; mute?: boolean };
 type OutputRig = {
-  kids: Kid[]; ref: number[]; t: number; player: any; pump: (ms: number, each?: (kid: Kid, at: number) => void) => Promise<void>;
+  kids: Kid[]; ref: number[]; t: number; player: NonNullable<ReturnType<typeof makeStreamPlayer>>; pump: (ms: number, each?: (kid: Kid, at: number) => void) => Promise<void>;
   say: (value: number, ms?: number) => any; until: (line: any, each?: (kid: Kid, at: number) => void) => Promise<number>; count: (kid: Kid, value: number) => number;
 };
-function outputRig(kidIs: (n: number) => object = () => ({})) {
+function outputRig(kidIs: (n: number) => Partial<Kid> = () => ({})) {
   const r = { kids: [], ref: [], t: 0 } as unknown as OutputRig;
   r.player = makeStreamPlayer({
     ffplay: 'ffplay',
@@ -233,7 +232,7 @@ function outputRig(kidIs: (n: number) => object = () => ({})) {
     now: () => r.t,
     onWrite: (s: any) => r.ref.push(...s),
     spawn: (file: string, args: string[]) => {
-      const kid = fakeChild((d: any) => {
+      const kid = fakeChild(d => {
         for (let i = 0; i < d.length; i += 2) kid.got.push(d.readInt16LE(i));
       }) as Kid;
       Object.assign(kid, { args, got: [], clock: '1.00', kb: 0, killed: false }, kidIs(r.kids.length));
@@ -245,7 +244,7 @@ function outputRig(kidIs: (n: number) => object = () => ({})) {
       r.kids.push(kid);
       return kid;
     },
-  } as object);
+  } as object)!;
   // Frames of 30 ms; `each` runs before each one's reading is printed.
   r.pump = async (ms: number, each: (kid: Kid, at: number) => void = () => {}) => {
     for (let at = 0; at < ms; at += 30) {
@@ -264,7 +263,7 @@ function outputRig(kidIs: (n: number) => object = () => ({})) {
     while ((await settledAs(line)) === 'playing' && r.t - from < 10_000) await r.pump(30, each);
     return r.t - from;
   };
-  r.count = (kid: Kid, value: number) => kid.got.filter((s: any) => s === value).length;
+  r.count = (kid: Kid, value: number) => kid.got.filter(s => s === value).length;
   return r;
 }
 const settledAs = async (line: { done: Promise<unknown> }) => Promise.race([line.done, new Promise(r => setImmediate(() => r('playing')))]);
@@ -370,7 +369,7 @@ test('a line the output stops taking settles failed within a second, and the nex
   assert.equal(await settledAs(line), 'playing');
   const from = r.t;
   // In steps that each stay for 210 ms, which is too short to be a level.
-  const ms = await r.until(line, (kid: any) => (kid.kb = 10 * Math.floor((r.t - from) / 210)));
+  const ms = await r.until(line, kid => (kid.kb = 10 * Math.floor((r.t - from) / 210)));
   assert.equal(await settledAs(line!), 'failed');
   assert.ok(ms <= 1000, `found after ${ms} ms`);
   assert.equal(r.kids[0].killed, true);
@@ -391,7 +390,7 @@ test('a stall in the last 200 ms of a line settles it failed, not ended', async 
   await r.pump(1080);
   assert.equal(await settledAs(line), 'playing');
   const from = r.t;
-  await r.until(line, (kid: any) => (kid.kb = Math.floor((r.t - from) * 0.048)));
+  await r.until(line, kid => (kid.kb = Math.floor((r.t - from) * 0.048)));
   assert.equal(await settledAs(line!), 'failed');
   r.player.close();
 });
@@ -463,11 +462,11 @@ test('a backlog that stays, level or rising and falling, does not hold a line fr
   const r = outputRig();
   await r.pump(300);
   const line = r.say(5);
-  const ms = await r.until(line, (kid: any) => (kid.kb = r.t % 60 ? 45 : 43));
+  const ms = await r.until(line, kid => (kid.kb = r.t % 60 ? 45 : 43));
   assert.equal(await settledAs(line), 'ended');
   assert.ok(ms <= 1200, `settled at ${ms} ms`);
   const second = r.say(6);
-  const later = await r.until(second, (kid: any) => (kid.kb = 49));
+  const later = await r.until(second, kid => (kid.kb = 49));
   assert.equal(await settledAs(second), 'ended');
   assert.ok(later <= 1200, `settled at ${later} ms`);
   r.player.close();
@@ -518,7 +517,7 @@ test('with no output at all each line settles failed once', async () => {
   const lines = [5, 6, 7].map(v => r.say(v, 600));
   const settled: string[] = [];
   for (const l of lines) l.done.then((how: string) => settled.push(how));
-  await r.pump(600, (kid: any) => kid.emit('exit', 1));
+  await r.pump(600, kid => kid.emit('exit', 1));
   assert.deepEqual(settled, ['failed', 'failed', 'failed']);
   assert.equal(r.kids.length, 3, 'one ffplay a line, and none after');
   r.player.close();

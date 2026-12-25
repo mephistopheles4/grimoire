@@ -63,7 +63,7 @@ function fakeSpawn() {
     const child = new EventEmitter() as EventEmitter & { stdin: PassThrough; received: Buffer[]; killed: number; kill: () => void };
     child.stdin = new PassThrough();
     child.received = [];
-    child.stdin.on('data', (d: any) => child.received.push(d));
+    child.stdin.on('data', d => child.received.push(d));
     child.killed = 0;
     child.kill = () => {
       child.killed++;
@@ -258,7 +258,7 @@ test('GRIM-429 claim 9: a lowered line scales the samples the stream player writ
       stream!.tick();
     }
   };
-  const peak = (list: Int16Array[]) => Math.max(...list.flatMap((a: any) => [...a].map(Math.abs)));
+  const peak = (list: Int16Array[]) => Math.max(...list.flatMap(a => [...a].map(Math.abs)));
   step(1000);
   const full = peak(writes.splice(0));
   refs.splice(0);

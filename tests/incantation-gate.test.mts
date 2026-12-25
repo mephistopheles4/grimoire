@@ -344,9 +344,12 @@ test('the queue keeps 20 turns, drops the oldest, and ages out a turn after 5 mi
   assert.equal(q.dropped, 25);
 });
 
+/** What a heard turn can say of itself beside its words. */
+type Flags = { afterReply?: boolean; exempt?: boolean; cut?: boolean; continued?: boolean; chain?: number; langs?: string[] };
+
 test('deliveries are held to 4 a minute, except the turns that are never held', () => {
   const q = new HeardQueue();
-  const put = (text: string, extra = {}) => q.push({ text, at: 0, ...extra });
+  const put = (text: string, extra: Flags = {}) => q.push({ text, at: 0, ...extra });
   for (let i = 0; i < 4; i++) {
     put(`a${i}`);
     assert.equal(q.ready(i * 1000), true);
@@ -390,7 +393,7 @@ test('T11: mute and unmute, as a whole turn, are the person\'s mic words', () =>
 });
 
 test('a turn that was cut is held for its continuation and joined to it, whatever its punctuation; nothing is lost and nothing waits for ever', () => {
-  const item = (text: string, extra = {}) => ({ text, at: 0, afterReply: false, exempt: false, ...extra });
+  const item = (text: string, extra: Flags = {}) => ({ text, at: 0, afterReply: false, exempt: false, ...extra });
   const j = new Joiner();
   // The first part ends a sentence, and is still held: its continuation is coming.
   assert.deepEqual(j.offer(item('That is the first part.', { cut: true, chain: 1 }), 0), []);
@@ -440,7 +443,7 @@ test('T10: a turn that stops mid-sentence is held and joined to the next; one th
   assert.equal(isComplete('Is it done?'), true);
   assert.equal(isComplete('and then rename the'), false);
   const j = new Joiner();
-  const item = (text: string, extra = {}) => ({ text, at: 0, afterReply: false, exempt: false, ...extra });
+  const item = (text: string, extra: Flags = {}) => ({ text, at: 0, afterReply: false, exempt: false, ...extra });
   assert.deepEqual(j.offer(item('Run the tests.'), 0).map((i: any) => i.text), ['Run the tests.']);
   assert.deepEqual(j.offer(item('and then rename the'), 0), []);
   assert.equal(j.nextAt(), KNOBS.joinMs);
@@ -476,7 +479,7 @@ test('heard text is printed with hidden characters removed, quotes escaped and c
 });
 
 test('incantation C61: two joined turns carry both their languages', () => {
-  const item = (text: string, extra = {}) => ({ text, at: 0, afterReply: false, exempt: false, ...extra });
+  const item = (text: string, extra: Flags = {}) => ({ text, at: 0, afterReply: false, exempt: false, ...extra });
   const j = new Joiner();
   assert.deepEqual(j.offer(item('Bonjour,', { cut: true, chain: 1, langs: ['fr'] }), 0), []);
   const [joined] = j.offer(item('and the rest.', { continued: true, chain: 1, langs: ['en'] }), 10);

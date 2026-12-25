@@ -117,7 +117,12 @@ const fakeUv = (calls: any[]) => async (file: string, args: any, opts: any) => {
   return { code: 0, stdout: '' };
 };
 
-const install = (f: any, over = {}) =>
+/** What a test changes of an install. A closed list: a misspelt name would leave the default in, and an empty log would prove nothing. */
+type InstallOptions = {
+  pins?: object; lockDir?: string; runUv?: ReturnType<typeof fakeUv>; transport?: ReturnType<typeof fakeTransport>; env?: NodeJS.ProcessEnv; pathValue?: string; release?: string;
+  free?: () => number; log?: (line: string) => void; platform?: string; arch?: string; hearing?: string;
+};
+const install = (f: ReturnType<typeof fixture>, over: InstallOptions = {}) =>
   installRuntime({ home: f.home, platform, arch, pathValue, startDir: join(tmpdir(), 'elsewhere'), fs: fakeFs, env: {}, pins: PINS, lockDir: tmpdir(), free: () => Infinity, runUv: fakeUv([]), transport: fakeTransport(served()), ...over });
 
 test('claim 14: every part is fetched, checked and renamed into place; verify then reports ok', async () => {

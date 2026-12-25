@@ -57,14 +57,16 @@ after(() => {
 /** The pinned `ws`, which reads the page's sound socket. */
 const { ws: WS } = await loadBrigadeDeps();
 
+/** The page's own options, as the service takes them. */
+type Web = NonNullable<Parameters<typeof startService>[0]['web']>;
 /** A service, the mod of one chat on it, and a listener's files. */
-async function serve({ platform, web = {} }: { platform?: string; web?: object } = {}) {
+async function serve({ platform, web = {} }: { platform?: string; web?: Web } = {}) {
   const folder = join(work, String(places++));
   const run = join(folder, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });
   const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-voice-page-${process.pid}-${places}` : join(folder, 's') };
   const inBrowser = browser(platform);
-  const service = await startService({ place, version: '0.0.1', settings: DEFAULTS, web: { ...inBrowser.web, ...web } as object, home: folder });
+  const service = await startService({ place, version: '0.0.1', settings: DEFAULTS, web: { ...(inBrowser.web as object as Web), ...web }, home: folder });
   const who = await connect(place, { folder: work });
   open.push(() => (who.close?.(), service!.close()));
   return {
@@ -203,7 +205,7 @@ test('claim 5: for the Browser pane the mod gets the link and no browser opens, 
 /** A start that notes the program, its arguments and its options, and starts nothing. */
 function noted() {
   const started: any[] = [];
-  const start = (program: string, args: any, options: any): any => {
+  const start: any = (program: string, args: any, options: any) => {
     started.push({ program, args, options });
     const opener = new EventEmitter();
     setImmediate(() => opener.emit('spawn'));
@@ -265,7 +267,7 @@ test('on Windows a false SystemRoot does not change which explorer.exe runs, nor
   const real = systemFolder();
   process.env.SystemRoot = process.env.windir = join(work, 'false-windows');
   try {
-    const opener = makeOpener({ folder: work, platform: 'win32', start, serviceEnv: { ...process.env, ...STEERED } } as object as Parameters<typeof makeOpener>[0]);
+    const opener = makeOpener({ folder: work, platform: 'win32', start, serviceEnv: { ...process.env, ...STEERED } });
     await opener.open('http://127.0.0.1:1/#x');
   } finally {
     for (const [name, value] of Object.entries(kept)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
@@ -281,7 +283,7 @@ test('on Windows a false SystemRoot does not change which explorer.exe runs, nor
 test('GRIM-482: explorer.exe gets a link with a comma or an equals sign in quotes, as it else cuts or drops it, and any other as it is', async () => {
   const openedOn = async (platform: string, link: string) => {
     const { started, start } = noted();
-    await makeOpener({ folder: work, platform, start, windowsFolder: 'C:\\Windows' } as Parameters<typeof makeOpener>[0]).open(link);
+    await makeOpener({ folder: work, platform, start, windowsFolder: 'C:\\Windows' }).open(link);
     const [{ args, options }] = started;
     return [args, options.windowsVerbatimArguments ?? false, options.shell ?? false];
   };
@@ -584,7 +586,7 @@ test('incantation C48, the restart check: a real service restarts on its address
   // The restart: the service ends, and a new one takes the same address. The mod connects again.
   who.close?.();
   await served.service!.close();
-  const service = await startService({ place, version: '0.0.2', settings: DEFAULTS, web: web as object, home: place.folder });
+  const service = await startService({ place, version: '0.0.2', settings: DEFAULTS, web: web as object as Web, home: place.folder });
   who = await connect(place, { folder: work });
   open.push(() => (who.close?.(), service!.close()));
   await assert.rejects(before.call('voice_view'), 'the page that was open has ended with the service');
@@ -893,7 +895,7 @@ function upgrade(origin: string|URL, { ticket, path = '/sound', host, from = ori
   });
 }
 
-const texts = (frames: any[]) => frames.filter((f: any) => f.opcode === 0x1).map((f: any) => JSON.parse(f.payload.toString('utf8')));
+const texts = (frames: any[]) => frames.filter(f => f.opcode === 0x1).map(f => JSON.parse(f.payload.toString('utf8')));
 const waitFor = (check: () => unknown, what: string) => wait(check, what);
 /** Waits until the service has taken every frame sent on this socket before: it answers a ping in its turn. */
 async function taken({ socket, frames }: Answered) {
@@ -983,9 +985,9 @@ test('claim 1, the page\'s half: the socket takes the mic with g, its samples go
   assert.equal(pipe.takes(), 1, 'a ticket and a refused socket send no g');
   assert.deepEqual(pipe.heard.samples[0], samples);
   pipe.line(4, Buffer.from('RIFF a line'));
-  await waitFor(() => socket.frames.some((f: any) => f.opcode === 0x2), 'the line');
+  await waitFor(() => socket.frames.some(f => f.opcode === 0x2), 'the line');
   // Its first byte is its kind, 1 a line, as on a phone's socket (docs/spec/incantation/03-modules.md).
-  const sent = socket.frames.find((f: any) => f.opcode === 0x2)!.payload;
+  const sent = socket.frames.find(f => f.opcode === 0x2)!.payload;
   assert.equal(sent[0], 1);
   const line = sent.subarray(1);
   assert.equal(line.readUInt32BE(0), 4);
@@ -1012,11 +1014,11 @@ test('docs/spec/incantation/03-modules.md, the page\'s half: the PC\'s page, whi
   pipe.voice(3, Buffer.alloc(3200, 4));
   // A line sent after them all has come, so every voice that comes is here.
   pipe.line(4, Buffer.from('RIFF a line'));
-  const down = () => socket.frames.filter((f: any) => f.opcode === 0x2).map((f: any) => f.payload);
-  await waitFor(() => down().some((payload: number[]) => payload[0] === 1), 'the line after the voices');
-  const voices = down().filter((payload: number[]) => payload[0] !== 1);
-  assert.deepEqual(voices.map((v: any) => v[0]), [2, 2, 2], 'each of kind 2');
-  assert.deepEqual(voices.map((v: any) => v[2]), [1, 2, 4], 'the phones\' samples, and none of the PC mic\'s');
+  const down = () => socket.frames.filter(f => f.opcode === 0x2).map(f => f.payload);
+  await waitFor(() => down().some(payload => payload[0] === 1), 'the line after the voices');
+  const voices = down().filter(payload => payload[0] !== 1);
+  assert.deepEqual(voices.map(v => v[0]), [2, 2, 2], 'each of kind 2');
+  assert.deepEqual(voices.map(v => v[2]), [1, 2, 4], 'the phones\' samples, and none of the PC mic\'s');
   assert.equal(voices[0][1], voices[2][1], 'one speaker keeps its byte');
   assert.notEqual(voices[0][1], voices[1][1]);
   assert.equal(voices[0].length, 2 + 3200);
@@ -1519,7 +1521,7 @@ test('claim 2, the page\'s half: a page voice_sound refuses never asks the brows
   // The listener refuses each take: the page lets go, and asks again only after 5 seconds, then 10.
   const { mic, seen } = pageMicAlone({
     answers: { voice_view: { data: { state: 'on', micFrom: 'pc' } }, voice_sound: { data: { ticket: 't'.repeat(43) } } },
-    onOpen: (socket: any) => socket.hear({ letGo: true, refused: true }),
+    onOpen: socket => socket.hear({ letGo: true, refused: true }),
   });
   mic.see({ state: 'on', micFrom: 'pc' });
   await waitFor(() => seen.stopped === 1, 'the first take let go');
@@ -1597,7 +1599,7 @@ test('docs/spec/incantation/03-modules.md, S8.7.3, the page\'s client: the PC\'s
   const kinds: any[] = [];
   const { mic, seen } = pageMicAlone({
     answers: { voice_view: { data: { state: 'on', micFrom: 'pc' } }, voice_sound: { data: { ticket: 't'.repeat(43) } } },
-    onOpen: (socket: any) => {
+    onOpen: socket => {
       const line = new Uint8Array([1, 0, 0, 0, 7, 82]).buffer;
       const voice = new Uint8Array([2, 0, 1, 0]).buffer;
       socket.onmessage({ data: line });
