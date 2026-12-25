@@ -418,8 +418,9 @@ export function createCreature(site: Site) {
     clock += dt;
     if (scrollY !== lastScroll) shift(lastScroll - scrollY);
     lastScroll = scrollY;
-    // The banner's Pause holds it where it is and calls its tail back; whatever ends the pause wakes it.
-    const isHeld = goal === 'home' && isHomeNear() && !!part.isPaused?.();
+    // The banner's Pause holds it where it is and calls its tail back; whatever ends the pause wakes it. Back from further
+    // down the page, it comes up first.
+    const isHeld = goal === 'home' && body.amp > 0.9 && isHomeNear() && !!part.isPaused?.();
     tail = moveTail(tail, isHeld ? null : called(), faceOf, dt);
     if (!isHeld) {
       direct(dt);
