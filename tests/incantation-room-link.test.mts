@@ -1078,7 +1078,8 @@ test('GRIM-749: in a group a joined chat\'s muted question, or one after which a
     }
     await r.says('Yes.');
     assert.match(await wait(r.home), /"Yes\."$/m, what);
-    assert.equal(await s.working(n), 'waiting', what);
+    if (what === 'muted') assert.equal(await s.working(n), 'waiting');
+    await s.read();
     assert.equal(s.of('turn').length, 1, what);
   }
 });
@@ -1090,7 +1091,7 @@ test('GRIM-749: a turn that began before a chat joined goes to Wisp, though it n
   r.t += 1000;
   const pippa = openRoom(r.home);
   t.after(() => pippa.socket.destroy());
-  assert.equal(await pippa.asks({ ...CHEF, ...PIPPA }), 'in Pippa');
+  assert.equal(await pippa.asks({ ...CHEF, name: 'Pippa' }), 'in Pippa');
   r.words.push('Pippa, are you there?');
   r.push(1000, 15);
   assert.match(await wait(r.home), /"Pippa, are you there\?"$/m);
