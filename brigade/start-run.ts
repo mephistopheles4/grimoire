@@ -47,9 +47,10 @@ export type EngineAnswer =
 // The mod's `status` calls for it have `engine: { config, browser }`. The seat is the place
 // that the service gives one session on one connection, and `seat` is its key.
 
-/** What the mod asks: to open a page, to give its seat another session id, to hear of a press, or to end the seat. */
+/** What the mod asks: to open a page, to sit with none opened, for a phone's page (GRIM-712), to give its seat another session id, to hear of a press, or to end the seat. */
 export type BrowserInput =
   | { open: { session: string; isInPane?: boolean }; seat?: string }
+  | { sit: { session: string }; seat?: string }
   | { seat: string; move: { session: string } }
   | { seat: string; listen: { results: PressResult[] } }
   | { seat: string; leave: true }

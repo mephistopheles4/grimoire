@@ -47,6 +47,7 @@ import { leaveOutInputs, openSnapshots } from './snapshot.ts'
 import type { Gathered } from './snapshot.ts'
 import { AUTONOMY, PLAN_KEYS } from './usage.ts'
 import type { Usage } from './usage.ts'
+import type { Multiplayer } from '../voice/browser.ts'
 import type { Web } from './web.ts'
 import type { Host } from './wire.ts'
 import { APP_WORDS, guestPressed, LEAD_REFUSALS, PANE_KEY_REFUSALS, ownerLineOf, PANEL_REFUSALS, panelSentenceOf, POLICY_SAYS, refusalText, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, TERMINAL_SAYS, WEB_SAYS } from './words.ts'
@@ -98,7 +99,7 @@ const UNNAMED: readonly string[] = ['panel_mark_decision', 'panel_toggle_todo', 
 
 /** The presses that stay the owner's: a model's call of one is refused. */
 const isOwnersPress = (tool: string, args: Args) =>
-  tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || tool === 'panel_answer_rejoin' || tool === 'panel_send_member' || tool === 'panel_open_terminal' || tool === 'panel_take_back' || tool === 'panel_dismiss' || (tool === 'panel_answer_request' && args.decision === 'allow') ||
+  tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || tool === 'panel_answer_rejoin' || tool === 'panel_send_member' || tool === 'panel_open_terminal' || tool === 'panel_take_back' || tool === 'panel_dismiss' || tool === 'panel_room' || (tool === 'panel_answer_request' && args.decision === 'allow') ||
   (tool === 'panel_open_plan' && args.harness === AUTONOMY)
 
 const isNamed = (v: unknown): v is Named => {
@@ -154,12 +155,12 @@ export type Asker = {
   isBrowser?: true
 }
 
-type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; reports: Pick<Reports, 'of' | 'settled'>; wakes?: Wakes }
+type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; reports: Pick<Reports, 'of' | 'settled'>; wakes?: Wakes; room(inputs: Args): Promise<{ data: Partial<Multiplayer> } | { refused: string }> }
 
 /** The act as the mod gets it: a guest's under their name. */
 const byGuest = (act: PressAct, guest: string | undefined): PressAct | GuestAct => (guest === undefined ? act : { act: 'guest', guest, press: act })
 
-export function openPanel({ folder, depsDir, markdown, leads, members, pullRequests, usage, web, opener, seats, reports, wakes }: Parts): Panel {
+export function openPanel({ folder, depsDir, markdown, leads, members, pullRequests, usage, web, opener, seats, reports, wakes, room }: Parts): Panel {
   /** Made at the first reading: it carries the App class's build from the deps folder. */
   let page: string | undefined
   const files = openFiles(folder)
@@ -287,7 +288,8 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
 
   async function callOfPage(tool: string, who: Caller, args: Args, signal: AbortSignal, meta: unknown): Promise<PanelAnswer> {
     const isModel = isOfModel(meta)
-    if (isModel && isOwnersPress(tool, args)) return { refused: PANEL_REFUSALS.ownerOnly }
+    // The page it opens is signed in as the owner, so in Codex a press alone opens it (GRIM-712).
+    if (isModel && (isOwnersPress(tool, args) || (tool === 'panel_open_browser' && who.host === 'codex'))) return { refused: PANEL_REFUSALS.ownerOnly }
     // A helper agent never passes for its chat, also in the tools below that act for no lead.
     const ofModel = isModel ? members.leadOf(who, meta, tool) : {}
     if ('refused' in ofModel) return ofModel
@@ -295,6 +297,12 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
       const given = args.command === 'stop' ? await stopMic() : writeMicCommand(args.command)
       if (args.command === 'stop') micSeen = undefined
       return 'refused' in given ? given : done(given)
+    }
+    if (tool === 'panel_room') {
+      const given = await room(args)
+      if ('refused' in given) return given
+      const { code: _code, once: _once, ...shown } = given.data
+      return done(shown)
     }
     if (tool === 'panel_open_plan') return turnOver(args, [...PLAN_KEYS, AUTONOMY])
     const from = members.leadOf(who, meta, tool)
@@ -331,7 +339,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
           fallbackMode,
           ...(there || from.lead === undefined ? { leads: there ?? [] } : {
             canWake: true,
-            ...(pageOf(who.host)?.opensBrowser && web.canOpen() ? { canOpenBrowser: true } : {}),
+            ...(web.canOpen() ? { canOpenBrowser: true } : {}),
             ...(pageOf(who.host)?.needsCode ? { sentence: panelSentenceOf(codeOf(from.lead)), linePrefix: ownerLineOf(codeOf(from.lead)) } : {}),
           }),
           ...(args.includeMic === true ? { mic: shownMic() } : {}),

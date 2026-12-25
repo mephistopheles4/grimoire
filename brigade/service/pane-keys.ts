@@ -13,6 +13,9 @@
 // is the mod's and none the model sent. The list says which report the service holds, so a mod
 // whose service started again, or whose connection was contested, sends its state once more.
 //
+// A chat that stayed open over an update still draws the pane of its older copy, from this list alone. So for one the list
+// holds what waits on the owner, and each press there is refused with where to answer it (GRIM-725).
+//
 // And it signs the mod's ask for that snapshot (docs/adr/0075-an-adapter-learns-of-a-change-by-a-held-call.md), which the
 // panel answers (./panel.ts), and a phone act that the owner typed.
 //
@@ -30,6 +33,7 @@ import { digestOf } from './members.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import type { Control } from './wire.ts'
 import type { Panel } from './panel.ts'
+import { requestsOf } from './panel-view.ts'
 import type { Reports } from './reports.ts'
 import { refusalOf } from './seats.ts'
 import { PANE_KEY_REFUSALS, REFUSALS } from './words.ts'
@@ -44,6 +48,9 @@ export type PaneKeys = {
   /** Whether this phone act is signed with the connection's key over the nonce a list gave, which it then spends (brigade-service C29). */
   provesPhone(who: Caller, proof: unknown, act: PhoneProvenAct, id?: string): boolean
 }
+
+/** In place of a nonce, for a pane of an older copy that sends no press without one: nothing counts what it signs. */
+const NO_NONCE = '0'.repeat(32)
 
 /** What one connection holds: its key once given, and its nonces. */
 type Held = {
@@ -69,7 +76,7 @@ const MAX_ASKED = 64 * 1024
 const MAC_HEX = /^[0-9a-f]{64}$/
 const object = (v: unknown) => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v : undefined) as Args | undefined
 
-export function openPaneKeys({ folder, members, reports, look, tell = () => false }: { folder: string; members: Pick<Members, 'of'>; reports: Reports; look: Panel['lookOfPane']; tell?: (who: Caller, line: Control) => boolean }): PaneKeys {
+export function openPaneKeys({ folder, members, reports, look, tell = () => false }: { folder: string; members: Pick<Members, 'of' | 'ownerEntries' | 'rejoins'>; reports: Reports; look: Panel['lookOfPane']; tell?: (who: Caller, line: Control) => boolean }): PaneKeys {
   const held = new WeakMap<Caller, Held>()
   const files = openFiles(folder)
   const of = (who: Caller): Held => held.get(who) ?? (held.set(who, { isAsked: false }).get(who) as Held)
@@ -78,6 +85,22 @@ export function openPaneKeys({ folder, members, reports, look, tell = () => fals
     const expected = createHmac('sha256', key).update(message).digest()
     const sent = Buffer.from(mac, 'hex')
     return sent.length === expected.length && timingSafeEqual(sent, expected)
+  }
+
+  /** What waits on the owner of this connection's own members, as the pane of an older copy reads it. */
+  function waiting(who: Caller) {
+    const own = members.of(who.connection)
+    const requests = requestsOf(own).map(({ member, request: { id, kind, title, lines, input, inputLength } }) => ({
+      id, is: 'request', member: member.id, name: member.name, kind, title, lines, length: inputLength, isCut: inputLength > input.length, isKept: true,
+    }))
+    const entries = members.ownerEntries().filter(entry => own.some(({ id }) => id === entry.member)).map(({ id, member, name, kind, title, lines, isCut, input, note, why }) => ({
+      id, is: 'entry', member, name, kind, title, lines, length: input?.length ?? 0, isCut, isKept: input !== undefined, ...(note ? { note } : {}), why,
+    }))
+    const rejoins = members.rejoins(own).map(({ id, member, name, app, conversation, inWorktree }) => ({
+      id, is: 'rejoin', member, name, kind: '', title: '', lines: 0, length: 0, isCut: false, isKept: true, app, conversation, inWorktree,
+    }))
+    // Without a `view` the pane sends no press, and draws no answer to it. The same one each time, or it draws anew at each poll.
+    return [...requests, ...entries, ...rejoins].map(item => ({ ...item, view: item.id }))
   }
 
   function list(who: Caller) {
@@ -91,7 +114,9 @@ export function openPaneKeys({ folder, members, reports, look, tell = () => fals
     return {
       hasKey: own.key !== undefined,
       // A mod from before GRIM-678 reads no list without one.
-      items: [],
+      items: who.olderCopy ? waiting(who) : [],
+      // Without these its pane sends no message and no terminal press, and says the service did not answer.
+      ...(who.olderCopy ? { sendNonce: NO_NONCE, terminalNonce: NO_NONCE } : {}),
       own: ids,
       ...(own.renewNonce ? { renewNonce: own.renewNonce } : {}),
       ...(own.phoneNonce ? { phoneNonce: own.phoneNonce } : {}),
@@ -191,6 +216,10 @@ export function openPaneKeys({ folder, members, reports, look, tell = () => fals
     if (pane.waiting === true) return { text: JSON.stringify(list(who)) }
     const reported = object(pane.report)
     if (reported) return report(who, reported)
+    // Its pane drops the refusal of a rejoin's Show input, and draws that of the press it sends after one.
+    const shown = object(pane.show)?.id
+    if (who.olderCopy && members.rejoins(members.of(who.connection)).some(({ id }) => id === shown)) return { text: JSON.stringify({ input: '', nonce: NO_NONCE, isCut: false, isKept: true }) }
+    if (who.olderCopy && (pane.show || pane.press || pane.send || pane.terminal)) return { refused: PANE_KEY_REFUSALS.older }
     const look = object(pane.look)
     if (look) return looked(who, look, signal)
     return { refused: PANE_KEY_REFUSALS.input }

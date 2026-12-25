@@ -11,8 +11,8 @@
 //   opened, leave()             a promise of the id of the lead that the page was opened for, and
 //                               what signs the page out.
 // `door` is what the two differ in: the path of a call and what it carries, how many go at once, whether the page is signed
-// in, what a call waits for (`ready`), what an answer's status ends, how many failed calls one
-// with no answer counts for (`silence`), what goes when the page has ended, and `opened`, `leave` and the words.
+// in, what a call waits for (`ready`), what an answer's status ends, whether
+// it goes on however many calls fail (`isPatient`), what goes when the page has ended, and `opened`, `leave` and the words.
 function connectPage(door) {
   'use strict';
   const PATIENCE = 30_000;
@@ -58,7 +58,8 @@ function connectPage(door) {
       // A phone's key was refused, and Join is up. A look goes again once the phone has joined; a press takes another press.
       return answer.status === 401 && (isPoll || tool === 'panel_snapshot') ? ask(tool, inputs, isPoll) : given;
     } catch (problem) {
-      misses += problem.name === 'TimeoutError' ? door.silence : 1;
+      // A computer that takes this long is slow, not gone.
+      if (!door.isPatient && problem.name !== 'TimeoutError') misses++;
       return misses >= MAX_MISSES ? over() : {};
     }
   }

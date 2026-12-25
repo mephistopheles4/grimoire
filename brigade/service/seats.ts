@@ -1,7 +1,7 @@
 // The Claude Code leads in the browser panel (brigade-panel C31 and C102).
 // Such a lead's mod keeps its state and its level, and reports them signed with its pane key
 // (./reports.ts). A seat carries none of it: once the owner typed `/brigade`, the mod has
-// one here to open the page and to fetch the owner's presses, through `status` calls with an
+// one here to open the page, or for the page on a phone, and to fetch the owner's presses, through `status` calls with an
 // `engine` input. It is in memory alone, for as long as it lasts.
 
 import { randomBytes } from 'node:crypto'
@@ -37,7 +37,7 @@ export type Seats = {
   held(): number
   /** Answers each of those now, because a restart is asked for. */
   letGo(): void
-  /** No page is signed in and no link waits. */
+  /** No page is signed in, no phone is in the room and no link waits. */
   over(): void
 }
 
@@ -129,18 +129,20 @@ export function openSeats({ folder, leads, reports, web }: { folder: string; lea
     giveUp(seat)
   }
 
+  function seatOf(who: Caller, lead: string, own: Seat | undefined): Seat {
+    if (own) move(own, lead)
+    else clear(lead)
+    const seat = own ?? { key: randomBytes(16).toString('hex'), who, lead, presses: new Map() }
+    seats.set(lead, seat)
+    if (own) keep(own)
+    return seat
+  }
+
   /** With `isInPane`, the link is in the answer, for the mod to give to Claude Desktop's Browser pane (docs/security/brigade.md, "The Brigade panel in a browser"). */
   async function open(who: Caller, lead: unknown, own: Seat | undefined, isInPane: boolean): Promise<BrowserAnswer | { refused: string }> {
     if (!canSit(lead)) return { refused: SEAT_REFUSALS.session }
     if (!isInPane && !web.canOpen()) return { said: WEB_SAYS.unsupported }
-    const seat = own ?? { key: randomBytes(16).toString('hex'), who, lead, presses: new Map() }
-    if (own) {
-      move(own, lead)
-      keep(own)
-    } else {
-      clear(lead)
-      seats.set(lead, seat)
-    }
+    const seat = seatOf(who, lead, own)
     let link: string | undefined
     const opened = await web.open(lead, isInPane ? given => void (link = given) : undefined)
     if (opened !== 'opened' && !own) drop(seat)
@@ -196,6 +198,13 @@ export function openSeats({ folder, leads, reports, web }: { folder: string; lea
     if (given.open) {
       const opened = await open(who, (given.open as Args).session, own, (given.open as Args).isInPane === true)
       return 'said' in opened && who.olderCopy ? { ...opened, said: `${opened.said} ${chatCopyIsOld(who.olderCopy)}` } : opened
+    }
+    if (given.sit) {
+      const lead = (given.sit as Args).session
+      if (!canSit(lead)) return { refused: SEAT_REFUSALS.session }
+      const seat = seatOf(who, lead, own)
+      keep(seat)
+      return { seat: seat.key }
     }
     if (!own) return { refused: SEAT_REFUSALS.seat }
     if (given.leave) {

@@ -47,7 +47,7 @@ export const browserVoicePage = (depsDir: string) => ({
 
 /** The same page for a phone (docs/spec/incantation/03-modules.md): its own way out, which joins first, in place of the sign-in of a link. */
 export const phoneVoicePage = (depsDir: string) => ({
-  ...assembleBrowserPage(sharedStyle() + read('page.css') + read('pop.css') + read('phone.css'), appsScript() + qrLibrary(depsDir) + read('mic-sound.js') + read('phone.js') + readPart(join(import.meta.dirname, '..', 'panel'), 'draw.js') + script(), read('browser.html')),
+  ...assembleBrowserPage(sharedStyle() + read('page.css') + read('pop.css') + read('phone.css') + read('share.css'), appsScript() + qrLibrary(depsDir) + read('mic-sound.js') + read('share.js') + read('phone.js') + readPart(join(import.meta.dirname, '..', 'panel'), 'draw.js') + script(), read('browser.html')),
   /** The phone's mic, at /worklet.js (S8.1). */
   worklet: read('worklet.js'),
 })

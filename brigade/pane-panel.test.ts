@@ -6,10 +6,11 @@ import { expect } from 'claude-code/testing'
 
 import { PANE_TOOL, SHOW_TOOL } from './browser-panel.ts'
 import { sha256Hex } from './decisions.ts'
-import { hmacSha256Hex, keyOf, reportMessage } from './pane-key.ts'
+import { hmacSha256Hex, keyOf, phoneMessage, reportMessage } from './pane-key.ts'
+import { PHONE_COMMAND_SAYS } from './phone-commands.ts'
 import { commandNote, guestNote, LEVEL3_COMMAND_NOTE, LEVEL3_ENDED_NOTE, LEVEL3_GOAL_FENCE, LEVEL3_PRESSED_NOTE } from './reminder.ts'
 import {
-  browserPress, ALPHA, ARCHIVE, ARCHIVE_1, AUTONOMY_TOOL, band, BAND_3, bandTexts, BETA, BRIGADE, brigade, BROWSER_OPENED, browserService, call, card, command3, COMMAND_NOTE, compactNow, compactStart, CONFIG, decide, decisionsPane, ENTRY, FILE, ghPr, GOAL, GOOD, kept, keyService, L3_FORMS, LAUNCH, leaky, LEVEL_1, LEVEL_2, levelNotes, liveRows, LOG, logText, MARKS, marksText, MID, MINUTE, moved, NEW_SID, otherPr, OWN_MARKS, ownEntries, ownMarks, PAGE_SEAT, pageLevel, pane, parsed, PEER, PRESSED_3, readLevel, reloadMod, reminders, reminderWorld, RENEW_NONCE, RENEWED_AGAIN, RENEWED_KEY, rewritten, roster, S1, seed, sendingWorld, sendTo, sent, SEP, SID, start, submits, switchTo, toolAnswer, TRANSCRIPT, turn, turnEnd, typedBrowser, typedLevel, UNREACHED, world, worldPath, writesTo,
+  browserPress, ALPHA, ARCHIVE, ARCHIVE_1, AUTONOMY_TOOL, band, BAND_3, bandTexts, BETA, BRIGADE, brigade, BROWSER_OPENED, browserService, call, card, command3, COMMAND_NOTE, compactNow, compactStart, CONFIG, decide, decisionsPane, ENTRY, FILE, ghPr, GOAL, GOOD, kept, keyService, L3_FORMS, LAUNCH, leaky, LEVEL_1, LEVEL_2, levelNotes, liveRows, LOG, logText, MARKS, marksText, MID, MINUTE, moved, NEW_SID, otherPr, OWN_MARKS, ownEntries, ownMarks, PAGE_SEAT, PANE_KEY, PHONE_NONCE, pageLevel, pane, parsed, PEER, PRESSED_3, readLevel, reloadMod, reminders, reminderWorld, RENEW_NONCE, RENEWED_AGAIN, RENEWED_KEY, rewritten, roster, S1, seed, sendingWorld, sendTo, sent, SEP, SID, start, submits, switchTo, toolAnswer, TRANSCRIPT, turn, turnEnd, typedBrowser, typedLevel, UNREACHED, world, worldPath, writesTo,
 } from './set-roster-kit.ts'
 import type { World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
@@ -21,7 +22,7 @@ test('/brigade browser opens a browser alone for the owner at the prompt, with n
   const w = world(on)
   const s = browserService(w, $)
   await start($)
-  for (const kind of ['bridge', 'model', 'plugin', null]) expect((await typedBrowser($, kind)).text).toBe('Type it on the computer: it opens a browser there.')
+  for (const kind of ['model', 'plugin', null]) expect((await typedBrowser($, kind)).text).toBe('Type it on the computer: it opens a browser there.')
   expect(w.open).toBe(false)
   expect(s.calls).toBe(0)
   expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
@@ -86,15 +87,53 @@ test('GRIM-678 line 2: where the call to the service throws, /brigade says that 
   expect(seen.length).toBe(1)
 })
 
-test('GRIM-678 line 3: bare /brigade typed anywhere but at the computer answers as /brigade browser does, opens nothing and gives no turn', async ($, on) => {
+test('GRIM-678 line 3: bare /brigade from any origin but the computer and Remote Control answers as /brigade browser does, opens nothing and gives no turn', async ($, on) => {
   const w = world(on)
   const seen = submits(on)
   const s = browserService(w, $)
   await start($)
   w.registered.length = 0
-  for (const kind of ['bridge', 'model', 'plugin', 'sdk', null]) expect((await typedLevel($, '', kind)).text).toBe((await typedBrowser($, kind)).text)
+  for (const kind of ['model', 'plugin', 'sdk', null]) expect((await typedLevel($, '', kind)).text).toBe((await typedBrowser($, kind)).text)
   await sent(w)
   expect([w.open, s.calls, seen, w.registered]).toEqual([false, 0, [], []])
+})
+
+test('GRIM-712: /brigade over Remote Control answers with a one-time link to the page and a seat for this lead, gives it its turn, and opens nothing here', async ($, on) => {
+  const w = world(on)
+  const seen = submits(on)
+  const s = browserService(w, $)
+  await start($)
+  // Off: the way to turn it on, and no seat.
+  for (const words of ['', 'browser']) expect((await typedLevel($, words, 'bridge')).text).toBe(PHONE_COMMAND_SAYS.noPage)
+  expect(s.sits).toEqual([])
+  const wakes = () => seen.filter(one => JSON.stringify(one).includes(WAKE)).length
+  await sent(w)
+  expect(wakes()).toBe(1)
+  await w.clock.advance(60_000)
+  w.registered.length = 0
+  const once = 'Ab3_'.repeat(5) + 'xy'
+  s.phone = { isOn: true, link: 'https://192.168.1.23:47613/', once, phones: [] }
+  const { text } = await typedLevel($, '', 'bridge')
+  expect(text).toContain(`https://192.168.1.23:47613/brigade#once=${once}\n`)
+  expect(text).toContain('A phone that has joined already opens https://192.168.1.23:47613/brigade.')
+  expect(text).toContain(PHONE_COMMAND_SAYS.away)
+  expect(s.phones.at(-1)).toEqual({ link: {}, proof: { nonce: PHONE_NONCE, mac: hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, phoneMessage(PHONE_NONCE, 'link')) } })
+  expect(s.sits).toEqual([{ sit: { session: SID } }])
+  // The lead gets its tools and its turn as at the computer, so the page on the phone has a roster.
+  expect(w.registered).toContain('set_roster')
+  await sent(w)
+  expect(wakes()).toBe(2)
+  // What the owner presses on the phone comes to this lead.
+  s.presses.push({ id: pressIdOf(1), act: 'level', level: 2 })
+  for (let i = 0; i < 20 && s.results.length === 0; i++) await w.clock.advance(1000)
+  expect(s.results).toEqual([{ id: pressIdOf(1), result: 'done' }])
+  // A second one keeps the seat, and `/brigade browser` wakes nobody.
+  await w.clock.advance(60_000)
+  await typedLevel($, 'browser', 'bridge')
+  expect(s.sits.at(-1)).toEqual({ sit: { session: SID }, seat: PAGE_SEAT })
+  await sent(w)
+  expect([w.open, s.opens]).toEqual([false, []])
+  expect(wakes()).toBe(2)
 })
 
 test('GRIM-678 line 9: after a reload a session that never led starts no reads, and one that leads keeps the word that it does', async ($, on) => {

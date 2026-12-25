@@ -7,8 +7,6 @@ export type PageAbilities = {
   readonly needsCode: boolean
   /** It asks the owner before a call of a tool that does not say whether it only reads. */
   readonly needsHints: boolean
-  /** Its page offers to open in a browser. */
-  readonly opensBrowser: boolean
   /** Its page can ask to stand beside the chat. */
   readonly docks: boolean
 }

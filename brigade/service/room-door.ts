@@ -148,6 +148,8 @@ export type PhoneAccess = {
   renew(): Promise<PhoneStatus>
   /** A new one-time link's token, while something listens: it joins one phone once, within 10 minutes. A new one ends the one before. */
   link(): Promise<PhoneStatus>
+  /** Whether a one-time link waits for its phone. */
+  hasLink(): boolean
   /** Off, and nothing of the feature stays: phones, the owner's display name, certificate and switch (S6.5). */
   erase(): Promise<PhoneStatus>
   status(): PhoneStatus
@@ -1027,6 +1029,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
         oneTime = { hash: sha(token), until: now() + ONCE_MS }
         return { ...status(), once: token }
       }),
+    hasLink: () => server !== undefined && oneTime !== undefined && oneTime.until > now(),
     renew: () =>
       inTurn(async () => {
         if (oneNetwork) {
