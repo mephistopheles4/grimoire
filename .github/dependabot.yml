@@ -1,5 +1,5 @@
-# Actions and one Docker base image. No npm lockfile is listed: the npm-audit job
-# reads them for advisories.
+# Actions, one Docker base image and the help site's packages. No npm lockfile
+# on main is listed: the npm-audit job reads them for advisories.
 #
 # Every `uses:` line in .github/workflows/ is pinned to a commit SHA with a
 # version-shaped comment beside it. A pin does not rot loudly: the workflow
@@ -39,3 +39,22 @@ updates:
       interval: weekly
     commit-message:
       prefix: 'chore(deps)'
+
+  # The help site's packages, on the branch `site` (PACT-489). GitHub reads this
+  # file from main alone, so the entry is here and names the branch. A release
+  # waits a week before it is proposed, as on the pact's site. Security updates
+  # open against main only, so an advisory shows when the site's check next runs,
+  # on a pull request or a deploy.
+  - package-ecosystem: npm
+    directory: /
+    target-branch: site
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: 'chore(deps)'
+    groups:
+      site:
+        patterns:
+          - '*'

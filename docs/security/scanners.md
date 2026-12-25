@@ -496,8 +496,8 @@ fixes it.
 It reads `.github/workflows/` and nothing else. It does not see what a script
 does once a `run:` step starts it, a repository setting, or whether a correctly
 pinned action is trustworthy. Rooted at the repository, it would also read
-`.github/dependabot.yml` and raise `dependabot-cooldown`, a policy nobody here
-has adopted.
+`.github/dependabot.yml` and raise `dependabot-cooldown`: only the help site's
+packages have a wait there, not the actions or the Docker image.
 
 **There is no zizmor config and no `# zizmor: ignore` comment**, because there
 is nothing to suppress. (`.github/workflows/zizmor.yml` is the workflow, not

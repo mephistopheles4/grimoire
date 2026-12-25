@@ -126,8 +126,8 @@ jobs:
       # Scoped to .github/workflows/ and not to the repository root. Rooted at
       # `.`, zizmor also collects .github/dependabot.yml and raises
       # `dependabot-cooldown` — an opinion about how long to wait before taking
-      # a dependency update, which is a policy decision nobody here has taken
-      # and not what this gate was adopted for.
+      # a dependency update. Only the help site's packages have such a wait, and
+      # it is not what this gate was adopted for.
       #
       # The SARIF pass comes first so the findings reach the Security tab even
       # when the gate below is red, and it writes outside the checkout so the

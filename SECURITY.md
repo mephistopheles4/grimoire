@@ -760,7 +760,8 @@ switched on right now. If that matters to you, check the settings themselves.
 | The help site, from the `site` branch | Cloudflare Workers Builds deploys a reviewed merge into `site` to `grimoire.aymandiab.com`; nothing on `main` publishes. GitHub Pages serves only the old addresses' redirect stubs from `site`'s `docs/` until it is turned off |
 
 [`.github/dependabot.yml`](.github/dependabot.yml) is in the tree and asks for
-weekly `github-actions` updates. Those are version updates. Security updates
+weekly updates of the actions, of one Docker base image and of the help site's
+packages. Those are version updates. Security updates
 are the setting above.
 
 ## What is deliberately not defended against
