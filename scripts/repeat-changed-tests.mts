@@ -40,9 +40,6 @@ type Given = { files: string[]; run: (file: string, limitMs: number) => Run; say
 export const failedTests = (output: string) =>
   [...new Set([...output.matchAll(/^\s*(?:not ok \d+ - (.+?)(?: # .*)?|\(fail\) (.+?)(?: \[[\d.]+m?s\])?)$/gm)].map(([, node, mod]) => node ?? mod))];
 
-/** What Claude Code printed of the mod's failed tests: it says each message under its test, so all but the tests that passed. */
-export const modFailures = (output: string) => output.replace(/^\(pass\) .*\r?\n/gm, '');
-
 /** How many tests a run skipped, as one that waits for a program or a setting the job does not give it. */
 const skipped = (output: string) => Number(/^# skipped (\d+)$/m.exec(output)?.[1] ?? 0);
 
@@ -98,7 +95,8 @@ export function filesFor(job: string, changed: string[], workflow: string): stri
   return tests.filter(file => named.has(file));
 }
 
-const ranAs = ({ status, signal, error, stdout, stderr }: ReturnType<typeof spawnSync>, failures: string): Run => {
+type Ran = Pick<ReturnType<typeof spawnSync>, 'status' | 'signal' | 'error' | 'stdout' | 'stderr'>;
+const ranAs = ({ status, signal, error, stdout, stderr }: Ran, failures: string): Run => {
   const isOver = (error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT';
   if (error && !isOver) throw error;
   return { passed: isOver ? undefined : status === 0 && signal === null, output: `${stdout}${stderr}`, failures };
@@ -117,6 +115,13 @@ export function runNode(file: string, limitMs: number): Run {
   return ranAs({ ...ran, stderr: '' }, ran.stderr);
 }
 
+/**
+ * A run of the mod's tests, from what Claude Code printed. On stdout it says each message under its test, so its failures are
+ * all but the lines of the tests that passed; what the tests print themselves is on stderr. It prints nothing before a file
+ * ends, so a run cut off has no message to show.
+ */
+export const modRun = (ran: Ran): Run => ranAs(ran, `${ran.stdout ?? ''}`.replace(/^\(pass\) .*\r?\n/gm, ''));
+
 /** Runs of one test file of the mod. Claude Code runs every test file of a folder, so each runs in a copy that holds no other. */
 function modRunner(copy: string) {
   cpSync('.', copy, { recursive: true, filter: from => !['.git', 'node_modules', 'tests'].includes(basename(from)) });
@@ -126,8 +131,7 @@ function modRunner(copy: string) {
   return (file: string, limitMs: number): Run => {
     clear();
     cpSync(file, join(copy, file));
-    const ran = spawnSync('claude', ['plugin', 'test', '.'], { cwd: copy, encoding: 'utf8', timeout: limitMs, maxBuffer: MOST_OUTPUT });
-    return ranAs(ran, modFailures(ran.stdout ?? ''));
+    return modRun(spawnSync('claude', ['plugin', 'test', '.'], { cwd: copy, encoding: 'utf8', timeout: limitMs, maxBuffer: MOST_OUTPUT }));
   };
 }
 
