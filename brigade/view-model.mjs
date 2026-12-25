@@ -160,7 +160,8 @@ export const canDismiss = word => word !== undefined && DISMISSABLE.has(word)
 
 /** Whether a card dismissed while it showed `was` shows again now: an
  *  idle one when it stops being idle or waits again from a new time, a working
- *  one when it turns idle, and any other when it works or waits again. Each does when its member is in the owner's terminal.
+ *  one when it turns idle, and any other when it works or waits again, or has
+ *  the same status from a new time: it worked and ended while nobody looked. Each does when its member is in the owner's terminal.
  *  @param {Shown} was
  *  @param {Shown} now
  *  @returns {boolean} */
@@ -168,7 +169,9 @@ export function isBack(was, now) {
   if (now.word === IN_TERMINAL) return was.word !== IN_TERMINAL
   if (was.word === 'idle') return now.word !== 'idle' || now.since !== was.since
   if (was.word === 'working') return now.word === 'idle'
-  return now.word === 'working' || now.word === 'idle'
+  if (now.word === 'working' || now.word === 'idle') return true
+  // Another status is no news: the lead writes `done` on the card of a member that already drew as done.
+  return now.word === was.word && now.status === was.status && now.since !== was.since
 }
 
 /** The levels' names.

@@ -344,7 +344,7 @@ export const codexOld = (found: string, needed: string): string =>
 export const PANEL_REFUSALS = {
   input: 'input: it holds something this tool does not take',
   noConversation: 'this call names no conversation, so there is no lead to keep it for',
-  ownerOnly: "only the owner's press in the Brigade panel allows a request, answers an entry on the owner's list, admits or refuses a request to rejoin, sets the autonomy level, opens or closes the Autonomy part, writes to a member, opens one in a terminal or takes it back",
+  ownerOnly: "only the owner's press in the Brigade panel allows a request, answers an entry on the owner's list, admits or refuses a request to rejoin, sets the autonomy level, opens or closes the Autonomy part, writes to a member, opens one in a terminal or takes it back, or hides a card",
   lead: 'lead: none of the leads the panel shows, or not the conversation this call comes from',
   action: 'action: read or flag with one or two ids, unflag with ids, or mark_all_read with the digest that was shown',
   unkept: 'the choice could not be written, so it is as it was',
@@ -862,7 +862,7 @@ export const LEAD_REFUSAL_NEXTS = {
 export const PANEL_REFUSAL_NEXTS = {
   input: 'Call again with only the inputs the tool lists.',
   noConversation: "Call it from the lead's own conversation.",
-  ownerOnly: 'Deny the request or leave it, a request to rejoin, the level, the Autonomy part, any message to a member, and opening one in a terminal or taking it back to the owner, in the Brigade panel.',
+  ownerOnly: 'Deny the request or leave it, a request to rejoin, the level, the Autonomy part, any message to a member, opening one in a terminal or taking it back, and hiding a card to the owner, in the Brigade panel.',
   lead: 'Call it from a conversation that the panel shows as a lead.',
   action: 'Call again with one of those actions and its ids.',
   unkept: 'Make the choice again, and tell the owner when it fails again.',

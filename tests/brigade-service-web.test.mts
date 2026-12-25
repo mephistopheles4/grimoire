@@ -2,6 +2,7 @@
 import '../brigade/service/codex.test.mts';
 import '../brigade/service/mic.test.mts';
 import '../brigade/service/pulls.test.mts';
+import '../brigade/service/dismissed.test.mts';
 import '../brigade/service/panel.test.mts';
 import '../brigade/service/pane-keys.test.mts';
 import '../brigade/service/web.test.mts';

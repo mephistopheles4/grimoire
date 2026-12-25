@@ -3,7 +3,7 @@
 
 export type StatusLook = { glyph: string; word: string; color: string; cls: string; group: 'working' | 'finished' }
 export type Level = 1 | 2 | 3
-export type Shown = { word?: string; since?: unknown }
+export type Shown = { word?: string; status?: unknown; since?: unknown }
 export type LookInput = { status: unknown; state?: string; move?: string; isCard: boolean }
 export type Look = { word: string | undefined; group: string | undefined }
 
