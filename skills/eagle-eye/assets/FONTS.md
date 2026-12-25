@@ -6,7 +6,7 @@ them into each page. **The rendered page makes no network request at all.**
 
 Every file below except this one is a whole, unmodified copy from
 [`mephistopheles4/vellum-design-system`](https://github.com/mephistopheles4/vellum-design-system)
-at commit `8281709bea39cff3cf99e7e00b221aa5ebd8dcf5`.
+at commit `51a4ce7c75e641c30a5ee1749cf0fe67d570bd6c`.
 
 | File here | File there | What it is |
 | --- | --- | --- |

@@ -367,7 +367,7 @@ test('the page loads no code from anywhere else', () => {
   assert.equal((html.match(/unicode-range:/g) || []).length, 3);
 });
 
-// Vellum at commit 8281709bea39cff3cf99e7e00b221aa5ebd8dcf5, which
+// Vellum at commit 51a4ce7c75e641c30a5ee1749cf0fe67d570bd6c, which
 // assets/FONTS.md names. The sha256 of each file as that commit holds it.
 const VELLUM = {
   'OFL-Archivo.txt': '85a00ecb7093f5833798f25854193df8409c46167c287e4b042babcc82d0dd80',
@@ -385,7 +385,7 @@ test('the Vellum copy is byte for byte the one at the commit FONTS.md names, and
   const got = readdirSync(assets).filter(f => f !== 'FONTS.md').sort()
     .map(f => [f, createHash('sha256').update(readFileSync(join(assets, f))).digest('hex')]);
   assert.deepEqual(Object.fromEntries(got), VELLUM);
-  assert.ok(readFileSync(join(assets, 'FONTS.md'), 'utf8').includes('8281709bea39cff3cf99e7e00b221aa5ebd8dcf5'));
+  assert.ok(readFileSync(join(assets, 'FONTS.md'), 'utf8').includes('51a4ce7c75e641c30a5ee1749cf0fe67d570bd6c'));
   const out = join(work, 'vellum.html');
   assert.equal(run(renderer, [exampleBox, '--out', out]).code, 0);
   const html = readFileSync(out, 'utf8');
