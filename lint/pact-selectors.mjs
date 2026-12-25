@@ -1,5 +1,5 @@
 // The pact's test-hygiene selectors, for the no-restricted-* rules.
-// Source: mephistopheles4/the-pact, gates/testlint/oxlint.config.mts at PENDING (PACT-471).
+// Source: mephistopheles4/the-pact, gates/testlint/oxlint.config.mts at 65bba9f859215f1d56d6ab2e4b50bc0aaf5f7eee (PACT-471).
 //
 // A vendored copy: the pact's config is no package. To update it, copy the lists from that file at a newer commit, set
 // the commit here, and keep the messages on grimoire's `say`, whose NEXT steps name grimoire's files. Left out on purpose:
@@ -32,23 +32,36 @@ export const stopwatchProps = [
 // A cast is a node of its own to a selector, so `(globalThis as any).setTimeout` is no member of globalThis. The two
 // helpers below take a node as it stands or under one or two casts; two is `as unknown as T`.
 const CAST = ':matches(TSAsExpression, TSSatisfiesExpression, TSNonNullExpression)';
-/** An attribute test on the node a path of fields leads to, with a cast allowed at each field. */
-const at = (path, test, depths = ['', '.expression', '.expression.expression']) => {
+const HIDDEN = ['.expression', '.expression.expression'];
+/**
+ * An attribute test on the node a path of fields leads to. A space separates fields, and each may hold a cast:
+ * at('callee object', "name='Date'") takes `(Date as any).now()`. A dot stays inside one field, as in 'arguments.0'.
+ * `depths` is what may stand between a field and its node; HIDDEN alone asks for a cast.
+ */
+const at = (path, test, depths = ['', ...HIDDEN]) => {
   const paths = path.split(' ').reduce((all, field) => all.flatMap(p => depths.map(d => `${p}${field}${d}.`)), ['']);
   return `:matches(${paths.map(p => `[${p}${test}]`).join(', ')})`;
 };
-/** `child` directly under `parent`, or with casts between them. */
+/** `child` directly under `parent`, or with casts between them; `field` is the parent's field that holds it, such as '.object'. */
 const down = (parent, child, field = '') =>
   `:matches(${parent} > ${child}${field}, ${parent} > ${CAST}${field} > ${child}, ${parent} > ${CAST}${field} > ${CAST} > ${child})`;
 
-/** The properties above where a cast hides the object from no-restricted-properties. */
+/** The properties above where a cast, on the object or on the property's name, hides them from no-restricted-properties. */
 export const castSyntax = [...timerProps, ...stopwatchProps].flatMap(({ object, property, message }) => {
-  const cast = (field) => at(field, `name='${object}'`, ['.expression', '.expression.expression']);
+  const from = (field, depths) => at(field, `name='${object}'`, depths);
+  const named = (field, depths) => `:matches(${at(field, `name='${property}'`, depths)}, ${at(field, `value='${property}'`, depths)}, ${at(field, `quasis.0.value.cooked='${property}'`, depths)})`;
+  const source = (depths) => `:matches(VariableDeclarator${from('init', depths)}, :matches(AssignmentExpression, AssignmentPattern)${from('right', depths)})`;
   return [
-    { selector: `MemberExpression:matches([property.name='${property}'], [property.value='${property}'])${cast('object')}`, message },
-    { selector: `:matches(VariableDeclarator${cast('init')}, :matches(AssignmentExpression, AssignmentPattern)${cast('right')}) > ObjectPattern > Property[key.name='${property}']`, message },
+    { selector: `MemberExpression:matches(${from('object', HIDDEN)}${named('property')}, ${from('object', [''])}${named('property', HIDDEN)})`, message },
+    { selector: `:matches(${source(HIDDEN)} > ObjectPattern > Property${named('key')}, ${source([''])} > ObjectPattern > Property${named('key', HIDDEN)})`, message },
   ];
 });
+// Node drops a type-only declaration and runs the real timer, but to no-restricted-globals the name is then the file's own.
+const TIMER_ID = `name=/^(${TIMER_NAMES.join('|')})$/`;
+export const typeOnlySyntax = [
+  { selector: `:matches(VariableDeclaration[declare=true] > VariableDeclarator, TSDeclareFunction, ClassDeclaration[declare=true], TSInterfaceDeclaration, TSTypeAliasDeclaration, TSModuleDeclaration, TSEnumDeclaration)[id.${TIMER_ID}]`, message: say('timer', "a type that takes a timer's name") },
+  { selector: `:matches(ImportDeclaration[importKind='type'] > *, ImportSpecifier[importKind='type'])[local.${TIMER_ID}]`, message: say('timer', "a type that takes a timer's name") },
+];
 export const timerSyntax = [
   { selector: `CallExpression${at('callee', "name='require'")}${at('arguments.0', `value=${TIMERS_MODULE}`)}`, message: say('timer', 'the timers module') },
   { selector: `ImportExpression${at('source', `value=${TIMERS_MODULE}`)}`, message: say('timer', 'the timers module') },

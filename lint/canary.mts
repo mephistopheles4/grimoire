@@ -83,13 +83,16 @@ export const PASSED = [
 /** The files the rule-7 cases resolve against, in place of the repository's; the lint leaves out those that do not ship. */
 export const FILES_THERE = ['brigade/one.mts', 'brigade/service/stand-in.mts', 'brigade/service/fake-agent.mts', 'brigade/register.tsx', 'brigade/panel/panel.js', 'skills/one/assets/template.html', 'skills/two/assets/template.html', 'skills/one/scripts/stt.py', 'skills/one/SKILL.md', 'skills/two/SKILL.md'];
 
-/** The same through a cast, in TypeScript alone, as [what, family, code]. The pact's selectors alone see the two of the console. */
+/** The same through a cast, in TypeScript alone, as [what, family, code]. The pact's selectors alone see those of the console. */
 export const CAST = [
   ['a short time limit under a cast', 'timeout', "test('it', { timeout: 5000 as number } as object, () => {});"],
   ['a stopwatch under a cast', 'stopwatch', "(console as any).time('x');"],
   ['a stopwatch taken out of a cast', 'stopwatch', 'const { time } = console as any;'],
   ["a wait on the scheduler's cast", 'timer', '(Atomics as any).wait(cell, 0, 0);'],
   ['the global object under a cast', 'timer', '(globalThis as any).setTimeout(done, 300);'],
+  ["a stopwatch's name under a cast", 'stopwatch', "console['time' as string]('x');"],
+  ["a type that takes a timer's name", 'timer', 'declare const setTimeout: (done: () => void, ms: number) => void;'],
+  ["an imported type that takes a timer's name", 'timer', "import type { setInterval } from './fake.mts';"],
 ];
 
 /** What a type names, in TypeScript alone: no timer runs. */

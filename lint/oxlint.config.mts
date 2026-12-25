@@ -33,18 +33,19 @@
 //   - a short time given to the product as a setting, such as `idleMs: 600`, that the test must then beat;
 //   - a count of turns of the event loop that stands in for a wait;
 //   - a wait in a language other than JavaScript or TypeScript, but for the shell and Python sleeps it reads in text;
+//   - a call whose function stands under a cast, such as `(until as any)(check, 'x', 70)`, but for the pact's selectors;
 //   - a time passed in a name that is not a `const` of the same file;
 //   - for rule 7: a path that came from a list of a folder, as a function's argument or from a function; a read through
 //     openSync; a computed name or a copy of the file; a function turned into text with String; a read by another
 //     program; a search over a page built from our source; a match on prompt text that a module exports; and a new check
 //     of a phrase in a test file already paired with that file.
 import { fileURLToPath } from 'node:url';
-import { castSyntax, copySyntax, limitSyntax, stopwatchProps, timeoutSyntax, timerGlobals, timerImports, timerProps, timerSyntax } from './pact-selectors.mjs';
+import { castSyntax, copySyntax, limitSyntax, stopwatchProps, timeoutSyntax, timerGlobals, timerImports, timerProps, timerSyntax, typeOnlySyntax } from './pact-selectors.mjs';
 
 const SCRIPT = String.raw`\.(?:mjs|js|cjs|mts|cts|ts|tsx)$`;
 /** The files the tests are made of: in tests/ every script, and in brigade/ the test files and the plain modules. */
 const FILES = [new RegExp(`^tests/.*${SCRIPT}`), new RegExp(`^brigade/.*\\.test${SCRIPT}`), /^brigade\/.*\.(?:mjs|cjs|mts|cts)$/, /^brigade\/test-kit\.ts$/];
-export const isTestFile = (rel: string) => FILES.some(one => one.test(rel)) && !rel.includes('node_modules/');
+export const isTestFile = (rel: string) => FILES.some(one => one.test(rel)) && !/(?:^|\/)node_modules\//.test(rel);
 /** One file of each kind that FILES must take in, so a kind that falls out of it is refused. */
 export const MUST_READ = ['tests/old-scripts.test.mts', 'tests/incantation-listen-fixture.mts', 'brigade/service/fake-agent.mts', 'brigade/set-roster.test.ts', 'brigade/warning.test.tsx', 'brigade/test-kit.ts'];
 const WAITS = 'brigade/service/wait.mts';
@@ -52,14 +53,15 @@ const WAITS = 'brigade/service/wait.mts';
 /**
  * The config for one run in `root`, with the path of the package that holds ESLint's own rules and the file the recorder
  * adds its records to. Every rule holds in every file the run names. The rules ESLint has too are ESLint's: Oxlint has no
- * no-restricted-syntax of its own, and its own versions of the others put our message in another field.
+ * no-restricted-syntax of its own, and its own versions of the others put our message in another field. hygiene/timer sees
+ * all that no-restricted-globals and -imports see in the canary, so it does not notice when one of those two stops.
  */
 export function configFor({ root, eslintRules, records }: { root: string; eslintRules: string; records: string }) {
   const rules = ({ timers = true } = {}) => ({
     'eslint-js/no-restricted-globals': timers ? ['error', ...timerGlobals] : 'off',
     'eslint-js/no-restricted-imports': timers ? ['error', { paths: timerImports }] : 'off',
     'eslint-js/no-restricted-properties': timers ? ['error', ...timerProps, ...stopwatchProps] : 'off',
-    'eslint-js/no-restricted-syntax': ['error', ...(timers ? [...castSyntax, ...timerSyntax, ...copySyntax, ...limitSyntax] : []), ...timeoutSyntax],
+    'eslint-js/no-restricted-syntax': ['error', ...(timers ? [...castSyntax, ...typeOnlySyntax, ...timerSyntax, ...copySyntax, ...limitSyntax] : []), ...timeoutSyntax],
     'hygiene/timer': timers ? 'error' : 'off',
     'hygiene/stopwatch': timers ? 'error' : 'off',
     'hygiene/limit': timers ? 'error' : 'off',
