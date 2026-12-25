@@ -1,5 +1,5 @@
 // The pact's test-hygiene selectors, for the no-restricted-* rules.
-// Source: mephistopheles4/the-pact, gates/testlint/oxlint.config.mts at 65bba9f859215f1d56d6ab2e4b50bc0aaf5f7eee (PACT-471).
+// Source: mephistopheles4/the-pact, gates/testlint/oxlint.config.mts at 87af9a24d052ed9e19d345f5e771045c6c0203e6 (PACT-471).
 //
 // A vendored copy: the pact's config is no package. To update it, copy the lists from that file at a newer commit, set
 // the commit here, and keep the messages on grimoire's `say`, whose NEXT steps name grimoire's files. Left out on purpose:
@@ -59,7 +59,8 @@ export const castSyntax = [...timerProps, ...stopwatchProps].flatMap(({ object, 
 // Node drops a type-only declaration and runs the real timer, but to no-restricted-globals the name is then the file's own.
 const TIMER_ID = `name=/^(${TIMER_NAMES.join('|')})$/`;
 export const typeOnlySyntax = [
-  { selector: `:matches(VariableDeclaration[declare=true] > VariableDeclarator, TSDeclareFunction, ClassDeclaration[declare=true], TSInterfaceDeclaration, TSTypeAliasDeclaration, TSModuleDeclaration, TSEnumDeclaration)[id.${TIMER_ID}]`, message: say('timer', "a type that takes a timer's name") },
+  { selector: `:matches(VariableDeclaration[declare=true] > VariableDeclarator, TSDeclareFunction, ClassDeclaration[declare=true], TSInterfaceDeclaration, TSTypeAliasDeclaration, TSModuleDeclaration, TSEnumDeclaration, TSImportEqualsDeclaration)[id.${TIMER_ID}]`, message: say('timer', "a type that takes a timer's name") },
+  { selector: `VariableDeclaration[declare=true] > VariableDeclarator > :matches(ObjectPattern, ArrayPattern).id Identifier[${TIMER_ID}]`, message: say('timer', "a type that takes a timer's name") },
   { selector: `:matches(ImportDeclaration[importKind='type'] > *, ImportSpecifier[importKind='type'])[local.${TIMER_ID}]`, message: say('timer', "a type that takes a timer's name") },
 ];
 export const timerSyntax = [
