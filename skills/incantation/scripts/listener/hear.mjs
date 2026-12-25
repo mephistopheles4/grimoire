@@ -1,4 +1,5 @@
-// A turn from its end to its text: the hold for speech that resumes, the transcript, the echo and heard-twice checks, and the trace.
+// A turn that ended: the hold for speech that resumes, its text, the echo and heard-twice checks, what becomes of it, and its line
+// in the trace. Also when guests' phones heard speech.
 import { isBackchannel, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord } from '../gate.mjs';
 import { DEFAULT_NAME, cleanText, isNameAddressed, readWispSettings, voiceLanguage } from '../lib.mjs';
 import { isEcho } from '../echo.mjs';

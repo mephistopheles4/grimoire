@@ -14,7 +14,7 @@ const isQuestion = text => /\?["')\]\u201d\u2019]*\s*$/.test(text);
 // What each chat's lines need: `heard`, what the person heard of them since its last delivery (GRIM-429 S4), and `cut`,
 // what of a joined chat's was heard when one was talked over; `inSay`, its lines taken and not over, played in order
 // on `tail`; `epoch`, which a cut or a kept turn moves on, so a line that waited is dropped; and `turns`, the kept
-// turns alone: a line that one overtook is answered say-held. `own` is the listener's own lines. It stands up here because
+// turns alone: a line that one overtook is answered say-held. `own` is the listener's own lines. `makeLane` stands up here because
 // listen.mjs makes the lanes before the parts are there.
 export const makeLane = () => ({ heard: [], cut: null, inSay: 0, tail: Promise.resolve(), epoch: 0, turns: 0 });
 

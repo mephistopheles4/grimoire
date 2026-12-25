@@ -83,7 +83,7 @@ export function makeCues(voice, parts) {
 
   // The cue waits until the person has been quiet for cueMs and their turn has gone (GRIM-599),
   // so none plays while they only pause. Speech on any mic, or a line of the session's, comes
-  // first and there is none. The text may still be on its way then: `settle` takes the cue back
+  // first and there is none. The text may still be on its way then: `settle`, in hear.mjs, takes the cue back
   // through `noCue`, for a mute word, a stop word, a fragment, a failed transcript, or our own sound heard back.
   // It plays whatever began the turn (a quick answer inside the echo window, talk over a line).
   // A turn the gate cut for length is no stop (GRIM-51): its cue comes with the end of the rest,
