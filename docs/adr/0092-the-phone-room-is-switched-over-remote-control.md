@@ -25,8 +25,8 @@ it from a phone, with an address they can tap in chat.
 
 **What it costs.** The account's sign-in stands where the computer's keyboard
 stood. The link stands in chat replies and clipboards, so claude.ai, the chat's model
-provider, an app and whatever syncs the clipboard may keep it. Whoever has it and is on the
-network can join while the room is on and the code holds.
+provider, an app and whatever syncs the clipboard may keep it. Whoever has it and can reach
+this computer can join while the room is on and the code holds.
 Whether another session's agent can arrive as `bridge` was not measured, and that
 is accepted (the lead's decision 919, for the owner to review).
 

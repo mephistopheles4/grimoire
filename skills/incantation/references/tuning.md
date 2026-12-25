@@ -90,8 +90,8 @@ silent unless directly addressed by your configured name (default `Wisp`). When 
 `room: group proactive`, stay quiet during casual banter, answer when named, and
 chime in only for clear task or safety/correctness risks. The stop words in `SKILL.md`
 hold unaddressed. Anyone on the call can answer a say-back and say yes, with your name
-first ("Wisp, yes"). Trust is set by who can join: the join link works only on the
-owner's network, until the room goes off or its code changes.
+first ("Wisp, yes"). Trust is set by who can join: the join link works for
+whoever can reach this computer, until the room goes off or its code changes.
 
 `no name needed` stands under the turn it is about, and covers no other: the first one after
 your line played to its end, at the PC's mic or on a phone. A clear yes there counts without your
