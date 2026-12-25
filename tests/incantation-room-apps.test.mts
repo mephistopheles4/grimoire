@@ -88,7 +88,7 @@ const paged = app => async (t, options) => {
 
 // Each notice that the listener prints, in its own grammar. One that the voice server did not know would reach the chat as background.
 const NOTICES = [
-  'plays 0', 'quiet 12', 'dropped 2', 'ready 900 voice made-up', "name Kit O'Neil", 'mic-fallback "Desk Mic One (USB)"', 'spoken fr en answer en', 'room: group', 'room: group proactive',
+  'plays 0', 'quiet 12', 'dropped 2', 'ready 900 voice made-up', "name Kit O'Neil", 'mic-fallback "Desk Mic One (USB)"', 'spoken fr en answer en', 'room: group', 'room: group proactive', 'no name needed',
   'interrupted heard nothing', 'interrupted heard "a \\"b\\""', 'stt-dropped', 'say-failed', 'dip-none', 'mic-muted', 'mic-unmuted', 'progress-due',
   'answers your question', 'asked for Chef', 'not here: Chef', 'left the room: Chef', 'in the room: Chef on antigravity',
 ];

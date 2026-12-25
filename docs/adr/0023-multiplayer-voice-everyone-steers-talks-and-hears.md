@@ -50,6 +50,11 @@ that reads as the owner's.
 
 **Who can say yes to a say-back.** The owner's decision is that anyone on the call
 can answer a say-back and say yes, in Claude Code, the Codex app and Antigravity.
+In a group the yes names the assistant, so that talk between people is not taken as
+one. The exception is the first turn after the assistant's line played to its end,
+said at the PC's own mic: the owner chose fewer refusals there, and accepted that a
+yes meant for someone else in the room can count. The listener decides which turn that is, in one place for
+every app.
 
 **Why open mics and not turns.** People in a room talk over each other. A rule
 that one device holds the mic made people press to talk, and took the mic from
@@ -84,4 +89,6 @@ its own gate and speech detector, and the recognizer is shared.
 - **2026-12-22.** GRIM-589 let the owner switch the room over Remote Control (0092).
 - **2026-12-23.** GRIM-614 rewrote the page to what holds, without the history of
   the spec it came from.
+- **2026-12-24.** GRIM-668 let a yes at the PC's own mic, right after the assistant
+  asks, count without its name.
 - **2026-12-24.** GRIM-366 named the exceptions to point 4 that the code makes.
