@@ -2,8 +2,8 @@
 // `holder.mjs` reads. They share the mute words and the idle wait; some asks differ, such as `working`. `pollCommand` takes the
 // band's command file.
 import { timingSafeEqual } from 'node:crypto';
-import { lstatSync, readFileSync, rmSync } from 'node:fs';
-import { commandPath, writeDip } from '../lib.mjs';
+import { lstatSync, readFileSync } from 'node:fs';
+import { commandPath, removeIfPossible, writeDip } from '../lib.mjs';
 
 const sameToken = (given, token) => {
   if (!/^[0-9a-f]{64}$/.test(given)) return false;
@@ -18,7 +18,8 @@ export function makeChannel(voice, parts) {
   const { finish, holder, home, idlers, joiner, knobs, lanes, queue, reloadSettings, room, state, tailMs, token } = voice;
 
   // The band's click (T16): a file holding exactly one of `mute`, `unmute`, `mute-voice`, `unmute-voice` and `remove`, written
-  // to the run folder, read once and removed. A link, a big file or a stale one is removed unread.
+  // to the run folder, read once and removed. A link, a big file or a stale one is removed unread. One that can't be removed counts once (GRIM-695).
+  let acted = null; // the last click whose word was read: its file may stay
   const pollCommand = () => {
     const path = commandPath(home);
     let st;
@@ -27,13 +28,15 @@ export function makeChannel(voice, parts) {
     } catch {
       return;
     }
+    const click = `${st.ino} ${st.mtimeMs}`;
     let word = '';
     try {
-      if (st.isFile() && !st.isSymbolicLink() && st.size <= 16 && Date.now() - st.mtimeMs <= knobs.commandFreshMs) word = readFileSync(path, 'utf8').trim();
+      if (click !== acted && st.isFile() && !st.isSymbolicLink() && st.size <= 16 && Date.now() - st.mtimeMs <= knobs.commandFreshMs) word = readFileSync(path, 'utf8').trim();
     } catch {
       // Unreadable: removed below, unread.
     }
-    rmSync(path, { force: true });
+    if (word) acted = click;
+    removeIfPossible(path);
     if (word === 'mute' || word === 'unmute') parts.mutes.setMuted(word === 'mute', { agoMs: Math.max(0, Date.now() - st.mtimeMs) });
     // The band's second button: the listener's own voice, apart from the mic.
     if (word === 'mute-voice' || word === 'unmute-voice') parts.mutes.setVoiceMuted(word === 'mute-voice');

@@ -11,12 +11,14 @@ import { once } from 'node:events';
 import { Server, connect } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
 import { ask, readChannel, say, sendProgress, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { observeDir, oldTracePath, patchSettings, runDir, settingsPath, tracePath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
 import { messageOf, micPath, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
 import { sidesAt } from '../brigade/service/stand-in.mts';
+import { endLeft } from '../brigade/service/wait.mts';
 import { LISTEN, RECORDER, LOOPBACK_ONLY, makeHome, shortTmp, fakeEngine, fakePlayer, fakeRecorder, heldRig, joinPipe, rig, HANG_MS, asked, byNow, comes, passing, quiet, written, wait, until, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mts';
 import type { Socket } from 'node:net';
 import type { HeldRig, Rig, RigOptions } from './incantation-listen-fixture.mts';
@@ -365,6 +367,61 @@ test('GRIM-692: a stop tells the recorder before it deletes a file', async t => 
   await l.stop('stopped');
   assert.deepEqual(filesWhenTold, files, 'the files are still there when the recorder is told');
   assert.deepEqual(files.filter(path => existsSync(path)), [], 'and gone after the stop');
+});
+
+test('GRIM-695: an error that ends the listener\'s program ends its recorder too', async t => {
+  // It holds the program's stderr, which closes only when both are gone.
+  const recorderCode = 'require("node:net").createServer().listen(0, "127.0.0.1"); process.stdout.write(".");'; // runs until it is ended
+  const fixture = pathToFileURL(join(import.meta.dirname, 'incantation-listen-fixture.mts')).href;
+  for (const fail of ['setImmediate(() => { throw new Error("planted"); });', 'Promise.reject(new Error("planted"));']) {
+    const program = `
+      import { spawn } from 'node:child_process';
+      import { fakeRecorder, rig } from ${JSON.stringify(fixture)};
+      const recorder = fakeRecorder();
+      recorder.spawn = () => {
+        const child = spawn(process.execPath, ['-e', ${JSON.stringify(recorderCode)}], { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
+        child.stdout.once('data', () => {
+          process.stdout.write(String(child.pid), () => { ${fail} });
+        });
+        return child;
+      };
+      await rig({ home: process.env.TEST_HOME, recorder }).start();`;
+    const home = makeHome();
+    const child = spawn(process.execPath, ['--input-type=module', '-e', program], { env: { ...process.env, TEST_HOME: home }, windowsHide: true });
+    let out = '';
+    let err = '';
+    child.stdout.on('data', d => (out += d));
+    child.stderr.on('data', d => (err += d));
+    const exited = once(child, 'exit');
+    const closed = once(child, 'close');
+    let isOver = false;
+    t.after(() => {
+      if (isOver) return;
+      child.kill('SIGKILL');
+      if (out) endLeft(Number(out));
+    });
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    const [code] = await comes(exited, 'the program ends');
+    assert.equal(code, 1);
+    await comes(closed, 'the recorder ends too');
+    isOver = true;
+    assert.match(err, /planted/);
+  }
+});
+
+test('GRIM-695: the listener watches for the end of its program until its recorder has ended', async t => {
+  const before = process.listeners('exit');
+  const r = rig({ recorder: fakeRecorder({ exits: 'held' }) });
+  t.after(r.cleanup);
+  const l = await r.start();
+  const stopping = l.stop('stopped');
+  const added = process.listeners('exit').filter(one => !before.includes(one));
+  assert.equal(added.length, 1, 'also while the stop waits for the recorder');
+  added[0](0);
+  assert.equal(r.recorder.signals!.at(-1), 'SIGKILL');
+  r.recorder.exit();
+  await stopping;
+  assert.ok(!process.listeners('exit').includes(added[0]), 'and no longer');
 });
 
 test('it ends within 1 s of the parent ending, or of its ppid changing, with a waiter connected, and drops its queue', async t => {
