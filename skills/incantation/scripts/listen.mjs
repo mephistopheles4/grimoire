@@ -437,6 +437,7 @@ export async function startListener(options = {}) {
     let commandTimer = null;
     let phoneQuiet = null; // the PC's page as its mic that sends nothing this long is let go
     let lastState = '';
+    let voicesText = ''; // up here, since `finish` reads it and can run before `writeVoices` is there
     // The replies this listener plays itself (T18): the one playing, the says
     // accepted and not yet finished, and a count that a barge-in or a stop moves on,
     // so a say that was waiting behind a cut reply is dropped with it.
@@ -2412,7 +2413,6 @@ export async function startListener(options = {}) {
       if (micFrom === 'pc' && !stream) words.push('unmixed');
       return words;
     };
-    let voicesText = '';
     const writeVoices = () => {
       const words = [...voiceWords, ...voicesNow()];
       const text = words.length ? `${words.join('\n')}\n` : '';
