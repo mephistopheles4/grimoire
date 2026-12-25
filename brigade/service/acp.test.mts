@@ -12,7 +12,8 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { acpAdapter, acpHarnesses, antigravity, envFor, gitFolders } from './acp.ts';
+import { acpAdapter, acpHarnesses, antigravity, gitFolders } from './acp.ts';
+import { leaveOutStarter } from './service-env.ts';
 import { DEFAULTS, readSettings } from './names.ts';
 import { MEMBER_CODE_TOOLS } from '../start.ts';
 import { MARK, openRegistry } from './fake-registry.mts';
@@ -1077,11 +1078,9 @@ test('GRIM-519: an agent that writes a line over the limit, or a message nested 
   await becomes('idle', 'after');
 });
 
-test('S8: an agent gets its own id, and none of the variables, the git settings or the GitHub App settings of the session that started the service', LIMIT, async t => {
-  const names = Object.keys(envFor()!).filter(name => name !== 'GRIMOIRE_BRIGADE_MEMBER');
+test('S8: an agent gets its own id, and none of the git settings', LIMIT, async t => {
   const gits = ['GIT_CONFIG_GLOBAL', 'GIT_TEST_ANY'];
-  const apps = ['GH_APP_AUTH_CONFIG', 'gh_app_test_any'];
-  const planted = [...names, ...gits, ...apps, 'GRIMOIRE_TEST_KEPT'];
+  const planted = [...gits, 'GRIMOIRE_TEST_KEPT'];
   const before = { ...process.env };
   t.after(() => {
     for (const name of planted) {
@@ -1091,13 +1090,12 @@ test('S8: an agent gets its own id, and none of the variables, the git settings 
   });
   for (const name of planted) process.env[name] = SECRET;
   const lead = await ready({});
-  assert.ok(names.includes('CLAUDE_CODE_MESSAGING_TOKEN'));
   for (const harness of ['antigravity', 'fake']) {
     await run(lead, { harness, name: harness });
     await becomes('idle', harness);
     const { member, variables } = seen().findLast(({ pid }) => pid);
     assert.equal(member, recordOf(harness).id);
-    assert.deepEqual([...names, ...gits, ...apps].filter(name => variables.includes(name)), [], harness);
+    assert.deepEqual(gits.filter(name => variables.includes(name)), [], harness);
     assert.ok(variables.includes('GRIMOIRE_TEST_KEPT'), 'the rest of the environment stays');
   }
 });
@@ -1379,15 +1377,40 @@ test('claim 29: a service that stops ends its ACP members, one that will not end
 });
 
 /** A service in a process of its own, which a test can kill as a crash would. */
-async function serveApart() {
+async function serveApart(env: NodeJS.ProcessEnv = {}) {
   writeFileSync(join(at.folder, 'settings.json'), JSON.stringify({ agents: { fake: command() } }));
-  const child = spawn(process.execPath, [join(import.meta.dirname, 'main.ts'), 'service', at.folder, at.address], { stdio: ['ignore', 'ignore', 'inherit'] });
+  const child = spawn(process.execPath, [join(import.meta.dirname, 'main.ts'), 'service', at.folder, at.address], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, ...env } });
   strays.push(child);
   const gone = new Promise(done => child.once('exit', done));
   const answers = () => new Promise<boolean>(done => net.connect(at.address, function (this: net.Socket) { this.end(), done(true); }).on('error', () => done(false)));
   await waitFor('it answers', answers);
   return { lead: await connect(at, { folder }), end: (signal: NodeJS.Signals) => (child.kill(signal), gone) };
 }
+
+test('GRIM-721: a service leaves out what belongs to the program that started it, and its members get the rest', LIMIT, async () => {
+  const gone = [
+    'CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_CHILD_NOTES_DIR',
+    'CLAUDE_CODE_BRIDGE_SESSION_ID', 'CLAUDE_CODE_HOST_SESSION_ID', 'CLAUDE_CODE_MESSAGING_SOCKET', 'CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_JOB_DIR',
+    'CLAUDE_PID', 'CLAUDE_PROJECT_DIR', 'CLAUDE_PLUGIN_ROOT', 'CLAUDE_PLUGIN_DATA', 'CLAUDE_CODE_SESSION_KIND', 'CLAUDE_CODE_SESSION_ACCESS_TOKEN', 'CLAUDE_CODE_SANDBOXED',
+    'GH_APP_AUTH_CONFIG', 'gh_app_test_any',
+  ];
+  const kept = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_CONFIG_DIR', 'GRIMOIRE_TEST_KEPT'];
+  plan({});
+  const { lead } = await serveApart(Object.fromEntries([...gone, ...kept, 'GRIMOIRE_BRIGADE_MEMBER'].map(name => [name, SECRET])));
+  await run(lead);
+  const { member, variables } = seen()[0];
+  assert.equal(member, recordOf().id);
+  assert.deepEqual(gone.filter(name => variables.includes(name)), []);
+  assert.deepEqual(kept.filter(name => variables.includes(name)), kept);
+});
+
+test('GRIM-713: single git settings leave a service at its start, and the other git settings stay', () => {
+  const oneOff = { GIT_CONFIG_PARAMETERS: 'x', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'x', GIT_CONFIG_VALUE_0: 'x', git_config_key_12: 'x', GIT_CONFIG_VALUE_12: 'x' };
+  const kept = { GIT_CONFIG_GLOBAL: 'x', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_SYSTEM: 'x', GIT_AUTHOR_NAME: 'x' };
+  const env: NodeJS.ProcessEnv = { ...oneOff, ...kept };
+  leaveOutStarter(env);
+  assert.deepEqual(env, kept);
+});
 
 test('claim 29: a service told to end by a signal ends its members first', { ...LIMIT, skip: WINDOWS && 'Windows has no such signal' }, async () => {
   plan({});
@@ -2940,13 +2963,9 @@ test('brigade-service C13: a Claude Code start passes only in a folder that .cla
   assert.match(await runClaude(lead, { name: 'second' }), /^Started second/);
 });
 
-test("the adapter gets the found claude, the member id and the git settings, and no session's variables; no mode is set; Bypass stays off the list unless it is the owner's default", LIMIT, async t => {
-  const names = Object.keys(envFor()!).filter(name => name !== 'GRIMOIRE_BRIGADE_MEMBER');
+test("the adapter gets the found claude, the member id and the git settings; no mode is set; Bypass stays off the list unless it is the owner's default", LIMIT, async t => {
   const gits = ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'GIT_TEST_ANY'];
-  // Single git settings, as `git -c` or a script puts them in the environment (GRIM-713).
-  const oneOff = { GIT_CONFIG_PARAMETERS: "'test.one'='1'", GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'test.two', GIT_CONFIG_VALUE_0: '2', GIT_CONFIG_KEY_12: 'test.three', GIT_CONFIG_VALUE_12: '3' };
-  const apps = ['GH_APP_AUTH_CONFIG', 'gh_app_test_any'];
-  const planted = [...names, ...gits, ...Object.keys(oneOff), ...apps, 'CLAUDE_CODE_EXECUTABLE'];
+  const planted = [...gits, 'CLAUDE_CODE_EXECUTABLE'];
   const before = { ...process.env };
   t.after(() => {
     for (const name of planted) {
@@ -2955,8 +2974,8 @@ test("the adapter gets the found claude, the member id and the git settings, and
     }
   });
   for (const name of planted) process.env[name] = SECRET;
-  // Git itself reads these here, so they hold what it takes.
-  Object.assign(process.env, oneOff, { GIT_CONFIG_NOSYSTEM: '1' });
+  // Git itself reads this one here, so it holds what git takes.
+  process.env.GIT_CONFIG_NOSYSTEM = '1';
   const { lead, setup } = await claudeReady(t);
   const leadId = await leadIdOf(lead);
   assert.match(await runClaude(lead), /^Started worker/);
@@ -2964,8 +2983,6 @@ test("the adapter gets the found claude, the member id and the git settings, and
   const [first] = seen();
   assert.deepEqual([first.member, first.claude], [recordOf().id, setup.claude]);
   assert.deepEqual(gits.filter(name => first.variables.includes(name)), gits, 'a Claude Code member keeps the git settings');
-  assert.deepEqual(Object.keys(oneOff).filter(name => first.variables.includes(name)), [], 'but no single git setting');
-  assert.deepEqual([...names, ...apps].filter(name => first.variables.includes(name)), [], 'nor the GitHub App settings');
   assert.equal(got('session/set_mode').length, 0, 'the service sets no mode, though the agent offers some');
   assert.deepEqual(got('session/new')[0].params._meta, NO_SKIP);
 

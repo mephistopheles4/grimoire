@@ -4,7 +4,6 @@
 
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { envFor } from './acp.ts'
 import { isLocal, onLocalFiles } from './local-files.ts'
 import type { JsonRpcModule } from './mcp-types.ts'
 import { endGroup, errorsOf } from './processes.ts'
@@ -57,7 +56,7 @@ const HUNG_MS = 5 * 60000
 /** Throws when the system can't run the program, or calls `ended`: that differs by the problem. */
 export function startClient({ command: [program, ...args], folder, configuration, ended, rpc }: ClientOptions): Client {
   // It leads a process group of its own, so that the programs it starts can be ended with it.
-  const child = spawn(program, args, { cwd: folder, env: { ...process.env, ...envFor(), ...onLocalFiles(process.env) }, stdio: 'pipe', windowsHide: true, detached: process.platform !== 'win32' })
+  const child = spawn(program, args, { cwd: folder, env: { ...process.env, ...onLocalFiles(process.env) }, stdio: 'pipe', windowsHide: true, detached: process.platform !== 'win32' })
   const withErrors = errorsOf(child)
   const reader = new rpc.StreamMessageReader(child.stdout)
   const connection = rpc.createMessageConnection(reader, new rpc.StreamMessageWriter(child.stdin))

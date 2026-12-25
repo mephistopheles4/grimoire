@@ -167,7 +167,8 @@ and a to-do's `link` included, is also held in plugin state for the session, whi
 can read. The service asks github.com alone.
 `gh` is the owner's own GitHub command line tool: the service's call sends the owner's
 GitHub credential to GitHub, and it inherits the environment of the session that started the
-service, `GH_TOKEN` and other secrets included. For the details of
+service, `GH_TOKEN` and other secrets included. `gh` uses that token first, and where GitHub
+refuses it, its own sign-in. For the details of
 the cards that name none, the service takes the repository of the card's member, else the `origin` of the lead's
 folder. For its notes the mod keeps the first `origin` it was told for the whole session: a reading of another one counts as a failed read.
 A repository's answer counts only when every pull request

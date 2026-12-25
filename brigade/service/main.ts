@@ -12,6 +12,7 @@ import { ownPlace, readSettings, VERSION } from './names.ts'
 import { openFiles } from './files.ts'
 import { logEnds, startService } from './service.ts'
 import { ownOptions, runShim } from './shim.ts'
+import { leaveOutStarter } from './service-env.ts'
 import { startApart } from './start-apart.ts'
 import { runHolder } from './terminal.ts'
 import { readAgyUsage, readCodexUsage } from './usage.ts'
@@ -25,6 +26,8 @@ if (role === 'launch') {
   await startServiceProcess()
   process.exit(0)
 } else if (role === 'service') {
+  // Every start of a service comes through here, whoever asked for it and whichever copy ran the start.
+  leaveOutStarter(process.env)
   const settings = readSettings(folder)
   // A Claude Code member starts over ACP. The background sessions of before are followed by their own harness until they end (ADR 0041).
   const harnesses = acpHarnesses(settings, folder)

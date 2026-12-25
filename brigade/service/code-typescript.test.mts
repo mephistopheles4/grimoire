@@ -113,8 +113,8 @@ test("claims 12 and 14: in a checkout that Claude Code's list trusts, the projec
   plant('7.0.2');
   // The error's number is the one of the server that is asked as version 7 is.
   assert.equal(await look(lead), 'a.ts has 1 problem.\na.ts:2:17 error: This is BAD. (7)');
-  const { native, args, cwd, given, keepsLocal, ofSession } = started().at(-1);
-  assert.deepEqual([native, args, cwd, given, keepsLocal, ofSession], ['7.0.2', ['--lsp', '--stdio'], join(at.folder, 'tools'), { runExternalCode: true }, true, []]);
+  const { native, args, cwd, given, keepsLocal } = started().at(-1);
+  assert.deepEqual([native, args, cwd, given, keepsLocal], ['7.0.2', ['--lsp', '--stdio'], join(at.folder, 'tools'), { runExternalCode: true }, true]);
   assert.match(await lead.call('code_references', { file: 'a.ts', line: 1, symbol: 'foo' }), /^foo has 3 references in the project at the top of the worktree\.(?:\n[^\n]+:\d+:\d+ [^\n]*){3}$/);
   assert.match(await lead.call('code_rename', { file: 'lib/b.ts', line: 1, symbol: 'foo', new_name: 'bar' }), /^Renamed foo to bar: 3 edits in 2 files[^\n]*\na\.ts: 2\nlib\/b\.ts: 1$/);
   assert.equal(readFileSync(join(repo, 'a.ts'), 'utf8'), TS['a.ts'].replaceAll('foo', 'bar'));
