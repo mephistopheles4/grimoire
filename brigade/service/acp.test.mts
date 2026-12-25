@@ -27,7 +27,7 @@ import { install, oneAtATime, takeBack } from './worktree.ts';
 import { emptyHooks, MEMBER_GIT, setGitHome, worktreeGitDir } from './member-git.ts';
 import { originRepository } from './checkout.ts';
 import { HANG_MS, cutShort, endLeft, isRunning, sleepsAsked, untilEnded, until as wait } from './wait.mts';
-import { FIRST_LINES, INBOX_SAYS, KEPT, NOT_RESUMED, ORACLE_SAYS, PAUSE_SAYS, REFUSALS, RESUME_SAYS, refusalText, VOICE_ROOM_SAYS } from './words.ts';
+import { FIRST_LINES, INBOX_SAYS, KEPT, NOT_RESUMED, ORACLE_SAYS, PAUSE_SAYS, REFUSALS, RESTART_SAYS, RESUME_SAYS, refusalText, VOICE_ROOM_SAYS } from './words.ts';
 import { HAND_OVER_SHAPE, takeHandOver } from './hand-over.ts';
 import type { ChildProcess } from 'node:child_process';
 import type { TestContext } from 'node:test';
@@ -1384,7 +1384,7 @@ async function serveApart(env: NodeJS.ProcessEnv = {}) {
   const gone = new Promise(done => child.once('exit', done));
   const answers = () => new Promise<boolean>(done => net.connect(at.address, function (this: net.Socket) { this.end(), done(true); }).on('error', () => done(false)));
   await waitFor('it answers', answers);
-  return { lead: await connect(at, { folder }), end: (signal: NodeJS.Signals) => (child.kill(signal), gone) };
+  return { lead: await connect(at, { folder }), gone, end: (signal: NodeJS.Signals) => (child.kill(signal), gone) };
 }
 
 test('GRIM-721: a service leaves out what belongs to the program that started it, and its members get the rest', LIMIT, async () => {
@@ -1882,7 +1882,7 @@ test('GRIM-617: a member is back on its model and effort after a restart of the 
   await becomes('idle');
   const newer = await connect(at, { folder, version: '9.9.9' });
   newer.restart();
-  await waitFor('a restart waits', async () => /resumes these from their sessions/.test(await lead.call('restart')));
+  await waitFor('a restart waits', async () => /is installed\. .*resumes these from their sessions/.test(await lead.call('restart')));
   await lead.call('restart', { confirm: 'yes' });
   assert.equal(await service.done, 'restart');
   await serve();
@@ -1905,7 +1905,7 @@ test('GRIM-617: after a confirmed restart, members whose resumes fail hold back 
   }
   const newer = await connect(at, { folder, version: '9.9.9' });
   newer.restart();
-  await waitFor('a restart waits', async () => /resumes these from their sessions/.test(await lead.call('restart')));
+  await waitFor('a restart waits', async () => /is installed\. .*resumes these from their sessions/.test(await lead.call('restart')));
   await lead.call('restart', { confirm: 'yes' });
   assert.equal(await service.done, 'restart');
   // One is refused, as its folder is gone. The system throws at the path of the other.
@@ -1932,7 +1932,7 @@ test('GRIM-617: after a restart the lead is told of a member whose harness did n
   await becomes('idle');
   const newer = await connect(at, { folder, version: '9.9.9' });
   newer.restart();
-  await waitFor('a restart waits', async () => /resumes these from their sessions/.test(await lead.call('restart')));
+  await waitFor('a restart waits', async () => /is installed\. .*resumes these from their sessions/.test(await lead.call('restart')));
   plan({ capabilities: RESUMES, offers: { efforts: { sonnet: ['medium'] } } });
   await lead.call('restart', { confirm: 'yes' });
   assert.equal(await service.done, 'restart');
@@ -2092,7 +2092,9 @@ test('brigade-service C98: a confirmed restart resumes its ACP members in the ne
   const newer = await connect(at, { folder, version: '9.9.9' });
   newer.restart();
   const resumes = /resumes these from their sessions[^:]*: worker\./;
-  await waitFor('a restart waits', async () => resumes.test(await lead.call('restart')));
+  const waits = /is installed\. Nothing restarts/;
+  await waitFor('a restart waits', async () => waits.test(await lead.call('restart')));
+  assert.match(await lead.call('restart'), resumes);
   assert.match(await lead.call('restart', { confirm: 'yes' }), resumes);
   assert.equal(await service.done, 'restart');
   assert.equal(recordOf().state, 'stopped');
@@ -2142,7 +2144,7 @@ const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 async function confirmedRestart(service: Service, by: Who, version?: string) {
   const newer = await connect(at, { folder, version: version ?? '9.9.9' });
   newer.restart(version);
-  await waitFor('a restart waits', async () => /resumes these/.test(await by.call('restart')));
+  await waitFor('a restart waits', async () => /is installed\. .*resumes these/.test(await by.call('restart')));
   await by.call('restart', { confirm: 'yes' });
   assert.equal(await service.done, 'restart');
 }
@@ -2233,6 +2235,39 @@ test('brigade-service C128: the hand-over file holds only what D4 names', LIMIT,
   assert.ok('handOver' in takeHandOver(copy)!, 'the strict reader takes it whole, so it has no field D4 leaves out');
 });
 
+test('brigade-service C183 (GRIM-741): a restart at the same version waits for the turn under way, and each held message goes out once under the next service', LIMIT, async () => {
+  plan({ capabilities: RESUMES });
+  // No shim is here, so only the service itself can start the next one.
+  const { lead, gone } = await serveApart();
+  await run(lead);
+  await run(lead, { name: 'second' });
+  await Promise.all([becomes('idle'), becomes('idle', 'second')]);
+  const before = ['worker', 'second'].map(name => recordOf(name)).map(({ id, worktree }) => [id, worktree]);
+  assert.equal(await lead.call('send', { member: 'worker', message: 'calls' }), 'delivered');
+  await becomes('working');
+
+  assert.match(await lead.call('restart'), /^The Brigade service is version .+, and no newer copy of the plugin has asked it to restart\. .*These are mid-turn, and a restart now cuts their turn: worker\./);
+  assert.match(await lead.call('restart', { confirm: 'yes', wait: 'yes' }), /^The Brigade service restarts once these turns have ended: worker\./);
+  assert.equal(await lead.call('send', { member: 'worker', message: 'say held for worker' }), RESTART_SAYS.holding('worker'));
+  assert.equal(await lead.call('send', { member: 'second', message: 'say held for second' }), RESTART_SAYS.holding('second'), 'an idle member starts no turn meanwhile');
+  assert.ok(!prompts().some(prompt => prompt.includes('held for')));
+
+  writeFileSync(join(seat, 'calls-end'), '');
+  await gone;
+  await waitFor('both are resumed and have their message', () => got('session/resume').length === 2 && ['worker', 'second'].every(name => prompts().some(prompt => prompt.endsWith(`say held for ${name}`))));
+  await Promise.all([becomes('idle'), becomes('idle', 'second')]);
+  assert.deepEqual(['worker', 'second'].map(name => recordOf(name)).map(({ id, worktree }) => [id, worktree]), before);
+  assert.deepEqual(['worker', 'second'].map(name => prompts().filter(prompt => prompt.endsWith(`say held for ${name}`)).length), [1, 1], 'each once');
+  const back = await connect(at, { folder });
+  for (const member of ['worker', 'second']) await back.call('take_over', { member });
+  assert.ok((await readUntil(back, 'held for worker')).includes('Call 2 ran.'), 'the turn ended by itself');
+
+  // Nothing of this test holds the next service: it is ended here.
+  for (const member of ['worker', 'second']) await back.call('stop', { member });
+  (await connect(at, { folder, version: '9999.0.0' })).restart();
+  await waitFor('the next service has ended', () => new Promise(done => net.connect(at.address, function (this: net.Socket) { this.destroy(), done(false); }).on('error', () => done(true))));
+});
+
 test('brigade-service C138: a member started with no issue is loaded and resumed after a confirmed restart, as any other is', LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const service = await serve();
@@ -2249,7 +2284,7 @@ test('brigade-service C138: a member started with no issue is loaded and resumed
 async function restartedUnder(service: Service, lead: Client) {
   const newer = await connect(at, { folder, version: '9.9.9' });
   newer.restart();
-  await waitFor('a restart waits', async () => /resumes these/.test(await lead.call('restart')));
+  await waitFor('a restart waits', async () => /is installed\. .*resumes these/.test(await lead.call('restart')));
   await lead.call('restart', { confirm: 'yes' });
   assert.equal(await service.done, 'restart');
   await waitFor('it is told it ends', () => lead.controls.some(line => line.brigade === 'bye'));
@@ -2747,8 +2782,9 @@ test('a confirmed restart resumes two ACP members, and names one it cannot resum
   }
   const newer = await connect(at, { folder, version: '9.9.9' });
   newer.restart();
-  const says = /It ends these members: (?=[^.]*worker)(?=[^.]*second)(?=[^.]*third)[^.]*\. The new service resumes these from their sessions[^:]*: worker, second\./;
-  await waitFor('a restart waits', async () => says.test(await lead.call('restart')));
+  const says = /It ends these members: (?=[^.]*worker)(?=[^.]*second)(?=[^.]*third)[^.]*\. .*The new service resumes these from their sessions[^:]*: worker, second\./;
+  await waitFor('a restart waits', async () => /is installed\. Nothing restarts/.test(await lead.call('restart')));
+  assert.match(await lead.call('restart'), says);
   assert.match(await lead.call('restart', { confirm: 'yes' }), says);
   assert.equal(await service.done, 'restart');
 

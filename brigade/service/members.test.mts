@@ -1417,7 +1417,7 @@ test('C115: the restart tool says whether the registered oracle is lost or cross
   assert.match(ends(true, true), /The registered oracle stays registered/);
   assert.match(ends(true, false), /no lead has read is lost: worker/);
   assert.doesNotMatch(ends(true, true), /is lost/);
-  assert.match(await lead.call('restart'), /Nothing to restart/);
+  assert.match(await lead.call('restart'), /^The Brigade service is version .+ Nothing restarts until you call restart again with confirm yes\./);
 });
 
 test('C116: with a member working, the oracle is woken every 30 minutes from its last wake, and not with none working or its connection closed', async t => {

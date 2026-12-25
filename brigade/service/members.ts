@@ -50,7 +50,7 @@ import { readTerminals, TICKET_MS, WINDOW_MS, writeTerminals } from './terminal.
 import type { HolderEnd, HolderLink, KeptTerminal, TerminalRun } from './terminal.ts'
 import type { LeftWindow } from './picks.ts'
 import type { Opener } from './opener.ts'
-import { COLD_PEER_NEXT, FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, NOT_RESUMED, ORACLE_SAYS, PAUSE_SAYS, nextOf, POLICY_SAYS, PRESSED_BY_OWNER, REFUSALS, RESUME_SAYS, ResumeFailed, StartFailed, startNext, TERMINAL_SAYS, VOICE_ROOM_REFUSALS, VOICE_ROOM_SAYS } from './words.ts'
+import { COLD_PEER_NEXT, FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, NOT_RESUMED, ORACLE_SAYS, PAUSE_SAYS, nextOf, POLICY_SAYS, PRESSED_BY_OWNER, REFUSALS, RESTART_SAYS, RESUME_SAYS, ResumeFailed, StartFailed, startNext, TERMINAL_SAYS, VOICE_ROOM_REFUSALS, VOICE_ROOM_SAYS } from './words.ts'
 import type { FailedReason, KeptReason, OracleBrigade, ProblemKind } from './words.ts'
 import { leftoversOf, mayStillRun } from './leftovers.ts'
 import { readChannel } from './mic.ts'
@@ -575,6 +575,8 @@ const LINE = /[^\r\n\v\f\u{85}\u{2028}\u{2029}]+/gu
 const RUN = randomBytes(8).toString('hex')
 /** How long a turn holds a message before the member's lead is told (GRIM-452). */
 const LATE_MS = 15 * 60 * 1000
+/** How long a restart waits for the turns under way before it gives up (GRIM-741). */
+export const TURNS_MS = 15 * 60 * 1000
 /** How often the monitor looks at the live members. Only every `FULL_EVERY`th look asks the system whose program a member's id is, which takes a PowerShell on Windows. */
 const MONITOR_MS = 60 * 1000
 const FULL_EVERY = 5
@@ -658,7 +660,7 @@ const LEAD_BACK_MS = 10 * 60 * 1000
 const TERMINAL_LOOKS = 20
 const TERMINAL_LOOK_MS = 250
 
-export function openMembers({ folder, version, settings, harnesses, changed, rejoinSends = LEAD_SENDS_TO_REJOINED, home, leadBackMs = LEAD_BACK_MS, processes = { isGone, isEnded }, terminals, voicePage }: MembersOptions): Members {
+export function openMembers({ folder, version, settings, harnesses, changed: onChanged, rejoinSends = LEAD_SENDS_TO_REJOINED, home, leadBackMs = LEAD_BACK_MS, processes = { isGone, isEnded }, terminals, voicePage }: MembersOptions): Members {
   let wakes: Wakes | undefined
   const files = openFiles(folder, id => members.get(id)?.hasHeard === true)
   const ownerList = openOwnerList(folder, files)
@@ -751,6 +753,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   const waiting = new Set<() => void>()
   /** Set once that restart begins: a wait asked for now is answered at once. */
   let isLettingGo = false
+  /** A restart that lets the turns under way end first (GRIM-741). While it is set, messages to members are held. `go` starts the restart, once. */
+  let quieting: { go?: () => void; limit: AbortController } | undefined
   /** What a confirmed restart ends, and whether the copy that starts next reads the hand-over file (GRIM-559 D4). */
   let restarting: { readsHandOver: boolean } | undefined
   /** The fixed line for the next lead that calls, when the hand-over file an earlier service left could not be used (brigade-service C125). */
@@ -991,8 +995,42 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     else if (conversation !== undefined) wakes?.onMemberAck('stop', conversation, record.id, state, record.stateAt)
     if (isLive(record)) {
       deliver(member)
-      if (activityChanged) changed()
+      if (activityChanged || quieting) changed()
     } else changed()
+  }
+
+  // --- a restart that waits for turns (GRIM-741) ---
+
+  const isMidTurn = (member: Member) => member.isStarting === true || (isInTurn(member) && !isWithOwner(member) && member.running !== undefined)
+  const midTurn = () => [...members.values()].filter(isMidTurn).map(({ record }) => record.name)
+
+  function afterTurns(who: Caller, conversation: string | undefined, go: () => void): string[] {
+    const names = midTurn()
+    // One that waits already goes on, with the limit it began with.
+    if (names.length === 0 || quieting) return names
+    const { leadId } = actingLead(who, conversation)
+    const limit = new AbortController()
+    quieting = { go, limit }
+    const giveUp = () => {
+      quieting = undefined
+      if (leadId !== undefined) inboxes.put(leadId, { text: RESTART_SAYS.notQuiet(midTurn(), TURNS_MS / 60000) })
+      for (const member of members.values()) if (member.held.length > 0) void steerHeld(member)
+    }
+    sleep(TURNS_MS, undefined, { signal: limit.signal }).then(giveUp, () => {})
+    return names
+  }
+
+  function lookAtTurns(): void {
+    const go = quieting?.go
+    if (!quieting || !go || isClosing || begun > 0 || midTurn().length > 0) return
+    // The messages stay held until the service ends.
+    quieting.limit.abort()
+    go()
+  }
+
+  function changed(): void {
+    lookAtTurns()
+    onChanged()
   }
 
   function keep(member: Member): void {
@@ -1084,6 +1122,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   async function close(): Promise<void> {
     isClosing = true
+    quieting?.limit.abort()
     room.close()
     // Ending a member empties what it holds and unpauses it, so both are kept first; its output is taken once its program has ended (GRIM-559 S5).
     const ending = restarting ? endingNow(restarting.readsHandOver) : []
@@ -1129,6 +1168,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     }
     const notice = goOn ?? (member.held[0]?.isUrgent ? undefined : notices.shift())
     const mayWake = wakesOf(member) < settings.maxWakesPerHour
+    // What waits for a member crosses a restart. What the hand-over file cannot carry, as the notice above, still goes out (GRIM-741).
+    if (notice === undefined && quieting) return
     const held = notice === undefined ? member.held.find(h => mayWake || !h.isPeer) : undefined
     if (notice === undefined && held === undefined) {
       // Only other members' messages wait, past the cap: they go once a wake leaves the hour.
@@ -1688,8 +1729,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
         const { record, running } = member
         const voice = member.voice?.[0]
         const next = member.held[0]
-        // An interrupt is the next prompt, never steered into the turn it ends.
-        if (!(voice ?? next) || (!voice && next.isUrgent) || !isInTurn(member) || member.paused || member.noSteer || !running?.steer || !isLive(record)) break
+        // An interrupt is the next prompt, never steered into the turn it ends. While a restart waits, no held message is (GRIM-741).
+        if (!(voice ?? next) || (!voice && (quieting || next.isUrgent)) || !isInTurn(member) || member.paused || member.noSteer || !running?.steer || !isLive(record)) break
         member.isSteering = true
         const how = await running.steer(voice?.text ?? `${next.text}${member.owesOutNotice ? `\n\n${VOICE_ROOM_SAYS.out}` : ''}`, voice ? '' : next.firstLine).catch(problem => (files.error('steer', problem, record.id), 'idle' as const))
         member.isSteering = false
@@ -1755,6 +1796,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       await member.running.cancel()
       // A steer under way when the turn ended settles first, and hands the interrupt on.
       await member.steers
+      if (quieting && member.held.includes(held)) return { text: RESTART_SAYS.holding(record.name) }
       return { text: member.held.includes(held) ? INBOX_SAYS.interruptLate(record.name) : INBOX_SAYS.interrupted(record.name) }
     }
     if (isInTerminal && member.terminal) {
@@ -1772,6 +1814,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     await steerHeld(member)
     if (!member.held.includes(held)) return { text: INBOX_SAYS.midWork(record.name) }
     if (held.owner) markDelivery(member, held.owner, member.paused ? 'paused' : 'held')
+    if (quieting) return { text: RESTART_SAYS.holding(record.name) }
     if (member.paused) return { text: INBOX_SAYS.paused(record.name) }
     if (isInTurn(member) && member.noSteer) return { text: INBOX_SAYS.noSteer(record.name) }
     return { text: isCapped ? INBOX_SAYS.cappedHeld(record.name) : 'held' }
@@ -2802,6 +2845,11 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   }
 
   function forRestart(readsHandOver: boolean): void {
+    // One confirmed without waiting overtakes one that waits.
+    if (quieting) {
+      quieting.limit.abort()
+      quieting.go = undefined
+    }
     restarting = { readsHandOver }
   }
 
@@ -3592,7 +3640,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     held: () => begun + new Set([...holds(), ...inTerminals()]).size,
     terminals: () => inTerminals().length,
     claimTerminal,
-    holding: () => holds().map(member => ({ name: member.record.name, hasUnread: member.unread !== '', resumes: member.resuming === true || (member.running !== undefined && canResume(member)), isMidTurn: isBusy(member) })),
+    holding: () => holds().map(member => ({ name: member.record.name, hasUnread: member.unread !== '', resumes: member.resuming === true || (member.running !== undefined && canResume(member)), isMidTurn: isMidTurn(member) })),
     afterTurns,
     forRestart,
     letGo: () => ((isLettingGo = true), [...waiting].forEach(end => end())),

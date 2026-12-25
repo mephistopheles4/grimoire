@@ -349,7 +349,7 @@ test('claims 13 and 16: turns taken, waiting and lost leave no heard word in any
   assert.ok(!(await lead.call('read', { member: 'worker' })).includes(SPOKEN));
   const newer = await connect(at, { folder, version: '9.9.9' });
   newer.restart();
-  await until(async () => /Nothing restarts until/.test(await lead.call('restart')), 'a restart waits');
+  await until(async () => /is installed\. Nothing restarts until/.test(await lead.call('restart')), 'a restart waits');
   await lead.call('restart', { confirm: 'yes' });
   assert.equal(await service.done, 'restart');
   await until(() => listener.isClosed, 'the listener finds the link closed');
