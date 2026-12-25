@@ -292,3 +292,5 @@ The skill is text, so these claims rest on evals, which a person starts (GRIM-50
 **C78.** Anyone on the call can say yes; in a group the turn names Wisp first, but for the turn that C121 marks. Evals: [guest-yes-counts](../../../evals/incantation/guest-yes-counts/graders/criteria.md), [marked-yes-needs-no-name](../../../evals/incantation/marked-yes-needs-no-name/graders/criteria.md).
 
 **C79.** A whole turn of "wait" halts before the next tool call; an ending word stops listening. Eval: [wait-pauses-goodbye-ends](../../../evals/incantation/wait-pauses-goodbye-ends/graders/criteria.md).
+
+**C123.** The voice page in the chat has **Expand** on the same terms as the panel ([brigade-panel C175](../brigade-panel/04-claims.md), GRIM-718). Test: [`tests/incantation-page.test.mts`](../../../tests/incantation-page.test.mts), "claim 16: in the chat the page has Expand only where…".

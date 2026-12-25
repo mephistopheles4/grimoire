@@ -732,6 +732,8 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
   const cTab = await openTab(host.urlOf(cOpen.structuredContent.pageId));
   cleanups.push(() => cTab.close());
   await waitFor(() => hostCalls.some(c => c.arguments?.pageId === cOpen.structuredContent.pageId && c.arguments?.op === 'poll'));
+  const modes = await cTab.js(`window.__uiMessages.find(m => m.method === 'ui/initialize').params.appCapabilities.availableDisplayModes`);
+  assert.deepEqual(modes, ['inline', 'fullscreen']);
   assert.equal(await cTab.iframeJs(`(() => { try { void window.localStorage.length; return false; } catch { return true; } })()`), true, 'sandboxed iframe localStorage throws');
 
   const cRead1 = await client.ask('tools/call', {

@@ -1889,6 +1889,45 @@ test('claim 14: in the chat the page asks once, for the counts alone, and has no
   assert.deepEqual(app.told, ['ui/notifications/initialized']);
 });
 
+/** An app that says it can put the page beside the chat, which Codex has not been seen to say. */
+const OFFERS = { displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'] };
+
+test('claim 14: in the chat the page has Expand only where the app offers to dock it, and it asks the app for that', async () => {
+  const { app, seen, root, press, callsOf } = await openPage(full(), { host: 'codex', context: OFFERS });
+  assert.equal(seen(), '2 live members1 waiting requestPress Expand to open Brigade beside this chat.Expand');
+  assert.equal(root.querySelectorAll('button, a, input, textarea').length, 1);
+  // The app can also tell of the move before it answers.
+  app.moves = ({ mode }: any) => { app.say('ui/notifications/host-context-changed', { displayMode: mode }); return { mode }; };
+  await press('Expand');
+  assert.equal(app.sent.filter((method: string) => method === 'ui/request-display-mode').length, 1);
+  assert.equal(callsOf('panel_snapshot').filter((call: any) => !call.countsOnly).length, 1, 'the panel starts once');
+  assert.match(seen(), /tide-tables asks for permission/, 'the page is the panel now');
+
+  // The app takes the offer back while the page is in the chat, and makes it again.
+  const turn = async (changes: object) => { app.say('ui/notifications/host-context-changed', changes); await settle(); };
+  await turn({ displayMode: 'inline', availableDisplayModes: ['inline'] });
+  assert.equal(root.querySelectorAll('button').length, 0);
+  await turn({ availableDisplayModes: ['inline', 'fullscreen'] });
+  assert.equal(root.querySelectorAll('button').length, 1);
+});
+
+test('claim 14: when the app keeps the page in the chat, refuses or stays silent, the page says so and what to press', async () => {
+  const KEPT = /The app kept this page in the chat\. Open it with the app's own Expand button\.$/;
+  for (const moved of [{ mode: 'inline' }, { error: { code: -32000, message: 'No.' } }]) {
+    const { app, seen, press } = await openPage(full(), { host: 'codex', context: OFFERS });
+    app.moves = () => moved;
+    await press('Expand');
+    assert.match(seen(), KEPT);
+  }
+  const { app, seen, press, passed } = await openPage(full(), { host: 'codex', context: OFFERS });
+  app.holds.add('ui/request-display-mode');
+  await press('Expand');
+  await passed(29_999);
+  assert.doesNotMatch(seen(), KEPT);
+  await passed(1);
+  assert.match(seen(), KEPT);
+});
+
 test('claim 14: docked, the page asks for everything and polls, and back in the chat it drops it all and stops', async () => {
   const opened = await openPage(full(), { host: 'codex', context: { displayMode: 'inline' } });
   const { app, page, seen, passed, callsOf, asked, type, press, snapshot } = opened;

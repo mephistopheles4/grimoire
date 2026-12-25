@@ -114,6 +114,7 @@ header > .note { margin: 0; padding: 6px var(--side); }
 #panel:has(.in-chat) { min-height: 0; }
 .in-chat { padding: 10px var(--side); }
 .in-chat p { margin-top: 4px; }
+.in-chat .button { margin-top: 8px; }
 
 /* Groups and rows */
 .view > section { padding-top: 16px; }

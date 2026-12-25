@@ -109,5 +109,6 @@
 .fold .button { margin-top: 8px; }
 .guard { margin: 8px 0 10px; padding: 9px 10px; border-radius: 4px; background: var(--warn-bg); }
 .small-form { display: flex; gap: 9px; padding: 12px; }
+.small-form .button { margin-top: 8px; }
 @media (max-height: 419px) { .home { display: none; } .band > .home + * { margin-top: 10px; } .heard .words.short { -webkit-line-clamp: 2; } }
 @media (min-width: 640px) { body { --side: 24px; } }

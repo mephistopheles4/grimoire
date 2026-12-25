@@ -249,6 +249,10 @@ test("claims 2 and 12: the app gets the panel, with the thread entry, the docked
   const look = { ui: { prefersBorder: false }, 'openai/ui': { availableDisplayModes: ['inline', 'fullscreen'], preferredDisplayMode: 'fullscreen' } };
   const page = await lead.page();
   assert.deepEqual([(await lead.ask('resources/list')).resources[0]._meta, page._meta], [look, look]);
+  const skillPage = (await lead.ask('resources/list')).resources.find(({ uri }: { uri: string }) => uri === 'ui://brigade/pages/skill-page.html');
+  const skillLook = { ui: { csp: { connectDomains: [], resourceDomains: [] } }, 'openai/ui': { ...look['openai/ui'], csp: { connect_domains: [], resource_domains: [] } } };
+  const read = (await lead.ask('resources/read', { uri: skillPage.uri })).contents[0];
+  assert.deepEqual([skillPage._meta, read._meta], [skillLook, skillLook], 'a skill page asks to open beside the chat, as the panel does');
   assert.match(page.text, /id="page-host">"codex"</);
   assert.equal((await lead.press('panel_open_browser')).error.code, -32602);
 });

@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto'
 import { pageOf } from '../apps.mjs'
 import { RESOURCE_MIME_TYPE } from '../panel/app-library.ts'
 import { assembleSkillPageApp } from '../pages/assemble.ts'
-import { entryOf, isOfModel, leadOfCall } from './hosts.ts'
+import { entryOf, isOfModel, leadOfCall, lookOf } from './hosts.ts'
 import { hasPanel } from './leads.ts'
 import type { Args, Caller, Members } from './members.ts'
 import { OWN_STATE, READS_ONLY } from './panel-tools.ts'
@@ -242,7 +242,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
   function resourceMetaForHost(host: Host | undefined) {
     return {
       ui: { csp: { connectDomains: [] as string[], resourceDomains: [] as string[] } },
-      ...(host === 'codex' ? { 'openai/ui': { csp: { connect_domains: [] as string[], resource_domains: [] as string[] } } } : {}),
+      ...(host === 'codex' ? { 'openai/ui': { ...lookOf(host)['openai/ui'], csp: { connect_domains: [] as string[], resource_domains: [] as string[] } } } : {}),
     }
   }
 
