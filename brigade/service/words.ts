@@ -473,6 +473,7 @@ export const PANE_KEY_REFUSALS = {
   look: 'the ask for the snapshot is not signed with this connection\'s key',
   noReport: 'this connection has reported no lead, so there is no snapshot of one',
   input: 'input: not what the Brigade mod sends',
+  older: 'this chat runs an older Brigade, so nothing was done. Use the Brigade page, which /brigade browser opens',
   phone: 'this phone command did not come with the Brigade mod\'s proof, so nothing was changed',
 } as const
 
@@ -926,6 +927,7 @@ export const PANE_KEY_REFUSAL_NEXTS = {
   look: "Leave the ask to the Brigade mod, which signs it with this connection's key. A lead reads its brigade with the tools it has.",
   noReport: "Report the lead's state first, then ask again.",
   input: 'Send what the Brigade mod sends.',
+  older: 'Type /brigade browser and do it on that page, or restart Claude.',
   phone: 'Type the command again; if it is refused again, start the session again at the computer.',
 } as const satisfies Nexts<typeof PANE_KEY_REFUSALS>
 

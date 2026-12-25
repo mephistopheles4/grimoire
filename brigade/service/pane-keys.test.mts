@@ -89,6 +89,23 @@ test('GRIM-292: the list names the ids of this connection\'s own members, and no
   assert.deepEqual((await two.pane({ waiting: true })).own, [recordOf('theirs').id]);
 });
 
+test('GRIM-725: a chat on an older copy still lists what waits, and each press there says where to answer', async () => {
+  await serve();
+  const old = await lead({ paneKey: 1, version: '0.0.0' });
+  const now = await lead({ paneKey: 1, version: '0.0.1' });
+  for (const [chat, name] of [[old, 'theirs'], [now, 'mine']] as const) await chat.call('start', request({ folder, name }));
+  await old.pane({ key: true });
+  const { id, given } = asks('theirs');
+  asks('mine');
+  const { items } = await old.pane({ waiting: true });
+  assert.deepEqual(items, [{ id, is: 'request', member: recordOf('theirs').id, name: 'theirs', kind: 'execute', title: 'Run npm test', lines: 1, length: INPUT.length, isCut: false, isKept: true, view: id }]);
+  // The pane sends either press with a Show input first, so both end here.
+  assert.equal(await old.pane({ show: { id, nonce: id, mac: '0'.repeat(64) } }), refused(PANE_KEY_REFUSALS.older));
+  assert.equal(await old.pane({ press: { id, decision: 'allow', nonce: id, mac: '0'.repeat(64) } }), refused(PANE_KEY_REFUSALS.older));
+  assert.deepEqual(given, []);
+  assert.deepEqual((await now.pane({ waiting: true })).items, []);
+});
+
 test('claim 17: a connection gets one key, on its first ask, never again; another connection gets its own', async () => {
   await serve();
   const one = await lead();
