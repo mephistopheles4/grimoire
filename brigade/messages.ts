@@ -76,8 +76,9 @@ const DELIVERIES: readonly unknown[] = ['delivered', 'mid-work', 'held', 'paused
 const SURFACES: readonly unknown[] = ['app', 'browser', 'pane']
 const isRun = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{16}$/.test(v)
 
-/** A guest of the phone room as the service names one: the name they gave and their phone's (./service/phone-store.ts). */
-const GUEST = /^"[\p{L}\p{N} -]{1,32}" on "[\p{L}\p{N} -]{1,32}"$/u
+/** A guest of the phone room as the service names one: the name they gave and their phone's, with that phone's mark (./service/phone-store.ts). */
+const GUEST = /^"[\p{L}\p{N} -]{1,32}" on "[\p{L}\p{N} -]{1,32}"(?: \(phone [0-9a-f]{4}\))?$/u
+export const isGuestName = (v: unknown): v is string => typeof v === 'string' && GUEST.test(v)
 
 /** One message rebuilt from the keys the service writes, each in its one shape, or undefined. Other keys are left out. */
 function messageIn(m: Record<string, unknown> | null): Message | undefined {
@@ -86,7 +87,7 @@ function messageIn(m: Record<string, unknown> | null): Message | undefined {
   const fields: [keyof Message, (v: unknown) => boolean][] = [
     ['from', v => v === 'owner'], ['delivery', v => DELIVERIES.includes(v)], ['surface', v => SURFACES.includes(v)],
     ['leadSaw', v => v === true], ['noLead', v => v === true], ['run', isRun],
-    ['guest', v => typeof v === 'string' && GUEST.test(v)],
+    ['guest', isGuestName],
   ]
   for (const [key, isShape] of fields) {
     if (!(key in m)) continue

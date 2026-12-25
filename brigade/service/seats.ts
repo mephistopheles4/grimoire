@@ -6,7 +6,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { oneLine, SESSION_ID } from '../roster.ts'
-import type { BrowserAnswer, Press, PressAct, PressResult } from '../start-run.ts'
+import type { BrowserAnswer, GuestAct, Press, PressAct, PressResult } from '../start-run.ts'
 import { chatCopyIsOld } from './copies.ts'
 import { openFiles } from './files.ts'
 import { conversationOf } from './leads.ts'
@@ -22,7 +22,7 @@ export type SeatLead = {
   who: Caller
   sources: Report['sources']
   /** Undefined when nobody can tell whether the press did anything. */
-  press(act: PressAct): Promise<Checked<true | 'waiting'> | undefined>
+  press(act: PressAct | GuestAct, signal?: AbortSignal): Promise<Checked<true | 'waiting'> | undefined>
 }
 
 export type Seats = {
@@ -68,7 +68,10 @@ const object = (v: unknown) => (typeof v === 'object' && v !== null ? v : {}) as
 const isResult = ({ id, result }: Args) => typeof id === 'string' && ['done', 'waiting', 'changed', 'no room', 'unwritten', 'refused'].includes(result as string)
 
 /** Why a press changed nothing, as the panel says it of any lead. */
-function wordsFor({ act }: PressAct, result: Exclude<Came, 'done' | 'waiting'>): string {
+function wordsFor(asked: PressAct | GuestAct, result: Exclude<Came, 'done' | 'waiting'>): string {
+  // A mod from before guests refuses each of their presses.
+  if (asked.act === 'guest') return result === 'refused' ? SEAT_REFUSALS.guest : wordsFor(asked.press, result)
+  const { act } = asked
   if (result === 'unheard') return SEAT_REFUSALS.unheard
   if (result === 'unwritten') return LEAD_REFUSALS.unwritten
   if (result === 'no room') return LEAD_REFUSALS.marksFull
@@ -221,17 +224,22 @@ export function openSeats({ folder, leads, reports, web }: { folder: string; lea
     return {}
   }
 
-  function press(seat: Seat, act: PressAct): Promise<Checked<true | 'waiting'> | undefined> {
+  function press(seat: Seat, act: PressAct | GuestAct, signal?: AbortSignal): Promise<Checked<true | 'waiting'> | undefined> {
     const id = randomBytes(16).toString('hex')
     return new Promise(resolve => {
       const settle = (result?: Came) => {
         clearTimeout(waiting.timer)
+        signal?.removeEventListener('abort', withdraw)
         seat.presses.delete(id)
         resolve(result === undefined ? undefined : result === 'done' ? { value: true } : result === 'waiting' ? { value: 'waiting' } : { error: wordsFor(act, result) })
       }
       // One that nobody fetched is withdrawn, so it is never applied later.
       const waiting: Waiting = { press: { ...act, id }, isFetched: false, settle, timer: setTimeout(settle, FETCH_MS, 'unheard') }
+      // Nor is one whose page was sent away before the mod fetched it.
+      const withdraw = () => { if (!waiting.isFetched) settle('unheard') }
       seat.presses.set(id, waiting)
+      if (signal?.aborted) return withdraw()
+      signal?.addEventListener('abort', withdraw, { once: true })
       if (seat.answerHeld) seat.answerHeld({ presses: fetched(seat) })
     })
   }
@@ -246,7 +254,7 @@ export function openSeats({ folder, leads, reports, web }: { folder: string; lea
     const seat = seats.get(lead)
     const report = seat && reportOf(seat)
     if (!report) return undefined
-    return { who: seat.who, sources: report.sources, press: act => press(seat, act) }
+    return { who: seat.who, sources: report.sources, press: (act, signal) => press(seat, act, signal) }
   }
 
   return {

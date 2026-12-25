@@ -103,7 +103,10 @@ export type PressAct =
   | { act: 'tick'; todo: string; isTicked: boolean }
   | { act: 'say'; line: string }
 
-export type Press = PressAct & { id: string }
+/** The same, from a guest of the phone room, by name. It is an act of its own, so a mod from before guests refuses it and never takes it for the owner's. */
+export type GuestAct = { act: 'guest'; guest: string; press: PressAct }
+
+export type Press = (PressAct | GuestAct) & { id: string }
 
 /** What came of a press. Nothing changed but when it is `done`, or `waiting`: a line for the chat that goes in once the step that runs has ended. */
 export type PressResult = { id: string; result: 'done' | 'waiting' | 'changed' | 'no room' | 'unwritten' | 'refused' }

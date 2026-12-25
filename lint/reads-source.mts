@@ -20,7 +20,6 @@ const PAGE = "a check of a finished page's style, kept by the owner's choice on 
  */
 export const READS_SOURCE: Record<string, Record<string, string>> = {
   'brigade/voice/browser.test.mts': { 'brigade/voice/page-mic.js': RUN },
-  'brigade/voice/popover-fit.test.mts': { 'brigade/voice/wisp-settings.js': RUN },
   'brigade/voice/wizard.test.mts': {
     'brigade/panel/draw.js': RUN,
     'brigade/voice/wizard.js': RUN,

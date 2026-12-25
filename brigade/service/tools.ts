@@ -137,7 +137,7 @@ const STEERING: Tool[] = [
   tool('stop', 'Ends one member you steer.', MEMBER),
   tool(
     'answer',
-    "Denies one permission request of a member you lead, with a reason that says what to do instead, or passes it to the owner. You cannot allow: only the owner allows. Read it in status first. A member you lead includes its helpers. A request nobody answers is denied at its deadline, and goes on the owner's list.",
+    "Denies one permission request of a member you lead, with a reason that says what to do instead, or passes it to the owner. You cannot allow: only the owner allows, or a guest they let into the phone room. Read it in status first. A member you lead includes its helpers. A request nobody answers is denied at its deadline, and goes on the owner's list.",
     {
       request: "The waiting permission request's id.",
       decision: "deny, with reason; or owner, to pass it to the owner: it is denied at once, so the member carries on, and it is added to the owner's list.",

@@ -8,7 +8,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from '../browser-panel.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { LEVEL_REPLIES, markAllSet, ownerEntry, reviewCards } from '../decisions.ts'
+import { LEVEL_REPLIES, guestEntry, markAllSet, ownerEntry, reviewCards } from '../decisions.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { Row } from '../decisions.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -18,7 +18,7 @@ import { inputDigest } from '../pane-key.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { MAX_STATE_BYTES } from '../start-run.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import type { BrowserAnswer, Press, PressResult } from '../start-run.ts'
+import type { BrowserAnswer, GuestAct, PressAct, PressResult } from '../start-run.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { idsFrom, ticksFrom, toggleTick } from '../view.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -104,7 +104,7 @@ async function paneNow($: EngineInterface, sid: string) {
     roster: failed === '' ? { ...list, cards: shared.loadedCards } : undefined,
     ticking: ticksFrom(ticked),
     done: idsFrom(done),
-    level: { level, at: at ?? command?.at, goal: command?.goal },
+    level: { level, at: at ?? command?.at, goal: command?.goal, guest: shared.levelGuests.get(sid) },
     log: log ?? (isOwn && shared.tabRead.skipped > 0 ? undefined : null),
     archive,
     archiveLeft: isOwn ? heldLogs().left : 0,
@@ -196,8 +196,10 @@ export async function listenToBrowser($: EngineInterface, seat: Seat, results: P
 
 // What one press does: the whole list, each by the rules in the mod. A goal goes
 // the way of the mode command's, with the press's own entry in the log.
-async function applyPress($: EngineInterface, sid: string, press: Press | undefined): Promise<PressResult['result']> {
-  if (press === undefined) return 'refused'
+async function applyPress($: EngineInterface, sid: string, asked: PressAct | GuestAct | undefined): Promise<PressResult['result']> {
+  if (asked === undefined) return 'refused'
+  const press = asked.act === 'guest' ? asked.press : asked
+  const guest = asked.act === 'guest' ? asked.guest : undefined
   if (press.act === 'say') {
     const isIn = await sayAsOwner($, sid, press.line)
     return isIn === 'waiting' ? 'waiting' : isIn ? 'done' : 'refused'
@@ -205,9 +207,9 @@ async function applyPress($: EngineInterface, sid: string, press: Press | undefi
   if (press.act === 'level') {
     const { level, goal } = press
     if (goal === undefined) {
-      await pressLevel($, level)
+      await pressLevel($, level, guest)
       if (shared.raiseFailed) return 'unwritten'
-    } else if ((await commandLevel($, level, goal, ownerEntry)).line === LEVEL_REPLIES.notLogged) {
+    } else if ((await commandLevel($, level, goal, guest === undefined ? ownerEntry : l => guestEntry(l, guest), guest)).line === LEVEL_REPLIES.notLogged) {
       return 'unwritten'
     }
     const sid = await levelSid($)

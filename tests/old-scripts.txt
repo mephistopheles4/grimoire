@@ -3,12 +3,15 @@
 # move to TypeScript. A new line needs its reason in the pull request.
 brigade/apps.mjs
 brigade/message-markdown.mjs
+brigade/popover.mjs
 brigade/pages/page-bridge.js
 brigade/panel/bridge.js
+brigade/panel/browser-link.js
 brigade/panel/browser.js
 brigade/panel/draw.js
 brigade/panel/motion.js
 brigade/panel/panel.js
+brigade/panel/phone-bridge.js
 brigade/view-model.mjs
 brigade/view-shape.mjs
 brigade/voice/creature.js

@@ -35,7 +35,7 @@ export function markTypedOn(now: number): void {
 /** The conversation's note when multiplayer turns on (S4.6). */
 // The join code is never in it: the note goes to the model's provider (docs/spec/incantation/03-modules.md).
 export const onNote = (link: string): string =>
-  `Multiplayer is on. People on this Wi-Fi who have the code can join this session at ${link} and talk to it; the QR code and the code are on this computer's Incantation page. Type /incantation phone off to stop it.`
+  `Multiplayer is on. People on this Wi-Fi who have the code can join this session at ${link} and talk to it. They also see the Brigade page, and can answer and steer its leads and members. The QR code and the code are on this computer's Incantation page. Type /incantation phone off to stop it.`
 let beat = -Infinity
 let starting = false
 

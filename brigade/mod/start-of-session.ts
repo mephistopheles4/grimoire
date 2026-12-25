@@ -115,6 +115,7 @@ export async function sessionStarted($: EngineInterface, e: Args<'session.start'
   shared.pressedAt.clear()
   shared.paneWaits.clear()
   shared.commanded.clear()
+  shared.levelGuests.clear()
   shared.levelNoted = false
   shared.lastLevelSid = undefined
   shared.bandDismissed = undefined

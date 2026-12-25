@@ -17,13 +17,14 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import type { Named } from '../brigade/service/dismissed.ts';
 import { pathToFileURL } from 'node:url';
-import { assemblePage, browserPanelPage, panelPage } from '../brigade/panel/assemble.ts';
+import { assemblePage, browserPanelPage, panelPage, phonePanelPage } from '../brigade/panel/assemble.ts';
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { OTHER_VERSION, VIEW_SCHEMA } from '../brigade/view-shape.mjs';
 import type { MemberAct, View, ViewCard, ViewDecisions, ViewGraph, ViewHeader, ViewMember, ViewOwnerEntry, ViewPlan, ViewRejoin, ViewRequest, ViewRow } from '../brigade/view-shape.mjs';
 import { cardLook } from '../brigade/view-model.mjs';
 import { comes, untilEnded } from '../brigade/service/wait.mts';
 import { MIC_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
+import { qrLibrary } from '../brigade/voice/page.ts';
 import { openDocument, settle } from './page-stand-in.mts';
 
 const LEAD = '1f3c9a2b-1111-4222-8333-444444444444';
@@ -1995,7 +1996,7 @@ test('Open in browser: the app\'s page has the button where the service can open
 test('S4.1 and S4.2: in a browser the page signs in, starts on the lead that asked, and lists the leads with their apps', async () => {
   const { app, root, seen, press } = await openInBrowser();
   assert.deepEqual(app.posts.slice(0, 2).map(({ path, token, body }: any) => [path, token, body.code ?? body.inputs.lead]), [['/sign-in', undefined, 'the-code'], ['/call', 'Bearer the-token', LEAD]]);
-  assert.match(seen(), /^harbourAntigravity1f3c9a2bChangeSign out/);
+  assert.match(seen(), /^harbourAntigravity1f3c9a2bChangePhone roomSign out/);
   await press('Change');
   assert.match(seen(), /^Which lead\?These are open now/);
   assert.deepEqual(root.querySelectorAll('.pick').map((node: any) => node.textContent), ['harbourAntigravity1f3c9a2b20m', 'No nameCodex77d0be41']);
@@ -2196,6 +2197,135 @@ test('S3.2: a page that is loaded again goes on with its token and its lead, unt
   assert.equal(again.app.posts.length, sent);
   assert.equal(kept.size, 0);
   assert.equal(first.app.posts.some(({ path }: any) => path === '/sign-out'), false);
+});
+
+// --- the phone room (GRIM-680) ---
+
+test('GRIM-680: the room is switched from the page in the browser through a call of its own, and nothing of it is asked before the popup opens', async () => {
+  const { app, page, press } = await openInBrowser({}, undefined, { tools: { panel_room: ({ isOn = false }) => ({ isOn, steers: true, joined: [], ...(isOn ? { link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' } : {}) }) } });
+  assert.ok(!app.calls.some(({ tool }: any) => tool === 'panel_room'));
+  await press('Phone room');
+  const pop = page.getElementById('multiplayer');
+  assert.match(pop.textContent, /^Phone roomAnyone on this Wi-Fi with the code can join.* They also see the Brigade page, and can answer and steer its leads and members\./);
+  assert.doesNotMatch(pop.textContent, /Group rooms/);
+  pop.querySelectorAll('.switch')[0].onclick({});
+  await settle();
+  // The Brigade page's own address: the voice page asks for a mic.
+  assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/brigade.*Code ABCD-EFGH/);
+  const qr = new Function(`${qrLibrary(deps.dir)}; return { qrModules, qrPath };`)();
+  const [picture] = pop.querySelectorAll('.code')[0].kids;
+  assert.equal(picture.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/brigade#join=ABCD-EFGH')));
+});
+
+test('GRIM-680: a page in the Browser pane or in an app has no switch of the room', async () => {
+  const { app, root, press } = await openInBrowser({ inPane: true });
+  await press('Phone room');
+  assert.deepEqual(root.querySelectorAll('.note').map((node: any) => node.textContent), ['To let phones in, open this page in your browser.']);
+  assert.ok(!app.calls.some(({ tool }: any) => tool === 'panel_room'));
+  assert.doesNotMatch((await openPage()).seen(), /Phone room/);
+});
+
+/** The page on a phone: what it kept, what it was linked with, and what the door answers to each post. */
+async function openOnPhone({ kept = new Map(), hash = '', answers }: { kept?: Map<string, string>; hash?: string; answers: (path: string, body: any) => { status?: number; body?: unknown } | undefined }) {
+  const page = phonePanelPage(deps.dir);
+  const posts: { path: string; key: string | undefined; body: any }[] = [];
+  const snapshot = snapshotOf({ fallbackMode: true, leads: LIVE });
+  const opened = await openDocument({
+    script: scriptOf(page.html), roots: ['panel', 'live'], data: { 'page-host': '' }, hasForms: true,
+    around: (window, app) => {
+      app.addresses = [];
+      const own = { hash, pathname: '/brigade', reload() {} };
+      Object.assign(window, {
+        location: own, history: trailOf().on(window, app), AbortSignal: { timeout: () => undefined },
+        localStorage: { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: string) => kept.set(name, value), removeItem: (name: string) => kept.delete(name) },
+        fetch: async (path: string, { headers, body }: { headers: Record<string, string>; body: string }) => {
+          posts.push({ path, key: headers['X-Grimoire-Phone'], body: JSON.parse(body) });
+          const { status = 200, body: given } = answers(path, JSON.parse(body)) ?? { body: { data: { ...snapshot, activeLead: LEAD } } };
+          return { status, ok: status === 200, json: async () => structuredClone(given) };
+        },
+      });
+    },
+  });
+  const form = () => opened.page.body.querySelectorAll('form')[0];
+  const join = async (person: string, phone: string) => {
+    opened.page.getElementById('join-person').value = person;
+    opened.page.getElementById('join-phone').value = phone;
+    for (const act of form().listeners.get('submit')) act({ preventDefault() {} });
+    await settle();
+  };
+  return { ...opened, posts, kept, form, join };
+}
+const OUT = /^This phone is out of the room\./;
+
+test('GRIM-680: a phone joins before anything is asked, keeps its key, and sends it with each call', async () => {
+  const phone = await openOnPhone({ hash: '#join=ABCD-EFGH', answers: path => (path === '/join' ? { body: { key: 'the-key', isGuest: true } } : undefined) });
+  assert.deepEqual(phone.app.addresses, ['/brigade'], 'the code is out of the address');
+  assert.equal(phone.posts.length, 0);
+  assert.equal(phone.seen(), '');
+  await phone.join('Maya (the owner)', 'Pixel');
+  assert.equal(phone.posts.length, 0, 'a name with other signs is not sent');
+  await phone.join('Maya', 'Pixel');
+  assert.deepEqual(phone.posts[0], { path: '/join', key: undefined, body: { person: 'Maya', phone: 'Pixel', code: 'ABCD-EFGH' } });
+  assert.deepEqual([phone.posts[1].path, phone.posts[1].key, phone.posts[1].body.tool], ['/brigade/call', 'the-key', 'panel_snapshot']);
+  assert.equal(phone.kept.get('key'), 'the-key');
+  assert.equal(phone.form(), undefined);
+  assert.match(phone.seen(), /harbour/);
+  assert.doesNotMatch(phone.seen(), /Phone room|Sign out/);
+});
+
+test('GRIM-680: a phone that was sent away forgets its key and shows nothing more; one whose room closed keeps it', async () => {
+  for (const { status, key } of [{ status: 401, key: undefined }, { status: 403, key: 'the-key' }]) {
+    let isOut = false;
+    const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: () => (isOut ? { status } : undefined) });
+    assert.match(phone.seen(), /harbour/);
+    isOut = true;
+    await phone.passed(10_000);
+    assert.match(phone.seen(), OUT);
+    assert.doesNotMatch(phone.seen(), /harbour/);
+    assert.equal(phone.kept.get('key'), key);
+    const sent = phone.posts.length;
+    await phone.passed(60_000);
+    assert.equal(phone.posts.length, sent);
+  }
+});
+
+test('GRIM-680: a phone with a key the computer forgot joins anew with a new link', async () => {
+  let isJoined = false;
+  const phone = await openOnPhone({ kept: new Map([['key', 'old']]), hash: '#join=ABCD-EFGH', answers: path => (path === '/join' ? { body: { key: 'new' } } : isJoined ? undefined : { status: 401 }) });
+  assert.ok(phone.form(), 'the old key was refused, so it asks');
+  isJoined = true;
+  await phone.join('Maya', 'Pixel');
+  assert.match(phone.seen(), /harbour/);
+  assert.equal(phone.posts.at(-1)!.key, 'new');
+});
+
+test('GRIM-680: a phone whose computer is silent for two calls in a row ends, and one silent call alone does not', async () => {
+  let isSilent = false;
+  const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: () => { if (isSilent) throw new DOMException('', 'TimeoutError'); return undefined; } });
+  const askedFor = async (count: number) => { for (let i = 0; i < 50 && phone.posts.length < count; i++) await phone.passed(1000); assert.ok(phone.posts.length >= count, 'the page asked again'); };
+  isSilent = true;
+  await askedFor(phone.posts.length + 1);
+  isSilent = false;
+  await askedFor(phone.posts.length + 1);
+  assert.match(phone.seen(), /harbour/);
+  isSilent = true;
+  await askedFor(phone.posts.length + 2);
+  await phone.passed(1000);
+  assert.match(phone.seen(), OUT);
+  assert.equal(phone.app.addresses.at(-1), '/brigade', 'no lead or member stays in the tab');
+  assert.equal(phone.kept.get('key'), 'the-key');
+});
+
+test('GRIM-680: the page names the guest who set the level, under Autonomy and in the decision log', async () => {
+  const guest = '"Maya" on "Pixel" (phone 3f2a)';
+  const entry = { ...LOGGED, source: 'owner', guest };
+  const { seen, press } = await openPage({ ...full(), decisions: { ...full().decisions!, flagged: [], history: [entry] }, autonomy: { level: 2, setAt: 1, guest } });
+  assert.ok(seen().includes(`Set by a guest, ${guest}.`));
+  await press('tab-decisions');
+  await press('History1');
+  assert.ok(seen().includes(`The level, set by a guest, ${guest}`));
+  assert.ok(!seen().includes('The level, set by you'));
+  assert.doesNotMatch((await openPage()).seen(), /Set by a guest/);
 });
 
 // --- back and forward in a browser (GRIM-598, B8) ---

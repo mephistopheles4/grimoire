@@ -20,7 +20,8 @@ import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.mts';
 import { until as wait } from './wait.mts';
-import { COLD_PEER_NEXT, FIRST_LINES, INBOX_SAYS, LEAD_REFUSALS, ORACLE_SAYS, PANE_KEY_REFUSALS, PANEL_REFUSALS, PAUSE_SAYS, REFUSALS, RESTART_SAYS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
+import { freePort, guestThrough, roomOptions } from './phone-kit.mts';
+import { COLD_PEER_NEXT, FIRST_LINES, guestPressed, INBOX_SAYS, LEAD_REFUSALS, ORACLE_SAYS, PANE_KEY_REFUSALS, PANEL_REFUSALS, PAUSE_SAYS, PHONE_BRIGADE_SAYS, REFUSALS, RESTART_SAYS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 import type { TestContext } from 'node:test';
 import type { Service } from './service.ts';
 import type { Place, Settings } from './names.ts';
@@ -2200,7 +2201,7 @@ async function claude(hello: Hello = { folder, paneKey: 1 }, params: object = CL
 }
 type Web = Awaited<ReturnType<typeof serveWeb>>;
 /** A service that opens its links in a stand-in for a browser. */
-async function serveWeb(t: TestContext) {
+async function serveWeb(t: TestContext, settings: Partial<Settings> = {}, options: Partial<ServiceOptions> = {}) {
   const { links, signIn, web } = browser();
   const { start } = web;
   const opener = { isBroken: false };
@@ -2208,7 +2209,7 @@ async function serveWeb(t: TestContext) {
     if (opener.isBroken) throw new Error('the opener did not start');
     return (start as (...given: any) => any)(...given);
   };
-  const service = await serve({}, { web });
+  const service = await serve(settings, { web, ...options });
   t.after(() => service.close());
   return { links, signIn, service, opener };
 }
@@ -2306,6 +2307,8 @@ test('in the Browser pane the mod gets the link, the page shows its pop-out sign
   assert.equal(pane.lead, ONE);
   assert.equal((await pane.snapshot()).inPane, true);
   assert.equal((await pane.snapshot({ lead: ONE })).inPane, true);
+  // The phone room's switch, code and list are for the computer's own browser (GRIM-680).
+  assert.equal((await pane.call('panel_room')).refused, whyOf(PHONE_BRIGADE_SAYS.room));
   // Everything else is as in the default browser: the page has the same tools, and an unknown request is refused.
   assert.deepEqual(await pane.call('panel_answer_request', { lead: ONE, request: 'r', decision: 'allow' }), { refused: `Refused: ${REFUSALS.request}.` });
   assert.deepEqual(await pane.call('panel_popout', { lead: ONE, more: 1 }), { refused: `Refused: ${PANEL_REFUSALS.input}.` });
@@ -2752,6 +2755,43 @@ test('brigade-panel C102: a press on a Claude Code lead goes to its mod once, an
   t.mock.timers.tick(1);
   assert.deepEqual(await unsure, {});
   assert.deepEqual(await silent, { data: { how: 'silent' } });
+});
+
+test("GRIM-680: a guest's press on a Claude Code lead's page reaches its mod as that guest's, and an older mod's refusal is told", { timeout: 120_000 }, async t => {
+  const port = await freePort();
+  const web = await serveWeb(t, { phonePort: port }, { phone: roomOptions });
+  const entries = [decided(), decided({ id: '2', at: 2000 })];
+  const mod = await seated(web, ONE, { roster: { cards: [], todos: [{ id: 't1', text: 'Do it' }] }, log: logOf(...entries) });
+  const page = await web.signIn();
+  const { guest, call } = await guestThrough(page, port);
+  const { decisions } = (await call('panel_snapshot', { lead: ONE })).data;
+  for (const [tool, inputs, press] of [
+    ['panel_set_autonomy', { level: 3, goal: 'GRIM-1' }, { act: 'level', level: 3, goal: 'GRIM-1' }],
+    ['panel_mark_decision', { action: 'flag', ids: [decisions.toReview.entry.key] }, { act: 'mark', state: 'flagged', entries: [{ id: '1', at: 1000 }] }],
+    ['panel_toggle_todo', { id: 't1' }, { act: 'tick', todo: 't1', isTicked: true }],
+    ['panel_send_line', { line: 'Merge it.' }, { act: 'say', line: `${guestPressed(guest)}Merge it.` }],
+  ] satisfies [string, object, object][]) {
+    const pressed = call(tool, { lead: ONE, ...inputs });
+    const { presses: [{ id, ...act }] } = await mod.listen();
+    assert.deepEqual(act, { act: 'guest', guest, press });
+    void mod.listen([{ id, result: 'done' }]);
+    assert.equal((await pressed).refused, undefined, tool);
+  }
+  assert.equal((await call('panel_dismiss', { lead: ONE, cards: [{ title: 'Tides' }], isDismissed: true })).refused, undefined);
+  // The log says what a guest did, and never who.
+  const noted = log('service.log').filter(({ by }) => by === 'guest').map(({ what }) => what);
+  assert.deepEqual(noted, ['panel_mark_decision', 'panel_toggle_todo', 'panel_dismiss']);
+  assert.ok(!readFileSync(join(at.folder, 'service.log'), 'utf8').includes('Maya'));
+
+  // A mod from before guests takes the owner's press alone.
+  const old = call('panel_set_autonomy', { lead: ONE, level: 2 });
+  const { presses: [{ id }] } = await mod.listen();
+  void mod.listen([{ id, result: 'refused' }]);
+  assert.equal(whyOf((await old).refused), `Refused: ${SEAT_REFUSALS.guest}.`);
+
+  // The lead's page stays for a phone that is joined when the last page at the computer signs out.
+  await page.leave();
+  assert.equal((await call('panel_snapshot', { lead: ONE })).refused, undefined);
 });
 
 test('a session has one seat, which the last to ask has, and it goes with its connection, after 15 seconds, and when the page has ended', { timeout: 120_000 }, async t => {

@@ -77,3 +77,6 @@ own port, and can take `brigade/service/web.ts`, which knows nothing of the pane
   (GRIM-566), and a page in the Browser pane keeps its sign-in beside its pop-out
   (GRIM-567).
 - **2026-12-25.** GRIM-678 took the Brigade pane out, and its words here with it.
+- **2026-12-25.** GRIM-680 put the same page behind the phone room's door for a phone
+  that joined. That is not this listener: it stays on 127.0.0.1
+  ([ADR 0097](0097-the-brigade-page-goes-through-the-phone-room.md)).

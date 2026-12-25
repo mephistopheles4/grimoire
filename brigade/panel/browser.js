@@ -1,7 +1,6 @@
-// The page's way out in a browser (ADR 0021): the
-// same one function as in bridge.js, which says what it answers. The page signs in with the code
-// in its address. Its token is kept for the tab, so the page goes on when it is loaded again. What
-// differs here:
+// The page's way out in a browser, whichever door it goes through: ./browser-link.js for the page on this computer
+// (ADR 0021), and ./phone-bridge.js for one on a joined phone. It is the same one function as in bridge.js, which says what
+// it answers. What differs here:
 //   app                         is not there, as no app is around the page.
 //   open                        is not there, as the page's own links open by themselves.
 //   send(text, late, lead)      goes through the service, as no app is around the page. It answers 'unheard'
@@ -11,13 +10,11 @@
 //   trail                       is the tab's history, where the page keeps its places (B8). In an app there is none.
 //   opened, leave()             a promise of the id of the lead that the page was opened for, and
 //                               what signs the page out.
-function connectHost() {
+// `door` is what the two differ in: the path of a call and what it carries, how many go at once, whether the page is signed
+// in, what an answer's status ends, how many failed calls one with no answer counts for (`silence`), what goes when the page
+// has ended, and `opened`, `leave` and the words.
+function connectPage(door) {
   'use strict';
-  const code = location.hash.slice(1);
-  // A page that is loaded again finds its place there. A new link starts anew.
-  history.replaceState(code === '' ? history.state : null, '', '/');
-
-  const MAX_CALLS = 4;
   const PATIENCE = 30_000;
   /** How many calls in a row may fail before the page says that it has ended: about half a minute. */
   const MAX_MISSES = 12;
@@ -35,58 +32,37 @@ function connectHost() {
   };
   const JOINS = 'A Claude Code lead joins when you type /brigade in its chat.';
   const words = {
-    end: { title: 'This page has ended.', says: ['To go on, open the panel again from your lead.'] },
+    end: door.end,
     pick: { title: 'Which lead?', says: ['These are open now. The page shows one at a time.', JOINS] },
     none: { title: 'No lead is open', says: ['A conversation in the Antigravity or the Codex app shows here once its agent has used Brigade or its Brigade panel is open.', JOINS] },
   };
 
   const queue = [];
   const openPlans = new Map();
-  let token = sessionStorage.getItem('token') ?? undefined;
   let misses = 0;
   let running = 0;
 
-  const post = (path, body, options) => fetch(path, {
-    method: 'POST', body: JSON.stringify(body), ...options,
-    headers: { 'Content-Type': 'application/json', ...(token === undefined ? {} : { Authorization: `Bearer ${token}` }) },
-  });
-
-  function forget() {
-    token = undefined;
-    sessionStorage.clear();
-  }
-
-  async function signIn() {
-    if (code !== '') {
-      try {
-        const answer = await post('/sign-in', { code });
-        if (answer.ok) for (const [name, value] of Object.entries(await answer.json())) sessionStorage.setItem(name, value);
-      } catch {
-        // The port is closed, so the link has ended.
-      }
-      token = sessionStorage.getItem('token') ?? undefined;
-    }
-    return sessionStorage.getItem('lead') ?? undefined;
-  }
-  const opened = signIn();
+  const over = () => {
+    door.ended();
+    return { hasEnded: true };
+  };
 
   async function ask(tool, inputs) {
-    if (token === undefined) return { hasEnded: true };
+    if (!door.isIn()) return { hasEnded: true };
     try {
-      const answer = await post('/call', { tool, inputs }, { signal: AbortSignal.timeout(PATIENCE) });
+      const answer = await door.post(door.path, { tool, inputs }, { signal: AbortSignal.timeout(PATIENCE) });
       const given = answer.ok ? await answer.json() : {};
       misses = 0;
-      if (answer.status !== 401) return given;
-      forget();
-      return { hasEnded: true };
+      return door.isOver(answer.status) ? over() : given;
     } catch (problem) {
-      return problem.name !== 'TimeoutError' && ++misses >= MAX_MISSES ? { hasEnded: true } : {};
+      misses += problem.name === 'TimeoutError' ? door.silence : 1;
+      return misses >= MAX_MISSES ? over() : {};
     }
   }
 
   // A press goes ahead of every other call that waits.
   async function next() {
-    if (running >= MAX_CALLS || queue.length === 0) return;
+    if (running >= door.maxCalls || queue.length === 0) return;
     const press = queue.findIndex(({ isPoll }) => !isPoll);
     const [{ tool, inputs, done }] = queue.splice(Math.max(press, 0), 1);
     running++;
@@ -95,11 +71,6 @@ function connectHost() {
     next();
   }
 
-  function leave() {
-    if (token === undefined) return;
-    post('/sign-out', {}, { keepalive: true }).catch(() => {});
-    forget();
-  }
   document.body.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
 
   const call = async (tool, inputs, isPoll = false) => {
@@ -108,7 +79,7 @@ function connectHost() {
       openPlans.set(inputs.harness, inputs.isOpen);
       return { data: { isOpen: inputs.isOpen } };
     }
-    await opened;
+    await door.opened;
     const answer = await new Promise(done => {
       queue.push({ tool, inputs, isPoll, done });
       next();
@@ -131,7 +102,7 @@ function connectHost() {
     canDeliver: () => false,
     isLink,
     trail: history,
-    opened,
-    leave,
+    opened: door.opened,
+    leave: door.leave,
   };
 }

@@ -6,7 +6,7 @@
 - [One snapshot, one page](#one-snapshot-one-page)
 - [The lead reads what the page shows](#the-lead-reads-what-the-page-shows)
 - [The page loads only itself](#the-page-loads-only-itself)
-- [Allow and the level are the owner's presses](#allow-and-the-level-are-the-owners-presses)
+- [Allow and the level are a person's presses](#allow-and-the-level-are-a-persons-presses)
 - [A raise of the level must be logged](#a-raise-of-the-level-must-be-logged)
 - [A lead's records are its own](#a-leads-records-are-its-own)
 - [Watches note once and keep memory only](#watches-note-once-and-keep-memory-only)
@@ -56,11 +56,11 @@ It loads nothing else, makes no markup from a string, and keeps hostile text as
 text. A link opens only on a press, through the app, to a plain `https`
 address. [Panel design](../../../brigade/panel/DESIGN.md)
 
-## Allow and the level are the owner's presses
+## Allow and the level are a person's presses
 
-A member's request, or an entry on the owner's list, is allowed only by the
-owner's press on the page: in an app's panel through the page's own tools, or in
-a browser. A model can
+A member's request, or an entry on the owner's list, is allowed only by a
+press on the page, by the owner or a guest of the phone room: in an app's panel
+through the page's own tools, in a browser, or on a joined phone. A model can
 drive a browser page; whether a lead presses Allow there is left to its
 judgment and the owner's auto mode, with no rule of the panel's. The same goes
 for what the owner writes to a member and presses for the lead (GRIM-566), and

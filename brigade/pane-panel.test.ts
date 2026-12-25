@@ -7,7 +7,7 @@ import { expect } from 'claude-code/testing'
 import { PANE_TOOL, SHOW_TOOL } from './browser-panel.ts'
 import { sha256Hex } from './decisions.ts'
 import { hmacSha256Hex, keyOf, reportMessage } from './pane-key.ts'
-import { commandNote, LEVEL3_COMMAND_NOTE, LEVEL3_ENDED_NOTE, LEVEL3_GOAL_FENCE, LEVEL3_PRESSED_NOTE } from './reminder.ts'
+import { commandNote, guestNote, LEVEL3_COMMAND_NOTE, LEVEL3_ENDED_NOTE, LEVEL3_GOAL_FENCE, LEVEL3_PRESSED_NOTE } from './reminder.ts'
 import {
   browserPress, ALPHA, ARCHIVE, ARCHIVE_1, AUTONOMY_TOOL, band, BAND_3, bandTexts, BETA, BRIGADE, brigade, BROWSER_OPENED, browserService, call, card, command3, COMMAND_NOTE, compactNow, compactStart, CONFIG, decide, decisionsPane, ENTRY, FILE, ghPr, GOAL, GOOD, kept, keyService, L3_FORMS, LAUNCH, leaky, LEVEL_1, LEVEL_2, levelNotes, liveRows, LOG, logText, MARKS, marksText, MID, MINUTE, moved, NEW_SID, otherPr, OWN_MARKS, ownEntries, ownMarks, PAGE_SEAT, pageLevel, pane, parsed, PEER, PRESSED_3, readLevel, reloadMod, reminders, reminderWorld, RENEW_NONCE, RENEWED_AGAIN, RENEWED_KEY, rewritten, roster, S1, seed, sendingWorld, sendTo, sent, SEP, SID, start, submits, switchTo, toolAnswer, TRANSCRIPT, turn, turnEnd, typedBrowser, typedLevel, UNREACHED, world, worldPath, writesTo,
 } from './set-roster-kit.ts'
@@ -362,6 +362,44 @@ test('a level and a goal from the browser are set and logged as a press, and wha
   const entries = parsed(w, LOG).entries.filter((e: any) => e.source === 'owner')
   expect(entries.map((e: any) => e.pick[0])).toEqual(['2', '3', '2'])
   expect(new Set(entries.map((e: any) => e.why)).size).toBe(1)
+})
+
+test("GRIM-680: a level that a guest pressed is logged and read under the guest's name, and one in no shape of the service's is refused", async ($, on) => {
+  const w = await decisionsPane(on, $)
+  const s = browserService(w, $)
+  await typedBrowser($)
+  const guest = '"Maya" on "Pixel" (phone 3f2a)'
+  const by = (n: number, who: string, press: Record<string, unknown>) => browserPress(w, s, { id: pressIdOf(n), act: 'guest', guest: who, press })
+  expect(await by(1, guest, { act: 'level', level: 2 })).toEqual(['done'])
+  expect((await readLevel($)).text).toContain(guest)
+  expect(await by(2, guest, { act: 'level', level: 3, goal: 'GRIM-1' })).toEqual(['done'])
+  expect((await readLevel($)).text).toContain(guest)
+  const whys = () => parsed(w, LOG).entries.filter((e: any) => e.source === 'owner').map((e: any) => e.why)
+  expect(whys()).toEqual([`Set on the Brigade page by a guest: ${guest}`, `Set on the Brigade page by a guest: ${guest}`])
+  expect(await by(3, 'the owner', { act: 'level', level: 1 })).toEqual(['refused'])
+  expect(s.states.at(-1).level).toMatchObject({ level: 3, goal: 'GRIM-1', guest })
+  // The lead's note and the band above the prompt name the guest too, and neither says that the owner set it.
+  await turn($)
+  expect(w.notes.filter(note => note.includes('Turbo was set'))).toEqual([guestNote('GRIM-1', guest)])
+  const lines = (await bandTexts(await band($))).join(' ')
+  expect(lines).toContain(guest)
+  expect(lines).not.toContain('set by your command')
+  expect(guestNote('GRIM-1', guest)).toContain(guest)
+  expect(guestNote('GRIM-1', guest)).not.toContain("the owner's /brigade turbo command")
+  expect(guestNote('GRIM-1', guest)).not.toContain(LEVEL3_GOAL_FENCE)
+  expect(guestNote(undefined, guest)).toContain(guest)
+  // The owner's press of the level the guest set makes it the owner's.
+  expect(await browserPress(w, s, { id: pressIdOf(5), act: 'level', level: 3 })).toEqual(['done'])
+  expect((await readLevel($)).text).not.toContain('Maya')
+  // The owner's own press after it is the owner's again.
+  expect(await browserPress(w, s, { id: pressIdOf(4), act: 'level', level: 2 })).toEqual(['done'])
+  expect((await readLevel($)).text).not.toContain('Maya')
+  expect(whys()).toHaveLength(4)
+  // And so does the owner's command, with the guest's goal gone.
+  expect(await by(6, guest, { act: 'level', level: 2, goal: 'GRIM-2' })).toEqual(['done'])
+  expect((await readLevel($)).text).toContain('GRIM-2')
+  await typedLevel($, 'auto')
+  expect((await readLevel($)).text).not.toMatch(/Maya|GRIM-2/)
 })
 
 test("GRIM-566: a line pressed on the page goes into the chat as the owner's words, once, and the mod says whether the engine took it", async ($, on) => {

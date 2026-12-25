@@ -46,6 +46,9 @@ const messageMarkdownScript = () => wrapModule(readPart(join(import.meta.dirname
 /** What each app can do and is called, as a page's `apps`. */
 export const appsScript = () => wrapModule(readPart(join(import.meta.dirname, '..'), 'apps.mjs'), 'apps')
 
+/** Where a popover stands, as a page's `popover`. */
+export const popoverScript = () => wrapModule(readPart(join(import.meta.dirname, '..'), 'popover.mjs'), 'popover')
+
 /** What each page has: the look, the way to the app, and what it draws with. */
 export const sharedStyle = () => read('panel.css')
 export const sharedScript = () => appsScript() + read('bridge.js') + read('draw.js')
@@ -81,7 +84,7 @@ export function assemblePage(style = panelStyle(), script = panelScript(sharedSc
 export const panelPage = (depsDir: string) => assemblePage(panelStyle(), appLibrary(depsDir) + markdownLibrary(depsDir) + panelScript(sharedScript()))
 
 /** The same of a page in a browser. */
-export const browserScript = () => read('browser.js') + read('draw.js')
+export const browserScript = () => read('browser.js') + read('browser-link.js') + read('draw.js')
 
 /** A page for a browser, and the policy that goes with it as a header, which alone can forbid another page to frame it. */
 export function assembleBrowserPage(style: string, script: string, template = read('browser.html')): { html: string; policy: string } {
@@ -91,5 +94,25 @@ export function assembleBrowserPage(style: string, script: string, template = re
   }
 }
 
-/** The Brigade panel's page for a browser, with the Markdown lexer from the deps folder `depsDir`. */
-export const browserPanelPage = (depsDir: string) => assembleBrowserPage(panelStyle(), markdownLibrary(depsDir) + panelScript(browserScript()))
+/** The phone room's popup is the voice page's (../voice/multiplayer.js), so there is one switch to keep right. */
+const voicePart = (name: string) => readPart(join(import.meta.dirname, '..', 'voice'), name)
+
+/** The QR code's package as its authors ship it, licence and all, from the deps folder `depsDir`. The voice pages carry it too. */
+export const qrPackage = (depsDir: string) => readFileSync(join(depsDir, 'node_modules', 'qrcode-generator', 'dist', 'qrcode.js'), 'utf8').replaceAll('\r\n', '\n')
+
+/** The Brigade panel's page for a browser, with the Markdown lexer and the QR code's package from the deps folder `depsDir`. */
+export const browserPanelPage = (depsDir: string) =>
+  assembleBrowserPage(
+    // The popup's own look holds inside it alone: the panel has classes of the same names.
+    panelStyle() + slim(`${voicePart('pop.css')}\n#multiplayer {\n${voicePart('multiplayer.css')}}\n`, 'style'),
+    markdownLibrary(depsDir) + `${qrPackage(depsDir)}\n` +
+      panelScript(browserScript() + popoverScript() + voicePart('qr.js') + voicePart('multiplayer.js')),
+  )
+
+/** The same for a phone that joined the room: it joins in place of the sign-in of a link, and has a way to the voice page. */
+export const phonePanelPage = (depsDir: string) =>
+  assembleBrowserPage(
+    panelStyle() + slim(read('phone-bridge.css'), 'style'),
+    markdownLibrary(depsDir) + panelScript(read('browser.js') + read('phone-bridge.js') + read('draw.js')),
+    read('browser.html').replace('<div id="panel">', `<nav class="room-ways" aria-label="Views"><p class="small soft">What you write and press here goes to the lead, its members and their AI providers, with your name and this phone's.</p><a href="/">Voice</a></nav>\n<div id="panel">`),
+  )

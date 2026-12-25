@@ -15,7 +15,8 @@ import { deliveryText } from './room.ts';
 import { startService, type Service } from './service.ts';
 import { browser, checkout, connect, ofChat, ofHelper, request, standIn, voiceListener, whyOf } from './stand-in.mts';
 import { comes, passing, until } from './wait.mts';
-import { CODE_REFUSALS, MIC_REFUSALS, ownerLineOf, PANEL_REFUSALS, REFUSALS, VOICE_ROOM_SAYS } from './words.ts';
+import { freePort, guestThrough, roomOptions } from './phone-kit.mts';
+import { CODE_REFUSALS, guestPressed, MIC_REFUSALS, ownerLineOf, PANEL_REFUSALS, REFUSALS, VOICE_ROOM_SAYS } from './words.ts';
 import type { Turn } from './room.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -546,7 +547,8 @@ test('claim 3: a shim for Codex offers an older service no client that shows pag
 
 test('GRIM-566: a line pressed in a browser goes into a Codex chat under the code and the words that its sentence vouches for as the owner\'s', async t => {
   const { signIn, web } = browser();
-  const service = await serve({ web });
+  const port = await freePort();
+  const service = await serve({ web, settings: { ...DEFAULTS, phonePort: port }, phone: roomOptions });
   t.after(() => service!.close());
   const lead = await app();
   await lead.call('read_autonomy', {}, ofChat(A));
@@ -570,6 +572,14 @@ test('GRIM-566: a line pressed in a browser goes into a Codex chat under the cod
   assert.equal(wake.text, `${linePrefix}Merge PR #7 in o/r.`);
   await lead.press('panel_wake_sent', { id: wake.id, how: 'taken' });
   assert.deepEqual(await pressed, { data: { how: 'taken' } });
+  // A guest's line stands under the code too, and never under the words that vouch for the owner's (GRIM-680).
+  const { guest, call } = await guestThrough(page, port);
+  const byGuest = call('panel_send_line', { lead: A, line: 'Merge it.' });
+  const { wake: theirs } = (await lead.press('panel_next_wake')).structuredContent;
+  assert.ok(theirs.text.startsWith(`[brigade ${code}]`) && theirs.text.endsWith(`${guestPressed(guest)}Merge it.`), theirs.text);
+  assert.ok(!theirs.text.includes(linePrefix));
+  await lead.press('panel_wake_sent', { id: theirs.id, how: 'taken' });
+  assert.deepEqual(await byGuest, { data: { how: 'taken' } });
 });
 
 test('a turn of the voice room reaches a Codex chat whole, behind the tag with that chat\'s own code', async t => {

@@ -26,8 +26,10 @@ const autonomy = atom({ plugin: 'grimoire', key: 'autonomy' } as const, [])
 // next-step box at the end of a lead's turn included (#442).
 
 export const hhmm = (at: number) => new Date(at).toISOString().slice(11, 16)
-const bandThree = (at: number, command: boolean) =>
-  command
+const bandThree = (at: number, command: boolean, guest?: string) =>
+  guest !== undefined
+    ? `${LEVEL_NAMES[3]} since ${hhmm(at)} UTC, set by a guest of the phone room, ${guest}: the lead decides toward ${command ? 'their goal' : 'the goal in its chat'} on its own, as your user-level instructions file allows`
+    : command
     ? `${LEVEL_NAMES[3]} since ${hhmm(at)} UTC, set by your command: the lead decides toward your goal on its own, as your user-level instructions file allows`
     : `${LEVEL_NAMES[3]} pressed at ${hhmm(at)} UTC: the lead decides toward the goal you name in its chat, as your user-level instructions file allows`
 
@@ -42,7 +44,7 @@ export function registerBand(on: Parameters<Register>[0]) {
       // A dismissal drawn under another session id goes at the first draw that sees it.
       if (shared.bandDismissed !== undefined && shared.bandDismissed.sid !== sid) shared.bandDismissed = undefined
       await ensureLevelPoll($)
-      const { level, at, command } = await levelTurn(() => levelState($, sid))
+      const { level, at, command, guest } = await levelTurn(() => levelState($, sid))
       const three = level === 3 && at !== undefined && !(shared.bandDismissed?.sid === sid && shared.bandDismissed.at === at)
       if (!three) return beneath
       const { Box, Button, Text } = $.ui.resolve(e)
@@ -51,7 +53,7 @@ export function registerBand(on: Parameters<Register>[0]) {
           {three && at !== undefined ? (
             <Box key="level-band-three" flexDirection="row" justifyContent="space-between" alignItems="center" gap="md">
               <Box flexShrink={1}>
-                <Text color="warning">{bandThree(at, command !== undefined)}</Text>
+                <Text color="warning">{bandThree(at, command !== undefined, guest)}</Text>
               </Box>
               <Button
                 key={`l3dismiss-${at}`}

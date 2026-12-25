@@ -33,7 +33,8 @@
 .phone-mic .bad:empty, .phone-mic .soft:empty { display: none; }
 .phone-mic [hidden] { display: none; }
 .phone-sound { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
-.phone-share-row { padding-top: 10px; border-top: 1px solid var(--line); }
+.phone-share-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.phone-share-row a { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; }
 .phone-share-row .share { margin-left: -6px; color: var(--text); font-size: 13px; }
 .phone-share-row .share[aria-expanded='true'] { background: var(--raised); }
 .phone-pop .pop-foot { display: flex; justify-content: flex-end; padding: 10px 16px; border-top: 1px solid var(--line); }

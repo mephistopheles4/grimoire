@@ -10,7 +10,10 @@
 // carry `controls`. Claude Code's page has none of the three, since there each needs the mod's proof (incantation C93).
 function createMultiplayer(given) {
   'use strict';
-  const { h, fill, call, render, onOpen, wisp, onWisp, popOut, isLive } = given;
+  const { h, fill, render, onOpen, wisp, onWisp, popOut, isLive, room } = given;
+  // On the Brigade page (`room`, GRIM-680) it is the same room under the page's own words: another call, and no group rules.
+  const call = (tool, inputs, isPoll) => given.call(room && tool === 'voice_multiplayer' ? room.tool : tool, inputs, isPoll);
+  const TITLE = room?.title ?? 'Multiplayer voice';
   // In a frame each call goes through the app, so the popup looks only while it is open, and the button is lit from the
   // page's own view (`isLive`) the rest of the time (docs/spec/incantation/03-modules.md).
   const inFrame = typeof popOut === 'function';
@@ -86,7 +89,7 @@ function createMultiplayer(given) {
     const joined = Array.isArray(data.joined) ? data.joined.filter(one => typeof one?.person === 'string' && typeof one?.phone === 'string' && typeof one?.ref === 'string') : [];
     const code = typeof data.code === 'string' && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(data.code) ? data.code : undefined;
     const owner = typeof data.owner === 'string' && NAME.test(data.owner) ? data.owner : undefined;
-    state = { isOn: data.isOn, oneNetwork: data.oneNetwork === true, link: typeof data.link === 'string' ? data.link : undefined, code, why: WHY[data.why] ? data.why : undefined, owner, joined, controls: data.controls === true };
+    state = { isOn: data.isOn, oneNetwork: data.oneNetwork === true, link: typeof data.link === 'string' ? data.link : undefined, code, why: WHY[data.why] ? data.why : undefined, owner, joined, controls: data.controls === true, steers: data.steers === true };
     // The field opens with the saved name, and keeps what the owner is typing.
     if (!isTyping) typed = owner ?? '';
     return true;
@@ -175,14 +178,17 @@ function createMultiplayer(given) {
       done && h('p', { key: 'done', class: 'small soft', role: 'status' }, done));
   }
 
+  /** The page that a phone opens: the Brigade page from the Brigade page, where nothing asks for a mic, and else the voice page. */
+  const address = () => (state.link && room ? `${state.link}${room.path}` : state.link);
+
   /** The address with the join code after '#', which the phone's page reads and no request carries. */
-  const joinLink = () => (state.code ? `${state.link}#join=${state.code}` : state.link);
+  const joinLink = () => (state.code ? `${address()}#join=${state.code}` : address());
 
   async function copy() {
     if (!state.link) return;
     try {
       // The address alone: a clipboard can be synced off this computer, so the code stays out of it (S10).
-      await navigator.clipboard.writeText(state.link);
+      await navigator.clipboard.writeText(address());
       copied = true;
       redraw();
       setTimeout(() => {
@@ -233,7 +239,7 @@ function createMultiplayer(given) {
           h('p', { key: 'none', class: 'none small soft' }, 'Nobody yet. Each person who joins shows here with their name.'),
           h('p', { key: 'firewall', class: 'small soft' }, 'If this computer asks whether Node may accept connections, allow it. On Windows, allow Private networks only. On a Mac, this lets every Node program accept connections.'),
         ]
-        : h('ul', { key: 'list', role: 'list' }, joined.map(({ person, phone, host, mine, ref }) => {
+        : h('ul', { key: 'list', role: 'list' }, joined.map(({ person, phone, host, mine, ref, mark }) => {
           // `(host)` holds brackets, which no name can: a look-alike name never reads as the owner (S6.8.3).
           const who = `${person}${host === true ? ' (host)' : ''}`;
           const isGoing = removing.has(ref);
@@ -241,7 +247,7 @@ function createMultiplayer(given) {
             h('svg', { class: 'icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' }, h('path', { d: PHONE })),
             h('div', { class: 'grow' },
               h('p', { class: 'who' }, h('span', { dir: 'auto' }, person), host === true && h('span', { class: 'soft' }, ' (host)')),
-              h('p', { class: 'small soft device', dir: 'auto' }, phone)),
+              h('p', { class: 'small soft device', dir: 'auto' }, phone, room && typeof mark === 'string' && ` (phone ${mark})`)),
             state.controls && h('button', {
               key: 'mine', type: 'button', class: 'text-button', 'aria-label': `${mine === true ? 'Not my phone' : 'This is me'}: ${who} on “${phone}”`,
               'aria-disabled': isGoing || busy || acting ? 'true' : undefined,
@@ -260,13 +266,13 @@ function createMultiplayer(given) {
             }, isGoing ? 'Removing' : 'Remove'),
             // A guest types both names, so a row can look like the owner's phone: the press asks once more.
             marking === ref && mine !== true && h('div', { key: 'sure', class: 'kept-row sure', role: 'group', 'aria-label': 'This is me' },
-              h('p', { class: 'small' }, `Is “${phone}”, joined as ${person}, in your hand? What it hears will count as your own words.`),
+              h('p', { class: 'small' }, `Is “${phone}”, joined as ${person}, in your hand? What it hears, and what it presses on the Brigade page, will count as yours.`),
               h('button', { key: 'yes', type: 'button', class: 'text-button', onclick: () => act(ref, { mark: ref, mine: true }) }, 'Yes, it is mine'),
               h('button', { key: 'no', id: 'multiplayer-safe', type: 'button', class: 'text-button', onclick: () => { marking = ''; redraw(); } }, 'Cancel')));
         })),
       hasRemoved && h('p', { key: 'again', class: 'small soft' }, 'They can join again with the new code.'),
       joined.length > 0 && h('p', { key: 'mine', class: 'small soft' }, state.controls
-        ? `Press This is me on your own phone alone: what it hears then counts as your own words.${state.oneNetwork ? '' : ' It stays paired after multiplayer is off, for up to 90 days unused, until you press Not me or Remove.'}`
+        ? `Press This is me on your own phone alone: what it hears, and what it presses on the Brigade page, then counts as yours.${state.oneNetwork ? '' : ' It stays paired after multiplayer is off, for up to 90 days unused, until you press Not me or Remove.'}`
         : 'To mark your own phone, type /incantation phones in the chat.'));
   }
 
@@ -322,7 +328,7 @@ function createMultiplayer(given) {
     const familiarName = typeof w?.name === 'string' && w.name.length > 0 ? w.name : 'Wisp';
     return [
       h('div', { class: 'pop-head' },
-        h('h2', { id: 'multiplayer-title' }, 'Multiplayer voice'),
+        h('h2', { id: 'multiplayer-title' }, TITLE),
         h('button', {
           key: 'switch', type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(isOn), 'aria-labelledby': 'multiplayer-title',
           'aria-describedby': !isOn && oneNetwork ? 'multiplayer-caution multiplayer-network' : 'multiplayer-caution', 'aria-disabled': busy || why === 'unsupported' ? 'true' : undefined, onclick: flip,
@@ -330,7 +336,7 @@ function createMultiplayer(given) {
       h('div', { class: 'pop-body' },
         // The up-front notice, in one concise sentence with zero private config jargon (incantation C56).
         h('p', { key: 'caution', id: 'multiplayer-caution', class: 'caution' },
-          `Anyone on this Wi-Fi with the code can join and talk to ${familiarName}, which can run commands on this PC.`),
+          `Anyone on this Wi-Fi with the code can join and talk to ${familiarName}, which can run commands on this PC.${state.steers ? ' They also see the Brigade page, and can answer and steer its leads and members.' : ''}`),
         // Where no system marks a network Private, this line is the warning, before the press (docs/adr/0086).
         !isOn && oneNetwork && h('p', { key: 'one-network', id: 'multiplayer-network', class: 'why' },
           'Turn it on only on a network you trust, such as your home Wi-Fi. It works on that network alone, and stops when this computer leaves it or Grimoire restarts.'),
@@ -350,10 +356,10 @@ function createMultiplayer(given) {
             h('button', { type: 'button', class: 'button', 'aria-disabled': busy ? 'true' : undefined, onclick: save }, 'Save')),
           h('p', { class: 'small soft' }, 'People who join see this name until you clear it. Changing it does not change which lines count as yours.'),
           nameSaid && h('p', { key: 'name-said', class: 'note small any warn', role: 'alert' }, nameSaid)),
-        isOn && !why && link && code(link),
+        isOn && !why && link && code(address()),
         // A phone marked as the owner's stays paired with the room off or blocked, so it can be undone or removed there too.
         ((isOn && !why) || (state.controls && joined.some(one => one.mine === true))) && joinedList(joined),
-        groupRules(w),
+        !room && groupRules(w),
         state.controls && keptData(),
         said && h('p', { key: 'said', class: 'note small any warn', role: 'alert' }, said)),
       h('div', { class: 'pop-foot' }, h('button', { key: 'close', type: 'button', class: 'button', onclick: () => pop.hidePopover() }, 'Close')),
@@ -363,7 +369,7 @@ function createMultiplayer(given) {
   function place() {
     const at = document.getElementById('multiplayer-button')?.getBoundingClientRect();
     if (!at) return;
-    pop.style.right = `${popRight(innerWidth, at.right, pop.offsetWidth)}px`;
+    pop.style.right = `${popover.popRight(innerWidth, at.right, pop.offsetWidth)}px`;
     pop.style.maxHeight = '';
     const tall = pop.offsetHeight;
     const below = innerHeight - at.bottom - 20;
@@ -392,15 +398,17 @@ function createMultiplayer(given) {
     }
   });
   addEventListener('resize', () => isOpen() && place());
-  setInterval(() => document.hidden || (inFrame && !isOpen()) || look(), LOOK_MS);
-  if (!inFrame) look();
+  setInterval(() => document.hidden || ((inFrame || room) && !isOpen()) || look(), LOOK_MS);
+  if (!inFrame && !room) look();
 
   return {
     close() {
       if (isOpen()) pop.hidePopover();
     },
     /** The QR button, beside Stop voice: it shows when multiplayer is on. */
-    button: () =>
+    button: () => room ? h('button', {
+        key: 'multiplayer', id: 'multiplayer-button', type: 'button', class: 'text-button', 'aria-haspopup': 'dialog', 'aria-expanded': String(isOpen()), onpointerdown: () => { wasOpen = isOpen(); }, onclick: toggle,
+      }, TITLE) :
       h('button', {
         key: 'multiplayer', id: 'multiplayer-button', type: 'button', class: `button icon-button share right${isLit() ? ' live' : ''}`,
         'aria-label': 'Multiplayer voice', 'aria-haspopup': 'dialog', 'aria-expanded': String(isOpen()), onpointerdown: () => { wasOpen = isOpen(); }, onclick: toggle,

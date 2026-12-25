@@ -1713,6 +1713,8 @@
 
   const WHO = { lead: "The lead's own pick", relayed: 'Your answer, as the lead relayed it', owner: 'The level, set by you', pane: 'The level, reset', alarm: 'Not from a press' };
 
+  const whoOf = ({ source, guest }) => (guest === undefined ? WHO[source] : `The level, set by a guest, ${guest}`);
+
   /** One decision, or a question with the entry that answers it. */
   function decision(entry, answer, place) {
     const own = answer ?? entry;
@@ -1720,7 +1722,7 @@
       h('span', { class: 'any' }, text, isPicked && h('span', { class: 'small' }, own.source === 'relayed' ? ' (your answer)' : ' (picked)')));
     const reasons = [['Why', own.why], ['To undo', own.undo], ['Come back to it', own.revisit]].filter(([, text]) => text);
     return h('article', { key: entry.key, class: 'decision' },
-      facts(place, entry.waiting && !answer ? 'The lead asked you' : WHO[own.source], `${when(own.at)} at ${own.levelName}`, entry.work),
+      facts(place, entry.waiting && !answer ? 'The lead asked you' : whoOf(own), `${when(own.at)} at ${own.levelName}`, entry.work),
       entry.question && h('h4', { class: 'asked any' }, entry.question),
       [entry.flag, answer?.flag].filter(Boolean).map(flag => h('p', { class: 'flag' }, icon('flag'), h('span', { class: 'any' }, flag))),
       h('ul', {}, own.pick && !entry.options.includes(own.pick) && option(own.pick, true), entry.options.map(text => option(text, text === own.pick))),
@@ -1783,7 +1785,7 @@
         h('div', { class: 'row top' },
           h('button', { type: 'button', id, class: 'name grow any', 'aria-expanded': String(isOpen), onclick: open }, h('span', { class: isOpen ? undefined : 'clip' }, title), isUnread && h('span', { class: 'unseen' }, ' (unread)')),
           h('span', { class: 'small soft' }, when(at))),
-        facts(waiting ? 'The lead asked you' : WHO[source], work),
+        facts(waiting ? 'The lead asked you' : whoOf(entry), work),
         isOpen && h('div', { key: 'open', class: 'inner' }, decision(entry), unflag && h('div', { class: 'row' }, button('Unflag', () => unflag([key]), { off: isWaiting('flagged') })))));
   }
 
@@ -1971,7 +1973,7 @@
   }
 
   function autonomy() {
-    const { level, setAt, goal } = snap.autonomy;
+    const { level, setAt, goal, guest } = snap.autonomy;
     const newest = snap.decisions?.history.find(({ source }) => source === 'owner' || source === 'pane');
     const wasReset = level === 1 && !isSearchOn() && newest?.source === 'pane'; // A8
     const off = isWaiting('level');
@@ -2008,6 +2010,7 @@
       ui.goal === undefined
         ? h('div', { key: 'says', class: 'says small' },
           h('p', { class: 'explains' }, wasReset && 'Set back to Manual when the app or the service restarted. ', LEVEL_LINES[level]),
+          guest !== undefined && h('p', { class: 'any' }, `Set by a guest, ${guest}.`),
           (level === 3 || goal) && h('p', { class: 'goal any' }, goal ? `Goal: ${goal}` : 'No goal set here, so the lead asks you for one in its chat.', ' ',
             level === 3 && button(goal ? 'Change goal' : 'Add a goal', openGoal, { key: 'change', off, look: 'text-button inline' })))
         : h('div', { key: 'goal', class: 'goal-box' },
@@ -2061,7 +2064,7 @@
       button('Change', () => {
         change();
         mark('new');
-      }, { look: 'text-button change' }), signOut(), popOut());
+      }, { look: 'text-button change' }), phoneRoom(), signOut(), popOut());
   }
 
   /**
@@ -2078,6 +2081,15 @@
   const popOutLine = () => snap?.inPane === true && h('div', { key: 'popout-line', class: 'popout-line' }, popOut(), noteAt('popout'));
 
   /** Where the page has signed in, it can sign out (B5). */
+  /** The phone room, on this computer's page in a browser alone: a pane and an app's page say where it is. */
+  const room = typeof createMultiplayer === 'function'
+    ? createMultiplayer({ h, fill, call: host.call, render: () => {}, room: { tool: 'panel_room', title: 'Phone room', path: 'brigade' } })
+    : undefined;
+  const phoneRoom = () => snap?.inPane !== true ? room?.button() : button('Phone room', () => {
+    note('popout', 'To let phones in, open this page in your browser.');
+    render();
+  }, { look: 'text-button' });
+
   const signOut = () => {
     const leave = () => {
       host.leave();
@@ -2098,6 +2110,7 @@
       return h('li', { key: id }, h('button', { type: 'button', class: 'pick', onclick: () => choose(id) },
         h('span', { class: name ? 'grow any' : 'grow soft' }, name || 'No name'), harness && h('span', { class: 'small soft' }, harness), h('span', { class: 'id' }, shortOf(id)), h('span', { class: 'small soft age' }, updatedAt > 0 && ageText(updatedAt, now))));
     })),
+    phoneRoom(),
     signOut());
 
   function notTold() {
@@ -2140,7 +2153,7 @@
       if (isStale()) return whole(h('p', { class: 'soft any' }, refusal?.split('\n')[0] ?? 'The Brigade service does not answer. The panel keeps trying.'));
       return isAhead(askedAt + HALF_SECOND) ? [] : whole(h('p', { class: 'soft' }, 'Connecting to the Brigade service.'));
     }
-    if (!snap.activeLead) return snap.leads?.length ? picker() : whole(popOutLine(), passage(host.words.none), signOut());
+    if (!snap.activeLead) return snap.leads?.length ? picker() : whole(popOutLine(), passage(host.words.none), phoneRoom(), signOut());
     const talking = chatCard();
     return [
       h('header', { key: 'header' },

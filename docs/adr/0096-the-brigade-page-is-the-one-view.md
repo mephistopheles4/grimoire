@@ -39,8 +39,8 @@ from the page alone.
   pane. Its presses for a member are refused, and its list of what waits is empty,
   until that chat starts again on the newer copy.
 
-A phone loses nothing: the pane could not be seen there, and the page does not open
-there yet.
+A phone loses nothing: the pane could not be seen there. The page opens there through
+the phone room ([ADR 0097](0097-the-brigade-page-goes-through-the-phone-room.md)).
 
 **Alternatives.** Keeping the pane as it was, with new work on the page alone,
 leaves two views that drift apart, and a key that allows a request in a second way.

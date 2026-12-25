@@ -1,0 +1,87 @@
+// The Brigade page behind the phone room's door (./room-door.ts; docs/spec/brigade-panel/03-modules.md). The door hands it
+// only a call that passed every check, with the joined phone it came from. It says which calls a phone may make and who is
+// calling: the page's own answers do the rest, as for the page on this computer.
+
+import { presserOf } from './phone-store.ts'
+import type { Presser } from './phone-store.ts'
+import type { DoorRoom, DoorSide, RoomPhone } from './room-door.ts'
+import { PHONE_BRIGADE_SAYS } from './words.ts'
+
+type Given = { data?: object } | { refused: string }
+
+export type BrigadeRoomOptions = {
+  /** The page a phone gets, and its `Content-Security-Policy`. It holds no data. */
+  page: { html: string; policy: string }
+  /** Answers one call of the page, as for the page on this computer. `caller` is one object for all calls of one phone. */
+  answer(body: unknown, caller: object, from: { presser: Presser; signal: AbortSignal }): Promise<Given>
+}
+
+/** All that a phone may call: a new call of the page reaches no phone until it is named here, or in `NOT_ON_A_PHONE`. */
+export const PHONE_TOOLS: readonly string[] = [
+  'panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin',
+  'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss', 'panel_send_line',
+]
+/** The room's own switch, with its QR code and who joined: the owner's, at the computer (docs/adr/0023). */
+export const ROOM_TOOL = 'panel_room'
+/** What the page has on this computer alone: the switch, and two that open something there that a phone opens by itself, or has no use for. */
+export const NOT_ON_A_PHONE: readonly string[] = ['panel_popout', 'panel_open_link', ROOM_TOOL]
+
+export function openBrigadeRoom({ page, answer }: BrigadeRoomOptions, { failed }: Pick<DoorSide, 'failed'>): DoorRoom {
+  /** By phone: what its calls share, and what ends the ones that wait. */
+  const callers = new Map<string, { caller: object; cut: AbortController }>()
+  const running = new Set<Promise<object>>()
+
+  function end(id: string): void {
+    callers.get(id)?.cut.abort()
+    callers.delete(id)
+  }
+
+  async function call(phone: RoomPhone, body: object): Promise<object> {
+    const { tool } = body as { tool?: unknown }
+    if (!PHONE_TOOLS.includes(tool as string)) return { refused: NOT_ON_A_PHONE.includes(tool as string) ? PHONE_BRIGADE_SAYS.here : PHONE_BRIGADE_SAYS.call }
+    const own = callers.get(phone.id) ?? { caller: {}, cut: new AbortController() }
+    callers.set(phone.id, own)
+    const work = answer(body, own.caller, { presser: presserOf(phone), signal: own.cut.signal })
+    running.add(work)
+    try {
+      return withoutCommand(await work)
+    } catch (problem) {
+      failed('phone page call', problem)
+      // As the page on this computer has it: nobody can tell what the call did.
+      return {}
+    } finally {
+      running.delete(work)
+    }
+  }
+
+  const cut = () => [...callers.keys()].forEach(end)
+
+  return {
+    pages: new Map([['/brigade', () => ({ body: page.html, type: 'text/html; charset=utf-8', policy: page.policy })]]),
+    calls: new Map([['/brigade/call', call]]),
+    cut,
+    // The waiting calls end while their connections still stand, so each page hears at once that the room closed.
+    closing: async () => {
+      cut()
+      await Promise.allSettled(running)
+    },
+    drop: end,
+  }
+}
+
+/** Where an app's voice server has the room: its process has no Brigade page, and `/brigade` says so. */
+export function openNoBrigadeRoom(): DoorRoom {
+  const body = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Brigade</title><h1>Voice only</h1><p>${PHONE_BRIGADE_SAYS.voiceOnly}</p><p><a href="/">Voice</a></p>`
+  return {
+    pages: new Map([['/brigade', () => ({ body, type: 'text/html; charset=utf-8', policy: "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" })]]),
+    calls: new Map(),
+    cut: () => {},
+    drop: () => {},
+  }
+}
+
+/** With no window opened, the page on this computer shows a command that holds a one-time ticket and paths of this computer. A phone never gets it. */
+function withoutCommand(given: Given): Given {
+  if ('refused' in given || !given.data || !('command' in given.data)) return given
+  return { refused: PHONE_BRIGADE_SAYS.noWindow }
+}

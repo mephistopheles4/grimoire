@@ -13,6 +13,8 @@ import type { WsModule } from './mcp-types.ts'
 import { nameOf, tagOf } from './phone-store.ts'
 import { openRoomDoor, parsed } from './room-door.ts'
 import type { DoorOptions, DoorRoom, DoorSide, PhoneAccess, RoomPhone, Served } from './room-door.ts'
+import { openBrigadeRoom, openNoBrigadeRoom } from './phone-brigade.ts'
+import type { BrigadeRoomOptions } from './phone-brigade.ts'
 import { PHONE_SAYS } from './words.ts'
 
 export type VoiceRoomOptions = {
@@ -33,7 +35,8 @@ export type VoiceRoomOptions = {
   wrapSound?(sound: PhoneSound): PhoneSound
 }
 
-export type PhoneOptions = DoorOptions & VoiceRoomOptions
+/** `brigade` is the Brigade page's, which only the Brigade service has: the room of an app's voice server says so in its place. */
+export type PhoneOptions = DoorOptions & VoiceRoomOptions & { brigade?: BrigadeRoomOptions }
 
 /** How long a socket whose place a new one took may take to close, after it is told. */
 const REPLACED_MS = 1000
@@ -42,8 +45,8 @@ const MAX_UNREAD = 32 * 1024 * 1024
 /** What a phone may call (S7.6). `voice_start` and `voice_stop` are not here: a phone neither starts nor stops this computer's voice; its door leaves the room. */
 const PAGE_CALLS = new Set(['voice_view', 'voice_next', 'voice_mute'])
 
-/** The phone room as both its hosts open it: the door, with the voice behind it. */
-export const openPhoneAccess = (options: PhoneOptions): PhoneAccess => openRoomDoor(options, [door => openVoiceRoom(options, door)])
+/** The phone room as both its hosts open it: the door, with the voice and the Brigade page behind it. */
+export const openPhoneAccess = (options: PhoneOptions): PhoneAccess => openRoomDoor(options, [door => openVoiceRoom(options, door), door => (options.brigade ? openBrigadeRoom(options.brigade, door) : openNoBrigadeRoom())])
 
 function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
   const { ws, page, answerPage } = options

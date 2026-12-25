@@ -5,7 +5,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Timer } from 'claude-code'
 import {
   LEVEL_NAMES, LEVEL_REPLIES, anyStoredAbove1, clockTime, commandEntry, commandHolds, keptLevel, levelInForce,
-  levelOriginAllowed, ownerEntry, paneEntry, parseLevelCommand, storedLevel,
+  guestEntry, levelOriginAllowed, ownerEntry, paneEntry, parseLevelCommand, storedLevel,
 // @ts-ignore TS5097: Node needs the extension.
 } from '../decisions.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -81,7 +81,10 @@ async function storedLevelOf($: EngineInterface, sid: string): Promise<Level> {
 export async function levelSid($: EngineInterface): Promise<string | undefined> {
   const id = await $.session.id()
   if (!SESSION_ID.test(id)) return undefined
-  if (shared.lastLevelSid !== undefined && shared.lastLevelSid !== id) shared.commanded.clear()
+  if (shared.lastLevelSid !== undefined && shared.lastLevelSid !== id) {
+    shared.commanded.clear()
+    shared.levelGuests.clear()
+  }
   shared.lastLevelSid = id
   return id
 }
@@ -107,9 +110,11 @@ export async function levelNow($: EngineInterface, sid: string): Promise<Level> 
 // landing one, with a 3's new press time. The whole record is written, with
 // what `shared` now holds for the session, so a reload can put it back
 // (brigade-panel C4). Inside the lock.
-async function setLevel($: EngineInterface, sid: string, l: Level, set: { pressAt?: number; command?: { at: number; goal: string } } = {}) {
+async function setLevel($: EngineInterface, sid: string, l: Level, set: { pressAt?: number; command?: { at: number; goal: string }; guest?: string } = {}) {
   levelTurns++
   shared.commanded.delete(sid)
+  shared.levelGuests.delete(sid)
+  if (set.guest !== undefined) shared.levelGuests.set(sid, set.guest)
   if (l !== 3) {
     shared.pressedAt.delete(sid)
   } else if (set.pressAt !== undefined) {
@@ -119,7 +124,7 @@ async function setLevel($: EngineInterface, sid: string, l: Level, set: { pressA
   const command = shared.commanded.get(sid)
   const at = command?.at ?? (l === 3 ? shared.pressedAt.get(sid) : undefined)
   await update($, autonomy, () => [
-    { session: sid, level: l, by: command !== undefined ? 'command' : 'press', ...(at !== undefined ? { at } : {}), ...(command !== undefined ? { goal: command.goal } : {}) },
+    { session: sid, level: l, by: set.guest !== undefined ? 'guest' : command !== undefined ? 'command' : 'press', ...(set.guest !== undefined ? { guest: set.guest } : {}), ...(at !== undefined ? { at } : {}), ...(command !== undefined ? { goal: command.goal } : {}) },
   ])
 }
 
@@ -213,8 +218,11 @@ export function stopLevelPoll() {
 // last-pressed one (while the level in force is below it), is a lowering, which happens at once and is logged after; a
 // raise logs what waits first, happens only once its Owner entry is written,
 // and only when no press or change came in between. A press on the level a raise still being logged
-// goes to, with nothing in between, does nothing. A 3 keeps its press time.
-export async function pressLevel($: EngineInterface, l: Level) {
+// goes to, with nothing in between, does nothing. The owner's press on a level a guest set is logged and makes it the
+// owner's. A 3 keeps its press time.
+export async function pressLevel($: EngineInterface, l: Level, guest?: string) {
+  const ofGuest = guest === undefined ? {} : { guest }
+  const entry = guest === undefined ? ownerEntry(l) : guestEntry(l, guest)
   // A reset still waiting lands before the press, so it never undoes one.
   await landWaitingReset($)
   if (shared.resetWaits !== undefined) return
@@ -226,34 +234,36 @@ export async function pressLevel($: EngineInterface, l: Level) {
     if (live !== undefined && live.turn === levelTurns && live.to === l) return { kind: 'none' as const }
     const pressed = await storedLevelOf($, sid)
     const inForce = inForceOf(sid, pressed)
-    if (l === inForce && l === pressed && !shared.raising.has(sid)) {
+    // The owner's press of a level that a guest set makes it the owner's.
+    const isTakenOver = guest === undefined && shared.levelGuests.has(sid)
+    if (l === inForce && l === pressed && !shared.raising.has(sid) && !isTakenOver) {
       // A press of the 3 in force brings back the band's level-3 line it dismissed.
       if (l === 3 && shared.bandDismissed?.sid === sid) shared.bandDismissed = undefined
       return { kind: 'none' as const }
     }
     const turn = ++levelTurns
     if (l <= inForce || l < pressed) {
-      await setLevel($, sid, l)
+      await setLevel($, sid, l, ofGuest)
       return { kind: 'lower' as const }
     }
     shared.raising.set(sid, { turn, to: l })
     return { kind: 'raise' as const, turn, from: inForce }
   })
   shared.raiseFailed = false
-  if (step.kind === 'lower') await appendFixed($, sid, ownerEntry(l), l)
+  if (step.kind === 'lower') await appendFixed($, sid, entry, l)
   if (step.kind === 'raise') {
     // What waits to be logged goes first, so the log never ends on a reset made
     // before this raise. One that could not be written fails the raise; one
     // whose write is still under way lands ahead of it in the log's queue.
     await flushPane($, sid)
     const stuck = shared.paneWaits.get(sid)?.writing === false
-    const entry = stuck ? undefined : await appendFixed($, sid, ownerEntry(l), step.from)
+    const written = stuck ? undefined : await appendFixed($, sid, entry, step.from)
     await levelTurn(async () => {
       if (shared.raising.get(sid)?.turn === step.turn) shared.raising.delete(sid)
-      if (entry === undefined) shared.raiseFailed = true
+      if (written === undefined) shared.raiseFailed = true
       else if (levelTurns === step.turn) {
         const pressed = l === 3 && clockTime(now)
-        await setLevel($, sid, l, pressed ? { pressAt: now } : {})
+        await setLevel($, sid, l, { ...(pressed ? { pressAt: now } : {}), ...ofGuest })
         // A new 3 shows its band line, even at a dismissed 3's time.
         if (pressed && shared.bandDismissed?.sid === sid) shared.bandDismissed = undefined
       }
@@ -281,7 +291,8 @@ export const beforeGoal = (text: string, tail: string) => {
   const i = text.indexOf(REPLY_GOAL)
   return i < 0 ? `${text}${tail}` : `${text.slice(0, i)}${tail}${text.slice(i)}`
 }
-export async function commandLevel($: EngineInterface, l: Level, goal: string | undefined, entryOf = commandEntry): Promise<LevelAnswer> {
+export async function commandLevel($: EngineInterface, l: Level, goal: string | undefined, entryOf = commandEntry, guest?: string): Promise<LevelAnswer> {
+  const ofGuest = guest === undefined ? {} : { guest }
   await landWaitingReset($)
   if (shared.resetWaits !== undefined) return { line: LEVEL_REPLIES.failed, landed: false }
   const sid = await levelSid($)
@@ -293,11 +304,13 @@ export async function commandLevel($: EngineInterface, l: Level, goal: string | 
   const step = await levelTurn(async () => {
     const pressed = await storedLevelOf($, sid)
     const inForce = inForceOf(sid, pressed)
-    if (l !== 3 && goal === undefined && l === inForce && l === pressed && !shared.raising.has(sid)) return { kind: 'none' as const }
+    // The owner's command at a level that a guest set makes it the owner's, as a press does, and ends the guest's goal.
+    const isTakenOver = guest === undefined && shared.levelGuests.has(sid)
+    if (l !== 3 && goal === undefined && l === inForce && l === pressed && !shared.raising.has(sid) && !isTakenOver) return { kind: 'none' as const }
     const turn = ++levelTurns
     if (l !== 3 && (l <= inForce || l < pressed)) {
       // An Auto's goal lands with its lowering, in the same turn as the level.
-      await setLevel($, sid, l, l === 2 && goal !== undefined ? { command: { at: now, goal } } : {})
+      await setLevel($, sid, l, { ...(l === 2 && goal !== undefined ? { command: { at: now, goal } } : {}), ...ofGuest })
       return { kind: 'lower' as const }
     }
     shared.raising.set(sid, { turn, to: l })
@@ -328,11 +341,11 @@ export async function commandLevel($: EngineInterface, l: Level, goal: string | 
     if (shared.raising.get(sid)?.turn === step.turn) shared.raising.delete(sid)
     if (entry === undefined || levelTurns !== step.turn || shared.commandsVoided !== voided || (l === 3 && !clockTime(now))) return
     if (l === 3 && goal !== undefined) {
-      await setLevel($, sid, l, { pressAt: now, command: { at: now, goal } })
+      await setLevel($, sid, l, { pressAt: now, command: { at: now, goal }, ...ofGuest })
       // A landing command 3 shows its band line again.
       if (shared.bandDismissed?.sid === sid) shared.bandDismissed = undefined
     } else {
-      await setLevel($, sid, l, l === 2 && goal !== undefined ? { command: { at: now, goal } } : {})
+      await setLevel($, sid, l, { ...(l === 2 && goal !== undefined ? { command: { at: now, goal } } : {}), ...ofGuest })
     }
     landed = true
   })
@@ -372,6 +385,7 @@ export async function resetPressed($: EngineInterface) {
   await levelTurn(async () => {
     shared.pressedAt.clear()
     shared.commanded.clear()
+    shared.levelGuests.clear()
     shared.raising.clear()
     shared.commandsVoided++
     levelTurns++
@@ -401,7 +415,7 @@ export async function forgetOtherLevels($: EngineInterface, sid: string) {
   if (!SESSION_ID.test(sid)) return
   await levelTurn(async () => {
     let forgot = false
-    for (const m of [shared.pressedAt, shared.raising, shared.commanded]) {
+    for (const m of [shared.pressedAt, shared.raising, shared.commanded, shared.levelGuests]) {
       for (const k of [...m.keys()]) {
         if (k !== sid) {
           m.delete(k)
@@ -435,6 +449,7 @@ export async function restoreLevel($: EngineInterface) {
         if (k === undefined) return undefined
         if (k.pressAt !== undefined) shared.pressedAt.set(sid, k.pressAt)
         if (k.command !== undefined) shared.commanded.set(sid, k.command)
+        if (k.guest !== undefined) shared.levelGuests.set(sid, k.guest)
         if (k.level === 3) shared.levelNoted = true
         return k
       })

@@ -48,7 +48,7 @@ export type PhoneStatus = {
   why?: PhoneWhy
   endsAt?: number
   sha256?: string
-  phones: { id: string; person: string; phone: string; mine: boolean; address: string; seenAt: number }[]
+  phones: { id: string; person: string; phone: string; mine: boolean; /** None from a service before marks. */ mark?: string; address: string; seenAt: number }[]
 }
 
 export type PhoneCommand =
@@ -109,7 +109,7 @@ export const PHONE_COMMAND_SAYS = {
   failed: '/incantation phone failed. It may or may not have worked: type /incantation phones to see.',
   number: 'No phone has that number. Type /incantation phones to see the list.',
   off: 'Multiplayer is off. Nothing listens on the network, and every phone was disconnected.',
-  erased: "Multiplayer is erased: the joined phones, your display name, the certificate and the switch are gone from this computer. Clear this site's data in each phone's browser.",
+  erased: "Multiplayer is erased: the joined phones, your display name, the certificate and the switch are gone from this computer. Names already in messages, logs and chats stay. Clear this site's data in each phone's browser.",
   none: 'No phone has joined.',
   oneNetwork: 'Use it only on a network you trust. It works on this network alone, and stops when this computer leaves it or Grimoire restarts. Type /incantation phone off if this is not your network.',
 } as const
@@ -129,7 +129,7 @@ const shaSays = (status: PhoneStatus): string => (status.sha256 ? `\n\nCertifica
 export function linkSays(status: PhoneStatus, now: number): string {
   if (!status.isOn) return PHONE_COMMAND_SAYS.noLink
   if (!status.once || !status.link) return onSays(status, now)
-  return `Open this once, on a new phone: ${status.link}#once=${status.once}\nIt works once, for 10 minutes, and joins a guest.${shaSays(status)}`
+  return `Open this once, on a new phone: ${status.link}#once=${status.once}\nIt works once, for 10 minutes, and joins a guest, who can speak here and use your Brigade page.${shaSays(status)}`
 }
 
 /** `/incantation phones`: each joined phone with its number, person, name and when it was last seen. No address: the reply goes to the model's provider. */
@@ -140,8 +140,8 @@ export function listSays(status: PhoneStatus, now: number): string {
     const minutes = Math.max(0, Math.round((now - at) / 60000))
     return minutes < 1 ? 'now' : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} d ago`
   }
-  const rows = status.phones.map(({ person, phone, mine, seenAt }, i) => `${i + 1}. ${mine ? 'You (This is me)' : person} on "${phone}", seen ${ago(seenAt)}`)
-  return `${head}\n\n${rows.join('\n')}\n\nType /incantation phone disconnect <number> to disconnect one, or /incantation phone me <number> to mark your own phone, so that its lines count as yours, or /incantation phone not-me <number> to undo that.${shaSays(status)}`
+  const rows = status.phones.map(({ person, phone, mine, mark, seenAt }, i) => `${i + 1}. ${mine ? 'You (This is me)' : person} on "${phone}"${typeof mark === 'string' && /^[0-9a-f]{4}$/.test(mark) ? ` (phone ${mark})` : ''}, seen ${ago(seenAt)}`)
+  return `${head}\n\n${rows.join('\n')}\n\nType /incantation phone disconnect <number> to disconnect one, or /incantation phone me <number> to mark your own phone, so that its lines, and what it presses on the Brigade page, count as yours, or /incantation phone not-me <number> to undo that.${shaSays(status)}`
 }
 
 const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId: '', transcript: '' })

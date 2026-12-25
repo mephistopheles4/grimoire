@@ -80,12 +80,17 @@ export function tagOf({ person, phone, mine }: Pick<Phone, 'person' | 'phone' | 
 /** Who pressed on the Brigade page: the owner, or a guest of the phone room by the name they gave and their phone's. */
 export type Presser = 'owner' | { guest: string }
 
+/** What tells one joined phone from another in a log and in the list of who joined. It opens nothing, and is of a hash, so
+ * no page or log gets a part of the store's id. */
+export const markOf = (id: string): string => createHash('sha256').update(id).digest('hex').slice(0, 4)
+
 /**
  * Who a press from this phone is by. Only a phone the owner marked **This is me** presses as the owner. Both names passed
  * `nameOf`, so neither closes its quotes or reads as the owner's.
+ * The mark is this phone's own while it is joined, since two people may give the same names.
  */
-export function presserOf({ person, phone, mine }: Pick<Phone, 'person' | 'phone' | 'mine'>): Presser {
-  return mine ? 'owner' : { guest: `"${person}" on "${phone}"` }
+export function presserOf({ id, person, phone, mine }: Pick<Phone, 'id' | 'person' | 'phone' | 'mine'>): Presser {
+  return mine ? 'owner' : { guest: `"${person}" on "${phone}" (phone ${markOf(id)})` }
 }
 
 const hashOf = ({ cookie, header }: Key) => createHash('sha256').update(`${cookie}.${header}`).digest('hex')

@@ -8,10 +8,11 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'n
 import { basename, dirname, join } from 'node:path'
 import {
   addMarks, appendEntry, archiveMove, changedTodos, checkArchive, checkAsk, checkInput, checkLog, checkMarks, dropsLiveMark, emptyLog, GOAL_MAX, leadFlagKeys, LEVEL_NAMES,
-  LEVEL_REPLIES, logAnswer, mapInput, markAllSet, markKey, MAX_ARCHIVE_BYTES, MAX_LOG_BYTES, MAX_MARKS_BYTES, mergeMarks, openWaitIds, ownerEntry, paneEntry, pruneArchive,
+  LEVEL_REPLIES, logAnswer, mapInput, markAllSet, markKey, MAX_ARCHIVE_BYTES, MAX_LOG_BYTES, MAX_MARKS_BYTES, mergeMarks, openWaitIds, guestEntry, ownerEntry, paneEntry, pruneArchive,
   reviewCards, serializeArchive, serializeLog, serializeMarks, SHAPE_TAIL, TODO_WAIT_RULE, todosHaveOpenWaits, withArchive, withLeadFlags,
 } from '../decisions.ts'
 import type { ArchivePart, DecisionLog, Level, MarksFile, MarkState, ReadLog } from '../decisions.ts'
+import { isGuestName } from '../messages.ts'
 import { checkRoster, MAX_ROSTER_BYTES, oneLine, REPO, serialize, SESSION_ID, stampSince } from '../roster.ts'
 import { folderSpelling } from '../start.ts'
 import type { Pair, Roster } from '../types'
@@ -37,7 +38,7 @@ type Kept<T> = Checked<T | undefined>
 export type Ticks = { kind: 'ticks'; v: 1; ticking: Pair[]; done: string[] }
 
 /** `pane` is a level the service put back by itself. */
-export type Autonomy = { kind: 'autonomy'; v: 1; level: Level; setAt: number; goal?: string; source: 'owner' | 'pane' }
+export type Autonomy = { kind: 'autonomy'; v: 1; level: Level; setAt: number; goal?: string; source: 'owner' | 'pane'; /** The guest who set it, by name, where it was not the owner. */ guest?: string }
 
 export type Meta = {
   id: string
@@ -85,7 +86,8 @@ export type Leads = {
   /** Level 1 when the file is missing or fails its check. */
   autonomy(lead: string): Autonomy
   /** The owner's own change of the level. */
-  setAutonomy(lead: string, level: unknown, goal?: string): Checked<Autonomy & { previousLevel: Level }>
+  /** With `guest`, a guest of the phone room set it, by name. */
+  setAutonomy(lead: string, level: unknown, goal?: string, guest?: string): Checked<Autonomy & { previousLevel: Level }>
   meta(lead: string): Meta | undefined
   /** The lead called on this connection. One with a panel makes the lead live and holds its level. */
   seen(caller: Caller, lead: string): void
@@ -137,6 +139,8 @@ export const isAutonomy = shape({
   setAt: count,
   'goal?': isLine(GOAL_MAX),
   source: v => v === 'owner' || v === 'pane',
+  // A version from before guests reads such a level as unusable, which is level 1.
+  'guest?': isGuestName,
 })
 const isMeta = shape({
   id: isText,
@@ -448,18 +452,19 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     return isSaved
   }
 
-  function setAutonomy(lead: string, level: unknown, goal = ''): Checked<Autonomy & { previousLevel: Level }> {
+  function setAutonomy(lead: string, level: unknown, goal = '', guest?: string): Checked<Autonomy & { previousLevel: Level }> {
     if (!isLevel(level)) return { error: LEAD_REFUSALS.level }
     const kept = goalFor(level, goal)
     if ('error' in kept) return kept
     const clean = kept.value
     const previousLevel = autonomy(lead).level
     const isLower = level === 1 || level < previousLevel
+    const entry = guest !== undefined ? guestEntry(level, guest) : ownerEntry(level)
     // A lower level is never held up by the log. Anything else needs its entry there first.
-    if (!isLower && 'error' in append(lead, ownerEntry(level), previousLevel, true)) return { error: LEVEL_REPLIES.notLogged }
-    const next: Autonomy = { kind: 'autonomy', v: 1, level, setAt: Date.now(), ...(clean ? { goal: clean } : {}), source: 'owner' }
+    if (!isLower && 'error' in append(lead, entry, previousLevel, true)) return { error: LEVEL_REPLIES.notLogged }
+    const next: Autonomy = { kind: 'autonomy', v: 1, level, setAt: Date.now(), ...(clean ? { goal: clean } : {}), source: 'owner', ...(guest === undefined ? {} : { guest }) }
     if (!saveLevel(lead, next)) return { error: LEAD_REFUSALS.levelUnwritten }
-    if (isLower && 'error' in append(lead, ownerEntry(level), level, true)) files.error('lead level entry', undefined)
+    if (isLower && 'error' in append(lead, entry, level, true)) files.error('lead level entry', undefined)
     return { value: { ...next, previousLevel } }
   }
 
