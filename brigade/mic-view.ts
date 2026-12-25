@@ -183,6 +183,8 @@ export const joinedFile = (home: string): string => runFile(home, 'joined')
 export type RoomApp = App
 /** `chat` is its Brigade id. `gone` is a chat whose link dropped: it is out, and shown so that the person sees why it does not answer. */
 export type JoinedChat = { chat: string; name: string; app: RoomApp; is?: 'answering' | 'busy' | 'gone' }
+/** One as the band shows it and keeps it, without its Brigade id. */
+export type ShownChat = Omit<JoinedChat, 'chat'>
 /** A joined chat's name, as its invite takes it. */
 export const isJoinedName = (name: unknown): name is string => typeof name === 'string' && /^[\p{L}\p{M}]{1,24}$/u.test(name)
 const JOINED_IS = ['answering', 'busy', 'gone'] as const
@@ -203,7 +205,7 @@ export function parseJoined(text: unknown, now: number): JoinedChat[] {
 }
 
 /** The band's line on who is in the room, or undefined with nobody but this chat. */
-export function roomLine(joined: readonly JoinedChat[]): string | undefined {
+export function roomLine(joined: readonly ShownChat[]): string | undefined {
   const here = joined.filter(({ is }) => is !== 'gone').map(({ name, app, is }) => `${name} · ${APPS[app].name}${is ? ` · ${is}` : ''}`)
   const gone = joined.filter(({ is }) => is === 'gone').map(({ name, app }) => `${name} · ${APPS[app].name} can't be reached, and is out of the room`)
   return [...(here.length > 0 ? [`In the room: ${here.join(', ')}`] : []), ...gone].join('. ') || undefined

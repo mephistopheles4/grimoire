@@ -32,7 +32,7 @@ type Pressed = Omit<Room, 'multiplayer' | 'phonePage'> & {
   multiplayer: (change: RoomChange, press?: RoomPress) => Promise<Multiplayer>;
   phonePage: (ask: { tool: string; inputs: object }, tag?: string, after?: (act: () => Promise<unknown>) => void) => Promise<{ data: any }>;
 };
-type Opened = { room: Pressed; folder: string; home: string; port: number; told: { changed: boolean[]; failed: string[]; removed: number; stopped: number; settings: object[] }; voiceOff: () => boolean };
+type Opened = { room: Pressed; folder: string; home: string; port: number; told: { changed: boolean[]; failed: string[]; removed: unknown[]; stopped: number; settings: object[] }; voiceOff: () => boolean };
 
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gvr-')));
@@ -72,14 +72,14 @@ async function room({ make = async () => true, erase = () => {}, voice = voiceOf
   mkdirSync(folder);
   mkdirSync(home);
   const port = await freePort();
-  const told: Opened['told'] = { changed: [], failed: [], removed: 0, stopped: 0, settings: [] };
+  const told: Opened['told'] = { changed: [], failed: [], removed: [], stopped: 0, settings: [] };
   let isVoiceOn = true;
   const made = openRoom({
     ws: WS,
     depsDir: DEPS,
     home, folder, port,
     at: () => undefined,
-    voice: () => ({ isOn: () => voice.isOn() && isVoiceOn, view: voice.view, removeJoined: async () => (told.removed++, true),
+    voice: () => ({ isOn: () => voice.isOn() && isVoiceOn, view: voice.view, removeJoined: async name => (told.removed.push(name), true),
       stop: () => { told.stopped++; isVoiceOn = false; },
       settings: async (inputs: object) => (told.settings.push(inputs), { data: { wisp: inputs } }) }) as unknown as RoomVoice,
     app: 'codex',
@@ -146,8 +146,8 @@ test('GRIM-724: a phone presses the popup and takes the second chat out in this 
     await later.pop()!();
     assert.deepEqual([it.isOn(), made], [isOn, act === undefined ? [] : [act]]);
   }
-  assert.deepEqual(await it.phonePage({ tool: 'voice_remove', inputs: {} }), { data: {} });
-  assert.equal(told.removed, 1);
+  assert.deepEqual(await it.phonePage({ tool: 'voice_remove', inputs: { name: 'Chef' } }), { data: {} });
+  assert.deepEqual(told.removed, ['Chef']);
 });
 
 test('GRIM-514: the page in a browser alone renews the certificate and erases', async () => {

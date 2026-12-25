@@ -510,6 +510,21 @@ test('claim 14: a turn that both chats got or that was handed over is one line, 
   assert.deepEqual((await got()).slice(2), [['Count the files.', 'Chef'], ['Yes.', 'Chef'], ['Yes.', undefined]], 'two yeses are two lines');
 });
 
+test('GRIM-749: a "wait" that went to two joined chats is one line, whenever the room chat\'s own copy comes', async () => {
+  const { heard, lines, service } = await holding();
+  const gets = (n: number, to: string, text: string) => service!.voice.heardForJoined({ n, to, text, tag: null, isHanded: false });
+  await heard('[voice] Wait.');
+  gets(1, 'Chef', 'Wait.');
+  gets(1, 'Scout', 'Wait.');
+  gets(2, 'Chef', 'Wait!');
+  await heard('[voice] Wait!');
+  gets(2, 'Scout', 'Wait!');
+  gets(3, 'Chef', 'Wait …');
+  gets(3, 'Scout', 'Wait …');
+  await heard('[voice] Wait …');
+  assert.deepEqual((await lines()).map(({ to, text }: any) => [text, to]), [['Wait.', undefined], ['Wait!', undefined], ['Wait …', undefined]]);
+});
+
 test('GRIM-724: a phone\'s turn for the joined chat stands under the name of who spoke, also one that was handed over', async () => {
   const { heard, lines, service } = await holding();
   const tag = '[voice from Sam on "Sam 2"]';

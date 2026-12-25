@@ -5,7 +5,7 @@ import {
   EASE_MS, EASE_STEPS, SLOW_EVERY, SPOKEN_STEP, TICK_MS, WORDS, advanceLine, clickFile, clickText, colorAt, commandFile, fullWidth, homeFrom, isTyped, joinedFile, labelOf, levelsFile, micFile, micNote, parseJoined, parseLevels, parseSpoken, roomLine, spokenFile, spokenWindow, toggleFor, typedFile, voiceFile, voiceToggleFor, voicesFile, voicesNote,
 // @ts-ignore TS5097: Node needs the extension.
 } from './mic-view.ts'
-import type { JoinedChat, Line, MicFrame, MicWord } from './mic-view.ts'
+import type { Line, MicFrame, MicWord, ShownChat } from './mic-view.ts'
 import {
   relayBound, relayResumed,
 // @ts-ignore TS5097: Node needs the extension.
@@ -181,9 +181,9 @@ async function tick($: EngineInterface, dir: string, live: () => boolean) {
     }
   }
   if (note !== String((await read($, noteAtom)) ?? '')) await update($, noteAtom, () => note)
-  let chats: JoinedChat[] = []
+  let chats: ShownChat[] = []
   try {
-    chats = parseJoined(String(await $.fs.read(joinedFile(dir))), now)
+    chats = parseJoined(String(await $.fs.read(joinedFile(dir))), now).map(({ name, app, is }) => ({ name, app, ...(is && { is }) }))
   } catch {
     chats = []
   }
@@ -318,7 +318,7 @@ export function registerMic(on: On) {
       const toggle = toggleFor(word)
       const voiceToggle = voiceToggleFor(Boolean(await read($, voiceAtom)))
       const note = String((await read($, noteAtom)) ?? '')
-      const chats = (await read($, joinedAtom)) as JoinedChat[]
+      const chats = (await read($, joinedAtom)) as ShownChat[]
       const inRoom = roomLine(chats)
       const els = $.ui.resolve(e) as unknown as Record<string, (p: unknown) => unknown>
       // The picture is an Svg on every surface that has one (the desktop, the

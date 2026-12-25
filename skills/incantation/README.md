@@ -265,7 +265,7 @@ your yes. When the two chats are known to use different providers, it also names
 and one answers. With no name, that is the chat that runs voice. Another one answers when you name it at
 the start or the end, "Chef, how is the build?", so say its name again for each follow-up. When it
 has just asked you something, your next words go to it with no name, and a yes counts for the chat
-that asked. With other people in the room too, but there only the first words right after the question: later, say
+that asked. With other people in the room, only the first words right after the question go to it with no name. Later than that, say
 "Chef, yes". "Wait" stops them all. To send a chat away, say so or press its **Remove** on the page.
 
 A chat that you don't speak to costs nothing until you name it. Then it reads what it missed.
@@ -289,17 +289,17 @@ A chat that you don't speak to costs nothing until you name it. Then it reads wh
   claude.ai and your signed-in devices. With Antigravity's own Remote Control on, a browser signed
   in to your Google account can read an Antigravity chat. Nobody has checked what the Codex and
   Antigravity apps themselves keep or send of it.
-- **What a joined chat says goes further than the room.** It goes to the providers of the first chat
+- **What a joined chat says goes further than the room.** It goes to the providers of the chat that runs voice
   and of the other joined chats, and to claude.ai and your signed-in devices when one is a Claude Code chat with Remote Control
   on. Every joined phone, people near your speakers and the far side of a call hear it. With
   a Claude Code chat running voice, it shows in the band of every open Claude Code session, on a phone
   too. A member's written replies can quote the room, and its lead can read them.
-- **Handing over sends your words.** When you ask the first chat to pass your question on,
+- **Handing over sends your words.** When you ask the chat that runs voice to pass your question on,
   the chat you name gets it, and so does its provider.
 - **Whatever this computer's mic hears counts as you** in every chat in the room, the far side
   of a call included, and so do the words of whoever joined by phone.
 - **Each chat has a voice of its own:** Everly, Preston, Pippa or Trevor, the one that sounds least like
-  those in the room. When none that is free is on your computer, the join is refused and names them. Fetch
+  those in the room. When no free one is on your computer, the join is refused, and the refusal names the missing voices. Fetch
   one in **Wisp settings** on the computer; a new install has Everly alone.
 - Three joined chats at most. When a chat's link drops, it is out, and you bring it in again.
 
@@ -629,9 +629,9 @@ is an orb with ripples drawn 4 times a second (100 ms lookahead). The band reads
 `~/.grimoire/incantation/run/levels` (stamp, state word, and 24 digits `0–8`
 representing the loudest frame per quarter second — no audio, no text; of the mic, or of
 Claude's own line while it plays one and you don't talk over it) and
-`run/voice` (`muted` or `on`), and writes `mute`, `unmute`, `mute-voice`, or
-`unmute-voice` to `run/command` on click, which the listener reads once and
-deletes. A press of one button before the listener has read another's goes beside it, to
+`run/voice` (`muted` or `on`), and writes `mute`, `unmute`, `mute-voice`,
+`unmute-voice`, or `remove` and a joined chat's name to `run/command` on click, which the listener reads once and
+deletes. With other chats in the voice room it also reads `run/joined` (each one's name, app, state and Brigade id, and no words). A press of one button before the listener has read another's goes beside it, to
 `run/command-mic`, `run/command-voice` or `run/command-room`. While no listener runs, a band whose chat has opened the page also reads
 `run/start`: a press on **Start listening** writes the time and the chat's id there, and
 that chat then starts voice. A request counts once, and for 10 seconds.
@@ -687,7 +687,8 @@ settings or eval set without prompting you. Never add an allow rule for
 - **Run files & command line.** `listen.mjs` writes the state word to
   `~/.grimoire/incantation/run/status`, `muted`/`on` to `run/voice`, the newest
   20 lines spoken, a joined chat's too, to `run/spoken` (never your own words;
-  see "Mic band"), and
+  see "Mic band"), each joined chat's name, app, state and Brigade id to
+  `run/joined` (no words), and
   `run/nudge.stamp` (kept after stop for the 20 s permission nudge cooldown). It
   passes the mic device ID to `ffmpeg` on its command line, so anything reading
   local process command lines sees it.

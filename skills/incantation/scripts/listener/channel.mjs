@@ -166,7 +166,7 @@ export function makeChannel(voice, parts) {
     }
     if (asked.verb === 'working') {
       if (parts.deliver.hasWords()) return parts.deliver.releaseTurns(), void asked.end('held\n');
-      if (room.own.isWaiting) return void asked.end('waiting\n');
+      if (room.roomSeat.isWaiting) return void asked.end('waiting\n');
       parts.deliver.setWorking();
       return void asked.end('working\n');
     }
@@ -251,7 +251,7 @@ export function makeChannel(voice, parts) {
       if (m[1] === 'pass') return void socket.end(parts.joined.pass(name));
       if (m[1] === 'work-on') return void socket.end(parts.deliver.workOn());
       if (m[1] === 'working') {
-        if (room.own.isWaiting) return void socket.end('waiting\n');
+        if (room.roomSeat.isWaiting) return void socket.end('waiting\n');
         state.isAsking = false; // the session itself says that it acts
         parts.deliver.setWorking();
         return void socket.end('working\n');

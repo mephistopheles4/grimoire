@@ -638,7 +638,7 @@ async function main(argv, home = homedir()) {
     }
     return say(command), 0;
   }
-  say('usage: listen.mjs start [pipe [phone]] | wait | stop | mute | unmute | mute-voice | unmute-voice | dip-off | dip-on | page-mic-off | page-mic-on | working | work-on | idle | status | say <8 hex> | ask <8 hex> | pass [name] | remove [name]');
+  say('usage: listen.mjs start [pipe [phone]] | wait | stop | mute | unmute | mute-voice | unmute-voice | dip-off | dip-on | page-mic-off | page-mic-on | working | work-on | idle | status | say <8 hex> | ask <8 hex> | pass [name] | remove [name]\nNEXT: Run one of these commands.');
   return 2;
 }
 

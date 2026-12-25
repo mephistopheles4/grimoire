@@ -1923,7 +1923,7 @@ for (const name of APPS) {
         assert.equal((await remove()).isError, undefined, word);
         assert.deepEqual(await popped.call('voice_remove', { name: 'Chef' }), { data: {} }, word);
       }
-      assert.equal(listener.verbs().filter(verb => verb === 'remove').length, 4);
+      assert.deepEqual(listener.asked.filter(ask => ask.do === 'remove').map(ask => ask.chat), Array(4).fill('Chef'));
       listener.answers.remove = 'failed';
       assert.equal(await app.text(remove()), REFUSED.unremoved);
       assert.deepEqual(await popped.call('voice_remove', { name: 'Chef' }), { refused: REFUSED.unremoved });

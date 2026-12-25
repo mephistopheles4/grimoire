@@ -187,7 +187,7 @@ export function makeDeliver(voice, parts) {
   // The same, said by the mod for the session: never over words that wait, nor while a question waits for its answer.
   const workOn = () => {
     if (hasWords()) return releaseTurns(), 'held\n';
-    if (room.isShared ? room.own.isWaiting : state.isAsking) return 'waiting\n';
+    if (room.isShared ? room.roomSeat.isWaiting : state.isAsking) return 'waiting\n';
     setWorking();
     return 'working\n';
   };

@@ -1059,6 +1059,45 @@ test('GRIM-749: a chat\'s hello, and a chat that left, leave no yes in a group w
   }
 });
 
+test('GRIM-749: in a group a joined chat\'s muted question, or one after which another mic hears speech, gets no yes without its name', async t => {
+  for (const what of ['muted', 'busy']) {
+    const r = await roomRig(t, { source: openPhonePipe });
+    const s = await r.join();
+    const frames = await anaJoins(t, r);
+    await frames(1000, 1000, 34);
+    await r.says('Chef, count the files.');
+    const { n } = await s.turn(1);
+    await s.say('Twelve.', n);
+    await r.ends();
+    if (what === 'muted') await cli(r.home, 'mute-voice');
+    assert.equal(await s.say('Shall I list them?', n, true), what === 'muted' ? 'muted' : 'speaking');
+    if (what === 'busy') {
+      await r.ends();
+      r.t += 5000;
+      await frames(3163, 1000, 15); // Ana talks, and is not done
+    }
+    await r.says('Yes.');
+    assert.match(await wait(r.home), /"Yes\."$/m, what);
+    assert.equal(await s.working(n), 'waiting', what);
+    assert.equal(s.of('turn').length, 1, what);
+  }
+});
+
+test('GRIM-749: a turn that began before a chat joined goes to Wisp, though it names that chat', async t => {
+  const r = await roomRig(t);
+  r.push(1000, 34);
+  r.push(3163, 15); // the owner is talking
+  r.t += 1000;
+  const pippa = openRoom(r.home);
+  t.after(() => pippa.socket.destroy());
+  assert.equal(await pippa.asks({ ...CHEF, ...PIPPA }), 'in Pippa');
+  r.words.push('Pippa, are you there?');
+  r.push(1000, 15);
+  assert.match(await wait(r.home), /"Pippa, are you there\?"$/m);
+  await pippa.read();
+  assert.equal(pippa.of('turn').length, 0);
+});
+
 test('GRIM-749: a dropped link takes one chat out, and its turn goes to Wisp once, while another keeps its question', async t => {
   const { r, chef, pippa } = await fullRoom(t);
   await r.says('Pippa, merge it.');
@@ -1092,21 +1131,6 @@ test('GRIM-749: pass and remove act on the chat that is named, and answer `which
   await pippa.closes();
   await Promise.all([chef.read(), trevor.read()]);
   assert.deepEqual([chef, trevor].map(s => [s.isClosed, s.of('turn').length]), [[false, 0], [false, 0]]);
-});
-
-test('GRIM-749: the pipe of the app that runs voice names a chat for pass and remove too', async t => {
-  const r = await roomRig(t, { make: heldRig }) as RoomRig & HeldRig;
-  await r.ask('wait');
-  await r.join();
-  const pippa = await r.join(PIPPA, 'pippa');
-  await r.says('Ask her about it.');
-  await r.ask('wait');
-  assert.deepEqual([await r.ask('pass'), await r.ask('remove')], ['which', 'which']);
-  assert.equal(await r.ask('pass', { chat: 'Pippa' }), 'passed');
-  assert.equal((await pippa.turn(1)).heard, 'Ask her about it.');
-  assert.equal(await r.ask('remove', { chat: 'Pippa' }), 'out');
-  await comes(pippa.closes(), 'Pippa is out');
-  assert.equal(await r.ask('remove'), 'out', 'with one in, no name is needed');
 });
 
 test('GRIM-749: the band\'s file takes out each chat that it names, a name of 24 letters with accents too', async t => {

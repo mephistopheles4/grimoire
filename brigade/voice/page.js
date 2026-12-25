@@ -223,7 +223,7 @@
     }
     return after.length;
   }
-  /** Whether lines only left the list, as a turn does that the joined chat did not get: nothing in it is new then. */
+  /** Whether lines only left the list, as a turn does that a joined chat did not get: nothing in it is new then. */
   function isOnlyShorter(before, after) {
     let at = 0;
     return after.length > 0 && after.length < before.length && after.every(line => {

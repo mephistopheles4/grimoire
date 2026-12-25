@@ -1,7 +1,7 @@
 // The voice room's rules, while other chats are in it (GRIM-622, GRIM-749; docs/spec/incantation/03-modules.md): which chat a
 // turn is for, whose question is open, who may speak, and what each chat is told. Pure: time comes in with each call,
 // and nothing here reads a clock, a file or the network. The listener hears (listener/hear.mjs), speaks (listener/speak.mjs)
-// and holds the link (listener/joined.mjs).
+// and holds the links (listener/joined.mjs).
 //
 // The key `room` is the room chat, the one that runs voice, and `joined 1` the first chat that was brought in. Each joining
 // gets a number of its own, so a chat that comes back is another one here, and the trace names no chat (C112).
@@ -100,7 +100,7 @@ const noBackground = () => ({ parts: [], left: 0 });
 /** What the room keeps of one chat. */
 const makeSeat = (key, chat, joinedAt) => ({
   key,
-  ...chat, // a joined chat's { id, name, app }
+  ...chat, // a joined chat's { id, name, app, voice }
   joinedAt,
   owes: null, // the turn that it has still to answer
   last: 0, // the latest turn that it was to answer; a joined chat's goes back to 0 after `roomAnswerMs` with no turn and no line
@@ -125,15 +125,15 @@ export class Room {
     this.numbers = 0; // the turns placed since voice started: a number is never used twice, whichever chat got it
     this.joinings = 0;
     this.left = []; // the names of the chats that left
-    this.own = makeSeat('room', {}, -Infinity); // the room chat's
+    this.roomSeat = makeSeat('room', {}, -Infinity); // the room chat's
     this.joined = new Map(); // each joined chat's, by its key, in the order they came
     this.#empty();
   }
 
   // Everything but what the room chat has still to read.
   #empty() {
-    const { background } = this.own;
-    this.own = { ...makeSeat('room', {}, -Infinity), background };
+    const { background } = this.roomSeat;
+    this.roomSeat = { ...makeSeat('room', {}, -Infinity), background };
     this.joined = new Map();
     this.at = 0; // the last turn or line
     this.playing = null; // { by, hearers }: the line that plays, and the chats that were in as it began
@@ -150,22 +150,22 @@ export class Room {
   }
 
   get #seats() {
-    return [this.own, ...this.joined.values()];
+    return [this.roomSeat, ...this.joined.values()];
   }
 
   #seat(key) {
-    return key === 'room' ? this.own : this.joined.get(key);
+    return key === 'room' ? this.roomSeat : this.joined.get(key);
   }
 
   #nameOf(seat) {
-    return seat === this.own ? this.roomName() : seat.name;
+    return seat === this.roomSeat ? this.roomName() : seat.name;
   }
 
   /** A chat comes in, and gets its key. `isWaiting`: the room chat has asked something, and has no answer yet. */
   join(chat, now, { isWaiting = false } = {}) {
     if (!this.isShared) {
       this.#empty();
-      this.own.isWaiting = isWaiting;
+      this.roomSeat.isWaiting = isWaiting;
       this.at = now;
     }
     const key = `joined ${++this.joinings}`;
@@ -212,7 +212,7 @@ export class Room {
     if (turn.isWait) return ['all', 'whole'];
     const first = turn.continued ? this.chains.get(turn.chain) : undefined;
     if (first) return [first.to, first.rule === 'group' || first.rule === 'gone' ? first.rule : 'rest'];
-    const named = [this.own, ...hearers].filter(seat => isAddressed(turn.text, this.#nameOf(seat)));
+    const named = [this.roomSeat, ...hearers].filter(seat => isAddressed(turn.text, this.#nameOf(seat)));
     if (named.length) return [this.#opener(turn.text, named).key, 'name'];
     if (this.#goneName(turn, hearers)) return ['room', 'gone'];
     const isTheirs = by => hearers.some(({ key }) => key === by);
@@ -250,7 +250,7 @@ export class Room {
     const isNameless = rule === 'group' && turn.firstAfter === 'room' && !turn.backchannel;
     if (!this.isShared && isNameless) marks.push(NO_NAME_NEEDED);
     if (!this.isShared || to === 'none') {
-      if (this.isShared) this.#hear({ speaker, to: null, text: turn.text }, [this.own, ...hearers]);
+      if (this.isShared) this.#hear({ speaker, to: null, text: turn.text }, [this.roomSeat, ...hearers]);
       return { n, to, rule, answers: false, marks, turns: [] };
     }
     const isNobodys = rule === 'group';
@@ -264,12 +264,12 @@ export class Room {
     if (answered === 'room') marks.unshift('answers your question');
     const wereWaiting = new Set(hearers.filter(seat => seat.isWaiting));
     const isFor = seat => to === seat.key || to === 'all';
-    if (isCounted) for (const seat of [this.own, ...hearers]) if (isFor(seat)) seat.isWaiting = false;
+    if (isCounted) for (const seat of [this.roomSeat, ...hearers]) if (isFor(seat)) seat.isWaiting = false;
 
     if (to !== 'all') {
       const seat = this.#seat(to);
       if (rule !== 'whole' && (!isNobodys || isProactive)) seat.owes = seat.last = n;
-      this.#hear({ speaker, to: isNobodys ? null : this.#nameOf(seat), text: turn.text }, [this.own, ...hearers].filter(other => other !== seat));
+      this.#hear({ speaker, to: isNobodys ? null : this.#nameOf(seat), text: turn.text }, [this.roomSeat, ...hearers].filter(other => other !== seat));
     }
     const turns = hearers.filter(isFor).map(seat => ({ to: seat.key, turn: this.#give(seat, n, turn, { now, answers: answered === seat.key, isForAll: to === 'all', wasWaiting: wereWaiting.has(seat) }) }));
     return { n, to, rule, answers: answered !== null, marks, turns };
@@ -317,7 +317,7 @@ export class Room {
     this.passable = null;
     this.at = now;
     const n = ++this.numbers;
-    this.own.owes = null;
+    this.roomSeat.owes = null;
     seat.owes = seat.last = n;
     this.#unhear(seat, turn);
     return { word: 'passed', turn: this.#give(seat, n, { ...turn, more: false, interrupted: null }, { now, handed: this.roomName() }) };
@@ -372,7 +372,7 @@ export class Room {
       seat.last = 0; // nor say more of an answer by the number of a later "wait"
     }
     if (was.isForAll) return [];
-    this.#unhear(this.own, was.turn); // it comes as a turn now
+    this.#unhear(this.roomSeat, was.turn); // it comes as a turn now
     return [{ ...was.turn, marks: [`not here: ${seat.name}`] }];
   }
 
@@ -402,8 +402,8 @@ export class Room {
 
   /** What the room chat has still to read, once. */
   takeBackground() {
-    const { parts, left } = this.own.background;
-    this.own.background = noBackground();
+    const { parts, left } = this.roomSeat.background;
+    this.roomSeat.background = noBackground();
     return { parts: parts.map(plainPart), left };
   }
 
@@ -416,7 +416,7 @@ export class Room {
     const others = this.#seats.filter(other => other !== seat);
     if (this.question && this.question.by !== by) return true;
     if (others.some(other => other.owes && other.last > (seat?.last ?? 0))) return true;
-    return by === 'room' && !this.own.owes && others.some(other => other.owes !== null);
+    return by === 'room' && !this.roomSeat.owes && others.some(other => other.owes !== null);
   }
 
   lineStarts({ by, ask }, now) {

@@ -171,7 +171,7 @@ const STEERING: Tool[] = [
   {
     name: VOICE_ROOM,
     description:
-      'For the voice room, where the owner talks with chats aloud. A chat in it answers a spoken turn with do: say, asks with do: working before an act that a turn led to, and leaves with do: leave. The chat that runs voice brings in other chats with do: invite, up to three, one at a time, and each only after the owner said yes to that chat.',
+      'For the voice room, where the owner talks with chats aloud. A chat in it answers a spoken turn with do: say, asks with do: working before an act that a turn led to, and leaves with do: leave. The chat that runs voice brings in other chats with do: invite, up to three, one at a time, and each only after the owner said yes to that chat. A chat that was brought in brings in nobody: it tells the owner to ask the chat that runs voice.',
     inputSchema: {
       type: 'object',
       properties: {

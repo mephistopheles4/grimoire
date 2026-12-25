@@ -120,7 +120,7 @@ export function makeJoined(voice, parts) {
   // A joined chat is out, however it went. A dropped link gives the turns it had not taken back; every other way throws them away.
   const chatLeaves = (key, { isDropped = false } = {}) => {
     const { id, name, app } = room.joined.get(key);
-    const wasWaiting = room.own.isWaiting;
+    const wasWaiting = room.roomSeat.isWaiting;
     state.leftNames.push(name);
     state.links.delete(key);
     delete cues[key];

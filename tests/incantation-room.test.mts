@@ -454,10 +454,10 @@ test('GRIM-668: with Chef in, a first turn at the PC in a group answers Wisp\'s 
   const inGroup = (more: Turn) => ({ isGroup: true, ...more });
   plays('room', { ask: true });
   assert.deepEqual(says('Yes.', inGroup({ firstAfter: 'room' })).marks, ['answers your question', 'no name needed']);
-  assert.equal(room.own.isWaiting, false);
+  assert.equal(room.roomSeat.isWaiting, false);
   plays('room', { ask: true });
   assert.deepEqual(says('Yes.', inGroup({ firstAfter: null })).marks, [], 'a later one needs the name');
-  assert.equal(room.own.isWaiting, true);
+  assert.equal(room.roomSeat.isWaiting, true);
   plays('room', { ask: true });
   assert.deepEqual(says('Wispy, yes.', inGroup({ person: 'Ana' })).marks, ['answers your question'], 'from a phone too');
   plays('room');
@@ -482,7 +482,7 @@ test('S11: a turn for the chat that left goes to the room chat, marked, and not 
   plays('room', { ask: true });
   const placed = says('Chef, yes, delete the branch.', { more: true, chain: 'a' });
   assert.deepEqual([placed.to, placed.rule, placed.marks], ['room', 'gone', ['not here: Chef']], 'a yes to Chef is none to Wisp');
-  assert.deepEqual([says('and the tag.', { continued: true, chain: 'a' }).rule, room.own.isWaiting], ['gone', true]);
+  assert.deepEqual([says('and the tag.', { continued: true, chain: 'a' }).rule, room.roomSeat.isWaiting], ['gone', true]);
   assert.equal(says('Max, hello.').to, max);
   plays(max, { ask: true });
   const late = says('Chef, yes.');
@@ -498,7 +498,7 @@ test('S11: the room chat keeps what it has not read, and its open question, when
   room.leave(CHEF);
   const max = room.join({ id: 'c2', name: 'Max', app: 'codex' }, 0, { isWaiting: true });
   assert.deepEqual(room.takeBackground().parts.map((part: any) => part.text), ['The build is red.']);
-  assert.deepEqual([room.own.isWaiting, room.joined.get(max)!.isWaiting], [true, false]);
+  assert.deepEqual([room.roomSeat.isWaiting, room.joined.get(max)!.isWaiting], [true, false]);
   assert.deepEqual(says('Max, hello.').turn.background, []);
 });
 
@@ -530,7 +530,7 @@ test('claim 3: the rest of a cut turn that named nobody in a group counts for no
   says('We went on and on', { isGroup: true, more: true, chain: 'a' });
   const rest = says('and on.', { isGroup: true, continued: true, chain: 'a' });
   assert.deepEqual([rest.to, rest.rule], ['room', 'group']);
-  assert.deepEqual([room.own.isWaiting, room.own.owes], [true, null]);
+  assert.deepEqual([room.roomSeat.isWaiting, room.roomSeat.owes], [true, null]);
 });
 
 test('S11: a lost turn ends no answer that Chef owes for another, takes the rest of its cut turn along, and is read in its place', () => {
@@ -651,7 +651,7 @@ function asks({ says, plays }: ReturnType<typeof makeRoom>, by: string, now = 0)
 }
 const parts = (background: { text: string }[]) => background.map(({ text }) => text);
 /** Said right after that chat's line, in a room with one person or with more. */
-const RIGHT_AFTER = [false, true].map(isGroup => ({ isGroup, right: (by: string): Turn => ({ isGroup, firstAfter: by }), later: { isGroup, firstAfter: null } as Turn }));
+const RIGHT_AFTER = [false, true].map(isGroup => ({ isGroup, right: (by: string): Turn => ({ isGroup, firstAfter: by }) }));
 
 test('GRIM-749: with three chats in, each rule sends a turn to one of them, and only a "wait" to all', () => {
   const rows: [string, string, string, string[], Turn?][] = [
@@ -676,6 +676,9 @@ test('GRIM-749: with three chats in, each rule sends a turn to one of them, and 
     made.room.leave(TREVOR);
     const gone = made.says('Trevor, are you there?', { person });
     assert.deepEqual([gone.to, gone.marks, gone.turns], ['room', ['not here: Trevor'], []]);
+    made.says('Pippa, another long one', { chain: 2, more: true, person });
+    made.room.leave(PIPPA);
+    assert.equal(made.says('and how it ends.', { chain: 2, continued: true, person }).to, 'room', 'the rest of a turn for a chat that left');
   }
 });
 
@@ -754,14 +757,15 @@ test('GRIM-749: a question that nobody answered in five minutes gets no later ye
 
 test('GRIM-749: a yes after the line of a chat that left answers nobody\'s question', () => {
   for (const leaves of ['leave', 'drop'] as const) {
-    for (const { isGroup, right, later } of RIGHT_AFTER) {
+    for (const { isGroup, right } of RIGHT_AFTER) {
       const { room, says, plays } = makeFull();
       says('Wispy, merge it.', { isGroup });
       plays('room', { ask: true });
       says('Hm.', { ...right('room'), firstAfter: null, person: 'Ana' });
       plays(CHEF);
       room[leaves](CHEF);
-      const yes = says('Yes.', later);
+      assert.equal(room.joined.has(CHEF), false);
+      const yes = says('Yes.', right(CHEF));
       assert.deepEqual([yes.to, yes.answers, yes.marks], ['room', false, []], `${leaves}, a group: ${isGroup}`);
     }
   }
@@ -800,8 +804,8 @@ test('GRIM-749: in a group a bare yes answers a joined chat only as the first tu
   const group = (firstAfter: string | null, more: Turn = {}): Turn => ({ isGroup: true, firstAfter, ...more });
   const asked = () => {
     const made = makeFull();
-    const n = asks(made, CHEF);
-    return { ...made, n };
+    asks(made, CHEF);
+    return made;
   };
   const first = asked().says('Yes.', group(CHEF));
   assert.deepEqual([first.to, first.rule, first.marks, first.turn.answers], [CHEF, 'answer', [], true]);
@@ -810,8 +814,6 @@ test('GRIM-749: in a group a bare yes answers a joined chat only as the first tu
   assert.equal(late.says('Hm, let me think.', group(CHEF, { person: 'Ana' })).to, CHEF, 'Ana was first');
   assert.equal(late.says('Yes.', group(null)).to, 'room', 'and the yes is not');
 
-  const busy = asked();
-  assert.deepEqual([busy.says('Yes.', group(null)).to, busy.room.workingWord(CHEF, busy.n)], ['room', 'waiting'], 'another mic heard speech, or the voice was muted');
   assert.equal(asked().says('Yes.', group(CHEF, { now: 5 * MINUTE })).to, 'room', 'after five minutes');
 
   const cut = makeFull();

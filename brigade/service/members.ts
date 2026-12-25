@@ -536,7 +536,7 @@ export type MembersOptions = {
   processes?: { isGone: typeof isGone; isEnded: typeof isEnded }
   /** Opens a terminal window (./opener.ts), and the command that its holder is. */
   terminals?: { open: Opener['openTerminal']; command: (ticket: string) => string[] }
-  /** Where the voice page hears of the turns for the joined chat. */
+  /** Where the voice page hears of the turns for joined chats. */
   voicePage?: Pick<RoomPorts, 'shown' | 'notShown'>
 }
 
@@ -3551,7 +3551,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     const taken = id === undefined ? { record: leadIds.forCall(who.leadKey, who.leadUuid) } : leadIds.take(id as string, who.leadKey, who.leadUuid)
     if (!taken) return { refused: REFUSALS.joinUnknown }
     const lead = taken.record
-    // Another chat that takes the id of the one in the voice room is not the chat the owner let in.
+    // Another chat that takes the id of one in the voice room is not the chat the owner let in.
     if (before !== undefined && lead.keys.at(-1) !== before) room.gone(lead.id)
     // The id the caller held is now an alias of this one: what waited for it waits here (GRIM-539).
     if (taken.merged !== undefined) {

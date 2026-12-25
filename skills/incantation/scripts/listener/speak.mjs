@@ -201,7 +201,7 @@ export function makeSpeak(voice, parts) {
     // is dropped (gone); if it is dropped the line goes on. A person who talks
     // past holdSayMs fails the line rather than have it spoken over them.
     const waitedFrom = Date.now();
-    // With other chats in the room it waits for any other's line too, for the answer to its question, and for its answer.
+    // With other chats in the room it waits for another chat's line too, for the answer to another's question, and for an answer that another owes.
     const held = () => parts.deliver.hearingTurn() || state.spinner || state.current || (next && next !== line) || (by && room.isBlocked(by));
     let dipped = false;
     let lift = 0;
@@ -398,7 +398,7 @@ export function makeSpeak(voice, parts) {
     // A turn already delivered may have come while the session's own `idle` waited, so the queue alone can't tell.
     queue.age(Date.now());
     if (writtenAt <= state.turnGivenAt || seen < state.turnGiven || queue.items.some(item => !item.backchannel) || (!room.isShared && joiner.hold && !joiner.hold.backchannel)) return parts.deliver.releaseTurns(), answer('say-held');
-    const line = { by: 'room', text, ask: isAsk, after: room.own.last };
+    const line = { by: 'room', text, ask: isAsk, after: room.roomSeat.last };
     const started = () => {
       if (!untilOver) {
         answer('speaking');

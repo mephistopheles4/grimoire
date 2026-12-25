@@ -119,9 +119,9 @@ type PageAnswer = { data: object } | { refused: string }
 /** One line of the list, as the page gets it (incantation C48). */
 export type Line = {
   from: 'mic' | 'phone' | 'chat'; who: string; phone?: string; text: string
-  /** The joined chat that a turn of the owner's was for. */
+  /** The joined chat, by name, that a turn of the owner's was for. */
   to?: string
-  /** A line of the joined chat's own: `who` is its name. */
+  /** A line of a joined chat's own: `who` is its name. */
   joined?: true
 }
 /** One chat of the voice room, the one that runs voice first (GRIM-624). */
@@ -247,7 +247,8 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   /** What was said in this voice, the newest last, and the spoken lines as last read. */
   let lines: Line[] = []
   let spokenSeen: string[] = []
-  /** The lines of the turns for joined chats, by the listener's number, which a "wait" to several chats has once. */
+  /** The lines of the turns for joined chats, by the listener's number, which a "wait" to several chats has once. None for a turn that
+   *  stands in the list as the room chat's line: a later copy is skipped, and a loss takes nothing out. */
   const toJoined = new Map<number, Line[]>()
   /** The holder's voice has ended: a heard line that comes after its `ended` is kept nowhere until the next `started`. */
   let isOver = false

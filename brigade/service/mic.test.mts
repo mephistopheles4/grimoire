@@ -73,6 +73,13 @@ test('each of the four words is written whole, over one of the same switch that 
   assert.equal(readFileSync(join(run, 'command'), 'utf8'), 'unmute-voice', 'the first file, once it is read');
 });
 
+test('GRIM-749: a Remove of the longest name that the listener has not read yet stays, and a mute goes beside it', () => {
+  const waiting = `remove ${'É'.repeat(24)}`;
+  writeFileSync(join(run, 'command'), waiting);
+  assert.deepEqual(writeMicCommand('mute', home), { written: 'mute' });
+  assert.deepEqual(['command', 'command-mic'].map(file => readFileSync(join(run, file), 'utf8')), [waiting, 'mute']);
+});
+
 test('any other command is refused and nothing is written', () => {
   for (const command of ['', 'stop', 'MUTE', 'mute\n', ['mute'], null, undefined]) {
     assert.match((writeMicCommand(command, home) as { refused: string }).refused, /^command: /, JSON.stringify(command));
