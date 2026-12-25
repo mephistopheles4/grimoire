@@ -545,8 +545,9 @@ runs after an update because it has live members. After three minutes the lead g
 that says so. The same goes for a repository the service can't read, or for cards that name none
 in a folder whose `origin` is not on GitHub.
 
-The runs use your own `gh` login on purpose, whatever folder Claude Code's environment
-names for `gh` (an agent identity's, say). Each run goes to the
+The runs use a `GH_TOKEN` or `GITHUB_TOKEN` in the environment first. Without one, or where
+GitHub refuses it, they use your own `gh` login on purpose, whatever folder Claude Code's
+environment names for `gh` (an agent identity's, say). Each run goes to the
 folder `gh` picks for you, so a lead's roster can name any repository you can read.
 
 **Links.** The page's links open in your browser when you press them. A to-do's Linear

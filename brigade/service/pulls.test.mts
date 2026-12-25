@@ -63,8 +63,10 @@ after(async () => {
 });
 
 /** Gives the service other variables for one test. The other files' tests run in this process too. */
+const OWN_ENV = { ...process.env };
 function withEnv(t: TestContext, changes: Record<string, string>) {
-  const before = Object.keys(changes).map(name => [name, process.env[name]] as const);
+  // As the file found it: a test that changes a name twice has it restored in the order of the changes.
+  const before = Object.keys(changes).map(name => [name, OWN_ENV[name]] as const);
   Object.assign(process.env, changes);
   t.after(() => {
     for (const [name, value] of before) {
@@ -72,6 +74,14 @@ function withEnv(t: TestContext, changes: Record<string, string>) {
       else process.env[name] = value;
     }
   });
+}
+
+/** Takes out the tokens that this machine may have. */
+function withoutTokens(t: TestContext) {
+  for (const name of ['GH_TOKEN', 'GITHUB_TOKEN']) {
+    withEnv(t, { [name]: '' });
+    delete process.env[name];
+  }
 }
 
 const card = (title: string, fields: Partial<Card> = {}): Card => ({ title, work: 'GRIM-1', settings: 'opus', status: 'working', ...fields });
@@ -88,6 +98,7 @@ function plant(lead: string, cards: Card[], meta?: object) {
 
 /** The pull requests of a service whose `gh` answers as `github` would. `ran` is called after each run, with how many there were. */
 function opened(t: TestContext, github: Github, of: (connection: string, lead: string) => DispatchRecord[] = () => [], ran: (count: number) => void = () => {}) {
+  withoutTokens(t);
   withEnv(t, { PATH: bin });
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_800_000_000_000 });
   const { runs, asked, repos } = fakeGithub(github);
@@ -779,7 +790,7 @@ async function serving(t: TestContext, script: string) {
 const waitFor = (isSo: () => unknown) => wait(isSo, 'condition holds');
 
 // GRIM-204: an agent identity's gh folder in the session's environment is left out too, so gh reads the owner's own.
-test('claim 10: gh runs in the service\'s folder, for github.com, without the session\'s variables, and asks one fixed query that only reads, on its input', async t => {
+test('claim 10: gh runs in the service\'s folder, for github.com, without what would change its host, repository, sign-in folder or colours, and asks one fixed query that only reads, on its input', async t => {
   plant(A, [card('m1', { pr: '1', repo: 'owner/secret.name' })]);
   const unwanted = { GH_HOST: 'ghe.example.com', GH_REPO: 'someone/else', GH_CONFIG_DIR: 'agent-gh-folder', GH_FORCE_TTY: '80', CLICOLOR_FORCE: '1' };
   withEnv(t, unwanted);
@@ -807,10 +818,7 @@ test('claim 10: gh runs in the service\'s folder, for github.com, without the se
 /** GitHub's answers to a made-up `gh`: `good` names the sign-ins it takes, a token by its value and the kept one as `kept`. */
 async function signedIn(t: TestContext, good: string, tokens: Record<string, string>) {
   plant(A, [card('m1', { pr: '1', repo: 'owner/name' })]);
-  for (const name of ['GH_TOKEN', 'GITHUB_TOKEN']) {
-    withEnv(t, { [name]: '' });
-    delete process.env[name];
-  }
+  withoutTokens(t);
   withEnv(t, tokens);
   const { pullRequests } = await serving(t, `
     const as = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || 'kept';
@@ -839,6 +847,8 @@ test('GRIM-721: a token that GitHub takes is used alone, and a refused one with 
   data = join(work, `data-${count++}`);
   mkdirSync(data);
   assert.deepEqual(await signedIn(t, 'none', { GH_TOKEN: 'made-up-refused' }), { isRead: false, as: ['made-up-refused', 'kept'] });
+  assert.ok(warnings().length > 0);
+  assert.doesNotMatch(JSON.stringify(warnings()), /made-up|Bad credentials/);
 });
 
 test('GRIM-721: once the token was refused and the kept sign-in answered, the next reads go without the token', async t => {
@@ -861,14 +871,16 @@ test('GRIM-721: once the token was refused and the kept sign-in answered, the ne
   assert.ok(!withToken.slice(1).includes(true));
 });
 
-test('GRIM-721: only a refused sign-in is asked again: spent points, a 403, a 404, no network and no answer in time keep the token and the first answer', async t => {
+test('GRIM-721: only a refused sign-in is asked again: spent points, a 403, a 404, no network and no answer in time keep the token and the first answer, and so does a kept sign-in that fails too', async t => {
   plant(A, [card('m1', { pr: '1', repo: 'owner/name' })]);
-  withEnv(t, { PATH: bin, GH_TOKEN: 'made-up' });
+  withoutTokens(t);
+  withEnv(t, { PATH: bin, GITHUB_TOKEN: 'made-up' });
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_800_000_000_000 });
   const says = (stdout: string, exitCode = 1) => ({ exitCode, stdout, stderr: '', isStdoutTruncated: false as const });
   const cases = {
     'spent points': says('{"errors":[{"type":"RATE_LIMITED"}]}'), 'a 403': says('{"message":"no","status":"403"}'), 'a 404': says('{"message":"no","status":"404"}'),
     'no network': says(''), 'no answer in time': undefined,
+    'a refusal of both': says('{"message":"no","status":"401"}'),
   };
   for (const [name, said] of Object.entries(cases)) {
     let withoutToken = 0;
@@ -883,8 +895,8 @@ test('GRIM-721: only a refused sign-in is asked again: spent points, a 403, a 40
     });
     await pass(t, 130, () => pulls.look(APP, A));
     pulls.close();
-    assert.ok(count >= 2, name);
-    assert.equal(withoutToken, 0, name);
+    assert.ok(count >= 4 || name !== 'a refusal of both' && count >= 2, name);
+    assert.equal(withoutToken, name === 'a refusal of both' ? count / 2 : 0, name);
   }
 });
 

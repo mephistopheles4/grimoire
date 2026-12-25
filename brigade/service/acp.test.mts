@@ -1404,8 +1404,8 @@ test('GRIM-721: a service leaves out what belongs to the program that started it
   assert.deepEqual(kept.filter(name => variables.includes(name)), kept);
 });
 
-test('GRIM-713: single git settings leave a service at its start, and the other git settings stay', () => {
-  const oneOff = { GIT_CONFIG_PARAMETERS: 'x', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'x', GIT_CONFIG_VALUE_0: 'x', git_config_key_12: 'x', GIT_CONFIG_VALUE_12: 'x' };
+test('GRIM-713: single git settings and the member\'s id leave a service at its start, and the other git settings stay', () => {
+  const oneOff = { GIT_CONFIG_PARAMETERS: 'x', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'x', GIT_CONFIG_VALUE_0: 'x', git_config_key_12: 'x', GIT_CONFIG_VALUE_12: 'x', GRIMOIRE_BRIGADE_MEMBER: 'x' };
   const kept = { GIT_CONFIG_GLOBAL: 'x', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_SYSTEM: 'x', GIT_AUTHOR_NAME: 'x' };
   const env: NodeJS.ProcessEnv = { ...oneOff, ...kept };
   leaveOutStarter(env);

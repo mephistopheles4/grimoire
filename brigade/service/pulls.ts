@@ -67,7 +67,7 @@ export type PullRequests = {
 const EVERY_MS = 60000
 /** A pass starts at most this many times in that time, the small ones for new pull requests included. */
 const MAX_PASSES = 6
-/** The most runs of `gh` in a full pass, and in a small one: with `MAX_PASSES`, 30 a minute for all leads together. */
+/** The most runs of `gh` in a full pass, and in a small one: with `MAX_PASSES`, 30 a minute for all leads together. The second try of a run whose token GitHub refused is outside this count. */
 const MAX_RUNS = { full: 20, small: 2 }
 /** How long the passes go on after a panel's last look. */
 const LOOK_LASTS_MS = 2 * 60000

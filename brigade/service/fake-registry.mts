@@ -26,7 +26,6 @@ export async function openRegistry(folder: string) {
   const registry = {
     /** Every path npm asked for. */
     asked,
-    /** Each user agent that asked. */
     /** How many requests npm left before their answer. */
     dropped: 0,
     /** Set to a promise to hold each package file back until it is settled. */
