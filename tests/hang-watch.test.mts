@@ -24,8 +24,8 @@ const HEAD = "import { spawn } from 'node:child_process';\nimport { writeFileSyn
 /** Ends the child a planted file left in `dir`, should the watch not have. */
 const endsChild = (t, dir) => t.after(() => existsSync(join(dir, 'pid')) && endLeft(Number(readFileSync(join(dir, 'pid'), 'utf8'))));
 
-/** Runs `files`, each a name and its body, and returns what the runner said. */
-async function watched(t, files) {
+/** Runs `files`, each a name and its body, and returns what the runner said. `first` is loaded before the watch. */
+async function watched(t, files, first = []) {
   const dir = mkdtempSync(join(tmpdir(), 'grimoire-hang-'));
   endsChild(t, dir);
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
@@ -33,7 +33,7 @@ async function watched(t, files) {
     writeFileSync(join(dir, name), HEAD + body);
     return join(dir, name);
   });
-  const r = await runAsync(`--import=${WATCH}`, ['--test', '--test-reporter=spec', ...paths], { cwd: dir, env: QUIET });
+  const r = await runAsync(first[0] ?? `--import=${WATCH}`, [...(first.length ? [`--import=${WATCH}`] : []), '--test', '--test-reporter=spec', ...paths], { cwd: dir, env: QUIET });
   return { code: r.code, out: r.stdout + r.stderr, dir };
 }
 
@@ -52,6 +52,35 @@ test('a test file that passes and never exits is ended and named with the child 
   assert.match(out, /is fine/);
   assert.doesNotMatch(out, /HUNG: fine/);
   await untilEnded(pid, 'the child it left');
+});
+
+/**
+ * Loaded before the watch, it has the watch's thread wait 3 s before each kill but its first, so that what it ends first is
+ * long gone while the rest still runs.
+ */
+const HOLDS_KILLS = `data:text/javascript,${encodeURIComponent(`
+import workers from 'node:worker_threads';
+import { syncBuiltinESMExports } from 'node:module';
+const slow = 'data:text/javascript,' + encodeURIComponent("const { kill } = process; let kills = 0; process.kill = (...args) => { if (kills++) ${block(3000)} return kill.apply(process, args); };");
+const { Worker } = workers;
+if (workers.isMainThread) {
+  workers.Worker = class extends Worker { constructor(url, options) { super(url, { ...options, execArgv: ['--import', slow] }); } };
+  syncBuiltinESMExports();
+}`)}`;
+
+test('a file that could finish by itself once the watch ends its first child still fails, and none of its children is left', async t => {
+  // The second child alone keeps the file open, and the watch ends the newest first (GRIM-677).
+  const child = (name, after) => `const ${name} = spawn(process.execPath, ['-e', "require('node:net').createServer().listen(0, '127.0.0.1')"], { stdio: 'ignore' }); ${after}`;
+  const { code, out, dir } = await watched(
+    t,
+    { 'two.test.mjs': `test('leaves two', () => { ${child('a', 'a.unref();')} ${child('b', '')} writeFileSync(join(import.meta.dirname, 'pids'), a.pid + ' ' + b.pid); });` },
+    [`--import=${HOLDS_KILLS}`],
+  );
+  const pids = readFileSync(join(dir, 'pids'), 'utf8').split(' ').map(Number);
+  t.after(() => pids.forEach(pid => endLeft(pid)));
+  assert.match(out, /HUNG: two\.test\.mjs: /);
+  assert.equal(code, 1, out);
+  await untilEnded(pids, 'the children it left');
 });
 
 test('a test file with no child is told what holds it open', async t => {

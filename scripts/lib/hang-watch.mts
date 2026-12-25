@@ -21,16 +21,22 @@ import { isMainThread, Worker } from 'node:worker_threads';
  */
 export const QUIET_MS = Number(process.env.GRIMOIRE_TEST_QUIET_MS) || 330_000;
 
-/** The cells of the shared count: how many events, the length of the last one's text, and the length of what is open. */
-export const CELL = { events: 0, name: 1, open: 2 };
-export const CELLS_BYTES = 12;
+/**
+ * The cells of the shared count: how many events, the length of the last one's text, the length of what is open, and whether
+ * the thread has begun to end the file.
+ */
+export const CELL = { events: 0, name: 1, open: 2, ending: 3 };
+export const CELLS_BYTES = 16;
 export const TEXT_BYTES = 400;
+
+/** How long a file that the thread is ending waits for its own end. The thread only has its report to print and its kills to make. */
+const END_MS = 60_000;
 
 /** Starts the thread that watches this file, and tells it of each test's start and end. */
 async function watchFile(file: string) {
   const { afterEach, beforeEach } = await import('node:test');
   const shared = new SharedArrayBuffer(CELLS_BYTES + 2 * TEXT_BYTES);
-  const cells = new Int32Array(shared, 0, 3);
+  const cells = new Int32Array(shared, 0, CELLS_BYTES / 4);
   /** Puts `text` in one of the two places for text, and its length in `cell`. */
   const put = (cell: number, place: number, text: string) => {
     // encodeInto stops at the last whole character that fits, but takes no shared memory everywhere.
@@ -45,6 +51,13 @@ async function watchFile(file: string) {
   };
   beforeEach(t => tick('started', t.name));
   afterEach(t => tick('ended', t.name));
+  // The thread ends the file's children before the file. Without the child that held it open, the file could then finish by
+  // itself, counted as passed, and take the thread with it before the rest is ended (GRIM-677). So it fails, and waits here.
+  process.on('exit', () => {
+    if (!Atomics.load(cells, CELL.ending)) return;
+    process.exitCode = 1;
+    Atomics.wait(cells, CELL.ending, 1, END_MS);
+  });
   // No execArgv: the thread must not load this file again.
   const watch = new Worker(new URL('./hang-watch-thread.mts', import.meta.url), { workerData: { shared, file, quietMs: QUIET_MS }, execArgv: [] });
   // The thread asks what is open just before it ends the file. A blocked process never answers, and that is told too.

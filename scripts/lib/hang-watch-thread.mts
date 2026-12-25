@@ -11,7 +11,7 @@ import { CELL, CELLS_BYTES, TEXT_BYTES } from './hang-watch.mts';
 type Row = { pid: number; parent: number; command: string };
 
 const { shared, file, quietMs } = workerData;
-const cells = new Int32Array(shared, 0, 3);
+const cells = new Int32Array(shared, 0, CELLS_BYTES / 4);
 const textAt = (cell: number, place: number) => Buffer.from(new Uint8Array(shared, CELLS_BYTES + place * TEXT_BYTES, TEXT_BYTES).slice(0, Atomics.load(cells, cell))).toString('utf8');
 
 /** What a system command printed: nothing when it fails or takes too long, since the report and the kill go on without it. */
@@ -53,6 +53,8 @@ function end(answered: boolean) {
     ...children.map(c => `  ${c.pid} (parent ${c.parent}) ${c.command.slice(0, 300)}`),
     'NEXT: find what the last test, or the code after it, waits on or leaves open, and end it in the test; a process listed above was still running',
   ];
+  // From here on the file cannot finish by itself as passed.
+  Atomics.store(cells, CELL.ending, 1);
   writeSync(2, `${lines.join('\n')}\n`);
   for (const pid of [...children.map(c => c.pid).reverse(), process.pid]) {
     try {
