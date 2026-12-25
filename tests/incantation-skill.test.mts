@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SAY_REPLIES, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { BACKCHANNELS, KNOBS } from '../skills/incantation/scripts/gate.mjs';
+import { ROOM_VOICES, VOICES } from '../skills/incantation/scripts/lib.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SKILL = join(ROOT, 'skills', 'incantation');
@@ -38,7 +39,7 @@ const ALLOWED = [
   /^guard\.mjs$/,
   /^listen\.mjs (start|stop|idle|working|mute|unmute|mute-voice|unmute-voice|dip-off|dip-on)$/,
   /^listen\.mjs (say|ask) <8 hex>$/,
-  /^listen\.mjs (pass|remove)$/,
+  /^listen\.mjs (pass|remove)( <name>)?$/,
   /^setup\.mjs (devices|profiles)$/,
   /^setup\.mjs runtime (plan|install|verify)$/,
   /^setup\.mjs wizard plan cohere$/,
@@ -185,4 +186,13 @@ test('GRIM-510 claim 9: a held line, and a line cut by a turn, become one new me
 test('GRIM-510 claim 11: speech names work by what it is, and numbers go in chat', () => {
   const rule = section('- **Names, not numbers.**', '## Mute and unmute').replace(/\s+/g, ' ');
   assert.match(rule, /never by its issue, pull request or ticket number or id\. Numbers, ids, paths and versions go in chat\./);
+});
+
+test('GRIM-749: the docs name the voices of the voice room as the code has them', () => {
+  const names = ROOM_VOICES.map(id => (VOICES as Record<string, string>)[id]);
+  const list = (word: string) => `${names.slice(0, -1).join(', ')} ${word} ${names.at(-1)}`;
+  const read = (...path: string[]) => readFileSync(join(ROOT, ...path), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(read('skills', 'incantation', 'README.md').includes(`**Each chat has a voice of its own:** ${list('or')}`));
+  assert.ok(read('docs', 'adr', '0095-the-listener-decides-who-answers-in-a-voice-room.md').includes(`${list('and')}.`));
+  assert.ok(read('docs', 'spec', 'incantation', '04-claims.md').includes(`the free one of ${list('and')} that is`));
 });

@@ -47,7 +47,8 @@ model's own press, and each device's own mute.
 **Who can say yes to a say-back.** The owner's decision is that anyone on the call
 can answer a say-back and say yes, in Claude Code, the Codex app and Antigravity.
 In a group the yes names the assistant, so that talk between people is not taken as
-one. The exception is the first turn after the assistant's line played to its end: the
+one. The exception is the first turn after the assistant's line played to its end, for each
+chat in a voice room since GRIM-749: the
 owner chose fewer refusals at the PC's own mic, and accepted that a yes meant for
 someone else in the room can count. Since GRIM-724 a joined phone's turn has it too. The listener decides which turn that is, in one place for
 every app.
@@ -94,3 +95,5 @@ its own gate and speech detector, and the recognizer is shared.
   switched the room, removed a phone, erased, marked a phone **This is me** and gave the
   yes that a session's rules keep for them. The mark is gone. A phone's yes right after
   the assistant asks needs no name either.
+- **2026-12-25.** GRIM-749 gave a joined chat's question the same exception as the room
+  chat's: a yes right after it counts with no name in a group too.

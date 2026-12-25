@@ -105,8 +105,8 @@ _Avoid_: log, journal, memory
 ## Incantation
 
 **Voice room**:
-A voice chat that a second chat may join. The listener places each turn with one
-of the two.
+A voice chat that up to three other chats may join. The listener places each turn with
+one of them.
 _Avoid_: conference, party; multiplayer, which is people on phones
 
 **Room chat**:
@@ -114,5 +114,5 @@ The chat that runs voice in a voice room.
 _Avoid_: first chat, host
 
 **Joined chat**:
-The chat that was brought into a voice room, beside the room chat.
+A chat that was brought into a voice room, beside the room chat.
 _Avoid_: guest, second Wisp
