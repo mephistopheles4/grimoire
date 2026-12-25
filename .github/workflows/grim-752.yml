@@ -1,0 +1,32 @@
+name: grim-752 throwaway
+on:
+  push:
+    branches: [throwaway/grim-752]
+permissions:
+  contents: read
+jobs:
+  loop:
+    timeout-minutes: 12
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: issue-24, node: 24.24.0, run: 'node tmp752/issue/main.mjs || true; nm -C --defined-only $(which node) | sort > /tmp/s; for a in 12a9483 d08620 1b098f6; do gawk -v a=$a "BEGIN{t=strtonum(\"0x\" a)} {v=strtonum(\"0x\" \$1); if(v>t){print a, l; exit} l=\$0}" /tmp/s; done; wc -l /tmp/s' }
+          - { name: issue-26, node: 26.15.1, run: 'node tmp752/issue/main.mjs || true' }
+          - { name: file-with-limit, node: 24.24.0, run: 'bash tmp752/loop.sh 360 8 node --max-old-space-size=512 --import=./scripts/lib/hang-watch.mts --test --test-timeout=300000 tests/incantation-voices-mix.test.mts' }
+          - { name: file-no-limit, node: 24.24.0, run: 'bash tmp752/loop.sh 360 8 node --import=./scripts/lib/hang-watch.mts --test --test-timeout=300000 tests/incantation-voices-mix.test.mts' }
+          - { name: file-no-watch, node: 24.24.0, run: 'bash tmp752/loop.sh 360 8 node --max-old-space-size=512 --test --test-timeout=300000 tests/incantation-voices-mix.test.mts' }
+          - { name: file-fixed, node: 24.24.0, run: 'bash tmp752/fix.sh && bash tmp752/loop.sh 360 8 node --max-old-space-size=512 --import=./scripts/lib/hang-watch.mts --test --test-timeout=300000 tests/incantation-voices-mix.test.mts' }
+          - { name: short, node: 24.24.0, run: 'bash tmp752/loop.sh 180 8 node --import=./scripts/lib/hang-watch.mts tmp752/short.test.mjs' }
+          - { name: short-fixed, node: 24.24.0, run: 'bash tmp752/fix.sh && bash tmp752/loop.sh 180 8 node --import=./scripts/lib/hang-watch.mts tmp752/short.test.mjs' }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - run: ${{ matrix.run }}
+        shell: bash
