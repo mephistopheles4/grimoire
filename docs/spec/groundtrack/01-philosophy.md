@@ -16,7 +16,8 @@ claims. See [the decision to replay literal traces](../../adr/0065-groundtrack-r
 
 ## Trade-offs
 
-- The reader chooses which entry points to draw. The scope rule, files no
+- The reader chooses which entry points to draw. The agent says which it would
+  start with, as its own opinion, and waits. The scope rule, files no
   node accounts for, and graphs left undrawn make that cut visible. See
   [one flightpath per change](../../adr/0066-one-flightpath-holds-one-change.md).
 - One page carries its own assets. The reader can open it from disk or share

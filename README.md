@@ -175,9 +175,8 @@ plugin install, and a copy made by `skills`.
 </details>
 
 Every route gives you each skill's folder, with its `SKILL.md` and its scripts.
-Each skill has its own README, and that is where it is documented. head-chef,
-contract, eagle-eye, oracle and mirari also carry the `CONTRACT.md` their `SKILL.md` is generated
-from.
+Each skill has its own README, and that is where it is documented. Each also
+carries a `CONTRACT.md`. Every `SKILL.md` but groundtrack's is generated from it.
 
 ### Install the whole grimoire
 

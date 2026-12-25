@@ -49,7 +49,11 @@ namespaces it:
 ```
 
 It works on a plan already made or work already done. It does not work on a
-conversation, because nothing durable exists to check the graph against.
+conversation, because nothing durable exists to check the graph against. It says
+so, and offers to draw the plan once it is written.
+
+When it finds more than one graph, it lists them all. It says which it would
+start with and why, as its own opinion. Then it waits for your pick.
 
 ## The three channels
 
@@ -133,6 +137,8 @@ second artifact that can silently disagree with the first is not worth having.
 | [`scripts/groundtrack.js`](scripts/groundtrack.js) | The one module the page and the tests both run. |
 | [`references/flightpath-file.md`](references/flightpath-file.md) | The shape of a flightpath file. |
 | [`references/writing-traces.md`](references/writing-traces.md) | How to write a trace, and the two mistakes measurement says you will make. |
+| [`references/CONTRACT.md`](references/CONTRACT.md) | The terms agreed for the skill. Change these first, then `SKILL.md`. |
+| [`references/contract.changelog.md`](references/contract.changelog.md) | The contract's history: each version, why, and where it came from. |
 | [`examples/`](examples) | Three complete files: a small one that uses every move kind, a real pull request with a test layer, and a plan of sixteen tickets. |
 | [`assets/`](assets) | The page template and the three vendored faces. |
 

@@ -1691,8 +1691,8 @@ test('two graphs of one change may each have a run of that name', () => {
 });
 
 test('a several-graph file without --graph lists the graphs and stops', () => {
-  // Nothing ranks the graphs and nothing suggests one. A change with two entry
-  // points has two starting points and no reason to prefer either, so the
+  // The command ranks no graph and suggests none. A change with two entry points
+  // has two starting points, and the file says of neither that it is first, so the
   // command says what there is and lets the reader choose.
   const file = derive(addSecondGraph);
   const r = run(groundtrack, [file, '--text']);
