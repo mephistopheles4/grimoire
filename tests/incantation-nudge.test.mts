@@ -3,6 +3,7 @@
 // or runs it beside a stand-in `listen.mjs`.
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
@@ -15,24 +16,24 @@ import { observeDir, runDir, ensureState, statusPath } from '../skills/incantati
 
 const SCRIPT = fileURLToPath(new URL('../skills/incantation/scripts/nudge.mjs', import.meta.url));
 
-function home(t) {
+function home(t: TestContext) {
   const h = mkdtempSync(join(tmpdir(), 'incantation-nudge-'));
   t.after(() => rmSync(h, { recursive: true, force: true }));
   ensureState(h);
   return h;
 }
-const fresh = (h, ago = 0) => {
+const fresh = (h: any, ago = 0) => {
   writeFileSync(statusPath(h), 'listening\n');
   const at = new Date(Date.now() - ago);
   utimesSync(statusPath(h), at, at);
 };
-const sayFile = (h, hex) => join(observeDir(h), `say-${hex}.txt`);
+const sayFile = (h: any, hex: string) => join(observeDir(h), `say-${hex}.txt`);
 
 test('with a fresh status file a nudge writes its fixed line to a say file and speaks it once', t => {
   const h = home(t);
   fresh(h);
-  const heard = [];
-  assert.equal(nudge(h, hex => heard.push(hex)), 'spoke');
+  const heard: any = [];
+  assert.equal(nudge(h, (hex: string) => heard.push(hex)), 'spoke');
   assert.equal(heard.length, 1);
   assert.match(heard[0], /^[0-9a-f]{8}$/);
   assert.equal(readFileSync(sayFile(h, heard[0]), 'utf8'), 'I need your OK on screen.');
@@ -50,10 +51,10 @@ test('GRIM-602: drop deletes the say files it is given, and nothing that is not 
 
 test('no listener, no nudge: a missing status file and one older than 10 s speak nothing and write nothing', t => {
   const h = home(t);
-  const heard = [];
-  assert.equal(nudge(h, hex => heard.push(hex)), 'no-listener');
+  const heard: any = [];
+  assert.equal(nudge(h, (hex: string) => heard.push(hex)), 'no-listener');
   fresh(h, FRESH_MS + 1_000);
-  assert.equal(nudge(h, hex => heard.push(hex)), 'no-listener');
+  assert.equal(nudge(h, (hex: string) => heard.push(hex)), 'no-listener');
   assert.deepEqual(heard, []);
   assert.equal(existsSync(join(runDir(h), MARKER)), false);
 });
@@ -63,14 +64,14 @@ test('a nudge speaks at most once every 20 s; the second within the window is si
   fresh(h);
   const heard = [];
   const now = Date.now();
-  assert.equal(nudge(h, hex => heard.push(hex), now), 'spoke');
-  assert.equal(nudge(h, hex => heard.push(hex), now + 5_000), 'too-soon');
+  assert.equal(nudge(h, (hex: string) => heard.push(hex), now), 'spoke');
+  assert.equal(nudge(h, (hex: string) => heard.push(hex), now + 5_000), 'too-soon');
   assert.equal(heard.length, 1);
   // The marker is older than the window: the status file is touched again, as the listener would.
   const old = new Date(now - EVERY_MS - 1_000);
   utimesSync(join(runDir(h), MARKER), old, old);
   fresh(h);
-  assert.equal(nudge(h, hex => heard.push(hex), now), 'spoke');
+  assert.equal(nudge(h, (hex: string) => heard.push(hex), now), 'spoke');
   assert.equal(heard.length, 2);
 });
 
@@ -91,7 +92,7 @@ export const sendProgress = async (home, given) => {
 `,
   );
   const line = { text: "I'm reading the issue.", plain: "I'm still working on it." };
-  const long = more => JSON.stringify({ text: 'x', plain: 'y'.repeat(1000 - 23 + more) });
+  const long = (more: number) => JSON.stringify({ text: 'x', plain: 'y'.repeat(1000 - 23 + more) });
   assert.equal(long(0).length, 1000);
   for (const [args, input, given, answer] of [
     [['progress'], JSON.stringify(line), line, 'speaking\n'],

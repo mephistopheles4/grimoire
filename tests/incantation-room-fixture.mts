@@ -4,42 +4,49 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { connect } from 'node:net';
+import type { Socket } from 'node:net';
+import type { TestContext } from 'node:test';
 import { SPINNERS, readChannel } from '../skills/incantation/scripts/listen.mjs';
 import { VOICES } from '../skills/incantation/scripts/lib.mjs';
 import { fakeEngine, rig, statusOf, until, wait, written } from './incantation-listen-fixture.mts';
+import type { Engine, EngineOptions, Play, Rig, RigOptions } from './incantation-listen-fixture.mts';
 
 export const SHARED = JSON.parse(readFileSync(new URL('./voice-room-messages.json', import.meta.url), 'utf8'));
 export const CHEF = SHARED.fromService.invite;
 export const MINUTE = 60_000;
 
+/** The test as the Brigade service on a listener's link. */
+export type Room = { socket: Socket; sent: any[]; isClosed: boolean; [more: string]: any };
+export type RoomRig = Rig & { listener: any; words: string[]; says: (text: string) => Promise<void>; played: () => string[]; plays: (line: string) => Promise<Play>; ends: () => Promise<void>; join: (more?: { name?: string; [key: string]: unknown }) => Promise<Room> };
+
 /** The test as the Brigade service: `sent` is all the listener wrote, parsed, and `asks` sends one message and gives its word. */
-export function openRoom(home, { version = SHARED.version, token } = {}) {
+export function openRoom(home: string, { version = SHARED.version, token }: { version?: unknown; token?: string } = {}): Room {
   const channel = readChannel(home);
   const socket = connect({ host: '127.0.0.1', port: channel.port });
-  const s = { socket, sent: [], isClosed: false };
+  const s: Room = { socket, sent: [], isClosed: false };
   socket.on('error', () => {});
   socket.once('close', () => (s.isClosed = true));
   let rest = '';
   socket.setEncoding('utf8');
   socket.on('data', d => {
     const lines = (rest + d).split('\n');
-    rest = lines.pop();
+    rest = lines.pop()!;
     s.sent.push(...lines.map(l => JSON.parse(l)));
   });
-  s.raw = text => socket.write(text);
-  s.send = message => s.raw(`${JSON.stringify(message)}\n`);
-  s.of = type => s.sent.filter(m => m.type === type);
+  s.raw = (text: string) => socket.write(text);
+  s.send = (message: any) => s.raw(`${JSON.stringify(message)}\n`);
+  s.of = (type: string) => s.sent.filter(m => m.type === type);
   let ids = 0;
-  s.asks = async message => {
+  s.asks = async (message: any) => {
     const id = `t${++ids}`;
     s.send({ ...message, id });
     const answer = () => s.sent.find(m => m.type === 'answer' && m.id === id);
     await until(answer, `an answer to ${message.type}`);
     return answer().word;
   };
-  s.say = (text, after, isAsk = false) => s.asks({ type: 'say', id: '', text, ask: isAsk, after });
-  s.working = after => s.asks({ type: 'working', id: '', after });
-  s.turn = async count => {
+  s.say = (text: string, after?: string | number, isAsk = false) => s.asks({ type: 'say', id: '', text, ask: isAsk, after });
+  s.working = (after: string | number | undefined) => s.asks({ type: 'working', id: '', after });
+  s.turn = async (count: number) => {
     await until(() => s.of('turn').length >= count, `turn ${count} for Chef`);
     return s.of('turn')[count - 1];
   };
@@ -51,9 +58,9 @@ export function openRoom(home, { version = SHARED.version, token } = {}) {
 }
 
 /** Each line's sound names its voice and its words, so what played can be read back. */
-export function voicedEngine({ voices = Object.keys(VOICES), ...options } = {}) {
-  const engine = fakeEngine(options);
-  engine.profiles = async () => voices.map(id => ({ id, name: VOICES[id] }));
+export function voicedEngine({ voices = Object.keys(VOICES), ...options }: EngineOptions & { voices?: string[] } = {}): Engine {
+  const engine: Engine = fakeEngine(options);
+  engine.profiles = async () => voices.map(id => ({ id, name: (VOICES as Record<string, string>)[id] }));
   engine.synthesize = async (text, voice = 'everly') => {
     engine.synthesized.push(text);
     await engine.holds?.(text);
@@ -63,22 +70,22 @@ export function voicedEngine({ voices = Object.keys(VOICES), ...options } = {}) 
 }
 
 /** A listener, warmed up; `says` has the owner say each text as a turn of its own. */
-export async function roomRig(t, { settings, engineOptions, make = rig, ...options } = {}) {
-  const words = [];
+export async function roomRig(t: TestContext, { settings, engineOptions, make = rig, ...options }: RigOptions & { engineOptions?: EngineOptions & { voices?: string[] }; make?: (options: RigOptions) => Rig } = {}): Promise<RoomRig> {
+  const words: string[] = [];
   const r = make({ settings, engine: voicedEngine({ text: () => words.shift(), ...engineOptions }), ...options, knobs: { perMinute: 1000, ...options.knobs } });
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
   r.listener = l;
   let turns = 0;
-  r.says = async text => {
+  r.says = async (text: string) => {
     words.push(text);
     r.turn();
     await written(r, ++turns);
   };
   r.words = words;
-  r.played = () => r.player.plays.map(p => p.wav.toString().slice('RIFF-line '.length));
-  r.plays = async line => {
+  r.played = () => r.player.plays.map((p: { wav: Buffer }) => p.wav.toString().slice('RIFF-line '.length));
+  r.plays = async (line: string) => {
     await until(() => r.played().at(-1) === line, `"${line}" plays`);
     return r.player.plays.at(-1);
   };
@@ -89,7 +96,7 @@ export async function roomRig(t, { settings, engineOptions, make = rig, ...optio
     r.player.plays.at(-1).end();
     await until(() => r.player.plays.length > plays || statusOf(r.home) !== 'speaking', 'the listener hears that the line is over');
   };
-  r.join = async (more = {}) => {
+  r.join = async (more: { name?: string } = {}) => {
     const s = openRoom(r.home);
     t.after(() => s.socket.destroy());
     assert.equal(await s.asks({ ...CHEF, ...more }), 'in');
@@ -98,5 +105,5 @@ export async function roomRig(t, { settings, engineOptions, make = rig, ...optio
     return s;
   };
   if (make === rig) assert.match(await wait(r.home), /^ready /m);
-  return r;
+  return r as RoomRig;
 }

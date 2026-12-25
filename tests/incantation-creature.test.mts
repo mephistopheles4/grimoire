@@ -19,43 +19,43 @@ const STATES = ['listening', 'hearing', 'thinking', 'working', 'speaking', 'mute
 const LIGHT = [[57, 69, 65], [251, 252, 251]];
 const SILENCE = '0'.repeat(24);
 /** A view where the creature shows `word`. Its sleeping picture, `muted`, comes with the voice muted, since a mic muted alone keeps it awake (GRIM-342). */
-const on = (word, digits = SILENCE) => ({ state: 'on', mic: { stamp: 1, word: word === 'muted' ? 'listening' : word, digits, voice: word === 'muted' ? 'muted' : 'on' }, heard: '', said: ['Hi.'], missed: [], notices: [] });
+const on = (word: string, digits = SILENCE) => ({ state: 'on', mic: { stamp: 1, word: word === 'muted' ? 'listening' : word, digits, voice: word === 'muted' ? 'muted' : 'on' }, heard: '', said: ['Hi.'], missed: [], notices: [] });
 
 /** The page with its picture. \`pictures\` holds what each one was drawn from: where the parts lie and how big they are, the colours and the rings. */
-async function openPage(view, { isCalm = false, colours = LIGHT, card = 'ANGLE (a graphics card)' } = {}) {
-  const pictures = [];
-  const given = {};
+async function openPage(view: any, { isCalm = false, colours = LIGHT, card = 'ANGLE (a graphics card)' } = {}) {
+  const pictures: any[] = [];
+  const given: Record<string, any> = {};
   const gl = new Proxy({
-    isContextLost: () => false, getUniformLocation: (_, name) => name, getProgramParameter: () => true, getParameter: () => card,
-    uniform4fv: (name, values) => (given[name] = [...values]), uniform3fv: (name, values) => (given[name] = [...values]), uniform1f: (name, value) => (given[name] = value),
+    isContextLost: () => false, getUniformLocation: (_: unknown, name: string) => name, getProgramParameter: () => true, getParameter: () => card,
+    uniform4fv: (name: string, values: any) => (given[name] = [...values]), uniform3fv: (name: string, values: any) => (given[name] = [...values]), uniform1f: (name: string, value: unknown) => (given[name] = value),
     drawArrays: () => pictures.push({ ...given }),
-  }, { get: (card, name) => card[name] ?? (() => ({})) });
-  const around = window => {
+  }, { get: (card: any, name) => card[name] ?? (() => ({})) });
+  const around = (window: any) => {
     const { document, Date } = window;
     const canvas = document.getElementById('creature');
     Object.assign(canvas, { getContext: () => gl, addEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 640 }) });
     const make = document.createElement;
     // For the two colours, which the page reads from a canvas of one point.
-    document.createElement = tag => Object.assign(make(tag), tag === 'canvas' && { getContext: () => ({ fillRect() {}, getImageData() { return { data: [...colours[this.fillStyle], 255] }; } }) });
+    document.createElement = (tag: string) => Object.assign(make(tag), tag === 'canvas' && { getContext: () => ({ fillRect() {}, getImageData(this: any) { return { data: [...colours[this.fillStyle], 255] }; } }) });
     const styleOf = window.getComputedStyle;
-    window.getComputedStyle = node => ({ ...styleOf(node), color: 0, backgroundColor: 1 });
+    window.getComputedStyle = (node: any) => ({ ...styleOf(node), color: 0, backgroundColor: 1 });
     const page = document.getElementById('page');
     const find = page.querySelector.bind(page);
-    page.querySelector = selector => {
+    page.querySelector = (selector: string) => {
       const found = find(selector);
       return found && selector === '.home' ? Object.assign(found, { getBoundingClientRect: () => ({ left: 0, top: 42, width: 400, height: 230 }) }) : found;
     };
     window.devicePixelRatio = 1;
-    window.matchMedia = query => ({ matches: isCalm && query.includes('reduced-motion'), addEventListener() {} });
+    window.matchMedia = (query: string|string[]) => ({ matches: isCalm && query.includes('reduced-motion'), addEventListener() {} });
     window.performance = { now: () => Date.now() };
-    window.requestAnimationFrame = act => window.setTimeout(() => act(Date.now()), 16);
+    window.requestAnimationFrame = (act: any) => window.setTimeout(() => act(Date.now()), 16);
     window.cancelAnimationFrame = window.clearTimeout;
   };
   const server = { view };
   const tools = { voice_view: () => server.view, voice_next: () => new Promise(() => {}) };
   const opened = await openDocument({ script, roots: ['page', 'live', 'creature'], data: { 'page-key': 'b'.repeat(32), 'page-host': 'antigravity' }, tools, around });
   /** How many pictures come in that time. */
-  const during = async ms => {
+  const during = async (ms: number) => {
     const before = pictures.length;
     await opened.passed(ms);
     return pictures.length - before;
@@ -64,7 +64,7 @@ async function openPage(view, { isCalm = false, colours = LIGHT, card = 'ANGLE (
 }
 
 /** How big all its parts are together. */
-const bulk = ({ lumps }) => lumps.reduce((sum, value, i) => sum + (i % 4 > 1 ? value : 0), 0);
+const bulk = ({ lumps }: any) => lumps.reduce((sum: number, value: number, i: number) => sum + (i % 4 > 1 ? value : 0), 0);
 
 test('claim 2: each state has a picture of its own, which moves', async () => {
   const { server, pictures, passed } = await openPage(on('listening'));
@@ -75,7 +75,7 @@ test('claim 2: each state has a picture of its own, which moves', async () => {
     const before = pictures.at(-1);
     await passed(500);
     assert.notDeepEqual(pictures.at(-1).lumps, before.lumps, word);
-    colours.add(pictures.at(-1).pal.map(part => part.toFixed(1)).join());
+    colours.add(pictures.at(-1).pal.map((part: number) => part.toFixed(1)).join());
   }
   assert.equal(colours.size, STATES.length);
 });
@@ -101,7 +101,7 @@ test('claim 12: the creature swells with what the person says and with what Clau
       louder.push(bulk(pictures.at(-1)));
     }
     assert.ok(Math.max(...louder) > bulk(quiet) * 1.15, `${word}: ${bulk(quiet)} and then ${louder}`);
-    const forces = ({ rings }) => rings.filter((force, i) => i % 4 === 3 && force > 0).length;
+    const forces = ({ rings }: any) => rings.filter((force: number, i: number) => i % 4 === 3 && force > 0).length;
     assert.deepEqual([forces(quiet) > 0, forces(pictures.at(-1)) > 0], [false, word === 'speaking']);
   }
 });
@@ -124,7 +124,7 @@ test('claim 4: with reduced motion a state is one still picture, and the next st
 });
 
 test('claim 8: the creature is fainter under text where the app\'s own colours leave the text less contrast', async () => {
-  const under = async colours => {
+  const under = async (colours: number[][]) => {
     const { pictures, passed } = await openPage(on('listening'), { colours });
     await passed(500);
     return pictures.at(-1).outside;
@@ -162,7 +162,7 @@ test('claim 6: a hidden page draws nothing, one with its voice muted draws less,
 });
 
 test('claim 13: while the creature moves the page asks for each digit, and with a still one every half second', async () => {
-  for (const [isCalm, least, most] of [[false, 18, 21], [true, 9, 11]]) {
+  for (const [isCalm, least, most] of [[false, 18, 21], [true, 9, 11]] satisfies [boolean, number, number][]) {
     const { asked, passed } = await openPage(on('listening'), { isCalm });
     await passed(1000);
     const before = asked();

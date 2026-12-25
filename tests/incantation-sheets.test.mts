@@ -47,7 +47,7 @@ test('the timeline shows plain-English roles, searchable model names, and live t
   const r = run(sheetsScript, [dir]);
   assert.equal(r.code, 0, r.stderr);
   const svg = readFileSync(join(dir, 'incantation-timeline.svg'), 'utf8');
-  const turnDefaults = new TurnHold({ judge: null, release: () => {} });
+  const turnDefaults = new TurnHold({ judge: null, release: () => {} }) as TurnHold & { holdMs: number };
   const preRollS = `${(KNOBS.preRollFrames * KNOBS.frameMs) / 1000} s`;
   for (const needle of [
     preRollS,

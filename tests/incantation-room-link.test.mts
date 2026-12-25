@@ -3,6 +3,7 @@
 // Claim and S numbers in the test names are GRIM-622's own; the lasting claims are C104 to C112 of that page.
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -14,7 +15,7 @@ import { openRoom as openServiceRoom } from '../brigade/service/room.ts';
 import { HANG_MS, LISTEN, asked, byNow, cli, comes, heldRig, joinPipe, quiet, rig, until, wait } from './incantation-listen-fixture.mts';
 import { CHEF, MINUTE, SHARED, openRoom, roomRig, voicedEngine } from './incantation-room-fixture.mts';
 
-const lines = out => out.trim().split('\n').filter(l => !/^(?:timing:|plays )/.test(l));
+const lines = (out: any) => out.trim().split('\n').filter((l: string) => !/^(?:timing:|plays )/.test(l));
 
 // --- the link ---
 
@@ -56,7 +57,7 @@ test('a "Hi, Chef." right after the hello reaches Chef, though the mic may still
 });
 
 test('an invite is refused, and the link closed, before the voice is warm, for a taken name and for a voice that is not here', async t => {
-  const refused = async (r, more = {}) => {
+  const refused = async (r: any, more = {}) => {
     const s = openRoom(r.home);
     const word = await s.asks({ ...CHEF, ...more });
     await s.closes();
@@ -266,7 +267,7 @@ test('claim 10: Chef\'s question takes the owner\'s bare yes, working waits for 
 });
 
 /** The command line itself, as the session runs it. */
-async function run(home, ...args) {
+async function run(home: string, ...args: any) {
   const child = spawn(process.execPath, [LISTEN, ...args], { env: { ...process.env, HOME: home, USERPROFILE: home } });
   let out = '';
   child.stdout.on('data', d => (out += d));
@@ -327,7 +328,7 @@ test('a line of Chef\'s that is talked over stops, and Chef alone is told what w
   await s.turn(1);
   await s.say('The build is green and all is well.', 1);
   const line = await r.plays('preston: The build is green and all is well.');
-  line.played = () => 0.5;
+  (line as any).played = () => 0.5;
   await r.says('Hold on, which one?');
   const turn = await s.turn(2);
   assert.equal(line.stopped, true);
@@ -419,7 +420,7 @@ test('the room chat hands its last turn over once, in the owner\'s own words, an
   await wait(r.home);
   assert.equal(await cli(r.home, 'pass'), 'passed\n');
   const turn = await s.turn(1);
-  assert.deepEqual([turn.heard, turn.handed, turn.background.map(p => p.text)], ['Quickly, please.', 'Wisp', ['Ask the chef about it.']]);
+  assert.deepEqual([turn.heard, turn.handed, turn.background.map((p: any) => p.text)], ['Quickly, please.', 'Wisp', ['Ask the chef about it.']]);
   assert.equal(await cli(r.home, 'pass'), 'refused\n');
   assert.equal(await s.say('On it.', turn.n), 'speaking');
 });
@@ -435,7 +436,7 @@ test('claim 16: a dropped link gives Wisp the turn that Chef had not taken, once
   await s.turn(2);
   s.socket.destroy();
   const out = lines(await wait(r.home));
-  assert.deepEqual(out.filter(l => /^(?:Heard|not here|left|in the room)/.test(l)), ['Heard (after reply): "Chef, two."', 'not here: Chef', 'left the room: Chef']);
+  assert.deepEqual(out.filter((l: string) => /^(?:Heard|not here|left|in the room)/.test(l)), ['Heard (after reply): "Chef, two."', 'not here: Chef', 'left the room: Chef']);
   await r.says('Chef, are you there?');
   assert.deepEqual(lines(await wait(r.home)).slice(-1), ['not here: Chef']);
   await r.join();
@@ -464,7 +465,7 @@ test('claims 2 and 16: removed, Chef stops mid-line, is told, and gets no more; 
   assert.equal(line.stopped, true);
   await s.closes();
   assert.deepEqual(s.of('out'), [SHARED.fromListener.out]);
-  const heard = out => out.split('\n').filter(l => /^(?:Heard|not here|left)/.test(l)).map(l => l.replace(/^Heard.*?:/, 'Heard:'));
+  const heard = (out: any) => out.split('\n').filter((l: string) => /^(?:Heard|not here|left)/.test(l)).map((l: string) => l.replace(/^Heard.*?:/, 'Heard:'));
   await r.says('What is next?');
   assert.deepEqual(heard(await wait(r.home)), ['Heard: "What is next?"', 'left the room: Chef'], 'the turn that Chef had not taken is thrown away');
 
@@ -493,14 +494,14 @@ test('when voice ends Chef is told', async t => {
 test('the cue after a turn for Chef is in Chef\'s voice, and after one for Wisp in Wisp\'s', async t => {
   const r = await roomRig(t);
   await r.join();
-  await until(() => r.engine.synthesized.filter(text => SPINNERS.includes(text)).length === 10, 'both chats\' cues are made');
+  await until(() => r.engine.synthesized.filter((text: string) => SPINNERS.includes(text)).length === 10, 'both chats\' cues are made');
   await r.says('Chef, count the files.');
   r.push(1000, 70);
   await until(() => r.player.spinners.length === 1, 'a cue plays');
   await r.says('Wisp, what is next?');
   r.push(1000, 70);
   await until(() => r.player.spinners.length === 2, 'another plays');
-  assert.deepEqual(r.player.spinners.map(p => p.word), ['preston', 'everly']);
+  assert.deepEqual(r.player.spinners.map((p: any) => p.word), ['preston', 'everly']);
 });
 
 test('a turn that waits 4 s for Chef\'s work: Wisp\'s voice says so once, and not when Chef took it before', async t => {
@@ -558,7 +559,7 @@ test('claim 16: no heard word is in a file, and the trace says which chat, which
   await until(() => existsSync(tracePath(r.home)) && /"kind":"line"/.test(readFileSync(tracePath(r.home), 'utf8')), 'the line is traced');
   const files = readdirSync(runDir(r.home), { recursive: true, withFileTypes: true }).filter(f => f.isFile());
   // The lines said aloud are in run/spoken for the band and the page, as this chat's own are, and run/joined names who is in.
-  const text = f => readFileSync(join(f.parentPath, f.name), 'utf8');
+  const text = (f: any) => readFileSync(join(f.parentPath, f.name), 'utf8');
   for (const f of files) assert.doesNotMatch(text(f), /count the zebras/i, f.name);
   assert.deepEqual(shownIn(r, 'spoken').lines, ['Twelve zebras.']);
   for (const f of files.filter(({ name }) => name !== 'spoken')) assert.doesNotMatch(text(f), /zebra/i, f.name);
@@ -576,19 +577,19 @@ test('claim 16: no heard word is in a file, and the trace says which chat, which
 // --- a guest ---
 
 /** Ana's phone in the room. `frames` has it send one amplitude and this computer's mic hear another, frame by frame. */
-async function anaJoins(t, r) {
+async function anaJoins(t: TestContext, r: any) {
   const { pipe, token } = JSON.parse(readFileSync(phonePath(r.home), 'utf8'));
   const { socket, heard } = await joinPipe(r.home, pipe);
   t.after(() => socket.destroy());
   socket.write(messageOf('k', Buffer.from(token, 'hex')));
   socket.write(messageOf('v', Buffer.from([2])));
   socket.write(messageOf('o', Buffer.concat([numberOf(1), Buffer.from('[voice from Ana on "Kitchen"]')])));
-  const frame = amp => {
+  const frame = (amp: number) => {
     const b = Buffer.alloc(960);
     for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
     return Buffer.concat([numberOf(1), b]);
   };
-  const frames = async (phone, mic, count) => {
+  const frames = async (phone: number, mic: any, count: number) => {
     for (let i = 0; i < count; i++) {
       socket.write(messageOf('s', frame(phone)));
       await heard();
@@ -626,11 +627,13 @@ test('S6: a guest\'s words that this computer hears too, and understands first, 
   assert.equal(s.of('turn').length, 2);
 });
 
+type Frames = { frames: Function; close: () => unknown };
+
 for (const [how, text, ends] of [
-  ['closes before it has the whole turn', null, async ({ close }) => close()],
-  ['understands something else', 'Shift, guess, go a head fleece.', async ({ frames }) => frames(1000, 1000, 15)],
-  ['understands nothing', '', async ({ frames }) => frames(1000, 1000, 15)],
-]) {
+  ['closes before it has the whole turn', null, async ({ close }: Frames) => close()],
+  ['understands something else', 'Shift, guess, go a head fleece.', async ({ frames }: Frames) => frames(1000, 1000, 15)],
+  ['understands nothing', '', async ({ frames }: Frames) => frames(1000, 1000, 15)],
+] satisfies [string, string | null, (joined: Frames) => Promise<unknown>][]) {
   test(`S6: a guest's words that this computer hears too never reach Chef as the owner's when the phone ${how}`, async t => {
     const r = await roomRig(t, { source: openPhonePipe });
     const s = await r.join();
@@ -686,7 +689,7 @@ test('S6: a bare yes in a group is for Wisp, whoever asked', async t => {
 });
 
 test('GRIM-668: a yes at the PC needs the name when a guest spoke first, though the guest\'s turn is still held', async t => {
-  const chances = [];
+  const chances: number[] = [];
   const r = await roomRig(t, { source: openPhonePipe, knobs: { twiceMs: HANG_MS }, turnJudge: { active: true, close() {}, done: async () => chances.shift() ?? 0.92 } });
   await r.join();
   const frames = await anaJoins(t, r);
@@ -719,12 +722,12 @@ test('GRIM-668: a yes at the PC needs the name when a guest spoke first, though 
 
 test('the Brigade service\'s own link and this listener run a room together, from the invite to a chat that is removed', async t => {
   const r = await roomRig(t, { settings: { name: 'Kit O\'Neil' } });
-  const items = [];
-  const outs = [];
+  const items: any[] = [];
+  const outs: string[] = [];
   const service = openServiceRoom({ home: r.home, put: (chat, item) => items.push(item), clear: () => {}, out: chat => outs.push(chat) });
   t.after(() => service.close());
   const { chat } = CHEF;
-  const delivered = async count => {
+  const delivered = async (count: number) => {
     await until(() => items.length >= count || outs.length > 0, `delivery ${count} for Chef`);
     assert.deepEqual(outs, [], 'the link holds');
     return items[count - 1];
@@ -787,14 +790,14 @@ test('the room run over a holder\'s pipe has the same words, and the channel\'s 
 
 // --- what the band and the page read (GRIM-624) ---
 
-const shownIn = (r, name) => {
+const shownIn = (r: any, name: string) => {
   try {
     return JSON.parse(readFileSync(join(runDir(r.home), name), 'utf8'));
   } catch {
     return null;
   }
 };
-const joinedIn = r => {
+const joinedIn = (r: any) => {
   const { stamp, ...shown } = shownIn(r, 'joined') ?? {};
   return stamp ? shown : null;
 };
