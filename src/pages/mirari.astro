@@ -29,7 +29,7 @@ import { url, BLOB } from '../site.js';
   <section class="wide">
     <h2>What it keeps, and who can read it</h2>
     <p class="note">The ledger holds your exact words and is not encrypted. It is a file on your own computer, in a folder you choose the first time. In a folder that syncs, the sync service has your words too.</p>
-    <p>Your chat’s model provider reads what mirari reads: the transcript and this app’s ledger. mirari is told to skip words that hold a password, a key or a token. That is a rule the agent follows, not a filter, so look through the file if you paste secrets into chats.</p>
+    <p>Your chat’s model provider reads what mirari reads: the transcript and this app’s ledger. With the app’s Remote Control on, the words go through its service to your other devices too. mirari is told to skip words that hold a password, a key or a token. That is a rule the agent follows, not a filter, so look through the file if you paste secrets into chats.</p>
     <p>Each app has a ledger of its own. mirari never deletes an entry: to remove one, delete its line in the file. It is plain text, with no script and no service. <a href={`${BLOB}skills/mirari/README.md#where-it-works`}>Its README says what works in each app</a>.</p>
     <p><a href={url('install/')}>Install grimoire</a> to get it; every route carries mirari.</p>
   </section>
