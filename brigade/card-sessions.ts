@@ -9,7 +9,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './dispatch.ts'
 import {
-  liveWord, matchRows, oneLine, remoteLink, rowMove, type Move,
+  appLink, liveWord, matchRows, oneLine, remoteLink, rowMove, type Move,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import {
@@ -108,7 +108,7 @@ export const movesOf = (cards: readonly Card[], own: readonly Member[], known: S
     return said ? [{ name: card.title, ...said }] : []
   }))
 
-/** What the snapshot says of one roster card's session. `canOpen` is whether this computer can open a link. */
+/** What the snapshot says of one roster card's session. `links` is given where this computer can open one, and `canOpen` says that this card has one. */
 export function sessionOfCard(card: Card, own: readonly Member[], { known, links, moves, reports, now }: { known?: SessionsOfCards; links?: ReadonlyMap<string, string>; moves: Moves; reports: readonly Said[]; now: number }): Partial<ViewCard> {
   const member = memberOf(card, own, now)
   const { move: _, ...its } = known?.get(card.title) ?? {}
@@ -118,7 +118,7 @@ export function sessionOfCard(card: Card, own: readonly Member[], { known, links
     ...cardLook({ status: card.status, state: member && memberWord(member, now), move: moves.get(card.title), isCard: true }),
     ...its,
     ...(report ? { report } : {}),
-    ...(links?.has(card.title) ? { canOpen: true } : {}),
+    ...(links && appLink(card, links.get(card.title)) !== undefined ? { canOpen: true } : {}),
   }
 }
 

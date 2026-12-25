@@ -8,11 +8,11 @@ import { sha256Hex } from './decisions.ts'
 import { QUIET_MAX_MS } from './lead-relay.ts'
 import { hmacSha256Hex, keyOf, renewSecretOf } from './pane-key.ts'
 import {
-  act, brigade, BRIGADE, BROWSER_OPENED, browserService, call, card, decisionsPane, FILE, ghPr, kept, keyService,
+  act, brigade, BRIGADE, BROWSER_OPENED, browserService, call, card, decisionsPane, FILE, ghPr, GOOD, kept, keyService,
   listRuns, liveRows, LOG, logText, LONG_LINE, macos, mounted, mountOn, namedPane, nodes, otherPr, OWN_GH, pageOpens,
-  PANE_KEY, PANE_PROPS, pillKeys, PR_NOTE, PR_SAYS, press, prNotes, putRecord, readLevel, reloadMod, RENEW_NONCE,
+  PANE_KEY, PANE_PROPS, pillKeys, PR_NOTE, PR_SAYS, press, prNotes, putRecord, readLevel, readsOf, reloadMod, RENEW_NONCE,
   RENEWED_AGAIN, RENEWED_KEY, roster, seed, SEEDED, sendingWorld, sendTo, SEP, SERVICE_RECORDS, SESSIONS, setMounted,
-  SID, start, submits, textOf, texts, typedBrowser, UNREACHED, WAIT_ID, WAIT_INPUT, watchedPr, watchWorld, world,
+  SID, start, submits, textOf, texts, typedBrowser, typedLevel, UNREACHED, WAIT_ID, WAIT_INPUT, watchedPr, watchWorld, world,
 } from './set-roster-kit.ts'
 import type { Drawn, World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
@@ -853,6 +853,29 @@ test('GRIM-523 C2 and C3: after a reload the panel opens in a browser with no wo
   expect(keyAsksOf(w)).toBe(1)
   // The seat key, as the pane's key in C5, is in no row, toast or tool answer.
   expect(JSON.stringify([w.toasts, w.notes, (await readLevel($)).text]).includes(SEAT)).toBe(false)
+})
+
+test('GRIM-678 line 9: after a reload a session that only typed /brigade stops reading once its page is gone, and never leads', async ($, on) => {
+  const { w, s } = seatWorld(on, $)
+  w.dirs(BRIGADE)
+  w.put(FILE, { type: 'file', data: { text: JSON.stringify(GOOD) } })
+  await seatStart($, w)
+  await typedLevel($, '')
+  await reloadMod($, w)
+  await w.clock.advance(10_000)
+  await w.clock.settle()
+  const open = readsOf(w, FILE)
+  await w.clock.advance(10_000)
+  await w.clock.settle()
+  expect(readsOf(w, FILE)).toBeGreaterThan(open)
+  s.isOver = true
+  await w.clock.advance(20_000)
+  await w.clock.settle()
+  const gone = readsOf(w, FILE)
+  await w.clock.advance(30_000)
+  await w.clock.settle()
+  expect(readsOf(w, FILE)).toBe(gone)
+  expect(w.states.filter(([key]) => key === 'leading')).toEqual([])
 })
 
 // Each case: what changed on the connection, then the key asks and renewals the reload's start sends, and whether Show input opens.

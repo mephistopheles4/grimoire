@@ -30,7 +30,7 @@ to start a session comes from your own process or your request.
 
 ## Use it
 
-Install grimoire as a Claude Code plugin to get the skill, the Brigade pane
+Install grimoire as a Claude Code plugin to get the skill, the Brigade page
 and the permission warning together:
 
 ```text
@@ -58,8 +58,8 @@ cannot read those figures.
 
 Then, in Claude Desktop, ask for work to run elsewhere, for example *"start a
 session to build ticket 4 of issue 312, Sonnet medium."* Or type
-`/head-chef`. With the plugin installed, the pane opens when the skill loads,
-or type `/brigade` to open it.
+`/head-chef`. With the plugin installed, type `/brigade` to open the Brigade
+page in your browser. Loading the skill opens nothing.
 
 ## What it does
 
@@ -71,7 +71,7 @@ or type `/brigade` to open it.
   come from your words or your own process. Its start prompt is one sentence
   pair: the issue, which holds the brief, and the lead's Brigade id, to send
   questions and reports to with the Brigade service's `send`. It may add one short note from the head chef, labelled as the
-  head chef's words and not yours. You open it from its card in the Brigade pane, or, for one on Claude Code, from the
+  head chef's words and not yours. You open it from its card on the Brigade page, or, for one on Claude Code, from the
   claude.ai session list on the phone.
 - **Starts a Desktop session only on your words.** Say "as a Desktop
   session", and the head chef uses Desktop's start tool and setters, as it did
@@ -129,7 +129,7 @@ or type `/brigade` to open it.
   timer for those (since 2.25.0), when the branch it targets moves (since
   2.28.0), when the pull request's head has had no CI run for 5 minutes or more
   (since 2.70.0), and when it is approved and green but still a draft or
-  blocked (since 2.67.0); it goes back to a timer when the pane is closed or can't
+  blocked (since 2.67.0); it goes back to a timer when the mod's reads do not run or can't
   read the pull requests.
   By default it sends nothing to a session idle for over an hour, because the
   message would make it re-read its whole context at full price; for new work
@@ -147,8 +147,8 @@ or type `/brigade` to open it.
   own logged and flagged pick; at Auto, one your user-level instructions file
   keeps for you waits. To close a session, the lead asks it to wrap up: commit,
   push, report, and say it is ready to close.
-- **Keeps the Brigade pane** in the same step as each act, while the pane is
-  open.
+- **Keeps the roster**, which the Brigade page shows, in the same step as each
+  act, with the page open or closed.
 - **Cleans up** on your "done", in every repository its sessions ran in, and
   on your word in chat, from the desktop or the phone. At Manual and Auto, a
   message that names each session by its title and says to clean it up is the

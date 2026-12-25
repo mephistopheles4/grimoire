@@ -217,7 +217,7 @@ test('516 C3: a cleaner path left in the store by 0.117.0 is never read, written
   await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
   expect(keys.length).toBeGreaterThan(0)
   expect(keys).toContain('permission-warning-ack')
-  expect((await typedBrigade($, '')).text).toBe(OPENED)
+  expect((await typedBrigade($, 'pane')).text).toBe(OPENED)
   expect((await stopTool($)).text).toBe('gamma is stopped.')
   expect(stops).toEqual([])
   expect(keys.filter(k => k === 'cleaner-path')).toEqual([])

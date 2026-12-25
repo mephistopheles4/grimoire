@@ -195,13 +195,14 @@ C6. A card with no `word` has a status the service does not know, and it is not 
 
 C7. The PR is a small icon of its state (K10) and `#212`. It is a link when `pullRequests` has a row with the same `cardTitle` and number and a `url`. Otherwise it is plain text.
 
-C8. Pressing a title, or the dial beside it, **opens** the row: the whole work text, the figures of C16, the settings, the repository, the issue, and the acts that fit, in this order:
+C8. Pressing a title, or the dial beside it, **opens** the row: the whole work text, the figures of C16, the settings, the model where the card names no settings or has no member, the session's last report, the repository, the issue, and the acts that fit, in this order:
 
 | The session | Act |
 | --- | --- |
 | has a member, and its chat is not open beside the list | **Chat** (C17) |
 | has a `quickAction` in the data | **Ask lead**, **Merge** or **Clean up** (Q1) |
 | has a member with `open` in its `acts` | **Open in Codex** (C9a) |
+| has `canOpen`, and no such member | **Open in Claude** (C9a) |
 | has a member with `terminal` in its `acts` | **Open in terminal** (C9b) |
 | has a member with `take_back` in its `acts`: the owner has it in a terminal | **Take back** (C9c) |
 | has a member with `take_over` in its `acts`: it is live and its lead is gone | **Take over**, with `This session lost its lead when the app or the service restarted. What it waits for shows once you take it over.` |
@@ -212,7 +213,7 @@ C8a. **A selected card has one look** on every screen: the `picked` fill, a 1 px
 
 C9. **Stop** asks in the row: `Stop berth-planner? It ends at once, even in the middle of a step.` with **Stop it** and **Cancel**. When the service has stopped it, the row moves to `Done and stopped`, or leaves the list when the lead wrote no card for it, and the place it left shows `Stopped berth-planner.` for 10 seconds. **Take over** needs one press.
 
-C9a. **Open in Codex** opens the member's chat in the app of its harness, on one press, and says `Opening berth-planner in Codex.` for 10 seconds. The app's name is the member's `harness`. A line above the buttons says what the owner can do there. For a live member: `In Codex you can read along. Branch chat there starts a second chat that works in the same folder.` For an ended one: `In Codex you can write in this chat again. It then works in the same folder, and Brigade does not see it.`
+C9a. **Open in Claude** opens the session of a Claude Code lead's card in the Claude app, on one press, and says `Opening berth-planner in Claude.` for 10 seconds. **Open in Codex** opens the member's chat in the app of its harness, on one press, and says `Opening berth-planner in Codex.` for 10 seconds. The app's name is the member's `harness`. A line above the buttons says what the owner can do there. For a live member: `In Codex you can read along. Branch chat there starts a second chat that works in the same folder.` For an ended one: `In Codex you can write in this chat again. It then works in the same folder, and Brigade does not see it.`
 
 C9b. **Open in terminal** opens the member's session in a terminal window on the computer that runs Brigade. A member at work is asked about in the row first: `Open berth-planner in a terminal? It is in the middle of work, and this cuts its turn off.`, and for one that waits for a permission also `Its permission request is withdrawn.`, with **Open it** and **Cancel**. An idle or ended one opens on one press. Then the row says `Opening a terminal window on the computer that runs Brigade.` until the service answers. When no window came, the service's words and the command to paste stand in the row, with **Copy**, for the 10 minutes its ticket is good or until a window has opened.
 
@@ -325,7 +326,7 @@ D7. The acts are **Read, next**, **Flag** and **Skip**, in a row that stays just
 
 D8. **Mark all as read** stands beside the heading `To review`. It asks in place: `Mark all 4 as read without opening them? They stay in History.` with **Mark as read** and **Cancel**. The number is `markAllCount`. While a search is on, it adds `This includes those the search hides.` If `markAllDigest` changes while the question is open, the question closes and says `The list changed, so nothing was marked.`
 
-D9. **History** shows 50 rows and **Show 50 more**. When the snapshot cut older rows for room, `Older decisions are left out. Search to find them.` stands in the button's place. A row has the pick, who decided, the work and the time. An unread row is in weight 600. A waiting question reads `Asked you`, and adds `: ` and the answer when a loaded row answers it. Pressing a row opens the whole decision under it. **Flagged** rows look the same, and an open one has **Unflag**. Their number is all there are, and when the snapshot cut older ones for room, `Older flagged decisions are left out until you unflag some.` stands under the rows.
+D9. **History** shows 50 rows and **Show 50 more**. When the snapshot cut older rows for room, `Older decisions are left out. Search to find them.` stands in the button's place. When the lead's report left archived ones out, a line under the groups says how many: `12 archived decisions are left out until you review older ones.` A row has the pick, who decided, the work and the time. An unread row is in weight 600. A waiting question reads `Asked you`, and adds `: ` and the answer when a loaded row answers it. Pressing a row opens the whole decision under it. **Flagged** rows look the same, and an open one has **Unflag**. Their number is all there are, and when the snapshot cut older ones for room, `Older flagged decisions are left out until you unflag some.` stands under the rows.
 
 D10. **Search** filters all three parts. It asks the service 300 ms after the last key. The box has a cross that clears it. With no match: `No unread decision matches. Without the search, 4 are unread.` and `Nothing matches.` under the other two.
 
@@ -421,7 +422,7 @@ On Windows, macOS and Linux the owner can open the same panel in an ordinary bro
 
 B1. **Open in browser** is a text button at the end of Sessions, in the Antigravity app alone. It is there when the service can open a browser and the app names its conversation. Beside it stands what came of the press: `Opened the Brigade panel in your browser.` or, in amber, `The browser could not be opened on this machine.`
 
-B2. **One lead at a time.** The page starts on the lead that asked for it. The bar of L3 always shows, with the lead's app between its name and its short id. The list of L2 says `Which lead?` and `These are open now. The page shows one at a time.` It holds the leads that are open now, each with its app. A lead that only just opened and has kept nothing yet has no age. With none: `No lead is open` and `A conversation in the Antigravity or the Codex app shows here once its agent has used Brigade or its Brigade panel is open.` Both end with `A Claude Code lead joins when you type /brigade browser in its chat.` When the lead on the page has gone, the list comes back by itself (L5).
+B2. **One lead at a time.** The page starts on the lead that asked for it. The bar of L3 always shows, with the lead's app between its name and its short id. The list of L2 says `Which lead?` and `These are open now. The page shows one at a time.` It holds the leads that are open now, each with its app. A lead that only just opened and has kept nothing yet has no age. With none: `No lead is open` and `A conversation in the Antigravity or the Codex app shows here once its agent has used Brigade or its Brigade panel is open.` Both end with `A Claude Code lead joins when you type /brigade in its chat.` When the lead on the page has gone, the list comes back by itself (L5).
 
 B3. **The end of the page** is the whole page, and the page asks nothing more. A button to go on is not there, because only the lead's side can open a new page. It comes when the page was signed out, its chat opened a newer one, the pop-out sign (B5a) was pressed again and opened another in its place, a ninth page took its place, the link was used before, or the service ended: `This page has ended.` and `To go on, open the panel again from your lead.` A page that is loaded again goes on.
 

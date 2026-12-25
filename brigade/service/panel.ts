@@ -464,7 +464,9 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
         return 'refused' in answer ? answer : done({ said: answer.text, ...(answer.command === undefined ? {} : { command: answer.command }) })
       }
       case 'panel_open_member':
-        return openChat(own.find(({ id }) => id === args.member))
+        if (args.card === undefined) return openChat(own.find(({ id }) => id === args.member))
+        if (args.member !== undefined) return { refused: PANEL_REFUSALS.input }
+        return sources.sessions ? openCard(sources, title => drawnTitle(title) === args.card) : { refused: PANEL_REFUSALS.noLink }
       case 'panel_request_detail':
         return detail(asker, own, args.request)
       case 'panel_member_messages':
@@ -494,9 +496,15 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     const held = reports.of(who)?.sources
     if (!held) return { refused: PANE_KEY_REFUSALS.noReport }
     if (id !== undefined) return openChat(held.members.of(who.connection).find(one => one.id === id))
-    const list = held.leads.roster('')
-    const card = 'value' in list ? list.value?.cards.find(one => drawnTitle(one.title) === title) : undefined
-    const link = card && appLink(card, held.sessions?.look().links.get(card.title))
+    return openCard(held, one => drawnTitle(one) === title)
+  }
+
+  /** Opens the session of a Claude Code lead's card in the Claude app. The link is made here of the card's own ids, in
+   *  the two forms that `appLink` knows, so nothing that a page or the pane sends is ever in it. */
+  async function openCard({ leads: { roster }, sessions }: Pick<Sources, 'leads' | 'sessions'>, isCard: (title: string) => boolean): Promise<PanelAnswer> {
+    const list = roster('')
+    const card = 'value' in list ? list.value?.cards.find(({ title }) => isCard(title)) : undefined
+    const link = card && appLink(card, sessions?.look().links.get(card.title))
     return link === undefined || !opener.canOpen() ? { refused: PANEL_REFUSALS.noLink } : opened(link, 'app link', PANEL_REFUSALS.unopenedLink)
   }
 
@@ -549,7 +557,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     const { lead, who, sources, press, isPane } = asker
     // For the page alone: the lead's own view has it not.
     if (!isPane && usage.isAutonomyShut()) beside = { ...beside, isAutonomyShut: true }
-    const gathered: Gathered = { ...viewOf(sources, who.connection, lead, args as Wanted, opener.canOpenApp()), requests: shownRequests(asker), ownerList: shownEntries(asker) }
+    const gathered: Gathered = { ...viewOf(sources, who.connection, lead, args as Wanted, opener.canOpenApp(), opener.canOpen()), requests: shownRequests(asker), ownerList: shownEntries(asker) }
     // The pane gets a waiting input on Show input alone, for a proof used once (brigade-panel C24).
     if (isPane) leaveOutInputs(gathered)
     const reading = new Set(Array.isArray(args.reading) ? args.reading.slice(0, MAX_ENTRIES) : [])

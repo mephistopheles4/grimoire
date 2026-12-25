@@ -766,6 +766,28 @@ test('GRIM-159 claim 4: one press of Open in Codex opens it, and a refusal stand
   assert.match(seen(), /the Codex app could not be opened on this machine/);
 });
 
+test('GRIM-678 lines 10 to 12: a Claude Code card with no member shows its figures, model and last report, and Open in Claude names it by its title', async () => {
+  const hostile = '<b>done</b>';
+  const lone = card('dock-plan', { member: undefined, settings: 'sonnet, high', graph: graph(), model: 'opus', report: { at: '10:05', line: hostile }, canOpen: true });
+  const { app, press, seen, root, callsOf } = await openPage({ cards: [lone] });
+  app.tools.panel_open_member = () => ({});
+  await press('dock-plan');
+  assert.match(seen(), /Context284k of 400k71%/);
+  assert.match(seen(), /Settingssonnet, highModelopus/);
+  assert.ok(seen().includes(`Last report10:05 ${hostile}`));
+  assert.equal(root.querySelectorAll('.card b').length, 0);
+  await press('Open in Claude');
+  assert.deepEqual(callsOf('panel_open_member').map(({ card: title, member: id }) => [title, id]), [['dock-plan', undefined]]);
+  assert.match(seen(), /Opening dock-plan in Claude\./);
+});
+
+test('GRIM-678 line 12: a member that opens in Codex has that Open alone, and a card with no link has none', async () => {
+  const { press, seen } = await openPage({ cards: [card('crane-hours', { canOpen: true, member: member('crane-hours', { canOpen: true }) }), card('tide-tables')] });
+  for (const name of ['crane-hours', 'tide-tables']) await press(name);
+  assert.match(seen(), /Open in Codex/);
+  assert.doesNotMatch(seen(), /Open in Claude/);
+});
+
 test('C9: one line stands where a card was, and goes after 10 seconds', async () => {
   const { app, snapshot, press, seen, passed } = await openPage({ cards: [merges('crane-hours'), card('tide-tables')] });
   app.tools.panel_stop_member = () => {
@@ -1733,6 +1755,16 @@ test('C65: flagged decisions cut for room are counted whole, and a line says tha
     await press('tab-decisions');
     await press('Flagged to revisit399');
     assert.equal(LINE.test(seen()), isTold);
+  }
+});
+
+test('GRIM-678 line 13: Decisions says how many archived ones are left out, also when nothing else is there', async () => {
+  const given = full();
+  const none = { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0 }, markAllDigest: '', markAllCount: 0 };
+  for (const [decisions, left, line] of [[given.decisions, 12, '12 archived decisions are left out until you review older ones.'], [none, 1, '1 archived decision is left out until you review older ones.']]) {
+    const { press, seen } = await openPage({ ...given, decisions, header: { ...headerOf(), omitted: [{ at: 'decisions.archive', kept: 5, total: 5 + left, why: 'cap' }] } });
+    await press('tab-decisions');
+    assert.ok(seen().includes(line), seen());
   }
 });
 

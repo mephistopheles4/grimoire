@@ -134,7 +134,7 @@ export const APP_TOOLS: Tool[] = [
   appOnly('panel_answer_rejoin', "Admits or refuses a session's request to rejoin as one of the lead's members.", { request: text, decision: { type: 'string', enum: ['allow', 'refuse'] } }),
   appOnly('panel_stop_member', 'Ends one member.', { member: text }),
   appOnly('panel_take_over', 'Makes this lead the lead of a member it had before the app or the service restarted.', { member: text }),
-  appOnly('panel_open_member', "Opens a Codex member's chat in the Codex app.", { member: text }),
+  appOnly('panel_open_member', "Opens a Codex member's chat in the Codex app, or the session of a Claude Code lead's `card`, by its title, in the Claude app.", {}, { member: text, card: text }),
   appOnly('panel_open_terminal', 'Opens one member in a terminal window on the computer that runs Brigade, for the owner.', { member: text }),
   appOnly('panel_take_back', 'Ends what runs in the terminal of one member and takes the member back into Brigade.', { member: text }),
   appOnly('panel_open_plan', 'Keeps whether one plan or quota group, or the Autonomy part, is open.', { harness: { type: 'string', enum: [...PLAN_KEYS, AUTONOMY] }, isOpen: { type: 'boolean' } }, {}, false),

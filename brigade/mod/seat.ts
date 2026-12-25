@@ -1,6 +1,6 @@
-// How this session becomes the lead and opens its pane: the `/brigade` command, a
-// head-chef load, the offer of the lead's tools, what the pane's close ends, and
-// the reports other sessions send.
+// How this session becomes the lead: the `/brigade` command, which opens the Brigade
+// panel in a browser, a head-chef load, the offer of the lead's tools, what the
+// pane's close ends, and the reports other sessions send.
 
 import { atom, update } from 'claude-code'
 import type { Args, EngineInterface, Next } from 'claude-code'
@@ -9,9 +9,9 @@ import { leadPost } from '../lead-relay.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { listedAsOurs, oneLine, report, skillLoadRan } from '../roster.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { BROWSER_SAYS, isBrowserCommand, paneClosed } from '../browser-panel.ts'
+import { BROWSER_SAYS, isBrowserCommand, isTypedHere, paneClosed } from '../browser-panel.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { LEVEL_REPLIES, isLevelCommand, levelOriginAllowed } from '../decisions.ts'
+import { LEVEL_REPLIES, isLevelCommand } from '../decisions.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { heardFrom } from '../quiet.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -43,6 +43,7 @@ import { where } from './host.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { PANE } from '../register.tsx'
 
+const leading = atom({ plugin: 'grimoire', key: 'leading' } as const, false)
 const armed = atom({ plugin: 'grimoire', key: 'armed' } as const, false)
 const viewAtom = atom({ plugin: 'grimoire', key: 'view' } as const, FIRST_VIEW)
 const dismissed = atom({ plugin: 'grimoire', key: 'dismissed' } as const, [])
@@ -60,8 +61,9 @@ export async function paneOpen($: EngineInterface): Promise<boolean> {
 }
 
 // Whether this session leads: set at the first call of a lead tool past its
-// guards (GRIM-346). The lead's tools need no pane, and the pane and the
-// browser panel are views of what the reads keep. A reload starts it over.
+// guards (GRIM-346), at a head-chef load, and after a reload of a
+// session that led (GRIM-678). The lead's tools need no view: the pane and the
+// browser panel only show what the reads keep.
 export let isLead = false
 
 // Starts the reads with no pane, for a lead tool's call or the browser panel.
@@ -73,9 +75,10 @@ export async function armQuietly($: EngineInterface) {
   if (!isListed) await update($, armed, () => false)
 }
 
-// The first call of a lead tool makes the session a lead, and starts the reads
-// once; the tool's own answer does not wait for them.
+// The first call of a lead tool, or a head-chef load, makes the session a lead and
+// starts the reads once. Neither waits for them.
 export function leads($: EngineInterface) {
+  if (!isLead) void update($, leading, () => true).catch(() => undefined)
   isLead = true
   if (timers.length === 0) armQuietly($).catch(() => undefined)
 }
@@ -120,21 +123,12 @@ export async function offerTool($: EngineInterface) {
   shared.toolsOfferedFor = await levelSid($).catch(() => undefined)
 }
 
-// Opens the pane for /brigade and for a head-chef load. Each open starts on
+// Opens the pane, for `/brigade` with words that name nothing else. Each open starts on
 // Sessions, with the cards dismissed while working or idle back and nothing selected,
 // and reports count from the open. A finished row that was dismissed stays away (GRIM-170). The open comes first, and the reads start only once
 // the engine lists the pane: a pane another plugin refuses or answers for
-// starts none. The tool is offered once the pane is listed, or, with
-// `needPlaced`, once it is placed; it is offered at session start too, and
-// works with no pane (GRIM-346). `wait` says whether to wait for the first reads: /brigade does, and
-// a head-chef load does not, so the skill's text is never held up by a slow
-// read. `reached.open` is set once the engine has answered the open, for a
-// caller whose later step throws. `needPlaced` is for a head-chef load: a pane
-// the engine answers is not placed starts no reads and offers no tool, so
-// nothing runs while it waits unseen. `listed` says whether the engine listed
-// it. Since 0.88.0 (spec 402 rev 6.2) a showing no longer resets the autonomy level.
-type Offer = 'offered' | 'not listed' | 'not placed' | { why: string }
-async function openPane($: EngineInterface, wait: boolean, reached: { open: boolean } = { open: false }, needPlaced = false) {
+// starts none. Since 0.88.0 (spec 402 rev 6.2) a showing no longer resets the autonomy level.
+async function openPane($: EngineInterface) {
   await update($, viewAtom, () => 'sessions')
   await update($, dismissed, () => [])
   await update($, popover, () => '')
@@ -155,35 +149,29 @@ async function openPane($: EngineInterface, wait: boolean, reached: { open: bool
   shared.marksFull = false
   void drawAnew($).catch(() => undefined)
   const opened = await $.ui.open({ id: PANE, title: TITLE })
-  reached.open = true
   shared.raiseFailed = false
   shared.browserSaid = undefined
-  let offer: Offer = 'not listed'
-  if (needPlaced && !opened.isPlaced) return { opened, offer: 'not placed' as const, listed: false }
-  const listed = await paneOpen($)
-  if (listed || needPlaced) {
-    // Not awaited when the caller does not wait: arm takes its timers before
-    // its first await, so a second arm still starts nothing.
-    if (!listed) shared.lateOffer = 'arm'
-    else if (wait) await arm($)
-    else arm($).catch(() => undefined)
-    try {
-      await offerTool($)
-      offer = 'offered'
-    } catch (err) {
-      offer = { why: oneLine(String(err instanceof Error ? err.message : err), 200) }
-    }
-  }
-  return { opened, offer, listed }
+  if (!(await paneOpen($))) return { opened, offer: undefined }
+  await arm($)
+  return { opened, offer: await offered($) }
 }
 
-// The fixed lines a head-chef load may append to the skill's text, or store
+/** Offers the lead's tools, and says whether `set_roster` was offered, or why not. */
+async function offered($: EngineInterface): Promise<{ why?: string }> {
+  try {
+    await offerTool($)
+    return {}
+  } catch (err) {
+    return { why: oneLine(String(err instanceof Error ? err.message : err), 200) }
+  }
+}
+
+// The fixed lines a head-chef load appends to the skill's text, or stores
 // as a note. Fixed text: nothing from the event, the roster or an error
 // reaches the model's prompt through them.
-const READY_LINE = `The Brigade pane is open. \`${TOOL}\` is ready: call it with the full roster on your next turn.`
-const READY_UNLISTED_LINE = `The Brigade pane is opening but not ready yet, so a \`${TOOL}\` call is refused for now. Wait for a Brigade note saying it is ready, then call it with the full roster.`
+const READY_LINE = `\`${TOOL}\` is ready: call it with the full roster on your next turn. This load opens nothing: the owner's /brigade opens the Brigade page in a browser.`
 // The turn the owner's bare /brigade hands the lead: fixed words, never typed ones (issue 478).
-const WAKE = 'The owner opened the Brigade pane with /brigade. Call set_roster now with the full roster of the sessions you lead.'
+const WAKE = 'The owner typed /brigade. Call set_roster now with the full roster of the sessions you lead.'
 // At most one bare wake and one level wake a minute, two in all, whatever
 // stamps the runs; the time of the last of each is held by the module alone, so
 // a reload starts them over.
@@ -201,16 +189,7 @@ async function wakeLead($: EngineInterface) {
     // No turn this time: the reply stands as it is.
   }
 }
-// Shown when the engine opens the pane but does not place it: no reads start
-// and no tool is offered, and /brigade shows the pane and starts them.
-const NOT_SHOWN_TOAST = 'The Brigade pane opened but is not shown, so its reads did not start. Type /brigade to show it.'
-const NOT_OFFERED_LINE = `The Brigade pane is open, but \`${TOOL}\` could not be offered; keep no roster.`
-const ALREADY_OPEN_LINE = `The Brigade pane was already open. \`${TOOL}\` is ready: call it with the full roster on your next turn.`
-const NOT_SHOWN_LINE = `The Brigade pane is open but not shown, so \`${TOOL}\` is not ready yet. It is offered once the pane is shown; if it does not come, ask the owner to type /brigade.`
-const NO_READS_LINE = `The Brigade pane opened without its reads, so \`${TOOL}\` is not ready. Ask the owner to type /brigade.`
-const NO_READS_TOAST = 'The Brigade pane opened without its reads. Type /brigade to start them.'
-
-const LATE_NOTE = `The Brigade pane is now shown. \`${TOOL}\` is ready: call it with the full roster.`
+const NOT_OFFERED_LINE = `\`${TOOL}\` could not be offered; keep no roster. Ask the owner to type /brigade, which offers it again.`
 
 // One fixed row for the model, where no skill text can carry a line. It is
 // stored as a user row, so each starts by saying it is the plugin's.
@@ -219,65 +198,12 @@ async function note($: EngineInterface, text: string) {
   await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: `${NOTE_FROM}${text}` }] } })
 }
 
-// The late look, at a turn of the lead's own while the flag is set: one look
-// at the pane. Listed and shown: the reads start, on 'offer' the tool is
-// offered, and one note says it is ready. Gone: the flag clears. Still
-// waiting: the next turn looks again.
-export async function lateTurn($: EngineInterface) {
-  const pane = await paneListed($)
-  if (pane === undefined) {
-    shared.lateOffer = false
-    return
-  }
-  if (!pane.isPlaced) return
-  if (timers.length === 0) arm($).catch(() => undefined)
-  else await update($, armed, () => true)
-  // The flag clears only once the tool is offered: a failed offer is tried
-  // again at the next turn.
-  if (shared.lateOffer === 'offer') await offerTool($)
-  shared.lateOffer = false
-  await note($, LATE_NOTE)
-}
-
-// What a head-chef load does, as one fixed line for the model: the pane opened
-// or found open, and whether the tool is ready. Undefined when a throw came
-// before the open, which opened nothing and has nothing to say.
-async function headChefLoad($: EngineInterface): Promise<string | undefined> {
-  const reached = { open: false }
-  try {
-    const pane = await paneListed($)
-    if (pane !== undefined) {
-      if (!pane.isPlaced) {
-        shared.lateOffer = 'offer'
-        return NOT_SHOWN_LINE
-      }
-      // Found open: the reads start only if they are not running, and the
-      // tool is offered again, which replaces it.
-      if (timers.length === 0) arm($).catch(() => undefined)
-      else await update($, armed, () => true)
-      try {
-        await offerTool($)
-      } catch {
-        return NOT_OFFERED_LINE
-      }
-      shared.lateOffer = false
-      return ALREADY_OPEN_LINE
-    }
-    const { offer, listed } = await openPane($, false, reached, true)
-    if (offer === 'not placed') {
-      shared.lateOffer = 'offer'
-      $.ui.toast(NOT_SHOWN_TOAST)
-      return NOT_SHOWN_LINE
-    }
-    if (offer !== 'offered') return NOT_OFFERED_LINE
-    if (listed) shared.lateOffer = false
-    return listed ? READY_LINE : READY_UNLISTED_LINE
-  } catch {
-    if (!reached.open) return undefined
-    shared.lateOffer = 'offer'
-    $.ui.toast(NO_READS_TOAST)
-    return NO_READS_LINE
-  }
+// What a head-chef load does, as one fixed line for the model. It opens no view:
+// only the owner opens one. The reads are not awaited, so a slow one never holds
+// up the skill's text.
+async function headChefLoad($: EngineInterface): Promise<string> {
+  leads($)
+  return (await offered($)).why === undefined ? READY_LINE : NOT_OFFERED_LINE
 }
 
 // Whether a skill load is the head-chef skill from the plugin's own copy or the
@@ -298,25 +224,23 @@ const isOurHeadChef = (e: { skill: string; source: string; pluginName?: string }
 // hook, where it runs, clears it for any load of a head-chef name, ours or
 // not, and handles the load itself. A mark still set after a load that ran
 // means the hook was skipped. Then, as the owner settled on #380 (q6), only a
-// typed load core answered opens the pane, and only when the session's local
+// typed load core answered makes the session a lead, and only when the session's local
 // skill listing shows the loaded copy is ours; a model's load stores one note
 // asking for /brigade. The note follows the load's own answer.
 const isHeadChefName = (name: unknown) => name === 'head-chef' || name === 'grimoire:head-chef'
 
-const CONFIRM_FAILED_NOTE = `Brigade did not open its pane for this head-chef load: it could not confirm which copy of the skill loaded, so \`${TOOL}\` is not ready. Ask the owner to type /brigade.`
-const OPEN_FAILED_NOTE = `Brigade could not open its pane for this head-chef load, so \`${TOOL}\` is not ready. Ask the owner to type /brigade.`
-const MODEL_LOAD_NOTE = `The Brigade pane was not opened, so \`${TOOL}\` is not ready: in this session a head-chef load the owner did not type opens no pane. Ask the owner to type /brigade.`
+const CONFIRM_FAILED_NOTE = 'Brigade started nothing for this head-chef load: it could not confirm which copy of the skill loaded. Ask the owner to type /brigade.'
+const MODEL_LOAD_NOTE = 'Brigade started nothing for this head-chef load: in this session only a load that the owner typed starts it. Ask the owner to type /brigade.'
 
 export async function seatedLoad($: EngineInterface, name: string) {
   let ours = false
   try {
-    const reading = await $.session.usage(LOCAL_BREAKDOWN)
-    ours = listedAsOurs(reading.context?.breakdown?.skills, name)
+    const usage = await $.session.usage(LOCAL_BREAKDOWN)
+    ours = listedAsOurs(usage.context?.breakdown?.skills, name)
   } catch {
     // An unread listing confirms nothing.
   }
-  const line = ours ? await headChefLoad($) : CONFIRM_FAILED_NOTE
-  await note($, line ?? OPEN_FAILED_NOTE)
+  await note($, ours ? await headChefLoad($) : CONFIRM_FAILED_NOTE)
 }
 
 // Runs a head-chef load with `loadPending` set, and returns its own answer. Only a
@@ -338,7 +262,7 @@ export async function wrapLoad<T>(load: () => Promise<T>, ran: (answer: T) => bo
 
 export async function brigadeTyped($: EngineInterface, e: Args<'command.run'>, next: Next<'command.run'>) {
   // `/brigade manual`, `auto` or `turbo` sets the autonomy level (issue 464),
-  // and the retired `level` is refused; any other args open the pane, as before.
+  // and the retired `level` is refused.
   if (isLevelCommand(e.args)) {
     // Armed only after a landed reply, and only if no overrun voided the
     // command meanwhile: a throw or an overrun answers the failed line and
@@ -365,47 +289,52 @@ export async function brigadeTyped($: EngineInterface, e: Args<'command.run'>, n
     return { text: reply.text }
   }
   if (isBrowserCommand(e.args)) return { text: await browserCommand($, e.origin) }
-  shared.lateOffer = false
-  const { opened, offer } = await openPane($, true, { open: false }, false)
-  let ready = ''
-  if (offer === 'offered') ready = ` \`${TOOL}\` is ready: call it with the full roster.`
-  else if (offer !== 'not listed' && offer !== 'not placed') ready = ` \`${TOOL}\` could not be offered (${offer.why}); keep no roster.`
+  if (e.args.trim() === '') return bareTyped($, e.origin)
+  const { opened, offer } = await openPane($)
+  const ready = offer === undefined ? '' : offer.why === undefined ? ` \`${TOOL}\` is ready: call it with the full roster.` : ` \`${TOOL}\` could not be offered (${offer.why}); keep no roster.`
   // The reply names no roster path: no skill reads one, and the pane no
   // longer draws one. When no file can be named, the pane keeps the full
   // reason.
   const at = await where($)
   const named = 'error' in at ? ' The pane cannot find the roster file; the pane says why.' : ''
-  // The reply goes to the owner, not the lead, so the owner's own bare
-  // /brigade also hands the lead a turn of fixed words (issue 478), sent
-  // from a timer once this hook has returned; the turn starts once the
-  // session is idle.
-  if (offer === 'offered' && e.args.trim() === '' && levelOriginAllowed(e.origin)) await wakeLead($)
   return {
     text: `${opened.isPlaced ? 'Brigade pane opened.' : `Brigade pane is open but not shown: ${opened.reason}.`}${named}${ready}`,
   }
 }
 
+/** Bare `/brigade` (GRIM-678): what `/brigade browser` does, with the lead's tools offered and the lead's turn. Both come
+ *  whether or not a page opened, since a roster needs none. Typed anywhere but at this computer's prompt it does neither. */
+async function bareTyped($: EngineInterface, origin: unknown) {
+  const said = await browserCommand($, origin).catch(() => BROWSER_SAYS.failed)
+  if (!isTypedHere(origin)) return { text: said }
+  const { why } = await offered($)
+  // The reply goes to the owner, not the lead, so the lead gets a turn of fixed words (issue 478), sent
+  // from a timer once this hook has returned; the turn starts once the session is idle.
+  if (why === undefined) await wakeLead($)
+  // The service's words can end on their next step, so this comes first.
+  return { text: why === undefined ? said : `\`${TOOL}\` could not be offered (${why}), so the lead keeps no roster.\nNEXT: type /brigade again.\n${said}` }
+}
+
 // What `/brigade` answers when `brigadeTyped` throws or runs over. On the
 // level path it is one fixed line, which never reaches the hooks beneath and
-// voids a command still being logged, so a 3 never lands after "Not set"; any
-// other args go on as if the mod had no hook for them.
+// voids a command still being logged, so a 3 never lands after "Not set". What
+// opens the page says that it did not; any other args go on as if the mod had
+// no hook for them.
 export function brigadeFailed($: EngineInterface, e: Args<'command.run'>, next: Next<'command.run'>) {
-  if (isBrowserCommand(e.args)) return { text: BROWSER_SAYS.failed }
+  if (isBrowserCommand(e.args) || e.args.trim() === '') return { text: BROWSER_SAYS.failed }
   if (!isLevelCommand(e.args)) return next(e)
   shared.commandsVoided++
   return { text: LEVEL_REPLIES.failed }
 }
 
-// The head-chef skill's load opens the pane, or finds it open, and appends
-// one fixed line to the skill's text, one per outcome (#380). Every other
-// load passes on untouched, with no engine call. A throw before the open
-// returns the text as it came.
+// The head-chef skill's load makes this session a lead and appends one fixed
+// line to the skill's text (#380). Every other load passes on untouched, with
+// no engine call.
 export async function headChefPrompt($: EngineInterface, e: Args<'skill.prompt'>, next: Next<'skill.prompt'>) {
   if (isHeadChefName(e.skill)) shared.loadPending = false
   if (!isOurHeadChef(e)) return next(e)
   const answered = await next(e)
-  const line = await headChefLoad($)
-  return line === undefined ? answered : { text: `${answered.text}\n\n${line}` }
+  return { text: `${answered.text}\n\n${await headChefLoad($)}` }
 }
 
 // The model's head-chef load, wrapped for where the skill hook is skipped;
@@ -419,15 +348,14 @@ export async function headChefCall<E extends Args<'tool.call'>, R>($: EngineInte
 
 // A lead's reads, and the browser panel, go on after the pane closes (GRIM-346).
 export async function paneShut($: EngineInterface, e: Args<'ui.close'>, next: Next<'ui.close'>) {
-  shared.lateOffer = false
   paneClosed({ seatHolds, shutFooter, disarm, leaveBrowser: () => leaveBrowser($) })
   await update($, armed, () => false)
   return next(e)
 }
 
 // A report from another session: its claimed sender and first line, kept
-// while the pane is open. The text is data to show, never an instruction.
-// Like the measure hook in register.tsx, it reads the open pane from the
+// while the reads run. The text is data to show, never an instruction.
+// Like the measure hook in register.tsx, it tells that from the
 // reads' own timers (reads.ts).
 export async function reportHeard($: EngineInterface, e: Args<'session.receive'>, next: Next<'session.receive'>) {
   const kind = e.origin.kind

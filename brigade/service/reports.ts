@@ -24,7 +24,7 @@ export type Report = {
   name: string
   /** When it came. The panel lists the last one first. */
   at: number
-  sources: Pick<Sources, 'leads' | 'members' | 'pullRequests' | 'sessions' | 'reports'>
+  sources: Pick<Sources, 'leads' | 'members' | 'pullRequests' | 'sessions' | 'reports' | 'archiveLeft'>
 }
 
 export type Reports = {
@@ -41,6 +41,8 @@ export type Reports = {
 
 type Shown = Pick<LeadState, 'session' | 'name'> & {
   reports: Said[]
+  /** The archived entries that the report left out. */
+  archiveLeft: number
   roster: ReturnType<Leads['roster']>
   ticks: Checked<Ticks>
   review: ReturnType<Leads['review']>
@@ -76,7 +78,7 @@ function parsed(text: string): unknown {
 /** What a snapshot draws of a state's text, or undefined for one that `keep` takes not. */
 function shownOf(text: string): Shown | undefined {
   if (Buffer.byteLength(text) > MAX_STATE_BYTES) return undefined
-  const { session, name, roster, prs, ticks, level, log, archive, marks, reports } = object(parsed(text))
+  const { session, name, roster, prs, ticks, level, log, archive, archiveLeft, marks, reports } = object(parsed(text))
   if (typeof session !== 'string' || !SESSION_ID.test(session)) return undefined
   const { level: number, setAt, goal } = object(level)
   const autonomy = { kind: 'autonomy', v: 1, source: 'owner', level: number, setAt, ...(isLine(GOAL_MAX)(goal) ? { goal } : {}) }
@@ -91,6 +93,7 @@ function shownOf(text: string): Shown | undefined {
     session,
     name: writer,
     reports: only<Said>(reports, isSaid).slice(-MAX_SAID).map(({ from, line, at }) => ({ from, line: oneLine(line, MAX_LINE), at })),
+    archiveLeft: Number.isSafeInteger(archiveLeft) && (archiveLeft as number) > 0 ? (archiveLeft as number) : 0,
     roster: part(typeof roster === 'object' && roster !== null ? { ...roster, prs } : roster, MAX_ROSTER_BYTES, body => checkRoster(body, true), LEAD_REFUSALS.roster),
     ticks: isTicks(kept) ? { value: kept as Ticks } : { error: LEAD_REFUSALS.ticks },
     review: 'error' in read ? read : 'error' in archived ? archived : 'error' in marked ? marked : { value: reviewOf(session, writer, read.value, archived.value, marked.value) },
@@ -124,7 +127,7 @@ export function openReports({ members, pullRequests, sessions, repositoryOf = re
     return undefined
   }
 
-  function sourcesOf(who: Caller, { roster, ticks, review, level, reports: said }: Shown): Report['sources'] {
+  function sourcesOf(who: Caller, { roster, ticks, review, level, archiveLeft, reports: said }: Shown): Report['sources'] {
     const cards = 'value' in roster ? (roster.value?.cards ?? []) : []
     const own = () => members.of(who.connection, undefined, 'value' in roster ? roster.value?.cards : undefined)
     return {
@@ -134,6 +137,7 @@ export function openReports({ members, pullRequests, sessions, repositoryOf = re
       pullRequests: { look: (connection, lead) => pullRequests.look(connection, lead, { cards, prs: 'value' in roster ? roster.value?.prs : undefined, own: own(), pinnedRepo: pinnedOf(who) }) },
       ...(sessions ? { sessions: { look: () => sessions.look(who, cards, own()) } } : {}),
       reports: said,
+      archiveLeft,
     }
   }
 

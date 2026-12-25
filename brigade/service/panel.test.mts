@@ -1457,6 +1457,8 @@ test("GRIM-159 claims 2 and 3: a press starts the opener once, with the chat's l
   const without = await runCodex(lead, 'without', null);
   for (const member of [ofOther, 'own', 'f'.repeat(32)]) isRefused(await lead.press('panel_open_member', { member }), REFUSALS.member);
   isRefused(await lead.press('panel_open_member', { member: without }), PANEL_REFUSALS.noChat);
+  // A card is a Claude Code lead's to open (GRIM-678).
+  isRefused(await lead.press('panel_open_member', { card: 'own' }), PANEL_REFUSALS.noLink);
   assert.deepEqual(opened, []);
   assert.equal((await lead.tool('panel_open_member', { member: own }, ofModel(A))).isError ?? false, false);
   assert.deepEqual(opened, [{ program: `${WINDOWS_FOLDER}\\explorer.exe`, args: [CHAT_LINK], shell: false }]);

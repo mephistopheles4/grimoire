@@ -106,6 +106,8 @@ declare module 'claude-code' {
       /** True while the pane is open. Nothing in the mod gates on it: the
        *  hooks read the open pane from the module's own timers. */
       armed: boolean
+      /** True once this session leads. A reload of the plugin starts its reads again by it, with a view or without one (GRIM-678). */
+      leading: boolean
       /** What a reload of the plugin takes back (GRIM-523): the pane's key and renewal secret, each 64 hex characters or
        *  null, the browser seat's key and session id, and the id of the load that wrote it. Never written with `lasts`;
        *  only the mod's own writes land, and it is read only through its shape check. */
@@ -152,7 +154,7 @@ declare module 'claude-code' {
        *  Read only through the fixed set of view words. */
       tabs: Pair[]
       /** The chosen view, `sessions`, `prs` or `decisions`: set to `sessions`
-       *  each time /brigade or a skill load that opens the pane does. Read only through the fixed set. */
+       *  each time the pane opens. Read only through the fixed set. */
       view: string
       /** The Decisions tab's search text, cleared each time the pane opens.
        *  Read only through its 200-character cap. */
@@ -166,8 +168,8 @@ declare module 'claude-code' {
        *  value that differs from the last press this module saw raises an
        *  alarm and reads as 1. */
       autonomy: { session: string; level: number }[]
-      /** The selected cards' titles, at most 50. Cleared when /brigade or a skill load
-       *  opens the pane. Checked again before use. */
+      /** The selected cards' titles, at most 50. Cleared when the pane
+       *  opens. Checked again before use. */
       picked: string[]
       /** The folded groups, from the fixed set of group keys: set to the
        *  finished group and the Decisions tab's Flagged, History and Lead

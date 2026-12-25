@@ -104,8 +104,7 @@ export async function sweepTodos($: EngineInterface, todoIds: string[] | undefin
 // The tool the head chef keeps the roster with. A file write of its own into
 // the plugin's data folder asks the owner every time, in every mode, because
 // Claude Code protects that folder; this tool writes the same file with no
-// prompt. So it is guarded here instead: it is offered only once the owner
-// opens the pane, writes only while the engine lists the pane open, refuses a
+// prompt. So it is guarded here instead: it refuses a
 // subagent's call, a deny verdict and an owner's ask rule, takes only a roster
 // that passes the shared check and cap, writes only the one file the path rule
 // in roster.ts allows, and never names a path from its input.

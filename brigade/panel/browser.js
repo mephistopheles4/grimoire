@@ -33,7 +33,7 @@ function connectHost() {
       return false;
     }
   };
-  const JOINS = 'A Claude Code lead joins when you type /brigade browser in its chat.';
+  const JOINS = 'A Claude Code lead joins when you type /brigade in its chat.';
   const words = {
     end: { title: 'This page has ended.', says: ['To go on, open the panel again from your lead.'] },
     pick: { title: 'Which lead?', says: ['These are open now. The page shows one at a time.', JOINS] },

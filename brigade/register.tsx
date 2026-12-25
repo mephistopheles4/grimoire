@@ -52,7 +52,7 @@ import { registerStopTool } from './mod/stop-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { SEND_KEY, phoneTyped, sendOwner } from './mod/members.ts'
 import {
-  brigadeFailed, brigadeTyped, headChefCall, headChefPrompt, lateTurn, paneShut, reportHeard, seatedLoad, wrapLoad,
+  brigadeFailed, brigadeTyped, headChefCall, headChefPrompt, paneShut, reportHeard, seatedLoad, wrapLoad,
 // @ts-ignore TS5097: Node needs the extension.
 } from './mod/seat.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -76,16 +76,16 @@ import { drawPane } from './mod/draw-pane.tsx'
 // section is worked out in view.ts, as plain values; mod/reads.ts reads and
 // stores the reading, and mod/draw-pane.tsx turns the view's result into elements.
 //
-// The pane waits for /brigade or the head-chef skill's load. What a session's
-// start does is in mod/start-of-session.ts: it opens no pane, and starts the
-// pane's reads only when a reload finds the pane open. The usage summary
+// What a session's start does is in mod/start-of-session.ts: it opens no view, and
+// starts the reads only when a reload finds the pane open or a session that led. The usage summary
 // writer's hooks (writer.ts) record each step and write this session's own summary
-// file; ADR 0019 records why each session writes it. The pane
-// opens only on /brigade or when the plugin's own or the owner's own
-// head-chef skill loads with the pane closed, and closing it stops every
-// timer unless the session leads or the browser panel holds them (GRIM-346).
+// file; ADR 0019 records why each session writes it. /brigade
+// alone opens the Brigade page in a browser, and the pane opens only on /brigade
+// with words that name nothing else. A load of the plugin's own or the owner's
+// own head-chef skill opens nothing and starts the reads. Closing the pane stops
+// every timer unless the session leads or the browser panel holds them (GRIM-346).
 // The lead's tools are offered in every session and need no pane: the first
-// call of one makes the session a lead and starts the reads, so a session that
+// call of one also makes the session a lead and starts the reads, so a session that
 // never leads polls nothing. A message from another session never opens it directly.
 
 export const PANE = 'brigade'
@@ -173,10 +173,7 @@ export const register: Register = on => {
     })
   }
 
-  // A head-chef load whose pane was not shown, not yet listed, or opened
-  // without its reads: each turn of the lead's own looks once, until the pane
-  // is shown and listed, or gone. With no load waiting, or on a subagent's
-  // turn, it asks the engine nothing. The level-3 note follows it (below).
+  // The start of a turn: the marks of a lead's turn, then the notes that go before its first request.
   on('turn.start', async ($, e, next) => {
     // The Incantation relay's flag for a lead turn that runs (voice-relay.ts); it cannot throw.
     relayTurnStart($, e)
@@ -184,15 +181,7 @@ export const register: Register = on => {
       shared.leadTurns.started++
       shared.leadTurns.running = true
     }
-    if (shared.lateOffer && e.agentId === undefined) {
-      try {
-        await lateTurn($)
-      } catch {
-        // No tool this turn: the next one looks again, and /brigade still works.
-      }
-    }
-    // The level-3 note, after the late-offer work and before the turn goes on,
-    // so its row is stored before the turn's first request (issue 610).
+    // The level-3 note, before the turn goes on, so its row is stored before the turn's first request (issue 610).
     if (e.agentId === undefined) {
       try {
         await levelNoteTurn($)

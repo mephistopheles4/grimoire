@@ -103,13 +103,6 @@ export const shared = {
   // and whether one runs. The engine queues a prompt submitted while one runs, and a
   // pull request note could be false by the time it is handed over.
   leadTurns: { started: 0, running: false },
-  // Set when a head-chef load leaves the pane waiting (#380), and read by the
-  // turn.start hook: 'offer' when the pane is open but not shown, or open
-  // without its reads, so the next turn that finds it shown starts the reads,
-  // offers the tool and says so in a note; 'arm' when the tool is offered
-  // already and only the reads wait for the engine to list the pane, so that
-  // turn starts them and says in a note that the tool now works.
-  lateOffer: false as false | 'offer' | 'arm',
   // When /brigade last woke the lead with a turn, and when a level command last did.
   lastWake: undefined as number | undefined,
   lastLevelWake: undefined as number | undefined,

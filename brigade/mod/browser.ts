@@ -36,7 +36,7 @@ import { levelState } from './level-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { commandLevel, levelSid, levelTurn, pressLevel } from './level.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { marksTurn, tabView, writeMarksNow } from './log.ts'
+import { heldLogs, marksTurn, tabView, writeMarksNow } from './log.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { isCopyOff } from './service.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -52,7 +52,7 @@ const reports = atom({ plugin: 'grimoire', key: 'reports' } as const, [])
 
 // --- the Brigade panel in a browser (brigade-panel C31 and C102) --------
 //
-// The owner types /brigade browser, and the service opens the panel and gives this session a
+// The owner types /brigade or /brigade browser, and the service opens the panel and gives this session a
 // seat in it, with which the mod fetches what the owner presses. What the page shows of this lead
 // is what the mod reports (`reportLead`), with or without a seat. The mod stays the only writer:
 // a press goes the way of the same press in the pane. The key of the seat is in mod/state.ts, and in the session state a
@@ -107,6 +107,7 @@ async function paneNow($: EngineInterface, sid: string) {
     level: { level, at: at ?? command?.at, goal: command?.goal },
     log: log ?? (isOwn && shared.tabRead.skipped > 0 ? undefined : null),
     archive,
+    archiveLeft: isOwn ? heldLogs().left : 0,
     marks: isOwn ? shared.tabRead.marks.map(m => m.file) : [],
     reports: said,
   }
@@ -241,7 +242,7 @@ async function applyPress($: EngineInterface, sid: string, press: Press | undefi
   return result
 }
 
-/** `/brigade browser`: the answer to the owner. */
+/** `/brigade browser`, and `/brigade` alone: the answer to the owner. */
 export async function browserCommand($: EngineInterface, origin: unknown): Promise<string> {
   if (!isTypedHere(origin)) return BROWSER_SAYS.elsewhere
   return (await openInBrowser($, { via: 'composer' })) ?? BROWSER_SAYS.failed

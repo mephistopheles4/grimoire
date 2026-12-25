@@ -6,15 +6,15 @@
 import { LEVEL_NAMES, shownDecisions } from '../decisions.ts'
 import type { Wanted } from '../decisions.ts'
 import { movesOf, namedMember, sessionOfCard } from '../card-sessions.ts'
-import type { Said } from '../card-sessions.ts'
+import type { Said, SessionOfCard } from '../card-sessions.ts'
 import { chatLink, MAX_CARDS, memberCards, memberOf, memberWord } from '../dispatch.ts'
 import { quickAction, quickDigest } from '../quick.ts'
 import { linearLabel, linearSlug, linearUrl, linkLabel, linkUrl, oneLine, parseLinear, parseLink, parsePlainLink } from '../roster.ts'
-import type { Card, Todo } from '../types'
-import { burnEnd, prRows, shiftBurn, shownPulls, shownRows, waitingCount } from '../view.ts'
+import type { Card, Todo, Warmth } from '../types'
+import { burnEnd, compactionLine, prRows, shiftBurn, shownPulls, shownRows, waitingCount } from '../view.ts'
 import { worktreeBranch } from '../start.ts'
 import { cardLook, IN_TERMINAL } from '../view-model.mjs'
-import type { MemberAct, Omitted, ViewCard, ViewLeftover } from '../view-shape.mjs'
+import type { MemberAct, Omitted, ViewCard, ViewGraph, ViewLeftover } from '../view-shape.mjs'
 import { isLive } from './files.ts'
 import type { DispatchRecord, Request } from './files.ts'
 import type { Leads } from './leads.ts'
@@ -65,7 +65,9 @@ type InTerminal = ReturnType<Members['terminal']>
 export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'autonomy'>; members: Pick<Members, 'of' | 'leftovers' | 'figures' | 'rejoins' | 'terminal' | 'isInVoiceRoom'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'plans'>
   /** For a Claude Code lead: what the engine's own files say of its cards' sessions, and the last reports in its chat. */
   sessions?: { look(): ReturnType<Sessions['look']> }
-  reports?: readonly Said[] }
+  reports?: readonly Said[]
+  /** For one too: how many archived decisions its report leaves out. */
+  archiveLeft?: number }
 
 /** How long a prompt cache stays warm after the last call that read or wrote it. */
 const CACHE_WARM_MS = 60 * 60 * 1000
@@ -81,8 +83,19 @@ const actsOf = (member: DispatchRecord, canOpenChats: boolean, { inTerminal, act
   ...(act ? [act] : []),
 ]
 
-/** What ./snapshot.ts makes one lead's snapshot of, but for what waits on the owner, which a page has a say in. `canOpenChats` is whether this computer can open a Codex chat. */
-export function viewOf({ leads, members, pullRequests, usage, sessions, reports = [] }: Sources, connection: string, lead: string, wanted: Wanted, canOpenChats: boolean): Omit<Gathered, 'requests' | 'ownerList'> {
+/** The figures of a card's session that is no member, in the form that a member's have, from what its own transcript said (GRIM-678). */
+function graphOf({ cache, meter }: SessionOfCard = {}, now: number): ViewGraph | undefined {
+  const call = cache?.kind === 'call' ? (cache as Extract<Warmth, { kind: 'call' }>) : undefined
+  const graph: ViewGraph = {
+    ...(call && meter?.window !== undefined ? { used: call.tokens, full: compactionLine(meter.window, meter.compactAt).line } : {}),
+    ...(call?.windowMs === undefined ? {} : { warmUntil: call.at + call.windowMs }),
+    ...(meter?.burn ? { burn: shiftBurn(meter.burn, meter.at, now) } : {}),
+  }
+  return Object.keys(graph).length > 0 ? graph : undefined
+}
+
+/** What ./snapshot.ts makes one lead's snapshot of, but for what waits on the owner, which a page has a say in. `canOpenChats` is whether this computer can open a Codex chat, and `canOpenCards` whether it can open a card's link. */
+export function viewOf({ leads, members, pullRequests, usage, sessions, reports = [], archiveLeft = 0 }: Sources, connection: string, lead: string, wanted: Wanted, canOpenChats: boolean, canOpenCards = false): Omit<Gathered, 'requests' | 'ownerList'> {
   const now = Date.now()
   const kept = members.of(connection, lead)
   const inTerminals = new Map(kept.map(({ id }) => [id, members.terminal(id)]))
@@ -131,6 +144,7 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
     ...(left.length > MAX_LEFTOVERS ? [{ at: 'leftovers', kept: MAX_LEFTOVERS, total: left.length, why: 'cap' as const }] : []),
     ...(looked.isDown ? [{ at: 'pullRequests', kept: answered, total: rows.length, why: 'unavailable' as const }] : []),
     ...('value' in decisions && decisions.value.hasMoreHistory ? [{ at: 'decisions.history', kept: decisions.value.history.length, total: decisions.value.counts.history, why: 'page' as const }] : []),
+    ...('value' in decisions && archiveLeft > 0 ? [{ at: 'decisions.archive', kept: decisions.value.counts.inAll, total: decisions.value.counts.inAll + archiveLeft, why: 'cap' as const }] : []),
   ]
   return {
     cards: [
@@ -139,7 +153,8 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
         const quick = quickAction(looked.cards[i], looked.answers, moves)
         const pulls = shownPulls(rows, looked.cards[i], i)
         const member = memberOf(card, own, now)
-        return { ...shownCard(card), ...sessionOfCard(card, own, { known, links, moves, reports, now }), ...(pulls.length > 0 ? { pulls } : {}), ...shown(member), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, card.title, quick.line) } } : {}) }
+        const graph = member ? undefined : graphOf(known?.get(card.title), now)
+        return { ...shownCard(card), ...sessionOfCard(card, own, { known, links: canOpenCards ? links : undefined, moves, reports, now }), ...(graph ? { graph } : {}), ...(pulls.length > 0 ? { pulls } : {}), ...shown(member), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, card.title, quick.line) } } : {}) }
       }),
       ...others.slice(0, MAX_CARDS).map(({ member, status }) => {
         const look = cardLook({ status, state: memberWord(member, now), isCard: false })

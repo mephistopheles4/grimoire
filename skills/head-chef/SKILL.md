@@ -49,7 +49,7 @@ Tell a tool's refusal in plain words, without its text.
 A start report, in the form to aim at:
 
 > Started **rewrite-296** for issue 296: a background session with Remote Control, Opus at high.
-> - Open it from its card in the Brigade pane, or from the claude.ai session list on your phone.
+> - Open it from its card on the Brigade page, or from the claude.ai session list on your phone.
 > - It reports to me only when it stops for you, posts the spec, pushes the build, and finishes.
 > - Weekly usage is 88%, and resets in about a day.
 

@@ -4,12 +4,12 @@
 import { expect } from 'claude-code/testing'
 import { LEVEL3_ENDED_NOTE } from './reminder.ts'
 import {
-  added, ALPHA, ALREADY_OPEN, ARCHIVE, ARCHIVE_1, asked, band, BAND_3, bandTexts, BETA, brigade, BRIGADE, call, card,
-  COMMAND_NOTE, command3, compactNow, compactStart, CONFIG, decide, DECISIONS, decisionsPane, ENTRY, FILE, FILE_RULE,
-  flagMark, flagPane, ghPr, GOAL, grouped, hhmm, kept, LEVEL_1, LEVEL_2, level3, levelNotes, listRuns, load, loads,
-  LOG, logText, macos, markAllKeys, MARKS, marksText, MINUTE, mounted, mountOn, namedPane, NEW_SID, nodes,
-  NOT_CHANGED, NOT_SHOWN, openable, OPENED, OTHER, otherPr, OWN_GH, OWN_MARKS, ownEntries, ownMarks, PANE_PROPS,
-  parsed, pillKeys, press, PRESSED_3, readLevel, readsOf, READY, READY_UNLISTED, reloadMod, repoOf, rewritten, seed,
+  added, ALPHA, ARCHIVE, ARCHIVE_1, asked, band, BAND_3, bandTexts, BETA, BRIGADE, brigade, BROWSER_OPENED,
+  browserService, call, card, command3, COMMAND_NOTE, compactNow, compactStart, CONFIG, decide, DECISIONS,
+  decisionsPane, ENTRY, FILE, FILE_RULE, flagMark, flagPane, ghPr, GOAL, grouped, hhmm, kept, level3, LEVEL_1,
+  LEVEL_2, levelNotes, listRuns, load, LOG, logText, macos, markAllKeys, MARKS, marksText, MINUTE, mounted, mountOn,
+  namedPane, NEW_SID, nodes, NOT_CHANGED, openable, OPENED, OTHER, otherPr, OWN_GH, OWN_MARKS, ownEntries, ownMarks,
+  PANE_PROPS, parsed, pillKeys, press, PRESSED_3, readLevel, readsOf, READY, reloadMod, repoOf, rewritten, seed,
   sent, SEP, SET_3, setMounted, shows, SID, spoken, start, submits, SURFACES, switchTo, textOf, TRANSCRIPT, turn,
   turnEnd, typedBrigade, typedLevel, WAIT, world, writesTo,
 } from './set-roster-kit.ts'
@@ -127,41 +127,6 @@ test('claim 11: a new session reads 1, and a /clear puts no alarm in To review',
   expect(ownEntries(w)).toEqual(['owner 2 Auto · Moved in the pane · level 1'])
   expect(parsed(w, `${DECISIONS}${SEP}${NEW}.json`)).toBeNull()
   expect(await shows(/^1 of /)).toBe(false)
-})
-
-test('claim 11: the late offer never undoes a press: a pane placed at the load, or one the owner pressed in before the turn, is not reset again', async ($, on) => {
-  const w = loads(on, $, w => {
-    w.dirs(`${CONFIG}${SEP}plugins`)
-    w.dirs(DECISIONS)
-  })
-  await start($)
-  // Placed at the load but not listed yet; the engine lists it before the
-  // owner's press, since a raise acts only on a listed, placed pane (Test
-  // round 1's q3e, C10).
-  w.unlisted = true
-  expect(added(await load($))).toBe(READY_UNLISTED)
-  await w.clock.settle()
-  setMounted(await $.ui.mount({ plugin: 'grimoire', surface: 'desktop', component: 'Pane', requestId: 'brigade', props: PANE_PROPS }))
-  w.unlisted = false
-  await press($, 'view-decisions')
-  await press($, 'level-2')
-  await turn($)
-  await w.clock.settle()
-  expect((await readLevel($)).text).toBe(LEVEL_2)
-  expect(ownEntries(w)).toEqual(['owner 2 Auto · Moved in the pane · level 1'])
-  // Not placed at a load, then shown and pressed before the lead's turn: the press stands.
-  w.open = false
-  await w.clock.advance(5000)
-  w.unplaced = true
-  expect(added(await load($))).toBe(NOT_SHOWN)
-  w.unplaced = false
-  await w.clock.advance(1000)
-  await press($, 'view-decisions')
-  await press($, 'level-3')
-  await turn($)
-  await w.clock.settle()
-  expect((await readLevel($)).text).toMatch(/^Autonomy level: Turbo,/)
-  expect(ownEntries(w).length).toBe(2)
 })
 
 for (const source of ['clear', 'resume'] as const) {
@@ -442,7 +407,7 @@ test('a 3 a reload kept and that ends before any turn still gives the ended form
   expect(levelNotes(w)).toEqual([LEVEL3_ENDED_NOTE])
 })
 
-test('with the pane closed at a reload, read_autonomy answers the kept level, as it does once /brigade opens the pane (GRIM-346)', async ($, on) => {
+test('with the pane closed at a reload, read_autonomy answers the kept level, as it does once /brigade pane opens it (GRIM-346)', async ($, on) => {
   const w = await decisionsPane(on, $)
   const at = await command3($, w)
   w.open = false
@@ -1052,32 +1017,15 @@ test('claim 25: a showing of the pane no longer resets the level, and writes no 
   expect(ownEntries(w)).toEqual(['owner 2 Auto · Moved in the pane · level 1'])
 })
 
-test('claim 25: a head-chef load and the late offer that show the pane keep the level', async ($, on) => {
-  const w = loads(on, $, w => {
-    w.dirs(`${CONFIG}${SEP}plugins`)
-    w.dirs(DECISIONS)
-  })
-  await start($)
-  await brigade($)
-  await w.clock.settle()
-  setMounted(await $.ui.mount({ plugin: 'grimoire', surface: 'desktop', component: 'Pane', requestId: 'brigade', props: PANE_PROPS }))
-  await press($, 'view-decisions')
+test('claim 25: a head-chef load keeps the level, with the pane open and with it shut', async ($, on) => {
+  const w = await decisionsPane(on, $)
   await press($, 'level-2')
-  // A load that finds the pane open and placed keeps the level too.
-  expect(added(await load($))).toBe(ALREADY_OPEN)
-  await w.clock.settle()
-  expect((await readLevel($)).text).toBe(LEVEL_2)
-  w.unplaced = true
-  expect(added(await load($))).toBe(NOT_SHOWN)
-  w.unplaced = false
-  await turn($)
-  await w.clock.settle()
-  expect((await readLevel($)).text).toBe(LEVEL_2)
-  w.open = false
-  await w.clock.advance(5000)
-  expect(added(await load($))).toBe(READY)
-  await w.clock.settle()
-  expect((await readLevel($)).text).toBe(LEVEL_2)
+  for (const isOpen of [true, false]) {
+    w.open = isOpen
+    expect(added(await load($))).toBe(READY)
+    await w.clock.settle()
+    expect((await readLevel($)).text).toBe(LEVEL_2)
+  }
   expect(ownEntries(w)).toEqual(['owner 2 Auto · Moved in the pane · level 1'])
 })
 
@@ -2030,59 +1978,14 @@ test("C15, C15a, #496: the command's Owner entry draws as Owner, and a log holdi
 
 // --- issue 478, spec v1: a bare /brigade wakes the lead to resend the roster ------------------
 
-const WAKE = 'The owner opened the Brigade pane with /brigade. Call set_roster now with the full roster of the sessions you lead.'
+const WAKE = 'The owner typed /brigade. Call set_roster now with the full roster of the sessions you lead.'
 // The least time between two wakes, in milliseconds.
 const WAKE_GAP = 60_000
-for (const kind of ['composer', 'bridge']) {
-  test(`C1: a bare /brigade from ${kind} that offers the tool submits the one fixed prompt, framed as the plugin's, and replies as before`, async ($, on) => {
-    const w = world(on)
-    const seen = submits(on)
-    await start($)
-    expect((await typedBrigade($, '', kind)).text).toBe(OPENED)
-    await w.clock.settle()
-    expect(seen).toEqual([])
-    await sent(w)
-    expect(seen.map(e => e.text)).toEqual([WAKE])
-    expect(seen[0].origin).toEqual({ kind: 'plugin', name: 'grimoire' })
-  })
-}
-
 test('C1: /brigade with args that are not level opens the pane and submits nothing', async ($, on) => {
   const w = world(on)
   const seen = submits(on)
   await start($)
   expect((await typedBrigade($, 'roster please')).text).toBe(OPENED)
-  await sent(w)
-  expect(seen).toEqual([])
-})
-
-for (const kind of ['plugin', 'sdk', null]) {
-  test(`C2: a bare /brigade from ${kind ?? 'no origin'} submits nothing`, async ($, on) => {
-    const w = world(on)
-    const seen = submits(on)
-    await start($)
-    expect((await typedBrigade($, '', kind)).text).toBe(OPENED)
-    await sent(w)
-    expect(seen).toEqual([])
-  })
-}
-
-test('C3: a bare /brigade whose pane is not listed submits nothing', async ($, on) => {
-  const w = world(on)
-  const seen = submits(on)
-  w.unlisted = true
-  await start($)
-  expect((await typedBrigade($)).text).toBe('Brigade pane opened.')
-  await sent(w)
-  expect(seen).toEqual([])
-})
-
-test('C3: a bare /brigade whose tool offer fails submits nothing', async ($, on) => {
-  const w = world(on)
-  const seen = submits(on)
-  w.failRegister = true
-  await start($)
-  expect((await typedBrigade($)).text).not.toBe(OPENED)
   await sent(w)
   expect(seen).toEqual([])
 })
@@ -2111,22 +2014,24 @@ test('C5: a submit that fails, or never resolves, leaves the reply as before', a
     if (calls === 1) throw new Error('the engine refused the prompt')
     return new Promise(() => undefined)
   })
+  browserService(w, $)
   await start($)
-  expect((await typedBrigade($)).text).toBe(OPENED)
-  await sent(w)
-  await w.clock.advance(WAKE_GAP)
-  expect((await typedBrigade($, '', 'bridge')).text).toBe(OPENED)
-  await sent(w)
-  expect(calls).toBe(2)
+  for (const n of [1, 2]) {
+    expect((await typedBrigade($)).text).toBe(BROWSER_OPENED)
+    await sent(w)
+    expect(calls).toBe(n)
+    await w.clock.advance(WAKE_GAP)
+  }
 })
 
 test('C6: one wake per minute: a second bare /brigade inside the minute submits nothing, and one after it submits again', async ($, on) => {
   const w = world(on)
   const seen = submits(on)
+  browserService(w, $)
   await start($)
   await typedBrigade($)
   await w.clock.advance(WAKE_GAP - 1)
-  expect((await typedBrigade($, '', 'bridge')).text).toBe(OPENED)
+  expect((await typedBrigade($)).text).toBe(BROWSER_OPENED)
   await sent(w)
   expect(seen.length).toBe(1)
   await typedBrigade($)
@@ -2193,7 +2098,7 @@ test('C19: a pane that has not offered read_autonomy keeps the not-offered reply
   await start($)
   w.failRegister = false
   const reply = (await typedLevel($, 'auto')).text
-  expect(reply.endsWith(' The lead cannot read it until the Brigade pane opens: type /brigade.')).toBe(true)
+  expect(reply.endsWith(' The lead cannot read it until its tools are offered: type /brigade.')).toBe(true)
   expect(reply.includes(NOT_WOKEN)).toBe(false)
   await sent(w)
   expect(seen).toEqual([])
