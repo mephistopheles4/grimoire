@@ -31,10 +31,10 @@ const STAMP = stampOf(DEVICES);
 const engine = { profiles: async () => [{ id: 'everly', name: 'Everly', engine: 'phonon' }] };
 
 type Mic = { name: string; id: string };
-type FakeMic = { stopped: boolean; device?: Mic; read: Promise<unknown>; isRead: (value?: unknown) => void; capture: (device: Mic) => { stdout: PassThrough; stop: () => boolean } };
+type FakeMic = { stopped: boolean; device?: Mic; read: Promise<unknown>; isRead: (value?: unknown) => void; capture: (device: Mic) => { stdout: PassThrough; stop: () => unknown } };
 
 // A mic that gives `frames` 30 ms frames at `amp`, then ends unless `ends` is false; it says whether it was stopped. `read`
-// resolves once they have all been read.
+// resolves once they have all been read. Its stop never settles, so a wizard that waits for it hangs.
 function fakeMic(frames: number, amp = 8000, ends = true) {
   const mic = { stopped: false, device: undefined } as FakeMic;
   mic.read = new Promise(done => (mic.isRead = done));
@@ -47,7 +47,7 @@ function fakeMic(frames: number, amp = 8000, ends = true) {
       for (let i = 0; i < frames; i++) stdout.write(frame, i === frames - 1 ? mic.isRead : undefined);
       if (ends) stdout.end();
     });
-    return { stdout, stop: () => (mic.stopped = true) };
+    return { stdout, stop: () => { mic.stopped = true; return new Promise(() => {}); } };
   };
   return mic;
 }
@@ -161,17 +161,18 @@ test('GRIM-386: level listed takes the list the voice server sends on stdin when
 test('incantation C62: hear records one line into the named mic and answers its words and language', async t => {
   const mic = fakeMic(200);
   let heard!: Buffer;
+  let stoppedFirst!: boolean;
   let loaded;
   const loadEngine = async (name: string, settings: any) => {
     loaded = settings;
-    return { transcribe: async (pcm: Buffer) => ((heard = pcm), { text: 'bonjour', lang: 'fr' }), close() {} };
+    return { transcribe: async (pcm: Buffer) => ((heard = pcm), (stoppedFirst = mic.stopped), { text: 'bonjour', lang: 'fr' }), close() {} };
   };
   const r = await wizard(['hear', '0', STAMP, 'cohere'], { capture: mic.capture, loadEngine, runtimeOk: () => true, hearMs: 1_000 });
   t.after(r.remove);
   assert.deepEqual(r.json, { text: 'bonjour', lang: 'fr' });
   assert.equal(loaded!.hearing, 'cohere');
   assert.equal(heard.length, 32_000, 'one second at 16 kHz, no more');
-  assert.ok(mic.stopped);
+  assert.ok(stoppedFirst, 'the recorder is stopped before the line is written out');
   const missing = await wizard(['hear', '0', STAMP, 'cohere'], { home: r.home, capture: fakeMic(1).capture, loadEngine, runtimeOk: () => false });
   assert.deepEqual([missing.code, missing.lines], [1, [WIZARD_LINES.hearing]]);
 });

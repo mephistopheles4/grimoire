@@ -32,22 +32,29 @@ const LISTENER = `
   await listener.done;
   process.exit();`;
 
-// The wizard at the mic's level, for the first mic of its own list.
+// The wizard at the mic's level, for the first mic of its own list. A SIGINT stands for the page's end of asking, and the
+// program goes on after it.
 const WIZARD = `
   import { dirname } from 'node:path';
+  import { stayOpen } from ${urlOf('../brigade/service/wait.mts')};
   import { runSetup } from ${urlOf('../skills/incantation/scripts/setup.mjs')};
   import { fakeRecorder } from ${urlOf('incantation-listen-fixture.mts')};
   const [home, recorder] = [process.env.TEST_HOME, process.env.TEST_RECORDER];
-  const options = { home, startDir: home, pathValue: dirname(recorder), fs: { isFile: p => p === recorder, realpath: p => p }, list: fakeRecorder().list };
+  const options = { home, startDir: home, pathValue: dirname(recorder), fs: { isFile: p => p === recorder, realpath: p => p }, list: fakeRecorder().list, stdinEnded: () => new Promise(done => process.on('SIGINT', done)) };
   const { stamp } = JSON.parse((await runSetup(['wizard', 'devices'], options)).lines.at(-1));
   void runSetup(['wizard', 'level', '0', stamp], options);
+  stayOpen();
   process.stdout.write('ready');`;
+
+// The signal the listener stops its recorder with.
+const STOP = process.platform === 'darwin' ? 'SIGINT' : 'SIGTERM';
 
 /**
  * Runs `code` as a program of its own, and lets `end` end it once its recorder is on. The recorder gives one sound and no
  * more, and holds a connection to this test, which closes with it. Gives the signal that the recorder was told to stop with, or ''.
+ * With `ignores`, the recorder goes on after such a signal.
  */
-async function toldAtEnd(t: TestContext, code: string, end: (program: ChildProcess, home: string) => unknown) {
+async function toldAtEnd(t: TestContext, code: string, end: (program: ChildProcess, home: string) => unknown, { ignores = false } = {}) {
   const server = createServer();
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -59,7 +66,7 @@ async function toldAtEnd(t: TestContext, code: string, end: (program: ChildProce
   writeFileSync(recorder, `#!${process.execPath}
     process.stdout.on('error', () => {});
     process.stdout.write('.');
-    for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => test.end(signal));
+    for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => test.${ignores ? 'write' : 'end'}(signal));
     const test = require('node:net').connect(${(server.address() as AddressInfo).port}, '127.0.0.1').on('close', () => process.exit());`, { mode: 0o755 });
   const program = spawn(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, TEST_HOME: home, TEST_RECORDER: recorder }, stdio: ['ignore', 'pipe', 'ignore'], detached: process.platform !== 'win32', windowsHide: true });
   const ready = once(program.stdout!, 'data');
@@ -90,11 +97,14 @@ test('GRIM-698: the setup wizard\'s recorder ends when its program is gone', { s
   assert.equal(await toldAtEnd(t, WIZARD, program => program.kill('SIGKILL')), '');
 });
 
+test('GRIM-699: the setup wizard stops its recorder as the listener does', { skip: process.platform === 'win32' && 'the wizard finds only an ffmpeg.exe there' }, async t => {
+  assert.equal(await toldAtEnd(t, WIZARD, program => program.kill('SIGINT'), { ignores: true }), STOP);
+});
+
 test('GRIM-697: a stop and a Ctrl+C in the terminal tell the recorder to stop', { skip: process.platform === 'win32' && 'Windows has no such signals' }, async t => {
-  const signal = process.platform === 'darwin' ? 'SIGINT' : 'SIGTERM';
-  assert.equal(await toldAtEnd(t, LISTENER, (_, home) => cli(home, 'stop')), signal);
+  assert.equal(await toldAtEnd(t, LISTENER, (_, home) => cli(home, 'stop')), STOP);
   // A terminal sends its Ctrl+C to the whole group of the program.
-  assert.equal(await toldAtEnd(t, LISTENER, program => process.kill(-program.pid!, 'SIGINT')), signal);
+  assert.equal(await toldAtEnd(t, LISTENER, program => process.kill(-program.pid!, 'SIGINT')), STOP);
 });
 
 test('GRIM-697: nothing of a recorder is left once it has ended', { skip: process.platform === 'win32' && 'Windows has no process groups' }, async t => {
