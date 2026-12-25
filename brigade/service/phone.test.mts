@@ -2727,6 +2727,9 @@ test('GRIM-575 claim 7: a host that holds no room writes over nothing the other 
   });
   opened.push(other);
   assert.equal(access.disconnect(id), true);
+  // The other host still has the phone in memory: a saved display name does not bring it back.
+  assert.equal(other.setOwnerName('Sam'), undefined);
+  assert.deepEqual([openPhoneStore(folder).list(), openPhoneStore(folder).owner()], [[], 'Sam']);
   await other.off();
   assert.deepEqual(openPhoneStore(folder).list(), []);
 });

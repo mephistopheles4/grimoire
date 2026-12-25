@@ -1006,6 +1006,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       if (!mayWrite()) return { refused: hostSays }
       const name = nameOf(typed)
       if (name === null || (name !== '' && foldName(name) === '')) return { refused: OWNER_NAME_SAYS.name }
+      readAfresh()
       const set = store.setOwner(name)
       if (set !== 'set') return { refused: OWNER_NAME_SAYS[set] }
       inEach(room => room.named?.())
