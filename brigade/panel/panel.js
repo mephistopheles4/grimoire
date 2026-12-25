@@ -1440,8 +1440,8 @@
     return node;
   }
 
-  /** One message: the member's in plain type at the left, the owner's on a fill at the right with where it went under it (M3, M4). */
-  function message({ n, at, text, from, delivery, leadSaw, noLead }, name, member) {
+  /** One message: the member's in plain type at the left, the owner's or a guest's on a fill at the right with where it went under it (M3, M4). */
+  function message({ n, at, text, from, guest, delivery, leadSaw, noLead }, name, member) {
     if (from !== 'owner') {
       return h('li', { key: n, class: 'theirs' },
         h('p', { class: 'by' }, h('span', { class: 'strong any' }, name), h('span', { class: 'small soft' }, when(at))),
@@ -1449,7 +1449,8 @@
     }
     const lead = leadSaw === true ? [' · ', h('span', { class: 'saw' }, icon('eye'), 'lead saw it')] : noLead === true ? ' · lead has not seen it' : '';
     return h('li', { key: n, class: 'mine' },
-      h('div', { class: 'bubble' }, h('span', { class: 'unseen' }, 'You: '), body(member, n, text)),
+      guest !== undefined && h('p', { class: 'by' }, h('span', { class: 'strong any' }, guest)),
+      h('div', { class: 'bubble' }, h('span', { class: 'unseen' }, guest === undefined ? 'You: ' : `${guest}: `), body(member, n, text)),
       h('p', { class: 'small soft' }, when(at), DELIVERY[delivery] ? ` · ${DELIVERY[delivery]}` : '', lead));
   }
 

@@ -39,6 +39,7 @@ import { FILE_RULE, LEAD_TOOLS, PANEL_URI, TOOLS_FOR } from './panel-tools.ts'
 import type { Tool } from './panel-tools.ts'
 import { countsOf, entriesOf, entryFields, ownSlug, requestFields, requestsOf, viewOf } from './panel-view.ts'
 import type { Sources } from './panel-view.ts'
+import type { Presser } from './phone-store.ts'
 import type { PullRequests } from './pulls.ts'
 import type { Reports } from './reports.ts'
 import type { SeatLead, Seats } from './seats.ts'
@@ -140,8 +141,8 @@ export type Asker = {
   press?: SeatLead['press']
   /** The lead's own pane looks. It presses nothing here. */
   isPane?: true
-  /** The chat's model presses, as the lead: what it does is the lead's, not the owner's. */
-  isModel?: boolean
+  /** Who presses: the owner, or a guest on a joined phone. Undefined when the chat's model does, as the lead. */
+  presser: Presser | undefined
   /** The page that asks is in a browser, and not in the app. */
   isBrowser?: true
 }
@@ -291,7 +292,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     const lead = from.lead ?? (args.lead as string | undefined)
     const asked = askedInApp.get(who) ?? new Map()
     askedInApp.set(who, asked)
-    const asker: Asker | undefined = lead === undefined ? undefined : { lead, who, meta: metaFor(who.host, lead), asked, sources, isModel }
+    const asker: Asker | undefined = lead === undefined ? undefined : { lead, who, meta: metaFor(who.host, lead), asked, sources, presser: isModel ? undefined : 'owner' }
     if (tool === 'panel_next_wake' || tool === 'panel_wake_sent') {
       if (!pageOf(who.host)) return { refused: PANEL_REFUSALS.notInApp }
       if (from.lead === undefined) return { refused: PANEL_REFUSALS.noConversation }
@@ -345,9 +346,9 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     const seat = who ? undefined : seats.of(lead)
     // A page in a browser allows by the owner's word (GRIM-369; brigade-panel C24).
     return who
-      ? { lead, who, meta: metaFor(who.host, lead), asked, sources, isBrowser: true }
+      ? { lead, who, meta: metaFor(who.host, lead), asked, sources, presser: 'owner', isBrowser: true }
       : // Its calls name no conversation, so its members have the connection alone as their lead.
-        seat && { lead, who: seat.who, meta: undefined, asked, sources: { usage, ...seat.sources }, press: seat.press, isBrowser: true }
+        seat && { lead, who: seat.who, meta: undefined, asked, sources: { usage, ...seat.sources }, press: seat.press, presser: 'owner', isBrowser: true }
   }
 
   async function callOfBrowser(tool: string, args: Args, page: object): Promise<PanelAnswer> {
@@ -380,7 +381,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     await reports.settled(who)
     return holds.ask('app', who, args, signal, () => {
       const report = reports.of(who)
-      return report ? snapshot({ lead: report.session, who, meta: undefined, asked, sources: { usage, ...report.sources }, isPane: true }, args, {}) : { refused: PANE_KEY_REFUSALS.noReport }
+      return report ? snapshot({ lead: report.session, who, meta: undefined, asked, sources: { usage, ...report.sources }, presser: undefined, isPane: true }, args, {}) : { refused: PANE_KEY_REFUSALS.noReport }
     })
   }
 
@@ -443,9 +444,9 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   // --- and what is done, for a page of any host ---
 
   async function act(tool: string, asker: Asker, args: Args, signal: AbortSignal): Promise<PanelAnswer> {
-    const { lead, who, meta, sources, press, isModel, isBrowser } = asker
+    const { lead, who, meta, sources, press, presser, isBrowser } = asker
     const steer = async (act: string, given: Args): Promise<PanelAnswer> => {
-      const answer = await members.call(act, who, given, signal, meta, isModel ? undefined : 'owner')
+      const answer = await members.call(act, who, given, signal, meta, presser)
       return 'refused' in answer ? answer : done({ said: answer.text })
     }
     const own = sources.members.of(who.connection, lead)
@@ -472,7 +473,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
       case 'panel_open_terminal':
       case 'panel_take_back': {
         if (!own.some(({ id }) => id === args.member)) return { refused: REFUSALS.member }
-        const answer = await members.call(tool === 'panel_open_terminal' ? OPEN_TERMINAL : TAKE_BACK, who, { member: args.member }, signal, meta, 'owner')
+        const answer = await members.call(tool === 'panel_open_terminal' ? OPEN_TERMINAL : TAKE_BACK, who, { member: args.member }, signal, meta, presser)
         // The command holds the window's one-time ticket: this answer to the press is the one place it goes (docs/adr/0094).
         return 'refused' in answer ? answer : done({ said: answer.text, ...(answer.command === undefined ? {} : { command: answer.command }) })
       }
@@ -500,7 +501,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
         const waits = requestsOf(own).find(({ request }) => request.id === args.request)?.request
         if (!waits) return { refused: REFUSALS.request }
         // The lead's Deny needs a reason, and the panel's has none of its own.
-        return steer('answer', { request: args.request, decision: args.decision, ...(isModel && args.decision === 'deny' ? { reason: POLICY_SAYS.panelDenied } : {}) })
+        return steer('answer', { request: args.request, decision: args.decision, ...(!presser && args.decision === 'deny' ? { reason: POLICY_SAYS.panelDenied } : {}) })
       }
     }
   }

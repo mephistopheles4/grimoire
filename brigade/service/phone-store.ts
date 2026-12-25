@@ -40,11 +40,13 @@ const NAME = /^[\p{L}\p{N} -]*$/u
 
 /** The names that would make a line's tag read as the owner's, as letters alone, in any case (S9.1). */
 const RESERVED = new Set(['theowner', 'owner', 'you'])
-/** Latin with Cyrillic or Greek in one name: the mix a lookalike of "the owner" needs (S9.1). */
+/** Latin in one name with a script that has letters like it: the mix a lookalike of "the owner" needs (S9.1). */
 const LATIN = /\p{Script=Latin}/u
-const LOOKALIKE_SCRIPTS = /[\p{Script=Cyrillic}\p{Script=Greek}]/u
-/** Cyrillic and Greek letters that look like the Latin ones of the reserved names. */
-const LOOKS_LATIN: Record<string, string> = { а: 'a', е: 'e', һ: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x', ѡ: 'w', ԝ: 'w', п: 'n', г: 'r', ο: 'o', υ: 'u', ν: 'v', τ: 't', η: 'n', ε: 'e', ω: 'w' }
+const LOOKALIKE_SCRIPTS = /[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Armenian}\p{Script=Cherokee}\p{Script=Coptic}\p{Script=Georgian}\p{Script=Lisu}]/u
+/** A letter that is drawn as nothing, such as a Hangul filler. */
+const BLANK = /\p{Default_Ignorable_Code_Point}/u
+/** Cyrillic, Greek and Lisu letters, and Latin small capitals, that look like the plain Latin ones of the reserved names. */
+const LOOKS_LATIN: Record<string, string> = { а: 'a', е: 'e', һ: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x', ѡ: 'w', ԝ: 'w', п: 'n', г: 'r', ο: 'o', υ: 'u', ν: 'v', τ: 't', η: 'n', ε: 'e', ω: 'w', ꓔ: 't', ꓧ: 'h', ꓰ: 'e', ꓳ: 'o', ꓪ: 'w', ꓠ: 'n', ꓣ: 'r', ꓬ: 'y', ꓴ: 'u', ᴛ: 't', ʜ: 'h', ᴇ: 'e', ᴏ: 'o', ᴡ: 'w', ɴ: 'n', ʀ: 'r', ʏ: 'y', ᴜ: 'u' }
 
 /** A name as letters alone, lower case, with each lookalike letter read as the Latin one it looks like. */
 const lettersOf = (name: string) =>
@@ -59,12 +61,13 @@ const GUEST_LABEL = /^guest\d*$/
 
 /**
  * A name as typed, folded to one form (NFKC, so wide letters read as plain ones), trimmed and with its spaces run together;
- * or null when it holds anything else, is too long, mixes Latin with Cyrillic or Greek, or reads as a reserved name.
+ * or null when it holds anything else or a letter that is drawn as nothing, is too long, mixes Latin with a script of like letters,
+ * or reads as a reserved name.
  */
 export function nameOf(typed: unknown): string | null {
   if (typeof typed !== 'string') return null
   const name = typed.normalize('NFKC').trim().replace(/ {2,}/g, ' ')
-  if (name.length > MAX_NAME || !NAME.test(name)) return null
+  if (name.length > MAX_NAME || !NAME.test(name) || BLANK.test(name)) return null
   if (LATIN.test(name) && LOOKALIKE_SCRIPTS.test(name)) return null
   return RESERVED.has(lettersOf(name)) ? null : name
 }
@@ -72,6 +75,17 @@ export function nameOf(typed: unknown): string | null {
 /** What starts each line a phone says (S9.1). Only a phone the owner marked speaks as the owner. */
 export function tagOf({ person, phone, mine }: Pick<Phone, 'person' | 'phone' | 'mine'>): string {
   return mine ? `[voice from the owner on "${phone}"]` : `[voice from ${person} on "${phone}"]`
+}
+
+/** Who pressed on the Brigade page: the owner, or a guest of the phone room by the name they gave and their phone's. */
+export type Presser = 'owner' | { guest: string }
+
+/**
+ * Who a press from this phone is by. Only a phone the owner marked **This is me** presses as the owner. Both names passed
+ * `nameOf`, so neither closes its quotes or reads as the owner's.
+ */
+export function presserOf({ person, phone, mine }: Pick<Phone, 'person' | 'phone' | 'mine'>): Presser {
+  return mine ? 'owner' : { guest: `"${person}" on "${phone}"` }
 }
 
 const hashOf = ({ cookie, header }: Key) => createHash('sha256').update(`${cookie}.${header}`).digest('hex')

@@ -20,7 +20,7 @@ import { COOKIE, HOST_LOCK, KEY_HEADER, codeOf, makeJoinCode, openDropLog, openH
 import { MAX_PHONE_MICS, PAGE_HOLDER, knowsPage, messageOf, openSharedSound, versionsDiffer, type SharedSound } from './phone-sound.ts';
 import { networkMark, openPhoneCertificate } from './phone-certificate.ts';
 import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
-import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
+import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, presserOf, tagOf } from './phone-store.ts';
 import { OWNER_NAME_SAYS, PHONE_HOST_SAYS, PANE_KEY_REFUSALS, PHONE_SAYS, VOICE_PAGE_SAYS, nextOf } from './words.ts';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
@@ -594,9 +594,9 @@ test('S6.1: a name holds only letters, digits, spaces and hyphens, up to 32; a p
   assert.equal(nameOf('  Maya  Lin '), 'Maya Lin');
   assert.equal(nameOf('Zoë-2'), 'Zoë-2');
   for (const bad of ['a"b', 'x]', 'line\nbreak', 'a'.repeat(33), 'zero​width', 'right‮left', 7]) assert.equal(nameOf(bad), null, String(bad));
-  for (const owner of ['the owner', 'The  Owner', 'OWNER', ' you ', 'the-owner', 'theowner', 'ｔｈｅ ｏｗｎｅｒ', 'the оwner', 'оwnеr', 'уоu', 'ΟWNER'])
+  for (const owner of ['the owner', 'The  Owner', 'OWNER', ' you ', 'the-owner', 'theowner', 'ｔｈｅ ｏｗｎｅｒ', 'the оwner', 'оwnеr', 'уоu', 'ΟWNER', 'the owner\u3164', 'the \u0585wner', '\ua4d4\ua4e7\ua4f0 \ua4f3\ua4ea\ua4e0\ua4f0\ua4e3', '\u1d1b\u029c\u1d07 \u1d0f\u1d21\u0274\u1d07\u0280'])
     assert.equal(nameOf(owner), null, `${owner}: its tag would read as the owner's`);
-  for (const fine of ['Youssef', 'Owner-Lee', 'Мария', 'Ελένη', 'Tom 2']) assert.equal(nameOf(fine), fine, fine);
+  for (const fine of ['Youssef', 'Owner-Lee', 'Мария', 'Ελένη', 'Արամ', 'Ken 健', 'Tom 2']) assert.equal(nameOf(fine), fine, fine);
   assert.equal(nameOf('Ｍａｙａ'), 'Maya', 'wide letters are read as plain ones');
   assert.equal(nameOf('Mаya'), null, 'Latin with Cyrillic in one name');
   const { port } = await serve();
@@ -605,6 +605,11 @@ test('S6.1: a name holds only letters, digits, spaces and hyphens, up to 32; a p
   const guest = await joined(port, '', '');
   assert.deepEqual([guest.answer.json.person, guest.answer.json.phone, guest.answer.json.isGuest], ['Guest 1', 'Phone', true]);
   assert.equal((await joined(port, '', 'Tab')).answer.json.person, 'Guest 2');
+});
+
+test('GRIM-680: a press from a phone is by its guest, and by the owner only from a phone marked This is me', () => {
+  assert.deepEqual(presserOf({ person: 'Maya', phone: 'Pixel 8', mine: false }), { guest: '"Maya" on "Pixel 8"' });
+  assert.equal(presserOf({ person: 'Maya', phone: 'Pixel 8', mine: true }), 'owner');
 });
 
 test('claim 13: a phone line is tagged with its person and phone, and only a phone marked This is me speaks as the owner', async () => {

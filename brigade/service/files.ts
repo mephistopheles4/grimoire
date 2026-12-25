@@ -35,14 +35,14 @@ export type Request = {
   digest: string
 }
 
-/** Who answered a request: the lead, the owner, the owner's one-time pass, or the time. A record saved before names a connection. */
+/** Who answered a request: the lead, the owner, a guest of the phone room by name, the owner's one-time pass, or the time. A record saved before names a connection. */
 export type Answered = {
   id: string
   /** `owner` is a request the lead passed to the owner, which denied it at once. */
   answer: 'allow' | 'deny' | 'owner'
   at: number
   who: string
-  /** For the owner's allow, where it was pressed. */
+  /** For an answer on the Brigade page, where it was pressed. */
   surface?: 'app panel' | 'pane'
   /** For a denial with a reason, its length. The text is never kept. */
   reasonLength?: number
@@ -152,7 +152,7 @@ export type StartLine = {
   /** A request to rejoin, by its id. */
   request?: string
   /** Who decided a request to rejoin. */
-  by?: 'lead' | 'owner'
+  by?: 'lead' | 'owner' | 'guest'
   /** The connection that decided it. */
   decider?: string
   /** Whether the deciding call named a conversation of its connection. */
@@ -169,11 +169,11 @@ export type StartLine = {
 }
 
 /**
- * A line of the service log that is no failure. It holds no input, title, reason or note. `end` and `integrity` are a
+ * A line of the service log that is no failure. It holds no input, title, reason or note, and of a guest that it was one, never the name. `end` and `integrity` are a
  * failed adapter install's, in fixed words (brigade-service C16). For a hand-over file that could not be used, `end` says
  * why in a fixed word and `shape` is the shape number it gave (GRIM-559 D4).
  */
-export type Noted = { what: string; member?: string; surface?: string; request?: string; end?: string; integrity?: 'yes' | 'no'; shape?: number }
+export type Noted = { what: string; member?: string; surface?: string; by?: 'guest'; request?: string; end?: string; integrity?: 'yes' | 'no'; shape?: number }
 
 /** The model and the effort a member's harness confirmed at its start, or the owner's later pick in its terminal (GRIM-628), which a resume sets again (GRIM-617). One the harness offers no choice of is missing. */
 export type Choices = { model?: string; effort?: string }
