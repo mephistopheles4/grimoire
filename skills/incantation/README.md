@@ -33,7 +33,7 @@ https://github.com/user-attachments/assets/d0ec0db2-012f-49f1-92f0-f6d3154ab2d8
 
 | When | Duration | Model / stage | Runs on | What it does |
 |---|---|---|---|---|
-| Startup | `1 s` floor, `<= 60 s` warm-up | Room calibration + model warm-up (`ffmpeg` + local models) | Local CPU | Measures room noise floor, loads models, pre-caches 10 spinner words |
+| Startup | `1 s` floor, `<= 60 s` warm-up | Room calibration + model warm-up (`ffmpeg` + local models) | Local CPU | Measures room noise floor, loads models, pre-caches the spinner words that the settings name |
 | Before you speak | `0.6 s` (`20 frames`) | Pre-roll buffer | Local CPU | Keeps audio right before speech triggers so your first word is not clipped, also when you go on just as a turn ends |
 | While you speak | Every `30 ms` (`120 ms` min, `25–30 s` split) | Echo canceller (`WebRTC AEC3`, `uv`) + Speech detector (`Silero VAD`, `0.6 MB`) + Loudness gate | Local CPU | Strips speaker echo, filters clicks/typing, splits marathon turns cleanly |
 | When you pause | `1.2 s` quiet (`0.3–3.0 s`), cue at `2 s` | Wait for silence + spinner word | Local CPU | Speech that resumes in time joins the same turn; the short cue (`"One sec."`) plays only once you are done |

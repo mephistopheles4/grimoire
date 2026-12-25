@@ -38,12 +38,12 @@ import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } from './capture/ffmpeg.mjs';
 import { isEngine, loadEngine } from './engines/index.mjs';
-import { normalizeSpeech } from './engines/sherpa.mjs';
 import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, heardNotice, heardPart, isBackchannel, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord, levelDb, playedPart } from './gate.mjs';
-import { DEFAULT_NAME, FAMILIAR_PRESETS, RETIRED_CUES, SETTINGS_DEFAULTS, WISP_CUES, checkFile, cleanCueText, cleanText, deviceDigest, isName, isNameAddressed, joinedPath, joinedVoice, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, readWispSettings, runDir, ensureState, spokenLine, statusPath, typedPath, voiceLanguage, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
+import { DEFAULT_NAME, SETTINGS_DEFAULTS, checkFile, cleanText, deviceDigest, isName, isNameAddressed, joinedPath, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, readWispSettings, runDir, ensureState, spokenLine, statusPath, typedPath, voiceLanguage, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
 import { liftWav, makeDip } from './dip.mjs';
 import { openHolder } from './holder.mjs';
 import { makeChannel } from './listener/channel.mjs';
+import { makeCues } from './listener/cues.mjs';
 import { makeJoined } from './listener/joined.mjs';
 import { makePhones } from './listener/phones.mjs';
 import { makeShow } from './listener/show.mjs';
@@ -56,6 +56,7 @@ import { makeOutput, makeSpeech, wavSamples } from './stream.mjs';
 import { APPS, NO_NAME_NEEDED, Room, backgroundLines, isAddressed } from './room.mjs';
 import { lineMs, micPath, openPhonePipe, phonePath, shareOf, voicesPath } from './phone.mjs';
 import { TurnHold, makeTurnJudge } from './turn.mjs';
+export { SPINNERS, pickSpinner, leadSilence } from './listener/cues.mjs';
 export { PROGRESS_BYTES } from './listener/channel.mjs';
 
 class Stop extends Error {
@@ -161,35 +162,6 @@ export const SAY_REPLIES = ['speaking', 'say-failed', 'say-held', 'say-refused',
 export const PROGRESS_CHARS = 200;
 const isQuestion = text => /\?["')\]\u201d\u2019]*\s*$/.test(text);
 
-// The instant acknowledgement (W3, W6, S5.2; incantation C56): Wisp-native cues.
-export const SPINNERS = [...WISP_CUES, ...RETIRED_CUES];
-const cueKey = text => String(text).normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
-const SPINNER_KEYS = new Set(SPINNERS.map(cueKey));
-/** Active cue phrases from current settings (preset starter cues + enabled custom cues). */
-const activeCueTexts = s => {
-  const preset = s?.preset && Object.hasOwn(FAMILIAR_PRESETS, s.preset) ? s.preset : 'wisp';
-  const starter = Array.isArray(s?.cues) ? s.cues : FAMILIAR_PRESETS[preset].cues;
-  const custom = Array.isArray(s?.customCues) ? s.customCues.filter(c => c?.on).map(c => c.text) : [];
-  return [...starter, ...custom];
-};
-/** An index into `n` spinner words, never `last` again while there is another. */
-export function pickSpinner(n, last, rand = Math.random) {
-  if (n <= 1) return 0;
-  const skip = last >= 0 && last < n;
-  const i = Math.min(Math.floor(rand() * (skip ? n - 1 : n)), skip ? n - 2 : n - 1);
-  return skip && i >= last ? i + 1 : i;
-}
-// A WAV with `ms` of silence in front (the player loses its first moment while it
-// opens the device). Anything that is not a plain 44-byte-header PCM WAV is returned as it came.
-export function leadSilence(wav, ms = 150) {
-  if (!Buffer.isBuffer(wav) || wav.length <= 44 || wav.toString('latin1', 0, 4) !== 'RIFF' || wav.toString('latin1', 36, 40) !== 'data') return wav;
-  const pad = Buffer.alloc(Math.round((wav.readUInt32LE(24) * ms) / 1000) * wav.readUInt16LE(22) * 2);
-  const data = Buffer.concat([pad, wav.subarray(44)]);
-  const head = Buffer.from(wav.subarray(0, 44));
-  head.writeUInt32LE(36 + data.length, 4);
-  head.writeUInt32LE(data.length, 40);
-  return Buffer.concat([head, data]);
-}
 // `writtenAt`, in clock ms, is when the session wrote the line: the listener holds one written before the last turn
 // it delivered (GRIM-602). A listener started before it knew that time closes the connection at once, so it is sent
 // the line once more without it. A say that ran out of time is never sent again: its line may still play.
@@ -382,21 +354,7 @@ export async function startListener(options = {}) {
     const endedChains = new Set(); // cut turns whose continuation did not come
     // Each chat's cue clips, in its own voice.
     const cues = { room: { clips: [], keys: [], last: -1 }, joined: { clips: [], keys: [], last: -1 } };
-    let cueGen = 0;
-    let cueEchoKeys = new Set(SPINNER_KEYS);
-    const recentCueEcho = []; // { key, at } for 4 s on clock()
     state.lastSettingsName = state.settings.name ?? DEFAULT_NAME;
-    const isRecentCueEcho = (text, at = clock()) => {
-      const k = cueKey(text);
-      if (!k) return false;
-      return recentCueEcho.some(e => at - e.at >= -500 && at - e.at <= 4000 && e.key === k);
-    };
-    const isCueEcho = text => {
-      const k = cueKey(text);
-      if (!k) return false;
-      if (cueEchoKeys.has(k)) return true;
-      return isRecentCueEcho(text);
-    };
     // The replies this listener plays itself (T18): the one playing, the says
     // accepted and not yet finished, and a count that a barge-in or a stop moves on,
     // so a say that was waiting behind a cut reply is dropped with it.
@@ -742,7 +700,7 @@ export async function startListener(options = {}) {
       endedChains.add(chain);
       if (endedChains.size > 50) endedChains.delete(endedChains.values().next().value);
       if (chainNamed.delete(chain) && parts.phones.isNameGated() && !state.current && !state.voiceMuted && cues.room.clips.length > 0 && (phone || !silenced())) {
-        armChainCue(chain, phone);
+        parts.cues.armChainCue(chain, phone);
       }
       releaseHeld(chain);
       serve();
@@ -801,33 +759,6 @@ export async function startListener(options = {}) {
 
     const guestOf = tag => (!tag || isOwnerTag(tag) ? null : /^\[voice from (.*) on "/.exec(tag)[1]);
 
-    // The spinner word (S5.2): one of the ten. None on a muted voice, and it never
-    // counts in `plays`. It may play over a line.
-    const playSpinner = by => {
-      const { clips, keys, last } = cues[by];
-      if (state.voiceMuted || state.ending || !player.available || state.spinner || !clips.length) return;
-      const picked = (cues[by].last = pickSpinner(clips.length, last));
-      let handle = null;
-      try {
-        handle = player.play(clips[picked]);
-      } catch {
-        handle = null;
-      }
-      if (!handle) return;
-      const playedKey = keys[picked];
-      if (playedKey) {
-        recentCueEcho.push({ key: playedKey, at: clock() });
-        while (recentCueEcho.length > 8) recentCueEcho.shift();
-      }
-      state.spinner = handle;
-      allGates.sound(true, clock());
-      handle.done.then(() => {
-        if (state.spinner !== handle) return;
-        state.spinner = null;
-        allGates.sound(false, clock());
-      });
-    };
-
     // Each device's turns wait for what follows them (S5.8, turn.mjs) in a hold of its own, so
     // nobody's words join another's; with no judge running, turns pass straight to `heard`.
     const makeHold = phone =>
@@ -842,7 +773,7 @@ export async function startListener(options = {}) {
           if (state.finished) return;
           // The words of a phone's held turn come next: a PC turn that waited for them waits on.
           if (phone) for (const item of [...state.incoming, ...queue.items]) if (item.holdUntil && overlaps(item, turn)) item.holdUntil = Date.now() + knobs.twiceMs;
-          if (!turn.cut && !parts.phones.isNameGated() && !isMutedTurn(turn)) armCue(turn, phone);
+          if (!turn.cut && !parts.phones.isNameGated() && !isMutedTurn(turn)) parts.cues.armCue(turn, phone);
           heard(turn);
         },
       });
@@ -901,45 +832,11 @@ export async function startListener(options = {}) {
     // The cut chains whose earlier chunk(s) directly addressed the familiar name (incantation C56).
     const chainNamed = new Set();
 
-    // The cue waits until the person has been quiet for cueMs and their turn has gone (GRIM-599),
-    // so none plays while they only pause. Speech on any mic, or a line of the session's, comes
-    // first and there is none. The text may still be on its way then: `settle` takes the cue back
-    // for a mute word, a stop word, a fragment, a failed transcript, or our own sound heard back.
-    // It plays whatever began the turn (a quick answer inside the echo window, talk over a line).
-    // A turn the gate cut for length is no stop (GRIM-51): its cue comes with the end of the rest,
-    // or when the gate says no rest came. A muted mic skips it (and a muted voice plays nothing).
-    const gateOf = phone => (phone ? phone.gate : gate);
-    const armCue = (turn, phone) => (state.cue = { turn, chain: turn.chain, phone, lastVoiceAt: turn.lastVoiceAt, before: state.cue });
-    const armChainCue = (chain, phone) => (state.cue = { turn: null, chain, phone, lastVoiceAt: gateOf(phone).lastVoiceAt, before: state.cue });
-    const checkCue = () => {
-      while (state.cue && !state.cue.phone && silenced()) state.cue = state.cue.before; // a mute here takes no cue from a phone
-      if (!state.cue) return;
-      // What this computer hears while it is muted is nobody's turn.
-      if (parts.phones.phonesHearing() || (gate.hearing && !silenced()) || gateOf(state.cue.phone).lastVoiceAt !== state.cue.lastVoiceAt) return void (state.cue = null);
-      if (pcHold.turns.some(turn => !isMutedTurn(turn)) || phonesHolding() || clock() - state.cue.lastVoiceAt < knobs.cueMs) return;
-      // With a chat in the room the cue is in the voice of the one that answers, so it waits until the turn is placed.
-      if (room.chat && (state.unheard > 0 || state.incoming.length > 0 || joiner.hold)) return;
-      state.cue = null;
-      const by = room.chat ? state.cueFor : 'room';
-      if (Object.hasOwn(cues, by)) playSpinner(by);
-    };
-    // The turn turned out to be nothing to cue: a cue that it replaced is due again.
-    const dropCue = turn => {
-      const isIts = c => c.turn === turn || (turn.chain !== undefined && c.chain === turn.chain);
-      const rest = [];
-      for (let c = state.cue; c; c = c.before) if (!isIts(c)) rest.push(c);
-      state.cue = rest.reduceRight((before, c) => ({ ...c, before }), null);
-    };
-    const noCue = turn => {
-      dropCue(turn);
-      state.spinner?.stop();
-    };
-
     // What every frame does, whichever mic it came from.
     const beat = () => {
       tickHolds();
       parts.joined.tickRoom();
-      checkCue();
+      parts.cues.checkCue();
       checkProgress();
     };
 
@@ -1092,7 +989,7 @@ export async function startListener(options = {}) {
       if (text === null) {
         traceTurn(turn, 'stt-failed');
         if (!isMutedTurn(turn)) state.heardWholeAt = null; // someone spoke, whatever they said
-        noCue(turn); // nothing was understood
+        parts.cues.noCue(turn); // nothing was understood
         if (turn.cut) lostChains.add(turn.chain);
         chainNamed.delete(turn.chain);
         if (isMutedTurn(turn)) return endRest(turn);
@@ -1114,7 +1011,7 @@ export async function startListener(options = {}) {
       // A phone's words never mute or unmute this computer; its own mute is on its page (docs/spec/incantation/03-modules.md and claim 7).
       if (!turn.tag && isMuteWord(text)) {
         traceTurn(turn, 'muted', text);
-        noCue(turn);
+        parts.cues.noCue(turn);
         saidMute(true, turn);
         return endRest(turn);
       }
@@ -1124,14 +1021,14 @@ export async function startListener(options = {}) {
       // never echo back into the chat even past gate.mjs's 1.5 s echoHoldMs (incantation C56).
       const dropped = isFragment(text)
         ? 'fragment'
-        : !passes && (isRecentCueEcho(text, turn.from ?? clock()) || (turn.overlap && isCueEcho(text)))
+        : !passes && (parts.cues.isRecentCueEcho(text, turn.from ?? clock()) || (turn.overlap && parts.cues.isCueEcho(text)))
           ? 'cue-echo'
           : turn.overlap && !passes && !isPerson(turn) && isEcho(text, recentSpoken())
             ? 'echo'
             : null;
       if (dropped) {
         traceTurn(turn, dropped, text);
-        noCue(turn);
+        parts.cues.noCue(turn);
         if (turn.cut) lostChains.add(turn.chain);
         chainNamed.delete(turn.chain);
         if (turn.continued) releaseHeld(turn.chain);
@@ -1139,7 +1036,7 @@ export async function startListener(options = {}) {
       }
       if (isHeardTwice(turn, text)) {
         traceTurn(turn, 'heard-twice', text);
-        dropCue(turn); // the first copy's cue stays
+        parts.cues.dropCue(turn); // the first copy's cue stays
         chainNamed.delete(turn.chain);
         if (turn.continued) releaseHeld(turn.chain);
         return serve();
@@ -1150,7 +1047,7 @@ export async function startListener(options = {}) {
       const isRightAfter = state.heardWholeAt !== null && turn.openedAt >= state.heardWholeAt && turn.openedAt - state.heardWholeAt < knobs.roomQuestionMs;
       const isFirst = !turn.tag && !chained && !isPhoneBusy() && isRightAfter;
       state.heardWholeAt = null;
-      if (passes) noCue(turn);
+      if (passes) parts.cues.noCue(turn);
       const hadCurrent = Boolean(state.current);
       const isNamed = isNameAddressed(text, state.settings.name ?? DEFAULT_NAME) || (room.chat !== null && isAddressed(text, room.chat.name));
       const stillCut = Boolean(turn.cut && !endedChains.has(turn.chain));
@@ -1163,7 +1060,7 @@ export async function startListener(options = {}) {
       } else {
         const wasNamed = prevNamed || isNamed;
         if (parts.phones.isNameGated() && !hadCurrent && !notices.has('interrupted') && !passes && (turn.tag || !silenced()) && !state.voiceMuted && cues.room.clips.length > 0 && wasNamed) {
-          armCue(turn, turn.phone);
+          parts.cues.armCue(turn, turn.phone);
         }
       }
       state.shownGroup++;
@@ -1552,26 +1449,30 @@ export async function startListener(options = {}) {
     // What every part may use and nobody replaces. What is replaced is in `state`.
     // A function that is set or declared further down is reached when it is called.
     const voice = {
-      aec, chainNamed, clock, debugOn, endedChains, finish: (...given) => finish(...given), gate, gateKnobs, holder, home, idlers, joiner, knobs, lanes,
-      leftHolds, lostChains, meter, ownProfile, phoneSpeech: (...given) => phoneSpeech(...given), phones, queue,
+      aec, chainNamed, clock, cues, debugOn, endedChains, finish: (...given) => finish(...given), gate, gateKnobs, holder, home, idlers, joiner, knobs,
+      lanes, leftHolds, lostChains, meter, ownProfile, phoneSpeech: (...given) => phoneSpeech(...given), phones, queue,
       reloadSettings: (...given) => reloadSettings(...given), room, size, state, stream, tailMs, token, trace, zero,
     };
     const parts = {};
     parts.channel = makeChannel(voice, parts);
+    parts.cues = makeCues(voice, parts);
     parts.joined = makeJoined(voice, parts);
     parts.phones = makePhones(voice, parts);
     parts.show = makeShow(voice, parts);
     // These parts are still in this function. Some of their functions are declared further down, so each is reached when it is called.
     parts.mutes = {
       endOpenTurn: (...given) => endOpenTurn(...given),
+      isMutedTurn: (...given) => isMutedTurn(...given),
       setMuted: (...given) => setMuted(...given),
       setVoiceMuted: (...given) => setVoiceMuted(...given),
       silenced: (...given) => silenced(...given),
     };
     parts.speak = {
+      isSaying: (...given) => isSaying(...given),
       lineCounts: (...given) => lineCounts(...given),
       lower: (...given) => lower(...given),
       makeLane: (...given) => makeLane(...given),
+      playHere: (...given) => playHere(...given),
       player,
       queueLine: (...given) => queueLine(...given),
       raiseWhenDecided: (...given) => raiseWhenDecided(...given),
@@ -1593,10 +1494,14 @@ export async function startListener(options = {}) {
       takeWait: (...given) => takeWait(...given),
       workOn: (...given) => workOn(...given),
     };
-    parts.cues = {
-      armChainCue: (...given) => armChainCue(...given),
-      makeCues: (...given) => makeCues(...given),
-      previewCue: (...given) => previewCue(...given),
+    parts.mic = {
+      allGates,
+      anyHearing: (...given) => anyHearing(...given),
+      armPageQuiet: (...given) => armPageQuiet(...given),
+      beat: (...given) => beat(...given),
+      endWait: (...given) => endWait(...given),
+      feed: (...given) => feed(...given),
+      pageGone: (...given) => pageGone(...given),
     };
     parts.hear = {
       guestOf: (...given) => guestOf(...given),
@@ -1607,16 +1512,10 @@ export async function startListener(options = {}) {
       liftTwice: (...given) => liftTwice(...given),
       makeHold: (...given) => makeHold(...given),
       noteGuest: (...given) => noteGuest(...given),
+      pcHold,
+      phonesHolding: (...given) => phonesHolding(...given),
       traceGate: (...given) => traceGate(...given),
       traceRecord: (...given) => traceRecord(...given),
-    };
-    parts.mic = {
-      anyHearing: (...given) => anyHearing(...given),
-      armPageQuiet: (...given) => armPageQuiet(...given),
-      beat: (...given) => beat(...given),
-      endWait: (...given) => endWait(...given),
-      feed: (...given) => feed(...given),
-      pageGone: (...given) => pageGone(...given),
     };
     // --- the parts are connected ---
 
@@ -1633,36 +1532,6 @@ export async function startListener(options = {}) {
     rmSync(micPath(home), { force: true });
     rmSync(phonePath(home), { force: true }); // and its pipe's token, which opens nothing now
     writeWhole(listenFile(home), JSON.stringify({ port: state.server.address().port, token: token.toString('hex') }));
-
-    // Warm in the background; `ready` goes to the next waiter.
-    // After `ready` (and on `reload`), synthesize active cues into local arrays and swap atomically via cueGen.
-    // A chat that joins gets its own, in its voice.
-    const makeCues = async (by, voice) => {
-      const gen = cueGen;
-      const from = state.link;
-      const isStale = () => state.finished || gen !== cueGen || (by === 'joined' && state.link !== from);
-      const clips = [];
-      const keys = [];
-      if (by === 'joined') cues.joined = { clips: [], keys: [], last: -1 }; // the voice of the chat before it
-      const texts = activeCueTexts(state.settings);
-      for (const line of texts) {
-        if (isStale()) return;
-        const wav = await Promise.resolve(voice ? state.engine.synthesize(line, voice) : state.engine.synthesize(line)).catch(() => null);
-        if (isStale()) return;
-        if (wav) {
-          clips.push(leadSilence(wav));
-          keys.push(cueKey(line));
-        }
-      }
-      if (isStale()) return;
-      cues[by] = { clips, keys, last: -1 };
-      cueEchoKeys = new Set(texts.map(cueKey).filter(Boolean));
-    };
-    const makeSpinners = async () => {
-      cueGen++;
-      await makeCues('room');
-      if (state.link) await makeCues('joined', joinedVoice(ownProfile));
-    };
 
     const reloadSettings = () => {
       let next;
@@ -1684,56 +1553,17 @@ export async function startListener(options = {}) {
       } else if (isName(nextName)) {
         state.lastSettingsName = nextName;
       }
-      makeSpinners().catch(() => {});
+      parts.cues.makeSpinners().catch(() => {});
     };
 
-    const previewCue = async rawText => {
-      if (state.voiceMuted) return 'voice-muted\n';
-      if (state.current || state.playing > 0 || isSaying() || state.spinner || state.previewing) return 'busy\n';
-      if (typeof rawText !== 'string' || rawText.length > 128) return 'preview-failed\n';
-      const cleaned = cleanCueText(rawText);
-      const len = Array.from(cleaned).length;
-      if (len < 1 || len > 28) return 'preview-failed\n';
-      const norm = normalizeSpeech(cleaned);
-      if (!norm) return 'preview-failed\n';
-      state.previewing = true;
-      try {
-        const wav = await Promise.resolve(state.engine.synthesize(norm)).catch(() => null);
-        if (!wav || state.finished || state.voiceMuted || state.current || state.playing > 0 || isSaying() || state.spinner) {
-          return state.voiceMuted ? 'voice-muted\n' : 'preview-failed\n';
-        }
-        const k = cueKey(cleaned);
-        if (k) {
-          recentCueEcho.push({ key: k, at: clock() });
-          while (recentCueEcho.length > 8) recentCueEcho.shift();
-        }
-        const heardWav = leadSilence(wav);
-        let handle = null;
-        try {
-          // PC-only playback: never broadcast to LAN guest phones (incantation C56).
-          handle = state.micFrom === 'page' && state.phonePipe?.isJoined() ? state.phonePipe.playPcOnly(heardWav) : playHere(wav, heardWav);
-        } catch {
-          handle = null;
-        }
-        if (!handle) return 'preview-failed\n';
-        allGates.sound(true, clock());
-        try {
-          const outcome = await handle.done;
-          return outcome === false || outcome === 'failed' ? 'preview-failed\n' : 'previewed\n';
-        } finally {
-          allGates.sound(false, clock());
-        }
-      } finally {
-        state.previewing = false;
-      }
-    };
+    // Warm in the background; `ready` goes to the next waiter.
     withTimeout(state.engine.warm(), knobs.warmMs).then(
       ms => {
         state.isWarm = true;
         notices.set('ready', `ready ${ms} voice ${state.settings.profile}`);
         if (!state.everWaited && !state.finished) state.relayTimer = setTimeout(() => finish('relay'), knobs.relayWaitMs);
         serve();
-        makeSpinners().catch(() => {});
+        parts.cues.makeSpinners().catch(() => {});
       },
       () => finish('warm'),
     );
@@ -1786,7 +1616,7 @@ export async function startListener(options = {}) {
         else if (e.type === 'barge') lower();
         else if (e.type === 'stop-over') stopOver();
         else if (e.type === 'cut-over') {
-          if (!lostChains.delete(e.chain) && !parts.phones.isNameGated()) armChainCue(e.chain, null);
+          if (!lostChains.delete(e.chain) && !parts.phones.isNameGated()) parts.cues.armChainCue(e.chain, null);
           endChain(e.chain, null);
         }
       }
