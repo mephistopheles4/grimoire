@@ -223,6 +223,23 @@ export async function stopRecorder(child, exited, { platform = process.platform,
   await within(1000);
 }
 
+// Opens the recorder so that it ends with this program, however this program ends (GRIM-697). Windows ends a child with its
+// parent. Elsewhere sh leaves a waiter behind and becomes the recorder, both in a process group of their own. The waiter reads
+// a pipe that closes with this program, or once the recorder has exited, and then ends its group: it needs no process number.
+// Bash can take three things from the environment that would undo this: TMOUT, a time limit for read; `set -m`, which gives the
+// waiter a group of its own; and `set -e`, which ends the waiter when the pipe closes.
+// The line is fixed: sh takes the recorder and its arguments, which come after it, as arguments and never as script.
+const OPENER = Object.freeze(['-c', 'set +em; (unset TMOUT; read -r _ <&3; kill -9 0) >/dev/null & exec "$@" 3<&-', 'sh']);
+export const openWith = (file, args, { cwd, platform }) => {
+  if (platform === 'win32') return spawn(file, args, { cwd, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  const child = spawn('/bin/sh', OPENER.concat(file, args), { cwd, shell: false, detached: true, stdio: ['ignore', 'pipe', 'ignore', 'pipe'] });
+  const held = child.stdio[3];
+  held?.on('error', () => {});
+  held?.unref();
+  child.once('exit', () => held?.destroy());
+  return child;
+};
+
 // The pipe a phone or the PC's page is heard through, on every OS (incantation C28). A listener
 // another app holds (Codex, Antigravity) opens it too (docs/spec/incantation/03-modules.md): its token goes to the holder
 // alone, and each delivery to the holder carries its speaker's tag, so a guest's words never come under
@@ -272,10 +289,12 @@ export async function startListener(options = {}) {
     if (!debugOn() && traceHasWords(home)) trace.clear();
 
     // The recorder: found at each start by the platform rule, so an ffmpeg update needs no new setup.
-    const recorder = options.recorder ?? {
-      path: resolveRecorder({ platform, pathValue: process.env.PATH ?? process.env.Path, startDir: process.cwd(), home }),
-      list: runListing(run),
-      spawn: (file, args) => spawn(file, args, { cwd: run, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }),
+    const recorder = {
+      spawn: (file, args) => openWith(file, args, { cwd: run, platform }),
+      ...(options.recorder ?? {
+        path: resolveRecorder({ platform, pathValue: process.env.PATH ?? process.env.Path, startDir: process.cwd(), home }),
+        list: runListing(run),
+      }),
     };
     if (!recorder.path) stop('recorder');
 
