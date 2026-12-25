@@ -30,3 +30,6 @@ skills/groundtrack/assets/OFL.txt text eol=lf
 brigade/**/*.md text eol=lf
 docs/**/*.md text eol=lf
 skills/incantation/references/*.md text eol=lf
+
+# A fixture script of an eval case runs under Bash, which a carriage return breaks.
+evals/**/*.sh text eol=lf
