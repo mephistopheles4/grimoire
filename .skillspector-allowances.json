@@ -272,6 +272,15 @@
     },
     {
       "skill": "incantation",
+      "path": "scripts/listener/deliver.mjs",
+      "reason_code": "static_parse_limit",
+      "analyzers": [
+        "static_patterns_tool_misuse"
+      ],
+      "reason": "The voice listener's part for handing the heard words to the chat, moved out of scripts/listen.mjs (GRIM-656). It does what it did there; its calls to the listener's other parts are now made through `parts`. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. The entry also accepts a marker-pass give-up inside that one check, which the scanner reports under this code. Read by hand on 2026-12-25 (GRIM-656): the long expressions are lists of conditions and the building of the lines of a delivery. The file starts no program, builds no command, writes and deletes no file itself (listener/show.mjs writes the status), opens no connection and runs no text as code; it writes the lines only to the connection that asked for them, which the channel or the holder handed over. No encoded text, no instruction addressed to a model."
+    },
+    {
+      "skill": "incantation",
       "path": "scripts/trace.mjs",
       "reason_code": "static_parse_limit",
       "analyzers": [
