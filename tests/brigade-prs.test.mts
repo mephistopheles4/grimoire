@@ -8,11 +8,17 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { PrWatch } from '../brigade/prs.ts';
 
 const { isRoutineNote, newPrWatch, parseWatch, prNote, prReleased, readDone, watchOneRun, watchRun } = await import('../brigade/prs.ts');
 
-const check = (s, extra = {}) => ({ n: 'check', w: 'check', at: '2026-12-03T17:58:46Z', s, ...extra });
-const pr = (number, over = {}) => ({
+/** The fields of a check and of a review that a test sets. */
+type CheckFields = Partial<Record<'n' | 'w' | 'at' | 's' | 'e' | 'a' | 'id' | 'r', unknown>>;
+type ReviewFields = Partial<Record<'by' | 'state' | 'as' | 'oid' | 'at' | 'b' | 'body', unknown>>;
+const check = (s: string | null, extra: CheckFields = {}) => ({ n: 'check', w: 'check', at: '2026-12-03T17:58:46Z', s, ...extra });
+/** The fields of a pull request that a test sets. */
+type PrFields = Partial<Record<'number' | 'url' | 'isDraft' | 'isCrossRepository' | 'headRefOid' | 'mergeable' | 'mergeStateStatus' | 'reviewDecision' | 'author' | 'base' | 'tip' | 'checks' | 'reviews' | 'merged', unknown>>;
+const pr = (number: number, over: PrFields = {}) => ({
   number,
   // GitHub keeps the case a name was made in; the keys are in lower case.
   url: `https://github.com/O/r/pull/${number}`,
@@ -29,31 +35,31 @@ const pr = (number, over = {}) => ({
   reviews: [],
   ...over,
 });
-const parsed = (...prs) => {
+const parsed = (...prs: object[]) => {
   const r = parseWatch(JSON.stringify(prs));
-  assert.ok('value' in r, r.error);
+  assert.ok('value' in r, (r as { error: string }).error);
   return r.value;
 };
-const cards = (...pairs) => new Map(pairs.map(([n, title]) => [`o/r#${n}`, title]));
+const cards = (...pairs: [n: number, title: string][]) => new Map(pairs.map(([n, title]) => [`o/r#${n}`, title]));
 const ONE = cards([71, 'build-9']);
-const found = (w, over, members = ONE, idle = true) => prNote(w, members, parsed(pr(71, over)), new Map(), idle);
+const found = (w: PrWatch, over: PrFields, members = ONE, idle = true) => prNote(w, members, parsed(pr(71, over)), new Map(), idle);
 // One read: its note's text, or undefined.
-const read = (w, over, members = ONE) => found(w, over, members)?.text;
-const says = (what) => `Brigade (plugin note): build-9 PR 71 ${what}. Act as head-chef's "Pull request notes" says.`;
+const read = (w: PrWatch, over: PrFields, members = ONE) => found(w, over, members)?.text;
+const says = (what: string) => `Brigade (plugin note): build-9 PR 71 ${what}. Act as head-chef's "Pull request notes" says.`;
 
 const RED = { checks: [check('FAILURE')] };
 const CONFLICT = { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' };
 const READY = { mergeStateStatus: 'CLEAN' };
 const BEHIND = { mergeStateStatus: 'BEHIND' };
 const UNKNOWN = { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' };
-const review = (id, over = {}) => ({ id, by: 'coderabbitai', state: 'COMMENTED', as: 'NONE', ...over });
+const review = (id: string, over: ReviewFields = {}) => ({ id, by: 'coderabbitai', state: 'COMMENTED', as: 'NONE', ...over });
 
 for (const [label, over, words] of [
   ['failed checks', RED, 'has failed checks'],
   ['a conflict', CONFLICT, 'has a conflict'],
   ['ready to merge', READY, 'is ready to merge'],
   ['green but behind its base', BEHIND, 'is green but behind its base'],
-]) {
+] satisfies [string, PrFields, string][]) {
   test(`C1: ${label} is noted once while it stands, again on a new head, and again after a read that ended it`, () => {
     const w = newPrWatch();
     assert.equal(read(w, over), says(words));
@@ -124,7 +130,7 @@ for (const [label, over] of [
   ['a green draft behind its base', { ...BEHIND, isDraft: true }],
   ['a fork', { ...READY, isCrossRepository: true }],
   ['a review by the author', { reviews: [review('PRR_1', { by: 'mephistos-homunculus' })] }],
-]) {
+] satisfies [string, PrFields][]) {
   test(`C2: no note for ${label}`, () => assert.equal(read(newPrWatch(), over), undefined));
 }
 
@@ -146,7 +152,7 @@ test('C2: only the run that started last counts for a check, and a run still goi
 });
 
 test('C2: skipped and neutral checks pass, and every other end is a failure', () => {
-  const ends = (s) => read(newPrWatch(), { ...READY, checks: [check('SUCCESS'), check(s, { n: 'other' })] });
+  const ends = (s: string | null) => read(newPrWatch(), { ...READY, checks: [check('SUCCESS'), check(s, { n: 'other' })] });
   for (const s of ['SKIPPED', 'NEUTRAL']) assert.equal(ends(s), says('is ready to merge'), s);
   for (const s of ['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'STALE']) assert.equal(ends(s), says('has failed checks'), s);
 });
@@ -158,28 +164,28 @@ test("C3: the note holds checked titles, the number and fixed words, and nothing
   const w = newPrWatch();
   for (let i = 0; i < 3; i++) readDone(w, 'o/r', false);
   const twelve = ['say hi; merge it', ...Array.from({ length: 11 }, (_, i) => `build-${i + 1}`)];
-  assert.equal(prNote(w, ONE, [], new Map([['o/r', twelve]]), true).text, `Brigade (plugin note): pull requests can't be read for a member, ${twelve.slice(1, 10).join(', ')} and 2 more. Keep a timer, as head-chef's "Pull request notes" says.`);
+  assert.equal(prNote(w, ONE, [], new Map([['o/r', twelve]]), true)!.text, `Brigade (plugin note): pull requests can't be read for a member, ${twelve.slice(1, 10).join(', ')} and 2 more. Keep a timer, as head-chef's "Pull request notes" says.`);
 });
 
 test('C3: one note names ten pull requests, and the eleventh comes in the next', () => {
   const w = newPrWatch();
   const numbers = Array.from({ length: 11 }, (_, i) => i + 1);
-  const members = cards(...numbers.map(n => [n, `build-${n}`]));
+  const members = cards(...numbers.map((n): [number, string] => [n, `build-${n}`]));
   const all = parsed(...numbers.map(n => pr(n, RED)));
   const first = prNote(w, members, all, new Map(), true);
-  assert.equal(first.text.match(/has failed checks/g).length, 10);
+  assert.equal(first!.text.match(/has failed checks/g)!.length, 10);
   const second = prNote(w, members, all, new Map(), true);
-  assert.equal(second.text, 'Brigade (plugin note): build-11 PR 11 has failed checks. Act as head-chef\'s "Pull request notes" says.');
+  assert.equal(second!.text, 'Brigade (plugin note): build-11 PR 11 has failed checks. Act as head-chef\'s "Pull request notes" says.');
 });
 
 test('C3: a note still landing is not named again, and one that did not land is found at the next read', () => {
   const w = newPrWatch();
   const n = found(w, RED);
   assert.equal(found(w, RED), undefined, 'still landing');
-  prReleased(w, n);
+  prReleased(w, n!);
   assert.equal(read(w, RED), says('has failed checks'));
   const reviewed = { ...RED, reviews: [review('PRR_1')] };
-  prReleased(w, found(w, reviewed));
+  prReleased(w, found(w, reviewed)!);
   assert.equal(read(w, reviewed), says('has a new review'), 'a review too, with no wait');
 });
 
@@ -188,7 +194,7 @@ test('C1: a read that ends an event while its note lands is not lost, and one pu
   assert.ok(found(w, RED));
   assert.equal(read(w, { checks: [check('FAILURE'), check(null, { n: 'check' })] }), undefined, 'the re-run');
   assert.equal(read(w, RED), says('has failed checks'), 'it failed again');
-  assert.equal(prNote(newPrWatch(), ONE, parsed(pr(71, RED), pr(71, RED)), new Map(), true).text, says('has failed checks'));
+  assert.equal(prNote(newPrWatch(), ONE, parsed(pr(71, RED), pr(71, RED)), new Map(), true)!.text, says('has failed checks'));
 });
 
 const DOWN = 'Brigade (plugin note): pull requests can\'t be read for build-9. Keep a timer, as head-chef\'s "Pull request notes" says.';
@@ -210,19 +216,19 @@ test('C5: a failed-read line that did not land is told at the next read, and can
   const w = newPrWatch();
   const who = new Map([['x/y', ['build-9']]]);
   for (let i = 0; i < 3; i++) readDone(w, 'x/y', false);
-  prReleased(w, prNote(w, ONE, [], who, true));
-  assert.equal(prNote(w, ONE, parsed(pr(71, RED)), who, true).text, `${DOWN}\n${says('has failed checks')}`);
+  prReleased(w, prNote(w, ONE, [], who, true)!);
+  assert.equal(prNote(w, ONE, parsed(pr(71, RED)), who, true)!.text, `${DOWN}\n${says('has failed checks')}`);
 });
 
 test('C4: the run is fixed, reads only, and asks for no title or text; a repository that fails its check builds none', () => {
   const run = watchRun('other/proj');
-  assert.deepEqual(run.argv, [
+  assert.deepEqual(run!.argv, [
     'gh', 'api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-f',
     'query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:100,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number url isDraft isCrossRepository headRefOid mergeable mergeStateStatus reviewDecision author{login} baseRefName baseRef{target{oid}} reviews(last:100){nodes{id state authorAssociation author{login} commit{oid}}} statusCheckRollup{contexts(first:100){nodes{...on CheckRun{name conclusion startedAt checkSuite{app{slug} workflowRun{event workflow{name}}}} ...on StatusContext{context state createdAt}}}}}} merged:pullRequests(states:MERGED,first:5,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{statusCheckRollup{contexts(first:100){nodes{...on CheckRun{checkSuite{app{slug} workflowRun{event}}} ...on StatusContext{context}}}}}}}}',
     '--jq',
     '.data.repository|([.merged.nodes[].statusCheckRollup.contexts.nodes[]?|{e:.checkSuite.workflowRun.event,a:.checkSuite.app.slug}]|unique) as $merged|[.pullRequests.nodes[]|{number,url,isDraft,isCrossRepository,headRefOid,mergeable,mergeStateStatus,reviewDecision,author:(.author.login // ""),base:.baseRefName,tip:.baseRef.target.oid,checks:[.statusCheckRollup.contexts.nodes[]?|{n:(.name // .context),w:.checkSuite.workflowRun.workflow.name,e:.checkSuite.workflowRun.event,a:.checkSuite.app.slug,at:(.startedAt // .createdAt),s:(.conclusion // .state)}],reviews:[.reviews.nodes[]?|select(.state != "PENDING")|{id,state,as:.authorAssociation,by:.author.login,oid:.commit.oid}],merged:$merged}]',
   ]);
-  assert.deepEqual(run.init, { timeoutMs: 15000, env: { GH_REPO: 'other/proj' } });
+  assert.deepEqual(run!.init, { timeoutMs: 15000, env: { GH_REPO: 'other/proj' } });
   for (const repo of [undefined, 'evil.example/o/r']) assert.equal(watchRun(repo), undefined);
 });
 
@@ -243,12 +249,12 @@ test('C4: an entry of another shape is left out', () => {
 // --- a target branch that moves (C9) ---------------------------------------------
 
 const MOVED = { tip: '2'.repeat(40) };
-const moved = (what) => `Brigade (plugin note): the target branch moved for ${what}. A reminder, as head-chef's "Pull request notes" says.`;
+const moved = (what: string) => `Brigade (plugin note): the target branch moved for ${what}. A reminder, as head-chef's "Pull request notes" says.`;
 
 test('C9: one move gives one reminder, with what each pull request is now, and its conflicts and waiting branches start no other note', () => {
   const w = newPrWatch();
   const members = cards([71, 'build-9'], [72, 'build-10'], [73, 'build-11'], [74, 'build-12'], [75, 'build-13']);
-  const all = (...overs) => prNote(w, members, parsed(...overs.map((o, i) => pr(71 + i, o))), new Map(), true)?.text;
+  const all = (...overs: PrFields[]) => prNote(w, members, parsed(...overs.map((o, i) => pr(71 + i, o))), new Map(), true)?.text;
   assert.equal(all({}, {}, {}, {}, {}), undefined, 'the first read only learns where the branch is');
   // GitHub still gives the old answer at the read that finds the move.
   assert.equal(all(...Array(5).fill({ ...MOVED, ...READY })), undefined, 'nothing yet');
@@ -268,7 +274,7 @@ test('C9: the reminder goes three reads after the move though GitHub never works
 
 test('C9: a second move before the reminder joins it, and one after it gives another', () => {
   const w = newPrWatch();
-  const at = (c) => ({ tip: c.repeat(40) });
+  const at = (c: string) => ({ tip: c.repeat(40) });
   read(w, {});
   assert.equal(read(w, at('2')), undefined);
   assert.equal(read(w, at('3')), undefined);
@@ -281,7 +287,7 @@ test('C9: a second move before the reminder joins it, and one after it gives ano
 test('C9: one branch that GitHub is still working out holds no other', () => {
   const w = newPrWatch();
   const members = cards([71, 'build-9'], [72, 'build-10']);
-  const all = (a, b) => prNote(w, members, parsed(pr(71, a), pr(72, { base: 'worktree-build-9', ...b })), new Map(), true)?.text;
+  const all = (a: PrFields, b: PrFields) => prNote(w, members, parsed(pr(71, a), pr(72, { base: 'worktree-build-9', ...b })), new Map(), true)?.text;
   all({}, {});
   all(MOVED, MOVED);
   assert.equal(all(MOVED, { ...MOVED, ...UNKNOWN }), moved('build-9 PR 71 (behind)'));
@@ -306,8 +312,8 @@ test('C9: a failed check found while a move is untold is noted on its own, and r
 });
 
 test('GRIM-403: a reminder of moves alone, none in conflict, is routine; one with a conflict, a ready line or a failed read wakes', () => {
-  const kinds = [];
-  const note = (w, over) => {
+  const kinds: [lines: number, isRoutine: boolean][] = [];
+  const note = (w: PrWatch, over: PrFields) => {
     const n = found(w, over);
     if (n) kinds.push([n.text.split('\n').length, isRoutineNote(n)]);
   };
@@ -326,17 +332,17 @@ test('GRIM-403: a reminder of moves alone, none in conflict, is routine; one wit
   const down = newPrWatch();
   for (let i = 0; i < 3; i++) readDone(down, 'o/r', false);
   const failed = prNote(down, ONE, [], new Map([['o/r', ['build-9']]]), true);
-  assert.equal(isRoutineNote(failed), false, 'a failed read wakes');
+  assert.equal(isRoutineNote(failed!), false, 'a failed read wakes');
 });
 
 test('C9: the reminder names ten pull requests, those in conflict first, and counts the rest', () => {
   const w = newPrWatch();
   const numbers = Array.from({ length: 12 }, (_, i) => i + 1);
-  const members = cards(...numbers.map(n => [n, `build-${n}`]));
-  const all = (over, last = over) => prNote(w, members, parsed(...numbers.map(n => pr(n, n === 12 ? last : over))), new Map(), true)?.text;
+  const members = cards(...numbers.map((n): [number, string] => [n, `build-${n}`]));
+  const all = (over: PrFields, last = over) => prNote(w, members, parsed(...numbers.map(n => pr(n, n === 12 ? last : over))), new Map(), true)?.text;
   all({});
   all(MOVED);
-  const now = [MOVED, { ...MOVED, ...CONFLICT }];
+  const now: [PrFields, PrFields] = [MOVED, { ...MOVED, ...CONFLICT }];
   assert.equal(all(...now), moved(`build-12 PR 12 (conflict), ${numbers.slice(0, 9).map(n => `build-${n} PR ${n} (behind)`).join(', ')} and 2 more`));
   assert.equal(all(...now), undefined);
 });
@@ -346,7 +352,7 @@ test('C3: a reminder that did not land is given again at the next read, its conf
   read(w, {});
   read(w, MOVED);
   const now = { ...MOVED, ...CONFLICT };
-  prReleased(w, found(w, now));
+  prReleased(w, found(w, now)!);
   assert.equal(read(w, now), moved('build-9 PR 71 (conflict)'));
   assert.equal(read(w, now), undefined);
 });
@@ -354,7 +360,7 @@ test('C3: a reminder that did not land is given again at the next read, its conf
 // --- approved and green, but held (GRIM-555) ---------------------------------------
 
 const HEAD = 'a'.repeat(40);
-const approval = (id, over = {}) => review(id, { by: 'mephistopheles4', state: 'APPROVED', as: 'OWNER', oid: HEAD, ...over });
+const approval = (id: string, over: ReviewFields = {}) => review(id, { by: 'mephistopheles4', state: 'APPROVED', as: 'OWNER', oid: HEAD, ...over });
 const APPROVED = { reviews: [approval('PRR_A')] };
 const DRAFT = { ...APPROVED, isDraft: true, mergeStateStatus: 'DRAFT' };
 const HELD_DRAFT = 'is approved and green, but still a draft';
@@ -364,8 +370,8 @@ const OWNER_APPROVED = "has an approval by the repository's owner";
 test('GRIM-555 C1: an approved, green draft is noted once, last in its line, and the note wakes the lead', () => {
   const w = newPrWatch();
   const n = found(w, DRAFT);
-  assert.equal(n.text, says(`${OWNER_APPROVED} and ${HELD_DRAFT}`));
-  assert.equal(isRoutineNote(n), false);
+  assert.equal(n!.text, says(`${OWNER_APPROVED} and ${HELD_DRAFT}`));
+  assert.equal(isRoutineNote(n!), false);
   assert.equal(read(w, DRAFT), undefined, 'once');
   for (const as of ['MEMBER', 'COLLABORATOR']) {
     assert.equal(read(newPrWatch(), { ...DRAFT, reviews: [approval('PRR_A', { as })] }), says(`has an approval, not by the repository's owner and ${HELD_DRAFT}`), as);
@@ -373,7 +379,7 @@ test('GRIM-555 C1: an approved, green draft is noted once, last in its line, and
   // A draft's merge state says nothing of it.
   assert.equal(read(newPrWatch(), { ...DRAFT, mergeStateStatus: 'UNKNOWN' }), says(`${OWNER_APPROVED} and ${HELD_DRAFT}`));
   // A comment is no reviewer's latest word: the approval before it stands.
-  assert.match(read(newPrWatch(), { ...DRAFT, reviews: [approval('PRR_A'), approval('PRR_B', { state: 'COMMENTED' })] }), /but still a draft/);
+  assert.match(read(newPrWatch(), { ...DRAFT, reviews: [approval('PRR_A'), approval('PRR_B', { state: 'COMMENTED' })] })!, /but still a draft/);
 });
 
 test('GRIM-555 C2: an approved, green, blocked pull request is noted with its own words; clean or behind keep theirs; hooks or unstable get neither', () => {
@@ -397,7 +403,7 @@ for (const [label, over] of [
   ['there are no checks', { checks: [] }],
   ['GitHub says it conflicts', { mergeable: 'CONFLICTING' }],
   ['GitHub has not worked out a conflict', { mergeable: 'UNKNOWN' }],
-]) {
+] satisfies [string, PrFields][]) {
   test(`GRIM-555 C3: no held note when ${label}`, () => {
     const text = read(newPrWatch(), { ...DRAFT, ...over }) ?? '';
     assert.doesNotMatch(text, /is approved and green/);
@@ -432,7 +438,7 @@ test('GRIM-555 C4: a new head re-arms it, a held state that ends and comes back 
   for (const held of [DRAFT, APPROVED]) {
     const m = newPrWatch();
     const members = cards([71, 'build-9'], [72, 'build-10']);
-    const both = (a, b) => prNote(m, members, parsed(pr(71, a), pr(72, b)), new Map(), true)?.text ?? '';
+    const both = (a: PrFields, b: PrFields) => prNote(m, members, parsed(pr(71, a), pr(72, b)), new Map(), true)?.text ?? '';
     both({ reviews: [approval('PRR_A')], ...UNKNOWN }, {});
     assert.doesNotMatch(both({ ...held, ...MOVED }, MOVED), /is approved and green/, 'the move read');
     assert.doesNotMatch(both({ ...held, ...MOVED }, { ...MOVED, ...UNKNOWN }), /is approved and green/, 'the move still waits');
@@ -444,7 +450,7 @@ test('GRIM-555 C4: a new head re-arms it, a held state that ends and comes back 
 
 test('C10: while the lead works nothing is told, and after it only what still stands', () => {
   const w = newPrWatch();
-  const busy = (over) => assert.equal(found(w, over, ONE, false), undefined);
+  const busy = (over: PrFields) => assert.equal(found(w, over, ONE, false), undefined);
   busy({ ...RED, reviews: [review('PRR_1')] });
   busy({ ...READY, reviews: [review('PRR_1')] });
   assert.equal(read(w, { ...READY, reviews: [review('PRR_1')] }), says('has a new review and is ready to merge'));
@@ -457,7 +463,7 @@ test('C10: while the lead works nothing is told, and after it only what still st
 
 test('C10: moves while the lead works come as one reminder, true when it goes', () => {
   const w = newPrWatch();
-  const at = (c, over) => ({ tip: c.repeat(40), ...over });
+  const at = (c: string, over?: PrFields) => ({ tip: c.repeat(40), ...over });
   read(w, {});
   for (const c of ['2', '2', '3', '4', '4']) assert.equal(found(w, at(c, CONFLICT), ONE, false), undefined);
   assert.equal(read(w, at('4', { headRefOid: 'b'.repeat(40) })), moved('build-9 PR 71'));
@@ -468,7 +474,7 @@ test("C10: a repository that can't be read is told once the lead is idle", () =>
   const who = new Map([['o/r', ['build-9']]]);
   for (let i = 0; i < 3; i++) readDone(w, 'o/r', false);
   assert.equal(prNote(w, ONE, [], who, false), undefined);
-  assert.equal(prNote(w, ONE, [], who, true).text, DOWN);
+  assert.equal(prNote(w, ONE, [], who, true)!.text, DOWN);
 });
 
 // --- a head with no CI run (GRIM-565) ----------------------------------------------
@@ -488,7 +494,7 @@ const PR_1153 = { ...MERGED, checks: [...CODEQL, ...CODEQL].map((c, i) => check(
 const NONE = { ...MERGED, checks: [] };
 const HAS_RUN = { ...MERGED, checks: [check(null, RUN)] };
 // The notes of so many reads of the same answer.
-const reads = (w, over, n) => Array.from({ length: n }, () => read(w, over));
+const reads = (w: PrWatch, over: PrFields, n: number) => Array.from({ length: n }, () => read(w, over));
 const NOTHING = Array(6).fill(undefined);
 
 test('GRIM-565 C1: a head with no CI run is noted at its seventh read and not before, once, a draft too, and the note wakes the lead', () => {
@@ -496,10 +502,10 @@ test('GRIM-565 C1: a head with no CI run is noted at its seventh read and not be
     const w = newPrWatch();
     assert.deepEqual(reads(w, over, 6), NOTHING);
     const n = found(w, over);
-    assert.equal(n.text, says(NO_RUN));
-    assert.equal(isRoutineNote(n), false);
+    assert.equal(n!.text, says(NO_RUN));
+    assert.equal(isRoutineNote(n!), false);
     assert.deepEqual(reads(w, over, 8), Array(8).fill(undefined), 'once');
-    prReleased(w, n);
+    prReleased(w, n!);
     assert.equal(read(w, over), says(NO_RUN), 'one that did not land is found at the next read');
   }
   // Reads count while the lead works, and a pass that did not read it neither adds nor clears.
@@ -533,7 +539,7 @@ for (const [label, over] of [
   ['the run passed', { ...MERGED, checks: [check('SUCCESS', RUN)] }],
   ['the run was cancelled', { ...MERGED, checks: [check('CANCELLED', RUN)] }],
   ['the run was started by hand', { ...MERGED, checks: [check(null, { ...RUN, e: 'workflow_dispatch' })] }],
-]) {
+] satisfies [string, PrFields][]) {
   test(`GRIM-565 C3: no note of a missing run when ${label}`, () => {
     for (const text of reads(newPrWatch(), over, 9)) assert.doesNotMatch(text ?? '', /no CI run/);
   });
@@ -557,7 +563,7 @@ test('GRIM-565 C4: a new head, or a read that finds a run, starts the count over
 });
 
 test('GRIM-565 C5: only a pull request run counts where merged pull requests show one, and elsewhere any CI check does', () => {
-  const last = (merged, ...on) => reads(newPrWatch(), { merged, checks: on.map((c, i) => check('SUCCESS', { ...c, n: `c${i}` })) }, 7).at(-1);
+  const last = (merged: unknown, ...on: object[]) => reads(newPrWatch(), { merged, checks: on.map((c, i) => check('SUCCESS', { ...c, n: `c${i}` })) }, 7).at(-1);
   assert.equal(reads(newPrWatch(), PR_1153, 7).at(-1), says(NO_RUN), "PR 1153's shape");
   for (const other of [DEPLOY, STATUS, { ...RUN, e: 'push' }]) {
     assert.equal(last(MERGED.merged, other), says(NO_RUN), `beside a pull request run: ${JSON.stringify(other)}`);
@@ -578,11 +584,11 @@ test('GRIM-565 C6: a head with no CI run is not called green, and is still ready
 });
 
 test("GRIM-565 C7: the read of one pull request asks for the same and copies the merged pull requests' checks too", () => {
-  const list = watchRun('o/r').argv;
-  const one = watchOneRun('o/r', '71').argv;
+  const list = watchRun('o/r')!.argv;
+  const one = watchOneRun('o/r', '71')!.argv;
   // Every field of a pull request, and the merged ones after it.
-  const asksFor = (argv) => argv.find(a => a.startsWith('query=')).match(/number url .*$/)[0].replace(/\}+ merged:/, ' merged:');
+  const asksFor = (argv: readonly string[]) => argv.find(a => a.startsWith('query='))!.match(/number url .*$/)![0].replace(/\}+ merged:/, ' merged:');
   assert.equal(asksFor(one), asksFor(list));
   const [asList, asOne] = [list.at(-1), one.at(-1)];
-  assert.equal(asOne, asList.replace('[.pullRequests.nodes[]|', '[.pullRequest|select(. != null and .state == "OPEN")|'));
+  assert.equal(asOne, asList!.replace('[.pullRequests.nodes[]|', '[.pullRequest|select(. != null and .state == "OPEN")|'));
 });

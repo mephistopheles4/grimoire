@@ -95,6 +95,6 @@ test('C3: stageFromMessages picks newest valid stage line and handles streaming/
 
   const longStage = `▸ Stage: ${'x'.repeat(150)}\n`;
   const cleaned = stageFromMessages([{ text: longStage }]);
-  assert.equal(Array.from(cleaned).length, 120);
-  assert.ok(cleaned.endsWith('…'));
+  assert.equal(Array.from(cleaned!).length, 120);
+  assert.ok(cleaned!.endsWith('…'));
 });

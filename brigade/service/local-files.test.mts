@@ -10,24 +10,29 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isLocal, isNetwork, onLocalFiles } from './local-files.ts';
 
+declare global {
+  /** The calls that were given a path which is not local. */
+  var reached: string[];
+}
+
 const WINDOWS = process.platform === 'win32';
 
 /** Node's own file calls, each with a note of the paths it is given that are not local. */
-function record(fs, sync) {
+function record(fs: any, sync: () => void) {
   globalThis.reached = [];
-  const note = (name, args) => {
-    const texts = args.slice(0, /(?:rename|link|symlink|copyFile|cp)(?:Sync)?$/.test(name) ? 2 : 1).map(value => (value instanceof URL ? value.href : Buffer.isBuffer(value) ? value.toString() : value));
-    if (!texts.some(value => typeof value === 'string' && value.includes('other-machine'))) return;
+  const note = (name: string, args: any[]) => {
+    const texts = args.slice(0, /(?:rename|link|symlink|copyFile|cp)(?:Sync)?$/.test(name) ? 2 : 1).map((value: any) => (value instanceof URL ? value.href : Buffer.isBuffer(value) ? value.toString() : value));
+    if (!texts.some((value: any) => typeof value === 'string' && value.includes('other-machine'))) return;
     globalThis.reached.push(name);
     throw new Error('It got through.');
   };
-  const wrap = (name, call) =>
+  const wrap = (name: string, call: Function) =>
     new Proxy(call, {
       apply: (target, self, args) => (note(name, args), Reflect.apply(target, self, args)),
       construct: (target, args, as) => (note(name, args), Reflect.construct(target, args, as)),
     });
-  for (const [where, object] of [['promises.', fs.promises], ['', fs]]) {
-    for (const [name, call] of Object.entries(object)) {
+  for (const [where, object] of [['promises.', fs.promises], ['', fs]] as [string, Record<string, any>][]) {
+    for (const [name, call] of Object.entries<any>(object)) {
       if (typeof call !== 'function' || name === 'Utf8Stream') continue;
       if (call.native) call.native = wrap(`${where}${name}.native`, call.native);
       object[name] = wrap(where + name, call);
@@ -37,12 +42,12 @@ function record(fs, sync) {
 }
 
 /** Makes each file call there is, with the path in each of its forms, and says what got through and what local files still give. */
-async function makeCalls(fs, named, { execFileSync, Worker, join }, folder, forms) {
+async function makeCalls(fs: any, named: any, { execFileSync, Worker, join }: any, folder: string, forms: unknown[]) {
   const own = join(folder, 'own.txt');
   const [path] = forms;
-  const settled = [];
+  const settled: any[] = [];
   const tried = new Set();
-  const make = (name, call, args) => {
+  const make = (name: string, call: Function, args: any[]) => {
     tried.add(name);
     try {
       const given = name.endsWith('Stream') && /^[A-Z]/.test(name) ? Reflect.construct(call, name === 'Utf8Stream' ? [{ dest: args[0] }] : args.slice(0, 1)) : Reflect.apply(call, fs, args);
@@ -54,8 +59,8 @@ async function makeCalls(fs, named, { execFileSync, Worker, join }, folder, form
   };
   const done = () => {};
   for (const form of forms) {
-    for (const [where, object] of [['promises.', fs.promises], ['', fs]]) {
-      for (const [name, call] of Object.entries(object)) {
+    for (const [where, object] of [['promises.', fs.promises], ['', fs]] as [string, Record<string, any>][]) {
+      for (const [name, call] of Object.entries<any>(object)) {
         if (typeof call !== 'function') continue;
         // With a callback for its options, a promise of one never settles.
         if (!where) make(name, call, [form, done, done]);
@@ -72,7 +77,7 @@ async function makeCalls(fs, named, { execFileSync, Worker, join }, folder, form
   try {
     named.readFileSync(path);
   } catch (problem) {
-    nothing.push(problem.code);
+    nothing.push((problem as NodeJS.ErrnoException).code);
   }
   // The text that is written looks like a path that is not local.
   fs.writeFileSync(own, path);
@@ -95,7 +100,7 @@ test('claim 6: with the module, the file calls of a process, of one it starts an
 await (${makeCalls})(fs, named, { execFileSync, Worker, join }, process.argv[2], [...forms, Buffer.from(forms[0]), new URL('file:${WINDOWS ? '' : '//'}//other-machine/share/x')])\n`,
   );
   const recorder = `--require=${JSON.stringify(join(folder, 'record.cjs'))}`;
-  const run = NODE_OPTIONS => JSON.parse(execFileSync(process.execPath, [join(folder, 'calls.mjs'), folder], { cwd: folder, encoding: 'utf8', env: { ...process.env, NODE_OPTIONS }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 90_000 }));
+  const run = (NODE_OPTIONS: string) => JSON.parse(execFileSync(process.execPath, [join(folder, 'calls.mjs'), folder], { cwd: folder, encoding: 'utf8', env: { ...process.env, NODE_OPTIONS }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 90_000 }));
 
   const seen = run(onLocalFiles({ NODE_OPTIONS: recorder }).NODE_OPTIONS);
   assert.deepEqual(seen.reached, []);
@@ -123,7 +128,7 @@ require('node:module').syncBuiltinESMExports()`,
   );
   const ask = `const fs = require('node:fs'), path = process.argv[1]
 fs.realpath.native(path, (_, late) => fs.promises.realpath(path).then(soon => console.log(JSON.stringify([fs.realpathSync.native(path), late, soon]))))`;
-  const run = NODE_OPTIONS => JSON.parse(execFileSync(process.execPath, ['-e', ask, drive], { encoding: 'utf8', timeout: 60_000, env: { ...process.env, NODE_OPTIONS } }));
+  const run = (NODE_OPTIONS: string) => JSON.parse(execFileSync(process.execPath, ['-e', ask, drive], { encoding: 'utf8', timeout: 60_000, env: { ...process.env, NODE_OPTIONS } }));
   const onDrive = `--require=${JSON.stringify(drive)}`;
   assert.deepEqual(run(onLocalFiles({ NODE_OPTIONS: onDrive }).NODE_OPTIONS), Array(3).fill(drive));
 });

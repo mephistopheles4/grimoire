@@ -13,6 +13,7 @@ import { openPhoneCertificate } from './phone-certificate.ts';
 import { openMemoryCertificate } from './phone-memory-certificate.ts';
 import { openPhoneAccess } from './phone.ts';
 import { makeCertificate } from './x509.ts';
+import type { Certificate } from './phone.ts';
 import { loadBrigadeDeps } from './deps.ts';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -27,7 +28,7 @@ const { dir: DEPS, ws: WS } = await loadBrigadeDeps();
 
 
 /** One DER element at `at`: its tag, and where its contents start and end. */
-function derAt(der, at) {
+function derAt(der: Buffer, at: number) {
   const tag = der[at];
   let length = der[at + 1];
   let start = at + 2;
@@ -40,18 +41,21 @@ function derAt(der, at) {
   return { tag, start, end: start + length };
 }
 
+/** A certificate that is there. */
+type Loaded = { tls: { cert: string; key: string }; endsAt: number; sha256: string };
+
 /** The children of the DER element `outer`. */
-function derChildren(der, outer) {
-  const out = [];
+function derChildren(der: Buffer, outer: { start: number; end: number }) {
+  const out: ReturnType<typeof derAt>[] = [];
   for (let at = outer.start; at < outer.end; at = out[out.length - 1].end) out.push(derAt(der, at));
   return out;
 }
 
 /** The dotted OID of each extension in a certificate's DER, in order. */
-function extensionIds(der) {
+function extensionIds(der: Buffer) {
   const tbs = derChildren(der, derAt(der, 0))[0];
   const tagged = derChildren(der, tbs).find(child => child.tag === 0xa3);
-  return derChildren(der, derChildren(der, tagged)[0]).map(extension => {
+  return derChildren(der, derChildren(der, tagged!)[0]).map(extension => {
     const oid = derChildren(der, extension)[0];
     const bytes = der.subarray(oid.start, oid.end);
     const parts = [Math.floor(bytes[0] / 40), bytes[0] % 40];
@@ -68,7 +72,7 @@ test('the certificate parses, verifies with its own key and is for the one addre
   const made = await makeCertificate('192.168.1.23', DEPS, { now });
   const read = new X509Certificate(made.cert);
   assert.ok(read.verify(read.publicKey));
-  assert.equal(read.publicKey.asymmetricKeyDetails.namedCurve, 'prime256v1');
+  assert.equal(read.publicKey.asymmetricKeyDetails!.namedCurve, 'prime256v1');
   assert.equal(read.checkIP('192.168.1.23'), '192.168.1.23');
   assert.equal(read.checkIP('192.168.1.24'), undefined);
   // Every device that connects can read these: no name of this computer is among them.
@@ -116,7 +120,7 @@ test('a certificate made in 2049 ends in 2050, not in 1950: past 2049 its dates 
 
 test('a malformed address makes no certificate, so none names another address', async () => {
   for (const address of ['256.1.1.1', '1.2.3', '10.0.0.1x']) {
-    await assert.rejects(makeCertificate(address, DEPS), undefined, address);
+    await assert.rejects(makeCertificate(address, DEPS), undefined as unknown as Error, address);
   }
 });
 
@@ -125,10 +129,10 @@ test('the form in memory has none until it makes one, gives that one until it ma
   const network = { address: '192.168.1.23' };
   assert.deepEqual(await certificate.load(network), { refused: 'none' });
   assert.equal(await certificate.make(network), true);
-  const first = await certificate.load(network);
-  assert.equal((await certificate.load(network)).sha256, first.sha256);
+  const first = await certificate.load(network) as Loaded;
+  assert.equal((await certificate.load(network) as Loaded).sha256, first.sha256);
   assert.equal(await certificate.make(network), true);
-  const second = await certificate.load(network);
+  const second = await certificate.load(network) as Loaded;
   assert.notEqual(second.sha256, first.sha256);
   assert.notEqual(second.tls.key, first.tls.key);
   // A browser can refuse a second certificate with the same issuer and serial outright.
@@ -147,10 +151,10 @@ test('the Windows form makes no certificate without a name', async () => {
 });
 
 /** The phone listener on a free port of 127.0.0.1, with this certificate and a network that has no name. */
-async function serve(certificate) {
+async function serve(certificate: Certificate) {
   const probe = net.createServer().listen(0, ADDRESS);
   await new Promise(done => probe.once('listening', done));
-  const { port } = probe.address();
+  const { port } = probe.address() as net.AddressInfo;
   await new Promise(done => probe.close(done));
   const access = openPhoneAccess({
     ws: WS,
@@ -194,15 +198,15 @@ test('a TLS client that trusts it alone completes a handshake with the listener,
   try {
     const status = await access.on();
     assert.equal(status.why, undefined);
-    const seen = [];
-    const { tls, sha256 } = await certificate.load({ address: ADDRESS });
-    const get = host => new Promise((done, failed) => {
+    const seen: any[] = [];
+    const { tls, sha256 } = await certificate.load({ address: ADDRESS }) as Loaded;
+    const get = (host: string) => new Promise<{ status: number; text: string }>((done, failed) => {
       const socket = tlsClient.connect({ host: ADDRESS, port, ca: tls.cert }, () => socket.write(`GET / HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`));
       let text = '';
       socket.on('data', part => (text += part));
       socket.on('error', failed);
       socket.on('end', () => done({ status: Number(text.split(' ')[1]), text }));
-      socket.once('secureConnect', () => seen.push({ authorized: socket.authorized, sha256: socket.getPeerX509Certificate().fingerprint256.replaceAll(':', '').toLowerCase() }));
+      socket.once('secureConnect', () => seen.push({ authorized: socket.authorized, sha256: socket.getPeerX509Certificate()!.fingerprint256.replaceAll(':', '').toLowerCase() }));
     });
     const page = await get(`${ADDRESS}:${port}`);
     assert.equal(page.status, 200);

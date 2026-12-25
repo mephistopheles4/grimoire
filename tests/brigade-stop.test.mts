@@ -16,13 +16,13 @@ test('C2: the engine\'s own fields are left out of a tool\'s input', () => {
 
 test('C2: brigade/ holds no removal command text, but for the one a failed start takes its worktree back with', () => {
   const dir = new URL('../brigade/', import.meta.url);
-  const files = fs.readdirSync(dir, { recursive: true }).filter(f => /\.(?:ts|tsx)$/.test(f) && !/\.test\./.test(f) && !f.startsWith('types'));
+  const files = (fs.readdirSync(dir, { recursive: true }) as string[]).filter(f => /\.(?:ts|tsx)$/.test(f) && !/\.test\./.test(f) && !f.startsWith('types'));
   assert.ok(files.length > 5);
-  const REMOVALS = [
-    ...['worktree remove', 'branch -d', 'branch -D', "'-D'", '--force', 'claude rm', "'rm'", 'read_cleanup', 'brigade done', 'brigade cleaner'].map(words => [words, text => text.split(words).length - 1]),
-    ['worktree, remove', text => text.match(/'worktree',\s*'remove'/g)?.length ?? 0],
-    ['branch, -d', text => text.match(/'branch',\s*'-[dD]'/g)?.length ?? 0],
-    ['update-ref, -d', text => text.match(/'update-ref',\s*'-d'/g)?.length ?? 0],
+  const REMOVALS: [string, (text: string) => number][] = [
+    ...['worktree remove', 'branch -d', 'branch -D', "'-D'", '--force', 'claude rm', "'rm'", 'read_cleanup', 'brigade done', 'brigade cleaner'].map((words): [string, (text: string) => number] => [words, (text: string) => text.split(words).length - 1]),
+    ['worktree, remove', (text: string) => text.match(/'worktree',\s*'remove'/g)?.length ?? 0],
+    ['branch, -d', (text: string) => text.match(/'branch',\s*'-[dD]'/g)?.length ?? 0],
+    ['update-ref, -d', (text: string) => text.match(/'update-ref',\s*'-d'/g)?.length ?? 0],
   ];
   const found = files.flatMap(f => {
     const text = fs.readFileSync(new URL(f.replace(/\\/g, '/'), dir), 'utf8');

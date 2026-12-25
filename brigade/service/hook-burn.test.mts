@@ -10,13 +10,13 @@ import { DEFAULTS, ownPlace, VERSION } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, standIn } from './stand-in.mts';
 import { shortTmp, until } from './wait.mts';
-import { onLines, parse, send } from './wire.ts';
+import { onLines, parse, send, type Message } from './wire.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const HOOK = join(ROOT, 'brigade', 'service', 'hook-burn.ts');
 
-const runHook = (env, stdin) =>
-  new Promise((resolve, reject) => {
+const runHook = (env: NodeJS.ProcessEnv, stdin: string) =>
+  new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
     const child = execFile(process.execPath, [HOOK], { env, timeout: 60_000 }, (err, stdout, stderr) => {
       if (err) reject(new Error(`${err.message}\n${stderr}`));
       else resolve({ stdout, stderr });
@@ -76,7 +76,7 @@ test('C4: hook-burn.ts performs hello -> burn_path -> ok handshake and exits wit
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const place = ownPlace(ROOT, home);
   mkdirSync(place.folder, { recursive: true });
-  const received = [];
+  const received: any[] = [];
 
   const server = net.createServer(socket => {
     socket.on('error', () => {});
@@ -87,7 +87,7 @@ test('C4: hook-burn.ts performs hello -> burn_path -> ok handshake and exits wit
       else if (msg?.brigade === 'burn_path') send(socket, { brigade: 'ok' });
     });
   });
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(place.address, resolve);
   });
@@ -130,7 +130,7 @@ test('C4: real service.ts handles burn_path frame and replies ok', async t => {
   const repoDir = checkout(join(dir, 'repo'));
   const hook = net.connect(place.address);
   t.after(() => hook.destroy());
-  const hookReplies = [];
+  const hookReplies: Message[] = [];
   onLines(hook, line => {
     const msg = parse(line);
     if (msg) hookReplies.push(msg);

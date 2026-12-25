@@ -3,29 +3,34 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { EngineInterface } from 'claude-code';
 
 const { askStatus } = await import('../brigade/service-client.ts');
 
+/** An answer that is no data. */
+type Failed = { failed: string; refused: string; next: string };
+type How = { isConnected?: boolean; call: () => unknown };
+
 /** The engine as a mod meets it: `call` is what becomes of the one call it makes. */
-const engine = ({ isConnected = true, call }) => {
-  const asked = [];
-  return { asked, mcp: { connect: async () => (isConnected ? { isConnected, server: 'b' } : { isConnected }), call: async (...args) => (asked.push(args), call()) } };
+const engine = ({ isConnected = true, call }: How) => {
+  const asked: any[] = [];
+  return { asked, mcp: { connect: async () => (isConnected ? { isConnected, server: 'b' } : { isConnected }), call: async (...args: any[]) => (asked.push(args), call()) } };
 };
-const said = (text, isError = false) => () => ({ isError, content: [{ type: 'text', text }] });
-const ask = how => askStatus(engine(how), { copy: true });
+const said = (text: string, isError = false) => () => ({ isError, content: [{ type: 'text', text }] });
+const ask = (how: How) => askStatus(engine(how) as unknown as EngineInterface, { copy: true });
 
 test('C63: a service that is not there, a refusal and an answer that does not parse are three outcomes, and anything else is data', async () => {
   const given = engine({ call: said('{"said":"x"}') });
-  assert.deepEqual(await askStatus(given, { copy: true }), { data: { said: 'x' }, text: '{"said":"x"}' });
+  assert.deepEqual(await askStatus(given as unknown as EngineInterface, { copy: true }), { data: { said: 'x' }, text: '{"said":"x"}' });
   assert.deepEqual(given.asked, [['b', 'status', { engine: { copy: true } }]]);
 
   // No service: the call never ran.
   const gone = engine({ isConnected: false, call: said('{}') });
-  const { next, ...none } = await askStatus(gone, {});
+  const { next, ...none } = await askStatus(gone as unknown as EngineInterface, {}) as Failed;
   assert.deepEqual([none, gone.asked], [{ failed: 'no service', refused: 'service: the brigade MCP server is not connected; the owner can look in /mcp' }, []]);
   assert.match(next, /\/mcp/);
   assert.deepEqual(await ask({ call: said('The Brigade service did not start.', true) }), { failed: 'no service', refused: 'The Brigade service did not start' });
-  const stopped = await ask({ call: () => { throw new Error('refused: not now'); } });
+  const stopped = await ask({ call: () => { throw new Error('refused: not now'); } }) as Failed;
   assert.deepEqual([stopped.failed, stopped.refused], ['no service', 'Claude Code did not pass the call on to the Brigade service: refused: not now']);
 
   // A refusal, as a tool's error and inside an answer.

@@ -5,14 +5,14 @@
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { isIP } from 'node:net';
 
-const der = (tag, ...parts) => {
+const der = (tag: number, ...parts: Buffer[]) => {
   const body = Buffer.concat(parts);
   const n = body.length;
   const length = n < 0x80 ? Buffer.from([n]) : n < 0x100 ? Buffer.from([0x81, n]) : Buffer.from([0x82, n >> 8, n & 0xff]);
   return Buffer.concat([Buffer.from([tag]), length, body]);
 };
-const seq = (...parts) => der(0x30, ...parts);
-const oid = text => {
+const seq = (...parts: Buffer[]) => der(0x30, ...parts);
+const oid = (text: string) => {
   const [a, b, ...rest] = text.split('.').map(Number);
   const bytes = [a * 40 + b];
   for (const n of rest) {
@@ -22,15 +22,15 @@ const oid = text => {
   }
   return der(0x06, Buffer.from(bytes));
 };
-const utf8 = text => der(0x0c, Buffer.from(text));
-const time = date => der(0x17, Buffer.from(date.toISOString().replace(/[-:T]/g, '').slice(2, 14) + 'Z'));
-const ipBytes = address => Buffer.from(address.split('.').map(Number));
+const utf8 = (text: string) => der(0x0c, Buffer.from(text));
+const time = (date: Date) => der(0x17, Buffer.from(date.toISOString().replace(/[-:T]/g, '').slice(2, 14) + 'Z'));
+const ipBytes = (address: string) => Buffer.from(address.split('.').map(Number));
 
 /**
  * A certificate for `names` (DNS names and IPv4 addresses), good from a day ago until `days` from now,
  * as PEM, with its key and the SHA-256 of its DER.
  */
-export function fakeCertificate(names, days = 30) {
+export function fakeCertificate(names: string[], days = 30) {
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const algorithm = seq(oid('1.2.840.10045.4.3.2'));
   const name = seq(der(0x31, seq(oid('2.5.4.3'), utf8('grimoire test'))));
@@ -50,10 +50,10 @@ export function fakeCertificate(names, days = 30) {
   );
   const signature = sign('sha256', tbs, { key: privateKey, dsaEncoding: 'der' });
   const certificate = seq(tbs, algorithm, der(0x03, Buffer.from([0]), signature));
-  const pem = `-----BEGIN CERTIFICATE-----\n${certificate.toString('base64').match(/.{1,64}/g).join('\n')}\n-----END CERTIFICATE-----\n`;
+  const pem = `-----BEGIN CERTIFICATE-----\n${certificate.toString('base64').match(/.{1,64}/g)!.join('\n')}\n-----END CERTIFICATE-----\n`;
   return {
     cert: pem,
-    key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
+    key: privateKey.export({ type: 'pkcs8', format: 'pem' }) as string,
     endsAt: endsAt.getTime(),
     sha256: createHash('sha256').update(certificate).digest('hex'),
   };

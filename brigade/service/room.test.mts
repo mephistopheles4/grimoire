@@ -2,6 +2,7 @@
 // Both are held to the messages the two sides share, tests/voice-room-messages.json. The listener here is a made-up one.
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +14,7 @@ import { FIRST_LINES, panelSentenceOf } from './words.ts';
 
 const shared = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', 'tests', 'voice-room-messages.json'), 'utf8'));
 const { turn } = shared.fromListener;
-const turnOf = fields => ({ ...turn, background: [], ...fields });
+const turnOf = (fields: Partial<Record<keyof typeof turn | 'background', unknown>>) => ({ ...turn, background: [], ...fields });
 
 test('the link takes every shared message of the listener, and nothing else', () => {
   for (const message of [...Object.values(shared.fromListener), ...Object.values(shared.turns).filter(one => typeof one === 'object')]) {
@@ -48,7 +49,7 @@ test('a delivery has the one shape, with each notice as the shared file has it',
     '- Wispy said: "Two reviews and a build."',
     '- Ana, a guest, to Wispy: "Can you say that again?"',
   ].join('\n'));
-  const line = fields => deliveryText(turnOf({ heard: 'Yes.', n: 4, ...fields }), 'Chef', false).split('\n')[1];
+  const line = (fields: Parameters<typeof turnOf>[0]) => deliveryText(turnOf({ heard: 'Yes.', n: 4, ...fields }), 'Chef', false).split('\n')[1];
   const { answers, handed, interrupted, interruptedNothing, language, more, left } = shared.notices;
   const full = { answers: true, more: true, handed: 'Wispy', interrupted: 'The build is …', language: ['fr', 'en'], left: 3 };
   assert.equal(line(full), `[voice] to you, Chef · Heard: "Yes." · ${[more, answers, handed, interrupted, language, left, shared.notices.line].join(' · ')}`);
@@ -72,8 +73,8 @@ test('the room\'s rules come with the first delivery alone, within 1,200 charact
 });
 
 /** The quoted strings of a text, and what stands outside them. */
-function parted(text) {
-  const quoted = [];
+function parted(text: string) {
+  const quoted: any[] = [];
   const outside = text.replace(/"((?:[^"\\\n]|\\.)*)"/g, (_, inner) => (quoted.push(inner.replace(/\\n/g, '\n').replace(/\\(["\\])/g, '$1')), '""'));
   return { quoted, outside };
 }
@@ -104,7 +105,7 @@ test('claim 6: a turn of 8,000 quotes and backslashes with a full background arr
   const kept = text.split('\n').filter(line => line.startsWith('- the owner, to Wispy: '));
   assert.ok(kept.length > 0 && kept.length < 1200);
   // The newest stay, in order, and one more would not have fitted.
-  assert.ok(kept.at(-1).includes('00001199') && kept[0].includes(String(1200 - kept.length).padStart(8, '0')));
+  assert.ok(kept.at(-1)!.includes('00001199') && kept[0].includes(String(1200 - kept.length).padStart(8, '0')));
   assert.match(outside, new RegExp(` · ${1200 - kept.length + 3} older parts left out · line 4$`));
   assert.ok(text.length + kept[0].length + 1 > MAX_DELIVERY - MAX_AROUND);
   // An emoji at the edge of a part is not cut in two.
@@ -113,11 +114,11 @@ test('claim 6: a turn of 8,000 quotes and backslashes with a full background arr
 
 // --- the link and the room, against a made-up listener ---
 
-async function roomFor(t, options) {
+async function roomFor(t: TestContext, options?: Parameters<typeof voiceListener>[1]) {
   const home = mkdtempSync(join(tmpdir(), 'gvr-'));
   const listener = await voiceListener(home, options);
-  const log = [];
-  const shown = [];
+  const log: any[] = [];
+  const shown: unknown[] = [];
   const room = openRoom({ home, put: (chat, item) => log.push({ chat, item }), out: (chat, isTold) => log.push({ out: chat, isTold }), clear: chat => log.push({ clear: chat }), shown: one => shown.push(one), notShown: n => shown.push(n) });
   t.after(async () => {
     room.close();
@@ -127,7 +128,7 @@ async function roomFor(t, options) {
   const invited = () => room.invite({ chat: shared.fromService.invite.chat, name: 'Chef', app: 'codex' });
   return { home, listener, room, log, shown, invited, chat: shared.fromService.invite.chat };
 }
-const items = log => log.filter(one => one.item).map(one => one.item);
+const items = (log: any[]) => log.filter((one: any) => one.item).map((one: any) => one.item);
 
 test('the voice page hears of each turn for the chat, and of one that the chat did not get', async t => {
   const { listener, room, invited, log, shown, chat } = await roomFor(t);
@@ -136,7 +137,7 @@ test('the voice page hears of each turn for the chat, and of one that the chat d
   listener.tell(turnOf({ n: 2, handed: 'Wispy' }));
   listener.tell(turnOf({ n: 3 }));
   await until(() => items(log).length === 3, 'the turns come');
-  const of = (n, isHanded) => ({ n, to: 'Chef', text: turn.heard, isHanded });
+  const of = (n: number, isHanded: boolean) => ({ n, to: 'Chef', text: turn.heard, isHanded });
   assert.deepEqual(shown, [of(1, false), of(2, true), of(3, false)]);
   items(log)[0].taken();
   items(log)[1].lost();
@@ -264,7 +265,7 @@ test('a turn not taken within a second is told as waiting', async t => {
 });
 
 test('claim 12: an invite that the listener refuses, a second one, no listener and one of another version each say so', async t => {
-  for (const word of shared.words.invite.filter(word => word !== 'in')) {
+  for (const word of shared.words.invite.filter((word: string) => word !== 'in')) {
     const { room, invited } = await roomFor(t, { invite: word });
     assert.equal(await invited(), word);
     assert.equal(room.chat(), undefined);

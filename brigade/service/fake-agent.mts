@@ -30,28 +30,28 @@ import { stayOpen, until } from './wait.mts';
 
 const folder = process.argv[2];
 const plan = existsSync(join(folder, 'plan.json')) ? JSON.parse(readFileSync(join(folder, 'plan.json'), 'utf8')) : {};
-const note = value => appendFileSync(join(folder, 'seen.jsonl'), `${JSON.stringify({ ...value, at: Date.now() })}\n`);
+const note = (value: any) => appendFileSync(join(folder, 'seen.jsonl'), `${JSON.stringify({ ...value, at: Date.now() })}\n`);
 /** While set, what this program writes is kept here, to go out in one write. */
-let batch;
-const write = message => {
+let batch: string[]|undefined;
+const write = (message: any) => {
   const line = `${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`;
   if (batch) batch.push(line);
   else writeSync(1, line);
 };
 const sessionId = 'session-1';
-const update = fields => write({ method: 'session/update', params: { sessionId, update: fields } });
-const say = text => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
+const update = (fields: object) => write({ method: 'session/update', params: { sessionId, update: fields } });
+const say = (text: string) => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
 
 note({ pid: process.pid, cwd: process.cwd(), args: process.argv.slice(3), member: process.env.GRIMOIRE_BRIGADE_MEMBER, variables: Object.keys(process.env), codex: process.env.CODEX_PATH, claude: process.env.CLAUDE_CODE_EXECUTABLE, temps: [process.env.TEMP, process.env.TMP, process.env.TMPDIR], installed: existsSync('installed.txt') });
 if (plan.swaps) {
-  writeFileSync(join(process.env.TEMP, 'loose'), '');
-  mkdirSync(join(process.env.TEMP, 'inner'));
-  for (const name of plan.swaps.names) writeFileSync(join(process.env.TEMP, 'inner', name), '');
+  writeFileSync(join(process.env.TEMP!, 'loose'), '');
+  mkdirSync(join(process.env.TEMP!, 'inner'));
+  for (const name of plan.swaps.names) writeFileSync(join(process.env.TEMP!, 'inner', name), '');
   const survivor = spawn(process.execPath, [join(import.meta.dirname, 'fake-survivor.mts'), process.env.TEMP, plan.swaps.outside], { stdio: 'ignore', detached: true, windowsHide: true });
   survivor.unref();
   note({ pid: survivor.pid });
 }
-const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'ignore', timeout: 60_000 });
+const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'ignore', timeout: 60_000 });
 const LEAVES = {
   file: () => writeFileSync('left.txt', ''),
   change: () => writeFileSync('file.txt', 'changed'),
@@ -65,7 +65,7 @@ const LEAVES = {
   },
   lock: () => (git('worktree', 'unlock', '.'), git('worktree', 'lock', '--reason', 'another', '.')),
 };
-if (plan.leaves) LEAVES[plan.leaves]();
+if (plan.leaves) (LEAVES as Record<string, () => void>)[plan.leaves]();
 if (plan.stderr) console.error(plan.stderr);
 if (plan.stays) stayOpen();
 if (plan.helper) note({ pid: spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }).pid });
@@ -76,7 +76,7 @@ if (plan.server) {
   const lines = join(folder, 'lines.jsonl');
   let given = 0;
   const more = () => (existsSync(lines) ? readFileSync(lines, 'utf8') : '').slice(given);
-  const pass = text => {
+  const pass = (text: string) => {
     server.stdin.write(text);
     given += text.length;
     void until(more, 'another line for the server').then(pass);
@@ -90,8 +90,8 @@ if (plan.server) {
 // that still has the old value (`keeps`). `ids` names models in other words, as Claude Code's adapter takes them, and that adapter
 // also takes a model it does not know, and lists it from then on.
 const { efforts: effortsOf, grouped, bare, ids, fails = {} } = plan.offers ?? {};
-const chosen = {};
-const choose = (id, given) => {
+const chosen: Record<string, string> = {};
+const choose = (id: string, given: any) => {
   const value = (id === 'model' && ids?.[given]) || given;
   if (id === 'model' && ids) effortsOf[value] ??= ['medium'];
   chosen[id] = value;
@@ -100,7 +100,7 @@ const choose = (id, given) => {
 if (effortsOf) choose('model', Object.keys(effortsOf)[0]);
 function configOptions() {
   if (!effortsOf) return undefined;
-  const select = (id, values) => {
+  const select = (id: string, values: string[]) => {
     const options = values.map(value => ({ value, name: `The ${value}` }));
     return { id, name: id, type: 'select', currentValue: chosen[id], options: grouped ? [{ group: 'g', name: 'G', options }] : options, ...(bare ? {} : { category: id }) };
   };
@@ -112,7 +112,7 @@ function configOptions() {
     ...(efforts.length ? [select('thought_level', efforts)] : []),
   ];
 }
-function setOption(id, { configId, value }) {
+function setOption(id: string, { configId, value }: { configId: string; value: string }) {
   if (fails[configId] === 'hangs') return;
   if (fails[configId] === 'error') return write({ id, error: { code: -32602, message: 'PLANTED_SECRET_0123456789' } });
   if (fails[configId] !== 'keeps') choose(configId, value);
@@ -123,9 +123,9 @@ function setOption(id, { configId, value }) {
 let isStateAsked = false;
 let areMessagesAsked = false;
 let areResultsAsked = false;
-const state = said => isStateAsked && write({ method: '_claude/sdkMessage', params: { sessionId, message: { type: 'system', subtype: 'session_state_changed', state: said } } });
+const state = (said: string) => isStateAsked && write({ method: '_claude/sdkMessage', params: { sessionId, message: { type: 'system', subtype: 'session_state_changed', state: said } } });
 
-let turn;
+let turn: null|undefined;
 let isAskingIdle = false;
 /** A prompted turn is under way: `_session/steering` takes a message into it, and `session/cancel` ends it when `plan.cancels`. */
 let isInTurn = false;
@@ -134,7 +134,7 @@ let isAsking = false;
 /** One assistant message as the adapter passes it on; its `session` stands for another session's. */
 const assistant = ({ session = sessionId, ...message }) => write({ method: '_claude/sdkMessage', params: { sessionId: session, message: { type: 'assistant', ...message } } });
 /** Claude Code's result of a turn, with its running output total; its `session` stands for another session's. */
-const result = ({ session = sessionId, output }) => write({ method: '_claude/sdkMessage', params: { sessionId: session, message: { type: 'result', modelUsage: { 'claude-sonnet-5': { outputTokens: output - 1 }, 'claude-haiku-5': { outputTokens: 1 } } } } });
+const result = ({ session = sessionId, output }: { session?: string; output: number }) => write({ method: '_claude/sdkMessage', params: { sessionId: session, message: { type: 'result', modelUsage: { 'claude-sonnet-5': { outputTokens: output - 1 }, 'claude-haiku-5': { outputTokens: 1 } } } } });
 const endTurn = () => {
   isInTurn = false;
   // Claude Code's own assistant messages, to a session that asked for them.
@@ -143,13 +143,13 @@ const endTurn = () => {
   write({ id: turn, result: { stopReason: 'end_turn', usage: plan.usage } });
 };
 /** Calls `then` once a test has made `<folder>/<name>`. */
-const whenMade = (name, then) => void until(() => existsSync(join(folder, name)), `the test makes ${name}`).then(then);
+const whenMade = (name: string, then: () => void) => void until(() => existsSync(join(folder, name)), `the test makes ${name}`).then(then);
 
 /** The messages that came while a late answer was due, handled once it is given. */
-let queued;
+let queued: string[]|null|undefined;
 
 /** The adapter's own answer to `/remote-control <name>`, or what `plan.remote` makes of it: a tool call, usage or a change of mode in its turn, other text, an error, a late answer or no answer. */
-function remote(id, name) {
+function remote(id: string, name: string) {
   const { hangs, error, tool, usage, mode, text, late, exits } = plan.remote ?? {};
   if (hangs) return;
   if (exits) return process.exit(1);
@@ -163,7 +163,7 @@ function remote(id, name) {
       batch = [];
       remote(id, name);
       queued = undefined;
-      for (const line of lines) onLine(line);
+      for (const line of lines!) onLine(line);
       const written = batch.join('');
       batch = undefined;
       writeSync(1, written);
@@ -181,8 +181,8 @@ function remote(id, name) {
  * The adapter's own answer to `/remote-control off`, or what `plan.remoteOff` makes of it: other text, an error, no
  * answer, or with `isLate` one that comes only at the `session/cancel` after it. In a turn it refuses, as the adapter does.
  */
-let lateOff;
-function remoteOff(id) {
+let lateOff: any;
+function remoteOff(id: string) {
   const { hangs, error, text, isLate } = plan.remoteOff ?? {};
   if (hangs) return;
   if (isLate && !lateOff) return void (lateOff = () => remoteOff(id));
@@ -193,8 +193,8 @@ function remoteOff(id) {
 
 /** A turn of `calls` is under way, and what is said once its calls have ended. */
 let areCallsOpen = false;
-let afterCalls = [];
-const endCall = (n, status, text) => update({ sessionUpdate: 'tool_call_update', toolCallId: `c${n}`, status, content: [{ type: 'content', content: { type: 'text', text } }] });
+let afterCalls: any[] = [];
+const endCall = (n: number, status: string, text: string) => update({ sessionUpdate: 'tool_call_update', toolCallId: `c${n}`, status, content: [{ type: 'content', content: { type: 'text', text } }] });
 /** What Claude Code 2.1.333 answers a call that still waits when a message comes at priority `now`. */
 const refuseWaiting = () => {
   areCallsOpen = false;
@@ -221,14 +221,14 @@ const acts = {
       endTurn();
     });
   },
-  say: text => (say(text), endTurn()),
+  say: (text: string) => (say(text), endTurn()),
   tellSettings: () => (update({ sessionUpdate: 'config_option_update', configOptions: configOptions() }), say('Told.'), endTurn()),
   hang: () => {},
-  exit: code => process.exit(Number(code)),
+  exit: (code: string) => process.exit(Number(code)),
   idleExit: () => (endTurn(), process.exit(0)),
-  error: text => write({ id: turn, error: { code: text, message: text, data: text } }),
+  error: (text: string) => write({ id: turn, error: { code: text, message: text, data: text } }),
   // One message of `size` bytes in one line, over the limit a test sets.
-  long: size => writeSync(1, `${JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'x'.repeat(Number(size)) } } } })}\n`),
+  long: (size: number) => writeSync(1, `${JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'x'.repeat(Number(size)) } } } })}\n`),
   // As text: this program's own JSON.stringify could not write it either.
   nest: () => writeSync(1, `{"jsonrpc":"2.0","id":"p2","method":"session/request_permission","params":{"sessionId":${JSON.stringify(sessionId)},"options":[],"toolCall":{"toolCallId":"n1","rawInput":${'['.repeat(20000)}${']'.repeat(20000)}}}}\n`),
   // Asks between two turns, once the test makes `ask-idle`.
@@ -315,7 +315,7 @@ const acts = {
     }
     whenMade('cancel-first', () => write({ method: '$/cancel_request', params: { requestId: 'p1' } }));
   },
-  mode: id => (update({ sessionUpdate: 'current_mode_update', currentModeId: id }), endTurn()),
+  mode: (id: string) => (update({ sessionUpdate: 'current_mode_update', currentModeId: id }), endTurn()),
   // A request that the agent itself cancels, once the test makes `cancel`, as a tool call cancelled elsewhere does.
   cancelled() {
     acts.ask();
@@ -326,7 +326,7 @@ const acts = {
     });
   },
   // `ask <n>` asks the nth of `plan.asks`, whose `request` has the request's own fields beside its id and input.
-  ask(n) {
+  ask(n?: number) {
     const { call, options, request } = n ? plan.asks[Number(n)] : plan.ask;
     isAsking = true;
     // The request's own fields are newer than the call's.
@@ -362,7 +362,7 @@ const acts = {
 
 createInterface({ input: process.stdin }).on('line', line => (queued ? queued.push(line) : onLine(line))).on('close', () => plan.holdsClose && note({ method: 'input/end' }));
 
-function onLine(line) {
+function onLine(line: string) {
   const message = JSON.parse(line);
   note(message);
   const { id, method, params } = message;
@@ -393,9 +393,9 @@ function onLine(line) {
     return write({ id: turn, result: { stopReason: 'cancelled' } });
   }
   if (method === 'session/new' || method === 'session/load' || method === 'session/resume') {
-    isStateAsked = (params._meta?.claudeCode?.emitRawSDKMessages ?? []).some(one => one.type === 'system' && one.subtype === 'session_state_changed');
-    areMessagesAsked = (params._meta?.claudeCode?.emitRawSDKMessages ?? []).some(one => one.type === 'assistant');
-    areResultsAsked = (params._meta?.claudeCode?.emitRawSDKMessages ?? []).some(one => one.type === 'result');
+    isStateAsked = (params._meta?.claudeCode?.emitRawSDKMessages ?? []).some((one: any) => one.type === 'system' && one.subtype === 'session_state_changed');
+    areMessagesAsked = (params._meta?.claudeCode?.emitRawSDKMessages ?? []).some((one: any) => one.type === 'assistant');
+    areResultsAsked = (params._meta?.claudeCode?.emitRawSDKMessages ?? []).some((one: any) => one.type === 'result');
   }
   if (method === 'session/load' || method === 'session/resume') {
     // The session goes on: no turn of this program is its first.
@@ -408,7 +408,7 @@ function onLine(line) {
     if (!plan.holdsResume) return resumed();
     // Answered once the test writes <folder>/release: with an error when it says `refuse`.
     const release = join(folder, 'release');
-    let watcher;
+    let watcher: any;
     const answer = () => {
       const said = existsSync(release) ? readFileSync(release, 'utf8') : '';
       if (said === '' || !watcher) return;
@@ -445,9 +445,9 @@ function onLine(line) {
     isInTurn = true;
     if (!isFirst) {
       const last = params.prompt[0].text.split('\n').at(-1);
-      const [, act, rest] = /^(\w+) ?(.*)$/.exec(last);
+      const [, act, rest] = /^(\w+) ?(.*)$/.exec(last)!;
       // Any other message, such as the service's own, is said back whole.
-      return acts[act] ? acts[act](rest) : acts.say(`got ${last}`);
+      return (acts as Record<string, any>)[act] ? (acts as Record<string, any>)[act](rest) : acts.say(`got ${last}`);
     }
     for (const params of plan.updates ?? []) write({ method: 'session/update', params: { sessionId, ...params } });
     if (plan.first) {

@@ -3,6 +3,7 @@
 // language servers. The claim numbers are spec 0025's, which Git keeps (docs/spec/README.md).
 
 import { after, test as nodeTest } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import fs, { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, lstatSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
@@ -10,19 +11,19 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { installFakes, plantTypescript, serversEnded } from './fake-language-server.mts';
-import { DEFAULTS } from './names.ts';
+import { DEFAULTS, type Place } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, ofChat, standIn } from './stand-in.mts';
 import { CODE_REFUSALS } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbw-')));
-let at, home, repo, lead, count = 0;
+let at: Place, home: string, repo: string, lead: any, count = 0;
 
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
 /** A test with a service and a lead of its own. Its home folder holds the lists of trusted folders, so no real one is read. */
-const test = (name, run) =>
+const test = (name: string, run: (t: TestContext) => Promise<void>) =>
   nodeTest(name, async t => {
     const before = Object.fromEntries(['CLAUDE_CONFIG_DIR', 'CODEX_HOME'].map(one => [one, process.env[one]]));
     for (const one of Object.keys(before)) delete process.env[one];
@@ -38,21 +39,21 @@ const test = (name, run) =>
       await run(t);
     } finally {
       // Each has language servers, and together they need more memory than the container has.
-      await service.close();
+      await service!.close();
       for (const [one, value] of Object.entries(before)) if (value !== undefined) process.env[one] = value;
       await serversEnded(join(at.folder, 'tools'));
     }
   });
 
-function write(files, folder = repo) {
+function write(files: Record<string, string | Buffer>, folder = repo) {
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), text);
   }
 }
-const read = path => readFileSync(join(repo, path), 'utf8');
+const read = (path: string) => readFileSync(join(repo, path), 'utf8');
 /** Every file and folder of the checkout but git's, with the text of each file. */
-const all = () => Object.fromEntries(readdirSync(repo, { recursive: true }).filter(path => !/^(?:\.git|node_modules)(?:$|[\\/])/.test(path)).sort().map(path => [path, lstatSync(join(repo, path)).isFile() ? read(path) : null]));
+const all = () => Object.fromEntries((readdirSync(repo, { recursive: true }) as string[]).filter(path => !/^(?:\.git|node_modules)(?:$|[\\/])/.test(path)).sort().map(path => [path, lstatSync(join(repo, path)).isFile() ? read(path) : null]));
 const log = () => readFileSync(join(at.folder, 'tools', 'servers.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
 
 /** From here on the project's own TypeScript 7 answers. */
@@ -60,16 +61,16 @@ function useSeven() {
   plantTypescript(join(repo, 'node_modules'), '7.0.2', { ran: join(work, `ran-${count}`), scratch: work });
   trust(repo);
 }
-const trust = folder => write({ '.claude.json': JSON.stringify({ projects: { [folder.replaceAll('\\', '/')]: { hasTrustDialogAccepted: true } } }) }, home);
+const trust = (folder: string) => write({ '.claude.json': JSON.stringify({ projects: { [folder.replaceAll('\\', '/')]: { hasTrustDialogAccepted: true } } }) }, home);
 
-const list = file => lead.call('code_diagnostics', { file, fixes: true });
-const fix = (title, place = {}, file = 'a.ts') => lead.call('code_fix', { file, title, ...place });
-const move = (file, new_path) => lead.call('code_move', { file, new_path });
-const refused = (why, more) => `Refused: ${CODE_REFUSALS[why]}.${more ? ` ${more}` : ''}`;
-const json = value => JSON.stringify(value);
+const list = (file: string) => lead.call('code_diagnostics', { file, fixes: true });
+const fix = (title: string, place: { line?: number; column?: number; new_path?: string } = {}, file = 'a.ts') => lead.call('code_fix', { file, title, ...place });
+const move = (file: string, new_path: string|number) => lead.call('code_move', { file, new_path });
+const refused = (why: keyof typeof CODE_REFUSALS, more?: string) => `Refused: ${CODE_REFUSALS[why]}.${more ? ` ${more}` : ''}`;
+const json = (value: any) => JSON.stringify(value);
 
 /** Nothing of the checkout is changed by a call, whose answer is this one. */
-async function changesNothing(call, answer, message) {
+async function changesNothing(call: () => unknown, answer: string, message?: string) {
   const before = all();
   assert.equal(await call(), answer, message);
   assert.deepEqual(all(), before, message);
@@ -255,7 +256,7 @@ test('claim 28: a move goes to no place that is taken, of another language or pr
 });
 
 /** Each way to have the language server ask for an edit of other files, with what the call answers. */
-const BY = {
+const BY: Record<string, (target: string, meanwhile: object) => Promise<() => Promise<string>>> = {
   fix: async (target, meanwhile) => {
     write({ 'a.ts': `BAD //fix ${json([{ title: 'Do', put: 'x', at: { [target]: '!' } }])}\n//meanwhile ${json(meanwhile)}` });
     return () => fix('Do', { line: 1, column: 1 });
@@ -274,7 +275,7 @@ for (const [what, by] of Object.entries(BY)) {
     symlinkSync(outside, join(repo, 'out'), 'junction');
     symlinkSync(join(repo, 'real'), join(repo, 'in'), 'junction');
     linkSync(join(outside, 'hard.ts'), join(repo, 'hard.ts'));
-    const path = name => join(repo, name);
+    const path = (name: string) => join(repo, name);
     for (const target of [join(outside, 'x.ts'), ...['out/x.ts', 'in/y.ts', 'hard.ts', 'other/z.ts', 'missing.ts'].map(path), 'file://host/share/x.ts']) await changesNothing(await by(target, {}), refused('outside'), target);
     for (const name of ['node_modules/p/i.ts', 'big.ts', 'tsconfig.json']) await changesNothing(await by(path(name), {}), refused('notGiven', `It is ${name}.`), name);
     await changesNothing(await by(path('latin.ts'), {}), refused('unfit'));
@@ -300,18 +301,18 @@ for (const [what, by] of Object.entries(BY)) {
     write({ 'tsconfig.json': '{}', 'ok.ts': 'foo' });
     const call = await by(join(repo, 'ok.ts'), {});
     const steps = { writeSync: 2, ftruncateSync: 2, ...(what === 'move' ? { openSync: 1, unlinkSync: 1 } : {}) };
-    for (const [name, steady] of Object.entries(steps)) await failing(name, steady, () => changesNothing(call, refused('unwritten'), name));
+    for (const [name, steady] of Object.entries(steps)) await failing(name as Parameters<typeof failing>[0], steady, () => changesNothing(call, refused('unwritten'), name));
     assert.doesNotMatch(await call(), /^Refused/);
   });
 }
 
 /** Makes the service's own call of a file function fail once, after `steady` of them on files that a tool writes. */
-async function failing(name, steady, run) {
-  const own = fs[name];
+async function failing(name: 'openSync' | 'unlinkSync' | 'linkSync' | 'renameSync' | 'writeSync' | 'ftruncateSync', steady: number, run: () => Promise<void>) {
+  const own: any = fs[name];
   let left = steady;
   let hasFailed = false;
-  fs[name] = (...args) => {
-    const isWrite = name === 'openSync' ? args[1] === 'wx' && String(args[0]).startsWith(repo) : name === 'unlinkSync' ? String(args[0]).startsWith(repo) : /edits\.ts/.test(new Error().stack);
+  (fs as any)[name] = (...args: any[]) => {
+    const isWrite = name === 'openSync' ? args[1] === 'wx' && String(args[0]).startsWith(repo) : name === 'unlinkSync' ? String(args[0]).startsWith(repo) : /edits\.ts/.test(new Error().stack!);
     if (isWrite && !hasFailed && --left <= 0) {
       hasFailed = true;
       throw Object.assign(new Error('No space.'), { code: 'ENOSPC' });
@@ -322,7 +323,7 @@ async function failing(name, steady, run) {
   try {
     await run();
   } finally {
-    fs[name] = own;
+    (fs as any)[name] = own;
     syncBuiltinESMExports();
   }
   assert.ok(hasFailed, name);
@@ -344,7 +345,7 @@ test('claim 28: a file that is another one once it is open changes nothing, a ne
     rmSync(join(repo, 'lib'));
     fs.renameSync(join(repo, 'was'), join(repo, 'lib'));
   };
-  const swapped = async (flag, isBack, call) => {
+  const swapped = async (flag: string, isBack: boolean, call: () => unknown) => {
     const own = fs.openSync;
     let isSwapped = false;
     fs.openSync = (...args) => {

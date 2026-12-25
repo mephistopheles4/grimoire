@@ -32,7 +32,7 @@ test('the skill\'s own listener, with a made-up mic, hears, speaks and ends thro
     const page = await app.page(A);
     await page.start();
     const relayed = relay(page);
-    const { done } = await started;
+    const { done } = await started!;
     await until(() => relayed.lines.length === 1, 'the ready line');
     assert.match(bodies(relayed)[0], /^ready \d+ voice everly · name Wisp$/);
     rig.turn();
@@ -60,7 +60,7 @@ test('the Brigade panel mutes and stops the skill\'s own listener, the voice pag
   mock.timers.reset();
   const rig = heldRig();
   const program = Object.assign(new EventEmitter(), { stdin: rig.pipe.input, stdout: rig.pipe.output, kill() {} });
-  let started;
+  let started: ReturnType<typeof rig.start> | undefined;
   const listen = () => {
     started = rig.start();
     return program;
@@ -71,9 +71,9 @@ test('the Brigade panel mutes and stops the skill\'s own listener, the voice pag
     const page = await app.page(A);
     await page.start();
     const relayed = relay(page);
-    const { done } = await started;
+    const { done } = await started!;
     await until(() => relayed.lines.length === 1, 'the ready line');
-    for (const [word, isMuted] of [['mute', true], ['unmute', false]]) {
+    for (const [word, isMuted] of [['mute', true], ['unmute', false]] satisfies [string, boolean][]) {
       assert.deepEqual(writeMicCommand(word, rig.home), { written: word });
       await until(() => (readMic(rig.home)?.word === 'muted') === isMuted, word);
       const { mic } = await page.view();
@@ -84,9 +84,9 @@ test('the Brigade panel mutes and stops the skill\'s own listener, the voice pag
     assert.equal(readMic(rig.home), null);
     assert.equal(await done, 'stopped');
     await until(() => relayed.ended, 'the end at the page');
-    assert.match(bodies(relayed).at(-1), /voice ended: the owner pressed Stop$/);
+    assert.match(bodies(relayed).at(-1)!, /voice ended: the owner pressed Stop$/);
     assert.deepEqual(rig.engine.synthesized, []);
-    assert.match((await stopMic(rig.home)).refused, /did not answer/);
+    assert.match((await stopMic(rig.home) as { refused: string }).refused, /did not answer/);
   } finally {
     app.close();
     rig.cleanup();
@@ -97,7 +97,7 @@ test('the Brigade panel mutes and stops the skill\'s own listener, the voice pag
 const root = fileURLToPath(new URL('..', import.meta.url));
 const REGISTERED = {
   Antigravity: { file: 'mcp_config.json', time: 'timeoutSeconds', cwdOf: () => tmpdir(), more: {}, client: { capabilities: { extensions: { 'com.google.antigravity/ui': {} } }, clientInfo: { name: 'antigravity', version: '2' } } },
-  Codex: { file: '.codex-plugin/mcp.json', time: 'tool_timeout_sec', cwdOf: cwd => join(root, cwd), more: { env_vars: ['GRIMOIRE_BRIGADE_MEMBER'] }, client: { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } }, clientInfo: { name: 'codex-mcp-client', version: '0.173.0' } } },
+  Codex: { file: '.codex-plugin/mcp.json', time: 'tool_timeout_sec', cwdOf: (cwd: string) => join(root, cwd), more: { env_vars: ['GRIMOIRE_BRIGADE_MEMBER'] }, client: { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } }, clientInfo: { name: 'codex-mcp-client', version: '0.173.0' } } },
 };
 for (const [app, { file, time, cwdOf, more, client }] of Object.entries(REGISTERED)) {
   test(`claims 4 and 18: the line that registers the server with ${app} starts it, and a member of a brigade gets nothing from it`, () => {
@@ -106,12 +106,12 @@ for (const [app, { file, time, cwdOf, more, client }] of Object.entries(REGISTER
     assert.deepEqual(rest, more);
     const asks = [{ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', ...client } }, { id: 2, method: 'tools/list' }];
     const { GRIMOIRE_BRIGADE_MEMBER: _, ...env } = process.env;
-    const toolsWith = added => {
-      const run = spawnSync(command === 'node' ? process.execPath : command, args.map(arg => arg.replace('${PLUGIN_ROOT}', root)), {
+    const toolsWith = (added: NodeJS.ProcessEnv|undefined) => {
+      const run = spawnSync(command === 'node' ? process.execPath : command, args.map((arg: string) => arg.replace('${PLUGIN_ROOT}', root)), {
         cwd: cwdOf(cwd), env: { ...env, ...added }, encoding: 'utf8', timeout: 90_000,
         input: asks.map(ask => `${JSON.stringify({ jsonrpc: '2.0', ...ask })}\n`).join(''),
       });
-      return JSON.parse(run.stdout.trim().split('\n').at(-1)).result.tools.map(({ name }) => name);
+      return JSON.parse(run.stdout.trim().split('\n').at(-1)!).result.tools.map(({ name }: { name: string }) => name);
     };
     assert.deepEqual(toolsWith({}).slice(0, 3), ['open_voice', 'say', 'voice_control']);
     assert.deepEqual(toolsWith({ GRIMOIRE_BRIGADE_MEMBER: 'm' }), []);

@@ -10,7 +10,7 @@ const aside = join(folder, 'aside');
 const turn = () => new Promise(done => setImmediate(done));
 
 /** Windows refuses a rename while another program has a file in the folder open. */
-async function tries(act) {
+async function tries(act: () => void) {
   while (existsSync(folder)) {
     for (let count = 0; count < 1000; count++) {
       try {

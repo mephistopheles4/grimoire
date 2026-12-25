@@ -10,23 +10,23 @@ import { join } from 'node:path';
 import { root } from './helpers.mts';
 import { testsRunBy } from '../scripts/lib/ci-routes.mts';
 
-const names = folder => readdirSync(join(root, folder), { recursive: true }).map(name => `${folder}/${name.replaceAll('\\', '/')}`).filter(name => !name.includes('/node_modules/'));
+const names = (folder: string) => (readdirSync(join(root, folder), { recursive: true }) as string[]).map(name => `${folder}/${name.replaceAll('\\', '/')}`).filter(name => !name.includes('/node_modules/'));
 /** The folder and the ending of each test pattern in athanor's commands, such as tests/*.test.mts. */
 const PATTERNS = [...readFileSync(join(root, 'athanor.json'), 'utf8').matchAll(/([\w/-]+)\/\*(\.test\.\w+)/g)].map(([, folder, ending]) => ({ folder, ending }));
 /** The files named as tests that neither athanor's patterns nor the mod's runner takes. */
-const untaken = files =>
-  files.filter(path => {
+const untaken = (files: string[]) =>
+  files.filter((path: string) => {
     const [, folder, ending] = /^(.*)\/[^/]*?(\.test\..*)$/.exec(path) ?? [];
     return ending && !/^\.test\.tsx?$/.test(ending) && !PATTERNS.some(one => one.folder === folder && one.ending === ending);
   });
 
-const isNodeTest = path => /\.test\.m[jt]s$/.test(path);
+const isNodeTest = (path: string) => /\.test\.m[jt]s$/.test(path);
 /** The files of `held` that the job `job` of a workflow's text names in no step, or only in one with an `if:`, which can be skipped. */
-const unnamed = (workflow, job, held) => {
+const unnamed = (workflow: string, job: string, held: string[]) => {
   const [, body = ''] = workflow.split(new RegExp(`^  ${job}:$`, 'm'));
-  const steps = body.split(/^  [\w-]+:$/m)[0].split(/^      - /m).filter(step => !/^(?:        )?if:/m.test(step));
-  const named = new Set(steps.flatMap(step => testsRunBy(step).tests.map(one => one.path)));
-  return held.filter(path => !named.has(path));
+  const steps = body.split(/^  [\w-]+:$/m)[0].split(/^      - /m).filter((step: string) => !/^(?:        )?if:/m.test(step));
+  const named = new Set(steps.flatMap((step: string) => testsRunBy(step).tests.map(one => one.path)));
+  return held.filter((path: string) => !named.has(path));
 };
 
 test('every Node test file under brigade/ is imported by a test file of tests/, which the check and CI run', () => {

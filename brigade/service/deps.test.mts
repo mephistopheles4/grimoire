@@ -4,13 +4,14 @@
 import { appLibrary, RESOURCE_MIME_TYPE } from '../panel/app-library.ts';
 import { MARKDOWN_BUNDLE, markdownLibrary } from '../panel/markdown-library.ts';
 import { after, test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
+import { createInterface, type Interface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import {
   DEPS_REFUSAL_NEXT,
@@ -30,6 +31,9 @@ import { connect } from './stand-in.mts';
 import { openMcpConnection } from './tools.ts';
 import { HANG_MS, comes } from './wait.mts';
 import { BrigadeTransport } from './wire.ts';
+import type { BrigadeDeps } from './mcp-types.ts';
+import type { McpService } from './tools.ts';
+import type { Noted } from './files.ts';
 
 /** The shim's limits, none of which a test here may meet. */
 const NO_LIMITS = { greetingMs: 10 * HANG_MS, startAgainMs: 10 * HANG_MS, patienceMs: 10 * HANG_MS, prepareMs: 10 * HANG_MS };
@@ -69,7 +73,7 @@ test('brigade/deps and tests/container carry byte-for-byte identical pinned mani
 
   const lock = JSON.parse(readFileSync(join(shipped, 'deps-package-lock.json'), 'utf8'));
   assert.equal(lock.lockfileVersion, 3);
-  for (const [pkgPath, meta] of Object.entries(lock.packages)) {
+  for (const [pkgPath, meta] of Object.entries<any>(lock.packages)) {
     if (!pkgPath) continue;
     assert.notEqual(meta.hasInstallScript, true, `${pkgPath} must not have install scripts`);
     assert.notEqual(meta.optional, true, `${pkgPath} must not be optional`);
@@ -119,7 +123,7 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
     ['marked', 'lib', 'marked.esm.js'],
     ['marked', 'lib', 'marked.umd.js'],
   ];
-  const fakeCi = async (folder) => {
+  const fakeCi = async (folder: string) => {
     ciCalls++;
     assert.equal(existsSync(join(folder, 'package.json')), true);
     assert.equal(existsSync(join(folder, 'package-lock.json')), true);
@@ -128,7 +132,7 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
       mkdirSync(join(target, '..'), { recursive: true });
       writeFileSync(target, 'export {};\n');
     }
-    return { end: 'done' };
+    return { end: 'done' as const };
   };
   // GRIM-518: an install without the App class's browser build, which each MCP App page carries, is not whole.
   const noBundle = join(work, 'no-bundle');
@@ -162,7 +166,7 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
 
   // A failed install cleans up `.new` and throws DepsRefused with NEXT:.
   const failData = join(work, 'data-fail');
-  const noted = [];
+  const noted: Noted[] = [];
   await assert.rejects(
     () =>
       ensureDepsDir({
@@ -284,28 +288,28 @@ test('real pinned @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, @ag
   assert.equal(new deps.acp.RequestError(-32601, 'x').code, -32601);
 
   // vscode-jsonrpc: the stream reader and writer, the connection and the error class lsp.ts uses
-  for (const name of ['createMessageConnection', 'StreamMessageReader', 'StreamMessageWriter']) assert.equal(typeof deps.jsonrpc[name], 'function', name);
+  for (const name of ['createMessageConnection', 'StreamMessageReader', 'StreamMessageWriter']) assert.equal(typeof deps.jsonrpc[name as keyof typeof deps.jsonrpc], 'function', name);
   assert.equal(new deps.jsonrpc.ResponseError(-32601, 'x').code, -32601);
   assert.equal(deps.jsonrpc.ErrorCodes.MessageWriteError, -32099);
 
   // ws WebSocketServer + WebSocket loopback round-trip
   const { WebSocket, WebSocketServer } = deps.ws;
   const httpServer = createServer();
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 }) as any;
   httpServer.on('upgrade', (req, socket, head) => {
-    wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
+    wss.handleUpgrade(req, socket, head, (ws: unknown) => wss.emit('connection', ws, req));
   });
-  await new Promise(resolve => httpServer.listen(0, '127.0.0.1', resolve));
-  const { port } = httpServer.address();
+  await new Promise<void>(resolve => httpServer.listen(0, '127.0.0.1', resolve));
+  const { port } = httpServer.address() as net.AddressInfo;
   try {
     const echo = await new Promise((resolve, reject) => {
-      wss.once('connection', serverWs => {
-        serverWs.on('message', data => serverWs.send(`echo:${data.toString()}`));
+      wss.once('connection', (serverWs: any) => {
+        serverWs.on('message', (data: any) => serverWs.send(`echo:${data.toString()}`));
       });
       const clientWs = new WebSocket(`ws://127.0.0.1:${port}`);
       clientWs.on('error', reject);
       clientWs.on('open', () => clientWs.send('ping'));
-      clientWs.on('message', data => {
+      clientWs.on('message', (data: any) => {
         clientWs.close();
         resolve(data.toString());
       });
@@ -319,39 +323,39 @@ test('real pinned @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, @ag
 
 test('BrigadeTransport preserves write-flush callback, raw _meta, pre-init, error codes, and extension hooks', async () => {
   const deps = await loadBrigadeDeps({ folder: join(work, 'transport-deps') });
-  const writes = [];
-  const flushes = [];
-  const allWritten = Promise.withResolvers();
-  let problem;
+  const writes: any[] = [];
+  const flushes: { id: unknown; ok: boolean }[] = [];
+  const allWritten = Promise.withResolvers<void>();
+  let problem: any;
   const fakeSocket = {
-    write(chunk, cb) {
+    write(chunk: string, cb?: (problem?: Error) => void) {
       writes.push(JSON.parse(chunk.trim()));
       cb?.(problem);
       if (writes.length >= 7) allWritten.resolve();
       return true;
     },
   };
-  let mcp;
-  const transport = new BrigadeTransport(fakeSocket, {
+  let mcp: any;
+  const transport = new BrigadeTransport(fakeSocket as unknown as net.Socket, {
     onWritten: (msg, ok) => {
       flushes.push({ id: msg.id, ok });
       mcp?.notifyWritten(msg, ok);
     },
   });
-  const inboxWritten = [];
-  const seenMeta = [];
+  const inboxWritten: unknown[] = [];
+  const seenMeta: unknown[] = [];
   let starts = 0;
   let ends = 0;
   const who = { connection: 'c1', isStranger: false, isOpen: true };
   const ext = {
     tools: () => [{ name: 'ext_echo', description: 'Echo', inputSchema: { type: 'object', properties: {}, additionalProperties: false } }],
-    handlesTool: name => name === 'ext_echo',
-    callTool: async (_name, _who, args, _signal, meta) => {
+    handlesTool: (name: string) => name === 'ext_echo',
+    callTool: async (_name: string, _who: unknown, args: Record<string, unknown>, _signal: unknown, meta: unknown) => {
       seenMeta.push(meta);
       return { content: [{ type: 'text', text: `ext:${JSON.stringify(args)}` }], structuredContent: { ok: true } };
     },
     resources: () => [{ uri: 'ui://brigade/ext.html', name: 'Ext', mimeType: 'text/html;profile=mcp-app' }],
-    readResource: (_who, uri) => (uri === 'ui://brigade/ext.html' ? [{ uri, mimeType: 'text/html;profile=mcp-app', text: '<p>ok</p>' }] : undefined),
+    readResource: (_who: unknown, uri: string) => (uri === 'ui://brigade/ext.html' ? [{ uri, mimeType: 'text/html;profile=mcp-app', text: '<p>ok</p>' }] : undefined),
   };
   const service = {
     version: '1.0.0',
@@ -363,7 +367,7 @@ test('BrigadeTransport preserves write-flush callback, raw _meta, pre-init, erro
       rejoinNotes: () => [],
       resumeNotes: () => [],
       inbox: () => [],
-      written: (_sig, ok) => inboxWritten.push(ok),
+      written: (_sig: unknown, ok: boolean): unknown => inboxWritten.push(ok),
     },
     code: { call: async () => ({ text: 'code' }) },
     edits: { call: async () => [] },
@@ -381,7 +385,7 @@ test('BrigadeTransport preserves write-flush callback, raw _meta, pre-init, erro
   mcp = openMcpConnection({
     sdk: deps.sdk,
     transport,
-    service,
+    service: service as unknown as McpService,
     who,
     onRequestStart: () => starts++,
     onRequestEnd: () => ends++,
@@ -421,7 +425,7 @@ test('BrigadeTransport preserves write-flush callback, raw _meta, pre-init, erro
   problem = undefined;
 
   // Malformed JSON-RPC frames are rejected/ignored before SDK dispatch and never leak request counts.
-  const malformedReady = Promise.withResolvers();
+  const malformedReady = Promise.withResolvers<void>();
   const prevWrites = writes.length;
   const checkMalformed = () => {
     if (writes.length >= prevWrites + 3) malformedReady.resolve();
@@ -447,13 +451,13 @@ test('BrigadeTransport preserves write-flush callback, raw _meta, pre-init, erro
   assert.equal(ends, 7);
 
   // transport.onerror settles any in-flight tracking so answering never leaks.
-  const hold = Promise.withResolvers();
+  const hold = Promise.withResolvers<void>();
   const slowService = {
     ...service,
     extensions: [
       {
         ...ext,
-        handlesTool: name => name === 'ext_hold',
+        handlesTool: (name: string) => name === 'ext_hold',
         callTool: async () => {
           await hold.promise;
           return { content: [{ type: 'text', text: 'late' }] };
@@ -463,11 +467,11 @@ test('BrigadeTransport preserves write-flush callback, raw _meta, pre-init, erro
   };
   let slowStarts = 0;
   let slowEnds = 0;
-  const slowTransport = new BrigadeTransport(fakeSocket);
+  const slowTransport = new BrigadeTransport(fakeSocket as unknown as net.Socket);
   const errMcp = openMcpConnection({
     sdk: deps.sdk,
     transport: slowTransport,
-    service: slowService,
+    service: slowService as unknown as McpService,
     who,
     onRequestStart: () => slowStarts++,
     onRequestEnd: () => slowEnds++,
@@ -475,7 +479,7 @@ test('BrigadeTransport preserves write-flush callback, raw _meta, pre-init, erro
   await errMcp.handleMessage({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'ext_hold', arguments: {} } });
   assert.equal(slowStarts, 1);
   assert.equal(slowEnds, 0);
-  slowTransport.onerror(new Error('boom'));
+  slowTransport.onerror!(new Error('boom'));
   assert.equal(slowEnds, 1);
   hold.resolve();
   await errMcp.close();
@@ -503,15 +507,15 @@ test('startService wires extensions cleanly and closes them on shutdown', async 
   assert.ok((await client.tools()).includes('ext_ping'));
   assert.equal(await client.call('ext_ping'), 'pong');
   await client.close();
-  await service.close();
+  await service!.close();
   assert.equal(closed, 1);
 });
 
-async function probeUntilPreparing(t, address, servicePromise, { sendHello = false } = {}) {
-  const done = Promise.withResolvers();
+async function probeUntilPreparing(t: TestContext, address: string, servicePromise: Promise<unknown>, { sendHello = false } = {}) {
+  const done = Promise.withResolvers<void>();
   let stopped = false;
-  let activeProbe = null;
-  let activeRl = null;
+  let activeProbe: net.Socket|null = null;
+  let activeRl: Interface|null = null;
   const stop = () => {
     stopped = true;
     activeRl?.close();
@@ -520,7 +524,7 @@ async function probeUntilPreparing(t, address, servicePromise, { sendHello = fal
     activeProbe = null;
   };
   t.after(stop);
-  servicePromise.catch(err => {
+  servicePromise.catch((err: unknown) => {
     if (stopped) return;
     stop();
     done.reject(err);
@@ -579,7 +583,7 @@ test('cold-start preparing handshake prevents duplicate launches, ignores closed
   const realDeps = await loadBrigadeDeps({ folder: join(work, 'cold-deps') });
   const data = join(work, 'cold-start-ok');
   const address = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-brigade-cold-ok-${process.pid}` : join(data, 's');
-  const deferred = Promise.withResolvers();
+  const deferred = Promise.withResolvers<BrigadeDeps>();
   const servicePromise = startService({ place: { folder: data, address }, version: '0.0.1', settings: DEFAULTS, deps: deferred.promise });
 
   // Wait for pipe to bind via a probe socket, receive `preparing`, send `hello`, and destroy before ready.
@@ -597,7 +601,7 @@ test('cold-start preparing handshake prevents duplicate launches, ignores closed
     if (parsed.id === 1) initReply.resolve(parsed);
   });
 
-  const preparingSeen = Promise.withResolvers();
+  const preparingSeen = Promise.withResolvers<void>();
   let launches = 0;
   const shimDone = runShim({
     place: { folder: data, address },
@@ -615,20 +619,20 @@ test('cold-start preparing handshake prevents duplicate launches, ignores closed
 
   deferred.resolve(realDeps);
   const service = await servicePromise;
-  const reply = await initReply.promise;
+  const reply: any = await initReply.promise;
   assert.equal(reply.result.serverInfo.name, 'grimoire-brigade');
   assert.equal(launches, 0);
   assert.equal(replies.length, 1);
 
   input.end();
   await shimDone;
-  await service.close();
+  await service!.close();
 });
 
 test('cold-start DepsRefused surfaces NEXT: refusal immediately through shim without waiting for PATIENCE_MS', async t => {
   const data = join(work, 'cold-start-fail');
   const address = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-brigade-cold-fail-${process.pid}` : join(data, 's');
-  const deferred = Promise.withResolvers();
+  const deferred = Promise.withResolvers<BrigadeDeps>();
   const servicePromise = startService({ place: { folder: data, address }, version: '0.0.1', settings: DEFAULTS, deps: deferred.promise });
 
   // Wait until pipe is bound by connecting a probe socket until it sees `preparing`.
@@ -644,7 +648,7 @@ test('cold-start DepsRefused surfaces NEXT: refusal immediately through shim wit
     if (parsed.id === 1) firstReply.resolve(parsed);
   });
 
-  const preparingSeen = Promise.withResolvers();
+  const preparingSeen = Promise.withResolvers<void>();
   let launches = 0;
   const shimDone = runShim({
     place: { folder: data, address },
@@ -662,7 +666,7 @@ test('cold-start DepsRefused surfaces NEXT: refusal immediately through shim wit
   deferred.reject(new DepsRefused(DEPS_REFUSALS.missing));
   await assert.rejects(servicePromise, err => err instanceof DepsRefused);
 
-  const errReply = await firstReply.promise;
+  const errReply: any = await firstReply.promise;
   assert.equal(errReply.error.code, -32000);
   assert.ok(errReply.error.message.includes(DEPS_REFUSALS.missing));
   assert.ok(errReply.error.message.includes(`NEXT: ${DEPS_REFUSAL_NEXT}`));

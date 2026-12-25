@@ -7,15 +7,16 @@ import {
   APP_TOOLS, NOTHING_SAID, OWN_TOOLS, SHAPES, VERBS,
   doingWords, forgetStep, longWords, nextLine, openingOf, stepOf, stepWords, toolWords,
 } from '../brigade/progress.ts';
+import type { Step } from '../brigade/progress.ts';
 
 const S = 1000;
 const MIN = 60 * S;
 /** The first line said of some calls. */
-const lineOf = (calls, now = 0, mayAsk = false) => nextLine(NOTHING_SAID, stepOf(calls, now, mayAsk), now).line;
-const call = (tool, more = {}) => ({ tool, description: undefined, startedAt: 0, ...more });
+const lineOf = (calls: Parameters<typeof stepOf>[0], now = 0, mayAsk = false) => nextLine(NOTHING_SAID, stepOf(calls, now, mayAsk), now)!.line;
+const call = (tool: string | undefined, more: { description?: unknown; startedAt?: number; endedAt?: number; } = {}) => ({ tool, description: undefined, startedAt: 0, ...more });
 
 test('the filter passes plain words only', () => {
-  const w = n => 'a'.repeat(n);
+  const w = (n: number) => 'a'.repeat(n);
   for (const [said, words] of [
     ['Run the whole test suite', 'run the whole test suite'],
     ['  Run the CI checks.  ', 'run the CI checks'],
@@ -134,8 +135,8 @@ test('claim 3: the five cases, in their order, and a raised prompt before them a
   const now = 100 * S;
   const docs = call('Bash', { description: 'Read the publishing steps', startedAt: 10 * S });
   const file = call('Edit', { startedAt: 50 * S });
-  const ended = (one, ago) => ({ ...one, endedAt: now - ago });
-  const text = (...calls) => lineOf(calls, now).text;
+  const ended = (one: any, ago: number) => ({ ...one, endedAt: now - ago });
+  const text = (...calls: Parameters<typeof stepOf>[0][number][]) => lineOf(calls, now).text;
   assert.equal(text(docs, file), "I'm reading the publishing steps.", '1: a described call before a newer one with none');
   assert.equal(text(docs, call('Bash', { description: 'Run the tests', startedAt: 20 * S })), "I'm running the tests.", 'the newest of two');
   assert.equal(text(ended(docs, 20 * S), file), 'I just finished reading the publishing steps.', '2');
@@ -151,7 +152,7 @@ test('claim 3: the five cases, in their order, and a raised prompt before them a
 });
 
 /** What is said of `callsAt(now)` with a check every 12 seconds, as [second, text, plain]. */
-function saidOver(ms, callsAt) {
+function saidOver(ms: number, callsAt: (now: number) => any[]) {
   const said = [];
   let memory = NOTHING_SAID;
   for (let now = 12 * S; now <= ms; now += 12 * S) {
@@ -175,33 +176,33 @@ test('claim 6: one long step is said at 12 seconds, a minute later and every two
 });
 
 test('claim 6: ten short edits in a minute are one step, with one line, and later no duration', () => {
-  const edits = now => Array.from({ length: 40 }, (_, i) => call('Edit', { startedAt: i * 6 * S, endedAt: i * 6 * S + 2 * S })).filter(one => one.endedAt <= now);
+  const edits = (now: number) => Array.from({ length: 40 }, (_, i) => call('Edit', { startedAt: i * 6 * S, endedAt: i * 6 * S + 2 * S })).filter(one => one.endedAt! <= now);
   assert.deepEqual(saidOver(MIN, edits).map(([, text]) => text), ['I just finished changing a file.']);
   assert.deepEqual(saidOver(2 * MIN, edits).map(([at, text]) => [at, text]), [[12, 'I just finished changing a file.'], [72, "I'm still changing a file."]]);
 });
 
 test('claim 6 (decision 1064): each list has three openings or more, and no line begins as the one before it did, for a guest too', () => {
   for (const [name, shapes] of Object.entries(SHAPES)) assert.ok(new Set(shapes.map(openingOf)).size >= 3, name);
-  const steps = [
+  const steps: Step[] = [
     { kind: 'running', words: 'reading the issue' }, { kind: 'running', words: 'changing a file', plain: 'changing a file' },
     { kind: 'done', words: 'reading the docs' }, { kind: 'done', words: 'reading some files', plain: 'reading some files' }, { kind: 'running' }, { kind: 'question' }, { kind: 'running', words: 'running the tests', since: 0 },
   ];
   let memory = NOTHING_SAID;
-  let before = [];
+  let before: string|string[] = [];
   let now = 0;
   // Every step after every other, and each one repeated.
   for (const a of steps) for (const b of steps) for (const step of [a, b]) {
     now += 5 * MIN;
     const next = nextLine(memory, step, now);
-    const openings = [next.line.text, next.line.plain].map(line => openingOf(line));
+    const openings = [next!.line.text, next!.line.plain].map(line => openingOf(line));
     for (const opening of openings) assert.ok(!before.includes(opening), `${opening} after ${before}`);
     before = openings;
-    memory = next.memory;
+    memory = next!.memory;
   }
 });
 
 test('a finished step that is said again is never said to be unfinished', () => {
-  const step = { kind: 'done', words: 'updating the issue' };
+  const step: Step = { kind: 'done', words: 'updating the issue' };
   let memory = NOTHING_SAID;
   for (let now = 0; now < 30 * MIN; now += 12 * S) {
     const next = nextLine(memory, step, now);
@@ -211,15 +212,15 @@ test('a finished step that is said again is never said to be unfinished', () => 
 });
 
 test('a new step is said at once, the old one after it is new again, and new work forgets the last step but not its shape', () => {
-  const [a, b] = [{ kind: 'running', words: 'reading the issue' }, { kind: 'running', words: 'running the tests' }];
+  const [a, b]: Step[] = [{ kind: 'running', words: 'reading the issue' }, { kind: 'running', words: 'running the tests' }];
   const one = nextLine(NOTHING_SAID, a, 0);
-  const two = nextLine(one.memory, b, 12 * S);
-  assert.equal(two.line.text, 'Running the tests now.');
-  assert.equal(nextLine(two.memory, a, 24 * S).line.text, 'Just reading the issue.');
-  assert.equal(nextLine(one.memory, { ...a, kind: 'done' }, 12 * S), undefined, 'just finished is the same step');
-  assert.equal(nextLine(forgetStep(one.memory), a, 12 * S).line.text, 'Reading the issue now.');
+  const two = nextLine(one!.memory, b, 12 * S);
+  assert.equal(two!.line.text, 'Running the tests now.');
+  assert.equal(nextLine(two!.memory, a, 24 * S)!.line.text, 'Just reading the issue.');
+  assert.equal(nextLine(one!.memory, { ...a, kind: 'done' }, 12 * S), undefined, 'just finished is the same step');
+  assert.equal(nextLine(forgetStep(one!.memory), a, 12 * S)!.line.text, 'Reading the issue now.');
 });
 
 test('a length of time is said in words, to the nearest that sounds natural', () => {
-  for (const [ms, words] of [[72 * S, 'about a minute'], [3.2 * MIN, 'about three minutes'], [13 * MIN, 'about fifteen minutes'], [31 * MIN, 'about half an hour'], [62 * MIN, 'about an hour'], [80 * MIN, 'more than an hour']]) assert.equal(longWords(ms), words);
+  for (const [ms, words] of [[72 * S, 'about a minute'], [3.2 * MIN, 'about three minutes'], [13 * MIN, 'about fifteen minutes'], [31 * MIN, 'about half an hour'], [62 * MIN, 'about an hour'], [80 * MIN, 'more than an hour']] satisfies [number, string][]) assert.equal(longWords(ms), words);
 });

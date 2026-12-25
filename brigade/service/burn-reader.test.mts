@@ -2,6 +2,7 @@
 // bucket / source-transition rules (GRIM-578 C1-C3).
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { appendFileSync, mkdtempSync, realpathSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,19 +14,20 @@ import {
   MAX_CHUNK_BYTES,
   parseAntigravityLine,
   readIncremental,
+type AntigravityState,
 } from './burn-reader.ts';
 import { openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
 import { checkout, standIn } from './stand-in.mts';
 import { until } from './wait.mts';
 
-const makeTmp = t => {
+const makeTmp = (t: TestContext) => {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'grim-burn-')));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 };
 
-const stepLine = (stepIndex, createdAt, inputTokens, outputTokens, extra = {}) =>
+const stepLine = (stepIndex: number, createdAt: string, inputTokens: number, outputTokens: number, extra: { note?: string; status?: string } = {}) =>
   `${JSON.stringify({
     type: 'PLANNER_RESPONSE',
     status: 'DONE',
@@ -92,9 +94,9 @@ test('C3: readIncremental reads past 4 MiB in one pass and preserves multi-byte 
   const line2 = stepLine(1, t1, 400, 50, { note: emoji });
   const line3 = stepLine(2, t2, 500, 60, { note: 'café' });
 
-  const seenNotes = [];
+  const seenNotes: unknown[] = [];
   const cursor = { offset: 0, remainder: Buffer.alloc(0), state: createAntigravityState() };
-  const parseWithNote = (line, state) => {
+  const parseWithNote = (line: Record<string, unknown>, state: AntigravityState) => {
     if (line.type === 'NOTE') seenNotes.push(line.text);
     if (typeof line.note === 'string') seenNotes.push(line.note);
     return parseAntigravityLine(line, state);
@@ -107,7 +109,7 @@ test('C3: readIncremental reads past 4 MiB in one pass and preserves multi-byte 
     { tokens: 450, at: Date.parse(t1) },
     { tokens: 560, at: Date.parse(t2) },
   ]);
-  assert.ok(seenNotes[0].endsWith(emoji), 'multi-byte UTF-8 character across 4 MiB boundary stays intact');
+  assert.ok((seenNotes[0] as string).endsWith(emoji), 'multi-byte UTF-8 character across 4 MiB boundary stays intact');
   assert.equal(seenNotes[1], emoji);
   assert.equal(seenNotes[2], 'café');
 });
@@ -124,7 +126,7 @@ test('C3: createBurnReader throttles normal pokes, runs force immediately, caps 
   writeFileSync(extraFile, stepLine(0, t2, 999, 1));
 
   let clock = Date.parse('2026-12-22T01:02:00.000Z');
-  const seen = [];
+  const seen: any[] = [];
   const reader = createBurnReader({
     parseLine: parseAntigravityLine,
     createState: createAntigravityState,
@@ -156,7 +158,7 @@ test('C3: createBurnReader throttles normal pokes, runs force immediately, caps 
   assert.deepEqual(seen[1].entries, [{ tokens: 340, at: Date.parse(t2) }]);
 
   // Forced poke while a read is in flight queues one trailing pass.
-  const slow = [];
+  const slow: unknown[] = [];
   let seenFirst = false;
   const coalesced = createBurnReader({
     parseLine: parseAntigravityLine,

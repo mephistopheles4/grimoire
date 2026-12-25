@@ -2,17 +2,19 @@
 // service takes it once, as outside input, and deletes it whatever it held.
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HAND_OVER_MS, HAND_OVER_SHAPE, MAX_CARRIED_TEXT, takeHandOver, writeHandOver } from './hand-over.ts';
+import type { HandOver, Unusable } from './hand-over.ts';
 
 const ID = 'a'.repeat(32);
 const LEAD = 'b'.repeat(32);
 const ORACLE = 'c'.repeat(32);
 
-const folderOf = t => {
+const folderOf = (t: TestContext) => {
   const folder = mkdtempSync(join(tmpdir(), 'gho-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   return folder;
@@ -38,13 +40,13 @@ const state = (at = Date.now()) => ({
   leads: [{ id: LEAD, entries: [{ n: 4, kind: 'member', from: ID, text: 'a report' }, { n: 5, kind: 'lead', from: ORACLE, text: 'a note' }], refused: 2, oracleDropped: 1 }],
 });
 
-const file = folder => join(folder, 'hand-over.json');
-const taken = folder => join(folder, 'hand-over.taken.json');
+const file = (folder: string) => join(folder, 'hand-over.json');
+const taken = (folder: string) => join(folder, 'hand-over.taken.json');
 
 test('brigade-service C124: what one service writes, the next takes whole, and the file is gone once read', t => {
   const folder = folderOf(t);
   const written = state();
-  assert.equal(writeHandOver(folder, written), true);
+  assert.equal(writeHandOver(folder, written as HandOver), true);
   assert.ok(existsSync(file(folder)));
   assert.deepEqual(takeHandOver(folder), { handOver: written });
   assert.ok(!existsSync(file(folder)), 'deleted once read');
@@ -60,7 +62,7 @@ test('brigade-service C125: a file over 10 minutes old, of an unknown shape, or 
     [JSON.stringify({ ...state(), shape: HAND_OVER_SHAPE + 1, more: 'a later shape' }), { unusable: 'unknown', shape: HAND_OVER_SHAPE + 1, ids: [ID] }],
     [JSON.stringify({ ...state(), paneKey: 'k'.repeat(64) }), { unusable: 'shape', shape: HAND_OVER_SHAPE, ids: [ID] }],
     [JSON.stringify({ shape: 'one' }), { unusable: 'unknown' }],
-  ];
+  ] satisfies [string, { unusable: string; shape: number; ids: string[]; } | { unusable: string; }][];
   for (const [body, expected] of cases) {
     writeFileSync(file(folder), body);
     assert.deepEqual(takeHandOver(folder), expected, body.slice(0, 80));
@@ -105,7 +107,7 @@ test('brigade-service C127: the shape refuses every sender kind but its own, ove
   ];
   for (const body of bad) {
     writeFileSync(file(folder), JSON.stringify(body));
-    const { ids, ...answer } = takeHandOver(folder);
+    const { ids, ...answer } = takeHandOver(folder) as Unusable;
     assert.ok(!(ids ?? []).includes('../records/x'), 'an id that is none labels nobody');
     assert.deepEqual(answer, { unusable: 'shape', shape: HAND_OVER_SHAPE }, JSON.stringify(body).slice(0, 200));
   }

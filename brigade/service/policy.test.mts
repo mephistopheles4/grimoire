@@ -9,8 +9,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEFAULTS } from './names.ts';
-import { startService } from './service.ts';
+import { DEFAULTS, type Place } from './names.ts';
+import { startService, type Service } from './service.ts';
 import { checkout, connect, request, standIn, whyOf } from './stand-in.mts';
 import { POLICY_SAYS, REFUSAL_NEXTS, REFUSALS } from './words.ts';
 
@@ -25,8 +25,8 @@ const DAY = 24 * 60 * 60 * 1000;
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbp-')));
 const folder = checkout(join(work, 'repo'));
-const open = [];
-let at, harness, count = 0;
+const open: (Service|null)[] = [];
+let at: Place, harness: any, count = 0;
 
 beforeEach(() => {
   const data = join(work, `data-${count++}`);
@@ -36,50 +36,53 @@ beforeEach(() => {
 });
 
 after(async () => {
-  await Promise.all(open.map(service => service.close()));
+  await Promise.all(open.map(service => service!.close()));
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-async function serve(settings = {}) {
+async function serve(settings: Partial<typeof DEFAULTS> = {}) {
   const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses: new Map([['stand-in', harness]]) });
   open.push(service);
   return service;
 }
 
-const ofModel = id => ({ _meta: { [CONVERSATION]: id, [ROOT]: id } });
-const ofPanel = id => ({ _meta: { [CONVERSATION]: id } });
+/** What a tool is given: JSON of its own. */
+type ToolArgs = Record<string, unknown>;
+
+const ofModel = (id: string) => ({ _meta: { [CONVERSATION]: id, [ROOT]: id } });
+const ofPanel = (id: string) => ({ _meta: { [CONVERSATION]: id } });
 
 /** An Antigravity lead with its in-app panel: `call` is its model, `press` its page. */
 async function app() {
   const client = await connect(at, { folder });
   await client.ask('initialize', UI);
-  const tool = (name, args, params) => client.ask('tools/call', { ...params, name, arguments: args });
-  const press = (name, args = {}) => tool(name, args, ofPanel(A));
+  const tool = (name: string, args: ToolArgs, params: object) => client.ask('tools/call', { ...params, name, arguments: args });
+  const press = (name: string, args: ToolArgs = {}) => tool(name, args, ofPanel(A));
   return {
     ...client,
-    call: async (name, args) => whyOf((await tool(name, args, ofModel(A))).content[0].text),
+    call: async (name: string, args: ToolArgs): Promise<string> => whyOf((await tool(name, args, ofModel(A))).content[0].text as string),
     press,
     snapshot: async () => (await press('panel_snapshot')).structuredContent,
   };
 }
-const refusal = given => (given.isError ? whyOf(given.content[0].text) : `not refused: ${JSON.stringify(given)}`);
+const refusal = (given: any) => (given.isError ? whyOf(given.content[0].text) : `not refused: ${JSON.stringify(given)}`);
 
 const records = () => readdirSync(join(at.folder, 'records')).map(file => JSON.parse(readFileSync(join(at.folder, 'records', file), 'utf8')));
-const recordOf = name => records().find(record => record.name === name);
-const run = (lead, name) => lead.call('start', request({ folder, name }));
-const logOf = file => (existsSync(join(at.folder, file)) ? readFileSync(join(at.folder, file), 'utf8') : '');
+const recordOf = (name: string) => records().find(record => record.name === name);
+const run = (lead: any, name: string) => lead.call('start', request({ folder, name }));
+const logOf = (file: string) => (existsSync(join(at.folder, file)) ? readFileSync(join(at.folder, file), 'utf8') : '');
 const listFile = () => join(at.folder, 'owner-list.json');
 /** Makes `name` ask, and answers what the answers it got were: true for an allow. */
-function asks(name, fields = {}) {
-  const given = [];
+function asks(name: string, fields: Partial<Record<'kind' | 'title' | 'input' | 'options' | 'answer', unknown>> = {}) {
+  const given: boolean[] = [];
   harness.members.get(name).events.asks({
     kind: 'execute', title: 'Run npm test', input: JSON.stringify({ rawInput: { command: 'npm test' } }), options: ['Allow once', 'Deny'],
-    answer: allow => (given.push(allow), true), ...fields,
+    answer: (allow: boolean) => (given.push(allow), true), ...fields,
   });
   return { id: recordOf(name).request?.id, given };
 }
 /** The lead's status, by member name. */
-const seen = async lead => Object.fromEntries((await lead.call('status', {})).split('\n').slice(1).map(line => JSON.parse(line)).map(member => [member.name, member]));
+const seen = async (lead: any) => Object.fromEntries((await lead.call('status', {})).split('\n').slice(1).map((line: string) => JSON.parse(line)).map((member: any) => [member.name, member]));
 
 test('claim 4: no tool call allows; the request stays held; the in-app panel\'s press still does', async () => {
   await serve();
@@ -146,7 +149,7 @@ test('claim 6: a request passed to the owner is denied at once with the reason o
   assert.deepEqual([kept.answer, kept.who], ['owner', 'lead']);
   // The lead sees its members' entries, never their input.
   const { ownerList } = (await seen(lead)).worker;
-  assert.deepEqual(ownerList.map(({ id: shown, title, note, why }) => [shown, title, note, why]), [[id, 'Run npm test', 'It needs the network.', 'passed']]);
+  assert.deepEqual(ownerList.map(({ id: shown, title, note, why }: any) => [shown, title, note, why]), [[id, 'Run npm test', 'It needs the network.', 'passed']]);
   assert.ok(!JSON.stringify(ownerList).includes('rawInput'));
 });
 
@@ -166,7 +169,7 @@ test('claim 5: a request nobody answers is denied at its deadline with the reaso
   t.mock.timers.tick(1);
   assert.deepEqual(asked.given, [false]);
   assert.deepEqual(sent, [`Run npm test was denied. ${POLICY_SAYS.timedOut}`]);
-  assert.deepEqual(recordOf('worker').answered.map(({ answer, who }) => [answer, who]), [['deny', 'timeout']]);
+  assert.deepEqual(recordOf('worker').answered.map(({ answer, who }: any) => [answer, who]), [['deny', 'timeout']]);
   assert.equal(JSON.parse(readFileSync(listFile(), 'utf8'))[0].why, 'timed out');
 
   // An answer in time stops the clock; the next request has its own.
@@ -188,10 +191,10 @@ test('GRIM-224: a member\'s entries go from the owner\'s list when it ends, and 
   t.mock.timers.tick(DEFAULTS.answerMs);
   assert.deepEqual(timed.given, [false]);
   await lead.call('answer', { request: asks('other').id, decision: 'owner' });
-  assert.deepEqual((await lead.snapshot()).ownerList.map(({ name, why }) => [name, why]), [['worker', 'timed out'], ['other', 'passed']]);
+  assert.deepEqual((await lead.snapshot()).ownerList.map(({ name, why }: any) => [name, why]), [['worker', 'timed out'], ['other', 'passed']]);
   assert.match(await lead.call('stop', { member: 'worker' }), /worker is stopped/);
-  assert.deepEqual(JSON.parse(readFileSync(listFile(), 'utf8')).map(({ name }) => name), ['other']);
-  assert.deepEqual((await lead.snapshot()).ownerList.map(({ name }) => name), ['other']);
+  assert.deepEqual(JSON.parse(readFileSync(listFile(), 'utf8')).map(({ name }: any) => name), ['other']);
+  assert.deepEqual((await lead.snapshot()).ownerList.map(({ name }: any) => name), ['other']);
   assert.equal((await seen(lead)).worker.ownerList, undefined);
   assert.match(logOf('service.log'), /owner list: the entries of a member that ended went/);
 });
@@ -199,7 +202,7 @@ test('GRIM-224: a member\'s entries go from the owner\'s list when it ends, and 
 test('GRIM-224: at the start, the entries of a member whose record has ended go, and a live member\'s stay', async () => {
   const records = join(at.folder, 'records');
   mkdirSync(records, { recursive: true });
-  const record = (id, state) => ({
+  const record = (id: string, state: string) => ({
     id, name: id.slice(0, 4), harness: 'stand-in', repository: 'owner/repo', worktree: join(folder, '.claude', 'worktrees', id.slice(0, 4)), issue: 'GRIM-1', starter: 'c-1', lead: 'c-1', leadGone: true, depth: 1,
     state, stateAt: Date.now(), heartbeat: Date.now(), answered: [],
   });
@@ -207,10 +210,10 @@ test('GRIM-224: at the start, the entries of a member whose record has ended go,
   writeFileSync(join(records, `${ended}.json`), JSON.stringify({ ...record(ended, 'failed'), reason: 'crash' }));
   writeFileSync(join(records, `${done}.json`), JSON.stringify(record(done, 'done')));
   writeFileSync(join(records, `${live}.json`), JSON.stringify(record(live, 'working')));
-  const listed = (id, member) => ({ id, member, name: member.slice(0, 4), lead: 'c-1', harness: 'stand-in', kind: 'execute', lines: 1, isCut: false, why: 'timed out', at: Date.now() - 1 });
+  const listed = (id: string, member: string) => ({ id, member, name: member.slice(0, 4), lead: 'c-1', harness: 'stand-in', kind: 'execute', lines: 1, isCut: false, why: 'timed out', at: Date.now() - 1 });
   writeFileSync(listFile(), JSON.stringify([listed('of-ended', ended), listed('of-done', done), listed('of-live', live)]));
   await serve();
-  assert.deepEqual(JSON.parse(readFileSync(listFile(), 'utf8')).map(({ id }) => id), ['of-live']);
+  assert.deepEqual(JSON.parse(readFileSync(listFile(), 'utf8')).map(({ id }: any) => id), ['of-live']);
 });
 
 test('claim 9: the owner\'s Allow on an entry sends the message of S5.3, and passes the same member, tool and input once', async () => {
@@ -250,7 +253,7 @@ test('claim 9: a pass covers only the input the owner saw; a cut input, one with
   const lead = await app();
   await run(lead, 'worker');
   harness.members.get('worker').events.state('working');
-  const pass = async fields => {
+  const pass = async (fields: Parameters<typeof asks>[1]) => {
     const { id } = asks('worker', fields);
     await lead.call('answer', { request: id, decision: 'owner' });
     return { id, said: await lead.press('panel_answer_entry', { entry: id, decision: 'allow' }) };
@@ -271,7 +274,7 @@ test('claim 9: a pass covers only the input the owner saw; a cut input, one with
   // Leave takes an entry off and tells the member nothing.
   const before = harness.members.get('worker').sent.length;
   assert.equal((await lead.press('panel_answer_entry', { entry: elsewhere.id, decision: 'leave' })).isError, undefined);
-  assert.ok(!(await seen(lead)).worker.ownerList?.some(({ id }) => id === elsewhere.id));
+  assert.ok(!(await seen(lead)).worker.ownerList?.some(({ id }: any) => id === elsewhere.id));
   assert.equal(harness.members.get('worker').sent.length, before);
   assert.match(logOf('service.log'), /"what":"leave","surface":"app panel"/);
 });
@@ -319,11 +322,11 @@ test('claim 9: no pass outlives a restart of the service', async () => {
   const second = asks('worker').id;
   await lead.call('answer', { request: second, decision: 'owner' });
   await lead.press('panel_answer_entry', { entry: id, decision: 'allow' });
-  await first.close();
+  await first!.close();
   // Passes live in memory alone: nothing the service wrote holds one's digest.
   const digest = createHash('sha256').update(JSON.stringify({ rawInput: { command: 'npm test' } })).digest('hex');
-  const written = dir => readdirSync(dir, { withFileTypes: true }).flatMap(item => (item.isDirectory() ? written(join(dir, item.name)) : [readFileSync(join(dir, item.name), 'latin1')]));
-  assert.ok(!written(at.folder).some(text => text.includes(digest)));
+  const written = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(item => (item.isDirectory() ? written(join(dir, item.name)) : [readFileSync(join(dir, item.name), 'latin1')]));
+  assert.ok(!written(at.folder).some((text: string) => text.includes(digest)));
   await serve();
   lead = await app();
   // The member ended with the service, so its entries went with it (GRIM-224), and passes go with the service's memory.
@@ -350,7 +353,7 @@ test('claim 12: the record keeps no reason text, and the logs no input, title, r
 
   const record = JSON.stringify(recordOf('worker').answered);
   assert.ok(!record.includes('Reason') && !record.includes('Note'));
-  assert.deepEqual(recordOf('worker').answered.map(({ reasonLength }) => reasonLength), [`Reason ${SECRET}`.length, undefined, undefined]);
+  assert.deepEqual(recordOf('worker').answered.map(({ reasonLength }: any) => reasonLength), [`Reason ${SECRET}`.length, undefined, undefined]);
   for (const file of ['service.log', 'start.log']) for (const word of [SECRET, 'Title', 'Reason', 'Note']) assert.ok(!logOf(file).includes(word), `${file} ${word}`);
 });
 
@@ -369,13 +372,13 @@ test('claim 14: a record saved before loads and shows; the list keeps 20 a membe
   writeFileSync(join(records, `${id}.json`), JSON.stringify(old));
   // And a list with an entry a day old. One read of the clock for all of them, or two a millisecond apart could get the same time.
   const now = Date.now();
-  const listed = n => ({ id: `e${n}`, member: 'm1', name: 'one', lead: 'c-1', harness: 'stand-in', kind: 'execute', title: 'T', lines: 1, isCut: false, input: '{}', why: 'passed', at: now - n });
+  const listed = (n: number) => ({ id: `e${n}`, member: 'm1', name: 'one', lead: 'c-1', harness: 'stand-in', kind: 'execute', title: 'T', lines: 1, isCut: false, input: '{}', why: 'passed', at: now - n });
   writeFileSync(listFile(), JSON.stringify([listed(DAY + 1), listed(1), { ...listed(-DAY), id: 'later' }, { ...listed(2), id: 'of-old', member: id, name: 'old', title: `Run ${SECRET}`, input: SECRET }]));
   const before = Date.now();
   await serve();
   // What expired while no service ran, and an entry dated later than now, go from the file at the start,
   // and the file is written again with no input in it.
-  assert.deepEqual(JSON.parse(readFileSync(listFile(), 'utf8')).map(({ id: kept }) => kept), ['of-old', 'e1']);
+  assert.deepEqual(JSON.parse(readFileSync(listFile(), 'utf8')).map(({ id: kept }: any) => kept), ['of-old', 'e1']);
   assert.ok(!readFileSync(listFile(), 'utf8').includes('"input"') && !readFileSync(listFile(), 'utf8').includes(SECRET));
   const lead = await app();
   assert.match(await lead.call('take_over', { member: 'old' }), /^You are now the lead of old/);
@@ -391,23 +394,23 @@ test('claim 14: a record saved before loads and shows; the list keeps 20 a membe
   await run(lead, 'two');
   harness.members.get('one').events.state('working');
   harness.members.get('two').events.state('working');
-  const pass = async name => lead.call('answer', { request: asks(name).id, decision: 'owner' });
+  const pass = async (name: string) => lead.call('answer', { request: asks(name).id, decision: 'owner' });
   for (let n = 0; n < 21; n++) await pass('one');
   await pass('two');
   const list = () => JSON.parse(readFileSync(listFile(), 'utf8'));
-  const ofOne = list().filter(({ member }) => member === recordOf('one').id);
+  const ofOne = list().filter(({ member }: any) => member === recordOf('one').id);
   assert.equal(ofOne.length, 20);
-  assert.deepEqual([list().length, list().some(({ id: kept }) => kept === 'e1')], [23, true], 'the planted day-old entry went; the 21st of one dropped one\'s oldest, not another member\'s');
+  assert.deepEqual([list().length, list().some(({ id: kept }: any) => kept === 'e1')], [23, true], 'the planted day-old entry went; the 21st of one dropped one\'s oldest, not another member\'s');
   assert.match(logOf('service.log'), /owner list: the oldest entry of a member over its limit went/);
 
   // Past 200 in all, the oldest of all goes.
   const many = Array.from({ length: 200 }, (_, n) => ({ ...listed(1000 + n), id: `m${n}`, member: `x${n}` }));
-  await Promise.all(open.map(service => service.close()));
+  await Promise.all(open.map(service => service!.close()));
   writeFileSync(listFile(), JSON.stringify(many));
   await serve();
   const again = await app();
   await run(again, 'three');
   harness.members.get('three').events.state('working');
   await again.call('answer', { request: asks('three').id, decision: 'owner' });
-  assert.deepEqual([list().length, list().some(({ id: kept }) => kept === 'm199'), list().some(({ id: kept }) => kept === 'm0')], [200, false, true]);
+  assert.deepEqual([list().length, list().some(({ id: kept }: any) => kept === 'm199'), list().some(({ id: kept }: any) => kept === 'm0')], [200, false, true]);
 });
