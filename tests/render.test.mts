@@ -21,9 +21,12 @@ import { renderer, exampleBox, run, scriptBlocks } from './helpers.mts';
 const work = mkdtempSync(join(tmpdir(), 'grimoire-render-'));
 after(() => rmSync(work, { recursive: true, force: true }));
 
+/** A box file, as a test reshapes it: its rows, its reasons and its presets are loose. */
+type Box = { title: string; problem?: string; dims: any[]; rel: Record<string, any>; presets: any[]; [key: string]: any };
+
 // The smallest box the validator accepts. Two rows, one chosen option in each,
 // one edge, two presets of which one changes an option.
-function box(patch = {}) {
+function box(patch = {}): Box {
   return {
     title: 'A box',
     problem: 'A box needs one statement of what it decides. This one decides nothing; it exists so a test has a valid box to break.',
@@ -59,7 +62,7 @@ function box(patch = {}) {
   };
 }
 
-function write(name, value) {
+function write(name: string, value: unknown) {
   const p = join(work, name);
   writeFileSync(p, JSON.stringify(value));
   return p;
@@ -172,8 +175,8 @@ test('--sel refuses an option id that is not in the box', () => {
 // chain needs three rows: an edge out of row one, an edge out of row two, and
 // the far option in row three. Each test writes the edges it needs and reads
 // the finding back off the command line.
-function chainBox(rel) {
-  const row = (id, name, p) => ({ id, name, opts: [
+function chainBox(rel: Record<string, string[][]>) {
+  const row = (id: string, name: string, p: string) => ({ id, name, opts: [
     { id: `${p}1`, label: `Option ${p}1`, short: `${p.toUpperCase()}1`, chosen: true, src: 'test' },
     { id: `${p}2`, label: `Option ${p}2`, short: `${p.toUpperCase()}2`, strawman: true },
   ] });
@@ -189,7 +192,7 @@ function chainBox(rel) {
   };
 }
 
-const checkChain = (name, rel) => run(renderer, [write(name, chainBox(rel)), '--check']).stdout;
+const checkChain = (name: string, rel: Record<string, string[][]>) => run(renderer, [write(name, chainBox(rel)), '--check']).stdout;
 
 test('two req edges derive a requires relation, and the finding names the path', () => {
   const out = checkChain('chain-req.box.json', {
@@ -315,9 +318,9 @@ test('the sheet sits in the zone border, with the réseau on its field and not u
   // The zone border is the only frame: the sheet has no border of its own and
   // fills the field, so the page is not framed twice.
   assert.match(html, /#zones>\.vl-zones-field\{[^}]*padding:0\}/);
-  assert.doesNotMatch(html.match(/\n\.sheet\{[^}]*\}/)[0], /border/);
+  assert.doesNotMatch(html.match(/\n\.sheet\{[^}]*\}/)![0], /border/);
   // Drawing sheets skip I and O, so a zone letter never reads as a figure.
-  assert.equal(html.match(/LETTERS = '([A-Z]+)'/)[1], 'ABCDEFGHJKLMNPQRSTUVWX');
+  assert.equal(html.match(/LETTERS = '([A-Z]+)'/)![1], 'ABCDEFGHJKLMNPQRSTUVWX');
 });
 
 test('a default render writes a page the repository already ignores', () => {
@@ -422,7 +425,7 @@ test('a box whose text closes the script block cannot close it', () => {
   // inside a JavaScript string and does nothing, so the count that matters is
   // the closing one: the injected page must close exactly as many blocks as
   // the same box closes without the payload.
-  const closes = s => (readFileSync(s, 'utf8').match(/<\/script\s*>/gi) || []).length;
+  const closes = (s: string) => (readFileSync(s, 'utf8').match(/<\/script\s*>/gi) || []).length;
   assert.equal(closes(out), closes(clean), 'the payload closed no script block');
 });
 
@@ -477,7 +480,7 @@ test('box text cannot splice the template through a replacement pattern', () => 
 
     // One page, not one and a fragment of another. A spliced template shows up
     // as a second copy of the document's own tail.
-    const count = (re) => (html.match(re) || []).length;
+    const count = (re: RegExp) => (html.match(re) || []).length;
     assert.equal(count(/<\/html\s*>/gi), 1, `${pattern} duplicated the document`);
     assert.equal(
       count(/<\/script\s*>/gi),
@@ -561,8 +564,8 @@ test('box text that spells a placeholder lands as text, not as a template insert
   assert.equal(r.code, 0, r.stderr);
   const html = readFileSync(out, 'utf8');
 
-  assert.equal(/<title>([\s\S]*?) — eagle-eye<\/title>/.exec(html)[1], b.title.replace(/[<>&]/g, ''), 'the title holds the box title and nothing spliced in');
-  assert.equal(JSON.parse(/const BOX = (.*);\n/.exec(html)[1]).rel.a1.why, b.rel.a1.why, 'the why reaches the page as itself');
+  assert.equal(/<title>([\s\S]*?) — eagle-eye<\/title>/.exec(html)![1], b.title.replace(/[<>&]/g, ''), 'the title holds the box title and nothing spliced in');
+  assert.equal(JSON.parse(/const BOX = (.*);\n/.exec(html)![1]).rel.a1.why, b.rel.a1.why, 'the why reaches the page as itself');
   assert.doesNotMatch(html, /<script>\s*\/\*MODULE\*\/\s*<\/script>/, 'the module slot is filled');
 });
 
@@ -847,14 +850,14 @@ test('a second --sel exits 2, as it does in the audit', () => {
 
 const tourStop = (over = {}) => ({ region: 'verdict', now: 'As chosen, nothing conflicts.', ...over });
 let tn = 0;
-function withBoxTour(tour) {
+function withBoxTour(tour: unknown) {
   const box = JSON.parse(readFileSync(exampleBox, 'utf8'));
   if (tour === undefined) delete box.tour; else box.tour = tour;
   const p = join(work, `tour-${tn++}.box.json`);
   writeFileSync(p, JSON.stringify(box, null, 2));
   return p;
 }
-const checkBox = file => run(renderer, [file, '--check']);
+const checkBox = (file: string) => run(renderer, [file, '--check']);
 
 test('a tour stop that names a region the page has is accepted', () => {
   const r = checkBox(withBoxTour([tourStop()]));
@@ -875,7 +878,7 @@ test('a tour that is not a list, or an empty one, or a stop with an unknown key 
     [[tourStop({ target: '#verdict' })], /error: tour\[0\]: unknown key "target"/],
     [[{ region: 'verdict' }], /error: tour\[0\]\.now: required/],
     [[tourStop({ now: '  ' })], /error: tour\[0\]\.now: required/],
-  ];
+  ] satisfies [object, RegExp][];
   for (const [tour, pattern] of cases) {
     const r = checkBox(withBoxTour(tour));
     assert.equal(r.code, 1, JSON.stringify(tour));
@@ -890,7 +893,7 @@ test('a tour stop changes only options the box has, opens only a row it has, and
     [tourStop({ set: { build: 'home-repo' } }), /error: tour\[0\]\.set: "home-repo" is not an option of "build"/],
     [tourStop({ region: 'cards', open: 'constructor' }), /error: tour\[0\]\.open: no row "constructor"/],
     [tourStop({ view: 'grid' }), /error: tour\[0\]\.view: "grid" is not findings or sheet/],
-  ];
+  ] satisfies [{ region: string; now: string }, RegExp][];
   for (const [s, pattern] of cases) {
     const r = checkBox(withBoxTour([s]));
     assert.equal(r.code, 1, JSON.stringify(s));
@@ -905,7 +908,7 @@ test('a tour stop puts the page in a state that shows its region', () => {
     [tourStop({ region: 'index', view: 'sheet' }), /error: tour\[0\]: the index is drawn in the findings view/],
     [tourStop({ region: 'cards' }), /error: tour\[0\]: the option cards show only with a row open — add "open"/],
     [tourStop({ region: 'findings', open: 'build' }), /error: tour\[0\]: the findings show only with no row open — leave "open" out/],
-  ];
+  ] satisfies [{ region: string; now: string }, RegExp][];
   for (const [s, pattern] of cases) {
     const r = checkBox(withBoxTour([s]));
     assert.equal(r.code, 1, JSON.stringify(s));
@@ -914,14 +917,14 @@ test('a tour stop puts the page in a state that shows its region', () => {
   assert.equal(checkBox(withBoxTour([tourStop({ region: 'sheet', view: 'sheet' })])).code, 0);
 });
 test('the page offers the tour beside the scheme control, and says why not when the box has none', () => {
-  const page = file => {
+  const page = (file: string) => {
     const out = join(work, `tour-page-${tn++}.html`);
     const r = run(renderer, [file, '--out', out]);
     assert.equal(r.code, 0, r.stderr);
     return readFileSync(out, 'utf8');
   };
   // The module's source is inlined too and holds the same markup as a string.
-  const buttons = html => html.match(/(?<![`'])<button[^>]*id="tour"[^>]*>/g) || [];
+  const buttons = (html: string) => html.match(/(?<![`'])<button[^>]*id="tour"[^>]*>/g) || [];
   const html = page(withBoxTour([tourStop(), tourStop({ region: 'index' })]));
   const on = buttons(html);
   assert.equal(on.length, 1);

@@ -14,10 +14,12 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { audit, renderer, root, run, runAsync } from './helpers.mts';
+import type { RunResult } from './helpers.mts';
 
 const work = mkdtempSync(join(tmpdir(), 'grimoire-audit-'));
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -33,7 +35,7 @@ const OR_KEY = `sk-or-v1-${'5eed'.repeat(16)}`;
 
 // Every child starts with no key and no endpoint. A key in the developer's
 // shell must never reach a test that did not ask for one.
-function runAudit(args, env = {}) {
+function runAudit(args: string[]|undefined, env = {}) {
   return runAsync(audit, args, {
     env: {
       TYPESAFE_API_KEY: null,
@@ -45,13 +47,16 @@ function runAudit(args, env = {}) {
   });
 }
 
+/** What a stand-in service answers its n-th request, whose body it has read. */
+type Reply = (body: any, n: number) => { status?: number; body: unknown };
+
 /**
  * A loopback stand-in for the service. `reply(body, n)` returns what the n-th
  * request gets: `{ status, body }`, where a string body is sent as it stands.
  * The default answers every question it was asked with a flat 0.2.
  */
-async function fake(reply = body => ({ body: { model: 'fake', answers: flat(body, 0.2) } })) {
-  const seen = [];
+async function fake(reply: Reply = body => ({ body: { model: 'fake', answers: flat(body, 0.2) } })) {
+  const seen: any[] = [];
   const server = createServer((req, res) => {
     let data = '';
     req.setEncoding('utf8');
@@ -64,8 +69,8 @@ async function fake(reply = body => ({ body: { model: 'fake', answers: flat(body
       res.end(typeof r.body === 'string' ? r.body : JSON.stringify(r.body));
     });
   });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address();
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${port}/v1/systemone`,
     seen,
@@ -73,11 +78,11 @@ async function fake(reply = body => ({ body: { model: 'fake', answers: flat(body
   };
 }
 
-function flat(body, p) {
+function flat(body: any, p: number) {
   return Object.fromEntries(Object.keys(body.questions).map(q => [q, { type: 'noul', noul: p }]));
 }
 
-function assertNoKey(r) {
+function assertNoKey(r: RunResult) {
   for (const k of [KEY, OR_KEY]) {
     assert.ok(!r.stdout.includes(k), 'a key reached standard output');
     assert.ok(!r.stderr.includes(k), 'a key reached standard error');
@@ -181,7 +186,7 @@ test('--dry-run and --provider name the provider a run would use', async () => {
       [{ TYPESAFE_API_KEY: KEY, OPENROUTER_API_KEY: OR_KEY }, 'TypeSafe'],
       [{ TYPESAFE_API_KEY: OR_KEY }, 'none'],
       [{}, 'none'],
-    ];
+    ] satisfies [Record<string, string>, string][];
     for (const [keys, want] of cases) {
       const r = await runAudit(['--provider'], { EAGLE_EYE_AUDIT_ENDPOINT: svc.url, ...keys });
       assert.equal(r.code, 0, r.stderr);
@@ -254,7 +259,7 @@ test('--dry-run prints one request body with the rich state, and sends nothing',
     const body = JSON.parse(r.stdout);
     assert.equal(body.model, 'jev-latest');
     assert.equal(Object.keys(body.questions).length, 8);
-    for (const q of Object.values(body.questions)) assert.equal(q.type, 'noul');
+    for (const q of Object.values<any>(body.questions)) assert.equal(q.type, 'noul');
 
     // The first argued edge in the decisions box: publishing in somebody
     // else's marketplace rules out promising answers on issues. Written out
@@ -293,14 +298,14 @@ const INSIDE = 'Under this option the author publishes no repository, so there i
 const UNDER = 'The host repo sets the version scheme.';
 function decisionsReply() {
   const box = JSON.parse(readFileSync(decisions, 'utf8'));
-  const labels = new Map(box.dims.flatMap(d => d.opts.map(o => [o.id, o.label])));
+  const labels = new Map(box.dims.flatMap((d: any) => d.opts.map((o: any) => [o.id, o.label])));
   const sourced = new Map();
-  for (const entry of Object.values(box.rel)) {
+  for (const entry of Object.values<any>(box.rel)) {
     for (const [target, , why, tier] of entry.rel ?? []) {
       if (tier === 'sourced') sourced.set(why, labels.get(target));
     }
   }
-  return body => {
+  return (body: any) => {
     const { why, target } = body.state.edge;
     let weak = 0.2;
     if (sourced.has(why) && sourced.get(why) !== target.option) weak = 0.6 + 0.1 * (why.length % 3);
@@ -312,7 +317,7 @@ function decisionsReply() {
   };
 }
 
-const blocks = stdout => stdout.split(/\r?\n\r?\n/).filter(b => /^(FLAG| {4}) {2}\S/.test(b));
+const blocks = (stdout: string) => stdout.split(/\r?\n\r?\n/).filter((b: string) => /^(FLAG| {4}) {2}\S/.test(b));
 
 test('the kept decisions box ranks, calibrates on six shuffled controls, and flags the edge inside their range', async () => {
   const svc = await fake(decisionsReply());
@@ -338,7 +343,7 @@ test('the kept decisions box ranks, calibrates on six shuffled controls, and fla
 
     const all = blocks(r.stdout);
     assert.equal(all.length, 5);
-    const flagged = all.filter(b => b.startsWith('FLAG'));
+    const flagged = all.filter((b: string) => b.startsWith('FLAG'));
     assert.equal(flagged.length, 1);
     assert.equal(flagged[0], all[0], 'the flagged edge ranks first');
     assert.match(flagged[0], /What the repo holds: Somebody else's repo rules out What the README shows first: Live page/);
@@ -355,7 +360,7 @@ test('the kept decisions box ranks, calibrates on six shuffled controls, and fla
     assert.equal(json.edges.length, 5);
     assert.equal(json.controls.length, 6);
     assert.deepEqual(
-      json.edges.filter(e => e.flagged).map(e => `${e.source} ${e.kind} ${e.target}`),
+      json.edges.filter((e: any) => e.flagged).map((e: any) => `${e.source} ${e.kind} ${e.target}`),
       ['scope-guest conf proof-pages'],
     );
 
@@ -377,7 +382,7 @@ test('a box with no sourced edge gets an uncalibrated ranking, flags nothing, an
     assert.deepEqual(lines[0].match(/\d+/g), ['0', '0', '4']);
     const all = blocks(r.stdout);
     assert.equal(all.length, 1);
-    assert.ok(all.every(b => !b.startsWith('FLAG')));
+    assert.ok(all.every((b: string) => !b.startsWith('FLAG')));
   } finally {
     await svc.close();
   }
@@ -457,7 +462,7 @@ const SOURCED_UNMET = 'Branch protection blocks a merge on a required check, and
 
 // The edges the renderer names for a code, read off its own --sel lines, as
 // `<why> [<tier>]`. The audit must treat exactly these as active.
-function rendererActive(code) {
+function rendererActive(code: string) {
   const r = run(renderer, [decisions, '--sel', code]);
   assert.equal(r.code, 0, r.stderr);
   return r.stdout
@@ -484,7 +489,7 @@ test('--sel scores only the configuration\'s argued edges, against the full run\
     assert.match(r.stderr, /^Sent 8 requests to TypeSafe, charged to your key\./m);
     // A control reuses a sourced `why` with another target, so the test is the
     // pair: that `why` never goes out pointing at its own target.
-    const own = s => s.body.state.edge.why === SOURCED_UNMET && s.body.state.edge.target.option === 'A GitHub Action checks every example box on push. Tags on top.';
+    const own = (s: any) => s.body.state.edge.why === SOURCED_UNMET && s.body.state.edge.target.option === 'A GitHub Action checks every example box on push. Tags on top.';
     assert.equal(svc.seen.filter(own).length, 0, 'the sourced active edge was sent');
     assert.match(r.stdout, /Calibrated: 6 shuffled controls score 0\.60 to 0\.80 on weakly connected/);
 
@@ -502,17 +507,17 @@ test('--sel scores only the configuration\'s argued edges, against the full run\
     assert.equal(json.sel, FAILING);
     assert.equal(json.holds, false);
     assert.equal(json.controls.length, 6);
-    assert.deepEqual(json.edges.map(e => `${e.why} [${e.tier}]`).sort(), rendererActive(FAILING));
-    const unscored = json.edges.filter(e => e.scored === false);
-    assert.deepEqual(unscored.map(e => `${e.source} ${e.kind} ${e.target}`), ['sec-platform req rel-ci']);
+    assert.deepEqual(json.edges.map((e: any) => `${e.why} [${e.tier}]`).sort(), rendererActive(FAILING));
+    const unscored = json.edges.filter((e: any) => e.scored === false);
+    assert.deepEqual(unscored.map((e: any) => `${e.source} ${e.kind} ${e.target}`), ['sec-platform req rel-ci']);
     assert.equal(unscored[0].scores, undefined);
 
     // Each scored edge carries the flag the full run gives it.
     const full = await runAudit([decisions, '--json', fullSidecar], env);
     assert.equal(full.code, 0, full.stderr);
     const fullJson = JSON.parse(readFileSync(fullSidecar, 'utf8'));
-    const fullFlags = new Map(fullJson.edges.map(e => [`${e.source} ${e.kind} ${e.target}`, e.flagged]));
-    const scored = json.edges.filter(e => e.scored !== false);
+    const fullFlags = new Map(fullJson.edges.map((e: any) => [`${e.source} ${e.kind} ${e.target}`, e.flagged]));
+    const scored = json.edges.filter((e: any) => e.scored !== false);
     assert.equal(scored.length, 2);
     for (const e of scored) assert.equal(e.flagged, fullFlags.get(`${e.source} ${e.kind} ${e.target}`), `${e.source} ${e.kind} ${e.target}`);
     assert.equal(json.threshold, fullJson.threshold);
@@ -590,7 +595,7 @@ test('--sel scores an argued conflict whose mirror is sourced, which the rendere
     assert.equal(r.code, 0, r.stderr);
     const json = JSON.parse(readFileSync(sidecar, 'utf8'));
     assert.deepEqual(
-      json.edges.map(e => `${e.source} ${e.kind} ${e.target} ${e.scored}`).sort(),
+      json.edges.map((e: any) => `${e.source} ${e.kind} ${e.target} ${e.scored}`).sort(),
       ['proof-pages conf scope-guest false', 'scope-guest conf proof-pages true'],
     );
   } finally {
@@ -710,8 +715,8 @@ test('an unreachable service is retried once, then fails', async () => {
 // half of the paragraph that ADR gained with this tool: code that calls a
 // service names it, and prose does not.
 test('under skills/, only the audit script names a provider', () => {
-  const hits = [];
-  const walk = dir => {
+  const hits: string[] = [];
+  const walk = (dir: string) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, e.name);
       if (e.isDirectory()) walk(p);
@@ -728,8 +733,8 @@ test('under skills/, only the audit script names a provider', () => {
 // names one of two hosts. A host assembled at run time from parts would pass;
 // review holds that. The loopback-only endpoint override has its own tests.
 // Every scheme counts, whatever follows it: slashes, backslashes, or nothing.
-const urlsIn = text => [...text.matchAll(/(https?):[\\/]*([^\s\\/'"`)\]}>,;?#:]+)/gi)].map(m => ({ scheme: m[1].toLowerCase(), host: m[2].toLowerCase() }));
-const hostsIn = text => [...new Set(urlsIn(text).map(u => u.host))].sort();
+const urlsIn = (text: string) => [...text.matchAll(/(https?):[\\/]*([^\s\\/'"`)\]}>,;?#:]+)/gi)].map(m => ({ scheme: m[1].toLowerCase(), host: m[2].toLowerCase() }));
+const hostsIn = (text: string) => [...new Set(urlsIn(text).map(u => u.host))].sort();
 
 test('the edge audit names exactly two provider hosts in its source, over https', () => {
   const text = readFileSync(audit, 'utf8');
@@ -754,7 +759,9 @@ const PROVIDER_VAR = 'EAGLE_EYE_AUDIT_PROVIDER';
 // `out` is what each call prints; an array gives the n-th call its n-th entry,
 // and the last entry to every call after it. Each call records its
 // arguments, its working folder, and the names of the variables it got.
-function clefHome({ out = '', err = '', code = 0, script = true } = {}) {
+/** What a stand-in for the Clef tool prints and ends with, or that there is none. */
+type ClefHome = { out?: string | string[]; err?: string; code?: number; script?: boolean };
+function clefHome({ out = '', err = '', code = 0, script = true }: ClefHome = {}) {
   const home = mkdtempSync(join(work, 'home-'));
   const tools = join(home, '.pact', 'tools');
   const log = join(home, 'clef-calls.log');
@@ -786,13 +793,13 @@ function clefHome({ out = '', err = '', code = 0, script = true } = {}) {
   return { home, tools, records, calls: () => records().map(r => r.args) };
 }
 
-const bare = (body, p = 0.2) => Object.fromEntries(Object.keys(body.questions).map(q => [q, { noul: p }]));
+const bare = (body: any, p = 0.2) => Object.fromEntries(Object.keys(body.questions).map(q => [q, { noul: p }]));
 
 // A loopback stand-in for the Clef supervisor. It answers with the bare map
 // that Clef's contract documents, and records each request's path, headers
 // and body.
-async function clefFake(reply = body => ({ body: bare(body) })) {
-  const seen = [];
+async function clefFake(reply: Reply = body => ({ body: bare(body) })) {
+  const seen: any[] = [];
   const server = createServer((req, res) => {
     let data = '';
     req.setEncoding('utf8');
@@ -805,14 +812,14 @@ async function clefFake(reply = body => ({ body: bare(body) })) {
       res.end(typeof r.body === 'string' ? r.body : JSON.stringify(r.body));
     });
   });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address();
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
   return { base: `http://127.0.0.1:${port}`, port, seen, close: () => new Promise(resolve => server.close(resolve)) };
 }
 
-const ready = url => `${JSON.stringify({ url, state: 'ready' })}\n`;
+const ready = (url: string) => `${JSON.stringify({ url, state: 'ready' })}\n`;
 
-function runClef(args, home, env = {}) {
+function runClef(args: string[], home: string, env = {}) {
   return runAudit(args, { [PROVIDER_VAR]: 'clef', HOME: home, USERPROFILE: home, ...env });
 }
 
@@ -855,7 +862,7 @@ test('C2: a Clef request carries no key, no Origin and no model, even with both 
     assertNoKey(r);
     const [call] = records();
     for (const v of ['TYPESAFE_API_KEY', 'OPENROUTER_API_KEY', PROVIDER_VAR, 'EAGLE_EYE_AUDIT_ENDPOINT']) {
-      assert.ok(!call.env.some(k => k.toUpperCase() === v), `${v} reached clef.mjs`);
+      assert.ok(!call.env.some((k: string) => k.toUpperCase() === v), `${v} reached clef.mjs`);
     }
     assert.ok(svc.seen.length > 0);
     for (const s of svc.seen) {
@@ -920,7 +927,7 @@ test('C4: a Clef dry run counts its requests to the local address, runs no clef.
 test('C6: when Clef is not ready or ensure answers oddly, the run exits 3, sends nothing, and prints no output of ensure', async () => {
   const svc = await clefFake();
   const PRIVATE = 'C:/Users/someone/private/clef-folder';
-  const cases = [
+  const cases: [ClefHome, RegExp][] = [
     [{ script: false }, /no Clef tool/],
     [{ out: `${JSON.stringify({ state: 'not-set-up', reason: 'missing' })}\n`, code: 3 }, /not-set-up[\s\S]*7 GB/],
     [{ out: `${JSON.stringify({ state: 'failed', reason: 'exit' })}\n`, code: 4 }, /failed/],
@@ -990,12 +997,12 @@ test('C10: a Clef dry run warns when a request holds more state than Clef takes,
 
 test('C7: a Clef answer that lacks a pattern, adds a key or leaves 0 to 1 is refused with exit 4', async () => {
   const bad = [
-    body => Object.fromEntries(Object.entries(bare(body)).slice(1)),
-    body => ({ ...bare(body), extra: { noul: 0.2 } }),
-    body => Object.fromEntries(Object.keys(body.questions).map(q => [q, { noul: 0.2, confidence: 0.9 }])),
-    body => bare(body, 1.5),
-    body => Object.fromEntries(Object.keys(body.questions).map(q => [q, { score: 0.2 }])),
-    body => ({ model: 'x', answers: bare(body) }),
+    (body: any) => Object.fromEntries(Object.entries(bare(body)).slice(1)),
+    (body: any) => ({ ...bare(body), extra: { noul: 0.2 } }),
+    (body: any) => Object.fromEntries(Object.keys(body.questions).map(q => [q, { noul: 0.2, confidence: 0.9 }])),
+    (body: any) => bare(body, 1.5),
+    (body: any) => Object.fromEntries(Object.keys(body.questions).map(q => [q, { score: 0.2 }])),
+    (body: any) => ({ model: 'x', answers: bare(body) }),
     () => [],
   ];
   await Promise.all(bad.map(async make => {
@@ -1022,7 +1029,7 @@ test('C7: a Clef answer that lacks a pattern, adds a key or leaves 0 to 1 is ref
 // A stand-in proxy that records what reached it and refuses all of it. A
 // CONNECT gets a 403, since a proxy that drops one makes some fetch retry.
 async function proxyFake() {
-  const seen = [];
+  const seen: any[] = [];
   const server = createServer((req, res) => {
     seen.push(`${req.method} ${req.url}`);
     req.resume();
@@ -1032,12 +1039,12 @@ async function proxyFake() {
     seen.push(`CONNECT ${req.url}`);
     socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
   });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address();
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
   return { url: `http://127.0.0.1:${port}`, seen, close: () => new Promise(resolve => server.close(resolve)) };
 }
 
-const proxied = proxy => ({
+const proxied = (proxy: { url: string }) => ({
   NODE_USE_ENV_PROXY: '1',
   HTTP_PROXY: proxy.url,
   http_proxy: null,

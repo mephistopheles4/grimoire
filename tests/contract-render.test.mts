@@ -25,7 +25,7 @@ test('--version prints the script version and Node version', () => {
   assert.ok(r.stdout.includes(`Node ${process.version}`));
 });
 
-const sha256 = path => createHash('sha256').update(readFileSync(path)).digest('hex');
+const sha256 = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
 test('--check passes the measurement draft and prints its SHA-256 over the exact bytes', () => {
   const r = run(contractRender, [measurementDraft, '--check']);
@@ -36,7 +36,7 @@ test('--check passes the measurement draft and prints its SHA-256 over the exact
  *  folder. Returns the path. */
 const base = () => JSON.parse(readFileSync(measurementDraft, 'utf8'));
 let n = 0;
-function derive(mutate, text) {
+function derive(mutate: (draft: any) => unknown, text?: (draft: any) => string) {
   const draft = base();
   mutate(draft);
   const p = join(work, `case-${n++}.interview.json`);
@@ -44,7 +44,7 @@ function derive(mutate, text) {
   return p;
 }
 /** A refusal of the draft at `path`, naming it and the reason, exit 1. */
-function refused(file, path, why) {
+function refused(file: string, path: string, why: RegExp) {
   const r = run(contractRender, [file, '--check']);
   assert.equal(r.code, 1, `${path}: expected a refusal\n${r.stderr}`);
   const line = r.stderr.split('\n').find(l => l.includes(`: ${path}: `));
@@ -52,7 +52,7 @@ function refused(file, path, why) {
   if (why) assert.match(line, why);
   return r;
 }
-const clause = (d, part, id) => d.parts[part].find(c => c.id === id);
+const clause = (d: any, part: string, id: string) => d.parts[part].find((c: any) => c.id === id);
 
 test('--check refuses an unknown key at every level, naming where it is and never its value', () => {
   const cases = [
@@ -65,14 +65,14 @@ test('--check refuses an unknown key at every level, naming where it is and neve
     ['questions[0].options[0].fields', d => (d.questions[0].options[0].fields.extra = 'SECRET-VALUE')],
     ['rewrite', d => (d.rewrite.extra = 'SECRET-VALUE')],
     ['previous', d => (d.previous = { type: 'skill', name: 'contract', hash: 'a'.repeat(64), extra: 'SECRET-VALUE' })],
-  ];
+  ] satisfies [string, (draft: any) => unknown][];
   for (const [path, mutate] of cases) {
     const r = refused(derive(mutate), path, /unknown key "extra"/);
     assert.doesNotMatch(r.stderr + r.stdout, /SECRET-VALUE/, path);
   }
   // A key name is the file's text too: one shaped like a key prints masked.
   const keyName = `ghp_${'K1e2Y3n4A5'.repeat(4)}`;
-  const r = refused(derive(d => (d[keyName] = 1)), 'file', /unknown key "\[masked\]"/);
+  const r = refused(derive((d: any) => (d[keyName] = 1)), 'file', /unknown key "\[masked\]"/);
   assert.ok(!(r.stderr + r.stdout).includes(keyName), 'the key-shaped key name printed');
 });
 // Indexes in the measurement draft that the cases below rely on.
@@ -138,11 +138,11 @@ test('--check refuses each case in the spec\'s list, naming the field', () => {
     ['previous.hash', d => (d.previous = { type: 'skill', name: 'contract', hash: 'A'.repeat(64) }), /64 lowercase hex/],
     ['previous.type', d => (d.previous = { type: 'plugin', name: 'contract', hash: 'a'.repeat(64) }), /not one of/],
     ['rewrite.version', d => (d.rewrite = { version: '1.2' }), /expected a version/],
-  ];
+  ] satisfies [string, (draft: any) => unknown, RegExp][];
   for (const [path, mutate, why] of cases) refused(derive(mutate), path, why);
   // A refused type is refused once, and the kinds it gates never print it.
   const badType = `TYPE-${'x'.repeat(300)}`;
-  const r = refused(derive(d => {
+  const r = refused(derive((d: any) => {
     d.type = badType;
     d.parts.tools.push({ id: 'bf', kind: 'built-for', fields: { tool: 'Codex' }, mark: 'Proposed' });
     d.parts.tools.push({ id: 'bk', kind: 'binding-key', fields: { setting: 'permissionMode', value: 'default' }, mark: 'Proposed' });
@@ -158,50 +158,50 @@ test('--check refuses a key named __proto__ at every level, and never reads it a
     ['parts.purpose[1]', d => JSON.stringify(d).replace('"id":"job",', '"__proto__":{"mark":"Decided"},"id":"job",')],
     ['parts.purpose[1].fields', d => JSON.stringify(d).replace('"fields":{"does":', '"fields":{"__proto__":{},"does":')],
     ['questions[0]', d => JSON.stringify(d).replace('"id":"q-job",', '"__proto__":{},"id":"q-job",')],
-  ];
+  ] satisfies [string, (draft: any) => string][];
   for (const [path, text] of cases) refused(derive(() => {}, text), path, /__proto__/);
 });
 
 test('--check passes a clause whose id is constructor, so an id lookup never reads the prototype', () => {
-  const p = derive(d => (d.parts.roles[0].id = 'constructor'));
+  const p = derive((d: any) => (d.parts.roles[0].id = 'constructor'));
   const r = run(contractRender, [p, '--check']);
   assert.equal(r.code, 0, r.stderr);
 });
 
 test('--check refuses an empty part a Quick level does not ask only when it holds a clause', () => {
-  const quick = derive(d => {
+  const quick = derive((d: any) => {
     d.level = 'Quick';
     d.parts.rules = [];
     d.parts.writing = [];
     d.parts.open = [];
-    d.questions = d.questions.filter(q => q.clause !== 'rule-33');
+    d.questions = d.questions.filter((q: any) => q.clause !== 'rule-33');
     for (const c of d.parts.rules) delete c.refs;
   });
   const r = run(contractRender, [quick, '--check']);
   assert.equal(r.code, 0, r.stderr);
 });
 test('--check passes an agent draft, a CLAUDE.md draft named for its folder, and a rewrite drafted fresh', () => {
-  const agent = derive(d => {
+  const agent = derive((d: any) => {
     d.type = 'agent';
     d.name = 'release-notes';
     d.parts.tools.push({ id: 'built-for', kind: 'built-for', fields: { tool: 'Claude Code' }, mark: 'Proposed' });
     d.parts.tools.push({ id: 'binding-key-1', kind: 'binding-key', fields: { setting: 'permissionMode', value: 'default' }, mark: 'Proposed' });
   });
-  const claudeMd = derive(d => {
+  const claudeMd = derive((d: any) => {
     d.type = 'CLAUDE.md';
     d.name = 'my-project';
-    d.parts.purpose = d.parts.purpose.filter(c => c.kind !== 'name');
+    d.parts.purpose = d.parts.purpose.filter((c: any) => c.kind !== 'name');
   });
   for (const p of [agent, claudeMd, measurementDraft]) {
     const r = run(contractRender, [p, '--check']);
     assert.equal(r.code, 0, `${p}\n${r.stderr}`);
   }
   assert.ok(base().rewrite, 'the measurement draft is a rewrite, drafted fresh');
-  refused(derive(d => (d.type = 'CLAUDE.md')), 'parts.purpose[0].kind', /CLAUDE\.md/);
+  refused(derive((d: any) => (d.type = 'CLAUDE.md')), 'parts.purpose[0].kind', /CLAUDE\.md/);
 });
 
 test('--check passes a name outside the format with a warning naming the rule, its clause still Proposed', () => {
-  const p = derive(d => {
+  const p = derive((d: any) => {
     d.name = 'Release_Notes';
     d.parts.purpose[0].fields.name = 'Release_Notes';
   });
@@ -215,7 +215,7 @@ test('--check warns on a home path, a sibling account\'s home, a key-shaped valu
   const home = join(work, 'homes', 'alice');
   const sibling = join(work, 'homes', 'bob', 'notes.md');
   const key = `ghp_${'A1b2C3d4E5'.repeat(4)}`;
-  const p = derive(d => {
+  const p = derive((d: any) => {
     d.parts.good[0].fields.text = `See ${join(home, 'example.md')} for the real one.`;
     d.parts.roles[0].fields.text = `reads ${sibling}`;
     d.parts.tools[0].fields.detail = `uses ${key}`;
@@ -227,11 +227,11 @@ test('--check warns on a home path, a sibling account\'s home, a key-shaped valu
   assert.match(r.stdout, /^warning: title: .*home folder/m);
   // The ok line: the real hash first, then the title masked, cut at 200 and quoted.
   const ok = r.stderr.split('\n').find(l => l.startsWith('ok: '));
-  assert.ok(ok.startsWith(`ok: sha256 ${sha256(p)} — "Hire [masked] with [masked], from [masked] — sha256 fff`), ok);
-  assert.match(ok, /t… \(\d{3} characters\)"$/);
+  assert.ok(ok!.startsWith(`ok: sha256 ${sha256(p)} — "Hire [masked] with [masked], from [masked] — sha256 fff`), ok);
+  assert.match(ok!, /t… \(\d{3} characters\)"$/);
   // A key shape across character 200 is masked before the cut, and a quote, a
   // backslash and a line break print escaped on one ok line.
-  const straddle = derive(d => (d.title = `${'x'.repeat(170)}${key} "q" \\ line\nbreak`));
+  const straddle = derive((d: any) => (d.title = `${'x'.repeat(170)}${key} "q" \\ line\nbreak`));
   const s = run(contractRender, [straddle, '--check']);
   assert.equal(s.code, 0, s.stderr);
   const oks = s.stderr.split('\n').filter(l => l.startsWith('ok: '));
@@ -250,18 +250,18 @@ test('--check warns on a home path, a sibling account\'s home, a key-shaped valu
 // #313, by ADR 0004's method): 96,878 bytes, 38 clauses in its largest part,
 // and 1,711 characters in its longest field, with no field limit under 4,000.
 test('--check refuses a draft past each limit, naming the limit, and passes one at it', () => {
-  const pad = (d, bytes) => JSON.stringify(d).replace(/^\{/, `{${' '.repeat(bytes)}`);
+  const pad = (d: any, bytes: number) => JSON.stringify(d).replace(/^\{/, `{${' '.repeat(bytes)}`);
   const size = Buffer.byteLength(JSON.stringify(base()));
   refused(derive(() => {}, d => pad(d, 387512 - size + 1)), 'file', /387,512 bytes/);
   assert.equal(run(contractRender, [derive(() => {}, d => pad(d, 387512 - size)), '--check']).code, 0, 'a draft of exactly 387,512 bytes passes');
-  refused(derive(d => (d.parts.roles[0].fields.text = 'x'.repeat(6845))), 'parts.roles[0].fields.text', /6,844 characters/);
-  assert.equal(run(contractRender, [derive(d => (d.parts.roles[0].fields.text = 'x'.repeat(6844))), '--check']).code, 0);
-  refused(derive(d => (d.questions[0].situation = 'x'.repeat(6845))), 'questions[0].situation', /6,844 characters/);
-  const duties = d => {
+  refused(derive((d: any) => (d.parts.roles[0].fields.text = 'x'.repeat(6845))), 'parts.roles[0].fields.text', /6,844 characters/);
+  assert.equal(run(contractRender, [derive((d: any) => (d.parts.roles[0].fields.text = 'x'.repeat(6844))), '--check']).code, 0);
+  refused(derive((d: any) => (d.questions[0].situation = 'x'.repeat(6845))), 'questions[0].situation', /6,844 characters/);
+  const duties = (d: any) => {
     while (d.parts.roles.length < 153) d.parts.roles.push({ id: `extra-${d.parts.roles.length}`, kind: 'duty', fields: { text: 'x' }, mark: 'Proposed' });
   };
   refused(derive(duties), 'parts.roles', /152 clauses/);
-  assert.equal(run(contractRender, [derive(d => (duties(d), d.parts.roles.pop())), '--check']).code, 0);
+  assert.equal(run(contractRender, [derive((d: any) => (duties(d), d.parts.roles.pop())), '--check']).code, 0);
 });
 test('the script refuses a path holding a control character, on every command', () => {
   for (const c of ['\u{0007}', '\n', '\u{001B}']) {
@@ -311,7 +311,7 @@ test('--check names a file that is not JSON by where it broke, and prints none o
 });
 const SCRATCH = /^contract-interview-[0-9a-f]{16}$/;
 const posix = process.platform !== 'win32';
-const mode = p => statSync(p).mode & 0o777;
+const mode = (p: string) => statSync(p).mode & 0o777;
 /** The mode a folder gets here when nothing sets one. */
 const plainMode = () => {
   const p = join(mkdtempSync(join(work, 'plain-')), 'folder');
@@ -326,7 +326,7 @@ test('--new-folder makes a new folder with the name pattern inside a parent the 
   assert.equal(r.code, 0, r.stderr);
   const made = r.stdout.trim();
   assert.equal(join(made, '..'), parent);
-  assert.match(made.split(sep).pop(), SCRATCH);
+  assert.match(made.split(sep).pop()!, SCRATCH);
   assert.deepEqual(readdirSync(made), []);
   if (posix) assert.equal(mode(made), plainMode(), 'no mode of its own');
   const again = run(contractRender, ['--new-folder', parent]).stdout.trim();
@@ -342,7 +342,7 @@ test('--new-folder with no parent uses the per-user temp folder on Windows and m
   const r = run(contractRender, ['--new-folder'], { env });
   assert.equal(r.code, 0, r.stderr);
   const made = r.stdout.trim();
-  assert.match(made.split(sep).pop(), SCRATCH);
+  assert.match(made.split(sep).pop()!, SCRATCH);
   if (process.platform === 'linux') {
     assert.equal(join(made, '..'), join(home, '.cache', 'contract-interview'));
     assert.equal(mode(join(made, '..')), plainMode(), 'no mode of its own');
@@ -377,7 +377,7 @@ function scratchFolder() {
   const parent = mkdtempSync(join(work, 'clean-'));
   const folder = run(contractRender, ['--new-folder', parent]).stdout.trim();
   // An empty path would write these into the working folder, the repository.
-  assert.match(folder.split(sep).pop(), SCRATCH, 'the scratch folder was made');
+  assert.match(folder.split(sep).pop()!, SCRATCH, 'the scratch folder was made');
   for (const f of ['draft.interview.json', 'interview.html', 'answers.json', 'fill.txt', 'notes.txt']) writeFileSync(join(folder, f), 'x');
   return folder;
 }
@@ -431,11 +431,11 @@ const kinds = () => JSON.parse(readFileSync(kindsFile, 'utf8'));
 
 /** A draft written to the temp folder, its hashes, and a writer for blocks
  *  made against it, as the page makes them. */
-function interview(mutate = () => {}) {
+function interview(mutate: (draft: any) => unknown = () => {}) {
   const draftFile = derive(mutate);
   const hashes = { draft: sha256(draftFile), kinds: sha256(kindsFile) };
   const draft = JSON.parse(readFileSync(draftFile, 'utf8'));
-  const write = (state, edit = b => b) => {
+  const write = (state: object, edit: (block: any) => unknown = b => b) => {
     const block = edit(Interview.blockOf(draft, kinds(), hashes, { edits: [], ...state }));
     const p = join(work, `block-${n++}.json`);
     writeFileSync(p, typeof block === 'string' ? block : Interview.blockText(block));
@@ -443,7 +443,7 @@ function interview(mutate = () => {}) {
   };
   return { draftFile, draft, hashes, write };
 }
-const answersRun = (draftFile, blockFile, ...more) => run(contractRender, [draftFile, '--answers', blockFile, ...more]);
+const answersRun = (draftFile: string, blockFile: string, ...more: string[]) => run(contractRender, [draftFile, '--answers', blockFile, ...more]);
 
 const EDITS = [
   { op: 'add', id: 'added-1', part: 'roles', kind: 'duty', fields: { text: 'keeps the interview short' } },
@@ -507,7 +507,7 @@ test('--answers refuses each case in the spec\'s list, naming the field', () => 
     ['edits[0].fields', b => ({ ...b, edits: [{ op: 'add', id: 'added-1', part: 'roles', kind: 'duty', fields: { what: 'x' } }] }), /unknown key "what"/],
     ['edits[0].to', b => ({ ...b, edits: [{ op: 'move', id: 'duty-1', to: -1 }] }), /index/],
     ['edits[0]', b => ({ ...b, edits: [{ op: 'remove', id: 'job', extra: 1 }] }), /unknown key "extra"/],
-  ];
+  ] satisfies [string, (block: any) => unknown, RegExp][];
   for (const [path, edit, why] of cases) {
     const p = iv.write({ answers: one }, b => edit(JSON.parse(JSON.stringify(b))));
     const r = answersRun(iv.draftFile, p);
@@ -522,7 +522,7 @@ test('--answers refuses each case in the spec\'s list, naming the field', () => 
     d.parts.rules = [];
     d.parts.writing = [];
     d.parts.open = [];
-    d.questions = d.questions.filter(x => x.clause !== 'rule-33');
+    d.questions = d.questions.filter((x: any) => x.clause !== 'rule-33');
   });
   for (const edit of [{ op: 'add', id: 'added-1', part: 'rules', kind: 'rule', fields: { guards: 'x', status: 'potential' } }, { op: 'none', part: 'open', kind: 'probation' }]) {
     const r = answersRun(q.draftFile, q.write({ answers: new Map(), edits: [edit] }));
@@ -557,12 +557,12 @@ test('--answers refuses a block past the size limit, before reading it', () => {
   assert.match(r.stderr, /block: file: larger than the limit of 387,512 bytes/);
 });
 /** The lines of one section of the --answers output. */
-const section = (out, head) => {
+const section = (out: string, head: string) => {
   const lines = out.split('\n');
   const i = lines.indexOf(head);
   assert.ok(i >= 0, `no "${head}" section:\n${out}`);
   const rest = lines.slice(i + 1);
-  const end = rest.findIndex(l => !l.startsWith('  '));
+  const end = rest.findIndex((l: string) => !l.startsWith('  '));
   return end < 0 ? rest : rest.slice(0, end);
 };
 
@@ -614,7 +614,7 @@ test('--answers lists for push-back every high-stakes clause, every removal or r
   const r = answersRun(iv.draftFile, p);
   assert.equal(r.code, 0, r.stderr);
   const back = section(r.stdout, 'Push back on:');
-  const has = (line, why) => assert.ok(back.some(l => l.startsWith(`  ${line}:`) && l.includes(why)), `${line} ${why}\n${back.join('\n')}`);
+  const has = (line: string, why: string) => assert.ok(back.some((l: string) => l.startsWith(`  ${line}:`) && l.includes(why)), `${line} ${why}\n${back.join('\n')}`);
   has('roles/sign-off-1', 'a high-stakes clause');
   has('roles/stop-1', 'a high-stakes clause');
   has('tools/record', 'a high-stakes clause');
@@ -624,12 +624,12 @@ test('--answers lists for push-back every high-stakes clause, every removal or r
   has('purpose/job', 'flagged');
   has('roles/duty-4', 'restored, not kept');
   has('roles/duty-5', 'a warned field');
-  assert.ok(!back.some(l => l.startsWith('  roles/duty-1:')), 'an untouched low-stakes clause is not listed');
+  assert.ok(!back.some((l: string) => l.startsWith('  roles/duty-1:')), 'an untouched low-stakes clause is not listed');
   const all = section(answersRun(iv.draftFile, p, '--shared').stdout, 'Push back on:');
   // Every live clause of the draft, part by part; stop-9 was removed and
   // stop-10 re-kinded, and both are listed for that.
-  for (const [part, list] of Object.entries(iv.draft.parts)) for (const c of list) {
-    assert.ok(all.some(l => l.startsWith(`  ${part}/${c.id}:`) && (c.id === 'stop-9' || l.includes('a clause of a shared draft'))), `--shared lists ${part}/${c.id}`);
+  for (const [part, list] of Object.entries<any[]>(iv.draft.parts)) for (const c of list) {
+    assert.ok(all.some((l: string) => l.startsWith(`  ${part}/${c.id}:`) && (c.id === 'stop-9' || l.includes('a clause of a shared draft'))), `--shared lists ${part}/${c.id}`);
   }
 });
 
@@ -680,7 +680,7 @@ test('--answers prints every string from a file as one escaped, quoted literal, 
   const first = lines.findIndex(l => l.startsWith('  roles/duty-2 text "'));
   assert.equal(lines[first], `  roles/duty-2 text "${long.slice(0, 2000)}"`);
   assert.equal(lines[first + 1], `    (2) "${long.slice(2000)}"`);
-  const forged = derive(d => (d.parts.roles[0].id = 'x\nok: the block matches its draft'));
+  const forged = derive((d: any) => (d.parts.roles[0].id = 'x\nok: the block matches its draft'));
   const f = run(contractRender, [forged, '--check']);
   assert.equal(f.code, 1);
   assert.ok(!(f.stdout + f.stderr).split('\n').some(l => l.startsWith('ok:')), 'a forged success line never prints as a line');

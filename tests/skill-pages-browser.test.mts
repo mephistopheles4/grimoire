@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, afterEach, test } from 'node:test';
@@ -48,8 +49,8 @@ const nextDir = () => {
   return dir;
 };
 
-const cleanups = [];
-let stopChrome = null;
+const cleanups: (() => unknown)[] = [];
+let stopChrome: (() => unknown) | null = null;
 afterEach(async () => {
   while (cleanups.length > 0) {
     const fn = cleanups.pop();
@@ -63,17 +64,17 @@ after(async () => {
 
 // One wait that runs out fails its test, and each later one in this file at once: all tests share one Chrome and one bridge, so a
 // Chrome or a page that never starts would else cost every test its whole deadline and use up the job's.
-let hung;
-async function waitFor(fn, what = 'the condition holds') {
+let hung: Error | undefined;
+async function waitFor<T>(fn: () => T | Promise<T>, what = 'the condition holds') {
   if (hung) throw new Error(`an earlier wait ran out: ${hung.message}`, { cause: hung });
   try {
     return await wait(fn, what);
   } catch (error) {
-    throw (hung = error);
+    throw (hung = error as Error);
   }
 }
 /** The page's script has run and it has its connection. */
-const goesLive = tab => waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live', 'the page goes live');
+const goesLive = (tab: Tab) => waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live', 'the page goes live');
 
 /** Runs in each page before its own scripts: it keeps the timers the page has set, for `staysQuiet` to run, and counts its connections. */
 const WATCHED = `(() => {
@@ -111,7 +112,7 @@ const WATCHED = `(() => {
  * Two copies of a page stay as they are: every timer they have set runs now, and neither connects to the service again, which
  * is how a copy takes the page. Before the fix a paused copy did that about four times a second.
  */
-async function staysQuiet(copies, skill) {
+async function staysQuiet(copies: Pick<Tab, 'js'>[], skill: string) {
   for (const copy of copies) {
     const connections = await copy.js('window.__connections');
     assert.equal(await copy.js('window.__runDue()'), connections, `${skill}: a copy connects again by itself`);
@@ -120,6 +121,14 @@ async function staysQuiet(copies, skill) {
 }
 
 let chromePromise;
+/** A connection to the service; what it answers is JSON. */
+type Client = { ask: (method: string, params?: object) => Promise<any>; close: () => unknown };
+/** What `skill_page_open` answers. */
+type Opened = { structuredContent: { pageId: string; [key: string]: unknown } };
+/** What a skill's `loadPageInput` answers, as a test reads it. */
+type Loaded = { ok: boolean; error?: any; next?: any; data?: any };
+/** One page that the tests drive. */
+type Tab = Awaited<ReturnType<Awaited<ReturnType<typeof getBrowser>>>>;
 async function getBrowser() {
   assert.ok(chrome, 'the runner has a Chrome');
   return (chromePromise ??= (async () => {
@@ -154,22 +163,22 @@ async function getBrowser() {
     };
 
     let nextId = 0;
-    const pending = new Map();
-    const events = [];
+    const pending = new Map<number, { resolve: (result: any) => void; reject: (error: Error) => void }>();
+    const events: any[] = [];
     socket.on('message', raw => {
       const msg = JSON.parse(String(raw));
       if (msg.id && pending.has(msg.id)) {
         const p = pending.get(msg.id);
         pending.delete(msg.id);
-        if (msg.error) p.reject(new Error(msg.error.message));
-        else p.resolve(msg.result ?? {});
+        if (msg.error) p!.reject(new Error(msg.error.message));
+        else p!.resolve(msg.result ?? {});
       } else {
         events.push(msg);
       }
     });
     // A command with no answer fails with its name at the deadline, and so does each one after it at once: all tests share this Chrome (GRIM-661).
-    let silent;
-    const cdp = async (method, params = {}, sessionId) => {
+    let silent: Error | undefined;
+    const cdp = async (method: string, params: object = {}, sessionId?: string): Promise<any> => {
       if (silent) throw silent;
       const id = ++nextId;
       const answer = new Promise((resolveCall, rejectCall) => pending.set(id, { resolve: resolveCall, reject: rejectCall }));
@@ -178,26 +187,26 @@ async function getBrowser() {
         return await comes(answer, `Chrome answers ${method} ${JSON.stringify(params).slice(0, 200)}`);
       } catch (error) {
         // One that Chrome refused has had its answer.
-        if (pending.delete(id)) silent = error;
+        if (pending.delete(id)) silent = error as Error;
         throw error;
       }
     };
 
     // `apart` opens the page as another browser would: with storage of its own. `beside` opens it in that tab's browser.
-    return async (url, { apart = false, beside } = {}) => {
+    return async (url: string, { apart = false, beside }: { apart?: boolean; beside?: { context?: { browserContextId?: string } } } = {}) => {
       const context = apart ? await cdp('Target.createBrowserContext') : (beside?.context ?? {});
       const { targetId } = await cdp('Target.createTarget', { url: 'about:blank', ...context });
       const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
-      const exceptions = [];
-      const consoleErrors = [];
-      const contexts = [];
-      let mainFrameId = null;
-      let childSessionId = null;
-      const onMessage = raw => {
+      const exceptions: string[] = [];
+      const consoleErrors: string[] = [];
+      const contexts: any[] = [];
+      let mainFrameId: string | null = null;
+      let childSessionId: string | null = null;
+      const onMessage = (raw: any) => {
         const msg = JSON.parse(String(raw));
         if (msg.method === 'Target.attachedToTarget' && msg.sessionId === sessionId && msg.params?.targetInfo?.type === 'iframe') {
           childSessionId = msg.params.sessionId;
-          void cdp('Runtime.enable', {}, childSessionId);
+          void cdp('Runtime.enable', {}, childSessionId!);
           return;
         }
         if (msg.sessionId !== sessionId && msg.sessionId !== childSessionId) return;
@@ -208,7 +217,7 @@ async function getBrowser() {
           exceptions.push(msg.params?.exceptionDetails?.exception?.description || msg.params?.exceptionDetails?.text || 'exception');
         }
         if (msg.method === 'Runtime.consoleAPICalled' && msg.params?.type === 'error') {
-          consoleErrors.push((msg.params.args || []).map(a => a.value ?? a.description ?? '').join(' '));
+          consoleErrors.push((msg.params.args || []).map((a: any) => a.value ?? a.description ?? '').join(' '));
         }
       };
       socket.on('message', onMessage);
@@ -220,9 +229,9 @@ async function getBrowser() {
         await cdp('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId);
         const ft = await cdp('Page.getFrameTree', {}, sessionId);
         mainFrameId = ft?.frameTree?.frame?.id || null;
-        let onMsg;
-        let onSocketClose;
-        const loaded = new Promise((resolveLoad, rejectLoad) => {
+        let onMsg: ((raw: unknown) => void) | undefined;
+        let onSocketClose: (() => void) | undefined;
+        const loaded = new Promise<void>((resolveLoad, rejectLoad) => {
           onMsg = raw => {
             const msg = JSON.parse(String(raw));
             if (msg.sessionId === sessionId && msg.method === 'Page.loadEventFired') {
@@ -246,24 +255,24 @@ async function getBrowser() {
         throw err;
       }
 
-      const js = async (expression, userGesture = false) => {
+      const js = async (expression: string, userGesture = false) => {
         const answer = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture }, sessionId);
         assert.equal(answer.exceptionDetails, undefined, JSON.stringify(answer.exceptionDetails));
         return answer.result?.value;
       };
-      const iframeJs = async (expression, userGesture = false) => {
+      const iframeJs = async (expression: string, userGesture = false) => {
         const target = await waitFor(() => {
           if (childSessionId) return { targetSession: childSessionId };
           const ctx = [...contexts].reverse().find(c => c.origin === 'null' || (mainFrameId && c.auxData?.frameId && c.auxData.frameId !== mainFrameId));
           return ctx ? { targetSession: sessionId, contextId: ctx.id } : null;
         }, 'sandboxed iframe execution context did not appear');
-        const params = { expression, awaitPromise: true, returnByValue: true, userGesture };
+        const params: { contextId?: number; [name: string]: unknown } = { expression, awaitPromise: true, returnByValue: true, userGesture };
         if (target.contextId !== undefined) params.contextId = target.contextId;
         const answer = await cdp('Runtime.evaluate', params, target.targetSession);
         assert.equal(answer.exceptionDetails, undefined, JSON.stringify(answer.exceptionDetails));
         return answer.result?.value;
       };
-      const click = async selector => {
+      const click = async (selector: string) => {
         const at = await js(`(() => {
           const el = document.querySelector(${JSON.stringify(selector)});
           if (!el) return null;
@@ -289,20 +298,20 @@ async function getBrowser() {
   })());
 }
 
-async function openServiceAndClient({ opener } = {}) {
+async function openServiceAndClient({ opener }: { opener?: (url: string) => unknown } = {}) {
   const dir = nextDir();
   const pipe = process.platform === 'win32'
     ? `\\\\.\\pipe\\grimoire-spb-${process.pid}-${seq}`
     : join(dir, 'service.sock');
   const harness = standIn();
-  const openedUrls = [];
+  const openedUrls: string[] = [];
   const service = await startService({
     place: { folder: dir, address: pipe },
     version: '1.0.0',
     settings: DEFAULTS,
-    harnesses: new Map([['stand-in', harness]]),
+    harnesses: new Map([['stand-in', harness]]) as unknown as Parameters<typeof startService>[0]['harnesses'],
     skillPages: {
-      opener: url => { openedUrls.push(url); return opener?.(url); },
+      opener: (url: string) => { openedUrls.push(url); return opener?.(url) as boolean | undefined; },
       holdMs: 5_000,
       // No test here may meet these: one that ran out would look like an answer.
       ackTimeoutMs: 10 * HANG_MS,
@@ -310,31 +319,31 @@ async function openServiceAndClient({ opener } = {}) {
       authTimeoutMs: 10 * HANG_MS,
     },
   });
-  cleanups.push(() => service.close());
-  const client = await connect({ folder: dir, address: pipe }, { folder: dir });
+  cleanups.push(() => service!.close());
+  const client: Client = await connect({ folder: dir, address: pipe } as { address: string }, { folder: dir });
   cleanups.push(() => client.close());
   await client.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
   return { dir, service, client, openedUrls };
 }
 
 test('shared page.mjs builders validate, refuse bad/__proto__ inputs with NEXT:, and validateContractAnswers checks hashes and masks secrets', async () => {
-  const eeBad = await loadEagleEye({ sourcePath: join(work, 'missing.box.json') });
+  const eeBad: Loaded = await loadEagleEye({ sourcePath: join(work, 'missing.box.json') });
   assert.equal(eeBad.ok, false);
   assert.ok(eeBad.next && eeBad.next.length > 0);
 
-  const eeProto = await loadEagleEye({ data: '{"title":"T","dims":[{"id":"d","name":"D","opts":[{"id":"o","name":"O"}]}],"rel":{},"presets":[],"__proto__":{}}' });
+  const eeProto: Loaded = await loadEagleEye({ data: '{"title":"T","dims":[{"id":"d","name":"D","opts":[{"id":"o","name":"O"}]}],"rel":{},"presets":[],"__proto__":{}}' });
   assert.equal(eeProto.ok, false);
   assert.match(eeProto.error, /__proto__/);
   assert.ok(eeProto.next.length > 0);
 
   const gtBad = await loadGroundtrack({ data: '{"id":"g","title":"T","blurb":"B","env":{},"nodes":{},"graphs":[],"__proto__":{}}' });
   assert.equal(gtBad.ok, false);
-  assert.match(gtBad.error, /__proto__/);
-  assert.ok(gtBad.next.length > 0);
+  assert.match(gtBad.error!, /__proto__/);
+  assert.ok(gtBad.next!.length > 0);
 
-  const cBad = await loadContract({ sourcePath: join(work, 'missing.interview.json') });
+  const cBad = await loadContract({ sourcePath: join(work, 'missing.interview.json') } as object);
   assert.equal(cBad.ok, false);
-  assert.ok(cBad.next.length > 0);
+  assert.ok(cBad.next!.length > 0);
 
   // Static groundtrack HTML must NEVER include hosted [data-send]
   const gtLoaded = await loadGroundtrack({ sourcePath: EXAMPLE_FLIGHTPATH });
@@ -342,40 +351,40 @@ test('shared page.mjs builders validate, refuse bad/__proto__ inputs with NEXT:,
   const gtHtml = renderGroundtrackStatic({ data: gtLoaded.data });
   assert.ok(!/<[a-z]+[^>]*\bdata-send\b/i.test(gtHtml), 'static groundtrack HTML must not emit [data-send] element');
 
-  const eeLoaded = await loadEagleEye({ sourcePath: EXAMPLE_BOX });
+  const eeLoaded: Loaded = await loadEagleEye({ sourcePath: EXAMPLE_BOX });
   assert.equal(eeLoaded.ok, true);
   const eeHtml = renderEagleStatic({ data: eeLoaded.data });
   assert.ok(eeHtml.includes('const BOX ='), 'static eagle-eye HTML preserves const BOX =');
 
   // validateContractAnswers checks draft hash and masks secret-shaped fields
-  const cLoaded = await loadContract({ sourcePath: EXAMPLE_CONTRACT });
+  const cLoaded = await loadContract({ sourcePath: EXAMPLE_CONTRACT } as object);
   assert.equal(cLoaded.ok, true);
   const badHash = validateContractAnswers({
     draftPath: EXAMPLE_CONTRACT,
     answersText: JSON.stringify({
       format: 1,
       draft: '0'.repeat(64),
-      kinds: cLoaded.extra.kindsHash,
+      kinds: cLoaded.extra!.kindsHash,
       answers: [],
       edits: [],
     }),
-  });
+  } as object);
   assert.equal(badHash.ok, false);
-  assert.ok(badHash.next.length > 0);
+  assert.ok(badHash.next!.length > 0);
 
   const secretTok = `ghp_${'A1b2C3d4E5'.repeat(4)}`;
   const goodBlock = validateContractAnswers({
     draftPath: EXAMPLE_CONTRACT,
     answersText: JSON.stringify({
       format: 1,
-      draft: cLoaded.extra.draftHash,
-      kinds: cLoaded.extra.kindsHash,
+      draft: cLoaded.extra!.draftHash,
+      kinds: cLoaded.extra!.kindsHash,
       answers: [{ id: 'why', mark: 'Decided', fields: { text: `secret ${secretTok}` } }],
       edits: [],
     }),
-  });
+  } as object);
   assert.equal(goodBlock.ok, true, goodBlock.error);
-  assert.ok(!goodBlock.summary.includes(secretTok), 'validateContractAnswers masks secret-shaped values');
+  assert.ok(!goodBlock.summary!.includes(secretTok), 'validateContractAnswers masks secret-shaped values');
 });
 
 test('browser HTTP/WS security invariants: headers, CSP, #secret hash scrub, Host/Origin/secret/size rejection', IN_CHROME, async () => {
@@ -416,9 +425,9 @@ test('browser HTTP/WS security invariants: headers, CSP, #secret hash scrub, Hos
   const wsUrl = `ws://127.0.0.1:${u.port}/ws`;
   const badOrigin = await new Promise(resolveWs => {
     const ws = new WebSocketClient(wsUrl, { headers: { Origin: 'https://evil.example' } });
-    ws.once('unexpected-response', (_req, res) => resolveWs(res.statusCode));
+    ws.once('unexpected-response', (_req: unknown, res: any) => resolveWs(res.statusCode));
     ws.once('open', () => { ws.close(); resolveWs('let in'); });
-    ws.once('error', error => resolveWs(`no answer: ${error.message}`));
+    ws.once('error', (error: any) => resolveWs(`no answer: ${error.message}`));
   });
   assert.equal(badOrigin, 403);
 
@@ -457,13 +466,13 @@ test('browser HTTP/WS security invariants: headers, CSP, #secret hash scrub, Hos
   // It answers every page that asks, so only the page's own policy can stop the fetch.
   let reached = 0;
   const outside = http.createServer((_req, res) => { reached++; res.writeHead(200, { 'Access-Control-Allow-Origin': '*' }).end('outside'); });
-  await new Promise(resolveListen => outside.listen(0, '127.0.0.1', resolveListen));
-  cleanups.push(() => new Promise(r => outside.close(() => r())));
-  const fetched = await tab.js(`fetch('http://127.0.0.1:${outside.address().port}/').then(() => 'let through', () => 'blocked')`);
+  await new Promise<void>(resolveListen => outside.listen(0, '127.0.0.1', resolveListen));
+  cleanups.push(() => new Promise<void>(r => outside.close(() => r())));
+  const fetched = await tab.js(`fetch('http://127.0.0.1:${(outside.address() as AddressInfo).port}/').then(() => 'let through', () => 'blocked')`);
   assert.deepEqual([fetched, reached], ['blocked', 0], 'CSP connect-src blocks a fetch to another origin');
-  const reqs = tab.requests().filter(r => !r.startsWith('data:') && !r.startsWith('blob:'));
+  const reqs = tab.requests().filter((r: string) => !r.startsWith('data:') && !r.startsWith('blob:'));
   assert.ok(reqs.length > 0, 'the requests of the page were seen');
-  assert.ok(reqs.every(r => r.startsWith(u.origin)), `unexpected external requests: ${reqs.join(', ')}`);
+  assert.ok(reqs.every((r: string) => r.startsWith(u.origin)), `unexpected external requests: ${reqs.join(', ')}`);
 });
 
 test('eagle-eye browser flow: real Chrome load, read/act, sendProtected, hot reload preserves valid picks, person send wakes wait', IN_CHROME, async () => {
@@ -495,7 +504,7 @@ test('eagle-eye browser flow: real Chrome load, read/act, sendProtected, hot rel
   // Pick a second option on the first decision via browser click
   const boxObj = JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8'));
   const firstDim = boxObj.dims[0];
-  const altOpt = firstDim.opts.find(o => o.id !== (firstDim.chosen || firstDim.opts[0].id)) || firstDim.opts[0];
+  const altOpt = firstDim.opts.find((o: any) => o.id !== (firstDim.chosen || firstDim.opts[0].id)) || firstDim.opts[0];
   await tab.click('#viewSheet');
   await waitFor(async () => (await tab.js(`window.__skillPageHost?.getState()?.view`)) === 'sheet');
   await tab.js(`document.querySelector('[data-cell="${altOpt.id}"]')?.click()`);
@@ -616,16 +625,16 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
 });
 
 /** An app's pane as the page sees it: a sandboxed frame with the MCP App in it, whose calls go on to the service. */
-async function openPaneHost(client, opened) {
+async function openPaneHost(client: Client, opened: Opened[]) {
   const appHtml = (await client.ask('resources/read', { uri: SKILL_PAGE_URI })).contents[0].text;
   const payloads = new Map(opened.map(({ structuredContent }) => [structuredContent.pageId, structuredContent]));
-  const hostCalls = [];
-  const host = { hostCalls, failSubmit: false, urlOf: undefined };
+  const hostCalls: any[] = [];
+  const host = { hostCalls, failSubmit: false, urlOf: undefined as unknown as (pageId: string) => string };
   const bridgeServer = http.createServer(async (req, res) => {
-    const reqUrl = new URL(req.url, 'http://127.0.0.1');
+    const reqUrl = new URL(req.url!, 'http://127.0.0.1');
     if (req.method === 'GET' && reqUrl.pathname === '/host') {
       const pid = reqUrl.searchParams.get('pageId');
-      const toolResultPayload = payloads.get(pid);
+      const toolResultPayload = payloads.get(pid!);
       if (!toolResultPayload) {
         res.writeHead(404).end();
         return;
@@ -677,9 +686,9 @@ async function openPaneHost(client, opened) {
     }
     res.writeHead(404).end();
   });
-  await new Promise(resolveListen => bridgeServer.listen(0, '127.0.0.1', resolveListen));
-  cleanups.push(() => new Promise(r => bridgeServer.close(() => r())));
-  const { port } = bridgeServer.address();
+  await new Promise<void>(resolveListen => bridgeServer.listen(0, '127.0.0.1', resolveListen));
+  cleanups.push(() => new Promise<void>(r => bridgeServer.close(() => r())));
+  const { port } = bridgeServer.address() as AddressInfo;
   host.urlOf = pageId => `http://127.0.0.1:${port}/host?pageId=${encodeURIComponent(pageId)}`;
   return host;
 }
@@ -812,9 +821,9 @@ test('browser mode surfaces rejected submit_ack error instead of lying "Sent to 
 });
 
 const WINDOWS = [[400, 800], [471, 800], [1200, 800]];
-const resizeTo = (tab, width, height) =>
+const resizeTo = (tab: Tab, width: number, height: number) =>
   tab.cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, tab.sessionId);
-const openLive = async (client, skill, path) => {
+const openLive = async (client: Client, skill: string, path: string) => {
   const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
   const tab = await (await getBrowser())(openRes.structuredContent.url);
   cleanups.push(() => tab.close());
@@ -836,7 +845,7 @@ test('the hosted bar stays at the bottom edge of every skill page, and the page 
       for (const [width, height] of WINDOWS) {
         await resizeTo(tab, width, height);
         const where = `${skill} at ${width}px${banner ? ' with the banner' : ''}`;
-        const look = y => tab.js(`(() => {
+        const look = (y: number) => tab.js(`(() => {
           scrollTo({ top: ${y}, behavior: 'instant' });
           const dock = document.getElementById('sp-hosted-dock').getBoundingClientRect();
           const bar = document.getElementById('sp-hosted-bar').getBoundingClientRect();
@@ -903,14 +912,14 @@ test('the bar status reads at 4.5 to 1 or better on every skill page, light and 
   }
 });
 
-const statusOf = tab => tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`);
-const pressByText = (tab, text) =>
+const statusOf = (tab: Tab) => tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`);
+const pressByText = (tab: Tab, text: string) =>
   tab.js(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === ${JSON.stringify(text)}); b?.click(); return Boolean(b); })()`);
 /** Counts the bar's status changes from here on. */
-const countStatus = tab =>
+const countStatus = (tab: Tab) =>
   tab.js(`(() => { window.__changes = []; const dot = document.querySelector('.sp-hosted-status');
     new MutationObserver(() => window.__changes.push(dot.textContent)).observe(dot, { childList: true, characterData: true, subtree: true }); })()`);
-const answersIn = tab => tab.js(`JSON.stringify(window.__skillPageHost.getState().answers ?? [])`);
+const answersIn = (tab: Tab) => tab.js(`JSON.stringify(window.__skillPageHost.getState().answers ?? [])`);
 
 test('a page open in two copies: the older one pauses and stays quiet, and Use it here takes the page back with what changed', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
@@ -950,7 +959,7 @@ test('contract answers follow the page from copy to copy, and a Reset in one hol
   await waitFor(async () => (await statusOf(first)) === 'Live');
   assert.equal(await pressByText(first, 'Agree'), true);
   await waitFor(async () => (await answersIn(first)) !== '[]');
-  const ids = async tab => JSON.parse(await answersIn(tab)).map(([id]) => id).sort();
+  const ids = async (tab: Tab) => JSON.parse(await answersIn(tab)).map(([id]: [string]) => id).sort();
   const given = await ids(first);
 
   const second = await openTab(url, { apart: true });
@@ -977,20 +986,20 @@ test('contract answers follow the page from copy to copy, and a Reset in one hol
 
 test('Open in your browser: the icon moves the page and its answers to the default browser, and the copy it left goes quiet', IN_CHROME, async () => {
   const openTab = await getBrowser();
-  const opened = [];
-  let opener = () => undefined;
+  const opened: string[] = [];
+  let opener: (link: string) => unknown = () => undefined;
   // The stand-in for the default browser: a browser context with storage of its own.
   const { client, openedUrls } = await openServiceAndClient({ opener: url => opener(url) });
-  const icon = tab => tab.js(`(() => { const b = document.querySelector('#sp-hosted-bar [aria-label="Open in your browser"]'); return b ? (b.hidden ? 'hidden' : b.getAttribute('aria-disabled') === 'true' ? 'off' : 'on') : 'none'; })()`);
-  const pressIcon = tab => tab.js(`document.querySelector('#sp-hosted-bar [aria-label="Open in your browser"]').click()`);
-  const notice = tab => tab.js(`document.querySelector('.sp-hosted-notice').textContent`);
-  const stateOf = tab => tab.js(`JSON.stringify(window.__skillPageHost.getState())`);
+  const icon = (tab: Tab) => tab.js(`(() => { const b = document.querySelector('#sp-hosted-bar [aria-label="Open in your browser"]'); return b ? (b.hidden ? 'hidden' : b.getAttribute('aria-disabled') === 'true' ? 'off' : 'on') : 'none'; })()`);
+  const pressIcon = (tab: Tab) => tab.js(`document.querySelector('#sp-hosted-bar [aria-label="Open in your browser"]').click()`);
+  const notice = (tab: Tab) => tab.js(`document.querySelector('.sp-hosted-notice').textContent`);
+  const stateOf = (tab: Tab) => tab.js(`JSON.stringify(window.__skillPageHost.getState())`);
 
   for (const [skill, path, change, changed] of [
     ['eagle-eye', EXAMPLE_BOX, `document.querySelector('#viewSheet').click(); for (const cell of [...document.querySelectorAll('[data-cell]')].slice(0, 2)) cell.click()`, s => JSON.stringify(JSON.parse(s).sel)],
-    ['contract', EXAMPLE_CONTRACT, `[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Agree').click()`, s => JSON.stringify(JSON.parse(s).answers.map(([id, a]) => [id, a.fields]))],
+    ['contract', EXAMPLE_CONTRACT, `[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Agree').click()`, s => JSON.stringify(JSON.parse(s).answers.map(([id, a]: [string, any]) => [id, a.fields]))],
     ['groundtrack', EXAMPLE_FLIGHTPATH, `document.querySelector('#next').click()`, s => String(JSON.parse(s).move)],
-  ]) {
+  ] satisfies [string, string, string, (s: string) => unknown][]) {
     opener = () => undefined;
     const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
     const { url } = openRes.structuredContent;
@@ -1011,7 +1020,7 @@ test('Open in your browser: the icon moves the page and its answers to the defau
 
     // It opens. A second press meanwhile opens nothing more.
     opened.length = 0;
-    opener = link => { opened.push(link); };
+    opener = (link: string) => { opened.push(link); };
     await pressIcon(pane);
     await pressIcon(pane);
     await waitFor(() => opened.length > 0);
@@ -1070,7 +1079,7 @@ try { localStorage.setItem('own', 'kept'); } catch {}
 </script></body></html>
 `.replace(/\n/g, '\r\n');
 
-const openOwn = async client => {
+const openOwn = async (client: Client) => {
   const path = join(nextDir(), 'own.html');
   writeFileSync(path, OWN_PAGE);
   const res = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'page', path, title: 'Mine' } });
@@ -1083,7 +1092,7 @@ test('a self-contained page of 760 KB runs whole in the browser: read, act and a
   const openRes = await openOwn(client);
   const { pageId, url } = openRes.structuredContent;
   assert.deepEqual(openedUrls, [url]);
-  const ask = (name, args = {}) => client.ask('tools/call', { name, arguments: { pageId, ...args } });
+  const ask = (name: string, args = {}) => client.ask('tools/call', { name, arguments: { pageId, ...args } });
   const tab = await (await getBrowser())(url);
   cleanups.push(() => tab.close());
   await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the page is live');
@@ -1126,7 +1135,7 @@ test('beside a pane, a self-contained page stays in the browser: the pane shows 
 });
 
 /** Reloads the tab, and answers how the page's connection settled. */
-async function reload(tab) {
+async function reload(tab: Tab) {
   await tab.js('window.__before = true');
   await tab.cdp('Page.reload', {}, tab.sessionId);
   return waitFor(async () => {
@@ -1153,7 +1162,7 @@ for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CO
     if (skill === 'contract') {
       assert.equal(await pressByText(tab, 'Agree'), true);
       await waitFor(async () => (await answersIn(tab)) !== '[]', 'the answer is kept');
-      const fields = async () => JSON.parse(await answersIn(tab)).map(([id, answer]) => [id, answer.fields]);
+      const fields = async () => JSON.parse(await answersIn(tab)).map(([id, answer]: [string, any]) => [id, answer.fields]);
       const given = await fields();
       await reload(tab);
       assert.deepEqual(await fields(), given, 'the answers outlive a reload');
@@ -1170,7 +1179,7 @@ for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CO
   });
 }
 
-const noticeOf = tab => tab.js(`document.querySelector('.sp-hosted-notice').textContent`);
+const noticeOf = (tab: Tab) => tab.js(`document.querySelector('.sp-hosted-notice').textContent`);
 
 test('a tab that comes back to a page with no reload is refused, says how to open it, and loses its key', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();

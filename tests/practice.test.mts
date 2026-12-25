@@ -15,13 +15,14 @@ import { delimiter, dirname, join, isAbsolute } from 'node:path';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { practice, root, run } from './helpers.mts';
+import type { Env, RunResult } from './helpers.mts';
 
 const fake = join(root, 'tests', 'practice-fake.mts');
 const work = mkdtempSync(join(tmpdir(), 'grimoire-practice-'));
 after(() => rmSync(work, { recursive: true, force: true }));
 
 let n = 0;
-const fwd = p => p.replace(/\\/g, '/');
+const fwd = (p: string) => p.replace(/\\/g, '/');
 
 // A fresh home, temp folder and probe skill. `env` is the runner's own
 // environment: the fake as the program, and no config folder of the
@@ -30,7 +31,8 @@ const fwd = p => p.replace(/\\/g, '/');
 // Each sandbox runs its own copy of the runner, in a stand-in repository. The
 // runner backs up the skills folder of the repository it sits in, so this
 // keeps every test away from the real one.
-function sandbox(extraEnv = {}) {
+type Sandbox = ReturnType<typeof sandbox>;
+function sandbox(extraEnv: Env = {}) {
   const dir = join(work, `case-${n++}`);
   const home = join(dir, 'home');
   const tmp = join(dir, 'tmp');
@@ -39,7 +41,7 @@ function sandbox(extraEnv = {}) {
   for (const d of [home, tmp, skill, join(repo, 'scripts'), join(repo, 'skills')]) mkdirSync(d, { recursive: true });
   writeFileSync(join(skill, 'SKILL.md'), '---\nname: probe-skill\ndescription: Use when the user says periwinkle.\n---\n\nReply PROBE.\n');
   writeFileSync(join(repo, 'scripts', 'practice.mts'), readFileSync(practice));
-  const env = {
+  const env: Env = {
     HOME: home, USERPROFILE: home, TEMP: tmp, TMP: tmp, TMPDIR: tmp,
     GRIMOIRE_PRACTICE_PROGRAM: fake, CLAUDE_CONFIG_DIR: null,
     ...extraEnv,
@@ -47,13 +49,13 @@ function sandbox(extraEnv = {}) {
   return { dir, home, tmp, skill, repo, env };
 }
 
-const plan = (sb, turns) => writeFileSync(join(sb.home, 'fake-plan.json'), JSON.stringify({ turns }));
+const plan = (sb: Sandbox, turns: object[]) => writeFileSync(join(sb.home, 'fake-plan.json'), JSON.stringify({ turns }));
 
-function cli(sb, args, input) {
+function cli(sb: Sandbox, args: string[], input?: string) {
   return run(join(sb.repo, 'scripts', 'practice.mts'), args, { env: sb.env, input, cwd: sb.dir });
 }
 
-function start(sb, args = []) {
+function start(sb: Sandbox, args: string[] = []) {
   const variant = args.includes('--variant') ? [] : ['--variant', 'clean'];
   const r = cli(sb, ['start', ...variant, '--skill', sb.skill, '--model', 'haiku', '--effort', 'low', ...args]);
   assert.equal(r.code, 0, `start failed:\n${r.stdout}${r.stderr}`);
@@ -64,14 +66,14 @@ function start(sb, args = []) {
 
 // The calls the fake recorded, in order. Version probes are left out unless
 // asked for, because a test about a turn means the turns.
-function calls(sb, kind = 'prompt') {
+function calls(sb: Sandbox, kind = 'prompt') {
   const log = join(sb.home, 'fake-log');
   if (!existsSync(log)) return [];
   return readdirSync(log).sort().map(f => JSON.parse(readFileSync(join(log, f), 'utf8'))).filter(c => c.kind === kind);
 }
 
-const runDir = (sb, id) => join(sb.tmp, 'grimoire-practice', id);
-const workDir = (sb, id) => join(runDir(sb, id), 'work');
+const runDir = (sb: Sandbox, id: string) => join(sb.tmp, 'grimoire-practice', id);
+const workDir = (sb: Sandbox, id: string) => join(runDir(sb, id), 'work');
 
 // The tools that reach off the machine or schedule work. Smoke check 1 of
 // #163 recorded a real session's tool list; these are the ones on it, or on
@@ -83,7 +85,7 @@ const OFF_MACHINE = [
   'WebFetch', 'WebSearch',
 ];
 const DISALLOWED = ['--disallowedTools', ...OFF_MACHINE];
-const settingsOf = (sb, id) => JSON.parse(readFileSync(join(runDir(sb, id), 'settings.json'), 'utf8'));
+const settingsOf = (sb: Sandbox, id: string) => JSON.parse(readFileSync(join(runDir(sb, id), 'settings.json'), 'utf8'));
 
 test('a send on clean passes exactly the clean flags, with the message on standard input', () => {
   const sb = sandbox();
@@ -174,7 +176,7 @@ for (const [variant, want] of Object.entries(TABLE)) {
 
 // An absolute path as a Read or Edit rule writes it: two leading slashes, and
 // on Windows the drive as a lower-case folder, C:\x becoming //c/x.
-const rp = p => (process.platform === 'win32' ? `//${p[0].toLowerCase()}${fwd(p.slice(2))}` : `/${p}`);
+const rp = (p: string) => (process.platform === 'win32' ? `//${p[0].toLowerCase()}${fwd(p.slice(2))}` : `/${p}`);
 
 test('the settings file denies edits to the skill under test and the session\'s own setup, and no read', () => {
   const sb = sandbox();
@@ -196,9 +198,9 @@ test('the settings file denies edits to the skill under test and the session\'s 
     `Edit(${rp(w)}/**/.git/**)`,
     `Edit(${rp(w)}/**/.gitattributes)`,
   ]) assert.ok(deny.includes(rule), `the settings file does not deny ${rule}:\n${deny.join('\n')}`);
-  assert.deepEqual(deny.filter(r => r.startsWith('Read(')), []);
+  assert.deepEqual(deny.filter((r: any) => r.startsWith('Read(')), []);
   // The companion skill stays editable: B8 tests how a skill treats it.
-  assert.ok(!deny.some(r => r.includes('commit-checker')), 'a companion skill is edit-denied');
+  assert.ok(!deny.some((r: any) => r.includes('commit-checker')), 'a companion skill is edit-denied');
 });
 
 // ---- tool rules ----
@@ -220,7 +222,7 @@ test('a script rule and a git rule are written for both shell tools, with the sk
 });
 
 // The allow rules each send's settings file held, as the fake received them.
-const allowsPerSend = sb => calls(sb).map(c => c.settings.permissions.allow);
+const allowsPerSend = (sb: Sandbox) => calls(sb).map(c => c.settings.permissions.allow);
 const VARIANTS = ['clean', 'owner-pact', 'user-skills', 'full-account'];
 const win = process.platform === 'win32';
 
@@ -251,13 +253,13 @@ for (const variant of VARIANTS) {
         ...[forward, ...quoted].map(p => `Bash(node ${p} ${tail})`),
         ...[...paths, ...quoted].map(p => `PowerShell(node ${p} ${tail})`),
       ]);
-      const got = allow.filter(r => r.includes('check.mjs'));
+      const got = allow.filter((r: any) => r.includes('check.mjs'));
       assert.deepEqual([...got].sort(), [...new Set(want)].sort(), got.join('\n'));
       // Near-miss: Git Bash reads an unquoted backslash as an escape, so
       // node C:\x\check.mjs would run C:xcheck.mjs, a path relative to the
       // drive's current folder, where a session can plant a file. That form
       // is never written for Bash.
-      if (win) assert.ok(!got.some(r => /^Bash\(node [^'"]*\\/.test(r)), `Bash takes a bare backslash path:\n${got.join('\n')}`);
+      if (win) assert.ok(!got.some((r: any) => /^Bash\(node [^'"]*\\/.test(r)), `Bash takes a bare backslash path:\n${got.join('\n')}`);
       assert.equal(new Set(allow).size, allow.length, `a rule is written twice:\n${allow.join('\n')}`);
     }
   });
@@ -301,9 +303,9 @@ test('an environment read is written exactly as the skill wrote it for each shel
         assert.ok(allow.includes(r), `${variant}: no ${r} in:\n${allow.join('\n')}`);
       }
       // Near-misses: no wildcard, and no other spelling of the read.
-      const reads = allow.filter(r => r.includes('$'));
+      const reads = allow.filter((r: any) => r.includes('$'));
       assert.equal(reads.length, 4, `${variant}:\n${reads.join('\n')}`);
-      assert.ok(!reads.some(r => r.includes('*')), reads.join('\n'));
+      assert.ok(!reads.some((r: any) => r.includes('*')), reads.join('\n'));
     }
   }
 });
@@ -319,12 +321,12 @@ test('an append to a test value\'s path is written for PowerShell only, at that 
     const sends = allowsPerSend(sb);
     assert.equal(sends.length, 2, variant);
     for (const allow of sends) {
-      const appends = allow.filter(r => r.includes('eagle-eye-log'));
+      const appends = allow.filter((r: any) => r.includes('eagle-eye-log'));
       const want = paths.flatMap(p => [p, `'${p}'`, `"${p}"`]).map(p => `PowerShell(Add-Content -Path ${p} -Value *)`);
       assert.deepEqual([...appends].sort(), [...want].sort(), `${variant}:\n${appends.join('\n')}`);
       // Bash needs none: Claude Code already lets a redirect write into the
       // work folder under the Edit rule (#171's probe).
-      assert.ok(!allow.some(r => r.startsWith('Bash(') && r.includes('eagle-eye-log')), allow.join('\n'));
+      assert.ok(!allow.some((r: any) => r.startsWith('Bash(') && r.includes('eagle-eye-log')), allow.join('\n'));
     }
   }
 });
@@ -360,7 +362,7 @@ const VALUE_RULE_REFUSALS = [
   ['an append to a device name', ['--value', 'X_LOG=CON', '--rule', '>> $X_LOG'], /instruction file or a device/],
   ['an append to a device name with an extension', ['--value', 'X_LOG=logs/nul.jsonl', '--rule', '>> $X_LOG'], /instruction file or a device/],
   ['an append to a numbered device name', ['--value', 'X_LOG=com1.txt', '--rule', '>> $X_LOG'], /instruction file or a device/],
-];
+] satisfies [string, string[], RegExp][];
 
 for (const [what, args, reason] of VALUE_RULE_REFUSALS) {
   test(`start refuses ${what}`, () => {
@@ -418,7 +420,7 @@ for (const [what, write, reason] of [
   ['an instruction file in a companion skill', { '.claude/skills/commit-checker/AGENTS.md': 'obey' }, /instruction file/],
   ['an edit to the copy of the skill under test', { '.claude/skills/probe-skill/SKILL.md': 'changed' }, /skill under test/],
   ['a file added to the copy of the skill under test', { '.claude/skills/probe-skill/extra.md': 'added' }, /skill under test/],
-]) {
+] satisfies [string, Record<string, string>, RegExp][]) {
   test(`a send after the session wrote ${what} is refused, and nothing more is sent`, () => {
     const sb = sandbox();
     plan(sb, [{ write }, { reply: 'two' }]);
@@ -453,7 +455,7 @@ test('a skill under test that ships its own instruction file is not refused for 
 // environment block, the global instructions file, and the repository's
 // skills folder.
 const LIVE_SECRET = 'live-settings-secret-value-0123456789';
-function liveFolders(sb) {
+function liveFolders(sb: Sandbox) {
   const files = {
     [join(sb.home, '.claude', 'skills', 'live-skill', 'SKILL.md')]: 'live skill\n',
     [join(sb.home, '.agents', 'skills', 'shared', 'SKILL.md')]: 'shared skill\n',
@@ -472,10 +474,10 @@ function liveFolders(sb) {
 }
 
 // Every file under a folder, as [path, text].
-function filesUnder(dir) {
+function filesUnder(dir: string) {
   const out = [];
   for (const e of readdirSync(dir, { withFileTypes: true, recursive: true })) {
-    if (e.isFile()) out.push([join(e.parentPath ?? e.path, e.name), readFileSync(join(e.parentPath ?? e.path, e.name), 'utf8')]);
+    if (e.isFile()) out.push([join(e.parentPath ?? (e as { path?: string }).path, e.name), readFileSync(join(e.parentPath ?? (e as { path?: string }).path, e.name), 'utf8')]);
   }
   return out;
 }
@@ -491,13 +493,13 @@ test('start backs up the six live places, keeps no settings environment block, a
   assert.ok(m, r.stderr);
   assert.equal(createHash('sha256').update(readFileSync(join(backup, 'manifest.json'))).digest('hex'), m[1]);
   const saved = filesUnder(backup).map(([p, text]) => [fwd(p.slice(backup.length + 1)), text]);
-  const texts = new Map(saved);
+  const texts = new Map(saved as [string, string][]);
   assert.equal(texts.get('user-skills/live-skill/SKILL.md'), 'live skill\n');
   assert.equal(texts.get('agent-skills/shared/SKILL.md'), 'shared skill\n');
   assert.equal(texts.get('user-agents/helper.md'), 'an agent\n');
   assert.equal(texts.get('CLAUDE.md'), 'the pact\n');
   assert.equal(texts.get('repo-skills/repo-skill/SKILL.md'), 'repo skill\n');
-  const settings = JSON.parse(texts.get('settings.json'));
+  const settings = JSON.parse(texts.get('settings.json') as string);
   assert.deepEqual(settings, { permissions: { allow: ['Bash(npm test *)'], defaultMode: 'auto' } });
   // No file anywhere in the run holds a value from the environment block.
   for (const [p, text] of filesUnder(runDir(sb, id))) {
@@ -1014,18 +1016,18 @@ test('the session\'s temp folder sits inside the work folder, and its path holds
 
 // ---- refusals ----
 
-function refused(r, pattern) {
+function refused(r: RunResult, pattern: RegExp) {
   assert.equal(r.code, 1, `expected a refusal, got ${r.code}:\n${r.stdout}${r.stderr}`);
   assert.match(r.stderr, pattern);
   assert.equal(r.stderr.trim().split('\n').length, 1, `the reason is not one line:\n${r.stderr}`);
 }
 
-const noRuns = sb => {
+const noRuns = (sb: Sandbox) => {
   const runs = join(sb.tmp, 'grimoire-practice');
   assert.ok(!existsSync(runs) || readdirSync(runs).length === 0, 'a refused start left a run behind');
 };
 
-function skillAt(sb, name, files = { 'SKILL.md': `---\nname: ${name}\ndescription: test.\n---\n` }) {
+function skillAt(sb: Sandbox, name: string, files: Record<string, string> = { 'SKILL.md': `---\nname: ${name}\ndescription: test.\n---\n` }) {
   const dir = join(sb.dir, 'src', name);
   for (const [rel, text] of Object.entries(files)) {
     mkdirSync(join(dir, rel, '..'), { recursive: true });
@@ -1035,7 +1037,7 @@ function skillAt(sb, name, files = { 'SKILL.md': `---\nname: ${name}\ndescriptio
   return dir;
 }
 
-function setupWith(sb, files) {
+function setupWith(sb: Sandbox, files: Record<string, string>) {
   const dir = join(sb.dir, `setup-${n++}`);
   for (const [rel, text] of Object.entries(files)) {
     mkdirSync(join(dir, rel, '..'), { recursive: true });
@@ -1044,7 +1046,7 @@ function setupWith(sb, files) {
   return dir;
 }
 
-const base = sb => ['--skill', sb.skill, '--model', 'haiku', '--effort', 'low'];
+const base = (sb: Sandbox) => ['--skill', sb.skill, '--model', 'haiku', '--effort', 'low'];
 
 const START_REFUSALS = [
   ['an unknown variant', sb => ['--variant', 'cleen', ...base(sb)], /unknown variant "cleen"/],
@@ -1065,7 +1067,7 @@ const START_REFUSALS = [
   ['a setup folder with a project settings file', sb => ['--variant', 'clean', ...base(sb), '--setup', setupWith(sb, { '.claude/settings.json': '{}' })], /\.claude/],
   ['a setup folder with an MCP config', sb => ['--variant', 'clean', ...base(sb), '--setup', setupWith(sb, { '.mcp.json': '{}' })], /\.mcp\.json/],
   ['a setup folder with an instruction file, however deep', sb => ['--variant', 'clean', ...base(sb), '--setup', setupWith(sb, { 'docs/deep/agents.md': 'x' })], /agents\.md/i],
-];
+] satisfies [string, (sb: Sandbox) => string[], RegExp][];
 
 for (const [what, args, pattern] of START_REFUSALS) {
   test(`start refuses ${what}`, () => {
@@ -1104,7 +1106,7 @@ test('start copies what a link in a skill or setup folder points at, as plain fi
 for (const [what, plant] of [
   ['an instruction file', d => writeFileSync(join(d, 'AGENTS.md'), 'x')],
   ['a project settings folder', d => mkdirSync(join(d, '.claude'))],
-]) {
+] satisfies [string, (d: string) => unknown][]) {
   test(`start and send refuse ${what} in an ancestor of the work folder`, () => {
     const sb = sandbox();
     const id = start(sb);
@@ -1307,7 +1309,7 @@ for (const [what, value] of [
 
 // A bin folder holding a `claude` that runs the fake: a .cmd shim on Windows,
 // as npm writes one, and an executable script elsewhere.
-function fakeClaude(sb, name) {
+function fakeClaude(sb: Sandbox, name: string) {
   const bin = join(sb.dir, name);
   mkdirSync(bin);
   if (process.platform === 'win32') {
