@@ -227,6 +227,15 @@
     },
     {
       "skill": "incantation",
+      "path": "scripts/listener/channel.mjs",
+      "reason_code": "static_parse_limit",
+      "analyzers": [
+        "static_patterns_tool_misuse"
+      ],
+      "reason": "The voice listener's part for who may ask it, and what each ask does, moved out of scripts/listen.mjs (GRIM-656). It does what it did there; its calls to the listener's other parts are now made through `parts`. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. The entry also accepts a marker-pass give-up inside that one check, which the scanner reports under this code. Read by hand on 2026-12-24 (GRIM-656): the file starts no program, holds no rm, del or erase command, no eval, no Function constructor and no shell string. It checks the token of each connection before it does anything. Its one deletion is the band's command file, by its fixed path in the run folder, once it is read; it writes only the dip setting, through scripts/lib.mjs."
+    },
+    {
+      "skill": "incantation",
       "path": "scripts/trace.mjs",
       "reason_code": "static_parse_limit",
       "analyzers": [
