@@ -163,11 +163,11 @@ describe('mic band', () => {
   }
 
   for (const surface of ['terminal', 'desktop'] as const) {
-    test(`with a second chat in the room the band names it, puts each line under its speaker's name, and Remove leaves its word (${surface})`, async ($, on) => {
+    test(`with other chats in the room the band names them, puts each line under its speaker's name, and each Remove leaves its word (${surface})`, async ($, on) => {
       const w = world(on)
       const ui = await mount($, surface, { bodyColumns: 120 })
-      const joined = async (is: string | null) => {
-        w.files.set(joinedFile(HOME), JSON.stringify({ stamp: w.clock.now(), name: 'Chef', app: 'codex', is }))
+      const joined = async (is: string | null, more: object[] = []) => {
+        w.files.set(joinedFile(HOME), JSON.stringify({ stamp: w.clock.now(), chats: [{ chat: 'a'.repeat(32), name: 'Chef', app: 'codex', is }, ...more] }))
         levels(w, 'speaking')
         await w.clock.advance(500)
       }
@@ -179,14 +179,24 @@ describe('mic band', () => {
       expect(await ui.find({ type: 'Text', text: 'In the room: Chef · Codex · answering' })).toBeDefined()
       expect(await ui.find({ type: 'Text', text: '› Wispy: Two reviews.' })).toBeDefined()
       expect(await ui.find({ type: 'Text', text: '› Chef: It is green.' })).toBeDefined()
-      await ui.press({ key: 'mic-remove' })
-      expect(w.writes.at(-1)).toEqual([COMMAND, 'remove'])
+      await ui.press({ key: 'mic-remove-Chef' })
+      expect(w.writes.at(-1)).toEqual([COMMAND, 'remove Chef'])
       w.files.set(COMMAND, 'mute')
-      await ui.press({ key: 'mic-remove' })
-      expect(w.writes.at(-1)).toEqual([`${COMMAND}-room`, 'remove'])
+      await ui.press({ key: 'mic-remove-Chef' })
+      expect(w.writes.at(-1)).toEqual([`${COMMAND}-room`, 'remove Chef'])
+      // Two presses before the listener reads the file: both names are in it.
+      await joined('answering', [{ chat: 'b'.repeat(32), name: 'Scout', app: 'antigravity', is: 'busy' }])
+      expect(await ui.find({ type: 'Text', text: 'In the room: Chef · Codex · answering, Scout · Antigravity · busy' })).toBeDefined()
+      w.files.set(COMMAND, 'remove Chef')
+      await ui.press({ key: 'mic-remove-Scout' })
+      expect(w.writes.at(-1)).toEqual([COMMAND, 'remove Chef\nremove Scout'])
+      w.files.set(COMMAND, 'mute')
+      w.files.set(`${COMMAND}-room`, 'remove Chef')
+      await ui.press({ key: 'mic-remove-Scout' })
+      expect(w.writes.at(-1)).toEqual([`${COMMAND}-room`, 'remove Chef\nremove Scout'])
       await joined('gone')
       expect(await ui.find({ type: 'Text', text: /^Chef · Codex can't be reached/ })).toBeDefined()
-      expect(await ui.find({ key: 'mic-remove' })).toBeUndefined()
+      expect(await ui.find({ key: 'mic-remove-Chef' })).toBeUndefined()
       w.files.delete(joinedFile(HOME))
       levels(w, 'listening')
       await w.clock.advance(500)

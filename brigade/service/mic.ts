@@ -9,7 +9,7 @@ import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { clickFile, commandFile, joinedFile, levelsFile, micFile, parseJoined, parseLevels, parseRoomWord, parseSpeakers, parseSpoken, speakersFile, spokenFile, startFile, voiceFile } from '../mic-view.ts'
+import { clickFile, commandFile, isJoinedName, joinedFile, levelsFile, micFile, parseJoined, parseLevels, parseRoomWord, parseSpeakers, parseSpoken, speakersFile, spokenFile, startFile, voiceFile } from '../mic-view.ts'
 import type { JoinedChat, MicFrame, MicWord } from '../mic-view.ts'
 import { parse } from './wire.ts'
 import { MIC_REFUSALS } from './words.ts'
@@ -17,7 +17,10 @@ import { MIC_REFUSALS } from './words.ts'
 const MAX_LEVELS_BYTES = 80
 const MAX_VOICE_BYTES = 16
 const MAX_SPEAKERS_BYTES = 4096
-const MAX_JOINED_BYTES = 512
+/** Three chats, each with an id of 64 characters and a name of 24 letters in UTF-8. */
+const MAX_JOINED_BYTES = 1024
+/** A Remove for each of them, as CLICK_BYTES in the skill's channel.mjs has it. */
+const MAX_CLICK_BYTES = 512
 /** Twenty lines of 800 characters, each as long as JSON in UTF-8 can make it. */
 const MAX_SPOKEN_BYTES = 128 * 1024
 const MAX_CHANNEL_BYTES = 256
@@ -86,16 +89,16 @@ export function readSpeakers(home = homedir(), now = Date.now()): string[] {
   }
 }
 
-/** The chat that was brought into the voice room, or undefined with none (GRIM-624). */
-export function readJoined(home = homedir(), now = Date.now()): JoinedChat | undefined {
+/** The chats that were brought into the voice room (GRIM-624, GRIM-749). */
+export function readJoined(home = homedir(), now = Date.now()): JoinedChat[] {
   try {
     return parseJoined(readSmall(joinedFile(home), MAX_JOINED_BYTES), now)
   } catch {
-    return undefined
+    return []
   }
 }
 
-/** One line said aloud. `by` is the joined chat's name on a line of its own. */
+/** One line said aloud. `by` is a joined chat's name on a line of its own. */
 export type SpokenLine = { text: string; by?: string }
 
 /** The newest lines said aloud, for as long as the listener keeps them. One that an app started keeps none. */
@@ -122,7 +125,7 @@ export function askStart(chat: string, home = homedir(), now = Date.now()): bool
 /** The click that waits for the listener, if one does. */
 function readWaiting(home: string): string | undefined {
   try {
-    return readSmall(commandFile(home), MAX_VOICE_BYTES)
+    return readSmall(commandFile(home), MAX_CLICK_BYTES)
   } catch {
     return undefined
   }
@@ -195,10 +198,10 @@ function askChannel(channel: { port: number; token: string }, line: string, pati
   })
 }
 
-/** Takes the joined chat out of the voice room. Answers whether nobody is in it now. */
-export async function removeJoined(home = homedir()): Promise<boolean> {
+/** Takes the joined chat of this name out of the voice room. Answers whether it is out now. */
+export async function removeJoined(name: unknown, home = homedir()): Promise<boolean> {
   const channel = readChannel(home)
-  return channel !== undefined && ['out\n', 'nobody\n'].includes(await askChannel(channel, `remove ${channel.token}\n`, STOP_MS))
+  return isJoinedName(name) && channel !== undefined && ['out\n', 'nobody\n'].includes(await askChannel(channel, `remove ${channel.token} ${name}\n`, STOP_MS))
 }
 
 /** Best-effort live settings reload on a running listener (incantation C56). */

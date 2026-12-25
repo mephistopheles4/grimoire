@@ -217,6 +217,7 @@ test('a refusal from each skill script says what failed, then its next step on t
     ['skills/groundtrack/scripts/render.mjs', [missing, '--check']],
     ['skills/incantation/scripts/setup.mjs', ['bogus']],
     ['skills/incantation/scripts/listen.mjs', ['ask', 'bogus']],
+    ['skills/incantation/scripts/listen.mjs', ['bogus']],
   ] satisfies [string, string[]][];
   for (const [script, args] of cases) {
     const r = spawnSync(process.execPath, [join(root, script), ...args], { cwd: scratch, env, encoding: 'utf8', timeout: 90_000 });

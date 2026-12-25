@@ -169,10 +169,12 @@ const VOICE_PITCH = Object.freeze({
   'the-thing-under-the-stairs': 88, 'vyrmathrax-the-ancient': 88, 'grub-the-ogre': 156, 'master-aldric': 156, 'the-snow-queen': 193, 'sir-bramwell': 137,
   'fairy-godmother': 176,
 });
-/** The voice of a chat that joins one whose voice is `profile`: Everly or Preston, whichever is further from it in pitch. */
-export const joinedVoice = profile => {
-  const distance = id => Math.abs(Math.log2(VOICE_PITCH[id] / VOICE_PITCH[profile]));
-  return distance('preston') > distance('everly') ? 'preston' : 'everly';
+/** The voices of the voice room. A chat that joins gets one that nobody there has, so one chat fewer than these can join. */
+export const ROOM_VOICES = Object.freeze(['everly', 'preston', 'pippa', 'trevor']);
+/** The room's voices that are not among `taken`, the one furthest in pitch from its nearest taken voice first. */
+export const freeVoices = taken => {
+  const distance = id => Math.min(...taken.map(other => Math.abs(Math.log2(VOICE_PITCH[id] / VOICE_PITCH[other]))));
+  return ROOM_VOICES.filter(id => !taken.includes(id)).sort((a, b) => distance(b) - distance(a));
 };
 
 // The language each voice speaks (incantation C61). Every Phonon voice offered is English.

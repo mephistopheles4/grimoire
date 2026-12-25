@@ -171,16 +171,16 @@ const STEERING: Tool[] = [
   {
     name: VOICE_ROOM,
     description:
-      'For the voice room, where the owner talks with chats aloud. A chat in it answers a spoken turn with do: say, asks with do: working before an act that a turn led to, and leaves with do: leave. The chat that runs voice brings in one other chat with do: invite, only after the owner said yes to that chat.',
+      'For the voice room, where the owner talks with chats aloud. A chat in it answers a spoken turn with do: say, asks with do: working before an act that a turn led to, and leaves with do: leave. The chat that runs voice brings in other chats with do: invite, up to three, one at a time, and each only after the owner said yes to that chat. A chat that was brought in brings in nobody: it tells the owner to ask the chat that runs voice.',
     inputSchema: {
       type: 'object',
       properties: {
         do: { type: 'string', description: 'say, working, leave or invite.' },
         line: { type: 'string', description: 'For say: one short plain line, at most 800 characters.' },
         after: { type: 'integer', minimum: 1, description: 'For say and working: the number at the end of the newest turn you were given.' },
-        ask: { type: 'boolean', description: "For say: true for a question. A yes counts only after it, and the owner's next words reach you without your name, unless a guest is in the room." },
+        ask: { type: 'boolean', description: "For say: true for a question. A yes counts only after it, and the first words right after it reach you without your name." },
         chat: { type: 'string', description: "For invite: a member's id or name, or a lead's Brigade lead id or name, as status shows it." },
-        name: { type: 'string', description: 'For invite: what the owner calls that chat, 1 to 24 letters.' },
+        name: { type: 'string', description: 'For invite: what the owner calls that chat, 1 to 24 letters, unlike every name in the room.' },
       },
       required: ['do'],
       additionalProperties: false,

@@ -45,7 +45,7 @@ export type VoiceBrowser = {
    *  (incantation C55). */
   page(body: unknown, tag?: string, after?: After): Promise<object>
   close(): void
-  /** A turn that went to the joined chat of a voice room, for the page's list, and one that did not get there after all (GRIM-624). */
+  /** A turn that went to a joined chat of a voice room, for the page's list, and one that did not get there after all (GRIM-624). */
   heardForJoined(turn: ShownTurn): void
   lostForJoined(n: number): void
   /** How many lines the list holds. Here for the tests. */
@@ -119,17 +119,18 @@ type PageAnswer = { data: object } | { refused: string }
 /** One line of the list, as the page gets it (incantation C48). */
 export type Line = {
   from: 'mic' | 'phone' | 'chat'; who: string; phone?: string; text: string
-  /** The joined chat that a turn of the owner's was for. */
+  /** The joined chat, by name, that a turn of the owner's was for. */
   to?: string
-  /** A line of the joined chat's own: `who` is its name. */
+  /** A line of a joined chat's own: `who` is its name. */
   joined?: true
 }
 /** One chat of the voice room, the one that runs voice first (GRIM-624). */
 export type RoomChat = { name: string; app: RoomApp; isJoined?: true; is?: JoinedChat['is'] }
 /** Who is in the room that `app` runs, or nothing with nobody joined. */
 export function inRoom(app: RoomApp, home = homedir()): { inRoom?: RoomChat[] } {
-  const chat = readJoined(home)
-  return chat ? { inRoom: [{ name: readWispSettings(home).name, app }, { ...chat, isJoined: true }] } : {}
+  // Each one's name, app and state, and never its Brigade id: a phone reads this.
+  const chats = readJoined(home).map(({ name, app, is }): RoomChat => ({ name, app, ...(is && { is }), isJoined: true }))
+  return chats.length > 0 ? { inRoom: [{ name: readWispSettings(home).name, app }, ...chats] } : {}
 }
 
 /** One source heard now, for the chips beside the creature (incantation C55): a name at most, never a tag or a phone's name. */
@@ -246,7 +247,8 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   /** What was said in this voice, the newest last, and the spoken lines as last read. */
   let lines: Line[] = []
   let spokenSeen: string[] = []
-  /** The turns for the joined chat that are in the list, by the listener's number. */
+  /** The lines of the turns for joined chats, by the listener's number, which a "wait" to several chats has once. None for a turn that
+   *  stands in the list as the room chat's line: a later copy is skipped, and a loss takes nothing out. */
   const toJoined = new Map<number, Line[]>()
   /** The holder's voice has ended: a heard line that comes after its `ended` is kept nowhere until the next `started`. */
   let isOver = false
@@ -311,15 +313,15 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     lines = [...lines, ...said, ...(line ? [line] : [])].slice(-MAX_LINES)
   }
 
-  /** Whether both chats were given these words: a whole turn of "wait" alone goes to both, and is one line. */
-  const isForBoth = (text: string) => /^\W*wait\W*$/i.test(text)
+  /** Whether every chat was given these words: a whole turn of "wait" alone goes to all, and is one line. */
+  const isForAll = (text: string) => /^\W*wait\W*$/i.test(text)
   const newestHeard = () => lines.findLast(line => line.from !== 'chat')
 
-  /** A turn that went to the joined chat, which the mod never hears of. One handed over is in the list already. */
+  /** A turn that went to a joined chat, which the mod never hears of. One handed over is in the list already. */
   function heardForJoined({ n, to, text, tag, isHanded }: ShownTurn): void {
-    if (holder === undefined || isOver || !isOnNow()) return
+    if (holder === undefined || isOver || !isOnNow() || toJoined.has(n)) return
     const newest = newestHeard()
-    if (!isHanded && newest?.text === text && newest.to === undefined && isForBoth(text)) return
+    if (!isHanded && newest?.text === text && newest.to === undefined && isForAll(text)) return void toJoined.set(n, [])
     const line = { ...heardLine(`${tag ?? '[voice]'} ${text}`), to }
     line.text = line.text.slice(0, MAX_TEXT)
     const handed = isHanded ? linesOf(line.who, text) : []
@@ -344,7 +346,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     return []
   }
 
-  /** The joined chat did not get that turn, and the room chat gets it: the mod brings it as its own line. */
+  /** A joined chat did not get that turn, and the room chat gets it: the mod brings it as its own line. */
   function lostForJoined(n: number): void {
     const lost = toJoined.get(n) ?? []
     toJoined.delete(n)
@@ -437,7 +439,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       case 'voice_stop':
         return 'refused' in (await stopMic(home)) ? { refused: VOICE_PAGE_SAYS.unstopped } : { data: {} }
       case 'voice_remove':
-        return (await removeJoined(home)) ? { data: {} } : { refused: VOICE_PAGE_SAYS.unremoved }
+        return (await removeJoined((inputs as Args | undefined)?.name, home)) ? { data: {} } : { refused: VOICE_PAGE_SAYS.unremoved }
       case 'voice_start':
         if (isOnNow()) return { data: {} }
         const asked = isPhone ? phoneChat : chat
@@ -546,10 +548,10 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     try {
       const line = heardLine(heard.text)
       const newest = newestHeard()
-      if (newest?.to !== undefined && newest.text === line.text && isForBoth(line.text)) {
+      if (newest?.to !== undefined && newest.text === line.text && isForAll(line.text)) {
         delete newest.to
-        // It is the room chat's line too now, so it stays when the joined chat did not get it.
-        for (const [n, kept] of toJoined) if (kept.includes(newest)) toJoined.delete(n)
+        // It is the room chat's line too now, so it stays when a joined chat did not get it.
+        for (const [n, kept] of toJoined) if (kept.includes(newest)) toJoined.set(n, [])
         return {}
       }
       add({ ...line, text: line.text.slice(0, MAX_TEXT) })

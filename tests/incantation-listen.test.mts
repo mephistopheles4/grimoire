@@ -15,6 +15,7 @@ import { pathToFileURL } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
 import { ask, readChannel, say, sendProgress, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
+import { CLICK_BYTES } from '../skills/incantation/scripts/listener/channel.mjs';
 import { observeDir, oldTracePath, patchSettings, runDir, settingsPath, tracePath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
 import { messageOf, micPath, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
 import { writeMicCommand } from '../brigade/service/mic.ts';
@@ -790,8 +791,8 @@ test('T16: a click file that is anything else is removed and acts on nothing: wr
   const l = await r.start();
   t.after(() => l.stop());
   const click = join(runDir(r.home), 'command');
-  // The third is `mute` but for its size: 16 bytes are the most that are read.
-  for (const body of ['stop', 'mute now', 'mute'.padEnd(17, ' ')]) {
+  // The third is `mute` but for its size, one byte over the most that are read.
+  for (const body of ['stop', 'mute now', 'mute'.padEnd(CLICK_BYTES + 1, ' ')]) {
     writeFileSync(click, body);
     await polled(t, () => !existsSync(click), `removed: ${JSON.stringify(body.slice(0, 8))}`);
     assert.equal(statusOf(r.home), 'listening');

@@ -104,8 +104,8 @@ install, and [the guide to its page](docs/brigade-page.md).
 
 Talk with your session out loud, like a familiar on your shoulder, and let friends
 join from their phones. You can also
-[bring a second chat into the talk](skills/incantation/README.md#a-second-chat-in-the-room),
-with a voice of its own. Joining from phones is experimental on macOS and Linux: nobody
+[bring up to three other chats into the talk](skills/incantation/README.md#other-chats-in-the-room),
+each with a voice of its own. Joining from phones is experimental on macOS and Linux: nobody
 has tried it there with a real phone yet. Reports are welcome as a
 [GitHub issue](https://github.com/mephistopheles4/grimoire/issues). Setup is in
 [its README](skills/incantation). If you installed the older

@@ -270,7 +270,7 @@ print `Stopped listening.` A heard "wait" only halts.
 - `references/contract.changelog.md`: the contract's history, with where each
   answer came from. Read when you need why a term is as it is.
 - `references/acts.md`: the four tests of an easily undone act. Read at start.
-- `references/room.md`: a second chat in the voice room. Read when one is in, or is asked for.
+- `references/room.md`: other chats in the voice room. Read when one is in, or is asked for.
 - `references/tuning.md`: the speak gate, the dial, the length limit, the progress beat,
   the backchannel words, group rooms, the listener's notices, renaming you and example
   phrases. Read at start, and when the person asks to be spoken to more or less.

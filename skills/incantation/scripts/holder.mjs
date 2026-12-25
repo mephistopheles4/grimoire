@@ -5,12 +5,13 @@
 //
 //   from the holder   { "id", "do" }, and for "say" a "text" and, if wanted, "end": true, and "ask": true for one that
 //                     wants a yes, and "seen": how many answers to "wait" the holder had when it sent the line;
-//                     for "progress" a "text" and a "plain", the line for a room with other people in it
+//                     for "progress" a "text" and a "plain", the line for a room with other people in it;
+//                     for "pass" and "remove" a "chat", the name of the joined chat, which may be left out with one in
 //   to the holder     { "phone" } first, once the listener is up: the phone pipe's address and token, or null
 //                     with none (docs/spec/incantation/03-modules.md); then { "id", "answer" } for each, a "wait" also with
 //                     "tag", its speaker's tag or null for the PC's mic; and { "ended": "<reason>" } as the last line.
-//                     With a second chat in the voice room (room.mjs), { "joined": { "turn": { "to", "text", "tag", "isHanded" } } }
-//                     as a turn goes to that chat, { "joined": { "lost": { "text", "tag" } } } as one it did not get comes back,
+//                     With other chats in the voice room (room.mjs), { "joined": { "turn": { "to", "text", "tag", "isHanded" } } }
+//                     as a turn goes to one of them, { "joined": { "lost": { "text", "tag" } } } as one it did not get comes back,
 //                     and { "joined": { "line": { "who", "text" } } } as it says a line: for the page alone
 //
 // A line that is none of these, or over 16 KiB, is dropped without an answer.
@@ -23,7 +24,7 @@ const VERBS = new Set(['wait', 'say', 'progress', 'idle', 'working', 'mute', 'mu
 
 const isId = id => Number.isSafeInteger(id) || (typeof id === 'string' && id.length > 0 && id.length <= 64);
 
-/** One line from the holder as { id, verb, text, untilOver, ask, seen }, or null when it is none of the known ones. */
+/** One line from the holder as { id, verb, text, untilOver, ask, seen, chat }, or null when it is none of the known ones. */
 export function readAsk(bytes) {
   let given;
   try {
@@ -39,6 +40,10 @@ export function readAsk(bytes) {
   if (given.do === 'progress') {
     if (typeof given.text !== 'string' || typeof given.plain !== 'string') return null;
     return { id: given.id, verb: 'progress', text: given.text, plain: given.plain };
+  }
+  if (given.do === 'pass' || given.do === 'remove') {
+    if (given.chat !== undefined && (typeof given.chat !== 'string' || given.chat.length > 64)) return null;
+    return { id: given.id, verb: given.do, chat: given.chat };
   }
   if (given.do !== 'say') return { id: given.id, verb: given.do };
   if (typeof given.text !== 'string' || ![given.end, given.ask].every(mark => [undefined, true, false].includes(mark))) return null;
@@ -119,7 +124,7 @@ export function openHolder({ input, output, error = new Error('gone') }) {
     phone(at) {
       if (!ended) send({ phone: at ?? null });
     },
-    /** What the joined chat was told or says, as it happens: { turn: { to, text, tag, isHanded } }, { lost: { text, tag } } or { line: { who, text } }. */
+    /** What a joined chat was told or says, as it happens: { turn: { to, text, tag, isHanded } }, { lost: { text, tag } } or { line: { who, text } }. */
     joined(what) {
       if (!ended) send({ joined: what });
     },

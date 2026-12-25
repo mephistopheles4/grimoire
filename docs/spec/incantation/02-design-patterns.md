@@ -31,14 +31,14 @@ across apps.
 
 ## The listener places each turn in a voice room
 
-A second chat can join a running voice chat, on the owner's yes. While one is in, the listener picks one chat for each kept turn, or both for a whole turn
-of "wait", and the other reads it with its own next one. A turn with no name
-is the room chat's, unless it answers a question that the joined chat has just asked. The listener also keeps the one open question, so no
-model decides whom a turn or a yes was for. The joined chat goes by the number
+Up to three chats can join a running voice chat, each on the owner's yes. While one is in, the listener picks one chat for each kept turn, or all for a whole turn
+of "wait", and the others read it with their own next one. A turn with no name
+is the room chat's, unless it answers a question that a joined chat has just asked. The listener also keeps the one open question, so no
+model decides whom a turn or a yes was for. A joined chat goes by the number
 of its newest turn when it speaks or acts, and an old number does nothing.
 Until a chat has joined, the room changes nothing that the chat gets or says.
 The listener writes who is in to a run file, for the page and the band. The Brigade
-service hands the page the owner's turns for the joined chat, since the room chat's
+service hands the page the owner's turns for the joined chats, since the room chat's
 mod never gets those.
 [Room decision](../../adr/0095-the-listener-decides-who-answers-in-a-voice-room.md)
 

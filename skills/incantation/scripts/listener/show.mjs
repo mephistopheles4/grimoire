@@ -56,8 +56,8 @@ export function makeShow(voice, parts) {
     }
   }
   function writeJoined(force = false) {
-    const { chat } = room;
-    const shown = chat ? { name: chat.name, app: chat.app, is: room.isBusy ? 'busy' : room.owes.joined !== null ? 'answering' : null } : state.goneChat;
+    const chats = [...[...room.joined.values()].map(({ key, id, name, app, owes }) => ({ chat: id, name, app, is: room.isBusy(key) ? 'busy' : owes !== null ? 'answering' : null })), ...state.goneChats];
+    const shown = chats.length ? { chats } : null;
     const body = shown && JSON.stringify(shown);
     if (body === state.lastJoined && !(force && shown)) return;
     try {
@@ -95,7 +95,7 @@ export function makeShow(voice, parts) {
       shownDirty = true;
     }
   };
-  // `by` is the joined chat's name on a line of its own, and null on this chat's.
+  // `by` is a joined chat's name on a line of its own, and null on this chat's.
   const showLine = (text, by = null) => {
     pollTyped(); // a message typed since the last beat comes before this line
     const line = { text, group: state.shownGroup, by };

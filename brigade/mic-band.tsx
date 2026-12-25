@@ -2,10 +2,10 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On, Timer } from 'claude-code'
 
 import {
-  EASE_MS, EASE_STEPS, SLOW_EVERY, SPOKEN_STEP, TICK_MS, WORDS, advanceLine, clickFile, colorAt, commandFile, fullWidth, homeFrom, isTyped, joinedFile, labelOf, levelsFile, micFile, micNote, parseJoined, parseLevels, parseSpoken, roomLine, spokenFile, spokenWindow, toggleFor, typedFile, voiceFile, voiceToggleFor, voicesFile, voicesNote,
+  EASE_MS, EASE_STEPS, SLOW_EVERY, SPOKEN_STEP, TICK_MS, WORDS, advanceLine, clickFile, clickText, colorAt, commandFile, fullWidth, homeFrom, isTyped, joinedFile, labelOf, levelsFile, micFile, micNote, parseJoined, parseLevels, parseSpoken, roomLine, spokenFile, spokenWindow, toggleFor, typedFile, voiceFile, voiceToggleFor, voicesFile, voicesNote,
 // @ts-ignore TS5097: Node needs the extension.
 } from './mic-view.ts'
-import type { JoinedChat, Line, MicFrame, MicWord } from './mic-view.ts'
+import type { Line, MicFrame, MicWord, ShownChat } from './mic-view.ts'
 import {
   relayBound, relayResumed,
 // @ts-ignore TS5097: Node needs the extension.
@@ -43,8 +43,8 @@ import {
 // started the listener, the person's own typed message writes one fixed word to
 // run/typed; only where the message came from is read, never its text.
 //
-// With a second chat in the voice room, a line of run/joined says who it is, with its app and whether it is
-// answering, and Remove writes the word `remove` to run/command. Each spoken line then opens with its
+// With other chats in the voice room, run/joined says who they are, each with its app and whether it is
+// answering, and each one's Remove writes `remove` and its name to run/command. Each spoken line then opens with its
 // speaker's name (GRIM-624).
 
 //
@@ -62,8 +62,8 @@ const noteAtom = atom({ plugin: 'grimoire', key: 'micPhoneNote' } as const, '')
 // The lines themselves are in `said` below; state holds only a count that redraws the band, and the scroll.
 const spokenAtom = atom({ plugin: 'grimoire', key: 'micSpoken' } as const, 0)
 const upAtom = atom({ plugin: 'grimoire', key: 'micSpokenUp' } as const, 0)
-// Who was brought into the voice room, or null.
-const joinedAtom = atom({ plugin: 'grimoire', key: 'micJoined' } as const, null)
+// Who was brought into the voice room.
+const joinedAtom = atom({ plugin: 'grimoire', key: 'micJoined' } as const, [])
 const hiddenAtom = atom({ plugin: 'grimoire', key: 'micHidden' } as const, false)
 const easeAtom = atom({ plugin: 'grimoire', key: 'micEase' } as const, { from: 'listening', to: 'listening', step: EASE_STEPS })
 
@@ -99,7 +99,9 @@ let pressed: Promise<unknown> = Promise.resolve()
 async function press($: EngineInterface, dir: string, word: string) {
   const mine = pressed.then(async () => {
     const waiting = await $.fs.read(commandFile(dir)).then(String, () => undefined)
-    await $.fs.write(clickFile(dir, word, waiting), word)
+    const path = clickFile(dir, word, waiting)
+    const there = path === commandFile(dir) ? waiting : await $.fs.read(path).then(String, () => undefined)
+    await $.fs.write(path, clickText(word, there))
   })
   pressed = mine.catch(() => {})
   await mine
@@ -179,13 +181,13 @@ async function tick($: EngineInterface, dir: string, live: () => boolean) {
     }
   }
   if (note !== String((await read($, noteAtom)) ?? '')) await update($, noteAtom, () => note)
-  let chat: JoinedChat | null = null
+  let chats: ShownChat[] = []
   try {
-    chat = parseJoined(String(await $.fs.read(joinedFile(dir))), now) ?? null
+    chats = parseJoined(String(await $.fs.read(joinedFile(dir))), now).map(({ name, app, is }) => ({ name, app, ...(is && { is }) }))
   } catch {
-    chat = null
+    chats = []
   }
-  if (JSON.stringify(chat) !== JSON.stringify((await read($, joinedAtom)) ?? null)) await update($, joinedAtom, () => chat)
+  if (JSON.stringify(chats) !== JSON.stringify(await read($, joinedAtom))) await update($, joinedAtom, () => chats)
   const was = (await read($, frameAtom)) as MicFrame | null
   if (next) seen = now
   if (next === undefined) next = was !== null && Math.abs(now - seen) <= 10_000 ? was : null
@@ -316,8 +318,8 @@ export function registerMic(on: On) {
       const toggle = toggleFor(word)
       const voiceToggle = voiceToggleFor(Boolean(await read($, voiceAtom)))
       const note = String((await read($, noteAtom)) ?? '')
-      const chat = ((await read($, joinedAtom)) ?? undefined) as JoinedChat | undefined
-      const inRoom = roomLine(chat)
+      const chats = (await read($, joinedAtom)) as ShownChat[]
+      const inRoom = roomLine(chats)
       const els = $.ui.resolve(e) as unknown as Record<string, (p: unknown) => unknown>
       // The picture is an Svg on every surface that has one (the desktop, the
       // editor, the mobile app); the terminal has none and draws two block rows.
@@ -399,16 +401,18 @@ export function registerMic(on: On) {
           {inRoom ? (
             <Box key="mic-room" flexDirection="row" alignItems="center" gap="md">
               <Text key="mic-room-line">{inRoom}</Text>
-              {chat?.is === 'gone' ? null : (
-                <Button
-                  key="mic-remove"
-                  label="Remove"
-                  onPress={async () => {
-                    const dir = await homeOf($)
-                    if (dir !== undefined && (await read($, frameAtom)) !== null) await press($, dir, 'remove')
-                  }}
-                />
-              )}
+              {chats
+                .filter(({ is }) => is !== 'gone')
+                .map(({ name }) => (
+                  <Button
+                    key={`mic-remove-${name}`}
+                    label={`Remove ${name}`}
+                    onPress={async () => {
+                      const dir = await homeOf($)
+                      if (dir !== undefined && (await read($, frameAtom)) !== null) await press($, dir, `remove ${name}`)
+                    }}
+                  />
+                ))}
             </Box>
           ) : null}
           {beside ? null : spoken}

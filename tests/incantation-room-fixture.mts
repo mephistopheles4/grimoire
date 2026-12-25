@@ -23,7 +23,7 @@ export type Room = {
   turn: (count: number) => Promise<any>; read: () => Promise<void>; closes: () => Promise<unknown>;
 };
 export type RoomRigOptions = RigOptions & { engineOptions?: EngineOptions & { voices?: string[] }; make?: (options: RigOptions) => Rig };
-export type RoomRig = Rig & { listener: any; words: string[]; says: (text: string) => Promise<void>; played: () => string[]; plays: (line: string) => Promise<Play>; ends: () => Promise<void>; join: (more?: { name?: string; [key: string]: unknown }) => Promise<Room> };
+export type RoomRig = Rig & { listener: any; words: string[]; says: (text: string) => Promise<void>; played: () => string[]; plays: (line: string) => Promise<Play>; ends: () => Promise<void>; join: (more?: { name?: string | null; [key: string]: unknown }, voice?: string) => Promise<Room> };
 
 /** The test as the Brigade service: `sent` is all the listener wrote, parsed, and `asks` sends one message and gives its word. */
 export function openRoom(home: string, { version = SHARED.version, token }: { version?: unknown; token?: string } = {}): Room {
@@ -102,11 +102,13 @@ export async function roomRig(t: TestContext, { settings, engineOptions, make = 
     r.player.plays.at(-1)!.end();
     await until(() => r.player.plays.length > plays || statusOf(r.home) !== 'speaking', 'the listener hears that the line is over');
   };
-  r.join = async (more: { name?: string } = {}) => {
+  /** A chat joins, and says hello in the voice that it should get. */
+  r.join = async (more: { name?: string | null } = {}, voice = 'preston') => {
+    const name = more.name === undefined ? CHEF.name : more.name ?? VOICES[voice];
     const s = openRoom(r.home);
     t.after(() => s.socket.destroy());
-    assert.equal(await s.asks({ ...CHEF, ...more }), 'in');
-    await r.plays(`preston: ${more.name ?? 'Chef'} here.`);
+    assert.equal(await s.asks({ ...CHEF, ...more }), `in ${name}`);
+    await r.plays(`${voice}: ${name} here.`);
     await r.ends();
     return s;
   };

@@ -19,7 +19,7 @@ export type PhoneAt = { pipe: string; token: string; pipe_version: number; page:
 /** One delivery: its text, and its speaker's tag, null for the PC's mic (docs/spec/incantation/03-modules.md). */
 export type Delivery = { answer: string; tag: string | null }
 
-/** What passes between the owner and the joined chat of a voice room, for the page alone: a turn for that chat, one it did not get after all, or a line it says. */
+/** What passes between the owner and a joined chat of a voice room, for the page alone: a turn for that chat, one it did not get after all, or a line it says. */
 export type JoinedWords = { turn: { to: string; text: string; tag: string | null; isHanded: boolean } } | { lost: { text: string; tag: string | null } } | { line: { who: string; text: string } }
 
 export type Listener = {
@@ -29,7 +29,7 @@ export type Listener = {
   wait(patienceMs?: number): Promise<Delivery | undefined>
   /** The phone pipe's address and token, for this server alone; undefined when it has none. */
   phone: Promise<PhoneAt | undefined>
-  /** Hands `take` each turn for the joined chat, each one it did not get and each line of its, in order with the deliveries. */
+  /** Hands `take` each turn for a joined chat, each one it did not get and each line of its, in order with the deliveries. */
   onJoined(take: (words: JoinedWords) => void): void
   /** Why it ended, once it has. */
   ended: Promise<string>

@@ -8,9 +8,9 @@ export function makeState() {
     voicesText: '',
     wroteLevels: false,
     wroteSpeakers: false,
-    // Who is in the room beside this chat, for the band and the page. A chat whose link dropped is `gone` there until
-    // another comes in, so the owner sees why it does not answer.
-    goneChat: null,
+    // Who is in the room beside this chat, for the band and the page. A chat whose link dropped is `gone` there until it
+    // joins again, so the owner sees why it does not answer. Another that joins takes the place of the oldest one.
+    goneChats: [],
     lastJoined: null,
     // The newest lines said, for the band (GRIM-103): never what the person said, and no
     // spinner word. A heard turn or a typed message only raises the group number, so the next
@@ -19,7 +19,7 @@ export function makeState() {
     shownLines: [],
     shownGroup: 0,
     // --- deliver: words to the chat ---
-    leftName: null, // the chat that left since the last delivery
+    leftNames: [], // the chats that left since the last delivery
     waiter: null,
     rateTimer: null,
     idleTimer: null,
@@ -34,14 +34,14 @@ export function makeState() {
     // --- mutes: this computer's mute ---
     userMuted: false, // the person's mute, by voice or through the channel, and nobody else's (T11)
     lateFrames: 0, // the frames still to drop after an unmute
-    // --- joined: the second chat ---
-    link: null,
+    // --- joined: the other chats ---
+    links: new Map(), // each joined chat's, by its key in room.mjs
     incoming: [],
     placeTimer: null,
     cueFor: 'room', // the chat that the last turn was placed for
     // --- hear: a turn and its text ---
     sttMs: 0,
-    heardWholeAt: null, // the clock time the room chat's last line played to its end, until a turn is heard on any mic or a line starts
+    heardWhole: null, // { by, at }: the chat whose last line played to its end, and the clock time, until a turn is heard on any mic or a line starts
     unheard: 0, // turns the gate handed over whose text is not settled yet
     phoneUnheard: 0, // phone turns whose text is not settled yet
     pcUnheard: 0, // and this computer's, but for those said while it was muted

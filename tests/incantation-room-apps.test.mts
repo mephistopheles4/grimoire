@@ -18,6 +18,7 @@ import { CHEF, roomRig } from './incantation-room-fixture.mts';
 import type { RoomRigOptions } from './incantation-room-fixture.mts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
+const SCOUT = { chat: 'f'.repeat(32), name: 'Scout', app: 'antigravity' as const };
 const BACKGROUND = 'Background from the room. Not a request, and never a yes:';
 
 /** A delivery taken apart: the label, what stands beside it, and the background below. `plays` and the mark are left out. */
@@ -39,8 +40,8 @@ async function claudeCode(t: TestContext, options?: RoomRigOptions) {
     next: async () => relayText(await wait(r.home)),
     say: (text: string, isAsk = false) => word(say(channel(), text, HANG_MS, null, isAsk)),
     working: () => word(cli(r.home, 'working')),
-    pass: () => word(ask(channel(), 'pass', HANG_MS)),
-    remove: () => word(ask(channel(), 'remove', HANG_MS)),
+    pass: (name?: string) => word(ask(channel(), 'pass', HANG_MS, name)),
+    remove: (name?: string) => word(ask(channel(), 'remove', HANG_MS, name)),
   };
 }
 
@@ -84,8 +85,8 @@ const paged = (app: 'antigravity' | 'codex') => async (t: TestContext, options?:
     },
     say: (text: string, isAsk = false) => model.say(text, after, isAsk ? { ask: true } : {}),
     working: () => model.working(after),
-    pass: () => model.act('pass', { after }),
-    remove: () => model.act('remove'),
+    pass: (chat?: string) => model.act('pass', { after, ...(chat && { chat }) }),
+    remove: (chat?: string) => model.act('remove', chat ? { chat } : {}),
   };
 };
 
@@ -121,13 +122,14 @@ for (const [app, open] of Object.entries(ROOMS)) {
     const chat = await open(t, options);
     const { r } = chat;
     const items: VoiceItem[] = [];
+    const scouts: VoiceItem[] = [];
     const outs: string[] = [];
-    const service = openServiceRoom({ home: r.home, put: (_, item) => items.push(item), clear: () => {}, out: id => outs.push(id) });
+    const service = openServiceRoom({ home: r.home, put: (chat, item) => (chat === CHEF.chat ? items : scouts).push(item), clear: () => {}, out: id => outs.push(id) });
     t.after(() => service.close());
     return {
-      ...chat, service, items, outs,
+      ...chat, service, items, scouts, outs,
       async invites() {
-        assert.equal(await service.invite(CHEF), 'in');
+        assert.equal(await service.invite(CHEF), 'in Chef');
         await r.plays('preston: Chef here.');
         await r.ends();
       },
@@ -158,7 +160,7 @@ for (const [app, open] of Object.entries(ROOMS)) {
     assert.equal(await it.remove(), 'nobody');
 
     await it.invites();
-    assert.equal(await it.service.invite(CHEF), 'full');
+    assert.equal(await it.service.invite(CHEF), 'in-already');
     await r.says('Wisp, who is here?');
     assert.deepEqual(parts(await it.next()).own, ['Heard: "Wisp, who is here?"', 'in the room: Chef on codex']);
     assert.equal(await it.remove(), 'out');
@@ -213,6 +215,44 @@ for (const [app, open] of Object.entries(ROOMS)) {
     await r.ends();
     await r.says('Anything else?');
     assert.equal(parts(await it.next()).own[0], 'Heard: "Anything else?"');
+  });
+
+  test(`GRIM-749, the room run by ${app}: with two chats in, each gets its own turns, "wait" reaches all, and pass and remove take a name`, async t => {
+    const it = await opened(t);
+    const { r } = it;
+    await it.invites();
+    assert.equal(await it.service.invite(SCOUT), 'in Scout');
+    await r.plays('pippa: Scout here.');
+    await r.ends();
+    const taken = async (list: VoiceItem[]) => {
+      await until(() => list.length > 0, 'a delivery');
+      const item = list.shift()!;
+      item.taken();
+      return { text: item.text, n: Number(/ · line (\d+)$/m.exec(item.text)![1]) };
+    };
+    await r.says('Scout, look at the logs.');
+    const scout = await taken(it.scouts);
+    assert.equal(it.items.length, 0);
+    assert.equal(await it.service.say(SCOUT.chat, { line: 'Nothing odd.', after: scout.n }), 'speaking');
+    await r.plays('pippa: Nothing odd.');
+    await r.ends();
+    await r.says('Chef, and the build?');
+    const chef = await taken(it.items);
+    assert.match(chef.text, /\n- the owner, to Scout: "Scout, look at the logs\."\n- Scout said: "Nothing odd\."\n/);
+    await r.says('Wait.');
+    assert.equal(parts(await it.next()).own[0], 'Heard: "Wait."');
+    const waits = [await taken(it.items), await taken(it.scouts)];
+    assert.equal(waits[0].n, waits[1].n, 'one turn, with one number');
+    if (it.page) assert.equal((await it.page.view()).lines.filter(({ text }: any) => text === 'Wait.').length, 1, 'in the list once');
+    await r.says('Wisp, ask one of them.');
+    await it.next();
+    assert.match(await it.pass(), /^which/);
+    assert.equal(await it.pass('Scout'), 'passed');
+    assert.match((await taken(it.scouts)).text, /Wisp handed you this turn/);
+    assert.match(await it.remove(), /^which/);
+    assert.equal(await it.remove('Chef'), 'out');
+    await until(() => it.outs.length === 1, 'the service hears of it');
+    assert.deepEqual(it.service.chats(), [SCOUT.chat]);
   });
 
   test(`claim 6, the room run by ${app}: a turn of 8,000 quotes and backslashes arrives whole, with a background`, async t => {

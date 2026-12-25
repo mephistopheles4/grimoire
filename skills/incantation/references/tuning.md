@@ -97,6 +97,7 @@ whoever can reach this computer, until the room goes off or its code changes.
 your line played to its end, at the PC's mic or on a phone. A clear yes there counts without your
 name. The notice is no yes by itself. A turn that plainly answers your say-back but is no clear
 yes goes as `SKILL.md` says; any other turn that does not name you is talk in the room.
+A joined chat's question takes that first turn in the same way, and then it does not reach you.
 
 ## The listener's notices
 

@@ -331,16 +331,18 @@ Brigade mod can match it to a session it tracks by file.
 
 ## A voice room's turn takes the routes a message takes, and none of its rules
 
-A second chat can be in the voice room with the chat that runs voice.
+Up to three chats can be in the voice room with the chat that runs voice.
 Incantation's listener decides who answers. The service only carries: turns to
-the joined chat, and its lines back. A listener of an older version lets nobody in:
+each joined chat, and its lines back. A listener of an older version lets nobody in:
 it closes the link, or answers `closed`.
 
-- **One link, from the service's side.** On `voice_room` with `do: invite` the
+- **One link for each chat, from the service's side.** On `voice_room` with `do: invite` the
   service connects to the listener's loopback channel, with the token from
-  `run/listen.json`. The listener never connects to the service. The link holds
+  `run/listen.json`. The listener never connects to the service. A link holds
   one chat, and any message that is not exactly one of the shared ones ends it.
-  A dropped link takes the chat out, and nothing reconnects.
+  A dropped link takes that chat out and no other, and nothing reconnects. The
+  listener's answer to an invite brings the chat's name, and a turn may come right
+  behind it, so the service keeps the name as it reads that line.
 - **Lists of its own.** A turn goes by a lead's queue or a member's prompt or
   steer, but waits in a list beside the inbox. So it counts for no cap, no
   hourly limit and no cold-wake rule, and is in no messages file, no copy to a

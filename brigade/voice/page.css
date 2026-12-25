@@ -58,7 +58,7 @@
 .popout svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .popout:hover { color: var(--text); }
 .popout-line { padding: 12px var(--side) 0; }
-/* Who is in the room with a second chat (GRIM-624): one line a chat, under the buttons. */
+/* Who is in the room with other chats (GRIM-624): one line a chat, under the buttons. */
 .in-room { margin-top: 10px; }
 .in-room ul { margin: 0; padding: 0; list-style: none; }
 .in-room li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; padding: 2px 0; }

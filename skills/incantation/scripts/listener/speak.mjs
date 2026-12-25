@@ -1,5 +1,5 @@
 // The lines the listener says: queued, made, played, lowered and cut, and the progress lines. `player` sounds each one here and
-// on the phones. In `sayOwn`, `voice` is the voice that speaks the line.
+// on the phones. In `sayOwn`, `voice` is the voice that speaks the line, and `starts` is called as it begins.
 import { heardNotice, heardPart, levelDb, playedPart } from '../gate.mjs';
 import { cleanText, readSettings } from '../lib.mjs';
 import { liftWav } from '../dip.mjs';
@@ -104,13 +104,16 @@ export function makeSpeak(voice, parts) {
   // if a turn stops it (S4.3). Null while no line is lowered.
   let lowered = null;
 
+  // The room chat, or a joined chat that has not left.
+  const isInRoom = by => by === 'room' || room.joined.has(by);
+
   // The `interrupted` notice for a cut line (GRIM-429 S4.1): what played since the last delivery, the
   // lines in full and then the cut line's estimate. The cut line's part stays in what was heard, so a
   // second cut before the delivery tells both.
   const noteCut = cut => {
     const share = lowered?.handle === cut ? lowered.share : state.playingLine.played();
-    const { by, text, ask: isAsk, isProgress, from } = state.playingLine.line;
-    if (!by || (by === 'joined' && from !== state.link)) return;
+    const { by, text, ask: isAsk, isProgress } = state.playingLine.line;
+    if (!by || !isInRoom(by)) return;
     const lane = lanes[by];
     const part = playedPart(text, share);
     if (by === 'room') notices.set('interrupted', heardNotice([...lane.heard, part]));
@@ -139,7 +142,7 @@ export function makeSpeak(voice, parts) {
     if (!isPhone && parts.mutes.silenced()) return;
     if (!state.current) return;
     stopLine();
-    if (!room.chat) lanes.room.turns++;
+    if (!room.isShared) lanes.room.turns++;
     parts.show.writeStatus();
   };
 
@@ -170,12 +173,12 @@ export function makeSpeak(voice, parts) {
   // A line that a kept turn overtook is `say-held`: the session has not seen that turn when it wrote
   // the line, so it decides again with the turn in hand. Any other end of a line is `say-failed`,
   // a line that waits past holdSayMs included: that one is failed, not held.
-  // A line of the joined chat that may no longer be said is answered with the room's word for why.
+  // A line of a joined chat that may no longer be said is answered with the room's word for why.
   // `line.counts` makes a line on a muted voice count, in its place in the order, with no sound made if it is still muted then.
   const speakOne = async line => {
     const { by, reply } = line;
     const lane = laneOf(line);
-    const word = () => (by !== 'joined' ? null : state.link === line.from ? room.sayWord(line.after) : 'off');
+    const word = () => (by === 'room' || by === null ? null : room.sayWord(by, line.after));
     const gone = () => state.finished || line.epoch !== lane.epoch || word() !== null || line.isOver?.() === true;
     const dropped = () => reply(word() ?? (by === 'room' && !state.finished && line.turnAt !== lane.turns ? 'say-held' : 'say-failed'));
     if (gone()) return dropped();
@@ -198,7 +201,7 @@ export function makeSpeak(voice, parts) {
     // is dropped (gone); if it is dropped the line goes on. A person who talks
     // past holdSayMs fails the line rather than have it spoken over them.
     const waitedFrom = Date.now();
-    // With a chat in the room it waits for the other chat's line too, for the answer to its question, and for its answer.
+    // With other chats in the room it waits for another chat's line too, for the answer to another's question, and for an answer that another owes.
     const held = () => parts.deliver.hearingTurn() || state.spinner || state.current || (next && next !== line) || (by && room.isBlocked(by));
     let dipped = false;
     let lift = 0;
@@ -241,7 +244,7 @@ export function makeSpeak(voice, parts) {
   const queueLine = line => {
     const lane = laneOf(line);
     const cameAt = Date.now();
-    const isTraced = room.chat !== null && line.by !== null;
+    const isTraced = room.isShared && line.by !== null;
     const id = isTraced ? ++lineCount : null;
     const { reply } = line;
     line.reply = word => {
@@ -260,9 +263,9 @@ export function makeSpeak(voice, parts) {
       });
   };
   // A line of the listener's own: no chat said it, and it is dropped without a word once `isOver`.
-  const sayOwn = (text, isOver, voice) => {
+  const sayOwn = (text, isOver, { voice, starts = () => {} } = {}) => {
     if (state.voiceMuted || !player.available) return;
-    queueLine({ by: null, text, voice, isOver, reply: () => {}, started: () => () => {} });
+    queueLine({ by: null, text, voice, isOver, reply: () => {}, started: () => (starts(), () => {}) });
   };
   // What a line means once it plays, or at once on a muted voice.
   const lineCounts = line => {
@@ -271,7 +274,7 @@ export function makeSpeak(voice, parts) {
     room.lineStarts(line, clock());
     if (state.voiceMuted) room.lineEnds(line, clock());
     parts.show.writeJoined();
-    state.heardWholeAt = null;
+    state.heardWhole = null;
     if (line.by !== 'room') return;
     state.workingUntil = null;
     state.isAsking = isQuestion(line.text);
@@ -325,9 +328,9 @@ export function makeSpeak(voice, parts) {
     state.lastPlayEvent = Date.now();
     parts.mic.allGates.playback(0, clock());
     if (outcome === 'failed' && isRooms) notices.set('say-failed', true);
-    if (outcome === 'ended' && isRooms) state.heardWholeAt = state.lineEndedAt;
     // A chat that left while its line played has no part in the room any more.
-    if (outcome === 'ended' && by && (by === 'room' || state.link === given.from)) {
+    if (outcome === 'ended' && by && isInRoom(by)) {
+      if (!isProgress) state.heardWhole = { by, at: state.lineEndedAt };
       lanes[by].heard.push(text);
       room.lineEnds({ by, ask: given.ask && !isProgress, text }, clock());
     }
@@ -394,8 +397,8 @@ export function makeSpeak(voice, parts) {
     // A backchannel heard over a line is no request, and holds no line (GRIM-429 S6.3).
     // A turn already delivered may have come while the session's own `idle` waited, so the queue alone can't tell.
     queue.age(Date.now());
-    if (writtenAt <= state.turnGivenAt || seen < state.turnGiven || queue.items.some(item => !item.backchannel) || (!room.chat && joiner.hold && !joiner.hold.backchannel)) return parts.deliver.releaseTurns(), answer('say-held');
-    const line = { by: 'room', text, ask: isAsk, after: room.last.room };
+    if (writtenAt <= state.turnGivenAt || seen < state.turnGiven || queue.items.some(item => !item.backchannel) || (!room.isShared && joiner.hold && !joiner.hold.backchannel)) return parts.deliver.releaseTurns(), answer('say-held');
+    const line = { by: 'room', text, ask: isAsk, after: room.roomSeat.last };
     const started = () => {
       if (!untilOver) {
         answer('speaking');
@@ -416,7 +419,7 @@ export function makeSpeak(voice, parts) {
         answer(untilOver ? 'muted' : 'speaking');
       };
       // With a chat in the room it waits its turn as a line with sound does.
-      return room.chat ? queueLine({ ...line, reply: answer, started, counts }) : counts();
+      return room.isShared ? queueLine({ ...line, reply: answer, started, counts }) : counts();
     }
     if (!player.available) return answer('say-no-player');
     if (lanes.room.inSay >= 1 + knobs.sayQueueMax) return answer('say-busy');

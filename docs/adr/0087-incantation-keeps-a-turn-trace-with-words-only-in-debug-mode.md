@@ -21,7 +21,7 @@ the PC's mic and on every phone, to `~/.grimoire/incantation/run/trace.jsonl`
   the gate report a sound that came close and opened no turn. Every page has the
   switch, a joined phone's included. While it is on, each of them shows a **Debug mode** badge beside the status word, so a guest
   knows their words are kept.
-- **A voice room adds its own lines.** With a second chat in, there is one for
+- **A voice room adds its own lines.** With another chat in, there is one for
   each placed turn, each state of a turn and each spoken line, in numbers and
   fixed words, debug mode or not (incantation C112).
 - **Off deletes the trace.** Turning debug mode off deletes both trace files,

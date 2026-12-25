@@ -141,10 +141,10 @@ declare module 'claude-code' {
       micSpoken: number
       /** How many rows above the newest the mic band's spoken lines show. */
       micSpokenUp: number
-      /** The second chat in the voice room: its name, app and what it does now,
-       *  or null for none. Nothing that was said. No tool gives the lead this
+      /** The joined chats in the voice room: each one's name, app and what
+       *  it does now, or an empty list. Nothing that was said. No tool gives the lead this
        *  state. */
-      micJoined: { name: string; app: 'claude-code' | 'codex' | 'antigravity'; is?: 'answering' | 'busy' | 'gone' } | null
+      micJoined: { name: string; app: 'claude-code' | 'codex' | 'antigravity'; is?: 'answering' | 'busy' | 'gone' }[]
       /** Whether the owner has hidden the mic band in this chat: a flag. */
       micHidden: boolean
       /** The session that started the voice listener and when, so that a

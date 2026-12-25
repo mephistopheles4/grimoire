@@ -183,13 +183,13 @@ type Call = { agentId?: string; tool?: string; tool_use_id?: unknown; engine?: u
  */
 const isPageCall = (e: Call): boolean => typeof e.tool_use_id === 'string' && e.tool_use_id.startsWith('toolu_mcp_call_')
 
-/** The refusal of a hand-over to the joined chat while a heard turn is unread (GRIM-624). */
+/** The refusal of a hand-over to a joined chat while a heard turn is unread (GRIM-624). */
 export const PASS_HELD =
-  'pass-held: the person has said something newer that you have not read, and it would have gone to the other chat. NEXT: read the new turn first, then pass again only if the newest turn is the one the person meant for that chat.'
+  'pass-held: the person has said something newer that you have not read, and it would have gone to the chat you named. NEXT: read the new turn first, then pass again only if the newest turn is the one the person meant for that chat.'
 
 /** The refusal of a hand-over when the newest heard turn never reached the model (GRIM-624). */
 export const PASS_LOST =
-  'pass-lost: the newest thing the person said did not reach you, and it would have gone to the other chat. NEXT: tell the person that a turn got lost, and ask them to say again what the other chat should get.'
+  'pass-lost: the newest thing the person said did not reach you, and it would have gone to the chat you named. NEXT: tell the person that a turn got lost, and ask them to say again what that chat should get.'
 
 /** The refusal of a say the session wrote before it read a heard turn (GRIM-510 S6): the line is not played. */
 export const SAY_HELD =
@@ -211,7 +211,7 @@ const isSay = (e: Call): boolean => {
   const command = flat(e.command.replace(/[\\`]\r?\n/g, ' ')) // a line carried on is one line
   return command.includes('listen.mjs') && /(?:listen\.mjs\)?|\$\{?(?:env:)?\w+\}?)\s+(?:say|ask)\s+(?:[0-9a-f]{8}\b|\$)/.test(command)
 }
-// The hand-over of the newest turn to the joined chat, read as `isSay` reads a say. The listener hands over the newest turn
+// The hand-over of the newest turn to a joined chat, read as `isSay` reads a say. The listener hands over the newest turn
 // that this mod took, so one the model has not read yet would go in place of the one it meant (GRIM-624).
 const isPass = (e: Call): boolean => {
   if ((e.tool !== 'Bash' && e.tool !== 'PowerShell') || typeof e.command !== 'string') return false

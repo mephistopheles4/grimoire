@@ -280,25 +280,31 @@ export async function modOf(who: Awaited<ReturnType<typeof connect>>, config: st
 }
 
 /**
- * Incantation's listener for a home folder, as its end of the voice room's link (GRIM-623): it lets a chat in with the word
- * `invite`, and answers nothing else until a test tells it to. `greets` false is one too old to know the link.
+ * Incantation's listener for a home folder, as its end of the voice room's link (GRIM-623): it lets a chat in under its
+ * name, or answers `invite` in place of that, and answers nothing else until a test tells it to. `greets` false is one too old to know the link.
  */
-export async function voiceListener(home: string, { invite = 'in', greets = { type: 'room', version: 2 } }: { invite?: string; greets?: { type: string; [more: string]: unknown } | false } = {}) {
+export async function voiceListener(home: string, { invite = undefined, greets = { type: 'room', version: 3 } }: { invite?: string; greets?: { type: string; [more: string]: unknown } | false } = {}) {
   const token = randomBytes(32).toString('hex');
   const run = join(home, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });
   let link: net.Socket;
+  /** Each chat's own link, by the name in its invite. */
+  const links = new Map<string, net.Socket>();
+  const write = (to: net.Socket, message: object) => to.write(`${JSON.stringify(message)}\n`);
   const listener = {
     token,
     first: undefined as string | undefined,
     /** The service's end of the newest link is closed. */
     isClosed: false,
+    /** Answers an invite in place of the usual word. */
+    onInvite: undefined as ((message: { id: string }) => void) | undefined,
     /** Every message of the service, in order. */
     got: [] as any[],
-    tell: (message: object) => link.write(`${JSON.stringify(message)}\n`),
-    answer: (id: unknown, word: string) => listener.tell({ type: 'answer', id, word }),
-    drop: () => link.destroy(),
-    close: () => new Promise<unknown>(done => (server.close(done), link?.destroy())),
+    /** To the chat of this name, or else on the newest link. */
+    tell: (message: object, name?: string) => write(links.get(name ?? '') ?? link, message),
+    answer: (id: unknown, word: string, name?: string) => listener.tell({ type: 'answer', id, word }, name),
+    drop: (name?: string) => (links.get(name ?? '') ?? link).destroy(),
+    close: () => new Promise<unknown>(done => (server.close(done), links.forEach(one => one.destroy()), link?.destroy())),
   };
   const server = net.createServer(socket => {
     link = socket;
@@ -311,11 +317,14 @@ export async function voiceListener(home: string, { invite = 'in', greets = { ty
         isGreeted = true;
         listener.first = line;
         if (greets === false) return void socket.end();
-        return void listener.tell(greets);
+        return void write(socket, greets);
       }
       const message = JSON.parse(line);
       listener.got.push(message);
-      if (message.type === 'invite') listener.answer(message.id, invite);
+      if (message.type !== 'invite') return;
+      links.set(message.name, socket);
+      if (listener.onInvite) return listener.onInvite(message);
+      write(socket, { type: 'answer', id: message.id, word: invite ?? `in ${message.name}` });
     }).on('error', () => {});
   });
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done));

@@ -134,7 +134,7 @@ const items = (log: any[]) => log.filter((one: any) => one.item).map((one: any) 
 
 test('the voice page hears of each turn for the chat, and of one that the chat did not get', async t => {
   const { listener, room, invited, log, shown, chat } = await roomFor(t);
-  assert.equal(await invited(), 'in');
+  assert.equal(await invited(), 'in Chef');
   listener.tell(turnOf({ n: 1 }));
   listener.tell(turnOf({ n: 2, handed: 'Wispy' }));
   listener.tell(turnOf({ n: 3 }));
@@ -150,8 +150,8 @@ test('the voice page hears of each turn for the chat, and of one that the chat d
 
 test('an invite opens the link with the shared first line, and its messages are the shared ones', async t => {
   const { listener, room, invited, log, chat } = await roomFor(t);
-  assert.equal(await invited(), 'in');
-  assert.equal(room.chat(), chat);
+  assert.equal(await invited(), 'in Chef');
+  assert.deepEqual(room.chats(), [chat]);
   assert.equal(listener.first, shared.first.replace(/0{64}/, listener.token));
   assert.deepEqual(listener.got[0], shared.fromService.invite);
 
@@ -178,7 +178,7 @@ test('an invite opens the link with the shared first line, and its messages are 
   assert.deepEqual(await until(() => listener.got.find(({ type }) => type === 'leave'), 'leave comes'), shared.fromService.leave);
   listener.answer('4', 'out');
   assert.equal(await left, 'left');
-  assert.equal(room.chat(), undefined);
+  assert.deepEqual(room.chats(), []);
 });
 
 test('claim 8: an old number, one never given and one still on its way allow nothing, and reach no listener', async t => {
@@ -212,13 +212,13 @@ test('claim 16: once the chat is out, its waiting words are cleared, and a late 
     if (end === 'removed') listener.tell(shared.fromListener.out);
     else if (end === 'drop') listener.drop();
     else listener.tell({ type: 'nonsense' });
-    await until(() => room.chat() === undefined, `out by ${end}`);
+    await until(() => !room.has(chat), `out by ${end}`);
     assert.deepEqual(log.slice(1), [{ clear: chat }, { out: chat, isTold: false }]);
     item.taken();
     item.lost();
     assert.equal(await room.say(chat, { line: 'Hi.', after: 4 }), 'out');
     // The way back in is a new invite, whose link hears nothing of the old turn, which has the number of a new one.
-    assert.equal(await invited(), 'in');
+    assert.equal(await invited(), 'in Chef');
     listener.tell(turn);
     await until(() => items(log).length === 2, 'the turn again');
     item.taken();
@@ -243,7 +243,7 @@ test('a turn that the chat does not take is told as lost, once, and the chat sta
   items(log)[1].taken();
   await until(() => listener.got.filter(({ type }) => type === 'state').length === 2, 'both states');
   assert.deepEqual(listener.got.filter(({ type }) => type === 'state').map(({ turn: n, is }) => [n, is]), [[4, 'lost'], [5, 'taken']]);
-  assert.equal(room.chat(), chat);
+  assert.deepEqual(room.chats(), [chat]);
   assert.equal(await room.say(chat, { line: 'Hi.', after: 4 }), 'unknown');
 });
 
@@ -267,14 +267,14 @@ test('a turn not taken within a second is told as waiting', async t => {
 });
 
 test('claim 12: an invite that the listener refuses, a second one, no listener and one of another version each say so', async t => {
-  for (const word of shared.words.invite.filter((word: string) => word !== 'in')) {
+  for (const word of shared.words.invite.filter((word: string) => !word.startsWith('in '))) {
     const { room, invited } = await roomFor(t, { invite: word });
     assert.equal(await invited(), word);
-    assert.equal(room.chat(), undefined);
+    assert.deepEqual(room.chats(), []);
   }
   const { invited, listener } = await roomFor(t);
   const both = await Promise.all([invited(), invited()]);
-  assert.deepEqual(both.sort(), ['full', 'in']);
+  assert.deepEqual(both.sort(), ['in Chef', 'in-already']);
   assert.equal(listener.got.filter(({ type }) => type === 'invite').length, 1);
 
   const old = await roomFor(t, { greets: false });
@@ -289,6 +289,43 @@ test('claim 12: an invite that the listener refuses, a second one, no listener a
   // A file that outlived its listener.
   writeFileSync(join(none.home, '.grimoire', 'incantation', 'run', 'listen.json'), JSON.stringify({ port: 1, token: 'a'.repeat(64) }));
   assert.equal(await none.invited(), 'voice-off');
+});
+
+test('GRIM-749: each chat has a link of its own, so a turn, a number and an end of one are nothing to another', async t => {
+  const { listener, room, invited, log, chat } = await roomFor(t);
+  await invited();
+  const other = 'f'.repeat(32);
+  assert.equal(await room.invite({ chat: other, name: 'Scout', app: 'antigravity' }), 'in Scout');
+  assert.deepEqual(room.chats(), [chat, other]);
+  listener.tell(turn, 'Chef');
+  await until(() => items(log).length === 1, 'the turn for Chef');
+  listener.tell(turnOf({ n: 5 }), 'Scout');
+  await until(() => items(log).length === 2, 'the turn for Scout');
+  const turns = log.filter(one => one.item);
+  assert.deepEqual(turns.map(one => one.chat), [chat, other]);
+  assert.ok(turns.every(one => one.item.text.endsWith(ROOM_RULES)), 'each gets the rules with its first turn');
+  for (const { item } of turns) item.taken();
+  assert.equal(await room.say(other, { line: 'Hi.', after: 4 }), 'unknown', 'a number of another chat');
+  const said = room.say(chat, { line: 'Hi.', after: 4 });
+  const say = await until(() => listener.got.find(({ type }) => type === 'say'), 'Chef speaks, and a newer turn of Scout holds nothing back');
+  listener.answer(say.id, 'speaking', 'Chef');
+  assert.equal(await said, 'speaking');
+  listener.drop('Chef');
+  await until(() => !room.has(chat), 'Chef is out');
+  assert.deepEqual(room.chats(), [other]);
+  assert.deepEqual(log.slice(2), [{ clear: chat }, { out: chat, isTold: false }]);
+});
+
+test('GRIM-749: a turn right behind the answer that a chat is in carries the name the listener gave it', async t => {
+  const { listener, room, log, shown, chat } = await roomFor(t);
+  listener.onInvite = ({ id }) => {
+    listener.answer(id, 'in Preston');
+    listener.tell(turn);
+  };
+  assert.equal(await room.invite({ chat, name: null, app: 'codex' }), 'in Preston');
+  await until(() => items(log).length === 1, 'the turn');
+  assert.equal(items(log)[0].text, deliveryText(turn, 'Preston', true));
+  assert.deepEqual(shown.map((one: any) => one.to), ['Preston']);
 });
 
 test('a call that waits is answered when the link drops', async t => {
