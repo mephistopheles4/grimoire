@@ -79,7 +79,7 @@ async function room({ make = async () => true, erase = () => {}, voice = voiceOf
     depsDir: DEPS,
     home, folder, port,
     at: () => undefined,
-    voice: () => ({ isOn: () => voice.isOn() && isVoiceOn, view: voice.view, removeJoined: async name => (told.removed.push(name), true),
+    voice: () => ({ isOn: () => voice.isOn() && isVoiceOn, view: voice.view, removeJoined: async (name: unknown) => (told.removed.push(name), true),
       stop: () => { told.stopped++; isVoiceOn = false; },
       settings: async (inputs: object) => (told.settings.push(inputs), { data: { wisp: inputs } }) }) as unknown as RoomVoice,
     app: 'codex',
