@@ -106,6 +106,7 @@ export const PHONE_COMMAND_SAYS = {
   awayOneNetwork: 'Be on your home network or its VPN before you open this.\nA certificate warning is expected after each on: before you accept it, compare its SHA-256 with the one /incantation phones gives.',
   mic: "This computer's mic is on: people near it are heard on the phones.",
   noLink: 'Multiplayer is off, so there is no link. Type /incantation phone on first.',
+  noPage: 'The phone room is off, so there is no link to the page.\nNEXT: Type /incantation phone on, then /brigade again.',
   failed: '/incantation phone failed. It may or may not have worked: type /incantation phones to see.',
   number: 'No phone has that number. Type /incantation phones to see the list.',
   off: 'Multiplayer is off. Nothing listens on the network, and every phone was disconnected.',
@@ -126,10 +127,10 @@ export function onSays(status: PhoneStatus, now: number): string {
 const shaSays = (status: PhoneStatus): string => (status.sha256 ? `\n\nCertificate SHA-256: ${status.sha256.toUpperCase().match(/.{2}/g)?.join(':')}` : '')
 
 /** The reply to `link`: the one-time link, or why there is none. */
-export function linkSays(status: PhoneStatus, now: number): string {
-  if (!status.isOn) return PHONE_COMMAND_SAYS.noLink
+export function linkSays(status: PhoneStatus, now: number, path = ''): string {
+  if (!status.isOn) return path === '' ? PHONE_COMMAND_SAYS.noLink : PHONE_COMMAND_SAYS.noPage
   if (!status.once || !status.link) return onSays(status, now)
-  return `Open this once, on a new phone: ${status.link}#once=${status.once}\nIt works once, for 10 minutes, and joins a guest, who can speak here and use your Brigade page.${shaSays(status)}`
+  return `Open this once, on a new phone: ${status.link}${path}#once=${status.once}\nIt works once, for 10 minutes, and joins a guest, who can speak here and use your Brigade page.${path && `\nA phone that has joined already opens ${status.link}${path}.`}${shaSays(status)}`
 }
 
 /** `/incantation phones`: each joined phone with its number, person, name and when it was last seen. No address: the reply goes to the model's provider. */
@@ -184,9 +185,19 @@ async function awaySays($: EngineInterface, { oneNetwork }: PhoneStatus): Promis
   return `\n\n${oneNetwork ? PHONE_COMMAND_SAYS.awayOneNetwork : PHONE_COMMAND_SAYS.away}${(await isMicOpen($)) ? `\n${PHONE_COMMAND_SAYS.mic}` : ''}`
 }
 
+/** `/brigade` over Remote Control (GRIM-712): a one-time link to the Brigade page on a phone, or why there is none. */
+export async function brigadeLink($: EngineInterface, sign: Signer): Promise<{ text: string; isLinked: boolean }> {
+  const proof = sign('link')
+  const given = await ask($, { link: {}, ...(proof ? { proof } : {}) })
+  if ('refused' in given) return { text: refusal(given), isLinked: false }
+  const isLinked = given.once !== undefined && given.link !== undefined
+  return { text: `${linkSays(given, Date.now(), 'brigade')}${isLinked ? await awaySays($, given) : ''}`, isLinked }
+}
+
+const refusal = ({ refused, next }: { refused: string; next?: string }) => `${refused.endsWith('.') ? refused : `${refused}.`}${next === undefined ? '' : `\nNEXT: ${next}`}`
+
 /** Answers one command, as the owner reads it. `isRemote` is one typed over Remote Control. */
 export async function replyTo($: EngineInterface, asked: PhoneCommand, sign: Signer, isRemote = false, now = Date.now()): Promise<string> {
-  const refusal = ({ refused, next }: { refused: string; next?: string }) => `${refused.endsWith('.') ? refused : `${refused}.`}${next === undefined ? '' : `\nNEXT: ${next}`}`
   const proven = async (input: object, act: PhoneProvenAct, id?: string) => {
     const proof = sign(act, id)
     return ask($, { ...input, ...(proof ? { proof } : {}) })

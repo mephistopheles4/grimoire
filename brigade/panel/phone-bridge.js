@@ -104,20 +104,36 @@ function connectHost() {
     await joining;
   }
 
+  // Sharing the room (GRIM-712), through the voice page's own call for the code, above the page.
+  const why = el('p', { class: 'bad small', role: 'alert' });
+  const share = createShare({ el, path: '/brigade', say: text => { why.textContent = text; }, ask: async () => {
+    try {
+      const answer = await post('/call', { tool: 'phone_share' }, { signal: AbortSignal.timeout(30_000) });
+      if (answer.status !== 401) return answer.ok ? await answer.json() : {};
+    } catch {
+      return {};
+    }
+  } });
+  const sharing = el('section', { class: 'room-share', 'aria-label': 'Share this room' }, share.button, why, share.box);
+  document.getElementById('panel').before(sharing);
+
   return connectPage({
     path: '/brigade/call',
     // The computer takes three connections from one phone, and the Incantation page's line can be the third.
     maxCalls: 2,
-    end: { title: 'This phone is out of the room.', says: ['The room is off, or the computer does not answer. Once the room is on, load this page again.'] },
+    end: { title: 'This phone is out of the room.', says: ['The room is off. Once it is on, load this page again.'] },
     post,
     ready: () => joining,
     isIn: () => key !== undefined,
     // A room that is off: the phone may still be joined when it is on again.
     isOver: status => status === 403,
-    // Off the Wi-Fi a call hangs. One such may be the phone's own sleep; two in a row end the page.
-    silence: 6,
-    // The place in the page names a lead and a member.
-    ended: () => history.replaceState(null, '', location.pathname),
+    // A lost network never ends the page, as on the voice page: it says that nothing answers, and goes on once something does.
+    isPatient: true,
+    ended: () => {
+      // The place in the page names a lead and a member.
+      history.replaceState(null, '', location.pathname);
+      sharing.remove();
+    },
     opened: key === undefined ? join() : linked === undefined && once === undefined ? Promise.resolve() : rejoin(),
   });
 }

@@ -893,9 +893,22 @@ test("GRIM-680: a joined phone's presses reach the lead under its guest's name, 
     const pc = await inBrowser.signIn();
     assert.deepEqual((await pc.call('panel_room')).data, { isOn: false, steers: true, joined: [] });
     assert.deepEqual((await pc.call('panel_room', { isOn: true })).data, { isOn: true, steers: true, link: `https://${ADDRESS}:${port}/`, code: CODE, joined: [] });
-    assert.match((await pc.call('panel_room', { isOn: true, owner: 'Sam' })).refused, /^The phone room is switched from/, 'one press changes one thing');
+    assert.equal((await pc.call('panel_room', { isOn: true, owner: 'Sam' })).refused, PHONE_BRIGADE_SAYS.room, 'one press changes one thing');
+    const { once } = (await pc.call('panel_room', { link: true })).data;
+    assert.match(once, /^[A-Za-z0-9_-]{22}$/);
+    assert.equal((await pc.call('panel_room')).data.once, undefined, 'the press that asked alone has it');
+    assert.ok(!JSON.stringify(await pc.snapshot()).includes(once));
     assert.ok(!JSON.stringify(await pc.snapshot()).includes(CODE));
-    assert.notEqual((await inChat('panel_room')).error, undefined, 'no tool of the service');
+    // The app's page switches the same room, and its answers, which the app may keep, hold no code and no link that joins (GRIM-712).
+    const inApp = (await inChat('panel_room')).structuredContent;
+    assert.deepEqual([inApp.isOn, inApp.link], [true, `https://${ADDRESS}:${port}/`]);
+    assert.ok(!('code' in inApp));
+    const asked = await inChat('panel_room', { link: true });
+    assert.equal(asked.isError, true);
+    const byModel = await inChat('panel_room', { isOn: false }, true);
+    assert.match(byModel.content[0].text, /^Refused: only a press in the Brigade panel/);
+    assert.equal((await pc.call('panel_room')).data.isOn, true);
+    for (const isOn of [false, true]) assert.ok(!JSON.stringify(await inChat('panel_room', { isOn })).includes(CODE));
 
     const page = await ask(port, '/brigade', { method: 'GET' });
     assert.equal(page.status, 200);
@@ -1041,6 +1054,50 @@ test("S10, revision 18: a joined phone gets the same labeled list of what was sa
     assert.deepEqual(view.data.lines.map((line: { text: string }) => line.text), onPc.map((line: { text: string }) => line.text), 'the same lines');
     assert.equal(onPc[0].who, 'You', 'on the PC the owner reads their own line as You');
     assert.equal(view.data.lines[0].who, '(host)', "on a phone the owner's line is the host's, never You");
+  } finally {
+    who.close?.();
+    await service!.close();
+    if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = config;
+  }
+});
+
+test('GRIM-712: a Claude Code lead sits with no page opened, for as long as a one-time link waits or a phone is in the room', async () => {
+  const folder = join(work, `brigade-${places++}`);
+  mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
+  const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${process.pid}-${places}` : join(folder, 's') };
+  const port = await freePort();
+  const config = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = work;
+  const inBrowser = browser();
+  const service = await startService({ place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder, web: inBrowser.web, phone: roomOptions });
+  const who = await connect(place, { folder: work, paneKey: 1 });
+  try {
+    const mod = await modOf(who, work);
+    const chat = '0b8f2c1e-0000-4000-8000-000000000001';
+    const seatCall = async (given: object) => JSON.parse(await who.call('status', { engine: { config: work, browser: given } }));
+    const sit = async () => (await seatCall({ sit: { session: chat } })).seat as string;
+    const listens = async (seat: string) => {
+      const first = seatCall({ seat, listen: { results: [] } });
+      // A second listen ends one that is held. One whose seat is over is answered at once.
+      const second = seatCall({ seat, listen: { results: [] } });
+      const heard = await first;
+      return { heard, second };
+    };
+    await mod({ on: {} });
+    const none = await sit();
+    assert.deepEqual((await listens(none)).heard, { isOver: true }, 'nobody can look');
+    const { once } = await mod({ link: {} });
+    const seat = await sit();
+    const { heard, second } = await listens(seat);
+    assert.deepEqual(heard, { presses: [] }, 'a link waits for its phone');
+    assert.equal((await ask(port, '/join', { body: JSON.stringify({ person: 'Maya', phone: 'Pixel', once }) })).status, 200);
+    assert.deepEqual(await seatCall({ seat, move: { session: chat } }), {}, 'the phone used the link, and the seat stays for it');
+    const [{ id }] = (await mod({ status: {} })).phones;
+    await mod({ disconnect: { id } });
+    assert.deepEqual(await seatCall({ seat, move: { session: chat } }), { isOver: true });
+    assert.deepEqual(await second, { isOver: true }, 'the held listen is told too');
+    assert.equal(inBrowser.links.length, 0, 'no browser was opened');
   } finally {
     who.close?.();
     await service!.close();
@@ -2652,6 +2709,7 @@ test('GRIM-575 claim 6: a one-time link joins one guest once, and a used, replac
   const spent = await link();
   assert.match(spent!, /^[A-Za-z0-9_-]{22}$/);
   held.now += 10 * 60_000 - 1;
+  assert.equal(access.hasLink(), true);
   assert.equal((await join({ once: spent })).isGuest, true);
   assert.equal(access.status().phones[0].mine, false);
   const again = await join({ once: spent });
@@ -2659,7 +2717,9 @@ test('GRIM-575 claim 6: a one-time link joins one guest once, and a used, replac
   const old = await link();
   const gone = await join({ once: replaced });
   assert.deepEqual(await join({ code: CODE }), { refused: PHONE_SAYS.tries }, 'two wrong links are two wrong codes');
+  assert.equal(access.hasLink(), true);
   held.now += 10 * 60_000;
+  assert.equal(access.hasLink(), false, 'nobody can join with an old link, so no seat waits for it');
   const late = [again, gone, await join({ once: old })];
   const ended = await link();
   await access.off();

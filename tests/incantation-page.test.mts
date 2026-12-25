@@ -601,7 +601,7 @@ test('an app that takes no messages gets no Start listening', async () => {
 /** The browser's side of the page: what the Brigade service answers, and what the page left behind. */
 type FakeBrowser = {
   view: any; status: number; waiting: ((answer?: unknown) => void)[]; hear: (isOn?: boolean) => Promise<void>;
-  multi?: any; removing?: () => void; copied?: string;
+  multi?: any; removing?: () => void; copied?: string; isClipboardShut?: boolean;
 };
 /** The page in a browser, signed in. `server.view` is what the Brigade service answers, and `server.status` the HTTP status it does that with. */
 async function openInBrowser(view: any, options: Partial<Parameters<typeof openDocument>[0]> = {}) {
@@ -615,7 +615,8 @@ async function openInBrowser(view: any, options: Partial<Parameters<typeof openD
     voice_stop: () => ({ data: {} }),
     voice_start: () => ({ data: {} }),
     // Multiplayer voice (docs/spec/incantation/03-modules.md): what the service says of phone access, and what a press makes it.
-    voice_multiplayer: ({ isOn, owner, remove }) => {
+    voice_multiplayer: ({ isOn, owner, remove, link }) => {
+      if (link) return { data: { ...server.multi, once: 'AbCdEfGhIjKlMnOpQrStUv' } };
       // Remove (S4.6, revision 16): the phone with that handle goes, and the answer comes when the test says.
       if (typeof remove === 'string') return new Promise(done => (server.removing = () => done({ data: (server.multi = { ...server.multi, joined: server.multi.joined.filter((one: any) => one.ref !== remove) }) })));
       // The owner's display name (S6.8.1): this stand-in refuses Maya, as a joined guest's name.
@@ -634,7 +635,7 @@ async function openInBrowser(view: any, options: Partial<Parameters<typeof openD
   const around = (window: any, app: any) => Object.assign(window, {
     sessionStorage: { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: unknown) => kept.set(name, value), clear: () => kept.clear() },
     location: { hash: '#the-code' }, history: { replaceState() {} }, AbortSignal: { timeout: () => undefined },
-    navigator: { platform: 'Win32', clipboard: { writeText: async (text: string) => (server.copied = text) } },
+    navigator: { platform: 'Win32', clipboard: { writeText: async (text: string) => { if (server.isClipboardShut) throw new Error('NotAllowedError'); server.copied = text; } } },
     fetch: async (path: string, { body }: { body: string }) => {
       const { tool, inputs } = JSON.parse(body);
       const given = path === '/sign-in' ? { token: 'the-token', lead: '' } : await (app.calls.push({ tool, ...inputs }), (app.tools[tool] ?? answers[tool])(inputs));
@@ -1044,7 +1045,7 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   assert.equal(code.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=ABCD-EFGH')), 'S6.1: the QR code carries the code after #');
   await pressIn(pop, 'Copy');
   assert.equal(server.copied, 'https://192.168.1.23:47613/', 'S10: Copy puts the address alone in the clipboard, which can be synced off this computer');
-  assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/CopiedCode ABCD-EFGHScan it with the phone's camera: the code comes with it\..*JoinedNobody yet\./);
+  assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/CopiedCode ABCD-EFGHCopy join link.*Scan the QR code with the phone's camera: the join code comes with it\..*JoinedNobody yet\./);
   const firewall = /If this computer asks whether Node may accept connections, allow it\. On Windows, allow Private networks only\. On a Mac, this lets every Node program accept connections\./;
   assert.match(pop.textContent, firewall, 'GRIM-283: before anyone joins, the popup says what to allow');
   assert.doesNotMatch(seen(), /Multiplayer is on/, 'revision 16: the lit button says so, and the page has no notice of its own');
@@ -1070,6 +1071,25 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   await pressIn(pop, 'switch');
   assert.deepEqual(callsOf('voice_multiplayer').at(-1), { tool: 'voice_multiplayer', isOn: false });
   assert.doesNotMatch(seen(), /Multiplayer is on/);
+});
+
+test('GRIM-712: Copy join link copies a one-time link, and shows it to select when the clipboard takes nothing', async () => {
+  const { server, page, press, callsOf, passed } = await openInBrowser(listening());
+  await press('Multiplayer voice');
+  const pop = popOf(page);
+  await pressIn(pop, 'switch');
+  await pressIn(pop, 'Copy join link');
+  const link = 'https://192.168.1.23:47613/#once=AbCdEfGhIjKlMnOpQrStUv';
+  assert.deepEqual(callsOf('voice_multiplayer').at(-1), { tool: 'voice_multiplayer', link: true });
+  assert.equal(server.copied, link);
+  assert.ok(!pop.textContent.includes('#once='), 'the clipboard has it, so the page does not show it');
+  await passed(2000);
+  server.isClipboardShut = true;
+  await pressIn(pop, 'Copy join link');
+  assert.ok(pop.textContent.includes(link));
+  for (let i = 0; i < 2; i++) await pressIn(pop, 'switch');
+  assert.match(pop.textContent, /Code ABCD-EFGH/);
+  assert.ok(!pop.textContent.includes('#once='), 'off ended the link');
 });
 
 test("the popup's Your name opens with the saved name, saves the name alone, says why one was not saved, and marks the owner's phone (host)", async () => {

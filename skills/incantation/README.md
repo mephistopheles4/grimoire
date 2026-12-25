@@ -314,7 +314,8 @@ In Claude Code, `/incantation phone on` also works over Remote Control, so you c
 open the room from your phone when you are away from the computer. Be on your home
 network or its VPN to reach it. `/incantation phone link` gives a new phone a link
 that works once, for 10 minutes. The link is in the chat, so claude.ai and your
-model's provider get it.
+model's provider get it. At the computer, **Copy join link** under the QR code copies
+such a link to send to one person.
 
 | | Windows | macOS and Linux |
 |---|---|---|

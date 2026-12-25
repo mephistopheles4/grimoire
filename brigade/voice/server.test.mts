@@ -1691,14 +1691,15 @@ test('GRIM-514: renew, erase and This is me are refused from the app\'s page wit
     try {
       await frame.multiplayer({ isOn: true });
       const ref = '0123456789abcdef';
-      for (const change of [{ renew: true }, { erase: true }, { mark: ref, mine: true }]) {
+      for (const change of [{ renew: true }, { erase: true }, { link: true }, { mark: ref, mine: true }]) {
         const answer = await frame.multiplayer(change);
         assert.equal(answer, REFUSED.popoutOnly, `${name}: ${JSON.stringify(change)}`);
       }
       assert.equal((await frame.view()).multiplayer, true, 'nothing was erased');
       await frame.popout();
       const page = await signIn(opener.links[0]);
-      for (const bad of [{ renew: 'yes' }, { mark: ref }, { mine: true }, { renew: true, erase: true }, { mark: '../x', mine: true }]) assert.equal((await page.call('voice_multiplayer', bad)).data, undefined, JSON.stringify(bad));
+      for (const bad of [{ renew: 'yes' }, { link: 'yes' }, { link: true, isOn: true }, { mark: ref }, { mine: true }, { renew: true, erase: true }, { mark: '../x', mine: true }]) assert.equal((await page.call('voice_multiplayer', bad)).data, undefined, JSON.stringify(bad));
+      assert.match((await page.call('voice_multiplayer', { link: true })).data.once, /^[A-Za-z0-9_-]{22}$/);
       assert.equal(await joins(room.port!, tls), 200);
       const phone = (await page.call('voice_multiplayer', {})).data.joined[0];
       assert.equal((await page.call('voice_multiplayer', { mark: phone.ref, mine: true })).data.joined[0].mine, true);

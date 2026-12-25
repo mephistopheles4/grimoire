@@ -2,7 +2,6 @@
 // as the client is told of them: the lead's own four, and the
 // panel's, which the app hides from the model.
 
-import { APPS } from '../apps.mjs'
 import { ASK_TYPES, GOAL_MAX, LEVEL_NAMES, MAX_ENTRIES, STOP_KINDS } from '../decisions.ts'
 import { CARD_PRS_SCHEMA, LOOSE_PRS_SCHEMA, MAX_LINK, MAX_TEXT, OLD_IDLE, PR_NUMBER, PR_STATES, REPO_ANY, STATUSES, TODO_LINK_ANY } from '../roster.ts'
 import { AUTONOMY, PLAN_KEYS } from './usage.ts'
@@ -140,6 +139,8 @@ export const APP_TOOLS: Tool[] = [
   appOnly('panel_open_plan', 'Keeps whether one plan or quota group, or the Autonomy part, is open.', { harness: { type: 'string', enum: [...PLAN_KEYS, AUTONOMY] }, isOpen: { type: 'boolean' } }, {}, false),
   appOnly('panel_dismiss', 'Hides cards of this lead on every page, or shows them again. It stops nothing and tells nobody.', { cards: { type: 'array', maxItems: MAX_ENTRIES, items: { type: 'object', properties: { title: text, member: text }, required: ['title'], additionalProperties: false } }, isDismissed: { type: 'boolean' } }),
   appOnly('panel_open_browser', 'Opens this panel in the browser.'),
+  // It takes no `link`: the app may keep what a call answers, so the join code and a one-time link are for the page in the browser.
+  appOnly('panel_room', "The phone room: with no input who is in it, or one change of it: the switch, the owner's display name, or one phone removed.", {}, { isOn: { type: 'boolean' }, owner: field(64), remove: field(16) }, false),
   appOnly('panel_next_wake', "Waits briefly for the next line of this lead's queue: a message to it or a [brigade] wake note.", {}, {}, false),
   appOnly(
     'panel_wake_sent',
@@ -170,11 +171,8 @@ const CODEX: { [name: string]: (tool: Tool) => Partial<Tool> } = {
   panel_snapshot: ({ inputSchema }) => ({ inputSchema: { ...inputSchema, properties: { ...inputSchema.properties, countsOnly: { type: 'boolean' } } } }),
 }
 
-/** The way into a browser is offered only in an app whose page opens one. */
-const offeredIn = (host: Host) => [...LEAD_TOOLS, ...APP_TOOLS].filter(({ name }) => name !== 'panel_open_browser' || APPS[host].page.opensBrowser)
-
 /** All the tools that go with the panel, as each app is told of them. */
 export const TOOLS_FOR: { [host in Host]: Tool[] } = {
-  antigravity: offeredIn('antigravity'),
-  codex: offeredIn('codex').map(tool => ({ ...tool, ...CODEX[tool.name]?.(tool) })),
+  antigravity: [...LEAD_TOOLS, ...APP_TOOLS],
+  codex: [...LEAD_TOOLS, ...APP_TOOLS].map(tool => ({ ...tool, ...CODEX[tool.name]?.(tool) })),
 }
