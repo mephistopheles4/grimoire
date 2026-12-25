@@ -82,6 +82,8 @@ type Box = {
   /** When each member's message of the last hour was handed out. */
   handed: number[]
   waits: Set<() => void>
+  /** The inbox a merge moved this one into, where a wait still open on this one looks from then on (GRIM-683). */
+  mergedInto?: Box
   deliverer?: Deliverer
   hourTimer?: NodeJS.Timeout
   /** Each member's message of the last hour that went out, by sender and its text's digest alone: the same again is a repeat (GRIM-403). */
@@ -104,8 +106,6 @@ type Box = {
 export type Sent = {
   kind: 'member' | 'lead' | 'oracle'
   text: string
-  /** The text as the sender wrote it, before a forged line was marked: what tells a repeat. */
-  said: string
   firstLine: string
   /** The name a refused sender goes by in the note. */
   sender: string
@@ -122,7 +122,7 @@ export type SendEnd = 'full' | 'capped' | 'delivered' | 'waiting'
 /** A message a hand-over file carried, with its sender as this run knows it. */
 export type TakenOn = Pick<Held, 'n' | 'text' | 'firstLine' | 'from' | 'fromLead'> & { kind: 'member' | 'lead' | 'oracle' }
 
-/** One wait's look at an inbox. It stays on that inbox when a merge ends it. */
+/** One wait's look at an inbox. When a merge ends that inbox, it goes on in the one that got its messages (GRIM-683). */
 export type Watch = {
   /** Whether something may wake the lead: not an entry that only rides (GRIM-558). */
   mayWake(): boolean
@@ -229,22 +229,22 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
   }
 
   /** Whether a member's message is of a routine kind, or a repeat of one that went out in the last hour (GRIM-403). */
-  function isRoutine(box: Box, from: string | undefined, said: string): boolean {
-    if (ROUTINE.moving(said) || ROUTINE.progress(said)) return true
+  function isRoutine(box: Box, from: string | undefined, text: string): boolean {
+    if (ROUTINE.moving(text) || ROUTINE.progress(text)) return true
     box.told = box.told.filter(told => told.at > Date.now() - HOUR_MS)
-    const digest = digestOf(said)
+    const digest = digestOf(text)
     return box.told.some(told => told.from === from && told.digest === digest)
   }
 
-  /** Holds an entry back as a routine one, until its time is over. */
-  function quiet(box: Box, held: Held): void {
+  /** Holds an entry back as a routine one, until its time since `at` is over. */
+  function quiet(box: Box, held: Held, at = Date.now()): void {
     const timer = setTimeout(() => {
       if (held.routine?.timer !== timer) return
       held.routine = undefined
       wakeAll(box)
-    }, QUIET_MAX_MS)
+    }, at + QUIET_MAX_MS - Date.now())
     timer.unref()
-    held.routine = { at: Date.now(), timer }
+    held.routine = { at, timer }
   }
 
   /** Writes the one note of a lead's inbox, in place; it wakes the lead at most once in 5 minutes, else rides (GRIM-558, D4). */
@@ -277,13 +277,18 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
       return
     }
     held.rides = true
+    armOracle(box, box.oracleWokeAt)
+  }
+
+  /** The oracle's messages that ride wake the lead a minute after the last one that woke it. */
+  function armOracle(box: Box, wokeAt: number): void {
     if (box.oracleTimer) return
     box.oracleTimer = setTimeout(() => {
       box.oracleTimer = undefined
       box.oracleWokeAt = Date.now()
       for (const one of box.held) if (one.kind === 'oracle') one.rides = undefined
       wakeAll(box)
-    }, box.oracleWokeAt + ORACLE_WAKE_MS - now)
+    }, wokeAt + ORACLE_WAKE_MS - Date.now())
     box.oracleTimer.unref()
   }
 
@@ -296,7 +301,7 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
   }
 
   /** A session's message. The owner's copies, the oracle's messages and the note have rooms of their own, so they never crowd out a member's report (GRIM-538, GRIM-558). */
-  function send(id: string, { said, sender, ...entry }: Sent): SendEnd {
+  function send(id: string, { sender, ...entry }: Sent): SendEnd {
     const box = boxOf(id)
     if (entry.kind !== 'oracle' && roomOf(box) >= settings.maxHeld) {
       box.refused.set(sender, (box.refused.get(sender) ?? 0) + 1)
@@ -308,7 +313,7 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
       admitOracle(box, held)
       return hasDelivererIn(box) || !held.rides ? 'delivered' : 'waiting'
     }
-    if (held.kind === 'member' && isRoutine(box, held.from, said)) quiet(box, held)
+    if (held.kind === 'member' && isRoutine(box, held.from, held.text)) quiet(box, held)
     if (box.noteArmed && roomOf(box) >= Math.ceil((settings.maxHeld * 3) / 4)) {
       box.noteArmed = false
       writeNote(box)
@@ -593,12 +598,16 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
   }
 
   function watch(id: string): Watch {
-    const box = boxOf(id)
+    let box = boxOf(id)
+    const now = () => {
+      while (box.mergedInto) box = box.mergedInto
+      return box
+    }
     return {
-      mayWake: () => mayWake(box),
+      mayWake: () => mayWake(now()),
       onChange: then => {
-        box.waits.add(then)
-        return () => void box.waits.delete(then)
+        now().waits.add(then)
+        return () => void now().waits.delete(then)
       },
     }
   }
@@ -611,8 +620,12 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
 
   // --- the hand-overs ---
 
-  /** Puts an entry in another inbox as a new one there, with no try spent. */
+  /** Puts an entry in another inbox as a new one there, with no try spent. A routine one still wakes the lead when it was to (GRIM-683). */
   function handOn(held: Held, to: Box): void {
+    if (held.routine) {
+      clearTimeout(held.routine.timer)
+      quiet(to, held, held.routine.at)
+    }
     clearTimeout(held.out?.timer)
     held.out = undefined
     held.pulledBy = undefined
@@ -625,6 +638,13 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
   function addRefused(from: Box, to: Box): void {
     for (const [name, n] of from.refused) to.refused.set(name, (to.refused.get(name) ?? 0) + n)
     to.refusedCarried += from.refusedCarried
+  }
+
+  /** The oracle's messages that came over riding wake the new lead when they were to wake the old one, but at most once a minute (GRIM-683). */
+  function handOnOracleWake(from: Box, to: Box, moved: readonly Held[]): void {
+    if (!moved.some(held => held.kind === 'oracle' && held.rides)) return
+    to.oracleWokeAt = Math.max(from.oracleWokeAt ?? 0, to.oracleWokeAt ?? 0)
+    armOracle(to, to.oracleWokeAt)
   }
 
   const hasNote = (box: Box) => box.held.some(held => held.kind === 'note')
@@ -641,13 +661,19 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
     to.dropped.push(...from.dropped)
     addRefused(from, to)
     to.oracleDropped += from.oracleDropped
-    for (const held of from.held.filter(mayMove)) handOn(held, to)
+    const moving = from.held.filter(mayMove)
+    for (const held of moving) handOn(held, to)
+    handOnOracleWake(from, to, moving)
     to.handed.push(...from.handed)
     to.told.push(...from.told)
     // A merge keeps one note, the receiving lead's, rewritten with the sum (GRIM-558, D4).
     if (hasNote(from) || hasNote(to)) writeNote(to)
     armHour(to)
-    for (const wake of [...to.waits, ...from.waits]) wake()
+    // A wait still open on the merged inbox goes on in this one. The Set is shared, so a queue's wait takes itself out here too.
+    for (const wake of from.waits) to.waits.add(wake)
+    from.waits = to.waits
+    from.mergedInto = to
+    wakeAll(to)
   }
 
   /** Moves a gone lead's waiting messages to the lead that takes over, while its room lasts: those of `members` alone, when given (GRIM-526). */
@@ -658,11 +684,8 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
     const eligible = from.held.filter(held => mayMove(held) && (!members || (held.from !== undefined && members.has(held.from))))
     const moving = eligible.slice(0, Math.max(0, settings.maxHeld - roomOf(to)))
     if (moving.length === 0) return
-    for (const held of moving) {
-      clearTimeout(held.routine?.timer)
-      held.routine = undefined
-      handOn(held, to)
-    }
+    for (const held of moving) handOn(held, to)
+    handOnOracleWake(from, to, moving)
     from.held = from.held.filter(held => !moving.includes(held))
     if (hasNote(from)) {
       addRefused(from, to)
