@@ -204,7 +204,7 @@ such a package without asking when no one is at a terminal.
   here, with "must be an array of strings" or with an unknown key
   `commands.check.base`, exit 125: install the commit above, and use the host check until you have. Run `node scripts/check.mjs` on the host,
   with `--host-fallback=<reason>` if you are an agent (see "The agent guard").
-  A hash mismatch in the image build, Claude Code's sha512 or pip's, also exits
+  A hash mismatch in the image build, Claude Code's sha512, npm's or pip's, also exits
   125; it is not a Docker fault, so stop and tell the owner.
 - The cap on concurrent runs is athanor's machine setting `maxRuns`, 2 unless
   you change it. It caps athanor runs only: a run of `node scripts/check.mjs`
@@ -258,7 +258,7 @@ athanor call first), it may add `--host-fallback=<reason>` to the same command,
 last, after any test files, with the reason in its own words (no path, token or
 pasted error text), and says so in its report. `node scripts/check.mjs` prints
 the reason as one note and runs as it always does. A hash mismatch in the image
-build (Claude Code's sha512 or pip's) is not a fallback case: stop and tell the
+build (Claude Code's sha512, npm's or pip's) is not a fallback case: stop and tell the
 owner. The flag is a way to make a skip visible, not to stop one: the refusal
 names it.
 

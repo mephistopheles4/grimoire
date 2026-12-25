@@ -12,7 +12,7 @@ refuses `node scripts/check.mjs` from you. Avoid the host fallback. When you
 cannot run the check in athanor (on Codex, ask to escalate the athanor call
 first), you may add `--host-fallback=<reason>` to the host check, with the reason
 in your own words and no path, token or pasted error text, and say so in your
-report. A hash mismatch in the image build, Claude Code's sha512 or pip's, is not
+report. A hash mismatch in the image build, Claude Code's sha512, npm's or pip's, is not
 a fallback case: stop and tell the owner. Read
 [The agent guard](CONTRIBUTING.md#the-agent-guard) for the rest.
 
