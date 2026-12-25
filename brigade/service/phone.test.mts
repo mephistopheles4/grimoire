@@ -1053,6 +1053,50 @@ test("S10, revision 18: a joined phone gets the same labeled list of what was sa
   }
 });
 
+test('GRIM-712: a Claude Code lead sits with no page opened, for as long as a one-time link waits or a phone is in the room', async () => {
+  const folder = join(work, `brigade-${places++}`);
+  mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
+  const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${process.pid}-${places}` : join(folder, 's') };
+  const port = await freePort();
+  const config = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = work;
+  const inBrowser = browser();
+  const service = await startService({ place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder, web: inBrowser.web, phone: roomOptions });
+  const who = await connect(place, { folder: work, paneKey: 1 });
+  try {
+    const mod = await modOf(who, work);
+    const chat = '0b8f2c1e-0000-4000-8000-000000000001';
+    const seatCall = async (given: object) => JSON.parse(await who.call('status', { engine: { config: work, browser: given } }));
+    const sit = async () => (await seatCall({ sit: { session: chat } })).seat as string;
+    const listens = async (seat: string) => {
+      const first = seatCall({ seat, listen: { results: [] } });
+      // A second listen ends one that is held. One whose seat is over is answered at once.
+      const second = seatCall({ seat, listen: { results: [] } });
+      const heard = await first;
+      return { heard, second };
+    };
+    await mod({ on: {} });
+    const none = await sit();
+    assert.deepEqual((await listens(none)).heard, { isOver: true }, 'nobody can look');
+    const { once } = await mod({ link: {} });
+    const seat = await sit();
+    const { heard, second } = await listens(seat);
+    assert.deepEqual(heard, { presses: [] }, 'a link waits for its phone');
+    assert.equal((await ask(port, '/join', { body: JSON.stringify({ person: 'Maya', phone: 'Pixel', once }) })).status, 200);
+    assert.deepEqual(await seatCall({ seat, move: { session: chat } }), {}, 'the phone used the link, and the seat stays for it');
+    const [{ id }] = (await mod({ status: {} })).phones;
+    await mod({ disconnect: { id } });
+    await second.catch(() => undefined);
+    assert.deepEqual(await seatCall({ seat, move: { session: chat } }), { isOver: true });
+    assert.equal(inBrowser.links.length, 0, 'no browser was opened');
+  } finally {
+    who.close?.();
+    await service!.close();
+    if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = config;
+  }
+});
+
 test('S7.7: the phone page has its own script and style by hash, no framing, and no QR button', () => {
   const { html, policy } = phoneVoicePage(DEPS);
   assert.match(policy, /script-src 'sha256-[^']+'; style-src 'sha256-[^']+'; connect-src 'self';/);

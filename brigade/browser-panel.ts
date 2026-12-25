@@ -34,6 +34,7 @@ import type { Pair, Report, Roster } from './types'
 /** What `/brigade` and `/brigade browser` answer the owner, beside the service's own words. */
 export const BROWSER_SAYS = {
   elsewhere: 'Type it on the computer: it opens a browser there.',
+  unseated: 'That page cannot show this chat yet.\nNEXT: Type /brigade again.',
   noFolder: "No browser was opened: this session's Claude config folder was not found.",
   updating: 'The Brigade service is being updated. Try again when no member is running.',
   tooLarge: "No browser was opened: this lead's roster, log and pull requests are over the panel's 1 MiB.\nNEXT: Ask the lead to take finished cards off its roster, then try again.",
@@ -82,7 +83,10 @@ export async function showInPane($: EngineInterface, link: string): Promise<bool
 /** Whether `/brigade`'s args ask for the panel in a browser. */
 export const isBrowserCommand = (args: unknown): boolean => typeof args === 'string' && args.trim().toLowerCase() === 'browser'
 
-/** The owner typed it at the prompt of this machine. Through Remote Control it would leave a signed-in page where nobody is. */
+/** The owner typed it over Remote Control: a browser here would leave a signed-in page where nobody is, so they get a link for their phone (GRIM-712). */
+export const isTypedAway = (origin: unknown): boolean => (origin as { kind?: unknown } | null | undefined)?.kind === 'bridge'
+
+/** The owner typed it at the prompt of this machine. */
 export const isTypedHere = (origin: unknown): boolean => (origin as { kind?: unknown } | null | undefined)?.kind === 'composer'
 
 const isWhole = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v)

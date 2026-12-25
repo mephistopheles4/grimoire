@@ -22,7 +22,7 @@ import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.
 import { until as wait } from './wait.mts';
 import { freePort } from './free-port.mts';
 import { guestThrough, roomOptions } from './phone-kit.mts';
-import { COLD_PEER_NEXT, FIRST_LINES, guestPressed, INBOX_SAYS, LEAD_REFUSALS, ORACLE_SAYS, PANE_KEY_REFUSALS, PANEL_REFUSALS, PAUSE_SAYS, PHONE_BRIGADE_SAYS, REFUSALS, RESTART_SAYS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
+import { COLD_PEER_NEXT, FIRST_LINES, guestPressed, INBOX_SAYS, LEAD_REFUSALS, ORACLE_SAYS, PANE_KEY_REFUSALS, PANEL_REFUSALS, PAUSE_SAYS, REFUSALS, RESTART_SAYS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 import type { TestContext } from 'node:test';
 import type { Service } from './service.ts';
 import type { Place, Settings } from './names.ts';
@@ -2308,8 +2308,8 @@ test('in the Browser pane the mod gets the link, the page shows its pop-out sign
   assert.equal(pane.lead, ONE);
   assert.equal((await pane.snapshot()).inPane, true);
   assert.equal((await pane.snapshot({ lead: ONE })).inPane, true);
-  // The phone room's switch, code and list are for the computer's own browser (GRIM-680).
-  assert.equal((await pane.call('panel_room')).refused, whyOf(PHONE_BRIGADE_SAYS.room));
+  // The phone room's switch is on it too (GRIM-712).
+  assert.equal((await pane.call('panel_room')).data.isOn, false);
   // Everything else is as in the default browser: the page has the same tools, and an unknown request is refused.
   assert.deepEqual(await pane.call('panel_answer_request', { lead: ONE, request: 'r', decision: 'allow' }), { refused: `Refused: ${REFUSALS.request}.` });
   assert.deepEqual(await pane.call('panel_popout', { lead: ONE, more: 1 }), { refused: `Refused: ${PANEL_REFUSALS.input}.` });

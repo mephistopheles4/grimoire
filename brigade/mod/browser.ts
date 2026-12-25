@@ -4,7 +4,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 import {
-  BROWSER_SAYS, askPage, checkPress, hasPane, isTypedHere, noKeySays, pressId, showInPane, stateOf,
+  BROWSER_SAYS, askPage, checkPress, hasPane, isTypedAway, isTypedHere, noKeySays, pressId, showInPane, stateOf,
 // @ts-ignore TS5097: Node needs the extension.
 } from '../browser-panel.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -43,6 +43,10 @@ import { isCopyOff } from './service.ts'
 import { sayAsOwner } from './quick-press.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { armQuietly, isLead } from './seat.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { brigadeLink } from '../phone-commands.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { phoneSigner } from './members.ts'
 
 const roster = atom({ plugin: 'grimoire', key: 'roster' } as const, { cards: [], todos: [] })
 const rosterError = atom({ plugin: 'grimoire', key: 'rosterError' } as const, '')
@@ -244,18 +248,43 @@ async function applyPress($: EngineInterface, sid: string, asked: PressAct | Gue
 
 /** `/brigade browser`, and `/brigade` alone: the answer to the owner. */
 export async function browserCommand($: EngineInterface, origin: unknown): Promise<string> {
-  if (!isTypedHere(origin)) return BROWSER_SAYS.elsewhere
-  return openInBrowser($)
-}
-
-/** Opens the panel in a browser for the owner's typed command, holding the reads while it does, and gives the words to show them. */
-async function openInBrowser($: EngineInterface): Promise<string> {
+  if (!isTypedHere(origin) && !isTypedAway(origin)) return BROWSER_SAYS.elsewhere
+  // The reads are held while it opens.
   browserOpening++
   try {
-    return await openBrowserPanel($)
+    return await (isTypedHere(origin) ? openBrowserPanel($) : linkToPhone($))
   } finally {
     browserOpening--
   }
+}
+
+/** A one-time link to the page on the owner's phone, and a seat for this lead in it. Nothing opens on this computer. */
+async function linkToPhone($: EngineInterface): Promise<string> {
+  await armQuietly($)
+  const at = await where($)
+  if ('error' in at) return BROWSER_SAYS.noFolder
+  const unshown = await reportForPage($)
+  if (unshown !== undefined) return unshown
+  const { text, isLinked } = await brigadeLink($, await phoneSigner($))
+  if (!isLinked) return text
+  const before = shared.browserSeat
+  const answer = await askPage($, { config: at.config, browser: { sit: { session: at.id }, ...(before && { seat: before.key }) } })
+  if (answer === undefined || 'refused' in answer || answer.seat === undefined) return `${text}\n\n${BROWSER_SAYS.unseated}`
+  await takeSeat($, answer.seat, at.id)
+  return text
+}
+
+/** This session's seat from now on, the one it had or a new one. */
+async function takeSeat($: EngineInterface, key: string, sid: string): Promise<void> {
+  const before = shared.browserSeat
+  if (before?.key === key) {
+    before.sid = sid
+  } else {
+    const seat: Seat = { key, sid, applied: new Set() }
+    shared.browserSeat = seat
+    $.clock.after(0, () => void listenToBrowser($, seat, []))
+  }
+  await syncHold($)
 }
 
 /** The open itself, with the reads held for it. The page is a view: the reads start when nothing
@@ -277,13 +306,6 @@ async function openBrowserPanel($: EngineInterface): Promise<string> {
   if ('refused' in answer) return answer.refused.endsWith('.') ? answer.refused : `${answer.refused}.`
   if (answer.said === undefined) return BROWSER_SAYS.updating
   if (answer.seat === undefined) return answer.said
-  if (before !== undefined && shared.browserSeat === before && before.key === answer.seat) {
-    before.sid = at.id
-  } else {
-    const seat: Seat = { key: answer.seat, sid: at.id, applied: new Set() }
-    shared.browserSeat = seat
-    $.clock.after(0, () => void listenToBrowser($, seat, []))
-  }
-  await syncHold($)
+  await takeSeat($, answer.seat, at.id)
   return answer.said
 }

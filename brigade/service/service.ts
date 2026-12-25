@@ -497,8 +497,8 @@ export async function startService({ place, version, settings, harnesses = new M
     }
   }
   // On the Brigade page it is a call of its own: no tool, no part of the snapshot, and never a phone's (./phone-brigade.ts).
-  /** A phone is joined to the open room, so its page can look at any time. */
-  const hasPhone = () => phone.status().isOn && phone.status().phones.length > 0
+  /** A phone is joined to the open room, or a one-time link waits for one, so its page can look at any time. */
+  const hasPhone = () => phone.status().isOn && (phone.status().phones.length > 0 || phone.hasLink())
   const roomCall = async (inputs: unknown) => {
     const change = roomChange(inputs)
     if (!change) return { refused: PHONE_BRIGADE_SAYS.room }
@@ -511,7 +511,7 @@ export async function startService({ place, version, settings, harnesses = new M
   const reports = openReports({ members, pullRequests, sessions })
   seats = openSeats({
     folder: place.folder, leads, reports,
-    // A phone that joined the open room can look at any time, so a Claude Code lead stays for it as for an open page.
+    // A phone of the open room can look at any time, so a Claude Code lead stays for it as for an open page.
     web: { canOpen: web.canOpen, open: web.open, moved: web.moved, isOpen: () => web.isOpen() || hasPhone() },
   })
   paneKeys = openPaneKeys({
