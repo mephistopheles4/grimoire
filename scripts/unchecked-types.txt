@@ -2,9 +2,7 @@
 # complaints. The list only shrinks: write a file's types, then take its line out. A new test is never added.
 brigade/service/pane-keys.test.mts
 brigade/service/panel.test.mts
-brigade/service/pulls.test.mts
 brigade/service/terminal.test.mts
-brigade/service/wakes.test.mts
 tests/brigade-decisions.test.mts
 tests/brigade-messages.test.mts
 tests/brigade-panel.test.mts

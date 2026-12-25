@@ -43,15 +43,19 @@ const NO_RUN_READS = 7
 
 // A query, and not `gh pr list`, whose base commit is not where the target branch
 // is now. It is read-only, and asks for no title, body or review text.
-const FIELDS =
-  'number url isDraft isCrossRepository headRefOid mergeable mergeStateStatus reviewDecision author{login} baseRefName baseRef{target{oid}} ' +
-  'reviews(last:100){nodes{id state authorAssociation author{login} commit{oid}}} ' +
-  'statusCheckRollup{contexts(first:100){nodes{' +
+// The parts are exported for the service's one query (service/pulls-query.ts), which asks for the further pages too.
+export const HEAD_FIELDS = 'headRefOid mergeable mergeStateStatus reviewDecision author{login} baseRefName baseRef{target{oid}}'
+export const REVIEW_FIELDS = 'id state authorAssociation author{login} commit{oid}'
+export const CHECK_FIELDS =
   '...on CheckRun{name conclusion startedAt checkSuite{app{slug} workflowRun{event workflow{name}}}} ' +
-  '...on StatusContext{context state createdAt}}}}'
+  '...on StatusContext{context state createdAt}'
+const FIELDS =
+  `number url isDraft isCrossRepository ${HEAD_FIELDS} ` +
+  `reviews(last:100){nodes{${REVIEW_FIELDS}}} ` +
+  `statusCheckRollup{contexts(first:100){nodes{${CHECK_FIELDS}}}}`
 // What the checks of the 5 most recently updated merged pull requests came from, which says whether this
 // repository runs CI on pull requests (GRIM-565).
-const MERGED =
+export const MERGED =
   'merged:pullRequests(states:MERGED,first:5,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{statusCheckRollup{contexts(first:100){nodes{' +
   '...on CheckRun{checkSuite{app{slug} workflowRun{event}}} ...on StatusContext{context}}}}}}'
 const QUERY =
@@ -132,7 +136,7 @@ const GH_URL = /^https:\/\/github\.com\/([A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,10
 const PASSED = new Set<unknown>(['SUCCESS', 'SKIPPED', 'NEUTRAL'])
 const FAILED = new Set<unknown>(['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'STALE'])
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** The associations whose approval counts for the held standings: those GitHub gives write access, as a rule. */
 const WRITERS = new Set<unknown>(['OWNER', 'MEMBER', 'COLLABORATOR'])
@@ -192,8 +196,30 @@ function lacksRun(checks: readonly unknown[], merged: unknown): boolean {
 /** Whether a run that went well printed no entry at all: a pull request read by its number is then open no more. */
 export const isNone = (stdout: string): boolean => stdout.trim() === '[]'
 
-/** The open pull requests the watch's list printed. A fork's, and an entry of
- *  another shape, is left out. An error's words carry none of the output. */
+const at = (v: unknown, ...path: readonly string[]): unknown => path.reduce<unknown>((o, key) => (isRecord(o) ? o[key] : undefined), v)
+const nodesOf = (v: unknown): unknown[] => (Array.isArray(at(v, 'nodes')) ? (at(v, 'nodes') as unknown[]) : [])
+
+/** The event and app of each check of a repository's `MERGED` answer, as `WITH_MERGED` gives them. */
+export const mergedOf = (merged: unknown): { e: unknown; a: unknown }[] =>
+  nodesOf(merged).flatMap(pr => nodesOf(at(pr, 'statusCheckRollup', 'contexts'))).map(c => ({ e: at(c, 'checkSuite', 'workflowRun', 'event'), a: at(c, 'checkSuite', 'app', 'slug') }))
+
+/** One pull request as GitHub's answer holds it, in the shape `ENTRY` gives it, for an answer that no `--jq` went over. */
+export const entryOf = (pr: Record<string, unknown>, merged: readonly unknown[]): Record<string, unknown> => ({
+  number: pr.number, url: pr.url, isDraft: pr.isDraft, isCrossRepository: pr.isCrossRepository, headRefOid: pr.headRefOid,
+  mergeable: pr.mergeable, mergeStateStatus: pr.mergeStateStatus, reviewDecision: pr.reviewDecision,
+  author: at(pr, 'author', 'login') ?? '', base: pr.baseRefName, tip: at(pr, 'baseRef', 'target', 'oid'),
+  checks: nodesOf(at(pr, 'statusCheckRollup', 'contexts')).map(c => ({
+    n: at(c, 'name') ?? at(c, 'context'), w: at(c, 'checkSuite', 'workflowRun', 'workflow', 'name'), e: at(c, 'checkSuite', 'workflowRun', 'event'),
+    a: at(c, 'checkSuite', 'app', 'slug'), at: at(c, 'startedAt') ?? at(c, 'createdAt'), s: at(c, 'conclusion') ?? at(c, 'state'),
+  })),
+  // GitHub also gives the owner their own review before they submit it.
+  reviews: nodesOf(pr.reviews).filter(r => at(r, 'state') !== 'PENDING').map(r => ({
+    id: at(r, 'id'), state: at(r, 'state'), as: at(r, 'authorAssociation'), by: at(r, 'author', 'login'), oid: at(r, 'commit', 'oid'),
+  })),
+  merged,
+})
+
+/** The open pull requests the watch's list printed. An error's words carry none of the output. */
 export function parseWatch(stdout: string): Checked<WatchedPr[]> {
   if (new TextEncoder().encode(stdout).length > MAX_GH_BYTES) return { error: 'gh printed more than the pane reads' }
   let list: unknown
@@ -202,7 +228,11 @@ export function parseWatch(stdout: string): Checked<WatchedPr[]> {
   } catch {
     return { error: 'gh printed no JSON' }
   }
-  if (!Array.isArray(list)) return { error: 'gh printed no list' }
+  return Array.isArray(list) ? { value: watchedOf(list) } : { error: 'gh printed no list' }
+}
+
+/** The open pull requests of a list in `ENTRY`'s shape. A fork's, and an entry of another shape, is left out. */
+export function watchedOf(list: readonly unknown[]): WatchedPr[] {
   const out: WatchedPr[] = []
   for (const e of list.slice(0, MAX_ENTRIES)) {
     if (!isRecord(e)) continue
@@ -259,8 +289,13 @@ export function parseWatch(stdout: string): Checked<WatchedPr[]> {
       ),
     })
   }
-  return { value: out }
+  return out
 }
+
+/** One whose older reviews were not all read: whether it stands approved is then not known. */
+export const withoutApproval = (pr: WatchedPr): WatchedPr => ({
+  ...pr, standing: new Map([...pr.standing].map(([event, stands]) => [event, event === HELD_DRAFT || event === HELD_BLOCKED ? undefined : stands])),
+})
 
 /** A move of the target branch the lead was not told of: the pull request's head
  *  before it, and the reads since. */

@@ -108,7 +108,7 @@ export type ServiceOptions = {
   installed?: { home: string } | false
   /** Here for the tests: timing and `gh` runner overrides for Antigravity wake notes. */
   wake?: WakeOptions
-  /** Here for the tests: overrides `gh` runs across pull requests and wake polling. */
+  /** Here for the tests: runs in place of `gh`. */
   runs?: typeof run
   /** Pre-loaded runtime packages, or additive MCP tool/resource extensions. */
   deps?: BrigadeDeps | Promise<BrigadeDeps>
@@ -465,8 +465,8 @@ export async function startService({ place, version, settings, harnesses = new M
   const elsewhere = ownPlace().address === place.address ? [] : [place.folder, place.address]
   members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait, rejoinSends, home, leadBackMs, voicePage: { shown: turn => voice.heardForJoined(turn), notShown: n => voice.lostForJoined(n) }, ...(opener.canOpen() && { terminals: { open: opener.openTerminal, command: (ticket: string) => [process.execPath, join(import.meta.dirname, 'main.ts'), 'terminal', ticket, ...elsewhere] } }) })
   leads = openLeads({ folder: place.folder, prune: members.prune })
-  pullRequests = openPullRequests({ folder: place.folder, leads, members, runs })
-  wakes = openWakes({ folder: place.folder, leads, pulls: pullRequests, options: runs ? { ...wake, runs } : wake })
+  pullRequests = openPullRequests({ folder: place.folder, leads, members, runs, everyMs: wake?.prPollMs })
+  wakes = openWakes({ leads, pulls: pullRequests, options: wake })
   members.setWakes?.(wakes)
   // The panel opens on every system with an opener, each with its fixed environment (ADR 0021).
   web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], mostPages: MOST_PAGES, page: browserPanelPage(deps.dir), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })

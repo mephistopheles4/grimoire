@@ -95,14 +95,14 @@ The lead can put each session's pull requests on its row, and list those that no
 view groups them Open, Draft, Merged and Closed, with title, added and removed lines, repository, review and age. While the
 page is open and one is there, the Brigade service asks `gh` for the details once a minute, and stops once every one is merged
 or closed. When a session's pull request is in another repository than the lead's own, the lead can name it on the row
-(`repo`, as `owner/name`): the service then asks `gh` about that repository too, the repositories taking turns past six. A
+(`repo`, as `owner/name`): the service then asks `gh` about that repository too. A
 repository on another host is `host/path`, such as `gitlab.com/group/name`. The page names it too, but nothing asks `gh` about
 it. Such a pull request has no link and shows only the state the lead gave. A row that names none means the repository its
 session works in, and with no such session known, the `origin` of the lead's folder.
 
 In Claude Code, while one of these pull requests is open, the mod itself reads its checks, merge state, target branch and
 reviews once a minute, with the page open or not, at most 6 runs a minute in all. A row's pull request older than the 100
-newest is read by its number, at most five a repository each minute, and no more once it is merged or closed. Once the lead is
+newest open is read by its number, at most five a repository each minute, and no more once it is merged or closed. Once the lead is
 idle, the mod tells it when one has failed checks, a conflict, an approval or a new review, has had no CI run on its head for 5
 minutes or more, is ready to merge, or is approved and green but still a draft or blocked, when the branch it targets moved,
 and when it can't read them three times in a row. **The details need `gh` installed and signed in, the Brigade service, and a

@@ -1,21 +1,24 @@
-// The pull requests the Brigade panel shows (docs/spec/brigade-panel/03-modules.md):
-// the service asks `gh` about those on the rosters of the leads whose panels are
-// looked at, and tells each lead of its own alone. What `gh` answered is kept in memory.
+// The service's one reader of pull requests (docs/spec/brigade-panel/03-modules.md): it asks `gh` about those on the
+// rosters of the leads whose panels are looked at, all in one query (./pulls-query.ts), and tells each lead of its own
+// alone. The wake notes (./wakes.ts) take the same answer. What `gh` answered is kept in memory.
 
 import { memberOf } from '../dispatch.ts'
 import type { QuickAnswers } from '../quick.ts'
-import { answerFor, GH_ARGV, ghOneArgv, missingPrs, parsePrList } from '../roster.ts'
+import type { WatchedPr } from '../prs.ts'
+import { REPO } from '../roster.ts'
 import type { GhPr } from '../roster.ts'
 import type { Card, LoosePr } from '../types'
 import { cardPrs, cardRepo, loosePulls, prNumber } from '../view.ts'
 import { envFor } from './acp.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
-import { leadKeyOf, parseLeadKey } from './leadership.ts'
+import { leadKeyOf } from './leadership.ts'
 import type { Leads } from './leads.ts'
 import type { Members } from './members.ts'
 import { programPath } from './ports.ts'
 import { run } from './processes.ts'
+import { readPulls } from './pulls-query.ts'
+import type { Ask, Wanted } from './pulls-query.ts'
 
 export type Looked = {
   /**
@@ -27,12 +30,18 @@ export type Looked = {
   loose: { repo: string; number: number }[]
   /** The answers for these cards, and for no other lead's. */
   answers: QuickAnswers
-  /** The last run for one of their repositories gave no answer. */
+  /** One of their repositories could not be read the last time. */
   isDown: boolean
 }
 
 /** What a lead's pull requests come from: its cards, its members and the repository of its folder, which a card that names none means. */
 export type Given = { cards: readonly Card[]; prs?: readonly LoosePr[]; own: readonly DispatchRecord[]; pinnedRepo?: string }
+
+/**
+ * What a full pass read for the wake notes, by repository in lower case: the open pull requests, and the numbers of those that
+ * could not be read whole. Each pass gives one, so a reader that counts its readings counts passes.
+ */
+export type Reading = ReadonlyMap<string, { prs: readonly WatchedPr[]; unread: ReadonlySet<number> }>
 
 export type PullRequests = {
   /** What is known of a conversation's pull requests. The service asks about them from now on, until nobody has looked for a while.
@@ -40,43 +49,53 @@ export type PullRequests = {
   look(connection: string, lead: string, given?: Given): Looked
   /** Non-mutating read of a conversation's current cards and known PR rows without arming or extending polling. */
   peek(connection: string, lead: string): Looked
-  /** Extends look tracking while an attached panel waits behind a hidden tab, or awaits an immediate single-repo check. */
-  keep(connection: string, lead: string, repo?: string): Promise<Looked>
-  /** Ends wake look tracking for a detached panel immediately. */
+  /** A look for the wake notes of an attached panel, also behind a hidden tab: from the next full pass on, its pull requests' checks and reviews are read too. */
+  keep(connection: string, lead: string): void
+  /** Ends the look of a detached panel immediately. */
   drop(connection: string, lead: string): void
+  /** Calls `take` after each full pass that read something for the wake notes. The answer ends that. */
+  onRead(take: (reading: Reading) => void): () => void
   /** Ends the run under way, and starts no other. */
   close(): void
 }
 
-/** A repository is asked once in this time, and all of them together `MAX_RUNS` times. */
+/** The time from one full pass to the next. */
 const EVERY_MS = 60000
-const MAX_RUNS = 6
-/** How long the polls go on after a panel's last look. */
+/** A pass starts at most this many times in that time, the small ones for new pull requests included. */
+const MAX_PASSES = 6
+/** The most runs of `gh` in a full pass, and in a small one: with `MAX_PASSES`, 30 a minute for all leads together. */
+const MAX_RUNS = { full: 20, small: 2 }
+/** How long the passes go on after a panel's last look. */
 const LOOK_LASTS_MS = 2 * 60000
 const RUN_MS = 15000
+/** The host is fixed: `gh` would take another from its own settings. The query and its values, private repositories' names
+ *  among them, go in on its input, since other accounts and a managed host's tools can read a command line. */
+const ARGS = ['api', 'graphql', '--hostname', 'github.com', '--input', '-']
+/** The most one run may print. `gh` prints GitHub's answer as it came, and 50 pull requests with 100 checks each come to over 1 MiB. */
+const MAX_BYTES = 8 * 1024 * 1024
 
-/** One repository, as `gh` last answered for it. It has no rows before the first answer. */
-type Known = { askedAt: number; rows?: ReadonlyMap<number, GhPr>; isDown: boolean }
+/** One repository, as `gh` last answered for it: its rows, none before the first answer, every number it was asked for, and when it last was. */
+type Known = { rows?: ReadonlyMap<number, GhPr>; asked: Set<number>; at: number; isDown: boolean; isLogged: boolean }
 
 /** What one conversation's panel last looked at: by repository, in lower case, its pull requests and what their cards say of them. */
-type Look = { at: number; wanted: ReadonlyMap<string, ReadonlyMap<number, Card['prState']>> }
+type Look = { at: number; wanted: ReadonlyMap<string, ReadonlyMap<number, Card['prState']>>; isWatched: boolean }
 
 const hasEnded = (state: Card['prState']) => state === 'merged' || state === 'closed'
 
-/** `runs` is for a test, which has no `gh`. */
-export function openPullRequests({ folder, leads, members, runs = run }: { folder: string; leads: Leads; members: Pick<Members, 'of'>; runs?: typeof run }): PullRequests {
+/** `runs` is for a test, which has no `gh`, and so is `everyMs`, in place of `EVERY_MS`. */
+export function openPullRequests({ folder, leads, members, runs = run, everyMs = EVERY_MS }: { folder: string; leads: Leads; members: Pick<Members, 'of'>; runs?: typeof run; everyMs?: number }): PullRequests {
   const files = openFiles(folder)
-  /** The one asked longest ago comes first. */
   const known = new Map<string, Known>()
   const looks = new Map<string, Look>()
-  /** The conversations that had a run. The one whose run was longest ago comes first. */
-  const turns = new Set<string>()
+  const takers = new Set<(reading: Reading) => void>()
   const closing = new AbortController()
-  /** When the last runs started, at most `MAX_RUNS` of them. */
-  const asking = new Map<string, Promise<void>>()
-  const waits = new Map<string, Set<() => void>>()
-  let startedAt: number[] = []
+  /** When the last full pass started, and the last pass of either kind. */
+  let fullAt = -Infinity
+  let passAt = -Infinity
   let isPolling = false
+  /** The repositories that hold up a run with others in it (./pulls-query.ts). */
+  const apart = new Set<string>()
+  let isCapLogged = false
   let timer: NodeJS.Timeout | undefined
 
   function givenOf(connection: string, lead: string): Given {
@@ -121,188 +140,139 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
     }
   }
 
-  function look(connection: string, lead: string, given = givenOf(connection, lead)): Looked {
+  function looked(connection: string, lead: string, given: Given, isWatched: boolean): Looked {
     const { looked, wanted } = inspect(given)
-    looks.set(leadKeyOf(connection, lead), { at: Date.now(), wanted })
+    const key = leadKeyOf(connection, lead)
+    looks.set(key, { at: Date.now(), wanted, isWatched: isWatched || (looks.get(key)?.isWatched ?? false) })
     void poll()
     return looked
   }
 
+  const look = (connection: string, lead: string, given = givenOf(connection, lead)): Looked => looked(connection, lead, given, false)
+  const keep = (connection: string, lead: string): void => void looked(connection, lead, givenOf(connection, lead), true)
   const peek = (connection: string, lead: string): Looked => inspect(givenOf(connection, lead)).looked
 
-  async function waitForSlot(key: string, waitMs: number): Promise<void> {
-    await new Promise<void>(resolve => {
-      const group = waits.get(key) ?? new Set<() => void>()
-      waits.set(key, group)
-      const done = () => {
-        clearTimeout(waitTimer)
-        group.delete(done)
-        if (group.size === 0) waits.delete(key)
-        resolve()
-      }
-      const waitTimer = setTimeout(done, waitMs).unref()
-      group.add(done)
-    })
-  }
-
-  function wakeWaits(key?: string): void {
-    if (key !== undefined) {
-      for (const done of [...(waits.get(key) ?? [])]) done()
-      return
-    }
-    for (const group of [...waits.values()]) for (const done of [...group]) done()
-  }
-
-  async function keep(connection: string, lead: string, repo?: string): Promise<Looked> {
-    const key = leadKeyOf(connection, lead)
-    const { looked, wanted } = inspect(givenOf(connection, lead))
-    looks.set(key, { at: Date.now(), wanted })
-    if (repo !== undefined && !closing.signal.aborted) {
-      const target = repo.toLowerCase()
-      while (!closing.signal.aborted && looks.has(key)) {
-        const busy = asking.get(target)
-        if (busy) {
-          await busy
-          break
-        }
-        const waitMs = startedAt.length < MAX_RUNS ? 0 : EVERY_MS + startedAt[0] - Date.now()
-        if (waitMs <= 0) {
-          tookTurn(key)
-          await ask(target)
-          break
-        }
-        await waitForSlot(key, waitMs)
-      }
-      return inspect(givenOf(connection, lead)).looked
-    }
-    void poll()
-    return looked
-  }
-
   function drop(connection: string, lead: string): void {
-    const key = leadKeyOf(connection, lead)
-    looks.delete(key)
-    wakeWaits(key)
-    if (!nextTurn()) {
-      clearTimeout(timer)
-      timer = undefined
-    }
+    looks.delete(leadKeyOf(connection, lead))
+    if (looks.size > 0) return
+    clearTimeout(timer)
+    timer = undefined
   }
 
-  /** Whose turn a look is: the conversation's, so one that looks through two connections has one turn. */
-  const turnOf = (key: string): string => parseLeadKey(key).conversation ?? key
-
-  function tookTurn(key: string): void {
-    const turn = turnOf(key)
-    turns.delete(turn)
-    turns.add(turn)
-  }
-
-  // One run at a time. The conversations take turns, and in its turn each has the repository of its own that has
-  // waited longest, so one with many repositories gets no more runs than another that waits.
+  // One pass at a time: a full one each `everyMs`, and between two of them a small one for pull requests nobody has read yet.
   async function poll(): Promise<void> {
     if (isPolling) return
     isPolling = true
     clearTimeout(timer)
-    while (!closing.signal.aborted) {
-      const next = nextTurn()
-      if (next === undefined) break
-      const mayStartAt = Math.max(next.dueAt, startedAt.length < MAX_RUNS ? 0 : EVERY_MS + startedAt[0])
-      if (mayStartAt > Date.now()) {
-        timer = setTimeout(poll, mayStartAt - Date.now()).unref()
-        break
+    try {
+      while (!closing.signal.aborted) {
+        const next = nextPass()
+        if (next === undefined) break
+        if (next.dueAt > Date.now()) {
+          timer = setTimeout(poll, next.dueAt - Date.now()).unref()
+          break
+        }
+        await readPass(next.wanted, next.isFull)
       }
-      tookTurn(next.key)
-      await ask(next.repo)
+    } finally {
+      isPolling = false
     }
-    isPolling = false
   }
 
-  /** Of the conversations with a repository that is due, the one that had a run longest ago. With none due, the one that is due first. */
-  function nextTurn(): { key: string; repo: string; dueAt: number } | undefined {
-    // One that `gh` does not list, a fork's or an old one, has ended when its card says so. After a
-    // failure the repository is asked until `gh` answers, or `isDown` would stay true.
-    const isOpen = (repo: string, number: number, said: Card['prState']) => {
-      const { rows, isDown } = known.get(repo) ?? {}
-      return !rows || isDown || !hasEnded(rows.get(number)?.state ?? said)
-    }
+  /** What the leads that look want read, and when: undefined when there is nothing to ask. */
+  function nextPass(): { wanted: Wanted[]; isFull: boolean; dueAt: number } | undefined {
     const now = Date.now()
-    const asked = [...known.keys()]
-    const waiting: { key: string; repo: string; dueAt: number }[] = []
-    for (const [key, { at, wanted }] of looks) {
-      if (now - at >= LOOK_LASTS_MS) {
+    const wanted = new Map<string, { said: Map<number, Card['prState'][]>; watched: Set<number> }>()
+    for (const [key, one] of looks) {
+      if (now - one.at >= LOOK_LASTS_MS) {
         looks.delete(key)
         continue
       }
-      // Of the repositories that have a pull request not known to have ended, the one asked longest ago.
-      const [repo] = [...wanted]
-        .filter(([name, numbers]) => [...numbers].some(([number, said]) => isOpen(name, number, said)))
-        .map(([name]) => name)
-        .sort((a, b) => asked.indexOf(a) - asked.indexOf(b))
-      if (repo === undefined) continue
-      const before = known.get(repo)
-      waiting.push({ key, repo, dueAt: before ? before.askedAt + EVERY_MS : 0 })
+      for (const [repo, numbers] of one.wanted) {
+        // A card's repository has passed this already; nothing else may be asked about.
+        if (!REPO.test(repo)) continue
+        const all = wanted.get(repo) ?? { said: new Map(), watched: new Set() }
+        wanted.set(repo, all)
+        for (const [number, said] of numbers) {
+          all.said.set(number, [...(all.said.get(number) ?? []), said])
+          if (one.isWatched) all.watched.add(number)
+        }
+      }
     }
-    const looking = new Set([...looks.keys()].map(turnOf))
-    for (const turn of turns) if (!looking.has(turn)) turns.delete(turn)
-    const taken = [...turns]
-    const due = waiting.filter(({ dueAt }) => dueAt <= now)
-    return due.length > 0 ? due.sort((a, b) => taken.indexOf(turnOf(a.key)) - taken.indexOf(turnOf(b.key)))[0] : waiting.sort((a, b) => a.dueAt - b.dueAt)[0]
+    const full: Wanted[] = []
+    const fresh: Wanted[] = []
+    for (const [repo, { said, watched }] of wanted) {
+      const { rows, isDown, asked } = known.get(repo) ?? {}
+      // One that GitHub does not show, a fork's say, has ended when its card says so. After a failure the
+      // repository is asked until `gh` answers, or `isDown` would stay true.
+      const isOpen = ([number, states]: [number, Card['prState'][]]) => !rows || isDown || states.some(state => !hasEnded(rows.get(number)?.state ?? state))
+      // A repository whose pull requests have all ended is left alone.
+      if (![...said].some(isOpen)) continue
+      full.push({ repo, numbers: [...said.keys()], watched })
+      const unread = [...said.keys()].filter(number => !asked?.has(number))
+      if (unread.length > 0) fresh.push({ repo, numbers: unread, watched: new Set() })
+    }
+    if (full.length === 0) return undefined
+    // The ones asked longest ago come first, so what a pass had no run for is not left out twice.
+    for (const list of [full, fresh]) list.sort((a, b) => (known.get(a.repo)?.at ?? 0) - (known.get(b.repo)?.at ?? 0))
+    const soonest = passAt + everyMs / MAX_PASSES
+    const fullDue = Math.max(fullAt + everyMs, soonest)
+    return fresh.length > 0 && soonest < fullDue && fullDue > now ? { wanted: fresh, isFull: false, dueAt: soonest } : { wanted: full, isFull: true, dueAt: fullDue }
   }
 
-  async function ask(repo: string): Promise<void> {
-    const busy = asking.get(repo)
-    if (busy) return busy
-    const runAsk = (async () => {
-      const before = known.get(repo)
-      const now: Known = { askedAt: Date.now(), rows: before?.rows, isDown: before?.isDown ?? false }
-      known.delete(repo)
-      known.set(repo, now)
-      startedAt = [...startedAt, now.askedAt].slice(-MAX_RUNS)
-      // The last two would put colours in what it prints. GH_CONFIG_DIR goes too (GRIM-204): Claude Code's
-      // environment may name an agent identity's folder, which only that identity's shell shim can use, so
-      // `gh` reads the owner's own folder, by the owner's accepted risk.
-      const env = { ...envFor(), GH_REPO: `github.com/${repo}`, GH_HOST: undefined, GH_CONFIG_DIR: undefined, GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined }
-      const askGh = async (argv: readonly string[] = GH_ARGV) => {
-        const gh = programPath('gh', folder)
-        return 'value' in gh ? runs([gh.value, ...argv.slice(1)], { timeoutMs: RUN_MS, cwd: folder, env, signal: closing.signal }) : undefined
-      }
-      // Some programs cannot even be started, and then it throws.
-      let problem: unknown
-      const ran = await askGh().catch(thrown => void (problem = thrown))
-      if (closing.signal.aborted) return
-      const listed = ran?.exitCode === 0 ? parsePrList(ran.stdout) : undefined
-      const rows = listed && 'value' in listed ? answerFor(repo, listed.value) : undefined
-      if (rows) {
-        // `gh` lists the newest 100, so one that has ended can leave the list while a card still has it.
-        const isWanted = (number: number) => [...looks.values()].some(({ wanted }) => wanted.get(repo)?.has(number))
-        const left = [...(now.rows ?? [])].filter(([number, row]) => hasEnded(row.state) && isWanted(number))
-        const merged = new Map([...left, ...rows])
-        // GRIM-419: a card's pull request the list lacks is read by its number, unless it is known
-        // ended, by an earlier read or by every card that carries it. A failed read keeps what was known.
-        const said = [...looks.values()].flatMap(({ wanted }) => [...(wanted.get(repo) ?? [])])
-        const cardsEnded = (n: number) => said.every(([number, state]) => number !== n || hasEnded(state))
-        for (const n of missingPrs(said.map(([number]) => number), merged, n => cardsEnded(n))) {
-          const one = await askGh(ghOneArgv(String(n))).catch(() => undefined)
-          if (closing.signal.aborted) return
-          const read = one?.exitCode === 0 ? parsePrList(one.stdout) : undefined
-          const row = read && 'value' in read ? answerFor(repo, read.value)?.get(n) : undefined
-          const was = now.rows?.get(n)
-          if (row) merged.set(n, row)
-          else if (was) merged.set(n, was)
-        }
-        known.set(repo, { ...now, rows: merged, isDown: false })
-      } else {
-        known.set(repo, { ...now, isDown: true })
-        if (!now.isDown) files.error('pull-requests', ran?.exitCode ? Object.assign(new Error('gh'), { code: ran.exitCode }) : problem)
-      }
-    })()
-    asking.set(repo, runAsk)
+  const ask: Ask = async question => {
+    // The last two would put colours in what it prints. GH_CONFIG_DIR goes too (GRIM-204): Claude Code's
+    // environment may name an agent identity's folder, which only that identity's shell shim can use, so
+    // `gh` reads the owner's own folder, by the owner's accepted risk.
+    const env = { ...envFor(), GH_REPO: undefined, GH_HOST: undefined, GH_CONFIG_DIR: undefined, GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined }
+    const gh = programPath('gh', folder)
+    if (!('value' in gh)) return { problem: new Error('no gh on the PATH') }
     try {
-      await runAsk
-    } finally {
-      asking.delete(repo)
+      return { ran: await runs([gh.value, ...ARGS], { input: JSON.stringify(question), timeoutMs: RUN_MS, maxBytes: MAX_BYTES, cwd: folder, env, signal: closing.signal }) }
+    } catch (thrown) {
+      // Some programs cannot even be started, and then it throws.
+      return { problem: thrown instanceof Error ? thrown : new Error('gh did not start') }
     }
+  }
+
+  async function readPass(wanted: readonly Wanted[], isFull: boolean): Promise<void> {
+    passAt = Date.now()
+    if (isFull) fullAt = passAt
+    let left = isFull ? MAX_RUNS.full : MAX_RUNS.small
+    let isSpent = false
+    const read = await readPulls(wanted, async question => {
+      if (closing.signal.aborted) return { problem: new Error('closed') }
+      if (left === 0) return { isSpent: (isSpent = true) }
+      left--
+      return ask(question)
+    }, apart)
+    if (closing.signal.aborted) return
+    if (isFull) {
+      if (isSpent && !isCapLogged) files.error('pull-requests', new Error('more runs than a pass may take'))
+      isCapLogged = isSpent
+    }
+    const reading = new Map<string, { prs: readonly WatchedPr[]; unread: ReadonlySet<number> }>()
+    for (const { repo, watched } of wanted) {
+      const one = read.get(repo)
+      if (!one) continue
+      const { rows, asked, missing, watch, problem } = one
+      const before = known.get(repo)
+      const isStillWanted = (number: number) => [...looks.values()].some(look => look.wanted.get(repo)?.has(number))
+      // What this pass did not read keeps what was known.
+      const kept = [...(before?.rows ?? [])].filter(([number]) => isStillWanted(number))
+      const vanished = [...missing].filter(number => before?.rows?.has(number) && !hasEnded(before.rows.get(number)?.state))
+      known.set(repo, {
+        rows: rows ? new Map([...kept, ...rows]) : before?.rows,
+        // One whose row was dropped is new again when its lead comes back.
+        asked: new Set([...(before?.asked ?? []), ...asked].filter(isStillWanted)),
+        at: passAt,
+        isDown: !rows,
+        isLogged: problem !== undefined || !rows,
+      })
+      if (problem && !before?.isLogged) files.error('pull-requests', problem)
+      if (isFull && watched.size > 0) reading.set(repo, { prs: watch.prs, unread: new Set([...watch.unread, ...vanished, ...[...watched].filter(number => !asked.has(number))]) })
+    }
+    if (reading.size > 0) for (const take of takers) take(reading)
   }
 
   return {
@@ -310,10 +280,13 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
     peek,
     keep,
     drop,
+    onRead(take) {
+      takers.add(take)
+      return () => void takers.delete(take)
+    },
     close() {
       clearTimeout(timer)
       closing.abort()
-      wakeWaits()
     },
   }
 }
