@@ -120,7 +120,7 @@ test('GRIM-725: a chat on an older copy still lists what waits, and each press t
   assert.deepEqual(shown, { input: '', isCut: false, isKept: true });
   for (const act of [
     ...[held.id, passed.id].map(id => ({ show: { id, nonce: id, mac } })),
-    ...items.map(({ id }: { id: string }) => ({ press: { id, decision: 'allow', nonce, mac } })),
+    ...items.map(({ id }) => ({ press: { id, decision: 'allow', nonce, mac } })),
     { send: { member, text: 'hi', nonce: sendNonce, mac } },
     { terminal: { member, act: 'terminal', nonce: terminalNonce, mac } },
   ] satisfies PaneInput[]) assert.equal(await old.pane(act), refused(PANE_KEY_REFUSALS.older), Object.keys(act)[0]);
