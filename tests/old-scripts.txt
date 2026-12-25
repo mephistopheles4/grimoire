@@ -60,6 +60,8 @@ skills/incantation/scripts/listener/cues.mjs
 skills/incantation/scripts/listener/deliver.mjs
 skills/incantation/scripts/listener/hear.mjs
 skills/incantation/scripts/listener/joined.mjs
+skills/incantation/scripts/listener/mic.mjs
+skills/incantation/scripts/listener/mutes.mjs
 skills/incantation/scripts/listener/phones.mjs
 skills/incantation/scripts/listener/show.mjs
 skills/incantation/scripts/listener/speak.mjs

@@ -16,7 +16,7 @@ import { execFile } from 'node:child_process';
 import { captureArgs, listDevices, pickDevice, resolveRecorder, stampOf } from './capture/ffmpeg.mjs';
 import { loadEngine } from './engines/index.mjs';
 import { frameBytes, levelDb } from './gate.mjs';
-import { openWith, stopRecorder } from './listen.mjs';
+import { openWith, stopRecorder } from './listener/mic.mjs';
 import { METER, Meter } from './meter.mjs';
 import { makePlayer } from './player.mjs';
 import { HEARING, INSTALL_ORDER, PARTS, checkRuntime, fetchOptional, filesHere, findUv, planRuntime, platformKey } from './runtime/install.mjs';
