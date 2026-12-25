@@ -1,6 +1,6 @@
 # Practice test log: eagle-eye
 
-The dated runs of the practice test in `docs/practice-tests/eagle-eye.md`. They came before the clean baseline existed, so they are not in that file's results grid.
+The dated runs of eagle-eye's practice test, by hand. The evals in [`evals/eagle-eye/`](../../../evals/eagle-eye/) replaced it on 2026-12-25. The case names below are the old ones.
 
 **Two-case try, 2026-09-30** (the template's "try it before you review it twice"; not a counted run). Each case ran once, in a fresh Claude Code session, in an empty scratch repository, with the rebuilt skill installed through a junction and the old copy moved out of the skills folder.
 

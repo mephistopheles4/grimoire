@@ -244,10 +244,7 @@ const Interview = (() => {
    *
    * Three shapes are warned on, never refused, since a contract may need to
    * name one: a home-folder path, a value shaped like a known key, and an
-   * email address. The key shapes are a copy of the masking in
-   * scripts/practice.mts that the threat model's R11 names, since a skill cannot import
-   * a repository script; a repository test holds the two copies equal. The
-   * page and the script share this one copy. */
+   * email address. The page and the script share this one copy. */
   const START = String.raw`(?:(?<![A-Za-z0-9_])|(?<=\\[nrtbf])|(?<=\\u[0-9A-Fa-f]{4}))`;
   const KEY_SHAPES = [
     /sk-ant-[A-Za-z0-9_-]{20,}/g,
@@ -1309,6 +1306,6 @@ const Interview = (() => {
     return { high, proposal: shown, fields: shown };
   }
 
-  return { LIMITS, cutSection, save, restore, redraft, forget, readBack, exportContract, checkDraft, shapesIn, mask, quoted, folded, KEY_SHAPES, blockOf, blockText, checkBlock, tally, view, sentence, reveal };
+  return { LIMITS, cutSection, save, restore, redraft, forget, readBack, exportContract, checkDraft, shapesIn, mask, quoted, folded, blockOf, blockText, checkBlock, tally, view, sentence, reveal };
 })();
 if (typeof module !== 'undefined') module.exports = Interview;

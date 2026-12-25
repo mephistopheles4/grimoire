@@ -4,7 +4,7 @@ description: Steps in when a discussion holds three or more open decisions and a
 argument-hint: "[topic]"
 compatibility: Needs Node.js 24 or later to run render.mjs and audit.mjs. No install and no other dependencies.
 metadata:
-  contract-version: 0.8.0
+  contract-version: 0.8.1
 ---
 
 # Eagle-eye
