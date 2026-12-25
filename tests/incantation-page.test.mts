@@ -2101,13 +2101,16 @@ test("S8.3, revision 16: on a phone the door stands beside Stop: it leaves the r
 });
 
 const WISP = { installed: true, name: 'Pip', preset: 'wisp', cues: ['One sec.'], customCues: [], nameGatedCues: true, proactiveGroup: false };
+const ON_WITH_WISP = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [], wisp: WISP } };
 
 test('GRIM-724: a phone starts voice, stops it for everyone and opens the Wisp settings', async () => {
   const page = await openWithMic({ answers: { voice_view: { data: { state: 'ready', wisp: WISP } }, voice_start: { data: {} } } });
   assert.ok(page.find('Wisp settings'), 'before voice starts too');
+  // A press counts once the button has stood still.
+  await page.passed(500);
   await page.press('Start listening');
   assert.equal(page.calls('voice_start').length, 1);
-  const on = await openWithMic({ answers: { voice_view: listening({ wisp: WISP }), voice_stop: { data: {} } } });
+  const on = await openWithMic({ answers: { voice_view: ON_WITH_WISP, voice_stop: { data: {} } } });
   await on.passed(3000);
   assert.ok(on.find('Wisp settings'));
   await on.press('Stop voice for everyone');
@@ -2767,7 +2770,7 @@ test('GRIM-429 claim 12: the Debug mode switch reads and writes debugTrace in Wi
 });
 
 test('GRIM-724: a phone opens the Wisp settings, previews a cue and switches Debug mode and the group rules, which name the host\'s computer', async () => {
-  const page = await openWithMic({ answers: { voice_view: listening({ wisp: WISP }), voice_settings: { data: { wisp: WISP, previewed: true } }, voice_multiplayer: { data: { isOn: true, controls: true, joined: [] } } } });
+  const page = await openWithMic({ answers: { voice_view: ON_WITH_WISP, voice_settings: { data: { wisp: WISP, previewed: true } }, voice_multiplayer: { data: { isOn: true, controls: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', joined: [] } } } });
   await page.passed(3000);
   await page.press('Wisp settings');
   await settle();
