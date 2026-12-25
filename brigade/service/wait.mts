@@ -69,7 +69,8 @@ const silences = new WeakSet<object>();
  * names the commands still unanswered (GRIM-661). A command that Chrome refuses, or whose script throws in the page, fails
  * alone, with Chrome's words (GRIM-684). So does one to a page that crashed, was closed or shows a dialog: Chrome leaves
  * those unanswered. At the deadline the words say whether Chrome and that page still answer, and what the page last told of
- * itself, for one that has `Page.enable` (GRIM-694).
+ * itself, for one that has `Page.enable`; then which page it was, how many of the others answer, and how long Chrome's page
+ * processes worked meanwhile: a page that spins and one that waits are two causes. The error's stack is the asker's (GRIM-694).
  */
 export function chromeTold(socket: WebSocket, t: Pick<TestContext, 'signal' | 'diagnostic'>) {
   let last = 0;
@@ -80,6 +81,8 @@ export function chromeTold(socket: WebSocket, t: Pick<TestContext, 'signal' | 'd
   const gone = new Map<string, string>();
   /** The names of the last events of each page. No address: a page's can hold its secret. */
   const told = new Map<string, string[]>();
+  /** How many commands each page has answered, in the order the pages were first asked. */
+  const answered = new Map<string, number>();
   const hear = (method: string, params: any, sessionId = '') => {
     if (method.startsWith('Page.')) told.set(sessionId, [...(told.get(sessionId) ?? []), method].slice(-6));
     const session = method === 'Target.detachedFromTarget' ? params.sessionId : sessionId;
@@ -97,6 +100,7 @@ export function chromeTold(socket: WebSocket, t: Pick<TestContext, 'signal' | 'd
     if (method) return hear(method, params, sessionId);
     const one = asked.get(id);
     asked.delete(id);
+    if (one?.sessionId) answered.set(one.sessionId, (answered.get(one.sessionId) ?? 0) + 1);
     const thrown = result?.exceptionDetails;
     if (error) one?.failed(new Error(`${one.what}, and it refused: ${error.message}`));
     else if (thrown) one?.failed(new Error(`${one.what}, and the script threw: ${thrown.exception?.description ?? thrown.exception?.value ?? thrown.text}`));
@@ -108,12 +112,30 @@ export function chromeTold(socket: WebSocket, t: Pick<TestContext, 'signal' | 'd
     asked.clear();
     broken ??= new Error('the connection to Chrome closed');
   });
-  /** Whether a command that takes no time still has an answer, for the words of one that had none. */
-  const answers = async (method: string, params: object, sessionId?: string) => {
+  /** What a command that takes no time comes to, for the words of one that had no answer: nothing when it has none either. */
+  const answerTo = async (method: string, params: object = {}, sessionId?: string) => {
     const id = ++last;
-    const answered = new Promise<boolean>(done => asked.set(id, { what: method, sessionId, done: () => done(true), failed: () => done(true) }));
+    const answer = new Promise<any>(done => asked.set(id, { what: method, sessionId, done, failed: () => done({}) }));
     socket.send(JSON.stringify({ id, method, params, sessionId }));
-    return (await Promise.race([answered, pause(5_000).then(() => asked.delete(id) && false)])) ? 'still answers' : 'answers nothing';
+    return Promise.race([answer, pause(5_000).then(() => void asked.delete(id))]);
+  };
+  const word = (answer: unknown) => (answer ? 'still answers' : 'answers nothing');
+  /** The seconds that Chrome's page processes have worked, by its own count. */
+  const worked = (info: any): number | undefined => info?.processInfo?.filter((one: any) => one.type === 'renderer').reduce((sum: number, one: any) => sum + one.cpuTime, 0);
+  /** What Chrome, the page of `sessionId` and the other pages do now. */
+  const stateNow = async (sessionId?: string) => {
+    const others = [...answered.keys()].filter(one => one !== sessionId && !gone.has(one));
+    const [before, page, chrome, ...rest] = await Promise.all([
+      answerTo('SystemInfo.getProcessInfo'), sessionId && answerTo('Runtime.evaluate', { expression: '1' }, sessionId), answerTo('Browser.getVersion'),
+      ...others.map(one => answerTo('Runtime.evaluate', { expression: '1' }, one)),
+    ]);
+    if (!sessionId) return `; Chrome ${word(chrome)}`;
+    const work = worked(before) === undefined ? undefined : worked(await answerTo('SystemInfo.getProcessInfo'));
+    const lastTold = told.has(sessionId) ? ` and last told of ${told.get(sessionId)!.join(', ')}` : '';
+    const nth = [...answered.keys()].indexOf(sessionId) + 1;
+    const which = nth ? `it was page ${nth} of ${answered.size} and had answered ${answered.get(sessionId)} commands` : 'it had answered no command';
+    const busy = work === undefined ? '' : `, and Chrome's page processes worked ${(work - worked(before)!).toFixed(1)} s meanwhile`;
+    return `; Chrome ${word(chrome)}, its page ${word(page)}${lastTold}; ${which}; ${rest.filter(Boolean).length} of ${others.length} other pages answer${busy}`;
   };
   return async (method: string, params = {}, sessionId?: string) => {
     if (broken) throw broken;
@@ -121,6 +143,7 @@ export function chromeTold(socket: WebSocket, t: Pick<TestContext, 'signal' | 'd
     const why = gone.get(sessionId ?? '');
     // A Page command can bring it back: one answers the dialog, and one loads the page again.
     if (why && !method.startsWith('Page.')) throw new Error(`${what}, and it cannot: ${why}`);
+    const asker = new Error('asked').stack?.split('\n').slice(1).join('\n');
     const id = ++last;
     const answer = new Promise<any>((done, failed) => asked.set(id, { what, sessionId, done, failed }));
     socket.send(JSON.stringify({ id, method, params, sessionId }));
@@ -130,9 +153,9 @@ export function chromeTold(socket: WebSocket, t: Pick<TestContext, 'signal' | 'd
       // One that Chrome answered is off the list already, and says nothing of the next command.
       if (!asked.delete(id)) throw error;
       broken = error;
-      const page = sessionId && answers('Runtime.evaluate', { expression: '1' }, sessionId);
-      const state = `; Chrome ${await answers('Browser.getVersion', {})}${page ? `, its page ${await page}${told.has(sessionId) ? ` and last told of ${told.get(sessionId)!.join(', ')}` : ''}` : ''}`;
-      const silence = new Error(`${(error as Error).message}${state}`, { cause: error });
+      const silence = new Error(`${(error as Error).message}${await stateNow(sessionId)}`, { cause: error });
+      // Where the test asked it: the deadline's own stack names only a timer.
+      silence.stack = `${silence.name}: ${silence.message}\n${asker}`;
       // One that ended while it was asked whether it still answers was not only silent.
       if (!isClosed && !gone.has(sessionId ?? '')) silences.add(silence);
       throw (broken = silence);

@@ -82,7 +82,7 @@ for (const [ends, command, back] of [
   });
 }
 
-test('a command with no answer says whether Chrome and its page still answer and what the page last told, and not the address it is at (GRIM-694)', async t => {
+test('a command with no answer says whether Chrome, its page and the others still answer, what the page last told, how busy Chrome is and who asked, and not the address it is at (GRIM-694)', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   // A copy of its own: wait.mts takes its timers as it loads, so this one waits on the mocked clock.
   const copy = '../brigade/service/wait.mts?mocked';
@@ -90,15 +90,21 @@ test('a command with no answer says whether Chrome and its page still answer and
   const says = (message: object) => socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
   let asksAfter: () => void;
   const bothAsked = new Promise<void>(done => (asksAfter = done));
+  let cpuTime = 2;
   const socket = Object.assign(new EventTarget(), {
     send(command: string) {
-      const { id, method } = JSON.parse(command);
+      const { id, method, sessionId } = JSON.parse(command);
+      const processInfo = [{ type: 'browser', cpuTime: 50 }, { type: 'renderer', cpuTime: (cpuTime += 4.5) }];
+      if (method === 'SystemInfo.getProcessInfo') queueMicrotask(() => says({ id, result: { processInfo } }));
+      if (method === 'Page.enable' || sessionId === 'two') queueMicrotask(() => says({ id, sessionId, result: {} }));
       if (method === 'Browser.getVersion') queueMicrotask(() => (says({ id, result: {} }), asksAfter()));
     },
   });
   const tell = mocked.chromeTold(socket as unknown as WebSocket, t);
+  for (const page of ['one', 'two', 'three']) await tell('Page.enable', {}, page);
   const failed = assert.rejects(tell('Runtime.evaluate', { expression: 'document.title' }, 'one'), (error: Error) => {
-    assert.match(error.message, /Runtime\.evaluate.*; Chrome still answers, its page answers nothing and last told of Page\.frameStartedNavigating$/);
+    assert.match(error.message, /Runtime\.evaluate.*; Chrome still answers, its page answers nothing and last told of Page\.frameStartedNavigating; it was page 1 of 3 and had answered 1 commands; 1 of 2 other pages answer, and Chrome's page processes worked 4\.5 s meanwhile$/);
+    assert.match(error.stack!, /test-hygiene\.test\.mts/);
     assert.doesNotMatch(error.message, /secret/);
     return true;
   });
