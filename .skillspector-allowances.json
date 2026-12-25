@@ -265,6 +265,15 @@
     },
     {
       "skill": "incantation",
+      "path": "scripts/listener/show.mjs",
+      "reason_code": "static_parse_limit",
+      "analyzers": [
+        "static_patterns_tool_misuse"
+      ],
+      "reason": "The voice listener's part for the run files that others read, moved out of scripts/listen.mjs (GRIM-656). It does what it did there; its calls to the listener's other parts are now made through `parts`. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. The entry also accepts a marker-pass give-up inside that one check, which the scanner reports under this code. Read by hand on 2026-12-24 (GRIM-656): the file starts no program and holds no rm, del or erase command, no eval, no Function constructor and no shell string. It writes and deletes files only in the listener's own run folder, by fixed names from lib.mjs and phone.mjs: the state word, the voice's, the levels, who is heard, who joined, the lines said, the mic's and the voices' words. It also deletes the mark that the mod leaves there when the person types."
+    },
+    {
+      "skill": "incantation",
       "path": "scripts/trace.mjs",
       "reason_code": "static_parse_limit",
       "analyzers": [

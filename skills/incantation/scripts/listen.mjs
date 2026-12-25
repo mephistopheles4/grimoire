@@ -40,14 +40,15 @@ import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } f
 import { isEngine, loadEngine } from './engines/index.mjs';
 import { normalizeSpeech } from './engines/sherpa.mjs';
 import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, heardNotice, heardPart, isBackchannel, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord, levelDb, playedPart } from './gate.mjs';
-import { DEFAULT_NAME, FAMILIAR_PRESETS, RETIRED_CUES, SETTINGS_DEFAULTS, WISP_CUES, checkFile, cleanCueText, cleanText, deviceDigest, isName, isNameAddressed, joinedPath, joinedVoice, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, readWispSettings, runDir, ensureState, spokenLine, spokenPath, statusPath, typedPath, voiceLanguage, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
+import { DEFAULT_NAME, FAMILIAR_PRESETS, RETIRED_CUES, SETTINGS_DEFAULTS, WISP_CUES, checkFile, cleanCueText, cleanText, deviceDigest, isName, isNameAddressed, joinedPath, joinedVoice, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, readWispSettings, runDir, ensureState, spokenLine, statusPath, typedPath, voiceLanguage, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
 import { liftWav, makeDip } from './dip.mjs';
 import { openHolder } from './holder.mjs';
 import { makeChannel } from './listener/channel.mjs';
 import { makeJoined } from './listener/joined.mjs';
 import { makePhones } from './listener/phones.mjs';
+import { makeShow } from './listener/show.mjs';
 import { makeState } from './listener/state.mjs';
-import { METER, Meter, Speakers, levelsLine } from './meter.mjs';
+import { METER, Meter } from './meter.mjs';
 import { findPlayer, makePlayer } from './player.mjs';
 import { RefFeed, isEcho, makeAec, wavTo16k } from './echo.mjs';
 import { makeTrace, traceHasWords, wordCount } from './trace.mjs';
@@ -63,7 +64,6 @@ class Stop extends Error {
     this.reason = reason;
   }
 }
-const SHOWN_MAX = 20; // lines said that the band can still show
 const stop = reason => {
   throw new Stop(reason);
 };
@@ -437,7 +437,6 @@ export async function startListener(options = {}) {
     const leftHolds = new Set(); // the holds of phones that left with a turn still in them
     const isOwnerTag = tag => typeof tag === 'string' && tag.startsWith('[voice from the owner on "');
     const anyHearing = () => gate.hearing || parts.phones.phonesHearing();
-    const voiceWords = new Set(); // what run/voices says (S8.7.2)
     // Each mute is one device's (docs/spec/incantation/03-modules.md): `userMuted` is this computer's, its mic or its page's,
     // and a phone's mute is that phone's own, which sends silence. A phone is heard whatever this computer's mute says.
     const silenced = () => state.userMuted;
@@ -514,117 +513,9 @@ export async function startListener(options = {}) {
 
     // Is the session acting now (`working`), and has the status word not lapsed?
     const isWorking = () => state.workingUntil !== null && clock() < state.workingUntil;
-    // The one word on screen (T9): muted, hearing, speaking, working, thinking or listening.
-    const stateWord = () => (silenced() ? 'muted' : roomWord());
-    // The word without this computer's mute, which is its own: joined devices show it while this computer is muted (incantation C55).
-    const roomWord = () => ((silenced() ? parts.phones.phonesHearing() : anyHearing()) ? 'hearing' : state.playing > 0 ? 'speaking' : isWorking() ? 'working' : Date.now() < state.thinkingUntil ? 'thinking' : 'listening');
-    const writeStatus = (force = false) => {
-      const word = stateWord();
-      writeLevels(force);
-      if (!force && word === state.lastState) return;
-      state.lastState = word;
-      try {
-        writeWhole(voicePath(home), state.voiceMuted ? 'muted\n' : 'on\n');
-      } catch {
-        // A convenience, like the status word.
-      }
-      try {
-        writeWhole(statusPath(home), `${word}\n`);
-      } catch {
-        // The status line is a convenience: a file that will not write never stops the listener.
-      }
-    };
     // The loudness for the band and the page (T16, and brigade/voice/DESIGN.md): the stamp, the word and 24 digits, written when
     // the digits or the word change, and on the heartbeat so a reader can tell a gone listener.
     const meter = new Meter({ ...METER, frameMs: knobs.frameMs });
-    let lastLevels = '';
-    // Who is heard now, for the chips beside the creature (incantation C55): this computer's mic as `''` and each phone by its tag.
-    const speakers = new Speakers();
-    let lastSpeakers = null;
-    function writeSpeakers(force = false) {
-      const now = clock();
-      const heard = [...(gate.hearing ? [''] : []), ...[...phones.values()].filter(phone => phone.gate.hearing).map(phone => phone.tag)];
-      // A muted mic is heard by no one, so it is not named.
-      const tags = speakers.note(heard, now).filter(tag => tag !== '' || !silenced());
-      const shown = { tags, ...(silenced() && { room: roomWord() }) };
-      const body = JSON.stringify(shown);
-      if (!force && body === lastSpeakers) return;
-      lastSpeakers = body;
-      try {
-        writeWhole(speakersPath(home), `${JSON.stringify({ stamp: Date.now(), ...shown })}\n`);
-        state.wroteSpeakers = true;
-      } catch {
-        // A convenience, like the status word.
-      }
-    }
-    function writeJoined(force = false) {
-      const { chat } = room;
-      const shown = chat ? { name: chat.name, app: chat.app, is: room.isBusy ? 'busy' : room.owes.joined !== null ? 'answering' : null } : state.goneChat;
-      const body = shown && JSON.stringify(shown);
-      if (body === state.lastJoined && !(force && shown)) return;
-      try {
-        if (shown) writeWhole(joinedPath(home), `${JSON.stringify({ stamp: Date.now(), ...shown })}\n`);
-        else rmSync(joinedPath(home), { force: true });
-        state.lastJoined = body;
-      } catch {
-        // Tried again on the next beat.
-      }
-    }
-    function writeLevels(force = false) {
-      writeSpeakers(force);
-      writeJoined(force);
-      const body = `${stateWord()} ${meter.digits}`;
-      if (!force && body === lastLevels) return;
-      lastLevels = body;
-      try {
-        writeWhole(levelsPath(home), levelsLine(Date.now(), stateWord(), meter.digits));
-        state.wroteLevels = true;
-      } catch {
-        // A convenience, like the status word.
-      }
-    }
-    let shownDirty = false;
-    const saveShown = () => {
-      try {
-        if (state.shownLines.length) {
-          const from = state.shownLines.findIndex(l => l.group === state.shownLines.at(-1).group);
-          writeWhole(spokenPath(home), JSON.stringify({ from, lines: state.shownLines.map(l => l.text), ...(state.shownLines.some(l => l.by) && { own: state.settings.name ?? DEFAULT_NAME, by: state.shownLines.map(l => l.by) }) }));
-        } else rmSync(spokenPath(home), { force: true });
-        shownDirty = false;
-      } catch {
-        shownDirty = true;
-      }
-    };
-    // `by` is the joined chat's name on a line of its own, and null on this chat's.
-    const showLine = (text, by = null) => {
-      pollTyped(); // a message typed since the last beat comes before this line
-      const line = { text, group: state.shownGroup, by };
-      if (by) holder?.joined?.({ line: { who: by, text } });
-      // A holder has the lines itself. In the file, every open Claude Code session would draw what another app's chat said.
-      if (holder) return line;
-      state.shownLines = [...state.shownLines, line].slice(-SHOWN_MAX);
-      saveShown();
-      return line;
-    };
-    const clearShown = () => {
-      if (!state.shownLines.length) return;
-      state.shownLines = [];
-      saveShown();
-    };
-    const pollTyped = () => {
-      if (shownDirty) saveShown();
-      try {
-        lstatSync(typedPath(home));
-      } catch {
-        return;
-      }
-      state.shownGroup++;
-      try {
-        rmSync(typedPath(home), { force: true });
-      } catch {
-        // Still there: looked at again on the next beat.
-      }
-    };
 
     const done = new Promise(r => (state.resolveDone = r));
     finish = async reason => {
@@ -647,7 +538,7 @@ export async function startListener(options = {}) {
       if (state.lastState) rmSync(voicePath(home), { force: true });
       state.spinner?.stop();
       state.spinner = null;
-      clearShown();
+      parts.show.clearShown();
       if (state.wroteLevels) rmSync(levelsPath(home), { force: true });
       if (state.wroteSpeakers) rmSync(speakersPath(home), { force: true });
       if (state.lastJoined) rmSync(joinedPath(home), { force: true });
@@ -815,7 +706,7 @@ export async function startListener(options = {}) {
       // The PC's page that holds the mic is told whether anyone hears it (incantation C28); a phone is heard either way.
       if (state.micFrom === 'page') state.phonePipe?.muted(muted);
       armIdle();
-      writeStatus();
+      parts.show.writeStatus();
       serve();
     };
 
@@ -839,7 +730,7 @@ export async function startListener(options = {}) {
         state.spinner?.stop();
         state.spinner = null;
       }
-      writeStatus(true);
+      parts.show.writeStatus(true);
     };
 
     // The held part of a cut turn goes on now: its continuation will not come, or was lost.
@@ -900,7 +791,7 @@ export async function startListener(options = {}) {
       if (!isWorking()) progressFrom = now;
       state.thinkingUntil = 0;
       state.workingUntil = now + knobs.workingMs;
-      writeStatus();
+      parts.show.writeStatus();
     };
     // The same, said by the mod for the session: never over words that wait, nor while a question waits for its answer.
     const workOn = () => {
@@ -1318,7 +1209,7 @@ export async function startListener(options = {}) {
       };
       for (const out of joiner.offer(item, Date.now())) parts.joined.enqueue(out);
       armJoin();
-      writeStatus();
+      parts.show.writeStatus();
       serve();
     };
 
@@ -1358,7 +1249,7 @@ export async function startListener(options = {}) {
       if (!state.current) return;
       stopLine();
       if (!room.chat) lanes.room.turns++;
-      writeStatus();
+      parts.show.writeStatus();
     };
 
     // A person who talks over a reply lowers it (GRIM-429 S6.1, incantation C17): the line plays on, lowerDb
@@ -1488,7 +1379,7 @@ export async function startListener(options = {}) {
       state.thinkingUntil = 0;
       room.lineStarts(line, clock());
       if (state.voiceMuted) room.lineEnds(line, clock());
-      writeJoined();
+      parts.show.writeJoined();
       state.heardWholeAt = null;
       if (line.by !== 'room') return;
       state.workingUntil = null;
@@ -1517,7 +1408,7 @@ export async function startListener(options = {}) {
       given.playedAt = startedAt;
       noteSpoken(text);
       state.cue = null; // the line is the answer the cue would have filled in for
-      const line = isShown ? showLine(text, given.name) : null;
+      const line = isShown ? parts.show.showLine(text, given.name) : null;
       state.playing = 1;
       state.lineLevels = levelsOf(wav, knobs.frameMs);
       if (by && !isProgress) lineCounts(given);
@@ -1528,13 +1419,13 @@ export async function startListener(options = {}) {
       notices.delete('progress-due'); // one that nobody took yet is about the time before this line
       state.lastPlayEvent = Date.now();
       allGates.playback(1, clock());
-      writeStatus();
+      parts.show.writeStatus();
       const over = started();
       const outcome = await handle.done;
       given.outcome = outcome === 'ended' ? 'played' : outcome === 'failed' ? 'say-failed' : 'cut';
       if (outcome === 'failed' && state.shownLines.includes(line)) {
         state.shownLines = state.shownLines.filter(l => l !== line);
-        saveShown();
+        parts.show.saveShown();
       }
       if (state.current !== handle) return over('cut'); // cut off, or the listener stopped: already settled
       state.current = null;
@@ -1549,7 +1440,7 @@ export async function startListener(options = {}) {
         lanes[by].heard.push(text);
         room.lineEnds({ by, ask: given.ask && !isProgress, text }, clock());
       }
-      writeStatus();
+      parts.show.writeStatus();
       over(outcome === 'ended' ? 'played' : outcome === 'failed' ? 'say-failed' : 'cut');
     };
 
@@ -1629,8 +1520,8 @@ export async function startListener(options = {}) {
           lineCounts(line);
           allGates.playback(1, clock());
           allGates.playback(0, clock());
-          showLine(text);
-          writeStatus();
+          parts.show.showLine(text);
+          parts.show.writeStatus();
           answer(untilOver ? 'muted' : 'speaking');
         };
         // With a chat in the room it waits its turn as a line with sound does.
@@ -1663,19 +1554,21 @@ export async function startListener(options = {}) {
     // What every part may use and nobody replaces. What is replaced is in `state`.
     // A function that is set or declared further down is reached when it is called.
     const voice = {
-      chainNamed, clock, debugOn, endedChains, finish: (...given) => finish(...given), gateKnobs, holder, home, idlers, joiner, knobs, lanes, leftHolds,
-      lostChains, ownProfile, phoneSpeech: (...given) => phoneSpeech(...given), phones, queue, reloadSettings: (...given) => reloadSettings(...given), room,
-      size, state, stream, tailMs, token, trace, zero,
+      aec, chainNamed, clock, debugOn, endedChains, finish: (...given) => finish(...given), gate, gateKnobs, holder, home, idlers, joiner, knobs, lanes,
+      leftHolds, lostChains, meter, ownProfile, phoneSpeech: (...given) => phoneSpeech(...given), phones, queue,
+      reloadSettings: (...given) => reloadSettings(...given), room, size, state, stream, tailMs, token, trace, zero,
     };
     const parts = {};
     parts.channel = makeChannel(voice, parts);
     parts.joined = makeJoined(voice, parts);
     parts.phones = makePhones(voice, parts);
+    parts.show = makeShow(voice, parts);
     // These parts are still in this function. Some of their functions are declared further down, so each is reached when it is called.
     parts.mutes = {
       endOpenTurn: (...given) => endOpenTurn(...given),
       setMuted: (...given) => setMuted(...given),
       setVoiceMuted: (...given) => setVoiceMuted(...given),
+      silenced: (...given) => silenced(...given),
     };
     parts.speak = {
       lineCounts: (...given) => lineCounts(...given),
@@ -1695,6 +1588,7 @@ export async function startListener(options = {}) {
       endChain: (...given) => endChain(...given),
       hasWords: (...given) => hasWords(...given),
       hearingTurn: (...given) => hearingTurn(...given),
+      isWorking: (...given) => isWorking(...given),
       releaseTurns: (...given) => releaseTurns(...given),
       serve: (...given) => serve(...given),
       setWorking: (...given) => setWorking(...given),
@@ -1705,13 +1599,6 @@ export async function startListener(options = {}) {
       armChainCue: (...given) => armChainCue(...given),
       makeCues: (...given) => makeCues(...given),
       previewCue: (...given) => previewCue(...given),
-    };
-    parts.show = {
-      showLine: (...given) => showLine(...given),
-      stateWord: (...given) => stateWord(...given),
-      writeJoined: (...given) => writeJoined(...given),
-      writeSpeakers: (...given) => writeSpeakers(...given),
-      writeStatus: (...given) => writeStatus(...given),
     };
     parts.hear = {
       guestOf: (...given) => guestOf(...given),
@@ -1726,6 +1613,7 @@ export async function startListener(options = {}) {
       traceRecord: (...given) => traceRecord(...given),
     };
     parts.mic = {
+      anyHearing: (...given) => anyHearing(...given),
       armPageQuiet: (...given) => armPageQuiet(...given),
       beat: (...given) => beat(...given),
       endWait: (...given) => endWait(...given),
@@ -1741,7 +1629,7 @@ export async function startListener(options = {}) {
     });
     if (holder?.closed) stop('stopped');
     // What a listener that was killed left behind goes before this one can be reached.
-    saveShown();
+    parts.show.saveShown();
     rmSync(joinedPath(home), { force: true });
     rmSync(typedPath(home), { force: true });
     rmSync(micPath(home), { force: true });
@@ -1865,9 +1753,9 @@ export async function startListener(options = {}) {
       beat();
       const lineLevel = state.lineLevels.shift() ?? -Infinity;
       meter.add(state.playing ? lineLevel : -100, clock(), silenced());
-      writeVoices();
+      parts.show.writeVoices();
       raiseWhenDecided();
-      writeStatus();
+      parts.show.writeStatus();
     };
     // Frames reach the gate in order, through the echo canceller while it runs
     // (`clean` is the cleaned frame, `raw` the one the mic gave). A phone's frames
@@ -1885,9 +1773,9 @@ export async function startListener(options = {}) {
       const events = gate.frame(clean, frameAt, cancelled ? raw : null, isSpeech);
       // Voice 0 is what the canceller left: the PC's echo stack, or the page's browser (docs/spec/incantation/03-modules.md).
       // A mute ends the hang too, so an unmute sends nothing until speech is heard again.
-      if (tag === null && sendsVoice0() && (state.micFrom === 'page' || cancelled)) parts.phones.voiceOut(pcVoice, 0, clean, speech ? isSpeech : gate.hearing);
+      if (tag === null && parts.show.sendsVoice0() && (state.micFrom === 'page' || cancelled)) parts.phones.voiceOut(pcVoice, 0, clean, speech ? isSpeech : gate.hearing);
       else if (tag === null) pcVoice.voiceHang = 0;
-      writeVoices();
+      parts.show.writeVoices();
       for (const e of events) {
         if (e.type === 'turn') {
           e.tag = tag;
@@ -1911,7 +1799,7 @@ export async function startListener(options = {}) {
       const lineLevel = state.lineLevels.shift() ?? -Infinity;
       meter.add(state.playing && !gate.hearing ? lineLevel : gate.level, clock(), silenced());
       raiseWhenDecided();
-      writeStatus();
+      parts.show.writeStatus();
     };
     // One frame from the mic that is heard: the recorder's, the PC's page's (`tag` null for both) or a phone's.
     const takeFrame = (frame, tag) => {
@@ -1973,43 +1861,6 @@ export async function startListener(options = {}) {
       if (was) void stopRecorder(was, exited, { platform });
     };
 
-    const writeMic = word => {
-      try {
-        if (word) writeWhole(micPath(home), `${word}\n`);
-        else rmSync(micPath(home), { force: true });
-      } catch {
-        // A convenience for the band, like the status word.
-      }
-    };
-    // The band's words about the voices (docs/spec/incantation/03-modules.md), one a line. `mismatch` stays once said; the
-    // others say how things stand while a service is joined: `heard` while voice 0 goes down, `no-echo` when it
-    // cannot (the recorder with no canceller running), `unmixed` when the PC has nowhere to play the phones' voices.
-    const sendsVoice0 = () => !silenced() && (state.micFrom === 'page' || aec.active);
-    const voicesNow = () => {
-      if (state.finished || !state.phonePipe?.isJoined()) return [];
-      const words = [];
-      if (state.micFrom === 'page' || aec.active) {
-        if (sendsVoice0()) words.push('heard');
-      } else words.push('no-echo');
-      if (state.micFrom === 'pc' && !stream) words.push('unmixed');
-      return words;
-    };
-    const writeVoices = () => {
-      const words = [...voiceWords, ...voicesNow()];
-      const text = words.length ? `${words.join('\n')}\n` : '';
-      if (text === state.voicesText) return;
-      state.voicesText = text;
-      try {
-        if (text) writeWhole(voicesPath(home), text);
-        else rmSync(voicesPath(home), { force: true });
-      } catch {
-        // A convenience for the band, like the status word.
-      }
-    };
-    const sayVoices = word => {
-      voiceWords.add(word);
-      writeVoices();
-    };
     const pcVoice = { voiceHang: 0 };
     // A turn open when the PC's mic changes from the recorder to the page, or back, ends with the mic it began on.
     // With `keepFloor`, the room's level the gate keeps is put back once the silence has ended the turn: else the
@@ -2046,10 +1897,10 @@ export async function startListener(options = {}) {
       closeRecorder();
       state.micFrom = 'page';
       carry = Buffer.alloc(0);
-      writeMic('page');
+      parts.show.writeMic('page');
       armPageQuiet();
       state.phonePipe?.muted(state.userMuted);
-      writeStatus(true);
+      parts.show.writeStatus(true);
       return true;
     };
     // The page left, closed, went still for the quiet time, or the service went (S4.5): the turn heard so
@@ -2063,9 +1914,9 @@ export async function startListener(options = {}) {
       state.phonePipe?.failAll();
       state.micFrom = 'pc';
       carry = Buffer.alloc(0);
-      writeMic('page-left');
+      parts.show.writeMic('page-left');
       openRecorder();
-      writeStatus(true);
+      parts.show.writeStatus(true);
     };
 
     openRecorder();
@@ -2077,7 +1928,7 @@ export async function startListener(options = {}) {
           platform,
           handshakeMs: knobs.handshakeMs,
           held: holder !== null,
-          on: { open: parts.phones.phoneOpens, retag: parts.phones.phoneRetags, samples: parts.phones.phoneSamples, close: n => parts.phones.phoneCloses(n), room: parts.phones.takePeers, pageTake: pageTakes, pageLeave: () => pageGone(), lost: parts.phones.phonesLost, mismatch: () => sayVoices('mismatch') },
+          on: { open: parts.phones.phoneOpens, retag: parts.phones.phoneRetags, samples: parts.phones.phoneSamples, close: n => parts.phones.phoneCloses(n), room: parts.phones.takePeers, pageTake: pageTakes, pageLeave: () => pageGone(), lost: parts.phones.phonesLost, mismatch: () => parts.show.sayVoices('mismatch') },
         });
       } catch {
         state.phonePipe = null; // no phone this time; the PC's mic works as before
@@ -2092,13 +1943,13 @@ export async function startListener(options = {}) {
     }, knobs.parentPollMs);
     armIdle();
     armNoWaiter();
-    writeStatus(true);
+    parts.show.writeStatus(true);
     // The status file is touched on a beat, so a reader can tell a listener that has gone from one that is quiet.
-    state.heartbeat = setInterval(() => writeStatus(true), knobs.heartbeatMs);
+    state.heartbeat = setInterval(() => parts.show.writeStatus(true), knobs.heartbeatMs);
     state.heartbeat.unref?.();
     state.commandTimer = setInterval(() => {
       parts.channel.pollCommand();
-      pollTyped();
+      parts.show.pollTyped();
     }, knobs.commandPollMs);
     state.commandTimer.unref?.();
     if (holder) {
