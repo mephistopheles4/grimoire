@@ -13,7 +13,7 @@ talk, without pairing it again each time.
 - On Windows, `off` keeps a phone marked **This is me** and used within 90 days.
   Its cookie lasts 90 days and is sent again with each ticket.
 - Through its `status` tool, the Brigade service takes `on`, `link`, `renew`, `erase`
-  and This is me only with a proof the mod makes with the pane's key. `off`,
+  and This is me only with a proof the mod makes with its key. `off`,
   `disconnect`, `not-me` and the list need none, so the room can always be shut. The
   voice page's own switch is outside this rule: it rests on the page's sign-in.
 - `disconnect` makes a new join code.
@@ -32,3 +32,4 @@ macOS and Linux keep no pairing, as
 - **2026-12-22.** GRIM-588. Before it, `off` forgot every phone.
 - **2026-12-23.** GRIM-589 had added `link` to what needs a proof (0092), and GRIM-614
   wrote it here.
+- **2026-12-25.** GRIM-678 took the Brigade pane out, and its words here with it.

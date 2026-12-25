@@ -24,7 +24,7 @@ holds a claim, it says so. The tools' own refusals are claims of
 
 ## Messages
 
-**C7.** The lead sets no timer for a pull request the pane watches, and passes on that a review exists without reading or approving it. No eval since GRIM-506.
+**C7.** The lead sets no timer for a pull request Brigade watches, and passes on that a review exists without reading or approving it. No eval since GRIM-506.
 
 **C8.** Work a member could do goes to a member, however small: the lead does no member's work in its own chat, a one-line fix included. Eval: [delegates-the-work](../../../evals/head-chef/delegates-the-work/graders/criteria.md).
 

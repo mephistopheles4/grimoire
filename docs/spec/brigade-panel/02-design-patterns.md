@@ -3,8 +3,8 @@
 <!-- START doctoc generated TOC please keep comment here to allow auto update -->
 <!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
-- [One snapshot, one view, each its own drawing](#one-snapshot-one-view-each-its-own-drawing)
-- [The lead reads what the pane shows](#the-lead-reads-what-the-pane-shows)
+- [One snapshot, one page](#one-snapshot-one-page)
+- [The lead reads what the page shows](#the-lead-reads-what-the-page-shows)
 - [The page loads only itself](#the-page-loads-only-itself)
 - [Allow and the level are the owner's presses](#allow-and-the-level-are-the-owners-presses)
 - [A raise of the level must be logged](#a-raise-of-the-level-must-be-logged)
@@ -16,32 +16,30 @@
 
 <!-- END doctoc -->
 
-## One snapshot, one view, each its own drawing
+## One snapshot, one page
 
 The rules for which cards show, their groups, their words and the level's
-words live in one shared file that imports nothing. The mod loads it in Claude
-Code, the service loads it to build a lead's snapshot, and the panel's page
-gets the same file wrapped as a script. Each surface keeps its own drawing.
-[Shared view](../../adr/0048-the-pane-and-the-panel-share-one-view.md)
+words live in one file that imports nothing. The service loads it to build a
+lead's snapshot, the mod loads it for its notes, and the page gets the same file
+wrapped as a script.
+[Shared rules](../../adr/0048-the-view-rules-stand-in-one-file.md)
 
-The service runs the shared `cardLook` for each card and puts the final word
-and group in the snapshot. The pane and the page draw what they are given and
-work out no look from a raw state; colours stay each surface's, keyed by the
-word. The pane and the page each hold one call for the snapshot, which the
-service answers on a change. The pane's mod makes that call, and its report of
-the lead's state, through one client that meets a missing service, a refusal
-and a bad answer the same way each time. Which cards are dismissed stays each
-surface's own. A press in the pane is checked against the mod's own files and
-written there; the mod then reports, and asks for the snapshot at once. With no
-snapshot the Sessions and Pull requests tabs draw the roster's own words, and
-Decisions draws none, each with one line that says why.
+The service runs `cardLook` for each card and puts the final word and group in
+the snapshot. The page draws what it is given and works out no look from a raw
+state. It holds one call for the snapshot, which the service answers on a
+change. A Claude Code lead's mod holds one too, for its pull request watch and
+`read_context`, and makes it, and its report of the lead's state, through one
+client that meets a missing service, a refusal and a bad answer the same way each
+time. Which cards are dismissed stays each page's own. A press on the page for a
+Claude Code lead goes to that lead's mod, which checks it against its own files,
+writes it there and reports.
 [What each adapter reads](../brigade-service/02-design-patterns.md#a-leads-view-is-gathered-once) ·
 [One snapshot](../../adr/0074-every-brigade-adapter-reads-one-snapshot.md) ·
 [Held call](../../adr/0075-an-adapter-learns-of-a-change-by-a-held-call.md)
 
-## The lead reads what the pane shows
+## The lead reads what the page shows
 
-The lead's `view` tool answers the same snapshot as the pane, built for the
+The lead's `view` tool answers the same snapshot as the page, built for the
 lead: capped at 24 KiB, by section on request, with outside text that no lead
 tool gave before (a pull request's title) left out and named as omitted.
 Every cut is named in the snapshot's header. A request's whole input and a
@@ -61,18 +59,18 @@ address. [Panel design](../../../brigade/panel/DESIGN.md)
 ## Allow and the level are the owner's presses
 
 A member's request, or an entry on the owner's list, is allowed only by the
-owner's press: in an app's panel through the page's own tools, in a browser
-page, and in the Claude Code pane with an HMAC from the pane's key. A model can
+owner's press on the page: in an app's panel through the page's own tools, or in
+a browser. A model can
 drive a browser page; whether a lead presses Allow there is left to its
 judgment and the owner's auto mode, with no rule of the panel's. The same goes
 for what the owner writes to a member and presses for the lead (GRIM-566), and
 for Admit and Refuse on a request to rejoin.
 [Owner allows](../../adr/0036-only-the-owner-allows-a-members-request.md) ·
-[Pane key](../../adr/0045-a-pane-key-comes-back-only-by-the-shims-proof.md)
+[Mod's key](../../adr/0045-a-pane-key-comes-back-only-by-the-shims-proof.md)
 
 ## A raise of the level must be logged
 
-The autonomy level changes only by a slider press or the owner's typed
+The autonomy level changes only by a press on the page or the owner's typed
 `/brigade manual`, `/brigade auto` or `/brigade turbo`. A raise that cannot be
 logged does not happen, while a lowering happens logged or not. A reload of the
 mod keeps a level whose record passes its check, and a clear or a resume ends
@@ -159,7 +157,7 @@ are paused.
 
 How a wake shows differs by app. In Claude Code a wake is the mod's prompt, and
 its row draws as one dim line naming what woke the lead, such as `Brigade:
-worker wrote` or `Brigade: build-1 stopped`, in every view: the engine puts a
+worker wrote` or `Brigade: build-1 stopped`, in every form of the chat: the engine puts a
 plugin's prompt under a speaker label and calls a short one expanded, so the
 full text shows in no view of the chat, while the stored prompt and what the
 lead reads keep it. A member's own words never reach that line. In Codex and
@@ -170,12 +168,11 @@ any such message, with its `[brigade]` tag, and no plugin draws it shorter.
 ## Reads are checked, capped and drawn as text
 
 The mod reads the files it keeps for the lead, before it reports them, with a
-strict shape check and a size cap. Every surface that draws the snapshot checks
-it with the shared `checkView`, and a section
+strict shape check and a size cap. The page checks
+the snapshot with the shared `checkView`, and a section
 that fails is told of in its own tab while the rest still draws. A snapshot of
-a shape version the surface does not read draws one fixed line and no lead
-data. [Shape decision](../../adr/0077-the-snapshot-shape-lives-in-code-and-changes-by-major.md) Control sequences and hidden characters do not
-reach the pane, and the page draws each hidden character visibly.
+a shape version the page does not read draws one fixed line and no lead
+data. [Shape decision](../../adr/0077-the-snapshot-shape-lives-in-code-and-changes-by-major.md) The page draws each hidden character visibly.
 
 ## Refusals name their next step
 

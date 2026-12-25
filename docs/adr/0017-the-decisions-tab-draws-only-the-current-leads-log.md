@@ -14,7 +14,7 @@ The owner's words, 2026-11-07, on issue 509:
 
 **The rule.** The Decisions tab draws this lead's own decision log and nothing from any
 other log: no card, line, flagged row or count of another log's entries. In Claude Code the
-current lead is the session whose id the pane reads as its own. Whatever keeps that id
+current lead is the session whose id the mod reads as its own. Whatever keeps that id
 keeps its log in view; whatever gives a new id starts a new lead with an empty tab. An
 earlier lead's log stays on disk, untouched, and shows again only by resuming that session
 in its own chat.
@@ -53,7 +53,7 @@ owner's direction above).
 ## What it costs
 
 An earlier lead's waiting entries, Relayed entries, alarms and flags no longer reach the
-owner's pane. The owner chose that.
+owner's view. The owner chose that.
 
 Neither does any entry in a member's log, a claim about the owner's words included (issue
 451, which the owner widened on 2026-11-05: "i dont want to see other sessions in there").
@@ -71,3 +71,4 @@ and does not report leaves no card.
   next lead. The question now stays in the log it was asked in.
 - **2026-12-23.** GRIM-612 rewrote the page to what holds, and took in the card, the marks
   cap and the marks rule from ADR 0011.
+- **2026-12-25.** GRIM-678 took the Brigade pane out, and its words here with it.

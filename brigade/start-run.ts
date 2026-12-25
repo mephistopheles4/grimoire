@@ -71,7 +71,7 @@ export type VoiceInput = {
   heard?: { session: string; text?: string; ended?: true }
 }
 
-/** What a lead's pane shows, as the mod reports it to the service (./service/reports.ts). A list that the mod cannot read is left out. */
+/** What a Claude Code lead's mod keeps, as it reports it to the service (./service/reports.ts). A list that the mod cannot read is left out. */
 export type LeadState = {
   /** The Claude Code session it is of. */
   session: string
@@ -81,9 +81,9 @@ export type LeadState = {
   prs?: LoosePr[]
   ticks: { ticking: Pair[]; done: string[] }
   level: { level: 1 | 2 | 3; setAt: number; goal?: string }
-  /** The entries the pane draws, and null when there is no log. */
+  /** The entries the page draws, and null when there is no log. */
   log?: DecisionLog | null
-  /** The entries of its archive that the pane draws, none when it has none. A mod from before GRIM-444 sends none. */
+  /** The entries of its archive that the page draws, none when it has none. A mod from before GRIM-444 sends none. */
   archive?: ArchivePart
   /** How many archived entries that report leaves out for its size (GRIM-678). A mod from before then sends none. */
   archiveLeft?: number

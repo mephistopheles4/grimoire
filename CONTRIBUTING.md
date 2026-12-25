@@ -327,7 +327,7 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/*.test.mjs" "t
 ```
 
 **The suite never reaches the network.** eagle-eye's edge audit is the one
-script in the tree that sends anything, apart from Incantation's installer, the Brigade pane's `gh` call,
+script in the tree that sends anything, apart from Incantation's installer, Brigade's `gh` calls,
 which the mod's tests answer with a fake, the Brigade service's own `gh` call, which its tests answer with a fake too, and the service's npm install (for the pinned Claude Code and Codex adapters and `brigade/deps/` runtime packages), which its tests answer with a registry on `127.0.0.1` or `GRIMOIRE_DEPS_DIR`. `tests/audit.test.mts` runs the audit
 against a fake service bound to `127.0.0.1` inside the test process. It clears
 any real key from the child's environment first, so a key in your shell is
@@ -433,7 +433,7 @@ cannot pass. A test of the exit code, of the output or of what git says starts
 the check. The Brigade mod's
 seam is its view module, `brigade/view.ts`: plain TypeScript with no engine
 import, which `tests/brigade-view.test.mts` imports directly to check what
-the pane would draw, as strings. Its roster module, `brigade/roster.ts`, is the
+it makes of a session's files, the ticks and the plan. Its roster module, `brigade/roster.ts`, is the
 second seam: `tests/brigade-roster-rules.test.mts` imports it to check the
 roster's shape rules, its byte cap, the path rule that decides whether the
 roster file may be read or written, the checks that say whether a
@@ -463,7 +463,7 @@ and runs the press with calls of its own in place of the engine's: from each sur
 answer that holds a secret, of which only `isFilled` may be read.
 The dispatch records' module, `brigade/dispatch.ts`, is the ninth:
 `tests/brigade-dispatch.test.mts` reads records that the service's own `brigade/service/files.ts` wrote, and checks which
-members get a card and what it says. What the pane shows of a member's messages is `brigade/messages.ts`, the tenth:
+members get a card and what it says. What the service keeps of a member's messages is `brigade/messages.ts`, the tenth:
 `tests/brigade-messages.test.mts` reads files that the same `files.ts` wrote. What the prompt box shows after `/brigade` is `brigade/command-hint.ts`, the eleventh:
 `tests/brigade-command-hint.test.mts` holds its hint and its rows to the words that the command reads.
 What the mod reports of its lead and takes from the panel in a browser is
@@ -510,7 +510,7 @@ change how npm is run or what it is asked for, also install both languages from 
 into a throwaway data folder, with an npm cache of its own, and call `code_diagnostics` on each.
 `brigade/service/leadership.test.mts` imports `leadership.ts` for the lead key and the query for a lead's members.
 `brigade/service/snapshot.test.mts` gives `panel-view.ts` and `snapshot.ts` a made-up lead, and reads the snapshot they make: its header, its check, its caps and its cuts. `brigade/service/holds.test.mts` tests the held questions on a stand-in clock. Neither starts a service.
-`tests/brigade-view-parity.test.mts` gives the same made-up leads to the pane's own reads and to the view snapshot, and holds the two equal, tab by tab. Until a tab of the pane draws from the snapshot, a change to either side must keep this test passing; the change that switches a tab removes that tab's part. Its header names what it does not compare.
+`tests/brigade-view-parity.test.mts` gives made-up leads to the view snapshot, and holds what the mod finds there of its cards, level and decisions equal to what the mod keeps.
 `brigade/service/leads.test.mts` drives the rules for conversations through the pipe. It imports `openLeads` for the files of a lead, `conversationOf`, and `openMembers` to call directly for the members a conversation has and left behind, an answer by the owner, and the prune.
 `brigade/service/codex.test.mts` drives the rules for Codex chats: whose call it is through the pipe, with the marks that Codex puts on a call, and what the shim says and refuses through a shim process, against a service that only greets where an older one is needed. It also calls the Brigade panel's tools as the Codex app does for its model and for the panel's page. It starts no Codex.
 `brigade/service/mic.test.mts` calls `readMic`, `writeMicCommand` and `stopMic` on a throwaway home folder, with a made-up listener on `127.0.0.1`.
@@ -527,7 +527,7 @@ Its Chrome test has the page in a sandboxed frame, with a stand-in app round it,
 `tests/incantation-creature.test.mts` runs the creature on a graphics card that only notes what it is given. All three files use the document, the app and the clock in `tests/page-stand-in.mts`.
 `brigade/service/web.test.mts` starts a service with a stand-in for the program that opens the browser, and asks its web server over real connections. Two of its
 tests run the page in headless Chrome, and are skipped or fail where the one above does.
-`brigade/service/pane-keys.test.mts` drives the pane's key (brigade-service C29) over the pipe: the key's ask, the list, Show input and a press, each signed or not, as the mod and a model would send them. It also drives the renewal after a restart (brigade-service C30) with a stand-in for the lead's shim's check; the shim's own part, and a renewal through a real shim and real services, are tested in `brigade/service/service.test.mts`. What the pane draws of it, from `brigade/owner-waits.ts` and `brigade/pane-key.ts`, is tested in `brigade/pane-watches.test.ts`.
+`brigade/service/pane-keys.test.mts` drives the pane key (brigade-service C29) over the pipe: the key's ask, the list, a report and an ask for the snapshot, each signed or not, as the mod and a model would send them. It also drives the renewal after a restart (brigade-service C30) with a stand-in for the lead's shim's check; the shim's own part, and a renewal through a real shim and real services, are tested in `brigade/service/service.test.mts`. What the mod does with it, through `brigade/owner-waits.ts` and `brigade/pane-key.ts`, is tested in `brigade/pane-watches.test.ts`.
 `tests/brigade-service-*.test.mts` import them all, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, `brigade/browser-panel.ts`, `brigade/service-client.ts`, `brigade/start-run.ts`, `brigade/owner-waits.ts` and `brigade/pane-key.ts`, which the service loads too, and `brigade/progress.ts`, which the voice server loads, to erasable syntax (no enums, namespaces or parameter properties), so
@@ -932,7 +932,7 @@ they differ. A contract with none is neither sealed nor checked against its
 
 **The mod is held to the same rules.** The plugin can also ship a Claude Code
 mod: a hooks module the engine runs in every session the plugin is installed
-in. Today that is Brigade, the `/brigade` pane. Its code and its state contract
+in. Today that is Brigade, with `/brigade`. Its code and its state contract
 live in `brigade/`; `hooks/hooks.json` at the plugin's root, the file the mods
 reference requires, names the module as `../brigade/register.tsx`. The check
 holds both folders to the fixed-path rule, as it holds

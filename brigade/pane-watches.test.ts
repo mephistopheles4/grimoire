@@ -3,18 +3,12 @@
 
 import type { On } from 'claude-code'
 import { expect } from 'claude-code/testing'
-
-import { sha256Hex } from './decisions.ts'
 import { QUIET_MAX_MS } from './lead-relay.ts'
-import { hmacSha256Hex, keyOf, renewSecretOf } from './pane-key.ts'
+import { keyOf, renewSecretOf } from './pane-key.ts'
 import {
-  act, brigade, BRIGADE, BROWSER_OPENED, browserService, call, card, decisionsPane, FILE, ghPr, GOOD, kept, keyService,
-  listRuns, liveRows, LOG, logText, LONG_LINE, macos, mounted, mountOn, namedPane, nodes, otherPr, OWN_GH, pageOpens,
-  PANE_KEY, PANE_PROPS, pillKeys, PR_NOTE, PR_SAYS, press, prNotes, putRecord, readLevel, readsOf, reloadMod, RENEW_NONCE,
-  RENEWED_AGAIN, RENEWED_KEY, roster, seed, SEEDED, sendingWorld, sendTo, SEP, SERVICE_RECORDS, SESSIONS, setMounted,
-  SID, start, submits, textOf, texts, typedBrowser, typedLevel, UNREACHED, WAIT_ID, WAIT_INPUT, watchedPr, watchWorld, world,
+  brigade, BRIGADE, BROWSER_OPENED, browserService, call, card, decisionsPane, FILE, ghPr, GOOD, kept, keyService, listRuns, liveRows, macos, namedPane, otherPr, OWN_GH, pageLevel, PANE_KEY, PR_NOTE, PR_SAYS, prNotes, putRecord, readLevel, readsOf, reloadMod, RENEW_NONCE, RENEWED_AGAIN, RENEWED_KEY, roster, SEEDED, sendingWorld, sendTo, SEP, SERVICE_RECORDS, SESSIONS, SID, start, submits, typedBrowser, typedLevel, UNREACHED, watchedPr, watchWorld, world,
 } from './set-roster-kit.ts'
-import type { Drawn, World } from './set-roster-kit.ts'
+import type { World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
 
 // --- the pull request watch (brigade-panel C14) ----------------------------------------
@@ -22,22 +16,12 @@ import { test } from './test-kit.ts'
 // The rules are held in tests/brigade-prs.test.mts; these drive the wiring: when
 // the second run goes, the lead's turns, and the submit.
 const FAR = 'gitlab.com/group/sub/app'
-test('GRIM-287: a card on another host is drawn with its repository, and the pane runs no gh for it, not even for its number in the lead\'s own repository', async ($, on) => {
+test('GRIM-287: the mod runs no gh for a card on another host, not even for its number in the lead\'s own repository', async ($, on) => {
   const w = await namedPane(on, $, [card('far', { status: 'working', pr: '7', repo: FAR })], w => {
     w.watchOut[''] = JSON.stringify([watchedPr(7)])
   })
   await w.clock.advance(120000)
-  expect(JSON.stringify(await nodes(await mountOn($, 'terminal')))).toContain(FAR)
   expect(w.watchCalls).toEqual([])
-})
-
-test('GRIM-287: on Desktop, in a card\'s list of pull requests, only one on github.com takes a press', async ($, on) => {
-  await namedPane(on, $, [card('alpha', { status: 'working', prs: [{ pr: '341' }, { pr: '7', repo: FAR }] })], w => {
-    w.ghOut = JSON.stringify([ghPr(341)])
-  })
-  const m = await mountOn($, 'desktop')
-  await m.press({ key: 'prs-0-alpha' })
-  expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha-0'])
 })
 
 test('GRIM-287: the registered set_roster schema takes a repository on another host for a card and each of its pull requests', async ($, on) => {
@@ -104,105 +88,6 @@ test('GRIM-415 C54: a card with several pull requests gets a note for each of th
   expect(prNotes(seen).map(e => e.text)).toContain(`Brigade (plugin note): pull requests can't be read for alpha. Keep a timer, ${PR_SAYS}`)
 })
 
-test('GRIM-415 C54: on the Pull requests tab a pill press opens the pull request at its own place on the card', async ($, on) => {
-  const w = await namedPane(on, $, [card('alpha', { status: 'working', prs: [{ pr: '341' }, { pr: '342' }] })], w => {
-    w.ghOut = JSON.stringify([ghPr(341), ghPr(342)])
-  })
-  const m = await mountOn($, 'desktop')
-  await m.press({ key: 'view-prs' })
-  expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha-0', 'pill-0-alpha-1'])
-  await m.press({ key: 'pill-0-alpha-1' })
-  expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/o/r/pull/342']])
-})
-
-// GRIM-415 (design B): the chip, its list and the review marks.
-const REVIEWED = (w: World) => {
-  w.ghOut = JSON.stringify([
-    ghPr(341, { reviews: [{ s: 'APPROVED', as: 'OWNER' }] }),
-    ghPr(342, { reviews: [{ s: 'CHANGES_REQUESTED', as: 'NONE' }] }),
-    ghPr(343),
-  ])
-}
-const svgAlts = (all: Drawn[]) => all.filter(n => n.type === 'Svg').map(n => String(n.props.alt))
-
-test('GRIM-415 C56: on Desktop a card with several pull requests draws one chip, and its press lists each with its mark', async ($, on) => {
-  const w = await namedPane(on, $, [card('alpha', { status: 'working', prs: [{ pr: '341' }, { pr: '342' }, { pr: '343' }] })], REVIEWED)
-  const m = await mountOn($, 'desktop')
-  let all = await nodes(m)
-  expect(svgAlts(all)).toContain('3 pull requests, 1 approved by you, 1 changes asked')
-  expect(pillKeys(all)).toEqual([])
-  await m.press({ key: 'prs-0-alpha' })
-  all = await nodes(m)
-  expect(pillKeys(all)).toEqual(['pill-0-alpha-0', 'pill-0-alpha-1', 'pill-0-alpha-2'])
-  expect(svgAlts(all)).toEqual(expect.arrayContaining(['#341, open, approved by you', '#342, open, changes asked', '#343, open']))
-  expect(texts(all, 'approved by you · Title 341').length).toBe(1)
-  expect(texts(all, 'no review · Title 343').length).toBe(1)
-  await m.press({ key: 'pill-0-alpha-2' })
-  expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/o/r/pull/343']])
-  expect(pillKeys(await nodes(m))).toEqual([])
-  await m.press({ key: 'prs-0-alpha' })
-  await m.press({ key: 'prs-0-alpha' })
-  expect(pillKeys(await nodes(m))).toEqual([])
-})
-
-test('GRIM-415 C56: in the terminal a card with several pull requests says them in words, each mark counted', async ($, on) => {
-  await namedPane(on, $, [card('alpha', { status: 'working', prs: [{ pr: '341' }, { pr: '342' }, { pr: '343' }] })], w => {
-    w.ghOut = JSON.stringify([
-      ghPr(341, { reviews: [{ s: 'APPROVED', as: 'MEMBER' }] }),
-      ghPr(342, { reviews: [{ s: 'COMMENTED', as: 'NONE' }] }),
-      ghPr(343, { reviews: [{ s: 'APPROVED', as: 'OWNER' }] }),
-    ])
-  })
-  expect(await textOf(await mountOn($, 'terminal'))).toContain('3 PRs · 1 approved by you · 1 approved · 1 commented')
-})
-
-test('GRIM-415 C57: a card with one pull request keeps its pill, with the review mark beside the number', async ($, on) => {
-  await namedPane(on, $, [card('alpha', { status: 'working', pr: '341' })], REVIEWED)
-  const m = await mountOn($, 'desktop')
-  expect(svgAlts(await nodes(m))).toContain('#341, open, approved by you')
-  expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha'])
-  expect(await textOf(await mountOn($, 'terminal'))).toContain('#341 ✔')
-})
-
-test('GRIM-415 C58: the Pull requests tab marks each row with its review', async ($, on) => {
-  await namedPane(on, $, [card('alpha', { status: 'working', prs: [{ pr: '341' }, { pr: '342' }, { pr: '343' }] })], REVIEWED)
-  const m = await mountOn($, 'desktop')
-  await m.press({ key: 'view-prs' })
-  expect(svgAlts(await nodes(m))).toEqual(expect.arrayContaining(['#341, open, approved by you', '#342, open, changes asked', '#343, open']))
-  const t = await mountOn($, 'terminal')
-  await t.press({ key: 'view-prs' })
-  const text = await textOf(t)
-  expect(text).toContain('#341 ✔')
-  expect(text).toContain('#342 ±')
-})
-
-test('GRIM-415 C59: on the Pull requests tab a stack is one entry, its layers listed from the top down, each pill opening its own', async ($, on) => {
-  const w = await namedPane(on, $, [card('alpha', { status: 'working', prs: [{ pr: '341' }, { pr: '342' }, { pr: '343' }] })], w => {
-    w.ghOut = JSON.stringify([
-      ghPr(341, { base: 'main', head: 'one' }),
-      ghPr(342, { base: 'one', head: 'two', reviews: [{ s: 'APPROVED', as: 'OWNER' }] }),
-      ghPr(343, { base: 'two', head: 'three' }),
-    ])
-  })
-  const m = await mountOn($, 'desktop')
-  await m.press({ key: 'view-prs' })
-  const all = await nodes(m)
-  expect(texts(all, 'Stack of 3').length).toBe(1)
-  expect((await textOf(m)).includes('Pull requests 3')).toBe(true)
-  expect(texts(all, 'o/r · alpha · now').length).toBe(1)
-  expect(texts(all, 'Title 343').length).toBe(1)
-  expect(pillKeys(all)).toEqual(['pill-0-alpha-2', 'pill-0-alpha-1', 'pill-0-alpha-0'])
-  expect(svgAlts(all)).toContain('#342, open, approved by you')
-  await m.press({ key: 'pill-0-alpha-0' })
-  expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/o/r/pull/341']])
-  const t = await mountOn($, 'terminal')
-  await t.press({ key: 'view-prs' })
-  const text = await textOf(t)
-  expect(text).toContain('Stack of 3')
-  expect(text.indexOf('#343')).toBeLessThan(text.indexOf('#342 ✔'))
-  expect(text.indexOf('#342 ✔')).toBeLessThan(text.indexOf('#341'))
-})
-
 test('no run goes when no shown pull request is open', async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => {
     w.ghOut = JSON.stringify([ghPr(341, { state: 'CLOSED' }), ghPr(342)])
@@ -246,21 +131,6 @@ for (const [label, setup, recover, who] of [
     expect(prNotes(seen).map(e => e.text)).toEqual([DOWN, DOWN])
   })
 }
-
-test('a pane closed during the run gives no note', async ($, on) => {
-  const { w, seen } = await watchWorld(on, $, w => {
-    w.watchOut[''] = JSON.stringify([watchedPr(341)])
-    w.holdWatch = true
-  })
-  expect(w.watchCalls.length).toBe(1)
-  w.open = false
-  await w.clock.advance(5000)
-  w.holdWatch = false
-  w.releaseWatch()
-  await w.clock.settle()
-  expect(w.watchCalls.length).toBe(1)
-  expect(prNotes(seen)).toEqual([])
-})
 
 // GRIM-403: a reminder that only a target branch moved is routine. It wakes no idle lead until 15 minutes pass, and goes
 // with a prompt that wakes it before.
@@ -517,8 +387,11 @@ test("the poll hands the check the service's records: a carded Codex member and 
   expect(quietNotes(seen).length).toBe(1)
 })
 
-// --- brigade-service C29: Waiting on you by the pane's key ---------------------------------
-async function waitPane(on: On, $: any, surface: 'terminal' | 'desktop', over: Parameters<typeof keyService>[1] = {}, setup: (w: World) => void = () => {}) {
+
+// The words of a page that cannot open, as the service gave the mod no key that counts.
+const NO_KEY = "this session can't show itself in the panel, as the Brigade service gave it no key"
+/** A lead whose service gives keys, once its first polls are through. */
+async function keyedLead(on: On, $: any, over: Parameters<typeof keyService>[1] = {}, setup: (w: World) => void = () => {}) {
   const w = world(on, w => {
     w.dirs(BRIGADE)
     w.put(FILE, { type: 'file', data: { text: JSON.stringify(SEEDED) } })
@@ -530,142 +403,31 @@ async function waitPane(on: On, $: any, surface: 'terminal' | 'desktop', over: P
   await $.session.start({ cwd: 'C:\\work' })
   await brigade($)
   await w.clock.settle()
-  setMounted(await $.ui.mount({ plugin: 'grimoire', surface, component: 'Pane', requestId: 'brigade', props: PANE_PROPS }))
   await w.clock.advance(3000)
   await w.clock.settle()
   return { w, s }
 }
-
-for (const surface of ['terminal', 'desktop'] as const) {
-  test(`${surface}: Waiting on you draws a request with no input before Show input, then every character of it, and Allow at once`, async ($, on) => {
-    const { w, s } = await waitPane(on, $, surface)
-    // The key was asked for once, as the mod loaded, with the mod's own config folder.
-    expect(w.paneCalls[0]).toEqual({ key: true })
-    let text = await textOf(mounted)
-    // The request and the roster's one open to-do.
-    expect(text).toContain('Waiting on you 2')
-    expect(text).toContain('worker · Run the build')
-    expect(text).toContain('execute · 3 lines · waiting')
-    expect(text).not.toContain('rm -rf')
-    expect(text).not.toContain('LLLL')
-    expect(text).toContain('Show the input to allow it.')
-    expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeUndefined()
-    await press($, `wait-show-${WAIT_ID}`)
-    text = await textOf(mounted)
-    expect(text).toContain(LONG_LINE)
-    expect(text).toContain('rm -rf build\\u{D}')
-    expect(text).toContain('echo \\u{1B}[31mred\\u{1B}[0m \\u{202E}txt.exe')
-    for (const raw of ['\r', '\u001b', '‮']) expect(text.includes(raw)).toBe(false)
-    expect(text).toContain('4 hidden characters')
-    // Text typed to look like an escape is drawn so it cannot pass for one: its backslash is an escape itself.
-    expect(text).toContain('txt.exe \\u{5C}u{202E}')
-    // Allow is there as soon as the input is drawn: no time to read it first.
-    expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeDefined()
-    await press($, `wait-allow-${WAIT_ID}`)
-    await w.clock.settle()
-    // The press carries the nonce and an HMAC under the key of the input drawn, never the key.
-    expect(s.presses).toEqual([{ id: WAIT_ID, decision: 'allow', nonce: s.nonces[0], mac: hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, `${s.nonces[0]}\n${sha256Hex(WAIT_INPUT)}\nallow`) }])
-    expect(JSON.stringify(w.paneCalls).includes(PANE_KEY)).toBe(false)
-    expect(await textOf(mounted)).toContain('Allowed request 0123456789abcdef of worker, once.')
-  })
-}
-
-test('a pane the service refused a key draws no Allow and says why, shows no input, and its Deny counts for nothing', async ($, on) => {
-  const { w, s } = await waitPane(on, $, 'desktop', { keyAsks: 1 })
-  // Asked once, refused, and never asked again on this load.
-  expect(w.paneCalls.filter(c => c.key === true).length).toBe(1)
-  await press($, `wait-show-${WAIT_ID}`)
-  await w.clock.advance(600)
-  await w.clock.settle()
-  const text = await textOf(mounted)
-  expect(text).not.toContain('LLLL')
-  expect(text).toContain('Allow and Show input are off in this pane: the Brigade service gives one key per session')
-  expect(w.paneCalls.some(c => c.show !== undefined)).toBe(false)
-  expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeUndefined()
-  await press($, `wait-deny-${WAIT_ID}`)
-  await w.clock.settle()
-  expect(s.presses).toEqual([])
-  expect(await textOf(mounted)).toContain('this pane holds no key')
-})
-
-test('GRIM-224: an entry reads as timed out or passed, and one whose title was not kept says so, with Leave', async ($, on) => {
-  await waitPane(on, $, 'desktop', { item: { is: 'entry', why: 'timed out', title: '', isKept: false } })
-  const text = await textOf(mounted)
-  expect(text).toContain('Timed out: worker · its title was not kept when the Brigade service started again')
-  expect(text).toContain('execute · 3 lines · nobody answered in time, denied')
-  expect(await mounted.find({ key: `wait-leave-${WAIT_ID}` })).toBeDefined()
-})
-
-test('GRIM-224: an entry the lead passed reads as passed to you, with its title', async ($, on) => {
-  await waitPane(on, $, 'desktop', { item: { is: 'entry', why: 'passed' } })
-  expect(await textOf(mounted)).toContain('Passed to you: worker · Run the build')
-})
-
-// brigade-service C152: the service's own input for a request to rejoin is its facts, which the press signs.
-const REJOIN = { is: 'rejoin', kind: '', title: '', lines: 0, app: 'Co\u202Edex', conversation: false, inWorktree: true }
-for (const [act, button] of [['allow', 'Admit'], ['refuse', 'Refuse']] as const) {
-  test(`brigade-service C152: a request to rejoin shows its unverified facts, and ${button} signs one press with no Show input first`, async ($, on) => {
-    const { w, s } = await waitPane(on, $, 'desktop', { item: REJOIN, more: [{ ...REJOIN, id: '1'.repeat(32) }, { ...REJOIN, id: '2'.repeat(32), member: 'e'.repeat(32) }] })
-    const text = await textOf(mounted)
-    expect(text).toContain('A session asks to rejoin as worker')
-    expect(text).toContain(`Request ${WAIT_ID.slice(0, 8)} · App`)
-    expect(text).toContain('One other session asks under this name. If you admit this one, the other is refused.')
-    expect(text).toContain("App: Co\\u{202E}dex · its app gave no chat id · in the member's worktree")
-    expect(text).toContain('Unverified: any program on this computer can ask under this name')
-    expect(text).toContain(button)
-    expect(await mounted.find({ key: `wait-show-${WAIT_ID}` })).toBeUndefined()
-    await press($, `wait-${act}-${WAIT_ID}`)
-    await w.clock.settle()
-    expect(s.presses).toEqual([{ id: WAIT_ID, decision: act, nonce: s.nonces[0], mac: hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, `${s.nonces[0]}\n${sha256Hex(WAIT_INPUT)}\n${act}`) }])
-  })
-}
-
-test('brigade-service C152: a pane with no key offers neither Admit nor Refuse, and says why', async ($, on) => {
-  await waitPane(on, $, 'desktop', { keyAsks: 1, item: REJOIN })
-  expect(await textOf(mounted)).toContain('Admit and Refuse are off in this pane: the Brigade service gives one key per session')
-  for (const act of ['allow', 'refuse']) expect(await mounted.find({ key: `wait-${act}-${WAIT_ID}` })).toBeUndefined()
-})
-
-test('once the service started again and holds no key for the pane, Allow and Show input go, and say why', async ($, on) => {
-  const { w, s } = await waitPane(on, $, 'desktop')
-  await press($, `wait-show-${WAIT_ID}`)
-  await w.clock.advance(600)
-  await w.clock.settle()
-  await textOf(mounted)
-  expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeDefined()
-  // The shim's new connection: the service holds no key for it, and gives none.
-  s.hasKey = false
-  await w.clock.advance(3000)
-  await w.clock.settle()
-  const text = await textOf(mounted)
-  expect(text).not.toContain('LLLL')
-  expect(text).toContain('Allow and Show input are off in this pane: its key no longer counts')
-  expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeUndefined()
-  // The mod asks once at once, so no model has a new connection's key unraced; this one is refused.
-  expect(w.paneCalls.filter(c => c.key === true).length).toBe(2)
+/** Whether what the mod signs from here on counts under the key that the service holds now. */
+async function hears(w: World, s: ReturnType<typeof keyService>) {
+  s.heard = 0
   await w.clock.advance(6000)
   await w.clock.settle()
-  expect(w.paneCalls.filter(c => c.key === true).length).toBe(2)
-})
+  return s.heard > 0
+}
 
-test('a pane whose connection is new and holds no key asks at once, and goes on with the new key', async ($, on) => {
-  const { w, s } = await waitPane(on, $, 'desktop')
+test('a mod whose connection is new and holds no key asks at once, and goes on with the new key', async ($, on) => {
+  const { w, s } = await keyedLead(on, $)
   // As after the shim itself started again: the service holds no key, and gives one on the first ask.
   s.hasKey = false
   s.keyAsks = 0
   await w.clock.advance(3000)
   await w.clock.settle()
   expect(w.paneCalls.filter(c => c.key === true).length).toBe(2)
-  await press($, `wait-show-${WAIT_ID}`)
-  await w.clock.advance(600)
-  await w.clock.settle()
-  await textOf(mounted)
-  expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeDefined()
-  expect(s.views.length).toBe(1)
+  expect(await hears(w, s)).toBe(true)
 })
 
-test('after a restart the pane renews its key with a proof its old key gives, never sending the secret, and Show input and Allow come back', async ($, on) => {
-  const { w, s } = await waitPane(on, $, 'desktop')
+test('after a restart the mod renews its key with a proof its old key gives, never sending the secret, and the service hears it again', async ($, on) => {
+  const { w, s } = await keyedLead(on, $)
   // The service started again: no key here, and a nonce for a renewal.
   s.hasKey = false
   s.renewNonce = RENEW_NONCE
@@ -676,30 +438,25 @@ test('after a restart the pane renews its key with a proof its old key gives, ne
   const sent = JSON.stringify(w.paneCalls)
   expect(sent.includes(renewSecretOf(keyOf(PANE_KEY) as Uint8Array))).toBe(false)
   expect(sent.includes(PANE_KEY)).toBe(false)
-  await press($, `wait-show-${WAIT_ID}`)
-  await w.clock.advance(600)
-  await w.clock.settle()
-  expect(await textOf(mounted)).not.toContain('its key no longer counts')
-  expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeDefined()
-  expect(s.views.length).toBe(1)
+  expect(await hears(w, s)).toBe(true)
 })
 
 test('a renewal that never reached the service keeps the old key, and the next poll renews', async ($, on) => {
-  const { w, s } = await waitPane(on, $, 'desktop')
+  const { w, s } = await keyedLead(on, $)
   s.hasKey = false
   s.renewNonce = RENEW_NONCE
   s.unreached = 1
-  await w.clock.advance(3000)
+  await w.clock.advance(6000)
   await w.clock.settle()
-  expect(s.renewals.length).toBe(0)
-  await w.clock.advance(3000)
-  await w.clock.settle()
+  expect(s.unreached).toBe(0)
+  // The service takes a renewal only under the old key's secret, so a mod that had let go of it would get no new key.
   expect(s.renewals.length).toBe(1)
   expect(s.key).toBe(RENEWED_KEY)
+  expect(s.keyAsks).toBe(1)
 })
 
-test('a second restart renews under the next secret, which the pane works out as the shim does', async ($, on) => {
-  const { w, s } = await waitPane(on, $, 'desktop')
+test('a second restart renews under the next secret, which the mod works out as the shim does', async ($, on) => {
+  const { w, s } = await keyedLead(on, $)
   for (const [nonce, key] of [[RENEW_NONCE, RENEWED_KEY], ['c'.repeat(32), RENEWED_AGAIN]] as const) {
     s.hasKey = false
     s.renewNonce = nonce
@@ -708,36 +465,30 @@ test('a second restart renews under the next secret, which the pane works out as
     expect(s.key).toBe(key)
   }
   expect(s.renewals.length).toBe(2)
-  await press($, `wait-show-${WAIT_ID}`)
-  await w.clock.advance(600)
-  await w.clock.settle()
-  expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeDefined()
+  expect(await hears(w, s)).toBe(true)
 })
 
-// --- GRIM-523: a plugin reload keeps the pane's key ------------------------------------------------
+// --- GRIM-523: a plugin reload keeps the lead's key ------------------------------------------------
 //
 // A reload is a second session.start in the same module, which starts the key's memory over as a fresh module would:
 // without the key the mod kept in its session state, the reload's ask would be a second one, and contested.
 
-test('GRIM-523 C1: after a reload the pane asks for no second key, and Show input and Allow still count', async ($, on) => {
-  const { w, s } = await waitPane(on, $, 'desktop')
+test('GRIM-523 C1: after a reload the mod asks for no second key, and the service still hears it', async ($, on) => {
+  const { w, s } = await keyedLead(on, $)
   await reloadMod($, w)
   await w.clock.advance(3000)
   await w.clock.settle()
   expect(w.paneCalls.filter(c => c.key === true).length).toBe(1)
-  expect(await textOf(mounted)).not.toContain('Allow and Show input are off')
-  await press($, `wait-show-${WAIT_ID}`)
   await w.clock.settle()
-  await press($, `wait-allow-${WAIT_ID}`)
   await w.clock.settle()
-  expect(s.presses.length).toBe(1)
+  expect(await hears(w, s)).toBe(true)
 })
 
-// GRIM-561 C10, the reproduction of S2.3 kept as its regression test (it passes on main): the service starts again, the pane renews its key, then the plugin reloads.
+// GRIM-561 C10, the reproduction of S2.3 kept as its regression test (it passes on main): the service starts again, the mod renews its key, then the plugin reloads.
 for (let round = 1; round <= 3; round++) {
-  test(`GRIM-561 C10, run ${round}: a reload after a restart of the service and a renewal keeps the key, and Allow counts`, async ($, on) => {
-    const { w, s } = await waitPane(on, $, 'desktop')
-    // Sequence 1: the service starts again; the pane renews its key on its next poll.
+  test(`GRIM-561 C10, run ${round}: a reload after a restart of the service and a renewal keeps the key, and the service hears the mod`, async ($, on) => {
+    const { w, s } = await keyedLead(on, $)
+    // Sequence 1: the service starts again; the mod renews its key on its next poll.
     Object.assign(s, { hasKey: false, renewNonce: RENEW_NONCE })
     await w.clock.advance(3000)
     await w.clock.settle()
@@ -747,17 +498,11 @@ for (let round = 1; round <= 3; round++) {
     await w.clock.advance(3000)
     await w.clock.settle()
     expect(keyAsksOf(w)).toBe(1)
-    expect(await textOf(mounted)).not.toContain('is off in this pane')
-    await press($, `wait-show-${WAIT_ID}`)
-    await w.clock.settle()
-    await press($, `wait-allow-${WAIT_ID}`)
-    await w.clock.settle()
-    // The press is signed under the renewed key, over the input drawn: the one the service now holds for the connection.
-    expect(s.presses).toEqual([{ id: WAIT_ID, decision: 'allow', nonce: s.nonces[0], mac: hmacSha256Hex(keyOf(RENEWED_KEY) as Uint8Array, `${s.nonces[0]}\n${sha256Hex(WAIT_INPUT)}\nallow`) }])
+    expect(await hears(w, s)).toBe(true)
   })
 }
 
-// --- GRIM-561 C11: where the pane holds no key, the step it names brings the key back in that state ---------------
+// --- GRIM-561 C11: where the mod holds no key, the step it names brings the key back in that state ---------------
 //
 // Contested and spent-renewal alike, an app restart starts a new shim, whose first connection gets a key; a chat whose copy
 // is not the service's needs the plugin updated too. No step names `restart` with `confirm`.
@@ -765,37 +510,6 @@ for (let round = 1; round <= 3; round++) {
 const KEY_STEP = 'Restart Claude for a new key.'
 const UPDATE_STEP = 'Restart Claude for a new key, and if it stays off, update the grimoire plugin and restart Claude again.'
 const COPY_OLD = "This chat runs Brigade 0.324.0, older than the service's 0.325.0: restart Claude, and if this stays, update the grimoire plugin and restart Claude again."
-
-/** The pane's text a minute on, when the mod has asked the service of its copy again. */
-async function aMinuteOn(w: World) {
-  await w.clock.advance(60000)
-  await w.clock.settle()
-  return textOf(mounted)
-}
-
-for (const [state, over] of [
-  ['contested: another call asked for the first key', { keyAsks: 1 }],
-  ['spent: the one renewal after a restart failed', {}],
-] as const) {
-  for (const isOld of [false, true]) {
-    test(`GRIM-561 C11, ${state}, ${isOld ? "the chat's copy is not the service's" : 'one version'}: the pane names the step that brings the key back`, async ($, on) => {
-      const { w, s } = await waitPane(on, $, 'desktop', over, w => (w.copy = isOld ? { said: COPY_OLD } : {}))
-      if (state.startsWith('spent')) {
-        // The service started again and offers a renewal, but the shim's secret is not the pane's: the one try is refused.
-        Object.assign(s, { hasKey: false, renewNonce: RENEW_NONCE, secret: '0'.repeat(64) })
-        await w.clock.advance(3000)
-        await w.clock.settle()
-        expect(s.renewals.length).toBe(1)
-      }
-      const text = await aMinuteOn(w)
-      expect(text).toContain(isOld ? UPDATE_STEP : KEY_STEP)
-      if (!isOld) expect(text).not.toContain('if it stays off')
-      expect(text).not.toContain('confirm')
-      expect(text).not.toContain('This session has to start again')
-      expect(text).not.toContain('They come back when this session starts again')
-    })
-  }
-}
 
 for (const isOld of [false, true]) {
   test(`GRIM-561 C11: /brigade browser with no key names the step for ${isOld ? "a chat whose copy is not the service's" : 'one version'}`, async ($, on) => {
@@ -805,16 +519,7 @@ for (const isOld of [false, true]) {
     await seatStart($, w)
     await w.clock.advance(60000)
     await w.clock.settle()
-    expect((await typedBrowser($)).text).toBe(`No browser was opened: this session can't show itself in the panel, as the Brigade service gave its pane no key.\nNEXT: ${isOld ? UPDATE_STEP : KEY_STEP} Then try again.`)
-  })
-
-  test(`GRIM-561 C11: Decisions with no key names the step for ${isOld ? "a chat whose copy is not the service's" : 'one version'}`, async ($, on) => {
-    const w = await decisionsPane(on, $, 'desktop', w => {
-      w.pane = () => undefined
-      w.copy = isOld ? { said: COPY_OLD } : {}
-      seed(w, LOG, logText([kept(1, 100)]))
-    })
-    expect(await aMinuteOn(w)).toContain(`Decisions unavailable: the Brigade service gave this pane no key, or its key no longer counts. ${isOld ? UPDATE_STEP : KEY_STEP}`)
+    expect((await typedBrowser($)).text).toBe(`No browser was opened: this session can't show itself in the panel, as the Brigade service gave it no key.\nNEXT: ${isOld ? UPDATE_STEP : KEY_STEP} Then try again.`)
   })
 }
 
@@ -878,7 +583,7 @@ test('GRIM-678 line 9: after a reload a session that only typed /brigade stops r
   expect(w.states.filter(([key]) => key === 'leading')).toEqual([])
 })
 
-// Each case: what changed on the connection, then the key asks and renewals the reload's start sends, and whether Show input opens.
+// Each case: what changed on the connection, then the key asks and renewals the reload's start sends, and whether the service then hears the mod.
 for (const [kind, over, asks, renewals, shows] of [
   ['the connection holds no key and gives a new one', { hasKey: false, keyAsks: 0, key: RENEWED_KEY }, 2, 0, true],
   ['the service started again and offers a renewal', { hasKey: false, renewNonce: RENEW_NONCE }, 1, 1, true],
@@ -886,34 +591,32 @@ for (const [kind, over, asks, renewals, shows] of [
   ['the connection holds another key', { tag: '0'.repeat(16) }, 2, 0, false],
 ] as const) {
   test(`GRIM-523 C4: a kept key is never used once ${kind}: the reload acts on it before the first prompt`, async ($, on) => {
-    const { w, s } = await waitPane(on, $, 'desktop')
+    const { w, s } = await keyedLead(on, $)
     Object.assign(s, over)
     await reloadMod($, w)
     expect([keyAsksOf(w), s.renewals.length]).toEqual([asks, renewals])
-    await press($, `wait-show-${WAIT_ID}`)
-    await w.clock.settle()
-    // Show input signs with the key the connection holds now, or is off.
-    expect(s.views.length).toBe(shows ? 1 : 0)
-    if (!shows) expect(await textOf(mounted)).toContain('Allow and Show input are off in this pane: its key no longer counts')
+    // It signs with the key the connection holds now, or has none.
+    expect(await hears(w, s)).toBe(shows)
+    if (!shows) expect((await typedBrowser($)).text).toContain(NO_KEY)
   })
 }
 
 test('GRIM-523 C5: what a reload takes back is kept for the session alone, and in no answer, row or toast', async ($, on) => {
   const stored: any[] = []
   on('store.set', ((_$: any, e: any, next: any) => (stored.push(e), next(e))) as any)
-  const { w } = await waitPane(on, $, 'desktop')
+  const { w } = await keyedLead(on, $)
   await reloadMod($, w)
   await w.clock.advance(3000)
   await w.clock.settle()
   expect(w.states.some(([key]) => key === 'paneHold')).toBe(true)
   expect(w.lasting.filter(key => key === 'paneHold')).toEqual([])
   const secrets = [PANE_KEY, renewSecretOf(keyOf(PANE_KEY) as Uint8Array)]
-  const seen = JSON.stringify([stored, w.toasts, w.notes, w.paneCalls, await textOf(mounted), (await readLevel($)).text])
+  const seen = JSON.stringify([stored, w.toasts, w.notes, w.paneCalls, (await readLevel($)).text])
   expect(secrets.filter(x => seen.includes(x))).toEqual([])
 })
 
 test('GRIM-523 C6: a kept value of the wrong shape is passed over and says nothing of itself, and the reload asks as today', async ($, on) => {
-  const { w } = await waitPane(on, $, 'desktop', {}, w => {
+  const { w } = await keyedLead(on, $, {}, w => {
     w.plant = (key, value) => (key === 'paneHold' ? { ...value, key: `${value.key}SECRET` } : value)
   })
   await reloadMod($, w)
@@ -921,14 +624,14 @@ test('GRIM-523 C6: a kept value of the wrong shape is passed over and says nothi
   await w.clock.settle()
   // As with nothing kept: the reload's ask, refused, then the contest the next list starts.
   expect(keyAsksOf(w)).toBe(3)
-  const text = await textOf(mounted)
-  expect(text).toContain('is off in this pane')
+  const { text } = await typedBrowser($)
+  expect(text).toContain(NO_KEY)
   expect(JSON.stringify([w.toasts, w.notes, text]).includes('SECRET')).toBe(false)
 })
 
 test('GRIM-523 C6: a test copy, with a .git at its root, keeps nothing for a reload and takes nothing back', async ($, on) => {
   const root = decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, '').replace(/\/$/, '').replaceAll('/', SEP)
-  const { w } = await waitPane(on, $, 'desktop', {}, w => {
+  const { w } = await keyedLead(on, $, {}, w => {
     w.dirs(root)
     w.put(`${root}${SEP}.git`, { type: 'file', data: { text: 'gitdir: elsewhere' } })
   })
@@ -942,7 +645,7 @@ test('GRIM-523 C6: a test copy, with a .git at its root, keeps nothing for a rel
 })
 
 test('GRIM-523 C7: a load whose id is no longer the one kept asks for no key', async ($, on) => {
-  const { w, s } = await waitPane(on, $, 'desktop')
+  const { w, s } = await keyedLead(on, $)
   // A later load writes: from here on the id kept is another load's. A renewal is a write of this copy's.
   w.plant = (key, value) => (key === 'paneHold' ? { ...value, gen: 'f'.repeat(32) } : value)
   Object.assign(s, { hasKey: false, renewNonce: RENEW_NONCE })
@@ -974,22 +677,21 @@ test('GRIM-523 C7: a load whose id is no longer the one kept listens on no seat,
   expect(s.listens).toBe(before)
 })
 
-test('a pane whose key is not the one its connection holds asks once, which contests the connection, and says Allow is off', async ($, on) => {
-  const { w, s } = await waitPane(on, $, 'desktop')
+test('a mod whose key is not the one its connection holds asks once, which contests the connection, and /brigade says why no page opens', async ($, on) => {
+  const { w, s } = await keyedLead(on, $)
   // After a restart of the lead's shim a model asked first: the service lists the tag of another key.
   s.tag = '0'.repeat(16)
   await w.clock.advance(3000)
   await w.clock.settle()
   expect(w.paneCalls.filter(c => c.key === true && c.renew === undefined).length).toBe(2)
-  expect(await textOf(mounted)).toContain('Allow and Show input are off in this pane: its key no longer counts')
+  expect((await typedBrowser($)).text).toContain(NO_KEY)
 })
 
 test('a list that does not reach the service while the key is checked keeps the key, and the next poll renews it', async ($, on) => {
-  const { w, s } = await waitPane(on, $, 'desktop')
-  // Show input is refused for no key, and the list keyGone asks for then never reaches the service.
+  const { w, s } = await keyedLead(on, $)
   s.hasKey = false
   s.lists = 1
-  await press($, `wait-show-${WAIT_ID}`)
+  await typedBrowser($)
   await w.clock.settle()
   expect(w.paneCalls.filter(c => c.key === true).length).toBe(1)
   s.renewNonce = RENEW_NONCE
@@ -1000,7 +702,7 @@ test('a list that does not reach the service while the key is checked keeps the 
 })
 
 test('GRIM-315: a poll of the list while the key is renewed leaves the renewal its nonce, so the first try after a restart gives the key', async ($, on) => {
-  const { w, s } = await waitPane(on, $, 'desktop')
+  const { w, s } = await keyedLead(on, $)
   s.hasKey = false
   // As the service does: each list gives a fresh nonce, and only the last one counts.
   const given = w.pane as NonNullable<World['pane']>
@@ -1016,7 +718,7 @@ test('GRIM-315: a poll of the list while the key is renewed leaves the renewal i
     if (n === 1) await held
     return answer
   }
-  const shown = press($, `wait-show-${WAIT_ID}`)
+  const shown = typedBrowser($)
   await w.clock.settle()
   expect(lists).toBe(1)
   await w.clock.advance(3000)
@@ -1026,24 +728,24 @@ test('GRIM-315: a poll of the list while the key is renewed leaves the renewal i
   await w.clock.settle()
   expect(s.renewals.length).toBe(1)
   expect(s.key).toBe(RENEWED_KEY)
-  expect(await textOf(mounted)).not.toContain('its key no longer counts')
+  expect(await hears(w, s)).toBe(true)
 })
 
 test('two refusals that find the key gone together renew once between them', async ($, on) => {
-  const { w, s } = await waitPane(on, $, 'desktop')
+  const { w, s } = await keyedLead(on, $)
   s.hasKey = false
   s.renewNonce = RENEW_NONCE
-  // Two presses of Show input, each refused for no key, find the key gone together.
-  await Promise.all([press($, `wait-show-${WAIT_ID}`), press($, `wait-show-${WAIT_ID}`)])
+  // Two commands, each with a report refused for no key, find the key gone together.
+  await Promise.all([typedBrowser($), typedBrowser($)])
   await w.clock.settle()
   expect(s.renewals.length).toBe(1)
   expect(s.key).toBe(RENEWED_KEY)
   expect(w.paneCalls.filter(c => c.key === true && c.renew === undefined).length).toBe(1)
-  expect(await textOf(mounted)).not.toContain('its key no longer counts')
+  expect(await hears(w, s)).toBe(true)
 })
 
-test('a refused renewal leaves Allow off and says why, and the pane asks no more', async ($, on) => {
-  const { w, s } = await waitPane(on, $, 'desktop')
+test('a refused renewal leaves the mod with no key, and it asks no more', async ($, on) => {
+  const { w, s } = await keyedLead(on, $)
   s.hasKey = false
   s.renewNonce = 'e'.repeat(32)
   // A nonce the service no longer holds: the renewal is refused.
@@ -1051,15 +753,15 @@ test('a refused renewal leaves Allow off and says why, and the pane asks no more
   await w.clock.advance(3000)
   await w.clock.settle()
   expect(s.renewals.length).toBe(1)
-  expect(await textOf(mounted)).toContain('Allow and Show input are off in this pane: its key no longer counts')
   await w.clock.advance(6000)
   await w.clock.settle()
   expect(s.renewals.length).toBe(1)
+  expect((await typedBrowser($)).text).toContain(NO_KEY)
 })
 
-test('a pane with no key whose list says the connection has one asks once, which contests it', async ($, on) => {
-  // Another call asked first, so the pane's own ask was refused.
-  const { w, s } = await waitPane(on, $, 'desktop', { keyAsks: 1 })
+test('a mod with no key whose list says the connection has one asks once, which contests it', async ($, on) => {
+  // Another call asked first, so the mod's own ask was refused.
+  const { w, s } = await keyedLead(on, $, { keyAsks: 1 })
   s.hasKey = true
   await w.clock.advance(3000)
   await w.clock.settle()
@@ -1070,46 +772,12 @@ test('a pane with no key whose list says the connection has one asks once, which
   expect(asks()).toBe(2)
 })
 
-test('an input cut when held has no Allow, and a press on a pane not placed sends nothing', async ($, on) => {
-  const { w, s } = await waitPane(on, $, 'desktop', { item: { isCut: true } })
-  await press($, `wait-show-${WAIT_ID}`)
-  await w.clock.advance(600)
-  await w.clock.settle()
-  expect(await textOf(mounted)).toContain('Too long to show whole')
-  expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeUndefined()
-  w.unplaced = true
-  await press($, `wait-deny-${WAIT_ID}`)
-  await w.clock.advance(5000)
-  await w.clock.settle()
-  expect(s.presses).toEqual([])
-  w.unplaced = false
-  await press($, `wait-deny-${WAIT_ID}`)
-  await w.clock.settle()
-  expect(s.presses.map(p => p.decision)).toEqual(['deny'])
-})
-
-test('Allow on a pane not placed sends nothing, and counts once the pane is placed', async ($, on) => {
-  const { w, s } = await waitPane(on, $, 'desktop')
-  await press($, `wait-show-${WAIT_ID}`)
-  await w.clock.advance(600)
-  await w.clock.settle()
-  w.unplaced = true
-  await press($, `wait-allow-${WAIT_ID}`)
-  await w.clock.advance(5000)
-  await w.clock.settle()
-  expect(s.presses).toEqual([])
-  w.unplaced = false
-  await press($, `wait-allow-${WAIT_ID}`)
-  await w.clock.settle()
-  expect(s.presses.map(p => p.decision)).toEqual(['allow'])
-})
-
 // --- the timers (brigade-view-model C60) ------------------------------------------------
 
 test('C60: the mod starts six timers: its roster, its sessions, the pull requests, the copy check, what waits on the owner, and the level', async ($, on) => {
   const w = await decisionsPane(on, $)
   // The level is watched above Manual alone.
-  await press($, 'level-2')
+  await pageLevel($, 2)
   await w.clock.settle()
   expect([...w.everies].sort((a, b) => a - b)).toEqual([3000, 5000, 5000, 10000, 60000, 60000])
 })
@@ -1242,52 +910,17 @@ test("GRIM-646: a card that names no repository, whose member works in another o
   expect(text).toContain('o/r PR 342 (no session) is ready to merge')
   expect(text).toContain('far PR 342 has a conflict')
   expect(text).not.toContain('far PR 342 is ready to merge')
-  const m = await mountOn($, 'desktop')
-  await m.press({ key: 'pill-1-far' })
-  expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/other/proj/pull/342']])
-  await m.press({ key: 'view-prs' })
-  expect((await nodes(m)).some(n => String(n.props.key).startsWith('loose-342-'))).toBe(true)
 })
 
 const LOOSE_ONLY = { cards: [], todos: [], prs: loose(7) }
 const merged = (w: World) => { w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7, { state: 'MERGED' })]) }
 
-test('581 C5: a pull request with no session draws one row with its pill, and no session', async ($, on) => {
-  const { w } = await loosePane(on, $, { ...LOOSE_ONLY, cards: [card('alpha')] }, w => { w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7)]) })
-  await w.clock.advance(5000)
-  const m = await mountOn($, 'desktop')
-  expect(await textOf(m)).toContain('1 session')
-  await m.press({ key: 'view-prs' })
-  const text = await textOf(m)
-  expect(text).toContain('Pull requests 1')
-  expect(text).toContain((JSON.parse(w.ghOutBy['other/proj']!) as { title: string }[])[0]!.title)
-  const pill = (await nodes(m)).map(n => String(n.props.key)).find(key => key.startsWith('loose-7-'))
-  await m.press({ key: pill! })
-  expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/other/proj/pull/7']])
-})
-
-test('581 C6: an entry the snapshot says is merged draws no row, and its repository is read no more', async ($, on) => {
+test('581 C6: the repository of an entry the snapshot says is merged is read no more', async ($, on) => {
   const { w } = await loosePane(on, $, LOOSE_ONLY, merged)
   await w.clock.advance(5000)
-  const m = await mountOn($, 'desktop')
-  await m.press({ key: 'view-prs' })
-  expect(await textOf(m)).toContain('Pull requests 0')
   const before = listRuns(w).length
   await w.clock.advance(180000)
   expect(listRuns(w).length).toBe(before)
-})
-
-test('581 C7: with the card that carries it dismissed, the pane draws no row for the entry', async ($, on) => {
-  const card1 = card('alpha', { status: 'working', pr: '7', repo: 'other/proj' })
-  const { w } = await loosePane(on, $, { ...LOOSE_ONLY, cards: [card1] }, w => { w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7)]) })
-  await w.clock.advance(5000)
-  const m = await mountOn($, 'desktop')
-  await m.press({ key: 'view-prs' })
-  expect(await textOf(m)).toContain('Pull requests 1')
-  await m.press({ key: 'view-sessions' })
-  await act(m, 'desktop', 'dismiss-0-alpha')
-  await m.press({ key: 'view-prs' })
-  expect(await textOf(m)).toContain('Pull requests 0')
 })
 
 test('581 C9: the mod reports the entries beside a roster an older service still takes', async ($, on) => {

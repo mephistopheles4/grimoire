@@ -75,7 +75,7 @@ export type DispatchRecord = {
   child?: { pid: number; startedAt: number; program: string }
   /**
    * The job id of a Claude Code member started before the move to ACP (ADR 0041).
-   * No start writes one now: such a record loads as ended, and the pane matches it to a card's `bgId`.
+   * No start writes one now: such a record loads as ended, and the page matches it to a card's `bgId`.
    */
   job?: string
   /** Unused: which Claude Code config folder an old record's job was in, as a digest. Nothing reads it, and the loader keeps it so that such a record still loads. */

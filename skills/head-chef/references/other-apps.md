@@ -8,8 +8,8 @@ holds there as written, with these differences.
   no `mcp__grimoire__` tool. In Claude Code it is the other way round: call the
   `mcp__grimoire__` ones alone. The server keeps all three for the conversation that
   calls, so give no `lead`. Call them yourself: it refuses a subagent.
-- **The panel.** The Brigade panel, beside the conversation, stands in for the
-  Brigade pane. In Antigravity call `open_brigade` when this skill loads and when you
+- **The panel.** The Brigade page opens beside the conversation, as the Brigade
+  panel. In Antigravity call `open_brigade` when this skill loads and when you
   start a brigade. In Codex call it once, when this skill loads, because each call
   leaves a page in the chat. The owner can also open it from the app's own list.
 - **Brigade lines in this chat.** Messages sent to your Brigade lead id, and
@@ -29,14 +29,14 @@ holds there as written, with these differences.
   note: keep track of its other changes yourself. With no panel open (Antigravity, or Codex
   before the sentence) and no mod (Claude Code), your messages come beside
   your next Brigade answer, and `wait` with no member waits for them; when
-  `status` says automatic wake notes are paused, do what this skill says for a
-  closed pane. If a Brigade line interrupts a turn you started for something
+  `status` says automatic wake notes are paused, check members and pull
+  requests on a timer until the panel is open again. If a Brigade line interrupts a turn you started for something
   else, finish or checkpoint that work first, and check whether an interrupted
   non-Brigade step completed before continuing.
 - **The roster.** Pass `workspace` on each `set_roster` call, as
   `references/roster.md` says.
-- **The level.** Only the owner sets it, with the panel's Autonomy slider, which
-  counts as the Brigade pane's does. At 3 the owner can write a goal of at most 300
+- **The level.** Only the owner sets it, with the panel's Autonomy
+  control. At 3 the owner can write a goal of at most 300
   characters there, which counts as a goal given to `/brigade turbo`.
   `read_autonomy` names both. A restart of the app or of the Brigade service puts
   the level back to Manual.

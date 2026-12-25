@@ -176,7 +176,7 @@ describe('phone access at the PC', () => {
     expect((await typed($, 'phone link', 'bridge')).text).toContain(PHONE_COMMAND_SAYS.awayOneNetwork)
   })
 
-  test('GRIM-575 S3.3: a command that needs the mod\'s proof goes with it, signed with the pane\'s key', async ($, on) => {
+  test('GRIM-575 S3.3: a command that needs the mod\'s proof goes with it, signed with the mod\'s key', async ($, on) => {
     const w = world(on)
     w.paneKey = PANE_KEY
     await chat($, w)

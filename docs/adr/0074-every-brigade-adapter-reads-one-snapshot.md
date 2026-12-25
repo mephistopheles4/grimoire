@@ -2,8 +2,8 @@
 
 Decided in GRIM-426, and built in GRIM-437 to GRIM-444.
 
-**The need.** Each surface gathered a lead's data its own way. The Brigade pane
-read the roster, records, transcripts and decision files and ran `gh` itself.
+**The need.** Each surface gathered a lead's data its own way. The Brigade pane,
+which Claude Code had then, read the roster, records, transcripts and decision files and ran `gh` itself.
 The service built the panel's object from its own sources. The lead's tools
 gathered theirs again. So `gh` ran twice for one repository, and a card's word
 and group were decided in six places, which disagreed: a failed member with no
@@ -11,9 +11,9 @@ roster card showed under Done and stopped in the pane, but as failed under
 Working in the panel.
 
 **Decision.** The Brigade service gathers what a lead's view needs once, into one
-snapshot of a written shape, `brigade.view/<major>`. The Brigade pane, the Brigade
-panel in an app or a browser, and the lead's `view` tool only read it, and draw it
-through `view-model.mjs`. The rules behind the snapshot stay in the service:
+snapshot of a written shape, `brigade.view/<major>`. The Brigade page, in an app or
+a browser, and the lead's `view` tool only read it. The page draws it through
+`view-model.mjs`. The rules behind the snapshot stay in the service:
 
 - **The look:** the service decides each card's final word and group with the
   shared `cardLook`, and no adapter works one out from a raw state.
@@ -21,7 +21,7 @@ through `view-model.mjs`. The rules behind the snapshot stay in the service:
   service takes a lead's members from one query.
 - **State a host keeps:** a host that keeps part of a lead's state, today a
   Claude Code lead's mod with its roster, log, marks, ticks and level, stays
-  its writer. It reports that state to the service, proven by its pane key.
+  its writer. It reports that state to the service, proven by its key.
 - **Acts:** every act still goes through the tool that takes it, and the
   snapshot names, for each member, the acts the service would take now.
 
@@ -41,7 +41,7 @@ rejected: a file planted there would undo the mod's press-time check
 (GRIM-191). Sending differences in place of whole snapshots was left out: a
 lost answer would then leave an adapter wrong.
 
-See [ADR 0048](0048-the-pane-and-the-panel-share-one-view.md), whose shared rules
+See [ADR 0048](0048-the-view-rules-stand-in-one-file.md), whose rules
 this keeps, and ADRs [0075](0075-an-adapter-learns-of-a-change-by-a-held-call.md),
 [0076](0076-a-snapshot-is-capped-and-names-what-it-left-out.md) and
 [0077](0077-the-snapshot-shape-lives-in-code-and-changes-by-major.md).
@@ -50,4 +50,7 @@ this keeps, and ADRs [0075](0075-an-adapter-learns-of-a-change-by-a-held-call.md
 
 - **GRIM-426.** The decision. GRIM-437, GRIM-438, GRIM-440, GRIM-441, GRIM-443 and
   GRIM-444 built it.
+- **2026-12-25.** GRIM-678 took the Brigade pane out, so the page and `view` are
+  what reads the snapshot ([ADR 0096](0096-the-brigade-page-is-the-one-view.md)). The
+  mod reads it for its pull request watch and `read_context`.
 - **2026-12-23.** GRIM-613 added the watch that the mod still runs itself.

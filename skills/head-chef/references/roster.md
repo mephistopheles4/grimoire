@@ -1,7 +1,7 @@
 # The roster
 
 Read this before your first `set_roster` call in a session. It says how to
-keep the Brigade pane's roster: the call's shape, its caps, and what each
+keep the Brigade page's roster: the call's shape, its caps, and what each
 refusal means.
 
 The owner's `/brigade` opens the Brigade page in a browser. It shows one card
@@ -43,8 +43,8 @@ pull request has no session. The mod writes the file itself.
 }
 ```
 
-- A card's `title` is the session's name, exactly. The pane finds a card's
-  session by its `desktopId` and draws that session's own name on the card,
+- A card's `title` is the session's name, exactly. The page finds a card's
+  session by its `desktopId` and shows that session's own name on the card,
   so a rename does not lose it. It falls back to the title only when no
   session file carries a Desktop id, so keep the title equal to the name.
 - `status` is one of `working`, `idle`, `done` or `stopped`. Use `idle` for a
@@ -58,16 +58,16 @@ pull request has no session. The mod writes the file itself.
   other card: on another status it is refused as a shape. The note comes from
   your last kept call, so after a reload of the mod it waits for your next one.
 - `desktopId` is the Desktop id you kept from the start tool's result. It is
-  the id a Desktop session's card carries: the pane finds the session by it,
-  and its Open in app needs it. A value read back from the pane is never a
+  the id a Desktop session's card carries: the page finds the session by it,
+  and its Open in Claude needs it. A value read back from the page is never a
   source for it.
 - `bgId` is a background session's member id, the one its start answered
   (`member <id>`), copied from that answer. Its card carries no `desktopId` or
-  `url`: the pane finds its member by that id in the Brigade service's
+  `url`: the page finds its member by that id in the Brigade service's
   records, and reads its Remote Control link itself.
 - `pr` and `prState` are the session's pull request, once it has one: its
-  number, and `open`, `draft`, `merged` or `closed`. The pane shows them as a pill;
-  a draft pull request has its own grey pill and group.
+  number, and `open`, `draft`, `merged` or `closed`. The page shows them as a pill;
+  a draft pull request has its own group.
 - `prs` holds a session's pull requests when it has more than one, up to 3,
   in place of `pr` and `prState`: each item is `{ "pr": "994", "prState":
   "open" }`, with its own `repo` when it is in another repository than the
@@ -88,12 +88,12 @@ pull request has no session. The mod writes the file itself.
   `host/path` on another host, such as `gitlab.com/group/name`, when
   that pull request is in another repository than your own working folder's.
   Any other value is refused as a shape.
-  Leave it out for a pull request in your own repository. The pane asks `gh`
+  Leave it out for a pull request in your own repository. Brigade asks `gh`
   about each repository the cards name, in turns, the pill opens the pull
-  request there once `gh` answers, and the pane names the repository beside
-  the Pull requests row (on Desktop a card shows its pill and the settings line; the other surfaces also name the repository beside the pill). A pull request on another host is only named: the pane reads no state for it and links nothing, so keep its `prState` yourself. The roster's own `prs` take `owner/name` alone.
+  request there once `gh` answers, and the page names the repository on
+  the Pull requests row. A pull request on another host is only named: Brigade reads no state for it and links nothing, so keep its `prState` yourself. The roster's own `prs` take `owner/name` alone.
 - `url` is a Remote Control session's claude.ai link, and nothing else:
-  never an issue's or a pull request's address, which takes Open in app away.
+  never an issue's or a pull request's address, which takes Open in Claude away.
   A Desktop session's card carries `desktopId`, and a background session's
   card none of the three, so leave `url` out.
 - `work` names the repository and the issue, as its tracker names it, only, as in the example.
@@ -113,11 +113,10 @@ pull request has no session. The mod writes the file itself.
   names, paths, error text or quoted text in it; they stay in your chat
   message or on the issue. A decision id may follow in brackets as a reference
   only, as in "(decision 32)", when it fits; when the to-dos of two waiting entries would read the same, end each with its id. A to-do that names only a decision, or points only at the Decisions tab or the log, breaks the rule. A waiting entry's
-  to-do follows this rule too, and replaces another to-do for that ask that is not a waiting entry's, under a new `id`, so a tick on the old one never hides it. The pane draws a
-  to-do on one line and cuts what does not fit.
+  to-do follows this rule too, and replaces another to-do for that ask that is not a waiting entry's, under a new `id`, so a tick on the old one never hides it. The page shows
+  the to-dos in one short list.
 - A to-do's `session` is a card's title: give it when the step is in that
-  member's chat, and the row gets an Open button when the pane can open that
-  session. A to-do's `link` is an issue or pull request on github.com, written
+  member's chat. A to-do's `link` is an issue or pull request on github.com, written
   whole as `https://github.com/owner/name/issues/N` or
   `https://github.com/owner/name/pull/N`: give it when the answer or step is
   on one. When the answer or step is in one comment or review, give that
@@ -130,22 +129,22 @@ pull request has no session. The mod writes the file itself.
   digits with no leading zero, and nothing else is allowed: no other host, no
   query, no other fragment, no second `#`, no trailing slash. A github.com
   address that does not fit is no pull request or issue link: it is taken as a
-  plain link, below, if it passes that rule. The pane never opens a link until the owner
+  plain link, below, if it passes that rule. The page never opens a link until the owner
   presses it, and shows the repository beside the number.
   When the answer or step is on a Linear item, give its identifier alone as the
   `link`, written whole, such as `PACT-12`: 2 to 10 capital letters or digits,
-  the first a letter, then `-` and 1 to 9 digits with no leading zero. The pane
+  the first a letter, then `-` and 1 to 9 digits with no leading zero. The page
   shows the identifier only, and opens the item's page only when the owner has
   set `GRIMOIRE_LINEAR_SLUG` to the workspace's name in its address.
   When the answer or step is on any other page, such as a Jira or GitLab issue,
   give the page's whole `https://` address: a host of lower-case letters, digits,
-  `-` and `.`, with no user name or port, and at most 400 characters. The pane
+  `-` and `.`, with no user name or port, and at most 400 characters. The page
   shows its host in full, then the start of its path, and opens it only when the
   owner presses it.
 - Caps: `repo` as `owner/name`: the owner 1 to 39 letters, digits or `-`, not starting with `-`;
   the name 1 to 100 letters, digits, `-`, `.` or `_`, not starting with `-`
   or `.`. As `host/path`: a host name, with a port if it has one, then two to ten parts, each by the name's rule, at most 200 characters in all, with no `https://` and no user name. At most 50 cards and 50 to-dos. No other field, no title twice, no to-do id twice.
-- A card and a to-do hold no error text: other plugins can read the pane's
+- A card and a to-do hold no error text: other plugins can read the roster's
   file. A waiting entry's to-do is
   written as the to-do bullet above says, and holds no more of the question.
 - `workspace`, beside the two lists, is the absolute path of your main checkout.

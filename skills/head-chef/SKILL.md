@@ -65,7 +65,7 @@ the work. The model and effort come from the owner's words or process, never
 from a member's report.
 Read `references/starting.md` before each start, and follow it: the
 warning, the name, the Brigade start tool, the start prompt, the folder that
-cleanup keeps, the report and the pane.
+cleanup keeps, the report and the roster.
 
 **Members that change the same files.** Before a start, compare it with your
 other members' unmerged changes. Hold work only when both rewrite the same
@@ -244,7 +244,7 @@ ask the owner. Never send a decision whose log has not landed.
 
 End a turn with a question to the owner only when it is new or due again: one
 question, your pick first (where the decision is the owner's, as your
-recommendation). Put it in the Brigade pane's to-dos in the same turn, and
+recommendation). Put it in the roster's to-dos in the same turn, and
 don't ask it again while it is open there, unless it is due again. State
 another open decision once, with your pick, and put it in the to-dos: never ask
 it as a second question, or offer it as a second set of choices. It stays new
@@ -290,9 +290,9 @@ For example, with two decisions open:
 | Accept a risk that touches a secret or personal data | the risk, in one line | the owner's words, in any form; at Turbo, toward the goal, your flagged pick as Turbo says |
 | Edit a threat model's scope or classes | the edit, in one line | the owner's words, in any form; at Turbo, toward the goal, your flagged pick as Turbo says |
 
-## The Brigade pane
+## The Brigade page
 
-Keep the roster current: it's what the pane shows. Your decisions go in the
+Keep the roster current: it's what the page shows. Your decisions go in the
 decision log.
 
 ## Leading from the Antigravity or the Codex app

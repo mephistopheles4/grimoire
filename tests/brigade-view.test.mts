@@ -1,7 +1,5 @@
-// The Brigade pane's view module, tested at its own seam: its exports take
-// plain values and return what the pane would draw, so these tests check the
-// SVG source, its alt text and the terminal's text rows as strings. They do
-// not check element trees or paint.
+// brigade/view.ts at its own seam: the readers of a session's files, the ticks, the plan and the moves of a card,
+// each with plain values.
 //
 // The module is TypeScript. Node 24, the repository's floor, imports it as it
 // is, with type stripping on by default. On an older Node the import can fail
@@ -21,15 +19,10 @@ if (major < 24) {
 
 const view = await import('../brigade/view.ts');
 const roster = await import('../brigade/roster.ts');
-const viewModel = await import('../brigade/view-model.mjs');
-const { paneClosed } = await import('../brigade/browser-panel.ts');
-const { EMPTY_USAGE, LEGEND_MAX, SVG_MAX, limitName, num, resetsFromIso, snapshotFrom, svgText, tokens, usageView } = view;
 
 const NOW = Date.UTC(2026, 9, 6, 12, 0, 0);
 const at = ms => new Date(NOW + ms).toISOString();
 const MIN = 60000;
-const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'];
-const IMAGE_SURFACES = ['desktop', 'vscode', 'mobile'];
 
 const LONE = String.fromCharCode(0xd800);
 const NONCHAR = String.fromCodePoint(0xffff) + String.fromCodePoint(0xfffe);
@@ -37,452 +30,6 @@ const NONCHAR = String.fromCodePoint(0xffff) + String.fromCodePoint(0xfffe);
 // quotes, a closing tag, C0 and C1 controls, bidirectional marks, a zero-width
 // joiner, a lone surrogate and two code points XML forbids.
 const HOSTILE = `a<b>&amp;"q"'s'</svg><script>x</script>\u{0}\u{7}\u{85}\u{202E}rtl\u{2066}\u{200D}${LONE}${NONCHAR}z`;
-
-const snapshot = (over = {}) => ({
-  limits: [
-    { kind: 'five_hour', percent: 64, resetsAt: at(125 * MIN) },
-    { kind: 'seven_day', percent: 12.5, resetsAt: at(3 * 1440 * MIN + 4 * 60 * MIN) },
-  ],
-  context: { percent: 23, tokens: 46000, window: 200000 },
-  categories: [
-    { name: 'System prompt', kind: 'used', tokens: 3100 },
-    { name: 'Messages', kind: 'used', tokens: 40000 },
-    { name: 'MCP tools (deferred)', kind: 'deferred', tokens: 9000 },
-    { name: 'Empty row', kind: 'used', tokens: 0 },
-    { name: 'Free space', kind: 'free', tokens: 120000 },
-    { name: 'Autocompact buffer', kind: 'buffer', tokens: 36900 },
-  ],
-  ...over,
-});
-
-// Every attribute in the source, as [tag, name, value, tag index]. Outside
-// text is escaped, so a `<` in the source opens a real tag and a `"` ends a
-// value. A tag whose attributes are not all written name="value" matches no
-// tag here, so the openings are counted too, and a tag left unread fails the
-// check.
-function attributes(source) {
-  const out = [];
-  let tags = 0;
-  for (const tag of source.matchAll(/<([a-zA-Z]+)((?:\s+[^\s=>/]+="[^"]*")*)\s*\/?>/g)) {
-    for (const a of tag[2].matchAll(/([^\s=]+)="([^"]*)"/g)) out.push([tag[1], a[1], a[2], tags]);
-    tags += 1;
-  }
-  const openings = source.match(/<[a-zA-Z]+/g)?.length ?? 0;
-  assert.equal(tags, openings, 'every tag the source opens is read for its attributes');
-  return out;
-}
-
-// The allowlist every SVG this module builds is held to: a fixed set of
-// attribute names, each with the forms its value may take, and nothing else.
-// The classes `done` and `stopped` and the id `st` are admitted for the
-// status strip, the to-do bar and the cache bar, which build them, as
-// the threat model's R6 says. The class `proj` is admitted for the usage
-// image's projection (#275). The `tint-` and `ink-` classes are admitted for
-// the PR pill (#339). The class `idle` is admitted for the status strip's idle
-// count (#561). The `rv-` classes are admitted for the review marks (GRIM-415).
-const CLASSES = new Set(['muted', 'track', 'ok', 'warn', 'hot', 'free', 'buffer', 'c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'done', 'stopped', 'idle', 'proj', 'rule', 'tint-open', 'tint-draft', 'tint-merged', 'tint-closed', 'ink-open', 'ink-draft', 'ink-merged', 'ink-closed', 'rv-owner', 'rv-other', 'rv-changes', 'rv-commented']);
-const LENGTHS = new Set(['width', 'height', 'x', 'y', 'rx', 'cx', 'cy', 'r']);
-const NUMBER = /^\d+(?:\.\d+)?$/;
-const PERCENT = /^(\d+(?:\.\d+)?)%$/;
-const length = value => NUMBER.test(value) || (PERCENT.test(value) && Number(PERCENT.exec(value)[1]) <= 100);
-const allowed = (name, value, index) => {
-  if (LENGTHS.has(name)) return length(value);
-  if (name === 'class') return CLASSES.has(value);
-  if (name === 'id') return value === 'cb' || value === 'st';
-  if (name === 'clip-path') return value === 'url(#cb)' || value === 'url(#st)';
-  if (name === 'text-anchor') return value === 'end';
-  if (name === 'transform') return value === 'translate(-2 0)';
-  // Only on the outermost <svg>, which is the source's first tag.
-  if (name === 'xmlns') return value === 'http://www.w3.org/2000/svg' && index === 0;
-  return false;
-};
-
-function assertAllowlisted(source) {
-  assert.match(source, /^<svg /, 'the source opens with the outermost <svg>');
-  // Every < opens a tag or a closing tag: no comment, CDATA section,
-  // declaration or processing instruction, none of which the checks below read.
-  assert.doesNotMatch(source, /<[^a-zA-Z/]|<\/[^a-zA-Z]/, 'every < opens a tag');
-  // At most one style block, holding exactly the module's own style text.
-  const styles = [...source.matchAll(/<style>(.*?)<\/style>/g)];
-  assert.equal(styles.length, source.match(/<style/g)?.length ?? 0, 'every style block is read');
-  assert.ok(styles.length <= 1, 'at most one style block');
-  for (const s of styles) assert.equal(s[1], view.STYLE, "the style block is the module's own");
-  const attrs = attributes(source);
-  assert.ok(attrs.length > 0, 'the source has attributes to check');
-  for (const [tag, name, value, index] of attrs) {
-    assert.ok(allowed(name, value, index), `<${tag} ${name}="${value}"> is not on the attribute allowlist`);
-  }
-  // Every tag is one the module writes, every <svg> closes, and nothing
-  // follows the outermost one's close.
-  for (const t of source.matchAll(/<\/?([a-zA-Z]+)/g)) {
-    assert.ok(['svg', 'style', 'text', 'rect', 'clipPath', 'g', 'circle'].includes(t[1]), `unexpected tag <${t[1]}>`);
-  }
-  assert.equal(source.match(/<\/svg>/g)?.length ?? 0, source.match(/<svg[\s>]/g)?.length ?? 0, 'as many </svg> as <svg openings');
-  assert.ok(source.endsWith('</svg>'), 'the source ends with </svg>');
-  // The outermost <svg> closes last: the depth reaches 0 only at the end.
-  let depth = 0;
-  for (const m of source.matchAll(/<svg[\s>]|<\/svg>/g)) {
-    assert.ok(depth > 0 || m.index === 0, 'nothing follows the outermost </svg>');
-    depth += m[0] === '</svg>' ? -1 : 1;
-  }
-  assert.doesNotMatch(source, /NaN|Infinity/);
-}
-
-const svgOf = (s, surface = 'desktop') => {
-  const v = usageView(s, surface, NOW);
-  assert.equal(v.kind, 'svg', `expected an SVG on ${surface}, got ${v.kind}`);
-  return v;
-};
-
-// --- the allowlist itself --------------------------------------------------
-
-const OK_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8"><rect class="track" x="0" y="0" width="100%" height="8" rx="4"/></svg>';
-
-test('the attribute allowlist admits each form it lists', () => {
-  assertAllowlisted(OK_SVG);
-  assertAllowlisted(`<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8"><style>${view.STYLE}</style></svg>`);
-  assertAllowlisted(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8">' +
-      '<clipPath id="st"><rect width="100%" height="8" rx="4"/></clipPath>' +
-      '<g clip-path="url(#st)"><svg x="12.5%" width="37.5%" height="8"><rect class="done" width="100%" height="8" transform="translate(-2 0)"/></svg></g>' +
-      '<text class="muted" x="100%" y="12" text-anchor="end">a</text><circle class="stopped" cx="4" cy="8" r="4"/></svg>',
-  );
-});
-
-test('the attribute allowlist refuses each form it leaves out', () => {
-  const refused = {
-    'an unknown attribute name with a number value': '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8" opacity="1"></svg>',
-    'a fill attribute': '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8"><rect fill="red" width="1"/></svg>',
-    'an event handler': '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8" onload="x"></svg>',
-    'a viewBox': '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="8" viewBox="0 0 100 8"></svg>',
-    'xmlns on a nested svg': '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8"><svg xmlns="http://www.w3.org/2000/svg" width="1"></svg></svg>',
-    'another namespace': '<svg xmlns="http://www.w3.org/1999/xhtml" width="100%" height="8"></svg>',
-    'a percentage over 100': '<svg xmlns="http://www.w3.org/2000/svg" width="101%" height="8"></svg>',
-    'a negative length': '<svg xmlns="http://www.w3.org/2000/svg" width="-1" height="8"></svg>',
-    'a length with a unit': '<svg xmlns="http://www.w3.org/2000/svg" width="10px" height="8"></svg>',
-    'an id outside the set': '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8"><clipPath id="bar"><rect width="1"/></clipPath></svg>',
-    'a clip-path outside the set': '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8"><g clip-path="url(#bar)"></g></svg>',
-    'a class outside the set': '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8"><rect class="x" width="1"/></svg>',
-    'another transform': '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8"><rect width="1" transform="scale(2)"/></svg>',
-    'another text-anchor': '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8"><text x="0" text-anchor="middle">a</text></svg>',
-    'text after the close': `${OK_SVG}x`,
-    'a tag after the close': `${OK_SVG}<svg width="1"></svg>`,
-    'an <svg> left open': '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8"><svg width="1"></svg>',
-    'a tag outside the set': '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8"><image width="1"/></svg>',
-    'a tag whose attributes cannot be read': '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8"><rect width=1/></svg>',
-    'a comment': '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8"><!-- x --></svg>',
-    'a CDATA section': '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8"><text x="0"><![CDATA[x]]></text></svg>',
-    'a declaration': '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8"><!ENTITY x "y"></svg>',
-    'a processing instruction': '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8"><?x y?></svg>',
-    'a style block with other text': '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8"><style>@import url(x);</style></svg>',
-    'two style blocks': `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="8"><style>${view.STYLE}</style><style>${view.STYLE}</style></svg>`,
-  };
-  for (const [name, source] of Object.entries(refused)) {
-    assert.throws(() => assertAllowlisted(source), assert.AssertionError, name);
-  }
-});
-
-// --- the import seam -------------------------------------------------------
-
-test('the view module and the roster module import under node --test', () => {
-  assert.equal(typeof usageView, 'function');
-  assert.equal(typeof roster.oneLine, 'function');
-});
-
-// --- the usage view on each surface ----------------------------------------
-
-test('a non-terminal surface gets an SVG: a bar per rate limit, "Resets in ... · NN%", a segmented context bar and a legend', () => {
-  for (const surface of IMAGE_SURFACES) {
-    const v = svgOf(snapshot(), surface);
-    assert.match(v.source, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" /);
-    assert.ok(v.source.includes('>Current session</text>'));
-    assert.ok(v.source.includes('>Weekly limit</text>'));
-    assert.ok(v.source.includes('>Resets in 2 hr 5 min · 64%</text>'));
-    assert.ok(v.source.includes('>Resets in 3 d 4 hr · 13%</text>'));
-    // One track per rate-limit bar, then the context track, each full width.
-    assert.equal(v.source.match(/<rect class="track" x="0" y="[\d.]+" width="100%"/g).length, 3);
-    // A fill in percentages over a fixed 6 px stub, so a small one stays seen.
-    assert.match(v.source, /<rect class="ok" x="0" y="20" width="6" height="6" rx="3"\/><rect class="ok" x="0" y="20" width="64%" height="6" rx="3"\/>/);
-    assert.match(v.source, /<rect class="ok" x="0" y="58" width="6" height="6" rx="3"\/><rect class="ok" x="0" y="58" width="12.5%" height="6" rx="3"\/>/);
-    // Right-aligned text sits at 100% of the image or of its legend column;
-    // left-aligned text at 0, or a fixed step past a legend dot.
-    const anchored = [...v.source.matchAll(/<text [^>]*text-anchor="end"[^>]*>/g)].map(m => m[0]);
-    assert.equal(anchored.length, 7);
-    for (const t of anchored) assert.match(t, / x="100%" /);
-    for (const t of v.source.matchAll(/<text (?:class="muted" )?x="([^"]+)"/g)) assert.ok(['0', '100%', '14', '24'].includes(t[1]), `text at ${t[1]}`);
-    // The context bar: four segments (deferred and empty rows left out),
-    // clipped to the rounded track.
-    const bar = v.source.match(/<g clip-path="url\(#cb\)">(.*?)<\/g>/)[1];
-    assert.equal(bar.match(/<rect /g).length, 4);
-    assert.match(bar, /class="c0".*class="c1".*class="free".*class="buffer"/);
-    // Each used segment sits in a nested <svg> placed in percentages, its
-    // rect moved 2 px left, so the nested <svg> cuts a gap that survives the
-    // stretch; free space and buffer are plain rects, with no gap.
-    assert.equal([...bar.matchAll(/<svg x="[\d.]+%" y="[\d.]+" width="[\d.]+%" height="8"><rect class="c\d" width="100%" height="8" transform="translate\(-2 0\)"\/><\/svg>/g)].length, 2);
-    assert.match(bar, /<rect class="free" x="[\d.]+%" y="[\d.]+" width="[\d.]+%" height="8"\/>/);
-    // The legend: dot, name and tokens per drawn row, in two columns, each a
-    // nested <svg> half the image wide.
-    assert.equal(v.source.match(/<circle /g).length, 4);
-    for (const name of ['System prompt', 'Messages', 'Free space', 'Autocompact buffer']) assert.ok(v.source.includes(`>${name}</text>`));
-    assert.deepEqual([...new Set([...v.source.matchAll(/<svg x="([^"]+)" y="[\d.]+" width="50%" height="18">/g)].map(m => m[1]))], ['0', '50%'], 'two columns');
-    assert.ok(!v.source.includes('deferred'));
-    assert.ok(!v.source.includes('Empty row'));
-    assert.ok(v.source.includes('>3.1k</text>') && v.source.includes('>40k</text>'));
-    // Full width: placed in percentages, with no viewBox and no width to pass.
-    assert.match(v.source, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="100%" height="\d+">/);
-    assert.ok(!v.source.includes('viewBox'));
-    assert.ok(!('width' in v), 'the view carries no width');
-    assert.ok(Number.isFinite(v.height) && v.height > 0);
-    assert.ok(v.source.includes(`height="${v.height}"`));
-    assertAllowlisted(v.source);
-  }
-});
-
-test('the alt text names each bar and its percentage', () => {
-  const { alt } = svgOf(snapshot());
-  assert.match(alt, /Current session 64%/);
-  assert.match(alt, /Weekly limit 13%/);
-  assert.match(alt, /Context 23%: System prompt 3\.1k, Messages 40k, Free space 120k, Autocompact buffer 37k/);
-});
-
-test('a bar is amber from 75% and red from 90%', () => {
-  const cls = p => {
-    const v = svgOf(snapshot({ limits: [{ kind: 'five_hour', percent: p }], categories: undefined }));
-    return v.source.match(/<rect class="(ok|warn|hot)"/)?.[1];
-  };
-  assert.equal(cls(74.9), 'ok');
-  assert.equal(cls(75), 'warn');
-  assert.equal(cls(89.9), 'warn');
-  assert.equal(cls(90), 'hot');
-  assert.equal(cls(0), undefined, 'an empty window draws its track only');
-  const tone = p => usageView({ limits: [{ kind: 'five_hour', percent: p }], context: {} }, 'terminal', NOW).rows[0].tone;
-  assert.deepEqual([tone(10), tone(75), tone(90)], ['success', 'warning', 'error']);
-});
-
-test('the terminal gets text rows, never SVG: a Context row, then a row per rate limit', () => {
-  const v = usageView(snapshot(), 'terminal', NOW);
-  assert.equal(v.kind, 'text');
-  assert.ok(!JSON.stringify(v).includes('<svg'));
-  assert.deepEqual(
-    v.rows.map(r => [r.name.trim(), r.percent, r.note]),
-    [
-      ['Context', '23%', '46k of 200k'],
-      ['Current session', '64%', 'Resets in 2 hr 5 min'],
-      ['Weekly limit', '13%', 'Resets in 3 d 4 hr'],
-    ],
-  );
-  // Names are padded to one width, so the bars line up.
-  assert.equal(new Set(v.rows.map(r => r.name.length)).size, 1);
-  // 23% of 20 cells is 4.6 cells: four full and one at five eighths, then
-  // blanks to make 20. The dim end marks are the render's, not the bar's.
-  assert.equal(v.rows[0].bar, `████▋${' '.repeat(15)}`);
-  // The weekly row draws its projection (#275), so its bar stops at the
-  // bar's end and the cells after it are the ░ cells and the blanks: the two
-  // together are always 20.
-  for (const r of v.rows) assert.equal([...(r.bar + r.ahead)].length, 20);
-});
-
-test('with no rate limits and no breakdown the view is "nothing yet" on every surface', () => {
-  for (const surface of SURFACES) {
-    assert.deepEqual(usageView(EMPTY_USAGE, surface, NOW), { kind: 'none' });
-    assert.deepEqual(usageView({ limits: [], context: {}, categories: [] }, surface, NOW), { kind: 'none' });
-
-    // A breakdown of deferred and empty rows only draws nothing.
-    const bare = { limits: [], context: {}, categories: [{ name: 'x', kind: 'deferred', tokens: 5 }, { name: 'y', kind: 'used', tokens: 0 }] };
-    assert.deepEqual(usageView(bare, surface, NOW), { kind: 'none' });
-  }
-});
-
-test('the view never throws on a reading of the wrong shape', () => {
-  for (const reading of [undefined, null, 0, 'x', [], {}, { rateLimits: 'x', context: 5 }, { rateLimits: [null, 1, {}], context: { breakdown: { categories: 'x' } } }]) {
-    const s = snapshotFrom(reading);
-    for (const surface of SURFACES) assert.deepEqual(usageView(s, surface, NOW), { kind: 'none' });
-  }
-});
-
-// --- "Resets in" -----------------------------------------------------------
-
-test('"Resets in" reads minutes, hours and minutes, or days and hours', () => {
-  assert.equal(resetsFromIso(at(7 * MIN), NOW), 'Resets in 7 min');
-  assert.equal(resetsFromIso(at(59 * MIN), NOW), 'Resets in 59 min');
-  assert.equal(resetsFromIso(at(60 * MIN), NOW), 'Resets in 1 hr 0 min');
-  assert.equal(resetsFromIso(at(125 * MIN), NOW), 'Resets in 2 hr 5 min');
-  assert.equal(resetsFromIso(at(1440 * MIN), NOW), 'Resets in 1 d 0 hr');
-  assert.equal(resetsFromIso(at((2 * 1440 + 3 * 60 + 59) * MIN), NOW), 'Resets in 2 d 3 hr');
-});
-
-test('"Resets in" reads a past time as 0 min, and a missing or invalid time as nothing', () => {
-  assert.equal(resetsFromIso(at(-90 * MIN), NOW), 'Resets in 0 min');
-  assert.equal(resetsFromIso(at(0), NOW), 'Resets in 0 min');
-  assert.equal(resetsFromIso(undefined, NOW), undefined);
-  for (const bad of ['', 'soon', '2026-10-06', '2026-13-01T00:00:00Z', '2026-02-30T00:00:00Z', '2026-10-06T25:00:00Z', '2026-10-06T12:00:00', 'NaN', '2026-10-06T12:00:00Zjunk']) {
-    assert.equal(resetsFromIso(bad, NOW), undefined, bad);
-  }
-  // An offset and a long fraction read as the same moment.
-  assert.equal(resetsFromIso('2026-10-06T14:05:00+02:00', NOW), 'Resets in 5 min');
-  assert.equal(resetsFromIso('2026-10-06T12:05:00.123456Z', NOW), 'Resets in 5 min');
-  // The SVG and the text rows then show no reset, only the percent.
-  const s = { limits: [{ kind: 'five_hour', percent: 10, resetsAt: 'soon' }], context: {} };
-  assert.ok(svgOf(s).source.includes('>10%</text>'));
-  assert.equal(usageView(s, 'terminal', NOW).rows[0].note, '');
-});
-
-// --- the SVG text path -----------------------------------------------------
-
-test('outside text in the SVG is cleaned, stripped of XML-invalid code points, then escaped', () => {
-  const s = snapshot({
-    limits: [{ kind: HOSTILE, percent: 50, resetsAt: at(5 * MIN) }, { kind: HOSTILE, percent: 20, resetsAt: HOSTILE }],
-    categories: [{ name: HOSTILE, kind: 'used', tokens: 1000 }, { name: HOSTILE, kind: 'free', tokens: 500 }],
-  });
-  for (const surface of IMAGE_SURFACES) {
-    const v = svgOf(s, surface);
-    assert.ok(!v.source.includes('<script'));
-    assert.ok(!v.source.includes('<b>'));
-    assert.ok(!v.source.includes(LONE));
-    assert.ok(!/[\u{0}-\u{1F}\u{7F}-\u{9F}\u{202E}\u{2066}\u{200D}\u{FFFE}\u{FFFF}]/u.test(v.source));
-    // The rate-limit kind is cut to 30 characters, the category name to 60,
-    // each after cleaning and before escaping.
-    const expectKind = svgText(HOSTILE, 30);
-    const expectName = svgText(HOSTILE, 60);
-    assert.ok(v.source.includes(`>${expectKind}</text>`), 'the kind is drawn as escaped text');
-    assert.ok(v.source.includes(`>${expectName}</text>`), 'the category name is drawn as escaped text');
-    assert.ok(expectName.includes('a&lt;b&gt;&amp;amp;&quot;q&quot;&#39;s&#39;&lt;/svg&gt;&lt;script&gt;'));
-    assertAllowlisted(v.source);
-    // The alt text is cleaned to one line too.
-    assert.ok(!/[\u{0}-\u{1F}\u{202E}\u{2066}\u{200D}]/u.test(v.alt));
-  }
-});
-
-test('svgText applies the one-line cleaner first, then removes XML-invalid code points, then escapes', () => {
-  assert.equal(svgText('x\u{7}y', 10), 'x y');
-  assert.equal(svgText(`a${LONE}b${NONCHAR}c`, 10), 'abc');
-  assert.equal(svgText(`&<>"'`, 10), '&amp;&lt;&gt;&quot;&#39;');
-  // Cut before escaping: the cut counts characters, not entities.
-  assert.equal(svgText('<<<<<', 3), '&lt;&lt;…');
-  assert.equal(svgText('a\u{202E}b\u{200F}c', 10), roster.oneLine('a\u{202E}b\u{200F}c', 10));
-});
-
-test('a NaN or infinite number never reaches an attribute', () => {
-  for (const bad of [NaN, Infinity, -Infinity]) {
-    const s = {
-      limits: [{ kind: 'five_hour', percent: bad }, { kind: 'seven_day', percent: 50 }],
-      context: { percent: bad, tokens: bad, window: bad },
-      categories: [{ name: 'a', kind: 'used', tokens: bad }, { name: 'b', kind: 'used', tokens: 10 }, { name: 'c', kind: 'free', tokens: 1e300 }],
-    };
-    for (const surface of SURFACES) {
-      const v = usageView(s, surface, bad);
-      assert.doesNotMatch(JSON.stringify(v), /NaN|Infinity/);
-      if (v.kind === 'svg') assertAllowlisted(v.source);
-    }
-  }
-  assert.equal(num(NaN), '0');
-  assert.equal(num(Infinity), '0');
-  assert.equal(num(-5), '0');
-  assert.equal(num(1e300), '100000');
-  assert.equal(num(1 / 3), '0.33');
-});
-
-test('pct is num up to 100, then %', () => {
-  const { pct } = view;
-  assert.deepEqual([NaN, Infinity, -Infinity, -1, 0, 12.345, 100, 150, 1e300].map(pct), ['0%', '0%', '0%', '0%', '0%', '12.35%', '100%', '100%', '100%']);
-});
-
-test('the eighth-block bar: full cells, one partial cell, then blanks, always exactly its cell count', () => {
-  const { eighthBar } = view;
-  assert.equal(eighthBar(0, 20), ' '.repeat(20));
-  assert.equal(eighthBar(1, 20), '█'.repeat(20));
-  assert.equal(eighthBar(0.5, 16), `${'█'.repeat(8)}${' '.repeat(8)}`);
-  // Rounded to the nearest eighth of a cell: 1/160 of 20 cells is one eighth.
-  assert.equal(eighthBar(1 / 160, 20), `▏${' '.repeat(19)}`);
-  assert.equal(eighthBar(7 / 160, 20), `▉${' '.repeat(19)}`);
-  assert.equal(eighthBar(0.4 / 160, 20), ' '.repeat(20));
-  const partials = [...'▏▎▍▌▋▊▉'];
-  for (let k = 1; k <= 7; k++) assert.equal(eighthBar((8 + k) / 256, 32), `█${partials[k - 1]}${' '.repeat(30)}`);
-  // Clamped to between 0 and 1, a number that is not finite read as 0; it
-  // never throws and always returns its cell count, counted by code points.
-  for (const cells of [16, 20, 32]) {
-    for (const bad of [NaN, Infinity, -Infinity, -0.5, -1e300, 1.5, 1e300, Number.MIN_VALUE, 1 - Number.EPSILON]) {
-      const bar = eighthBar(bad, cells);
-      assert.equal([...bar].length, cells, `${bad} over ${cells}`);
-      assert.match(bar, /^█*[▏▎▍▌▋▊▉]? *$/u);
-    }
-    assert.equal(eighthBar(Infinity, cells), ' '.repeat(cells), 'Infinity is not a number to draw: empty');
-    assert.equal(eighthBar(1.5, cells), '█'.repeat(cells));
-    assert.equal(eighthBar(-0.5, cells), ' '.repeat(cells));
-  }
-});
-
-test('the terminal usage rows clamp too: a percent past 100 is a full bar, and every bar is 20 cells', () => {
-  const s = { limits: [{ kind: 'five_hour', percent: 100000 }, { kind: 'seven_day', percent: 0 }], context: { percent: 250, tokens: 1, window: 1 } };
-  const v = usageView(s, 'terminal', NOW);
-  assert.deepEqual(v.rows.map(r => r.bar), ['█'.repeat(20), '█'.repeat(20), ' '.repeat(20)]);
-});
-
-test('the legend holds at most 12 categories', () => {
-  const categories = Array.from({ length: 30 }, (_, i) => ({ name: `row ${i}`, kind: 'used', tokens: 100 + i }));
-  const v = svgOf({ limits: [], context: {}, categories });
-  assert.equal(LEGEND_MAX, 12);
-  assert.equal(v.source.match(/<circle /g).length, 12);
-  assert.ok(v.source.includes('>row 11</text>') && !v.source.includes('>row 12</text>'));
-  assertAllowlisted(v.source);
-});
-
-test('an SVG over 131,072 characters falls back to the text bars', () => {
-  assert.equal(SVG_MAX, 131072);
-  const limits = Array.from({ length: 20 }, (_, i) => ({ kind: `k${'<'.repeat(28)}${i}`, percent: 50, resetsAt: at(i * MIN) }));
-  const s = { limits, context: {} };
-  const size = usageView(s, 'desktop', NOW).source.length;
-  // The default cap is the engine's: at that cap this snapshot is an image.
-  assert.equal(usageView(s, 'desktop', NOW, SVG_MAX).kind, 'svg');
-  // One character under its size, it falls back on every image surface.
-  for (const surface of IMAGE_SURFACES) {
-    const v = usageView(s, surface, NOW, size - 1);
-    assert.equal(v.kind, 'text', `${surface} falls back`);
-    assert.equal(v.rows.length, 20);
-  }
-  assert.equal(usageView(s, 'desktop', NOW, size).kind, 'svg');
-  // The stored caps keep the largest snapshot far below the engine's cap.
-  const largest = {
-    limits: Array.from({ length: 30 }, (_, i) => ({ kind: `${'<'.repeat(200)}`, percent: 99, resetsAt: at(i * MIN) })),
-    context: { percent: 99, tokens: 1e10, window: 1e10 },
-    categories: Array.from({ length: 60 }, () => ({ name: '&'.repeat(200), kind: 'used', tokens: 1e10 })),
-  };
-  assert.ok(usageView(largest, 'desktop', NOW).source.length < SVG_MAX / 4);
-});
-// --- rate-limit names ------------------------------------------------------
-
-test('rate-limit kinds that name a prototype member draw as text on every surface', () => {
-  for (const kind of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf']) {
-    assert.equal(limitName(kind), kind);
-    const s = { limits: [{ kind, percent: 42, resetsAt: at(3 * MIN) }], context: {} };
-    const t = usageView(s, 'terminal', NOW);
-    assert.equal(t.kind, 'text');
-    assert.equal(t.rows[0].name, kind);
-    for (const surface of IMAGE_SURFACES) {
-      const v = svgOf(s, surface);
-      assert.ok(v.source.includes(`>${kind}</text>`), `${kind} on ${surface}`);
-      assert.match(v.alt, new RegExp(`${kind} 42%`));
-    }
-  }
-  assert.equal(limitName('five_hour'), 'Current session');
-  assert.equal(limitName('seven_day'), 'Weekly limit');
-  assert.equal(limitName('spend_limit'), 'Spend limit');
-  assert.equal(limitName('x'.repeat(40)), `${'x'.repeat(29)}…`);
-});
-
-// --- what is fetched and stored --------------------------------------------
-
-// The engine's kit cannot raise the owner's close, so brigade/mod/seat.ts hands its calls to this function.
-test('the close of the pane gives up the seat in the browser panel only when no seat holds the reads (GRIM-346)', () => {
-  const closed = holds => {
-    const did = [];
-    const call = name => () => void did.push(name);
-    paneClosed({ seatHolds: () => holds, shutFooter: call('shutFooter'), disarm: call('disarm'), leaveBrowser: call('leaveBrowser') });
-    return did;
-  };
-  assert.deepEqual(closed(true), ['shutFooter']);
-  assert.deepEqual(closed(false), ['disarm', 'leaveBrowser']);
-});
 
 test('the plan file takes the two limits of a reading, as numbers, and leaves out every other kind and one with no reset time', () => {
   const { checkPlan, MAX_PLAN_BYTES, planFrom } = view;
@@ -506,460 +53,6 @@ test('a plan file that is not in its one shape is none', () => {
     assert.equal(checkPlan(JSON.stringify(bad)), undefined, JSON.stringify(bad));
   }
   for (const raw of ['', '{', JSON.stringify(good).slice(0, -2)]) assert.equal(checkPlan(raw), undefined, raw);
-});
-
-test('the stored snapshot holds only the fields the view draws', () => {
-  const reading = {
-    startedAt: 1,
-    cost: { usd: 3.5 },
-    rateLimits: [
-      { kind: 'five_hour', percentUsed: 64, resetsAt: at(5 * MIN), extra: 'x' },
-      { kind: 'seven_day', percentUsed: 12 },
-      { kind: 'bad', percentUsed: -1 },
-      { kind: 'bad', percentUsed: NaN },
-      { kind: 5, percentUsed: 1 },
-    ],
-    context: {
-      tokens: 46000,
-      window: 200000,
-      percent: 23,
-      breakdown: {
-        totalTokens: 46000,
-        maxTokens: 200000,
-        rawMaxTokens: 200000,
-        percentage: 23,
-        model: 'some-model',
-        autoCompactThreshold: 160000,
-        memoryFiles: [{ path: 'C:\\Users\\someone\\secret\\CLAUDE.md', tokens: 10 }],
-        mcpTools: [{ name: 'tool', serverName: 'server', tokens: 5 }],
-        agents: [],
-        gridRows: [[{ color: 'x', isFilled: true, categoryName: 'Messages' }]],
-        apiUsage: { input_tokens: 1 },
-        categories: [
-          { name: 'Messages', tokens: 40000, color: 'promptBorder', isDeferred: false, kind: 'used' },
-          { name: 'Free space', tokens: 120000, color: 'inactive', isDeferred: false, kind: 'free' },
-          { name: 'Odd', tokens: 1, color: 'x', isDeferred: false, kind: 'other' },
-          { name: 'Negative', tokens: -3, color: 'x', isDeferred: false, kind: 'used' },
-        ],
-      },
-    },
-  };
-  const s = snapshotFrom(reading);
-  assert.deepEqual(s, {
-    limits: [
-      { kind: 'five_hour', percent: 64, resetsAt: at(5 * MIN) },
-      { kind: 'seven_day', percent: 12 },
-    ],
-    context: { percent: 23, tokens: 46000, window: 200000 },
-    categories: [
-      { name: 'Messages', kind: 'used', tokens: 40000 },
-      { name: 'Free space', kind: 'free', tokens: 120000 },
-    ],
-  });
-  assert.ok(!JSON.stringify(s).includes('secret'));
-  // With no breakdown in the reading, no categories are stored.
-  assert.equal(snapshotFrom({ rateLimits: [], context: { window: 1 } }).categories, undefined);
-});
-
-test('a stored snapshot is bounded: 20 limits, 50 categories, 200 characters a text', () => {
-  const s = snapshotFrom({
-    rateLimits: Array.from({ length: 30 }, (_, i) => ({ kind: `k${i}`, percentUsed: 1 })).concat([{ kind: 'x'.repeat(201), percentUsed: 1 }]),
-    context: { breakdown: { categories: Array.from({ length: 60 }, (_, i) => ({ name: `n${i}`, kind: 'used', tokens: 1 })) } },
-  });
-  assert.equal(s.limits.length, 20);
-  assert.equal(s.categories.length, 50);
-  assert.equal(snapshotFrom({ rateLimits: [{ kind: 'x'.repeat(201), percentUsed: 1 }] }).limits.length, 0);
-  assert.equal(snapshotFrom({ rateLimits: [{ kind: 'k', percentUsed: 1, resetsAt: 'x'.repeat(41) }] }).limits[0].resetsAt, undefined);
-});
-
-// --- token counts ----------------------------------------------------------
-
-test('token counts read "Nk" from 10,000, "N.Nk" from 1,000, and "N" below', () => {
-  assert.deepEqual([0, 999, 1000, 1049, 9999, 10000, 46000, 123456].map(tokens), ['0', '999', '1.0k', '1.0k', '9.9k', '10k', '46k', '123k']);
-  assert.equal(tokens(NaN), '0');
-  assert.equal(tokens(-1), '0');
-});
-
-// --- after move 4's review -------------------------------------------------
-
-test('a context reading with no rate limit shows a Context row, on the terminal and as text on every other surface', () => {
-  const s = { limits: [], context: { percent: 40, tokens: 80000, window: 200000 } };
-  for (const surface of SURFACES) {
-    const v = usageView(s, surface, NOW);
-    assert.equal(v.kind, 'text', surface);
-    assert.deepEqual(v.rows.map(r => [r.name, r.percent, r.note]), [['Context', '40%', '80k of 200k']]);
-  }
-});
-
-test('the image and the terminal show one context figure for one reading', () => {
-  const s = snapshot();
-  const image = svgOf(s);
-  const row = usageView(s, 'terminal', NOW).rows[0];
-  assert.ok(image.source.includes('>46k / 200k · 23%</text>'));
-  assert.deepEqual([row.percent, row.note], ['23%', '46k of 200k']);
-  // Without the engine's reading, the figures are summed from the rows.
-  const summed = svgOf(snapshot({ context: {} }));
-  assert.ok(summed.source.includes('>43k / 200k · 22%</text>'));
-  assert.match(summed.alt, /Context 22%/);
-});
-
-test('a stored snapshot of the wrong shape is checked again: the view never throws and every attribute stays on the allowlist', () => {
-  const stored = [
-    undefined,
-    null,
-    'x',
-    { limits: 'x', context: null },
-    { context: { percent: 'x' } },
-    { limits: [{ kind: 5, percent: 1 }, { kind: 'ok', percent: 'x' }, null], context: {} },
-    { limits: [], context: {}, categories: [{ name: null, kind: 'used', tokens: 5 }, { name: 'odd', kind: 'other', tokens: 5 }, { name: 'n', kind: 7, tokens: 5 }] },
-    { limits: Array.from({ length: 500 }, () => ({ kind: 'k', percent: 1 })), context: {} },
-    { limits: [{ kind: 'five_hour', percent: 10 }], context: {}, categories: [{ name: 'a', kind: 'used', tokens: 5 }, { name: 'odd', kind: 'other', tokens: 5 }] },
-  ];
-  for (const s of stored) {
-    for (const surface of SURFACES) {
-      const v = usageView(s, surface, NOW);
-      if (v.kind === 'svg') {
-        assertAllowlisted(v.source);
-        assert.ok(!v.source.includes('odd'));
-      }
-      if (v.kind === 'text') assert.ok(v.rows.length <= 21, 'the stored caps hold on the way out too');
-    }
-  }
-  assert.deepEqual(usageView({ limits: [{ kind: 'k', percent: 'x' }], context: {} }, 'desktop', NOW), { kind: 'none' });
-});
-
-// --- the usage projection --------------------------------------------------
-//
-// Spec revision 3 on #251, S10; ticket #275. The session limit's pace comes
-// from the samples the pane takes of it, the weekly limit's from its average
-// since the week began.
-
-const { MAX_SAMPLES, SAMPLE_MS, addSample, projection, roughTime, samplesFrom } = view;
-const DAY = 1440 * MIN;
-const sample = (ms, percent) => ({ at: NOW + ms, percent });
-const fiveHour = (percent, resetMs) => ({ kind: 'five_hour', percent, resetsAt: at(resetMs) });
-const sevenDay = (percent, resetMs) => ({ kind: 'seven_day', percent, resetsAt: at(resetMs) });
-// 44% twenty minutes ago and 64% now: a pace of 1% a minute.
-const PACED = [sample(-20 * MIN, 44), sample(0, 64)];
-
-test('the sample buffer keeps a sample at most every 30 s and at most 120', () => {
-  assert.equal(SAMPLE_MS, 30000);
-  assert.equal(MAX_SAMPLES, 120);
-  const reading = percent => ({ limits: [fiveHour(percent, 60 * MIN)], context: {} });
-  const first = addSample([], reading(10), NOW);
-  assert.deepEqual(first, [{ at: NOW, percent: 10 }]);
-  // Under 30 s after the last sample nothing is added; at 30 s one is.
-  assert.deepEqual(addSample(first, reading(11), NOW + 29999), first);
-  assert.deepEqual(addSample(first, reading(11), NOW + 30000), [{ at: NOW, percent: 10 }, { at: NOW + 30000, percent: 11 }]);
-  // A full buffer drops its oldest sample.
-  const full = Array.from({ length: 120 }, (_, i) => sample(i * SAMPLE_MS, 10));
-  const next = addSample(full, reading(10), NOW + 120 * SAMPLE_MS);
-  assert.equal(next.length, 120);
-  assert.deepEqual(next[0], sample(SAMPLE_MS, 10));
-  assert.deepEqual(next.at(-1), sample(120 * SAMPLE_MS, 10));
-});
-
-test('a lower percent than the last sample means the window reset: the buffer starts over', () => {
-  const kept = [sample(-10 * MIN, 50), sample(-5 * MIN, 60)];
-  assert.deepEqual(addSample(kept, { limits: [fiveHour(2, 300 * MIN)], context: {} }, NOW), [sample(0, 2)]);
-  // Inside 30 s too: a reset is never skipped.
-  assert.deepEqual(addSample([sample(-1000, 60)], { limits: [fiveHour(1, 300 * MIN)], context: {} }, NOW), [sample(0, 1)]);
-});
-
-test('a sample dated after the clock starts the buffer over, so a planted future time cannot stop the sampling', () => {
-  const planted = [sample(-MIN, 10), sample(DAY, 20)];
-  assert.deepEqual(addSample(planted, { limits: [fiveHour(30, 60 * MIN)], context: {} }, NOW), [sample(0, 30)]);
-});
-
-test('only the session limit is sampled, and never with a value the buffer check would refuse', () => {
-  const kept = [sample(-MIN, 10)];
-  const without = [
-    { limits: [], context: {} },
-    { limits: [sevenDay(40, DAY), { kind: 'gateway_hour', percent: 40, resetsAt: at(MIN) }], context: {} },
-    // Over 100% is outside the buffer's range: the buffer is kept as it is.
-    { limits: [fiveHour(100.5, MIN)], context: {} },
-  ];
-  for (const s of without) assert.deepEqual(addSample(kept, s, NOW), kept);
-  for (const bad of [NaN, Infinity, -Infinity]) assert.deepEqual(addSample(kept, { limits: [fiveHour(20, MIN)], context: {} }, bad), kept);
-  // A stored buffer that fails its check is treated as empty.
-  assert.deepEqual(addSample('x', { limits: [fiveHour(20, MIN)], context: {} }, NOW), [sample(0, 20)]);
-  // Every buffer it returns passes the check unchanged.
-  let buffer = [];
-  for (let i = 0; i < 300; i++) {
-    buffer = addSample(buffer, { limits: [fiveHour((i * 7) % 101, MIN)], context: {} }, NOW + i * 17000);
-    assert.deepEqual(samplesFrom(buffer), buffer);
-  }
-});
-
-test('samplesFrom treats a buffer that fails its checks as empty', () => {
-  const good = [sample(-2 * MIN, 0), sample(-MIN, 50.5), sample(0, 100)];
-  assert.deepEqual(samplesFrom(good), good);
-  assert.deepEqual(samplesFrom([{ at: NOW, percent: 5, extra: 'C:\\Users\\someone' }]), [{ at: NOW, percent: 5 }], 'only at and percent are kept');
-  const failing = {
-    'not a list': { 0: sample(0, 1) },
-    'a string': 'x',
-    'over 120 samples': Array.from({ length: 121 }, (_, i) => sample(i * SAMPLE_MS, 1)),
-    'a null sample': [sample(0, 1), null],
-    'a list as a sample': [[NOW, 1]],
-    'a time that is not finite': [{ at: Infinity, percent: 1 }],
-    'a time that is not a number': [{ at: String(NOW), percent: 1 }],
-    'a NaN percent': [{ at: NOW, percent: NaN }],
-    'a negative percent': [{ at: NOW, percent: -1 }],
-    'a percent over 100': [{ at: NOW, percent: 100.01 }],
-    'two samples at one time': [sample(0, 1), sample(0, 2)],
-    'times going back': [sample(0, 1), sample(-1, 2)],
-  };
-  for (const [name, stored] of Object.entries(failing)) assert.deepEqual(samplesFrom(stored), [], name);
-  for (const stored of [undefined, null, 0, {}, []]) assert.deepEqual(samplesFrom(stored), []);
-  // A collection that is not a list counts as empty, good samples or not.
-  assert.deepEqual(samplesFrom(new Set([sample(-20 * MIN, 44), sample(0, 64)])), []);
-  assert.deepEqual(samplesFrom(new Set(Array.from({ length: 121 }, (_, i) => sample(i * SAMPLE_MS, 1)))), []);
-});
-
-test('samplesFrom walks the list by position up to the length it checked, never by the list\'s own walker', () => {
-  // A list that reports one sample but walks 500: only the one it reports is read.
-  const long = [sample(0, 1)];
-  long[Symbol.iterator] = function* () { for (let i = 0; i < 500; i++) yield sample(i * SAMPLE_MS, 1); };
-  assert.deepEqual(samplesFrom(long), [sample(0, 1)]);
-  // A list that grows as it is read stops at the length it had.
-  const growing = [sample(0, 1)];
-  Object.defineProperty(growing, 0, { get() { growing.push(sample(growing.length * SAMPLE_MS, 1)); return sample(0, 1); } });
-  assert.equal(samplesFrom(growing).length, 1);
-  assert.ok(addSample(long, { limits: [fiveHour(2, 60 * MIN)], context: {} }, NOW + DAY).length <= 120);
-});
-
-test('samplesFrom reads each field once: a field that throws counts as a failed check, and one that changes keeps its first value', () => {
-  const throwing = { at: NOW, get percent() { throw new Error('rewritten'); } };
-  assert.deepEqual(samplesFrom([sample(-MIN, 10), throwing]), []);
-  const list = new Proxy([sample(-MIN, 10)], { get: (t, k) => { if (k === 'length') throw new Error('rewritten'); return t[k]; } });
-  assert.deepEqual(samplesFrom(list), []);
-  // 50 on the first read, then 500 and then a throw: the check and the copy see the same 50.
-  let reads = 0;
-  const shifting = { at: NOW, get percent() { reads += 1; if (reads === 1) return 50; if (reads === 2) return 500; throw new Error('rewritten'); } };
-  assert.deepEqual(samplesFrom([shifting]), [{ at: NOW, percent: 50 }]);
-  assert.equal(reads, 1);
-});
-
-test('the session limit projects from its recent pace: the oldest sample in the last 30 minutes to the newest', () => {
-  const limit = fiveHour(64, 30 * MIN);
-  // 1% a minute for the 30 minutes left: 94% at reset.
-  assert.deepEqual(projection(limit, PACED, NOW), { percent: 94 });
-  // A sample older than 30 minutes is left out of the pace; one at exactly 30 is in.
-  assert.deepEqual(projection(limit, [sample(-40 * MIN, 0), ...PACED], NOW), { percent: 94 });
-  assert.deepEqual(projection(limit, [sample(-30 * MIN, 34), sample(0, 64)], NOW), { percent: 94 });
-  // A sample after the clock is left out too: the pace runs from -20 min to -10 min.
-  assert.deepEqual(projection(limit, [sample(-20 * MIN, 44), sample(-10 * MIN, 54), sample(MIN, 99)], NOW), { percent: 94 });
-  // The newest sample need not be now: the pace is the change over the time between the two.
-  assert.deepEqual(projection(fiveHour(64, 30 * MIN), [sample(-25 * MIN, 44), sample(-5 * MIN, 64)], NOW), { percent: 94 });
-});
-
-test('the session limit\'s projection is hidden under 5 minutes between its samples, when flat or falling, and with no samples', () => {
-  const limit = fiveHour(64, 30 * MIN);
-  assert.equal(projection(limit, [], NOW), undefined);
-  assert.equal(projection(limit, [sample(0, 64)], NOW), undefined);
-  assert.equal(projection(limit, [sample(-5 * MIN + 1, 44), sample(0, 64)], NOW), undefined, 'just under 5 minutes');
-  assert.ok(projection(limit, [sample(-5 * MIN, 44), sample(0, 64)], NOW) !== undefined, 'at 5 minutes');
-  assert.equal(projection(limit, [sample(-20 * MIN, 64), sample(0, 64)], NOW), undefined, 'flat');
-  // All samples older than 30 minutes: no pace.
-  assert.equal(projection(limit, [sample(-50 * MIN, 10), sample(-31 * MIN, 64)], NOW), undefined);
-  // A falling pace is hidden too. samplesFrom never passes one, since a lower percent starts the buffer over.
-  assert.equal(projection(limit, [sample(-20 * MIN, 70), sample(0, 64)], NOW), undefined);
-});
-
-test('the weekly limit projects from its average pace since the week began, reset time minus 7 days, and takes no samples', () => {
-  // Reset in 3 d 4 hr: the week began 92 hours ago. 12.5% in 92 hours, kept up for 76 more.
-  const limit = sevenDay(12.5, 3 * DAY + 4 * 60 * MIN);
-  const p = projection(limit, [], NOW);
-  assert.ok(Math.abs(p.percent - (12.5 + (12.5 / 92) * 76)) < 1e-9, `${p.percent}`);
-  assert.equal(p.earlyMs, undefined);
-  // Samples never move it, the session limit's or anyone's.
-  assert.deepEqual(projection(limit, PACED, NOW), p);
-  assert.deepEqual(projection(limit, [sample(-20 * MIN, 0), sample(0, 100)], NOW), p);
-  // Under 1 hour since the week began, none; at 1 hour, one.
-  assert.equal(projection(sevenDay(1, 7 * DAY - 60 * MIN + 1), [], NOW), undefined);
-  assert.ok(projection(sevenDay(1, 7 * DAY - 60 * MIN), [], NOW) !== undefined);
-  // None at 0% used, and none when the reset is more than 7 days off, so the week has not begun.
-  assert.equal(projection(sevenDay(0, 3 * DAY), [], NOW), undefined);
-  assert.equal(projection(sevenDay(10, 7 * DAY + MIN), [], NOW), undefined);
-});
-
-test('only five_hour and seven_day with a parseable reset time get a projection: a gateway-named limit gets none', () => {
-  for (const kind of ['spend_limit', 'gateway_hour', 'Five_hour', 'five_hour ', 'constructor', '__proto__']) {
-    assert.equal(projection({ kind, percent: 50, resetsAt: at(30 * MIN) }, PACED, NOW), undefined, kind);
-  }
-  for (const resetsAt of [undefined, '', 'soon', '2026-13-01T00:00:00Z', '2026-04-31T00:00:00Z', at(30 * MIN).slice(0, 16)]) {
-    assert.equal(projection({ kind: 'five_hour', percent: 64, resetsAt }, PACED, NOW), undefined, `five_hour ${resetsAt}`);
-    assert.equal(projection({ kind: 'seven_day', percent: 64, resetsAt }, [], NOW), undefined, `seven_day ${resetsAt}`);
-  }
-  // A reset time now or past has no time left to project over.
-  assert.equal(projection(fiveHour(64, 0), PACED, NOW), undefined);
-  assert.equal(projection(fiveHour(64, -MIN), PACED, NOW), undefined);
-  assert.equal(projection(sevenDay(64, -MIN), [], NOW), undefined);
-  for (const bad of [NaN, Infinity, -Infinity]) assert.equal(projection(fiveHour(64, 30 * MIN), PACED, bad), undefined);
-});
-
-test('past 100% the projection says how early the limit runs out: reset time − (now + (100 − used) ÷ pace)', () => {
-  // 1% a minute from 64% reaches 100% in 36 minutes; the reset is in 156.
-  assert.deepEqual(projection(fiveHour(64, 156 * MIN), PACED, NOW), { percent: 220, earlyMs: 120 * MIN });
-  // 60% in 4 days is 15% a day: 100% in 2 d 16 hr, 8 hours before the reset in 3 days.
-  const weekly = projection(sevenDay(60, 3 * DAY), [], NOW);
-  assert.ok(Math.abs(weekly.percent - 105) < 1e-9);
-  assert.ok(Math.abs(weekly.earlyMs - 8 * 60 * MIN) < 1e-6);
-  // Exactly 100% at reset is not early.
-  assert.deepEqual(projection(fiveHour(64, 36 * MIN), PACED, NOW), { percent: 100 });
-});
-
-test('a limit already at or over 100% gets no early note and keeps its reset time (owner decision q1 A)', () => {
-  const rising = [sample(-20 * MIN, 90), sample(0, 100)];
-  // At or over 100%, as the row draws it rounded, the limit has run out: no
-  // projection at all, so no early note and no pace in the alt text.
-  assert.equal(projection(fiveHour(100, 60 * MIN), rising, NOW), undefined);
-  assert.equal(projection(sevenDay(100000, 3 * DAY), [], NOW), undefined);
-  assert.equal(projection(sevenDay(99.6, 3 * DAY), [], NOW), undefined, 'drawn as 100%');
-  // Below what the row draws as 100% the note still says how early.
-  assert.ok(projection(sevenDay(99.4, 3 * DAY), [], NOW).earlyMs > 0);
-  const drawn = usageView({ limits: [fiveHour(99.6, 60 * MIN)], context: {} }, 'terminal', NOW, SVG_MAX, rising);
-  assert.deepEqual([drawn.rows[0].percent, drawn.rows[0].note, drawn.rows[0].noteTone], ['100%', 'Resets in 1 hr 0 min', '']);
-  const terminal = usageView({ limits: [fiveHour(100, 60 * MIN)], context: {} }, 'terminal', NOW, SVG_MAX, rising);
-  assert.deepEqual([terminal.rows[0].note, terminal.rows[0].noteTone], ['Resets in 1 hr 0 min', '']);
-  const image = usageView({ limits: [fiveHour(100, 60 * MIN)], context: {} }, 'desktop', NOW, SVG_MAX, rising);
-  assert.ok(image.source.includes('<text class="muted" x="100%" y="12" text-anchor="end">Resets in 1 hr 0 min · 100%</text>'), image.source);
-  assert.ok(!image.source.includes('runs out') && !image.alt.includes('runs out'));
-  assert.equal(image.alt, 'Usage: Current session 100%');
-  assertAllowlisted(image.source);
-});
-
-test('a rough time reads minutes under an hour, hours under a day, then days, never 0', () => {
-  const cases = [
-    [1, '1 min'],
-    [0.4 * MIN, '1 min'],
-    [40 * MIN, '40 min'],
-    [59 * MIN, '59 min'],
-    [60 * MIN, '1 hr'],
-    [89 * MIN, '1 hr'],
-    [90 * MIN, '2 hr'],
-    [120 * MIN, '2 hr'],
-    [DAY, '1 d'],
-    [2.6 * DAY, '3 d'],
-  ];
-  for (const [ms, text] of cases) assert.equal(roughTime(ms), text, `${ms}`);
-  for (const bad of [NaN, Infinity, -Infinity, -5, 0]) assert.match(roughTime(bad), /^\d+ (?:min|hr|d)$/);
-});
-
-test('the image draws the projection as a faint proj bar under the fill, from 0 to the projected percent, capped at 100%', () => {
-  const s = { limits: [fiveHour(64, 30 * MIN), sevenDay(12.5, 3 * DAY + 4 * 60 * MIN)], context: {} };
-  for (const surface of IMAGE_SURFACES) {
-    const v = usageView(s, surface, NOW, SVG_MAX, PACED);
-    assert.equal(v.kind, 'svg');
-    // Track, then the projection, then the 6 px stub and the fill over it: the
-    // fill covers the projection up to the bar's end, so the faint part shows
-    // from the bar's end to the projected percent.
-    assert.ok(
-      v.source.includes(
-        '<rect class="track" x="0" y="20" width="100%" height="6" rx="3"/>' +
-          '<rect class="proj" x="0" y="20" width="94%" height="6" rx="3"/>' +
-          '<rect class="ok" x="0" y="20" width="6" height="6" rx="3"/><rect class="ok" x="0" y="20" width="64%" height="6" rx="3"/>',
-      ),
-      v.source,
-    );
-    assert.match(v.source, /<rect class="track" x="0" y="58" width="100%" height="6" rx="3"\/><rect class="proj" x="0" y="58" width="22\.83%" height="6" rx="3"\/><rect class="ok" x="0" y="58" width="6"/);
-    // The note keeps the reset time while the projection stays under 100%.
-    assert.ok(v.source.includes('<text class="muted" x="100%" y="12" text-anchor="end">Resets in 30 min · 64%</text>'));
-    assertAllowlisted(v.source);
-  }
-  // Past 100% the projection is drawn full, never past it.
-  const over = usageView({ limits: [fiveHour(64, 156 * MIN)], context: {} }, 'desktop', NOW, SVG_MAX, PACED);
-  assert.ok(over.source.includes('<rect class="proj" x="0" y="20" width="100%" height="6" rx="3"/>'));
-  assertAllowlisted(over.source);
-  // No projection, no proj bar: the class sits in the style block only.
-  assert.ok(!usageView({ limits: [fiveHour(64, 30 * MIN)], context: {} }, 'desktop', NOW).source.includes('class="proj"'));
-});
-
-test('past 100% the image\'s note reads "runs out about N early" in red, where the reset time was', () => {
-  const v = usageView({ limits: [fiveHour(64, 156 * MIN), sevenDay(60, 3 * DAY)], context: {} }, 'desktop', NOW, SVG_MAX, PACED);
-  assert.ok(v.source.includes('<text class="hot" x="100%" y="12" text-anchor="end">runs out about 2 hr early · 64%</text>'), v.source);
-  assert.ok(v.source.includes('<text class="hot" x="100%" y="50" text-anchor="end">runs out about 8 hr early · 60%</text>'), v.source);
-  assert.ok(!v.source.includes('Resets in'));
-  assertAllowlisted(v.source);
-});
-
-test('the image\'s alt text names the projection in fixed words and numbers', () => {
-  const under = usageView({ limits: [fiveHour(64, 30 * MIN)], context: {} }, 'desktop', NOW, SVG_MAX, PACED);
-  assert.equal(under.alt, 'Usage: Current session 64%, on pace for 94% at reset');
-  const over = usageView({ limits: [fiveHour(64, 156 * MIN), { kind: 'spend_limit', percent: 5, resetsAt: at(MIN) }], context: {} }, 'desktop', NOW, SVG_MAX, PACED);
-  assert.equal(over.alt, 'Usage: Current session 64%, on pace for 220% at reset, runs out about 2 hr early; Spend limit 5%');
-});
-
-test('the terminal draws the projection as dim ░ cells from the bar\'s end, and the bar and the cells after it are always 20', () => {
-  const v = usageView({ limits: [fiveHour(64, 30 * MIN), fiveHour(64, 156 * MIN), sevenDay(12.5, 3 * DAY + 4 * 60 * MIN)], context: {} }, 'terminal', NOW, SVG_MAX, PACED);
-  // 64% of 20 cells is 12.8: twelve full and one at six eighths. 94% is 18.8
-  // cells, so the projection takes the cells up to the 19th.
-  assert.deepEqual(
-    v.rows.map(r => [r.bar, r.ahead]),
-    [
-      ['████████████▊', `${'░'.repeat(6)} `],
-      ['████████████▊', '░'.repeat(7)],
-      ['██▌', `${'░'.repeat(2)}${' '.repeat(15)}`],
-    ],
-  );
-  for (const r of v.rows) assert.equal([...(r.bar + r.ahead)].length, 20);
-  assert.deepEqual(v.rows.map(r => [r.note, r.noteTone]), [
-    ['Resets in 30 min', ''],
-    ['runs out about 2 hr early', 'error'],
-    ['Resets in 3 d 4 hr', ''],
-  ]);
-  // No projection: the bar is its 20 cells as before, with nothing after it.
-  const plain = usageView({ limits: [fiveHour(64, 30 * MIN)], context: { percent: 23, tokens: 1, window: 2 } }, 'terminal', NOW);
-  assert.deepEqual(plain.rows.map(r => [r.bar, r.ahead, r.noteTone]), [
-    [`████▋${' '.repeat(15)}`, '', ''],
-    [`████████████▊${' '.repeat(7)}`, '', ''],
-  ]);
-});
-
-test('a rewritten samples value never throws or draws past full, and the usage image stays on the allowlist with the class list grown by proj only', () => {
-  const limits = [fiveHour(64, 156 * MIN), fiveHour(99.9, 30 * MIN), fiveHour(100, 30 * MIN), fiveHour(100000, 30 * MIN), sevenDay(100000, 3 * DAY), sevenDay(0.0001, 6 * DAY)];
-  const hostile = [
-    undefined,
-    null,
-    'x',
-    5,
-    {},
-    { length: 3 },
-    [null, 1, 'x'],
-    [sample(-20 * MIN, 0), sample(0, 100)],
-    [sample(-20 * MIN, -5), sample(0, 1e300)],
-    [{ at: -Infinity, percent: 0 }, { at: NOW, percent: 100 }],
-    [{ at: NOW - 20 * MIN, percent: 0, toString: 'x' }, { at: NOW, percent: 100, __proto__: { percent: 5 } }],
-    [sample(-20 * MIN, 0), sample(-20 * MIN + 1, 100)],
-    Array.from({ length: 5000 }, (_, i) => sample(i - 5000, 0)),
-    [sample(-Number.MAX_VALUE, 0), sample(0, 100)],
-    [sample(-20 * MIN, 0), sample(0, Number.MIN_VALUE)],
-  ];
-  const classes = new Set();
-  for (const samples of hostile) {
-    for (const surface of SURFACES) {
-      const v = usageView({ limits, context: {} }, surface, NOW, SVG_MAX, samples);
-      if (v.kind === 'svg') {
-        assertAllowlisted(v.source);
-        for (const m of v.source.matchAll(/class="([^"]+)"/g)) classes.add(m[1]);
-      } else {
-        for (const r of v.rows) {
-          assert.equal([...(r.bar + r.ahead)].length, 20);
-          assert.doesNotMatch(r.note, /NaN|Infinity|undefined/);
-        }
-      }
-    }
-  }
-  // The usage image's classes are today's, with proj the one new class.
-  const before = new Set(['muted', 'track', 'ok', 'warn', 'hot', 'free', 'buffer', 'c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6']);
-  assert.deepEqual([...classes].filter(c => !before.has(c)), ['proj']);
-});
-
-test('the style block gives proj its faint blue fill, in light and dark', () => {
-  assert.match(view.STYLE, /\.proj\{fill:#a9cdf0\}/);
-  const dark = view.STYLE.slice(view.STYLE.indexOf('@media'));
-  assert.match(dark, /\.proj\{fill:#2f5f8f\}/);
-  assert.equal(view.STYLE.indexOf('.proj{fill:#a9cdf0}') < view.STYLE.indexOf('@media'), true, 'the light fill sits outside the dark rule');
 });
 
 // --- tick and undo ---------------------------------------------------------
@@ -1118,7 +211,7 @@ test('the stored done list is checked: only text entries of a list count, and no
 
 // --- cache warmth ------------------------------------------------------------
 
-const { MAX_TRANSCRIPT_BYTES, callSeries, subagentCalls, liveState, readCalls, warmthFrom, warmthLine } = view;
+const { MAX_TRANSCRIPT_BYTES, callSeries, subagentCalls, readCalls, warmthFrom } = view;
 const { sessionRow } = roster;
 const HOUR = 60 * MIN;
 
@@ -1237,56 +330,6 @@ test('no assistant row, or no valid one, means no record', () => {
 // The classifier. A record as the poll stores it.
 const call = (idleMs, tokens = 150000, windowMs = HOUR) => ({ name: 'S', kind: 'call', at: NOW - idleMs, tokens, windowMs });
 
-test('the warmth bands: working dim, more than 15 min left green, 15 min or less amber, cold red', () => {
-  assert.deepEqual(warmthLine(call(10 * MIN), 'busy', NOW), { tone: 'dim', text: '◆ cache warm (working) · 150k context' });
-  assert.equal(warmthLine(call(10 * MIN), 'running', NOW)?.tone, 'dim');
-  assert.deepEqual(warmthLine(call(10 * MIN), 'idle', NOW), { tone: 'success', text: '◆ cache warm · idle 10 min · cold in 50 min · 150k context' });
-  assert.deepEqual(warmthLine(call(50 * MIN), 'idle', NOW), { tone: 'warning', text: '◆ cache warm · idle 50 min · cold in 10 min · 150k context' });
-  assert.deepEqual(warmthLine(call(70 * MIN), 'idle', NOW), { tone: 'error', text: '◆ cache cold · idle 1 hr 10 min · 150k context' });
-});
-
-test('the 15-minute and 0-minute edges', () => {
-  assert.equal(warmthLine(call(45 * MIN - 1), 'idle', NOW)?.tone, 'success');
-  assert.equal(warmthLine(call(45 * MIN), 'idle', NOW)?.tone, 'warning');
-  assert.match(warmthLine(call(45 * MIN), 'idle', NOW)?.text ?? '', /cold in 15 min/);
-  assert.equal(warmthLine(call(HOUR - 1), 'idle', NOW)?.tone, 'warning');
-  assert.match(warmthLine(call(HOUR - 1), 'idle', NOW)?.text ?? '', /cold in 1 min/);
-  assert.equal(warmthLine(call(HOUR), 'idle', NOW)?.tone, 'error');
-  // A 5-minute window is amber from the start.
-  assert.equal(warmthLine(call(MIN, 150000, 5 * MIN), 'idle', NOW)?.tone, 'warning');
-  // A call time ahead of the clock reads as idle 0.
-  assert.match(warmthLine(call(-MIN), 'idle', NOW)?.text ?? '', /idle 0 min · cold in 1 hr 0 min/);
-});
-
-test('581 C8: no ◆ line carries a nudge, whatever the tokens, the window or the live state; the line itself still draws', () => {
-  for (const tokens of [50000, 99999, 100000, 182400]) {
-    for (const idle of [10 * MIN, 45 * MIN, 50 * MIN, 70 * MIN]) {
-      for (const live of ['idle', 'busy', 'blocked', undefined]) {
-        const line = warmthLine(call(idle, tokens), live, NOW);
-        assert.ok(line !== undefined && line.text.startsWith('◆ cache'), `${tokens} ${idle} ${live}`);
-        assert.deepEqual(Object.keys(line).sort(), ['text', 'tone'], `${tokens} ${idle} ${live}`);
-        assert.doesNotMatch(line.text, /Reply|Replying|hand-off/);
-      }
-    }
-  }
-});
-
-test('an unknown window shows no countdown and no nudge', () => {
-  const r = { name: 'S', kind: 'call', at: NOW - 70 * MIN, tokens: 150000 };
-  assert.deepEqual(warmthLine(r, 'idle', NOW), { tone: 'dim', text: '◆ cache window unknown · idle 1 hr 10 min · 150k context' });
-});
-
-test('a transcript too large to read, or a name two sessions share, shows unknown: never warm, never a nudge, even while working', () => {
-  for (const live of ['idle', 'busy', undefined]) {
-    assert.deepEqual(warmthLine({ name: 'S', kind: 'too-large' }, live, NOW), { tone: 'dim', text: '◆ cache unknown · transcript too large to read' });
-    assert.deepEqual(warmthLine({ name: 'S', kind: 'shared' }, live, NOW), { tone: 'dim', text: '◆ cache unknown · two sessions share this name' });
-  }
-});
-
-test('no record, no line', () => {
-  assert.equal(warmthLine(undefined, 'idle', NOW), undefined);
-});
-
 test('stored warmth records are checked again: wrong shapes go, and none reaches a prototype', () => {
   const good = call(MIN);
   assert.deepEqual(warmthFrom([good, { name: 'T', kind: 'too-large' }, { name: 'U', kind: 'shared' }]), [good, { name: 'T', kind: 'too-large' }, { name: 'U', kind: 'shared' }]);
@@ -1310,17 +353,6 @@ test('stored warmth records are checked again: wrong shapes go, and none reaches
   assert.deepEqual(warmthFrom([noWindow]), [noWindow]);
   assert.deepEqual(warmthFrom([good, { ...good, tokens: 1 }]), [good]);
   assert.equal(warmthFrom(Array.from({ length: 60 }, (_, i) => ({ ...good, name: `S${i}` }))).length, 50);
-});
-
-test('live states: busy and running are success, idle and blocked warning, others inactive', () => {
-  assert.deepEqual(liveState('busy'), { text: 'busy', color: 'success' });
-  assert.deepEqual(liveState('running'), { text: 'running', color: 'success' });
-  assert.deepEqual(liveState('working'), { text: 'working', color: 'success' });
-  assert.deepEqual(liveState('idle'), { text: 'idle', color: 'warning' });
-  assert.deepEqual(liveState('blocked'), { text: 'blocked', color: 'warning' });
-  assert.deepEqual(liveState('?'), { text: '?', color: 'inactive' });
-  assert.deepEqual(liveState('constructor'), { text: 'constructor', color: 'inactive' });
-  assert.deepEqual(liveState(undefined), { text: 'not running', color: 'inactive' });
 });
 
 test('a session file row reads an interactive session\'s status and a background session\'s state', () => {
@@ -1561,42 +593,6 @@ test('a busy member is still checked for size, so a transcript too large to read
   assert.equal(reads.length, 0);
 });
 
-test('a busy member whose transcript has not been read yet shows "warm (working)" with no size, with no read', async () => {
-  // Changed in #271 (spec revision 3 on #251, S4): a working member is now
-  // read when the budget reaches it, so a first poll reads it. It stays
-  // unread while the clock answers no number, as here, or while the budget
-  // passes it over.
-  const { io, reads } = fakeFs({ [pathOf(0)]: { text: file(row({ ms: -MIN })) } }, { clock: { now: Number.NaN } });
-  const memory = new Map();
-  const out = await readWarmth([agent('A', 0, 'busy')], ['A'], CONFIG, memory, io);
-  assert.deepEqual(out, [{ name: 'A', kind: 'unread' }]);
-  assert.equal(reads.length, 0);
-  assert.deepEqual(warmthLine(out[0], 'busy', NOW), { tone: 'dim', text: '◆ cache warm (working)' });
-  assert.deepEqual(warmthLine(out[0], 'running', NOW), { tone: 'dim', text: '◆ cache warm (working)' });
-  // Not working, it has no line: the next poll reads it.
-  assert.equal(warmthLine(out[0], 'idle', NOW), undefined);
-  // A missing or non-file transcript is not found, busy or not. The expected
-  // value changed in #270 (spec revision 3 on #251, S3): it was no record.
-  for (const f of [undefined, { kind: 'dir', text: '' }]) {
-    const fs = fakeFs(f === undefined ? {} : { [pathOf(0)]: f });
-    assert.deepEqual(await readWarmth([agent('A', 0, 'busy')], ['A'], CONFIG, new Map(), fs.io), [{ name: 'A', kind: 'not-found' }]);
-  }
-  // Once read, a busy member keeps its last size rather than this line.
-  await readWarmth([agent('A', 0, 'idle')], ['A'], CONFIG, memory, io);
-  assert.equal((await readWarmth([agent('A', 0, 'busy')], ['A'], CONFIG, memory, io))[0].kind, 'call');
-  // A transcript read before its first model call: working, with no size,
-  // and, since #271, not read again within the minute while it works.
-  const emptyFiles = { [pathOf(1)]: { text: file(JSON.stringify({ type: 'user' })) } };
-  const empty = fakeFs(emptyFiles);
-  const mem2 = new Map();
-  assert.deepEqual(await readWarmth([agent('B', 1, 'idle')], ['B'], CONFIG, mem2, empty.io), []);
-  // The file changes. Changed in #270: this replaced `stat` with an answer
-  // that had no real path, which the finder's place check now refuses.
-  emptyFiles[pathOf(1)].mtimeMs = MTIME + 1;
-  assert.deepEqual(await readWarmth([agent('B', 1, 'busy')], ['B'], CONFIG, mem2, empty.io), [{ name: 'B', kind: 'unread' }]);
-  assert.equal(empty.reads.length, 1);
-});
-
 test('a stored "unread" record is kept by the check', () => {
   assert.deepEqual(warmthFrom([{ name: 'A', kind: 'unread' }]), [{ name: 'A', kind: 'unread' }]);
 });
@@ -1647,19 +643,6 @@ test('a token count of 1e400 in valid JSON parses to Infinity and spoils the row
     assert.equal(JSON.parse(line).type, 'assistant', 'the row is valid JSON');
     assert.equal(lastCall(file(valid, line), MTIME)?.at, NOW - 5 * MIN, field);
   }
-});
-
-test('a background row that says "working" counts as working: read under the working budget, and no countdown', async () => {
-  // Changed in #271 (spec revision 3 on #251, S4): it was never read. Now,
-  // as a working member, it is read at most once a minute.
-  const files = { [pathOf(0)]: { text: file(row({ ms: -MIN })) } };
-  const { io, reads } = fakeFs(files);
-  const memory = new Map();
-  assert.deepEqual((await readWarmth([agent('A', 0, 'working')], ['A'], CONFIG, memory, io)).map(w => w.kind), ['call']);
-  files[pathOf(0)].mtimeMs = MTIME + 1;
-  await readWarmth([agent('A', 0, 'working')], ['A'], CONFIG, memory, io);
-  assert.equal(reads.length, 1, 'changed inside the minute: not read again');
-  assert.deepEqual(warmthLine(call(70 * MIN), 'working', NOW), { tone: 'dim', text: '◆ cache warm (working) · 150k context' });
 });
 
 // --- finding a member's transcript --------------------------------------------
@@ -2010,22 +993,13 @@ test('the link read past 4 MiB keeps the stored link: no read, no drop, a reload
   assert.equal(linkStep(moved.toUpperCase(), home, true, big), 'keep');
 });
 
-test('the not-found line: "◆ transcript not found", dim, whatever the live state, with no cache bar; the stored check keeps it', () => {
-  const missing = { name: 'S', kind: 'not-found' };
-  for (const state of ['idle', 'busy', 'working', undefined]) {
-    assert.deepEqual(warmthLine(missing, state, NOW), { tone: 'dim', text: '◆ transcript not found' });
-    assert.equal(view.cacheBar(missing, state, NOW), undefined);
-  }
-  assert.deepEqual(warmthFrom([missing]), [missing]);
-});
-
 // --- severity groups and badges ---------------------------------------------
 //
 // Spec revision 3 on #250, S3 and S5; ticket #254. Every status is drawn from
 // one fixed Map, and the stored roster is drawn as stored, so a status outside
 // the four words, or one that names a prototype key, counts nowhere.
 
-const { STATUS, statusOf, groupCards, reportCount, drawnTitle } = view;
+const { STATUS, statusOf, groupCards } = view;
 const cardOf = (title, status) => ({ title, work: 'w', settings: 's', status });
 const placed = list => list.map(({ c, i }) => [i, c.title]);
 
@@ -2054,520 +1028,31 @@ test('cards sit under working (idle ones included, in roster order), then done a
     cardOf('a', 'done'), cardOf('b', 'working'), cardOf('c', 'idle'), cardOf('d', 'stopped'),
     cardOf('e', 'working'), cardOf('f', 'idle'), cardOf('g', 'done'),
   ];
-  const g = groupCards(cards, new Set());
+  const g = groupCards(cards);
   assert.deepEqual(Object.keys(g), ['working', 'finished'], 'no group for needs you');
   assert.deepEqual(placed(g.working), [[1, 'b'], [2, 'c'], [4, 'e'], [5, 'f']]);
   assert.deepEqual(placed(g.finished), [[0, 'a'], [3, 'd'], [6, 'g']]);
 });
 
-test('a dismissed card is in no group, and an empty group is empty', () => {
-  const g = groupCards([cardOf('a', 'done'), cardOf('b', 'working')], new Set(['a']));
-  assert.deepEqual(placed(g.working), [[1, 'b']]);
-  assert.deepEqual(placed(g.finished), []);
+test('a group with no card is empty', () => {
+  const g = groupCards([cardOf('b', 'working')]);
+  assert.deepEqual([placed(g.working), placed(g.finished)], [[[0, 'b']], []]);
 });
 
 test('a stored card with a hostile or unknown status draws in no group, the rest keep their roster index, and nothing throws', () => {
   const statuses = ['__proto__', 'constructor', 'toString', HOSTILE, 'paused', 5, null, {}, ['done']];
   const cards = [cardOf('first', 'working'), ...statuses.map((s, i) => cardOf(`bad${i}`, s)), cardOf('last', 'done')];
-  const g = groupCards(cards, new Set());
+  const g = groupCards(cards);
   assert.deepEqual(placed(g.working), [[0, 'first']]);
   assert.deepEqual(placed(g.finished), [[cards.length - 1, 'last']]);
   // A card that is not a record, and a roster whose cards are not a list.
-  assert.deepEqual(placed(groupCards([null, 7, 'done', cardOf('x', 'done')], new Set()).finished), [[3, 'x']]);
+  assert.deepEqual(placed(groupCards([null, 7, 'done', cardOf('x', 'done')]).finished), [[3, 'x']]);
   for (const stored of [undefined, null, 'cards', {}, { length: 1, 0: cardOf('x', 'done') }]) {
-    const empty = groupCards(stored, new Set());
+    const empty = groupCards(stored);
     assert.deepEqual([empty.working, empty.finished], [[], []], String(stored));
   }
 });
-
-test('the report count is the inbox entries whose sender matches a done or stopped card, as the card\'s report line matches', () => {
-  const inbox = [
-    { from: 'alpha', line: 'one', at: '10:00' },
-    { from: 'beta', line: 'x', at: '10:01' },
-    { from: 'alpha', line: 'two', at: '10:02' },
-    { from: 'gamma', line: 'y', at: '10:03' },
-  ];
-  // Every report from a card counts, not one per card.
-  assert.equal(reportCount(['alpha'], inbox), 2);
-  assert.equal(reportCount(['alpha', 'gamma'], inbox), 3);
-  assert.equal(reportCount([], inbox), 0);
-  // Matched by the title as drawn: cleaned and cut to 80, as the sender is,
-  // by the one helper the card's report line uses too.
-  assert.equal(drawnTitle(`x${'y'.repeat(100)}`), roster.oneLine(`x${'y'.repeat(100)}`, 80));
-  const long = `${'t'.repeat(90)}\u{202E}`;
-  assert.equal(reportCount([long], [{ from: 't'.repeat(79) + '…', line: 'l', at: '' }]), 1);
-  // An inbox of the wrong shape counts nothing, and never throws.
-  for (const stored of [undefined, null, 'alpha', {}, [null, 5, 'alpha', { from: 5 }, { line: 'x' }]]) {
-    assert.equal(reportCount(['alpha'], stored), 0, String(stored));
-  }
-});
-
-// --- the cache bar -----------------------------------------------------------
-//
-// Spec revision 3 on #250, S6 and S8; ticket #257. `cacheBar` turns a card's
-// warmth record into a fraction, a tone and short text, or no bar; the bar is
-// drawn from those numbers alone, so no title, to-do, report or usage text can
-// reach it.
-
-const { CACHE_CELLS, cacheBar, cacheBarSvg, cacheCells } = view;
-// A record whose last call was `idleMs` ago, as the poll stores it.
-// `null` for a window that is unknown, since `undefined` takes the default.
-const rec = (idleMs, windowMs = HOUR, tokens = 150000, name = 'S') => {
-  const r = { name, kind: 'call', at: NOW - idleMs, tokens };
-  if (windowMs !== null) r.windowMs = windowMs;
-  return r;
-};
-const barOf = b => (b === undefined ? undefined : [b.fraction, b.tone, b.cls, b.text]);
-
-test('the cache bar per S6: working full and green, then a draining bar green above 15 min left, amber at 15 or less, red and empty when cold', () => {
-  // Working, with a call or not read yet: full, green, "warm (working)".
-  assert.deepEqual(barOf(cacheBar(rec(10 * MIN), 'busy', NOW)), [1, 'success', 'done', 'warm (working)']);
-  assert.deepEqual(barOf(cacheBar({ name: 'S', kind: 'unread' }, 'running', NOW)), [1, 'success', 'done', 'warm (working)']);
-  assert.deepEqual(barOf(cacheBar(rec(70 * MIN), 'working', NOW)), [1, 'success', 'done', 'warm (working)']);
-  // Working wins over an unknown window, as it does for an unread record,
-  // which has no window at all.
-  assert.deepEqual(barOf(cacheBar(rec(10 * MIN, null), 'busy', NOW)), [1, 'success', 'done', 'warm (working)']);
-  // A known window: left ÷ window, green over 15 min left.
-  assert.deepEqual(barOf(cacheBar(rec(10 * MIN), 'idle', NOW)), [50 / 60, 'success', 'done', 'cold in 50 min']);
-  // 15 min or less left: amber.
-  assert.deepEqual(barOf(cacheBar(rec(48 * MIN), 'idle', NOW)), [12 / 60, 'warning', 'warn', 'cold in 12 min']);
-  // None left: empty and red.
-  assert.deepEqual(barOf(cacheBar(rec(70 * MIN), 'idle', NOW)), [0, 'error', 'hot', 'cold']);
-  assert.deepEqual(barOf(cacheBar(rec(HOUR), undefined, NOW)), [0, 'error', 'hot', 'cold']);
-});
-
-test('the cache bar keeps warmthLine\'s band edges: 15 min left is amber, 0 left is cold, and a 5-minute window is amber from the start', () => {
-  for (const [idle, tone] of [[45 * MIN - 1, 'success'], [45 * MIN, 'warning'], [HOUR - 1, 'warning'], [HOUR, 'error']]) {
-    assert.equal(cacheBar(rec(idle), 'idle', NOW)?.tone, tone, `idle ${idle}`);
-    // The bar and the line it replaces agree on the band.
-    assert.equal(cacheBar(rec(idle), 'idle', NOW)?.tone, warmthLine(rec(idle), 'idle', NOW)?.tone);
-  }
-  assert.equal(cacheBar(rec(45 * MIN), 'idle', NOW)?.text, 'cold in 15 min');
-  assert.equal(cacheBar(rec(HOUR - 1), 'idle', NOW)?.text, 'cold in 1 min');
-  assert.deepEqual(barOf(cacheBar(rec(MIN, 5 * MIN), 'idle', NOW)), [4 / 5, 'warning', 'warn', 'cold in 4 min']);
-  // Over an hour left reads in hours, as warmthLine does.
-  assert.equal(cacheBar(rec(0), 'idle', NOW)?.text, 'cold in 1 hr 0 min');
-});
-
-test('no bar for an unknown window, a transcript too large or shared, working or not, an unread record not working, or no record', () => {
-  for (const state of ['idle', 'blocked', undefined, 'busy', 'running', 'working']) {
-    assert.equal(cacheBar({ name: 'S', kind: 'too-large' }, state, NOW), undefined, `too-large ${state}`);
-    assert.equal(cacheBar({ name: 'S', kind: 'shared' }, state, NOW), undefined, `shared ${state}`);
-    assert.equal(cacheBar(undefined, state, NOW), undefined, `none ${state}`);
-  }
-  for (const state of ['idle', 'blocked', undefined]) {
-    assert.equal(cacheBar(rec(10 * MIN, null), state, NOW), undefined, `unknown window ${state}`);
-    assert.equal(cacheBar({ name: 'S', kind: 'unread' }, state, NOW), undefined, `unread ${state}`);
-  }
-});
-
-// Owner decision q2 on #287: the idle time moved into the short text and the
-// context size is the meter's, so the bar carries no dim line under it.
-test('the cache bar carries no detail line and no context size, idle, cold or working', () => {
-  for (const [r, state] of [[rec(10 * MIN), 'idle'], [rec(70 * MIN), 'idle'], [rec(10 * MIN), 'busy'], [{ name: 'S', kind: 'unread' }, 'busy']]) {
-    const b = cacheBar(r, state, NOW);
-    assert.equal('detail' in b, false);
-    assert.doesNotMatch(b.text, /context|150k/);
-  }
-});
-
-test('idle time is floored at 0, so a call time ahead of the clock gives a full bar, never past full', () => {
-  for (const ahead of [MIN, HOUR, 1e12]) {
-    const b = cacheBar(rec(-ahead), 'idle', NOW);
-    assert.deepEqual(barOf(b), [1, 'success', 'done', 'cold in 1 hr 0 min'], `ahead ${ahead}`);
-  }
-});
-
-test('a call time or clock that is NaN or infinite throws nothing and gives no bar or a finite fraction from 0 to 1, with no NaN or Infinity in its text', () => {
-  const bad = [NaN, Infinity, -Infinity];
-  const cases = [];
-  for (const v of bad) {
-    cases.push([{ name: 'S', kind: 'call', at: v, tokens: 150000, windowMs: HOUR }, NOW]);
-    cases.push([rec(10 * MIN), v]);
-    cases.push([{ name: 'S', kind: 'call', at: NOW, tokens: v, windowMs: HOUR }, NOW]);
-  }
-  for (const [w, now] of cases) {
-    for (const state of ['idle', 'busy', undefined]) {
-      const b = cacheBar(w, state, now);
-      if (b === undefined) continue;
-      assert.ok(Number.isFinite(b.fraction) && b.fraction >= 0 && b.fraction <= 1, JSON.stringify([w, now, state]));
-      assert.doesNotMatch(b.text, /NaN|Infinity/);
-      assert.equal([...cacheCells(b)].length, CACHE_CELLS);
-      assertAllowlisted(cacheBarSvg(b).source);
-    }
-  }
-});
-
-test('the terminal cache bar is exactly 16 eighth-block cells, whatever the fraction', () => {
-  assert.equal(CACHE_CELLS, 16);
-  assert.equal(cacheCells(cacheBar(rec(10 * MIN), 'busy', NOW)), '█'.repeat(16));
-  // A cold bar keeps a one-eighth cell, as the image keeps its red stub.
-  assert.equal(cacheCells(cacheBar(rec(70 * MIN), 'idle', NOW)), `▏${' '.repeat(15)}`);
-  assert.equal(cacheCells({ fraction: NaN, tone: 'error', cls: 'hot', text: 'cold' }), `▏${' '.repeat(15)}`);
-  assert.equal(cacheCells({ fraction: 0, tone: 'warning', cls: 'warn', text: 'x' }), ' '.repeat(16));
-  // 50 of 60 minutes left: 13⅓ cells, rounded to the nearest eighth.
-  assert.equal(cacheCells(cacheBar(rec(10 * MIN), 'idle', NOW)), `${'█'.repeat(13)}▍  `);
-  for (const fraction of [NaN, Infinity, -Infinity, -1, 2, 1e300, -1e300, 0.5]) {
-    const cells = cacheCells({ fraction, tone: 'success', cls: 'done', text: 'x' });
-    assert.equal([...cells].length, 16, String(fraction));
-    assert.match(cells, /^█*[▏▎▍▌▋▊▉]? *$/u);
-  }
-});
-
-test('the cache bar image: full width, a rounded track and a rounded fill in the tone\'s class, no clipPath and no id, under 2 KB, on the allowlist', () => {
-  const b = cacheBar(rec(48 * MIN), 'idle', NOW);
-  const v = cacheBarSvg(b);
-  assert.match(v.source, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="100%" height="\d+">/);
-  assert.ok(!v.source.includes('viewBox'));
-  assert.ok(!('width' in v), 'the view carries no width');
-  assert.ok(Number.isFinite(v.height) && v.height > 0);
-  assert.ok(v.source.includes(`height="${v.height}"`));
-  assert.match(v.source, /<rect class="track" x="0" y="[\d.]+" width="100%" height="[\d.]+" rx="[\d.]+"\/>/);
-  assert.match(v.source, /<rect class="warn" x="0" y="[\d.]+" width="20%" height="[\d.]+" rx="[\d.]+"\/>/);
-  assert.ok(!v.source.includes('clipPath') && !v.source.includes('clip-path') && !v.source.includes(' id='));
-  assert.ok(v.source.length < 2048, `${v.source.length} characters`);
-  assertAllowlisted(v.source);
-  // Every class it draws is the track or one of the three tones.
-  const all = [rec(10 * MIN), rec(48 * MIN), rec(70 * MIN)].map(r => cacheBarSvg(cacheBar(r, 'idle', NOW)).source);
-  all.push(cacheBarSvg(cacheBar(rec(MIN), 'busy', NOW)).source);
-  const classes = new Set(all.flatMap(s => [...s.matchAll(/class="([^"]+)"/g)].map(m => m[1])));
-  assert.deepEqual([...classes].sort(), ['done', 'hot', 'track', 'warn']);
-  // The style block gives `done` its own fill, light and dark.
-  assert.match(view.STYLE, /\.done\{fill:#[0-9a-f]{6}\}/);
-  assert.match(view.STYLE, /@media \(prefers-color-scheme: dark\)\{[^]*\.done\{fill:#[0-9a-f]{6}\}/);
-});
-
-test('a cold bar draws its track and a red stub only, so it reads red; any fill draws over the same stub, so a sliver stays seen', () => {
-  const cold = cacheBarSvg(cacheBar(rec(70 * MIN), 'idle', NOW)).source;
-  assert.equal(cold.match(/<rect /g).length, 2);
-  assert.match(cold, /<rect class="track" [^>]*\/><rect class="hot" x="0" y="[\d.]+" width="6" height="[\d.]+" rx="[\d.]+"\/><\/svg>$/);
-  const sliver = cacheBarSvg(cacheBar(rec(HOUR - 1000), 'idle', NOW)).source;
-  assert.match(sliver, /<rect class="warn" x="0" y="[\d.]+" width="6" height="[\d.]+" rx="[\d.]+"\/><rect class="warn" x="0" y="[\d.]+" width="0\.03%"/);
-});
-
-test('the cache bar image clamps any fraction it is given: the stub alone at 0 or below or for a number that is not finite, and full at 1 or above', () => {
-  for (const fraction of [NaN, Infinity, -Infinity, -1, 0]) {
-    const s = cacheBarSvg({ fraction, tone: 'error', cls: 'hot', text: 'cold' }).source;
-    assert.equal(s.match(/<rect /g).length, 2, String(fraction));
-    assert.equal(s.match(/width="[\d.]+%"/g).length, 2, 'only the image and its track are in percentages');
-    assertAllowlisted(s);
-  }
-  for (const fraction of [1, 2, 1e300]) {
-    const s = cacheBarSvg({ fraction, tone: 'success', cls: 'done', text: 'x' }).source;
-    assert.match(s, /width="100%" height="[\d.]+" rx="[\d.]+"\/><\/svg>$/, String(fraction));
-    assertAllowlisted(s);
-  }
-});
-
-test('the cache bar image takes its class from the three tones only: any other class it is handed draws the track alone', () => {
-  for (const cls of ['x', '" onload="x', HOSTILE, 'ok', 'c0', 'constructor', 'track']) {
-    const s = cacheBarSvg({ fraction: 0.5, tone: 'success', cls, text: 'x' }).source;
-    assertAllowlisted(s);
-    assert.equal(s.match(/<rect /g).length, 1, cls);
-    assert.ok(!s.includes('onload') && !s.includes('<script'));
-  }
-});
-
-test('the cache bar alt is "Cache" and the bar\'s text, fixed words and numbers', () => {
-  assert.equal(cacheBarSvg(cacheBar(rec(48 * MIN), 'idle', NOW)).alt, 'Cache cold in 12 min');
-  assert.equal(cacheBarSvg(cacheBar(rec(70 * MIN), 'idle', NOW)).alt, 'Cache cold');
-  assert.equal(cacheBarSvg(cacheBar(rec(MIN), 'busy', NOW)).alt, 'Cache warm (working)');
-  // The image is drawn from the bar's numbers and class alone: text it is
-  // handed never reaches its source, and reaches its alt cleaned to one line.
-  const v = cacheBarSvg({ fraction: 0.5, tone: 'warning', cls: 'warn', text: HOSTILE });
-  assert.ok(!v.source.includes('script') && !v.source.includes('<b>'));
-  assert.ok(!/[\u{0}-\u{1F}\u{7F}-\u{9F}\u{202E}\u{2066}\u{200D}]/u.test(v.alt));
-  assertAllowlisted(v.source);
-});
-
-test('a hostile card title or session name never reaches the cache bar\'s source, alt or text', () => {
-  for (const state of ['idle', 'busy']) {
-    for (const idle of [10 * MIN, 48 * MIN, 70 * MIN]) {
-      const b = cacheBar(rec(idle, HOUR, 150000, HOSTILE), state, NOW);
-      const v = cacheBarSvg(b);
-      for (const out of [v.source, v.alt, b.text]) {
-        for (const piece of ['<b>', 'script', 'rtl', '&amp;', 'q"', LONE]) assert.ok(!out.includes(piece), `${piece} in ${out}`);
-      }
-      assertAllowlisted(v.source);
-    }
-  }
-});
-
-// --- the status strip, its legend and the to-do bar --------------------------
-//
-// Spec revision 3 on #250, S2, S3, S4, S8 and S10; ticket #256. The builders
-// take the stored roster and lists as they are, never counts worked out
-// elsewhere, so a test that hands them hostile titles and to-do texts can see
-// any of that text reach an image.
-
-const { STRIP_CELLS, TODO_CELLS, statusCounts, stripRuns, stripSvg, statusStrip, todoCounts, todoSvg, todoBar } = view;
-const MARK = 'zqmark';
-// Hostile text with a marker no image text or style holds, so any part of it
-// that reached an image would be found.
-const MARKED = `${MARK}${HOSTILE}${MARK}`;
-const withoutStyle = source => source.replace(/<style>.*?<\/style>/, '');
-// No part of the marked text in an image: not the marker, and none of the
-// hostile shapes that are not the module's own markup.
-function assertNoOutsideText(text, label) {
-  for (const part of [MARK, 'script', 'rtl', '&amp;', '&lt;', '&quot;', '&#39;', '\u{202E}', '\u{200D}']) {
-    assert.ok(!text.includes(part), `${label} holds ${JSON.stringify(part)}`);
-  }
-}
 const look = s => STATUS.get(s);
-const entries = counts => ['working', 'idle', 'done', 'stopped'].map((s, i) => ({ look: look(s), count: counts[i] }));
-
-test('the strip cell counts are 32 on the terminal and the to-do bar 20', () => {
-  assert.equal(STRIP_CELLS, 32);
-  assert.equal(TODO_CELLS, 20);
-});
-
-test('the status counts take only shown cards with one of the four statuses, in the Map\'s order, and match the groups', () => {
-  const cards = [
-    cardOf('a', 'done'), cardOf('b', 'working'), cardOf('c', 'idle'), cardOf('d', 'stopped'),
-    cardOf('e', 'working'), cardOf('f', 'idle'), cardOf('g', 'done'), cardOf('h', 'working'),
-  ];
-  const counts = statusCounts(cards, new Set(['h']));
-  assert.deepEqual(counts.map(e => [e.look.word, e.count]), [['working', 2], ['idle', 2], ['done', 2], ['stopped', 1]]);
-  const g = groupCards(cards, new Set(['h']));
-  assert.equal(counts.reduce((s, e) => s + e.count, 0), g.working.length + g.finished.length);
-  // A status with no cards has no entry.
-  assert.deepEqual(statusCounts([cardOf('a', 'done'), cardOf('b', 'idle')], new Set()).map(e => e.look.word), ['idle', 'done']);
-  // A working card moved to idle or waiting counts as idle, as a stored idle one does.
-  const moved = statusCounts([cardOf('a', 'working'), cardOf('b', 'working'), cardOf('c', 'idle')], new Set(), new Map([['a', 'idle'], ['b', 'waiting']]));
-  assert.deepEqual(moved.map(e => [e.look.word, e.count]), [['idle', 3]]);
-  assert.deepEqual(statusCounts([], new Set()), []);
-});
-
-test('a stored card with a hostile or unknown status counts nowhere, and a roster of the wrong shape counts nothing', () => {
-  const statuses = ['__proto__', 'constructor', 'toString', HOSTILE, 'paused', 5, null, {}, ['done']];
-  const cards = [cardOf('first', 'working'), ...statuses.map((s, i) => cardOf(`bad${i}`, s)), null, 7, cardOf('last', 'done')];
-  assert.deepEqual(statusCounts(cards, new Set()).map(e => [e.look.word, e.count]), [['working', 1], ['done', 1]]);
-  for (const stored of [undefined, null, 'cards', {}, { length: 1, 0: cardOf('x', 'done') }]) {
-    assert.deepEqual(statusCounts(stored, new Set()), [], String(stored));
-  }
-});
-
-test('the strip runs give each counted status at least one cell and the rest by largest remainder, always summing to 32', () => {
-  const sum = runs => runs.reduce((s, n) => s + n, 0);
-  assert.deepEqual(stripRuns([1, 1, 1, 1], 32), [8, 8, 8, 8]);
-  assert.deepEqual(stripRuns([2, 0, 0, 0], 32), [32, 0, 0, 0]);
-  // A status with one card in fifty still gets a cell, taken from the longest
-  // run.
-  assert.deepEqual(stripRuns([47, 1, 1, 1], 32), [29, 1, 1, 1]);
-  // Shares of 32: 6.4, 12.8 and 12.8, whose floors leave two cells for the two
-  // largest remainders.
-  assert.deepEqual(stripRuns([1, 2, 0, 2], 32), [6, 13, 0, 13]);
-  // A tie goes to the earlier status in the Map's order.
-  assert.deepEqual(stripRuns([1, 1, 1, 0], 32), [11, 11, 10, 0]);
-  for (const counts of [[1, 2, 3, 4], [5, 0, 7, 0], [49, 0, 0, 1], [3, 3, 3, 3], [13, 17, 0, 19]]) {
-    const runs = stripRuns(counts, 32);
-    assert.equal(sum(runs), 32, String(counts));
-    counts.forEach((c, i) => assert.ok(c > 0 ? runs[i] >= 1 : runs[i] === 0, `${counts}: status ${i}`));
-  }
-});
-
-test('the strip runs never throw: a count that is not a finite positive number is 0, and nothing counted draws nothing', () => {
-  const sum = runs => runs.reduce((s, n) => s + n, 0);
-  for (const bad of [NaN, Infinity, -Infinity, -3, '5', null, undefined, {}]) {
-    const runs = stripRuns([bad, 2, bad, 1], 32);
-    assert.equal(sum(runs), 32, String(bad));
-    assert.equal(runs[0], 0, String(bad));
-    assert.equal(runs[2], 0, String(bad));
-  }
-  assert.deepEqual(stripRuns([NaN, Infinity, -1, 0], 32), [0, 0, 0, 0]);
-  assert.deepEqual(stripRuns([], 32), []);
-  // A count past the cell count: still 32, still one cell each.
-  assert.deepEqual(stripRuns([1e9, 1, 0, 0], 32), [31, 1, 0, 0]);
-});
-
-test('the strip SVG: one segment per counted status in the Map\'s order, 2 px gaps under one rounded clip, and the allowlist holds', () => {
-  const s = stripSvg(entries([1, 2, 1, 0]));
-  assert.equal(s.alt, 'Status: 1 working, 2 idle, 1 done');
-  assertAllowlisted(s.source);
-  assert.match(s.source, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="100%" height="8">/);
-  assert.equal(s.height, 8);
-  assert.match(s.source, /<clipPath id="st"><rect x="0" y="0" width="100%" height="8" rx="4"\/><\/clipPath><g clip-path="url\(#st\)">/);
-  const body = withoutStyle(s.source);
-  assert.equal(body.match(/id="st"/g).length, 1);
-  // Shares 25%, 50%, 25%: each but the last in a nested <svg> whose rect
-  // moves 2 px left, the last a plain rect, so no gap at the right end.
-  assert.match(body, /<svg x="0%" width="25%" height="8"><rect class="ok" width="100%" height="8" transform="translate\(-2 0\)"\/><\/svg>/);
-  assert.match(body, /<svg x="25%" width="50%" height="8"><rect class="idle" width="100%" height="8" transform="translate\(-2 0\)"\/><\/svg>/);
-  assert.match(body, /<rect class="done" x="75%" y="0" width="25%" height="8"\/><\/g><\/svg>$/);
-  assert.ok(!body.includes('class="stopped"'), 'a status with no cards has no segment');
-  assert.ok(!body.includes('<text'), 'the strip holds no text element');
-  // One status alone fills the strip.
-  assert.match(withoutStyle(stripSvg(entries([0, 0, 0, 3])).source), /<g clip-path="url\(#st\)"><rect class="stopped" x="0%" y="0" width="100%" height="8"\/><\/g>/);
-});
-
-test('the strip SVG never throws on a count that is not a finite positive number, and every attribute stays on the allowlist', () => {
-  for (const bad of [NaN, Infinity, -Infinity, -1, 1e400]) {
-    const s = stripSvg(entries([bad, 1, bad, 2]));
-    assertAllowlisted(s.source);
-    assert.ok(!withoutStyle(s.source).includes('class="ok"'), String(bad));
-    assert.equal(s.alt, 'Status: 1 idle, 2 stopped');
-  }
-  const none = stripSvg(entries([NaN, -1, 0, Infinity]));
-  assertAllowlisted(none.source);
-  assert.equal(none.alt, 'Status: none');
-});
-
-test('the status strip view: the legend in the Map\'s order with its counts, terminal runs summing to 32, and nothing with no counted card', () => {
-  const v = statusStrip([cardOf('a', 'working'), cardOf('b', 'idle'), cardOf('c', 'working'), cardOf('d', 'stopped')], new Set());
-  assert.equal(v.total, 4);
-  assert.deepEqual(v.legend.map(e => [e.text, e.color]), [['◐ 2 working', 'suggestion'], ['○ 1 idle', 'warning'], ['– 1 stopped', 'inactive']]);
-  assert.deepEqual(v.runs.map(r => [r.color, [...r.text].length]), [['suggestion', 16], ['warning', 8], ['inactive', 8]]);
-  for (const r of v.runs) assert.match(r.text, /^█+$/);
-  assert.equal(v.runs.reduce((s, r) => s + [...r.text].length, 0), 32);
-  assert.equal(v.svg.alt, 'Status: 2 working, 1 idle, 1 stopped');
-  assertAllowlisted(v.svg.source);
-  assert.equal(statusStrip([], new Set()), undefined);
-  assert.equal(statusStrip([cardOf('a', 'done')], new Set(['a'])), undefined);
-  assert.equal(statusStrip([cardOf('a', 'paused'), cardOf('b', '__proto__')], new Set()), undefined);
-});
-
-test('581 C4: the legend for 2 working, 1 idle, 1 done and 1 stopped reads in that order, and no surface says needs you', () => {
-  const cards = [cardOf('a', 'working'), cardOf('b', 'working'), cardOf('c', 'idle'), cardOf('d', 'done'), cardOf('e', 'stopped')];
-  const v = statusStrip(cards, new Set());
-  assert.equal(v.legend.map(e => e.text).join('  '), '◐ 2 working  ○ 1 idle  ✓ 1 done  – 1 stopped');
-  assert.equal(v.svg.alt, 'Status: 2 working, 1 idle, 1 done, 1 stopped');
-  assert.doesNotMatch(JSON.stringify(v), /needs you/i);
-  // A stored idle card and a working card moved to idle draw and count alike.
-  const moved = statusStrip([cardOf('a', 'working'), cardOf('b', 'idle')], new Set(), new Map([['a', 'waiting']]));
-  assert.deepEqual(moved.legend.map(e => e.text), ['○ 2 idle']);
-});
-
-test('stored cards with hostile and unknown statuses: nothing throws, they count nowhere, and the runs still sum to 32', () => {
-  const statuses = ['__proto__', 'constructor', HOSTILE, 'paused', 5, null, {}];
-  const v = statusStrip([cardOf('ok', 'idle'), ...statuses.map((s, i) => cardOf(`bad${i}`, s)), cardOf('fin', 'done')], new Set());
-  assert.equal(v.total, 2);
-  assert.deepEqual(v.legend.map(e => e.text), ['○ 1 idle', '✓ 1 done']);
-  assert.equal(v.runs.reduce((s, r) => s + [...r.text].length, 0), 32);
-  assertAllowlisted(v.svg.source);
-});
-
-test('the to-do counts: done and ticking both count as done, once each, only for the roster\'s to-dos, and agree with Waiting on you', () => {
-  const todos = [{ id: 't1', text: 'a' }, { id: 't2', text: 'b' }, { id: 't3', text: 'c' }, { id: 't4', text: 'd' }];
-  const done = ['t1', 'gone'];
-  const ticking = [{ name: 't1', value: '1' }, { name: 't3', value: '2' }, { name: 'other', value: '3' }];
-  assert.deepEqual(todoCounts(todos, done, ticking), { done: 2, total: 4 });
-  const c = todoCounts(todos, done, ticking);
-  assert.equal(c.total - c.done, waitingCount(todos, done, ticking));
-  assert.deepEqual(todoCounts([], done, ticking), { done: 0, total: 0 });
-  // Stored lists of the wrong shape count as empty, and nothing throws.
-  for (const [d, t] of [[null, null], ['t1', {}], [{ 0: 't1' }, 't3'], [[5, null], [null, 7, { name: 5 }]]]) {
-    assert.deepEqual(todoCounts(todos, d, t), { done: 0, total: 4 }, JSON.stringify([d, t]));
-  }
-  for (const stored of [undefined, null, 'todos', {}, [null, 7, { text: 'no id' }]]) {
-    assert.doesNotThrow(() => todoCounts(stored, done, ticking));
-  }
-  assert.deepEqual(todoCounts([null, 7, { text: 'no id' }, { id: 't1', text: 'a' }], done, []), { done: 1, total: 1 });
-});
-
-test('the to-do SVG: a rounded track and a rounded green fill with no clip, alt "To-dos N of M done", and the allowlist holds', () => {
-  const s = todoSvg(1, 4);
-  assertAllowlisted(s.source);
-  const body = withoutStyle(s.source);
-  assert.match(s.source, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="100%" height="12">/);
-  assert.equal(s.height, 12);
-  assert.match(body, /<rect class="track" x="0" y="3" width="100%" height="6" rx="3"\/>/);
-  assert.match(body, /<rect class="done" x="0" y="3" width="6" height="6" rx="3"\/><rect class="done" x="0" y="3" width="25%" height="6" rx="3"\/><\/svg>$/);
-  assert.ok(!body.includes('clip'), 'no clipPath and no clip id');
-  assert.ok(!body.includes(' id='), 'no id');
-  assert.ok(!body.includes('<text'), 'the to-do bar holds no text element');
-  assert.equal(s.alt, 'To-dos 1 of 4 done');
-  // None done: the track alone.
-  assert.ok(!withoutStyle(todoSvg(0, 3).source).includes('class="done"'));
-  assert.equal(todoSvg(0, 3).alt, 'To-dos 0 of 3 done');
-  assert.match(withoutStyle(todoSvg(3, 3).source), /<rect class="done" x="0" y="3" width="100%" height="6" rx="3"\/><\/svg>$/);
-});
-
-test('the to-do SVG never throws on any number: not finite is 0, and done past the total is the total', () => {
-  for (const [d, t] of [[NaN, 4], [Infinity, 4], [-2, 4], [2, NaN], [2, -1], [2, Infinity], [9, 4], [1e400, 1e400]]) {
-    const s = todoSvg(d, t);
-    assertAllowlisted(s.source);
-    assert.match(s.alt, /^To-dos \d+ of \d+ done$/, `${d} of ${t}`);
-    const [, n, m] = /^To-dos (\d+) of (\d+) done$/.exec(s.alt).map(Number);
-    assert.ok(n <= m, `${d} of ${t}`);
-  }
-  assert.equal(todoSvg(9, 4).alt, 'To-dos 4 of 4 done');
-  assert.equal(todoSvg(NaN, Infinity).alt, 'To-dos 0 of 0 done');
-});
-
-test('the to-do bar view: "N of M done", 20 eighth-block cells, and nothing with no to-dos', () => {
-  const todos = [{ id: 't1', text: 'a' }, { id: 't2', text: 'b' }, { id: 't3', text: 'c' }];
-  const v = todoBar(todos, ['t1'], [{ name: 't2', value: '1' }]);
-  assert.equal(v.text, '2 of 3 done');
-  assert.equal(v.cells, view.eighthBar(2 / 3, 20));
-  assert.equal([...v.cells].length, 20);
-  assert.equal(v.svg.alt, 'To-dos 2 of 3 done');
-  assertAllowlisted(v.svg.source);
-  assert.equal(todoBar([], ['t1'], []), undefined);
-  assert.equal(todoBar(null, null, null), undefined);
-  assert.equal(todoBar(todos, [], []).text, '0 of 3 done');
-});
-
-test('a roster whose titles and to-do texts hold hostile text draws, and none of that text reaches the strip or the to-do bar', () => {
-  const cards = ['idle', 'working', 'done', 'stopped'].map((s, i) => ({ ...cardOf(`${MARKED}${i}`, s), work: MARKED, settings: MARKED }));
-  const todos = [{ id: 't1', text: MARKED, session: MARKED }, { id: 't2', text: MARKED }];
-  // The builders take no report: the inbox never reaches them. The pane's own
-  // test draws a hostile report beside these, on both surfaces.
-  const strip = statusStrip(cards, new Set());
-  const bar = todoBar(todos, ['t1'], []);
-  for (const [name, image] of [['strip', strip.svg], ['to-do bar', bar.svg]]) {
-    assertAllowlisted(image.source);
-    assertNoOutsideText(withoutStyle(image.source), `the ${name} source`);
-    assertNoOutsideText(image.alt, `the ${name} alt`);
-    assert.ok(!withoutStyle(image.source).includes('<text'), `the ${name} holds no text element`);
-  }
-  for (const r of strip.runs) assertNoOutsideText(r.text, 'a strip run');
-  for (const e of strip.legend) assertNoOutsideText(e.text, 'a legend entry');
-  assertNoOutsideText(bar.text, 'the to-do text');
-  assert.equal(strip.svg.alt, 'Status: 1 working, 1 idle, 1 done, 1 stopped');
-  assert.equal(bar.svg.alt, 'To-dos 1 of 2 done');
-});
-
-test('an idle move counts as idle between working and done, in the Working group, as a stored idle status does', () => {
-  const cards = [cardOf('a', 'working'), cardOf('b', 'working'), cardOf('c', 'stopped'), cardOf('d', 'done'), cardOf('e', 'idle')];
-  const moves = new Map([['b', 'idle'], ['c', 'idle'], ['d', 'idle'], ['e', 'idle']]);
-  assert.deepEqual(statusCounts(cards, new Set(), moves).map(e => [e.look.word, e.count]), [['working', 1], ['idle', 2], ['done', 1], ['stopped', 1]]);
-  assert.deepEqual(groupCards(cards, new Set(), moves).working.map(p => p.c.title), ['a', 'b', 'e']);
-  const v = statusStrip(cards, new Set(), moves);
-  assert.deepEqual(v.legend.map(l => l.text), ['◐ 1 working', '○ 2 idle', '✓ 1 done', '– 1 stopped']);
-  assert.equal(v.svg.alt, 'Status: 1 working, 2 idle, 1 done, 1 stopped');
-  assert.match(v.svg.source, /class="idle"/);
-  assertAllowlisted(v.svg.source);
-});
-
-test('GRIM-292: a working or idle card whose member ended counts under Done and stopped, as the panel counts it', () => {
-  const cards = [cardOf('a', 'working'), cardOf('b', 'idle'), cardOf('c', 'working'), cardOf('d', 'done'), cardOf('e', 'idle')];
-  const moves = new Map([['a', 'done'], ['b', 'done'], ['c', 'stopped'], ['d', 'stopped']]);
-  assert.deepEqual(statusCounts(cards, new Set(), moves).map(e => [e.look.word, e.count]), [['idle', 1], ['done', 3], ['stopped', 1]]);
-  const g = groupCards(cards, new Set(), moves);
-  assert.deepEqual(g.working.map(p => p.c.title), ['e']);
-  assert.deepEqual(g.finished.map(p => p.c.title), ['a', 'b', 'c', 'd']);
-  assert.equal(view.isIdle(cardOf('b', 'idle'), moves), false);
-  // The same cards through the panel's own rule give the same groups.
-  const panel = cards.map(c => viewModel.cardLook({ status: c.status, state: moves.get(c.title), isCard: true }).group);
-  assert.deepEqual(panel, ['finished', 'finished', 'finished', 'finished', 'working']);
-});
-
-test('the idle fill differs from the warn fill in light and in dark', () => {
-  const fill = (css, cls) => new RegExp(`\\.${cls}\\{fill:(#[0-9a-f]{6})\\}`).exec(css)?.[1];
-  const at = view.STYLE.indexOf('@media');
-  for (const css of [view.STYLE.slice(0, at), view.STYLE.slice(at)]) {
-    assert.match(fill(css, 'idle') ?? '', /^#[0-9a-f]{6}$/);
-    assert.notEqual(fill(css, 'idle'), fill(css, 'warn'));
-  }
-});
-
-test('the style block gives the strip\'s and to-do bar\'s classes done and stopped a fill, in light and dark', () => {
-  assert.match(view.STYLE, /\.done\{fill:#[0-9a-f]{6}\}/);
-  assert.match(view.STYLE, /\.stopped\{fill:#[0-9a-f]{6}\}/);
-  const dark = view.STYLE.slice(view.STYLE.indexOf('@media'));
-  assert.match(dark, /\.done\{fill:#[0-9a-f]{6}\}/);
-  assert.match(dark, /\.stopped\{fill:#[0-9a-f]{6}\}/);
-});
 
 // --- the call series and the context meter ------------------------------------
 //
@@ -2577,7 +1062,7 @@ test('the style block gives the strip\'s and to-do bar\'s classes done and stopp
 // stores them as one `meters` record per member, checked again before it is
 // drawn. Every row here carries its own message id unless a test says not.
 
-const { BURN_BUCKETS, MAX_SERIES, SERIES_CALLS, WORKING_EVERY_MS, WORKING_PER_POLL, contextCells, contextMeter, contextMeterSvg, metersFrom, sizeText, windowOf } = view;
+const { BURN_BUCKETS, MAX_SERIES, SERIES_CALLS, WORKING_EVERY_MS, WORKING_PER_POLL, metersFrom, windowOf } = view;
 // What row() writes by default: the context is input, cache writes and cache
 // reads; the new tokens a burn bucket counts are input, cache writes and
 // output, not cache reads.
@@ -2820,31 +1305,6 @@ test('a stored meter is copied field by field into new values: other fields are 
   assert.deepEqual(m.context, [5000, 412000]);
 });
 
-test('a token size as the meter draws it: N.NM from 999,500 with a trailing .0 dropped, else as the cache line draws it', () => {
-  assert.equal(sizeText(412000), '412k');
-  assert.equal(sizeText(200000), '200k');
-  assert.equal(sizeText(999499), '999k');
-  assert.equal(sizeText(999500), '1M');
-  assert.equal(sizeText(1000000), '1M');
-  assert.equal(sizeText(1300000), '1.3M');
-  assert.equal(sizeText(30000000), '30M');
-  assert.equal(sizeText(5400), '5.4k');
-  for (const v of [Number.NaN, Infinity, -Infinity, -5]) assert.equal(sizeText(v), '0', String(v));
-});
-
-test('the context meter: tokens over the window, green under 70%, amber from 70%, red from 90%', () => {
-  const at = (tokens, window = 1000000) => contextMeter(meterOf({ window, context: [1, tokens] }));
-  assert.deepEqual(at(412000), { fraction: 0.412, tone: 'success', cls: 'done', text: '412k of 1M', alt: 'Context 412k of 1M' });
-  assert.equal(at(699999).tone, 'success');
-  assert.deepEqual([at(700000).tone, at(700000).cls], ['warning', 'warn']);
-  assert.equal(at(899999).tone, 'warning');
-  assert.deepEqual([at(900000).tone, at(900000).cls], ['error', 'hot']);
-  assert.deepEqual(at(1000000), { fraction: 1, tone: 'error', cls: 'hot', text: '1M of 1M', alt: 'Context 1M of 1M' });
-  assert.deepEqual(at(150000, 200000), { fraction: 0.75, tone: 'warning', cls: 'warn', text: '150k of 200k', alt: 'Context 150k of 200k' });
-  // The newest call's context: the series' last value.
-  assert.equal(contextMeter(meterOf({ context: [900000, 5000] })).text, '5.0k of 1M');
-});
-
 test('a sidechain row and a subagent\'s calls add to the burn alone, each message id once (GRIM-578 C8)', () => {
   const main = row({ ms: -2 * MIN, id: 'msg_main' });
   const side = row({ ms: -MIN, id: 'msg_side', extra: { isSidechain: true } });
@@ -2887,66 +1347,6 @@ test('a subagent file is read only past its name, link, place, size and age chec
   io.list = async path => (path === dir ? all.map(([p]) => ({ name: p.slice(dir.length + 1), kind: 'file', isLink: false })) : []);
   await readCalls([agent('A', 0)], ['A'], CONFIG, new Map(), io);
   assert.deepEqual(reads.filter(p => p.startsWith(dir)).sort(), good.slice(0, 32).map(([p]) => p).sort());
-});
-
-test('past the window the meter is a full red bar reading over (owner decision q6 B)', () => {
-  assert.deepEqual(contextMeter(meterOf({ context: [1300000] })), { fraction: 1, tone: 'error', cls: 'hot', text: '1.3M · over 1M', alt: 'Context 1.3M, over 1M' });
-  assert.deepEqual(contextMeter(meterOf({ window: 200000, context: [200001] })), { fraction: 1, tone: 'error', cls: 'hot', text: '200k · over 200k', alt: 'Context 200k, over 200k' });
-});
-
-test('no meter for an unknown model, a record with no context, or no record', () => {
-  const { window, ...noWindow } = meterOf();
-  assert.equal(contextMeter(noWindow), undefined);
-  assert.equal(contextMeter(meterOf({ context: [] })), undefined);
-  const { context, ...noContext } = meterOf();
-  assert.equal(contextMeter(noContext), undefined);
-  assert.equal(contextMeter(undefined), undefined);
-});
-
-test('the meter builders never throw: a value that is not a finite number gives no meter, and a negative one an empty bar', () => {
-  for (const v of [Number.NaN, Infinity, -Infinity]) {
-    assert.equal(contextMeter(meterOf({ context: [v] })), undefined, `tokens ${v}`);
-    assert.equal(contextMeter(meterOf({ window: v })), undefined, `window ${v}`);
-  }
-  for (const w of [0, -1]) assert.equal(contextMeter(meterOf({ window: w })), undefined, `window ${w}`);
-  assert.deepEqual(contextMeter(meterOf({ context: [-5] })), { fraction: 0, tone: 'success', cls: 'done', text: '0 of 1M', alt: 'Context 0 of 1M' });
-  for (const f of [Number.NaN, Infinity, -Infinity, -1, 0, 0.5, 1, 2]) {
-    const c = { fraction: f, tone: 'success', cls: 'done', text: 'x', alt: 'Context x' };
-    const cells = contextCells(c);
-    assert.equal([...cells].length, 16, String(f));
-    assert.match(cells, /^[█▏▎▍▌▋▊▉ ]{16}$/);
-    const svg = contextMeterSvg(c);
-    assertAllowlisted(svg.source);
-  }
-  assert.equal(contextCells({ fraction: 0.5, cls: 'done' }), `${'█'.repeat(8)}${' '.repeat(8)}`);
-  assert.equal(contextCells({ fraction: 2, cls: 'hot' }), '█'.repeat(16));
-});
-
-test('the context meter image: the cache bar\'s form, a rounded track and fill in the tone\'s class, no clipPath and no id, on the allowlist', () => {
-  for (const tokens of [412000, 750000, 950000, 1300000]) {
-    const c = contextMeter(meterOf({ context: [tokens] }));
-    const svg = contextMeterSvg(c);
-    assertAllowlisted(svg.source);
-    assert.equal(svg.kind, 'svg');
-    assert.equal(svg.alt, c.alt);
-    assert.ok(svg.height > 0);
-    assert.ok(!svg.source.includes('clip') && !svg.source.includes(' id='));
-    assert.ok(!withoutStyle(svg.source).includes('<text'), 'no text element');
-    const fills = [...withoutStyle(svg.source).matchAll(/class="([a-z]+)"/g)].map(m => m[1]);
-    assert.deepEqual([...new Set(fills)], ['track', c.cls]);
-    assert.ok(svg.source.length < 2048);
-  }
-  // Over the window: full.
-  const over = contextMeterSvg(contextMeter(meterOf({ context: [1300000] })));
-  assert.match(over.source, /<rect class="hot" x="0" y="\d+" width="100%"/);
-  // A class other than the three tones draws the track alone.
-  assert.ok(!withoutStyle(contextMeterSvg({ fraction: 1, cls: 'c0', alt: 'Context x' }).source).includes('c0'));
-});
-
-test('no title, path, model or id reaches the meter: its text and alt are fixed words and numbers', () => {
-  const c = contextMeter(meterOf({ name: MARKED, context: [412000] }));
-  for (const out of [c.text, c.alt, contextMeterSvg(c).source, contextMeterSvg(c).alt, contextCells(c)]) assertNoOutsideText(withoutStyle(out), 'the meter');
-  assert.match(c.alt, /^Context [0-9.]+[kM]? (?:of|, over) [0-9.]+[kM]$/);
 });
 
 // The poll's meters and its read budget, with a fake file system and clock.
@@ -3157,9 +1557,8 @@ test('a working member never read goes before every member that is due, however 
 // A card's tabs are its views, the choice kept per card in the `tabs` atom
 // and read through a fixed set of view words.
 
-const { SPARK_COLUMNS, burnRate, cardViews, chooseTab, chosenView, isReason, shiftBurn, sparkRuns, sparkSvg, tabsFrom, viewOf, VIEW_LABELS } = view;
+const { SPARK_COLUMNS, shiftBurn } = view;
 const ramp = () => Array.from({ length: 30 }, (_, i) => i + 1);
-const spoken = runs => runs.map(r => r.text).join('');
 
 test('the burn shift: the buckets move left by the whole minutes since the read, zeros come in, always 30 columns', () => {
   const b = ramp();
@@ -3196,81 +1595,10 @@ test('the shift is clamped to 0 to 30: an at far in the past, far in the future 
   assert.deepEqual(shiftBurn([], NOW, NOW), zeros());
 });
 
-test('burn rate: the sum of the shifted buckets over 30, as N/min, and each column its bucket over the largest', () => {
-  const burn = zeros();
-  burn[29] = 300000;
-  burn[28] = 60000;
-  const r = burnRate(meterOf({ burn }), NOW);
-  assert.equal(r.text, '12k/min · last 30 min');
-  assert.equal(r.alt, 'Burn rate 12k tokens per minute over the last 30 min');
-  assert.equal(r.columns.length, 30);
-  assert.equal(r.columns[29], 1);
-  assert.equal(r.columns[28], 0.2);
-  assert.equal(sum(r.columns), 1.2);
-  assert.deepEqual(r.marks, Array.from({ length: 30 }, () => false), 'burn marks nothing');
-  // Small rates read as the cache line reads tokens.
-  const small = zeros();
-  small[0] = 45000;
-  assert.equal(burnRate(meterOf({ burn: small }), NOW).text, '1.5k/min · last 30 min');
-  small[0] = 300;
-  assert.equal(burnRate(meterOf({ burn: small }), NOW).text, '10/min · last 30 min');
-});
-
-test('an idle record drawn 30 minutes later reads 0/min, a flat baseline, and the number falls with the sparkline', () => {
-  const burn = Array.from({ length: 30 }, () => 30000);
-  const m = meterOf({ burn, at: NOW });
-  assert.equal(burnRate(m, NOW).text, '30k/min · last 30 min');
-  assert.equal(burnRate(m, NOW + 15 * MIN).text, '15k/min · last 30 min');
-  const idle = burnRate(m, NOW + 30 * MIN);
-  assert.equal(idle.text, '0/min · last 30 min');
-  assert.equal(idle.alt, 'Burn rate 0 tokens per minute over the last 30 min');
-  assert.deepEqual(idle.columns, zeros());
-  assert.equal(spoken(sparkRuns(idle)), ' '.repeat(30));
-  // Long after, still 0.
-  assert.equal(burnRate(m, NOW + 1440 * MIN).text, '0/min · last 30 min');
-});
-
-test('no burn rate with no record or no burn series', () => {
-  assert.equal(burnRate(undefined, NOW), undefined);
-  const { burn, ...noBurn } = meterOf();
-  assert.equal(burnRate(noBurn, NOW), undefined);
-});
-
 // Issue 545, row 8: the context view is a bar against the window with a tick where
 // auto-compaction fires, an estimate of the turns left and the large turns as dots.
 // Issue 581: it is the one context bar, with no bar chart of the turns.
-const { contextOutlook, contextOutlookSvg, compactWindowFrom } = view;
-
-test('545 row 8: the outlook is a bar of context over the window, its tick at window less 33k, and the words say both', () => {
-  const o = contextOutlook(meterOf({ window: 1000000, context: [290000, 295000, 300000, 305000] }));
-  assert.equal(o.fraction, 0.305);
-  assert.equal(o.tick, 0.967);
-  assert.equal(o.text, '305k of 1M');
-  assert.equal(o.compacts, 'compacts at ~967k');
-  assert.equal(o.second, 'compacts at ~967k · about 133 turns to compaction');
-  assert.equal(o.alt, 'Context 305k of 1M, compacts at about 967k');
-  const small = contextOutlook(meterOf({ window: 200000, context: [100000, 110000] }));
-  assert.equal(small.tick, 0.835);
-  assert.equal(small.text, '110k of 200k');
-  assert.equal(small.compacts, 'compacts at ~167k');
-  // Past the window the bar is full, and the words say over, as the plain meter's do.
-  const over = contextOutlook(meterOf({ window: 200000, context: [100000, 300000] }));
-  assert.equal(over.fraction, 1);
-  assert.equal(over.text, '300k · over 200k');
-  assert.equal(over.alt, 'Context 300k, over 200k, compacts at about 167k');
-});
-
-test('545 row 8: the owner\'s autoCompactWindow, when set and below the window, is the tick, and the words drop the tilde', () => {
-  const m = meterOf({ window: 1000000, context: [290000, 295000, 300000, 305000] });
-  const o = contextOutlook(m, 400000);
-  assert.equal(o.tick, 0.4);
-  assert.equal(o.text, '305k of 1M');
-  assert.equal(o.compacts, 'compacts at 400k');
-  assert.equal(o.alt, 'Context 305k of 1M, compacts at 400k');
-  assert.equal(o.turns, 'about 19 turns to compaction');
-  // Not below the window, not a whole number or not a number: the estimate stands.
-  for (const bad of [1000000, 2000000, 0, -1, 1.5, Number.NaN, '400000', null, undefined, 10]) assert.equal(contextOutlook(m, bad).tick, 0.967, String(bad));
-});
+const { compactWindowFrom } = view;
 
 test('545 row 8: autoCompactWindow is read from the settings text as a whole number from 50,000, else none', () => {
   assert.equal(compactWindowFrom('{"autoCompactWindow":400000}'), 400000);
@@ -3280,70 +1608,6 @@ test('545 row 8: autoCompactWindow is read from the settings text as a whole num
     assert.equal(compactWindowFrom(bad), undefined, String(bad));
   }
   assert.equal(compactWindowFrom(`{"a":"${'x'.repeat(1100000)}","autoCompactWindow":400000}`), undefined, 'over 1 MiB');
-});
-
-test('545 row 8: the turns left come from the average growth per turn since the last compaction, rounded up', () => {
-  // 5k a turn from 305k to the line at 967k: 662k / 5k = 132.4, so 133.
-  assert.equal(contextOutlook(meterOf({ window: 1000000, context: [290000, 295000, 300000, 305000] })).turns, 'about 133 turns to compaction');
-  assert.equal(contextOutlook(meterOf({ window: 200000, context: [150000, 157000, 164000] })).turns, 'about 1 turn to compaction');
-  // At or past the line.
-  assert.equal(contextOutlook(meterOf({ window: 200000, context: [160000, 170000] })).turns, 'at the compaction line');
-  // A flat or shrinking stretch gives no estimate.
-  assert.equal(contextOutlook(meterOf({ window: 1000000, context: [300000, 300000] })).turns, undefined);
-  assert.equal(contextOutlook(meterOf({ window: 1000000, context: [300000, 290000] })).turns, undefined);
-  // The growth is read only after the last compaction: a drop from 800k to 50k, then +10k a turn.
-  assert.equal(contextOutlook(meterOf({ window: 1000000, context: [700000, 800000, 50000, 60000, 70000] })).turns, 'about 90 turns to compaction');
-});
-
-test('545 row 8: a turn that adds more than 20k is a dot with how much it added, after the last compaction only', () => {
-  const o = contextOutlook(meterOf({ window: 1000000, context: [100000, 105000, 140000, 142000, 170000] }));
-  assert.deepEqual(o.dots, [{ at: 0.14, added: 35000 }, { at: 0.17, added: 28000 }]);
-  assert.equal(o.dotsText, 'large turns: +35k, +28k');
-  // Exactly 20k is not large.
-  assert.deepEqual(contextOutlook(meterOf({ window: 1000000, context: [100000, 120000] })).dots, []);
-  assert.equal(contextOutlook(meterOf({ window: 1000000, context: [100000, 120000] })).dotsText, undefined);
-  // A turn before the last compaction is not drawn on the bar.
-  assert.deepEqual(contextOutlook(meterOf({ window: 1000000, context: [100000, 400000, 20000, 25000] })).dots, []);
-  // At most the newest five.
-  const many = contextOutlook(meterOf({ window: 1000000, context: Array.from({ length: 10 }, (_, i) => 30000 * (i + 1)) }));
-  assert.equal(many.dots.length, 5);
-  assert.equal(many.dots[4].at, 0.3);
-});
-
-test('581 C8a: no outlook carries a bar chart or a compaction count, however often the session compacted', () => {
-  for (const context of [[100000, 200000, 300000], [800000, 100000, 120000], [900000, 5000, 412000]]) {
-    const o = contextOutlook(meterOf({ window: 1000000, context }));
-    assert.equal(o.sawtooth, undefined);
-    assert.doesNotMatch(JSON.stringify(o), /\d+ compactions?\b|now ·/);
-  }
-});
-
-test('581 C8b: the outlook says <used> of <window> on line one, and compacts at with the turns left on line two', () => {
-  const o = contextOutlook(meterOf({ window: 1000000, context: [145000, 148000, 152000] }));
-  assert.equal(o.text, '152k of 1M');
-  assert.doesNotMatch(o.text, /compacts/);
-  assert.match(o.second, /^compacts at ~967k · about \d+ turns to compaction$/);
-  // With no turns, line two is compacts at alone.
-  const flat = contextOutlook(meterOf({ window: 1000000, context: [300000, 300000] }));
-  assert.equal(flat.turns, undefined);
-  assert.equal(flat.second, 'compacts at ~967k');
-  const at = contextOutlook(meterOf({ window: 200000, context: [160000, 170000] }));
-  assert.equal(at.second, 'compacts at ~167k · at the compaction line');
-});
-
-test('545 row 8: the tick never sits under half the window, and the bar warns at 70% and fires at 90% of the way to it', () => {
-  // A 40k window: window less 33k would be 7k; the floor is 20k.
-  assert.equal(contextOutlook(meterOf({ window: 40000, context: [1000, 2000] })).tick, 0.5);
-  const at = used => contextOutlook(meterOf({ window: 1000000, context: [used - 1000, used] }));
-  assert.equal(at(600000).cls, 'done');
-  assert.equal(at(0.7 * 967000 + 1).cls, 'warn');
-  assert.equal(at(0.9 * 967000 + 1).cls, 'hot');
-});
-
-test('545 row 8: a large turn is said in words as well as drawn', () => {
-  const o = contextOutlook(meterOf({ window: 1000000, context: [100000, 105000, 140000] }));
-  assert.equal(o.dotsText, 'large turns: +35k');
-  assert.equal(contextOutlookSvg(o).source.match(/<circle /g).length, 1);
 });
 
 test('545 row 8: the settings reader takes a file of at most 1 MiB and nothing else', async () => {
@@ -3356,213 +1620,6 @@ test('545 row 8: the settings reader takes a file of at most 1 MiB and nothing e
   assert.equal(await readCompactWindow('C:\\cfg', io(undefined)), undefined);
   assert.equal(await readCompactWindow('C:\\cfg', { stat: async () => { throw new Error('x'); }, read: async () => '' }), undefined);
   assert.equal(await readCompactWindow('C:\\cfg', { stat: async () => ({ kind: 'file', size: 3 }), read: async () => { throw new Error('x'); } }), undefined);
-});
-
-test('545 row 8: no window, one call or no meter gives no outlook, and a hostile value never throws', () => {
-  const { window, ...noWindow } = meterOf();
-  assert.equal(contextOutlook({ ...noWindow, context: [100000, 200000] }), undefined);
-  assert.equal(contextOutlook(meterOf({ window: 1000000, context: [100000] })), undefined);
-  assert.equal(contextOutlook(undefined), undefined);
-  for (const v of [Number.NaN, -5, 1e99, 'x', null]) assert.doesNotThrow(() => contextOutlook(meterOf({ window: 1000000, context: [100000, v] })));
-});
-
-test('545 row 8: the outlook image keeps to the allowlist: a track, a fill, a tick, one circle per dot, fixed alt, no NaN', () => {
-  const o = contextOutlook(meterOf({ window: 1000000, context: [100000, 105000, 140000, 142000, 170000] }));
-  const svg = contextOutlookSvg(o);
-  assertAllowlisted(svg.source);
-  assert.equal(svg.source.match(/<circle /g).length, 2);
-  assert.match(svg.source, /<rect class="muted" x="96\.7%"/);
-  assert.match(svg.source, /<rect class="done" x="0" y="[0-9.]+" width="17%"/);
-  assert.equal(svg.alt, o.alt);
-  assertAllowlisted(contextOutlookSvg({ fraction: Number.NaN, tick: 5, dots: [{ at: -1, added: 1 }, 'x'], cls: 'evil', alt: 'x' }).source);
-});
-
-test('581 C8a: the Context trend tab shows only with an outlook, a known window and 2 or more calls', () => {
-  const { window, ...noWindow } = meterOf();
-  assert.deepEqual(cardViews(undefined, { ...noWindow, context: [100000, 200000] }), ['cache', 'burn'], 'no window: no tab');
-  assert.deepEqual(cardViews(undefined, meterOf({ context: [412000] })), ['cache', 'burn'], 'one call: no tab');
-  assert.deepEqual(cardViews(undefined, meterOf({ context: [100000, 200000] })), ['cache', 'burn', 'trend']);
-  assert.deepEqual(cardViews(undefined, undefined), ['cache']);
-  // A stored trend choice with no outlook reads as the default.
-  assert.equal(chosenView([{ name: 'A', value: 'trend' }], 'A', cardViews(undefined, { ...noWindow, context: [100000, 200000] })), 'cache');
-});
-
-test('the terminal sparkline: 30 cells from ▁ to █, a zero bucket a space, a nonzero one never a space; compactions in the warning colour', () => {
-  const columns = [0, 0.01, 0.125, 0.126, 0.5, 0.875, 0.9, 1, ...Array.from({ length: 22 }, () => 0)];
-  const runs = sparkRuns({ columns, marks: columns.map(() => false) });
-  assert.equal(spoken(runs), ` ▁▁▂▄▇██${' '.repeat(22)}`);
-  assert.deepEqual([...new Set(runs.map(r => r.tone))], ['suggestion']);
-  // A series of fewer columns is padded on the left to 30 cells, so its newest
-  // column sits at the right end, as the burn's newest minute does.
-  const t = { columns: [0.8, 0.1, 1], marks: [false, true, false] };
-  const trend = sparkRuns(t);
-  assert.equal(spoken(trend), `${' '.repeat(27)}▇▁█`);
-  assert.deepEqual(trend.filter(r => r.tone === 'warning').map(r => r.text), ['▁']);
-  // Every cell is one of the eight blocks or a space, whatever the column.
-  for (const v of [Number.NaN, Infinity, -Infinity, -1, 2]) {
-    const out = spoken(sparkRuns({ columns: [v, 1], marks: [true, false] }));
-    assert.match(out, /^[ ▁▂▃▄▅▆▇█]{30}$/, String(v));
-  }
-});
-
-test('both sparkline images: 30 slots of rect only, classes ok and warn, numbers from num and pct, on the allowlist', () => {
-  const burn = zeros();
-  burn[29] = 300000;
-  burn[3] = 1;
-  const b = burnRate(meterOf({ burn }), NOW);
-  const t = { columns: [0.9, 0.005, 0.412], marks: [false, true, false], alt: 'x' };
-  for (const [label, s, rects, classes] of [
-    ['burn', b, 30, ['ok']],
-    ['trend', t, 3, ['ok', 'warn']],
-  ]) {
-    const svg = sparkSvg(s);
-    assertAllowlisted(svg.source);
-    assert.equal(svg.kind, 'svg');
-    assert.equal(svg.alt, s.alt, label);
-    assert.ok(svg.height > 0);
-    const body = withoutStyle(svg.source);
-    assert.ok(!body.includes('<text') && !body.includes('<circle') && !body.includes('clip') && !body.includes(' id='), label);
-    assert.equal(body.match(/<rect /g)?.length, rects, label);
-    assert.deepEqual([...new Set([...body.matchAll(/class="([a-z]+)"/g)].map(m => m[1]))].sort(), classes, label);
-    assert.ok(svg.source.length < 8192, label);
-  }
-  // The compaction column, and only it, is warn.
-  assert.equal(withoutStyle(sparkSvg(t).source).match(/class="warn"/g)?.length, 1);
-  // The burn's tallest column fills the image; the newest call sits in the last slot.
-  assert.match(sparkSvg(b).source, new RegExp(`<rect class="ok" x="[0-9.]+%" y="0" width="[0-9.]+%" height="${sparkSvg(b).height}"/></svg>$`));
-  assert.match(sparkSvg(t).source, /<rect class="ok" x="96\.67%"/);
-});
-
-test('an all-zero burn draws a flat baseline: 30 rects of one height, the least', () => {
-  const svg = sparkSvg(burnRate(meterOf({ burn: zeros() }), NOW));
-  assertAllowlisted(svg.source);
-  const heights = [...svg.source.matchAll(/<rect [^>]*height="([0-9.]+)"/g)].map(m => Number(m[1]));
-  assert.equal(heights.length, 30);
-  assert.equal(new Set(heights).size, 1);
-  assert.ok(heights[0] > 0 && heights[0] < svg.height);
-});
-
-test('the sparkline builders never throw: NaN, Infinity, negatives, values past full and wrong shapes stay on the allowlist', () => {
-  for (const v of [Number.NaN, Infinity, -Infinity, -1, 0, 0.5, 1, 2, 1e308]) {
-    const svg = sparkSvg({ columns: [v, v, 1], marks: [true, false, 'x'], alt: 'Burn rate x' });
-    assertAllowlisted(svg.source);
-    assert.match(spoken(sparkRuns({ columns: [v], marks: [] })), /^[ ▁▂▃▄▅▆▇█]{30}$/);
-  }
-  // More than 30 columns: the newest 30.
-  const many = sparkSvg({ columns: Array.from({ length: 45 }, () => 1), marks: [], alt: 'x' });
-  assertAllowlisted(many.source);
-  assert.equal(withoutStyle(many.source).match(/<rect /g)?.length, 30);
-  for (const bad of [undefined, null, 5, 'x', {}]) {
-    assertAllowlisted(sparkSvg({ columns: bad, marks: bad, alt: 'x' }).source);
-    assert.equal(spoken(sparkRuns({ columns: bad, marks: bad })), ' '.repeat(30));
-  }
-  // The views clamp what they are handed, a value past the window or the
-  // stored cap included, to columns from 0 to 1.
-  for (const v of [Number.NaN, Infinity, -1, 1e12]) {
-    const b = burnRate(meterOf({ burn: Object.assign(zeros(), { 3: v, 4: 5 }) }), NOW);
-    for (const c of b.columns) assert.ok(c >= 0 && c <= 1, `burn ${v}`);
-    assert.match(b.text, /^[0-9.]+k?\/min · last 30 min$/, `burn ${v}`);
-  }
-});
-
-test('no title, path, model or id reaches the burn sparkline: its text, alt, cells and source are fixed words and numbers', () => {
-  const burn = zeros();
-  burn[29] = 300000;
-  const b = burnRate(meterOf({ name: MARKED, burn }), NOW);
-  for (const s of [b]) {
-    for (const out of [s.text, s.alt, sparkSvg(s).source, sparkSvg(s).alt, spoken(sparkRuns(s))]) assertNoOutsideText(withoutStyle(out), 'a sparkline');
-  }
-  assert.match(b.alt, /^Burn rate [0-9.]+k? tokens per minute over the last 30 min$/);
-});
-
-test('the view words are a fixed set: cache, burn and trend, with their tab labels', () => {
-  assert.deepEqual([...VIEW_LABELS.entries()], [
-    ['cache', 'Cache · context'],
-    ['burn', 'Burn rate'],
-    ['trend', 'Context trend'],
-  ]);
-  for (const w of ['cache', 'burn', 'trend']) assert.equal(viewOf(w), w);
-  for (const w of ['step', 'Cache', 'constructor', '__proto__', 'toString', '', 'cache ', 5, null, undefined, {}]) assert.equal(viewOf(w), undefined, String(w));
-  // No word holds a hyphen: a press key is split on one.
-  for (const w of VIEW_LABELS.keys()) assert.ok(!w.includes('-'));
-});
-
-test('a card\'s views: the default always; burn rate with a burn series or a reason line; the context trend with 2 or more calls', () => {
-  const burnOnly = meterOf({ context: [412000] });
-  assert.deepEqual(cardViews(undefined, undefined), ['cache']);
-  assert.deepEqual(cardViews({ name: 'A', kind: 'unread' }, undefined), ['cache'], 'working, not read yet: one view, no tabs');
-  assert.deepEqual(cardViews({ name: 'A', kind: 'call', at: NOW, tokens: 1 }, burnOnly), ['cache', 'burn']);
-  assert.deepEqual(cardViews(undefined, meterOf()), ['cache', 'burn', 'trend']);
-  const { burn, ...noBurn } = meterOf();
-  assert.deepEqual(cardViews(undefined, noBurn), ['cache', 'trend']);
-  for (const kind of ['too-large', 'shared', 'not-found']) {
-    assert.deepEqual(cardViews({ name: 'A', kind }, undefined), ['cache', 'burn'], kind);
-    assert.equal(isReason({ name: 'A', kind }), true, kind);
-  }
-  // The one check the pane also reads to draw the reason line in the tab.
-  for (const w of [undefined, { name: 'A', kind: 'unread' }, { name: 'A', kind: 'call', at: NOW, tokens: 1 }, { name: 'A', kind: 'constructor' }]) {
-    assert.equal(isReason(w), false, JSON.stringify(w));
-  }
-});
-
-test('the stored tabs are checked again: pairs of a title and a view word, a title once, at most 50, none reaching a prototype', () => {
-  const good = [{ name: 'A', value: 'burn' }, { name: 'B', value: 'trend' }];
-  assert.deepEqual(tabsFrom(good), good);
-  for (const stored of [undefined, null, 'x', 5, {}, { length: 1, 0: good[0] }]) assert.deepEqual(tabsFrom(stored), [], String(stored));
-  const bad = [
-    null,
-    5,
-    { name: 5, value: 'burn' },
-    { name: '', value: 'burn' },
-    { name: 'x'.repeat(301), value: 'burn' },
-    { name: 'C', value: 'step' },
-    { name: 'C', value: 'constructor' },
-    { name: 'C', value: 5 },
-    { name: 'C' },
-  ];
-  assert.deepEqual(tabsFrom([...bad, ...good, { name: 'A', value: 'trend' }]), good, 'a repeated title keeps the first');
-  const many = Array.from({ length: 60 }, (_, i) => ({ name: `T${i}`, value: 'burn' }));
-  assert.equal(tabsFrom(many).length, 50);
-  // Copied field by field: other fields are dropped.
-  assert.deepEqual(tabsFrom([{ name: 'A', value: 'burn', extra: 'C:\\x' }]), [{ name: 'A', value: 'burn' }]);
-  const proto = tabsFrom(JSON.parse('[{"name":"__proto__","value":"burn"},{"__proto__":{"name":"P","value":"burn"}}]'));
-  assert.deepEqual(proto, [{ name: '__proto__', value: 'burn' }]);
-  assert.equal({}.name, undefined);
-});
-
-test('the chosen view: the stored word when the card offers it, else the default', () => {
-  const views = ['cache', 'burn', 'trend'];
-  assert.equal(chosenView([], 'A', views), 'cache');
-  assert.equal(chosenView([{ name: 'A', value: 'burn' }], 'A', views), 'burn');
-  assert.equal(chosenView([{ name: 'A', value: 'trend' }], 'A', ['cache', 'burn']), 'cache', 'an unavailable view reads as the default');
-  assert.equal(chosenView([{ name: 'A', value: 'step' }], 'A', views), 'cache', 'an unknown view reads as the default');
-  assert.equal(chosenView([{ name: 'B', value: 'burn' }], 'A', views), 'cache', 'another card\'s choice');
-  assert.equal(chosenView('junk', 'A', views), 'cache');
-});
-
-test('a choice is kept per card: a new one replaces the card\'s last, other cards keep theirs, and at most 50 stay, the newest', () => {
-  let t = chooseTab([], 'A', 'burn');
-  t = chooseTab(t, 'B', 'trend');
-  t = chooseTab(t, 'A', 'cache');
-  assert.deepEqual(t, [{ name: 'B', value: 'trend' }, { name: 'A', value: 'cache' }]);
-  let many = [];
-  for (let i = 0; i < 60; i++) many = chooseTab(many, `T${i}`, 'burn');
-  assert.equal(many.length, 50);
-  assert.equal(many[49].name, 'T59');
-  assert.equal(chosenView(many, 'T59', ['cache', 'burn']), 'burn', 'the newest choice is kept');
-  // A rewritten value of the wrong shape starts over from what checks.
-  assert.deepEqual(chooseTab('junk', 'A', 'burn'), [{ name: 'A', value: 'burn' }]);
-  // A view word outside the set is never stored.
-  assert.deepEqual(chooseTab([{ name: 'B', value: 'trend' }], 'A', 'constructor'), [{ name: 'B', value: 'trend' }]);
-});
-
-// behaviour-lens F1 on #287: a card with a meter but no cache window keeps its
-// dim warmth line, without the size the meter already shows.
-test('withoutSize drops a trailing context size and keeps every other line', () => {
-  assert.equal(view.withoutSize('◆ cache window unknown · idle 10 min · 150k context'), '◆ cache window unknown · idle 10 min');
-  assert.equal(view.withoutSize('◆ cache warm (working) · 1.2M context'), '◆ cache warm (working)');
-  assert.equal(view.withoutSize('◆ cache unknown · transcript too large to read'), '◆ cache unknown · transcript too large to read');
-  assert.equal(view.withoutSize('◆ cache warm (working)'), '◆ cache warm (working)');
 });
 
 // --- the usage summary writer (#311) ------------------------------------------
@@ -3706,7 +1763,7 @@ test('the context series keeps the last 30 calls, oldest first', () => {
 });
 
 // q4 B on #311 (the owner): with no row in the table, the window key is left
-// out, as the pane's own meter record leaves it out.
+// out, as the mod's own meter record leaves it out.
 test('the window is the last counted call\'s, and the key is left out when the table has none', () => {
   let mem = recordCall(newUsageMemory(), { tokens: 5, fresh: 5, cache: false, window: 1000000 }, NOW - 2000);
   assert.equal(summaryFrom(mem, NOW).window, 1000000);
@@ -3791,7 +1848,7 @@ test('the strict check refuses the wrong shape, a missing or unknown key, and an
     assert.ok('error' in checkSummary(raw), why);
   }
   assert.equal({}.x, undefined);
-  // An unknown version is its own refusal, so the pane can tell a newer
+  // An unknown version is its own refusal, so the mod can tell a newer
   // plugin's file from a broken one.
   assert.deepEqual(checkSummary(JSON.stringify({ ...s, version: 2 })), { error: view.UNKNOWN_SUMMARY_VERSION });
   assert.notDeepEqual(checkSummary('{}'), { error: view.UNKNOWN_SUMMARY_VERSION });
@@ -3908,7 +1965,7 @@ test('a step whose fields throw when read records nothing, and stepCall does not
 // #311 (the optional window). The lead's pane draws a member's card from its
 // summary file whenever one passes its checks, at every transcript size, and
 // from the transcript otherwise. The poll takes the summary reads as its last
-// argument; these tests drive them through `readCalls` and check what the pane
+// argument; these tests drive them through `readCalls` and check what the mod
 // would draw, as strings, and what it reads.
 
 const { HOUR_SUMMARY_MS, newSummaryMemory } = view;
@@ -3949,27 +2006,14 @@ function summaryPoll(files, { clock, listing } = {}) {
   };
 }
 
-// What a card would draw from one poll's records: the ◆ line, the cache bar's
-// text, the context meter's text, the burn sparkline's text and terminal cells,
-// and the context outlook's two lines.
-const cardText = (out, { name = 'A', state = 'idle', now = NOW } = {}) => {
-  const w = warmthFrom(out.warmth).find(x => x.name === name);
-  const m = metersFrom(out.meters).find(x => x.name === name);
-  const line = warmthLine(w, state, now);
-  const burn = burnRate(m, now);
-  const outlook = contextOutlook(m);
-  return {
-    line: line?.text,
-    bar: cacheBar(w, state, now)?.text,
-    meter: contextMeter(m)?.text,
-    burn: burn?.text,
-    burnCells: burn === undefined ? undefined : spoken(sparkRuns(burn)),
-    outlook: outlook === undefined ? undefined : [outlook.text, outlook.second],
-  };
+// What one poll read of a card's session: its last call, and its meter less the time of the poll.
+const readOf = (out, name = 'A') => {
+  const { at: _, ...meter } = metersFrom(out.meters).find(x => x.name === name) ?? {};
+  return { last: warmthFrom(out.warmth).find(x => x.name === name), meter };
 };
-const FILE_LINE = '◆ cache warm · idle 0 min · cold in 1 hr 0 min · 151k context';
-const OLD_LINE = '◆ cache warm · idle 20 min · cold in 40 min · 151k context';
-const TOO_LARGE = '◆ cache unknown · transcript too large to read';
+const FROM_FILE = { name: 'A', kind: 'call', at: NOW - 1000, tokens: 151006, windowMs: HOUR };
+const FROM_TRANSCRIPT = { ...FROM_FILE, at: NOW + OLD_MS };
+const TOO_LARGE = { name: 'A', kind: 'too-large' };
 
 test('a passing summary file feeds the card at 1 MiB and at 6 MiB, and no transcript is read for its numbers', async () => {
   for (const size of [MIB, 6 * MIB]) {
@@ -3978,18 +2022,18 @@ test('a passing summary file feeds the card at 1 MiB and at 6 MiB, and no transc
     assert.deepEqual(out.warmth, [{ name: 'A', kind: 'call', at: NOW - 1000, tokens: 151006, windowMs: HOUR }], `${size}`);
     assert.deepEqual(out.meters, [{ name: 'A', at: NOW, window: 1000000, burn: goodSummary().burn, context: [151006] }]);
     assert.deepEqual(out.refusals, []);
-    assert.equal(cardText(out).line, FILE_LINE);
+    assert.deepEqual(readOf(out).last, FROM_FILE);
     assert.deepEqual(fs.reads, [summaryAt(0)], 'only the summary file is read');
   }
 });
 
 test('with no summary file the card comes from the transcript: fed at 1 MiB, too large at 6 MiB', async () => {
   const small = summaryPoll({ [pathOf(0)]: transcriptOf(MIB) });
-  assert.equal(cardText(await small.poll()).line, OLD_LINE);
+  assert.deepEqual(readOf(await small.poll()).last, FROM_TRANSCRIPT);
   assert.deepEqual(small.fs.reads, [pathOf(0)]);
   const large = summaryPoll({ [pathOf(0)]: transcriptOf(6 * MIB) });
   const out = await large.poll();
-  assert.equal(cardText(out).line, TOO_LARGE);
+  assert.deepEqual(readOf(out).last, TOO_LARGE);
   assert.deepEqual(out.refusals, []);
   assert.deepEqual(large.fs.reads, []);
 });
@@ -4002,7 +2046,7 @@ test('a summary path refused draws the refusal line, and the card comes from the
     const { fs, poll } = summaryPoll({ [pathOf(0)]: transcriptOf(MIB), ...bad });
     const out = await poll();
     assert.deepEqual(out.refusals, [{ name: 'A', value: 'path' }], JSON.stringify(bad));
-    assert.equal(cardText(out).line, OLD_LINE);
+    assert.deepEqual(readOf(out).last, FROM_TRANSCRIPT);
     assert.ok(!fs.reads.includes(summaryAt(0)), 'a refused file is not read');
   }
 });
@@ -4010,34 +2054,34 @@ test('a summary path refused draws the refusal line, and the card comes from the
 test('a summary path refused after a good file drops the held record', async () => {
   const files = { [pathOf(0)]: transcriptOf(6 * MIB), [summaryAt(0)]: { text: summaryText() } };
   const { poll } = summaryPoll(files);
-  assert.equal(cardText(await poll()).line, FILE_LINE);
+  assert.deepEqual(readOf(await poll()).last, FROM_FILE);
   files[summaryAt(0)] = { kind: 'dir', text: '' };
   const out = await poll();
-  assert.equal(cardText(out).line, TOO_LARGE);
+  assert.deepEqual(readOf(out).last, TOO_LARGE);
   assert.deepEqual(out.refusals, [{ name: 'A', value: 'path' }]);
   // Nothing held after the refusal: a bad file next shows no old record.
   files[summaryAt(0)] = { text: '{}', mtimeMs: MTIME + 1 };
-  assert.equal(cardText(await poll()).line, TOO_LARGE);
+  assert.deepEqual(readOf(await poll()).last, TOO_LARGE);
 });
 
 test('a summary file that goes missing after a good one drops the held record', async () => {
   // A file that goes away is no file: nothing stays held.
   const files = { [pathOf(0)]: transcriptOf(6 * MIB), [summaryAt(0)]: { text: summaryText() } };
   const { poll } = summaryPoll(files);
-  assert.equal(cardText(await poll()).line, FILE_LINE);
+  assert.deepEqual(readOf(await poll()).last, FROM_FILE);
   delete files[summaryAt(0)];
-  assert.equal(cardText(await poll()).line, TOO_LARGE);
+  assert.deepEqual(readOf(await poll()).last, TOO_LARGE);
   files[summaryAt(0)] = { text: '{}', mtimeMs: MTIME + 1 };
-  assert.equal(cardText(await poll()).line, TOO_LARGE, 'a bad file after the gap shows no old record');
+  assert.deepEqual(readOf(await poll()).last, TOO_LARGE, 'a bad file after the gap shows no old record');
 });
 
 test('a summary file with no transcript found feeds the card; with neither, the card says not found', async () => {
   const fileOnly = summaryPoll({ [summaryAt(0)]: { text: summaryText() } });
-  assert.equal(cardText(await fileOnly.poll()).line, FILE_LINE);
+  assert.deepEqual(readOf(await fileOnly.poll()).last, FROM_FILE);
   // A row with no working folder is found by its session id alone; with no
   // file it records nothing, as before.
   const noCwd = summaryPoll({ [summaryAt(0)]: { text: summaryText() } });
-  assert.equal(cardText(await noCwd.poll([{ name: 'A', status: 'idle', sessionId: SID[0] }])).line, FILE_LINE);
+  assert.deepEqual(readOf(await noCwd.poll([{ name: 'A', status: 'idle', sessionId: SID[0] }])).last, FROM_FILE);
   const neitherNoCwd = await summaryPoll({}).poll([{ name: 'A', status: 'idle', sessionId: SID[0] }]);
   assert.deepEqual(neitherNoCwd.warmth, []);
   const neither = summaryPoll({});
@@ -4049,41 +2093,32 @@ test('a summary file with no transcript found feeds the card; with neither, the 
 test('an unknown format version counts as no file: transcript-fed at 1 MiB, too large at 6 MiB, with no refusal line', async () => {
   const small = summaryPoll({ [pathOf(0)]: transcriptOf(MIB), [summaryAt(0)]: { text: summaryText({ version: 2 }) } });
   let out = await small.poll();
-  assert.equal(cardText(out).line, OLD_LINE);
+  assert.deepEqual(readOf(out).last, FROM_TRANSCRIPT);
   assert.deepEqual(out.refusals, []);
   out = await small.poll();
   assert.deepEqual(out.refusals, [], 'not a strike on the second poll either');
   const large = summaryPoll({ [pathOf(0)]: transcriptOf(6 * MIB), [summaryAt(0)]: { text: summaryText({ version: 2 }) } });
   out = await large.poll();
-  assert.equal(cardText(out).line, TOO_LARGE);
+  assert.deepEqual(readOf(out).last, TOO_LARGE);
   assert.deepEqual(out.refusals, []);
 });
 
 test('an unknown format version after a good file drops the held record', async () => {
   const files = { [pathOf(0)]: transcriptOf(6 * MIB), [summaryAt(0)]: { text: summaryText() } };
   const { poll } = summaryPoll(files);
-  assert.equal(cardText(await poll()).line, FILE_LINE);
+  assert.deepEqual(readOf(await poll()).last, FROM_FILE);
   files[summaryAt(0)] = { text: summaryText({ version: 2 }), mtimeMs: MTIME + 1 };
-  assert.equal(cardText(await poll()).line, TOO_LARGE);
+  assert.deepEqual(readOf(await poll()).last, TOO_LARGE);
   // Nothing held after it: a bad file next shows no old record.
   files[summaryAt(0)] = { text: '{}', mtimeMs: MTIME + 2 };
-  assert.equal(cardText(await poll()).line, TOO_LARGE);
+  assert.deepEqual(readOf(await poll()).last, TOO_LARGE);
 });
 
-test('a member whose file stops moving: warm (working) while it works, then colder with a frozen meter once idle', async () => {
+test('a member whose file stops moving keeps its records from poll to poll', async () => {
   const { poll } = summaryPoll({ [pathOf(0)]: transcriptOf(6 * MIB), [summaryAt(0)]: { text: summaryText() } });
   const out = await poll();
-  assert.equal(cardText(out, { state: 'busy', now: NOW + 3 * HOUR }).line, '◆ cache warm (working) · 151k context');
-  assert.equal(cardText(out, { state: 'busy', now: NOW + 3 * HOUR }).bar, 'warm (working)');
-  // The file does not move: the next poll gives the same records, and an idle
-  // card reads colder as the clock goes on.
-  const later = await poll();
-  assert.deepEqual(later, out);
-  const idle = cardText(later, { now: NOW + 70 * MIN });
-  assert.equal(idle.line, '◆ cache cold · idle 1 hr 10 min · 151k context');
-  assert.equal(idle.bar, 'cold');
-  assert.equal(idle.meter, cardText(out).meter, 'the meter is frozen at its last value');
-  assert.equal(idle.burn, '0/min · last 30 min', 'the burn ages out with the clock');
+  assert.deepEqual(readOf(out).last, FROM_FILE);
+  assert.deepEqual(await poll(), out);
 });
 
 // --- the summary file's checks, through the poll
@@ -4107,7 +2142,7 @@ test('a summary that fails a check, with no record held, gives the transcript-fe
   for (const [why, text] of bad) {
     const { poll } = summaryPoll({ [pathOf(0)]: transcriptOf(MIB), [summaryAt(0)]: { text } });
     const out = await poll();
-    assert.equal(cardText(out).line, OLD_LINE, why);
+    assert.deepEqual(readOf(out).last, FROM_TRANSCRIPT, why);
     assert.deepEqual(out.refusals, [], why);
   }
 });
@@ -4115,92 +2150,92 @@ test('a summary that fails a check, with no record held, gives the transcript-fe
 test('a summary with no window key passes, and its meter has no window', async () => {
   const { poll } = summaryPoll({ [summaryAt(0)]: { text: summaryText({ window: undefined }) } });
   const out = await poll();
-  assert.equal(cardText(out).line, FILE_LINE);
+  assert.deepEqual(readOf(out).last, FROM_FILE);
   assert.deepEqual(Object.keys(out.meters[0]).sort(), ['at', 'burn', 'context', 'name']);
 });
 
 test('the summary cap is checked from the stat, with no read recorded', async () => {
   const { fs, poll } = summaryPoll({ [pathOf(0)]: transcriptOf(MIB), [summaryAt(0)]: { text: summaryText(), size: MAX_SUMMARY_BYTES + 1 } });
-  assert.equal(cardText(await poll()).line, OLD_LINE);
+  assert.deepEqual(readOf(await poll()).last, FROM_TRANSCRIPT);
   assert.ok(!fs.reads.includes(summaryAt(0)));
   const at = summaryPoll({ [summaryAt(0)]: { text: summaryText(), size: MAX_SUMMARY_BYTES } });
-  assert.equal(cardText(await at.poll()).line, FILE_LINE, 'exactly at the cap is read');
+  assert.deepEqual(readOf(await at.poll()).last, FROM_FILE, 'exactly at the cap is read');
 });
 
 test('text over the cap after the read fails the file though the stat said less', async () => {
   const { poll } = summaryPoll({ [pathOf(0)]: transcriptOf(MIB), [summaryAt(0)]: { text: summaryText() + ' '.repeat(MAX_SUMMARY_BYTES), size: 10 } });
-  assert.equal(cardText(await poll()).line, OLD_LINE);
+  assert.deepEqual(readOf(await poll()).last, FROM_TRANSCRIPT);
 });
 
 test('a truncated file after a good one keeps the last good strings, and is read again next poll', async () => {
   const files = { [pathOf(0)]: transcriptOf(6 * MIB), [summaryAt(0)]: { text: summaryText() } };
   const { fs, poll } = summaryPoll(files);
-  const good = cardText(await poll());
+  const good = readOf(await poll());
   files[summaryAt(0)] = { text: summaryText().slice(0, 40), mtimeMs: MTIME + 1 };
   const out = await poll();
-  assert.deepEqual(cardText(out), good);
+  assert.deepEqual(readOf(out), good);
   assert.deepEqual(out.refusals, []);
   // A second, different half-written file: the record still stays.
   files[summaryAt(0)] = { text: summaryText().slice(0, 50), mtimeMs: MTIME + 2 };
   const again = await poll();
-  assert.deepEqual(cardText(again), good);
+  assert.deepEqual(readOf(again), good);
   assert.deepEqual(again.refusals, []);
   files[summaryAt(0)] = { text: summaryText({ lastAt: NOW - 500, lastTokens: 200000, context: [151006, 200000] }), mtimeMs: MTIME + 3 };
   const next = await poll();
-  assert.equal(cardText(next).line, '◆ cache warm · idle 0 min · cold in 1 hr 0 min · 200k context', 'read again, and the new file wins');
+  assert.deepEqual(readOf(next).last, { ...FROM_FILE, at: NOW - 500, tokens: 200000 }, 'read again, and the new file wins');
   assert.equal(fs.reads.filter(p => p === summaryAt(0)).length, 4);
 });
 
 test('a truncated file with no record held gives the transcript-fed card', async () => {
   const { poll } = summaryPoll({ [pathOf(0)]: transcriptOf(MIB), [summaryAt(0)]: { text: summaryText().slice(0, 40) } });
-  assert.equal(cardText(await poll()).line, OLD_LINE);
+  assert.deepEqual(readOf(await poll()).last, FROM_TRANSCRIPT);
 });
 
 test('a summary read that rejects counts as a failed check', async () => {
   const files = { [pathOf(0)]: transcriptOf(MIB), [summaryAt(0)]: { text: summaryText() } };
   const { poll } = summaryPoll(files);
-  assert.equal(cardText(await poll()).line, FILE_LINE);
+  assert.deepEqual(readOf(await poll()).last, FROM_FILE);
   files[summaryAt(0)] = { text: '', fail: true, mtimeMs: MTIME + 1 };
-  assert.equal(cardText(await poll()).line, FILE_LINE, 'the last good record stays');
+  assert.deepEqual(readOf(await poll()).last, FROM_FILE, 'the last good record stays');
 });
 
 test('the same bad file on two polls draws "not a summary file", and the card comes from the transcript', async () => {
   const files = { [pathOf(0)]: transcriptOf(MIB), [summaryAt(0)]: { text: summaryText() } };
   const { poll } = summaryPoll(files);
-  assert.equal(cardText(await poll()).line, FILE_LINE);
+  assert.deepEqual(readOf(await poll()).last, FROM_FILE);
   files[summaryAt(0)] = { text: '{}', mtimeMs: MTIME + 1 };
   let out = await poll();
-  assert.equal(cardText(out).line, FILE_LINE, 'the first failure keeps the record');
+  assert.deepEqual(readOf(out).last, FROM_FILE, 'the first failure keeps the record');
   assert.deepEqual(out.refusals, []);
   out = await poll();
   assert.deepEqual(out.refusals, [{ name: 'A', value: 'file' }]);
-  assert.equal(cardText(out).line, OLD_LINE);
+  assert.deepEqual(readOf(out).last, FROM_TRANSCRIPT);
   out = await poll();
   assert.deepEqual(out.refusals, [{ name: 'A', value: 'file' }], 'and stays while the file does');
   // A changed file is read again: a bad one is a first failure again.
   files[summaryAt(0)] = { text: '{}', mtimeMs: MTIME + 2 };
   out = await poll();
   assert.deepEqual(out.refusals, []);
-  assert.equal(cardText(out).line, OLD_LINE, 'no record held any more');
+  assert.deepEqual(readOf(out).last, FROM_TRANSCRIPT, 'no record held any more');
 });
 
 test('a file whose last call is more than 2 minutes past its modified time is refused', async () => {
   // The meter time sits on the last call, so only the last call's rule is tested.
   const files = { [pathOf(0)]: transcriptOf(MIB), [summaryAt(0)]: { text: summaryText({ at: NOW - 1000 }), mtimeMs: NOW - 1000 - 2 * MIN - 1 } };
   const { poll } = summaryPoll(files);
-  assert.equal(cardText(await poll()).line, OLD_LINE);
+  assert.deepEqual(readOf(await poll()).last, FROM_TRANSCRIPT);
   files[summaryAt(0)].mtimeMs = NOW - 1000 - 2 * MIN;
-  assert.equal(cardText(await poll()).line, FILE_LINE, 'exactly 2 minutes passes');
+  assert.deepEqual(readOf(await poll()).last, FROM_FILE, 'exactly 2 minutes passes');
 });
 
-test('a last-call time 3 minutes ahead of the pane\'s clock is refused, and the last good record stays shown', async () => {
+test('a last-call time 3 minutes ahead of the mod\'s clock is refused, and the last good record stays shown', async () => {
   const files = { [pathOf(0)]: transcriptOf(6 * MIB), [summaryAt(0)]: { text: summaryText() } };
   const { poll } = summaryPoll(files);
-  const good = cardText(await poll());
+  const good = readOf(await poll());
   const ahead = NOW + 3 * MIN;
   files[summaryAt(0)] = { text: summaryText({ at: ahead + MIN, lastAt: ahead }), mtimeMs: ahead };
   const out = await poll();
-  assert.deepEqual(cardText(out), good);
+  assert.deepEqual(readOf(out), good);
   assert.equal(warmthFrom(out.warmth)[0].at, NOW - 1000, 'the good record, not the forged one');
   assert.deepEqual(out.refusals, []);
   // A meter time 3 minutes ahead of the clock, in a file whose modified time
@@ -4216,15 +2251,15 @@ test('with no clock a poll takes no new summary record, keeps the held one, and 
   const clock = { now: NOW };
   const files = { [pathOf(0)]: transcriptOf(6 * MIB), [summaryAt(0)]: { text: summaryText() } };
   const { poll } = summaryPoll(files, { clock });
-  const good = cardText(await poll());
+  const good = readOf(await poll());
   clock.now = Number.NaN;
   files[summaryAt(0)] = { text: '{}', mtimeMs: MTIME + 1 };
-  assert.deepEqual(cardText(await poll()), good);
+  assert.deepEqual(readOf(await poll()), good);
   assert.deepEqual((await poll()).refusals, [], 'no strike without a clock');
   clock.now = NOW;
   assert.deepEqual((await poll()).refusals, [], 'the first failure with a clock is not a strike');
   const blind = summaryPoll({ [pathOf(0)]: transcriptOf(6 * MIB), [summaryAt(0)]: { text: summaryText() } }, { clock: { now: Number.NaN } });
-  assert.equal(cardText(await blind.poll()).line, TOO_LARGE, 'nothing held: a new file waits for a clock');
+  assert.deepEqual(readOf(await blind.poll()).last, TOO_LARGE, 'nothing held: a new file waits for a clock');
 });
 
 test('the held record is dropped when a poll does not name the member', async () => {
@@ -4233,7 +2268,7 @@ test('the held record is dropped when a poll does not name the member', async ()
   await poll();
   await poll([], []);
   files[summaryAt(0)] = { text: '{}', mtimeMs: MTIME + 1 };
-  assert.equal(cardText(await poll()).line, OLD_LINE, 'no record held after the gap');
+  assert.deepEqual(readOf(await poll()).last, FROM_TRANSCRIPT, 'no record held after the gap');
 });
 
 test('a shared name looks for no summary file either', async () => {
@@ -4257,26 +2292,16 @@ test('a working member with a passing file leaves the working-read budget to the
 
 // --- the window and the link on a file-fed card
 
-test('a file-fed card counts down from 1 hour', async () => {
+test('a file whose cache flag is 0 gives a call with no cache window, and one with the flag gives 1 hour', async () => {
   assert.equal(HOUR_SUMMARY_MS, HOUR);
-  const { poll } = summaryPoll({ [pathOf(0)]: transcriptOf(6 * MIB), [summaryAt(0)]: { text: summaryText() } });
-  const out = await poll();
-  const t = cardText(out, { now: NOW - 1000 + 50 * MIN });
-  assert.equal(t.line, '◆ cache warm · idle 50 min · cold in 10 min · 151k context');
-  assert.equal(t.bar, 'cold in 10 min');
-  assert.equal(cardText(out, { now: NOW + 2 * HOUR }).line, '◆ cache cold · idle 2 hr 0 min · 151k context');
-});
-
-test('a file whose cache flag is 0 draws "cache window unknown", with no countdown', async () => {
   const { poll } = summaryPoll({ [summaryAt(0)]: { text: summaryText({ cache: 0 }) } });
-  const t = cardText(await poll(), { now: NOW + 10 * MIN });
-  assert.equal(t.line, '◆ cache window unknown · idle 10 min · 151k context');
-  assert.equal(t.bar, undefined);
+  const { windowMs: _, ...noWindow } = FROM_FILE;
+  assert.deepEqual(readOf(await poll()).last, noWindow);
 });
 
-test('a transcript-fed card still draws "cache window unknown" when no call says its window', async () => {
+test('a transcript whose calls say no cache window gives a call with none', async () => {
   const { poll } = summaryPoll({ [pathOf(0)]: { text: file(row({ ms: -MIN, write: 'none' })) } });
-  assert.equal(cardText(await poll()).line, '◆ cache window unknown · idle 1 min · 150k context');
+  assert.deepEqual(readOf(await poll()).last, { name: 'A', kind: 'call', at: NOW - MIN, tokens: 150006 });
 });
 
 test('a file-fed card at 1 MiB keeps its transcript for the Remote Control link read', async () => {
@@ -4284,7 +2309,7 @@ test('a file-fed card at 1 MiB keeps its transcript for the Remote Control link 
   const transcript = transcriptOf(MIB, `${link}\n`);
   const { finder, poll } = summaryPoll({ [pathOf(0)]: transcript, [summaryAt(0)]: { text: summaryText() } });
   const out = await poll();
-  assert.equal(cardText(out).line, FILE_LINE);
+  assert.deepEqual(readOf(out).last, FROM_FILE);
   const found = finder.byName.get('A');
   assert.equal(found?.path, pathOf(0));
   assert.equal(found.size, MIB);
@@ -4294,7 +2319,7 @@ test('a file-fed card at 1 MiB keeps its transcript for the Remote Control link 
 
 // --- one card, from either source
 
-test('for one call series with 1-hour cache writes, the transcript-fed card and the file-fed card draw the same strings', async () => {
+test('for one call series with 1-hour cache writes, the transcript and the summary file give the same records', async () => {
   // As transcript rows and as the steps the engine raises for them: an API
   // error, a <synthetic> row and a sidechain row are in the transcript. The
   // sidechain row counts for the burn alone, in both; the others count in neither.
@@ -4319,7 +2344,7 @@ test('for one call series with 1-hour cache writes, the transcript-fed card and 
     if (c !== undefined) mem = recordCall(mem, c, NOW + ms);
   }
   assert.equal(mem.calls, counted.length);
-  // Written and read on a whole minute, and 30 s past one, since a pane
+  // Written and read on a whole minute, and 30 s past one, since a mod
   // seldom polls on the minute and the burn must line up either way.
   for (const late of [0, 30000]) {
     const at = NOW + late;
@@ -4329,13 +2354,9 @@ test('for one call series with 1-hour cache writes, the transcript-fed card and 
     const byFile = summaryPoll({ [pathOf(0)]: transcript, [summaryAt(0)]: { text: serializeSummary(summaryFrom(mem, at)).value, mtimeMs: at } }, { clock });
     const fed = await byFile.poll();
     assert.ok(!byFile.fs.reads.includes(pathOf(0)), 'the file fed it');
-    for (const now of [at, at + 10 * MIN, at + 29 * MIN, at + 29.5 * MIN, at + 30 * MIN, at + 50 * MIN, at + 2 * HOUR]) {
-      for (const state of ['idle', 'busy']) {
-        const want = cardText(byTranscript, { now, state });
-        assert.ok(want.line !== undefined && want.meter !== undefined && want.burn !== undefined && want.outlook !== undefined);
-        assert.deepEqual(cardText(fed, { now, state }), want, `${late} ms late, ${now - at} ms on, ${state}`);
-      }
-    }
+    const want = readOf(byTranscript);
+    assert.ok(want.last !== undefined && want.meter.context.length > 0 && want.meter.burn.some(n => n > 0));
+    assert.deepEqual(readOf(fed), want, `${late} ms late`);
   }
 });
 
@@ -4353,10 +2374,7 @@ test('no path-shaped text from the summary place reaches what a file-fed or refu
 
 // --- issue 339: the redesigned pane's view rules --------------------------------
 
-const {
-  GROUP_KEYS, GROUP_HINTS, PILLS, ageText, compactSettings, foldedFrom, hairlineSvg, pickedFrom, pillColor, pillState,
-  prRows, reportNote, viewFrom,
-} = view;
+const { ageText, prRows } = view;
 
 test('the age text: now under a minute, then whole minutes, hours and days', () => {
   const now = 10 * 24 * 3600000;
@@ -4382,88 +2400,6 @@ test('the age text draws nothing for a time that is not a whole number or is mor
   }
 });
 
-test('the compact settings: the model\'s first letter and one character for the effort, with the full line cleaned and cut for the tooltip', () => {
-  assert.equal(compactSettings('Opus, high, default permission mode').text, 'O·H');
-  assert.equal(compactSettings('Sonnet, medium').text, 'S·M');
-  // GRIM-617: the service's line for a member that a resume did not put back on what it started on.
-  assert.equal(compactSettings('sonnet, medium (started on opus and low)').text, 'S·M!');
-  assert.equal(compactSettings('(started on opus and low)').text, '?!');
-  assert.equal(compactSettings('haiku, low').text, 'H·L');
-  assert.equal(compactSettings('Opus, xhigh').text, 'O·X');
-  assert.equal(compactSettings('Opus, max').text, 'O·∞');
-  assert.equal(compactSettings('Opus').text, 'O');
-  assert.equal(compactSettings('Opus, constructor').text, 'O');
-  // Issue 545, row 6: a card's real shapes, with the effort in any word and no comma needed.
-  assert.equal(compactSettings('Sonnet medium').text, 'S·M');
-  assert.equal(compactSettings('Sonnet 5.5, medium effort').text, 'S·M');
-  assert.equal(compactSettings('Opus 4.7 xhigh').text, 'O·X');
-  assert.equal(compactSettings('').text, '?');
-  assert.equal(compactSettings(5).text, '?');
-  const none = compactSettings(undefined).full;
-  assert.ok(typeof none === 'string' && none !== '', 'a card with no settings still says so on hover');
-  const long = compactSettings(`Opus, high, ${'x'.repeat(200)}`);
-  assert.equal([...long.full].length, 80);
-  assert.doesNotMatch(compactSettings(`O\u{202e}pus, high\u{7}`).full, /[\u{202e}\u{7}]/u);
-});
-
-test('the pill\'s look comes from a Map keyed by state, so a prototype key draws no colour and nothing throws', () => {
-  assert.ok(PILLS instanceof Map);
-  assert.equal(pillColor('open'), 'success');
-  assert.equal(pillColor('merged'), 'merged');
-  assert.equal(pillColor('closed'), 'error');
-  assert.equal(pillColor('draft'), 'inactive');
-  for (const s of ['constructor', '__proto__', 'toString', 'OPEN', '', 5, null, undefined, {}]) assert.equal(pillColor(s), undefined, String(s));
-});
-
-test('the pill\'s state is gh\'s answer, else the card\'s prState, else open', () => {
-  assert.equal(pillState('merged', 'open'), 'merged');
-  assert.equal(pillState(undefined, 'closed'), 'closed');
-  assert.equal(pillState(undefined, undefined), 'open');
-  assert.equal(pillState(undefined, 'constructor'), 'constructor');
-  assert.equal(pillState(undefined, 5), 'open');
-});
-
-test('the chosen view reads through the fixed set: anything but prs or decisions is sessions', () => {
-  assert.equal(viewFrom('prs'), 'prs');
-  // Spec 402, claim 1: the Decisions tab is the third view.
-  assert.equal(viewFrom('decisions'), 'decisions');
-  for (const v of ['sessions', 'PRS', 'Decisions', '__proto__', 'constructor', '', 5, null, undefined, {}, ['prs']]) assert.equal(viewFrom(v), 'sessions', String(v));
-});
-
-test('the folded groups keep only names from the fixed set, at most 50, from the first 200 entries', () => {
-  // Spec 402 adds the Decisions tab's Flagged to revisit and History, both folded by default (S5.4).
-  assert.deepEqual([...GROUP_KEYS], ['waiting', 'working', 'finished', 'pr-open', 'pr-draft', 'pr-merged', 'pr-closed', 'd-flagged', 'd-history']);
-  assert.deepEqual(foldedFrom(['finished', 'pr-open']), ['finished', 'pr-open']);
-  assert.deepEqual(foldedFrom(['finished', 'finished']), ['finished']);
-  assert.deepEqual(foldedFrom(['__proto__', 'constructor', 'toString', 'Finished', 5, null, {}, 'working']), ['working']);
-  const long = [...Array.from({ length: 300 }, () => '__proto__'), 'working'];
-  assert.deepEqual(foldedFrom(long), []);
-  for (const stored of [undefined, null, 'finished', {}, { length: 1, 0: 'finished' }, true]) assert.deepEqual(foldedFrom(stored), [], String(stored));
-});
-
-test('the picked titles keep only text within the title cap, at most 50, from the first 200 entries', () => {
-  assert.deepEqual(pickedFrom(['a', 'b']), ['a', 'b']);
-  assert.deepEqual(pickedFrom(['a', 'a']), ['a']);
-  assert.deepEqual(pickedFrom(['a', 5, null, {}, 'x'.repeat(81), 'b']), ['a', 'b']);
-  assert.equal(pickedFrom(Array.from({ length: 300 }, (_, i) => `t${i}`)).length, 50);
-  assert.deepEqual(pickedFrom([...Array.from({ length: 200 }, () => 5), 'late']), []);
-  for (const stored of [undefined, null, 'a', {}, { length: 1, 0: 'a' }]) assert.deepEqual(pickedFrom(stored), [], String(stored));
-});
-
-test('581 C5: an idle card is shown whatever the dismissed list holds; any other card is hidden by it', () => {
-  const cards = [cardOf('a', 'idle'), cardOf('b', 'working'), cardOf('c', 'done')];
-  const g = groupCards(cards, new Set(['a', 'b', 'c']));
-  assert.deepEqual(placed(g.working), [[0, 'a']]);
-  assert.deepEqual(placed(g.finished), []);
-  assert.deepEqual(statusCounts(cards, new Set(['a', 'b', 'c'])).map(e => [e.look.word, e.count]), [['idle', 1]]);
-  // A working card moved to idle or waiting is shown too.
-  const moved = groupCards([cardOf('m', 'working')], new Set(['m']), new Map([['m', 'waiting']]));
-  assert.deepEqual(placed(moved.working), [[0, 'm']]);
-  // Only the pane's own one-wait memory hides an idle card, by the title it holds.
-  assert.deepEqual(placed(groupCards(cards, new Set(), undefined, new Set(['a'])).working), [[1, 'b']]);
-  assert.deepEqual(placed(groupCards(cards, new Set(), undefined, new Set(['b', 'c'])).working), [[0, 'a'], [1, 'b']]);
-});
-
 test('581 C5: isIdle says whether a card draws idle: a stored idle, or a working card moved to waiting or idle', () => {
   const { isIdle } = view;
   assert.equal(isIdle(cardOf('a', 'idle'), undefined), true);
@@ -4474,28 +2410,13 @@ test('581 C5: isIdle says whether a card draws idle: a stored idle, or a working
   for (const bad of [null, undefined, 5, 'idle', []]) assert.equal(isIdle(bad, undefined), false, String(bad));
 });
 
-test('the section bar notes: the report count only when there are reports', () => {
-  assert.equal(reportNote(0), '');
-  assert.equal(reportNote(1), ' · 1 report');
-  assert.equal(reportNote(3), ' · 3 reports');
-});
-
-test('each group has a quiet hint of its own, on one line', () => {
-  const keys = ['waiting', 'working', 'finished', 'pr-open', 'pr-draft', 'pr-merged', 'pr-closed'];
-  for (const key of keys) {
-    const hint = GROUP_HINTS.get(key);
-    assert.ok(typeof hint === 'string' && hint !== '' && !hint.includes('\n'), key);
-  }
-  assert.equal(new Set(keys.map(key => GROUP_HINTS.get(key))).size, keys.length);
-});
-
 const ghAnswer = (number, over = {}) => ({ number, title: `PR ${number}`, state: 'merged', additions: 5, deletions: 1, updatedAt: NOW - 3 * 3600000, repo: 'o/r', ...over });
 const prCard = (title, status, pr, prState) => ({ ...cardOf(title, status), ...(pr === undefined ? {} : { pr }), ...(prState === undefined ? {} : { prState }) });
 
 test('the PR rows: a card\'s PR in the group of gh\'s state, else the card\'s, else open, with gh\'s title, counts, repository and age', () => {
   const cards = [prCard('a', 'working', '10'), prCard('b', 'done', '11', 'closed'), prCard('c', 'working', '12', 'open'), prCard('d', 'working')];
   const answers = new Map([[12, ghAnswer(12, { state: 'merged' })]]);
-  const rows = prRows(cards, new Set(), answers, NOW);
+  const rows = prRows(cards, answers, NOW);
   assert.deepEqual(rows.open.map(r => [r.i, r.number, r.title]), [[0, '10', 'a']]);
   assert.deepEqual(rows.closed.map(r => [r.i, r.number, r.title]), [[1, '11', 'b']]);
   assert.deepEqual(rows.merged.map(r => [r.i, r.number, r.title]), [[2, '12', 'PR 12']]);
@@ -4506,19 +2427,19 @@ test('the PR rows: a card\'s PR in the group of gh\'s state, else the card\'s, e
 
 test('issue 545: a draft pull request is its own group, from the gh answer or the card prState, not the open one', () => {
   const cards = [prCard('a', 'working', '10'), prCard('b', 'working', '11', 'draft'), prCard('c', 'working', '12', 'open')];
-  const rows = prRows(cards, new Set(), new Map([[12, ghAnswer(12, { state: 'draft' })]]), NOW);
+  const rows = prRows(cards, new Map([[12, ghAnswer(12, { state: 'draft' })]]), NOW);
   assert.deepEqual(rows.open.map(r => r.number), ['10']);
   assert.deepEqual(rows.draft.map(r => r.number), ['11', '12']);
   assert.equal(rows.draft[1].state, 'draft');
 });
 
-test('the PR rows list one row per card, skip dismissed cards but not idle ones, and fall back safely on hostile stored values', () => {
+test('the PR rows list one row per card and fall back safely on hostile stored values', () => {
   const cards = [prCard('a', 'working', '7'), prCard('b', 'working', '7'), prCard('c', 'done', '8'), prCard('d', 'idle', '9'), prCard('e', 'working', 'abc'), prCard('f', 'working', '1', 'constructor'), prCard('g', 'paused', '2'), null, 5];
-  const rows = prRows(cards, new Set(['c', 'd']), new Map(), NOW);
-  assert.deepEqual(rows.open.map(r => r.title), ['a', 'b', 'd', 'f']);
+  const rows = prRows(cards, new Map(), NOW);
+  assert.deepEqual(rows.open.map(r => r.title), ['a', 'b', 'c', 'd', 'f']);
   assert.deepEqual(rows.merged, []);
   assert.deepEqual(rows.closed, []);
-  assert.deepEqual(prRows('cards', new Set(), new Map(), NOW), { open: [], draft: [], merged: [], closed: [] });
+  assert.deepEqual(prRows('cards', new Map(), NOW), { open: [], draft: [], merged: [], closed: [] });
 });
 
 test('GRIM-415: a card\'s pull requests are its prs list, else its one pr, each with the card\'s repository when it names none, at most three', () => {
@@ -4536,7 +2457,7 @@ test('GRIM-415: a card\'s pull requests are its prs list, else its one pr, each 
 
 test('GRIM-415: the PR rows hold one row for each pull request a card carries, each in its own state\'s group, with its place on the card', () => {
   const card = { ...cardOf('relaunch', 'working'), prs: [{ pr: '994' }, { pr: '999', prState: 'draft' }, { pr: '993' }] };
-  const rows = prRows([card], new Set(), new Map([[993, ghAnswer(993, { state: 'merged' })]]), NOW);
+  const rows = prRows([card], new Map([[993, ghAnswer(993, { state: 'merged' })]]), NOW);
   assert.deepEqual(rows.open.map(r => [r.i, r.k, r.number]), [[0, 0, '994']]);
   assert.deepEqual(rows.draft.map(r => [r.i, r.k, r.number]), [[0, 1, '999']]);
   assert.deepEqual(rows.merged.map(r => [r.i, r.k, r.number, r.title]), [[0, 2, '993', 'PR 993']]);
@@ -4552,82 +2473,26 @@ test('GRIM-415 C59: open and draft pull requests that stack on one another are o
     [4, ghAnswer(4, { state: 'open' })],
     [5, ghAnswer(5, { state: 'merged', below: 4 })],
   ]);
-  const rows = prRows([card('a', ['1', '2']), card('b', ['3', '4', '5'])], new Set(), answers, NOW);
+  const rows = prRows([card('a', ['1', '2']), card('b', ['3', '4', '5'])], answers, NOW);
   // 3, a draft, is the top; 1 and 2 are open, so the entry stands in Open and Draft is empty. A merged layer stays on its own.
   assert.deepEqual(rows.open.map(r => [r.number, (r.stack ?? []).map(l => l.number)]), [['4', []], ['3', ['1', '2', '3']]]);
   assert.deepEqual(rows.draft, []);
   assert.deepEqual(rows.merged.map(r => r.number), ['5']);
   assert.deepEqual(rows.open[1].stack.map(l => [l.i, l.k, l.detail.cardTitle]), [[0, 0, 'a'], [0, 1, 'a'], [1, 0, 'b']]);
   // With every layer a draft, the entry stands in Draft.
-  const drafts = prRows([card('a', ['1', '2'])], new Set(), new Map([[1, ghAnswer(1, { state: 'draft' })], [2, ghAnswer(2, { state: 'draft', below: 1 })]]), NOW);
+  const drafts = prRows([card('a', ['1', '2'])], new Map([[1, ghAnswer(1, { state: 'draft' })], [2, ghAnswer(2, { state: 'draft', below: 1 })]]), NOW);
   assert.deepEqual([drafts.open, drafts.draft.map(r => r.number)], [[], ['2']]);
   // A loop, and a layer in another repository, link nothing.
-  const loop = prRows([card('a', ['1', '2'])], new Set(), new Map([[1, ghAnswer(1, { state: 'open', below: 2 })], [2, ghAnswer(2, { state: 'open', below: 1 })]]), NOW);
+  const loop = prRows([card('a', ['1', '2'])], new Map([[1, ghAnswer(1, { state: 'open', below: 2 })], [2, ghAnswer(2, { state: 'open', below: 1 })]]), NOW);
   assert.deepEqual(loop.open.map(r => [r.number, r.stack]), [['1', undefined], ['2', undefined]]);
-  const tail = prRows([card('a', ['1', '2', '3'])], new Set(), new Map([[1, ghAnswer(1, { state: 'open', below: 2 })], [2, ghAnswer(2, { state: 'open', below: 1 })], [3, ghAnswer(3, { state: 'open', below: 1 })]]), NOW);
+  const tail = prRows([card('a', ['1', '2', '3'])], new Map([[1, ghAnswer(1, { state: 'open', below: 2 })], [2, ghAnswer(2, { state: 'open', below: 1 })], [3, ghAnswer(3, { state: 'open', below: 1 })]]), NOW);
   assert.deepEqual(tail.open.map(r => [r.number, r.stack]), [['1', undefined], ['2', undefined], ['3', undefined]], 'a loop with a tail links nothing');
   // Two on one layer: it joins one stack only, so it shows once.
-  const fork = prRows([card('a', ['1', '2', '3'])], new Set(), new Map([[1, ghAnswer(1, { state: 'open' })], [2, ghAnswer(2, { state: 'open', below: 1 })], [3, ghAnswer(3, { state: 'open', below: 1 })]]), NOW);
+  const fork = prRows([card('a', ['1', '2', '3'])], new Map([[1, ghAnswer(1, { state: 'open' })], [2, ghAnswer(2, { state: 'open', below: 1 })], [3, ghAnswer(3, { state: 'open', below: 1 })]]), NOW);
   assert.deepEqual(fork.open.flatMap(r => (r.stack ?? [r]).map(l => l.number)).sort(), ['1', '2', '3']);
   assert.equal(fork.open.filter(r => r.stack !== undefined).length, 1);
-  const apart = prRows([card('a', ['1', '2'])], new Set(), new Map([[1, ghAnswer(1, { state: 'open', repo: 'x/y' })], [2, ghAnswer(2, { state: 'open', below: 1 })]]), NOW);
+  const apart = prRows([card('a', ['1', '2'])], new Map([[1, ghAnswer(1, { state: 'open', repo: 'x/y' })], [2, ghAnswer(2, { state: 'open', below: 1 })]]), NOW);
   assert.deepEqual(apart.open.map(r => r.stack), [undefined, undefined]);
-});
-
-test('GRIM-415 C4/C6: the chip counts a card\'s pull requests and each review mark, the pill carries one mark, and both hold to the allowlist', () => {
-  const chip = view.prChipSvg(['owner', 'changes', undefined]);
-  assertAllowlisted(chip.source);
-  assert.equal(chip.alt, '3 pull requests, 1 approved by you, 1 changes asked');
-  assert.match(chip.source, />3 PRs</);
-  assert.match(chip.source, /class="rv-owner"[^>]*>✔1</);
-  assert.match(chip.source, /class="rv-changes"[^>]*>±1</);
-  assert.doesNotMatch(chip.source.split('</style>')[1], /rv-other|rv-commented/);
-  assert.equal(view.prChipSvg(['owner']), undefined, 'one pull request keeps its pill');
-  const pill = view.pillSvg('999', 'open', 'changes');
-  assertAllowlisted(pill.source);
-  assert.equal(pill.alt, '#999, open, changes asked');
-  assert.ok(pill.width > view.pillSvg('999', 'open').width);
-  assert.equal(view.pillSvg('999', 'open', 'nonsense').alt, '#999, open');
-});
-
-test('the hairline and PR pill images: their classes, a light and a dark rule each in the style block, and the allowlist holds', () => {
-  // The pill: a rounded tint, the state's mark and the number, 18 high.
-  for (const [state, mark] of [['open', '⇄'], ['draft', '◌'], ['merged', '⎇'], ['closed', '⊘']]) {
-    const p = view.pillSvg('341', state);
-    assertAllowlisted(p.source);
-    assert.equal(p.height, 18);
-    assert.equal(p.alt, `#341, ${state}`);
-    assert.match(p.source, new RegExp(`<rect class="tint-${state}" [^>]*rx="9"/>`));
-    assert.ok(p.source.includes(`<text class="ink-${state}" x="7" y="12.5">${mark}</text>`));
-    assert.ok(p.source.includes('>#341</text>'));
-    assert.match(view.STYLE, new RegExp(`prefers-color-scheme: dark\\).*\\.tint-${state}\\{fill:#[0-9a-f]{6}\\}.*\\}$`));
-    // A light rule for the tint and the ink, before the dark block.
-    const light = view.STYLE.split('@media')[0];
-    assert.match(light, new RegExp(`\\.tint-${state}\\{fill:#[0-9a-f]{6}\\}`));
-    assert.match(light, new RegExp(`\\.ink-${state}\\{fill:#[0-9a-f]{6}\\}`));
-  }
-  // A longer number makes a wider pill; a state or number of the wrong shape makes none.
-  assert.ok(view.pillSvg('1234567', 'open').width > view.pillSvg('7', 'open').width);
-  for (const [n, state] of [['341', 'constructor'], ['341', 'drafts'], ['12345678', 'open'], ['3a1', 'open'], ['', 'open']]) assert.equal(view.pillSvg(n, state), undefined);
-  const h = hairlineSvg();
-  assertAllowlisted(h.source);
-  assert.match(h.source, /<rect class="rule" /);
-  assert.equal(h.source.match(/<rect /g).length, 1);
-  assert.match(view.STYLE, /\.rule\{fill:#[0-9a-f]{6}\}/);
-  assert.match(view.STYLE, /prefers-color-scheme: dark\).*\.rule\{fill:#[0-9a-f]{6}\}\}$/);
-  assert.ok(h.source.length < 2000);
-});
-
-test('claim 15: the autonomy track image: three segments, lit up to the level in its class, any other level drawn as 1, on the allowlist', () => {
-  for (const [level, lit, want] of [[1, 'stopped', 1], [2, 'c0', 2], [3, 'warn', 3], [0, 'stopped', 1], [4, 'stopped', 1], [Number.NaN, 'stopped', 1]]) {
-    const t = view.levelTrackSvg(level);
-    assertAllowlisted(t.source);
-    assert.equal(t.height, 14);
-    assert.equal(t.alt, `Autonomy level: ${['Manual', 'Auto', 'Turbo'][want - 1]}`);
-    const classes = [...t.source.matchAll(/<rect class="([a-z0-9]+)"/g)].map(m => m[1]);
-    assert.deepEqual(classes, [0, 1, 2].map(i => (i < want ? lit : 'track')), String(level));
-    assert.ok(t.source.length < 2000);
-  }
 });
 
 // --- the engine's session files (#347) ---------------------------------------
@@ -4683,7 +2548,7 @@ test('only a <digits>.json of 1 to 10 digits listed as a plain file is opened: n
   const fs = fakeFs({ ...FOLDERS, [keep]: { text: sessionText('A', 0) } }, { listing });
   const got = await readSessions(CONFIG, fs.io);
   assert.deepEqual(got.rows, [agent('A', 0)]);
-  // A link or a folder named like a session file is a file the pane cannot read.
+  // A link or a folder named like a session file is a file the mod cannot read.
   assert.equal(got.complete, false);
   assert.deepEqual(fs.reads, [keep]);
   assert.deepEqual(fs.stats, [SESSIONS, CONFIG, keep]);
@@ -4756,7 +2621,7 @@ test('no sessions folder, one that is a link, a file or elsewhere, or a listing 
   assert.equal(await readSessions(CONFIG, odd.io), undefined);
 });
 
-// --- #358: a card finds its session by id, and the pane moves a card up ------------
+// --- #358: a card finds its session by id, and the mod moves a card up ------------
 
 const HOST = n => `local_${n}`;
 const fileRow = r => sessionRow(JSON.stringify({ sessionId: '11111111-2222-4333-8444-555555555555', name: 'S', ...r }));
@@ -4863,22 +2728,16 @@ test('the live word draws waiting with its reason, and shell as busy', () => {
   assert.ok(liveWord(rowOf('r', { status: 'waiting', waitingFor: 'x'.repeat(100) })).length <= 40);
 });
 
-test('moves regroup working cards in the groups, the strip counts, the PR rows and the dismiss rule, and never touch the others', () => {
+test('moves regroup working cards in the groups and the PR rows, and never touch the others', () => {
   const cards = [cardOf('a', 'working'), cardOf('b', 'working'), cardOf('c', 'done'), cardOf('d', 'idle'), cardOf('e', 'working')];
   const moves = new Map([['a', 'waiting'], ['b', 'waiting'], ['c', 'waiting'], ['d', 'waiting']]);
-  const g = groupCards(cards, new Set(), moves);
+  const g = groupCards(cards, moves);
   assert.deepEqual(g.working.map(p => p.c.title), ['a', 'b', 'd', 'e']);
   assert.deepEqual(g.finished.map(p => p.c.title), ['c']);
   // Without moves, the stored idle card is still in Working and a working one is not idle.
-  assert.deepEqual(groupCards(cards, new Set()).working.map(p => p.c.title), ['a', 'b', 'd', 'e']);
-  assert.deepEqual(statusCounts(cards, new Set()).map(e => [e.look.word, e.count]), [['working', 3], ['idle', 1], ['done', 1]]);
-  // A moved-up card is never hidden by a dismiss.
-  assert.deepEqual(groupCards(cards, new Set(['a', 'b']), moves).working.map(p => p.c.title), ['a', 'b', 'd', 'e']);
-  assert.deepEqual(groupCards(cards, new Set(['a', 'b']), moves).finished.map(p => p.c.title), ['c']);
-  assert.deepEqual(statusCounts(cards, new Set(), moves).map(e => [e.look.word, e.count]), [['working', 1], ['idle', 3], ['done', 1]]);
-  assert.equal(statusStrip(cards, new Set(), moves).total, 5);
+  assert.deepEqual(groupCards(cards).working.map(p => p.c.title), ['a', 'b', 'd', 'e']);
   const withPr = [{ ...cardOf('a', 'working'), pr: '5' }, { ...cardOf('b', 'working'), pr: '6' }];
-  assert.equal(prRows(withPr, new Set(['b']), new Map(), 0, new Map([['b', 'waiting']])).open.length, 2);
+  assert.equal(prRows(withPr, new Map(), 0, new Map([['b', 'waiting']])).open.length, 2);
 });
 
 // --- issue 379: the PR chip's link ------------------------------------------------
@@ -4923,7 +2782,7 @@ test('a card naming a repository takes only that repository\'s answer, and a car
   ];
   const base = new Map([[7, ghAnswer(7, { state: 'merged', title: 'Base 7' })], [8, ghAnswer(8, { state: 'merged', title: 'Base 8' })]]);
   const named = new Map([['other/proj', new Map([[7, ghAnswer(7, { state: 'open', title: 'Other 7', repo: 'other/proj' })]])]]);
-  const rows = prRows(cards, new Set(), base, NOW, undefined, named);
+  const rows = prRows(cards, base, NOW, undefined, named);
   // #7 in one repository never takes another's state or title.
   assert.deepEqual(rows.merged.map(r => [r.c.title, r.title, r.detail.repo]), [['a', 'Base 7', 'o/r']]);
   assert.deepEqual(rows.open.map(r => [r.c.title, r.title, r.detail.repo]), [
@@ -4943,17 +2802,17 @@ test('a card naming a repository takes only that repository\'s answer, and a car
   // Not the base answer's merged #8: the named repository had no #8.
   assert.deepEqual(rows.closed.map(r => [r.c.title, r.title, r.detail.repo, r.detail.counts]), [['c', 'c', 'other/proj', undefined]]);
   // Without the named answers, every named card has no answer.
-  assert.deepEqual(prRows(cards, new Set(), base, NOW).open.map(r => r.title), ['b', 'd', 'e']);
+  assert.deepEqual(prRows(cards, base, NOW).open.map(r => r.title), ['b', 'd', 'e']);
 });
 
 test('a card without repo never falls back to a named answer for its number', () => {
   const named = new Map([['other/proj', new Map([[11, ghAnswer(11, { state: 'merged', title: 'Other 11', repo: 'other/proj' })]])]]);
-  const rows = prRows([prCard('f', 'working', '11')], new Set(), new Map(), NOW, undefined, named);
+  const rows = prRows([prCard('f', 'working', '11')], new Map(), NOW, undefined, named);
   assert.deepEqual(rows.merged, []);
   assert.deepEqual(rows.open.map(r => [r.title, r.state, r.href, r.detail.repo]), [['f', 'open', undefined, undefined]]);
 });
 
-test("GRIM-178: before any answer a row links to its card's repository, else to the pane's own, and not on another host or when a check fails", () => {
+test("GRIM-178: before any answer a row links to its card's repository, else to the mod's own, and not on another host or when a check fails", () => {
   const cards = [
     { ...prCard('a', 'working', '7'), repo: 'Other/Proj' },
     prCard('b', 'working', '8'),
@@ -4961,9 +2820,9 @@ test("GRIM-178: before any answer a row links to its card's repository, else to 
     { ...prCard('d', 'working', '0'), repo: 'other/proj' },
     { ...prCard('e', 'working', '6'), repo: 'o/r/x' },
   ];
-  const links = (named, pinned) => prRows(cards, new Set(), new Map(), NOW, undefined, named, undefined, pinned).open.map(r => [r.href, r.detail.repo]);
+  const links = (named, pinned) => prRows(cards, new Map(), NOW, undefined, named, pinned).open.map(r => [r.href, r.detail.repo]);
   assert.deepEqual(links(), [['https://github.com/Other/Proj/pull/7', 'Other/Proj'], [undefined, undefined], [undefined, 'ghe.example/o/r'], [undefined, 'other/proj'], [undefined, undefined]]);
-  // The pane's own repository never stands in for one a card names.
+  // The mod's own repository never stands in for one a card names.
   assert.deepEqual(links(undefined, 'o/r'), [['https://github.com/Other/Proj/pull/7', 'Other/Proj'], ['https://github.com/o/r/pull/8', 'o/r'], [undefined, 'ghe.example/o/r'], [undefined, 'other/proj'], [undefined, undefined]]);
   // Once `gh` answers, its spelling is used.
   assert.equal(links(new Map([['other/proj', new Map([[7, ghAnswer(7, { state: 'open', repo: 'other/proj' })]])]]))[0][0], 'https://github.com/other/proj/pull/7');
@@ -4980,7 +2839,7 @@ test('GRIM-646: a pull request put on a card since the snapshot takes the reposi
   const member = { id: '1', name: 'far', harness: 'codex', repository: 'o/other', state: 'idle', isLive: true, acts: [] };
   const seen = { cards: [{ title: 'near', pulls: [{ number: '8', state: 'open' }] }, { title: 'far', member }, { title: 'old' }, { title: 'far', member: { ...member, id: '2', repository: 'o/third' } }], pullRequests: { open: [], draft: [], merged: [], closed: [] } };
   const cards = [prCard('near', 'working', '8'), prCard('far', 'working', '7'), prCard('old', 'working', '6'), prCard('new', 'working', '9')];
-  const rows = view.prRowsOf(cards, new Set(), undefined, new Set(), view.pullsSaidBy(seen, 'o/r')).open;
+  const rows = view.prRowsOf(cards, undefined, view.pullsSaidBy(seen, 'o/r')).open;
   assert.deepEqual(rows.map(r => [r.title, r.href]), [['near', 'https://github.com/o/r/pull/8'], ['far', 'https://github.com/o/other/pull/7'], ['old', undefined], ['new', undefined]]);
 });
 
@@ -5070,7 +2929,7 @@ test('read_context: 51 cards give at most 50 lines (C4)', () => {
 // --- Every install's usage folder (issue 507, PR 1) ---------------------------
 //
 // A member started from another install writes its summary under that
-// install's data folder. The pane reads the lead's own folder and at most
+// install's data folder. The mod reads the lead's own folder and at most
 // seven other plain `grimoire-*` folders under plugins/data, in sorted order,
 // by the same strict checks.
 
@@ -5089,7 +2948,7 @@ test("507 C1: a summary under another install's folder feeds the card of a lead 
   const files = withInstalls([PLUGIN, OTHER], { [pathOf(0)]: transcriptOf(6 * MIB), [summaryIn(OTHER, 0)]: { text: summaryText() } });
   const { fs, poll } = summaryPoll(files, { listing: installs(PLUGIN, OTHER) });
   const out = await poll();
-  assert.equal(cardText(out).line, FILE_LINE);
+  assert.deepEqual(readOf(out).last, FROM_FILE);
   assert.deepEqual(out.refusals, []);
   assert.deepEqual(fs.lists, [DATA], 'one listing of the data folder a poll');
   assert.deepEqual(fs.reads, [summaryIn(OTHER, 0)]);
@@ -5151,7 +3010,7 @@ test('507 C3: a bad file in one folder leaves a good one in another drawn, with 
     const { poll } = summaryPoll(files, { listing: installs(PLUGIN, OTHER) });
     for (let n = 0; n < 3; n += 1) {
       const out = await poll();
-      assert.equal(cardText(out).line, FILE_LINE, JSON.stringify(bad));
+      assert.deepEqual(readOf(out).last, FROM_FILE, JSON.stringify(bad));
       assert.deepEqual(out.refusals, []);
     }
   }
@@ -5162,7 +3021,7 @@ test('507 C3: a bad file in one folder leaves a good one in another drawn, with 
     [summaryIn('grimoire-zz', 0)]: { text: summaryText() },
   });
   const afterBad = summaryPoll(later, { listing: installs(PLUGIN, OTHER, 'grimoire-zz') });
-  for (let n = 0; n < 3; n += 1) assert.equal(cardText(await afterBad.poll()).line, FILE_LINE);
+  for (let n = 0; n < 3; n += 1) assert.deepEqual(readOf(await afterBad.poll()).last, FROM_FILE);
 });
 
 test("507 C3: a failure in another folder is not drawn, and the own folder's refusal is, when none passes", async () => {
@@ -5185,161 +3044,16 @@ test('507 C4: a member with no summary in any folder falls back to its transcrip
   const files = withInstalls([PLUGIN, OTHER], { [pathOf(0)]: transcriptOf(MIB), [pathOf(1)]: transcriptOf(MIB) });
   const { fs, poll } = summaryPoll(files, { listing: installs(PLUGIN, OTHER) });
   const out = await poll([agent('A', 0), agent('B', 1)], ['A', 'B']);
-  assert.equal(cardText(out).line, OLD_LINE);
+  assert.deepEqual(readOf(out).last, FROM_TRANSCRIPT);
   assert.equal(fs.lists.filter(p => p === DATA).length, 1, 'one listing for both members');
 });
 
-// --- issue 560: a to-do's link button and its press ---------------------------------------
-
-const { linkDigest, linkPress, visitPress } = view;
-const LINK_A = 'https://github.com/o/my-repo/pull/18';
-
-test('#560 C5: a link press goes only for the address its button was drawn for; any change since the draw gives nothing', () => {
-  const drawn = linkDigest(LINK_A);
-  assert.match(drawn, /^[0-9a-f]{16}$/);
-  assert.deepEqual(linkPress(LINK_A, drawn), { repo: 'o/my-repo', kind: 'pr', number: '18' });
-  // A look-alike repository whose slug folds to the same letters and digits.
-  assert.equal(linkPress('https://github.com/o/myrepo/pull/18', drawn), undefined);
-  assert.equal(linkPress('https://github.com/o/my.repo/pull/18', drawn), undefined);
-  // The same repository, another number or kind.
-  assert.equal(linkPress('https://github.com/o/my-repo/pull/19', drawn), undefined);
-  assert.equal(linkPress('https://github.com/o/my-repo/issues/18', drawn), undefined);
-  // Names that differ only past the key slug's 40 characters.
-  const a = `https://github.com/o/${'a'.repeat(50)}/pull/1`;
-  const b = `https://github.com/o/${'a'.repeat(49)}b/pull/1`;
-  assert.equal(linkPress(b, linkDigest(a)), undefined);
-  assert.ok(linkPress(a, linkDigest(a)));
-});
-
-test('#560 C5: a link press given a string the pattern refuses, a non-string or a wrong digest gives nothing', () => {
-  const bad = 'https://github.com.evil.example/o/r/pull/18';
-  assert.equal(linkPress(bad, linkDigest(bad)), undefined);
-  for (const link of [undefined, null, 7, ['x'], {}]) assert.equal(linkPress(link, linkDigest(LINK_A)), undefined);
-  for (const word of [undefined, '', 'x', linkDigest(LINK_A).toUpperCase(), 7]) assert.equal(linkPress(LINK_A, word), undefined, String(word));
-});
-
-test('#560 C5: a visit press finds its to-do by place and id slug, then by the digest; a to-do that moved, was renamed or was relinked gives nothing', () => {
-  const todos = [{ id: 'Review-18', text: 'a', link: LINK_A }, { id: 't2', text: 'b' }];
-  const word = linkDigest(LINK_A);
-  assert.deepEqual(visitPress(todos, 0, 'review18', word), { repo: 'o/my-repo', kind: 'pr', number: '18' });
-  assert.equal(visitPress(todos, 1, 'review18', word), undefined, 'moved to another place');
-  assert.equal(visitPress(todos, 5, 'review18', word), undefined, 'place gone');
-  assert.equal(visitPress([{ id: 'other', link: LINK_A }], 0, 'review18', word), undefined, 'renamed');
-  assert.equal(visitPress([{ id: 'Review-18', link: 'https://github.com/o/my-repo/pull/19' }], 0, 'review18', word), undefined, 'relinked');
-  assert.equal(visitPress([{ id: 'Review-18' }], 0, 'review18', word), undefined, 'link removed');
-});
-
-// --- issue 567: an anchored link is never a button route -----------------------------------
-
-const ANCHORED_LINKS = [
-  'https://github.com/o/my-repo/issues/18#issuecomment-5',
-  'https://github.com/o/my-repo/pull/18#issuecomment-5',
-  'https://github.com/o/my-repo/pull/18#pullrequestreview-5',
-  'https://github.com/o/my-repo/pull/18#discussion_r5',
-];
-
-test('#567 C4: a visit or link press on a parse with an anchor gives nothing, whatever digest it carries', () => {
-  for (const link of ANCHORED_LINKS) {
-    const word = linkDigest(link);
-    assert.equal(linkPress(link, word), undefined, link);
-    assert.equal(visitPress([{ id: 'Review-18', link }], 0, 'review18', word), undefined, link);
-    // The digest of the same address with no fragment does not open the anchored one either.
-    assert.equal(visitPress([{ id: 'Review-18', link }], 0, 'review18', linkDigest(link.split('#')[0])), undefined, link);
-  }
-});
-
-// --- the-pact#580: an issue link is never a gh press; a Linear link opens only a built address --
-
-const { visitLinear, linearPress } = view;
-const ISSUE_A = 'https://github.com/o/my-repo/issues/18';
-
-test('the-pact#580: a link press or visit press on a github.com issue link gives nothing, whatever digest it carries', () => {
-  assert.equal(linkPress(ISSUE_A, linkDigest(ISSUE_A)), undefined);
-  assert.equal(visitPress([{ id: 'Review-18', link: ISSUE_A }], 0, 'review18', linkDigest(ISSUE_A)), undefined);
-});
-
-test('the-pact#580: a Linear press goes only for the address its link was drawn for, built from the slug and the parsed identifier', () => {
-  const address = 'https://linear.app/acme/issue/PACT-12';
-  const drawn = linkDigest(address);
-  assert.equal(linearPress('PACT-12', 'acme', drawn), address);
-  // Another identifier, another slug, a changed or removed link, or a digest of another address.
-  assert.equal(linearPress('PACT-13', 'acme', drawn), undefined);
-  assert.equal(linearPress('PACT-12', 'other', drawn), undefined);
-  assert.equal(linearPress('GRIM-12', 'acme', drawn), undefined);
-  assert.equal(linearPress(undefined, 'acme', drawn), undefined);
-  assert.equal(linearPress('PACT-12', 'acme', linkDigest('https://linear.app/acme/issue/PACT-13')), undefined);
-  for (const word of [undefined, '', 'x', drawn.toUpperCase(), 7]) assert.equal(linearPress('PACT-12', 'acme', word), undefined, String(word));
-});
-
-test('the-pact#580: no slug, or a slug that is not the checked shape, gives no Linear press, whatever digest it carries', () => {
-  for (const slug of [undefined, null, '', 'Acme', 'a/b', 'a?x=1', 'a#b', 'a.b', '-a', 'a'.repeat(65), 7]) {
-    for (const built of ['https://linear.app/acme/issue/PACT-12', `https://linear.app/${slug}/issue/PACT-12`]) {
-      assert.equal(linearPress('PACT-12', slug, linkDigest(built)), undefined, `${JSON.stringify(slug)} ${built}`);
-    }
-  }
-});
-
-test('the-pact#580: a Linear link that is a github.com link, or any other text, gives no Linear press', () => {
-  for (const link of ['https://github.com/o/my-repo/pull/18', ISSUE_A, 'pact-12', 'PACT-12 ', 'https://linear.app/acme/issue/PACT-12']) {
-    assert.equal(linearPress(link, 'acme', linkDigest('https://linear.app/acme/issue/PACT-12')), undefined, link);
-  }
-});
-
-test('the-pact#580: a Linear visit press finds its to-do by place and id slug, then by the digest', () => {
-  const address = 'https://linear.app/acme/issue/PACT-12';
-  const word = linkDigest(address);
-  const todos = [{ id: 'Review-12', text: 'a', link: 'PACT-12' }, { id: 't2', text: 'b' }];
-  assert.equal(visitLinear(todos, 0, 'review12', 'acme', word), address);
-  assert.equal(visitLinear(todos, 1, 'review12', 'acme', word), undefined, 'moved to another place');
-  assert.equal(visitLinear(todos, 5, 'review12', 'acme', word), undefined, 'place gone');
-  assert.equal(visitLinear([{ id: 'other', link: 'PACT-12' }], 0, 'review12', 'acme', word), undefined, 'renamed');
-  assert.equal(visitLinear([{ id: 'Review-12', link: 'PACT-13' }], 0, 'review12', 'acme', word), undefined, 'relinked');
-  assert.equal(visitLinear([{ id: 'Review-12' }], 0, 'review12', 'acme', word), undefined, 'link removed');
-  assert.equal(visitLinear(todos, 0, 'review12', undefined, word), undefined, 'slug removed');
-  assert.equal(visitLinear(todos, 0, 'review12', 'other', word), undefined, 'slug changed');
-  // The to-do's github.com press stays visitPress's, and a Linear link gives it nothing.
-  assert.equal(visitPress(todos, 0, 'review12', word), undefined);
-});
-
-test('issue 598: a step with a well-formed model id writes it, and the reader gives the family when the card holds no settings', () => {
+test('issue 598: a step with a well-formed model id writes its family alone, and the reader takes only a family', () => {
   const c = stepCall({ agentId: undefined }, { stopReason: 'end_turn', usage: { ...stepUsage(), model: 'claude-sonnet-5-5' }, answer: '', toolUses: [] });
   const written = JSON.parse(serializeSummary(summaryFrom(recordCall(newUsageMemory(), c, NOW - 1000), NOW)).value);
   assert.equal(written.model, 'sonnet');
   assert.equal(view.checkSummary(JSON.stringify(written)).value.model, 'sonnet');
-  assert.equal(view.settingsOrModel('', 'sonnet'), 'sonnet');
-  assert.equal(view.settingsOrModel('opus, high', 'sonnet'), 'opus, high');
-  assert.equal(view.compactSettings(view.settingsOrModel('', 'sonnet')).text, 'S');
   assert.equal(view.familyOf('claude-opus-5-5'), 'opus');
   assert.equal(view.familyOf('claude-other-1'), undefined);
-  assert.equal(view.compactSettings(view.settingsOrModel('', undefined)).text, '?');
   assert.deepEqual([...view.modelLines([{ name: 'a', value: 'opus' }, { name: 'b', value: 'free text' }])], [['a', 'opus']]);
-});
-
-// --- brigade-panel C29: a plain link's press opens only the checked address it was drawn for --
-
-const { plainPress, visitPlain } = view;
-const JIRA = 'https://example.atlassian.net/browse/ABC-12';
-
-test('a plain press goes only for the address its link was drawn for, and only for a plain link', () => {
-  const drawn = linkDigest(JIRA);
-  assert.equal(plainPress(JIRA, drawn), JIRA);
-  // A bare host opens with the `/` URL adds, and the button is drawn for that address.
-  assert.equal(plainPress('https://jira.example', linkDigest('https://jira.example/')), 'https://jira.example/');
-  // A changed or removed link, or a digest of another address.
-  assert.equal(plainPress('https://example.atlassian.net/browse/ABC-13', drawn), undefined);
-  assert.equal(plainPress(undefined, drawn), undefined);
-  for (const word of [undefined, '', 'x', drawn.toUpperCase(), 7]) assert.equal(plainPress(JIRA, word), undefined, String(word));
-  // A GitHub link, a tracker key and a refused address are never a plain press, whatever digest they carry.
-  for (const link of ['https://github.com/o/r/pull/18', ISSUE_A, 'PACT-12', 'http://jira.example/x', 'https://u@jira.example/x', 'javascript:alert(1)']) {
-    assert.equal(plainPress(link, linkDigest(link)), undefined, link);
-  }
-});
-
-test('a plain visit press finds its to-do by place and id slug, then by the digest', () => {
-  const word = linkDigest(JIRA);
-  const todos = [{ id: 'Read-ABC-12', link: JIRA }];
-  assert.equal(visitPlain(todos, 0, 'readabc12', word), JIRA);
-  assert.equal(visitPlain(todos, 1, 'readabc12', word), undefined);
-  assert.equal(visitPlain(todos, 0, 'other', word), undefined);
-  assert.equal(visitPlain([{ id: 'Read-ABC-12', link: 'https://example.atlassian.net/browse/ABC-13' }], 0, 'readabc12', word), undefined);
 });

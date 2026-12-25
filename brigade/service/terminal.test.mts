@@ -14,8 +14,6 @@ import { createInterface } from 'node:readline';
 import { acpAdapter, acpHarnesses } from './acp.ts';
 import { DEFAULTS } from './names.ts';
 import { LINUX_TERMINALS, makeOpener, pasted, unixEnv, windowsEnv } from './opener.ts';
-import { ownConfig } from './ports.ts';
-import { hmacSha256Hex, keyOf, terminalMessage } from '../pane-key.ts';
 import { startService } from './service.ts';
 import { browser, connect, endNoted, request, WINDOWS_FOLDER, whyOf } from './stand-in.mts';
 import { endRecorded, runningAs } from './processes.ts';
@@ -358,22 +356,6 @@ test('claims 5 and 16: a card offers the terminal only while the service would o
   assert.match(await asker.call('rejoin', { member: 'worker' }), /request [0-9a-f]{32}/);
   assert.deepEqual(await acts(), [], 'not while a session asks to rejoin as it');
   assert.equal(await lead.press('panel_open_terminal'), refusedAs(REFUSALS.terminalRejoin));
-});
-
-test("claim 5: the pane's signed press gets the service's words, and the command where no window opened", LIMIT, async () => {
-  windows.opens = false;
-  writeFileSync(join(seat, 'plan.json'), JSON.stringify({ capabilities: RESUMES }));
-  await serve();
-  const lead = await connect(at, { folder, paneKey: 1 });
-  await lead.ask('initialize', {});
-  const pane = async given => JSON.parse(await lead.call('status', { engine: { config: ownConfig(), pane: given } }));
-  const { key } = await pane({ key: true });
-  await lead.call('start', request({ harness: 'fake', folder }));
-  await until(() => recordOf()?.state === 'idle', 'the member is idle');
-  const member = recordOf().id;
-  const { terminalNonce: nonce } = await pane({ waiting: true });
-  const answer = await pane({ terminal: { member, act: 'terminal', nonce, mac: hmacSha256Hex(keyOf(key), terminalMessage(nonce, 'terminal', member)) } });
-  assert.deepEqual(answer, { said: TERMINAL_SAYS.noWindow('worker'), command: pasted(windows.words) });
 });
 
 test('a system with no known terminal offers none', LIMIT, async () => {

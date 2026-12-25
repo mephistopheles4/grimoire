@@ -39,9 +39,9 @@ export const BROWSER_SAYS = {
   failed: 'The Brigade panel did not open. Try again.',
 } as const
 
-/** What `/brigade browser` answers when this pane holds no key: the step that brings it back in that state (GRIM-561, C11). */
+/** What `/brigade browser` answers when this mod holds no key: the step that brings it back in that state (GRIM-561, C11). */
 export const noKeySays = (isCopyOff: boolean): string =>
-  `No browser was opened: this session can't show itself in the panel, as the Brigade service gave its pane no key.\nNEXT: ${keyStepSays(isCopyOff)} Then try again.`
+  `No browser was opened: this session can't show itself in the panel, as the Brigade service gave it no key.\nNEXT: ${keyStepSays(isCopyOff)} Then try again.`
 
 /** One call for a page in a browser. Undefined when it failed on its way or in the service. */
 export async function askPage($: EngineInterface, engine: { config: string } & ({ browser: BrowserInput } | { voice: VoiceInput })): Promise<BrowserAnswer | { refused: string } | undefined> {
@@ -104,7 +104,7 @@ export function checkPress(v: unknown): Press | undefined {
   return isOne ? (v as Press) : undefined
 }
 
-/** What the pane knows, as mod/browser.ts gathers it. */
+/** What the mod knows, as mod/browser.ts gathers it. */
 export type PaneNow = {
   sid: string
   name: string | undefined
@@ -113,7 +113,7 @@ export type PaneNow = {
   ticking: readonly Pair[]
   done: readonly string[]
   level: { level: Level; at: number | undefined; goal: string | undefined }
-  /** The entries the pane draws, null with no log, and undefined when the file could not be read. */
+  /** The entries the page draws, null with no log, and undefined when the file could not be read. */
   log: DecisionLog | null | undefined
   /** The archived entries it draws beside them. */
   archive?: Omit<ArchivePart, 'kind'>
@@ -124,7 +124,7 @@ export type PaneNow = {
   reports: Report[]
 }
 
-/** That, as the service gets it: only what is about a card, a to-do or an entry that the pane has now, and each report it keeps: a card's session can sign with a name of its own. */
+/** That, as the service gets it: only what is about a card, a to-do or an entry that the mod has now, and each report it keeps: a card's session can sign with a name of its own. */
 export function stateOf(pane: PaneNow): LeadState {
   const { roster, log, archive, level } = pane
   const todos = new Set(roster?.todos.map(({ id }) => id))
@@ -141,13 +141,4 @@ export function stateOf(pane: PaneNow): LeadState {
     marks: { kind: 'marks', v: 1, marks: pane.marks.flatMap(file => file.marks).filter(mark => entries.has(markKey(mark.log, mark.id, mark.entryAt))) },
     reports: pane.reports,
   }
-}
-
-/** The owner closed the pane. A lead's reads, and the browser panel, go on without it (GRIM-346): then only the footer's
- *  popover closes. With nothing left to read for, the reads stop and the seat is given up. The mod's own calls are
- *  handed in, so a test runs this: the engine's kit cannot raise the close. */
-export function paneClosed({ seatHolds, shutFooter, disarm, leaveBrowser }: { seatHolds: () => boolean; shutFooter: () => void; disarm: () => void; leaveBrowser: () => void }): void {
-  if (seatHolds()) return shutFooter()
-  disarm()
-  leaveBrowser()
 }

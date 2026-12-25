@@ -21,7 +21,7 @@ import { where } from './host.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { Where } from './host.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { drawAnew } from './lead-view.ts'
+import { lookAnew } from './lead-view.ts'
 import {
   AGAIN_NEXT, ENVELOPE, OFFER_NEXT, OFFER_RULE, OWNER_NEXT, RULES_NEXT, RULES_RULE, SUBAGENT_NEXT, field, landed,
 // @ts-ignore TS5097: Node needs the extension.
@@ -46,7 +46,7 @@ const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId:
 // The tool a lead logs each decision with, before it acts on it. Like
 // set_roster it writes with no permission prompt, so it is guarded here: it
 // is offered where set_roster is, works only once this module has offered it
-// since its last reload, pane shown or not, refuses a subagent's call and every verdict
+// since its last reload, refuses a subagent's call and every verdict
 // set_roster refuses, takes only an entry that passes the shared check, and
 // writes only this session's own log, through the log's queue. The mod stamps
 // the entry's id, time and level, the level read_autonomy would answer. Every
@@ -116,7 +116,7 @@ async function logDecision($: EngineInterface, e: Record<string, unknown>, signa
 }
 
 // One entry appended to this session's own log, inside the log's queue: the
-// tool's entry, or with `fixed` the pane's own Owner, Pane or alarm entry,
+// tool's entry, or with `fixed` the mod's own Owner, Pane or alarm entry,
 // which skips the entry cap but never the byte cap: past it, the marks are
 // scanned and read entries drop, as for the tool's entry (#497). A
 // refusal is fixed words for log_decision to answer with.
@@ -181,7 +181,7 @@ export async function appendToLog($: EngineInterface, at: Where, raw: unknown, o
   shared.held.delete(`decisions ${at.id}`)
   const kept = [...parts.values()].map(l => ({ n: l.part!, part: { ...l.log, kind: 'archive' as const } }))
   shared.tabRead = { ...shared.tabRead, logs: [...shared.tabRead.logs.filter(l => l.sid !== at.id), ...withArchive(at.id, '', r.value.log, kept)] }
-  void drawAnew($).catch(() => undefined)
+  void lookAnew($).catch(() => undefined)
   const { log: _, ...appended } = r.value
   return appended
 }

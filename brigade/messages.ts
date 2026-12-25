@@ -1,11 +1,9 @@
-import {
-  oneLine, sepOf,
 // @ts-ignore TS5097: Node needs the extension.
-} from './roster.ts'
+import { oneLine } from './roster.ts'
 
 // What a member of the Brigade service wrote, kept so that the owner can read it
 // (brigade-service C36): the service writes one file a member,
-// and the pane reads it. No engine or Node import.
+// and the mod reads it. No engine or Node import.
 //
 // The text is the member's own. A stranger can have shaped it, so it is only ever
 // drawn as text.
@@ -72,29 +70,6 @@ function cut(kept: Kept): void {
   if (first) first.text = first.text.slice(over)
 }
 
-const MAX_SHOWN = 5
-const MAX_SHOWN_TEXT = 6000
-const MAX_SHOWN_LINES = 100
-
-type Row = { n: number; at: number; lines: string[] }
-
-/** What the pane shows: the newest messages, the newest first, as lines that are safe to draw. A long one shows its end. */
-export function newest({ messages, isCut }: Kept): { rows: Row[]; hasMore: boolean } {
-  const rows: Row[] = []
-  let left = MAX_SHOWN_TEXT
-  let hasMore = isCut || messages.length > MAX_SHOWN
-  for (const { n, at, text } of messages.slice(-MAX_SHOWN).reverse()) {
-    if (left === 0) return { rows, hasMore: true }
-    const end = text.slice(-left)
-    left -= end.length
-    const all = end.trim().split('\n').map(line => oneLine(line, MAX_SHOWN_TEXT))
-    const lines = all.filter((line, i) => line !== '' || all[i - 1] !== '')
-    const isPart = end.length < text.length || lines.length > MAX_SHOWN_LINES
-    rows.push({ n, at, lines: isPart ? ['…', ...lines.slice(-MAX_SHOWN_LINES)] : lines })
-    hasMore ||= isPart
-  }
-  return { rows, hasMore }
-}
 
 const isCount = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0
 const DELIVERIES: readonly unknown[] = ['delivered', 'mid-work', 'held', 'paused', 'lost']
@@ -126,17 +101,5 @@ export function keptIn(file: string): Kept | undefined {
     return read.every(Boolean) ? { messages: read as Message[], isCut } : undefined
   } catch {
     return undefined
-  }
-}
-
-/** The file of one member, beside the folder of the dispatch records. */
-export const messagesFile = (records: string, id: string): string => `${records.replace(/records$/, 'messages')}${sepOf(records)}${id}.json`
-
-/** What a member wrote, for the pane. No file is no message, and undefined is a file that can't be read now. Never rejects. */
-export async function readKept(file: string, read: (path: string) => Promise<string>): Promise<Kept | undefined> {
-  try {
-    return keptIn(await read(file))
-  } catch (problem) {
-    return /\bENOENT\b/.test(String(problem)) ? { messages: [], isCut: false } : undefined
   }
 }

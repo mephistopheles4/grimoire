@@ -67,13 +67,13 @@ Out of the `NEXT:` line shape, each for a reason:
 
 ## Head-chef and the rules it runs under
 
-Head-chef manages sessions. How the work inside a session should be done is not its concern; that comes from whatever configuration a person runs. Head-chef and the Brigade pane may read that configuration, but they never assume one, use its terms or need it installed.
+Head-chef manages sessions. How the work inside a session should be done is not its concern; that comes from whatever configuration a person runs. Head-chef and the Brigade page may read that configuration, but they never assume one, use its terms or need it installed.
 
 Before adding a rule or a field to either, ask: would this still make sense for any session, under any configuration? If not, it comes from configuration.
 
-## The Brigade pane and the head chef
+## The Brigade page and the head chef
 
-A Brigade change that adds data the pane keeps says, in the same change,
+A Brigade change that adds data the page shows says, in the same change,
 whether the lead can read it through a tool; when it can, the same change
 updates the head-chef contract and its `SKILL.md`, and its
 `docs/security/brigade.md` row says where the tool's answer then flows.

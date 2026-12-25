@@ -1,4 +1,4 @@
-// The key that signs the pane's presses: its ask, its renewal, and what a reload
+// The key that signs what the mod reports and asks: its ask, its renewal, and what a reload
 // hands on.
 
 import type { EngineInterface } from 'claude-code'
@@ -11,7 +11,7 @@ import { SESSION_ID, sepOf } from '../roster.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { askStatus } from '../service-client.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { redraw, shared } from './state.ts'
+import { shared } from './state.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { listenToBrowser } from './browser.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -26,17 +26,17 @@ import { armQuietly } from './seat.ts'
 // As it loads, before the session takes a prompt, the mod asks the service for this connection's
 // key, which the service gives once per connection and never again on it. The key is in this
 // module, and in the session state a reload takes back (`paneHold`, GRIM-523), so a reload asks for
-// none. A load that has no key the connection counts is refused a second one, so the pane says
-// Allow is off until the session starts again. A restart of the service does not: the mod renews
+// none. A load that has no key the connection counts is refused a second one, so `/brigade`
+// says that the page can't show this lead until the session starts again. A restart of the service does not: the mod renews
 // its key on the new connection with a proof its old key gives (brigade-service C30).
 // What it signs is in waits.ts, browser.ts and lead-view.ts. No model sees any of it.
 
 export let paneKey: Uint8Array | undefined
-/** The secret this pane renews its key with after a restart of the service, in hex: the first comes from the first key, and each
+/** The secret this mod renews its key with after a restart of the service, in hex: the first comes from the first key, and each
  *  renewal the shim checked moves it on, as the shim's does (brigade-service C30). */
 let renewSecret: string | undefined
 
-/** One `status` call of the mod's for its pane: the answer's text, a refusal, or undefined when it did not reach the service. */
+/** One `status` call of the mod's, under the pane's name on the wire: the answer's text, a refusal, or undefined when it did not reach the service. */
 export async function askPane($: EngineInterface, given: Record<string, unknown>): Promise<string | { refused: string } | undefined> {
   const at = await where($)
   if ('error' in at) return undefined
@@ -101,13 +101,13 @@ async function askKeyAfresh($: EngineInterface) {
   }
 }
 
-/** A refusal that says the key this pane signs with is not the service's for its connection (../service/words.ts, PANE_KEY_REFUSALS). */
+/** A refusal that says the key this mod signs with is not the service's for its connection (../service/words.ts, PANE_KEY_REFUSALS). */
 export const isKeyRefusal = (said: string) => said.includes("connection's key") || said.includes('holds no key')
 
-/** The key this pane held counts no more: the service holds none for its connection, or another
+/** The key this mod held counts no more: the service holds none for its connection, or another
  *  key under it. After a restart of the service the list offers a nonce, and the mod renews its key
  *  with a proof its old key gives, which the lead's shim checks (brigade-service C30).
- *  Otherwise it asks once at once. Either way it says Allow and Show input are off when that is refused. */
+ *  Otherwise it asks once at once. `/brigade` says so when that is refused. */
 export let keyGoing: Promise<void> | undefined
 
 /** One run at a time: a second caller waits for the run under way, so two never ask for the key at once (brigade-service C30). */
@@ -125,18 +125,17 @@ export function keyGone($: EngineInterface): Promise<void> {
 async function keyGoneOnce($: EngineInterface) {
   const old = paneKey
   const secret = renewSecret
-  shared.shownInputs.clear()
   const { listed, nonce, got } = await listTurn(async () => {
     const listed = old === undefined ? undefined : await askPane($, { waiting: true }).catch(() => undefined)
     const nonce = typeof listed === 'string' ? waitsOf(listed)?.renewNonce : undefined
     if (secret === undefined || nonce === undefined) return { listed }
     return { listed, nonce, got: await askPane($, { key: true, renew: { nonce, mac: signRenew(secret, nonce) } }).catch(() => undefined) }
   })
-  // A list that did not reach the service says nothing of the key: the pane keeps it, for the next poll.
-  if (old !== undefined && listed === undefined) return redraw($)
+  // A list that did not reach the service says nothing of the key: the mod keeps it, for the next poll.
+  if (old !== undefined && listed === undefined) return
   if (secret !== undefined && nonce !== undefined) {
     // An ask that did not reach the service keeps the old key, for a renewal at the next poll.
-    if (got === undefined) return redraw($)
+    if (got === undefined) return
     let key: Uint8Array | undefined
     try {
       key = typeof got === 'string' ? keyOf(JSON.parse(got).key) : undefined
@@ -148,17 +147,16 @@ async function keyGoneOnce($: EngineInterface) {
     if (key !== undefined) renewSecret = nextRenewSecret(secret, nonce)
     keyReached = true
     shared.keyLack = key !== undefined ? undefined : 'lost'
-    return redraw($)
+    return
   }
   paneKey = undefined
   renewSecret = undefined
   keyReached = false
   await askPaneKey($)
   if (paneKey === undefined && keyReached) shared.keyLack = 'lost'
-  await redraw($)
 }
 
-/** The list says this connection has a key, and this pane holds none: someone else asked. One ask
+/** The list says this connection has a key, and this mod holds none: someone else asked. One ask
  *  contests the connection, so no renewal follows a restart (brigade-service C30). */
 export async function contestKey($: EngineInterface) {
   if (await supersededNow($)) return
@@ -323,7 +321,7 @@ async function takeBack($: EngineInterface): Promise<'gone' | undefined> {
   }
 }
 
-/** The list names a key this pane does not hold: an earlier load may have renewed it after this one took the value back. */
+/** The list names a key this mod does not hold: an earlier load may have renewed it after this one took the value back. */
 export async function takeKept($: EngineInterface, tag: string | undefined): Promise<boolean> {
   if (tag === undefined || !(await handsOn($))) return false
   const got = await readHold($)
@@ -347,9 +345,6 @@ export async function startKeyOver() {
   shared.listHadKey = false
   shared.reported = undefined
   shared.browserSeat = undefined
-  shared.shownInputs.clear()
-  shared.waitSaid.clear()
-  shared.waitNote = undefined
   handing = undefined
   isGoneTaken = false
   loadGen = freshGen()

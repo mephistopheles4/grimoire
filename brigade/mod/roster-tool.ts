@@ -20,8 +20,6 @@ import { onLeadMembers, tally } from '../reminder.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { shared } from './state.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { movesOf, prunePutAway, pruneWaitDismissed } from './cards.ts'
-// @ts-ignore TS5097: Node needs the extension.
 import { statPath, where } from './host.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { members } from './reads.ts'
@@ -115,7 +113,7 @@ const TOOL = 'set_roster'
 const TOOL_NAME = 'mcp__grimoire__set_roster'
 
 const DESCRIPTION =
-  "Keeps the Brigade pane's roster for this lead session. Pass the whole roster every time, every card and every to-do; it replaces the last one. Both lists are required; two empty lists are an empty roster. A pull request that no session works on, such as a release or Dependabot one, goes in the roster's own `prs`, up to 20, each `{ repo, pr }` with both required, never on a card made up for it. Like the other lists, `prs` is replaced by each call, and a call without it empties it. A card may carry its session's pull request: `pr` (its number as text, 1 to 7 digits) and `prState` (`open`, `draft`, `merged` or `closed`, the last state known), and, when that pull request is in another repository than this session's working folder, `repo`, as `owner/name` on GitHub or `host/path` on another host, such as `gitlab.com/group/name`. Several pull requests go in the card's own `prs` instead, up to 3, each `{ pr, prState, repo }` with only `pr` required; an item with no `repo` takes the card's, and a card carries `pr` and `prState` or `prs`, never both. An idle card whose session's last report waits on you (a document to read, a question, ready to close) carries `waitsOnLead: true`: each of your turns then starts with a note naming it, until you message it or send a roster without the mark. A to-do is one short line; it may carry `session` (a card's title, for its Open), `link` (an issue or pull request on github.com, as `https://github.com/owner/name/issues/N` or `.../pull/N`, or one comment on it, with `#issuecomment-C` added; on a pull request also `#pullrequestreview-C` or `#discussion_rC`; or a tracker identifier such as a Linear key, or any other `https:` link), or both. At Turbo a new or changed to-do needs the id `w<n>` of an open waiting entry in your own decision log: log the wait first, never in parallel with this call. Send no `since`: the pane stamps how long each card has been in its status from its own clock. It works with the Brigade pane open or closed. A refusal names the rule that failed."
+  "Keeps the Brigade page's roster for this lead session. Pass the whole roster every time, every card and every to-do; it replaces the last one. Both lists are required; two empty lists are an empty roster. A pull request that no session works on, such as a release or Dependabot one, goes in the roster's own `prs`, up to 20, each `{ repo, pr }` with both required, never on a card made up for it. Like the other lists, `prs` is replaced by each call, and a call without it empties it. A card may carry its session's pull request: `pr` (its number as text, 1 to 7 digits) and `prState` (`open`, `draft`, `merged` or `closed`, the last state known), and, when that pull request is in another repository than this session's working folder, `repo`, as `owner/name` on GitHub or `host/path` on another host, such as `gitlab.com/group/name`. Several pull requests go in the card's own `prs` instead, up to 3, each `{ pr, prState, repo }` with only `pr` required; an item with no `repo` takes the card's, and a card carries `pr` and `prState` or `prs`, never both. An idle card whose session's last report waits on you (a document to read, a question, ready to close) carries `waitsOnLead: true`: each of your turns then starts with a note naming it, until you message it or send a roster without the mark. A to-do is one short line; it may carry `session` (a card's title, for its Open), `link` (an issue or pull request on github.com, as `https://github.com/owner/name/issues/N` or `.../pull/N`, or one comment on it, with `#issuecomment-C` added; on a pull request also `#pullrequestreview-C` or `#discussion_rC`; or a tracker identifier such as a Linear key, or any other `https:` link), or both. At Turbo a new or changed to-do needs the id `w<n>` of an open waiting entry in your own decision log: log the wait first, never in parallel with this call. Send no `since`: the mod stamps how long each card has been in its status from its own clock. It works with the Brigade page open or closed. A refusal names the rule that failed."
 
 const SCHEMA = {
   type: 'object',
@@ -243,15 +241,11 @@ async function setRoster($: EngineInterface, e: Record<string, unknown>, signal:
     if (signal.aborted) return refuse('abandoned: the call ran out of time or was interrupted before its write', 'Call again.')
     progress.written = true
     await $.fs.write(placed.file, text.value)
-    // Only now does the pane change: it redraws at once, and the 5 s poll
-    // stays the reader for changes made elsewhere.
-    // Each waiting card's member id, from the records the pane's last poll read, else the one its bgId holds (GRIM-298).
+    // Each waiting card's member id, from the records the last poll read, else the one its bgId holds (GRIM-298).
     const writtenAt = await $.clock.now()
     shared.onLead = { sid: at.id, members: onLeadMembers(value.cards, c => memberOf(c, members, writtenAt)?.id ?? c.bgId) }
     await update($, roster, () => value)
     await update($, rosterError, () => '')
-    pruneWaitDismissed(value.cards, await movesOf($))
-    await prunePutAway($, value.cards)
     const loose = value.prs === undefined ? '' : `, ${value.prs.length} pull request(s) with no session`
     return { result: `Roster kept: ${value.cards.length} card(s), ${value.todos.length} to-do(s)${loose}.` }
   })

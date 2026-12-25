@@ -87,8 +87,8 @@ function startTurn<T>(work: () => Promise<T>): Promise<T> {
 export async function startBackground($: EngineInterface, e: Record<string, unknown>, signal: AbortSignal, progress: StartProgress) {
   if (e.agentId !== undefined) return refuseStart("subagent: only the lead session's own turns start a session", SUBAGENT_NEXT)
   const input = Object.fromEntries(Object.entries(e).filter(([k]) => !STOP_ENVELOPE.includes(k)))
-  // Each guard below runs in the start's own turn, when its run is next, so a deny rule or a closed
-  // pane that comes while a start waits behind another one stops it.
+  // Each guard below runs in the start's own turn, when its run is next, so a deny rule
+  // that comes while a start waits behind another one stops it.
   const done = await startTurn(async () => {
     if (signal.aborted) return refuseStart('abandoned: the call ran out of time or was interrupted before its turn', 'Call again.')
     if (!rulesAllowTool(await $.tool.check({ tool: START_NAME, input }))) return refuseStart(RULES_RULE, RULES_NEXT)

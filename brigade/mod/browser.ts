@@ -8,7 +8,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from '../browser-panel.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { LEVEL_REPLIES, markAllSet, markKey, ownerEntry, reviewCards } from '../decisions.ts'
+import { LEVEL_REPLIES, markAllSet, ownerEntry, reviewCards } from '../decisions.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { Row } from '../decisions.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -30,7 +30,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './key.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { drawAnew } from './lead-view.ts'
+import { lookAnew } from './lead-view.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { levelState } from './level-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -55,7 +55,7 @@ const reports = atom({ plugin: 'grimoire', key: 'reports' } as const, [])
 // The owner types /brigade or /brigade browser, and the service opens the panel and gives this session a
 // seat in it, with which the mod fetches what the owner presses. What the page shows of this lead
 // is what the mod reports (`reportLead`), with or without a seat. The mod stays the only writer:
-// a press goes the way of the same press in the pane. The key of the seat is in mod/state.ts, and in the session state a
+// the mod applies a press by the rules of its own acts. The key of the seat is in mod/state.ts, and in the session state a
 // reload takes back (`paneHold`, GRIM-523).
 // With no seat the service hears from askCopy, once a minute, from reportLead, on a change, and from mod/key.ts's calls.
 
@@ -77,7 +77,7 @@ function isKept(seat: Seat, answer: Awaited<ReturnType<typeof askPage>>): answer
 
 /** Opens of the browser panel under way: each holds the reads, as a seat does. */
 let browserOpening = 0
-/** Whether the reads go on without a pane: the session leads, or the browser panel has a seat or an open on its way. */
+/** Whether the reads go on: the session leads, or the browser panel has a seat or an open on its way. */
 export const seatHolds = () => isLead || shared.browserSeat !== undefined || browserOpening > 0
 
 /** Gives the seat up, when the reads stop. */
@@ -194,7 +194,7 @@ export async function listenToBrowser($: EngineInterface, seat: Seat, results: P
   }
 }
 
-// What one press does: the whole list, each by the path of the same press in the pane. A goal goes
+// What one press does: the whole list, each by the rules in the mod. A goal goes
 // the way of the mode command's, with the press's own entry in the log.
 async function applyPress($: EngineInterface, sid: string, press: Press | undefined): Promise<PressResult['result']> {
   if (press === undefined) return 'refused'
@@ -205,8 +205,7 @@ async function applyPress($: EngineInterface, sid: string, press: Press | undefi
   if (press.act === 'level') {
     const { level, goal } = press
     if (goal === undefined) {
-      // The press was made in the browser, so the pane need not be shown here.
-      await pressLevel($, level, async () => true)
+      await pressLevel($, level)
       if (shared.raiseFailed) return 'unwritten'
     } else if ((await commandLevel($, level, goal, ownerEntry)).line === LEVEL_REPLIES.notLogged) {
       return 'unwritten'
@@ -233,38 +232,22 @@ async function applyPress($: EngineInterface, sid: string, press: Press | undefi
       rows = logs.flatMap(({ sid, writer, log }) => log.entries.filter(({ id, at }) => press.entries.some(one => one.id === id && one.at === at)).map(entry => ({ sid, writer, entry })))
       if (rows.length !== press.entries.length) return 'changed' as const
     }
-    shared.markFailed = !(await writeMarksNow($, rows, press.act === 'mark_all' ? 'read' : press.state, press.act === 'mark_all'))
-    if (shared.markFailed) return shared.marksFull ? ('no room' as const) : ('unwritten' as const)
-    for (const row of rows) for (const set of [shared.skipped, shared.pickedRows, shared.openedFlagged]) set.delete(markKey(row.sid, row.entry.id, row.entry.at))
+    const isKept = await writeMarksNow($, rows, press.act === 'mark_all' ? 'read' : press.state, press.act === 'mark_all')
+    if (!isKept) return shared.marksFull ? ('no room' as const) : ('unwritten' as const)
     return 'done' as const
   })
-  void drawAnew($).catch(() => undefined)
+  void lookAnew($).catch(() => undefined)
   return result
 }
 
 /** `/brigade browser`, and `/brigade` alone: the answer to the owner. */
 export async function browserCommand($: EngineInterface, origin: unknown): Promise<string> {
   if (!isTypedHere(origin)) return BROWSER_SAYS.elsewhere
-  return (await openInBrowser($, { via: 'composer' })) ?? BROWSER_SAYS.failed
+  return openInBrowser($)
 }
 
-/** Who asked for the panel in a browser (docs/security/brigade.md, "The Brigade panel in a browser"):
- *  the owner's typed command, which the engine stamps `composer`, or the
- *  owner's press on Open in browser while the engine lists and places this
- *  pane, the check a raise of the level needs. */
-type BrowserProof = { readonly via: 'composer' } | { readonly via: 'press'; readonly placed: true }
-
-const isBrowserProof = (proof: unknown): proof is BrowserProof =>
-  typeof proof === 'object' &&
-  proof !== null &&
-  ((proof as { via?: unknown }).via === 'composer' || ((proof as { via?: unknown }).via === 'press' && (proof as { placed?: unknown }).placed === true))
-
-/** Opens the panel in a browser for the owner, as `/brigade browser` always
- *  has, and gives the words to show them. The proof is a tag its two callers
- *  write once their own check has passed: `isTypedHere` for the command, the
- *  placed check for the press. Any other value opens nothing and gives none. */
-export async function openInBrowser($: EngineInterface, proof: unknown): Promise<string | undefined> {
-  if (!isBrowserProof(proof)) return undefined
+/** Opens the panel in a browser for the owner's typed command, holding the reads while it does, and gives the words to show them. */
+async function openInBrowser($: EngineInterface): Promise<string> {
   browserOpening++
   try {
     return await openBrowserPanel($)
@@ -273,9 +256,8 @@ export async function openInBrowser($: EngineInterface, proof: unknown): Promise
   }
 }
 
-/** The open itself, with the reads held for it. The browser panel opens alone, with no pane beside
- *  the chat (GRIM-346, on the owner's "sounds good"), and is a view: the reads start when nothing
- *  runs them yet. A pane that is open stays as it is. */
+/** The open itself, with the reads held for it. The page is a view: the reads start when nothing
+ *  runs them yet. Reads that run already go on. */
 async function openBrowserPanel($: EngineInterface): Promise<string> {
   await armQuietly($)
   const at = await where($)

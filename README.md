@@ -96,7 +96,7 @@ One chat leads a crew of sessions working in parallel, and you decide how far it
 go without asking you. A session can't tell a forged sender from the lead, and the lead
 can act on your own words in its chat: merge, close, edit or label an issue or a pull
 request, file an issue, post a comment. Read [its README](skills/head-chef) before you
-install, and [the Brigade pane's guide](docs/brigade-pane.md) for its page and its pane.
+install, and [the guide to its page](docs/brigade-page.md).
 
 ### <img src="docs/brand/incantation/incantation-mark-solid.svg" width="32" align="absmiddle" alt=""> [incantation](skills/incantation)
 
@@ -139,7 +139,7 @@ npx skills@latest add mephistopheles4/grimoire --skill contract --skill eagle-ey
 ```
 
 head-chef and incantation install this way too, but only as skill folders: you get
-no Brigade pane and no mic band. For those, install [the whole grimoire](#install-the-whole-grimoire).
+no `/brigade` and no mic band. For those, install [the whole grimoire](#install-the-whole-grimoire).
 
 <details>
 <summary><strong>Other ways to get the skills</strong></summary>
@@ -225,8 +225,8 @@ A session gets the skills and the Brigade service's tools, and can start members
 Antigravity and Claude Code. The Antigravity app also has the Brigade panel: the
 sessions, the decisions, the pull requests, the autonomy level, and a line that says
 so while voice is on. Open it from the side pane's **+** menu, under Plugins
-([more](docs/brigade-pane.md#in-the-antigravity-app)). The panel also opens
-[in your browser](docs/brigade-pane.md#in-a-browser), where a Claude Code lead joins
+([more](docs/brigade-page.md#in-the-antigravity-app)). The panel also opens
+[in your browser](docs/brigade-page.md#in-a-browser), where a Claude Code lead joins
 with `/brigade`.
 
 To talk with a chat by voice, type `/incantation` in it
@@ -259,7 +259,7 @@ To lead, open the Codex app and ask a chat to load the head-chef skill. The Brig
 panel stands beside that chat with its sessions, decisions, pull requests and plans.
 The lead opens it, or you open **Brigade** from the app's own list. There you answer
 permission requests, stop sessions and set the autonomy level. Ask lead, Merge
-and Clean up go to that chat once you have sent the sentence the panel shows ([more](docs/brigade-pane.md#in-the-codex-app)).
+and Clean up go to that chat once you have sent the sentence the panel shows ([more](docs/brigade-page.md#in-the-codex-app)).
 
 To talk with a chat by voice, type `$incantation` in it and send the one sentence its
 page shows ([more](skills/incantation/README.md#in-the-codex-app)). The command line
@@ -325,8 +325,7 @@ installed copy. If an older service already runs, a session of the newer one res
 its version once no member needs the old one, and works with the old one until then.
 Sessions of the older plugin keep working with the restarted service, which tells each
 of them once that its copy is older and how to update it. The session that started a
-member on an older copy is told too. An open Brigade pane says when a newer copy was
-installed since its chat started.
+member on an older copy is told too. `/brigade` also says when this chat's copy is out of date.
 
 </details>
 
@@ -454,7 +453,7 @@ tried, in no app.
 
 ## What it runs on your machine
 
-On claude.ai chat and in Cowork, only the skills load. The Brigade pane is a mod, so it
+On claude.ai chat and in Cowork, only the skills load. The Brigade mod
 runs only in Claude Code: the terminal, the Desktop app's Code tab and the VS Code
 extension. The Brigade service and its panel also run in the Antigravity and Codex
 apps, where a lead starts and stops members with the service's own tools. head-chef
@@ -532,14 +531,14 @@ page keeps your answers in the browser's storage until you press Reset.
 </details>
 
 <details>
-<summary><strong>The Brigade pane reads GitHub through your own <code>gh</code>, and keeps plain-text files</strong></summary>
+<summary><strong>Brigade reads GitHub through your own <code>gh</code>, and keeps plain-text files</strong></summary>
 
 **GitHub.** While the mod's reads run ([what starts them](docs/security/brigade.md#row-15)), the Brigade service runs `gh pr list` for the pull
 requests on its rows: once a minute for each repository, at most six runs a minute for
-all leads together, taking turns. The pane draws what the service tells it. While one of
-those pull requests is open, the pane itself runs a fixed read-only `gh api graphql`
+all leads together, taking turns. While one of
+those pull requests is open, the mod itself runs a fixed read-only `gh api graphql`
 query once a minute for its repository, at most six runs a minute. It gets the open ones'
-checks, merge state, target branch, and their reviews' authors and states, so the pane
+checks, merge state, target branch, and their reviews' authors and states, so the mod
 can tell the lead when one needs something. A pull request on a row that is older than
 the 100 newest (or, for the query, the 100 newest open) is read by its number with
 `gh pr view` or the same query for one pull request: at most five a repository a minute,
@@ -549,16 +548,9 @@ They use your own `gh` login on purpose, whatever folder Claude Code's environme
 names for `gh` (an agent identity's, say). Each run goes to the
 folder `gh` picks for you, so a lead's roster can name any repository you can read.
 
-**Links.** A to-do's pull request link runs `gh pr view <number> --web`. A pull request
-pill hands its github.com page to the same opener as Open in app, with no `gh` run. A
-to-do's link to an issue, or to a comment or review, is opened by the app or terminal
-itself. A to-do's Linear identifier opens its Linear page only when you set
-`GRIMOIRE_LINEAR_SLUG`, through the same opener as Open in app. Open in app asks the
-Desktop app to show a session, or hands a `claude://` link to your system's opener.
-
-**Your prompt box.** A quick-action button on Desktop reads your prompt box once, only
-to see whether it's empty, then fills it with one checked line. It keeps neither your
-draft nor the engine's answer, and never sends.
+**Links.** The page's links open in your browser when you press them. A to-do's Linear
+identifier is a link only when you set `GRIMOIRE_LINEAR_SLUG`. Open in Claude hands a
+`claude://` link to the browser the page is in.
 
 **What it reads.** Claude Code's own session files, the Brigade service's record of
 each member (whichever session started it), and, through that service, the transcripts
@@ -570,13 +562,13 @@ deletes:
 - A roster file, unencrypted, holding each row's other repository by owner/name or host/path, and
   each to-do's link, private ones included.
 - A usage summary file, and a plan file with your account's limits. These two are
-  written in every session, pane open or not.
+  written in every session.
 - Each lead's decision log: one entry per decision the lead logs, each move of the
-  autonomy slider and each reset, with its time, and a waiting entry for each cleanup a
+  autonomy level and each reset, with its time, and a waiting entry for each cleanup a
   Turbo lead leaves waiting under your instructions, by repository and session title
   only.
 - A marks file of the Read, Flag, Unflag, Dismiss and Mark all as read presses you make
-  in the Decisions tab.
+  in Decisions.
 
 The files are named by session id. The log holds a plain SHA-256 digest of the working
 folder's transcript-folder name, never the name itself, and that digest links one
@@ -623,7 +615,7 @@ cleaner's own promise; Brigade passes and checks nothing. The cleaner's answer, 
 and file names included, lands in the lead's conversation and transcript.
 
 A lead started, or a skill copied, before this change may still tell you to type a
-command. That command now only opens the pane, so say the yes in chat.
+command. That command is gone, so say the yes in chat.
 
 **To undo a wrong cleanup,** recreate the worktree at `.claude/worktrees/<name>` with
 `git worktree add`, from its remote branch or the tip the cleaner printed. Then
@@ -688,9 +680,8 @@ it.
 - `stop_background_session`, which has the Brigade service stop the member on a card
   your words in the lead's chat named.
 - `read_context`, which reads each card's context figure from the last snapshot that
-  the Brigade service gave the pane.
+  the Brigade service gave the mod.
 - `show_permission_warning`, which shows a reminder.
-- Open in app's call to the Desktop app's `mcp__ccd_window__open_session_in`.
 
 A deny rule for a name stops that call.
 
@@ -701,9 +692,9 @@ A deny rule for a name stops that call.
 
 | Hook | What it does |
 | --- | --- |
-| `session.start`, `classic.SessionStart` | Registers `/brigade`, notes the session's id and transcript path to find the plugin's data folder, and offers `show_permission_warning`. It also offers `set_roster`, `log_decision`, `read_autonomy`, `start_background_session`, `stop_background_session` and `read_context`, in every session, again after a reload, a clear or a resume. Its `session.start` hook (not `classic.SessionStart`) also deletes an old `startFolders` key, only when one is there. A reload keeps the autonomy level, with its time and a mode command's goal; a stored level that fails its check is set back to Manual and logged, pane open or not. A start after a compaction keeps the level; a clear or a resume forgets any other session's level. It changes nothing in the event and passes it on. |
+| `session.start`, `classic.SessionStart` | Registers `/brigade`, notes the session's id and transcript path to find the plugin's data folder, and offers `show_permission_warning`. It also offers `set_roster`, `log_decision`, `read_autonomy`, `start_background_session`, `stop_background_session` and `read_context`, in every session, again after a reload, a clear or a resume. Its `session.start` hook (not `classic.SessionStart`) also deletes an old `startFolders` key, only when one is there. A reload keeps the autonomy level, with its time and a mode command's goal; a stored level that fails its check is set back to Manual and logged. A start after a compaction keeps the level; a clear or a resume forgets any other session's level. It changes nothing in the event and passes it on. |
 | `session.compact` | After a compaction of the lead's own conversation that went ahead, keeps the autonomy level and shows the Turbo line of the band again if it was dismissed. It reads only who is compacting, the trigger (a `precompute`, which the engine runs ahead of time and which installs nothing, resets nothing) and whether it was skipped. It never reads the conversation, the instructions or the summary, and returns the compaction unchanged. |
-| `command.run` for `/brigade` | Opens the Brigade page in your browser, offers the lead its tools and gives it one turn to send its roster, only when you typed it at the prompt; with other words it opens the pane. It answers only `/brigade`. `/brigade manual`, `/brigade auto [goal]` and `/brigade turbo <goal>` set the autonomy level instead, only when you typed the command or sent it from your phone; `/brigade level` is refused with a line that names them. `/brigade browser`, typed at the prompt, opens the page alone. While that page is signed in, the plugin takes a level with its goal, marks and ticks from it. What the pane shows goes to the service with or without a page, whenever it changed, and stays in its memory until the chat's connection ends. `/brigade done`, `/brigade cleaner` and `/brigade folders` are gone and open the pane like any other arguments. To upgrade, open `claude` once in each main checkout and accept the trust prompt: the start tool relies on the harness's folder trust. |
+| `command.run` for `/brigade` | Opens the Brigade page in your browser, offers the lead its tools and gives it one turn to send its roster, only when you typed it at the prompt; other words are refused with a line that names the ones it takes. It answers only `/brigade`. `/brigade manual`, `/brigade auto [goal]` and `/brigade turbo <goal>` set the autonomy level instead, only when you typed the command or sent it from your phone. `/brigade browser`, typed at the prompt, opens the page alone. While that page is signed in, the plugin takes a level with its goal, marks and ticks from it. The lead's cards, to-dos, level, decisions and marks go to the service with or without a page, whenever they changed, and stay in its memory until the chat's connection ends. To upgrade, open `claude` once in each main checkout and accept the trust prompt: the start tool relies on the harness's folder trust. |
 | `command.run` for `/grimoire:incantation` | Answers `/incantation browser`, `browser default`, `browser off` and `browser on`. The first two open the Incantation page, only when you typed them on this computer, and keep, in the plugin's store, where it opens from then on: `browser` in Claude Desktop's Browser pane, where there is one, and `browser default` in your default browser. The other two keep there whether that page opens by itself when voice starts. Anything else goes on to the skill unchanged. |
 | `prompt.autocomplete`, while you type a word of letters | Offers `manual`, `auto`, `turbo` and `browser` under the prompt box while you type the first word after `/brigade`. Taking one only writes the word; you still send the command. The hook is given your unsent text, checks whether it starts with `/brigade`, and keeps and sends nothing. |
 | `skill.prompt` | When the head-chef skill loads from grimoire or your own skills folder, offers `set_roster` and the lead's other tools, starts the reads behind them, and adds one line to that skill's text saying whether `set_roster` is ready. It opens nothing. Every other skill load passes on unchanged. |
@@ -712,8 +703,8 @@ A deny rule for a name stops that call.
 | `turn.start` | At Turbo, and once after it ends, adds one Turbo note (fixed text that, after a level command, ends with a copy of the owner's goal). While the mod's reads run, it also adds one note naming, one line each, the cards the lead's last `set_roster` call marked as waiting on it. Otherwise, and on a subagent's turn, it passes on with no other work. It reads no text of the prompt. |
 | `turn.step`, `turn.complete` | Counts each model call's token numbers for the usage summary file. At the end of a turn that called the model, it also asks Claude Code how much of your 5-hour and weekly limits is used, and writes those numbers to `brigade/plan.json` for the Brigade panel. It reads no text of the conversation and passes every step on unchanged. |
 | `prompt.submit` | With voice on in this session, notes that you sent a message, so Claude's next spoken line starts a new group in the mic band. It reads where the message came from, never its text, and passes it on unchanged. |
-| `session.measure`, `session.receive` | While the reads for a lead run, refreshes the usage numbers and keeps the first line of each report another session sends. |
-| `ui.render`, `ui.press`, `ui.message`, `ui.input`, `ui.close` | Draws the pane, the warning band, the autonomy level's line above the warning, and on Desktop a level chip under the prompt with its popover. Handles their buttons and the popover's pick, and takes the Decisions tab's search text, which it keeps in plugin state, where other plugins can read it until the pane next opens, and gives to the Brigade service on this computer, only to filter the tab. |
+| `session.receive` | While the reads for a lead run, keeps the first line of each report another session sends. |
+| `ui.render` | Draws the warning band, the Turbo line above it and the mic band above the prompt, with their buttons, and draws a Brigade wake note in the chat as one short row. |
 
 </details>
 
@@ -731,23 +722,20 @@ or Enterprise account, keeps the plugins you install from seeing `skill.prompt` 
 | A refused or failed load | nothing | nothing |
 | `/brigade` | opens the page and offers the lead's tools | the same |
 | The session id, `set_roster` after a resume, `show_permission_warning` | as before | from `session.start` and the id read live |
-| The transcript path | from `classic.SessionStart` | not known: the data folder comes from where the plugin is installed, and the pane says when it can't find it |
+| The transcript path | from `classic.SessionStart` | not known: the data folder comes from where the plugin is installed, and `/brigade` says when it can't find it |
 
 </details>
 
 <details>
 <summary><strong>What leaves the machine</strong></summary>
 
-What the pane draws, decision text included, reaches the Desktop and mobile apps
-through Claude Code's own channel. Beyond that, nothing the mod reads leaves the
-machine except:
+The Brigade page is served on this computer alone. What the mod draws above the prompt
+reaches the Desktop and mobile apps through Claude Code's own channel. Beyond that,
+nothing the mod reads leaves the machine except:
 
 - the `gh` requests above;
 - in a voice session, the filtered description of a command or helper, which the mod
-  speaks aloud and someone on a call can hear;
-- Open in app's two routes: the call to the Desktop app carries the session's id and
-  the fixed target `split`, and the fallback hands a checked `claude://` link to your
-  system's opener.
+  speaks aloud and someone on a call can hear.
 
 </details>
 

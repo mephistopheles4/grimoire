@@ -35,7 +35,7 @@ const delivered = (r: unknown) => {
 // the engine judges the name. After that, a lead's message to a member idle
 // for over an hour is refused (send.ts, GRIM-86) unless it opens with the wake
 // line (GRIM-87); no usable time passes it
-// on. All do nothing while the pane is closed.
+// on. All do nothing while the reads are stopped.
 export async function messageSent<E extends Args<'tool.call'>, R>($: EngineInterface, e: E, next: (e: E) => Promise<R>) {
   try {
     const to = (e as { to?: unknown }).to

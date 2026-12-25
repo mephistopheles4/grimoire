@@ -20,9 +20,8 @@ does.
 - **The ticket** is 128 random bits, good once and for 10 minutes. The service
   keeps it in memory. It is in the holder's command line, on macOS in the
   window's own file until it is claimed or dropped, and in the command to paste
-  that answers the owner's press when no window opened, which the Claude Code
-  pane draws in its own tree, except on the surface `mobile`. That pane's press
-  is a signed `status` call, so the command is in that one answer. No snapshot,
+  that answers the owner's press when no window opened, so the command is
+  in that one answer. No snapshot,
   other `status` answer, `view` or log holds it. It ties a window to a press, and
   is no guard against another program of the account.
 - **The record on disk says `stopped` meanwhile.** An older copy drops a record
@@ -74,3 +73,8 @@ a turn whenever no window opens, as over SSH. A new state in the dispatch
 record is plainer, and an older copy would delete the record. Attaching a
 terminal to the member's running program would leave two clients on one session,
 which is what the rule is there to prevent.
+
+## How this was decided
+
+
+- **2026-12-25.** GRIM-678 took the Brigade pane out, so the command to paste is on the page alone.

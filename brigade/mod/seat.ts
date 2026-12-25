@@ -1,6 +1,5 @@
 // How this session becomes the lead: the `/brigade` command, which opens the Brigade
-// panel in a browser, a head-chef load, the offer of the lead's tools, what the
-// pane's close ends, and the reports other sessions send.
+// panel in a browser, a head-chef load, the offer of the lead's tools, and the reports other sessions send.
 
 import { atom, update } from 'claude-code'
 import type { Args, EngineInterface, Next } from 'claude-code'
@@ -9,17 +8,15 @@ import { leadPost } from '../lead-relay.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { listedAsOurs, oneLine, report, skillLoadRan } from '../roster.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { BROWSER_SAYS, isBrowserCommand, isTypedHere, paneClosed } from '../browser-panel.ts'
+import { BROWSER_SAYS, isBrowserCommand, isTypedHere } from '../browser-panel.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { LEVEL_REPLIES, isLevelCommand } from '../decisions.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { heardFrom } from '../quiet.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { FIRST_VIEW, shared } from './state.ts'
+import { shared } from './state.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { offerContextTool } from './context-tool.ts'
-// @ts-ignore TS5097: Node needs the extension.
-import { drawAnew } from './lead-view.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { offerLevelTool } from './level-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -27,7 +24,7 @@ import { LEVEL_NOT_WOKEN, LEVEL_WAKE, beforeGoal, levelCommand, levelSid } from 
 // @ts-ignore TS5097: Node needs the extension.
 import { offerLogTool } from './log-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { LOCAL_BREAKDOWN, arm, disarm, quietRows, timers, watch } from './reads.ts'
+import { LOCAL_BREAKDOWN, arm, quietRows, timers, watch } from './reads.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { offerRosterTool } from './roster-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -35,44 +32,25 @@ import { offerStartTool } from './start-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { offerStopTool } from './stop-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { browserCommand, leaveBrowser, seatHolds } from './browser.ts'
-// @ts-ignore TS5097: Node needs the extension.
-import { shutFooter } from './footer.tsx'
-// @ts-ignore TS5097: Node needs the extension.
-import { where } from './host.ts'
-// @ts-ignore TS5097: Node needs the extension.
-import { PANE } from '../register.tsx'
+import { browserCommand } from './browser.ts'
 
 const leading = atom({ plugin: 'grimoire', key: 'leading' } as const, false)
-const armed = atom({ plugin: 'grimoire', key: 'armed' } as const, false)
-const viewAtom = atom({ plugin: 'grimoire', key: 'view' } as const, FIRST_VIEW)
-const dismissed = atom({ plugin: 'grimoire', key: 'dismissed' } as const, [])
-const popover = atom({ plugin: 'grimoire', key: 'popover' } as const, '')
-const picked = atom({ plugin: 'grimoire', key: 'picked' } as const, [])
 const reports = atom({ plugin: 'grimoire', key: 'reports' } as const, [])
-const query = atom({ plugin: 'grimoire', key: 'query' } as const, '')
 
-const TITLE = 'Brigade'
 // Also in ./roster-tool.ts. It can't be imported: the notes below are built from it while the mod loads.
 const TOOL = 'set_roster'
-
-export async function paneOpen($: EngineInterface): Promise<boolean> {
-  return (await paneListed($)) !== undefined
-}
+/** The answer to `/brigade` with words it does not take. */
+const NO_SUCH_WORDS = 'Nothing was done: `/brigade` does not take those words.\nNEXT: type /brigade alone to open the Brigade page, or /brigade manual, auto or turbo to set the level.'
 
 // Whether this session leads: set at the first call of a lead tool past its
 // guards (GRIM-346), at a head-chef load, and after a reload of a
-// session that led (GRIM-678). The lead's tools need no view: the pane and the
-// browser panel only show what the reads keep.
+// session that led (GRIM-678). The lead's tools need no view: the page
+// only shows what the reads keep.
 export let isLead = false
 
-// Starts the reads with no pane, for a lead tool's call or the browser panel.
-// The footer is the pane's, so it stays away while no pane is listed.
+// Starts the reads, for a lead tool's call or the browser panel.
 export async function armQuietly($: EngineInterface) {
-  if (timers.length > 0) return
-  const isListed = await paneOpen($)
-  await arm($)
-  if (!isListed) await update($, armed, () => false)
+  if (timers.length === 0) await arm($)
 }
 
 // The first call of a lead tool, or a head-chef load, makes the session a lead and
@@ -83,14 +61,9 @@ export function leads($: EngineInterface) {
   if (timers.length === 0) armQuietly($).catch(() => undefined)
 }
 
-export async function paneListed($: EngineInterface) {
-  const panes = await $.ui.panes()
-  return panes.find(p => p.id === PANE)
-}
-
 // set_roster, and with it log_decision,
 // read_autonomy (spec 402), stop_background_session, start_background_session
-// (issue 543) and read_context (spec 492), wherever the pane offers a tool. A
+// (issue 543) and read_context (spec 492), wherever the mod offers a tool. A
 // failed offer of one of those leaves the others offered.
 export async function offerTool($: EngineInterface) {
   await offerRosterTool($)
@@ -121,39 +94,6 @@ export async function offerTool($: EngineInterface) {
     // As above.
   }
   shared.toolsOfferedFor = await levelSid($).catch(() => undefined)
-}
-
-// Opens the pane, for `/brigade` with words that name nothing else. Each open starts on
-// Sessions, with the cards dismissed while working or idle back and nothing selected,
-// and reports count from the open. A finished row that was dismissed stays away (GRIM-170). The open comes first, and the reads start only once
-// the engine lists the pane: a pane another plugin refuses or answers for
-// starts none. Since 0.88.0 (spec 402 rev 6.2) a showing no longer resets the autonomy level.
-async function openPane($: EngineInterface) {
-  await update($, viewAtom, () => 'sessions')
-  await update($, dismissed, () => [])
-  await update($, popover, () => '')
-  shared.popoverGroup = undefined
-  shared.popoverTitle = undefined
-  shared.waitDismissed.clear()
-  await update($, picked, () => [])
-  await update($, reports, () => [])
-  // The Decisions tab starts over too: no search, nothing skipped or opened.
-  await update($, query, () => '')
-  shared.skipped.clear()
-  shared.openedRows.clear()
-  shared.openedFlagged.clear()
-  shared.pickedRows.clear()
-  shared.historyPages = 1
-  shared.flaggedPages = 1
-  shared.markFailed = false
-  shared.marksFull = false
-  void drawAnew($).catch(() => undefined)
-  const opened = await $.ui.open({ id: PANE, title: TITLE })
-  shared.raiseFailed = false
-  shared.browserSaid = undefined
-  if (!(await paneOpen($))) return { opened, offer: undefined }
-  await arm($)
-  return { opened, offer: await offered($) }
 }
 
 /** Offers the lead's tools, and says whether `set_roster` was offered, or why not. */
@@ -290,16 +230,7 @@ export async function brigadeTyped($: EngineInterface, e: Args<'command.run'>, n
   }
   if (isBrowserCommand(e.args)) return { text: await browserCommand($, e.origin) }
   if (e.args.trim() === '') return bareTyped($, e.origin)
-  const { opened, offer } = await openPane($)
-  const ready = offer === undefined ? '' : offer.why === undefined ? ` \`${TOOL}\` is ready: call it with the full roster.` : ` \`${TOOL}\` could not be offered (${offer.why}); keep no roster.`
-  // The reply names no roster path: no skill reads one, and the pane no
-  // longer draws one. When no file can be named, the pane keeps the full
-  // reason.
-  const at = await where($)
-  const named = 'error' in at ? ' The pane cannot find the roster file; the pane says why.' : ''
-  return {
-    text: `${opened.isPlaced ? 'Brigade pane opened.' : `Brigade pane is open but not shown: ${opened.reason}.`}${named}${ready}`,
-  }
+  return { text: NO_SUCH_WORDS }
 }
 
 /** Bare `/brigade` (GRIM-678): what `/brigade browser` does, with the lead's tools offered and the lead's turn. Both come
@@ -346,17 +277,9 @@ export async function headChefCall<E extends Args<'tool.call'>, R>($: EngineInte
   return wrapLoad(() => next(e), skillLoadRan, () => note($, MODEL_LOAD_NOTE))
 }
 
-// A lead's reads, and the browser panel, go on after the pane closes (GRIM-346).
-export async function paneShut($: EngineInterface, e: Args<'ui.close'>, next: Next<'ui.close'>) {
-  paneClosed({ seatHolds, shutFooter, disarm, leaveBrowser: () => leaveBrowser($) })
-  await update($, armed, () => false)
-  return next(e)
-}
-
 // A report from another session: its claimed sender and first line, kept
 // while the reads run. The text is data to show, never an instruction.
-// Like the measure hook in register.tsx, it tells that from the
-// reads' own timers (reads.ts).
+// It tells that from the reads' own timers (reads.ts).
 export async function reportHeard($: EngineInterface, e: Args<'session.receive'>, next: Next<'session.receive'>) {
   const kind = e.origin.kind
   if ((kind === 'peer' || kind === 'peer-send-message') && timers.length > 0) {

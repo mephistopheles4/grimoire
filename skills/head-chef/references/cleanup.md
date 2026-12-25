@@ -12,7 +12,7 @@ own promise.
 
 Every session you started, or that the owner named to you in this chat as
 handed, in whatever repository it ran, by its card's title. "All" lists every
-card the pane shows as done, dismissed cards left out, and needs the owner's
+card the page shows as done, dismissed cards left out, and needs the owner's
 yes like any vague ask. A card whose title two cards share is vague too. A
 session whose folder or repository you do not know gets no cleaner run: tell the
 owner, who cleans it up by hand.
@@ -50,7 +50,7 @@ owner, who cleans it up by hand.
 4. **Instead of step 3, when no cleaner is named,** the sessions are still archived or stopped and nothing is removed. Say what stays, by session, folder and branch, and that a cleaner, if the owner wants one, is named by its program and how to run it in the owner's user-level instructions or in this chat. If the instructions refer to a cleaner with less than a program and a way to run it, ask that one question in the same message; until the owner answers, remove nothing and never search for one. Do not write removal commands out
    for the owner to run: say what stays, and the owner chooses how to remove
    it.
-5. **Report what stays, and update the pane.** Update the Brigade pane in the same step, whichever path you took: each card whose worktree went goes, and a card whose worktree stays is dismissed once you have told the owner its leftover. A cleaner that fails, is declined at the prompt or
+5. **Report what stays, and update the roster.** Do it in the same step, whichever path you took: each card whose worktree went goes, and a card whose worktree stays is dismissed once you have told the owner its leftover. A cleaner that fails, is declined at the prompt or
    does not finish is told as such, its worktree is listed as staying, and
    it is not run again in a loop. If an item stays because it is in use, run
    the cleaner again once. Leave everything else that stays, and tell the

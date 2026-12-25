@@ -6,9 +6,9 @@ import type { Move } from './roster.ts'
 import { nameOf } from './apps.mjs'
 import { IN_TERMINAL } from './view-model.mjs'
 
-// The members the Brigade service started, as the pane draws them: one for each
+// The members the Brigade service started, as the page draws them: one for each
 // dispatch record in the service's data folder (docs/spec/brigade-service/03-modules.md;
-// brigade/service/files.ts writes them). The pane draws every member from its
+// brigade/service/files.ts writes them). The page draws every member from its
 // record, a Claude Code one included.
 // No engine or Node import.
 //
@@ -18,7 +18,7 @@ import { IN_TERMINAL } from './view-model.mjs'
 // member the session id and the worktree that find its transcript, for its figures
 // and its Remote Control link; neither goes into any state, tool answer or text.
 
-/** What the pane keeps of one dispatch record. Times are in milliseconds. */
+/** What the mod keeps of one dispatch record. Times are in milliseconds. */
 export type Member = {
   id: string
   name: string
@@ -222,7 +222,7 @@ export function liveOf(card: { title: string; status: string; bgId?: string; des
 }
 
 /**
- * The members this lead's pane draws, by the rule the panel draws its own by (`membersOf` in
+ * The members this lead's mod watches, by the rule the page draws its own by (`membersOf` in
  * service/seats.ts; GRIM-292): those the service lists as this connection's own, and one left
  * behind that a roster card is about. With no list from the service yet, or from an older one,
  * every member, as before.
@@ -235,7 +235,7 @@ export function scopedMembers(cards: readonly { title: string; bgId?: string; de
   return [...mine, ...left.filter(m => about.has(m.id))]
 }
 
-/** A card of the pane's own for a member with no roster card. Its title is the record's id, which no roster card has. */
+/** A card of the mod's own for a member with no roster card. Its title is the record's id, which no roster card has. */
 export type MemberCard = { title: string; status: Status; member: Member }
 
 /** The members with no roster card, the live ones first and then the newest change: each live one, and one that ended by itself for a day. A stopped one is the lead's own doing, so it is left out. At most `max` of them. */
@@ -248,32 +248,3 @@ export function memberCards(cards: readonly { title: string; bgId?: string; desk
     .map(member => ({ title: member.id, status: DRAWN_AS.get(member.state) as Status, member }))
 }
 
-type Row = { title: string; status: string; member?: { id: string; name: string } }
-/** Whether a row is of a session that has ended. */
-export const isFinished = (row: { status: string }) => row.status === 'done' || row.status === 'stopped'
-
-/** The names a finished row is put away by: its title, and its member's id, which the member's own row has for a title once the lead takes the card away. */
-const namesOf = ({ title, member }: Row) => (member === undefined || member.id === title ? [title] : [title, member.id])
-
-const MAX_AWAY = 500
-/** The stored names: text only, the newest 500. Anything else reads as none. */
-export const awayFrom = (stored: unknown): string[] => (Array.isArray(stored) ? stored.filter(name => typeof name === 'string').slice(-MAX_AWAY) : [])
-
-/** The stored names with those of these finished rows. */
-export const putAwayWith = (stored: unknown, rows: readonly Row[]) => awayFrom([...new Set([...awayFrom(stored), ...rows.flatMap(namesOf)])])
-
-/** The titles of the finished rows that are put away. */
-export function awayTitles(stored: unknown, rows: readonly Row[]): string[] {
-  const away = new Set(awayFrom(stored))
-  return rows.filter(row => isFinished(row) && namesOf(row).some(name => away.has(name))).map(row => row.title)
-}
-
-const WORKS: ReadonlySet<unknown> = new Set(['busy', 'starting', 'working', IN_TERMINAL])
-/**
- * The stored names without those of a row that works again, so that it is drawn now and when it next ends.
- * A row works again when it is not finished, or when its session's word says so of a card the lead still has as finished.
- */
-export function stillAway(stored: unknown, rows: readonly Row[], wordOf: (row: Row) => string | undefined): string[] {
-  const back = new Set(rows.filter(row => !isFinished(row) || WORKS.has(wordOf(row))).flatMap(row => [...namesOf(row), ...(row.member?.id === row.title ? [row.member.name] : [])]))
-  return awayFrom(stored).filter(name => !back.has(name))
-}

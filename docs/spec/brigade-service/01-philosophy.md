@@ -55,11 +55,10 @@ judges it in use: whether leads of separate efforts help each other by message,
 whether two leads step on one member, and whether the inbox's limits are enough.
 
 The service gathers what a lead's view needs once, into one snapshot of a
-written, versioned shape, and every adapter only reads it and draws: the
-Brigade pane, the Brigade panel in an app or a browser, and the lead's own
-`view` tool. Rules stay in the service and acts stay its tools, so the
-surfaces cannot disagree about the data, and a new surface needs no gathering
-of its own.
+written, versioned shape, and every adapter only reads it: the Brigade page, in
+an app or a browser, and the lead's own `view` tool. Rules stay in the service and
+acts stay its tools, so the two cannot disagree about the data, and a new surface
+needs no gathering of its own.
 [One snapshot decision](../../adr/0074-every-brigade-adapter-reads-one-snapshot.md) ·
 [What each adapter reads](02-design-patterns.md#a-leads-view-is-gathered-once)
 

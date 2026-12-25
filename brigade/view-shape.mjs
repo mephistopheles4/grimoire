@@ -15,7 +15,7 @@
 export const VIEW_SCHEMA = 'brigade.view/1'
 
 /** The most bytes of a snapshot, as JSON, by the audience it is built for: a page
- *  or a pane that draws it, or the lead that reads it through its tool. */
+ *  or the lead that reads it through its tool. */
 export const VIEW_CAPS = { page: 256 * 1024, lead: 24 * 1024 }
 
 /** What an adapter draws, with no lead data, for a snapshot it cannot read. */
@@ -63,7 +63,7 @@ const ROW = { number: TEXT, state: TEXT, title: maybe(TEXT), url: maybe(TEXT), r
 const ROWS = list(shape({ ...ROW, stack: maybe(list(shape(ROW))) }))
 
 const CARD = {
-  // `status` is the one the head chef wrote, which this snapshot was made from. Only a roster's card has it, and a page or the pane, not the lead.
+  // `status` is the one the head chef wrote, which this snapshot was made from. Only a roster's card has it, and a page, not the lead.
   title: TEXT, work: TEXT, settings: maybe(TEXT), status: maybe(TEXT),
   // The card's final look, from `cardLook`. A card of no known status has none, and is drawn nowhere.
   word: maybe(TEXT), group: maybe(TEXT),
@@ -76,7 +76,7 @@ const CARD = {
   // `wrote` names its newest message as it stands, for a member whose messages the page shows: it differs once there is more to read.
   // `now` is its current step while working, and `stage` its newest stage line while live (GRIM-585).
   // `inTerminal` is when the owner took it into a terminal of their own, while it is there (docs/adr/0094),
-  // and `inVoiceRoom` that it is in the voice room now, for its lead to read: the pane does not draw it.
+  // and `inVoiceRoom` that it is in the voice room now, for its lead to read: the mod does not draw it.
   member: maybe(shape({ id: TEXT, name: TEXT, harness: TEXT, repository: maybe(TEXT), issue: maybe(TEXT), state: TEXT, isLive: FLAG, leadGone: maybe(FLAG), acts: list(TEXT), wrote: maybe(TEXT), now: maybe(shape({ label: TEXT, since: NUMBER })), stage: maybe(TEXT), inTerminal: maybe(NUMBER), inVoiceRoom: maybe(FLAG) })),
   graph: maybe(shape({ used: maybe(NUMBER), full: maybe(NUMBER), warmUntil: maybe(NUMBER), burn: maybe(list(NUMBER)), burnByTurn: maybe(FLAG), burnExcludesSubagents: maybe(FLAG) })),
   // Of a Claude Code session, from the engine's own files (GRIM-442): its live word and own name; its model family; its last model call,
@@ -86,7 +86,7 @@ const CARD = {
   model: maybe(TEXT),
   cache: maybe(shape({ kind: TEXT, at: maybe(NUMBER), tokens: maybe(NUMBER), windowMs: maybe(NUMBER) })),
   meter: maybe(shape({ at: NUMBER, window: maybe(NUMBER), burn: maybe(list(NUMBER)), context: maybe(list(NUMBER)), compactAt: maybe(NUMBER) })),
-  // The last report it sent into its lead's chat: its first line, and the time as the pane shows it.
+  // The last report it sent into its lead's chat: its first line, and the time as the page shows it.
   report: maybe(shape({ line: TEXT, at: TEXT })),
   // Whether the service has a link that opens its session in the app. The link itself is in no snapshot.
   canOpen: maybe(FLAG),

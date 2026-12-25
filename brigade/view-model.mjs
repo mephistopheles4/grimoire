@@ -1,9 +1,6 @@
-// What a lead's view shows, decided once for the Brigade pane (mod/draw*.tsx,
-// view.ts) and the Brigade panel (panel/panel.js, service/panel-view.ts):
-// which cards show and in which group, their words, when one may be dismissed
-// and when it comes back, the level's words, an age and a reset time
-// (brigade-panel C40). Each surface keeps its own
-// drawing, and its own list of the cards dismissed there.
+// What the Brigade page shows, decided apart from its drawing (panel/panel.js) and used by the service
+// (service/panel-view.ts) and the mod as well: which cards show and in which group, their words, when one may be
+// dismissed and when it comes back, the level's words, an age and a reset time (brigade-panel C40).
 //
 // This file runs in three places: the mod's engine and Node load it as a
 // module, and panel/assemble.ts puts it into the page's script. So it imports
@@ -19,7 +16,7 @@
  * @property {string} color
  * @property {string} cls
  * @property {'working' | 'finished'} group
- * @typedef {object} Shown A card as one surface shows it.
+ * @typedef {object} Shown A card as the page shows it.
  * @property {string} [word]
  * @property {unknown} [since]
  * @typedef {object} LookInput
@@ -30,8 +27,6 @@
  * @typedef {object} Look
  * @property {string | undefined} word
  * @property {string | undefined} group
- * @typedef {object} Form
- * @property {boolean} [short]
  * @typedef {object} SessionRow One row the caller has, with its look.
  * @property {unknown} item
  * @property {string | undefined} word
@@ -40,7 +35,6 @@
  * @property {boolean} [done]
  * @property {boolean} [ticked]
  * @typedef {object} SessionsInput
- * @property {Surface} surface
  * @property {SessionRow[]} rows
  * @property {Todo[]} [todos]
  * @property {number} [requests]
@@ -58,7 +52,6 @@
  * @typedef {object} ShownRow
  * @property {unknown} item
  * @property {string | undefined} word
- * @typedef {'desktop' | 'terminal' | 'panel'} Surface
  * @typedef {1 | 2 | 3} Level
  */
 
@@ -101,7 +94,7 @@ export function openingAsks({ name, state, isLive }) {
 /** @param {{ name: string }} member */
 export const takingBackAsks = ({ name }) => `Take ${name} back? This ends the program in its terminal, in the middle of a turn too.`
 
-/** A card's final word and group, for every surface (ADR 0074). A
+/** A card's final word and group (ADR 0074). A
  *  failed member with no roster card is failed, under Working. Behind a working
  *  or idle card, a member that failed or is not answering gives that word, under
  *  Working, and one done or stopped gives that word, in the third group. A
@@ -123,9 +116,8 @@ export function cardLook({ status, state, move, isCard }) {
   return { word: look?.word, group: look?.group }
 }
 
-/** The Sessions groups' titles, by key, in the order both surfaces draw them
- *  (S3.3, 1). The second counts idle cards beside working ones, and says so,
- *  so its count reads the same on the pane and the panel (GRIM-292).
+/** The Sessions groups' titles, by key, in the order the page draws them
+ *  (S3.3, 1). The second counts idle cards beside working ones, and says so (GRIM-292).
  *  @type {ReadonlyMap<string, string>} */
 export const SESSION_GROUPS = new Map([
   ['waiting', 'Waiting on you'],
@@ -133,33 +125,23 @@ export const SESSION_GROUPS = new Map([
   ['finished', 'Done and stopped'],
 ])
 
-/** What an empty Sessions group says, on the pane (Desktop and the terminal)
- *  and on the panel: each surface's own words, kept here in one table
- *  (brigade-panel C41). The panel's finished group is not drawn when empty.
- *  @type {Readonly<Record<'pane' | 'panel', Readonly<Record<string, string>>>>} */
-export const SESSION_HINTS = {
-  pane: { waiting: 'Decisions and reviews.', working: 'No session is working.', finished: 'Sessions the owner closed.' },
-  panel: { waiting: 'Nothing. Permissions and to-dos show here.', working: 'No session is working.', finished: '' },
-}
+/** What an empty Sessions group says. The finished group is not drawn when empty.
+ *  @type {Readonly<Record<string, string>>} */
+export const SESSION_HINTS = { waiting: 'Nothing. Permissions and to-dos show here.', working: 'No session is working.', finished: '' }
 
-/** The Sessions tab, decided once for both surfaces (brigade-panel C41): its three
- *  groups in order, each with its title, count and empty hint, the rows of
- *  Working and Done and stopped in the order given, and the count Waiting on
- *  you shows. Whether a row offers Dismiss is `canDismiss`, which each surface
- *  asks where it draws the button. A row is the
- *  caller's own value, carried as `item`, so each surface draws its own row;
- *  a row of no known group (a card of no known status) is in none.
- *  `hidden` is how many rows the surface's own dismissed list keeps out.
+/** The Sessions tab (brigade-panel C41): its three groups in order, each with its title, count and empty hint, the
+ *  rows of Working and Done and stopped in the order given, and the count Waiting on you shows. Whether a row offers
+ *  Dismiss is `canDismiss`. A row is the caller's own value, carried as `item`; a row of no known group (a card of no
+ *  known status) is in none. `hidden` is how many rows the page's list of dismissed cards keeps out.
  *  @param {SessionsInput} input
  *  @returns {SessionsTree} */
-export function sessionsView({ surface, rows, todos = [], requests = 0, hidden = 0 }) {
-  const hints = SESSION_HINTS[surface === 'panel' ? 'panel' : 'pane']
+export function sessionsView({ rows, todos = [], requests = 0, hidden = 0 }) {
   /** @param {string} key */
   const of = key => rows
     .filter(row => row.group === key)
     .map(row => ({ item: row.item, word: row.word }))
   const waiting = requests + todos.filter(todo => !todo.done && !todo.ticked).length
-  const group = (key, count, list) => ({ key, title: SESSION_GROUPS.get(key) ?? '', count, hint: hints[key] ?? '', rows: list })
+  const group = (key, count, list) => ({ key, title: SESSION_GROUPS.get(key) ?? '', count, hint: SESSION_HINTS[key] ?? '', rows: list })
   // In Working and idle, the working rows come first, so the owner can count them at a glance;
   // each part keeps the order given (GRIM-530).
   const all = of('working')
@@ -169,20 +151,12 @@ export function sessionsView({ surface, rows, todos = [], requests = 0, hidden =
   return { groups: [group('waiting', waiting, []), { ...group('working', working.length, working), working: busy.length }, group('finished', finished.length, finished)], hidden }
 }
 
-/** @type {Readonly<Record<Surface, readonly string[]>>} */
-const DISMISSABLE = {
-  desktop: ['working', 'idle', 'done', 'stopped', 'failed', 'not answering'],
-  terminal: ['working', 'done', 'stopped', 'failed', 'not answering'],
-  panel: ['idle', 'done', 'stopped', 'failed'],
-}
+const DISMISSABLE = new Set(['idle', 'done', 'stopped', 'failed'])
 
-/** Whether a card showing `word` offers Dismiss on `surface` (S3.3, 4): a
- *  waiting card's Dismiss is Desktop's alone, and the panel offers none on a
- *  working card.
+/** Whether a card showing `word` offers Dismiss: one that works or waits does not (S3.3, 4).
  *  @param {string | undefined} word
- *  @param {Surface} surface
  *  @returns {boolean} */
-export const canDismiss = (word, surface) => word !== undefined && (DISMISSABLE[surface] ?? []).includes(word)
+export const canDismiss = word => word !== undefined && DISMISSABLE.has(word)
 
 /** Whether a card dismissed while it showed `was` shows again now: an
  *  idle one when it stops being idle or waits again from a new time, a working
@@ -201,8 +175,8 @@ export function isBack(was, now) {
  *  @type {Readonly<Record<Level, string>>} */
 export const LEVEL_NAMES = { 1: 'Manual', 2: 'Auto', 3: 'Turbo' }
 
-/** What each level lets the lead do, in one sentence each, under the slider of
- *  both surfaces (S3.3, 6). read_autonomy and the docs keep the full list.
+/** What each level lets the lead do, in one sentence each, under the choice
+ *  on the page (S3.3, 6). read_autonomy and the docs keep the full list.
  *  @type {Readonly<Record<Level, string>>} */
 export const LEVEL_LINES = {
   1: 'The lead asks you on every decision.',
@@ -254,23 +228,14 @@ export function elapsedText(since, now) {
   return `${h}h ${String(m).padStart(2, '0')}m`
 }
 
-/** When a limit resets, from its time on the clock (S3.3, 7). The long form,
- *  for the pane: "Resets in N d N hr", "Resets in N hr N min" or "Resets in N
- *  min", a time in the past reading as 0 min. The short form, for the panel's
- *  row: "resets in 2h", never under a minute. Undefined for a time that is not
- *  a number.
+/** When a limit resets, from its time on the clock, such as "resets in 2h", never under a minute (S3.3, 7). Undefined
+ *  for a time that is not a number.
  *  @param {number | undefined} at
  *  @param {number} now
- *  @param {Form} [form]
  *  @returns {string | undefined} */
-export function resetsIn(at, now, form = {}) {
+export function resetsIn(at, now) {
   if (typeof at !== 'number' || !Number.isFinite(at) || !Number.isFinite(now)) return undefined
-  if (form.short === true) return `resets in ${lasting(Math.max(MINUTE, at - now))}`
-  const mins = Math.max(0, Math.round((at - now) / MINUTE))
-  const d = Math.floor(mins / 1440)
-  const h = Math.floor((mins % 1440) / 60)
-  const m = mins % 60
-  return `Resets in ${d > 0 ? `${d} d ${h} hr` : h > 0 ? `${h} hr ${m} min` : `${m} min`}`
+  return `resets in ${lasting(Math.max(MINUTE, at - now))}`
 }
 
 /** What the owner reads before admitting or refusing a session that asks to rejoin as a member that ended (brigade-service C152).

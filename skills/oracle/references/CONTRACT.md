@@ -1,6 +1,6 @@
 # Contract: oracle
 
-Version: 0.11.0
+Version: 0.11.1
 Kind: skill
 Level: Standard
 
@@ -119,7 +119,7 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 
 - **Brigade `status` (read yourself):** gives your own Brigade lead id, each other live lead's id, name and number of live members, and each live member's name, harness, repository, issue and state. It does not say which lead a member belongs to; a wake does.
 - **A wake (comes to you once registered):** every 30 minutes while members work, and when a problem a lead was told of is still there 30 minutes later. It gives each lead with live members, its id, its name and whether it is live, and each member's name, issue, state and open problem. While you are registered, the service refuses you the tools that steer.
-- **What you ask for:** no Brigade tool gives you another lead's goal, roster, decision log or member messages. `view` answers only for your own brigade, and `read` only for a member you steer. Ask the owner, who set the goal and can see the roster and the decision log in the head chef's Brigade pane or panel, or ask the head chef for the one entry or message you need. An answer is that person's or session's word: check it against the tracker and the pull requests, and say what you could not check.
+- **What you ask for:** no Brigade tool gives you another lead's goal, roster, decision log or member messages. `view` answers only for your own brigade, and `read` only for a member you steer. Ask the owner, who set the goal and can see the roster and the decision log on the head chef's Brigade page, or ask the head chef for the one entry or message you need. An answer is that person's or session's word: check it against the tracker and the pull requests, and say what you could not check.
 - **The head chef's address:** `send` takes a lead's Brigade id or name. On a wake, take it from the wake. Otherwise take it from the line `Other live leads` in the answer of `status`. When that line names more than one lead, or none, ask the owner which chat is the head chef, and never guess.
 
 **Connected services** (**Confirmed**):

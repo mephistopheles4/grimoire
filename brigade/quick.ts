@@ -1,9 +1,8 @@
 // A card's quick action (issue 223): which button a card shows, the one line it
-// puts in the lead's prompt box, and the check a press makes again. Plain
+// puts in the lead's chat, and the check a press makes again. Plain
 // TypeScript with no engine import, so tests/brigade-quick.test.mts imports it
-// as it is; keep it to erasable syntax. mod/draw-cards.tsx draws the button, and only
-// on Desktop. Ask lead sends its line at once, as it only asks. Merge and Clean up
-// fill the box: the owner reads the line and presses Enter.
+// as it is; keep it to erasable syntax. The page draws the button. Ask lead sends its line
+// at once, as it only asks. Merge and Clean up show it first, and a second press sends it.
 
 import {
   sha256Hex,
@@ -13,10 +12,8 @@ import {
   REPO, type GhPr,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
-import {
-  cardPrs, isIdle, prAnswer, slug, type CardPr, type Moves,
 // @ts-ignore TS5097: Node needs the extension.
-} from './view.ts'
+import { cardPrs, isIdle, prAnswer, type CardPr, type Moves } from './view.ts'
 
 /** A title that may be built into a line: whole-string, no space. The pull request and quiet notes still use it. */
 export const TITLE = /^(?!.*\p{Default_Ignorable_Code_Point})[\p{L}\p{M}\p{N}._-]{1,80}$/u
@@ -37,22 +34,7 @@ export type QuickAnswers = {
   pinned?: string
 }
 
-export const CHANGED = 'The card changed. Nothing was put in the prompt box.'
-export const CHANGED_UNSENT = 'The card changed. Nothing was sent.'
-export const DRAFT = 'The prompt box holds a draft. Send or clear it, then press again.'
-export const SENT = 'Sent to the lead.'
-export const SEND_FAILED = (line: string) => `Brigade could not send this to the lead. Type it instead: ${line}`
-export const SEND_WAITS = 'The lead is in the middle of a step. This goes into the chat when the step ends, so do not send it again.'
-export const FILL_FAILED = (line: string) => `Brigade could not fill the prompt box. Type this instead: ${line}`
-
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
-
-/** Where a quick action draws and fills: Desktop alone. The draw and the press
- *  both ask. The engine only presses a button its surface drew; the press asks
- *  again anyway, to keep the Desktop-only rule for any press that reports another surface.
- *  It is not a control against another plugin, which picks the surface it reports
- *  (note O1). */
-export const quickSurface = (surface: unknown): boolean => surface === 'desktop'
 
 /** The repository as `gh` spelled it, kept only if it is whole, passes `REPO`
  *  and has no `.` or `..` part. */
@@ -96,50 +78,3 @@ export function quickActionOf(c: unknown, answerOf: (p: CardPr, k: number) => { 
  *  line. It has no hyphen, so it survives the key's split. It is a staleness
  *  check, not authentication. */
 export const quickDigest = (action: string, title: string, line: string): string => sha256Hex([action, title, line].join('\n')).slice(0, 16)
-
-/** A press: the card found again by place and slug, its action and line worked
- *  out again by `actionOf` from the state as it is now, and kept only if they match the key.
- *  Any difference gives undefined. */
-export function quickPress(cards: readonly unknown[], place: number, slugged: string, action: string, digest: unknown, actionOf: (c: unknown) => QuickAction | undefined): string | undefined {
-  const c = cards[place]
-  if (!isRecord(c) || typeof c.title !== 'string' || slug(c.title) !== slugged) return undefined
-  const q = actionOf(c)
-  return q !== undefined && q.action === action && digest === quickDigest(q.action, c.title, q.line) ? q.line : undefined
-}
-
-/** Whether a `prompt.read` answer is a blank box. The answer is a string or a
- *  record with a `text` string; any other shape counts as a draft, so the press
- *  fails closed. The draft is tested and dropped, never kept. */
-export function boxIsBlank(read: unknown): boolean {
-  const text = typeof read === 'string' ? read : isRecord(read) && typeof read.text === 'string' ? read.text : undefined
-  return text !== undefined && /^\s*$/.test(text)
-}
-
-/** What a press is given: the surface its event reports, the card's line worked out again, and the engine's calls,
- *  each made by mod/quick-press.ts, so this file needs no engine. */
-export type QuickPress = {
-  surface: unknown
-  line: () => Promise<string | undefined>
-  /** Puts the line in the chat as the owner's words, for an action that one press sends. Answers whether it went in, and `waiting` while a step that runs holds it. */
-  send?: (line: string) => Promise<boolean | 'waiting'>
-  read: () => Promise<unknown>
-  fill: (given: { text: string; mode: 'append' }) => Promise<{ isFilled?: unknown } | undefined>
-  toast: (text: string) => void
-}
-
-/** A press of a quick action: with a `send` it sends the card's line, and leaves the prompt box alone. Without one it
- *  fills a blank prompt box with the line, and sends nothing. The fill's answer
- *  also holds the box's text, which is the owner's: only `isFilled` is read off it. */
-export async function pressInto({ surface, line: lineNow, send, read, fill, toast }: QuickPress): Promise<void> {
-  if (!quickSurface(surface)) return
-  const line = await lineNow()
-  if (line === undefined) return toast(send ? CHANGED_UNSENT : CHANGED)
-  if (send) {
-    const isIn = await send(line).catch(() => false)
-    return toast(isIn === 'waiting' ? SEND_WAITS : isIn ? SENT : SEND_FAILED(line))
-  }
-  const isBlank = await read().then(boxIsBlank).catch(() => false)
-  if (!isBlank) return toast(DRAFT)
-  const isFilled = await fill({ text: ' ' + line, mode: 'append' }).then(answer => answer?.isFilled === true).catch(() => false)
-  if (!isFilled) toast(FILL_FAILED(line))
-}

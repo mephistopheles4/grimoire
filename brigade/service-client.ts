@@ -1,4 +1,4 @@
-// The mod's one client for what its pane and the pages ask of the Brigade service (docs/spec/brigade-panel/03-modules.md):
+// The mod's one client for what it and the pages ask of the Brigade service (docs/spec/brigade-panel/03-modules.md):
 // the pane key and what it signs, the report of the lead's state, the chat's copy, and the pages in a browser. Each is
 // a `status` call with an `engine` input that no tool names. The lead relay, the phone commands, the lead's id and the
 // tools' own start and stop call the service themselves. No runtime

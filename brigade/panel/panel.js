@@ -11,7 +11,7 @@
   const UNDO_DISMISS = 8_000; // how long Undo stands where dismissed rows left
   const UNDO_FOR = 30_000; // how long a ticked to-do stays
   const MAX_KEPT = 100_000; // the most characters of a request the service keeps
-  // The view rules the pane draws by too (view-model.mjs; brigade-panel C40).
+  // The view rules (view-model.mjs; brigade-panel C40).
   const { LEVEL_NAMES, LEVEL_LINES, ageText, canDismiss, elapsedText, IN_TERMINAL, isBack, isOffStart, openingAsks, rejoinSays, resetsIn, sessionsView, takingBackAsks } = viewModel;
   // The snapshot's shape, and the line for one this page cannot read (view-shape.mjs; docs/adr/0077).
   const { checkView, OTHER_VERSION } = viewShape;
@@ -1245,7 +1245,7 @@
 
     const dialLook = one.graph ? `dial-box ${appOf(one)}` : 'dial-box';
     // A failed row's sign dismisses it on one press, and shows a cross under the pointer or the focus.
-    const quits = isBad(look.word) && canDismiss(look.word, 'panel');
+    const quits = isBad(look.word) && canDismiss(look.word);
     // One look for a selected card: the one whose chat stands beside the list, a ticked one, and with no chat there each opened one.
     const isBeside = medium.matches && chatCard() !== undefined;
     const isChatted = isBeside && member?.id === ui.chat;
@@ -1298,7 +1298,7 @@
             canDo('take_back') && button('Take back', () => ask({ kind: 'take_back', uid, opener: `take-back-${uid}`, member: member.id }), { id: `take-back-${uid}`, off: isWaiting(place), firm: true }),
             canDo('take_over') && button(label('Take over', 'Taking over'), takeOver, { key: 'take', off: isWaiting(place), firm: true }),
             canDo('stop') && button('Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), firm: true, look: 'button stop' }),
-            canDismiss(look.word, 'panel') && button('Dismiss', () => dismiss([uid], look.group, index), { firm: true }))),
+            canDismiss(look.word) && button('Dismiss', () => dismiss([uid], look.group, index), { firm: true }))),
         asked?.kind === 'stop' && h('div', { key: 'stop', id: `question-${uid}`, class: 'question danger', tabindex: '-1' },
           h('p', { class: 'any' }, `Stop ${title}? It ends at once, even in the middle of a step.`),
           h('div', { class: 'row' },
@@ -1556,7 +1556,7 @@
   const entries = () => snap.ownerList ?? []; // an older service sends none
   const rejoins = () => snap.rejoins ?? []; // a service from before GRIM-252 sends none
   const askedCount = () => snap.requests.length + entries().length + rejoins().length;
-  const waitingOnYou = () => sessionsView({ surface: 'panel', rows: [], todos: todoMarks(), requests: askedCount() }).groups[0].count;
+  const waitingOnYou = () => sessionsView({ rows: [], todos: todoMarks(), requests: askedCount() }).groups[0].count;
 
   const openBrowser = () => press('browser', undefined, 'panel_open_browser', {}, ({ isOpen, said: text }) => note('browser', text, isOpen ? {} : { stays: true, tone: 'warn' })); // B1
 
@@ -1568,9 +1568,8 @@
     const isUnread = [...snap.failed, errors.sessions ?? ''].some(field => /^(cards|todos|requests|ownerList|leftovers|rejoins)\b/.test(field));
     const todos = snap.todos.filter(({ isDone }) => !isDone);
     const cards = snap.cards.filter(({ uid }) => !ui.dismissed.has(uid));
-    // The groups, their counts and hints, decided as the pane decides them (brigade-panel C41).
+    // The groups, their counts and hints (brigade-panel C41).
     const view = sessionsView({
-      surface: 'panel',
       rows: cards.map(card => ({ item: card, word: card.look.word, group: card.look.group })),
       todos: todoMarks(),
       requests: askedCount(),
@@ -1584,8 +1583,8 @@
       close();
     });
     // In Working, the rows that can be dismissed: idle and failed ones (C11).
-    const failed = working.filter(({ look }) => isBad(look.word) && canDismiss(look.word, 'panel'));
-    const pickingWorking = chooser('working', uidsOf(working.filter(({ look }) => canDismiss(look.word, 'panel'))), 'Dismiss', (chosen, close) => {
+    const failed = working.filter(({ look }) => isBad(look.word) && canDismiss(look.word));
+    const pickingWorking = chooser('working', uidsOf(working.filter(({ look }) => canDismiss(look.word))), 'Dismiss', (chosen, close) => {
       dismiss(chosen, 'working', working.findIndex(({ uid }) => chosen.includes(uid)));
       close();
     }, { label: `Choose the failed (${failed.length})`, rows: uidsOf(failed) });
@@ -1663,7 +1662,7 @@
           }))),
         old && h('span', { class: 'small soft' }, old));
     };
-    // A dismissed card's layers leave their stack, as hidden cards' do in the pane: what is left
+    // A dismissed card's layers leave their stack, and what is left
     // splits where they stood, a run of one is a row of its own in its state's group, and a
     // longer run is a stack, in Open while any of it is open.
     const runs = stack => stack.reduce((all, layer) => (isDismissed(layer) ? [...all, []] : [...all.slice(0, -1), [...all.at(-1), layer]]), [[]]).filter(run => run.length > 0);
@@ -1906,7 +1905,7 @@
     const row = ({ id, name, percent, isLow, resetsAt, pace }) => h('p', { key: id, class: isLow ? 'limit small warn' : 'limit small' },
       icon(isLow ? 'warning' : id, isLow ? '' : `key-${id}`), h('span', { class: 'limit-name' }, name),
       h('span', { class: pace?.earlyMs === undefined ? 'pace soft' : 'pace warn' }, pace && (pace.earlyMs === undefined ? `on pace for ${Math.round(pace.percent)}%` : `runs out about ${roughly(pace.earlyMs)} early`)),
-      h('span', { class: 'strong' }, `${percent}%`), h('span', { class: 'resets' }, resetsAt === undefined ? 'starts on use' : resetsIn(resetsAt, now, { short: true })));
+      h('span', { class: 'strong' }, `${percent}%`), h('span', { class: 'resets' }, resetsAt === undefined ? 'starts on use' : resetsIn(resetsAt, now)));
     const off = isWaiting('usage') ? 'true' : undefined;
     // The whole part closes on a press, and its name is the button for the keyboard.
     const opened = plan => h('div', { key: plan.key, class: `plan-open of-${plan.harness}`, onclick: turnOver(plan) },

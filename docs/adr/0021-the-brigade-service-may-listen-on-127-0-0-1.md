@@ -43,7 +43,7 @@ switch the microphone, and only one is open at a time. Its link passes through t
 it opens beside the chat.
 
 **Why a port at all.** A browser reaches nothing else. The other ways were a window of
-Claude Desktop, which shows one lead's pane and no other app's, and a hosted page, which
+Claude Desktop, which shows one lead and no other app's, and a hosted page, which
 would send what the panel shows off the machine.
 
 ## What it costs
@@ -76,3 +76,4 @@ own port, and can take `brigade/service/web.ts`, which knows nothing of the pane
   changed: the page may allow (GRIM-369) and write to a member and to the lead's chat
   (GRIM-566), and a page in the Browser pane keeps its sign-in beside its pop-out
   (GRIM-567).
+- **2026-12-25.** GRIM-678 took the Brigade pane out, and its words here with it.

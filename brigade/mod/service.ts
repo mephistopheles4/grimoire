@@ -12,8 +12,6 @@ import { browserAnswer, engineAnswer } from '../start-run.ts'
 import type { EngineAnswer, EngineInput } from '../start-run.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { StartRequest } from '../start.ts'
-// @ts-ignore TS5097: Node needs the extension.
-import { redraw } from './state.ts'
 
 // --- the Brigade service (docs/spec/brigade-service/03-modules.md) --------
 //
@@ -35,10 +33,6 @@ export let copyOld = ''
  *  Only whether: no word of the service's goes into that step. */
 export const isCopyOff = (): boolean => copyOld !== ''
 
-/** Words from the service with its out-of-date sentence taken off their end,
- *  since the pane shows that sentence on its own (GRIM-201). */
-export const withoutCopy = (said: string): string => (copyOld !== '' && said.endsWith(copyOld) ? said.slice(0, -copyOld.length).trimEnd() : said)
-
 /** Asks for them. With no answer the last ones stay. An older service answers as to any `status`, so with none. */
 export async function askCopy($: EngineInterface, live: () => boolean) {
   const answer = browserAnswer(await askStatus($, { copy: true }))
@@ -46,5 +40,4 @@ export async function askCopy($: EngineInterface, live: () => boolean) {
   const words = oneLine(answer.said ?? '', 500)
   if (words === copyOld) return
   copyOld = words
-  await redraw($)
 }

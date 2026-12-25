@@ -187,7 +187,7 @@ const looseCard = (title: string): Card => ({ title, work: '', settings: '', sta
  *
  * - A roster card with no session row whose member is such a one gets a row
  *   from its record: the record's state, and its `stateAt` as the update time.
- * - Such a member with no roster card, as the pane draws it, gets a card of the
+ * - Such a member with no roster card, as the page draws it, gets a card of the
  *   watch's own, named by the member, once a complete read has seen it
  *   starting, working or waiting, so a reload does not note every member that
  *   ended in the last day.

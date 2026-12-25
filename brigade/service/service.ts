@@ -476,7 +476,6 @@ export async function startService({ place, version, settings, harnesses = new M
     members,
     reports,
     look: (who, args, signal) => panel.lookOfPane(who, args, signal),
-    open: (who, args) => panel.openOfPane(who, args),
     // A control line to a caller's own shim, written at once, so it goes before any answer written after it (brigade-service C30).
     tell: (who, line) => {
       const socket = callers.get(who)

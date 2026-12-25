@@ -66,9 +66,9 @@ A start whose route the owner's words did not name is a background session: a me
    (its card on the Brigade page, or, for a Claude Code member, the claude.ai session list on the
    phone), what the owner must do, and the 5-hour and weekly usage, read with
    Desktop's usage tool. Usage figures go in this chat only.
-7. **Update the Brigade pane** in the same step, as "The Brigade pane" in
+7. **Update the roster** in the same step, as "The Brigade page" in
    `SKILL.md` says. Give the card the member id the start answered as its
-   `bgId`, and no `desktopId` or `url`: the pane finds its member by that id.
+   `bgId`, and no `desktopId` or `url`: the page finds its member by that id.
 
 When Remote Control did not start, or the session shows as offline for it, the
 member still runs: keep its card, and tell the owner in one line that it does

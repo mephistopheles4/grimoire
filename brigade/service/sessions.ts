@@ -1,5 +1,5 @@
 // Reads what the engine's own files say of the sessions on a Claude Code lead's cards (../card-sessions.ts), with
-// Node's file calls and at the pane's old pace. Nothing is read for a lead that nobody looks at.
+// Node's file calls. Nothing is read for a lead that nobody looks at.
 
 import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { newCardMemory, readCardSessions } from '../card-sessions.ts'
@@ -20,7 +20,7 @@ export type Sessions = {
   close(): void
 }
 
-/** As often as the pane read them. */
+/** How often they are read. */
 const EVERY_MS = 10_000
 /** The longest that a first snapshot waits for its first read. */
 const FIRST_MS = 5000

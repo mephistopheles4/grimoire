@@ -7,7 +7,7 @@ Code the Brigade mod writes them as plain JSON in the plugin's data folder:
 
 - **The log,** `brigade/decisions/<session id>.json`: the lead's own entries.
 - **The marks,** `brigade/marks/<session id>.json`: what the owner marked read or flagged
-  in that session's pane.
+  on that lead's page.
 - **The archive,** `brigade/archive/<session id>.<n>.json`: entries a full log moved out
   ([ADR 0046](0046-a-full-decision-log-archives-and-never-drops-the-level.md)).
 
@@ -36,7 +36,7 @@ and it has to survive a restart, which a session's memory does not.
 - **The path rule.** Each file is written only where the roster's path rule allows, one
   folder past `brigade`. The rule follows a link and judges where it leads. An existing file
   is overwritten only when it passes the strict check of its own kind.
-- **The tool needs no pane.** It works once the mod has offered it to this session since the
+- **The tool needs no view.** It works once the mod has offered it to this session since the
   mod last loaded ([ADR 0019](0019-the-brigade-mod-holds-no-idle-rule.md)). It refuses a
   subagent, and a call that the owner's rules deny or ask about, or that an organisation's
   ceiling holds below allow.
@@ -44,7 +44,7 @@ and it has to survive a restart, which a session's memory does not.
   each part of the archive 2,000 entries and 1 MiB. Past its cap a log first drops Lead and
   Relayed entries the owner has read and not flagged. Then it moves its oldest other Lead
   and Relayed entries to the archive. It refuses an entry only when nothing is left but open
-  waits, their answers and the pane's own entries (Owner, Pane and alarm).
+  waits, their answers and the level's own entries (Owner, Pane and alarm).
 
 ## What it costs
 
@@ -57,10 +57,10 @@ accepts this (q9 A on issue 402). [The Brigade page](../security/brigade.md#row-
 each per session id. The owner can delete the `brigade/decisions/`, `brigade/marks/` and
 `brigade/archive/` folders by hand.
 
-**Anything that can write the data folder can plant an entry or a mark.** The pane names a
-log's writer from the engine's session files, never from the log's text, and an Owner entry
-that the pane did not write draws as "Owner (as recorded)". The owner accepts what is left
-of this risk (q19 A on issue 402).
+**Anything that can write the data folder can plant an entry or a mark.** The page
+doesn't show when the log was edited by something else; the pane, which GRIM-678 removed, did.
+The owner accepted what was left of this risk while it did (q19 A on issue 402), and takes the
+rest by approving GRIM-678's pull request.
 
 ## What was not chosen
 
@@ -84,3 +84,5 @@ of this risk (q19 A on issue 402).
   follow links.
 - **2026-12-23.** GRIM-613 rewrote the page to what holds, and added the files the service
   keeps for a lead in another app.
+- **2026-12-25.** GRIM-678 took the Brigade pane out. The page doesn't show when the log was
+  edited by something else, as the pane did.
