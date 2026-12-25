@@ -15,7 +15,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULTS } from './names.ts';
-import { chromeTold, comes, until } from './wait.mts';
+import { answeringChrome, chromeTold, comes, until } from './wait.mts';
 import { startService } from './service.ts';
 import { connect, quickLimits, sidesAt, WINDOWS_FOLDER } from './stand-in.mts';
 import { WEB_SAYS } from './words.ts';
@@ -568,18 +568,20 @@ test('claim 6: a call from the page that is being answered holds up a restart, a
 const CHROMES = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'];
 const chrome = CHROMES.find(path => path && existsSync(path));
 
-/** A headless Chrome, driven over its own debugging connection. Answers what opens a tab. */
-async function browser(t: TestContext) {
+/** Starts a headless Chrome, driven over its own debugging connection. */
+async function startChrome(t: TestContext) {
   // One of its own, for Chrome leaves the file with its port behind.
   const profile = mkdtempSync(join(work, 'profile-'));
   assert.ok(chrome, 'the runner has a Chrome');
   // Chrome gives a tab behind another the lowest priority, and on a busy macOS runner one never answered (GRIM-661).
   const alike = ['--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-background-timer-throttling'];
-  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', ...alike, '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+  // On a Mac, `--use-mock-keychain` keeps Chrome from waiting on a keychain dialog that nobody sees. That this is what silenced one is not shown (GRIM-694).
+  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--use-mock-keychain', ...alike, '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
   // A Chrome that never started sends no exit, and waiting for one would hang the run (GRIM-491).
   await once(child, 'spawn');
   const gone = new Promise(done => child.once('exit', done));
-  t.after(() => (child.kill('SIGKILL'), comes(gone, 'Chrome has ended')));
+  const end = () => (child.kill('SIGKILL'), comes(gone, 'Chrome has ended'));
+  t.after(end);
   const portFile = join(profile, 'DevToolsActivePort');
   let lines: string[] = [];
   // Whole only when the port is digits and the path is the browser's: a file read while Chrome writes it has held a
@@ -590,7 +592,12 @@ async function browser(t: TestContext) {
   await until(() => ((lines = readFileSync(portFile, 'utf8').split(/\r?\n/)), whole()), `Chrome wrote its debugging port to ${portFile}`);
   const socket = new WebSocket(`ws://127.0.0.1:${lines[0]}${lines[1]}`);
   await comes(new Promise((done, failed) => ((socket.onopen = done), (socket.onerror = failed))), 'Chrome takes the debugging connection');
-  const tell = chromeTold(socket, t);
+  return { tell: chromeTold(socket, t), end };
+}
+
+/** A headless Chrome that answers. Gives what opens a tab. */
+async function browser(t: TestContext) {
+  const { tell } = await answeringChrome(() => startChrome(t), t);
   return async (url: string) => {
     const { targetId } = await tell('Target.createTarget', { url });
     const { sessionId } = await tell('Target.attachToTarget', { targetId, flatten: true });
@@ -618,8 +625,8 @@ async function browser(t: TestContext) {
   };
 }
 
-// Room for Chrome's start, above LIMIT's.
-const IN_CHROME = { timeout: 150000, skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
+// Room for Chrome's start, above LIMIT's, and for a second one where the first gives no answer (GRIM-694).
+const IN_CHROME = { timeout: 240_000, skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
 /** What the panel shows when the lead that asked has no open connection. */
 const SIGNED_IN = 'No lead is open';
 const ENDED = 'This page has ended. To go on, open the panel again from your lead.';

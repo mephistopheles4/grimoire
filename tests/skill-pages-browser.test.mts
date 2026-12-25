@@ -18,7 +18,7 @@ import { DEFAULTS } from '../brigade/service/names.ts';
 import { startService } from '../brigade/service/service.ts';
 import { SKILL_PAGE_URI } from '../brigade/service/skill-page-tools.ts';
 import { connect, standIn } from '../brigade/service/stand-in.mts';
-import { chromeTold, comes, HANG_MS, until as wait } from '../brigade/service/wait.mts';
+import { answeringChrome, chromeTold, comes, HANG_MS, until as wait } from '../brigade/service/wait.mts';
 import { SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS } from '../brigade/service/words.ts';
 import { loadPageInput as loadContract, validateContractAnswers } from '../skills/contract/scripts/page.mjs';
 import { loadPageInput as loadEagleEye, renderStaticHtml as renderEagleStatic } from '../skills/eagle-eye/lib/page.mjs';
@@ -166,17 +166,20 @@ type OpenTab = (url: string, how?: { apart?: boolean; beside?: Pick<Tab, 'contex
 async function getBrowser() {
   assert.ok(chrome, 'the runner has a Chrome');
   if (givenUp) throw new Error(`an earlier wait ran out: ${givenUp.message}`, { cause: givenUp });
-  const made: Promise<OpenTab> = (chromePromise ??= (async () => {
+  /** Starts one, driven over its own debugging connection. */
+  const start = async () => {
     // One of its own, for Chrome leaves the file with its port behind.
     const profile = mkdtempSync(join(work, 'chrome-profile-'));
+    // On a Mac, `--use-mock-keychain` keeps Chrome from waiting on a keychain dialog that nobody sees. That this is what silenced one is not shown (GRIM-694).
     const child = spawn(
       chrome,
-      ['--headless=new', '--disable-gpu', '--disable-features=BackForwardCache', '--no-sandbox', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
+      ['--headless=new', '--disable-gpu', '--disable-features=BackForwardCache', '--no-sandbox', '--no-first-run', '--use-mock-keychain', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
       { stdio: 'ignore' },
     );
     await once(child, 'spawn');
     const exited = new Promise(done => child.once('exit', done));
-    stopChrome = () => (child.kill('SIGKILL'), comes(exited, 'Chrome has ended'));
+    const end = () => (child.kill('SIGKILL'), comes(exited, 'Chrome has ended'));
+    stopChrome = end;
     const portFile = join(profile, 'DevToolsActivePort');
     const portLines = await waitFor(() => {
       if (!existsSync(portFile)) return null;
@@ -192,10 +195,15 @@ async function getBrowser() {
       }),
       'Chrome takes the debugging connection',
     ));
-    socket.once('close', forget);
+    let isReplaced = false;
+    socket.once('close', () => isReplaced || forget());
     const events: any[] = [];
     socket.on('message', raw => events.push(JSON.parse(String(raw))));
     const tell = chromeTold(socket as unknown as WebSocket, CHROME_OUTLIVES_ITS_TEST);
+    return { tell, socket, events, end: () => ((isReplaced = true), end()) };
+  };
+  const made: Promise<OpenTab> = (chromePromise ??= (async () => {
+    const { tell, socket, events } = await marksHang(answeringChrome(start, { diagnostic: text => console.log(text) }));
     const cdp: typeof tell = (...command) => marksHang(tell(...command));
 
     // `apart` opens the page as another browser would: with storage of its own. `beside` opens it in that tab's browser.

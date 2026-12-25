@@ -26,7 +26,7 @@ import { loadBrigadeDeps } from '../service/deps.ts';
 import { freePort } from '../service/free-port.mts';
 import { POP_OUT_SAYS, addedTo } from './browser.ts';
 import { REFUSED } from './tools.ts';
-import { chromeTold, comes, shortTmp, until as wait } from '../service/wait.mts';
+import { answeringChrome, chromeTold, comes, shortTmp, until as wait } from '../service/wait.mts';
 import { openPageSound } from './page-sound.ts';
 import { readAnswer } from '../service-client.ts';
 import { browserAnswer } from '../start-run.ts';
@@ -1301,7 +1301,8 @@ test('claim 6: a ticket older than 30 seconds, or of another page, is refused; a
 
 const CHROMES = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'];
 const chrome = CHROMES.find(path => path && existsSync(path));
-const IN_CHROME = { timeout: 120_000, skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
+// Room for a second Chrome where the first gives no answer (GRIM-694).
+const IN_CHROME = { timeout: 240_000, skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
 
 /**
  * The page's own timers of a quarter second and more, each a wait before its next look: `window.pass()` ends all that are
@@ -1320,16 +1321,18 @@ const HELD_LOOKS = `{
   };
 }`;
 
-/** A headless Chrome with a made-up mic that it grants with no question, driven over its own debugging connection. Answers what opens a tab. */
-async function chromeWithMic(t: TestContext) {
+/** Starts a headless Chrome with a made-up mic that it grants with no question, driven over its own debugging connection. */
+async function startChromeWithMic(t: TestContext) {
   assert.ok(chrome, 'the runner has a Chrome');
   // One of its own, for Chrome leaves the file with its port behind.
   const profile = mkdtempSync(join(work, 'profile-'));
-  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+  // On a Mac, `--use-mock-keychain` keeps Chrome from waiting on a keychain dialog that nobody sees. That this is what silenced one is not shown (GRIM-694).
+  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--use-mock-keychain', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
   // A Chrome that never started sends no exit, and waiting for one would hang the run (GRIM-491).
   await once(child, 'spawn');
   const gone = new Promise(done => child.once('exit', done));
-  t.after(() => (child.kill('SIGKILL'), comes(gone, 'Chrome has ended')));
+  const end = () => (child.kill('SIGKILL'), comes(gone, 'Chrome has ended'));
+  t.after(end);
   // Chrome writes its port, then the path, a moment after it starts; a read that throws is a file not there yet or half-written.
   const lines: any = await waitFor(() => {
     const read = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n');
@@ -1349,7 +1352,12 @@ async function chromeWithMic(t: TestContext) {
     if (method === 'Network.webSocketFrameError') logs.push(`frame error: ${params.errorMessage}`);
     if (method === 'Network.webSocketClosed') logs.push('socket closed');
   });
-  const tell = chromeTold(socket, t);
+  return { tell: chromeTold(socket, t), end, logs };
+}
+
+/** A headless Chrome with a made-up mic, that answers. Gives what opens a tab. */
+async function chromeWithMic(t: TestContext) {
+  const { tell, logs } = await answeringChrome(() => startChromeWithMic(t), t);
   return async (url: string) => {
     const { targetId } = await tell('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await tell('Target.attachToTarget', { targetId, flatten: true });

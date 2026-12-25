@@ -58,6 +58,9 @@ export async function comes<T>(promise: Promise<T>, what: string, ...more: never
   }
 }
 
+/** The errors of commands that had no answer by the deadline. */
+const silences = new WeakSet<object>();
+
 /**
  * How a test tells a Chrome something over its debugging `socket`: the function sends one command and gives its result. It
  * fails with the command's name when no answer comes by the deadline or the connection closes. Each command after that fails
@@ -126,9 +129,39 @@ export function chromeTold(socket: WebSocket, t: Pick<TestContext, 'signal' | 'd
       broken = error;
       const page = sessionId && answers('Runtime.evaluate', { expression: '1' }, sessionId);
       const state = `; Chrome ${await answers('Browser.getVersion', {})}${page ? `, its page ${await page}${told.has(sessionId) ? ` and last told of ${told.get(sessionId)!.join(', ')}` : ''}` : ''}`;
-      throw (broken = new Error(`${(error as Error).message}${state}`, { cause: error }));
+      const silence = new Error(`${(error as Error).message}${state}`, { cause: error });
+      silences.add(silence);
+      throw (broken = silence);
     }
   };
+}
+
+/** A Chrome that a test started: how it is told something, and what ends it. */
+type Started = { tell: ReturnType<typeof chromeTold>; end: () => Promise<unknown> };
+
+/**
+ * A Chrome from `start` that has answered the first calls to a blank tab. Now and then a new Chrome on CI answers none of them,
+ * for a cause not known (GRIM-694). That one is ended, the log says so with what it left unanswered, and one other is started,
+ * once. No page of ours is open yet, so this hides no failure of a page: a Chrome that refuses, crashes or ends fails the
+ * test, and so does the second one's silence and any later one.
+ */
+export async function answeringChrome<C extends Started>(start: () => Promise<C>, t: Pick<TestContext, 'diagnostic'>): Promise<C> {
+  const answered = async (chrome: C) => {
+    const { targetId } = await chrome.tell('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await chrome.tell('Target.attachToTarget', { targetId, flatten: true });
+    await chrome.tell('Page.enable', {}, sessionId);
+    await chrome.tell('Target.closeTarget', { targetId });
+    return chrome;
+  };
+  const first = await start();
+  try {
+    return await answered(first);
+  } catch (error) {
+    if (!silences.has(error as object)) throw error;
+    t.diagnostic(`a new Chrome gave no answer before any page of ours was open, so another is started, once (GRIM-694): ${(error as Error).message}`);
+    await first.end();
+  }
+  return answered(await start());
 }
 
 /** Resolves with `value` once the test's own mocked clock has moved on by `ms`. Refused on the real clock, where it would be a sleep. */
