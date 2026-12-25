@@ -638,7 +638,7 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
 });
 
 /** An app's pane as the page sees it: a sandboxed frame with the MCP App in it, whose calls go on to the service. */
-async function openPaneHost(client: Client, opened: Opened[]) {
+async function openPaneHost(client: Client, opened: Opened[], hostContext: object = {}) {
   const appHtml = (await client.ask('resources/read', { uri: SKILL_PAGE_URI })).contents[0].text;
   const payloads = new Map(opened.map(({ structuredContent }) => [structuredContent.pageId, structuredContent]));
   const hostCalls: any[] = [];
@@ -665,7 +665,7 @@ async function openPaneHost(client: Client, opened: Opened[]) {
             if (!msg || typeof msg !== 'object') return;
             window.__uiMessages.push(msg);
             if (msg.method === 'ui/initialize' && msg.id !== undefined) {
-              frame.contentWindow.postMessage({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2026-01-26', hostInfo: { name: 'test-host', version: '1.0' }, hostCapabilities: {}, hostContext: {} } }, '*');
+              frame.contentWindow.postMessage({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2026-01-26', hostInfo: { name: 'test-host', version: '1.0' }, hostCapabilities: {}, hostContext: ${JSON.stringify(hostContext)} } }, '*');
             } else if (msg.method === 'ui/notifications/initialized') {
               frame.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: toolResult } }, '*');
             } else if (msg.method === 'tools/call' && msg.id !== undefined) {
@@ -1159,6 +1159,10 @@ test('a self-contained page of 760 KB runs whole in the browser: read, act and a
   assert.match((await ask('skill_page_wait')).content[0].text, /\nname=Ada filler=778240\n<\/skill_page_data>$/);
   await waitFor(() => tab.js('window.__sent'), 'the page hears that its send was taken');
 
+  await systemIs(tab, 'dark');
+  await reload(tab);
+  assert.deepEqual(await tab.js(`[matchMedia('(prefers-color-scheme: dark)').matches, document.documentElement.hasAttribute('data-vl-scheme')]`), [true, false], 'it keeps its own look on a dark system');
+
   const contract = await openLive(client, 'contract', EXAMPLE_CONTRACT);
   assert.deepEqual([await tab.js(`localStorage.getItem('own')`), await contract.js(`localStorage.getItem('own')`)], ['kept', null]);
 });
@@ -1186,6 +1190,89 @@ test('beside a pane, a self-contained page stays in the browser: the pane shows 
     await pane.js(`window.__messageAnswer = ${JSON.stringify(answer)}`);
     assert.equal(await tab.js('window.pageLink.send("more")'), false);
     assert.equal(await noticeOf(tab), NOT_IN_CHAT);
+  }
+});
+
+const SKILL_PAGES = [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CONTRACT], ['groundtrack', EXAMPLE_FLIGHTPATH]] as const;
+/** The scheme the page is in, and whether its button says so. */
+const SCHEME = `(() => {
+  const isDark = document.documentElement.getAttribute('data-vl-scheme') === 'dark';
+  const button = document.querySelector('[data-vl-scheme-toggle]');
+  return (isDark ? 'dark' : 'light') + (button?.getAttribute('aria-pressed') === String(isDark) ? '' : ', and its button says the other');
+})()`;
+const PRESS_SCHEME = `document.querySelector('[data-vl-scheme-toggle]').click()`;
+const systemIs = (tab: Tab, value: string) => tab.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] }, tab.sessionId);
+
+for (const [skill, path] of SKILL_PAGES) {
+  test(`in the app a skill page is in the app's theme and follows it, until the person presses its button: ${skill}`, IN_CHROME, async () => {
+    const { client } = await openServiceAndClient();
+    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app' } });
+    const host = await openPaneHost(client, [opened], { theme: 'dark' });
+    const pane = await (await getBrowser())(host.urlOf(opened.structuredContent.pageId));
+    cleanups.push(() => pane.close());
+    const isIn = (scheme: string) => waitFor(async () => (await pane.iframeJs(SCHEME)) === scheme, `the page is ${scheme}`);
+    const appTurns = (theme: string) => pane.js(`document.getElementById('app').contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: { theme: '${theme}' } }, '*')`);
+    await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane asks for its commands');
+    await isIn('dark');
+    await systemIs(pane, 'dark');
+    await waitFor(() => pane.iframeJs(`matchMedia('(prefers-color-scheme: dark)').matches`), 'the system is dark in the pane too');
+    await appTurns('light');
+    await isIn('light');
+    await pane.iframeJs(PRESS_SCHEME);
+    await isIn('dark');
+    // The app takes messages in order, so the page has seen the change by the time its own message is answered.
+    await appTurns('light');
+    await pane.iframeJs(`window.pageLink.send('after the change')`);
+    await isIn('dark');
+  });
+
+  test(`in a browser a skill page is in the system's theme and follows it, until the person presses its button: ${skill}`, IN_CHROME, async () => {
+    const { client } = await openServiceAndClient();
+    const tab = await openLive(client, skill, path);
+    const isIn = (scheme: string) => waitFor(async () => (await tab.js(SCHEME)) === scheme, `the page is ${scheme}`);
+    await systemIs(tab, 'dark');
+    await isIn('dark');
+    await reload(tab);
+    await isIn('dark');
+    await tab.js(PRESS_SCHEME);
+    await isIn('light');
+    await reload(tab);
+    await isIn('light');
+  });
+}
+
+test("in an app that names no theme a skill page is in the system's", IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'mcp-app' } });
+  const host = await openPaneHost(client, [opened]);
+  const pane = await (await getBrowser())(host.urlOf(opened.structuredContent.pageId));
+  cleanups.push(() => pane.close());
+  await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane asks for its commands');
+  assert.equal(await pane.iframeJs(SCHEME), 'light');
+  await systemIs(pane, 'dark');
+  await waitFor(async () => (await pane.iframeJs(SCHEME)) === 'dark', 'the page is dark');
+});
+
+test('the buttons in the bar are 44 px high for a finger, and stay small for a mouse', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  // Of two copies the older one also shows Use it here.
+  const { url } = (await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'groundtrack', path: EXAMPLE_FLIGHTPATH, surface: 'browser' } })).structuredContent;
+  const openTab = await getBrowser();
+  const tab = await openTab(url, { apart: true });
+  cleanups.push(() => tab.close());
+  await waitFor(async () => (await statusOf(tab)) === 'Live', 'the page is live');
+  const copy = await openTab(url, { apart: true });
+  cleanups.push(() => copy.close());
+  await waitFor(async () => (await statusOf(tab)) === 'Open elsewhere', 'the older copy pauses');
+  const shown = `[...document.querySelectorAll('.sp-hosted-btn')].filter(button => button.offsetHeight)`;
+  for (const [one, label] of [[tab, 'Use it here'], [copy, 'Open in your browser']] as const) {
+    const heights = (): Promise<number[]> => one.js(`${shown}.map(button => button.getBoundingClientRect().height)`);
+    assert.equal(await one.js(`${shown}.some(button => [button.textContent, button.getAttribute('aria-label')].includes('${label}'))`), true, label);
+    assert.ok(Math.max(...await heights()) < 30, label);
+    await one.cdp('Emulation.setTouchEmulationEnabled', { enabled: true }, one.sessionId);
+    await one.cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 800, deviceScaleFactor: 1, mobile: true }, one.sessionId);
+    await waitFor(async () => Math.min(...await heights()) >= 44, `${label} grows`);
+    assert.equal(await one.js(`${shown}.every(button => button.getBoundingClientRect().right <= document.documentElement.clientWidth)`), true, `${label} stays on a narrow phone`);
   }
 });
 

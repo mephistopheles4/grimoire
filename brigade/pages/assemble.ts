@@ -55,6 +55,8 @@ html.sp-hosted body,html.sp-hosted .vl-tool{min-height:calc(100vh - var(--sp-doc
 .sp-hosted-btn:hover{background:var(--vl-ink-12,#ece8de)}
 .sp-hosted-btn:not([hidden]):has(.sp-hosted-icon){display:inline-flex;align-items:center;gap:5px;flex:none}
 .sp-hosted-btn-icon{padding:4px}
+@media (max-width:400px){.sp-hosted-bar{flex-wrap:wrap}}
+@media (pointer:coarse){.sp-hosted-btn{min-width:44px;min-height:44px}.sp-hosted-btn:has(.sp-hosted-icon){justify-content:center}}
 .sp-hosted-btn[aria-disabled="true"]{opacity:.5;cursor:default}
 .sp-hosted-icon{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .sp-detached-banner{padding:8px 14px;background:#fff4d6;color:#4a3300;border-top:1px solid #d4a72c;font-family:var(--vl-font-sans,system-ui,sans-serif);font-size:12px}
@@ -321,8 +323,9 @@ function buildEagleEyeView(): SkillTemplateView {
   const bodyHtml = extractBodyWithoutScripts(template).replace('<!--TOUR-->', '<span id="sp-ee-tour-slot"></span>')
   const rawBoot = extractShellBootScript(template)
   const fills: Record<string, () => string> = {
-    '/*BEHAVIOURS*/': () => behaviours,
-    '/*MODULE*/': () => moduleJs,
+    // Loaded above: a second copy would answer each press again, and undo it.
+    '/*BEHAVIOURS*/': () => '',
+    '/*MODULE*/': () => '',
     '/*DATA*/': () => '(__DATA__)',
   }
   const boot = rawBoot.replace(/\/\*(?:BEHAVIOURS|MODULE|DATA)\*\//g, s => fills[s]())

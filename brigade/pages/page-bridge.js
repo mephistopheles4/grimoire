@@ -814,6 +814,26 @@
   /* No call gives up waiting on its own: a poll of skill_page_sync waits as long as the service holds it. */
   var NO_TIMEOUT = { timeout: 2147483647 };
 
+  /* The app's theme, or else the system's, until the person presses the page's own button (GRIM-717). */
+  var systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+  var appTheme = '';
+  var schemeChosen = false;
+  try { schemeChosen = window.localStorage.getItem('vellum-scheme') !== null; } catch (_) {}
+
+  function followTheme() {
+    /* A page of the kind page has a look of its own. */
+    if (schemeChosen || (surface === 'browser' && state.skill === 'page')) return;
+    if (appTheme === 'dark' || (appTheme !== 'light' && systemDark.matches)) document.documentElement.setAttribute('data-vl-scheme', 'dark');
+    else document.documentElement.removeAttribute('data-vl-scheme');
+    if (window.vellum && window.vellum.syncControls) window.vellum.syncControls();
+  }
+
+  followTheme();
+  systemDark.addEventListener('change', followTheme);
+  document.addEventListener('click', function (ev) {
+    if (ev.target.closest && ev.target.closest('[data-vl-scheme-toggle]')) schemeChosen = true;
+  }, true);
+
   function appNow() {
     if (!mcpApp) mcpApp = new McpApps.App({ name: 'grimoire-skill-page', version: '1.0.0' }, {}, { autoResize: false });
     return mcpApp;
@@ -997,6 +1017,11 @@
         } catch (_) {}
       }
     });
+    app.addEventListener('hostcontextchanged', function (changes) {
+      if (!changes.theme) return;
+      appTheme = changes.theme;
+      followTheme();
+    });
     app.onteardown = function () {
       state.closed = true;
       state.polling = false;
@@ -1004,6 +1029,8 @@
     };
 
     app.connect(new McpApps.PostMessageTransport(window.parent, window.parent)).then(function () {
+      appTheme = (app.getHostContext() || {}).theme || '';
+      followTheme();
       updateBar();
       if (typeof ResizeObserver === 'function' && document.body) {
         var ro = new ResizeObserver(function () {
