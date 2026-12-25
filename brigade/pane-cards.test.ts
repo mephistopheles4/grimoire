@@ -624,6 +624,51 @@ test('GRIM-691: an outage is told once, also with a card added while it lasts', 
   expect(prNotes(seen).length).toBe(1)
 })
 
+test('GRIM-691: a service that comes back and still reads nothing is the same outage, and a good read ends it', async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, () => {})
+  w.lookSays = UNREACHED
+  await w.clock.advance(300000)
+  ;[w.lookSays, w.isWatchDown] = [undefined, true]
+  await w.clock.advance(600000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([DOWN])
+  w.isWatchDown = false
+  await w.clock.advance(120000)
+  w.isWatchDown = true
+  await w.clock.advance(300000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([DOWN, DOWN])
+})
+
+test('GRIM-691: when a repository fails and then the service, one note names each card once', async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, w => { w.isWatchDown = true })
+  await $.turn.start({ text: 'go on', turnId: 'lead-1' })
+  await w.clock.advance(300000)
+  w.lookSays = UNREACHED
+  await w.clock.advance(300000)
+  await $.turn.complete({ answer: 'done', durationMs: 5, isAborted: false, turnId: 'lead-1', reason: 'answer' })
+  await w.clock.advance(120000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([DOWN])
+})
+
+test("GRIM-691: a card that names the lead's own repository is read with it, and told of when it cannot be", async ($, on) => {
+  const seen = submits(on)
+  const w = await namedPane(on, $, [card('gamma', { status: 'working', pr: '342', repo: 'O/R' })], w => { w.ghOut = JSON.stringify([ghPr(342)]) })
+  await w.clock.advance(600000)
+  expect(prNotes(seen)).toEqual([])
+  w.isWatchDown = true
+  await w.clock.advance(600000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([DOWN.replace('alpha, beta', 'gamma')])
+})
+
+test("GRIM-691: after the folder's origin changed the failure is told, also with a card that names the first repository", async ($, on) => {
+  const seen = submits(on)
+  const w = await namedPane(on, $, [ALPHA, card('gamma', { status: 'working', pr: '342', repo: 'o/r' })], w => { w.ghOut = JSON.stringify([ghPr(341), ghPr(342)]) })
+  w.leadRepo = 'evil/x'
+  w.ghOut = JSON.stringify([ghPr(341, { url: 'https://github.com/evil/x/pull/341' })])
+  w.ghOutBy['o/r'] = JSON.stringify([ghPr(342)])
+  await w.clock.advance(600000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): pull requests can't be read for alpha. Keep a timer, ${PR_SAYS}`])
+})
+
 test('GRIM-691: an outage of two minutes is not told, however often it comes', async ($, on) => {
   const { w, seen } = await watchWorld(on, $, () => {})
   for (let i = 0; i < 4; i++) {

@@ -455,7 +455,7 @@ export function prNote(
   }
 
   const text: string[] = []
-  if (down.length > 0) text.push(`pull requests can't be read for ${listed(down.flatMap(d => d.titles).map(named))}. Keep a timer, ${says}`)
+  if (down.length > 0) text.push(`pull requests can't be read for ${listed([...new Set(down.flatMap(d => d.titles))].map(named))}. Keep a timer, ${says}`)
   // Conflicts first, so the count of the rest hides none while others are named.
   moves.sort((a, b) => Number(b.conflict) - Number(a.conflict))
   if (moves.length > 0) text.push(`the target branch moved for ${listed(moves.map(m => m.text))}. A reminder, ${says}`)

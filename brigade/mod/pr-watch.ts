@@ -116,19 +116,27 @@ export async function takeWatch($: EngineInterface, live: () => boolean, { at, r
   const own = shared.watchedRepo?.toLowerCase()
   const shown = shownPrs(cards, loose, own)
   const found: WatchedPr[] = []
+  // One result for each name, or a good one would clear the failed one's count.
+  const isRead = new Map<string, boolean>()
   for (const { repo, prs, unread } of repos) {
-    const under = repo === own ? '' : repo
-    covered.add(under)
     found.push(...prs.map(pr => watchedFrom(repo, pr)))
-    readDone(prWatch, under, !shown.some(one => one.repo === under && one.state !== 'merged' && one.state !== 'closed' && unread.includes(one.n)))
+    // A card can name the lead's own repository too, and is then counted under that name.
+    for (const name of repo === own ? ['', repo] : [repo]) {
+      isRead.set(name, !shown.some(one => one.repo === name && one.state !== 'merged' && one.state !== 'closed' && unread.includes(one.n)))
+    }
   }
   // The folder's origin was changed since the session's first snapshot, so the lead's own repository was not read.
-  if (given !== undefined && given !== own) {
-    covered.add('')
-    readDone(prWatch, '', false)
-  }
+  if (given !== undefined && given !== own) isRead.set('', false)
+  const { members, cardsOf } = carried(shown, own)
+  // The service is back, and what it still can't read was told of already.
+  const toldOfService = prWatch.told.get(NO_SERVICE)
+  if (toldOfService) for (const [repo, titles] of cardsOf) prWatch.told.set(repo, new Set([...(prWatch.told.get(repo) ?? []), ...titles.filter(title => toldOfService.has(title))]))
   readDone(prWatch, NO_SERVICE, true)
-  notePrs($, carried(shown, own), found, !shared.leadTurns.running && shared.leadTurns.endedAt <= at)
+  for (const [repo, isGood] of isRead) {
+    covered.add(repo)
+    readDone(prWatch, repo, isGood)
+  }
+  notePrs($, { members, cardsOf }, found, !shared.leadTurns.running && shared.leadTurns.endedAt <= at)
 }
 
 /**
