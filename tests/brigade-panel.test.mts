@@ -1190,6 +1190,8 @@ function writer(messages: Message[], isCut = false) {
   return { kept, asked, tools: { panel_member_messages: answer } };
 }
 const AT = Date.parse('2026-12-03T14:00:00Z');
+/** AT as the page shows it, on the clock of the computer that runs the test. */
+const AT_CLOCK = [new Date(AT).getHours(), new Date(AT).getMinutes()].map(part => String(part).padStart(2, '0')).join(':');
 const wrote = (...texts: string[]): Message[] => texts.map((text, index) => ({ n: index + 1, at: AT, text }));
 /** A card whose member says when there is more to read, as the service says it of a member the page names. */
 const writes = (name: string, kept: Kept, more: Partial<ViewMember> = {}) => card(name, { member: { ...member(name, more), get wrote() { return JSON.stringify(kept.messages.at(-1) ?? 0); } } });
@@ -1211,7 +1213,7 @@ test('C118: a card press shows details only, and Chat opens the whole conversati
   const id = member('tide-tables').id;
   assert.deepEqual(asked, [{ member: id }]);
   assert.deepEqual(shown(), Array.from({ length: 15 }, (_, i) => `m${i + 1}.`));
-  assert.match(seen(), /tide-tablesidle.*Older text is no longer kept\.tide-tables14:00m1\./);
+  assert.match(seen(), new RegExp(`tide-tablesidle.*Older text is no longer kept\\.tide-tables${AT_CLOCK}m1\\.`));
   assert.equal(find('tab-pulls'), undefined, 'below 900 px the chat takes the pane');
   assert.doesNotMatch(seen(), /crane-hours/);
 
@@ -1240,7 +1242,7 @@ test('C118: the chat marks where the messages this page had not drawn begin, and
   kept.messages = wrote('One.', 'Two.', 'Three.', 'Four.');
   await opened.press('Chat with tide-tables');
   await opened.passed(2500);
-  assert.match(opened.seen(), /Two\.2 newtide-tables14:00Three\.tide-tables14:00Four\./);
+  assert.match(opened.seen(), new RegExp(`Two\\.2 newtide-tables${AT_CLOCK}Three\\.tide-tables${AT_CLOCK}Four\\.`));
 });
 
 test('the messages are asked for again once there is more to read, and not while another view is open', async () => {
@@ -1464,7 +1466,7 @@ test('C121: what the owner wrote says where it went and whether the lead saw it,
   const { kept, tools } = writer([owner(1, { delivery: 'held' }), owner(2, { delivery: 'paused', noLead: true }), owner(3, { delivery: 'lost' }), owner(4, { delivery: 'mid-work', leadSaw: true })]);
   const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
   await chatWith(opened, 'tide-tables');
-  const heads = () => opened.root.querySelectorAll('.mine').map((node: any) => node.querySelector('.small').textContent.replace(/^14:00 · /, ''));
+  const heads = () => opened.root.querySelectorAll('.mine').map((node: any) => node.querySelector('.small').textContent.replace(`${AT_CLOCK} · `, ''));
   assert.deepEqual(heads(), ['held until it is idle', 'held while it is paused · lead has not seen it', 'not delivered: the service restarted', 'read at its next step · lead saw it']);
   assert.doesNotMatch(opened.seen(), /aaaa|app/, 'the run and the surface are not drawn');
   assert.equal(opened.root.querySelectorAll('.mine')[3].querySelectorAll('svg').length, 1, 'the eye');
