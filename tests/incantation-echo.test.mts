@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { join, win32 } from 'node:path';
-import { RefFeed, isEcho, makeAec, makeLoopback, wavTo16k, windowsPowerShell } from '../skills/incantation/scripts/echo.mjs';
+import { RefFeed, isEcho, isHeldIn, makeAec, makeLoopback, wavTo16k, windowsPowerShell } from '../skills/incantation/scripts/echo.mjs';
 import { OUT_RATE, makeOutput, makeOutputWatch, makeSpeech, makeStreamPlayer, wavSamples } from '../skills/incantation/scripts/stream.mjs';
 import { TurnHold, makeTurnJudge } from '../skills/incantation/scripts/turn.mjs';
 
@@ -50,6 +50,18 @@ test('claim 9: the text guard drops a turn that mostly repeats a line just spoke
   assert.equal(isEcho('please open the settings file instead', spoken), false);
   assert.equal(isEcho('', spoken), false);
   assert.equal(isEcho('run the tests', []), false);
+});
+
+for (const [text, texts, isHeld] of [
+  ['one two three four five six seven eight nine ten', ['one two three four five six seven'], true],
+  ['one two three four five six seven eight nine ten', ['one two three four five six'], false],
+  ['one two three four five six seven eight nine ten', ['one two three four', 'five six seven'], true],
+  ['yes yes yes', ['yes'], false],
+  ['yes', ['yes yes yes'], true],
+  ['', ['yes'], false],
+  ['yes', [], false],
+] satisfies [string, string[], boolean][]) test(`GRIM-707: "${text}" is ${isHeld ? '' : 'not '}held in ${JSON.stringify(texts)}`, () => {
+  assert.equal(isHeldIn(text, texts), isHeld);
 });
 
 test('claim 9: the reference feed hands out one frame at a time, stays near now, and a clear empties it', () => {

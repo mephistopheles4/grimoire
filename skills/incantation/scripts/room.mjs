@@ -12,6 +12,8 @@ export const LINK_VERSION = 1;
 export const LINK_LINE_MAX = 256 * 1024;
 /** The notice beside a turn in a group that may say yes to the room chat without its name (GRIM-668). */
 export const NO_NAME_NEEDED = 'no name needed';
+/** The notice under words of this computer's mic that were said while a guest's phone heard speech. */
+export const MAY_BE_GUESTS = "may be a guest's";
 const OWNER = 'the owner';
 const otherOf = chat => (chat === 'room' ? 'joined' : 'room');
 

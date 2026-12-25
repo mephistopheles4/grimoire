@@ -59,7 +59,7 @@ import { findPlayer, makePlayer } from './player.mjs';
 import { RefFeed, makeAec } from './echo.mjs';
 import { makeTrace, traceHasWords } from './trace.mjs';
 import { makeOutput, makeSpeech } from './stream.mjs';
-import { APPS, NO_NAME_NEEDED, Room } from './room.mjs';
+import { APPS, MAY_BE_GUESTS, NO_NAME_NEEDED, Room } from './room.mjs';
 import { micPath, openPhonePipe, phonePath, voicesPath } from './phone.mjs';
 import { makeTurnJudge } from './turn.mjs';
 export { stopRecorder, openWith } from './listener/mic.mjs';
@@ -141,7 +141,7 @@ const WAIT_LINE = new RegExp(
     '|mic-fallback "[^"\\\\\\n]{1,64}"',
     '|dropped \\d{1,4}',
     "|name [\\p{L}][\\p{L}\\p{M} '-]{0,23}",
-    `|room: group(?: proactive)?|${NO_NAME_NEEDED}`,
+    `|room: group(?: proactive)?|${NO_NAME_NEEDED}|${MAY_BE_GUESTS}`,
     // With a chat in the voice room (room.mjs).
     `|background (?:the owner|[\\p{L}\\p{N} -]{1,32}, a guest|${ONE_NAME})(?:, to ${ONE_NAME}| said): ${QUOTED}`,
     '|background left out \\d{1,5}',

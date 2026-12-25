@@ -3,7 +3,7 @@
 // lines, and the timers that end a listener that nobody speaks to or waits on.
 import { heardLines } from '../gate.mjs';
 import { spokenLine } from '../lib.mjs';
-import { backgroundLines } from '../room.mjs';
+import { MAY_BE_GUESTS, backgroundLines } from '../room.mjs';
 
 // `voice` holds what is never replaced, so it may be taken apart; `state` in it may not. `parts` is not full yet when this
 // runs: write `parts.<part>.<function>()` where it is used, and never take one out up here.
@@ -68,7 +68,7 @@ export function makeDeliver(voice, parts) {
         state.turnGivenAt = now;
         state.turnGiven = given + 1;
       }
-      for (const t of taken.turns) lines.push(...heardLines(t.text, t.afterReply, knobs.maxText), ...(t.marks ?? []));
+      for (const t of taken.turns) lines.push(...heardLines(t.text, t.afterReply, knobs.maxText), ...(t.marks ?? []), ...(parts.hear.mayBeGuests(t) ? [MAY_BE_GUESTS] : []));
       lines.push(...backgroundLines(room.takeBackground('room'), knobs.maxText));
       if (state.leftName) lines.push(`left the room: ${state.leftName}`);
       state.leftName = null;
