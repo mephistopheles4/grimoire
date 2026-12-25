@@ -16,7 +16,7 @@ import { execFile } from 'node:child_process';
 import { captureArgs, listDevices, pickDevice, resolveRecorder, stampOf } from './capture/ffmpeg.mjs';
 import { loadEngine } from './engines/index.mjs';
 import { frameBytes, levelDb } from './gate.mjs';
-import { openWith } from './listen.mjs';
+import { openWith, stopRecorder } from './listen.mjs';
 import { METER, Meter } from './meter.mjs';
 import { makePlayer } from './player.mjs';
 import { HEARING, INSTALL_ORDER, PARTS, checkRuntime, fetchOptional, filesHere, findUv, planRuntime, platformKey } from './runtime/install.mjs';
@@ -174,7 +174,8 @@ function capture({ recorder, row, device }, o, platform) {
   if (o.capture) return o.capture(device);
   const child = openWith(recorder, captureArgs(platform, row, device.id), { cwd: runDir(o.home), platform });
   child.on('error', () => {});
-  return { stdout: child.stdout, stop: () => child.kill() };
+  const exited = new Promise(done => child.once('exit', done));
+  return { stdout: child.stdout, stop: () => void stopRecorder(child, exited, { platform }) };
 }
 
 // Frames of the capture, `frameBytes()` each, to `each` until `done` resolves.

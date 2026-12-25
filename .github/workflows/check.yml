@@ -171,7 +171,7 @@ jobs:
           elif [ "$EVENT" = pull_request ]; then
             if ! names=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD); then
               run=true
-            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs)|tests/incantation-dip-live\.py|\.github/workflows/check\.yml)$' <<< "$names"; then
+            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs|wizard\.mjs)|tests/incantation-dip-live\.py|tests/incantation-recorder\.test\.mts|\.github/workflows/check\.yml)$' <<< "$names"; then
               run=true
             fi
           fi
@@ -483,7 +483,7 @@ jobs:
           elif [ "$EVENT" = pull_request ]; then
             if ! names=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD); then
               run=true
-            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs)|tests/incantation-dip-live\.py|\.github/workflows/check\.yml)$' <<< "$names"; then
+            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs|wizard\.mjs)|tests/incantation-dip-live\.py|tests/incantation-recorder\.test\.mts|\.github/workflows/check\.yml)$' <<< "$names"; then
               run=true
             fi
           fi
