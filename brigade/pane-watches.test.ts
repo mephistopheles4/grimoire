@@ -545,6 +545,17 @@ for (const isOld of [false, true]) {
   })
 }
 
+for (const typed of ['', 'browser']) {
+  test(`GRIM-738: /brigade ${typed} ends on the service's words for a chat on an older copy, once`, async ($, on) => {
+    const { w, s } = seatWorld(on, $)
+    w.copy = { said: COPY_OLD }
+    await seatStart($, w)
+    expect((await typedLevel($, typed)).text).toBe(`${BROWSER_OPENED}\n${COPY_OLD}`)
+    s.opened = { said: `${BROWSER_OPENED} ${COPY_OLD}`, seat: SEAT }
+    expect((await typedLevel($, typed)).text).toBe(`${BROWSER_OPENED} ${COPY_OLD}`)
+  })
+}
+
 const SEAT = '5e'.repeat(16)
 const keyAsksOf = (w: World) => w.paneCalls.filter(c => c.key === true && c.renew === undefined).length
 // A service that gives one key per connection, and a browser seat of the service's shape.

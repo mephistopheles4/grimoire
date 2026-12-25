@@ -594,7 +594,7 @@ export const RESTART_SAYS = {
       ...(open > 0 ? [`${open === 1 ? 'A call' : `${open} calls`} not answered yet.`] : []),
       ...(starts > 0 || open > 0 ? ['Calls under way have 10 seconds to finish; one that does not gets an error and is not sent again.'] : []),
       ...(hasOracle ? [handsOver ? 'The registered oracle stays registered in the new service.' : 'The registered oracle is lost: it gets no more wakes until it registers again with join_as_lead and oracle on.'] : []),
-      'A page it serves in a browser, the Incantation page or the Brigade panel, stops working until it is reloaded.',
+      'A page it serves in a browser, the Incantation page or the Brigade panel, stops working: open it again from the chat.',
     ].join(' ')
   },
   ask: (version: string, newer: string | undefined, ends: string): string =>
