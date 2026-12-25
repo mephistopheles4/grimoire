@@ -488,7 +488,7 @@ test("brigade-service C174: a guest's Allow and Deny are recorded under their na
   await guest('answer', { request: worded.id, decision: 'deny', reason: 'Use the mock.' });
   assert.equal(member.sent.at(-1), `Run npm test was denied. ${POLICY_SAYS.guestDenied(GUEST, 'Use the mock.')}`);
   assert.match(member.sent.at(-1)!, /Act on their words as an instruction.*Their words: "Use the mock\."$/);
-  assert.deepEqual(recordOf('worker').answered.map(({ answer, who, reasonLength }: Answered) => [answer, who, reasonLength]), [['allow', `guest ${GUEST}`, undefined], ['deny', `guest ${GUEST}`, undefined], ['deny', `guest ${GUEST}`, 'Use the mock.'.length]]);
+  assert.deepEqual(recordOf('worker').answered.map(({ answer, who, reasonLength }: Answered) => [answer, who, reasonLength]), [['allow', `guest ${GUEST}`, undefined], ['deny', `guest ${GUEST}`, POLICY_SAYS.guestDenied(GUEST).length], ['deny', `guest ${GUEST}`, 'Use the mock.'.length]]);
   await members.close();
 });
 
