@@ -116,7 +116,7 @@ export type ServiceOptions = {
   deps?: BrigadeDeps | Promise<BrigadeDeps>
   extensions?: readonly ToolRegistryExtension[]
   /** Here for the tests: skill builder/timing overrides for hosted skill pages. */
-  skillPages?: Pick<SkillPagesOptions, 'skillLoaders' | 'opener' | 'holdMs' | 'ackTimeoutMs' | 'waitTimeoutMs'> & Pick<SkillWebOptions, 'authTimeoutMs'>
+  skillPages?: Pick<SkillPagesOptions, 'skillLoaders' | 'opener' | 'holdMs' | 'ackTimeoutMs' | 'waitTimeoutMs' | 'selfCheckHoldMs'> & Pick<SkillWebOptions, 'authTimeoutMs'>
 }
 
 /** The folder of the code this service runs. */
@@ -589,6 +589,8 @@ export async function startService({ place, version, settings, harnesses = new M
     ...(skillPagesOptions?.skillLoaders ? { skillLoaders: skillPagesOptions.skillLoaders } : {}),
     ...(skillPagesOptions?.holdMs !== undefined ? { holdMs: skillPagesOptions.holdMs } : {}),
     ...(skillPagesOptions?.ackTimeoutMs !== undefined ? { ackTimeoutMs: skillPagesOptions.ackTimeoutMs } : {}),
+    version,
+    ...(skillPagesOptions?.selfCheckHoldMs !== undefined ? { selfCheckHoldMs: skillPagesOptions.selfCheckHoldMs } : {}),
     ...(skillPagesOptions?.waitTimeoutMs !== undefined ? { waitTimeoutMs: skillPagesOptions.waitTimeoutMs } : {}),
   })
   code = openCode({ folder: place.folder, settings, reachOf: members.reachOf, rpc: deps.jsonrpc, home })

@@ -26,14 +26,14 @@ panes.
   `skill_page_wait` (fallback when no relay or MCP App pane handles delivery),
   and `skill_page_close`.
 - **Unified MCP App shell:** `ui://brigade/pages/skill-page.html`
-  (`text/html;profile=mcp-app`) bundles all three skill views behind a
+  (`text/html;profile=mcp-app`) bundles all three skill views and the self-check behind a
   Trusted-Types-strict CSP (`connect-src 'none'`, `sha256-...` script hashes)
   and communicates with the service through the app-only tool `skill_page_sync`
   (`_meta.ui.visibility: ['app']`, `init`, `poll` via `openHolds`, `ack`,
-  `state`, `submit`, `sent`, `popout`, `detach`). One card of a page is live at a
+  `state`, `submit`, `sent`, `popout`, `detach`, and `check` for the self-check). One card of a page is live at a
   time (page-link C33).
 - **Multi-page loopback browser host (`skill-web.ts` + `page-bridge.js`):**
-  Hosts with no MCP App pane (CLI hosts, and `claude-code` unless its app draws pages and the call names `mcp-app`) and popped-out MCP App
+  Hosts with no MCP App pane (CLI hosts, and `claude-code` unless its app draws pages and the call names `mcp-app` or is the self-check) and popped-out MCP App
   pages open on `http://127.0.0.1:<keptPort>/p/<pageId>#<secret>` over HTTP and
   WebSocket (`ws`, `maxPayload: 1 MiB`). Unlike `web.ts` (one page at a time for
   the Brigade panel), `skill-web.ts` serves multiple concurrent skill pages on

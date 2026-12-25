@@ -21,6 +21,7 @@ import { leadOfTool } from './hosts.ts';
 import { openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
+import { openSelfChecks } from './self-check.ts';
 import { startService } from './service.ts';
 import { openSkillPageTools, SKILL_PAGE_URI } from './skill-page-tools.ts';
 import { formatSkillPageData, openSkillPages, SKILL_PAGE_MAX_PAYLOAD } from './skill-pages.ts';
@@ -890,7 +891,7 @@ const NO_SIGNAL = () => new AbortController().signal;
 const PAGE_TEXT = 'Words of the page.\nMore of its words.';
 
 /** The page tools for one Codex chat with a pane, and one chat with none, over real page hosts. */
-function pageTools({ ackTimeoutMs = NEVER_MS, opener = () => undefined }: { ackTimeoutMs?: number; opener?: () => unknown } = {}) {
+function pageTools({ opener = () => undefined, ...times }: { opener?: () => unknown; ackTimeoutMs?: number; waitTimeoutMs?: number; now?: () => number } = {}) {
   const dir = nextDir();
   const notices: Notice[] = [];
   const openedUrls: string[] = [];
@@ -905,8 +906,9 @@ function pageTools({ ackTimeoutMs = NEVER_MS, opener = () => undefined }: { ackT
     opener: url => { openedUrls.push(url); return opener() as boolean | undefined; },
     skillLoaders: makeMockLoaders() as Loaders,
     holdMs: NEVER_MS,
-    ackTimeoutMs,
+    ackTimeoutMs: NEVER_MS,
     waitTimeoutMs: NEVER_MS,
+    ...times,
   }) as PageTools;
   cleanupTasks.push(async () => {
     ext.close();
@@ -1126,9 +1128,14 @@ test('a Claude chat that draws is offered the page with its tool, and one that d
   assert.deepEqual(drawn.find(({ name }) => name === 'skill_page_open')!._meta, { ui: { resourceUri: SKILL_PAGE_URI } });
   assert.deepEqual(drawn.find(({ name }) => name === 'skill_page_sync')!._meta, { ui: { visibility: ['app'] } });
   const [open, ...others] = drawn.map(({ _meta, ...tool }) => tool).filter(({ name }) => name !== 'skill_page_sync');
-  const { description, ...opens } = before[0]!;
-  assert.deepEqual([{ ...open, description }, ...others], [{ ...opens, description }, ...before.slice(1)]);
-  assert.equal(open!.description, `${description} In this chat the page opens in the browser. Pass \`surface\` \`mcp-app\` only when the person asks for the page in the chat.`);
+  const { description, inputSchema, ...opens } = before[0]!;
+  assert.deepEqual([{ ...open, description, inputSchema }, ...others], [{ ...opens, description, inputSchema }, ...before.slice(1)]);
+  assert.ok(open!.description.startsWith(`${description} In this chat the page opens in the browser. Pass \`surface\` \`mcp-app\` only when the person asks for the page in the chat. `));
+  const choices = (tools: any[], name: string, prop: string) => (tools.find(tool => tool.name === name)!.inputSchema as any).properties[prop].enum;
+  assert.deepEqual(choices(drawn, 'skill_page_open', 'skill'), [...choices(before, 'skill_page_open', 'skill'), 'self-check']);
+  const codex = ext.tools({ ...who, host: 'codex', client: undefined });
+  assert.deepEqual(choices(drawn, 'skill_page_sync', 'op'), [...choices(codex, 'skill_page_sync', 'op'), 'check']);
+  assert.doesNotMatch(JSON.stringify(codex), /self-check|"check"/, 'the other apps get the tools they had');
   const looks = { ui: { prefersBorder: false, preferredDisplayMode: 'fullscreen', csp: { connectDomains: [], resourceDomains: [] } } };
   assert.deepEqual([ext.resources(who)[0]!._meta, ext.readResource!(who, SKILL_PAGE_URI)![0]!._meta], [looks, looks]);
   for (const other of [{ ...who, isStranger: true }, { ...who, client: 'another' }]) {
@@ -1235,6 +1242,103 @@ test('in Claude the card of a page in the browser leaves the browser copy the li
   assert.match(unopened.structuredContent!.url, /^http:\/\/127\.0\.0\.1:/);
   opens = () => { throw new Error('spawn ENOENT'); };
   assert.match((await popout()).url, /^http:\/\/127\.0\.0\.1:/);
+});
+
+test('the self-check is for a Claude chat that draws alone, and a step that never comes fails when the time is up (GRIM-719)', async () => {
+  let time = 0;
+  const { dir, openedUrls, codex, claude, call, page } = claudeTools({ now: () => time });
+  for (const other of [codex, claude]) assert.match((await other('skill_page_open', { skill: 'self-check' })).content[0].text, /^Refused: Unknown skill page kind\./);
+
+  const open = async (card: string) => (await call('skill_page_open', { skill: 'self-check', surface: 'browser', path: '/no/such' }, card)).structuredContent!;
+  const { pageId, surface } = await open('toolu_1');
+  assert.deepEqual([surface, openedUrls], ['mcp-app', []]);
+  const { view, extra } = (await page({ op: 'init', card: 'toolu_1' })).structuredContent!;
+  assert.deepEqual(extra, { hasRun: false });
+  const tell = async (payload: unknown) => (await page({ op: 'check', pageId, view, payload })).structuredContent!;
+  assert.deepEqual(await tell({ step: 'versions', app: '1.2; rm' }), { ok: true });
+  assert.deepEqual(await tell({ step: 'look', mode: 'inline', theme: 'dark', width: 10, height: 0, side: 'fullscreen' }), { ok: true });
+  assert.deepEqual(await tell({ step: 'times', ms: [5, 1001] }), { ok: true });
+  for (const payload of [undefined, 'text', { step: 'nothing' }]) assert.deepEqual(await tell(payload), { ok: false });
+  for (const op of ['state', 'submit', 'popout', 'poll']) assert.equal((await page({ op, pageId, view, text: 'x' })).isError, true, op);
+  assert.match((await call('skill_page_open', { skill: 'self-check', pageId })).content[0].text, /^Refused: A page of this kind is not reloaded in place/);
+
+  const waited = async () => (await call('skill_page_wait', { pageId, timeoutMs: 1 })).structuredContent!;
+  const results = ({ steps }: Record<string, any>) => steps.map((one: any) => one.result);
+  const log = () => readFileSync(join(dir, 'page-check.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(results(await waited()), ['fail', 'not yet', 'not yet', 'not yet', 'fail', 'fail']);
+  time = 5 * 60_000;
+  const ended = await waited();
+  assert.deepEqual([ended.isEnded, ended.isPassed, results(ended)], [true, false, Array(6).fill('fail')]);
+  assert.deepEqual(await tell({ step: 'found', by: 'data' }), { ok: false }, 'nothing counts after the end');
+  await waited();
+  assert.deepEqual(log().map(line => line.result), ['fail'], 'an end is written down once');
+  assert.doesNotMatch(JSON.stringify(log()), /rm|such/);
+
+  // An app that drops the page's mark: every call is refused, and no step passes.
+  const unmarked = (await open('toolu_2')).pageId;
+  assert.equal((await call('skill_page_sync', { op: 'init', card: 'toolu_2' }, 'toolu_9')).isError, true);
+  time += 5 * 60_000;
+  const { content } = await call('skill_page_wait', { pageId: unmarked });
+  assert.match(content[0].text, /^Self-check: fail, 0 of 6 steps passed\.[^]*\nNo call of the page came here\. NEXT: /);
+
+  const third = (await open('toolu_3')).pageId;
+  const byId = (await page({ op: 'init', pageId: third })).structuredContent!;
+  await page({ op: 'check', pageId: third, view: byId.view, payload: { step: 'found', by: 'a guess' } });
+  assert.deepEqual((await call('skill_page_wait', { pageId: third, timeoutMs: 1 })).structuredContent!.steps[1], { step: 'found', result: 'fail', facts: { by: 'nothing' } });
+});
+
+test('the self-check judges each step by its own numbers, and its log keeps the newer half and only known words (GRIM-719)', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const folder = mkdtempSync(join(tmpdir(), 'self-check-'));
+  cleanupTasks.push(() => rmSync(folder, { recursive: true, force: true }));
+  let time = 0;
+  const checks = openSelfChecks({ folder, version: '1.0.0', now: () => time });
+  const { signal } = new AbortController();
+  const begin = (id: string) => (checks.start(id, '2.0'), (payload: object) => checks.take(id, payload, signal));
+  const stepOf = (id: string, step: string) => checks.resultOf(id)!.steps.find(one => one.step === step)!;
+
+  const tell = begin('one');
+  assert.deepEqual(checks.opened('one', false), { hasRun: false });
+  assert.equal(((await tell({ step: 'big' })).big as string).length, 1_048_576);
+  assert.deepEqual(await tell({ step: 'big' }), { ok: false }, 'once');
+  assert.deepEqual(checks.opened('one', false), { hasRun: true }, 'a card that comes back while the check runs does not start it again');
+
+  let isBack = false;
+  const long = tell({ step: 'hold' }).finally(() => { isBack = true; });
+  assert.deepEqual(await tell({ step: 'hold' }), { ok: false }, 'one long call');
+  t.mock.timers.tick(24_999);
+  // An answer that is due comes within a few turns.
+  for (let turn = 0; turn < 20; turn++) await null;
+  assert.deepEqual([await tell({ step: 'beside' }), isBack], [{ ok: true, isMeanwhile: true }, false]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(await long, { ok: true });
+
+  for (const [ms, result] of [[1000, 'pass'], [1001, 'fail']] as const) {
+    await tell({ step: 'times', ms: [ms] });
+    assert.equal(stepOf('one', 'times').result, result, `${ms} ms`);
+  }
+  const good = { mode: 'inline', theme: 'dark', width: 10, height: 10, side: 'refused' };
+  for (const [missing, result] of [['none', 'pass'], ...Object.keys(good).map(name => [name, 'fail'])]) {
+    await tell({ step: 'look', ...good, [missing!]: missing === 'none' ? undefined : 'secret' });
+    assert.equal(stepOf('one', 'look').result, result, missing);
+  }
+  time = 299_999;
+  assert.equal(checks.resultOf('one')!.isEnded, false);
+  time = 300_000;
+  assert.equal(checks.resultOf('one')!.isEnded, true);
+  assert.deepEqual(await tell({ step: 'end' }), { ok: true, text: checks.resultOf('one')!.text }, 'a page that ends late still shows the result');
+  const file = join(folder, 'page-check.jsonl');
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /secret/);
+
+  const closing = begin('two')({ step: 'hold' });
+  checks.forget('two');
+  assert.deepEqual(await closing, { ok: false }, 'a page that closes lets its long call go');
+
+  writeFileSync(file, Array.from({ length: 1040 }, (_, n) => `${JSON.stringify({ n, old: 'x'.repeat(1000) })}\n`).join(''));
+  await begin('three')({ step: 'end' });
+  const kept = readFileSync(file, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.ok(kept[0].n > 500, `the oldest line kept is ${kept[0].n}`);
+  assert.deepEqual([kept.at(-2).n, kept.at(-1).result], [1039, 'fail']);
 });
 
 test('without card ids the last copy that starts has the page, and a command that a copy did not finish is not run again (GRIM-719)', async () => {

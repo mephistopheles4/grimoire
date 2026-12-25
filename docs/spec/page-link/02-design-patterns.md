@@ -69,7 +69,7 @@ from the file.
   `_meta.ui.resourceUri = 'ui://brigade/pages/skill-page.html'` and opens inside
   the host's MCP App pane. `page-bridge.js` communicates with the service via
   app-only `skill_page_sync` (`init`, held `poll` via `openHolds`, `ack`,
-  `state`, `submit`, `sent`, `popout`, `detach`) and delivers submissions via
+  `state`, `submit`, `sent`, `popout`, `detach`, and `check` for the self-check alone) and delivers submissions via
   `ui/message` (with `[brigade <code>]` vouching on Codex). It speaks to the
   host through the `App` class of `@modelcontextprotocol/ext-apps`, whose
   browser build goes inline before it (`brigade/panel/app-library.ts`), and ends
@@ -79,7 +79,7 @@ from the file.
   by that. It then asks the service with `init`, and draws from that answer alone. An answer
   whose data the host took out is read from its text (GRIM-719).
 - **A page in a Claude Code chat:** where Claude Code says that it draws pages,
-  the same page opens in the chat, when the call names `mcp-app`. Its sends go into the lead's
+  the same page opens in the chat, when the call names `mcp-app` or is the self-check. Its sends go into the lead's
   queue as from a browser copy, never by `ui/message`, for which Claude would ask each
   time. Claude draws a card for each opening, also for one in the browser. So a card with an id
   waits a moment for the opening's result, and when that says `inBrowser` it asks

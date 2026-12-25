@@ -1153,7 +1153,7 @@ export const SKILL_PAGE_REFUSALS = {
   notOpened: 'The page did not open in your browser, so it stays live here.',
   openPending: 'The page is already being opened in your browser.',
   badFile: 'A page needs the full path of an .html or .htm file that can be read.',
-  noReuse: 'A page of the kind page is not reloaded in place, and takes the place of no other page.',
+  noReuse: 'A page of this kind is not reloaded in place, and takes the place of no other page.',
 } as const
 
 export const SKILL_PAGE_REFUSAL_NEXTS = {

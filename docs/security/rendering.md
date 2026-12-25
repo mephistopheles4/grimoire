@@ -160,7 +160,7 @@ and `set_state`). No command runs arbitrary script in the page (`eval` and
   the host's MCP App pane (`ui://brigade/pages/skill-page.html`,
   `connect-src 'none'`, `require-trusted-types-for 'script'`, `'sha256-...'`
   script hashes), synced through app-only `skill_page_sync`. The same holds in a
-  Claude Code chat whose app says that it draws pages, when the call names `mcp-app`. For
+  Claude Code chat whose app says that it draws pages, when the call names `mcp-app` or is the self-check. For
   every other call in Claude Code, for CLI hosts, and for pop-outs from an MCP App pane,
   `skill-web.ts` serves
   concurrent pages on `127.0.0.1` on a kept port (`<data>/skill-pages-port.json`,
@@ -207,6 +207,13 @@ and `set_state`). No command runs arbitrary script in the page (`eval` and
   CSP tags with the matching browser policy (`connect-src 'self'
   ws://127.0.0.1:<port>`, `'sha256-...'` hashes, and
   `require-trusted-types-for 'script'`).
+- **The self-check** (`self-check.ts`). A page of ours that only a Claude Code
+  chat that draws can open. It ignores a title, data or path given to it and sends nothing to the chat.
+  The service takes only known words, numbers and version strings of at most 40 characters from it.
+  `<data>/page-check.jsonl` (`0600`, at most 1 MiB, the older half goes) keeps
+  step names, their results, versions, times, sizes, the mode, the theme and yes or no,
+  and no chat text, path or error text. The
+  same facts go to the lead through `skill_page_wait`.
 - **Member, stranger, and send/Reset protection.** Brigade members and
   strangers see no `skill_page_*` tools or `ui://` resource. Model calls
   (`isOfModel`) cannot call `skill_page_sync`. In Claude Code only a call whose
@@ -218,7 +225,7 @@ and `set_state`). No command runs arbitrary script in the page (`eval` and
 - **Escaping and end.** Embedded `</skill_page_data>` tags, control characters,
   and line/paragraph separators are escaped as `\uXXXX` / `\u003c/skill_page_data>`.
   Beside the envelope, the answers of `skill_page_read`, `skill_page_act` and
-  `skill_page_wait` hold ids and status, and a refusal is in the service's own
+  `skill_page_wait` hold ids and status, and for the self-check its result, and a refusal is in the service's own
   words.
   `skill_page_close` closes the hosted page and stops `skill-web.ts` when the
   last browser page closes; if an MCP App pane closes while popped out,

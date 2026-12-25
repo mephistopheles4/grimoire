@@ -16,6 +16,7 @@ import {
   type SkillPages,
   type SkillPagesOptions,
 } from './skill-pages.ts'
+import { SELF_CHECK } from './self-check.ts'
 import type { ExtraResource, ExtraResourceContent, ExtraToolCallResult, Tool, ToolRegistryExtension } from './tools.ts'
 import type { Host } from './wire.ts'
 import { refusalText, sentenceOf, SKILL_PAGE_REFUSALS } from './words.ts'
@@ -174,7 +175,14 @@ const CODEX_TOOL_META: Record<string, Partial<Tool>> = {
 const ANTIGRAVITY_OPEN_META = entryOf('antigravity', SKILL_PAGE_URI, 'Skill Page')
 
 /** Claude may refuse the calls of a page in the chat, or ask about each, so nobody lands on one unasked. */
-const CLAUDE_OPEN_ADDS = ' In this chat the page opens in the browser. Pass `surface` `mcp-app` only when the person asks for the page in the chat.'
+const CLAUDE_OPEN_ADDS = ' In this chat the page opens in the browser. Pass `surface` `mcp-app` only when the person asks for the page in the chat. `skill` `self-check` takes nothing else: it checks in the chat what a page there can do, and `skill_page_wait` gives its result.'
+
+/** The tool's input with one more value to choose for `name`. */
+function withChoice({ inputSchema }: Tool, name: string, value: string): Tool['inputSchema'] {
+  const { properties, ...rest } = inputSchema as { properties: Record<string, { enum?: readonly string[] }> }
+  const prop = properties[name]
+  return { ...rest, properties: { ...properties, [name]: { ...prop, enum: [...(prop?.enum ?? []), value] } } } as Tool['inputSchema']
+}
 
 /** The app's id of the call, which it also gives the card that the call draws. Claude alone sends one today. */
 function cardOf(meta: unknown): string | undefined {
@@ -251,11 +259,12 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         return { ...tool, ...extra }
       }
       if (tool.name === 'skill_page_open' && hasSkillPages) {
-        return isClaudeThatDraws(who) ? { ...tool, description: tool.description + CLAUDE_OPEN_ADDS, _meta: { ui: { resourceUri: SKILL_PAGE_URI } } } : { ...tool, _meta: ANTIGRAVITY_OPEN_META }
+        return isClaudeThatDraws(who) ? { ...tool, description: tool.description + CLAUDE_OPEN_ADDS, inputSchema: withChoice(tool, 'skill', SELF_CHECK), _meta: { ui: { resourceUri: SKILL_PAGE_URI } } } : { ...tool, _meta: ANTIGRAVITY_OPEN_META }
       }
       return tool
     })
-    return hasSkillPages ? [...modelTools, SYNC_TOOL] : modelTools
+    if (!hasSkillPages) return modelTools
+    return [...modelTools, isClaudeThatDraws(who) ? { ...SYNC_TOOL, description: `${SYNC_TOOL.description} Check is for the self-check page alone.`, inputSchema: withChoice(SYNC_TOOL, 'op', 'check') } : SYNC_TOOL]
   }
 
   function resourceMetaFor(who: Caller) {
@@ -355,6 +364,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
           hasPanel: hasPanel(who),
           isClaudeThatDraws: isClaudeThatDraws(who),
           card: cardOf(meta),
+          clientVersion: who.clientVersion,
           skill: args.skill,
           sourcePath,
           data: args.data,
@@ -445,6 +455,10 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
             structuredContent: { status: 'submitted', pageId: args.pageId },
             includeInbox: true,
           }
+        }
+        if (res.status === 'checked') {
+          const { text, ...result } = res.result
+          return { content: [{ type: 'text', text }], structuredContent: { status: 'checked', pageId: args.pageId, ...result }, includeInbox: true }
         }
         return {
           content: [{ type: 'text', text: `Skill page ${res.status} (pageId=${String(args.pageId)}).` }],

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Self-check</title>
+<style>
+.self-check{max-width:60ch;margin:0 auto;padding:16px;font-family:var(--vl-font-sans,system-ui,sans-serif);font-size:13px;line-height:1.5;color:var(--vl-ink,#1c1b18)}
+.self-check h1{margin:0 0 8px;font-size:16px}
+.self-check p{margin:0;white-space:pre-line;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<section class="self-check">
+<h1>Self-check</h1>
+<p id="self-check-says" role="status"></p>
+</section>
+<script>
+/* Measures what a page can do in this app, once for each card, and tells the service, which judges it (brigade/service/self-check.ts). */
+var link = window.pageLink.check;
+var says = document.getElementById('self-check-says');
+var times = [];
+var NO_RESULT = 'The app did not let this page reach grimoire. NEXT: Ask in the chat for the result of the self-check.';
+
+/* The service's result, or why there is none: the card never stays blank. */
+function show(said) {
+  says.textContent = said.answer.text || said.answer.refused || NO_RESULT;
+}
+function told(step, more) { return Object.assign({ step: step }, more); }
+/* A call that the app refused leaves its step unreported, and the check goes on. */
+function attempt(work) { return work().catch(function () {}); }
+async function timed(payload) {
+  var from = performance.now();
+  var said = await link.call(payload);
+  times.push(Math.round(performance.now() - from));
+  return said;
+}
+
+async function longCall() {
+  var from = performance.now();
+  var isBack = false;
+  var long = link.call(told('hold')).then(function (said) { isBack = true; return said.answer.ok === true; }, function () { isBack = true; return false; });
+  /* The two can overtake each other on their way, so the short one is made until it came during the long one. */
+  await attempt(async function () {
+    while (!isBack && !(await timed(told('beside'))).answer.isMeanwhile) await new Promise(function (done) { setTimeout(done, 200); });
+  });
+  var isAnswered = await long;
+  await timed(told('held', { isAnswered: isAnswered, ms: Math.round(performance.now() - from) }));
+}
+
+async function look() {
+  var context = link.app.getHostContext() || {};
+  var size = { width: window.innerWidth, height: window.innerHeight };
+  var side = await link.app.requestDisplayMode({ mode: 'fullscreen' }, { timeout: 10000 }).then(
+    function (now) { return now.mode; },
+    function (error) { return error && error.code === -32001 ? undefined : 'refused'; }
+  );
+  await timed(told('look', Object.assign(size, { mode: context.displayMode, theme: context.theme, safeArea: context.safeAreaInsets, side: side })));
+}
+
+async function run() {
+  if (__EXTRA__.hasRun) {
+    show(await link.call(told('again')));
+    return;
+  }
+  says.textContent = 'Checking what a page in this chat can do. This takes about half a minute.';
+  await attempt(function () { return timed(told('versions', { app: (link.app.getHostVersion() || {}).version })); });
+  await attempt(function () { return timed(told('found', { by: link.openedBy() })); });
+  await attempt(async function () {
+    /* Not among the times: what takes long here may be its size. */
+    var big = await link.call(told('big'));
+    var text = String(big.answer.big || '');
+    await timed(told('answer', { bytes: /^x*$/.test(text) ? text.length : 0, as: big.as }));
+  });
+  await attempt(longCall);
+  await attempt(look);
+  await attempt(function () { return link.call(told('times', { ms: times })); });
+  show(await link.call(told('end')));
+}
+
+run().catch(function () {
+  says.textContent = NO_RESULT;
+});
+</script>
+</body>
+</html>
