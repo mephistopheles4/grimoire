@@ -1,9 +1,10 @@
 // The spinner word said while the chat thinks: made ahead in each chat's voice, played, and known when a mic hears it back.
-// The exported `makeCues` makes this part; the `makeCues` inside it makes one chat's clips.
+// The exported `makeCues` makes this part; the `makeCues` inside it makes one chat's clips,
+// and `voice` there is the voice that speaks them.
 import { normalizeSpeech } from '../engines/sherpa.mjs';
 import { FAMILIAR_PRESETS, RETIRED_CUES, WISP_CUES, cleanCueText, joinedVoice } from '../lib.mjs';
 
-// The instant acknowledgement (W3, W6, S5.2; incantation C56): Wisp-native cues.
+// Every spinner word the listener has had, the retired ones too (W3, W6, S5.2; incantation C56).
 export const SPINNERS = [...WISP_CUES, ...RETIRED_CUES];
 const cueKey = text => String(text).normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 const SPINNER_KEYS = new Set(SPINNERS.map(cueKey));
@@ -83,7 +84,7 @@ export function makeCues(voice, parts) {
   // The cue waits until the person has been quiet for cueMs and their turn has gone (GRIM-599),
   // so none plays while they only pause. Speech on any mic, or a line of the session's, comes
   // first and there is none. The text may still be on its way then: `settle` takes the cue back
-  // for a mute word, a stop word, a fragment, a failed transcript, or our own sound heard back.
+  // through `noCue`, for a mute word, a stop word, a fragment, a failed transcript, or our own sound heard back.
   // It plays whatever began the turn (a quick answer inside the echo window, talk over a line).
   // A turn the gate cut for length is no stop (GRIM-51): its cue comes with the end of the rest,
   // or when the gate says no rest came. A muted mic skips it (and a muted voice plays nothing).
