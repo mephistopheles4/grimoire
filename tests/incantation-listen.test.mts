@@ -32,6 +32,18 @@ test('a turn goes through the engine and a waiter is told what was heard, with t
   assert.deepEqual(r.recorder.spawned[0].file, RECORDER);
 });
 
+test('a turn heard before the first wait comes with the ready line', async t => {
+  const r = rig({ engineOptions: { text: 'Hello there.' } }); // a whole sentence is queued at once
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  r.turn();
+  await written(r, 1);
+  const out = await wait(r.home);
+  assert.match(out, /^Heard: "Hello there\."$/m);
+  assert.match(out, /^ready 42 voice everly$/m);
+});
+
 test('T5: a turn the engine hears as a lone "you" or "Thank you." never reaches a waiter', async t => {
   for (const text of ['you', 'Thank you.']) {
     const r = rig({ engineOptions: { text: texts(text, 'A real turn.') } });
@@ -282,19 +294,19 @@ test('no token, a wrong token, or none within the handshake is closed and holds 
 });
 
 test('ping answers alive, never the token, and takes no queued turn; a second start is busy and leaves the first running', async t => {
-  const r = rig();
+  const r = rig({ engineOptions: { text: 'Hello there.' } }); // a whole sentence is queued at once
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
   assert.match(await wait(r.home), /^ready /m);
   r.turn();
-  await until(() => r.engine.calls === 1, 'the turn is heard');
+  await written(r, 1);
   const channel = readChannel(r.home);
   const pong = await ask(channel, 'ping', HANG_MS);
   assert.equal(pong, 'alive\n');
   assert.ok(!pong.includes(channel.token));
   await assert.rejects(rig({ home: r.home }).start(), { reason: 'busy' });
-  assert.match(await wait(r.home), /^Heard: "hello there"$/m, 'the turn is still there');
+  assert.match(await wait(r.home), /^Heard: "Hello there\."$/m, 'the turn is still there');
 });
 
 test('stop reaches the listener only through the channel; its recorder has exited and listen.json is gone', async t => {

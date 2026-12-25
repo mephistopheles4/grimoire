@@ -67,7 +67,7 @@ export function installFakes(tools) {
 }
 
 /**
- * Waits until each server started from this tools folder has ended. A test file calls it before it removes the folder. On
+ * Waits until each server started from this tools folder has ended. A test calls it once its service is closed. On
  * Windows, TypeScript 7's program runs under a starter, and closing the service ends the starter alone. The program ends
  * once its input closes, which needs this process's event loop, and `rmSync` blocks that loop through all its tries (GRIM-672).
  */

@@ -33,10 +33,7 @@ beforeEach(() => {
   write(repo, TS);
 });
 
-after(async () => {
-  await serversEnded(join(at.folder, 'tools'));
-  rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
-});
+after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
 const test = (name, run) =>
   nodeTest(name, async t => {
@@ -49,6 +46,7 @@ const test = (name, run) =>
       await Promise.all(open.splice(0).map(service => service.close()));
       if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR;
       else process.env.CLAUDE_CONFIG_DIR = before;
+      await serversEnded(join(at.folder, 'tools'));
     }
   });
 

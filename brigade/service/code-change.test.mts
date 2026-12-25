@@ -19,10 +19,7 @@ const WINDOWS = process.platform === 'win32';
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbw-')));
 let at, home, repo, lead, count = 0;
 
-after(async () => {
-  await serversEnded(join(at.folder, 'tools'));
-  rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
-});
+after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
 /** A test with a service and a lead of its own. Its home folder holds the lists of trusted folders, so no real one is read. */
 const test = (name, run) =>
@@ -43,6 +40,7 @@ const test = (name, run) =>
       // Each has language servers, and together they need more memory than the container has.
       await service.close();
       for (const [one, value] of Object.entries(before)) if (value !== undefined) process.env[one] = value;
+      await serversEnded(join(at.folder, 'tools'));
     }
   });
 

@@ -31,10 +31,7 @@ const LATE_MS = 60_000;
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbe-')));
 let at, tools, home, repo, claude, harness, service, count = 0;
 
-after(async () => {
-  await serversEnded(join(at.folder, 'tools'));
-  rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
-});
+after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
 /**
  * A test with a service, and a chat of Claude Code in a checkout. The check after an edit has an hour here, so a slow
@@ -64,6 +61,7 @@ const test = (name, run, settings = {}) =>
       await service.close();
       mock.timers.reset();
       if (before !== undefined) process.env.CLAUDE_CONFIG_DIR = before;
+      await serversEnded(join(at.folder, 'tools'));
     }
   });
 

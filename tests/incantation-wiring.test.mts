@@ -48,7 +48,14 @@ async function rig(t, { text = 'hello there', ...layers } = {}) {
     health: async () => true,
     warm: async () => 42,
     synthesize: async () => Buffer.from('RIFF-made-up-audio'),
-    transcribe: async () => (engine.calls++, engine.answered++, typeof text === 'function' ? text(engine.calls) : text),
+    transcribe: async () => {
+      engine.calls++;
+      try {
+        return await (typeof text === 'function' ? text(engine.calls) : text);
+      } finally {
+        engine.answered++;
+      }
+    },
   };
   const child = new EventEmitter();
   child.stdout = new PassThrough();
