@@ -173,6 +173,9 @@ const CODEX_TOOL_META: Record<string, Partial<Tool>> = {
 
 const ANTIGRAVITY_OPEN_META = entryOf('antigravity', SKILL_PAGE_URI, 'Skill Page')
 
+/** Claude may refuse the calls of a page in the chat, or ask about each, so nobody lands on one unasked. */
+const CLAUDE_OPEN_ADDS = ' In this chat the page opens in the browser. Pass `surface` `mcp-app` only when the person asks for the page in the chat.'
+
 /** The app's id of the call, which it also gives the card that the call draws. Claude alone sends one today. */
 function cardOf(meta: unknown): string | undefined {
   const id = (meta as Record<string, unknown> | undefined)?.['claudecode/toolUseId']
@@ -248,7 +251,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         return { ...tool, ...extra }
       }
       if (tool.name === 'skill_page_open' && hasSkillPages) {
-        return { ...tool, _meta: isClaudeThatDraws(who) ? { ui: { resourceUri: SKILL_PAGE_URI } } : ANTIGRAVITY_OPEN_META }
+        return isClaudeThatDraws(who) ? { ...tool, description: tool.description + CLAUDE_OPEN_ADDS, _meta: { ui: { resourceUri: SKILL_PAGE_URI } } } : { ...tool, _meta: ANTIGRAVITY_OPEN_META }
       }
       return tool
     })

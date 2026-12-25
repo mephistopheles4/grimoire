@@ -883,6 +883,7 @@
   /* What stands where the page would be, while it is not drawn: a card is never blank (GRIM-719). */
   var CANT_REACH = "This page can't reach grimoire from here. NEXT: Ask in the chat to open it in the browser.";
   var HELD = 'The app did not let this page reach grimoire. NEXT: Press Try again and allow it, or ask in the chat to open the page in the browser.';
+  var NOT_OPENED = 'Could not open in browser. NEXT: Ask in the chat to open the page there.';
   var ANSWER_WAIT_MS = 5000;
   /* How long a card with an id waits for the opening's result, which may say that the page is in the browser. */
   var OPENING_WAIT_MS = 1000;
@@ -1404,14 +1405,17 @@
         state.poppedOut = true;
         updateBar();
         showPopoutCard();
+        /* The app let this call through, so what it held before can go on. */
+        if (state.again) tryAgain();
         if (res.url && !res.openedByHost) {
           void appNow().openLink({ url: String(res.url) }, NO_TIMEOUT).catch(function () {});
         }
       } else if (res && (res.refused || res.error)) {
-        sayRefused(res.refused || res.error);
+        if (res.refused && isHeldByApp(res.refused)) setBarNotice(NOT_OPENED);
+        else sayRefused(res.refused || res.error);
       }
     }, function () {
-      setBarNotice('Could not open in browser.');
+      setBarNotice(NOT_OPENED);
     });
   }
 

@@ -1093,7 +1093,10 @@ test('a Claude chat that draws is offered the page with its tool, and one that d
   const drawn = ext.tools(who);
   assert.deepEqual(drawn.find(({ name }) => name === 'skill_page_open')!._meta, { ui: { resourceUri: SKILL_PAGE_URI } });
   assert.deepEqual(drawn.find(({ name }) => name === 'skill_page_sync')!._meta, { ui: { visibility: ['app'] } });
-  assert.deepEqual(drawn.map(({ _meta, ...tool }) => tool).filter(({ name }) => name !== 'skill_page_sync'), before);
+  const [open, ...others] = drawn.map(({ _meta, ...tool }) => tool).filter(({ name }) => name !== 'skill_page_sync');
+  const { description, ...opens } = before[0]!;
+  assert.deepEqual([{ ...open, description }, ...others], [{ ...opens, description }, ...before.slice(1)]);
+  assert.equal(open!.description, `${description} In this chat the page opens in the browser. Pass \`surface\` \`mcp-app\` only when the person asks for the page in the chat.`);
   const looks = { ui: { prefersBorder: false, preferredDisplayMode: 'fullscreen', csp: { connectDomains: [], resourceDomains: [] } } };
   assert.deepEqual([ext.resources(who)[0]!._meta, ext.readResource!(who, SKILL_PAGE_URI)![0]!._meta], [looks, looks]);
   for (const other of [{ ...who, isStranger: true }, { ...who, client: 'another' }]) {

@@ -1499,6 +1499,10 @@ test('in a Claude chat a drawn page whose call the app held keeps its answers, a
   const changed = await pane.iframeJs(shows);
   assert.notEqual(changed, before);
   await pane.iframeJs(RUN_DUE);
+  host.answers.popout = BY_APP;
+  assert.equal(await pane.iframeJs("[...document.querySelectorAll('#sp-hosted-dock button')].filter(one => one.checkVisibility()).map(one => one.textContent.trim()).join()"), 'Try again,Open in browser');
+  await pane.iframeJs(pressing('Open in browser'));
+  await waitFor(async () => (await pane.iframeJs("document.querySelector('.sp-hosted-notice').textContent")) === 'Could not open in browser. NEXT: Ask in the chat to open the page there.', 'the app held that press too, and the page says what to do');
   host.answers.poll = undefined;
   assert.equal(await pane.iframeJs(pressing('Try again')), true);
   const read = await client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId: opened.structuredContent.pageId } });
@@ -1508,6 +1512,20 @@ test('in a Claude chat a drawn page whose call the app held keeps its answers, a
   const polls = opsOf(host).filter(op => op === 'poll' || op === 'ack');
   assert.deepEqual(polls.slice(0, 3), ['poll', 'poll', 'ack'], 'a held page asked by itself');
   assert.equal(opsOf(host).filter(op => op === 'init').length, 1, 'a held page asked for itself again, which brings older answers back');
+});
+
+test('in a Claude chat a page whose first call the app held opens in the browser at a press', IN_CHROME, async () => {
+  const { client, openedUrls } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
+  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' }, ...inClaude('toolu_1') });
+  const host = await openPaneHost(client, [opened], {}, OF_CLAUDE_PAGE);
+  host.answers.init = BY_APP;
+  const pane = await (await getBrowser())(host.urlOf(0, { card: 'toolu_1' }));
+  cleanups.push(() => pane.close());
+  await isNow(pane, 'Not connected', 'the page says that it is held');
+  host.answers.init = undefined;
+  await pane.iframeJs(pressing('Open in browser'));
+  await isNow(pane, 'Popped out', 'the card goes on, and says where the page is');
+  assert.equal(openedUrls.length, 1);
 });
 
 const BLOCKED = { isError: true, content: [{ type: 'text', text: 'Refused: Blocked in test.' }] };
