@@ -44,7 +44,7 @@ test("GRIM-740: Claude Code starts in an empty folder with an empty config folde
   writeEngineTypes(tmpdir(), ({ cwd, env }) => {
     isAsked = true;
     assert.deepEqual(Object.keys(env).filter(name => env[name] === 'planted'), []);
-    assert.deepEqual([readdirSync(cwd), readdirSync(env.CLAUDE_CONFIG_DIR!)], [[], []]);
+    assert.deepEqual([cwd, env.CLAUDE_CONFIG_DIR!, env.ANTHROPIC_CONFIG_DIR!].map(folder => readdirSync(folder)), [[], [], []]);
     assert.deepEqual([env.DISABLE_AUTOUPDATER, env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC], ['1', '1']);
     return undefined;
   });

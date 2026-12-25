@@ -672,7 +672,8 @@ them, such as `import type { RequestPermissionResponse } from
 '@agentclientprotocol/sdk'`, reads the types that package ships, with no copy of
 them in the tree.
 
-The lockfile holds the compiler for Linux on x64 alone, as the image does. On another platform, use athanor.
+The lockfile holds the compiler for Linux on x64 alone, as the image does. On Windows or macOS,
+use athanor.
 
 A file that imports `claude-code` needs [the engine's types](#the-code-tools-on-this-repository),
 and without them the script refuses to run, so no file is left out. They are Anthropic's

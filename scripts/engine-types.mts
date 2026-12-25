@@ -6,7 +6,7 @@
 // The files that import `claude-code` need its declarations. They are Anthropic's, so git ignores them. Claude
 // Code's own plugin-authoring skill carries them, and Claude Code unpacks that skill into its temporary folder
 // before it finds that nobody is signed in. So this starts the `claude` on PATH in an empty folder, with an empty
-// config folder and none of your Claude or Anthropic variables, which name keys, settings and cloud providers. It
+// config folder (the Console sign-in has one of its own) and none of your Claude or Anthropic variables, which name keys, settings and cloud providers. It
 // ends with "Not logged in", and no model is called. Settings an organisation manages on the computer still load.
 // Its exit code says nothing; the file is the gate.
 //
@@ -36,7 +36,7 @@ export function writeEngineTypes(root = ROOT, start: typeof startClaude = startC
   try {
     for (const one of [cwd, config, tmp]) mkdirSync(one);
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !YOURS.test(name)));
-    const error = start({ cwd, env: { ...env, CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_TMPDIR: tmp, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' } });
+    const error = start({ cwd, env: { ...env, CLAUDE_CONFIG_DIR: config, ANTHROPIC_CONFIG_DIR: config, CLAUDE_CODE_TMPDIR: tmp, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' } });
     const found = globSync('**/plugin-authoring/types/claude-code.d.ts', { cwd: tmp });
     if (found.length !== 1) {
       return { ok: false, lines: [
