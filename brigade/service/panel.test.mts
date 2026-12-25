@@ -79,14 +79,14 @@ type Web = Awaited<ReturnType<typeof serveWeb>>;
 type Page = Awaited<ReturnType<Web['signIn']>>;
 /** What a call carries beside its tool: the conversation it comes from. */
 type Params = { _meta?: Record<string, unknown> };
-/** What the panel's tools and the lead's own take, by name. Their values are open, as a test sends wrong ones on purpose. */
+/** What the panel's tools and the lead's own take, by name, and `more`, which none takes. Their values are open, as a test sends wrong ones on purpose. */
 type Args = { [Name in ArgName]?: unknown };
 type ArgName =
-  | 'action' | 'answers' | 'cards' | 'command' | 'decision' | 'digest' | 'entry' | 'epoch' | 'from' | 'goal' | 'how' | 'id' | 'ids' | 'isDismissed' | 'isOpen' | 'isTicked' | 'lead' | 'level' | 'line'
-  | 'member' | 'page' | 'reading' | 'request' | 'search' | 'section' | 'skipped' | 'text' | 'todos' | 'version' | 'workspace' | 'card' | 'pages' | 'historyPages' | 'includeMic' | 'harness' | 'more';
+  | 'action' | 'answers' | 'card' | 'cards' | 'command' | 'decision' | 'digest' | 'entry' | 'epoch' | 'from' | 'goal' | 'harness' | 'historyPages' | 'how' | 'id' | 'ids' | 'includeMic' | 'isDismissed' | 'isOpen' | 'isTicked' | 'lead' | 'level' | 'line'
+  | 'member' | 'more' | 'page' | 'reading' | 'request' | 'search' | 'section' | 'skipped' | 'text' | 'todos' | 'version' | 'workspace';
 /** What a call of a tool gives. */
 type Given = { isError?: boolean; content: { text: string }[] };
-/** What a look gives, but for `loose`, which the looks of these tests leave out. */
+/** What a look gives, but for `loose`, the pull requests on no card, which the looks here leave out. `satisfies` checks the rest before the casts. */
 type Look = Omit<Looked, 'loose'>;
 
 async function serve(options?: Partial<ServiceOptions>) {
@@ -841,15 +841,14 @@ test('a to-do with a Jira or a GitLab link reaches the panel with its checked ad
   const lead = await app();
   const jira = 'https://example.atlassian.net/browse/ABC-12';
   const gitlab = 'https://gitlab.com/group/sub/project/-/issues/4';
-  const set = await lead.call('set_roster', { cards: [], todos: [{ id: 't1', text: 'Read it', link: jira }, { id: 't2', text: 'And this', link: gitlab }] }, ofModel(A));
-  assert.notEqual((set as { isError?: unknown }).isError, true);
+  await lead.call('set_roster', { cards: [], todos: [{ id: 't1', text: 'Read it', link: jira }, { id: 't2', text: 'And this', link: gitlab }] }, ofModel(A));
   assert.deepEqual((await lead.snapshot()).todos, [
     { id: 't1', text: 'Read it', label: 'example.atlassian.net/browse/ABC-12', url: jira, isDone: false },
     { id: 't2', text: 'And this', label: 'gitlab.com/group/sub/project/-/issues/4', url: gitlab, isDone: false },
   ]);
   // A refused address still fails the whole call, in words that never echo it.
   const refused = await lead.call('set_roster', { cards: [], todos: [{ id: 't1', text: 'x', link: 'https://u@jira.example/x' }] }, ofModel(A));
-  assert.match(refusal(refused as unknown as Given), /link is not an https address, a GitHub link or a tracker key/);
+  assert.match(refused, /link is not an https address, a GitHub link or a tracker key/);
   assert.doesNotMatch(JSON.stringify(refused), /u@jira/);
 });
 

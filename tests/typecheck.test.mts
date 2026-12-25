@@ -32,14 +32,19 @@ test("without the engine's types the check fails with a next step, so no file is
 
 test('output the check cannot read, or a tsc that did not finish, fails', () => {
   assert.equal(run('error TS5058: The specified path does not exist.\n', 1).ok, false);
+  assert.equal(run(`${OTHER}\nerror TS5058: The specified path does not exist.\n`, 1).lines[0], 'tsc did not finish a check (exit 1).');
   assert.equal(run('', 1).ok, false);
   assert.equal(check({ args: ARGS, compile: () => ({ status: null, signal: 'SIGKILL', stdout: '' }), exists: () => true, engineTypes: true }).ok, false);
 });
 
 test('a missing option or tool is refused with a next step, before tsc runs', () => {
+  const noTsc = run('', 0, { exists: p => !/tsc$/.test(p) });
+  assert.match(noTsc.lines[0], /^No tsc at the path --tsc names\.$/);
+  const noNode = run('', 0, { exists: p => !/index\.d\.ts$/.test(p) });
+  assert.match(noNode.lines[0], /^No node\/index\.d\.ts in the folder --types names\.$/);
   const noDeps = run('', 0, { exists: p => !/node_modules$/.test(p) });
   assert.match(noDeps.lines[0], /^No node_modules\/ in the folder --deps names\.$/);
-  for (const r of [run('', 0, { args: ['--tsc', '/t/tsc'] }), run('', 0, { args: ARGS.slice(0, 4) }), run('', 0, { args: [...ARGS, '--x'] }), run('', 0, { exists: () => false }), noDeps]) {
+  for (const r of [run('', 0, { args: ['--tsc', '/t/tsc'] }), run('', 0, { args: ARGS.slice(0, 4) }), run('', 0, { args: [...ARGS, '--x'] }), noTsc, noNode, noDeps]) {
     assert.equal(r.ok, false);
     assert.match(r.lines.at(-2)!, /^NEXT: \S/);
   }
