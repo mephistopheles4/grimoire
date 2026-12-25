@@ -762,8 +762,8 @@ const openLive = async (client: Client, skill: string, path: string) => {
 
 /** The page as the service builds it, from a plain server and with no service behind it: for a test of how a page looks. */
 const openBuilt = async (skill: 'eagle-eye' | 'contract' | 'groundtrack', sourcePath: string) => {
-  const load: (input: { sourcePath: string }) => Promise<{ ok: boolean; title?: string; templateHtml?: string }> = { 'eagle-eye': loadEagleEye, contract: loadContract, groundtrack: loadGroundtrack }[skill];
-  const { templateHtml, title } = await load({ sourcePath });
+  const load: (input: object) => Promise<{ ok: boolean; title?: string; templateHtml?: string }> = { 'eagle-eye': loadEagleEye, contract: loadContract, groundtrack: loadGroundtrack }[skill];
+  const { templateHtml, title } = await load({ sourcePath } satisfies { sourcePath: string });
   assert.ok(templateHtml && title, `${skill}: the page was not built`);
   // With no port for its socket the page connects to nothing, and stays as it is.
   const { html, cspHeader } = assembleSkillPageBrowser(templateHtml, { pageId: 'built', wsPort: 0, skill, title, kind: skill }, deps.html.parse);

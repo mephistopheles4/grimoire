@@ -137,8 +137,8 @@ by the Brigade MCP service (`brigade/service/skill-pages.ts`,
 replacing the retired per-skill `page-link.mjs` scripts ([ADR 0081](../adr/0081-skill-pages-on-brigade-mcp-and-mcp-apps.md)).
 The static file emitted by `render.mjs --out` on disk stays untouched and
 makes zero network requests. Its [part documents](../spec/page-link/01-philosophy.md)
-have the design, and `brigade/service/skill-pages.test.mts` and
-`tests/skill-pages-browser.test.mts` hold what this section says.
+have the design, and `brigade/service/skill-pages.test.mts`,
+`tests/skill-page-builders.test.mts` and `tests/skill-pages-browser.test.mts` hold what this section says.
 
 The kind `page` is any self-contained `.html` file, which another plugin may
 bring (GRIM-657). What this section says holds for it too, but for what
