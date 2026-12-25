@@ -1,16 +1,15 @@
 // The pull request watch (brigade-panel C14), tested at its own seam: brigade/prs.ts
-// holds the rules with no engine import. The wiring (the second `gh` run, the
+// holds the rules with no engine import. The wiring (the reading in the snapshot, the
 // lead's turns, the submit) runs in brigade/pane-watches.test.ts.
 //
-// The fixtures have the shapes `gh` 2.103.3 printed through the fixed filter on
-// 2026-12-04: a running check has no result, and a superseded run stays beside the
+// The fixtures have the shape `entryOf` gives GitHub's answer, as it was on 2026-12-04: a running check has no result, and a superseded run stays beside the
 // later one.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PrWatch } from '../brigade/prs.ts';
 
-const { entryOf, isRoutineNote, mergedOf, newPrWatch, parseWatch, prNote, prReleased, readDone, watchOneRun, watchRun } = await import('../brigade/prs.ts');
+const { entryOf, formOf, isRoutineNote, mergedOf, newPrWatch, prNote, prReleased, readDone, watchedFrom, watchedOf } = await import('../brigade/prs.ts');
 
 /** The fields of a check and of a review that a test sets. */
 type CheckFields = Partial<Record<'n' | 'w' | 'at' | 's' | 'e' | 'a' | 'id' | 'r', unknown>>;
@@ -40,11 +39,13 @@ const pr = (number: number, over: PrFields = {}) => ({
   reviews: [],
   ...over,
 });
-const parsed = (...prs: object[]) => {
-  const r = parseWatch(JSON.stringify(prs));
-  assert.ok('value' in r, (r as { error: string }).error);
-  return r.value;
-};
+// Each goes through the form a lead's snapshot takes it in (GRIM-691), as JSON, so every rule here holds for a Claude Code lead's mod too.
+const parsed = (...prs: object[]) => watchedOf(prs).map(one => {
+  const { repo, ...form } = { repo: one.repo, ...formOf(one) };
+  const back = watchedFrom(repo, JSON.parse(JSON.stringify(form)));
+  assert.deepEqual(back, one);
+  return back;
+});
 const cards = (...pairs: [n: number, title: string][]) => new Map(pairs.map(([n, title]) => [`o/r#${n}`, title]));
 const ONE = cards([71, 'build-9']);
 const found = (w: PrWatch, over: PrFields, members = ONE, idle = true) => prNote(w, members, parsed(pr(71, over)), new Map(), idle);
@@ -225,33 +226,13 @@ test('C5: a failed-read line that did not land is told at the next read, and can
   assert.equal(prNote(w, ONE, parsed(pr(71, RED)), who, true)!.text, `${DOWN}\n${says('has failed checks')}`);
 });
 
-test('C4: the run is fixed, reads only, and asks for no title or text; a repository that fails its check builds none', () => {
-  const run = watchRun('other/proj');
-  assert.deepEqual(run!.argv, [
-    'gh', 'api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-f',
-    'query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:100,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number url isDraft isCrossRepository headRefOid mergeable mergeStateStatus reviewDecision author{login} baseRefName baseRef{target{oid}} reviews(last:100){nodes{id state authorAssociation author{login} commit{oid}}} statusCheckRollup{contexts(first:100){nodes{...on CheckRun{name conclusion startedAt checkSuite{app{slug} workflowRun{event workflow{name}}}} ...on StatusContext{context state createdAt}}}}}} merged:pullRequests(states:MERGED,first:5,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{statusCheckRollup{contexts(first:100){nodes{...on CheckRun{checkSuite{app{slug} workflowRun{event}}} ...on StatusContext{context}}}}}}}}',
-    '--jq',
-    '.data.repository|([.merged.nodes[].statusCheckRollup.contexts.nodes[]?|{e:.checkSuite.workflowRun.event,a:.checkSuite.app.slug}]|unique) as $merged|[.pullRequests.nodes[]|{number,url,isDraft,isCrossRepository,headRefOid,mergeable,mergeStateStatus,reviewDecision,author:(.author.login // ""),base:.baseRefName,tip:.baseRef.target.oid,checks:[.statusCheckRollup.contexts.nodes[]?|{n:(.name // .context),w:.checkSuite.workflowRun.workflow.name,e:.checkSuite.workflowRun.event,a:.checkSuite.app.slug,at:(.startedAt // .createdAt),s:(.conclusion // .state)}],reviews:[.reviews.nodes[]?|select(.state != "PENDING")|{id,state,as:.authorAssociation,by:.author.login,oid:.commit.oid}],merged:$merged}]',
-  ]);
-  assert.deepEqual(run!.init, { timeoutMs: 15000, env: { GH_REPO: 'other/proj' } });
-  for (const repo of [undefined, 'evil.example/o/r']) assert.equal(watchRun(repo), undefined);
-});
-
-test('C4: an answer over 1 MiB or with no list is an error that carries none of it', () => {
-  for (const out of ['EVIL', '{"EVIL":1}', `["${'EVIL'.repeat(300000)}"]`]) {
-    const r = parseWatch(out);
-    assert.ok('error' in r);
-    assert.doesNotMatch(r.error, /EVIL/);
-  }
-});
-
 test('C4: an entry of another shape is left out', () => {
   for (const over of [{ number: '71' }, { url: 'https://evil.example/o/r/pull/71' }, { url: 'https://github.com/o/r/pull/72' }, { headRefOid: 5 }, { checks: null }, { reviews: {} }, { isDraft: 'no' }, { author: 7 }, { base: 7 }]) {
     assert.deepEqual(parsed(pr(71, over)), [], JSON.stringify(over));
   }
 });
 
-test('GRIM-455: GitHub\'s own answer gives the entry the filter gives', () => {
+test('GRIM-455: GitHub\'s own answer gives the entry the rules read', () => {
   const run = (name: string, conclusion?: string | null, startedAt?: string) => ({ name, conclusion, startedAt, checkSuite: { app: { slug: 'github-actions' }, workflowRun: { event: 'pull_request', workflow: { name: 'ci' } } } });
   const review = (id: string, state: string, login: string, oid: string) => ({ id, state, authorAssociation: 'OWNER', author: { login }, commit: { oid } });
   const merged = mergedOf({ nodes: [{ statusCheckRollup: { contexts: { nodes: [run('x'), { context: 'old' }] } } }, { statusCheckRollup: null }] });
@@ -610,12 +591,19 @@ test('GRIM-565 C6: a head with no CI run is not called green, and is still ready
   assert.equal(read(newPrWatch(), { ...ran, ...DRAFT }), says(`${OWNER_APPROVED} and ${HELD_DRAFT}`));
 });
 
-test("GRIM-565 C7: the read of one pull request asks for the same and copies the merged pull requests' checks too", () => {
-  const list = watchRun('o/r')!.argv;
-  const one = watchOneRun('o/r', '71')!.argv;
-  // Every field of a pull request, and the merged ones after it.
-  const asksFor = (argv: readonly string[]) => argv.find(a => a.startsWith('query='))!.match(/number url .*$/)![0].replace(/\}+ merged:/, ' merged:');
-  assert.equal(asksFor(one), asksFor(list));
-  const [asList, asOne] = [list.at(-1), one.at(-1)];
-  assert.equal(asOne, asList!.replace('[.pullRequests.nodes[]|', '[.pullRequest|select(. != null and .state == "OPEN")|'));
+test('GRIM-691: the form of a pull request has only what the rules read, and its 30 newest reviews with the newest approval among them', () => {
+  const [one] = watchedOf([{ ...pr(71, { ...RED, reviews: Array.from({ length: 40 }, (_, i) => review(`r${i}`, { body: 'EVIL' })) }), title: 'EVIL' }]);
+  const form = formOf(one!);
+  assert.doesNotMatch(JSON.stringify(form), /EVIL|coderabbitai|mephistos/);
+  assert.deepEqual(form.reviews.map(({ id }) => id), Array.from({ length: 30 }, (_, i) => `r${i + 10}`));
+  // Thirty reviews by others after an approval don't push it out.
+  const [approved] = watchedOf([pr(71, { ...RED, reviews: [review('r0', { by: 'someone', state: 'APPROVED', as: 'OWNER' }), ...Array.from({ length: 40 }, (_, i) => review(`r${i + 1}`))] })]);
+  assert.deepEqual(formOf(approved!).reviews.map(({ id }) => id), ['r0', ...Array.from({ length: 29 }, (_, i) => `r${i + 12}`)]);
+  assert.deepEqual(Object.keys(form), ['number', 'head', 'base', 'behind', 'stands', 'unknown', 'reviews']);
+});
+
+test('GRIM-691: a note never holds a word of the form that this version does not know', () => {
+  const back = watchedFrom('o/r', { number: 71, head: 'a', behind: false, stands: ['EVIL', 'has a conflict'], unknown: ['EVIL'], reviews: [{ id: 'r1', kind: 'EVIL' }] });
+  const text = prNote(newPrWatch(), ONE, [back], new Map(), true)!.text;
+  assert.equal(text, says('has a conflict and has a new review'));
 });

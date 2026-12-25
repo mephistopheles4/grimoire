@@ -153,6 +153,9 @@ function tried(check, value, at) {
   }
 }
 
+/** For the section that no page draws, which stands in watch-shape.ts. */
+export const checks = { TEXT, NUMBER, FLAG, maybe, list, shape, tried }
+
 /** Keeps the known fields of a snapshot. A section that fails is empty in it, told of in its own tab's
  *  error and named in `failed` by its first field that does; the rest still draws. A value of another
  *  major, or with no header or level to go by, has no view: `field` names what failed. */
@@ -162,10 +165,10 @@ export function checkView(value) {
   const failed = []
   for (const [section, check] of Object.entries(SECTIONS)) {
     const read = tried(check, value[section], section)
-    if (read.field === undefined && read.kept === undefined) continue
-    view[section] = read.field === undefined ? read.kept : emptySection(section)
+    if (read.kept !== undefined) view[section] = read.kept
     if (read.field === undefined) continue
     failed.push(read.field)
+    view[section] = emptySection(section)
     view.header.errors[SECTION_TABS[section]] ??= `${read.field} came in a form that is not known here`
   }
   return { view, failed }

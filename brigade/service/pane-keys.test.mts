@@ -6,10 +6,11 @@
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf } from '../pane-key.ts';
+import { fakeGithub, pull } from './fake-github.mts';
 import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
 import { startService } from './service.ts';
@@ -129,7 +130,30 @@ test("GRIM-443: the snapshot the pane's key opens has what waits without its inp
   assert.equal(view.requests[0].id, second.id);
   assert.deepEqual(view.header.omitted.map(({ at: where, why }: { at: string; why: string }) => [where, why]), [['requests.input', 'audience'], ['ownerList.input', 'audience']]);
   assert.ok(!/the (held|passed) input/.test(JSON.stringify(view)));
+  // The watch's reading is for the mod alone (GRIM-691): the lead's own view has none.
+  assert.deepEqual(view.watch, { at: 0, repos: [] });
+  assert.ok(!/"watch"/.test(await one.call('view', {})));
+  assert.equal(await one.call('view', { section: 'watch' }), refused(REFUSALS.view));
   assert.equal(await one.pane({ look: { asked: state, mac: signed(key, 'report', state) } }), refused(PANE_KEY_REFUSALS.look));
+});
+
+test("GRIM-691: the mod's snapshot has what the service read of its lead's pull requests", async t => {
+  // The service looks for a program `gh` before it runs one. `runs` answers in its place, so this one is never run.
+  const [bin, path] = [join(work, 'bin'), process.env.PATH];
+  mkdirSync(bin, { recursive: true });
+  copyFileSync(process.execPath, join(bin, process.platform === 'win32' ? 'gh.exe' : 'gh'));
+  process.env.PATH = `${bin}${delimiter}${path}`;
+  t.after(() => void (process.env.PATH = path));
+  await serve({ runs: fakeGithub({ 'owner/repo': [7, 8].map(n => pull('owner/repo', n, { mergeStateStatus: 'CLEAN' })) }).runs });
+  const one = await lead();
+  const { key } = await one.pane({ key: true });
+  const state = JSON.stringify({ ...JSON.parse(stateOf()), roster: { cards: [{ title: 'worker', work: 'x', settings: 'x', status: 'working', pr: '7', repo: 'owner/repo' }], todos: [] } });
+  assert.deepEqual(await one.pane({ report: { state, mac: signed(key, 'report', state) } }), {});
+  const asked = JSON.stringify({ page: 'pane' });
+  const look = () => one.pane({ look: { asked, mac: signed(key, 'look', asked) } });
+  await until(async () => (await look()).watch.at > 0, 'a pass was read');
+  const { watch: { repos } } = await look();
+  assert.deepEqual(repos.map(({ repo, prs, unread }: { repo: string; prs: { number: number; stands: string[] }[]; unread: number[] }) => [repo, prs.map(({ number, stands }) => [number, stands]), unread]), [['owner/repo', [[7, ['is ready to merge']]], []]]);
 });
 
 test("brigade-panel C99: a report of another session gives the mod's snapshot another number, also when both draw the same", async () => {

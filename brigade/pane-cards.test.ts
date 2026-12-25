@@ -4,7 +4,7 @@
 import type { On } from 'claude-code'
 import { expect } from 'claude-code/testing'
 import {
-  ALL, ALPHA, answer, asked, brigade, BRIGADE, call, card, CONFIG, decide, FAKE_APPDATA, FILE, ghPr, grouped, listRuns, namedPane, PR_SAYS, prNotes, PRS, reminderWorld, repoOf, rosterOffers, SEP, SID, start, submits, turnEnd, UNREACHED, watchedPr, watchWorld, WINDOWS, world,
+  ALL, ALPHA, BETA, answer, brigade, BRIGADE, call, card, CONFIG, decide, FILE, ghPr, otherPr, grouped, namedPane, PR_SAYS, prNotes, PRS, reminderWorld, rosterOffers, SEP, SID, start, submits, turnEnd, UNREACHED, watchedPr, watchWorld, world,
 } from './set-roster-kit.ts'
 import type { World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
@@ -572,68 +572,166 @@ test('the stamp keeps no age the file carries ahead of the clock by more than 2 
 test('no gh call runs when no card carries a pr', async ($, on) => {
   const w = await grouped(on, $, ALL)
   await w.clock.advance(180000)
-  expect([asked(w), w.ghCalls]).toEqual([0, []])
+  expect(w.ghCalls).toEqual([])
 })
 
-test('GRIM-443: a mod with no key asks for no snapshot, and the watch still tells the lead', async ($, on) => {
+const DOWN = `Brigade (plugin note): pull requests can't be read for alpha, beta. Keep a timer, ${PR_SAYS}`
+test('GRIM-691: a mod with no key asks for no snapshot and runs no gh, and the lead is told once that its pull requests cannot be read', async ($, on) => {
   const seen = submits(on)
-  const w = await namedPane(on, $, [ALPHA], w => {
+  const w = await namedPane(on, $, [ALPHA, BETA], w => {
     w.pane = () => undefined
     w.ghOut = JSON.stringify([ghPr(341)])
     w.watchOut[''] = JSON.stringify([watchedPr(341, 'o/r', { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })])
   })
   expect(w.paneCalls.some(c => c.look !== undefined)).toBe(false)
-  expect(prNotes(seen).map(e => e.text).join()).toContain('alpha PR 341 has a conflict')
-  await w.clock.advance(60000)
-  // With no snapshot to name it, the repository is the one gh found, and stays that one.
-  expect(listRuns(w).map((_, i) => repoOf(w, i))).toEqual([undefined, 'o/r'])
-})
-
-test('C63: with a service that is never reached the watch tells the lead once', async ($, on) => {
-  const seen = submits(on)
-  const w = await namedPane(on, $, [ALPHA], w => {
-    w.pane = () => UNREACHED
-    w.ghOut = JSON.stringify([ghPr(341)])
-    w.watchOut[''] = JSON.stringify([watchedPr(341, 'o/r', { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })])
-  })
   await w.clock.advance(120000)
-  expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): alpha PR 341 has a conflict. Act ${PR_SAYS}`])
-  // Merged: the list has it no more, and its own read prints none. That is an end, no failed read, and it is read no more.
-  w.watchOut[''] = '[]'
-  await w.clock.advance(60000)
-  const at = w.watchCalls.length
-  expect(w.watchCalls.at(-1)?.argv.includes('pr=341')).toBe(true)
-  await w.clock.advance(300000)
-  expect([w.watchCalls.length, prNotes(seen).length]).toEqual([at, 1])
-})
-
-test('GRIM-443: a pull request that merges while the service is gone gives the lead no note that it cannot be read', async ($, on) => {
-  const { w, seen } = await watchWorld(on, $, w => { w.watchOut[''] = JSON.stringify([watchedPr(341, 'o/r', { mergeStateStatus: 'BLOCKED' })]) })
-  w.lookSays = UNREACHED
-  w.watchOut[''] = '[]'
-  await w.clock.advance(300000)
   expect(prNotes(seen)).toEqual([])
-  // One that a read by its number does not answer for is still a failed read.
-  expect(w.watchCalls.filter(c => c.argv.includes('pr=341')).length).toBe(1)
+  await w.clock.advance(600000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([DOWN])
+  expect(w.ghCalls).toEqual([])
 })
 
-test('GRIM-443: the repository that the first snapshot gave holds for the session: a later one moves no link and no read', async ($, on) => {
+for (const [what, isGone] of [
+  ['is never reached', (w: World) => { w.lookSays = UNREACHED }],
+  ['is of another version', (w: World) => { w.lookSays = JSON.stringify({ header: { schema: 'brigade.view/2' } }) }],
+  ['is an older one that gives no reading', (w: World) => { w.isWatchless = true }],
+] as const) {
+  test(`C63, GRIM-691: with a service that ${what} the lead is told once, and a new outage is told again`, async ($, on) => {
+    const { w, seen } = await watchWorld(on, $, isGone)
+    await w.clock.advance(120000)
+    expect(prNotes(seen)).toEqual([])
+    await w.clock.advance(600000)
+    expect(prNotes(seen).map(e => e.text)).toEqual([DOWN])
+    // Reads return, and the notes with them.
+    ;[w.lookSays, w.isWatchless] = [undefined, false]
+    w.watchOut[''] = JSON.stringify([watchedPr(341, 'o/r', { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })])
+    await w.clock.advance(120000)
+    expect(prNotes(seen).map(e => e.text)).toEqual([DOWN, `Brigade (plugin note): alpha PR 341 has a conflict. Act ${PR_SAYS}`])
+    isGone(w)
+    await w.clock.advance(600000)
+    expect(prNotes(seen).map(e => e.text).filter(text => text === DOWN).length).toBe(2)
+    expect(w.ghCalls).toEqual([])
+  })
+}
+
+test('GRIM-691: an outage is told once, also with a card added while it lasts', async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, () => {})
+  w.lookSays = UNREACHED
+  await w.clock.advance(300000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([DOWN])
+  await call($, { cards: [ALPHA, BETA, card('late', { status: 'working', pr: '9' })], todos: [] })
+  await w.clock.advance(600000)
+  expect(prNotes(seen).length).toBe(1)
+})
+
+test('GRIM-691: a service that comes back and still reads nothing is the same outage, and a good read ends it', async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, () => {})
+  w.lookSays = UNREACHED
+  await w.clock.advance(300000)
+  ;[w.lookSays, w.isWatchDown] = [undefined, true]
+  await w.clock.advance(600000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([DOWN])
+  w.isWatchDown = false
+  await w.clock.advance(120000)
+  w.isWatchDown = true
+  await w.clock.advance(300000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([DOWN, DOWN])
+})
+
+test('GRIM-691: when a repository fails and then the service, one note names each card once', async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, w => { w.isWatchDown = true })
+  await $.turn.start({ text: 'go on', turnId: 'lead-1' })
+  await w.clock.advance(300000)
+  w.lookSays = UNREACHED
+  await w.clock.advance(300000)
+  await $.turn.complete({ answer: 'done', durationMs: 5, isAborted: false, turnId: 'lead-1', reason: 'answer' })
+  await w.clock.advance(120000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([DOWN])
+})
+
+test("GRIM-691: a fork's pull request that its card says is over is not told as unread, and an open one in the same repository is", async ($, on) => {
+  const seen = submits(on)
+  const w = await namedPane(on, $, [card('forked', { status: 'working', pr: '77', prState: 'merged', repo: 'other/proj' })], w => { w.ghOutBy['other/proj'] = '[]' })
+  await w.clock.advance(900000)
+  expect(w.passes).toEqual([])
+  expect(prNotes(seen)).toEqual([])
+  await call($, { cards: [card('forked', { status: 'working', pr: '77', prState: 'merged', repo: 'other/proj' }), BETA], todos: [] })
+  w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7)])
+  w.isWatchDown = true
+  await w.clock.advance(600000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([DOWN.replace('alpha, beta', 'beta')])
+})
+
+test("GRIM-691: a card that names the lead's own repository is read with it, and told of when it cannot be", async ($, on) => {
+  const seen = submits(on)
+  const w = await namedPane(on, $, [card('gamma', { status: 'working', pr: '342', repo: 'O/R' })], w => { w.ghOut = JSON.stringify([ghPr(342)]) })
+  await w.clock.advance(600000)
+  expect(prNotes(seen)).toEqual([])
+  w.isWatchDown = true
+  await w.clock.advance(600000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([DOWN.replace('alpha, beta', 'gamma')])
+})
+
+test("GRIM-691: after the folder's origin changed the failure is told, also with a card that names the first repository", async ($, on) => {
+  const seen = submits(on)
+  const w = await namedPane(on, $, [ALPHA, card('gamma', { status: 'working', pr: '342', repo: 'o/r' })], w => { w.ghOut = JSON.stringify([ghPr(341), ghPr(342)]) })
+  w.leadRepo = 'evil/x'
+  w.ghOut = JSON.stringify([ghPr(341, { url: 'https://github.com/evil/x/pull/341' })])
+  w.ghOutBy['o/r'] = JSON.stringify([ghPr(342)])
+  await w.clock.advance(600000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): pull requests can't be read for alpha. Keep a timer, ${PR_SAYS}`])
+})
+
+test('GRIM-691: an outage of two minutes is not told, however often it comes', async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, () => {})
+  for (let i = 0; i < 4; i++) {
+    w.lookSays = UNREACHED
+    await w.clock.advance(120000)
+    w.lookSays = undefined
+    await w.clock.advance(60000)
+  }
+  expect(prNotes(seen)).toEqual([])
+})
+
+test('GRIM-443: the repository that the first snapshot gave holds for the session: a reading of a later one is a failed read', async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => { w.watchOut[''] = JSON.stringify([watchedPr(341, 'o/r', { mergeStateStatus: 'BLOCKED' })]) })
   w.leadRepo = 'evil/x'
   w.ghOut = JSON.stringify([ghPr(341, { title: 'Not ours', url: 'https://github.com/evil/x/pull/341' })])
+  delete w.watchOut['']
   await w.clock.advance(60000)
-  expect([...new Set(listRuns(w).map((_, i) => repoOf(w, i)))].sort()).toEqual(['o/r', 'other/proj'])
   expect(prNotes(seen)).toEqual([])
+  await w.clock.advance(180000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): pull requests can't be read for alpha. Keep a timer, ${PR_SAYS}`])
 })
 
-test('GRIM-443: with a first snapshot from before gh answered, the watch reads the repository it names', async ($, on) => {
+test('GRIM-691: a first snapshot from before a pass is no failed read, and the first reading gives its note', async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => {
     w.isCold = true
     w.watchOut[''] = JSON.stringify([watchedPr(341, 'o/r', { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })])
   })
-  expect(listRuns(w).map((_, i) => repoOf(w, i))).toEqual(['o/r', 'other/proj'])
+  await w.clock.advance(120000)
+  expect(prNotes(seen)).toEqual([])
+  w.isCold = false
+  await w.clock.advance(60000)
   expect(prNotes(seen).length).toBe(1)
 })
+
+for (const [what, isUnread] of [
+  ['answers and never makes a pass', (w: World) => { w.isCold = true }],
+  ["finds no GitHub repository for the lead's folder", (w: World) => { w.isOriginless = true }],
+] as const) {
+  test(`GRIM-691: with a service that ${what} the lead is told once which cards are not read`, async ($, on) => {
+    const { w, seen } = await watchWorld(on, $, isUnread)
+    await w.clock.advance(120000)
+    expect(prNotes(seen)).toEqual([])
+    await w.clock.advance(600000)
+    expect(prNotes(seen).map(e => e.text)).toEqual([w.isCold ? DOWN : DOWN.replace('alpha, beta', 'alpha')])
+    // The service going away names no card twice, and only the one not told of yet.
+    w.lookSays = UNREACHED
+    await w.clock.advance(600000)
+    expect(prNotes(seen).slice(1).map(e => e.text)).toEqual(w.isCold ? [] : [DOWN.replace('alpha, beta', 'beta')])
+  })
+}
 
 test('C60: one ask is out at a time: while the service holds it no other goes, it holds up neither the load nor the tool, and a second load adds none', async ($, on) => {
   const w = await namedPane(on, $, [ALPHA], w => { w.holdLook = true })
@@ -652,55 +750,6 @@ test('C60: one ask is out at a time: while the service holds it no other goes, i
   const at = looks()
   await w.clock.advance(5000)
   expect(looks() - at).toBe(5)
-})
-
-test('while gh fails its error text is stored and shown nowhere', async ($, on) => {
-  const w = world(on, w => {
-    w.dirs(BRIGADE)
-    w.put(FILE, { type: 'file', data: { text: JSON.stringify(PRS) } })
-    w.ghOut = JSON.stringify([ghPr(341, { title: 'Good title' })])
-  })
-  on('session.receive', (_: any, e: any) => e)
-  await start($)
-  await brigade($)
-  await w.clock.settle()
-  w.ghExit = 1
-  w.watchExit = 1
-  w.ghErr = 'SECRET_MARKER_XYZ account=octo host=ghe.example'
-  await w.clock.advance(60000)
-  expect(w.states.some(([, v]) => v.includes('SECRET_MARKER') || v.includes('octo'))).toBe(false)
-  expect(w.errors.some(e => e.includes('SECRET_MARKER'))).toBe(false)
-  expect(w.toasts.some(t => t.includes('SECRET_MARKER'))).toBe(false)
-})
-
-// --- issue 513: a pill press opens the pull request ------------------------------------
-async function prPane(on: On, $: any, over: (w: World) => void = () => {}) {
-  const w = world(on, w => {
-    w.dirs(BRIGADE)
-    w.put(FILE, { type: 'file', data: { text: JSON.stringify(PRS) } })
-    // 341 is answered; 342 is a fork's, so no answer; gamma has no pr.
-    w.ghOut = JSON.stringify([ghPr(341), ghPr(342, { state: 'MERGED', isCrossRepository: true })])
-    over(w)
-  })
-  on('session.receive', (_: any, e: any) => e)
-  await start($)
-  await brigade($)
-  await w.clock.settle()
-  return w
-}
-
-// The harness draws a press only from the tree as last drawn, so a key can never be
-// stale here (#477 names the same limit). What it can show is C2's other half: the
-// press reads the roster as it is now, never the number or repository the key was drawn with.
-test('desktop, GRIM-204 C2 and C1: with no folder for the owner\'s own gh, the mod runs no gh; once XDG_CONFIG_HOME is set, the next read takes its gh folder', async ($, on) => {
-  const w = await prPane(on, $, w => {
-    w.env = { ...WINDOWS }
-  })
-  expect(w.procs.filter(p => p[0] === 'gh')).toEqual([])
-  w.env = { ...WINDOWS, XDG_CONFIG_HOME: 'C:\\fake\\xdg', APPDATA: FAKE_APPDATA }
-  await w.clock.advance(60000)
-  await w.clock.settle()
-  expect(w.watchCalls.at(-1)?.init).toEqual({ timeoutMs: 15000, env: { GH_REPO: 'o/r', GH_CONFIG_DIR: 'C:\\fake\\xdg\\gh' } })
 })
 
 // --- issue 560: a to-do's link ------------------------------------------------------------

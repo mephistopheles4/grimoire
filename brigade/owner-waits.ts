@@ -4,7 +4,8 @@
 
 // @ts-ignore TS5097: Node needs the extension.
 import { hmacSha256Hex, inputDigest, keyOf, lookMessage, renewMessage, reportMessage } from './pane-key.ts'
-import { checkView } from './view-shape.mjs'
+// @ts-ignore TS5097: Node needs the extension.
+import { checkWatchedView } from './watch-shape.ts'
 import type { View } from './view-shape.mjs'
 
 /** Why this mod holds no key: none was asked yet, the service refused it (given to another call
@@ -46,7 +47,7 @@ export function lookOf(answer: string): View | 'unchanged' | 'other version' | u
     if (given.unchanged === true) return 'unchanged'
     // The list, which a service from before the snapshot answers.
     if (given.header === undefined) return undefined
-    return checkView(given).view ?? 'other version'
+    return checkWatchedView(given).view ?? 'other version'
   } catch {
     return undefined
   }

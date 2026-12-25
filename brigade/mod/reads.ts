@@ -26,7 +26,7 @@ import { where } from './host.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { startFollowing } from './lead-view.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { GH_MS, watchPulls } from './pr-watch.ts'
+import { missWatch, WATCH_MS } from './pr-watch.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { readDecisions } from './log.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -156,7 +156,7 @@ export async function arm($: EngineInterface) {
     timers = [
       $.clock.every(ROSTER_MS, () => void (live() && rosterTick($, live).then(() => reportLead($)))),
       $.clock.every(LIVE_MS, () => void (live() && pollLive($, live).then(() => reportLead($)))),
-      $.clock.every(GH_MS, () => void (live() && watchPulls($, live, true))),
+      $.clock.every(WATCH_MS, () => void (live() && missWatch($, live).catch(() => undefined))),
       $.clock.every(COPY_MS, () => void (live() && askCopy($, live))),
       $.clock.every(WAITS_MS, () => void (live() && pollWaits($, live))),
     ]

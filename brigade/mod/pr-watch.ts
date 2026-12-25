@@ -1,22 +1,16 @@
-// The pull request watch (brigade-panel C14): what `gh` says once a minute of the
-// pull requests on the cards, and the notes to the lead when one moves.
+// The pull request watch (brigade-panel C14): what the Brigade service's reading, in this lead's snapshot, says of the
+// pull requests on its cards, and the notes to the lead when one moves. The mod asks GitHub nothing itself (GRIM-691).
 
 import { atom, read } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 import type { Card, Roster } from '../types'
+import type { ViewWatch } from '../view-shape.mjs'
 // @ts-ignore TS5097: Node needs the extension.
 import { cardPrs, cardRepo, groupCards, loosePulls, looseSaid } from '../view.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { CardPr, PullsSaid } from '../view.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { MAX_ONE_READS, rotate, withGhConfig } from '../roster.ts'
-// @ts-ignore TS5097: Node needs the extension.
-import type { GhRun } from '../roster.ts'
-import {
-  isNone, isRoutineNote, newPrWatch, noSession, parseWatch, prNote, prReleased, readDone, watchHereRun, watchOneRun,
-  watchRun,
-// @ts-ignore TS5097: Node needs the extension.
-} from '../prs.ts'
+import { isRoutineNote, newPrWatch, noSession, prNote, prReleased, readDone, watchedFrom } from '../prs.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { WatchedPr } from '../prs.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -24,41 +18,26 @@ import { leadPost } from '../lead-relay.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { shared } from './state.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { hostTold, ownGhConfigNow } from './host.ts'
-// @ts-ignore TS5097: Node needs the extension.
-import { leadView, saidOf, viewLack, movesOf } from './lead-view.ts'
+import { leadView, saidOf, movesOf } from './lead-view.ts'
 
 const roster = atom({ plugin: 'grimoire', key: 'roster' } as const, { cards: [], todos: [] })
 
-// How often the watch reads.
-export const GH_MS = 60000
+// How often it is counted whether the service answered. It reads GitHub as often, and each of its readings is taken as it comes.
+export const WATCH_MS = 60000
 
-// What the pull request watch reads, once a minute while the reads go on: one fixed `gh api graphql` query for the
-// lead's own repository, and the same for the other repositories the cards are in, taking turns (issue 408),
-// with that checked owner/name as GH_REPO in the run's environment, so no roster text, number or title reaches its
-// command line. It asks for other fields than a row has, and for the lead's note alone, so it is the mod's own and
-// goes on with no service. A to-do's pull request link press runs the other fixed list, `gh pr view <number> --web`
-// (issue 560), whose number is the one checked value on its command line; a pill press runs no `gh` (GRIM-204).
-// `gh`'s error text is never read, shown or stored.
-
-// When the last reads started, on the engine clock.
-let watchedAt: number | undefined
-let watching = false
-// The named repository run last: the next minute's turn starts after it.
-let watchedLast: string | undefined
-// By repository and number, the ones it found to have ended: while no newer snapshot comes, this says so.
-export const watchEnded = new Set<string>()
-// At most this many named repositories a minute, besides the base one: 6 runs a minute in all, the number README.md,
-// SECURITY.md, docs/brigade-page.md and the threat model's detail page brigade.md (R6 and the engine-calls table)
-// give. Change them together. Past those, each may read up to MAX_ONE_READS pull requests by number (GRIM-419).
-const NAMED_RUNS = 5
-// The pull request watch (brigade-panel C14): module memory. The base
-// repository's reads are counted under the empty name.
+// The pull request watch (brigade-panel C14): module memory. The lead's own repository is counted under the empty name.
 const prWatch = newPrWatch()
+// Under this name, the minutes in which the service gave no reading. No repository has it.
+const NO_SERVICE = ' '
+// The service's pass whose reading was taken last, by its start.
+let takenAt = 0
+// Whether an answer with a reading's place in it came since the last minute was counted.
+let isHeard = false
+// The repositories a new reading had since that minute, by the names their failed reads are counted under.
+const covered = new Set<string>()
 
 // The pull requests the shown cards carry, each with its card's title, its repository, which is the
-// empty name for the lead's own on a card that names none, and the state `gh` gave it, when that is known: `closed` also stands for a
-// merged one that the watch alone knows has ended. One whose
+// empty name for the lead's own on a card that names none, and the state `gh` gave it, or its card, when that is known. One whose
 // `repo` fails the check is left out. Then the roster's pull requests with no session (GRIM-581): one in the
 // lead's own repository goes under the empty name too, so that repository is read once.
 type ShownPr = { title: string; repo: string; n: number; state: string | undefined }
@@ -71,90 +50,45 @@ const repoShown = (p: CardPr, said: ReturnType<PullsSaid>, own: string | undefin
 }
 /** The cards, each pull request with the repository it is known to be in, for `loosePulls`. */
 export const placedCards = (cards: readonly Card[]) => cards.map(c => ({ prs: cardPrs(c).map((p, k) => ({ ...p, repo: p.repo ?? saidOf(c, p, k)?.repo })) }))
-const shownPrs = (cards: readonly Card[], loose: Roster['prs']): ShownPr[] => {
+const shownPrs = (cards: readonly Card[], loose: Roster['prs'], own: string | undefined): ShownPr[] => {
   const g = groupCards(cards, movesOf(cards))
   const shown: ShownPr[] = []
-  const own = shared.watchedRepo?.toLowerCase()
   for (const { c } of [...g.working, ...g.finished]) {
     for (const [k, p] of cardPrs(c).entries()) {
       const said = saidOf(c, p, k)
       const repo = repoShown(p, said, own)
       if (repo === undefined) continue
-      const isEnded = (leadView === undefined || viewLack !== undefined) && watchEnded.has(`${repo}#${Number(p.pr)}`)
-      shown.push({ title: c.title, repo, n: Number(p.pr), state: isEnded ? 'closed' : said?.state })
+      // GitHub's answer has no row for a fork's, so the card says whether that one is over, as the service takes it.
+      shown.push({ title: c.title, repo, n: Number(p.pr), state: said?.state ?? p.prState })
     }
   }
-  const isStale = leadView === undefined || viewLack !== undefined
   for (const { repo: named, number: n } of loosePulls(loose, placedCards(cards), own)) {
     const repo = named === own ? '' : named
     const { state } = looseSaid(leadView, named, n)
-    shown.push({ title: noSession(named), repo, n, state: isStale && watchEnded.has(`${repo}#${n}`) ? 'closed' : state })
+    shown.push({ title: noSession(named), repo, n, state })
   }
   return shown
 }
 
-// The watch's read of one repository (brigade-panel C14). A failed run is a failed read, and so is one without a pull request
-// that the snapshot calls open: an entry of another shape is left out, and the lead would have neither a note nor a
-// timer for it. The base run names no repository until its first good answer has, and then asks for that one.
-async function watchPrs($: EngineInterface, open: () => boolean, repo: string, wanted: readonly ShownPr[]): Promise<readonly WatchedPr[]> {
-  const read = async (run: GhRun | undefined): Promise<readonly WatchedPr[] | 'none' | undefined> => {
-    const own = withGhConfig(run, await ownGhConfigNow($))
-    if (own === undefined || !open()) return undefined
-    try {
-      const ran = await $.process.run([...own.argv], own.init)
-      if (ran.exitCode !== 0 || ran.isStdoutTruncated !== false || typeof ran.stdout !== 'string') return undefined
-      if (isNone(ran.stdout)) return 'none'
-      const parsed = parseWatch(ran.stdout)
-      if (!('value' in parsed)) return undefined
-      const want = (repo === '' ? (shared.watchedRepo ?? parsed.value[0]?.repo) : repo)?.toLowerCase()
-      return parsed.value.every(p => p.repo === want) ? parsed.value : undefined
-    } catch {
-      return undefined
-    }
-  }
-  const want = repo === '' ? shared.watchedRepo : repo
-  const answer = await read(want === undefined ? watchHereRun() : watchRun(want))
-  if (!open()) return []
-  if (answer === undefined) {
-    readDone(prWatch, repo, false)
-    return []
-  }
-  const listed = answer === 'none' ? [] : answer
-  if (repo === '') shared.watchedRepo ??= listed[0]?.repo
-  const isOpen = [...new Set(wanted.filter(({ state }) => state === 'open' || state === 'draft').map(({ n }) => n))]
-  // With no snapshot nothing says which are open.
-  const unknown = leadView === undefined ? [...new Set(wanted.filter(({ state }) => state === undefined).map(({ n }) => n))] : []
-  let found = listed
-  // GRIM-419: a card's open pull request past the 100 newest open is read by its number,
-  // at most MAX_ONE_READS of them, each as the list's read is checked. One that is open no more has ended, and the
-  // service may not have said so yet, or may be gone.
-  const ended: number[] = []
-  for (const n of [...isOpen, ...unknown].filter(n => !listed.some(p => p.number === n)).slice(0, MAX_ONE_READS)) {
-    const one = await read(watchOneRun(repo === '' ? shared.watchedRepo : repo, String(n)))
-    if (!open()) return []
-    if (one === 'none') ended.push(n)
-    else found = [...found, ...(one ?? []).filter(p => p.number === n)]
-  }
-  for (const n of ended) watchEnded.add(`${repo}#${n}`)
-  readDone(prWatch, repo, isOpen.every(n => ended.includes(n) || found.some(p => p.number === n)))
-  return found
-}
-
-// Hands the lead what one pass of reads found, as one fixed note, not awaited: a
-// submit that is dropped or rejected leaves it for the next read. A card whose pull
-// request is known merged is not one to keep a timer for. `idle` is false when a
-// turn of the lead's ran during the pass: it may have merged what the pass read.
-function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly WatchedPr[], idle: boolean) {
+/** What the shown cards carry, as `prNote` takes it. */
+function carried(shown: readonly ShownPr[], own: string | undefined) {
   const members = new Map<string, string>()
   const cardsOf = new Map<string, string[]>()
   for (const { title, repo, n, state } of shown) {
-    const key = `${repo === '' ? (shared.watchedRepo ?? '').toLowerCase() : repo}#${n}`
+    const key = `${repo === '' ? (own ?? '') : repo}#${n}`
     if (!members.has(key)) members.set(key, title)
-    // A card with several pull requests is named once in its repository's list.
+    // A card with several pull requests is named once in its repository's list. One whose pull request is known merged is
+    // not one to keep a timer for.
     const titles = cardsOf.get(repo) ?? []
     const isOver = state === 'merged' || (state === 'closed' && title === noSession(key.slice(0, key.indexOf('#'))))
     if (!isOver && !titles.includes(title)) cardsOf.set(repo, [...titles, title])
   }
+  return { members, cardsOf }
+}
+
+// Hands the lead what was found, as one fixed note, not awaited: a submit that is dropped or rejected leaves it for the
+// next reading.
+function notePrs($: EngineInterface, { members, cardsOf }: ReturnType<typeof carried>, found: readonly WatchedPr[], idle: boolean) {
   const note = prNote(prWatch, members, found, cardsOf, idle)
   if (note === undefined) return
   // Through the lead relay, as every Brigade line (brigade-panel C46).
@@ -168,48 +102,70 @@ function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly 
   )
 }
 
-// `tick` is the timer's own call, which always runs; the call at arm waits out
-// a minute since the last one, so a quick reopen asks once. One run goes at a
-// time: the base run first, then the named repositories whose turn it is, each
-// after its own host check. A minute whose runs overrun finds `watching` set and
-// waits for the next.
-export async function watchPulls($: EngineInterface, open: () => boolean, tick: boolean) {
-  if (watching) return
-  watching = true
-  const turns = shared.leadTurns.running ? undefined : shared.leadTurns.started
-  const idle = () => shared.leadTurns.started === turns
-  try {
-    const { cards, prs: loose } = await read($, roster)
-    const shown = shownPrs(cards, loose)
-    const found: WatchedPr[] = []
-    // A repository whose shown pull requests have all ended is not read.
-    const wanted = new Map<string, ShownPr[]>()
-    for (const one of shown) if (one.state !== 'merged' && one.state !== 'closed') wanted.set(one.repo, [...(wanted.get(one.repo) ?? []), one])
-    if (wanted.size === 0) {
-      // Nothing to read, but the watch forgets what no card carries.
-      notePrs($, shown, found, idle())
-      return
+/**
+ * Takes the reading in an answer of the service, once for each of its passes. With the lead at work, or at work since
+ * the pass started, it is taken in and nothing is told: the lead may have merged what the pass read.
+ */
+export async function takeWatch($: EngineInterface, live: () => boolean, { at, repos }: ViewWatch) {
+  isHeard = true
+  if (at === 0 || at === takenAt) return
+  takenAt = at
+  const { cards, prs: loose } = await read($, roster)
+  if (!live()) return
+  const given = repos.find(({ isOwn }) => isOwn)?.repo
+  shared.watchedRepo ??= given
+  const own = shared.watchedRepo?.toLowerCase()
+  const shown = shownPrs(cards, loose, own)
+  const found: WatchedPr[] = []
+  // One result for each name, or a good one would clear the failed one's count.
+  const isRead = new Map<string, boolean>()
+  for (const { repo, prs, unread } of repos) {
+    found.push(...prs.map(pr => watchedFrom(repo, pr)))
+    // A card can name the lead's own repository too, and is then counted under that name.
+    for (const name of repo === own ? ['', repo] : [repo]) {
+      isRead.set(name, !shown.some(one => one.repo === name && one.state !== 'merged' && one.state !== 'closed' && unread.includes(one.n)))
     }
-    const now = await $.clock.now()
-    if (!tick && watchedAt !== undefined && now - watchedAt < GH_MS) return
-    watchedAt = now
-    const due = rotate([...wanted.keys()].filter(repo => repo !== ''), watchedLast, NAMED_RUNS)
-    const runs = [...(wanted.has('') ? [''] : []), ...due]
-    for (const [i, repo] of runs.entries()) {
-      const isTold = await hostTold($)
-      if (!open()) return
-      // A failed host check stops the minute: every repository still due has a failed read, and the turn moves past them.
-      if (!isTold) {
-        for (const left of runs.slice(i)) readDone(prWatch, left, false)
-        watchedLast = due.at(-1) ?? watchedLast
-        break
-      }
-      if (repo !== '') watchedLast = repo
-      found.push(...(await watchPrs($, open, repo, wanted.get(repo) ?? [])))
-      if (!open()) return
-    }
-    notePrs($, shown, found, idle())
-  } finally {
-    watching = false
   }
+  // The folder's origin was changed since the session's first snapshot, so the lead's own repository was not read.
+  if (given !== undefined && given !== own) isRead.set('', false)
+  const { members, cardsOf } = carried(shown, own)
+  // The service is back, and what it still can't read was told of already.
+  const toldOfService = prWatch.told.get(NO_SERVICE)
+  if (toldOfService) for (const [repo, titles] of cardsOf) prWatch.told.set(repo, new Set([...(prWatch.told.get(repo) ?? []), ...titles.filter(title => toldOfService.has(title))]))
+  readDone(prWatch, NO_SERVICE, true)
+  for (const [repo, isGood] of isRead) {
+    covered.add(repo)
+    readDone(prWatch, repo, isGood)
+  }
+  notePrs($, { members, cardsOf }, found, !shared.leadTurns.running && shared.leadTurns.endedAt <= at)
+}
+
+/**
+ * Counts a minute with no answer of the service as a failed read, whatever the reason: it is not there, this mod holds no
+ * key, or it is an older one that gives no reading. After three the lead is told, once until a reading comes again. A
+ * service that answers and reads nothing of a repository, as when the lead's folder names none on GitHub, fails that one.
+ */
+export async function missWatch($: EngineInterface, live: () => boolean) {
+  const wasHeard = isHeard
+  isHeard = false
+  const newlyRead = new Set(covered)
+  covered.clear()
+  const { cards, prs: loose } = await read($, roster)
+  if (!live()) return
+  const own = shared.watchedRepo?.toLowerCase()
+  const prs = shownPrs(cards, loose, own)
+  const shown = carried(prs, own)
+  // The cards already told of, by a repository's failure too, are not named again.
+  const told = new Set([...prWatch.told.values()].flatMap(titles => [...titles]))
+  const toldOfService = prWatch.told.get(NO_SERVICE) ?? new Set()
+  const ofService = toldOfService.size > 0 ? [] : [...new Set([...shown.cardsOf.values()].flat())].filter(title => !told.has(title))
+  // While that note stands, a repository's failure names none of its cards again.
+  for (const [repo, titles] of shown.cardsOf) shown.cardsOf.set(repo, titles.filter(title => !toldOfService.has(title)))
+  shown.cardsOf.set(NO_SERVICE, ofService)
+  if (wasHeard) {
+    prWatch.fails.delete(NO_SERVICE)
+    const open = new Set(prs.filter(({ state }) => state !== 'merged' && state !== 'closed').map(({ repo }) => repo))
+    for (const repo of open) if (!newlyRead.has(repo)) readDone(prWatch, repo, false)
+  } else readDone(prWatch, NO_SERVICE, false)
+  notePrs($, shown, [], !shared.leadTurns.running)
 }

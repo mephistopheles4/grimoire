@@ -100,12 +100,14 @@ repository on another host is `host/path`, such as `gitlab.com/group/name`. The 
 it. Such a pull request has no link and shows only the state the lead gave. A row that names none means the repository its
 session works in, and with no such session known, the `origin` of the lead's folder.
 
-In Claude Code, while one of these pull requests is open, the mod itself reads its checks, merge state, target branch and
-reviews once a minute, with the page open or not, at most 6 runs a minute in all. A row's pull request older than the 100
-newest open is read by its number, at most five a repository each minute, and no more once it is merged or closed. Once the lead is
+In Claude Code, while one of these pull requests is open, the service reads its checks, merge state, target branch and
+reviews once a minute too, with the page open or not, and gives them to the mod. Once the lead is
 idle, the mod tells it when one has failed checks, a conflict, an approval or a new review, has had no CI run on its head for 5
 minutes or more, is ready to merge, or is approved and green but still a draft or blocked, when the branch it targets moved,
-and when it can't read them three times in a row. **The details need `gh` installed and signed in, the Brigade service, and a
+and when they can't be read three times in a row. The notes stop, after one that says so, when the service gives no
+reading: when the Brigade server is not connected, when the mod holds no key until you restart Claude, or when an older
+service still runs after an update because it has live members. The same goes for the cards of a repository the service can't
+read, or that name none in a folder whose `origin` is not on GitHub. They go on by themselves once a reading comes. **The details need `gh` installed and signed in, the Brigade service, and a
 lead in a checkout of a github.com repository.** The details of a pull request opened from a fork are never shown.
 
 ### Decisions

@@ -114,7 +114,7 @@ function reviewOf(lead: string, writer: string, log: LeadState['log'] | undefine
   return { logs, states: withLeadFlags(mergeMarks([marks], Date.now()), logs, lead) }
 }
 
-export function openReports({ members, pullRequests, sessions, repositoryOf = repositoryAt }: { sessions?: Pick<Sessions, 'look' | 'first'>; members: Pick<Members, 'of' | 'leftovers' | 'figures' | 'rejoins' | 'terminal' | 'isInVoiceRoom'>; pullRequests: Pick<PullRequests, 'look'>; repositoryOf?: typeof repositoryAt }): Reports {
+export function openReports({ members, pullRequests, sessions, repositoryOf = repositoryAt }: { sessions?: Pick<Sessions, 'look' | 'first'>; members: Pick<Members, 'of' | 'leftovers' | 'figures' | 'rejoins' | 'terminal' | 'isInVoiceRoom'>; pullRequests: Pick<PullRequests, 'look'> & Partial<Pick<PullRequests, 'watched'>>; repositoryOf?: typeof repositoryAt }): Reports {
   const reports = new WeakMap<Caller, Report>()
   /** The repository of each lead's folder, asked of git once and undefined until it answers. */
   const pinned = new WeakMap<Caller, { repository?: string; done?: Promise<void> }>()
@@ -135,7 +135,7 @@ export function openReports({ members, pullRequests, sessions, repositoryOf = re
       leads: { roster: () => roster, ticks: () => ticks, review: () => review, autonomy: () => level },
       members: { of: own, leftovers: members.leftovers, figures: members.figures, rejoins: members.rejoins, terminal: members.terminal, isInVoiceRoom: members.isInVoiceRoom },
       // A card that names no repository takes its member's, else the lead's folder's (GRIM-509).
-      pullRequests: { look: (connection, lead) => pullRequests.look(connection, lead, { cards, prs: 'value' in roster ? roster.value?.prs : undefined, own: own(), pinnedRepo: pinnedOf(who) }) },
+      pullRequests: { look: (connection, lead) => pullRequests.look(connection, lead, { cards, prs: 'value' in roster ? roster.value?.prs : undefined, own: own(), pinnedRepo: pinnedOf(who) }), watched: pullRequests.watched },
       ...(sessions ? { sessions: { look: () => sessions.look(who, cards, own()) } } : {}),
       reports: said,
       archiveLeft,

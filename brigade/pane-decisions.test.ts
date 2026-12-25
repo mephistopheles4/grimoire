@@ -1,49 +1,12 @@
 
 import { expect } from 'claude-code/testing'
 import {
-  browserPress, browserService, typedBrowser,   added, asked, BG_ID, BRIGADE, brigade, call, callAt, card, DECISIONS, decisionsPane, DESKTOP, FILE, flagMark, flagPane, FULL, GOOD, grouped, idRow, kept, LAUNCH, liveRows, load, loads, LOG, logText, macos, MARKS, marksText, MID, MINUTE, NOT_OFFERED, OWN_MARKS, ownMarks, pane, PEER, PEER_MARKS, poll, PRS, putRecord, readsOf, READY, rosterOffers, S1, seed, SEEDED, SEP, SERVICE_RECORDS, SESSIONS, SID, SKILL_TEXT, start, TRANSCRIPT, UNIX_HOME, world,
+  browserPress, browserService, typedBrowser,   added, BG_ID, BRIGADE, brigade, call, callAt, card, DECISIONS, decisionsPane, DESKTOP, FILE, flagMark, flagPane, FULL, GOOD, grouped, idRow, kept, LAUNCH, liveRows, load, loads, LOG, logText, MARKS, marksText, MID, MINUTE, NOT_OFFERED, OWN_MARKS, ownMarks, pane, PEER, PEER_MARKS, poll, putRecord, readsOf, READY, rosterOffers, S1, seed, SEEDED, SEP, SERVICE_RECORDS, SESSIONS, SID, SKILL_TEXT, start, TRANSCRIPT, world,
 } from './set-roster-kit.ts'
 import type { World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
 
 // --- issue 339: fixes from the first review round ---------------------------------
-
-test('opening the mod does not wait on the first gh call: the reply comes and the tool is offered while gh runs', async ($, on) => {
-  const w = world(on, w => {
-    w.dirs(BRIGADE)
-    w.put(FILE, { type: 'file', data: { text: JSON.stringify(PRS) } })
-    w.holdWatch = true
-  })
-  on('session.receive', (_: any, e: any) => e)
-  await start($)
-  // Every session is offered the lead's tools at its start (GRIM-346); this test counts the offers after it.
-  w.registered.length = 0
-  const reply = await brigade($)
-  expect(reply.text).toContain('`set_roster` is ready')
-  expect(rosterOffers(w)).toEqual(['set_roster'])
-  await w.clock.settle()
-  expect(asked(w)).toBe(1)
-  // A tick that finds a call still running does nothing.
-  await w.clock.advance(120000)
-  expect(asked(w)).toBe(1)
-  w.holdWatch = false
-  w.releaseWatch()
-  await w.clock.settle()
-})
-
-test('on macOS gh runs whatever the PATH holds, an empty or relative entry included', async ($, on) => {
-  const w = world(on, w => {
-    w.dirs(BRIGADE)
-    w.put(FILE, { type: 'file', data: { text: JSON.stringify(PRS) } })
-    macos(w)
-    w.env = { ...UNIX_HOME, PATH: '/usr/bin::bin' }
-  })
-  on('session.receive', (_: any, e: any) => e)
-  await start($)
-  await brigade($)
-  await w.clock.settle()
-  expect(asked(w)).toBe(1)
-})
 
 // --- the live poll's source (#347) --------------------------------------------
 //

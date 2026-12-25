@@ -829,7 +829,7 @@ test('a Skill load ran only when the Skill tool says it succeeded', () => {
 
 // --- issue 415: a card's repository and the per-repository gh run ----------------
 
-const { REPO, REPO_ANY, answerFor, repositoryPlace, rotate } = roster;
+const { REPO, REPO_ANY, answerFor, repositoryPlace } = roster;
 
 // None is an owner/name on github.com, so no `gh` run is built for one: a host part, a dotted owner, a
 // leading hyphen or dot, `.` and `..`, an owner over 39 or a name over 100,
@@ -938,38 +938,6 @@ test('the owner/name pattern matches the whole value', () => {
   assert.ok(REPO.source.startsWith('^') && REPO.source.endsWith('$'));
 });
 
-// GRIM-204: the mod's gh runs read the owner's own gh folder, the one gh picks with
-// GH_CONFIG_DIR unset, whatever folder Claude Code's environment names. Made-up paths.
-test('GRIM-204 C1: the owner\'s own gh folder follows gh\'s order: XDG_CONFIG_HOME, then AppData on Windows, then the home folder', () => {
-  const { ownGhConfig } = roster;
-  const win = { windows: true, xdg: undefined, appData: 'C:\\fake\\AppData\\Roaming', home: 'C:\\fake\\home' };
-  assert.equal(ownGhConfig(win), 'C:\\fake\\AppData\\Roaming\\GitHub CLI');
-  assert.equal(ownGhConfig({ ...win, xdg: 'C:\\fake\\xdg' }), 'C:\\fake\\xdg\\gh');
-  // A trailing separator is dropped before the folder's own name.
-  assert.equal(ownGhConfig({ ...win, xdg: 'C:\\fake\\xdg\\' }), 'C:\\fake\\xdg\\gh');
-  assert.equal(ownGhConfig({ ...win, appData: undefined }), 'C:\\fake\\home\\.config\\gh');
-  const posix = { windows: false, xdg: undefined, appData: '/fake/appdata', home: '/fake/home' };
-  assert.equal(ownGhConfig(posix), '/fake/home/.config/gh');
-  assert.equal(ownGhConfig({ ...posix, xdg: '/fake/xdg' }), '/fake/xdg/gh');
-  // An empty value counts as unset, as gh counts it.
-  assert.equal(ownGhConfig({ ...win, xdg: '', appData: '' }), 'C:\\fake\\home\\.config\\gh');
-});
-
-test('GRIM-204 C2: no folder when none is set, or a value is not an absolute path on its host or holds a control character; it never falls back past one', () => {
-  const { ownGhConfig } = roster;
-  assert.equal(ownGhConfig({ windows: true, xdg: undefined, appData: undefined, home: undefined }), undefined);
-  assert.equal(ownGhConfig({ windows: false, xdg: undefined, appData: undefined, home: '' }), undefined);
-  for (const bad of ['fake\\AppData', '.\\AppData', '/fake/AppData', 'C:fake', 'C:\\fake\nX', 'C:\\fake\u0000', 7, null]) {
-    assert.equal(ownGhConfig({ windows: true, xdg: undefined, appData: bad, home: 'C:\\fake\\home' }), undefined, JSON.stringify(bad));
-  }
-  for (const bad of ['fake/home', './home', 'C:\\fake\\home', '/fake\nhome']) {
-    assert.equal(ownGhConfig({ windows: false, xdg: undefined, appData: undefined, home: bad }), undefined, JSON.stringify(bad));
-  }
-  // A bad XDG_CONFIG_HOME is no folder: gh would use it, so nothing below it stands in.
-  assert.equal(ownGhConfig({ windows: false, xdg: 'relative', appData: undefined, home: '/fake/home' }), undefined);
-  assert.equal(ownGhConfig({ windows: true, xdg: 'relative', appData: 'C:\\fake\\AppData', home: 'C:\\fake\\home' }), undefined);
-});
-
 const ghRow = (number: number, repo: string, over: Partial<GhPr> = {}): GhPr => ({ number, title: `PR ${number}`, state: 'open', additions: 1, deletions: 1, updatedAt: 0, repo, ...over });
 
 test('an answer counts for a named repository only when every pull request names that repository, case folded', () => {
@@ -982,21 +950,6 @@ test('an answer counts for a named repository only when every pull request names
   assert.equal(answerFor('other/proj', new Map([[7, ghRow(7, 'evil/other/proj')]])), undefined);
   // An empty list names no other repository: an answer with no rows.
   assert.equal(answerFor('other/proj', new Map())!.size, 0);
-});
-
-test('the named runs take turns: at most the cap a minute, in order, from where the last minute stopped', () => {
-  const repos = ['g/7', 'a/1', 'c/3', 'b/2', 'e/5', 'd/4', 'f/6'];
-  assert.deepEqual(rotate(repos, undefined, 5), ['a/1', 'b/2', 'c/3', 'd/4', 'e/5']);
-  assert.deepEqual(rotate(repos, 'e/5', 5), ['f/6', 'g/7', 'a/1', 'b/2', 'c/3']);
-  assert.deepEqual(rotate(repos, 'c/3', 5), ['d/4', 'e/5', 'f/6', 'g/7', 'a/1']);
-  // Fewer than the cap: each once, still from where the last stopped.
-  assert.deepEqual(rotate(['a/1', 'b/2'], 'a/1', 5), ['b/2', 'a/1']);
-  assert.deepEqual(rotate(['a/1'], 'a/1', 5), ['a/1']);
-  // A last one no card names any more: the next after it in order.
-  assert.deepEqual(rotate(['a/1', 'c/3', 'd/4'], 'b/2', 2), ['c/3', 'd/4']);
-  assert.deepEqual(rotate(['a/1', 'c/3'], 'z/9', 5), ['a/1', 'c/3']);
-  assert.deepEqual(rotate(['a/1', 'a/1', 'b/2'], undefined, 5), ['a/1', 'b/2']);
-  assert.deepEqual(rotate([], 'a/1', 5), []);
 });
 
 test('the head-chef roster reference\'s example call passes the tool\'s strict check, every field as the check reads it', async () => {

@@ -62,7 +62,7 @@ export const entryFields = (entries: readonly Entry[], own: readonly DispatchRec
 type InTerminal = ReturnType<Members['terminal']>
 
 /** Where one lead's panel comes from. */
-export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'autonomy'>; members: Pick<Members, 'of' | 'leftovers' | 'figures' | 'rejoins' | 'terminal' | 'isInVoiceRoom'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'plans'>
+export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'autonomy'>; members: Pick<Members, 'of' | 'leftovers' | 'figures' | 'rejoins' | 'terminal' | 'isInVoiceRoom'>; pullRequests: Pick<PullRequests, 'look'> & Partial<Pick<PullRequests, 'watched'>>; usage: Pick<Usage, 'plans'>
   /** For a Claude Code lead: what the engine's own files say of its cards' sessions, and the last reports in its chat. */
   sessions?: { look(): ReturnType<Sessions['look']> }
   reports?: readonly Said[]

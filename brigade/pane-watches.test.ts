@@ -6,22 +6,24 @@ import { expect } from 'claude-code/testing'
 import { QUIET_MAX_MS } from './lead-relay.ts'
 import { keyOf, renewSecretOf } from './pane-key.ts'
 import {
-  brigade, BRIGADE, BROWSER_OPENED, browserService, call, card, decisionsPane, FILE, ghPr, GOOD, kept, keyService, listRuns, liveRows, macos, namedPane, otherPr, OWN_GH, pageLevel, PANE_KEY, PR_NOTE, PR_SAYS, prNotes, putRecord, readLevel, readsOf, reloadMod, RENEW_NONCE, RENEWED_AGAIN, RENEWED_KEY, roster, SEEDED, sendingWorld, sendTo, SEP, SERVICE_RECORDS, SESSIONS, SID, start, submits, typedBrowser, typedLevel, UNREACHED, watchedPr, watchWorld, world,
+  brigade, BRIGADE, BROWSER_OPENED, browserService, call, card, decisionsPane, FILE, ghPr, GOOD, kept, keyService, liveRows, namedPane, otherPr, pageLevel, PANE_KEY, PR_NOTE, PR_SAYS, prNotes, putRecord, readLevel, readsOf, reloadMod, RENEW_NONCE, RENEWED_AGAIN, RENEWED_KEY, roster, SEEDED, sendingWorld, sendTo, SEP, SERVICE_RECORDS, SESSIONS, SID, start, submits, typedBrowser, typedLevel, UNREACHED, watchedPr, watchWorld, world,
 } from './set-roster-kit.ts'
 import type { World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
 
 // --- the pull request watch (brigade-panel C14) ----------------------------------------
 //
-// The rules are held in tests/brigade-prs.test.mts; these drive the wiring: when
-// the second run goes, the lead's turns, and the submit.
+// The rules are held in tests/brigade-prs.test.mts; these drive the wiring: the reading in
+// the snapshot, the lead's turns, and the submit.
 const FAR = 'gitlab.com/group/sub/app'
-test('GRIM-287: the mod runs no gh for a card on another host, not even for its number in the lead\'s own repository', async ($, on) => {
-  const w = await namedPane(on, $, [card('far', { status: 'working', pr: '7', repo: FAR })], w => {
-    w.watchOut[''] = JSON.stringify([watchedPr(7)])
+test('GRIM-287: a card on another host gets no note, not even of its number in the lead\'s own repository', async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, w => {
+    w.put(FILE, { type: 'file', data: { text: JSON.stringify(roster(card('far', { status: 'working', pr: '341', repo: FAR }), card('near', { status: 'working', pr: '342' }))) } })
+    w.ghOut = JSON.stringify([ghPr(341), ghPr(342)])
+    w.watchOut[''] = JSON.stringify([watchedPr(341), watchedPr(342)])
   })
-  await w.clock.advance(120000)
-  expect(w.watchCalls).toEqual([])
+  await w.clock.advance(300000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): near PR 342 is ready to merge. Act ${PR_SAYS}`])
 })
 
 test('GRIM-287: the registered set_roster schema takes a repository on another host for a card and each of its pull requests', async ($, on) => {
@@ -34,42 +36,31 @@ test('GRIM-287: the registered set_roster schema takes a repository on another h
   expect(new RegExp(prs.items.properties.repo.pattern).test(FAR)).toBe(false)
 })
 
-test("an open pull request on a card is read once a minute per repository, and the lead gets one note, framed as the plugin's", async ($, on) => {
+test("GRIM-691: a lead gets one note of what the service read, framed as the plugin's, and the mod runs no gh", async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => {
     w.watchOut[''] = JSON.stringify([watchedPr(341), watchedPr(999)])
     // A draft is watched too.
     w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7, { isDraft: true })])
     w.watchOut['other/proj'] = JSON.stringify([watchedPr(7, 'other/proj', { isDraft: true, mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })])
   })
-  expect(w.watchCalls.map(c => c.init)).toEqual([{ timeoutMs: 15000, env: { GH_REPO: 'o/r', ...OWN_GH } }, { timeoutMs: 15000, env: { GH_REPO: 'other/proj', ...OWN_GH } }])
-  expect(w.watchCalls[0]?.argv.slice(0, 7)).toEqual(['gh', 'api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}'])
-  expect(w.watchCalls[1]?.argv).toEqual(w.watchCalls[0]?.argv)
   expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): alpha PR 341 is ready to merge; beta PR 7 has a conflict. Act ${PR_SAYS}`])
   expect(prNotes(seen)[0].origin).toEqual({ kind: 'plugin', name: 'grimoire' })
-  await w.clock.advance(59000)
-  expect(w.watchCalls.length).toBe(2)
-  await w.clock.advance(1000)
-  expect(w.watchCalls.length).toBe(4)
+  await w.clock.advance(180000)
+  expect(w.passes.length).toBeGreaterThan(2)
   expect(prNotes(seen).length).toBe(1)
-  // The watch's query is the only `gh` the mod runs by itself.
-  expect(w.ghCalls).toEqual([])
+  expect(w.procs.filter(p => p[0] === 'gh')).toEqual([])
 })
 
-test('GRIM-419: a card\'s open pull request past the 100 newest open is read by its number for the watch, and gets its note', async ($, on) => {
-  const seen = submits(on)
-  const w = await namedPane(on, $, [card('alpha', { status: 'working', pr: '5' })], w => {
-    w.ghOut = JSON.stringify([ghPr(341)])
-    w.ghOneBy['5'] = JSON.stringify([ghPr(5)])
-    w.watchOut[''] = JSON.stringify([watchedPr(341)])
-    w.watchOneBy['5'] = JSON.stringify([watchedPr(5, 'o/r', { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })])
-  })
-  const one = w.watchCalls.filter(c => c.argv.includes('pr=5'))
-  expect(one.length).toBe(1)
-  expect(one[0]?.init).toEqual({ timeoutMs: 15000, env: { GH_REPO: 'o/r', ...OWN_GH } })
-  expect(one[0]?.argv.slice(0, 9)).toEqual(['gh', 'api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-F', 'pr=5'])
-  // No title, body or review text is asked for.
-  expect(/\b(title|body\w*|comments)\b/.test(one[0]?.argv.join(' ') ?? '')).toBe(false)
-  expect(prNotes(seen).map(e => e.text).join('\n')).toContain('alpha PR 5 has a conflict')
+test('GRIM-691: a reading is counted once, however often its snapshot comes', async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, w => { w.isWatchDown = true })
+  // The asks go once a second, and each is answered with the first pass's failed read.
+  w.holdWatch = true
+  await w.clock.advance(110000)
+  expect(w.passes.length).toBe(1)
+  expect(prNotes(seen)).toEqual([])
+  w.holdWatch = false
+  await w.clock.advance(120000)
+  expect(prNotes(seen).length).toBe(1)
 })
 
 test('GRIM-415 C54: a card with several pull requests gets a note for each of them, and is named once when they cannot be read', async ($, on) => {
@@ -81,20 +72,18 @@ test('GRIM-415 C54: a card with several pull requests gets a note for each of th
   const text = prNotes(seen).map(e => e.text).join('\n')
   expect(text).toContain('PR 341 is ready to merge')
   expect(text).toContain('PR 342 has a conflict')
-  w.watchExit = 1
-  await w.clock.advance(60000)
-  await w.clock.advance(60000)
-  await w.clock.advance(60000)
+  w.isWatchDown = true
+  await w.clock.advance(181000)
   expect(prNotes(seen).map(e => e.text)).toContain(`Brigade (plugin note): pull requests can't be read for alpha. Keep a timer, ${PR_SAYS}`)
 })
 
-test('no run goes when no shown pull request is open', async ($, on) => {
+test('no note goes when no shown pull request is open', async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => {
     w.ghOut = JSON.stringify([ghPr(341, { state: 'CLOSED' }), ghPr(342)])
     w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7, { state: 'MERGED' })])
   })
   await w.clock.advance(240000)
-  expect(w.watchCalls).toEqual([])
+  expect(w.passes).toEqual([])
   expect(prNotes(seen)).toEqual([])
 })
 
@@ -109,10 +98,8 @@ test('a dropped or rejected note is handed over again at the next read, then no 
 })
 
 for (const [label, setup, recover, who] of [
-  ['the run', (w: World) => { w.watchExit = 1 }, (w: World) => { w.watchExit = 0 }, 'alpha, beta'],
-  ['the host check', (w: World) => { w.env = {} }, (w: World) => { macos(w) }, 'alpha, beta'],
+  ['the read', (w: World) => { w.isWatchDown = true }, (w: World) => { w.isWatchDown = false }, 'alpha, beta'],
   ["a base answer for another repository's pull request", (w: World) => { w.watchOut[''] = JSON.stringify([watchedPr(341, 'evil/x')]) }, (w: World) => { delete w.watchOut[''] }, 'alpha'],
-  ['an entry of another shape for an open pull request', (w: World) => { w.watchOut[''] = w.watchOneBy['341'] = JSON.stringify([watchedPr(341, 'o/r', { headRefOid: 5 })]) }, (w: World) => { delete w.watchOut[''] }, 'alpha'],
 ] as const) {
   test(`${label} failing three reads in a row is told once, and again after a recovery and three more`, async ($, on) => {
     const { w, seen } = await watchWorld(on, $, setup)
@@ -125,7 +112,6 @@ for (const [label, setup, recover, who] of [
     expect(prNotes(seen).length).toBe(1)
     recover(w)
     await w.clock.advance(60000)
-    w.probes = {}
     setup(w)
     await w.clock.advance(180000)
     expect(prNotes(seen).map(e => e.text)).toEqual([DOWN, DOWN])
@@ -174,7 +160,7 @@ test("no note while the lead's turn runs; after it a fresh pass notes what still
   w.watchOut[''] = JSON.stringify([watchedPr(341)])
   w.watchOut['other/proj'] = JSON.stringify([watchedPr(7, 'other/proj')])
   await w.clock.advance(180000)
-  expect(w.watchCalls.length).toBe(8)
+  expect(w.passes.length).toBe(4)
   expect(prNotes(seen)).toEqual([])
   w.ghOut = JSON.stringify([ghPr(341, { state: 'MERGED' })])
   w.watchOut[''] = '[]'
@@ -185,36 +171,42 @@ test("no note while the lead's turn runs; after it a fresh pass notes what still
   expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): beta PR 7 is ready to merge. Act ${PR_SAYS}`])
 })
 
-test('a pass that a turn of the lead ran in gives no note, though the turn is over, and the next pass does', async ($, on) => {
-  const { w, seen } = await watchWorld(on, $, w => {
-    w.watchOut[''] = JSON.stringify([watchedPr(341)])
-    w.holdWatch = true
-  })
+test('GRIM-691: an outage is not told while the lead works, and names no card whose pull request merged', async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, w => { w.ghOut = JSON.stringify([ghPr(341, { state: 'MERGED' })]) })
   const turn = leadTurn($)
   await turn.start()
+  w.lookSays = UNREACHED
+  await w.clock.advance(600000)
+  expect(prNotes(seen)).toEqual([])
   await turn.end()
-  w.holdWatch = false
-  w.releaseWatch()
+  await w.clock.advance(60000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): pull requests can't be read for beta. Keep a timer, ${PR_SAYS}`])
+})
+
+test("GRIM-691: a reading whose pass started before the lead's turn ended gives no note, and the next one does", async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, () => {})
+  const turn = leadTurn($)
+  await turn.start()
+  w.watchOut[''] = JSON.stringify([watchedPr(341)])
+  // The pass goes in the turn, and its reading comes after it.
+  await w.clock.advance(58000)
+  w.holdAnswer = true
+  await w.clock.advance(4000)
+  expect(w.passes.length).toBe(2)
+  await turn.end()
+  w.holdAnswer = false
+  w.releaseAnswer()
   await w.clock.settle()
   expect(prNotes(seen)).toEqual([])
   await w.clock.advance(60000)
   expect(prNotes(seen).length).toBe(1)
 })
 
-test("a pass that began in the lead's turn gives no note, and a subagent's turn holds none", async ($, on) => {
+test("a subagent's turn holds no note back", async ($, on) => {
   const { w, seen } = await watchWorld(on, $, () => {})
-  const turn = leadTurn($)
-  await turn.start()
   w.watchOut[''] = JSON.stringify([watchedPr(341)])
-  w.holdWatch = true
-  await w.clock.advance(60000)
-  await turn.end()
-  w.holdWatch = false
-  w.releaseWatch()
-  await w.clock.settle()
-  expect(prNotes(seen)).toEqual([])
   await leadTurn($, { agentId: 'helper', turnId: 'sub-1' }).start()
-  await w.clock.advance(60000)
+  await w.clock.advance(61000)
   expect(prNotes(seen).length).toBe(1)
 })
 
@@ -857,12 +849,12 @@ test('581 C3: each event on a pull request with no session gives a note naming i
 })
 
 test('581 C4: after three failed reads of its repository the note names the repository', async ($, on) => {
-  const { w, seen } = await loosePane(on, $, { cards: [], todos: [], prs: loose(1) }, w => { w.watchExit = 1 })
+  const { w, seen } = await loosePane(on, $, { cards: [], todos: [], prs: loose(1) }, w => { w.isWatchDown = true })
   await w.clock.advance(180000)
   expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): pull requests can't be read for other/proj. Keep a timer, ${PR_SAYS}`])
 })
 
-test("581 C7: a pull request a card also carries gives one note under the card's name, and its repository is read once a minute", async ($, on) => {
+test("581 C7: a pull request a card also carries gives one note under the card's name", async ($, on) => {
   const card1 = card('alpha', { status: 'working', pr: '7', repo: 'other/proj' })
   const { w, seen } = await loosePane(on, $, { cards: [card1], todos: [], prs: loose(7) }, w => {
     w.watchOut['other/proj'] = JSON.stringify([LOOSE_PR(7)])
@@ -870,9 +862,6 @@ test("581 C7: a pull request a card also carries gives one note under the card's
   const text = prNotes(seen).map(e => e.text).join('\n')
   expect(text).toContain('alpha PR 7 is ready to merge')
   expect(text).not.toContain('no session')
-  const before = listRuns(w).length
-  await w.clock.advance(60000)
-  expect(listRuns(w).length - before).toBe(1)
 })
 
 test("581 C7: in the lead's own repository, a card that names none wins over the entry that names it", async ($, on) => {
@@ -884,9 +873,6 @@ test("581 C7: in the lead's own repository, a card that names none wins over the
   expect(text).toContain('alpha PR 341 is ready to merge')
   expect(text).toContain('o/r PR 342 (no session) is ready to merge')
   expect(text).not.toContain('PR 341 (no session)')
-  const before = listRuns(w).length
-  await w.clock.advance(60000)
-  expect(listRuns(w).length - before).toBe(1)
 })
 
 test("GRIM-646: a card that names no repository, whose member works in another one, opens there, gives no note of the lead's pull request of its number, and hides no entry of it", async ($, on) => {
@@ -913,15 +899,6 @@ test("GRIM-646: a card that names no repository, whose member works in another o
 })
 
 const LOOSE_ONLY = { cards: [], todos: [], prs: loose(7) }
-const merged = (w: World) => { w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7, { state: 'MERGED' })]) }
-
-test('581 C6: the repository of an entry the snapshot says is merged is read no more', async ($, on) => {
-  const { w } = await loosePane(on, $, LOOSE_ONLY, merged)
-  await w.clock.advance(5000)
-  const before = listRuns(w).length
-  await w.clock.advance(180000)
-  expect(listRuns(w).length).toBe(before)
-})
 
 test('581 C9: the mod reports the entries beside a roster an older service still takes', async ($, on) => {
   const { w } = await loosePane(on, $, LOOSE_ONLY, () => {})

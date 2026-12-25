@@ -620,6 +620,43 @@ test('GRIM-455: checks and reviews are read for an attached panel alone, in the 
   assert.deepEqual([asked.at(-1)?.pulls, readings.length], [['owner/repo#2'], 2]);
 });
 
+test("GRIM-691: a Claude Code lead's watch gets what the one pass read of its own pull requests, and no other lead's", async t => {
+  const { pulls, asked } = opened(t, { 'owner/repo': [pull('owner/repo', 1, green), pull('owner/repo', 2, green), pull('owner/repo', 3, { ...green, checks: Array.from({ length: 700 }, () => ({ name: 'a', conclusion: 'SUCCESS' })) })], 'owner/other': [pull('owner/other', 4, green)] });
+  const reports = reportsOf(pulls, async () => 'Owner/Repo');
+  const leadOf = (connection: string, session: string, cards: Card[]) => {
+    const who = { connection, isOpen: true, isStranger: false, folder: '/srv/harbour' };
+    assert.ok(reports.keep(who, JSON.stringify({ session, name: 'lead', roster: { cards, todos: [] }, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] } })));
+    return { look: () => viewOf({ ...reports.of(who)!.sources, usage: { plans: () => [] } }, connection, session, {}, false), watched: () => pulls.watched(connection, session) };
+  };
+  const one = leadOf('c-1', A, [card('one', { pr: '1' })]);
+  const two = leadOf('c-2', B, [card('two', { pr: '2' }), card('three', { pr: '3' }), card('four', { pr: '4', repo: 'owner/other' })]);
+  // Before a look and before a pass there is no reading, and that is no failed one.
+  assert.deepEqual(one.watched(), { at: 0, repos: [] });
+  await settled();
+  const looks = () => (one.look(), two.look());
+  await pass(t, 61, looks);
+  const said = (watched: ReturnType<typeof one.watched>) => watched.repos.map(({ repo, isOwn, prs, unread }) => [repo, isOwn, prs.map(({ number, stands }) => [number, stands]), unread]);
+  const READY = ['is ready to merge'];
+  assert.deepEqual(said(one.watched()), [['owner/repo', true, [[1, READY]], []]]);
+  assert.deepEqual(said(two.watched()), [['owner/repo', true, [[2, READY]], [3]], ['owner/other', undefined, [[4, READY]], []]]);
+  // One reading for each pass, however often it is asked for, and the next pass gives the next.
+  const { at } = one.watched();
+  await pass(t, 30, looks);
+  assert.equal(one.watched().at, at);
+  await pass(t, 31, looks);
+  assert.equal(one.watched().at, at + MINUTE);
+  const full = asked.filter(({ pulls: read }) => read.includes('owner/repo#1!'));
+  assert.ok(full.at(-1)!.pulls.includes('owner/other#4!'), 'one query reads both leads\' pull requests');
+});
+
+test('GRIM-691: an open pull request that GitHub answers for in another form is unread, not gone', async t => {
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' }), card('m2', { pr: '2', repo: 'owner/repo' })]);
+  const { pulls, readings } = opened(t, { 'owner/repo': [pull('owner/repo', 1, green), pull('owner/repo', 2, { ...green, oid: 5 as unknown as string })] });
+  pulls.keep(APP, A);
+  await settled();
+  assert.deepEqual(words(readings[0]), { unread: [2], prs: [[1, 'is ready to merge']] });
+});
+
 test('GRIM-455: checks and reviews past the first 100 count, and a failed check on the second page says failed', async t => {
   plant(A, [card('m1', { pr: '1', repo: 'owner/repo' }), card('m2', { pr: '2', repo: 'owner/repo' })]);
   const many = Array.from({ length: 100 }, (_, i) => ({ name: `c${i}`, conclusion: 'SUCCESS' }));

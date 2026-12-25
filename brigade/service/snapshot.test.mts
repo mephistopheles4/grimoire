@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withLeadFlags } from '../decisions.ts';
 import { checkView, VIEW_CAPS, VIEW_SCHEMA } from '../view-shape.mjs';
+import { checkWatchedView } from '../watch-shape.ts';
 import { viewOf } from './panel-view.ts';
 import { openSnapshots, type ViewPart } from './snapshot.ts';
 import type { Audience } from '../view-shape.mjs';
@@ -209,6 +210,31 @@ test('C80: a snapshot with no such section passes the check, and one of another 
   const { view, failed } = checkView({ ...older, leftovers: [{ member: 7 }] });
   assert.deepEqual([view!.leftovers, failed], [[], ['leftovers[0].member']]);
   assert.match(view!.header.errors.sessions!, /^leftovers/);
+});
+
+test("GRIM-691: over its cap, a mod's snapshot keeps 5 reviews of each watched pull request, the newest approval among them, and one with a field of another form is no reading", () => {
+  const reviews = Array.from({ length: 30 }, (_, n) => ({ id: `r${n}`, kind: n === 3 ? 'owner' : 'new' }));
+  const watch = { at: 1, repos: [{ repo: 'owner/repository', prs: [{ number: 1, head: 'a', behind: false, stands: [], unknown: [], reviews }], unread: [] }] };
+  const seal = (state?: State) => openSnapshots(() => {}).seal(ID, 'page', { ...gathered(state), watch });
+  assert.equal(seal().watch!.repos[0]!.prs[0]!.reviews.length, 30);
+  const long = 'x'.repeat(4000);
+  const full = seal({ ownerList: Array.from({ length: 100 }, (_, n) => ({ ...request(n), input: long, lines: 1, why: 'passed', at: NOW, isCut: false, isKept: true })) });
+  assert.deepEqual(full.watch!.repos[0]!.prs[0]!.reviews.map(({ id }) => id), ['r3', 'r26', 'r27', 'r28', 'r29']);
+  assert.deepEqual(cutOf(full, 'watch.reviews'), { at: 'watch.reviews', kept: 5, total: 30, why: 'cap' });
+  const one = watch.repos[0]!;
+  const [pr] = one.prs;
+  const wrong = { repo: 7, isOwn: 'yes', unread: ['1'] };
+  const fields = { number: '1', head: 7, base: { name: 'main' }, behind: 'no', stands: [7], unknown: [7], reviews: [{ id: 7, kind: 'new' }] };
+  const forms = [
+    ...Object.entries(wrong).map(([name, value]) => ({ ...one, [name]: value })),
+    ...Object.entries(fields).map(([name, value]) => ({ ...one, prs: [{ ...pr, [name]: value }] })),
+  ];
+  for (const repo of forms) {
+    const { view, failed } = checkWatchedView({ ...seal(), watch: { at: 1, repos: [repo] } });
+    assert.deepEqual([view!.watch, failed!.length, view!.header.errors], [undefined, 1, {}], failed!.join());
+  }
+  // The lead's own snapshot has none, whatever was gathered.
+  assert.equal(openSnapshots(() => {}).seal(ID, 'lead', { ...gathered(), watch }).watch, undefined);
 });
 
 test('C65: the oldest history goes first, and no more goes than has to', () => {

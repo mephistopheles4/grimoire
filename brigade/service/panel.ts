@@ -588,6 +588,8 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     if (!isPane && isRosterRead(gathered)) beside = { ...beside, dismissed: dismissed.of(lead, gathered.cards) }
     // The mod gets no waiting input: it draws none (brigade-panel C24).
     if (isPane) leaveOutInputs(gathered)
+    // Its watch's reading goes to the mod alone (GRIM-691): no page and no tool of the lead's has it.
+    if (isPane) gathered.watch = sources.pullRequests.watched?.(who.connection, lead)
     const reading = new Set(Array.isArray(args.reading) ? args.reading.slice(0, MAX_ENTRIES) : [])
     for (const { member } of gathered.cards) if (member && reading.has(member.id)) member.wrote = wroteOf(member.id)
     // A Claude Code lead's calls name no conversation.
