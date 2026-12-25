@@ -1,75 +1,60 @@
-// Wisp's rules, checked as the pact's site checks them: this is its site/src/scripts/wisp/rules.test.js at commit
-// abc0ccfd, with only the import paths changed. The claim numbers are the pact's (PACT-206). Here the pact's banner and
-// install steps are both the install band, and its dark conversation is the band's dark ground.
+// Wisp's rules, checked as the pact's site checks them (the-pact, site/src/scripts/wisp/rules.test.js): only the import
+// paths differ. The dark conversation it names is the band's dark ground here.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PALETTES, light } from '../vendor/wisp/skin.js';
-import { PASSES, follow, glowUnder, isBackDue, isLeaving, isPassDue, within } from '../src/scripts/wisp/rules.js';
+import { LUMPS, PALETTES, light } from '../vendor/wisp/skin.js';
+import { NEAR, TAIL, ampOf, glowUnder, moveTail, tailAtRest, withTail } from '../src/scripts/wisp/rules.js';
 
-const H = 800;
-const inView = { top: 100, bottom: 700 };
+const places = { menu: { x: 100, y: 40, w: 30, h: 10 }, near: { x: 400, y: 40, w: 60, h: 20 }, far: { x: 100, y: 40 + NEAR + 1, w: 60, h: 20 } };
+/** The tail after so many seconds with the hand on one control, or on none. */
+const after = (tail, called, seconds) => {
+  for (let t = 0; t < seconds; t += 1 / 60) tail = moveTail(tail, called, on => places[on], 1 / 60);
+  return tail;
+};
 
-test('it leaves the banner after 120 px of scrolling with a mouse, and only once the banner is mostly gone on touch (claim 4)', () => {
-  assert.equal(isLeaving(inView, H, true, 120), false);
-  assert.equal(isLeaving(inView, H, true, 121), true);
-  assert.equal(isLeaving(inView, H, false, 400), false);
-  assert.equal(isLeaving({ top: -600, bottom: 300 }, H, false, 0), true);
-  assert.equal(isLeaving({ top: 900, bottom: 1500 }, H, false, 0), true);
+test('its tail comes up under the control the hand rests on, and goes back when the hand leaves', () => {
+  const first = moveTail(tailAtRest(), 'menu', on => places[on], 1 / 60);
+  assert.deepEqual([first.x, first.y], [100, 40], 'it comes up there, and does not cross the window');
+  const there = after(first, 'menu', 1);
+  assert.ok(there.is > 0.99);
+  assert.ok(Math.abs(there.w - 30) < 0.1, `as wide as the control: ${there.w}`);
+  assert.deepEqual(after(there, null, 1), tailAtRest());
 });
 
-const crawling = { phase: 'crawl', restAt: null, since: 0 };
-const at = (x, y) => ({ x, y });
-
-test('on reaching the pointer it stops following, and hovers and fades there even when the pointer moves (claim 7)', () => {
-  let s = follow(crawling, { head: at(100, 100), pointer: at(300, 300), girth: 39, amp: 1, now: 1, scrolled: false });
-  assert.equal(s.phase, 'crawl');
-  assert.deepEqual(s.aim, at(300, 300));
-  s = follow(s, { head: at(295, 298), pointer: at(300, 300), girth: 39, amp: 1, now: 2, scrolled: false });
-  assert.equal(s.phase, 'hover');
-  s = follow(s, { head: at(296, 298), pointer: at(900, 50), girth: 39, amp: 1, now: 3, scrolled: false });
-  assert.equal(s.phase, 'hover');
-  assert.deepEqual(s.aim, at(295, 298));
-  s = follow(s, { head: at(296, 298), pointer: at(900, 50), girth: 39, amp: 1, now: 3.7, scrolled: false });
-  assert.equal(s.phase, 'hover', 'it hovers about 1.8 s');
-  s = follow(s, { head: at(296, 298), pointer: at(900, 50), girth: 39, amp: 1, now: 3.9, scrolled: false });
-  assert.equal(s.phase, 'fade');
-  assert.deepEqual(s.aim, at(295, 298));
-  s = follow(s, { head: at(296, 298), pointer: at(900, 50), girth: 39, amp: 0.02, now: 4.5, scrolled: false });
-  assert.equal(s.phase, 'fade', 'it is gone only once it has faded all but out');
-  s = follow(s, { head: at(296, 298), pointer: at(900, 50), girth: 39, amp: 0.01, now: 5, scrolled: false });
-  assert.equal(s.phase, 'idle');
-});
-
-test('a new scroll while it fades or after it has gone sends it crawling to the pointer again; one while it hovers does not (claim 8)', () => {
-  const moved = { head: at(300, 300), pointer: at(700, 600), girth: 39, amp: 0.5, now: 9, scrolled: true };
-  for (const phase of ['fade', 'idle']) {
-    const s = follow({ phase, restAt: at(300, 300), since: 0 }, moved);
-    assert.equal(s.phase, 'crawl');
-    assert.deepEqual(s.aim, at(700, 600));
+test('it slides to a control near by, and sinks and comes up again at one far off', () => {
+  const there = after(tailAtRest(), 'menu', 1);
+  const sliding = after(there, 'near', 0.1);
+  assert.equal(sliding.on, 'near');
+  assert.ok(sliding.is > 0.9 && sliding.x > 100 && sliding.x < 400);
+  let tail = there;
+  while (tail.on === 'menu') {
+    tail = moveTail(tail, 'far', on => places[on], 1 / 60);
+    assert.ok(tail.y === 40 || tail.y === places.far.y, `never between the two: ${tail.y}`);
   }
-  const s = follow({ phase: 'hover', restAt: at(300, 300), since: 8.5 }, moved);
-  assert.equal(s.phase, 'hover');
-  assert.deepEqual(s.aim, at(300, 300));
-  // A scroll counts at once with a mouse; on touch only once the reader has stopped scrolling for a second.
-  assert.equal(isBackDue(true, 0), true);
-  assert.equal(isBackDue(false, 0.9), false);
-  assert.equal(isBackDue(false, 1), true);
+  assert.equal(tail.on, 'far');
+  assert.ok(tail.is < 0.2, 'it was all but gone when it moved');
 });
 
-test('it passes by first 3 to 6 s after the fade, then every 8 to 28 s, for 10 to 13 s each time, for as long as the page is open, and never over the install steps (claim 9)', () => {
-  assert.deepEqual([within(PASSES.first, 0), within(PASSES.first, 1)], [3, 6]);
-  assert.deepEqual([within(PASSES.between, 0), within(PASSES.between, 1)], [8, 28]);
-  assert.deepEqual([within(PASSES.lasts, 0), within(PASSES.lasts, 1)], [10, 13]);
-  assert.equal('most' in PASSES, false, 'no limit on how many');
-  assert.equal(isPassDue(false), true);
-  assert.equal(isPassDue(true), false);
+test('while the tail is away the rest of the body goes on as it was, and only the tail is under the control', () => {
+  const lumps = Array.from({ length: LUMPS }, (_, i) => ({ x: i, y: 500, rx: 20, ry: 20, hot: 0.2 }));
+  const how = { amp: 0.4, size: 1, pinch: 1, clock: 0 };
+  assert.deepEqual(withTail(lumps, tailAtRest(), how), lumps);
+  const tail = { is: 1, on: 'menu', ...places.menu };
+  const drawn = withTail(lumps, tail, how);
+  assert.equal(ampOf(0.4, tail), 1);
+  drawn.forEach((l, i) => {
+    if (i < TAIL) {
+      assert.equal(l.x, i);
+      assert.ok(Math.abs(l.rx * ampOf(0.4, tail) - 20 * 0.4) < 1e-9, 'the body keeps its own strength');
+    } else assert.ok(Math.abs(l.x - 100) <= 30 && Math.abs(l.y - 40) <= 5, `lump ${i} is at ${l.x}, ${l.y}`);
+  });
 });
 
 test('its glow in the conversation leaves the softest words 4.5 to 1, and is as strong as that allows (claim 10)', () => {
   // The page's own colours: `.who` is --vl-deep-line (#9fc0d6) on .talk's --vl-deep (#0d2636), in Vellum's tokens.
   const who = [159, 192, 214].map(p => p / 255);
   const deep = [13, 38, 54].map(p => p / 255);
-  // Its own cobalt, and the banner's skins it may still be turning from: working, thinking and hearing.
+  // Its own cobalt, and the skins it wears at work: working, thinking and hearing.
   const skins = [PALETTES.listening, PALETTES.working, PALETTES.thinking, PALETTES.hearing];
   const s = glowUnder(who, deep, skins);
   const contrast = strength => Math.min(...skins.flatMap(skin => [0, 3, 6, 9].map(i => skin.slice(i, i + 3))).map(colour => {
