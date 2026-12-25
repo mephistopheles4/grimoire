@@ -194,10 +194,8 @@ for (const [name, given] of Object.entries(STATES).filter(([, { cards = [] }]) =
     const saidOf = pullsSaidBy(view);
     // A stack's entry is one of its own layers.
     const flat = (groups: Record<string, PrRow[]>) => plain(Object.values(groups).map(rows => rows.map(row => [row, ...(row.stack ?? [])].map(one => ({ ...one, stack: undefined })))));
-    for (const hidden of [new Set(), new Set(cards.slice(0, 1).map(one => one.title)), new Set(cards.slice(1, 2).map(one => one.title))]) {
-      const [found, answered] = [prRowsOf(cards, read.moves, saidOf), prRows(cards, base, NOW, read.moves, named, 'acme/harbour')];
-      assert.deepEqual(flat(found), flat(answered));
-    }
+    const [found, answered] = [prRowsOf(cards, read.moves, saidOf), prRows(cards, base, NOW, read.moves, named, 'acme/harbour')];
+    assert.deepEqual(flat(found), flat(answered));
     for (const one of cards) {
       const first = cardPrs(one).findIndex(pr => pr.repo === undefined);
       const isMerge = view!.cards.find(({ title }) => title === one.title)!.quickAction?.action === 'merge';

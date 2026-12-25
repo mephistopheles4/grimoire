@@ -2434,7 +2434,6 @@ test('GRIM-575 claim 15: the service\'s log names each kind of drop with a count
   });
   const who = await connect(place, { folder: work, paneKey: 1 });
   t.after(() => {
-    (who as { socket?: net.Socket }).socket?.destroy();
     if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
     else process.env.CLAUDE_CONFIG_DIR = config;
   });
@@ -2474,8 +2473,6 @@ test('GRIM-575 claim 3: the service takes on, link, me, renew and erase only wit
   const who = await connect(place, { folder: work, paneKey: 1 });
   const member = await connect(place, { folder: work, member: 'f'.repeat(32) });
   t.after(async () => {
-    (who as { socket?: net.Socket }).socket?.destroy();
-    (member as { socket?: net.Socket }).socket?.destroy();
     await service!.close();
     if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
     else process.env.CLAUDE_CONFIG_DIR = config;
@@ -2597,7 +2594,6 @@ test('GRIM-575 claim 8: no file or log holds the join code or a one-time token',
   });
   const who = await connect(place, { folder: work, paneKey: 1 });
   t.after(async () => {
-    (who as { socket?: net.Socket }).socket?.destroy();
     await service!.close();
     if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
     else process.env.CLAUDE_CONFIG_DIR = config;
