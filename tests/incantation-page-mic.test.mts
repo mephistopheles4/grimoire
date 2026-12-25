@@ -3,6 +3,9 @@
 // service on the pipe and a fake page behind it. Tones and silence only.
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
+import type { Socket } from 'node:net';
+import type { Down } from '../brigade/service/phone-sound.ts';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { ask, main, pickSource, readChannel, say } from '../skills/incantation/scripts/listen.mjs';
@@ -11,11 +14,12 @@ import { liftWav } from '../skills/incantation/scripts/dip.mjs';
 import { messageOf, micPath, numberOf, openPhonePipe, phonePath, readMessages } from '../skills/incantation/scripts/phone.mjs';
 import { levelsPath, readSettings, tracePath } from '../skills/incantation/scripts/lib.mjs';
 import { HANG_MS, cli, joinPipe, rig, texts, wait, until, shortTmp, written } from './incantation-listen-fixture.mts';
+import type { Rig, RigOptions } from './incantation-listen-fixture.mts';
 
 const TAG = '[voice from Ana on "Kitchen"]';
 
 // The page sends frames of 20 ms: 320 samples, 640 bytes.
-const frame = amp => {
+const frame = (amp: number) => {
   const b = Buffer.alloc(640);
   for (let i = 0; i < 320; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
   return b;
@@ -41,16 +45,31 @@ const WAV = (() => {
   return b;
 })();
 
+/** A line sent down, of the kinds of `Down` the one that these tests look for. */
+type Line = Extract<Down, { line: number }>;
+/** What picks the source of a listener that was given none. */
+type Picked = Parameters<typeof pickSource>[0];
+/** The service's end of the pipe, with what the listener sent it. `answer` is the message that each line gets, or null for a page that holds it. */
+type Service = Awaited<ReturnType<typeof joinPipe>> & {
+  given: { page: number; token: string; pipe: string };
+  wavs: { id: number; wav: Buffer }[];
+  stops: number[]; mutes: { isMuted: boolean }[]; drops: number[]; refusals: number[]; accepts: number[];
+  closed: boolean; answer: string | null;
+  send(type: string, body?: Buffer<ArrayBuffer> | string): boolean;
+};
+/** A rig with a page behind it: `page` sends so many frames at a level, `pageTurn` a whole turn. */
+type PageRig = Rig & { page(amp: number, n?: number): void; pageTurn(): void; status(): Promise<string>; mic(): string | null };
+
 /** The test as the service, joined with run/phone's token and pipe version 2 (docs/spec/incantation/03-modules.md). */
-async function service(home) {
+async function service(home: string): Promise<Service> {
   const given = JSON.parse(readFileSync(phonePath(home), 'utf8'));
   const pipeEnds = await joinPipe(home, given.pipe);
   const { socket } = pipeEnds;
-  const s = { ...pipeEnds, given, wavs: [], stops: [], mutes: [], drops: [], refusals: [], accepts: [], closed: false, answer: 'p' };
+  const s = { ...pipeEnds, given, wavs: [], stops: [], mutes: [], drops: [], refusals: [], accepts: [], closed: false, answer: 'p' } as unknown as Service;
   socket.once('close', () => (s.closed = true));
   readMessages(
     socket,
-    (type, body) => {
+    (type: string, body: Buffer<ArrayBuffer>) => {
       if (type === 'w') {
         s.wavs.push({ id: body.readUInt32BE(0), wav: body.subarray(4) });
         if (s.answer) socket.write(messageOf(s.answer, body.subarray(0, 4)));
@@ -66,13 +85,13 @@ async function service(home) {
   );
   socket.write(messageOf('k', Buffer.from(given.token, 'hex')));
   socket.write(messageOf('v', Buffer.from([2])));
-  s.send = (type, body) => socket.write(messageOf(type, body === undefined ? Buffer.alloc(0) : Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8')));
+  s.send = (type: string, body?: Buffer<ArrayBuffer> | string) => socket.write(messageOf(type, body === undefined ? Buffer.alloc(0) : Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8')));
   return s;
 }
 
 /** A listener with the pipe, warmed up, the service joined, and a fake page behind it. */
-async function pageRig(t, options = {}) {
-  const r = rig({ source: openPhonePipe, ...options });
+async function pageRig(t: TestContext, options: RigOptions = {}) {
+  const r = rig({ source: openPhonePipe, ...options }) as PageRig;
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
@@ -81,7 +100,7 @@ async function pageRig(t, options = {}) {
   const s = await service(r.home);
   t.after(() => s.socket.destroy());
   // Each 20 ms frame moves the test's clock 20 ms.
-  r.page = (amp, n = 1) => {
+  r.page = (amp: number, n = 1) => {
     for (let i = 0; i < n; i++) {
       s.send('s', Buffer.concat([numberOf(0), frame(amp)]));
       r.t += 20;
@@ -98,7 +117,7 @@ async function pageRig(t, options = {}) {
 }
 
 /** The page takes, and the listener has closed ffmpeg. */
-async function takes(r, s) {
+async function takes(r: PageRig, s: Service) {
   const answered = s.accepts.length;
   s.send('g');
   await until(() => s.accepts.length === answered + 1, 'the service is told the take is taken');
@@ -136,8 +155,8 @@ test('S4.3: a turn ffmpeg had open when the page takes ends as a turn, and the p
 });
 
 test('S5.5: the page\'s frames pass no canceller', async t => {
-  const processed = [];
-  const aec = { active: true, process: async f => (processed.push(f), f), close() {} };
+  const processed: Buffer[] = [];
+  const aec = { active: true, process: async (f: Buffer) => (processed.push(f), f), close() {} };
   const { r, s } = await pageRig(t, { aec });
   const before = processed.length;
   assert.ok(before > 0, 'ffmpeg\'s frames went through the canceller');
@@ -290,12 +309,12 @@ test('a phone\'s mic opens beside the page\'s; the page keeps the PC\'s mic, and
   const first = await wait(r.home);
   assert.match(first, /^Heard: "From the page\."$/m);
   assert.doesNotMatch(first, /^from /m, 'the page\'s words are the owner\'s own');
-  const tone = amp => {
+  const tone = (amp: number) => {
     const b = Buffer.alloc(960);
     for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
     return b;
   };
-  const fromPhone = (amp, n) => {
+  const fromPhone = (amp: number, n: number) => {
     for (let i = 0; i < n; i++) {
       s.send('s', Buffer.concat([numberOf(1), tone(amp)]));
       r.t += 30;
@@ -370,9 +389,9 @@ test('S5.3: a g with a body closes the pipe, and takes nothing', async t => {
 
 test('claim 9: the listener opens the pipe on Windows, macOS and Linux, and for a listener another app holds (docs/spec/incantation/03-modules.md)', () => {
   // The choice reads no platform at all; the pipe's own tests run on each OS CI runs, a Unix socket off Windows.
-  assert.equal(pickSource({ holder: null }), openPhonePipe);
-  assert.equal(pickSource({ holder: {}, phone: true }), openPhonePipe, 'a holder that asks for it by name');
-  assert.equal(pickSource({ holder: {} }), null, 'a holder that does not, such as a model\'s shell, gets no token');
+  assert.equal(pickSource({ holder: null } as Picked), openPhonePipe);
+  assert.equal(pickSource({ holder: {}, phone: true } as Picked), openPhonePipe, 'a holder that asks for it by name');
+  assert.equal(pickSource({ holder: {} } as Picked), null, 'a holder that does not, such as a model\'s shell, gets no token');
   assert.equal(pickSource({ holder: {}, phone: true, given: null }), null, 'a test may open none');
   assert.equal(pickSource({ holder: null, given: null }), null, 'a test may open none');
 });
@@ -395,10 +414,10 @@ test('claim 9: with no source given, the listener opens the pipe on this OS, and
 test('claim 13: page-mic-off and page-mic-on write the setting, with no listener running', async t => {
   const r = rig();
   t.after(r.cleanup);
-  const run = async verb => {
-    const out = [];
+  const run = async (verb: string) => {
+    const out: string[] = [];
     const write = process.stdout.write;
-    process.stdout.write = (text, ...rest) => (typeof text === 'string' ? (out.push(text), true) : write.call(process.stdout, text, ...rest));
+    process.stdout.write = (text: string | Uint8Array, ...rest: any[]) => (typeof text === 'string' ? (out.push(text), true) : write.call(process.stdout, text, ...rest));
     try {
       await main(['node', 'listen.mjs', verb], r.home);
     } finally {
@@ -407,19 +426,19 @@ test('claim 13: page-mic-off and page-mic-on write the setting, with no listener
     return out.join('');
   };
   assert.equal(await run('page-mic-off'), 'page-mic-off\n');
-  assert.equal(readSettings(r.home).pageMic, false);
+  assert.equal((readSettings(r.home) as { pageMic?: boolean }).pageMic, false);
   assert.equal(await run('page-mic-on'), 'page-mic-on\n');
-  assert.equal(readSettings(r.home).pageMic, true);
+  assert.equal((readSettings(r.home) as { pageMic?: boolean }).pageMic, true);
 });
 
 test('live preview uses z PC-only frame on page mic and phone-sound routes z strictly to page, never guest phones', async t => {
   const { r } = await pageRig(t);
   const { previewMic } = await import('../brigade/service/mic.ts');
   const { openPhoneSound } = await import('../brigade/service/phone-sound.ts');
-  const got = { page: [], phone: [] };
+  const got: Record<string, Line[]> = { page: [], phone: [] };
   const ps = openPhoneSound({
     home: r.home,
-    down: (id, msg) => got[id]?.push(msg),
+    down: (id, msg) => got[id]?.push(msg as Line),
     dropped: () => {},
     ended: () => {},
     muted: () => {},
@@ -437,7 +456,7 @@ test('live preview uses z PC-only frame on page mic and phone-sound routes z str
   const sayP = say(readChannel(r.home), 'Hello room.');
   await until(() => got.phone.length === 1, 'phone received normal say WAV');
   assert.ok(got.page.length >= 2);
-  ps.played('page', got.page.at(-1).line, true);
+  ps.played('page', got.page.at(-1)!.line, true);
   await sayP;
 });
 
@@ -475,7 +494,7 @@ test('live reload emits name notice (when !holder) and refreshes cues; preview e
   await until(() => r.player.plays.length >= 1, 'local preview played');
   // Concurrent preview while playing is refused as busy.
   assert.deepEqual(await previewMic('Another cue!', r.home, 5000), { status: 'busy' });
-  r.player.plays.at(-1).end();
+  r.player.plays.at(-1)!.end();
   assert.deepEqual(await prevP, { ok: true });
 
   // Holder mode: TCP JSON preview is refused (socket destroyed) and reload does not emit duplicate `name` notice.
@@ -489,14 +508,16 @@ test('live reload emits name notice (when !holder) and refreshes cues; preview e
   assert.equal('ok' in (await previewMic('One sec.', hr.home, 5000)), false);
 });
 
+/** What the listener opens its source with, as far as these tests look into it. */
+type PipeOptions = { home: string; on: { room(peers: number): void; lost(): void } };
 /** Wraps openPhonePipe to observe on.room / on.lost deterministically without sleeps. */
 function spyRoom() {
-  const state = { peers: null, lost: 0 };
-  const source = opts => openPhonePipe({
+  const state: { peers: number | null; lost: number } = { peers: null, lost: 0 };
+  const source = (opts: PipeOptions) => openPhonePipe({
     ...opts,
     on: {
       ...opts.on,
-      room: peers => { opts.on.room(peers); state.peers = peers; },
+      room: (peers: number) => { opts.on.room(peers); state.peers = peers; },
       lost: () => { opts.on.lost(); state.lost++; },
     },
   });
@@ -504,7 +525,7 @@ function spyRoom() {
 }
 
 /** The rest of the quiet after a turn, past the time a cue plays (GRIM-599). */
-const quietForCue = async r => {
+const quietForCue = async (r: Rig) => {
   r.push(1000, 60);
   await new Promise(done => setImmediate(done));
 };
@@ -535,14 +556,14 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   const compatPipe = process.platform === 'win32'
     ? `\\\\.\\pipe\\grimoire-phone-${'bb'.repeat(16)}`
     : join(compatHome, '.grimoire', 'incantation', 'run', 'phone-deadbeef.sock');
-  const compatFrames = [];
-  let compatTo;
-  let compatLine;
+  const compatFrames: string[] = [];
+  let compatTo: Socket;
+  let compatLine: number | undefined;
   const compatServer = createServer(sock => {
     compatTo = sock;
-    readMessages(sock, type => compatFrames.push(type), { max: 1 << 16 });
+    readMessages(sock, (type: string) => compatFrames.push(type), { max: 1 << 16 });
   });
-  await new Promise(res => compatServer.listen(compatPipe, res));
+  await new Promise<void>(res => compatServer.listen(compatPipe, res));
   t.after(() => compatServer.close());
   writeFileSync(phonePath(compatHome), JSON.stringify({
     pipe: compatPipe,
@@ -550,7 +571,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
     pipe_version: 2,
     page: 1,
   }));
-  const compatSound = openPhoneSound({ home: compatHome, down: (_, what) => (compatLine = what.line), ended: () => {} });
+  const compatSound = openPhoneSound({ home: compatHome, down: (_, what) => (compatLine = (what as Line).line), ended: () => {} });
   t.after(() => compatSound.close());
   // Trigger a pipe connection via takePage so we verify `k` + `v` arrive without `u`.
   const takeP = compatSound.takePage('page');
@@ -558,11 +579,11 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   compatSound.room(2);
   compatSound.syncRoom();
   // A line the page has played is told on the same pipe, so a `u` would come before its `p`.
-  compatTo.write(messageOf('a'));
+  compatTo!.write(messageOf('a'));
   assert.equal(await takeP, true);
-  compatTo.write(messageOf('w', Buffer.concat([numberOf(1), Buffer.from('RIFF')])));
+  compatTo!.write(messageOf('w', Buffer.concat([numberOf(1), Buffer.from('RIFF')])));
   await until(() => compatLine !== undefined, 'a line for the page');
-  compatSound.played('page', compatLine, true);
+  compatSound.played('page', compatLine!, true);
   await until(() => compatFrames.includes('p'), 'the line is told as played');
   assert.equal(compatFrames.includes('u'), false, 'C10: older listener without room: 1 receives no u frame');
   compatSound.close();
@@ -647,7 +668,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
     settings: { cues: [], customCues: [{ text: 'Custom echo.', on: true }] },
     engineOptions: {
       text: texts('Wisp, check it.', 'Custom echo.', 'Real follow up.'),
-      synth: line => Buffer.from(`RIFF-spin-${line}`),
+      synth: (line: string) => Buffer.from(`RIFF-spin-${line}`),
     },
   });
   await until(() => echoRig.r.engine.synthesized.includes('Custom echo.'), 'single custom cue synthesized');
@@ -702,7 +723,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   });
   await until(() => ownerRig.r.engine.spun === 1, 'ownerRig cue synthesized');
   const ownerTag = '[voice from the owner on "Pixel"]';
-  const tone = amp => {
+  const tone = (amp: number) => {
     const b = Buffer.alloc(960);
     for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
     return b;
@@ -718,7 +739,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   assert.match(ownerOut, /^from \[voice from the owner on "Pixel"\]$/m);
   assert.doesNotMatch(ownerOut, /^room: /m, 'C10: owner phone marked This is me stays 1-on-1');
 
-  const phoneQuiet = async n => {
+  const phoneQuiet = async (n: number) => {
     for (let i = 0; i < 75; i++) {
       ownerRig.s.send('s', Buffer.concat([numberOf(n), tone(1000)]));
       ownerRig.r.t += 30;
@@ -768,7 +789,7 @@ test('group mode handles cut-over before STT settle, 3-chunk chainNamed persiste
 
   // (a) Cut-over before chunk-1 STT settles: chunk-1 addressed Wisp -> plays 1 cue when STT resolves.
   const cutSpy = spyRoom();
-  let resolveStt;
+  let resolveStt: (text: string) => void;
   const cutRig = await pageRig(t, {
     source: cutSpy.source,
     settings: { cues: ['One sec.'], customCues: [] },
@@ -787,7 +808,7 @@ test('group mode handles cut-over before STT settle, 3-chunk chainNamed persiste
   assert.equal(await cli(cutRig.r.home, 'ping'), 'alive\n');
   await quietForCue(cutRig.r);
   assert.equal(cutRig.r.player.spinners.length, 0, 'no pre-STT cue on cut-over');
-  resolveStt('Wisp, check the deploy.');
+  resolveStt!('Wisp, check the deploy.');
   assert.match(await wait(cutRig.r.home), /^Heard: "Wisp, check the deploy\."$/m);
   await quietForCue(cutRig.r);
   await until(() => cutRig.r.player.spinners.length === 1, 'plays 1 post-STT cue after cut-over settles');

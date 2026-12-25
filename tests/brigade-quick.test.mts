@@ -5,22 +5,26 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { QuickAnswers } from '../brigade/quick.ts';
+import type { GhPr } from '../brigade/roster.ts';
 
 const { TITLE, quickAction } = await import('../brigade/quick.ts');
 
-const card = (title, over = {}) => ({ title, work: 'w', settings: 's', status: 'working', since: 0, ...over });
-const gh = (n, over = {}) => ({ number: n, title: 't', state: 'open', additions: 1, deletions: 1, updatedAt: 1, repo: 'o/r', ...over });
-const answers = (rows = [], over = {}) => ({ base: new Map(rows.map(r => [r.number, r])), named: new Map(), pinned: 'o/r', ...over });
+/** A card's fields that a test sets, of any value: the rules read a card as it was written. */
+type CardFields = { [Name in 'status' | 'pr' | 'prs' | 'repo']?: unknown };
+const card = (title: string, over: CardFields = {}) => ({ title, work: 'w', settings: 's', status: 'working', since: 0, ...over });
+const gh = (n: number, over: Partial<GhPr> = {}): GhPr => ({ number: n, title: 't', state: 'open', additions: 1, deletions: 1, updatedAt: 1, repo: 'o/r', ...over });
+const answers = (rows: GhPr[] = [], over: Partial<QuickAnswers> = {}): QuickAnswers => ({ base: new Map(rows.map(r => [r.number, r])), named: new Map(), pinned: 'o/r', ...over });
 const NONE = answers();
 
 test('claim 1: an idle card with a title that passes the rule gets Ask, and its line names the card', () => {
   const q = quickAction(card('alpha', { status: 'idle' }), NONE, new Map());
-  assert.equal(q.action, 'ask');
-  assert.ok(q.line.includes('"alpha"'), q.line);
+  assert.equal(q!.action, 'ask');
+  assert.ok(q!.line.includes('"alpha"'), q!.line);
 });
 
 test('581 C7: a working card the poll moved to waiting or idle gets Ask too', () => {
-  for (const move of ['waiting', 'idle']) {
+  for (const move of ['waiting', 'idle'] as const) {
     assert.equal(quickAction(card('alpha'), NONE, new Map([['alpha', move]]))?.action, 'ask', move);
   }
 });
@@ -35,21 +39,21 @@ test('581 C7: Ask shows on no working, done or stopped card, a move or not', () 
 
 test('claim 2: a done card with no repo field and an open PR gh answered gets Merge, with the number and repository from gh', () => {
   const q = quickAction(card('alpha', { status: 'done', pr: '18' }), answers([gh(18)]), new Map());
-  assert.equal(q.action, 'merge');
-  assert.ok(q.line.includes('#18') && q.line.includes('o/r'), q.line);
+  assert.equal(q!.action, 'merge');
+  assert.ok(q!.line.includes('#18') && q!.line.includes('o/r'), q!.line);
 });
 
 test('claim 3: a done or stopped card with no PR gets Clean up, and its line names the card', () => {
   for (const status of ['done', 'stopped']) {
     const q = quickAction(card('alpha', { status }), NONE, new Map());
-    assert.equal(q.action, 'cleanup');
-    assert.ok(q.line.includes('"alpha"'), q.line);
-    assert.notEqual(q.line, quickAction(card('alpha', { status: 'idle' }), NONE, new Map()).line, 'Clean up asks something other than Ask');
+    assert.equal(q!.action, 'cleanup');
+    assert.ok(q!.line.includes('"alpha"'), q!.line);
+    assert.notEqual(q!.line, quickAction(card('alpha', { status: 'idle' }), NONE, new Map())!.line, 'Clean up asks something other than Ask');
   }
 });
 
 test('claim 3: a done or stopped card whose PR gh answered merged or closed gets Clean up, and so does a done card with a repo field', () => {
-  for (const state of ['merged', 'closed']) {
+  for (const state of ['merged', 'closed'] as const) {
     for (const status of ['done', 'stopped']) {
       assert.equal(quickAction(card('alpha', { status, pr: '18' }), answers([gh(18, { state })]), new Map())?.action, 'cleanup', `${status} ${state}`);
     }
@@ -59,7 +63,7 @@ test('claim 3: a done or stopped card whose PR gh answered merged or closed gets
 });
 
 test('claim 4: no button on a working card, a draft PR, a stopped card with an open PR, a card with a repo field and an open PR, or a PR gh has not answered', () => {
-  const none = (c, a = answers([gh(18)])) => assert.equal(quickAction(c, a, new Map()), undefined, JSON.stringify(c));
+  const none = (c: ReturnType<typeof card>, a = answers([gh(18)])) => assert.equal(quickAction(c, a, new Map()), undefined, JSON.stringify(c));
   none(card('alpha', { status: 'working' }));
   none(card('alpha', { status: 'working', pr: '18' }));
   none(card('alpha', { status: 'done', pr: '18' }), answers([gh(18, { state: 'draft' })]));

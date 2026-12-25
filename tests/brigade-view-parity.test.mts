@@ -9,6 +9,16 @@ import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, mock, test } from 'node:test';
+import type { Stats } from 'node:fs';
+import type { DecisionEntry, Mark, MarkState } from '../brigade/decisions.ts';
+import type { GhPr } from '../brigade/roster.ts';
+import type { DispatchRecord } from '../brigade/service/files.ts';
+import type { Caller } from '../brigade/service/members.ts';
+import type { Sources } from '../brigade/service/panel-view.ts';
+import type { PaneNow } from '../brigade/browser-panel.ts';
+import type { Card } from '../brigade/types/index.d.ts';
+import type { DecisionLog } from '../brigade/decisions.ts';
+import type { MemberRow, PrRow } from '../brigade/view.ts';
 
 const { readMembers, scopedMembers } = await import('../brigade/dispatch.ts');
 const { groupCards, cardPrs, drawnTitle, movedLook, prRows, prRowsOf, pullsSaidBy, sessionsSaidBy, statusOf } = await import('../brigade/view.ts');
@@ -33,27 +43,34 @@ mock.timers.enable({ apis: ['Date'], now: NOW });
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
-const folders = [];
+const folders: string[] = [];
 after(() => folders.forEach(folder => rmSync(folder, { recursive: true, force: true })));
 
 // --- the states ---
 
-const id = n => String(n).padStart(32, '0');
-const record = (n, more = {}) => ({
+type Todo = { id: string; text: string; link?: string; session?: string };
+/** What a lead has, as both ways are given it. */
+type State = {
+  records: DispatchRecord[]; cards: Card[]; todos: Todo[]; done: string[]; ticking: { name: string; value: string }[]; base: Map<number, GhPr>; named: Map<string, Map<number, GhPr>>;
+  entries: DecisionEntry[] | undefined; marks: Mark[]; level: { level: 1 | 2 | 3; at: number | undefined; goal: string | undefined }; isDown?: boolean; archive?: PaneNow['archive'];
+};
+
+const id = (n: number) => String(n).padStart(32, '0');
+const record = (n: number, more: Partial<DispatchRecord> = {}): DispatchRecord => ({
   id: id(n), name: `session-${n}`, harness: 'codex', repository: 'acme/harbour', worktree: `/srv/crane/${n}`, issue: `HAR-${n}`, starter: CONNECTION, lead: CONNECTION,
   leadGone: false, depth: 1, child: { pid: 7, startedAt: 1, program: 'codex' }, state: 'working', stateAt: NOW - n * MINUTE, heartbeat: NOW, answered: [], ...more,
 });
 const LEFT = record(999, { state: 'stopped' });
-const card = (n, more = {}) => ({ title: `session-${n}`, work: `Work of ${n}`, settings: 'claude-opus-5-5 · high', status: 'working', since: NOW - n * MINUTE, ...more });
-const pull = (number, more = {}) => ({ number, title: `Pull ${number}`, state: 'open', additions: 10, deletions: 2, updatedAt: NOW - MINUTE, repo: 'acme/harbour', ...more });
-const entry = (n, more = {}) => ({ id: String(n), at: NOW - 1000 * MINUTE + n * 1000, level: 2, source: 'lead', waiting: false, work: `HAR-${n}`, question: `Which berth for ${n}?`, options: ['East', 'West'], pick: 'East', why: 'It is free.', undo: 'Move it.', revisit: '', answers: '', ...more });
-const mark = (one, state) => ({ log: LEAD, id: one.id, entryAt: one.at, state, at: NOW });
-const numbers = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
-const by = rows => new Map(rows.map(row => [row.number, row]));
+const card = (n: number, more: Partial<Card> = {}): Card => ({ title: `session-${n}`, work: `Work of ${n}`, settings: 'claude-opus-5-5 · high', status: 'working', since: NOW - n * MINUTE, ...more });
+const pull = (number: number, more: Partial<GhPr> = {}): GhPr => ({ number, title: `Pull ${number}`, state: 'open', additions: 10, deletions: 2, updatedAt: NOW - MINUTE, repo: 'acme/harbour', ...more });
+const entry = (n: number, more: Partial<DecisionEntry> = {}): DecisionEntry => ({ id: String(n), at: NOW - 1000 * MINUTE + n * 1000, level: 2, source: 'lead', waiting: false, work: `HAR-${n}`, question: `Which berth for ${n}?`, options: ['East', 'West'], pick: 'East', why: 'It is free.', undo: 'Move it.', revisit: '', answers: '', ...more });
+const mark = (one: DecisionEntry, state: MarkState): Mark => ({ log: LEAD, id: one.id, entryAt: one.at, state, at: NOW });
+const numbers = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+const by = (rows: GhPr[]) => new Map(rows.map(row => [row.number, row]));
 
 const entries = [entry(1), entry(2, { flag: 'It costs a day.' }), entry(3, { source: 'owner', level: 1 }), entry(4, { waiting: true, pick: '' }), entry(5, { source: 'relayed', answers: '4', pick: 'West' }), entry(6)];
 
-const STATES = {
+const STATES: Record<string, Partial<State>> = {
   'a lead at work': {
     records: [record(1), record(2, { state: 'idle' }), record(3, { state: 'waiting' }), record(4, { state: 'done' }), record(5, { state: 'stopped' }), record(6, { harness: 'antigravity', state: 'idle' })],
     cards: [
@@ -95,19 +112,19 @@ const STATES = {
   'no answer from gh': { cards: [card(1, { pr: '11', prState: 'open' }), card(2, { pr: '12', prState: 'merged' })], isDown: true },
 };
 
-const whole = state => ({ records: [], cards: [], todos: [], done: [], ticking: [], base: new Map(), named: new Map(), entries: undefined, marks: [], level: { level: 1, at: undefined, goal: undefined }, isDown: false, ...state });
+const whole = (state: Partial<State>): State => ({ records: [], cards: [], todos: [], done: [], ticking: [], base: new Map(), named: new Map(), entries: undefined, marks: [], level: { level: 1, at: undefined, goal: undefined }, isDown: false, ...state });
 
 // --- the mod's own way ---
 
-const kindOf = stat => (stat.isDirectory() ? 'dir' : 'file');
+const kindOf = (stat: Stats) => (stat.isDirectory() ? 'dir' : 'file');
 const io = {
-  stat: async path => ({ kind: kindOf(statSync(path)), size: statSync(path).size, isLink: false, realPath: realpathSync(path) }),
-  list: async path => readdirSync(path).map(name => ({ name, kind: kindOf(statSync(join(path, name))), isLink: false, size: statSync(join(path, name)).size, mtimeMs: statSync(join(path, name)).mtimeMs })),
-  read: async path => readFileSync(path, 'utf8'),
+  stat: async (path: string) => ({ kind: kindOf(statSync(path)), size: statSync(path).size, isLink: false, realPath: realpathSync(path) }),
+  list: async (path: string) => readdirSync(path).map(name => ({ name, kind: kindOf(statSync(join(path, name))), isLink: false, size: statSync(join(path, name)).size, mtimeMs: statSync(join(path, name)).mtimeMs })),
+  read: async (path: string) => readFileSync(path, 'utf8'),
 };
 
 /** Where the members move the cards, from their records as the mod reads them. */
-async function polled({ records, cards }) {
+async function polled({ records, cards }: State) {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'view-parity-')));
   folders.push(folder);
   const files = openFiles(folder);
@@ -118,30 +135,30 @@ async function polled({ records, cards }) {
   return { moves: movesOf(cards, scopedMembers(cards, read.members, own, NOW), undefined, NOW) };
 }
 
-const logOf = ({ entries }) => (entries === undefined ? null : { kind: 'decisions', v: 1, next: 1 + Math.max(0, ...entries.map(one => Number(one.id))), project: null, entries });
+const logOf = ({ entries }: State): DecisionLog | null => (entries === undefined ? null : { kind: 'decisions', v: 1, next: 1 + Math.max(0, ...entries.map(one => Number(one.id))), project: null, entries });
 
 // --- the same, out of the snapshot ---
 
-async function snapshotOf(state, { search, pages } = {}) {
-  const who = { connection: CONNECTION, isOpen: true };
-  const members = { of: (connection, conversation, cards) => membersOfLead(state.records, { connection, conversation, cards, now: NOW }), leftovers: () => [LEFT], figures: () => undefined, isInVoiceRoom: () => false, terminal: () => ({}), rejoins: () => [] };
+async function snapshotOf(state: State, { search, pages }: { search?: string; pages?: number } = {}) {
+  const who = { connection: CONNECTION, isOpen: true } as Caller;
+  const members: Sources['members'] = { of: (connection, conversation, cards) => membersOfLead(state.records, { connection, conversation, cards, now: NOW }), leftovers: () => [LEFT], figures: () => undefined, isInVoiceRoom: () => false, terminal: () => ({}), rejoins: () => [] };
   const { cards, todos, done, ticking, level, base, named, isDown } = state;
   // What the service's `gh` answered (brigade/service/pulls.ts), which no longer comes from the mod.
-  const pullRequests = { look: (_connection, _lead, { cards }) => ({ cards, answers: { base, named, pinned: 'acme/harbour' }, isDown: isDown === true }) };
+  const pullRequests = { look: (_connection: unknown, _lead: unknown, { cards }: { cards: readonly Card[] }) => ({ cards, answers: { base, named, pinned: 'acme/harbour' }, isDown: isDown === true }) } as unknown as Sources['pullRequests'];
   const reports = openReports({ members, pullRequests });
   // As JSON, which is how it crosses to the service.
-  const told = JSON.stringify(stateOf({ sid: LEAD, name: 'lead', roster: { cards, todos }, ticking, done, level, log: logOf(state), archive: state.archive, marks: [{ kind: 'marks', v: 1, marks: state.marks }] }));
+  const told = JSON.stringify(stateOf({ sid: LEAD, name: 'lead', roster: { cards, todos }, ticking, done, level, log: logOf(state), archive: state.archive, marks: [{ kind: 'marks', v: 1, marks: state.marks }] } satisfies Omit<PaneNow, 'reports'> as unknown as PaneNow));
   assert.equal(reports.keep(who, told), true);
-  const { sources } = reports.of(who);
+  const { sources } = reports.of(who)!;
   const gathered = viewOf({ ...sources, usage: { plans: () => [] } }, CONNECTION, LEAD, { search, historyPages: pages }, false);
-  const failed = (what, problem) => assert.fail(`${what}: ${problem.message}`);
+  const failed = (what: string, problem: unknown) => assert.fail(`${what}: ${(problem as Error).message}`);
   const snapshot = openSnapshots(failed).seal('c'.repeat(32), 'page', { ...gathered, requests: [], ownerList: [] });
-  assert.deepEqual(snapshot.leftovers.map(({ member }) => member), [LEFT.id], 'what the pane never showed comes through a seat too');
+  assert.deepEqual(snapshot.leftovers!.map(({ member }) => member), [LEFT.id], 'what the pane never showed comes through a seat too');
   return snapshot;
 }
 
 /** The same value with no field that is undefined, as JSON has none. */
-const plain = value => JSON.parse(JSON.stringify(value));
+const plain = <Value,>(value: Value): Value => JSON.parse(JSON.stringify(value));
 
 for (const [name, given] of Object.entries(STATES)) {
   test(`C70: the snapshot has the level and goal that the mod keeps: ${name}`, async () => {
@@ -152,19 +169,19 @@ for (const [name, given] of Object.entries(STATES)) {
 }
 
 test("C99: the snapshot has the decisions of the mod's report: the archive with the log, the owner's marks on both, a wait's answer and each count", async () => {
-  const archive = { kind: 'decisions', v: 1, next: 6, project: 'a'.repeat(64), entries: [entry(1), entry(2, { waiting: true, pick: '' }), entry(3)] };
-  const state = { ...whole({}), entries: [entry(6, { source: 'relayed', answers: '2', pick: 'West' }), entry(7, { flag: 'It costs a day.' }), entry(8, { source: 'owner', level: 1 })], archive, marks: [{ log: LEAD, id: '1', entryAt: entry(1).at, state: 'flagged', at: NOW }, { log: LEAD, id: '6', entryAt: entry(6).at, state: 'read', at: NOW }] };
+  const archive: DecisionLog = { kind: 'decisions', v: 1, next: 6, project: 'a'.repeat(64), entries: [entry(1), entry(2, { waiting: true, pick: '' }), entry(3)] };
+  const state: State = { ...whole({}), entries: [entry(6, { source: 'relayed', answers: '2', pick: 'West' }), entry(7, { flag: 'It costs a day.' }), entry(8, { source: 'owner', level: 1 })], archive, marks: [{ log: LEAD, id: '1', entryAt: entry(1).at, state: 'flagged', at: NOW }, { log: LEAD, id: '6', entryAt: entry(6).at, state: 'read', at: NOW }] };
   const { decisions } = await snapshotOf(state);
-  const ids = list => list.map(one => one.id);
-  assert.deepEqual([ids(decisions.history), ids(decisions.flagged)], [['8', '7', '6', '3', '2', '1'], ['1', '7']]);
-  assert.deepEqual([decisions.toReview.entry.id, decisions.toReview.answer, decisions.toReview.place], ['2', undefined, 1]);
-  assert.deepEqual(decisions.toReview.entry.answeredBy, { id: '6', pick: 'West' });
-  assert.deepEqual(decisions.history.filter(one => one.answeredBy).length, 1);
-  assert.deepEqual(decisions.counts, { toReview: 2, toReviewInAll: 2, history: 6, unread: 2, flagged: 2, flaggedInAll: 2, inAll: 6 });
+  const ids = (list: { id: string }[]) => list.map(one => one.id);
+  assert.deepEqual([ids(decisions!.history), ids(decisions!.flagged)], [['8', '7', '6', '3', '2', '1'], ['1', '7']]);
+  assert.deepEqual([decisions!.toReview!.entry.id, decisions!.toReview!.answer, decisions!.toReview!.place], ['2', undefined, 1]);
+  assert.deepEqual(decisions!.toReview!.entry.answeredBy, { id: '6', pick: 'West' });
+  assert.deepEqual(decisions!.history.filter(one => one.answeredBy).length, 1);
+  assert.deepEqual(decisions!.counts, { toReview: 2, toReviewInAll: 2, history: 6, unread: 2, flagged: 2, flaggedInAll: 2, inAll: 6 });
   const found = (await snapshotOf(state, { search: 'har-7' })).decisions;
-  assert.deepEqual(found.counts, { toReview: 0, toReviewInAll: 2, history: 1, unread: 2, flagged: 1, flaggedInAll: 2, inAll: 6 });
+  assert.deepEqual(found!.counts, { toReview: 0, toReviewInAll: 2, history: 1, unread: 2, flagged: 1, flaggedInAll: 2, inAll: 6 });
   // The lead's own name is in each of its entries, for a search.
-  assert.equal((await snapshotOf(state, { search: 'lead' })).decisions.counts.history, 6);
+  assert.equal((await snapshotOf(state, { search: 'lead' })).decisions!.counts.history, 6);
 });
 
 // The mod keeps its own roster, and finds what `gh` said of each pull request in the snapshot (GRIM-443).
@@ -176,18 +193,18 @@ for (const [name, given] of Object.entries(STATES).filter(([, { cards = [] }]) =
     const view = checkView(plain(await snapshotOf(state))).view;
     const saidOf = pullsSaidBy(view);
     // A stack's entry is one of its own layers.
-    const flat = groups => plain(Object.values(groups).map(rows => rows.map(row => [row, ...(row.stack ?? [])].map(one => ({ ...one, stack: undefined })))));
+    const flat = (groups: Record<string, PrRow[]>) => plain(Object.values(groups).map(rows => rows.map(row => [row, ...(row.stack ?? [])].map(one => ({ ...one, stack: undefined })))));
     for (const hidden of [new Set(), new Set(cards.slice(0, 1).map(one => one.title)), new Set(cards.slice(1, 2).map(one => one.title))]) {
       const [found, answered] = [prRowsOf(cards, read.moves, saidOf), prRows(cards, base, NOW, read.moves, named, 'acme/harbour')];
       assert.deepEqual(flat(found), flat(answered));
     }
     for (const one of cards) {
       const first = cardPrs(one).findIndex(pr => pr.repo === undefined);
-      const isMerge = view.cards.find(({ title }) => title === one.title).quickAction?.action === 'merge';
+      const isMerge = view!.cards.find(({ title }) => title === one.title)!.quickAction?.action === 'merge';
       const quick = quickActionOf(one, (pr, k) => saidOf(one, pr, k), isMerge ? saidOf(one, cardPrs(one)[first], first)?.repo : undefined, read.moves);
       assert.deepEqual(quick, quickAction(one, { base, named, pinned: 'acme/harbour' }, read.moves), one.title);
     }
-    assert.equal(view.pullRequests.unavailable === true, state.isDown === true);
+    assert.equal(view!.pullRequests.unavailable === true, state.isDown === true);
   });
 }
 
@@ -202,9 +219,9 @@ for (const [name, given] of Object.entries({ ...STATES, 'members that failed or 
     const view = checkView(plain(await snapshotOf(state))).view;
     const said = sessionsSaidBy(view, state.cards);
     const placed = groupCards([...state.cards, ...said.members], said.moves);
-    const drawn = ['working', 'finished'].flatMap(group => placed[group].map(({ c }) => [drawnTitle(c.member?.name ?? c.title), (movedLook(c, said.moves) ?? statusOf(c.status)).word, group]));
-    const inOrder = list => list.map(one => one.join(', ')).sort();
-    assert.deepEqual(inOrder(drawn), inOrder(view.cards.filter(({ word }) => word).map(({ title, word, group }) => [title, word, group])));
+    const drawn = (['working', 'finished'] as const).flatMap(group => placed[group].map(({ c }) => [drawnTitle((c as MemberRow).member?.name ?? c.title), (movedLook(c, said.moves) ?? statusOf(c.status))!.word, group]));
+    const inOrder = (list: unknown[][]) => list.map(one => one.join(', ')).sort();
+    assert.deepEqual(inOrder(drawn), inOrder(view!.cards.filter(({ word }) => word).map(({ title, word, group }) => [title, word, group])));
   });
 }
 

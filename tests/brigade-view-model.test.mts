@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 
 const FILE = new URL('../brigade/view-model.mjs', import.meta.url);
-const vm = await import(FILE);
+const vm = await import(FILE as unknown as string);
 const { wrapModule, viewModelScript, viewShapeScript } = await import('../brigade/panel/assemble.ts');
 
 const MIN = 60000;
@@ -23,13 +23,13 @@ test('C1: the shared file imports nothing, and the page gets the same rules as N
 
 test('the snapshot\'s shape imports nothing too, and the page checks a snapshot by the same rules as Node (ADR 0077)', async () => {
   const file = new URL('../brigade/view-shape.mjs', import.meta.url);
-  const shape = await import(file);
+  const shape = await import(file as unknown as string);
   const page = runInNewContext(`${viewShapeScript()}; viewShape`);
   assert.deepEqual(Object.keys(page).sort(), Object.keys(shape).sort());
   const header = { schema: shape.VIEW_SCHEMA, epoch: 'e', version: 1, lead: 'l', audience: 'page', builtAt: 1, omitted: [], errors: {} };
   const empty = Object.fromEntries(Object.keys(shape.SECTION_TABS).map(section => [section, shape.emptySection(section)]));
   const view = { header, autonomy: { level: 1, setAt: 1 }, ...empty };
-  const plain = value => JSON.parse(JSON.stringify(value));
+  const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
   for (const given of [view, { ...view, later: 1 }]) assert.deepEqual([shape.checkView(given), plain(page.checkView(given))], Array(2).fill({ view, failed: [] }));
   // Another major, no header and no level have no view.
   for (const [given, field] of [[{ ...view, header: { ...header, schema: 'brigade.view/2' } }, 'header.schema'], [{}, 'header'], [null, ''], [{ ...view, autonomy: { level: 9, setAt: 1 } }, 'autonomy.level']]) {
@@ -61,7 +61,7 @@ test('C3: a status has one look, and a card of no known status has none (S3.3, 2
 });
 
 test("C3: a member's state gives a card its word and group (S3.3, 3)", () => {
-  const look = (status, more) => Object.values(vm.cardLook({ status, isCard: true, ...more }));
+  const look = (status: string | undefined, more?: { state?: string; move?: string; isCard?: boolean }) => Object.values(vm.cardLook({ status, isCard: true, ...more }));
   assert.deepEqual(look('working', { state: 'failed' }), ['failed', 'working']);
   assert.deepEqual(look('idle', { state: 'not answering' }), ['not answering', 'working']);
   assert.deepEqual(look('working', { state: 'stopped' }), ['stopped', 'finished']);
@@ -149,10 +149,10 @@ const ROWS = [
 
 test('C5: the Sessions tree has its three groups in order, with titles, counts and rows in the order given, and a row of no known group in none', () => {
   const tree = vm.sessionsView({ rows: ROWS, todos: [{}, { done: true }, { ticked: true }], hidden: 2 });
-  assert.deepEqual(tree.groups.map(({ key, count }) => [key, count]), [['waiting', 1], ['working', 3], ['finished', 1]]);
+  assert.deepEqual(tree.groups.map(({ key, count }: { key: string; count: number }) => [key, count]), [['waiting', 1], ['working', 3], ['finished', 1]]);
   for (const g of tree.groups) assert.equal(g.title, vm.SESSION_GROUPS.get(g.key), g.key);
-  assert.deepEqual(tree.groups[1].rows.map(({ item }) => item), ['a', 'c', 'e']);
-  assert.deepEqual(tree.groups[2].rows.map(({ item }) => item), ['b']);
+  assert.deepEqual(tree.groups[1].rows.map(({ item }: { item: string }) => item), ['a', 'c', 'e']);
+  assert.deepEqual(tree.groups[2].rows.map(({ item }: { item: string }) => item), ['b']);
   assert.equal(tree.hidden, 2);
 });
 
@@ -166,15 +166,15 @@ test('C5: in Working and idle, the working rows come first and each part keeps t
     { item: 'done', word: 'done', group: 'finished' },
   ];
   const [, working, finished] = vm.sessionsView({ rows }).groups;
-  assert.deepEqual(working.rows.map(({ item }) => item), ['work 1', 'work 2', 'idle 1', 'failed', 'idle 2']);
+  assert.deepEqual(working.rows.map(({ item }: { item: string }) => item), ['work 1', 'work 2', 'idle 1', 'failed', 'idle 2']);
   assert.deepEqual([working.count, working.working], [5, 2]);
-  assert.deepEqual(finished.rows.map(({ item }) => item), ['done']);
+  assert.deepEqual(finished.rows.map(({ item }: { item: string }) => item), ['done']);
   assert.equal(vm.sessionsView({ rows: [] }).groups[1].working, 0);
 });
 
 test('C5: Waiting on you counts the open to-dos and the requests given, and an empty group says so, but for the finished one', () => {
   assert.equal(vm.sessionsView({ rows: [], todos: [{}, {}], requests: 3 }).groups[0].count, 5);
-  const [waiting, working, finished] = vm.sessionsView({ rows: [] }).groups.map(({ hint }) => hint);
+  const [waiting, working, finished] = vm.sessionsView({ rows: [] }).groups.map(({ hint }: { hint: string }) => hint);
   assert.ok(waiting !== '' && working !== '' && waiting !== working);
   assert.equal(finished, '');
 });
