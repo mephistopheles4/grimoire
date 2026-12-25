@@ -121,7 +121,9 @@ F6. Buttons are at least 28 px high and small text buttons 24 px. When `deviceCa
 
 F7. The narrowest width that must work is 300 px. Nothing scrolls sideways. At under 340 px the rings are smaller.
 
-F7a. **The scroll bar always shows**, so nothing that opens or closes moves the panel to the side (GRIM-586). It is the browser's own thin bar, in `edge` on a faint track, `light-dark(#eef1ef, #1f2423)`, on the page and on the wide page's chat. Opened plans and the message box have no track, and keep the bar's space free. In the chat, where the page is as high as what is in it, it has no bar. A system that lays its bars over the page, as a phone does, keeps doing so.
+F7a. **The scroll bar always shows**, so nothing that opens or closes moves the panel to the side (GRIM-586). It is the browser's own thin bar, in `edge` on a faint track, `light-dark(#eef1ef, #1f2423)`, on the page and on the wide page's chat. Opened plans and the message box have no track. The message box keeps the bar's space free, and the bar of the opened plans stands in their right margin (F7b). In the chat, where the page is as high as what is in it, it has no bar. A system that lays its bars over the page, as a phone does, keeps doing so.
+
+F7b. **The opened plans have the same space on both sides**, 12 px, and one width, whether they scroll or not (GRIM-720). Their scroll bar stands in the space on the right.
 
 F8. When something opens inside a row (a question, details, a confirmation), the panel scrolls just enough that its buttons stand above the foot.
 

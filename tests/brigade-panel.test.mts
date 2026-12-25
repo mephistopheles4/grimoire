@@ -2794,15 +2794,41 @@ test('GRIM-685 F7: in Chrome the opened plans never scroll sideways and cut no f
     return {
       rows: rows.length,
       hasLongest: ['runs out about 23h early', 'read 24m ago', 'starts on use'].every(words => plans!.textContent.includes(words)),
-      sideways: plans!.scrollWidth - plans!.clientWidth,
+      sideways: Math.max(...[plans!, plans!.parentElement!].map(box => box.scrollWidth - box.clientWidth)),
       cut: rows.filter(row => [...row.children].some(part => boxOf(part).right > boxOf(row).right + 0.5)).length,
       torn: rows.filter(row => boxOf(row.querySelector('.resets')!).top >= boxOf(row.querySelector('.limit-name')!).bottom).length,
-      isThin: innerWidth >= 900 || getComputedStyle(plans!).scrollbarWidth === 'thin',
+      isThin: innerWidth >= 900 || getComputedStyle(plans!.parentElement!).scrollbarWidth === 'thin',
     };
   });
   const fits = { rows: 6, hasLongest: true, sideways: 0, cut: 0, torn: 0, isThin: true };
   assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, fits])));
 });
+
+for (const [bars, flags] of [['classic', []], ['overlay', ['--hide-scrollbars']]] as const) {
+  test(`GRIM-720 F7b: in Chrome the opened plans have the same space on both sides and one width, scrolling or not, with ${bars} scroll bars`, NEEDS_CHROME, async t => {
+    assert.ok(chrome, 'the runner has a Chrome');
+    const widths = [320, 420, 800];
+    const limit = { percent: 50, resetsAt: Date.now() + 95.5 * HOUR };
+    const one = (key: string, isOpen: boolean): ViewPlan => ({ key, harness: 'codex', name: key, isOpen, readAt: Date.now(), week: limit, hours: limit });
+    const looks = async (count: number) =>
+      measure(t, snapshotOf({ usage: Array.from({ length: 8 }, (_, i) => one(`plan-${i}`, i < count)) }), widths, '.plan-open', () => {
+        const page = document.documentElement.clientWidth;
+        const box = document.querySelector('.usage')!;
+        const list = [box, ...box.querySelectorAll('*')].find(part => getComputedStyle(part).overflowY === 'auto')!;
+        return {
+          sides: [...new Set([...document.querySelectorAll('.plan-open')].map(card => card.getBoundingClientRect()).map(({ left, right }) => `${left} ${page - right}`))],
+          past: [...document.querySelectorAll('.plan')].filter(plan => plan.getBoundingClientRect().right > page - 12).length,
+          scrolls: list.scrollHeight > list.clientHeight,
+          sideways: list.scrollWidth - list.clientWidth,
+          takesRoom: innerWidth > page,
+        };
+      }, [...flags]);
+    for (const [count, scrolls] of [[1, false], [7, true]] as const) {
+      const want = { sides: ['12 12'], past: 0, scrolls, sideways: 0, takesRoom: bars === 'classic' };
+      assert.deepEqual(await looks(count), Object.fromEntries(widths.map(width => [width, want])), `${count} opened`);
+    }
+  });
+}
 
 test('F5a: in Chrome a to-do\'s ring stands on the middle of its first line, one line or wrapped, narrow or wide, at 13 px and 18 px', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');

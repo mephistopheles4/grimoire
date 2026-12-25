@@ -260,6 +260,8 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C147.** The words, the focus and the caret in the message box stay as a message comes. A row on its way out takes no focus and no press, and a focus in it goes to its group's heading. Test: [`tests/brigade-panel.test.mts`](../../../tests/brigade-panel.test.mts), "GRIM-586 C147: in Chrome the words, the focus and the caret stay…".
 
+**C174.** Under 900 px, the opened plans have 12 px on both sides and one width, whether they scroll or not, and also where a scroll bar takes no room (GRIM-720). Test: [`tests/brigade-panel.test.mts`](../../../tests/brigade-panel.test.mts), "GRIM-720 F7b: in Chrome the opened plans have the same space on both sides…".
+
 **C148.** A press on the top line of the Autonomy part (C132) slides the foot from where it stood to its new height, and the levels under the line fade and are uncovered or covered. The focus stays on the line and the page stays scrolled as it was, also when the next press comes on the way. Where the system asks for less motion, the foot is at its place at once. Test: [`tests/brigade-panel.test.mts`](../../../tests/brigade-panel.test.mts), "GRIM-598 C148: in Chrome the Autonomy part slides open and shut…" · [`tests/brigade-panel.test.mts`](../../../tests/brigade-panel.test.mts), "GRIM-598 C148: in Chrome the Autonomy part moves nothing…".
 
 ## Back and forward in a browser (GRIM-598)
