@@ -618,7 +618,8 @@ The realistic risks:
   beside it, on one with an install or lifecycle script or a locked package that
   has one, on one that declares a dependency at a plugin root, which the engine
   would install into every session, on every other manifest or lockfile, on a
-  bare import of a package no locked manifest declares, and on a `.npmrc` or
+  bare import of a package no locked manifest declares, on an npm lockfile
+  that holds a package with no sha512, and on a `.npmrc` or
   `.yarnrc.yml`, which npm and Yarn read as settings. A root `package.json`
   with no lock passes only scripts-only (`private: true`, no dependencies and
   no lifecycle scripts). The root

@@ -275,6 +275,8 @@ test('a contributor\'s own untracked settings files are ignored, so the check ne
   passes(dir);
 });
 
+const HASH = `sha512-${'A'.repeat(86)}==`;
+
 // A locked package.json in a folder, and the imports it declares.
 const lockedIn = (dir: string, folder: string, manifest: object, packages = {}) => {
   modFile(dir, `${folder}/package.json`, JSON.stringify(manifest));
@@ -301,11 +303,26 @@ test('a locked package.json fails with an install or lifecycle script, or a lock
 test('a locked deps-package.json fails when its lock holds a package with an install script, and passes without one (GRIM-554)', () => {
   const dir = tree();
   modFile(dir, 'tools/c/deps-package.json', JSON.stringify({ devDependencies: { native: '1.0.0' } }));
-  const lock = (installs: boolean) => JSON.stringify({ lockfileVersion: 3, packages: { '': {}, 'node_modules/native': { version: '1.0.0', ...(installs && { hasInstallScript: true }) } } });
+  const lock = (installs: boolean) => JSON.stringify({ lockfileVersion: 3, packages: { '': {}, 'node_modules/native': { version: '1.0.0', integrity: HASH, ...(installs && { hasInstallScript: true }) } } });
   modFile(dir, 'tools/c/deps-package-lock.json', lock(true));
   fails(dir, /tools\/c\/deps-package\.json: a deps-package\.json that locks a package with an install script \(node_modules\/native\)/);
   modFile(dir, 'tools/c/deps-package-lock.json', lock(false));
   passes(dir);
+});
+
+test('GRIM-753: a lockfile of any name fails when it locks a package with no sha512, names each one with a next step, and passes with a link or a bundled package', () => {
+  const dir = tree();
+  const write = (packages?: object) => modFile(dir, 'tools/d/adapter-package-lock.json', JSON.stringify({ lockfileVersion: 3, packages }));
+  const held = { '': {}, 'node_modules/held': { integrity: `sha1-x= ${HASH}` } };
+  write({ ...held, 'node_modules/none': { version: '1.0.0' }, 'node_modules/held/node_modules/weak': { integrity: 'sha1-x=' }, 'node_modules/short': { integrity: 'sha512-AAAA==' }, 'packages/own/node_modules/deep': {} });
+  fails(dir, /tools\/d\/adapter-package-lock\.json: locks a package with no sha512 \(node_modules\/none, node_modules\/held\/node_modules\/weak, node_modules\/short, packages\/own\/node_modules\/deep\)\.\s+NEXT: \S/);
+  write();
+  fails(dir, /adapter-package-lock\.json: a lockfile with no "packages" list[^\n]*\s+NEXT: \S/);
+  write({ ...held, 'packages/own': {}, 'node_modules/own': { link: true }, 'node_modules/held/node_modules/inside': { inBundle: true } });
+  passes(dir);
+  modFile(dir, 'tools/e/package.json', '{}');
+  modFile(dir, 'tools/e/package-lock.json', JSON.stringify({ lockfileVersion: 3, packages: { 'node_modules/none': {} } }));
+  fails(dir, /tools\/e\/package-lock\.json: locks a package with no sha512 \(node_modules\/none\)/);
 });
 
 test('a locked package.json at a plugin root fails when it declares a dependency, because the engine installs it into every session', () => {
