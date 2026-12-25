@@ -96,7 +96,7 @@ const plainPart = ({ speaker, to, text }) => ({ speaker, to, text });
 
 /**
  * `name()` is the room chat's own name. A turn comes in as { text, person: the name given on a phone or null for the computer's
- * mic, tag: the phone's or null, from: when it began, isClosing, isWait, isFirst: said at the PC's own mic, with no phone hearing
+ * mic, tag: the phone's or null, from: when it began, isClosing, isWait, isFirst: said while no other mic hears
  * speech, as the first turn right after the room chat's last line played to its end, backchannel, continued, chain, more,
  * interrupted, language }. Who said a turn changes only how it is shown: everyone who joined counts alike.
  */

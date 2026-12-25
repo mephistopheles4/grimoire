@@ -761,7 +761,8 @@
     }
     if (setup?.isShown() && view.state !== 'elsewhere') return setup.draw();
     if (isSummaryComing) return !isAhead(openedAt + HALF_SECOND) && whole('Voice setup', h('p', { class: 'soft' }, 'Looking at what this computer has.'));
-    return PARTS[view.state]?.();
+    // With voice on it is in the band.
+    return [PARTS[view.state]?.(), host.hasDoor && multi && h('div', { key: 'room', class: 'room' }, multi.button())];
   }
 
   // --- what starts it all ---

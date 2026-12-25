@@ -47,9 +47,9 @@ model's own press, and each device's own mute.
 **Who can say yes to a say-back.** The owner's decision is that anyone on the call
 can answer a say-back and say yes, in Claude Code, the Codex app and Antigravity.
 In a group the yes names the assistant, so that talk between people is not taken as
-one. The exception is the first turn after the assistant's line played to its end,
-said at the PC's own mic: the owner chose fewer refusals there, and accepted that a
-yes meant for someone else in the room can count. The listener decides which turn that is, in one place for
+one. The exception is the first turn after the assistant's line played to its end: the
+owner chose fewer refusals at the PC's own mic, and accepted that a yes meant for
+someone else in the room can count. Since GRIM-724 a joined phone's turn has it too. The listener decides which turn that is, in one place for
 every app.
 
 **Why open mics and not turns.** People in a room talk over each other. A rule
@@ -92,4 +92,5 @@ its own gate and speech detector, and the recognizer is shared.
   ([ADR 0097](0097-the-brigade-page-goes-through-the-phone-room.md)).
 - **2026-12-25.** GRIM-724 made joining the only gate. Before it the owner alone
   switched the room, removed a phone, erased, marked a phone **This is me** and gave the
-  yes that a session's rules keep for them. The mark is gone.
+  yes that a session's rules keep for them. The mark is gone. A phone's yes right after
+  the assistant asks needs no name either.

@@ -3027,6 +3027,17 @@ test('GRIM-711: a tab whose phone joined in another tab takes that key, with no 
   assert.equal(waiting.loads.again, 1, 'its Join gives way to the page');
 });
 
+test('GRIM-724: a joined phone\'s page has the room\'s button while voice is off too, whatever kept it off', async () => {
+  for (const state of ['ready', 'over', 'elsewhere', 'guard']) {
+    const { page, submit } = await openOnPhone('#join=ABCD-EFGH', { state, guard: 'Not set up.' }, { voice_multiplayer: { data: { isOn: true, controls: true, joined: [{ person: 'Maya', phone: 'Pixel', ref: '0123456789abcdef' }] } } });
+    await submit();
+    await settle();
+    page.getElementById('multiplayer-button').onclick({});
+    await settle();
+    assert.match(popOf(page).textContent, /MayaPixelRemove/, state);
+  }
+});
+
 test('GRIM-711: with the room off or the computer silent, a phone says so in its own words', async () => {
   const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
   for (const [fails, says] of [['isOff', /The room is off\./], ['isDown', /The computer does not answer\./]] as const) {

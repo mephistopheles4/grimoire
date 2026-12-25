@@ -829,7 +829,7 @@ test('GRIM-335: in a group, a line held by turns that the delivery limit keeps b
   assert.equal(await say(channel, 'An answer to all of it.', HANG_MS), 'speaking\n');
 });
 
-test('GRIM-668: in a group, only the first turn after the session\'s line, at the PC\'s own mic, needs no name', async t => {
+test('GRIM-668: in a group, only the first turn after the session\'s line needs no name, at the PC\'s mic or on a phone', async t => {
   const { r, s } = await phoneRig(t, { knobs: { perMinute: 1000 } });
   let turns = 0;
   const asks = async () => {
@@ -854,8 +854,10 @@ test('GRIM-668: in a group, only the first turn after the session\'s line, at th
   await r.opens(2, TAG);
   const cases = [
     ['the PC\'s mic', [atPc], true],
-    ['a phone', [() => onPhone(2)], false],
-    ['another phone', [() => onPhone(1)], false],
+    ['a phone', [() => onPhone(2)], true],
+    ['another phone', [() => onPhone(1)], true],
+    ['a phone after the PC', [atPc, () => onPhone(2)], false],
+    ['a phone after another phone', [() => onPhone(1), () => onPhone(2)], false],
     ['a second turn at the PC', [atPc, atPc], false],
     ['the PC after a phone', [() => onPhone(2), atPc], false],
     ['the PC after the other phone', [() => onPhone(1), atPc], false],
@@ -868,11 +870,30 @@ test('GRIM-668: in a group, only the first turn after the session\'s line, at th
     assert.equal(/^no name needed$/m.test(out), isNameless, who);
     if (isNameless) assert.match(out, NAMELESS, 'the notice stands beside the words');
   }
+});
 
-  await asks();
-  r.phone(3163, 15, 2); // someone talks on a phone, and is not done
-  await s.heard();
-  assert.doesNotMatch(await atPc(), /^no name needed$/m, 'nobody can tell who spoke first');
+test('GRIM-668: in a group, a turn needs the name while another mic hears speech, whichever mic it came from', async t => {
+  const isMarked = async (isBusyWith: 'nobody' | 'the PC' | 'a phone', isOnPhone: boolean) => {
+    const { r, s } = await phoneRig(t);
+    await r.opens(1, '[voice from Kit on "Pixel"]');
+    await r.opens(2, TAG);
+    r.t += 5000;
+    assert.equal(await say(readChannel(r.home), 'I delete the build folder. Go ahead?', HANG_MS), 'speaking\n');
+    r.player.plays[0].end();
+    await quiet(r);
+    // Someone talks on another mic, and is not done.
+    if (isBusyWith === 'a phone') r.phone(3163, 15, 2);
+    if (isBusyWith === 'the PC') r.push(3163, 15);
+    if (isOnPhone) r.phoneTurn(1);
+    else r.turn();
+    await s.heard();
+    await written(r, 1);
+    return /^no name needed$/m.test(await wait(r.home));
+  };
+  assert.equal(await isMarked('nobody', true), true);
+  assert.equal(await isMarked('a phone', false), false);
+  assert.equal(await isMarked('a phone', true), false);
+  assert.equal(await isMarked('the PC', true), false);
 });
 
 test('GRIM-668: in a group, a yes needs the name when the line was not heard whole, was long ago, or someone spoke unheard', async t => {

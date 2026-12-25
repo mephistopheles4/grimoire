@@ -99,6 +99,7 @@
 .start p { max-width: 60ch; }
 .start p + p { margin-top: 8px; }
 .start .button { margin-top: 12px; }
+.room { display: flex; justify-content: flex-end; padding: 0 var(--side) 20px; }
 .steps { margin: 12px 0 0; padding: 0; list-style: none; }
 .steps > li { display: grid; grid-template-columns: 20px minmax(0, 1fr); }
 .steps > li + li { margin-top: 20px; }

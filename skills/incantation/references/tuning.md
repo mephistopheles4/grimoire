@@ -94,7 +94,7 @@ first ("Wisp, yes"). Trust is set by who can join: the join link works only on t
 owner's network, until the room goes off or its code changes.
 
 `no name needed` stands under the turn it is about, and covers no other: the first one after
-your line played to its end, said at the PC's own mic. A clear yes there counts without your
+your line played to its end, at the PC's mic or on a phone. A clear yes there counts without your
 name. The notice is no yes by itself. A turn that plainly answers your say-back but is no clear
 yes goes as `SKILL.md` says; any other turn that does not name you is talk in the room.
 

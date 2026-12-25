@@ -702,6 +702,10 @@ test('GRIM-724: a phone that an older version marked as the owner\'s takes the c
   assert.deepEqual([brought.owner(), people()], ['Sam', ['Sam', 'Maya']]);
   brought.setOwner('');
   assert.deepEqual([openPhoneStore(folder).owner(), people()], [undefined, ['Sam', 'Maya']]);
+  // Two marked phones under two names stay two people.
+  asBefore(folder, () => true);
+  assert.deepEqual([openPhoneStore(folder).owner(), people()], ['Sam', ['Sam', 'Maya']]);
+  asBefore(folder, () => false);
   // One that joined with no name has none to give.
   brought.join('', 'Tab', ADDRESS, 1);
   asBefore(folder, person => person.startsWith('Guest'));

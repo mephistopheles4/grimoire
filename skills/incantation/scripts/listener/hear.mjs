@@ -188,6 +188,14 @@ export function makeHear(voice, parts) {
   };
   // While a phone may still be hearing the same words, a PC turn waits up to twiceMs before it is delivered.
   const isPhoneBusy = () => parts.phones.phonesHearing() || state.phoneUnheard > 0 || phonesHolding();
+  // Does any other mic hear speech, or hold words that have not settled? The turn asked about is still counted itself.
+  const isOtherBusy = turn => {
+    if (!turn.tag) return isPhoneBusy();
+    if (state.phoneUnheard > 1 || state.pcUnheard > 0 || [...leftHolds].some(hold => hold.holding)) return true;
+    if (!parts.mutes.silenced() && (gate.hearing || pcHold.holding)) return true;
+    if (pcHold.turns.some(one => !parts.mutes.isMutedTurn(one))) return true;
+    return [...phones.values()].some(phone => phone !== turn.phone && (phone.gate.hearing || phone.hold.holding));
+  };
   // A phone holds a turn that overlaps this one of the PC's: they may be the same words, so the PC's waits for the hold's end.
   const isOnHeldPhone = item => !item.tag && item.from !== undefined && phoneHolds().some(hold => hold.turns.some(turn => overlaps(item, turn)));
   // When each phone gave speech, by its speech detector: a phone's voice plays here from its first word, before its gate has
@@ -285,9 +293,9 @@ export function makeHear(voice, parts) {
     }
     traceTurn(turn, 'delivered', text);
     if (turn.cut) lostChains.delete(turn.chain);
-    // While a phone hears someone, nobody can tell whose words the PC's mic got, or who spoke first.
+    // While another mic hears someone, nobody can tell whose words this one got, or who spoke first.
     const isRightAfter = state.heardWholeAt !== null && turn.openedAt >= state.heardWholeAt && turn.openedAt - state.heardWholeAt < knobs.roomQuestionMs;
-    const isFirst = !turn.tag && !chained && !isPhoneBusy() && isRightAfter;
+    const isFirst = !chained && !isOtherBusy(turn) && isRightAfter;
     state.heardWholeAt = null;
     if (passes) parts.cues.noCue(turn);
     const hadCurrent = Boolean(state.current);

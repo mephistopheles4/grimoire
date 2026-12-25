@@ -99,7 +99,7 @@ I12. All words are text. Hidden characters are drawn as red codes, by the panel'
 
 ## Before and after
 
-I13. While voice is off there is no band, and the creature sleeps at the foot of the page. The page is a heading of 15 px, what the owner needs to know, and at most one solid button after the text.
+I13. While voice is off there is no band, and the creature sleeps at the foot of the page. The page is a heading of 15 px, what the owner needs to know, and at most one solid button after the text. On a joined phone the **Multiplayer voice** button (I36) comes under it.
 
 | State | Heading | Below |
 | --- | --- | --- |

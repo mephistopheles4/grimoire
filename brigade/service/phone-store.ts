@@ -179,16 +179,18 @@ export function openPhoneStore(folder: string): PhoneStore {
 
   /**
    * Once, for what a version kept that marked the owner's own phones: a marked phone went by the computer's display
-   * name, so it takes it. With none set, its own name becomes the computer's. The next write keeps both.
+   * name, so it takes it. With none set, the first one's own name becomes the computer's, and any other keeps its own.
+   * The next write keeps them all.
    */
   function brought(kept: Phone[]): Phone[] {
     return kept.map(phone => {
       if (phone.isUnmarked) return phone
-      if (phone.mine && owner === undefined && !phone.isGuest && !GUEST_LABEL.test(foldName(phone.person))) {
+      const hasName = !phone.isGuest && !GUEST_LABEL.test(foldName(phone.person))
+      if (phone.mine && owner === undefined && hasName) {
         owner = phone.person
         isOwnerUnsaved = true
       }
-      const isNamed = phone.mine && owner !== undefined
+      const isNamed = phone.mine && owner !== undefined && !(isOwnerUnsaved && hasName)
       return { ...phone, ...(isNamed ? { person: owner!, isGuest: false } : {}), mine: true, isUnmarked: true }
     })
   }
