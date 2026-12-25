@@ -229,7 +229,7 @@ Read that file at the start.
 Mute and unmute the mic or your voice when asked, typed (`/incantation mute`, `unmute`,
 `mute-voice`, `unmute-voice`) or spoken, with no say-back: run
 `node <skill base>/scripts/listen.mjs mute`, `unmute`, `mute-voice` or `unmute-voice`, and show
-the one line. A phone never mutes the PC mic.
+the one line. Never mute or unmute the PC mic for a joined phone.
 
 With no listener running, say so in one line.
 

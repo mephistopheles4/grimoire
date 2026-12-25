@@ -89,7 +89,8 @@ export function makeMic(voice, parts) {
   // A phone's frames never come here: phones.mjs reads them with the phone's own gate.
   const onFrame = (clean, raw, tag = null, cancelled = false, at = frameAt) => {
     if (state.finished) return;
-    if (state.lateFrames > 0) {
+    // Only the mic's own frames can be late: the silence that ends a turn (`zero`) is not one of them.
+    if (state.lateFrames > 0 && raw !== zero) {
       state.lateFrames--;
       return;
     }
@@ -224,6 +225,7 @@ export function makeMic(voice, parts) {
     // Until a recorder has once given sound it may be no mic at all (a remote host): the listener
     // ends there, and no page takes its place (S4.1). A reopened ffmpeg need not prove it again.
     if (!micProved) return false;
+    parts.channel.pollCommand(); // reads a waiting click first, since the person made it before the mic changes hands
     endTurn({ keepFloor: true });
     closeRecorder();
     state.micFrom = 'page';
@@ -241,6 +243,7 @@ export function makeMic(voice, parts) {
     if (state.finished || state.micFrom !== 'page') return;
     if (why === 'quiet') state.phonePipe?.dropped(0);
     clearTimeout(state.phoneQuiet);
+    parts.channel.pollCommand(); // as in pageTakes
     endTurn({ keepFloor: true });
     state.phonePipe?.failAll();
     state.micFrom = 'pc';
