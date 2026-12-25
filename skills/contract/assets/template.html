@@ -28,7 +28,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
    uses no style attribute anywhere, so the content security policy can allow
    styles by hash alone. */
 *{box-sizing:border-box}
-body.vl-paper{margin:0;min-height:100vh;padding-bottom:var(--vl-s6);background-color:var(--vl-ground)}
+body{margin:0;min-height:100vh;padding-bottom:var(--vl-s6);background-color:var(--vl-ground)}
 input,textarea{font:inherit;color:inherit}
 .wrap{max-width:780px;margin:0 auto;padding:var(--vl-s3) 16px}
 .small{font-size:var(--vl-t-annot)}
@@ -216,8 +216,10 @@ textarea.block{min-height:16em;margin-top:var(--vl-s1);font-family:var(--vl-font
   .tally .vl-titleblock-cell:nth-child(2n){border-left:var(--vl-rule-hair) solid var(--vl-ink-12)}
   .tally .vl-titleblock-cell:nth-child(n+3){border-top:var(--vl-rule-hair) solid var(--vl-ink-12)}
 }
-/* Dark only: the letter is the raised sheet, so it outranks the card above it. */
+/* Dark only. The sheets lie on the board, which Vellum's .vl-paper would paint
+   over. The letter is the raised sheet, so it outranks the card above it. */
 @media screen {
+  [data-vl-scheme="dark"] body.vl-paper{background-color:var(--vl-ground)}
   [data-vl-scheme="dark"] .stack>.vl-sheet{background-color:var(--vl-surface);border-color:var(--vl-frame)}
   [data-vl-scheme="dark"] .stack>.fan::after{background-color:var(--vl-paper)}
 }
