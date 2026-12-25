@@ -18,6 +18,11 @@ type ReviewFields = Partial<Record<'by' | 'state' | 'as' | 'oid' | 'at' | 'b' | 
 const check = (s: string | null, extra: CheckFields = {}) => ({ n: 'check', w: 'check', at: '2026-12-03T17:58:46Z', s, ...extra });
 /** The fields of a pull request that a test sets. */
 type PrFields = Partial<Record<'number' | 'url' | 'isDraft' | 'isCrossRepository' | 'headRefOid' | 'mergeable' | 'mergeStateStatus' | 'reviewDecision' | 'author' | 'base' | 'tip' | 'checks' | 'reviews' | 'merged', unknown>>;
+/** The same fields with the values that GitHub's answer has, for the rows of a table: a row with another one would be left out and noted nothing. */
+type PrRow = {
+  number?: number; url?: string; isDraft?: boolean; isCrossRepository?: boolean; headRefOid?: string; mergeable?: string; mergeStateStatus?: string; reviewDecision?: string | null;
+  author?: string | null; base?: string | null; tip?: string | null; checks?: ReturnType<typeof check>[]; reviews?: ReturnType<typeof review>[]; merged?: object[];
+};
 const pr = (number: number, over: PrFields = {}) => ({
   number,
   // GitHub keeps the case a name was made in; the keys are in lower case.
@@ -59,7 +64,7 @@ for (const [label, over, words] of [
   ['a conflict', CONFLICT, 'has a conflict'],
   ['ready to merge', READY, 'is ready to merge'],
   ['green but behind its base', BEHIND, 'is green but behind its base'],
-] satisfies [string, PrFields, string][]) {
+] satisfies [string, PrRow, string][]) {
   test(`C1: ${label} is noted once while it stands, again on a new head, and again after a read that ended it`, () => {
     const w = newPrWatch();
     assert.equal(read(w, over), says(words));
@@ -130,7 +135,7 @@ for (const [label, over] of [
   ['a green draft behind its base', { ...BEHIND, isDraft: true }],
   ['a fork', { ...READY, isCrossRepository: true }],
   ['a review by the author', { reviews: [review('PRR_1', { by: 'mephistos-homunculus' })] }],
-] satisfies [string, PrFields][]) {
+] satisfies [string, PrRow][]) {
   test(`C2: no note for ${label}`, () => assert.equal(read(newPrWatch(), over), undefined));
 }
 
@@ -403,7 +408,7 @@ for (const [label, over] of [
   ['there are no checks', { checks: [] }],
   ['GitHub says it conflicts', { mergeable: 'CONFLICTING' }],
   ['GitHub has not worked out a conflict', { mergeable: 'UNKNOWN' }],
-] satisfies [string, PrFields][]) {
+] satisfies [string, PrRow][]) {
   test(`GRIM-555 C3: no held note when ${label}`, () => {
     const text = read(newPrWatch(), { ...DRAFT, ...over }) ?? '';
     assert.doesNotMatch(text, /is approved and green/);
@@ -539,7 +544,7 @@ for (const [label, over] of [
   ['the run passed', { ...MERGED, checks: [check('SUCCESS', RUN)] }],
   ['the run was cancelled', { ...MERGED, checks: [check('CANCELLED', RUN)] }],
   ['the run was started by hand', { ...MERGED, checks: [check(null, { ...RUN, e: 'workflow_dispatch' })] }],
-] satisfies [string, PrFields][]) {
+] satisfies [string, PrRow][]) {
   test(`GRIM-565 C3: no note of a missing run when ${label}`, () => {
     for (const text of reads(newPrWatch(), over, 9)) assert.doesNotMatch(text ?? '', /no CI run/);
   });

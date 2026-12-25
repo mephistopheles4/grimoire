@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULTS, type Place } from './names.ts';
 import { startService, type Service } from './service.ts';
+import type { Events } from './members.ts';
 import { checkout, connect, request, standIn, whyOf } from './stand-in.mts';
 import { POLICY_SAYS, REFUSAL_NEXTS, REFUSALS } from './words.ts';
 
@@ -26,7 +27,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbp-')));
 const folder = checkout(join(work, 'repo'));
 const open: (Service|null)[] = [];
-let at: Place, harness: any, count = 0;
+let at: Place, harness: ReturnType<typeof standIn>, count = 0;
 
 beforeEach(() => {
   const data = join(work, `data-${count++}`);
@@ -69,26 +70,28 @@ const refusal = (given: any) => (given.isError ? whyOf(given.content[0].text) : 
 
 const records = () => readdirSync(join(at.folder, 'records')).map(file => JSON.parse(readFileSync(join(at.folder, 'records', file), 'utf8')));
 const recordOf = (name: string) => records().find(record => record.name === name);
-const run = (lead: any, name: string) => lead.call('start', request({ folder, name }));
+/** What the helpers ask of a connection, the app's or another. */
+type Client = { call(name: string, args: Record<string, unknown>): Promise<string> };
+const run = (lead: Client, name: string) => lead.call('start', request({ folder, name }));
 const logOf = (file: string) => (existsSync(join(at.folder, file)) ? readFileSync(join(at.folder, file), 'utf8') : '');
 const listFile = () => join(at.folder, 'owner-list.json');
 /** Makes `name` ask, and answers what the answers it got were: true for an allow. */
-function asks(name: string, fields: Partial<Record<'kind' | 'title' | 'input' | 'options' | 'answer', unknown>> = {}) {
+function asks(name: string, fields: Partial<Parameters<Events['asks']>[0]> = {}) {
   const given: boolean[] = [];
-  harness.members.get(name).events.asks({
+  harness.members.get(name)!.events.asks({
     kind: 'execute', title: 'Run npm test', input: JSON.stringify({ rawInput: { command: 'npm test' } }), options: ['Allow once', 'Deny'],
     answer: (allow: boolean) => (given.push(allow), true), ...fields,
   });
   return { id: recordOf(name).request?.id, given };
 }
 /** The lead's status, by member name. */
-const seen = async (lead: any) => Object.fromEntries((await lead.call('status', {})).split('\n').slice(1).map((line: string) => JSON.parse(line)).map((member: any) => [member.name, member]));
+const seen = async (lead: Client) => Object.fromEntries((await lead.call('status', {})).split('\n').slice(1).map((line: string) => JSON.parse(line)).map((member: any) => [member.name, member]));
 
 test('claim 4: no tool call allows; the request stays held; the in-app panel\'s press still does', async () => {
   await serve();
   const lead = await app();
   await run(lead, 'worker');
-  const member = await connect(at, { folder, member: harness.members.get('worker').id });
+  const member = await connect(at, { folder, member: harness.members.get('worker')!.id });
   const { id, given } = asks('worker');
   assert.equal(await lead.call('answer', { request: id, decision: 'allow' }), ONLY_THE_OWNER);
   assert.equal(await lead.call('answer', { request: 'no-such', decision: 'allow' }), ONLY_THE_OWNER);
@@ -130,7 +133,7 @@ test('claim 6: a request passed to the owner is denied at once with the reason o
   await serve();
   const lead = await app();
   await run(lead, 'worker');
-  const { events, sent } = harness.members.get('worker');
+  const { events, sent } = harness.members.get('worker')!;
   events.state('idle');
   const { id, given } = asks('worker');
   assert.match(await lead.call('answer', { request: id, decision: 'owner', note: 'It needs  the\nnetwork.' }), /^Passed request [0-9a-f]+ of worker to the owner\./);
@@ -158,7 +161,7 @@ test('claim 5: a request nobody answers is denied at its deadline with the reaso
   await serve();
   const lead = await app();
   await run(lead, 'worker');
-  const { events, sent } = harness.members.get('worker');
+  const { events, sent } = harness.members.get('worker')!;
   events.state('idle');
   const asked = asks('worker');
   const shown = (await seen(lead)).worker.request;
@@ -186,7 +189,7 @@ test('GRIM-224: a member\'s entries go from the owner\'s list when it ends, and 
   const lead = await app();
   await run(lead, 'worker');
   await run(lead, 'other');
-  for (const name of ['worker', 'other']) harness.members.get(name).events.state('idle');
+  for (const name of ['worker', 'other']) harness.members.get(name)!.events.state('idle');
   const timed = asks('worker');
   t.mock.timers.tick(DEFAULTS.answerMs);
   assert.deepEqual(timed.given, [false]);
@@ -220,7 +223,7 @@ test('claim 9: the owner\'s Allow on an entry sends the message of S5.3, and pas
   await serve();
   const lead = await app();
   for (const name of ['worker', 'other']) await run(lead, name);
-  const { events, sent } = harness.members.get('worker');
+  const { events, sent } = harness.members.get('worker')!;
   events.state('working');
   const first = asks('worker');
   await lead.call('answer', { request: first.id, decision: 'owner' });
@@ -252,7 +255,7 @@ test('claim 9: a pass covers only the input the owner saw; a cut input, one with
   await serve();
   const lead = await app();
   await run(lead, 'worker');
-  harness.members.get('worker').events.state('working');
+  harness.members.get('worker')!.events.state('working');
   const pass = async (fields: Parameters<typeof asks>[1]) => {
     const { id } = asks('worker', fields);
     await lead.call('answer', { request: id, decision: 'owner' });
@@ -272,10 +275,10 @@ test('claim 9: a pass covers only the input the owner saw; a cut input, one with
   await lead.call('answer', { request: elsewhere.id, decision: 'owner' });
 
   // Leave takes an entry off and tells the member nothing.
-  const before = harness.members.get('worker').sent.length;
+  const before = harness.members.get('worker')!.sent.length;
   assert.equal((await lead.press('panel_answer_entry', { entry: elsewhere.id, decision: 'leave' })).isError, undefined);
   assert.ok(!(await seen(lead)).worker.ownerList?.some(({ id }: any) => id === elsewhere.id));
-  assert.equal(harness.members.get('worker').sent.length, before);
+  assert.equal(harness.members.get('worker')!.sent.length, before);
   assert.match(logOf('service.log'), /"what":"leave","surface":"app panel"/);
 });
 
@@ -283,7 +286,7 @@ test('claim 9: an entry written from outside passes only the input shown, and a 
   await serve();
   const lead = await app();
   await run(lead, 'worker');
-  harness.members.get('worker').events.state('working');
+  harness.members.get('worker')!.events.state('working');
   const { id } = asks('worker');
   await lead.call('answer', { request: id, decision: 'owner' });
   const [entry] = JSON.parse(readFileSync(listFile(), 'utf8'));
@@ -301,7 +304,7 @@ test('claim 9: a pass lasts its 24 hours and no longer', async t => {
   await serve();
   const lead = await app();
   await run(lead, 'worker');
-  harness.members.get('worker').events.state('working');
+  harness.members.get('worker')!.events.state('working');
   const { id } = asks('worker');
   await lead.call('answer', { request: id, decision: 'owner' });
   await lead.press('panel_answer_entry', { entry: id, decision: 'allow' });
@@ -315,7 +318,7 @@ test('claim 9: no pass outlives a restart of the service', async () => {
   const first = await serve();
   let lead = await app();
   await run(lead, 'worker');
-  harness.members.get('worker').events.state('working');
+  harness.members.get('worker')!.events.state('working');
   const { id } = asks('worker');
   await lead.call('answer', { request: id, decision: 'owner' });
   // A second entry with the same input, so one stays on the list after the Allow.
@@ -340,7 +343,7 @@ test('claim 12: the record keeps no reason text, and the logs no input, title, r
   const lead = await app();
   await run(lead, 'worker');
   const fields = { title: `Title ${SECRET}`, input: JSON.stringify({ rawInput: { command: SECRET } }) };
-  harness.members.get('worker').events.state('working');
+  harness.members.get('worker')!.events.state('working');
   await lead.call('answer', { request: asks('worker', fields).id, decision: 'deny', reason: `Reason ${SECRET}` });
   await lead.call('answer', { request: asks('worker', fields).id, decision: 'owner', note: `Note ${SECRET}` });
   const late = asks('worker', fields);
@@ -392,8 +395,8 @@ test('claim 14: a record saved before loads and shows; the list keeps 20 a membe
 
   await run(lead, 'one');
   await run(lead, 'two');
-  harness.members.get('one').events.state('working');
-  harness.members.get('two').events.state('working');
+  harness.members.get('one')!.events.state('working');
+  harness.members.get('two')!.events.state('working');
   const pass = async (name: string) => lead.call('answer', { request: asks(name).id, decision: 'owner' });
   for (let n = 0; n < 21; n++) await pass('one');
   await pass('two');
@@ -410,7 +413,7 @@ test('claim 14: a record saved before loads and shows; the list keeps 20 a membe
   await serve();
   const again = await app();
   await run(again, 'three');
-  harness.members.get('three').events.state('working');
+  harness.members.get('three')!.events.state('working');
   await again.call('answer', { request: asks('three').id, decision: 'owner' });
   assert.deepEqual([list().length, list().some(({ id: kept }: any) => kept === 'm199'), list().some(({ id: kept }: any) => kept === 'm0')], [200, false, true]);
 });

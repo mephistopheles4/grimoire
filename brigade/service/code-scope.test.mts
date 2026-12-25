@@ -54,7 +54,7 @@ function write(folder: string, files: Record<string, string>) {
 }
 const TS = { 'tsconfig.json': '{}', 'a.ts': 'export const foo = 1\nconst b = foo + BAD\n', 'lib/b.ts': "import { foo } from '../a'\n" };
 const RENAMED = { file: 'a.ts', line: 1, symbol: 'foo', new_name: 'bar' };
-const rename = (who: any, folder: string, params?: object) => who.call('code_rename', { ...RENAMED, file: join(folder, 'a.ts') }, params);
+const rename = (who: Awaited<ReturnType<typeof connect>>, folder: string, params?: object) => who.call('code_rename', { ...RENAMED, file: join(folder, 'a.ts') }, params);
 const isRenamed = (folder: string) => readFileSync(join(folder, 'a.ts'), 'utf8').includes('bar');
 const untrusted = (folder: string) => `Refused: ${CODE_REFUSALS.untrusted}. The checkout's top is ${folder}.`;
 const DONE = (folder: string) => `Paths are from the top of the worktree ${folder}.\nRenamed foo to bar: 3 edits in 2 files, in the project at the top of the worktree.\na.ts: 2\nlib/b.ts: 1`;

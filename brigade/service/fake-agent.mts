@@ -125,7 +125,7 @@ let areMessagesAsked = false;
 let areResultsAsked = false;
 const state = (said: string) => isStateAsked && write({ method: '_claude/sdkMessage', params: { sessionId, message: { type: 'system', subtype: 'session_state_changed', state: said } } });
 
-let turn: null|undefined;
+let turn: string | number | null | undefined;
 let isAskingIdle = false;
 /** A prompted turn is under way: `_session/steering` takes a message into it, and `session/cancel` ends it when `plan.cancels`. */
 let isInTurn = false;
@@ -228,7 +228,7 @@ const acts = {
   idleExit: () => (endTurn(), process.exit(0)),
   error: (text: string) => write({ id: turn, error: { code: text, message: text, data: text } }),
   // One message of `size` bytes in one line, over the limit a test sets.
-  long: (size: number) => writeSync(1, `${JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'x'.repeat(Number(size)) } } } })}\n`),
+  long: (size: string) => writeSync(1, `${JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'x'.repeat(Number(size)) } } } })}\n`),
   // As text: this program's own JSON.stringify could not write it either.
   nest: () => writeSync(1, `{"jsonrpc":"2.0","id":"p2","method":"session/request_permission","params":{"sessionId":${JSON.stringify(sessionId)},"options":[],"toolCall":{"toolCallId":"n1","rawInput":${'['.repeat(20000)}${']'.repeat(20000)}}}}\n`),
   // Asks between two turns, once the test makes `ask-idle`.

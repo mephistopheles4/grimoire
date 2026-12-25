@@ -206,8 +206,11 @@ export const ofChat = (id: unknown, turn: object = {}, beside: object = {}) => (
 /** And of a helper agent of that chat, which has a thread of its own. */
 export const ofHelper = (id: string, own: string) => ofChat(id, { thread_id: own, thread_source: 'subagent', parent_thread_id: id, subagent_kind: 'worker' }, { threadId: own });
 
+/** What a shim's hello says, any of it with a wrong value: a test can send one on purpose. */
+export type Hello = { [Name in 'version' | 'folder' | 'member' | 'build' | 'was' | 'again' | 'paneKey' | 'renews' | 'canRenew']?: unknown };
+
 /** One connection, as a shim opens it: a hello, then JSON-RPC. `roots` are the folders its client names when the service asks `roots/list`; with none it answers nothing. */
-export async function connect({ address }: Pick<Place, 'address'> & Partial<Place>, hello?: object, { check, roots }: { check?: (message: any) => unknown; roots?: string[] } = {}) {
+export async function connect({ address }: Pick<Place, 'address'> & Partial<Place>, hello?: Hello, { check, roots }: { check?: (message: any) => unknown; roots?: string[] } = {}) {
   const socket = net.connect(address);
   const waiting = new Map<number, (answer: any) => void>();
   const told: string[] = [];

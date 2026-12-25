@@ -502,7 +502,7 @@ const NAMED = [`--git-dir=${GIT_DIR}`, `--work-tree=${WT}`, '-c', 'core.fsmonito
 const HEAD_OK = { exitCode: 0, stdout: `${SHA}\n`, isStdoutTruncated: false };
 
 type World = {
-  files?: string[]; over?: Record<string, StatAnswer>; status?: unknown; head?: unknown; aborts?: boolean[]; code?: number; missingProgram?: string;
+  files?: string[]; over?: Record<string, StatAnswer>; status?: { exitCode: number; stdout: string; isStdoutTruncated: boolean }; head?: unknown; aborts?: boolean[]; code?: number; missingProgram?: string;
   throws?: string; texts?: Record<string, string>; entries?: Record<string, string>; unrecorded?: boolean;
 };
 

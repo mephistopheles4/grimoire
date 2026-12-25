@@ -20,7 +20,7 @@ import type { Language } from './language-servers.ts';
 
 const WINDOWS = process.platform === 'win32';
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbl-')));
-let at: Place, home: string, repo: string, lead: any, count = 0;
+let at: Place, home: string, repo: string, lead: Awaited<ReturnType<typeof connect>>, count = 0;
 
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 

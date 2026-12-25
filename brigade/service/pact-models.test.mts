@@ -280,7 +280,7 @@ test('GRIM-472: the tier table is the one the pact renders, for each base and ti
     ['base default that edits no tiers', { base: 'default' }, [], 'medium'],
     ['no config file', undefined, undefined, 'low'],
     ['a config file with no base', {}, undefined, 'medium'],
-  ] satisfies [string, { base: string; } | { base: string; edits: { mark: string; op: string; }[]; } | { base: string; edits: { mark: string; op: string; file: string; }[]; } | undefined | {}, undefined | never[], string][]
+  ] satisfies [string, { base?: string; edits?: { mark: string; op: string; file?: string }[] } | undefined, undefined | never[], string][]
   for (const [name, config, defaultEdits, effort] of cases) {
     withHome((home: string) => {
       threeTables(home, config, defaultEdits)

@@ -18,7 +18,7 @@ import { CODE_REFUSALS } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbw-')));
-let at: Place, home: string, repo: string, lead: any, count = 0;
+let at: Place, home: string, repo: string, lead: Awaited<ReturnType<typeof connect>>, count = 0;
 
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
@@ -410,7 +410,7 @@ test("claims 2, 3 and 8 for a fix and a move: outside the caller's own worktree 
   const file = join(other, 'a.ts');
   const calls = { code_fix: { file, title: 'Do', line: 1, column: 1 }, code_move: { file, new_path: join(other, 'b.ts') } };
   const untrusted = refused('untrusted', `The checkout's top is ${other}.`);
-  for (const [tool, args] of Object.entries(calls)) for (const [who, params] of [[lead, {}], [codex, chat]]) assert.equal(await who.call(tool, args, params), untrusted, tool);
+  for (const [tool, args] of Object.entries(calls)) for (const [who, params] of [[lead, {}], [codex, chat]] satisfies [typeof lead, object][]) assert.equal(await who.call(tool, args, params), untrusted, tool);
   // Looking needs no entry, and the list of another app does not count.
   assert.match(await codex.call('code_diagnostics', { file, fixes: true }, chat), /\n {2}fix: Do$/);
   trust(other);

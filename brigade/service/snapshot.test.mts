@@ -30,7 +30,7 @@ const request = (n: number) => ({ id: `r${n}`, member: String(n).padStart(32, '0
 
 type Logs = Parameters<typeof withLeadFlags>[1];
 /** A view or a state, seen as its lists by name. */
-type Lists = Record<string, unknown[]>;
+type Lists = Partial<Record<'cards' | 'todos' | 'requests' | 'ownerList' | 'leftovers' | 'rejoins', unknown[]>>;
 /** What a test puts in a lead's state. */
 type State = Partial<Record<'cards' | 'todos' | 'done' | 'records' | 'entries' | 'plans' | 'requests' | 'ownerList' | 'left' | 'rejoins', any[]>> & { figures?: object; rows?: Map<number, any>; isDown?: boolean; terminal?: object };
 
@@ -316,9 +316,9 @@ test("C66: the lead's form stays under its cap whatever its lists hold, and name
     const all = gathered(state);
     for (const view of [sealed(state, 'lead'), ...SECTIONS.map(section => partOf(state, section))]) {
       assert.ok(bytes(view) <= VIEW_CAPS.lead, `${name}: ${bytes(view)} bytes of ${Object.keys(view)}`);
-      for (const at of ['cards', 'todos', 'requests', 'ownerList', 'leftovers', 'rejoins']) if ((view as unknown as Lists)[at] !== undefined && (view as unknown as Lists)[at].length !== (all as unknown as Lists)[at].length) {
+      for (const at of ['cards', 'todos', 'requests', 'ownerList', 'leftovers', 'rejoins'] as const) if ((view as unknown as Lists)[at] !== undefined && (view as unknown as Lists)[at]!.length !== (all as unknown as Lists)[at]!.length) {
         const { kept, total } = cutOf(view, at)!;
-        assert.deepEqual([kept, total], [(view as unknown as Lists)[at].length, (all as unknown as Lists)[at].length], `${name}: ${at}`);
+        assert.deepEqual([kept, total], [(view as unknown as Lists)[at]!.length, (all as unknown as Lists)[at]!.length], `${name}: ${at}`);
       }
     }
   }

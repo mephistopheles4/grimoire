@@ -11,10 +11,11 @@ import { deliveryText, MAX_AROUND, MAX_DELIVERY, openRoom, readFromListener, ROO
 import { voiceListener } from './stand-in.mts';
 import { comes, until } from './wait.mts';
 import { FIRST_LINES, panelSentenceOf } from './words.ts';
+import type { Turn } from './room.ts';
 
 const shared = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', 'tests', 'voice-room-messages.json'), 'utf8'));
 const { turn } = shared.fromListener;
-const turnOf = (fields: Partial<Record<keyof typeof turn | 'background', unknown>>) => ({ ...turn, background: [], ...fields });
+const turnOf = (fields: Partial<Record<keyof Turn, unknown>>) => ({ ...turn, background: [], ...fields });
 
 test('the link takes every shared message of the listener, and nothing else', () => {
   for (const message of [...Object.values(shared.fromListener), ...Object.values(shared.turns).filter(one => typeof one === 'object')]) {
