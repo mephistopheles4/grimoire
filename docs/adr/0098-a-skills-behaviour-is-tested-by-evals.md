@@ -9,11 +9,14 @@ agent to test a skill.
 
 - **A run is clean.** The person's own settings, instructions, skills and connectors don't
   load, so a result is about the skill. A reply that exists only to get past somebody's own
-  instructions never goes into a case.
+  instructions never goes into a case. Claude Code's own bundled skills stay.
 - **A fixed grader comes first.** A pattern, a tool call or a file decides what it can, at no
   cost. At most one model judge reads each case.
 - **A run costs money, so nothing starts one by itself.** CI runs none. Each has a cost
   ceiling, and its output is read and deleted, never committed.
+- **A case that can't be checked is left out and said so.** It is never forced through with a
+  workaround.
+- **A contract that describes its skill's tests gets a new version when they change.**
 - **A run is not a sandbox for the plugin.** The plugin's own code runs as the person who
   starts it. [Row 14](../security/checks.md#row-14) says what a run stops and what it doesn't.
 
