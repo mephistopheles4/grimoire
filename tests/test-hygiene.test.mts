@@ -27,6 +27,17 @@ test('every file of the tests passes the test-hygiene lint, after its canary of 
   assert.ok(ok, out.join('\n'));
 });
 
+test('a command that Chrome refuses, and a script that throws in the page, fail with its words, and the next command goes on (GRIM-684)', async t => {
+  const answers = [{ error: { message: 'No target with given id' } }, { result: { exceptionDetails: { text: 'Uncaught', exception: { description: 'TypeError: no panel' } } } }, { result: { value: 1 } }];
+  const socket = Object.assign(new EventTarget(), {
+    send: (command: string) => queueMicrotask(() => socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ id: JSON.parse(command).id, ...answers.shift() }) }))),
+  });
+  const tell = waits.chromeTold(socket as unknown as WebSocket, t);
+  await assert.rejects(tell('Target.closeTarget'), /Target\.closeTarget.*refused: No target with given id/);
+  await assert.rejects(tell('Runtime.evaluate'), /Runtime\.evaluate.*threw: TypeError: no panel/);
+  assert.deepEqual(await tell('Page.enable'), { value: 1 });
+});
+
 test('the shared waits take no time from their caller, and nothing else there can wait (GRIM-491)', async () => {
   assert.deepEqual(Object.keys(waits).sort(), ['HANG_MS', 'chromeTold', 'comes', 'cutShort', 'endLeft', 'hurry', 'isRunning', 'onMockedClock', 'passing', 'shortTmp', 'sleepsAsked', 'stayOpen', 'until', 'untilEnded']);
   assert.ok(waits.HANG_MS >= LONG_MS);
