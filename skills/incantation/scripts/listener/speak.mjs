@@ -1,4 +1,5 @@
-// The lines the listener says: queued, made, played, lowered and cut, and the progress lines.
+// The lines the listener says: queued, made, played, lowered and cut, and the progress lines. `player` sounds each one here and
+// on the phones. In `sayOwn`, `voice` is the voice that speaks the line.
 import { heardNotice, heardPart, levelDb, playedPart } from '../gate.mjs';
 import { cleanText, readSettings } from '../lib.mjs';
 import { liftWav } from '../dip.mjs';
@@ -33,7 +34,7 @@ export function makeSpeak(voice, parts) {
 
   let says = 0; // the session's lines taken, played or not yet
   let isMakingProgress = false; // the audio of a progress line is being made, or it waits to start
-  const spoken = [];
+  const spoken = []; // the last lines said, which a heard echo is matched against (text kept in memory only)
   const noteSpoken = text => {
     if (!text) return;
     spoken.push({ text, at: Date.now() });

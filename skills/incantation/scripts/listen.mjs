@@ -341,17 +341,14 @@ export async function startListener(options = {}) {
     // Each chat's cue clips, in its own voice.
     const cues = { room: { clips: [], keys: [], last: -1 }, joined: { clips: [], keys: [], last: -1 } };
     state.lastSettingsName = state.settings.name ?? DEFAULT_NAME;
-    // The replies this listener plays itself (T18): the one playing, the says
-    // accepted and not yet finished, and a count that a barge-in or a stop moves on,
-    // so a say that was waiting behind a cut reply is dropped with it.
+    // What plays the replies here (T18).
     const rawPlayer = options.player ?? makePlayer({ platform, recorder: recorder.path, tempDir: run });
     // The echo stack (S5.8), each layer optional: a missing part or a failed worker
     // leaves frames and turns as they were. A test that gives its own player gets no
     // layer unless it gives one too.
     const own = !!options.player;
     const off = { active: false, close() {} };
-    // Every line played is also the canceller's reference, and the last lines spoken
-    // are what a heard echo is matched against (text kept in memory only).
+    // Every line played is also the canceller's reference.
     const refFeed = new RefFeed();
     const aec = options.aec ?? (own ? { ...off, process: async frame => frame } : makeAec({ home, platform }));
     // One ffplay for as long as the output stays the same, so the speaker delay stays
