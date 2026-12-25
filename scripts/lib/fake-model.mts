@@ -38,7 +38,7 @@ export async function startFakeModel(isOfChat: (request: ModelRequest) => boolea
     const id = String(++count).padStart(22, '0');
     const isTool = 'tool' in reply;
     const block = 'tool' in reply ? { type: 'tool_use', id: `toolu_01${id}`, name: reply.tool, input: reply.input ?? {} } : { type: 'text', text: reply.text };
-    if ('input' in block) toolIds.push(block.id);
+    if (block.id) toolIds.push(block.id);
     const usage = { input_tokens: 1, output_tokens: 1 };
     const end = { stop_reason: isTool ? 'tool_use' : 'end_turn', stop_sequence: null };
     const message = { id: `msg_${id}`, type: 'message', role: 'assistant', model: body.model, content: [block], ...end, usage };
