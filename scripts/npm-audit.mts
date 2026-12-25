@@ -51,6 +51,8 @@ export const LOCKFILES = [
   ['tests/container', 'deps-'],
   // The test-hygiene lint (GRIM-554): run in athanor's image and in CI, never on a user's machine.
   ['tests/container/lint', 'deps-'],
+  // TypeScript and Node's types, for the type check (GRIM-740): in athanor's image and in CI, never on a user's machine.
+  ['tests/container/typecheck', 'deps-'],
   // doctoc, the docs' tables of contents (GRIM-670): run in CI and by contributors, never on a user's machine.
   ['scripts/toc', ''],
 ];

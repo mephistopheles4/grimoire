@@ -12,15 +12,14 @@
 // GRIMOIRE_DEPS_DIR names: its node_modules/ holds each package that
 // brigade/deps/deps-package.json declares, with the types the package ships,
 // and a type-only import of one is read from there. All three are given, never
-// found, because the tree installs none of them: CI fetches them into the
-// runner's temporary folder, and CONTRIBUTING.md says how to do the same by
-// hand. That is also why this is not a rule of scripts/check.mjs, which runs on
+// found, because the tree installs none of them: athanor's image and CI install
+// them from tests/container/typecheck/ and brigade/deps/, and `athanor run
+// typecheck` passes all three. CONTRIBUTING.md says how to do it by hand. That is also why this is not a rule of scripts/check.mjs, which runs on
 // a tree with nothing beside it.
 //
 // **The engine's types.** A file that imports `claude-code` needs the
 // declarations at .claude-plugin/types/claude-code/index.d.ts, which git
-// ignores. CI has its pinned Claude Code write them (GRIM-278), and
-// CONTRIBUTING.md says how to do the same by hand. Without them this refuses to
+// ignores. scripts/engine-types.mts has Claude Code write them (GRIM-278). Without them this refuses to
 // run, so no file is ever left out.
 //
 // Exits 0 with no complaint, 1 on any complaint or on output it cannot read.
@@ -30,6 +29,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ENGINE_TYPES } from './engine-types.mts';
 
 type Options = { tsc: string; types: string; deps: string };
 /** What spawnSync gives, as far as it is read here. */
@@ -43,7 +43,6 @@ type Run = {
 type DepsManifest = { dependencies?: Record<string, string> };
 
 const ROOT = join(fileURLToPath(import.meta.url), '..', '..');
-const ENGINE_TYPES = '.claude-plugin/types/claude-code/index.d.ts';
 const COMPLAINT = /^.+?\(\d+,\d+\): error TS\d+: /;
 const USAGE = 'node scripts/typecheck.mts --tsc <TypeScript\'s tsc> --types <folder holding node/> --deps <folder holding node_modules/>';
 /** The manifest of the packages a type-only import may name. */
@@ -91,7 +90,7 @@ export function check({ args, compile, exists, engineTypes }: Run): { ok: boolea
   if (!exists(join(opts.types, 'node', 'index.d.ts'))) return fail([`No node/index.d.ts in the folder --types names.`], 'Fetch @types/node as CONTRIBUTING.md\'s "Type check" section says, and pass the folder that holds node/.');
 
   if (!exists(join(opts.deps, 'node_modules'))) return fail([`No node_modules/ in the folder --deps names.`], 'Install Brigade\'s pinned runtime packages as CONTRIBUTING.md\'s "Type check" section says, and pass the folder that holds node_modules/.');
-  if (!engineTypes) return fail([`No ${ENGINE_TYPES}, the types the files that import claude-code need.`], 'Have Claude Code write it, as CONTRIBUTING.md\'s "Type check" section says.');
+  if (!engineTypes) return fail([`No ${ENGINE_TYPES}, the types the files that import claude-code need.`], 'Run node scripts/engine-types.mts, which has Claude Code write it, then run this again.');
 
   const { found, broken } = readResult(compile(opts));
   if (broken) return fail(broken, 'Run the same tsc by hand on tsconfig.json to see what stopped it, and fix that first.');

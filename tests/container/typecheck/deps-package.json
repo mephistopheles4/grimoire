@@ -1,0 +1,1 @@
+{"name":"grimoire-typecheck","private":true,"description":"Pinned TypeScript and Node's types, for the type check (GRIM-277, GRIM-740). Installed only in athanor's image and in CI, never on a user's machine; see scripts/typecheck.mts.","devDependencies":{"@types/node":"24.19.2","@typescript/typescript-linux-x64":"7.1.2"}}

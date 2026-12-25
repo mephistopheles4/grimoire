@@ -1,6 +1,6 @@
 # The image athanor runs grimoire's checks in. Its build context is this folder
-# alone. It installs nothing from npm: the one npm fetch below downloads Claude
-# Code's binary and unpacks it, and runs no install.
+# alone. From npm it takes Claude Code's binary, fetched and unpacked with no
+# install, and the locked folders below, installed with no install script run.
 #
 # node:26-trixie-slim, pinned by digest so a moved tag cannot change what runs
 # the checks without a reviewed change. CI runs Node 26; Node 24 stays the floor (the `node24` job),
@@ -31,7 +31,7 @@ RUN apt-get update \
       chromium=156.0.8078.159-1~deb13u1 \
  && rm -rf /var/lib/apt/lists/*
 
-# Claude Code, for the `validate` and `plugin-test` commands: the same pinned
+# Claude Code, for the `validate`, `plugin-test` and `typecheck` commands: the same pinned
 # platform package .github/workflows/check.yml fetches, fetched the
 # same way, with `npm pack` and `tar` and no install, so no package script runs.
 # The pins move together; docs/security/scanners.md says how to bump them. The
@@ -80,6 +80,15 @@ RUN mkdir -p /opt/grimoire-lint \
  && rm -rf /tmp/grimoire-lint \
  && npm cache clean --force
 ENV GRIMOIRE_LINT_DIR=/opt/grimoire-lint
+# The type check (GRIM-740): TypeScript's native compiler and Node's types, pinned in typecheck/ and installed the
+# same way, for the `typecheck` command. .github/workflows/check.yml installs the same lock.
+COPY typecheck/deps-package.json /tmp/grimoire-typecheck/package.json
+COPY typecheck/deps-package-lock.json /tmp/grimoire-typecheck/package-lock.json
+RUN mkdir -p /opt/grimoire-typecheck \
+ && npm ci --ignore-scripts --no-audit --no-fund --prefix /tmp/grimoire-typecheck \
+ && mv /tmp/grimoire-typecheck/node_modules /opt/grimoire-typecheck/node_modules \
+ && rm -rf /tmp/grimoire-typecheck \
+ && npm cache clean --force
 
 # SkillSpector, for the `scan` command: the commit skillspector.pin names, which
 # .github/workflows/skillspector.yml installs too, with its dependencies from

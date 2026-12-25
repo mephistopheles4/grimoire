@@ -138,7 +138,7 @@ athanor's configuration lives in the root `athanor.json`, saved as UTF-8 with
 no byte-order mark. The root `package.json` holds scripts only (`private: true`,
 no dependencies and no lockfile). `athanor.json`
 names the Dockerfile in `tests/container/`, which is the whole build context,
-and six commands:
+and seven commands:
 
 ```bash
 athanor run check
@@ -146,6 +146,7 @@ athanor run fast
 athanor run validate
 athanor run plugin-test
 athanor run brigade
+athanor run typecheck
 athanor run scan
 ```
 
@@ -166,6 +167,7 @@ runs on macOS and Windows. All of them run in the Linux container, the ones that
 Chrome included: the image has Chromium. The check fails when a workflow runs a test file, or
 `claude plugin test`, that no command in `athanor.json` runs, so a test CI
 gains always has a local route (GRIM-185).
+`typecheck` runs the [type check](#type-check), as CI does.
 
 `scan` runs SkillSpector over every skill, with CI's pin, baselines and gate, and
 takes two to three minutes. Run it before you push a change under `skills/` or to a file with
@@ -202,7 +204,7 @@ such a package without asking when no one is at a terminal.
   here, with "must be an array of strings" or with an unknown key
   `commands.check.base`, exit 125: install the commit above, and use the host check until you have. Run `node scripts/check.mjs` on the host,
   with `--host-fallback=<reason>` if you are an agent (see "The agent guard").
-  A hash mismatch in the image build, Claude Code's sha512 or pip's, also exits
+  A hash mismatch in the image build, Claude Code's sha512, npm's or pip's, also exits
   125; it is not a Docker fault, so stop and tell the owner.
 - The cap on concurrent runs is athanor's machine setting `maxRuns`, 2 unless
   you change it. It caps athanor runs only: a run of `node scripts/check.mjs`
@@ -256,7 +258,7 @@ athanor call first), it may add `--host-fallback=<reason>` to the same command,
 last, after any test files, with the reason in its own words (no path, token or
 pasted error text), and says so in its report. `node scripts/check.mjs` prints
 the reason as one note and runs as it always does. A hash mismatch in the image
-build (Claude Code's sha512 or pip's) is not a fallback case: stop and tell the
+build (Claude Code's sha512, npm's or pip's) is not a fallback case: stop and tell the
 owner. The flag is a way to make a skip visible, not to stop one: the refusal
 names it.
 
@@ -620,8 +622,8 @@ Two sources of types are not in the tree:
   advice to install them here.
 - **The engine's types** (`claude-code`) are written by Claude Code. Without them the
   mod's files report each `claude-code` import, each JSX tag and each untyped
-  parameter, about 2,000 errors that are not in the code. To get them, run the
-  commands under [Type check](#type-check), which put them at
+  parameter, about 2,000 errors that are not in the code. To get them, run
+  `node scripts/engine-types.mts`, which puts them at
   `.claude-plugin/types/claude-code/index.d.ts`. Git ignores that file. Put it into
   the main checkout, and Claude Code copies it into each worktree that it makes from then on, because
   `.worktreeinclude` names the folder. Copy it again when Claude Code's API has
@@ -645,28 +647,23 @@ complaint: fix each one in the code. The `linux-mod` job in CI runs it. It is no
 `scripts/check.mjs`, because it needs TypeScript and Node's types, and the check runs
 with nothing installed.
 
-`athanor` has no command for it yet. Before you push, run `code_diagnostics` on each file
-you changed: with the engine's types and Brigade's packages in place, as
-[The code tools on this repository](#the-code-tools-on-this-repository) says, it finds the
-same errors.
+`athanor run typecheck` runs it in the container with the same packages as CI. `athanor run check`
+does not, so run both before you push a change to a TypeScript file.
 
-You pass both in, from a folder outside this tree. CI fetches the same three pins this way;
-change them there and here together:
+TypeScript's compiler and Node's types are pinned in `tests/container/typecheck/`, the one place that
+names their versions: athanor's image and CI install that lockfile. To run the check by hand on Linux, in Bash:
 
 ```bash
 T="$(mktemp -d)"   # any folder outside the checkout
-cd "$T"
-npm pack --ignore-scripts "@typescript/typescript-linux-x64@7.1.2" "@types/node@24.19.2" "undici-types@7.24.6"
-mkdir -p tsc node_modules/@types/node node_modules/undici-types
-tar -xzf typescript-typescript-linux-x64-7.1.2.tgz --strip-components=1 -C tsc
-tar -xzf types-node-24.19.2.tgz --strip-components=1 -C node_modules/@types/node
-tar -xzf undici-types-7.24.6.tgz --strip-components=1 -C node_modules/undici-types
-cd -
+cp tests/container/typecheck/deps-package.json "$T/package.json"
+cp tests/container/typecheck/deps-package-lock.json "$T/package-lock.json"
+npm ci --ignore-scripts --no-audit --no-fund --prefix "$T"
 D="$(mktemp -d)"   # Brigade's pinned runtime packages, installed as CI does
 cp brigade/deps/deps-package.json "$D/package.json"
 cp brigade/deps/deps-package-lock.json "$D/package-lock.json"
 npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$D"
-node scripts/typecheck.mts --tsc "$T/tsc/lib/tsc" --types "$T/node_modules/@types" --deps "$D"
+node scripts/engine-types.mts
+node scripts/typecheck.mts --tsc "$T/node_modules/@typescript/typescript-linux-x64/lib/tsc" --types "$T/node_modules/@types" --deps "$D"
 ```
 
 `--deps` is the folder that holds Brigade's pinned runtime packages in its
@@ -675,23 +672,14 @@ them, such as `import type { RequestPermissionResponse } from
 '@agentclientprotocol/sdk'`, reads the types that package ships, with no copy of
 them in the tree.
 
-On another platform, fetch `@typescript/typescript-<platform>-<arch>` instead
-(`win32-x64` holds `lib/tsc.exe`). `npm pack` installs nothing and runs no package script.
+The lockfile holds the compiler for Linux on x64 alone, as the image does. On Windows or macOS,
+use athanor.
 
 A file that imports `claude-code` needs [the engine's types](#the-code-tools-on-this-repository),
 and without them the script refuses to run, so no file is left out. They are Anthropic's
-text, so they are not in the tree: Claude Code carries them in its own `plugin-authoring`
-skill and unpacks them when that skill starts. In Bash, from the root of the checkout:
-
-```bash
-E="$(mktemp -d)"   # an empty config folder, so nobody is signed in and no model is called
-mkdir -p "$E/config" "$E/tmp" .claude-plugin/types/claude-code
-env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN \
-  CLAUDE_CONFIG_DIR="$E/config" CLAUDE_CODE_TMPDIR="$E/tmp" claude -p "/plugin-authoring" < /dev/null
-cp "$(find "$E/tmp" -name claude-code.d.ts)" .claude-plugin/types/claude-code/index.d.ts
-```
-
-It prints "Not logged in" and exits 1, which is expected; the file is there all the same.
+text, so they are not in the tree. `scripts/engine-types.mts` has the `claude` on your PATH
+write them, in an empty folder with an empty config folder and none of your Claude or Anthropic
+variables, so nobody is signed in and no model is called.
 The first line of the file names the Claude Code version that wrote it. CI uses
 [the version it pins](docs/security/scanners.md#the-pin), and decides when the two differ.
 

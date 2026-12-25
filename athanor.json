@@ -8,6 +8,7 @@
     "brigade": ["sh", "-c", "files=; for f in brigade/service/*.test.mjs brigade/service/*.test.mts brigade/voice/*.test.mjs brigade/voice/*.test.mts; do [ -e \"$f\" ] || continue; files=\"$files $f\"; done; exec node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import=./scripts/lib/hang-watch.mts --test --test-timeout=300000 --max-old-space-size=512 --test-concurrency=4 $files"],
     "validate": ["sh", "-c", "cp -a . /tmp/plugin && rm -r /tmp/plugin/tests && cd /tmp/plugin || exit 1; failed=0; for t in . .claude-plugin/plugin.json skills; do claude plugin validate --strict \"$t\" || failed=1; done; exit $failed"],
     "plugin-test": ["sh", "-c", "claude plugin test ."],
+    "typecheck": ["sh", "-c", "node scripts/engine-types.mts && node scripts/typecheck.mts --tsc /opt/grimoire-typecheck/node_modules/@typescript/typescript-linux-x64/lib/tsc --types /opt/grimoire-typecheck/node_modules/@types --deps /opt/grimoire-deps"],
     "scan": { "argv": ["node", "scripts/skillspector-scan.mts"], "args": true }
   }
 }
