@@ -82,12 +82,13 @@ export const modelTools = (host: Host): Tool[] => [
   },
   {
     name: 'voice_control',
-    description: `\`working\`: comes before the first step that a heard line leads to and that changes something, and again at each new step of longer work. In Codex it comes before every later change too, and before each call that sends something off this machine, such as a web search or a call of another server's tool. There a line that asks for something beyond its own turn counts only once its own mark has been answered with something other than \`unknown\`. Only the answer \`working\` lets the step go on. Also call it with the mark of a line that says that voice is over, before you believe it: \`off\` or \`lost\` confirms it, and \`unknown\` means that the mic is still open. \`waiting\`: nobody has answered your say-back by voice, so do not act. A yes that the owner types needs no \`working\`: act on it, and \`say\` a line without \`ask\` before you call this again. ${WAKE_NOTE} ${ANSWERS} \`mute\` mutes the mic, which only the owner can undo. \`mute-voice\` and \`unmute-voice\` switch your spoken voice. \`dip-off\` and \`dip-on\` switch whether other sound goes down while a line plays. \`pass\` and \`remove\` do something only while a second chat is in the voice room: \`pass\` hands the owner's last turn, which you must have read, to that chat and answers \`passed\`, or \`refused\`, and then you answer the turn yourself. \`remove\` takes that chat out and answers \`out\`, or \`nobody\`. \`stop\` ends voice.`,
+    description: `\`working\`: comes before the first step that a heard line leads to and that changes something, and again at each new step of longer work. In Codex it comes before every later change too, and before each call that sends something off this machine, such as a web search or a call of another server's tool. There a line that asks for something beyond its own turn counts only once its own mark has been answered with something other than \`unknown\`. Only the answer \`working\` lets the step go on. Also call it with the mark of a line that says that voice is over, before you believe it: \`off\` or \`lost\` confirms it, and \`unknown\` means that the mic is still open. \`waiting\`: nobody has answered your say-back by voice, so do not act. A yes that the owner types needs no \`working\`: act on it, and \`say\` a line without \`ask\` before you call this again. ${WAKE_NOTE} ${ANSWERS} \`mute\` mutes the mic, which only the owner can undo. \`mute-voice\` and \`unmute-voice\` switch your spoken voice. \`dip-off\` and \`dip-on\` switch whether other sound goes down while a line plays. \`pass\` and \`remove\` do something only while another chat is in the voice room, and name it in \`chat\`: \`pass\` hands the owner's last turn, which you must have read, to that chat and answers \`passed\`, or \`refused\`, and then you answer the turn yourself. \`remove\` takes that chat out and answers \`out\`, or \`nobody\`. With several chats in and no \`chat\`, both answer \`which\` and do nothing. \`stop\` ends voice.`,
     inputSchema: schema(
       {
         act: { type: 'string', enum: ACTS },
         after: text(`For \`working\` and \`pass\`, which need it. ${AFTER}`),
         step: text('For `working`: what is being done, in a few everyday words. It may be said aloud.', 200),
+        chat: text('For `pass` and `remove`: the name of the chat, as its `in the room:` line has it. With one chat in, it may be left out.', 48),
       },
       ['act'],
     ),
@@ -109,7 +110,7 @@ export const PAGE_TOOLS: Tool[] = [
   appOnly('voice_view', 'What the page shows.'),
   appOnly('voice_mute', 'Switches the mic or the voice.', { act: { type: 'string', enum: ['mute', 'unmute', 'mute-voice', 'unmute-voice'] } }),
   appOnly('voice_stop', 'Closes the mic.'),
-  appOnly('voice_remove', 'Takes the second chat out of the voice room.'),
+  appOnly('voice_remove', 'Takes the chat of this name out of the voice room.', { name: { type: 'string', maxLength: 48 } }),
   appOnly('voice_popout', 'Opens this page in the browser, served by the voice server, after the owner pressed for it.'),
   appOnly('voice_setup', 'Sets up voice: the plan, the install, the mic and its level, a heard line, the voices and Play, and the choice.', { act: { type: 'string', enum: [...SETUP_ACTS] } }, {
     after: { type: 'string', maxLength: 9 },
@@ -155,6 +156,9 @@ const MULTIPLAYER = appOnly('voice_multiplayer', 'Multiplayer: turns the phone r
 
 /** The page's tools, with the room's when it is on. */
 export const pageTools = (hasRoom = VOICE_ROOM): Tool[] => (hasRoom ? [...PAGE_TOOLS, MULTIPLAYER] : PAGE_TOOLS)
+
+/** What `pass` and `remove` answer with several chats in and none named. */
+export const WHICH = 'which\nNEXT: Several chats are in the room, so call again with chat, the name in its `in the room:` line.'
 
 export const ELSEWHERE = 'Voice is on in another chat or app. The owner stops it there first.'
 

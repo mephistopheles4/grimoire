@@ -474,7 +474,7 @@ test('with the owner\'s display name set, the owner\'s lines show it marked (hos
 
 // --- a second chat in the voice room (GRIM-624) ---
 
-const inRoom = (run: string, fields: object) => writeFileSync(join(run, 'joined'), JSON.stringify({ stamp: Date.now(), name: 'Chef', app: 'codex', is: null, ...fields }));
+const inRoom = (run: string, fields: object) => writeFileSync(join(run, 'joined'), JSON.stringify({ stamp: Date.now(), chats: [{ chat: 'a'.repeat(32), name: 'Chef', app: 'codex', is: null, ...fields }] }));
 
 test('claim 14: the page says who is in the room, and each line is under its speaker\'s own name, on a phone too', async () => {
   const { run, page, heard, lines, service } = await holding();
@@ -553,11 +553,12 @@ test('claim 14: Remove asks the listener, from a phone too (GRIM-724), and says 
   t.after(() => listener.close());
   await once(listener.listen(0, '127.0.0.1'), 'listening');
   const token = 'c'.repeat(64);
-  assert.deepEqual(await page.call('voice_remove'), { refused: VOICE_PAGE_SAYS.unremoved });
+  assert.deepEqual(await page.call('voice_remove', { name: 'Chef' }), { refused: VOICE_PAGE_SAYS.unremoved });
   writeFileSync(join(run, 'listen.json'), JSON.stringify({ port: (listener.address() as AddressInfo).port, token }));
-  assert.deepEqual(await service!.voice.page({ tool: 'voice_remove', inputs: {} }), { data: {} });
-  assert.deepEqual(await page.call('voice_remove'), { data: {} });
-  assert.deepEqual(asked, [`remove ${token}\n`, `remove ${token}\n`]);
+  assert.deepEqual(await service!.voice.page({ tool: 'voice_remove', inputs: { name: 'Chef' } }), { data: {} });
+  assert.deepEqual(await page.call('voice_remove', { name: 'Chef' }), { data: {} });
+  for (const inputs of [{}, { name: 'Chef\nstop' }]) assert.deepEqual(await page.call('voice_remove', inputs), { refused: VOICE_PAGE_SAYS.unremoved }, 'no name, or one that is none');
+  assert.deepEqual(asked, [`remove ${token} Chef\n`, `remove ${token} Chef\n`]);
   assert.deepEqual(await page.call('voice_mute', { act: 'remove' }), { refused: VOICE_PAGE_SAYS.unmuted }, 'the mute tool, which a phone has, removes nobody');
 });
 

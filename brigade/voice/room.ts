@@ -30,8 +30,8 @@ const LOOK_MS = 250
 /** What the room reads of the voice that hosts it. Nothing here gives a phone a line meant for the chat. */
 export type RoomVoice = {
   isOn(): boolean
-  /** Sends the second chat out of the voice room. Answers whether it went. */
-  removeJoined(): Promise<boolean>
+  /** Sends the joined chat of this name out of the voice room. Answers whether it went. */
+  removeJoined(name: unknown): Promise<boolean>
   /** Ends voice for everyone, and with it this room. */
   stop(): void
   /** Reads, changes or previews the Wisp settings, as the app's page does. */
@@ -181,7 +181,7 @@ export function openRoom({ ws, depsDir, home, folder, port, at, voice, app, chat
     }
     // This room is here only while voice is on.
     if (tool === 'voice_start' && voice()?.isOn()) return { data: {} }
-    if (tool === 'voice_remove') return (await voice()?.removeJoined()) ? { data: {} } : { refused: VOICE_PAGE_SAYS.unremoved }
+    if (tool === 'voice_remove') return (await voice()?.removeJoined((inputs as { name?: unknown } | undefined)?.name)) ? { data: {} } : { refused: VOICE_PAGE_SAYS.unremoved }
     return { refused: PHONE_HOST_SAYS.service }
   }
 

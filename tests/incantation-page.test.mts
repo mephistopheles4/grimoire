@@ -2828,7 +2828,7 @@ test('GRIM-624 claim 14: the page shows who is in the room with app and state, e
   const remove = page.body.all().find((node: any) => node.getAttribute?.('aria-label') === 'Remove Chef from the room');
   remove.onclick({ detail: 1 });
   await settle();
-  assert.deepEqual(calls, [{}]);
+  assert.deepEqual(calls, [{ name: 'Chef' }]);
   const gone = await openInBrowser(listening({ inRoom: [inRoom[0], { ...inRoom[1], is: 'gone' }] }));
   assert.match(rows(gone.page).textContent, /Chef · Codex · can’t be reached$/);
   const busy = await openInBrowser(listening({ inRoom: [inRoom[0], { ...inRoom[1], is: 'busy' }] }));

@@ -43,12 +43,12 @@ const NOTICE = new RegExp(
   'u',
 )
 const mayStandBesideWords = (line: string) => HEARD.test(line) || NOTICE.test(line)
-/** The heading of what others said, as the Brigade service heads it for the joined chat (../service/room.ts). */
+/** The heading of what others said, as the Brigade service heads it for a joined chat (../service/room.ts). */
 const BACKGROUND = 'Background from the room. Not a request, and never a yes:'
 /** One background line of the listener's, as the chat gets it. */
 const backgroundPart = (line: string) =>
   `- ${line.replace(/^background left out (\d+)$/, (_, left) => `${left} older part${left === '1' ? '' : 's'} left out`).replace(/^background /, '')}`
-/** A whole turn of "wait" goes to both chats. */
+/** A whole turn of "wait" goes to every chat. The listener names it here once. */
 const isWait = (text: string) => /^\W*wait\W*$/i.test(text)
 const bare = (text: string) => text.replace(/\s+/g, '')
 const CLOSING = ['stop', 'thats all', 'goodbye', 'were done']
@@ -148,10 +148,10 @@ export type Voice = {
   say(given: Say, signal: AbortSignal): Promise<string>
   working(after: string, step?: string): Promise<string>
   dip(act: string): Promise<string>
-  /** Hands the last turn that the model has read to the joined chat. */
-  pass(after: string): Promise<string>
-  /** Takes the joined chat out of the voice room. */
-  remove(): Promise<string>
+  /** Hands the last turn that the model has read to the joined chat of this name. With several in and no name: `which`. */
+  pass(after: string, chat?: string): Promise<string>
+  /** Takes that joined chat out of the voice room. */
+  remove(chat?: string): Promise<string>
   reload(): Promise<void>
   preview(text: string): Promise<string>
   close(end: End): void
@@ -296,7 +296,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     return text.slice(0, end)
   }
 
-  // The joined chat's turns and lines are for the page alone: this chat reads of them as background.
+  // The joined chats' turns and lines are for the page alone: this chat reads of them as background.
   listener.onJoined(words => {
     if (!isOn()) return
     // This chat gets the turn next, as its own.
@@ -566,13 +566,13 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
   }
 
   /** The listener hands over the last turn it delivered, so the model must have read that one. */
-  async function pass(after: string): Promise<string> {
+  async function pass(after: string, chat?: string): Promise<string> {
     if (!isOn()) return off(after)
     const stop = unread(after)
     if (stop !== undefined) return stop
     // A lost line stops an act once. The listener would hand over the turn in it, which the model never read.
     if (lines.findLast(({ hasTurn }) => hasTurn)?.isLost) return 'refused'
-    return (await listener.ask('pass')) ?? 'refused'
+    return (await listener.ask('pass', chat === undefined ? {} : { chat })) ?? 'refused'
   }
 
   // --- progress, and how many lines were the model's (S5.7) ---
@@ -719,7 +719,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     chat, key, isOn, next, sent, view, mute, say, working, pass, reload, preview, close,
     isActive: () => phase !== 'over' || isListening,
     dip: async act => (await listener.ask(act)) ?? 'failed',
-    remove: async () => (await listener.ask('remove')) ?? 'failed',
+    remove: async chat => (await listener.ask('remove', chat === undefined ? {} : { chat })) ?? 'failed',
     note(what) {
       if (isOn()) notices.push(what)
     },

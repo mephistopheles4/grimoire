@@ -504,7 +504,7 @@
       shown < speakers.length && h('li', { key: 'more', class: 'speaker more', 'aria-hidden': 'true' }, `+${speakers.length - shown}`));
   }
 
-  // --- who is in the room (GRIM-624): there only while a second chat is, or was until its link dropped ---
+  // --- who is in the room (GRIM-624): there only while another chat is, or was until its link dropped ---
 
   const CHAT_IS = { answering: 'answering', busy: 'busy', gone: 'can’t be reached' };
   /** Each chat with its app and what it does. */
@@ -514,7 +514,7 @@
       h('ul', { role: 'list' }, chats.map((chat, n) => h('li', { key: `chat ${n}`, class: 'small' },
         h('span', { class: 'name' }, chat.name),
         h('span', { class: 'soft' }, ` · ${apps.nameOf(chat.app) ?? 'another app'}${Object.hasOwn(CHAT_IS, chat.is ?? '') ? ` · ${CHAT_IS[chat.is]}` : ''}`),
-        chat.isJoined && chat.is !== 'gone' && button('Remove', () => press('room', 'voice_remove', {}, { taken: () => speak(`${chat.name} is out of the room`) }),
+        chat.isJoined && chat.is !== 'gone' && button('Remove', () => press('room', 'voice_remove', { name: chat.name }, { taken: () => speak(`${chat.name} is out of the room`) }),
           { key: 'remove', off: isSilent() || busy.has('room'), look: 'text-button', 'aria-label': `Remove ${chat.name} from the room` })))),
       noteAt('room'));
   }

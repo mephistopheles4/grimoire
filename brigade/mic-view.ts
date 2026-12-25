@@ -6,7 +6,7 @@
 // loudness of the mic, or of Claude's own line while one plays, 0 to 8, one per
 // quarter second: no audio and no text. The band
 // reads that line and run/voice (`muted` or `on`), and a click on a button
-// writes one of four words, `mute`, `unmute`, `mute-voice` or `unmute-voice`,
+// writes one of four words, `mute`, `unmute`, `mute-voice` or `unmute-voice`, or `remove` and a name,
 // to run/command, or beside it (`clickFile`), which the listener reads once and removes. It also reads
 // run/spoken, the newest lines Claude has said and where the current group of
 // them begins, as JSON; never the person's own words. The band holds no
@@ -78,13 +78,16 @@ const runFile = (home: string, name: string): string => {
 export const levelsFile = (home: string): string => runFile(home, 'levels')
 export const commandFile = (home: string): string => runFile(home, 'command')
 const switchOf = (word: string): 'mic' | 'voice' | 'room' | undefined =>
-  word === 'mute' || word === 'unmute' ? 'mic' : word === 'mute-voice' || word === 'unmute-voice' ? 'voice' : word === 'remove' ? 'room' : undefined
+  word === 'mute' || word === 'unmute' ? 'mic' : word === 'mute-voice' || word === 'unmute-voice' ? 'voice' : /^remove(?: |$)/.test(word) ? 'room' : undefined
 /** Where a click's word goes. `waiting` is what `commandFile` holds now: a press of another switch that the listener has not
  *  read yet is left alone, and this one goes beside it. Else it goes to `commandFile`, the one file an older listener reads. */
 export const clickFile = (home: string, word: string, waiting: unknown): string => {
   const other = typeof waiting === 'string' ? switchOf(waiting.trim()) : undefined
   return other === undefined || other === switchOf(word) ? commandFile(home) : runFile(home, `command-${switchOf(word)}`)
 }
+/** What that file is to hold: a Remove goes on a line of its own behind the ones that wait there, and any other word alone. */
+export const clickText = (word: string, waiting: unknown): string =>
+  switchOf(word) === 'room' && typeof waiting === 'string' && switchOf(waiting.trim()) === 'room' ? `${waiting.trim()}\n${word}` : word
 /** `muted` or `on`: whether the listener's voice is muted, written by the listener. */
 export const voiceFile = (home: string): string => runFile(home, 'voice')
 
@@ -174,36 +177,39 @@ export const typedFile = (home: string): string => runFile(home, 'typed')
 export const isTyped = (e: { origin?: { kind?: string }; isMeta?: boolean }): boolean =>
   e.isMeta !== true && ['composer', 'bridge', 'sdk'].includes(e.origin?.kind ?? '')
 
-/** Who was brought into the voice room: the listener's word on that chat, with nothing that was said (GRIM-624). */
+/** Who was brought into the voice room: the listener's word on those chats, with nothing that was said (GRIM-624, GRIM-749). */
 export const joinedFile = (home: string): string => runFile(home, 'joined')
 
 export type RoomApp = App
-/** `gone` is a chat whose link dropped: it is out, and shown so that the person sees why it does not answer. */
-export type JoinedChat = { name: string; app: RoomApp; is?: 'answering' | 'busy' | 'gone' }
+/** `chat` is its Brigade id. `gone` is a chat whose link dropped: it is out, and shown so that the person sees why it does not answer. */
+export type JoinedChat = { chat: string; name: string; app: RoomApp; is?: 'answering' | 'busy' | 'gone' }
+/** A joined chat's name, as its invite takes it. */
+export const isJoinedName = (name: unknown): name is string => typeof name === 'string' && /^[\p{L}\p{M}]{1,24}$/u.test(name)
 const JOINED_IS = ['answering', 'busy', 'gone'] as const
 
-/** That file's chat, or undefined for any other shape and for a listener that stopped writing. */
-export function parseJoined(text: unknown, now: number): JoinedChat | undefined {
+/** That file's chats: none for any other shape and for a listener that stopped writing. */
+export function parseJoined(text: unknown, now: number): JoinedChat[] {
   try {
-    const { stamp, name, app, is } = JSON.parse(String(text)) as Record<string, unknown>
-    if (typeof stamp !== 'number' || Math.abs(now - stamp) > FRESH_MS) return undefined
-    if (typeof name !== 'string' || !/^[\p{L}\p{M}]{1,24}$/u.test(name) || nameOf(app) === undefined) return undefined
-    const state = JOINED_IS.find(one => one === is)
-    return { name, app: app as RoomApp, ...(state && { is: state }) }
+    const { stamp, chats } = JSON.parse(String(text)) as Record<string, unknown>
+    if (typeof stamp !== 'number' || Math.abs(now - stamp) > FRESH_MS || !Array.isArray(chats)) return []
+    return chats.flatMap(({ chat, name, app, is }: Record<string, unknown>) => {
+      if (typeof chat !== 'string' || !isJoinedName(name) || nameOf(app) === undefined) return []
+      const state = JOINED_IS.find(one => one === is)
+      return [{ chat, name, app: app as RoomApp, ...(state && { is: state }) }]
+    })
   } catch {
-    return undefined
+    return []
   }
 }
 
 /** The band's line on who is in the room, or undefined with nobody but this chat. */
-export function roomLine(joined: JoinedChat | undefined): string | undefined {
-  if (!joined) return undefined
-  const { name, app, is } = joined
-  if (is === 'gone') return `${name} · ${APPS[app].name} can't be reached, and is out of the room`
-  return `In the room: ${name} · ${APPS[app].name}${is ? ` · ${is}` : ''}`
+export function roomLine(joined: readonly JoinedChat[]): string | undefined {
+  const here = joined.filter(({ is }) => is !== 'gone').map(({ name, app, is }) => `${name} · ${APPS[app].name}${is ? ` · ${is}` : ''}`)
+  const gone = joined.filter(({ is }) => is === 'gone').map(({ name, app }) => `${name} · ${APPS[app].name} can't be reached, and is out of the room`)
+  return [...(here.length > 0 ? [`In the room: ${here.join(', ')}`] : []), ...gone].join('. ') || undefined
 }
 
-/** The lines said, and the index of the first one said after the person's last message. Once the joined chat spoke,
+/** The lines said, and the index of the first one said after the person's last message. Once a joined chat spoke,
  *  `by` names it on its own lines, and `own` is this chat's name. */
 export type Spoken = { from: number; lines: string[]; own?: string; by?: (string | null)[] }
 
@@ -252,7 +258,7 @@ function wrapLine(text: string, cols: number): string[] {
 
 /** The rows to show: at most SPOKEN_ROWS, opening at the newest and at no line
  *  before the current group, then `up` rows above that. With them, how many lines
- *  begin above them, and how far up the window really is. Once a second chat has spoken, each line opens with
+ *  begin above them, and how far up the window really is. Once a joined chat has spoken, each line opens with
  *  its speaker's name. */
 export function spokenWindow({ from, lines, own, by }: Spoken, cols: number, up: number): { rows: string[]; earlier: number; up: number } {
   const width = Math.max(8, Math.trunc(cols) || 80) - 2

@@ -1889,7 +1889,7 @@ function joinedHome() {
   const home = mkdtempSync(join(tmpdir(), 'gvs-'));
   const run = join(home, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });
-  const write = (chat: object) => writeFileSync(join(run, 'joined'), JSON.stringify({ stamp: Date.now(), ...chat }));
+  const write = (chat: object) => writeFileSync(join(run, 'joined'), JSON.stringify({ stamp: Date.now(), chats: [{ chat: 'a'.repeat(32), ...chat }] }));
   return { home, write, clear: () => rmSync(join(run, 'joined')) };
 }
 
@@ -1914,19 +1914,19 @@ for (const name of APPS) {
       const both = await page.view();
       assert.deepEqual([both.multiplayer, both.inRoom], [false, shown]);
 
-      const remove = (key = page.key, marks = app.marks.page(A)) => app.call('voice_remove', { key }, marks);
-      for (const marks of [app.marks.model(A), app.marks.helper(A, C), {}, undefined]) assert.equal((await app.call('voice_remove', { key: page.key }, marks)).isError, true);
+      const remove = (key = page.key, marks = app.marks.page(A)) => app.call('voice_remove', { key, name: 'Chef' }, marks);
+      for (const marks of [app.marks.model(A), app.marks.helper(A, C), {}, undefined]) assert.equal((await app.call('voice_remove', { key: page.key, name: 'Chef' }, marks)).isError, true);
       assert.equal(await app.text(remove('made-up')), REFUSED.starter);
       assert.equal(listener.verbs().includes('remove'), false);
       for (const word of ['out', 'nobody']) {
         listener.answers.remove = word;
         assert.equal((await remove()).isError, undefined, word);
-        assert.deepEqual(await popped.call('voice_remove'), { data: {} }, word);
+        assert.deepEqual(await popped.call('voice_remove', { name: 'Chef' }), { data: {} }, word);
       }
       assert.equal(listener.verbs().filter(verb => verb === 'remove').length, 4);
       listener.answers.remove = 'failed';
       assert.equal(await app.text(remove()), REFUSED.unremoved);
-      assert.deepEqual(await popped.call('voice_remove'), { refused: REFUSED.unremoved });
+      assert.deepEqual(await popped.call('voice_remove', { name: 'Chef' }), { refused: REFUSED.unremoved });
       joined.clear();
       assert.equal((await page.view()).inRoom, undefined);
     } finally {
