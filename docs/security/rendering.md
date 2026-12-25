@@ -171,6 +171,14 @@ and `set_state`). No command runs arbitrary script in the page (`eval` and
   sends the secret over WebSocket `hello` within `2000ms`, verified by
   `crypto.timingSafeEqual` on SHA-256 digests (`4401` on failure). The
   opener gets the same link as the caller.
+- **The secret after a reload.** The bridge keeps the secret in the tab's own
+  history entry (`history.state`), out of the address, and uses it only when the
+  browser says that the load is a reload. It removes it from the entry on show on
+  any other load, and when the page is refused or the chat closes it. An older
+  entry of the tab, a duplicated tab or a paused copy may keep one, which opens
+  nothing once the page is closed. Until then the secret lives as long as the
+  entry, and the browser may write it to disk with its saved session. The scripts
+  of the page itself can read it there.
 - **One copy at a time.** The service takes messages from one copy of a page:
   the one that signed in last. It closes the other with `4409`, and that copy
   waits for a press on **Use it here**, which signs in as before.

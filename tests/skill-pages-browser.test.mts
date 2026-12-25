@@ -127,7 +127,7 @@ async function getBrowser() {
     mkdirSync(profile, { recursive: true });
     const child = spawn(
       chrome,
-      ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
+      ['--headless=new', '--disable-gpu', '--disable-features=BackForwardCache', '--no-sandbox', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
       { stdio: 'ignore' },
     );
     await once(child, 'spawn');
@@ -307,6 +307,7 @@ async function openServiceAndClient({ opener } = {}) {
       // No test here may meet these: one that ran out would look like an answer.
       ackTimeoutMs: 10 * HANG_MS,
       waitTimeoutMs: 10 * HANG_MS,
+      authTimeoutMs: 10 * HANG_MS,
     },
   });
   cleanups.push(() => service.close());
@@ -1115,4 +1116,89 @@ test('beside a pane, a self-contained page stays in the browser: the pane shows 
   await tab.click('#send');
   const said = await waitFor(() => pane.js(`window.__uiMessages.find(m => m.method === 'ui/message')?.params.content[0].text`), 'the pane puts the send in the chat');
   assert.match(said, /^\[brigade\] Skill page submission: page — Mine\n<skill_page_data untrusted="true" [^>]*>\nname= filler=778240\n<\/skill_page_data>$/);
+});
+
+/** Reloads the tab, and answers how the page's connection settled. */
+async function reload(tab) {
+  await tab.js('window.__before = true');
+  await tab.cdp('Page.reload', {}, tab.sessionId);
+  return waitFor(async () => {
+    const now = await tab.js(`window.__before ? '' : document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent ?? ''`).catch(() => '');
+    return ['Live', 'Popped out', 'Closed'].includes(now) && now;
+  }, 'the reloaded page connects or closes');
+}
+
+for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CONTRACT], ['groundtrack', EXAMPLE_FLIGHTPATH], ['page', undefined]]) {
+  test(`a reloaded page connects again and its sends reach the chat: ${skill}`, IN_CHROME, async () => {
+    const { client } = await openServiceAndClient();
+    const opened = path === undefined ? await openOwn(client) : await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
+    const { pageId, url } = opened.structuredContent;
+    const tab = await (await getBrowser())(url);
+    cleanups.push(() => tab.close());
+    await waitFor(async () => ['Live', 'Popped out'].includes(await statusOf(tab)), 'the page connects');
+    for (const time of ['first', 'second']) {
+      const settled = await reload(tab);
+      assert.notEqual(settled, 'Closed', `${time} reload: ${await tab.js(`document.querySelector('.sp-hosted-notice').textContent`)}`);
+    }
+    const [clean, secret] = url.split('#');
+    assert.equal(await tab.js('location.href'), clean, 'the secret stays out of the address');
+    assert.equal(await tab.js(`[localStorage, sessionStorage].some(kept => JSON.stringify({ ...kept }).includes('${secret}'))`), false, 'the secret stays out of the storage that pages share');
+    if (skill === 'contract') {
+      assert.equal(await pressByText(tab, 'Agree'), true);
+      await waitFor(async () => (await answersIn(tab)) !== '[]', 'the answer is kept');
+      const fields = async () => JSON.parse(await answersIn(tab)).map(([id, answer]) => [id, answer.fields]);
+      const given = await fields();
+      await reload(tab);
+      assert.deepEqual(await fields(), given, 'the answers outlive a reload');
+      // The service checks what a contract page sends, so its own button sends it.
+      assert.equal(await pressByText(tab, 'Sign'), true);
+      await waitFor(() => tab.js(`Boolean(document.querySelector('[data-send]'))`), 'the send button shows');
+      await tab.click('[data-send]');
+    } else {
+      assert.equal(await tab.js('window.pageLink.send("after the reload")'), true);
+    }
+    const sent = await client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
+    assert.equal(sent.structuredContent.status, 'submitted');
+    assert.match(sent.content[0].text, skill === 'contract' ? /"name": "release-notes"/ : /after the reload/);
+  });
+}
+
+const noticeOf = tab => tab.js(`document.querySelector('.sp-hosted-notice').textContent`);
+
+test('a tab that comes back to a page with no reload is refused, says how to open it, and loses its key', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'browser' } });
+  const { url } = opened.structuredContent;
+  const tab = await (await getBrowser())(url);
+  cleanups.push(() => tab.close());
+  await goesLive(tab);
+  assert.match(await tab.js('history.state.skillPageSecret'), /^[0-9a-f]{64}$/);
+  await tab.cdp('Page.navigate', { url: 'about:blank' }, tab.sessionId);
+  await waitFor(() => tab.js(`location.href === 'about:blank'`).catch(() => false), 'the tab has left the page');
+  const { entries, currentIndex } = await tab.cdp('Page.getNavigationHistory', {}, tab.sessionId);
+  await tab.cdp('Page.navigateToHistoryEntry', { entryId: entries[currentIndex - 1].id }, tab.sessionId);
+  await waitFor(async () => (await statusOf(tab).catch(() => '')) === 'Closed', 'the page is refused');
+  assert.equal(await tab.js(`performance.getEntriesByType('navigation')[0].type`), 'back_forward');
+  assert.match(await noticeOf(tab), /closed here\. NEXT: Open the link/);
+  assert.equal(await tab.js('history.state'), null);
+  assert.equal(await reload(tab), 'Closed', 'a reload finds no key');
+  await tab.js(`location.href = ${JSON.stringify(url)}`);
+  await waitFor(async () => (await statusOf(tab).catch(() => '')) === 'Live', 'the link opens the page in the closed tab');
+});
+
+test('a page the chat closed says so, drops its key, and says so again when it is reloaded', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  // The host stops with its last page, so another one stays open.
+  await openLive(client, 'eagle-eye', EXAMPLE_BOX);
+  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'groundtrack', path: EXAMPLE_FLIGHTPATH, surface: 'browser' } });
+  const { pageId, url } = opened.structuredContent;
+  const tab = await (await getBrowser())(url);
+  cleanups.push(() => tab.close());
+  await goesLive(tab);
+  await client.ask('tools/call', { name: 'skill_page_close', arguments: { pageId } });
+  await waitFor(async () => (await statusOf(tab)) === 'Closed', 'the page is closed');
+  assert.match(await noticeOf(tab), /closed this page\. NEXT: /);
+  assert.equal(await tab.js('history.state'), null);
+  await tab.cdp('Page.reload', {}, tab.sessionId);
+  await waitFor(async () => /^This page is closed\.\s+NEXT: /.test(await tab.js('document.body.innerText').catch(() => '')), 'the reloaded page says that it is closed');
 });

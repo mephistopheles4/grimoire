@@ -46,16 +46,56 @@
     activeSkill: ''
   };
 
-  if (surface === 'browser') {
-    var rawHash = String(window.location.hash || '');
-    if (rawHash.charAt(0) === '#') rawHash = rawHash.slice(1);
-    if (rawHash.indexOf('secret=') === 0) rawHash = rawHash.slice(7);
-    state.secret = rawHash;
-    if (window.location.hash && window.history && typeof window.history.replaceState === 'function') {
-      try {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      } catch (_) {}
+  /* The tab's own history entry keeps the secret, where a reload finds it and the address does not show it (GRIM-658). */
+  var KEPT = 'skillPageSecret';
+
+  /* The secret in the address, and not a link to a part of the page. A link copied with a full stop after it counts. */
+  function secretInAddress() {
+    var found = /^#(?:secret=)?([0-9a-f]{64})/.exec(window.location.hash);
+    return found ? found[1] : '';
+  }
+
+  function wasReloaded() {
+    try {
+      return window.performance.getEntriesByType('navigation')[0].type === 'reload';
+    } catch (_) {
+      return false;
     }
+  }
+
+  function keptSecret() {
+    var kept = window.history.state && window.history.state[KEPT];
+    return typeof kept === 'string' ? kept : '';
+  }
+
+  function dropSecret() {
+    state.secret = '';
+    if (!keptSecret()) return;
+    /* The page may have fields of its own there. */
+    var rest = Object.assign({}, window.history.state);
+    delete rest[KEPT];
+    try {
+      window.history.replaceState(Object.keys(rest).length > 0 ? rest : null, '');
+    } catch (_) {}
+  }
+
+  if (surface === 'browser') {
+    state.secret = secretInAddress();
+    if (state.secret) {
+      try {
+        var entry = {};
+        entry[KEPT] = state.secret;
+        window.history.replaceState(entry, '', window.location.pathname + window.location.search);
+      } catch (_) {}
+    } else if (wasReloaded()) {
+      state.secret = keptSecret();
+    } else {
+      dropSecret();
+    }
+    /* The link pasted into a closed tab changes only the hash, which loads nothing. */
+    window.addEventListener('hashchange', function () {
+      if (state.closed && secretInAddress()) window.location.reload();
+    });
   }
 
   /* -- DOM helpers (textContent only, no style= attributes) -- */
@@ -719,6 +759,8 @@
       if (msg.type === 'close') {
         state.closed = true;
         state.connected = false;
+        dropSecret();
+        setBarNotice('The chat closed this page. NEXT: Ask in the chat to open it again.');
         updateBar();
         try { ws.close(1000, 'closed'); } catch (_) {}
       }
@@ -738,7 +780,8 @@
       }
       if (ev && ev.code === 4401) {
         state.closed = true;
-        setBarNotice('Authentication failed — reopen link from chat.');
+        dropSecret();
+        setBarNotice('This tab could not connect to the chat, so the page is closed here. NEXT: Open the link from the chat, or ask there to open the page again.');
         updateBar();
         return;
       }

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { once } from 'node:events';
-import { connect } from 'node:net';
+import { Server, connect } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile, spawn } from 'node:child_process';
@@ -1186,6 +1186,33 @@ test('a holder that goes or says stop while the listener is still starting ends 
     assert.equal(await comes(starting, 'the start ends'), 'stopped');
     assert.equal(r.recorder.spawned.length, 0);
     assert.deepEqual(r.lines, [...lines, { ended: 'stopped' }]);
+  }
+});
+
+test('GRIM-675: a start that ends while the channel opens ends in order: a holder that says stop or goes, a server that cannot listen, a channel file that cannot be written', async t => {
+  const cannotListen = (_: unknown, server: Server) => {
+    server.listen = () => (process.nextTick(() => server.emit('error', new Error('no port'))), server);
+  };
+  for (const [act, reason, lines] of [
+    [r => r.pipe.input.write('{"id":1,"do":"stop"}\n'), 'stopped', [{ id: 1, answer: 'stopped' }]],
+    [r => r.pipe.input.end(), 'stopped', []],
+    [cannotListen, 'settings', []],
+    [r => mkdirSync(join(runDir(r.home), 'listen.json')), 'settings', []],
+  ] as [(r: ReturnType<typeof heldRig>, server: Server) => void, string, object[]][]) {
+    let closed = 0;
+    const r = heldRig({ engine: { ...fakeEngine(), close: () => closed++ } });
+    t.after(r.cleanup);
+    // Each comes just as the listener asks its server to listen.
+    const listen = t.mock.method(Server.prototype, 'listen', function (this: Server, ...given: Parameters<Server['listen']>) {
+      listen.mock.restore();
+      act(r, this);
+      return this.listen(...given);
+    });
+    const starting = r.start().then(() => 'started', e => e.reason ?? e);
+    assert.equal(await comes(starting, 'the start ends'), reason);
+    assert.equal(r.recorder.spawned.length, 0);
+    assert.deepEqual(r.lines, [...lines, { ended: reason }]);
+    assert.equal(closed, 1, 'the end went on past its first steps');
   }
 });
 
