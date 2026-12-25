@@ -266,7 +266,7 @@ and one answers. With no name, that is the chat that runs voice. Another one ans
 the start or the end, "Chef, how is the build?", so say its name again for each follow-up. When it
 has just asked you something, your next words go to it with no name, and a yes counts for the chat
 that asked. With other people in the room, only the first words right after the question go to it with no name. Later than that, say
-"Chef, yes". "Wait" stops them all. To send a chat away, say so or press its **Remove** there or in the mic band.
+"Chef, yes". "Wait" stops them all. To send a chat away, say so or press its **Remove**, in the list below or in the mic band.
 
 Or use the list on the page: press the QR button, and under **Chats** you see who is in and
 who can join, also while multiplayer is off. **Add** brings a chat in at once: the press is your yes,
@@ -323,7 +323,7 @@ under the QR code, with **Copy** beside it on a page in a browser.
 **Anyone who joins can do everything you can.** Whoever has the link and can reach
 your computer can join while the room is on. They talk to Claude, which can run commands on your
 computer, their yes counts as yours, and in Claude Code they steer every lead and member on the Brigade
-page. The names say who is who, and limit nobody. A joined phone has the same popup as your
+page. In every app they can bring any chat that can join into the talk, and speak to it as you. The names say who is who, and limit nobody. A joined phone has the same popup as your
 own page: it lets others in, removes a phone, renews and erases, and turns the room off.
 In a Claude Code chat it starts voice too, and in every app it stops voice for everyone and
 changes **Wisp settings**. **Leave the room** takes only that phone out. Setting voice up, or
