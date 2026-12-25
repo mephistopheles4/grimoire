@@ -1,4 +1,4 @@
-// The voice page's list of chats (incantation C122): who is in the voice room, who can join, and the presses that change
+// The voice page's list of chats (incantation C124): who is in the voice room, who can join, and the presses that change
 // it. The Brigade service's page and the voice server's use it alike, each with its own way to ask the service and to send
 // a chat out. Nothing here knows how a page's call came.
 

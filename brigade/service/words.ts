@@ -321,7 +321,7 @@ export const VOICE_ROOM_REFUSALS = {
   version: 'version: the voice that runs is of another version than the Brigade service, and does not know the room',
 } as const
 
-/** Why the voice page's **Add** or **Remove** changed nothing (incantation C122), for the person who pressed. Most keys are the listener's words. */
+/** Why the voice page's **Add** or **Remove** changed nothing (incantation C124), for the person who pressed. Most keys are the listener's words. */
 export const VOICE_LIST_REFUSALS = {
   'not-listed': 'That chat can not join now',
   full: 'Three chats are in',

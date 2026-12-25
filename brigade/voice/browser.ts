@@ -72,7 +72,7 @@ export type VoiceBrowserOptions = {
    * draws it; or why the name was not saved.
    */
   multiplayer?(change: RoomChange, after?: After): Promise<Multiplayer | { refused: string }>
-  /** Who can join the voice room of the chat on this connection, with the chat of the id `add` brought in first (incantation C122). */
+  /** Who can join the voice room of the chat on this connection, with the chat of the id `add` brought in first (incantation C124). */
   chats?(connection: string, add?: string): Promise<RoomList | undefined>
   /** The owner's display name, or undefined for none (docs/spec/incantation/03-modules.md). */
   ownerName?(): string | undefined

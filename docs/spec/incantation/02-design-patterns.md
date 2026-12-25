@@ -31,7 +31,7 @@ across apps.
 
 ## The listener places each turn in a voice room
 
-Up to three chats can join a running voice chat, each on the owner's yes. While one is in, the listener picks one chat for each kept turn, or all for a whole turn
+Up to three chats can join a running voice chat, each on the owner's yes, or on a press on **Add** in the page's list of chats, which is the yes (C124). While one is in, the listener picks one chat for each kept turn, or all for a whole turn
 of "wait", and the others read it with their own next one. A turn with no name
 is the room chat's, unless it answers a question that a joined chat has just asked. The listener also keeps the one open question, so no
 model decides whom a turn or a yes was for. A joined chat goes by the number

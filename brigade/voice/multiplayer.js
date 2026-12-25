@@ -322,7 +322,7 @@ function createMultiplayer(given) {
       }, isGoing ? going : act));
   }
 
-  /** Who is in the voice room and who can join (incantation C122). */
+  /** Who is in the voice room and who can join (incantation C124). */
   function chatList() {
     const { here, canJoin, why } = chats;
     const isFull = here.filter(one => one.is !== 'gone').length >= MAX_CHATS;
