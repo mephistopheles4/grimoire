@@ -12,7 +12,7 @@ import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fakeCertificate } from '../service/fake-certificate.mts';
-import { HOST_LOCK, openHostLock } from '../service/phone.ts';
+import { HOST_LOCK, openHostLock } from '../service/room-door.ts';
 import { PHONE_HOST_SAYS } from '../service/words.ts';
 import { until } from '../service/wait.mts';
 import { openRoom } from './room.ts';
@@ -40,7 +40,7 @@ afterEach(async () => Promise.all(rooms.splice(0).map(room => room.close())));
 /** The folder of the pinned packages, and `ws`, which reads the phones' sockets. */
 const { dir: DEPS, ws: WS } = await loadBrigadeDeps();
 
-/** The room's recheck of the phone place, as phone.ts has it. */
+/** The room's recheck of the phone place, as room-door.ts has it. */
 const RECHECK_MS = 30 * 1000;
 const ADDRESS = '127.0.0.1';
 const NAME = 'testpc';

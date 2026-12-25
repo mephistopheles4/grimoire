@@ -2,13 +2,13 @@
 // the interface of the default route with the lowest metric, when it is one Ethernet or Wi-Fi
 // adapter that is not virtual, and Windows marks its network Private. One PowerShell call reads it
 // all; it takes no secret and no argument from the network. macOS and Linux have no such mark: there
-// phone-place.ts reads which network it is, and phone.ts holds to the one it was turned on for.
+// phone-place.ts reads which network it is, and room-door.ts holds to the one it was turned on for.
 
 import { execFile } from 'node:child_process'
 import { hostname, networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import { readLinuxNetwork, readMacNetwork } from './phone-place.ts'
-import type { Network } from './phone.ts'
+import type { Network } from './room-door.ts'
 
 /** One default route, as the script reads it. */
 export type Route = { metric: number; address: string; media: string; isVirtual: boolean; isHardware: boolean; profile: string }

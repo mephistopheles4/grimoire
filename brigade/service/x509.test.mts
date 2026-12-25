@@ -13,7 +13,7 @@ import { openPhoneCertificate } from './phone-certificate.ts';
 import { openMemoryCertificate } from './phone-memory-certificate.ts';
 import { openPhoneAccess } from './phone.ts';
 import { makeCertificate } from './x509.ts';
-import type { Certificate } from './phone.ts';
+import type { Certificate } from './room-door.ts';
 import { loadBrigadeDeps } from './deps.ts';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';

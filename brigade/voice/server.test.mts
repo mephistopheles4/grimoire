@@ -1310,7 +1310,7 @@ const joins = (port: number, { cert }: { cert: string }) => new Promise((resolve
 
 async function roomOptions(): Promise<{ folder: string; tls: { cert: string }; room: NonNullable<ConnectionOptions['room']> }> {
   const { fakeCertificate } = await import('../service/fake-certificate.mts');
-  const { openHostLock } = await import('../service/phone.ts');
+  const { openHostLock } = await import('../service/room-door.ts');
   const net = await import('node:net');
   const folder = mkdtempSync(join(tmpdir(), 'gvs-'));
   const probe = net.createServer().listen(0, '127.0.0.1');

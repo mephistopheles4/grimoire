@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process'
 import { access, readFile } from 'node:fs/promises'
 import { endianness, networkInterfaces } from 'node:os'
 import { unixEnv } from './opener.ts'
-import type { Network } from './phone.ts'
+import type { Network } from './room-door.ts'
 
 /** One network, as this computer sees it. `hardware` is the router's hardware address, when it is known. */
 export type Place = { interface: string; address: string; prefix: number; router: string; hardware?: string }

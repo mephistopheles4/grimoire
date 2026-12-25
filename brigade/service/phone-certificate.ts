@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Certificate } from './phone.ts'
+import type { Certificate } from './room-door.ts'
 
 export const PFX_BLOB = 'phone-cert.bin'
 export const PASS_BLOB = 'phone-pass.bin'

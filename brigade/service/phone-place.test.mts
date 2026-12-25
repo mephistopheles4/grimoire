@@ -19,13 +19,14 @@ import { readNetwork } from './phone-network.ts';
 import { isWithin, readLinuxNetwork, readMacNetwork } from './phone-place.ts';
 import { PASS_BLOB } from './phone-certificate.ts';
 import { BAD_FILE, PHONES_FILE, openPhoneStore } from './phone-store.ts';
-import { COOKIE, HOST_LOCK, openPhoneAccess, type PhoneAccess } from './phone.ts';
+import { openPhoneAccess } from './phone.ts';
+import { COOKIE, HOST_LOCK, type PhoneAccess } from './room-door.ts';
 import { startService } from './service.ts';
 import { connect, modOf } from './stand-in.mts';
 import { comes, passing, shortTmp, until } from './wait.mts';
 import { loadBrigadeDeps } from './deps.ts';
 import type { networkInterfaces } from 'node:os';
-import type { Certificate, Network } from './phone.ts';
+import type { Certificate, Network } from './room-door.ts';
 import type { Made } from './x509.ts';
 
 
