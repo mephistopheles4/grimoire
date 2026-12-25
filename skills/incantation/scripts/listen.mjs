@@ -513,8 +513,6 @@ export async function startListener(options = {}) {
 
     // Is the session acting now (`working`), and has the status word not lapsed?
     const isWorking = () => state.workingUntil !== null && clock() < state.workingUntil;
-    // The loudness for the band and the page (T16, and brigade/voice/DESIGN.md): the stamp, the word and 24 digits, written when
-    // the digits or the word change, and on the heartbeat so a reader can tell a gone listener.
     const meter = new Meter({ ...METER, frameMs: knobs.frameMs });
 
     const done = new Promise(r => (state.resolveDone = r));

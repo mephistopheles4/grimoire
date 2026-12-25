@@ -1,5 +1,6 @@
 // What the listener shows, through files in its run folder that the band, the page and other sessions read: the state word, the
-// levels, who is heard, who is in the room, the lines said and what the voices need (docs/spec/incantation/03-modules.md).
+// levels, who is heard, who is in the room, the lines said, whether its voice is muted, whose mic it hears and how the voices
+// stand (docs/spec/incantation/03-modules.md). It also takes the mod's mark that the person sent a message.
 import { lstatSync, rmSync } from 'node:fs';
 import { DEFAULT_NAME, joinedPath, levelsPath, speakersPath, spokenPath, statusPath, typedPath, voicePath, writeWhole } from '../lib.mjs';
 import { Speakers, levelsLine } from '../meter.mjs';
@@ -12,7 +13,7 @@ const SHOWN_MAX = 20; // lines said that the band can still show
 export function makeShow(voice, parts) {
   const { aec, clock, gate, holder, home, meter, phones, room, state, stream } = voice;
 
-  const voiceWords = new Set(); // what run/voices says (S8.7.2)
+  const voiceWords = new Set(); // the words in run/voices that stay once said (S8.7.2)
 
   // The one word on screen (T9): muted, hearing, speaking, working, thinking or listening.
   const stateWord = () => (parts.mutes.silenced() ? 'muted' : roomWord());
@@ -67,6 +68,8 @@ export function makeShow(voice, parts) {
       // Tried again on the next beat.
     }
   }
+  // The loudness for the band and the page (T16, and brigade/voice/DESIGN.md): the stamp, the word and 24 digits, written when
+  // the digits or the word change, and on the heartbeat so a reader can tell a gone listener.
   function writeLevels(force = false) {
     writeSpeakers(force);
     writeJoined(force);
