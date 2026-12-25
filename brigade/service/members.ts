@@ -1847,7 +1847,6 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const folder = who.member === undefined && typeof who.folder === 'string' && who.folder !== '' && who.folder.length <= MAX_FOLDER ? { folder: who.folder } : {}
     const end = inboxes.send(lead.id, {
       text: markForged(message),
-      said: message,
       sender: senderName(who),
       ...(who.member
         ? { kind: 'member', firstLine: FIRST_LINES.member(who.member.record.name, who.member.record.harness), from: who.member.record.id }

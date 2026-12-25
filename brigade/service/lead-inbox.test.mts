@@ -15,7 +15,7 @@ const [LEAD, NEXT, CHAT] = ['lead', 'next', 'chat'];
 function open(t: TestContext, settings: { maxHeld?: number; maxWakesPerHour?: number } = {}) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_800_000_000_000 });
   const inboxes = openLeadInboxes({ settings: { maxHeld: 20, maxWakesPerHour: 30, ...settings }, isOpen: () => true });
-  const send = (to: string, text: string, sent: Partial<Sent>) => inboxes.send(to, { kind: 'lead', text, said: text, firstLine: FIRST_LINES.otherLead, sender: 'a session', ...sent });
+  const send = (to: string, text: string, sent: Partial<Sent>) => inboxes.send(to, { kind: 'lead', text, firstLine: FIRST_LINES.otherLead, sender: 'a session', ...sent });
   const bodies = (texts: string[]) => texts.map(text => text.split('\n\n').at(-1));
   return {
     inboxes,
@@ -143,13 +143,100 @@ test('a merge moves every message once and in order after those that wait, with 
   assert.deepEqual(inboxes.take(NEXT, CHAT, 50, true).map(({ routine }) => routine), [true], 'and the same words again are a repeat there');
 });
 
-test('a wait that is open when its inbox is merged away is told, and still finds that something waits', t => {
-  const { inboxes, fromLead, waiting } = open(t);
+test('a routine message waits the rest of its 15 minutes after a merge and a take-over, then wakes the new lead', t => {
+  for (const [how, what] of [['merge', 'moving'], ['move', 'moving'], ['merge', 'copy'], ['move', 'copy']] as const) {
+    const { inboxes, fromMember, taken } = open(t);
+    if (what === 'moving') fromMember(LEAD, what);
+    else inboxes.copy(LEAD, { text: what, firstLine: FIRST_LINES.ownerCopy('worker', 'app'), from: 'worker', onSeen: () => {} });
+    t.mock.timers.tick(5 * MINUTE);
+    inboxes[how](LEAD, NEXT);
+    let heard = 0;
+    inboxes.onQueue(NEXT, CHAT, () => heard++);
+    t.mock.timers.tick(10 * MINUTE - 1);
+    assert.deepEqual([heard, taken(NEXT)], [0, []], `${how}, ${what}: not before its time`);
+    t.mock.timers.tick(1);
+    assert.deepEqual([heard, taken(NEXT)], [1, [what]], `${how}, ${what}`);
+    t.mock.timers.reset();
+  }
+});
+
+test("an oracle's message that rides wakes the new lead after a merge and a take-over when it was to wake the old one, still at most once a minute", t => {
+  for (const [how, isJustWoken] of [['merge', false], ['move', false], ['merge', true], ['move', true]] as const) {
+    const { inboxes, fromOracle, taken } = open(t);
+    fromOracle(LEAD, 'o1');
+    assert.deepEqual(taken(LEAD), ['o1']);
+    t.mock.timers.tick(MINUTE / 6);
+    fromOracle(LEAD, 'o2');
+    if (isJustWoken) {
+      // The oracle woke the new lead itself 10 seconds after o2 came, so o2 waits a minute from then.
+      t.mock.timers.tick(MINUTE / 6);
+      fromOracle(NEXT, 'x');
+      assert.deepEqual(taken(NEXT), ['x']);
+    }
+    inboxes[how](LEAD, NEXT);
+    let heard = 0;
+    inboxes.onQueue(NEXT, CHAT, () => heard++);
+    t.mock.timers.tick((isJustWoken ? MINUTE : (MINUTE * 5) / 6) - 1);
+    assert.deepEqual([heard, taken(NEXT)], [0, []], `${how}: not before its time`);
+    t.mock.timers.tick(1);
+    assert.deepEqual([heard, taken(NEXT)], [1, ['o2']], how);
+    fromOracle(NEXT, 'o3');
+    assert.deepEqual(taken(NEXT), [], `${how}: the next one waits its minute`);
+    t.mock.timers.reset();
+  }
+});
+
+test("an oracle's message the old lead had not taken wakes the new one at the hand-over, unless the oracle woke it within the minute", t => {
+  for (const how of ['merge', 'move'] as const) {
+    const { inboxes, fromOracle, taken } = open(t);
+    fromOracle(LEAD, 'a1');
+    inboxes[how](LEAD, NEXT);
+    assert.deepEqual(taken(NEXT), ['a1'], `${how}: at once`);
+    fromOracle(LEAD, 'a2');
+    t.mock.timers.tick(MINUTE / 6);
+    inboxes[how](LEAD, NEXT);
+    t.mock.timers.tick((MINUTE * 5) / 6 - 1);
+    assert.deepEqual(taken(NEXT), [], `${how}: the hand-over's wake counts`);
+    t.mock.timers.tick(1);
+    assert.deepEqual(taken(NEXT), ['a2'], how);
+    t.mock.timers.reset();
+  }
+});
+
+test("an oracle's message keeps its time through two hand-overs, also when the first joins it with one that is due later", t => {
+  for (const how of ['merge', 'move'] as const) {
+    const { inboxes, fromOracle, taken } = open(t);
+    fromOracle(NEXT, 'x');
+    taken(NEXT);
+    fromOracle(NEXT, 'due first');
+    t.mock.timers.tick(MINUTE / 2);
+    fromOracle(LEAD, 'y');
+    taken(LEAD);
+    fromOracle(LEAD, 'due later');
+    inboxes[how](LEAD, NEXT);
+    inboxes[how](NEXT, 'third');
+    t.mock.timers.tick(MINUTE / 2 - 1);
+    assert.deepEqual(taken('third'), [], how);
+    t.mock.timers.tick(1);
+    assert.deepEqual(taken('third'), ['due first', 'due later'], how);
+    t.mock.timers.reset();
+  }
+});
+
+test('a wait that is open when its inbox is merged away is told, and goes on in the inbox that got its messages', t => {
+  const { inboxes, fromLead, read, waiting } = open(t);
   const wait = waiting(LEAD);
   fromLead(LEAD, 'l1');
+  let heard = 0;
+  inboxes.onQueue(LEAD, CHAT, () => heard++);
   assert.equal(wait.woken, 1);
   inboxes.merge(LEAD, NEXT);
   assert.deepEqual([wait.woken, wait.mayWake()], [2, true]);
+  fromLead(NEXT, 'n1');
+  assert.equal(wait.woken, 3, 'and hears what comes there next');
+  assert.equal(heard, 1, "a queue's wait ends at the merge, and is not called again");
+  read(NEXT);
+  assert.equal(wait.mayWake(), false, 'nothing waits there any more');
 });
 
 test("a take-over moves the taken members' messages while the room lasts, and the rest stays in order", t => {
