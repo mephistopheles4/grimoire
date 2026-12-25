@@ -237,7 +237,7 @@ export function makeHear(voice, parts) {
     if (state.finished || state.ending) return;
     if (text === null) {
       traceTurn(turn, 'stt-failed');
-      if (!parts.mutes.isMutedTurn(turn)) state.heardWholeAt = null; // someone spoke, whatever they said
+      if (!parts.mutes.isMutedTurn(turn)) state.heardWhole = null; // someone spoke, whatever they said
       parts.cues.noCue(turn); // nothing was understood
       if (turn.cut) lostChains.add(turn.chain);
       chainNamed.delete(turn.chain);
@@ -294,12 +294,12 @@ export function makeHear(voice, parts) {
     traceTurn(turn, 'delivered', text);
     if (turn.cut) lostChains.delete(turn.chain);
     // While another mic hears someone, nobody can tell whose words this one got, or who spoke first.
-    const isRightAfter = state.heardWholeAt !== null && turn.openedAt >= state.heardWholeAt && turn.openedAt - state.heardWholeAt < knobs.roomQuestionMs;
-    const isFirst = !chained && !isOtherBusy(turn) && isRightAfter;
-    state.heardWholeAt = null;
+    const isRightAfter = state.heardWhole !== null && turn.openedAt >= state.heardWhole.at && turn.openedAt - state.heardWhole.at < knobs.roomQuestionMs;
+    const firstAfter = !chained && !isOtherBusy(turn) && isRightAfter ? state.heardWhole.by : null;
+    state.heardWhole = null;
     if (passes) parts.cues.noCue(turn);
     const hadCurrent = Boolean(state.current);
-    const isNamed = isNameAddressed(text, state.settings.name ?? DEFAULT_NAME) || (room.chat !== null && isAddressed(text, room.chat.name));
+    const isNamed = isNameAddressed(text, state.settings.name ?? DEFAULT_NAME) || [...room.joined.values()].some(({ name }) => isAddressed(text, name));
     const stillCut = isMoreDue(turn);
     const prevNamed = chainNamed.delete(turn.chain);
     if (stillCut) {
@@ -325,7 +325,7 @@ export function makeHear(voice, parts) {
     // and the next delivery says `interrupted`. With a chat in the room, only the says of the chat that the turn
     // is for are, once it is placed.
     if (state.current && !backchannel) parts.speak.stopLine();
-    if (!room.chat) parts.joined.overtake('room', backchannel);
+    if (!room.isShared) parts.joined.overtake('room', backchannel);
     parts.deliver.armIdle();
     state.thinkingUntil = Date.now() + knobs.thinkingMs;
     const src = ++keptCount;
@@ -344,7 +344,7 @@ export function makeHear(voice, parts) {
       passes,
       tag: turn.tag ?? null,
       afterReply: turn.afterReply,
-      isFirst,
+      firstAfter,
       exempt: turn.firstAfterReply || passes,
       backchannel,
       at: Date.now(),

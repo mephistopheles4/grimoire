@@ -6,12 +6,14 @@
     "The listener's first line back is `room`. A listener that knows another version sends `out` with `version` instead, and closes. One too old to know the link closes with no line.",
     "After a refused `invite`, after `leave` is answered and after `out`, the listener closes the link.",
     "`id` is the service's own: a string of 1 to 64 characters. The answer carries it back. The answers to `say` come when the line starts, so another message's answer can come first.",
-    "`chat` is 1 to 64 letters, digits, hyphens and underscores. `name` is 1 to 24 letters.",
+    "`chat` is 1 to 64 letters, digits, hyphens and underscores. `name` is 1 to 24 letters, or null: the listener then names the chat after its voice.",
+    "Each joined chat has a link of its own, and every message on it is about that chat alone. The turn numbers are shared: no two chats get the same number for two turns, and a \"wait\" that goes to all of them has one.",
+    "The answer to `invite` is `in` and the chat's name, or a refusal. `full`: as many chats are in as there are voices for. `no-voice` names each voice of the room that is not on the computer.",
     "Texts are raw: whoever prints one escapes it."
   ],
-  "version": 2,
+  "version": 3,
   "lineMax": 262144,
-  "first": "room 0000000000000000000000000000000000000000000000000000000000000000 2",
+  "first": "room 0000000000000000000000000000000000000000000000000000000000000000 3",
   "fromService": {
     "invite": { "type": "invite", "id": "1", "chat": "19cb6a5521bde827b366e6897158c236", "name": "Chef", "app": "codex" },
     "say": { "type": "say", "id": "2", "text": "The build is green. Shall I merge it?", "ask": true, "after": 4 },
@@ -20,7 +22,7 @@
     "leave": { "type": "leave", "id": "4" }
   },
   "fromListener": {
-    "room": { "type": "room", "version": 2 },
+    "room": { "type": "room", "version": 3 },
     "turn": {
       "type": "turn",
       "n": 4,
@@ -38,7 +40,7 @@
       "interrupted": null,
       "language": null
     },
-    "answer": { "type": "answer", "id": "1", "word": "in" },
+    "answer": { "type": "answer", "id": "1", "word": "in Chef" },
     "out": { "type": "out", "why": "removed" }
   },
   "turns": {
@@ -51,14 +53,14 @@
   "words": {
     "app": ["claude-code", "codex", "antigravity"],
     "state": ["taken", "waits", "lost"],
-    "invite": ["in", "full", "name-taken", "no-voice", "voice-off", "closed"],
+    "invite": ["in Chef", "full", "name-taken", "no-voice Preston Pippa Trevor", "voice-off", "closed"],
     "say": ["speaking", "muted", "held", "no-floor", "unknown", "say-failed", "off"],
     "working": ["go on", "waiting", "held", "unknown", "off"],
     "leave": ["out"],
     "out": ["removed", "ended", "version"]
   },
   "notices": {
-    "about": "What stands outside the quotes in a delivery to the joined chat, for the fields above.",
+    "about": "What stands outside the quotes in a delivery to a joined chat, for the fields above.",
     "answers": "answers your question",
     "handed": "Wispy handed you this turn",
     "interrupted": "interrupted heard \"The build is …\"",
@@ -69,16 +71,16 @@
     "line": "line 4"
   },
   "roomChat": {
-    "about": "The room chat's own words to the listener, and the lines that its deliveries gain with a chat in. `say` is the line on the token channel: the bytes of the text, when it was written, and `ask`. `held` is what an app's voice server sends on its pipe.",
+    "about": "The room chat's own words to the listener, and the lines that its deliveries gain with a chat in. `pass` and `remove` may leave the name out while one chat is in, and answer `which` with several. `say` is the line on the token channel: the bytes of the text, when it was written, and `ask`. `held` is what an app's voice server sends on its pipe.",
     "say": "say 0000000000000000000000000000000000000000000000000000000000000000 21 1798078352000 ask",
-    "pass": "pass 0000000000000000000000000000000000000000000000000000000000000000",
-    "remove": "remove 0000000000000000000000000000000000000000000000000000000000000000",
+    "pass": "pass 0000000000000000000000000000000000000000000000000000000000000000 Chef",
+    "remove": "remove 0000000000000000000000000000000000000000000000000000000000000000 Chef",
     "held": {
       "say": { "id": 1, "do": "say", "text": "Shall I send it?", "ask": true },
-      "pass": { "id": 2, "do": "pass" },
-      "remove": { "id": 3, "do": "remove" }
+      "pass": { "id": 2, "do": "pass", "chat": "Chef" },
+      "remove": { "id": 3, "do": "remove", "chat": "Chef" }
     },
-    "answers": { "pass": ["passed", "held", "refused"], "remove": ["out", "nobody"] },
+    "answers": { "pass": ["passed", "held", "refused", "which"], "remove": ["out", "nobody", "which"] },
     "lines": {
       "inRoom": "in the room: Chef on codex",
       "left": "left the room: Chef",

@@ -14,9 +14,9 @@
 //   node listen.mjs idle    returns once no reply is playing and no turn is being heard (T12)
 //   node listen.mjs status  prints listening, hearing, thinking, working, speaking or muted
 //   node listen.mjs say <8 hex>  speaks the text in observe/say-<8 hex>.txt, in the person's voice (T18)
-//   node listen.mjs ask <8 hex>  the same, for a line that asks for a yes: with a chat in the voice room, the listener keeps whose yes counts (room.mjs)
-//   node listen.mjs pass    hands the last turn delivered to the joined chat: passed, held or refused
-//   node listen.mjs remove  takes the joined chat out: out, or nobody
+//   node listen.mjs ask <8 hex>  the same, for a line that asks for a yes: with another chat in the voice room, the listener keeps whose yes counts (room.mjs)
+//   node listen.mjs pass [name]    hands the last turn delivered to that joined chat: passed, held, refused, or which with several in and no name
+//   node listen.mjs remove [name]  takes that joined chat out: out, nobody, or which
 //
 // It reaches the engine only through the seam: synthesize() for each reply,
 // which it plays itself through a player it owns (so it knows when a reply
@@ -93,9 +93,9 @@ export function readChannel(home) {
   }
 }
 
-// One exchange on the channel: sends `<command> <token>`, resolves the reply
+// One exchange on the channel: sends `<command> <token>`, with a joined chat's name behind it, and resolves the reply
 // (until the listener closes the connection), or null when nothing answers.
-export function ask(channel, command, timeoutMs = 0) {
+export function ask(channel, command, timeoutMs = 0, name = '') {
   return new Promise(resolve => {
     if (!channel) return resolve(null);
     const socket = connect({ host: '127.0.0.1', port: channel.port });
@@ -103,7 +103,7 @@ export function ask(channel, command, timeoutMs = 0) {
     let timer = null;
     if (timeoutMs) timer = setTimeout(() => socket.destroy(), timeoutMs);
     socket.setEncoding('utf8');
-    socket.on('connect', () => socket.write(`${command} ${channel.token}\n`));
+    socket.on('connect', () => socket.write(`${command} ${channel.token}${name && ` ${name}`}\n`));
     socket.on('data', d => {
       if (out.length < 1_000_000) out += d;
     });
@@ -322,7 +322,7 @@ export async function startListener(options = {}) {
     const startedAt = Date.now();
     const endedChains = new Set(); // cut turns whose continuation did not come
     // Each chat's cue clips, in its own voice.
-    const cues = { room: { clips: [], keys: [], last: -1 }, joined: { clips: [], keys: [], last: -1 } };
+    const cues = { room: { clips: [], keys: [], last: -1 } }; // and each joined chat's, by its key
     state.lastSettingsName = state.settings.name ?? DEFAULT_NAME;
     // What plays the replies here (T18).
     const rawPlayer = options.player ?? makePlayer({ platform, recorder: recorder.path, tempDir: run });
@@ -348,7 +348,7 @@ export async function startListener(options = {}) {
     const leftHolds = new Set(); // the holds of phones that left with a turn still in them
     // Other sound goes down while a line plays (incantation C24).
     const dip = options.dip ?? (own ? null : makeDip({ home, platform, dB: knobs.dipDb }));
-    const lanes = { room: makeLane(), joined: makeLane(), own: makeLane() };
+    const lanes = { room: makeLane(), own: makeLane() }; // and each joined chat's, by its key
     const idlers = new Set(); // connections waiting for no reply to be playing (T12)
 
     const meter = new Meter({ ...METER, frameMs: knobs.frameMs });
@@ -380,7 +380,7 @@ export async function startListener(options = {}) {
       if (state.wroteLevels) removeIfPossible(levelsPath(home));
       if (state.wroteSpeakers) removeIfPossible(speakersPath(home));
       if (state.lastJoined) removeIfPossible(joinedPath(home));
-      state.link?.end({ type: 'out', why: 'ended' });
+      for (const link of state.links.values()) link.end({ type: 'out', why: 'ended' });
       queue.items = [];
       state.incoming = [];
       joiner.take();
@@ -609,10 +609,13 @@ async function main(argv, home = homedir()) {
   // `working` and the voice mute are newer than the first listener build. A listener
   // started before them closes the connection on the command; the client then says a
   // restart is needed, not that nothing is running (S5.1).
-  const NEWER = { pass: ['passed', 'held', 'refused'], remove: ['out', 'nobody'], working: ['working', 'waiting'], 'work-on': ['working', 'held', 'waiting'], 'mute-voice': ['voice-muted'], 'unmute-voice': ['voice-unmuted'] };
+  const NEWER = { pass: ['passed', 'held', 'refused', 'which'], remove: ['out', 'nobody', 'which'], working: ['working', 'waiting'], 'work-on': ['working', 'held', 'waiting'], 'mute-voice': ['voice-muted'], 'unmute-voice': ['voice-unmuted'] };
   if (Object.hasOwn(NEWER, command)) {
     const channel = readChannel(home);
-    const out = ((await ask(channel, command, 5000)) ?? '').trim();
+    const name = command === 'pass' || command === 'remove' ? argv[3] : undefined;
+    if (name !== undefined && !isName(name)) return say(`usage: listen.mjs ${command} [name]\nNEXT: Name the chat as its \`in the room:\` line does.`), 2;
+    const out = ((await ask(channel, command, 5000, name)) ?? '').trim();
+    if (out === 'which') return say(`${out}\nNEXT: Several chats are in the room, so name one: listen.mjs ${command} <name>, as its \`in the room:\` line has it.`), 0;
     if (NEWER[command].includes(out)) return say(command === 'pass' && out === 'refused' ? `${out}\nNEXT: Answer the turn yourself: only the newest turn of the owner's, once, goes to a chat that is in the room.` : out), 0;
     const alive = (await ask(channel, 'ping', 2000)) === 'alive\n';
     return say(alive ? 'listener: restart needed for this command' : 'listener: not running'), 0;
@@ -635,7 +638,7 @@ async function main(argv, home = homedir()) {
     }
     return say(command), 0;
   }
-  say('usage: listen.mjs start [pipe [phone]] | wait | stop | mute | unmute | mute-voice | unmute-voice | dip-off | dip-on | page-mic-off | page-mic-on | working | work-on | idle | status | say <8 hex> | ask <8 hex> | pass | remove');
+  say('usage: listen.mjs start [pipe [phone]] | wait | stop | mute | unmute | mute-voice | unmute-voice | dip-off | dip-on | page-mic-off | page-mic-on | working | work-on | idle | status | say <8 hex> | ask <8 hex> | pass [name] | remove [name]');
   return 2;
 }
 

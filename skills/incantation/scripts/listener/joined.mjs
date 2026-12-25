@@ -1,21 +1,19 @@
-// The joined chat, the second one in the voice room (GRIM-622, docs/spec/incantation/03-modules.md): who may join, how its turns
+// The joined chats of the voice room (GRIM-622, GRIM-749; docs/spec/incantation/03-modules.md): who may join, how each one's turns
 // and lines reach it, and what happens when it goes. `room.mjs` decides which chat a turn is for, and `room-link.mjs` reads and
 // writes the link's lines.
 import { isClosing, isWait } from '../gate.mjs';
-import { DEFAULT_NAME, cleanText, joinedVoice, voiceLanguage } from '../lib.mjs';
+import { DEFAULT_NAME, ROOM_VOICES, VOICES, cleanText, freeVoices, voiceLanguage } from '../lib.mjs';
 import { openLink } from '../room-link.mjs';
-import { LINK_VERSION } from '../room.mjs';
+import { LINK_VERSION, nameKey } from '../room.mjs';
 
 // `voice` holds what is never replaced, so it may be taken apart; `state` in it may not. `parts` is not full yet when this
 // runs: write `parts.<part>.<function>()` where it is used, and never take one out up here.
 export function makeJoined(voice, parts) {
-  const { clock, endedChains, holder, knobs, lanes, ownProfile, queue, room, state, trace } = voice;
-
-  let isInviting = false;
+  const { clock, cues, endedChains, holder, knobs, lanes, ownProfile, queue, room, state, trace } = voice;
 
   // The words and numbers of the room in the trace, while a chat is in.
   const traceRoom = record => {
-    if (room.chat) trace.write({ at: Date.now(), ...record });
+    if (room.isShared) trace.write({ at: Date.now(), ...record });
   };
 
   // A kept turn for a chat: the lines of that chat that wait were written without it.
@@ -30,7 +28,7 @@ export function makeJoined(voice, parts) {
   // A turn on its way to a chat. With one in the room it waits until nobody can have heard it twice, since words
   // that a chat got can't be taken back.
   const enqueue = item => {
-    if (room.chat) return void state.incoming.push(item);
+    if (room.isShared) return void state.incoming.push(item);
     const { marks } = placeOf(item);
     queue.push({ ...item, marks });
   };
@@ -45,12 +43,12 @@ export function makeJoined(voice, parts) {
       from: item.from,
       isClosing: isClosing(item.text),
       isWait: isWait(item.text),
-      isFirst: item.isFirst === true,
+      firstAfter: item.firstAfter ?? null,
       backchannel: item.backchannel,
       continued: item.continued,
       chain: item.chain,
       more: item.cut && !endedChains.has(item.chain),
-      interrupted: lanes.joined.cut,
+      interrupted: Object.fromEntries([...state.links.keys()].map(key => [key, lanes[key].cut])),
       language: main && spokenIn ? [spokenIn, main] : null,
     };
     return { said, ...room.place(said, { now: clock(), isGroup: parts.phones.isGroupRoom(), isProactive: state.settings.proactiveGroup === true }) };
@@ -59,7 +57,7 @@ export function makeJoined(voice, parts) {
     if (!state.incoming.length) return;
     const now = Date.now();
     // The turns after one that waits wait with it, so their order holds. A command word goes past them.
-    const kept = room.chat ? state.incoming.findIndex(item => !item.passes && ((item.holdUntil ?? 0) > now || parts.hear.isOnHeldPhone(item))) : -1;
+    const kept = room.isShared ? state.incoming.findIndex(item => !item.passes && ((item.holdUntil ?? 0) > now || parts.hear.isOnHeldPhone(item))) : -1;
     // A "wait" takes what they said before it along, or the chat would hear the request after the stop.
     const stop = state.incoming.findLastIndex(item => item.passes && isWait(item.text));
     const ready = kept < 0 ? state.incoming : state.incoming.filter((item, i) => i < Math.max(kept, stop) || item.passes);
@@ -70,116 +68,141 @@ export function makeJoined(voice, parts) {
     if (until > now) state.placeTimer = setTimeout(parts.deliver.serve, until - now + 5);
   };
   const placeTurn = item => {
-    const { said, n, to, rule, marks, turn } = placeOf(item);
+    const { said, n, to, rule, marks, turns } = placeOf(item);
     traceRoom({ kind: 'turn', n, for: to, rule, waitMs: Math.round(item.waitMs) });
     state.cueFor = to;
-    if (to === 'room' || to === 'both') toRoom(item, said, marks);
-    if (turn) toJoined(turn, item.tag);
+    if (to === 'room' || to === 'all') toRoom(item, said, marks);
+    // A "wait" that goes to all is one line on the page.
+    turns.forEach(({ to: key, turn }, i) => toJoined(key, turn, item.tag, i === 0));
   };
   const toRoom = (item, said, marks) => {
     overtake('room', item.backchannel);
     // With no chat in the room, the queue itself waits for a copy from a phone.
-    queue.push({ ...item, holdUntil: room.chat ? 0 : item.holdUntil, said, marks });
+    queue.push({ ...item, holdUntil: room.isShared ? 0 : item.holdUntil, said, marks });
   };
-  const toJoined = (turn, tag) => {
-    overtake('joined');
-    lanes.joined.heard = [];
-    lanes.joined.cut = null;
-    state.link.send(turn);
-    holder?.joined?.({ turn: { to: room.chat.name, text: turn.heard, tag: tag ?? null, isHanded: turn.handed !== null } });
+  const toJoined = (key, turn, tag, isShown = true) => {
+    overtake(key);
+    lanes[key].heard = [];
+    lanes[key].cut = null;
+    state.links.get(key).send(turn);
+    if (isShown) holder?.joined?.({ turn: { to: room.joined.get(key).name, text: turn.heard, tag: tag ?? null, isHanded: turn.handed !== null } });
     parts.show.writeJoined();
   };
 
+  // The joined chat that a name means: undefined for none, and `which` for no name with several in.
+  const seatOf = name => {
+    const seats = [...room.joined.values()];
+    if (name === undefined) return seats.length > 1 ? 'which' : seats[0];
+    return seats.find(seat => nameKey(seat.name) === nameKey(name));
+  };
   // The room chat hands over the last turn it was given.
-  const pass = () => {
-    if (room.chat && parts.deliver.hasWords()) return parts.deliver.releaseTurns(), 'held\n';
+  const pass = name => {
+    if (room.isShared && parts.deliver.hasWords()) return parts.deliver.releaseTurns(), 'held\n';
+    const seat = seatOf(name);
+    if (seat === 'which') return 'which\n';
+    if (!seat) return 'refused\n';
     const given = room.passable;
-    const { word, turn } = room.pass(clock());
+    const { word, turn } = room.pass(seat.key, clock());
     if (turn) {
-      traceRoom({ kind: 'turn', n: turn.n, for: 'joined', rule: 'handed', waitMs: 0 });
-      state.cueFor = 'joined';
-      toJoined(turn, given.item.tag);
+      traceRoom({ kind: 'turn', n: turn.n, for: seat.key, rule: 'handed', waitMs: 0 });
+      state.cueFor = seat.key;
+      toJoined(seat.key, turn, given.item.tag);
     }
     return `${word}\n`;
   };
-  // Turns that the joined chat did not get, for the room chat.
+  // Turns that a joined chat did not get, for the room chat.
   const giveBack = turns => {
     for (const { marks, ...said } of turns) {
       holder?.joined?.({ lost: { text: said.text, tag: said.item.tag ?? null } });
       toRoom({ ...said.item, at: Date.now() }, said, marks);
     }
   };
-  // The chat is out, however it went. A dropped link gives the turns it had not taken back; every other way throws them away.
-  const chatLeaves = ({ isDropped = false } = {}) => {
-    state.leftName = room.chat.name;
-    state.isAsking ||= room.waiting.room;
-    state.link = null;
-    lanes.joined.epoch++;
-    if (isDropped) state.goneChat = { name: room.chat.name, app: room.chat.app, is: 'gone' };
-    if (isDropped) giveBack(room.drop());
-    else room.leave();
+  // A joined chat is out, however it went. A dropped link gives the turns it had not taken back; every other way throws them away.
+  const chatLeaves = (key, { isDropped = false } = {}) => {
+    const { id, name, app } = room.joined.get(key);
+    const wasWaiting = room.own.isWaiting;
+    state.leftNames.push(name);
+    state.links.delete(key);
+    delete cues[key];
+    lanes[key].epoch++;
+    // A yes that comes now is no answer to a chat that is not there.
+    if (state.heardWhole?.by === key) state.heardWhole = null;
+    if (isDropped) state.goneChats.push({ chat: id, name, app, is: 'gone' });
+    if (isDropped) giveBack(room.drop(key));
+    else room.leave(key);
+    if (!room.isShared) state.isAsking ||= wasWaiting;
     parts.show.writeJoined();
     parts.deliver.serve();
   };
-  const remove = () => {
-    if (!state.link) return 'nobody\n';
-    if (state.current && state.playingLine.line.by === 'joined') parts.speak.stopLine();
-    state.link.end({ type: 'out', why: 'removed' });
-    chatLeaves();
+  const remove = name => {
+    const seat = seatOf(name);
+    if (seat === 'which') return 'which\n';
+    if (!seat) return 'nobody\n';
+    if (state.current && state.playingLine.line.by === seat.key) parts.speak.stopLine();
+    state.links.get(seat.key).end({ type: 'out', why: 'removed' });
+    chatLeaves(seat.key);
     return 'out\n';
   };
 
-  // Why a chat may not join now, or null.
-  const refusal = name => {
-    if (state.finished || state.ending || !state.isWarm) return 'voice-off';
-    if (state.link || isInviting) return 'full';
-    const key = text => text.normalize('NFC').toLowerCase();
+  // The voice and the name of a chat that wants to join now, or the word that refuses it. With no name given it goes by its voice's.
+  const placeFor = (name, voices) => {
+    if (state.finished || state.ending || !state.isWarm) return { word: 'voice-off' };
+    const joined = [...room.joined.values()];
+    if (joined.length >= ROOM_VOICES.length - 1) return { word: 'full' };
     // The page, the band and the background name the owner `You` or `the owner`.
-    return [state.settings.name ?? DEFAULT_NAME, 'You', 'Owner'].some(taken => key(name) === key(taken)) ? 'name-taken' : null;
+    const taken = [state.settings.name ?? DEFAULT_NAME, 'You', 'Owner', ...joined.map(seat => seat.name)].map(nameKey);
+    const isTaken = wanted => taken.includes(nameKey(wanted));
+    if (name !== null && isTaken(name)) return { word: 'name-taken' };
+    const free = freeVoices([ownProfile, ...joined.map(seat => seat.voice)]);
+    const here = free.filter(id => voices.some(v => v.id === id));
+    if (!here.length) return { word: ['no-voice', ...free.map(id => VOICES[id])].join(' ') };
+    const voice = here.find(id => name !== null || !isTaken(VOICES[id]));
+    return voice ? { voice, name: (name ?? VOICES[voice]).normalize('NFC') } : { word: 'name-taken' };
   };
   const takeInvite = async (from, { id, chat, name, app }) => {
-    const refuse = word => from.end({ type: 'answer', id, word });
-    const why = refusal(name);
-    if (why) return refuse(why);
-    isInviting = true;
-    const voice = joinedVoice(ownProfile);
     const voices = await Promise.resolve().then(() => state.engine.profiles()).catch(() => []);
-    isInviting = false;
     if (from.isGone) return;
-    if (!voices.some(v => v.id === voice)) return refuse('no-voice');
-    if (state.finished || state.ending) return refuse('voice-off');
-    state.link = from;
-    lanes.joined = parts.speak.makeLane();
-    room.join({ id: chat, name: name.normalize('NFC'), app }, clock(), { isWaiting: state.isAsking });
-    state.goneChat = null;
+    // From here to the joining nothing waits, so of two invites that come together the second sees the first one in.
+    const place = placeFor(name, voices);
+    if (place.word) return from.end({ type: 'answer', id, word: place.word });
+    const { voice, name: called } = place;
+    const key = room.join({ id: chat, name: called, app, voice }, clock(), { isWaiting: state.isAsking });
+    from.key = key;
+    state.links.set(key, from);
+    lanes[key] = parts.speak.makeLane();
+    const others = state.goneChats.filter(gone => gone.chat !== chat);
+    state.goneChats = others.length === state.goneChats.length ? others.slice(1) : others;
     parts.show.writeJoined();
-    from.answer(id, 'in');
-    parts.speak.sayOwn(`${room.chat.name} here.`, () => state.link !== from, voice);
-    parts.cues.makeCues('joined', voice).catch(() => {});
+    from.answer(id, `in ${called}`);
+    // A "great" after the hello answers nobody's question.
+    parts.speak.sayOwn(`${called} here.`, () => !isIn(from), { voice, starts: () => (state.heardWhole = null) });
+    parts.cues.makeCues(key, voice).catch(() => {});
   };
+  const isIn = from => state.links.get(from.key) === from;
   const takeJoinedSay = (from, { id, text: raw, ask: isAsk, after }) => {
     const answer = word => from.answer(id, word);
-    const word = state.link === from ? room.sayWord(after) : 'off';
+    const word = isIn(from) ? room.sayWord(from.key, after) : 'off';
     if (word) return answer(word);
+    const { name, voice } = room.joined.get(from.key);
     const text = cleanText(raw, knobs.maxSayChars);
-    const line = { by: 'joined', name: room.chat.name, text, ask: isAsk, after, from, voice: joinedVoice(ownProfile), reply: answer };
-    if (!text || (!state.voiceMuted && !parts.speak.player.available) || lanes.joined.inSay >= 1 + knobs.sayQueueMax) return answer('say-failed');
-    const counts = state.voiceMuted ? () => (parts.speak.lineCounts(line), parts.show.showLine(text, line.name), answer('muted')) : undefined;
+    const line = { by: from.key, name, text, ask: isAsk, after, voice, reply: answer };
+    if (!text || (!state.voiceMuted && !parts.speak.player.available) || lanes[from.key].inSay >= 1 + knobs.sayQueueMax) return answer('say-failed');
+    const counts = state.voiceMuted ? () => (parts.speak.lineCounts(line), parts.show.showLine(text, name), answer('muted')) : undefined;
     parts.speak.queueLine({ ...line, counts, started: () => (answer('speaking'), () => {}) });
   };
-  // May the joined chat act? Words that nobody has placed yet can be for it, a "no, wait" included, so its answer waits for them.
+  // May a joined chat act? Words that nobody has placed yet can be for it, a "no, wait" included, so its answer waits for them.
   const takeJoinedWorking = async (from, { id, after }) => {
     const waitedFrom = Date.now();
-    const isHearing = () => state.link === from && parts.deliver.hearingTurn();
+    const isHearing = () => isIn(from) && parts.deliver.hearingTurn();
     while (isHearing() && Date.now() - waitedFrom <= knobs.holdSayMs) await new Promise(r => setTimeout(r, knobs.holdPollMs));
-    from.answer(id, state.link !== from ? 'off' : isHearing() ? 'held' : room.workingWord(after));
+    from.answer(id, !isIn(from) ? 'off' : isHearing() ? 'held' : room.workingWord(from.key, after));
   };
-  const takeState = ({ turn: n, is }) => {
-    traceRoom({ kind: 'state', n, is });
-    if (is === 'taken') room.took(n);
-    else if (is === 'waits') room.waits(n);
+  const takeState = ({ key }, { turn: n, is }) => {
+    traceRoom({ kind: 'state', n, by: key, is });
+    if (is === 'taken') room.took(key, n);
+    else if (is === 'waits') room.waits(key, n);
     else {
-      giveBack(room.lost(n));
+      giveBack(room.lost(key, n));
       parts.deliver.serve();
     }
   };
@@ -187,9 +210,9 @@ export function makeJoined(voice, parts) {
     if (message.type === 'invite') return void takeInvite(from, message);
     if (message.type === 'say') return void takeJoinedSay(from, message);
     if (message.type === 'working') return void takeJoinedWorking(from, message);
-    if (message.type === 'state') return void (state.link === from && takeState(message));
+    if (message.type === 'state') return void (isIn(from) && takeState(from, message));
     from.end({ type: 'answer', id: message.id, word: 'out' });
-    if (state.link === from) chatLeaves();
+    if (isIn(from)) chatLeaves(from.key);
   };
   const takeLink = (socket, version, rest) => {
     if (version !== LINK_VERSION) return void socket.end(`${JSON.stringify({ type: 'out', why: 'version' })}\n`);
@@ -198,16 +221,16 @@ export function makeJoined(voice, parts) {
       take: takeMessage,
       gone(from) {
         from.isGone = true;
-        if (state.link === from && !state.finished) chatLeaves({ isDropped: true });
+        if (isIn(from) && !state.finished) chatLeaves(from.key, { isDropped: true });
       },
     });
   };
   // What the time does in the room: an answer that is owed and an open question lapse, and a turn waits for a chat that is busy.
   const tickRoom = () => {
-    if (!room.chat) return;
+    if (!room.isShared) return;
     room.tick(clock());
     parts.show.writeJoined();
-    if (room.takeBusyDue(clock())) parts.speak.sayOwn(`${room.chat.name} is busy, and gets this next.`, () => !room.isBusy);
+    for (const { key, name } of room.takeBusyDue(clock())) parts.speak.sayOwn(`${name} is busy, and gets this next.`, () => !room.isBusy(key));
   };
 
   return { overtake, enqueue, placeTurns, pass, remove, takeLink, tickRoom };

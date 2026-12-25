@@ -2,7 +2,7 @@
 // The exported `makeCues` makes what this file holds; the `makeCues` inside it makes one chat's clips,
 // and `voice` there is the voice that speaks them.
 import { normalizeSpeech } from '../engines/sherpa.mjs';
-import { FAMILIAR_PRESETS, RETIRED_CUES, WISP_CUES, cleanCueText, joinedVoice } from '../lib.mjs';
+import { FAMILIAR_PRESETS, RETIRED_CUES, WISP_CUES, cleanCueText } from '../lib.mjs';
 
 // Every spinner word the listener has had, the retired ones too (W3, W6, S5.2; incantation C56).
 export const SPINNERS = [...WISP_CUES, ...RETIRED_CUES];
@@ -37,7 +37,7 @@ export function leadSilence(wav, ms = 150) {
 // `voice` holds what is never replaced, so it may be taken apart; `state` in it may not. `parts` is not full yet when this
 // runs: write `parts.<part>.<function>()` where it is used, and never take one out up here.
 export function makeCues(voice, parts) {
-  const { clock, cues, gate, joiner, knobs, ownProfile, room, state } = voice;
+  const { clock, cues, gate, joiner, knobs, room, state } = voice;
 
   let cueGen = 0;
   let cueEchoKeys = new Set(SPINNER_KEYS);
@@ -98,9 +98,9 @@ export function makeCues(voice, parts) {
     if (parts.phones.phonesHearing() || (gate.hearing && !parts.mutes.silenced()) || gateOf(state.cue.phone).lastVoiceAt !== state.cue.lastVoiceAt) return void (state.cue = null);
     if (parts.hear.pcHold.turns.some(turn => !parts.mutes.isMutedTurn(turn)) || parts.hear.phonesHolding() || clock() - state.cue.lastVoiceAt < knobs.cueMs) return;
     // With a chat in the room the cue is in the voice of the one that answers, so it waits until the turn is placed.
-    if (room.chat && (state.unheard > 0 || state.incoming.length > 0 || joiner.hold)) return;
+    if (room.isShared && (state.unheard > 0 || state.incoming.length > 0 || joiner.hold)) return;
     state.cue = null;
-    const by = room.chat ? state.cueFor : 'room';
+    const by = room.isShared ? state.cueFor : 'room';
     if (Object.hasOwn(cues, by)) playSpinner(by);
   };
   // The turn turned out to be nothing to cue: a cue that it replaced is due again.
@@ -119,11 +119,10 @@ export function makeCues(voice, parts) {
   // A chat that joins gets its own, in its voice.
   const makeCues = async (by, voice) => {
     const gen = cueGen;
-    const from = state.link;
-    const isStale = () => state.finished || gen !== cueGen || (by === 'joined' && state.link !== from);
+    const isStale = () => state.finished || gen !== cueGen || (by !== 'room' && !room.joined.has(by));
     const clips = [];
     const keys = [];
-    if (by === 'joined') cues.joined = { clips: [], keys: [], last: -1 }; // the voice of the chat before it
+    cues[by] ??= { clips: [], keys: [], last: -1 };
     const texts = activeCueTexts(state.settings);
     for (const line of texts) {
       if (isStale()) return;
@@ -141,7 +140,7 @@ export function makeCues(voice, parts) {
   const makeSpinners = async () => {
     cueGen++;
     await makeCues('room');
-    if (state.link) await makeCues('joined', joinedVoice(ownProfile));
+    for (const { key, voice } of [...room.joined.values()]) await makeCues(key, voice);
   };
 
   const previewCue = async rawText => {

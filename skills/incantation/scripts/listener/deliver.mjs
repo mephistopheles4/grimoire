@@ -69,10 +69,9 @@ export function makeDeliver(voice, parts) {
         state.turnGiven = given + 1;
       }
       for (const t of taken.turns) lines.push(...heardLines(t.text, t.afterReply, knobs.maxText), ...(t.marks ?? []));
-      lines.push(...backgroundLines(room.takeBackground('room'), knobs.maxText));
-      if (state.leftName) lines.push(`left the room: ${state.leftName}`);
-      state.leftName = null;
-      if (room.chat) lines.push(`in the room: ${room.chat.name} on ${room.chat.app}`);
+      lines.push(...backgroundLines(room.takeBackground(), knobs.maxText));
+      for (const name of state.leftNames.splice(0)) lines.push(`left the room: ${name}`);
+      for (const { name, app } of room.joined.values()) lines.push(`in the room: ${name} on ${app}`);
       room.delivered(taken.turns.map(t => t.said ?? t));
       const answerIn = spokenLine(taken.turns.flatMap(t => t.langs ?? []), state.settings.profile);
       if (answerIn) lines.push(answerIn);
@@ -188,7 +187,7 @@ export function makeDeliver(voice, parts) {
   // The same, said by the mod for the session: never over words that wait, nor while a question waits for its answer.
   const workOn = () => {
     if (hasWords()) return releaseTurns(), 'held\n';
-    if (room.chat ? room.waiting.room : state.isAsking) return 'waiting\n';
+    if (room.isShared ? room.own.isWaiting : state.isAsking) return 'waiting\n';
     setWorking();
     return 'working\n';
   };

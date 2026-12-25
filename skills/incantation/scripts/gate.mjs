@@ -74,7 +74,7 @@ export const KNOBS = {
   // The voice room (GRIM-622; room.mjs).
   roomAnswerMs: 5 * 60_000, // with no turn and no line this long, no chat has an answer to give any more
   roomQuestionMs: 5 * 60_000, // a question nobody answered closes after this long
-  roomBackgroundChars: 12_000, // what the other chat hears later keeps its newest this many characters
+  roomBackgroundChars: 12_000, // what another chat hears later keeps its newest this many characters
   roomBusyMs: 4000, // a turn that waits this long for the chat's work: the listener says that it is busy
   feedOpenMs: 5000, // the playback feed must answer before the mic opens
 };
