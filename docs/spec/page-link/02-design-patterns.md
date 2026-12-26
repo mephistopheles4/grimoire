@@ -78,6 +78,10 @@ from the file.
   when the host passes on the text alone. Where the host gives a card id, it can ask
   by that. It then asks the service with `init`, and draws from that answer alone. An answer
   whose data the host took out is read from its text (GRIM-719).
+- **A page in a Claude chat** sends no `poll` and no `state` for a change: each call
+  there may ask the person or take seconds. It gives the draft to the app with
+  `ui/set-view-state`, at most once a second, gets it back as `hostContext.viewState`,
+  and sends all of it with `submit` (page-link C39).
 - **A page in a Claude Code chat:** where Claude Code says that it draws pages,
   the same page opens in the chat, when the call names `mcp-app` or is the self-check. Its sends go into the lead's
   queue as from a browser copy, never by `ui/message`, for which Claude would ask each

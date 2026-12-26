@@ -1892,7 +1892,10 @@ function start() {
   function getHostState() {
     const maxMove = Math.max(0, S.states.length - 1);
     const runObj = SHEET.presets[S.run];
+    /* In a Claude chat the note is kept too: it would go when the card loads again. */
+    const note = window.pageLink?.isQuiet && document.querySelector('[data-send-note]')?.value;
     return {
+      ...(note ? { note } : {}),
       graphId: SHEET.id,
       runIndex: S.run,
       runName: runObj ? runObj.name : '',
@@ -1908,6 +1911,8 @@ function start() {
 
   function setHostState(next) {
     if (!next || typeof next !== 'object') return;
+    const noteEl = document.querySelector('[data-send-note]');
+    if (noteEl && typeof next.note === 'string') noteEl.value = next.note;
     hydrating = true;
     try {
       stopPlaying();
@@ -2056,6 +2061,19 @@ function start() {
     });
     wrap.appendChild(noteEl);
     wrap.appendChild(btn);
+    if (window.pageLink.isQuiet) {
+      noteEl.addEventListener('input', () => { window.pageLink.saveState(getHostState()); });
+      const start = getHostState();
+      const resetEl = document.createElement('button');
+      resetEl.type = 'button';
+      resetEl.className = 'vl-tool-chip vl-tool-chip--ghost reset';
+      resetEl.textContent = 'Reset';
+      resetEl.addEventListener('click', () => {
+        setHostState({ ...start, note: '' });
+        window.pageLink.saveState(null, { reset: true });
+      });
+      wrap.appendChild(resetEl);
+    }
     wrap.appendChild(statusEl);
     headEnd.classList.add('head-end--send');
     headEnd.insertBefore(wrap, tourBtn || $('schemeToggle'));
