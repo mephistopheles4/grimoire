@@ -104,12 +104,11 @@ declare module 'claude-code' {
       /** A counter the decision reads move so the band redraws. It carries
        *  no decision, mark or session id: those stay in module memory. */
       decisionsSeen: number
-      /** The autonomy level a press on the page set, keyed by this session's
-       *  checked id and holding only its own. Read only through
-       *  storedLevel: anything but the number 1, 2 or 3 reads as 1, and a
-       *  value that differs from the last press this module saw raises an
-       *  alarm and reads as 1. */
-      autonomy: { session: string; level: number }[]
+      /** The autonomy level in force, keyed by this session's checked id and
+       *  holding only its own, with how it was set and the log entry that set
+       *  it. Read only through storedLevel and keptLevel: anything but the
+       *  number 1, 2 or 3 reads as 1. */
+      autonomy: { session: string; level: number; by?: string; guest?: string; at?: number; goal?: string; entry?: { id: string; at: number } }[]
       /** The permission warning is shown in this session: set by its tool. */
       warningShown: boolean
       /** "I understand" hid the permission warning for this session. */

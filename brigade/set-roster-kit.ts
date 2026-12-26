@@ -7,6 +7,7 @@
 //   pane-cards.test.ts      the cards as the mod reads and writes them
 //   pane-decisions.test.ts  the live poll, a head-chef load, and the decision log
 //   pane-levels.test.ts     the autonomy levels
+//   level-kept.test.ts      a level that comes back when its chat is opened again
 //   pane-panel.test.ts      the page in a browser, its presses, reminders and quick actions
 //   pane-watches.test.ts    the watches, the pane's key and the timers
 //
@@ -346,6 +347,14 @@ export type World = ReturnType<typeof makeFs> & {
   skillAnswer: 'ran' | 'deny' | 'error' | 'unsuccessful'
   /** What a head-chef load raises its `skill.prompt` with (source and plugin name). */
   loadedAs: Record<string, unknown>
+  /** The plugin's store, which a quit keeps. */
+  store: Map<string, unknown>
+  /** The store's calls that fail, and those for a level that wait until `letStore`. */
+  storeFails: Set<'get' | 'set' | 'delete'>
+  storeHangs: Set<'get' | 'set' | 'delete'>
+  letStore: () => void
+  /** Plugin state as it reads until the mod sets it again, by key: what a quit empties, or a record a test plants. */
+  planted: Map<string, unknown>
   /** The test's own `$`, which raises the skill's `skill.prompt` inside a load. */
   top: any
 }
@@ -440,6 +449,11 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     skillAnswer: 'ran' as World['skillAnswer'],
     loadedAs: { source: 'plugin', pluginName: 'grimoire' } as Record<string, unknown>,
     top: undefined as any,
+    store: new Map<string, unknown>(),
+    storeFails: new Set() as World['storeFails'],
+    storeHangs: new Set() as World['storeHangs'],
+    letStore: () => {},
+    planted: new Map<string, unknown>(),
   })
   // The engine keeps a sessions folder; a test plants the files in it.
   w.dirs(`${CONFIG}${SEP}sessions`)
@@ -537,7 +551,20 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     w.schemas.set(e.name, e.inputSchema)
     return { value: { tool: `mcp__grimoire__${e.name}` } }
   })
+  const stored = (call: 'get' | 'set' | 'delete', answer: (e: any) => unknown) =>
+    on(`store.${call}`, (async (_$: any, e: any) => {
+      // A slow read answers what the store held when it was asked.
+      const held = call === 'get' ? structuredClone(w.store.get(e.key)) : undefined
+      if (w.storeHangs.has(call) && String(e.key).startsWith('level:')) await new Promise<void>(res => { const before = w.letStore; w.letStore = () => { before(); res() } })
+      if (w.storeFails.has(call)) return { deny: 'forced store failure' }
+      return { value: call === 'get' ? held : answer(e) }
+    }) as any)
+  stored('get', () => undefined)
+  stored('set', e => void w.store.set(e.key, structuredClone(e.value)))
+  stored('delete', e => void w.store.delete(e.key))
+  on('state.get', ($, e: any, next: any) => (w.planted.has(e.key) ? { value: { value: w.planted.get(e.key), version: 1 } } : next(e)))
   on('state.set', ($, e: any, next: any) => {
+    w.planted.delete(e.key)
     if (w.plant !== undefined) e = { ...e, value: w.plant(e.key, e.value) }
     w.states.push([String(e.key), JSON.stringify(e.value) ?? ''])
     if (e.lasts !== undefined) w.lasting.push(String(e.key))
@@ -1261,6 +1288,23 @@ export const reloadMod = async ($: any, w: World) => {
   await w.clock.settle()
 }
 
+/**
+ * Claude quits, and a chat is opened again: plugin state starts empty, and the store and the files stay. The engine
+ * raises `session.start` for the process and `classic.SessionStart` for the chat, and `isChatFirst` turns their order round.
+ * `isProcessOnly` leaves the chat's own start out, with the engine's record of it there from before.
+ */
+export const reopen = async ($: any, w: World, { sid = SID, source = 'resume', isChatFirst = false, isProcessOnly = false } = {}) => {
+  w.planted = new Map<string, unknown>([['autonomy', []], ['start', isProcessOnly ? { sessionId: SID, transcript: TRANSCRIPT } : { sessionId: '', transcript: '' }], ['leading', false]])
+  w.sid = sid
+  // The page that was open answers no more: the next press opens one.
+  page = undefined
+  const chat = () => $.classic.SessionStart({ source, session_id: sid, transcript_path: sid === SID ? TRANSCRIPT : `${CONFIG}${SEP}projects${SEP}C--work${SEP}${sid}.jsonl` })
+  if (isChatFirst) await chat()
+  await reloadMod($, w)
+  if (!isChatFirst && !isProcessOnly) await chat()
+  await w.clock.settle()
+}
+
 export const BAND_PROPS = { hasSurvey: false, isWorking: false, maxRows: 20, bodyColumns: 80, scroll: { offset: 0, bodyRows: 20 }, view: {} }
 export const band = ($: any, surface: 'terminal' | 'desktop' = 'desktop', props: Record<string, unknown> = {}) =>
   $.ui.mount({ plugin: 'grimoire', surface, component: 'AbovePrompt', props: { ...BAND_PROPS, ...props } })
@@ -1271,17 +1315,7 @@ export const compactNow = ($: any, over: Record<string, unknown> = {}) => $.sess
 export const compactStart = ($: any) => $.classic.SessionStart({ source: 'compact', session_id: SID, transcript_path: TRANSCRIPT })
 // Writes the stored level with no press: it reads back as written until the
 // pane next sets it.
-export const rewritten = (on: On) => {
-  const box = { value: undefined as unknown }
-  on('state.get', ($: any, e: any, next: any) => (box.value !== undefined && e.key === 'autonomy' ? { value: { value: box.value, version: 1 } } : next(e)))
-  return (w: World, level: unknown, extra: Record<string, unknown> = {}) => {
-    box.value = [{ session: SID, level, ...extra }]
-    w.plant = (key, v) => {
-      if (key === 'autonomy') box.value = undefined
-      return v
-    }
-  }
-}
+export const rewrite = (w: World, level: unknown, extra: Record<string, unknown> = {}) => void w.planted.set('autonomy', [{ session: SID, level, ...extra }])
 
 export const OTHER = 'https://github.com/other/proj/pull'
 export const otherPr = (n: number, over: Record<string, unknown> = {}) => ghPr(n, { url: `${OTHER}/${n}`, ...over })
@@ -1304,7 +1338,7 @@ export const GOAL = 'mephistopheles4/grimoire issue 464'
 // The owner's own run by default; any other origin by its kind, or none at all.
 export const typedLevel = ($: any, args: string, kind: string | null = 'composer') =>
   $.command.run({ command: 'brigade', args, ...(kind === null ? {} : { origin: kind === 'plugin' ? { kind, name: 'other' } : { kind } }) })
-export const SET_3 = (goal = GOAL) => `Autonomy set to Turbo. It lasts through compactions and reloads of the plugin; a press on the page, another mode command, a clear or a resume ends it. The lead was not woken: send it a message. The goal, as it landed, is everything after this colon: ${goal}`
+export const SET_3 = (goal = GOAL) => `Autonomy set to Turbo. It lasts through compactions, reloads of the plugin and reopening this chat; a press on the page, another mode command or a clear ends it. The lead was not woken: send it a message. The goal, as it landed, is everything after this colon: ${goal}`
 // A command 3 at a fresh time, answering that time.
 export const command3 = async ($: any, w: World, goal = GOAL) => {
   await w.clock.advance(1000)
@@ -1361,6 +1395,9 @@ export const settleUntil = async (cond: () => boolean) => {
   expect(cond()).toBe(true)
 }
 
+/** `on` for a world whose test stands in for the store itself: the engine takes one hook per event. */
+export const withOwnStore = (on: On) => ((event: string, ...rest: any[]) => (event.startsWith('store.') ? undefined : (on as any)(event, ...rest))) as On
+
 // The origin's answer, for the stand-in's check of the checkout.
 export type Out = { origin: unknown }
 // A world with a main checkout, git on PATH, the lead's own session file, an empty store and a recording git.
@@ -1387,7 +1424,7 @@ export async function startWorld(on: On, $: any, planted: unknown = undefined, o
     store.set(e.key, e.value)
     return { value: undefined } as any
   })
-  const w = world(on, w => {
+  const w = world(withOwnStore(on), w => {
     w.dirs(BRIGADE)
     w.dirs(`${REPO_DIR}${SEP}.git`)
     w.dirs(BIN)

@@ -8,6 +8,7 @@ import { keyOf, renewSecretOf } from './pane-key.ts'
 import { PHONE_COMMAND_SAYS } from './phone-commands.ts'
 import {
   ALPHA, BETA, brigade, BRIGADE, BROWSER_OPENED, browserService, call, card, decisionsPane, FILE, ghPr, GOOD, kept, keyService, liveRows, namedPane, otherPr, pageLevel, PANE_KEY, PR_NOTE, PR_SAYS, prNotes, putRecord, readLevel, readsOf, reloadMod, RENEW_NONCE, RENEWED_AGAIN, RENEWED_KEY, roster, SEEDED, sendingWorld, sendTo, SEP, SERVICE_RECORDS, SESSIONS, SID, start, submits, typedBrowser, typedLevel, UNREACHED, watchedPr, watchWorld, world,
+  withOwnStore,
 } from './set-roster-kit.ts'
 import type { World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
@@ -702,7 +703,7 @@ for (const [kind, over, asks, renewals, shows] of [
 test('GRIM-523 C5: what a reload takes back is kept for the session alone, and in no answer, row or toast', async ($, on) => {
   const stored: any[] = []
   on('store.set', ((_$: any, e: any, next: any) => (stored.push(e), next(e))) as any)
-  const { w } = await keyedLead(on, $)
+  const { w } = await keyedLead(withOwnStore(on), $)
   await reloadMod($, w)
   await w.clock.advance(3000)
   await w.clock.settle()

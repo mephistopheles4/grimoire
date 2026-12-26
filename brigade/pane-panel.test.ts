@@ -10,7 +10,7 @@ import { hmacSha256Hex, keyOf, phoneMessage, reportMessage } from './pane-key.ts
 import { PHONE_COMMAND_SAYS } from './phone-commands.ts'
 import { commandNote, guestNote, LEVEL3_COMMAND_NOTE, LEVEL3_ENDED_NOTE, LEVEL3_GOAL_FENCE, LEVEL3_PRESSED_NOTE } from './reminder.ts'
 import {
-  browserPress, ALPHA, ARCHIVE, ARCHIVE_1, AUTONOMY_TOOL, band, BAND_3, bandTexts, BETA, BRIGADE, brigade, BROWSER_OPENED, browserService, call, card, command3, COMMAND_NOTE, compactNow, compactStart, CONFIG, decide, decisionsPane, ENTRY, FILE, ghPr, GOAL, GOOD, kept, keyService, L3_FORMS, LAUNCH, leaky, LEVEL_1, LEVEL_2, levelNotes, liveRows, LOG, logText, MARKS, marksText, MID, MINUTE, moved, NEW_SID, otherPr, OWN_MARKS, ownEntries, ownMarks, PAGE_SEAT, PANE_KEY, PHONE_NONCE, pageLevel, pane, parsed, PEER, PRESSED_3, readLevel, reloadMod, reminders, reminderWorld, RENEW_NONCE, RENEWED_AGAIN, RENEWED_KEY, rewritten, roster, S1, seed, sendingWorld, sendTo, sent, SEP, SID, start, submits, switchTo, toolAnswer, TRANSCRIPT, turn, turnEnd, typedBrowser, typedLevel, UNREACHED, world, worldPath, writesTo,
+  browserPress, ALPHA, ARCHIVE, ARCHIVE_1, AUTONOMY_TOOL, band, BAND_3, bandTexts, BETA, BRIGADE, brigade, BROWSER_OPENED, browserService, call, card, command3, COMMAND_NOTE, compactNow, compactStart, CONFIG, decide, decisionsPane, ENTRY, FILE, ghPr, GOAL, GOOD, kept, keyService, L3_FORMS, LAUNCH, leaky, LEVEL_1, LEVEL_2, levelNotes, liveRows, LOG, logText, MARKS, marksText, MID, MINUTE, moved, NEW_SID, otherPr, OWN_MARKS, ownEntries, ownMarks, PAGE_SEAT, PANE_KEY, PHONE_NONCE, pageLevel, pane, parsed, PEER, PRESSED_3, readLevel, reloadMod, reminders, reminderWorld, RENEW_NONCE, RENEWED_AGAIN, RENEWED_KEY, rewrite, roster, S1, seed, sendingWorld, sendTo, sent, SEP, SID, start, submits, switchTo, toolAnswer, TRANSCRIPT, turn, turnEnd, typedBrowser, typedLevel, UNREACHED, world, worldPath, writesTo,
 } from './set-roster-kit.ts'
 import type { World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
@@ -159,7 +159,7 @@ test('GRIM-678 line 9: a module that loads with the word that its session led st
     w.put(FILE, { type: 'file', data: { text: JSON.stringify(GOOD) } })
   })
   // A reload takes the module's memory, so this one starts fresh and finds the word in plugin state.
-  on('state.get', (_: any, e: any, next: any) => (e.key === 'leading' ? { value: { value: true, version: 1 } } : next(e)))
+  w.planted.set('leading', true)
   await start($)
   await reloadMod($, w)
   await w.clock.advance(10_000)
@@ -796,8 +796,7 @@ test('C6: read_context refuses a call before the mod has offered it', async ($, 
 // The level is the stored one, read through one shape check (C1, and
 // GRIM-77). The roster card has no phase (C6).
 
-test("504 C1: a pressed 3 answers the press string, before and after a compaction and a reload; a clear and a resume answer 1, and only a reload that cannot put back a stored 3 logs", async ($, on) => {
-  const rewrite = rewritten(on)
+test("504 C1: a pressed 3 answers the press string, before and after a compaction, a resume and a reload; a clear answers 1, and only a reload that cannot put back a stored 3 logs", async ($, on) => {
   const w = await decisionsPane(on, $)
   await w.clock.advance(1000)
   const at = await pageLevel($, 3)
@@ -808,32 +807,34 @@ test("504 C1: a pressed 3 answers the press string, before and after a compactio
   await w.clock.advance(15000)
   expect((await readLevel($)).text).toBe(PRESSED_3(at))
   expect(ownEntries(w)).toEqual(['owner 3 Turbo · Set on the Brigade page · level 1'])
-  // A clear and a resume that keep the id reset a pressed level, and log nothing.
-  for (const source of ['clear', 'resume'] as const) {
-    await $.classic.SessionStart({ source, session_id: SID, transcript_path: TRANSCRIPT })
-    await w.clock.advance(15000)
-    expect((await readLevel($)).text).toBe(LEVEL_1)
-    expect(ownEntries(w).length).toBe(source === 'clear' ? 1 : 2)
-    // The stored level went too, so a reload now has nothing to reset and logs nothing.
-    await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
-    await w.clock.settle()
-    await w.clock.advance(15000)
-    expect(ownEntries(w).length).toBe(source === 'clear' ? 1 : 2)
-    await w.clock.advance(1000)
-    const pressed = await pageLevel($, 3)
-    expect((await readLevel($)).text).toBe(PRESSED_3(pressed))
-  }
+  // A resume that keeps the id keeps a pressed level, and logs nothing.
+  await $.classic.SessionStart({ source: 'resume', session_id: SID, transcript_path: TRANSCRIPT })
+  await w.clock.advance(15000)
+  expect((await readLevel($)).text).toBe(PRESSED_3(at))
+  expect(ownEntries(w).length).toBe(1)
+  // A clear that keeps the id resets it, and logs nothing.
+  await $.classic.SessionStart({ source: 'clear', session_id: SID, transcript_path: TRANSCRIPT })
+  await w.clock.advance(15000)
+  expect((await readLevel($)).text).toBe(LEVEL_1)
+  // The stored level went too, so a reload now has nothing to reset and logs nothing.
+  await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
+  await w.clock.settle()
+  await w.clock.advance(15000)
+  expect((await readLevel($)).text).toBe(LEVEL_1)
+  expect(ownEntries(w).length).toBe(1)
+  await w.clock.advance(1000)
+  const pressed = await pageLevel($, 3)
+  expect((await readLevel($)).text).toBe(PRESSED_3(pressed))
   // A reload that cannot put back a stored 3 logs its Pane entry; one that can is brigade-panel C4.
   rewrite(w, 3)
   await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
   await w.clock.settle()
   await w.clock.advance(15000)
   expect((await readLevel($)).text).toBe(LEVEL_1)
-  expect(ownEntries(w).at(-1)).toBe('pane 1 Manual · The Brigade mod was reloaded · level 1')
+  expect(ownEntries(w).at(-1)).toBe('pane 1 Manual · The level kept from before could not be confirmed · level 1')
 })
 
 test('GRIM-77: the level in force is the stored one, and a stored value of no known shape reads as 1', async ($, on) => {
-  const rewrite = rewritten(on)
   const w = await decisionsPane(on, $)
   rewrite(w, 2)
   expect((await readLevel($)).text).toBe(LEVEL_2)
@@ -1209,7 +1210,6 @@ const ENDING: [string, ($: any, w: World) => Promise<void>][] = [
   ['a press of 2', async $ => void (await pageLevel($, 2))],
   ['a level command of 2', async $ => void (await typedLevel($, 'auto'))],
   ['a clear to a new id', async ($, w) => void (await switchTo($, w, NEW_SID, 'clear'))],
-  ['a resume that keeps the id', async $ => void (await $.classic.SessionStart({ source: 'resume', session_id: SID, transcript_path: TRANSCRIPT }))],
   ['a verdict that now refuses read_autonomy', async (_$, w) => void (w.verdict = { decision: 'deny' })],
 ]
 for (const [what, end] of ENDING) {
@@ -1225,7 +1225,6 @@ for (const [what, end] of ENDING) {
 }
 
 test('610 C2b: after a reload that reset a stored 3, the first turn gives the ended form once, with no note sent before', async ($, on) => {
-  const rewrite = rewritten(on)
   const w = await decisionsPane(on, $)
   await pressed3($, w)
   rewrite(w, 3)

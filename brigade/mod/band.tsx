@@ -26,12 +26,17 @@ const autonomy = atom({ plugin: 'grimoire', key: 'autonomy' } as const, [])
 // next-step box at the end of a lead's turn included (#442).
 
 export const hhmm = (at: number) => new Date(at).toISOString().slice(11, 16)
-const bandThree = (at: number, command: boolean, guest?: string) =>
+// With the date when that was another day, in UTC, as the time is.
+const since = (at: number, now: number) => {
+  const day = (t: number) => new Date(t).toISOString().slice(0, 10)
+  return day(at) === day(now) ? hhmm(at) : `${day(at)} ${hhmm(at)}`
+}
+const bandThree = (at: number, now: number, command: boolean, guest?: string) =>
   guest !== undefined
-    ? `${LEVEL_NAMES[3]} since ${hhmm(at)} UTC, set by someone who joined the phone room, ${guest}: the lead decides toward ${command ? 'their goal' : 'the goal in its chat'} on its own, as your user-level instructions file allows`
+    ? `${LEVEL_NAMES[3]} since ${since(at, now)} UTC, set by someone who joined the phone room, ${guest}: the lead decides toward ${command ? 'their goal' : 'the goal in its chat'} on its own, as your user-level instructions file allows`
     : command
-    ? `${LEVEL_NAMES[3]} since ${hhmm(at)} UTC, set by your command: the lead decides toward your goal on its own, as your user-level instructions file allows`
-    : `${LEVEL_NAMES[3]} pressed at ${hhmm(at)} UTC: the lead decides toward the goal you name in its chat, as your user-level instructions file allows`
+    ? `${LEVEL_NAMES[3]} since ${since(at, now)} UTC, set by your command: the lead decides toward your goal on its own, as your user-level instructions file allows`
+    : `${LEVEL_NAMES[3]} pressed at ${since(at, now)} UTC: the lead decides toward the goal you name in its chat, as your user-level instructions file allows`
 
 export function registerBand(on: Parameters<Register>[0]) {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
@@ -47,13 +52,14 @@ export function registerBand(on: Parameters<Register>[0]) {
       const { level, at, command, guest } = await levelTurn(() => levelState($, sid))
       const three = level === 3 && at !== undefined && !(shared.bandDismissed?.sid === sid && shared.bandDismissed.at === at)
       if (!three) return beneath
+      const now = await $.clock.now()
       const { Box, Button, Text } = $.ui.resolve(e)
       return (
         <Box key="level-band" flexDirection="column">
           {three && at !== undefined ? (
             <Box key="level-band-three" flexDirection="row" justifyContent="space-between" alignItems="center" gap="md">
               <Box flexShrink={1}>
-                <Text color="warning">{bandThree(at, command !== undefined, guest)}</Text>
+                <Text color="warning">{bandThree(at, now, command !== undefined, guest)}</Text>
               </Box>
               <Button
                 key={`l3dismiss-${at}`}
