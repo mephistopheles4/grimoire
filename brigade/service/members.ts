@@ -979,8 +979,9 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     record.stateAt = Date.now()
     // A request in the middle of a turn begins no other.
     if (state === 'working' && prevState !== 'waiting') member.turnAt = record.stateAt
-    // A member that works again, at its lead's word or its own, is no longer paused (brigade-service C22). A compaction is neither.
-    if (state === 'working' && !isCompaction) member.paused = false
+    // A member that works again, at its lead's word or its own, is no longer paused (brigade-service C22). A compaction is neither,
+    // and nor is a turn that goes on once its request was answered or withdrawn, as a pause withdraws it.
+    if (state === 'working' && prevState !== 'waiting' && !isCompaction) member.paused = false
     let activityChanged = false
     if (prevState === 'working' && state === 'waiting') {
       member.pausedNow = member.now
