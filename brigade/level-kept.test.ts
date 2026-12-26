@@ -145,6 +145,19 @@ test('a clear ends the level of a chat that was opened at Manual, for want of a 
   expect(await text($)).toBe(LEVEL_1)
 })
 
+test('a clear ends the level also where the new chat never says that it started', async ($, on) => {
+  on('session.end', () => ({ sessionId: SID }) as any)
+  const w = await decisionsPane(on, $)
+  await pressed($, w)
+  await ($ as any).session.end({ reason: 'clear', sessionId: SID })
+  w.sid = NEW_SID
+  await w.clock.advance(5000)
+  await w.clock.settle()
+  expect(w.store.has(KEY)).toBe(false)
+  await reopen($, w)
+  expect(await text($)).toBe(LEVEL_1)
+})
+
 test('another chat gets no level, and the first keeps its own', async ($, on) => {
   const w = await decisionsPane(on, $)
   const at = await pressed($, w)
