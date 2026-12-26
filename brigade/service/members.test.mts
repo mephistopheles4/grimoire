@@ -2268,11 +2268,11 @@ test("GRIM-566: from a Claude Code lead's browser page the owner's send reaches 
 
 const DRAWS = { ...CLAUDE, capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } } };
 
-test('a Claude Code chat that draws pages keeps its seat, its pane key and its phone and voice calls, is offered the reading tools of the panel alone, and keeps its pages when the service restarts (GRIM-719)', { timeout: 120_000 }, async t => {
+test('a Claude Code chat that draws pages keeps its seat, its pane key and its phone and voice calls, is offered the tools of the panel, and keeps its pages when the service restarts (GRIM-719)', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t, { phonePort: await freePort() }, { phone: roomOptions });
   const [plain, draws] = [await claude(), await claude({ folder, paneKey: 1 }, DRAWS)];
-  const pageTools = (who: Mod) => who.tools().then(names => names.filter((name: string) => name.startsWith('panel_') || name === 'skill_page_sync'));
-  assert.deepEqual([await pageTools(plain), await pageTools(draws)], [[], ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'skill_page_sync']]);
+  const pageTools = (who: Mod) => who.tools().then(names => names.filter((name: string) => name === 'panel_snapshot' || name === 'panel_answer_request' || name === 'skill_page_sync'));
+  assert.deepEqual([await pageTools(plain), await pageTools(draws)], [[], ['panel_snapshot', 'panel_answer_request', 'skill_page_sync']]);
 
   assert.match((await draws.open(TWO)).seat, /./);
   assert.equal(web.links.length, 1);

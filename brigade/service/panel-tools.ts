@@ -174,17 +174,24 @@ const CODEX: { [name: string]: (tool: Tool) => Partial<Tool> } = {
   panel_snapshot: withCounts,
 }
 
+/** For Claude's chat alone: elsewhere the app itself takes the page's lines into the chat. */
+const SEND_LINE = appOnly('panel_send_line', "Puts one line into this lead's chat as the owner's words.", { line: field(500) })
+
 /** What Claude Code is told, and all that it is offered: its mod has the lead's other tools. */
 const CLAUDE: { [name: string]: (tool: Tool) => Partial<Tool> } = {
   open_brigade: () => ({ title: 'Brigade', description: APP_WORDS['claude-code'].opens, annotations: READS_ONLY, _meta: entryOf('claude-code', PANEL_URI, 'Brigade') }),
   panel_snapshot: tool => ({ ...withCounts(tool), annotations: READS_ONLY }),
   panel_request_detail: () => ({ annotations: READS_ONLY }),
   panel_member_messages: () => ({ annotations: READS_ONLY }),
+  // It asks the owner before each of these, unless a rule of theirs allows the tool (docs/security/brigade.md).
+  ...Object.fromEntries(
+    ['panel_send_member', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss', 'panel_open_browser', SEND_LINE.name].map(name => [name, () => ({})]),
+  ),
 }
 
 /** All the tools that go with the panel, as each app is told of them. */
 export const TOOLS_FOR: { [app in App]: Tool[] } = {
-  'claude-code': [...LEAD_TOOLS, ...APP_TOOLS].filter(({ name }) => name in CLAUDE).map(tool => ({ ...tool, ...CLAUDE[tool.name](tool) })),
+  'claude-code': [...LEAD_TOOLS, ...APP_TOOLS, SEND_LINE].filter(({ name }) => name in CLAUDE).map(tool => ({ ...tool, ...CLAUDE[tool.name](tool) })),
   antigravity: [...LEAD_TOOLS, ...APP_TOOLS],
   codex: [...LEAD_TOOLS, ...APP_TOOLS].map(tool => ({ ...tool, ...CODEX[tool.name]?.(tool) })),
 }

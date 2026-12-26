@@ -14,6 +14,7 @@ The detail behind the [head-chef section of the root README](../README.md): what
   - [A Claude Code lead on an old copy or with no key](#a-claude-code-lead-on-an-old-copy-or-with-no-key)
   - [In the Antigravity app](#in-the-antigravity-app)
   - [In the Codex app](#in-the-codex-app)
+  - [In Claude's chat](#in-claudes-chat)
   - [In a browser](#in-a-browser)
   - [On a phone](#on-a-phone)
 - [The skill's own pages](#the-skills-own-pages)
@@ -202,6 +203,13 @@ it loads head-chef. It belongs to the chat it stands beside, and the Codex comma
 - Messages to the lead, and notes on a member or a pull request, go into the chat by themselves only after you
   have sent the sentence that the page shows there. Until then the lead works as before.
 
+### In Claude's chat
+
+In a Claude Code chat in Claude's app, ask the lead to show the Brigade page. In the chat it is small: counts, and who waits
+on you, as of the time it names. The app's own **Show in another pane** puts all of it beside the chat, with its buttons. Claude may ask you before what the page does.
+The settings that end each question, one by one, are in
+[the security notes](security/brigade.md#the-panel-in-claudes-chat). The phone room's switch and the microphone are not there.
+
 ### In a browser
 
 On Windows, macOS and Linux you can have the Brigade panel in your ordinary browser, as wide as you like, for the Antigravity app, the
@@ -219,7 +227,7 @@ the other, and **Sign out** ends only the one you press it on. Pressing the arro
 of the one it opened before.
 Outside Claude Desktop, or when the Browser pane does not take the page, it opens in your default browser.
 
-An Antigravity conversation or a Codex chat is in the list while it is open. A Claude Code lead joins when you type `/brigade` in it, and is there as long as a page is signed in or a phone is in the room. The lead's Brigade tools work
+An Antigravity conversation or a Codex chat is in the list while it is open. A Claude Code lead joins when you type `/brigade` in it or open its panel beside Claude's chat, and is there as long as that panel or a page is open or the phone room is on. The lead's Brigade tools work
 with no page open; the page only shows what they keep, up to 15 seconds later. The other sessions there are the lead's own, and one that another lead left behind when a card
 is about it. A Claude Code session's own permission prompt is not there: answer it in that session.
 

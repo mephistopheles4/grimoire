@@ -10,7 +10,7 @@ import { SESSION_ID } from '../roster.ts'
 import { CODE_TOOLS } from './code.ts'
 import type { Code } from './code.ts'
 import { chatCopyIsOld, isNewer, ownCopyIsOld } from './copies.ts'
-import { isCodexLead, isOfModel, senderOf } from './hosts.ts'
+import { isCodexLead, isOfModel, madeBy, senderOf } from './hosts.ts'
 import type { EditsCheck } from './edits-check.ts'
 import type { Leads } from './leads.ts'
 import type { RequestHandlerExtra, SdkModule } from './mcp-types.ts'
@@ -28,7 +28,7 @@ import type { PhoneCalls } from './phone-calls.ts'
 import type { Wakes } from './wakes.ts'
 import { BrigadeTransport, clientName, clientVersion, hostOf, offersRoots, protocolOf, showsPages } from './wire.ts'
 import type { Host, Message } from './wire.ts'
-import { leftToTakeBack, refusalText, REFUSALS, RESTART_SAYS } from './words.ts'
+import { leftToTakeBack, refusalText, REFUSALS, RESTART_SAYS, SEAT_REFUSALS } from './words.ts'
 
 export type Tool = { name: string; description: string; inputSchema: object; title?: string; annotations?: object; _meta?: object }
 
@@ -383,6 +383,8 @@ async function callToolFor(
     }
     // The Brigade mod's calls for the panel in a browser. ./seats.ts says whose it takes.
     const engine = args.engine as Args | null | undefined
+    // The model shares the mod's connection. A client that marks no call is judged by each branch below.
+    if (name === 'status' && engine && madeBy(rawMeta) === 'model') return { result: toResult({ refused: SEAT_REFUSALS.client }) }
     if (name === 'status' && engine?.browser !== undefined) return { result: toResult(await service.seats.call(who, engine, signal, rawMeta)) }
     // And for Waiting on you in its pane, by the pane's key. ./pane-keys.ts says whose it takes.
     if (name === 'status' && engine?.pane !== undefined) return { result: toResult(await service.paneKeys.call(who, engine, signal, rawMeta)) }
